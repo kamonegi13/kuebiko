@@ -47,6 +47,13 @@ DEFAULT_NAVIGATION_TIMEOUT_MS = 60_000
 # 走るまでの猶予として post_load_wait_ms ぶん追加で待つ。
 DEFAULT_WAIT_UNTIL = "domcontentloaded"
 DEFAULT_POST_LOAD_WAIT_MS = 4_000
+# 本文 (JSONL の code block) の描画を待つ上限と間隔。古い会話 (数日前のレポート) は
+# 開いてから本文が出るまで 11〜14 秒かかり、旧来の固定 8 秒の再試行 (計 12 秒) では
+# 描画の直前で見切って grok_report_not_rendered になっていた (2026-11-01 実測)。
+# 本文が出た時点で抜けるので、速いページの所要は変わらない。
+BODY_RENDER_MAX_WAIT_MS = 30_000
+BODY_RENDER_POLL_MS = 2_000
+MIN_BODY_CHARS = 100
 
 # Grok の chat ページから本文 (アシスタント応答) を抽出するための CSS selector。
 # 上から順に試して最初にマッチしたものを採用する。
@@ -290,21 +297,21 @@ class GrokFetcher:
             body_text = await self._extract_body_text(page)
 
             # Phase Diamond Grok 再設計: JSONL output は code block でレンダリングされ、
-            # markdown narrative より hydration に時間がかかる。body が空 or 極端に
-            # 短い場合、追加で 8 秒待って再抽出する (合計最大 12 秒)。
-            if len(body_text) < 100:
-                _log.info(
-                    "grok_body_short_retry",
-                    url=url,
-                    initial_length=len(body_text),
-                )
-                await page.wait_for_timeout(8000)
+            # markdown narrative より hydration に時間がかかる。本文が空 or 極端に短い間は
+            # BODY_RENDER_POLL_MS ごとに取り直し、BODY_RENDER_MAX_WAIT_MS で打ち切る。
+            if len(body_text) < MIN_BODY_CHARS:
+                _log.info("grok_body_short_retry", url=url, initial_length=len(body_text))
+                waited_ms = 0
+                while len(body_text) < MIN_BODY_CHARS and waited_ms < BODY_RENDER_MAX_WAIT_MS:
+                    await page.wait_for_timeout(BODY_RENDER_POLL_MS)
+                    waited_ms += BODY_RENDER_POLL_MS
+                    body_text = await self._extract_body_text(page)
                 html = await page.content()
-                body_text = await self._extract_body_text(page)
                 _log.info(
                     "grok_body_after_retry",
                     url=url,
                     final_length=len(body_text),
+                    waited_ms=waited_ms,
                 )
 
             _log.info(

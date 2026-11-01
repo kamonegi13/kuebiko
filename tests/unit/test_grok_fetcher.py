@@ -445,3 +445,74 @@ class TestUnwrapJsonlAutolinks:
         assert "startsWith('{')" in JS
         assert "decodeURIComponent(href)" in JS
         assert "^https?:" in JS
+
+
+def _polling_fetcher(tmp_path: Path, bodies: list[str]) -> tuple[GrokFetcher, MagicMock]:
+    """_extract_body_text が呼ばれるたびに bodies を先頭から返す fetcher (DOM は使わない)。"""
+    page = MagicMock()
+    page.goto = AsyncMock(return_value=MagicMock(status=200))
+    page.wait_for_timeout = AsyncMock()
+    page.content = AsyncMock(return_value="<html></html>")
+    page.title = AsyncMock(return_value="x")
+    page.url = "https://grok.com/chat/x"
+    ctx = MagicMock()
+    ctx.set_default_navigation_timeout = MagicMock()
+    ctx.add_init_script = AsyncMock()
+    ctx.new_page = AsyncMock(return_value=page)
+    ctx.close = AsyncMock()
+    browser = MagicMock()
+    browser.new_context = AsyncMock(return_value=ctx)
+    fetcher = GrokFetcher(state_path=tmp_path / "state.json")
+    fetcher._browser = browser
+    remaining = list(bodies)
+
+    async def _extract(_page: object) -> str:
+        return remaining.pop(0) if len(remaining) > 1 else remaining[0]
+
+    fetcher._extract_body_text = _extract  # type: ignore[method-assign,assignment]  # テストの差し替え
+    return fetcher, page
+
+
+@pytest.mark.asyncio
+async def test_slow_render_is_waited_for_until_body_appears(tmp_path: Path) -> None:
+    """古い会話のように本文が遅れて出るページは、出た時点の本文を返す (12 秒で見切らない)。"""
+    from src.grok.fetcher import BODY_RENDER_POLL_MS
+
+    body = "x" * 500
+    fetcher, page = _polling_fetcher(tmp_path, ["", "", "", "", "", body])
+
+    result = await fetcher.fetch("https://grok.com/chat/x")
+
+    assert result.body_text == body
+    calls = page.wait_for_timeout.await_args_list
+    poll_waits = [c for c in calls if c.args == (BODY_RENDER_POLL_MS,)]
+    assert len(poll_waits) == 5
+
+
+@pytest.mark.asyncio
+async def test_never_rendering_page_stops_at_the_cap(tmp_path: Path) -> None:
+    """本文が出ないページは上限で打ち切り、空の本文を返す (無限に待たない)。"""
+    from src.grok.fetcher import BODY_RENDER_MAX_WAIT_MS, BODY_RENDER_POLL_MS
+
+    fetcher, page = _polling_fetcher(tmp_path, [""])
+
+    result = await fetcher.fetch("https://grok.com/chat/x")
+
+    assert result.body_text == ""
+    calls = page.wait_for_timeout.await_args_list
+    poll_waits = [c for c in calls if c.args == (BODY_RENDER_POLL_MS,)]
+    assert len(poll_waits) == BODY_RENDER_MAX_WAIT_MS // BODY_RENDER_POLL_MS
+
+
+@pytest.mark.asyncio
+async def test_fast_page_does_not_poll(tmp_path: Path) -> None:
+    """最初から本文があるページは追加で待たない (速いページの所要は変わらない)。"""
+    from src.grok.fetcher import BODY_RENDER_POLL_MS
+
+    fetcher, page = _polling_fetcher(tmp_path, ["y" * 500])
+
+    result = await fetcher.fetch("https://grok.com/chat/x")
+
+    assert result.body_text == "y" * 500
+    calls = page.wait_for_timeout.await_args_list
+    assert not [c for c in calls if c.args == (BODY_RENDER_POLL_MS,)]
