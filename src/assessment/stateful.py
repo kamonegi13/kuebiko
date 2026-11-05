@@ -1867,6 +1867,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     for j in judgments:
         p = meta_by_id[j.id]
         sid = p["sid"]
+        touched_row = None  # 既存 situation の更新対象 (書き込みは atomic ブロックで)
         if sid is None:
             pir_ids = _judgment_pir_ids(j, entities_by_id)
             row = store.open_situation(
@@ -1930,48 +1931,53 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 for extra in (hold_note, *guard.notes):
                     if extra:
                         note = f"{note} / {extra}" if note else extra
-            store.touch_situation(sid, last_evidence_at=now_iso, status="active")
-            # 同一性追従 (P2): 評価済み claim が title と乖離したら title を進める。
-            # 単発事象で開いた Situation が続報で scope 拡大しても「〜が実施された」の
-            # ままにならない (claim は incremental の sanity ガード済み。id は不変)。
-            # 常設情報要求は対象外 — 問いは不変で動くのは答えだけ (title_follows_claim)。
-            if j.claim and j.claim != row.title and title_follows_claim(row):
-                store.update_title(sid, j.claim)
-                _log.info("situation_title_evolved", situation=sid, title=j.claim[:80])
+            touched_row = row
         if p["fired"]:
             note = (note + " / " if note else "") + FIRED_INDICATOR_MARKER + "; ".join(p["fired"])
-        rev_row = _revision_from_judgment(
-            j, situation_id=sid, delta_type=delta, delta_note=note, now_iso=now_iso
-        )
-        store.add_revision(rev_row)
-        revisions += 1
-        if delta == "hypothesis_flip":
-            flips += 1
-        # 証拠の永続化 (状態分離): ACH 引用は評価として上書き (毎時割当が先行した記事の
-        # 評価を落とさない = 旧 add_evidence の冪等 skip が招いた silent 損失の根治)、
-        # 引用に至らなかった割当分は観測のみ、prompt に読ませた記事は read_at で読了を刻む。
-        cited = {ev.article_id for ev in j.evidence}
-        for ev in j.evidence:
-            store.record_assessment(
-                situation_id=sid,
-                article_id=ev.article_id,
-                assessed_at=now_iso,
-                polarity=ev.polarity,
-                attribution_basis=ev.attribution_basis,
-                excerpt=ev.excerpt,
-                source_tier=ev.source_tier,
+        # LLM (guard_claim) の await は済んでいる。ここから mark_read までは await せず
+        # 1 トランザクションにする (途中失敗で「改訂だけ無い/証拠だけ無い」を残さない)。
+        with store._repo.atomic():  # noqa: SLF001
+            if touched_row is not None:
+                store.touch_situation(sid, last_evidence_at=now_iso, status="active")
+                # 同一性追従 (P2): 評価済み claim が title と乖離したら title を進める。
+                # 単発事象で開いた Situation が続報で scope 拡大しても「〜が実施された」の
+                # ままにならない (claim は incremental の sanity ガード済み。id は不変)。
+                # 常設情報要求は対象外 — 問いは不変で動くのは答えだけ (title_follows_claim)。
+                if j.claim and j.claim != touched_row.title and title_follows_claim(touched_row):
+                    store.update_title(sid, j.claim)
+                    _log.info("situation_title_evolved", situation=sid, title=j.claim[:80])
+            rev_row = _revision_from_judgment(
+                j, situation_id=sid, delta_type=delta, delta_note=note, now_iso=now_iso
             )
-        for aid in p["new_aids"]:
-            if aid not in cited:
-                store.record_assignment(
+            store.add_revision(rev_row)
+            revisions += 1
+            if delta == "hypothesis_flip":
+                flips += 1
+            # 証拠の永続化 (状態分離): ACH 引用は評価として上書き (毎時割当が先行した記事の
+            # 評価を落とさない = 旧 add_evidence の冪等 skip が招いた silent 損失の根治)、
+            # 引用に至らなかった割当分は観測のみ、prompt に読ませた記事は read_at で読了を刻む。
+            cited = {ev.article_id for ev in j.evidence}
+            for ev in j.evidence:
+                store.record_assessment(
                     situation_id=sid,
-                    article_id=aid,
-                    added_at=now_iso,
-                    assigned_by=assigned_by_aid.get(aid, "seed"),  # type: ignore[arg-type]
+                    article_id=ev.article_id,
+                    assessed_at=now_iso,
+                    polarity=ev.polarity,
+                    attribution_basis=ev.attribution_basis,
+                    excerpt=ev.excerpt,
+                    source_tier=ev.source_tier,
                 )
-        read_aids = [str(a) for a in p.get("read_aids", [])]
-        if read_aids:
-            store.mark_read(situation_id=sid, article_ids=read_aids, read_at=now_iso)
+            for aid in p["new_aids"]:
+                if aid not in cited:
+                    store.record_assignment(
+                        situation_id=sid,
+                        article_id=aid,
+                        added_at=now_iso,
+                        assigned_by=assigned_by_aid.get(aid, "seed"),  # type: ignore[arg-type]
+                    )
+            read_aids = [str(a) for a in p.get("read_aids", [])]
+            if read_aids:
+                store.mark_read(situation_id=sid, article_ids=read_aids, read_at=now_iso)
         counts = store.evidence_state_counts([sid]).get(sid, {})
         # 段C: delta を estimate の一級データとして judgment に刻む (render は射影に徹する)
         enriched.append(
