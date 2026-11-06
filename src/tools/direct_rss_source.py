@@ -35,6 +35,7 @@ from src.sources import source_store
 from src.tools.article_model import Article
 from src.tools.fetch_policy import FEED_ACCEPT, staged_get
 from src.tools.hostile_fetch import register_tagged_url
+from src.tools.rss_unseen_breakdown import compute_unseen_breakdown
 from src.tools.source_fetch_outcome import SourceFetchOutcome
 from src.tools.url_normalizer import url_hash
 from src.tools.user_agent import bot_user_agent
@@ -389,6 +390,33 @@ class DirectRssSource:
             for r in self.last_results
         ]
 
+    def _log_unseen_breakdown(
+        self,
+        unseen_by_feed: dict[str, tuple[Article, ...]],
+        selected: list[Article],
+        now: datetime,
+    ) -> None:
+        """未見プールの年齢別・feed 別の内訳を 1 行で記録 (選抜は変えない、失敗しても止めない)。"""
+        try:
+            b = compute_unseen_breakdown(
+                unseen_by_feed, selected, per_feed_limit=self._per_feed_limit, now=now
+            )
+            _log.info(
+                "rss_unseen_breakdown",
+                unseen_total=sum(len(v) for v in unseen_by_feed.values()),
+                selected_total=len(selected),
+                unseen_by_age=dict(b.unseen_by_age),
+                selected_by_age=dict(b.selected_by_age),
+                top_feeds=[
+                    {"feed": e.feed, "unseen": e.unseen, "oldest_age_h": e.oldest_age_hours}
+                    for e in b.top_feeds
+                ],
+                feeds_at_per_feed_limit=b.feeds_at_per_feed_limit,
+                per_feed_limit=self._per_feed_limit,
+            )
+        except Exception as exc:
+            _log.warning("rss_unseen_breakdown_failed", error_type=type(exc).__name__)
+
     def _select_unseen_fair(
         self,
         pool: list[Article],
@@ -433,6 +461,8 @@ class DirectRssSource:
             by_feed.setdefault(article.feed_title, []).append(article)
         for lst in by_feed.values():
             lst.sort(key=lambda a: a.published, reverse=True)
+        # 選抜は by_feed の lst を pop するため、記録用に選抜前の写しを持つ (記録のみ)
+        unseen_by_feed = {n: tuple(lst) for n, lst in by_feed.items()}
 
         selected: list[Article] = []
         mode = order_mode or fair_order_from_env()
@@ -444,6 +474,7 @@ class DirectRssSource:
             if lst:
                 queues.append((name, lst))
         selected.sort(key=lambda a: a.published, reverse=True)
+        self._log_unseen_breakdown(unseen_by_feed, selected, now)
 
         stats = {
             "pool_seen": len(seen & set(hashes)),
