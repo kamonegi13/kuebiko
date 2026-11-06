@@ -192,8 +192,9 @@ _KIND_CLASSIFY_PER_RUN = 120
 
 
 def _pair_llm(config: AppConfig) -> LLMClient | None:
-    """pair 判定の LLM。旗 EVENTNEWS_PAIR_LLM=0 なら作らない (None = LLM を呼ばない)。"""
-    if not pair_model.is_llm_enabled():
+    """pair 判定の LLM。旗 EVENTNEWS_PAIR_LLM=0、または PAIR_MODEL_CHECK=fail で判定器が
+    学習時と食い違うなら作らない (None = LLM を呼ばず LLM なしの閾値で判定する)。"""
+    if not pair_model.llm_allowed(pair_model.load_model()):
         return None
     return build_llm_for(Step.PAIR_JUDGE, config)
 
