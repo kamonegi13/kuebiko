@@ -360,6 +360,7 @@ async def run_daily_heartbeat() -> None:
             now=datetime.now(UTC),
         )
         from src.ops.runtime_changes import build_runtime_change_line
+        from src.ui.services.brief_silence import build_brief_silence_line
         from src.ui.services.collection_gap_watch import build_collection_gap_line
         from src.ui.services.fill_rate_audit import build_heartbeat_fill_line
         from src.ui.services.ledger_unread_watch import build_ledger_unread_line
@@ -386,6 +387,7 @@ async def run_daily_heartbeat() -> None:
                 build_veto_sample_line(),
                 build_token_cap_line(repo),
                 build_output_drift_line(repo),
+                build_brief_silence_line(),
             ),
         )
         from src.ui.services.ops_notify import post_ops_message
