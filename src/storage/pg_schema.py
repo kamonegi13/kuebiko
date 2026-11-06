@@ -1067,13 +1067,6 @@ CREATE TABLE IF NOT EXISTS tuning_labels (
 
 ALTER TABLE tuning_labels ADD COLUMN IF NOT EXISTS snapshot TEXT;
 
--- SFT 教師データ用: 生成に使った基底プロンプト (書き直しヒント抜き) を版と対で残す。
--- メンバー記事は後から合流して動くため、事後の再構成では正確な対にならない
--- (2026-08-27)。公開 API には出さない (内部の学習データ)。
-ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS prompt_text TEXT;
--- 群化シャドーへ ML の判定を併記する (2026-08-31)。既存行は NULL のまま。
-ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_proba REAL;
-ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_joined INTEGER;
 -- 情勢どうしの統合 (2026-09-22)。吸収された側が統合先を指す (redirect + 墓標)。
 ALTER TABLE situations ADD COLUMN IF NOT EXISTS merged_into TEXT;
 
@@ -1135,6 +1128,10 @@ CREATE TABLE IF NOT EXISTS event_pair_shadow (
     ml_proba       REAL,
     ml_joined      INTEGER
 );
+-- (順序の不変条件: ALTER は対応する CREATE TABLE の後。tests/unit/test_pg_schema_order.py)
+-- 群化シャドーへ ML の判定を併記する (2026-08-31)。既存行は NULL のまま。
+ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_proba REAL;
+ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_joined INTEGER;
 
 -- 統合の判断記録 (2026-10-22)。吸収された事象 1 つ = 1 行。どの記事対 (cos・ML 確率) と
 -- どの関門の状態で結んだかを残し、誤統合を戻せるようにする。戻したら undone_at を立てる。
@@ -1313,6 +1310,10 @@ CREATE TABLE IF NOT EXISTS event_item_versions (
     repaired_ids    INTEGER  NOT NULL DEFAULT 0,
     PRIMARY KEY (item_id, version)
 );
+-- SFT 教師データ用: 生成に使った基底プロンプト (書き直しヒント抜き) を版と対で残す。
+-- メンバー記事は後から合流して動くため、事後の再構成では正確な対にならない
+-- (2026-08-27)。公開 API には出さない (内部の学習データ)。
+ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS prompt_text TEXT;
 
 -- BOOL は使わない (dual-backend 規律) ため contributed_new_facts は SMALLINT (0/1)。
 CREATE TABLE IF NOT EXISTS event_item_members (
