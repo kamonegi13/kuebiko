@@ -124,3 +124,75 @@ class TestPrefetchThinBodies:
         enriched, count = await filters_mod._prefetch_thin_bodies([thin], min_chars=600)
         assert count == 0
         assert enriched[0].body_text is None  # 失敗時は従来挙動 (None) のまま
+
+
+class TestPrefetchResolvePublished:
+    """P0-14: prefetch でも scraper の代用公開日を抽出日で解決する (旗つき)。"""
+
+    @staticmethod
+    def _placeholder() -> Article:
+        return Article(
+            id="ph",
+            title="記事タイトル",
+            url="https://kuebiko.example/p",
+            summary_html="短い",
+            published=datetime(2026, 11, 5, tzinfo=UTC),
+            feed_title="Feed",
+            feed_url="https://kuebiko.example/feed",
+            published_is_placeholder=True,
+        )
+
+    @staticmethod
+    def _results(published: datetime | None) -> dict[str, ExtractionResult]:
+        return {
+            "https://kuebiko.example/p": ExtractionResult(
+                url="https://kuebiko.example/p",
+                success=True,
+                text="抽出された本文" * 50,
+                published_date=published,
+            )
+        }
+
+    @pytest.mark.asyncio
+    async def test_default_off_keeps_placeholder(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import src.pipeline.filters as filters_mod
+
+        monkeypatch.delenv("PREFETCH_RESOLVE_PUBLISHED", raising=False)
+        res = self._results(datetime(2026, 11, 1, tzinfo=UTC))
+        monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
+        enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)
+        assert enriched[0].published_is_placeholder is True
+        assert enriched[0].published == datetime(2026, 11, 5, tzinfo=UTC)
+
+    @pytest.mark.asyncio
+    async def test_flag_on_resolves_published(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import src.pipeline.filters as filters_mod
+
+        monkeypatch.setenv("PREFETCH_RESOLVE_PUBLISHED", "1")
+        res = self._results(datetime(2026, 11, 1, tzinfo=UTC))
+        monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
+        enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)
+        assert enriched[0].published_is_placeholder is False
+        assert enriched[0].published == datetime(2026, 11, 1, tzinfo=UTC)
+
+    @pytest.mark.asyncio
+    async def test_flag_on_without_extracted_date_keeps_placeholder(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import src.pipeline.filters as filters_mod
+
+        monkeypatch.setenv("PREFETCH_RESOLVE_PUBLISHED", "1")
+        res = self._results(None)
+        monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
+        enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)
+        assert enriched[0].published_is_placeholder is True
+
+    @pytest.mark.asyncio
+    async def test_flag_on_rejects_implausible_date(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import src.pipeline.filters as filters_mod
+
+        monkeypatch.setenv("PREFETCH_RESOLVE_PUBLISHED", "1")
+        res = self._results(datetime(2020, 1, 1, tzinfo=UTC))
+        monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
+        enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)
+        assert enriched[0].published_is_placeholder is True

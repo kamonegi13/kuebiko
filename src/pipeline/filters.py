@@ -519,6 +519,16 @@ async def _rescue_geopolitical(
     return out, rescued
 
 
+#: prefetch で抽出したページ公開日を代用値の記事に充てる (P0-14)。既定 0 = 従来どおり充てない。
+PREFETCH_RESOLVE_PUBLISHED_ENV = "PREFETCH_RESOLVE_PUBLISHED"
+
+
+def is_prefetch_resolve_published_enabled() -> bool:
+    """``PREFETCH_RESOLVE_PUBLISHED`` が有効か (既定 off、1/true/on/yes のみ on)。"""
+    raw = os.environ.get(PREFETCH_RESOLVE_PUBLISHED_ENV, "0").strip().lower()
+    return raw in {"1", "true", "on", "yes"}
+
+
 async def _prefetch_thin_bodies(
     articles: list[Article],
     *,
@@ -531,6 +541,8 @@ async def _prefetch_thin_bodies(
     判定し、重要記事 (例: 中国/北朝鮮 APT 関連) を誤って低評価しがち。trafilatura
     (LLM 不要) で本文を取得して ``body_text`` を埋めた Article に差し替え、triage の
     判定材料を厚くする。survivor は本処理 (_process_article) で再抽出しない。
+
+    ``PREFETCH_RESOLVE_PUBLISHED=1`` なら、公開日が代用値の記事に抽出した公開日も充てる。
 
     Grok 記事 (triage 対象外) と既に厚い記事はスキップ。抽出失敗はそのまま通す
     (graceful、body_text=None のまま従来挙動)。戻り値: (enriched, prefetched_count)。
@@ -547,6 +559,9 @@ async def _prefetch_thin_bodies(
     if not targets_idx:
         return articles, 0
 
+    from src.pipeline.briefing import _resolve_published
+
+    resolve_published = is_prefetch_resolve_published_enabled()
     enriched = list(articles)
     sem = asyncio.Semaphore(max_concurrency)
 
@@ -570,7 +585,12 @@ async def _prefetch_thin_bodies(
                 _log.info("thin_prefetch_block_page", article_id=a.id)
                 return
             if extraction.success and extraction.text.strip():
-                enriched[idx] = a.model_copy(update={"body_text": extraction.text})
+                updated = a.model_copy(update={"body_text": extraction.text})
+                # prefetch した記事は本処理で再抽出されず _resolve_published が走らない
+                # ため、scraper の代用公開日がここで解決しないと取込時刻のまま残る (P0-14)。
+                enriched[idx] = (
+                    _resolve_published(updated, extraction) if resolve_published else updated
+                )
 
     async with ContentExtractor() as extractor:
         await asyncio.gather(*[_one(i) for i in targets_idx])

@@ -238,6 +238,8 @@ services:
       TTP_LIMIT: ${TTP_LIMIT:-on}
       # 深刻度の軸の矛盾 (impact が被害あり なのに recoverability=not_applicable) の扱い。shadow=ログのみ (既定) / 1=unknown に直す / 0=無効
       AXES_RECOVERABILITY_FIX: ${AXES_RECOVERABILITY_FIX:-shadow}
+      # prefetch した記事の代用公開日 (scraper) を抽出したページ公開日で解決 (P0-14、既定 0 = 従来どおり)
+      PREFETCH_RESOLVE_PUBLISHED: ${PREFETCH_RESOLVE_PUBLISHED:-0}
       # 取得の公平枠の feed 巡回順 (10-31、rotate=時刻で開始位置を回す / name=旧挙動 / oldest)。戻すなら .env に RSS_FAIR_ORDER=name を書き kuebiko を再作成
       RSS_FAIR_ORDER: ${RSS_FAIR_ORDER:-rotate}
       # 収集 run の soft deadline の予備秒 (10-31 に 300 → 150。後処理は実測 5 秒。**source.type=rss のみ**、grok_email・web_scraper_cluster は 300 のまま)。戻すなら .env に PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS=300 を書き kuebiko を再作成
