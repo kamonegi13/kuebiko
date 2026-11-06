@@ -1507,6 +1507,15 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             high_floor=len(high_ids - rollup_ids),
             rollup_dropped=len(rollup_ids),
         )
+    _record_detect_scores(
+        store=store,
+        run_at=now_iso,
+        scores=ml_scores,
+        kinds=ml_kinds,
+        detect_input=detect_input,
+        llm_input=llm_input,
+        floor_ids=ml_floor,
+    )
     # detect の決定 (従来の LLM detect + ML 和集合 + 束ねの関門、または DETECT_DECOMPOSE=1 の
     # 分けた形)。束ねの記録 (detect_bundles) の行もここで作る
     detect_ctx = DetectContext(
@@ -2569,6 +2578,50 @@ async def _ensure_severity_axes(
         bodies=severity_axes.fetch_bodies(repo, [t[0] for t in triples]),
         published=severity_axes.fetch_published(repo, [t[0] for t in triples]),
     )
+
+
+def _record_detect_scores(
+    *,
+    store: SituationStore,
+    run_at: str,
+    scores: dict[str, float],
+    kinds: dict[str, str],
+    detect_input: list[dict[str, object]],
+    llm_input: list[dict[str, object]],
+    floor_ids: set[str],
+) -> None:
+    """採点した全候補の確率と前段の扱いを記録する (P0-17、旗 off / 採点無しなら何もしない)。
+
+    記録だけで開設・合流は変えない。失敗しても detect を止めない。
+    """
+    from src.assessment.detect_score_record import build_score_records, score_record_enabled
+    from src.synthesis.grounded import detect_ml
+
+    if not score_record_enabled() or not scores:
+        return
+    try:
+        model = detect_ml.load_detect_model()
+        if model is None:
+            return
+        rollup_ids = {
+            str(a.get("article_id", ""))
+            for a in detect_input
+            if detect_ml.is_rollup_title(str(a.get("title", "") or ""))
+        }
+        records = build_score_records(
+            run_at=run_at,
+            scores=scores,
+            kinds=kinds,
+            llm_input_ids={str(a.get("article_id", "")) for a in llm_input},
+            floor_ids=floor_ids,
+            rollup_ids=rollup_ids,
+            threshold=model.threshold,
+            axes_model=model.axes_model,
+        )
+        store.record_detect_candidates(records)
+        _log.info("detect_score_recorded", rows=len(records))
+    except Exception as exc:  # noqa: BLE001 — 記録は本体の可用性に影響させない
+        _log.warning("detect_score_record_failed", error=type(exc).__name__)
 
 
 def _record_detect_ml_shadow(

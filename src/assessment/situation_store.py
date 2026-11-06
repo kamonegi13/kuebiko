@@ -22,6 +22,7 @@ from src.storage.run_history import DEFAULT_DB_PATH, RunHistoryRepository
 
 if TYPE_CHECKING:
     from src.assessment.detect_bundle_log import BundleRecord
+    from src.assessment.detect_score_record import CandidateScoreRecord
 
 _log = get_logger(__name__)
 
@@ -860,6 +861,27 @@ class SituationStore(SituationMarksMixin):
                     "(run_at, article_id, probability, kind, llm_opened) VALUES (?,?,?,?,?)",
                     (run_at, aid, float(prob), kind, 1 if opened else 0),
                 )
+
+    def record_detect_candidates(self, records: Sequence[CandidateScoreRecord]) -> None:
+        """detect ML の候補ごとの確率の記録 (P0-17、挙動は変えない)。同 run 内の重複は無視。"""
+        if not records:
+            return
+        with self._repo._connect() as conn:  # noqa: SLF001
+            for r in records:
+                conn.execute(
+                    "INSERT OR IGNORE INTO detect_candidate_records (run_at, article_id, "
+                    "probability, kind, in_llm_input, is_floor, is_rollup, threshold, "
+                    "axes_model) VALUES (?,?,?,?,?,?,?,?,?)",
+                    r.to_row(),
+                )
+
+    def purge_detect_candidates(self, *, before_iso: str) -> int:
+        """detect_candidate_records の retention。削除行数を返す。"""
+        with self._repo._connect() as conn:  # noqa: SLF001
+            cur = conn.execute(
+                "DELETE FROM detect_candidate_records WHERE run_at < ?", (before_iso,)
+            )
+            return int(cur.rowcount if cur.rowcount is not None else 0)
 
     def record_detect_bundles(self, records: Sequence[BundleRecord]) -> None:
         """detect の束ねの記録 (M2、挙動は変えない)。空なら何もしない。"""

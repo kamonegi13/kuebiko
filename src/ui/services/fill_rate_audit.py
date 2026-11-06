@@ -477,6 +477,17 @@ METRICS: tuple[FillMetric, ...] = (
             " AND (i.merged_into IS NULL OR i.merged_into = ''))"
         ),
     ),
+    # detect ML の候補ごとの確率の記録 (2026-11、P0-17、DETECT_SCORE_RECORD=1)。列ではないので
+    # 「その日 (UTC) に記録が 1 件でもあるか」を日の代理にする (geo_rescue_shadow と同じ形)。
+    # 消費者は detect_candidate_records を読む閾値・top_k の再校正と前段で落ちた記事の事後検証。
+    # 監視対象は**完全な沈黙** (採点・記録の断線)。旗が 0 の間は 0% が正常
+    FillMetric(
+        "detect_candidate_records",
+        "detect候補の確率の記録",
+        "EXISTS (SELECT 1 FROM detect_candidate_records d"
+        " WHERE substr(d.run_at, 1, 10) = substr(a.created_at, 1, 10))",
+        None,
+    ),
     # 本文の訳 (body_ja、2026-10-29 P0-24)。消費者は translate_attempts のバックオフ付き
     # 未訳キュー (list_articles_untranslated) と記事詳細の訳表示。母集団は本文のある記事 —
     # 低下は「翻訳キューが詰まった (先頭詰まり・写しの判定の過敏化)」。日本語原文は ''

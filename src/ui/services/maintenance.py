@@ -36,6 +36,8 @@ def body_purge_days() -> int:
 # situation_detection_log の retention は ledger.py と同一 SSoT (replay の材料、365 日)
 # detect_bundles (束ねの記録、M2) は評価の正解づくりに使うので長めに残す
 _DETECT_BUNDLES_RETENTION_DAYS = 180
+# detect ML の候補ごとの確率 (P0-17) も閾値・top_k の再校正の材料なので同じ 180 日
+_DETECT_CANDIDATES_RETENTION_DAYS = 180
 # articles.body / body_ja / linked_context の retention。2026-10-29 に既定を「消さない」
 # (0) へ変更 (利用者判断 J1: 過去の記事を検索できるよう本文はローカル Tier2 に全て残す)。
 # 公開面 (標準・アドバンスド) が本文を持たない関門は不変 (CLAUDE.md §9)。旗
@@ -195,4 +197,12 @@ def _purge_detection_log(repo: RunHistoryRepository) -> int:
         _log.info("detect_bundles_purged", purged=bundles)
     except Exception as e:  # noqa: BLE001 — 記録表の purge 失敗は衛生バッチを止めない
         _log.warning("detect_bundles_purge_failed", error=type(e).__name__)
+    try:
+        cand_cutoff = (
+            datetime.now(UTC) - timedelta(days=_DETECT_CANDIDATES_RETENTION_DAYS)
+        ).isoformat()
+        cands = store.purge_detect_candidates(before_iso=cand_cutoff)
+        _log.info("detect_candidates_purged", purged=cands)
+    except Exception as e:  # noqa: BLE001 — 記録表の purge 失敗は衛生バッチを止めない
+        _log.warning("detect_candidates_purge_failed", error=type(e).__name__)
     return purged

@@ -193,6 +193,9 @@ services:
       PIPELINE_TIMEOUT_SLEEP_AWARE: ${PIPELINE_TIMEOUT_SLEEP_AWARE:-shadow}
       # timeout で失敗した当日の日次ジョブの自動再実行。0=off / shadow=該当をログに出すだけ(再実行しない) / 1=再実行
       JOB_RECOVERY_TIMEOUT_RETRY: ${JOB_RECOVERY_TIMEOUT_RETRY:-shadow}
+      # detect ML の採点した全候補の確率と前段の扱いを detect_candidate_records に記録する (P0-17、
+      # 記録だけで開設は変えない)。既定 0
+      DETECT_SCORE_RECORD: ${DETECT_SCORE_RECORD:-0}
       # 台帳の割当に埋込の確認を課す (2026-09-24)。規則の「同じ情勢」率は anchor 31% /
       # token 4% (Opus 盲検 362 組) で、類似度 0.6 の確認で精度 28% → 67%・同じ情勢の 86% を残す。
       # off / shadow (落ちるはずの割当をログに出すだけ) / on (落ちた記事を未割当へ戻す)。

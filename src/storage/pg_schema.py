@@ -1261,6 +1261,23 @@ CREATE TABLE IF NOT EXISTS detect_ml_shadow (
     PRIMARY KEY (run_at, article_id)
 );
 
+-- detect ML の候補ごとの確率の記録 (P0-17、DETECT_SCORE_RECORD=1)。採点した全候補の確率と
+-- 前段 (上位 K + 下限保証) の扱い。記録だけで開設は変えない。本文は持たない。
+CREATE TABLE IF NOT EXISTS detect_candidate_records (
+    run_at        TEXT    NOT NULL,
+    article_id    TEXT    NOT NULL,
+    probability   REAL    NOT NULL,
+    kind          TEXT    NOT NULL,
+    in_llm_input  INTEGER NOT NULL DEFAULT 0,
+    is_floor      INTEGER NOT NULL DEFAULT 0,
+    is_rollup     INTEGER NOT NULL DEFAULT 0,
+    threshold     REAL    NOT NULL,
+    axes_model    TEXT    NOT NULL DEFAULT '',
+    PRIMARY KEY (run_at, article_id)
+);
+CREATE INDEX IF NOT EXISTS idx_detect_candidate_records_article
+    ON detect_candidate_records(article_id);
+
 -- detect が束ねた記事の記録 (2026-10-16、M2)。LLM の束ね (llm_article_ids) と後処理後の塊
 -- (final_article_ids)・開設/合流/見送りの結果を残す。variant: current = 本番の detect、
 -- decompose_shadow / decompose = 分けた形 (DETECT_DECOMPOSE)。記録だけで挙動は変えない。
