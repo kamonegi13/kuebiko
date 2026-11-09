@@ -174,6 +174,28 @@ class TestSpotlight:
         assert cands[0]["summary"] == f"{_SPOT_ANCHOR} number 1."
         assert staged.prompt_chosen_indexes(_stage_prompt("notes", chosen=(2, 5))) == [2, 5]
 
+    def test_prompt_candidates_keeps_multiline_summary(self) -> None:
+        """要約の 2 行目以降も照合範囲に入る (11-09: 1 行目だけで anchor を誤って落とした)。"""
+        cands = _cands(3)
+        cands[0] = {
+            **cands[0],
+            "summary": "line one\nsecond line text\n\nthird para",
+            "ttps": ["T1566"],
+        }
+        cands[2] = {**cands[2], "summary": "last one\nlast second line"}
+        prompt = staged.build_stage_prompt(
+            "events",
+            chosen=[],
+            pir=_Pir(),
+            period_label="p",
+            candidate_articles=cands,
+            ledger_situations=[],
+        )
+        got = staged.prompt_candidates(prompt)
+        assert got[0]["summary"] == "line one\nsecond line text\n\nthird para"
+        assert got[1]["summary"] == f"{_SPOT_ANCHOR} number 2."
+        assert got[2]["summary"] == "last one\nlast second line"
+
     def test_merged_valid_passes(self) -> None:
         assert n20.schema_errors_spotlight(_spot(), _stage_prompt("events")) == []
 
