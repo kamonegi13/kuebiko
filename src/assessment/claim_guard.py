@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
@@ -201,23 +202,109 @@ def direction_gate_mode() -> str:
     return mode if mode in ("on", "shadow", "off") else "shadow"
 
 
+@dataclass(frozen=True)
+class _NullDirection:
+    """「変化なし」側の見立て: claim が変化を肯定する語 (contra) を含み、変化なしを保つ語 (keep)
+    を含まないとき食い違い。"""
+
+    contra: str
+    keep: str
+    hint: str
+
+
+_NOT_ASSERTED_RE = re.compile(r"[^、。]{0,25}とは(?:言えない|いえない|認められない|判断できない)")
+
+_NULL_DIRECTIONS: dict[str, _NullDirection] = {
+    "trend_flat": _NullDirection(
+        contra=r"悪化(?:の傾向|傾向)?(?:は維持|にある|している|しており|しつつある|が(?:進|続|確認))|悪化と(?:判断|評価)",
+        keep=r"横ばい|変動の範囲内|大きな変化は|趨勢(?:と呼べる)?[^、。]{0,6}ない",
+        hint="横ばい (変動の範囲内で趨勢と呼べる変化はない) と読める文にする (悪化と断定しない)",
+    ),
+    "threshold_within_normal": _NullDirection(
+        contra=r"段階が上がっ|(?:水準|閾値)を(?:遥かに)?[越超]え(?:た|て(?:い)?る)|質的に(?:異なる|新しい)段階",
+        keep=r"平時の(?:変動|水準|範囲)|変動の範囲内|[越超]えて(?:い)?ない",
+        hint="平時の変動内 (水準を越えていない) と読める文にする (段階が上がったと断定しない)",
+    ),
+}
+
+
 def direction_conflict(hypothesis_id: str, claim: str) -> str:
-    """claim が見立ての向きを否定し、肯定する語を含まないなら最初の否定語、さもなくば空文字。"""
-    d = _DIRECTIONS.get(hypothesis_id)
-    if d is None or not claim.strip():
+    """claim が見立ての向きと食い違うなら最初の該当語、さもなくば空文字。
+
+    変化側の見立て = 否定語を含み肯定語を含まない / 変化なし側の見立て = 変化を肯定する語を含み
+    変化なしを保つ語を含まない。
+    """
+    if not claim.strip():
         return ""
-    deny = re.compile(f"{_DENY_COMMON}|{d.deny_extra}")
     stripped = _DENIED_ASSERTION_RE.sub("", claim)
-    denial = deny.search(claim)
+    n = _NULL_DIRECTIONS.get(hypothesis_id)
+    if n is not None:
+        stripped = _NOT_ASSERTED_RE.sub("", stripped)
+        hit = re.search(n.contra, stripped)
+        return hit.group(0) if hit and not re.search(n.keep, stripped) else ""
+    d = _DIRECTIONS.get(hypothesis_id)
+    if d is None:
+        return ""
+    denial = re.search(f"{_DENY_COMMON}|{d.deny_extra}", claim)
     if denial is None or re.search(d.affirm, stripped):
         return ""
     return denial.group(0)
 
 
 def direction_hint(hypothesis_id: str) -> str:
-    """書き直しのプロンプトへ渡す、新しい見立ての向きの一文 (対象外の見立ては空)。"""
+    """書き直しのプロンプトへ渡す、見立ての向きの一文 (対象外の見立ては空)。"""
     d = _DIRECTIONS.get(hypothesis_id)
-    return d.hint if d else ""
+    if d is not None:
+        return d.hint
+    n = _NULL_DIRECTIONS.get(hypothesis_id)
+    return n.hint if n else ""
+
+
+_logged_stuck: dict[str, str] = {}
+
+
+def _log_stuck_once_a_day(situation: str, hypothesis: str, term: str) -> None:
+    """固着の記録は situation ごとに 1 日 1 回 (プロセス内。日付が変われば再び出す)。"""
+    today = datetime.now(UTC).date().isoformat()
+    if _logged_stuck.get(situation) == today:
+        return
+    _logged_stuck[situation] = today
+    _log.warning(
+        "claim_direction_gate_nonflip", situation=situation, hypothesis=hypothesis, term=term
+    )
+
+
+async def rewrite_claim_for_direction(
+    *, llm: LLMClient, j: KeyJudgment, title: str, question: str
+) -> str:
+    """動いていない見立てと食い違う固着 claim を 1 回書き直す。失敗・空・不正は空文字。"""
+    from src.synthesis.grounded.incremental import is_sane_japanese_claim
+    from src.synthesis.grounded.passes import _render
+
+    prompt = _render(
+        "synthesis/claim_direction_rewrite.j2",
+        situation_title=title,
+        question=question,
+        label=_label(j.leading_hypothesis),
+        direction_hint=direction_hint(j.leading_hypothesis),
+        current_claim=j.claim,
+    )
+    try:
+        wire = await llm.generate_structured(
+            prompt,
+            _WireClaim,
+            temperature=_TEMPERATURE,
+            max_tokens=_MAX_TOKENS,
+            think=False,
+            max_attempts=1,
+        )
+    except Exception as e:  # noqa: BLE001 — 台帳更新を止めない
+        _log.warning("claim_direction_rewrite_failed", situation=j.id, error=type(e).__name__)
+        return ""
+    revised = wire.claim.strip()
+    if not revised or revised == j.claim.strip() or not is_sane_japanese_claim(revised):
+        return ""
+    return revised
 
 
 def _label(hypothesis_id: str) -> str:
@@ -287,28 +374,31 @@ async def apply_direction_gate(
     title: str,
     flip_confirmed: bool,
 ) -> tuple[KeyJudgment, str]:
-    """反転確定した claim が新しい見立ての向きを否定していたら (on) 1 回だけ書き直し、なお
-    食い違えば前回 claim を保持する。返り値 = (判定, 注記)。shadow は記録のみ。"""
+    """claim が見立ての向きと食い違っていたら (on) 1 回だけ書き直し、なお食い違えば前回 claim を
+    保持する (反転・固着の両方)。返り値 = (判定, 注記)。shadow は記録のみ (固着は 1 日 1 回)。"""
     mode = direction_gate_mode()
     if mode == "off" or prev is None:
         return j, ""
     term = direction_conflict(j.leading_hypothesis, j.claim)
     if not term:
         return j, ""
-    if not flip_confirmed:  # 見立てが動いていない固着は対象外。件数だけ記録する
-        _log.warning("claim_direction_gate_nonflip", situation=j.id, term=term)
-        return j, ""
     if mode == "shadow":
-        _log.warning(
-            "claim_direction_gate_shadow",
-            situation=j.id,
-            hypothesis=j.leading_hypothesis,
-            term=term,
+        if flip_confirmed:
+            _log.warning(
+                "claim_direction_gate_shadow",
+                situation=j.id,
+                hypothesis=j.leading_hypothesis,
+                term=term,
+            )
+            return j, "claim が新しい見立ての向きと食い違う (記録のみ)"
+        _log_stuck_once_a_day(j.id, j.leading_hypothesis, term)
+        return j, ""
+    if flip_confirmed:
+        revised = await rewrite_claim_on_flip(
+            llm=llm, j=j, prev=prev, title=title, question=question, with_direction=True
         )
-        return j, "claim が新しい見立ての向きと食い違う (記録のみ)"
-    revised = await rewrite_claim_on_flip(
-        llm=llm, j=j, prev=prev, title=title, question=question, with_direction=True
-    )
+    else:  # 見立ては動いていない: 反転用でない専用プロンプトで 1 回
+        revised = await rewrite_claim_for_direction(llm=llm, j=j, title=title, question=question)
     if revised and not direction_conflict(j.leading_hypothesis, revised):
         candidate, _ = apply_subject_gate(replace(j, claim=revised), prev, question)
         if candidate.claim == revised:

@@ -83,7 +83,7 @@ async def _gate(llm: Any, j: KeyJudgment, *, flip: bool = True) -> tuple[KeyJudg
 
 
 def test_directions_reference_existing_hypotheses() -> None:
-    for hid in claim_guard._DIRECTIONS:
+    for hid in (*claim_guard._DIRECTIONS, *claim_guard._NULL_DIRECTIONS):
         assert get_hypothesis(hid) is not None
 
 
@@ -118,7 +118,7 @@ def test_crossed_and_improving_directions() -> None:
     assert not direction_conflict("trend_improving", "対処の普及で改善の傾向にある。")
 
 
-@pytest.mark.parametrize("hid", ["trend_flat", "threshold_within_normal", "unknown_id"])
+@pytest.mark.parametrize("hid", ["trend_observation_change", "unknown_id"])
 def test_non_assertive_hypotheses_are_out_of_scope(hid: str) -> None:
     assert direction_conflict(hid, DENY) == ""
     assert direction_hint(hid) == ""
@@ -151,12 +151,65 @@ async def test_off_is_noop(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_non_flip_is_not_gated(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_non_flip_on_rewrites_with_dedicated_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
     llm = _llm(GOOD)
     j, note = await _gate(llm, _j(DENY), flip=False)
-    assert (j.claim, note) == (DENY, "")
-    llm.generate_structured.assert_not_awaited()
+    assert j.claim == GOOD
+    assert "書き直し" in note
+    prompt = llm.generate_structured.await_args.args[0]
+    assert "変わっていませんが" in prompt  # 固着用プロンプト (反転用ではない)
+
+
+@pytest.mark.asyncio
+async def test_non_flip_on_holds_previous_when_still_conflicting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    j, note = await _gate(_llm("悪化を示す証拠は観測されていない。"), _j(DENY), flip=False)
+    assert j.claim == PREV_CLAIM
+    assert "前回を保持" in note
+
+
+@pytest.mark.asyncio
+async def test_non_flip_shadow_logs_once_per_day_per_situation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    claim_guard._logged_stuck.clear()
+    calls: list[str] = []
+    monkeypatch.setattr(claim_guard._log, "warning", lambda event, **kw: calls.append(event))
+    for _ in range(3):
+        j, note = await _gate(_llm(), _j(DENY), flip=False)
+        assert (j.claim, note) == (DENY, "")
+    assert calls.count("claim_direction_gate_nonflip") == 1
+    claim_guard._logged_stuck["s-1"] = "2000-01-01"  # 日付が変われば再び出す
+    await _gate(_llm(), _j(DENY), flip=False)
+    assert calls.count("claim_direction_gate_nonflip") == 2
+
+
+@pytest.mark.parametrize(
+    ("hid", "claim"),
+    [
+        ("trend_flat", "悪化傾向は維持されているが、悪化を示す証拠は追加されていない。"),
+        ("trend_flat", "日本の重要インフラに対する諜報・情報窃取は悪化している"),
+        ("threshold_within_normal", "活動の段階が上がった。"),
+    ],
+)
+def test_null_view_contradicted_by_change_claim(hid: str, claim: str) -> None:
+    assert direction_conflict(hid, claim)
+
+
+@pytest.mark.parametrize(
+    ("hid", "claim"),
+    [
+        ("trend_flat", "構成比は横ばいで、悪化の傾向にあるとは言えない。"),
+        ("trend_flat", "悪化していると判断する直接的な証拠は乏しい。"),
+        ("threshold_within_normal", "観測は限定的で平時の水準内にある。"),
+        ("threshold_within_normal", "平時の水準を越えたと判断する直接証拠は乏しい。"),
+    ],
+)
+def test_null_view_consistent_claim_does_not_conflict(hid: str, claim: str) -> None:
+    assert direction_conflict(hid, claim) == ""
 
 
 @pytest.mark.asyncio
