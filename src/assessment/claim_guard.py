@@ -287,7 +287,9 @@ async def rewrite_claim_for_direction(
         question=question,
         label=_label(j.leading_hypothesis),
         direction_hint=direction_hint(j.leading_hypothesis),
+        confidence=j.confidence,
         current_claim=j.claim,
+        evidence=_supporting_excerpts(j),
     )
     try:
         wire = await llm.generate_structured(
@@ -305,6 +307,18 @@ async def rewrite_claim_for_direction(
     if not revised or revised == j.claim.strip() or not is_sane_japanese_claim(revised):
         return ""
     return revised
+
+
+def _supporting_excerpts(j: KeyJudgment) -> list[str]:
+    """見立てを支える証拠の抜粋 (反転の書き直しと同じ選び方: supports・抜粋あり・先頭 4 件)。
+
+    抜粋は ACH が本文から引いた引用なので、固着の書き直しでは字数で切らずに渡す
+    (途中で切ると引用の意味が変わる)。反転の書き直し (``_render_prompt``) は旗 off の
+    プロンプトを変えないため従来どおり ``_EXCERPT_CHARS`` で切る。
+    """
+    return [e.excerpt for e in j.evidence if e.polarity == "supports" and e.excerpt][
+        :_MAX_EVIDENCE_SHOWN
+    ]
 
 
 def _label(hypothesis_id: str) -> str:

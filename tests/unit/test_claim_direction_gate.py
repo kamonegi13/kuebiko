@@ -286,3 +286,32 @@ def test_rewrite_prompt_is_unchanged_when_direction_hint_is_empty() -> None:
         hashlib.sha256(body.encode()).hexdigest()
         == "d38c5b77a5eff8e71fea5d94b3f488378b1616643b66d99ccd4948c34d899fa2"
     )
+
+
+@pytest.mark.asyncio
+async def test_stuck_rewrite_prompt_carries_confidence_and_whole_supporting_excerpts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """固着の書き直しにも確度と supports の抜粋を渡す (抜粋は字数で切らない、4 件まで)。"""
+    from dataclasses import replace
+
+    from src.synthesis.grounded.estimate import EvidenceItem
+
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    long_excerpt = "長い引用" * 60  # 240 字 (反転の書き直しの上限 120 字を越える)
+    evidence = (
+        EvidenceItem("a1", "unknown", "unattributed", long_excerpt, "supports"),
+        EvidenceItem("a2", "unknown", "unattributed", "反証の抜粋", "contradicts"),
+        *(
+            EvidenceItem(f"b{i}", "unknown", "unattributed", f"支持{i}", "supports")
+            for i in range(5)
+        ),
+    )
+    llm = _llm(GOOD)
+    j, _ = await _gate(llm, replace(_j(DENY), evidence=evidence), flip=False)
+    assert j.claim == GOOD
+    prompt = llm.generate_structured.await_args.args[0]
+    assert "(確度: moderate)" in prompt
+    assert f"「{long_excerpt}」" in prompt
+    assert "反証の抜粋" not in prompt
+    assert "支持2" in prompt and "支持3" not in prompt
