@@ -327,30 +327,36 @@ def _long_evidence_judgment() -> KeyJudgment:
     return replace(_j(DENY), evidence=ev)
 
 
-def test_flip_rewrite_with_direction_keeps_whole_excerpt_and_indirect_rule() -> None:
-    """旗 on の反転の書き直しは抜粋を切らず間接の推定を明記する規則を渡す。旗 off は従来どおり。"""
+def test_flip_rewrite_with_direction_keeps_whole_excerpt_and_shape_rule() -> None:
+    """旗 on の反転の書き直しは抜粋を切らず、claim の形 (短い 1 文・事例を列挙しない) を渡す。"""
     j = _long_evidence_judgment()
     on = claim_guard._render_prompt(j, _prev(), "T", QUESTION, with_direction=True)
     off = claim_guard._render_prompt(j, _prev(), "T", QUESTION, with_direction=False)
     whole = j.evidence[0].excerpt
     assert f"「{whole}」" in on
-    assert "間接の推定" in on
+    assert "事例を列挙しない" in on and "直接/間接の別" in on
+    assert "主語の事例として書かない" in on
     assert f"「{whole[:120]}」" in off
-    assert "間接の推定" not in off
+    assert "事例を列挙しない" not in off and "主語の事例として書かない" not in off
 
 
 @pytest.mark.asyncio
-async def test_stuck_rewrite_prompt_carries_indirect_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_stuck_rewrite_prompt_carries_shape_rule(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
     llm = _llm(GOOD)
     await _gate(llm, _long_evidence_judgment(), flip=False)
-    assert "間接の推定" in llm.generate_structured.await_args.args[0]
+    prompt = llm.generate_structured.await_args.args[0]
+    assert "事例を列挙しない" in prompt and "主語の事例として書かない" in prompt
 
 
-def test_indirect_claim_does_not_conflict_with_worsening() -> None:
-    """間接と明記した悪化の claim は向きの関門に当たらない。"""
-    claim = (
-        "日本での直接の確認はなく、他国・地域の事例からの間接の推定であるが、"
-        "日本の重要インフラに対する破壊・妨害は悪化している可能性がある。"
-    )
-    assert direction_conflict("trend_worsening", claim) == ""
+@pytest.mark.asyncio
+async def test_evidence_rule_is_omitted_when_no_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
+    """抜粋が 0 件なら証拠の扱いの節を出さない (形の規則は残す)。"""
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = _llm(GOOD)
+    await _gate(llm, _j(DENY), flip=False)
+    prompt = llm.generate_structured.await_args.args[0]
+    assert "事例を列挙しない" in prompt
+    assert "証拠の扱い" not in prompt
+    on = claim_guard._render_prompt(_j(DENY), _prev(), "T", QUESTION, with_direction=True)
+    assert "証拠の扱い" not in on
