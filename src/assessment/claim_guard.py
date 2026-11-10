@@ -33,6 +33,7 @@ _log = get_logger(__name__)
 
 REWRITE_FLAG_ENV = "LEDGER_CLAIM_REWRITE_ON_FLIP"
 SUBJECT_GATE_ENV = "LEDGER_CLAIM_SUBJECT_GATE"
+DIRECTION_GATE_ENV = "LEDGER_CLAIM_DIRECTION_GATE"
 _TEMPERATURE = 0.2
 _MAX_TOKENS = 600
 _MAX_EVIDENCE_SHOWN = 4
@@ -140,6 +141,85 @@ def apply_subject_gate(
     return replace(j, claim=prev.claim), "claim が問いの対象国に言及せず前回を保持"
 
 
+# ---- 見立ての向きの関門 (2026-11) ----
+# 反転確定した新しい見立てが「変化があった」側 (悪化・改善・段階が上がった) なのに、claim が
+# 「証拠は乏しい・観測されていない・据え置き」とその見立てを否定する文になる不具合の検出。
+# 仮説 id は ``synthesis.grounded.hypotheses`` の SSoT (TREND_CORE / THRESHOLD_CORE) を参照する
+# (tests が id の実在を固定)。「変化なし」側 (trend_flat 等) と原因を問う仮説は対象外。
+_DENY_COMMON = (
+    r"証拠(?:は|が|も)(?:乏しい|ない|なく|不足|見られ|確認でき|得られ)"
+    r"|観測(?:されて(?:い)?(?:ない|おらず)|されなかった|されず)"
+    r"|確認(?:されて(?:い)?(?:ない|おらず)|されなかった|されず)"
+    r"|追加されていない|据え置き|据置|変わらない|変化(?:は|が)?(?:ない|なし|見られ)"
+)
+# 否定の文脈に包まれた「と判断する直接的な証拠は乏しい」型。肯定語の判定から外す。
+_DENIED_ASSERTION_RE = re.compile(
+    r"[^、。]{0,25}(?:と判断する|と言える|と評価する|と見る)(?:だけの|に足る)?"
+    r"(?:直接的な|確かな|十分な|明確な)?(?:証拠|根拠)(?:は|も)(?:乏しい|ない|なく|不足)"
+)
+
+
+@dataclass(frozen=True)
+class _Direction:
+    """見立ての向き 1 つ分: 否定語 (共通の語に足す) と肯定語、再試行で渡す一文。"""
+
+    deny_extra: str
+    affirm: str
+    hint: str
+
+
+_DIRECTIONS: dict[str, _Direction] = {
+    "trend_worsening": _Direction(
+        deny_extra=r"横ばい|変動の範囲内|悪化(?:して(?:い)?ない|とは言えない|を示す[^、。]{0,20}(?:ない|乏しい))",
+        affirm=r"悪化(?:の傾向|傾向)?(?:にある|している|しつつある|が(?:進|続|確認))"
+        r"|悪化と(?:判断|評価)|強まって|拡大して|増加(?:して|傾向)",
+        hint="悪化していると読める文にする (悪化の根拠を述べる。据え置き・証拠不足の文にしない)",
+    ),
+    "trend_improving": _Direction(
+        deny_extra=r"横ばい|変動の範囲内|改善(?:して(?:い)?ない|とは言えない)",
+        affirm=r"改善(?:の傾向|傾向)?(?:にある|している|しつつある|が(?:進|続|確認))"
+        r"|改善と(?:判断|評価)|弱まって|低下して|減少(?:して|傾向)",
+        hint="改善している (弱まっている) と読める文にする (据え置き・証拠不足の文にしない)",
+    ),
+    "threshold_crossed": _Direction(
+        deny_extra=r"平時の(?:変動|水準|範囲)(?:内|の内側|にとどま|の範囲)|変動の範囲内|"
+        r"[越超]えて(?:い)?ない|上がったとは言えない|段階(?:は|に)(?:変わら|達し)ない",
+        affirm=r"段階が上がっ|(?:水準|閾値)を(?:遥かに)?[越超]え|質的に(?:異なる|新しい)段階|質的変化"
+        r"|(?:新たな|次の)段階(?:に入|へ)",
+        hint="平時の水準を越えた (段階が上がった) と読める文にする (平時内・据え置きの文にしない)",
+    ),
+}
+
+
+def direction_gate_mode() -> str:
+    """``LEDGER_CLAIM_DIRECTION_GATE`` (既定 shadow)。未知の値は shadow として扱う。
+
+    shadow = 食い違いをログと注記に残すだけで新 claim を採る。on = 1 回だけ向きを渡して書き直し、
+    なお食い違えば前回 claim を保持する。off = 何もしない。
+    """
+    mode = os.environ.get(DIRECTION_GATE_ENV, "shadow").strip().lower()
+    return mode if mode in ("on", "shadow", "off") else "shadow"
+
+
+def direction_conflict(hypothesis_id: str, claim: str) -> str:
+    """claim が見立ての向きを否定し、肯定する語を含まないなら最初の否定語、さもなくば空文字。"""
+    d = _DIRECTIONS.get(hypothesis_id)
+    if d is None or not claim.strip():
+        return ""
+    deny = re.compile(f"{_DENY_COMMON}|{d.deny_extra}")
+    stripped = _DENIED_ASSERTION_RE.sub("", claim)
+    denial = deny.search(claim)
+    if denial is None or re.search(d.affirm, stripped):
+        return ""
+    return denial.group(0)
+
+
+def direction_hint(hypothesis_id: str) -> str:
+    """書き直しのプロンプトへ渡す、新しい見立ての向きの一文 (対象外の見立ては空)。"""
+    d = _DIRECTIONS.get(hypothesis_id)
+    return d.hint if d else ""
+
+
 def _label(hypothesis_id: str) -> str:
     from src.synthesis.grounded.hypotheses import get_hypothesis
 
@@ -147,7 +227,9 @@ def _label(hypothesis_id: str) -> str:
     return hyp.label if hyp else hypothesis_id
 
 
-def _render_prompt(j: KeyJudgment, prev: RevisionRow, title: str, question: str) -> str:
+def _render_prompt(
+    j: KeyJudgment, prev: RevisionRow, title: str, question: str, *, with_direction: bool = False
+) -> str:
     from src.synthesis.grounded.passes import _render
 
     return _render(
@@ -156,6 +238,7 @@ def _render_prompt(j: KeyJudgment, prev: RevisionRow, title: str, question: str)
         question=question,
         prev_label=_label(prev.leading_hypothesis),
         new_label=_label(j.leading_hypothesis),
+        direction_hint=direction_hint(j.leading_hypothesis) if with_direction else "",
         confidence=j.confidence,
         prev_claim=prev.claim,
         evidence=[
@@ -171,13 +254,14 @@ async def rewrite_claim_on_flip(
     prev: RevisionRow,
     title: str,
     question: str,
+    with_direction: bool = False,
 ) -> str:
     """反転確定後の claim を書き直す。失敗・空・不正・無変化は空文字 (= 従来どおり保存)。"""
     from src.synthesis.grounded.incremental import is_sane_japanese_claim
 
     try:
         wire = await llm.generate_structured(
-            _render_prompt(j, prev, title, question),
+            _render_prompt(j, prev, title, question, with_direction=with_direction),
             _WireClaim,
             temperature=_TEMPERATURE,
             max_tokens=_MAX_TOKENS,
@@ -194,7 +278,71 @@ async def rewrite_claim_on_flip(
     return revised
 
 
+async def apply_direction_gate(
+    *,
+    llm: LLMClient,
+    j: KeyJudgment,
+    prev: RevisionRow | None,
+    question: str,
+    title: str,
+    flip_confirmed: bool,
+) -> tuple[KeyJudgment, str]:
+    """反転確定した claim が新しい見立ての向きを否定していたら (on) 1 回だけ書き直し、なお
+    食い違えば前回 claim を保持する。返り値 = (判定, 注記)。shadow は記録のみ。"""
+    mode = direction_gate_mode()
+    if mode == "off" or prev is None:
+        return j, ""
+    term = direction_conflict(j.leading_hypothesis, j.claim)
+    if not term:
+        return j, ""
+    if not flip_confirmed:  # 見立てが動いていない固着は対象外。件数だけ記録する
+        _log.warning("claim_direction_gate_nonflip", situation=j.id, term=term)
+        return j, ""
+    if mode == "shadow":
+        _log.warning(
+            "claim_direction_gate_shadow",
+            situation=j.id,
+            hypothesis=j.leading_hypothesis,
+            term=term,
+        )
+        return j, "claim が新しい見立ての向きと食い違う (記録のみ)"
+    revised = await rewrite_claim_on_flip(
+        llm=llm, j=j, prev=prev, title=title, question=question, with_direction=True
+    )
+    if revised and not direction_conflict(j.leading_hypothesis, revised):
+        candidate, _ = apply_subject_gate(replace(j, claim=revised), prev, question)
+        if candidate.claim == revised:
+            _log.warning("claim_direction_gate_retried", situation=j.id, term=term)
+            return candidate, "claim が見立ての向きと食い違い、向きを渡して書き直し"
+    _log.warning("claim_direction_gate_held", situation=j.id, hypothesis=j.leading_hypothesis)
+    return replace(j, claim=prev.claim), "claim が見立ての向きと食い違い前回を保持"
+
+
 async def guard_claim(
+    *,
+    llm: LLMClient,
+    j: KeyJudgment,
+    prev: RevisionRow | None,
+    question: str,
+    title: str,
+    flip_confirmed: bool,
+) -> GuardResult:
+    """主語の関門 → (反転確定かつ claim 同一なら) 書き直し → 書き直し結果にも関門 → 向きの関門。"""
+    result = await _guard_subject_and_rewrite(
+        llm=llm, j=j, prev=prev, question=question, title=title, flip_confirmed=flip_confirmed
+    )
+    j2, note = await apply_direction_gate(
+        llm=llm,
+        j=result.judgment,
+        prev=prev,
+        question=question,
+        title=title,
+        flip_confirmed=flip_confirmed,
+    )
+    return GuardResult(j2, (*result.notes, note) if note else result.notes)
+
+
+async def _guard_subject_and_rewrite(
     *,
     llm: LLMClient,
     j: KeyJudgment,
@@ -216,7 +364,14 @@ async def guard_claim(
         or j.claim.strip() != prev.claim.strip()
     ):
         return GuardResult(j, tuple(notes))
-    revised = await rewrite_claim_on_flip(llm=llm, j=j, prev=prev, title=title, question=question)
+    revised = await rewrite_claim_on_flip(
+        llm=llm,
+        j=j,
+        prev=prev,
+        title=title,
+        question=question,
+        with_direction=direction_gate_mode() == "on",
+    )
     if not revised:
         return GuardResult(j, tuple(notes))
     candidate, rewrite_gate = apply_subject_gate(replace(j, claim=revised), prev, question)

@@ -1,0 +1,235 @@
+"""見立ての向きの関門 (claim_guard.apply_direction_gate)。LLM は mock、判定は決定論。"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+
+from src.assessment import claim_guard
+from src.assessment.claim_guard import (
+    DIRECTION_GATE_ENV,
+    SUBJECT_GATE_ENV,
+    apply_direction_gate,
+    direction_conflict,
+    direction_gate_mode,
+    direction_hint,
+    guard_claim,
+)
+from src.assessment.situation_store import RevisionRow
+from src.synthesis.grounded.estimate import HypothesisScore, KeyJudgment
+from src.synthesis.grounded.hypotheses import get_hypothesis
+from src.synthesis.grounded.passes import _render
+
+QUESTION = "日本の重要インフラに対する諜報・情報窃取は悪化しているか"
+PREV_CLAIM = "日本の重要インフラに対する諜報・情報窃取は横ばいで推移している。"
+DENY = "日本の重要インフラに対する諜報・情報窃取が悪化していると判断する直接的な証拠は乏しい。"
+GOOD = "日本の重要インフラに対する諜報・情報窃取は、攻撃の継続が重なり悪化の傾向にあると判断する。"
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(SUBJECT_GATE_ENV, "on")
+    monkeypatch.delenv(DIRECTION_GATE_ENV, raising=False)
+
+
+def _prev() -> RevisionRow:
+    return RevisionRow(
+        situation_id="s-1",
+        rev=3,
+        claim=PREV_CLAIM,
+        claim_type="structural",
+        leading_hypothesis="trend_flat",
+        confidence="moderate",
+        confidence_basis="",
+        hypotheses_json="[]",
+        assumptions_json="[]",
+        missing_json="[]",
+        indicators_json="[]",
+        implication="",
+        delta_type="no_change",
+        delta_note="",
+        created_at="2026-10-01T00:00:00+00:00",
+    )
+
+
+def _j(claim: str, leading: str = "trend_worsening") -> KeyJudgment:
+    return KeyJudgment(
+        id="s-1",
+        claim=claim,
+        domain="cyber_incident",
+        leading_hypothesis=leading,
+        confidence="moderate",
+        confidence_basis="",
+        hypotheses=(
+            HypothesisScore(hypothesis=leading, consistent=3, inconsistent=0, verdict="leading"),
+        ),
+        evidence=(),
+    )
+
+
+def _llm(*claims: str) -> Any:
+    llm = AsyncMock()
+    llm.generate_structured.side_effect = [claim_guard._WireClaim(claim=c) for c in claims]
+    return llm
+
+
+async def _gate(llm: Any, j: KeyJudgment, *, flip: bool = True) -> tuple[KeyJudgment, str]:
+    return await apply_direction_gate(
+        llm=llm, j=j, prev=_prev(), question=QUESTION, title="T", flip_confirmed=flip
+    )
+
+
+def test_directions_reference_existing_hypotheses() -> None:
+    for hid in claim_guard._DIRECTIONS:
+        assert get_hypothesis(hid) is not None
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "日本国内の重要インフラに対する諜報・情報窃取の悪化を示す直接的な確認事案は今期も観測されておらず、判定は前回据え置きである。",
+        DENY,
+        "日本の重要インフラに対する破壊・妨害の悪化を示す新着証拠はなく、判定は据え置く",
+    ],
+)
+def test_worsening_denial_conflicts(claim: str) -> None:
+    assert direction_conflict("trend_worsening", claim)
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        GOOD,
+        "ランサムウェア被害は継続的に観測されており、悪化傾向にある。",
+        "悪化の傾向にあるが、日本国内の直接証拠は観測されていない。",
+    ],
+)
+def test_worsening_affirmation_does_not_conflict(claim: str) -> None:
+    assert direction_conflict("trend_worsening", claim) == ""
+
+
+def test_crossed_and_improving_directions() -> None:
+    assert direction_conflict("threshold_crossed", "活動は平時の水準にとどまり、判定は据え置く。")
+    assert not direction_conflict("threshold_crossed", "活動は平時の水準を遥かに超えた段階にある。")
+    assert direction_conflict("trend_improving", "改善を示す証拠は観測されていない。")
+    assert not direction_conflict("trend_improving", "対処の普及で改善の傾向にある。")
+
+
+@pytest.mark.parametrize("hid", ["trend_flat", "threshold_within_normal", "unknown_id"])
+def test_non_assertive_hypotheses_are_out_of_scope(hid: str) -> None:
+    assert direction_conflict(hid, DENY) == ""
+    assert direction_hint(hid) == ""
+
+
+def test_mode_defaults_to_shadow_and_rejects_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert direction_gate_mode() == "shadow"
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "bogus")
+    assert direction_gate_mode() == "shadow"
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "1")
+    assert direction_gate_mode() == "shadow"
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    assert direction_gate_mode() == "on"
+
+
+@pytest.mark.asyncio
+async def test_shadow_keeps_claim_and_notes() -> None:
+    llm = _llm(GOOD)
+    j, note = await _gate(llm, _j(DENY))
+    assert j.claim == DENY
+    assert "記録のみ" in note
+    llm.generate_structured.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_off_is_noop(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "off")
+    j, note = await _gate(_llm(), _j(DENY))
+    assert (j.claim, note) == (DENY, "")
+
+
+@pytest.mark.asyncio
+async def test_non_flip_is_not_gated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = _llm(GOOD)
+    j, note = await _gate(llm, _j(DENY), flip=False)
+    assert (j.claim, note) == (DENY, "")
+    llm.generate_structured.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_on_retries_once_with_direction_and_adopts_consistent_claim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = _llm(GOOD)
+    j, note = await _gate(llm, _j(DENY))
+    assert j.claim == GOOD
+    assert "書き直し" in note
+    assert llm.generate_structured.await_count == 1
+    assert "新しい見立ての向き" in llm.generate_structured.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_on_holds_previous_claim_when_retry_still_conflicts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = _llm("悪化を示す証拠は観測されていない。")
+    j, note = await _gate(llm, _j(DENY))
+    assert j.claim == PREV_CLAIM
+    assert "前回を保持" in note
+    assert llm.generate_structured.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_on_holds_previous_claim_when_retry_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = AsyncMock()
+    llm.generate_structured.side_effect = RuntimeError("boom")
+    j, _ = await _gate(llm, _j(DENY))
+    assert j.claim == PREV_CLAIM
+
+
+@pytest.mark.asyncio
+async def test_consistent_claim_passes_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = _llm()
+    j, note = await _gate(llm, _j(GOOD))
+    assert (j.claim, note) == (GOOD, "")
+    llm.generate_structured.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_guard_claim_applies_direction_gate_after_incremental_claim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = _llm(GOOD)
+    res = await guard_claim(
+        llm=llm, j=_j(DENY), prev=_prev(), question=QUESTION, title="T", flip_confirmed=True
+    )
+    assert res.judgment.claim == GOOD
+    assert any("向き" in n for n in res.notes)
+
+
+def test_rewrite_prompt_is_unchanged_when_direction_hint_is_empty() -> None:
+    """旗 off (direction_hint 空) のプロンプトは従来と同一 (運用者ペルソナ前置きを除く本体)。"""
+    text = _render(
+        "synthesis/claim_rewrite.j2",
+        situation_title="T",
+        question="Q",
+        prev_label="a",
+        new_label="b",
+        direction_hint="",
+        confidence="high",
+        prev_claim="c",
+        evidence=["e1"],
+    )
+    body = text[text.index("継続追跡") :]
+    assert (
+        hashlib.sha256(body.encode()).hexdigest()
+        == "d38c5b77a5eff8e71fea5d94b3f488378b1616643b66d99ccd4948c34d899fa2"
+    )
