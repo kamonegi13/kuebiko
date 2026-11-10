@@ -329,6 +329,8 @@ services:
       AXES_FROM_BODY: ${AXES_FROM_BODY:-0}
       # PIR 判定の理由を「40 字以内」に (s24b/s24c の教師に合わせる。既定 30 字)
       PIR_JUDGE_REASON_V2: ${PIR_JUDGE_REASON_V2:-0}
+      # PIR 判定 (SIR の主題判定) の見出しを「SIR」に (s26 の教師と同時に SW-S26 で立てる。既定 0 = 従来の「PIR」)
+      PIR_JUDGE_SIR_WORDING: ${PIR_JUDGE_SIR_WORDING:-0}
       # ACH の証拠を保存の前に 6 件へ切る (s24b/s24c の教師の形)
       ACH_EVIDENCE_CAP: ${ACH_EVIDENCE_CAP:-0}
       # YYYY-MM-01 を本当の 1 日として扱う / 相対表現のみの記事の basis を残す (vnext の判断プロンプト用)
