@@ -174,7 +174,7 @@ _DIRECTIONS: dict[str, _Direction] = {
         deny_extra=r"横ばい|変動の範囲内|悪化(?:して(?:い)?ない|とは言えない|を示す[^、。]{0,20}(?:ない|乏しい))",
         affirm=r"悪化(?:の傾向|傾向)?(?:にある|している|しつつある|が(?:進|続|確認))"
         r"|悪化と(?:判断|評価)|強まって|拡大して|増加(?:して|傾向)",
-        hint="悪化していると読める文にする (悪化の根拠を述べる。据え置き・証拠不足の文にしない)",
+        hint="悪化していると読める文にする (据え置き・証拠不足の文にしない)",
     ),
     "trend_improving": _Direction(
         deny_extra=r"横ばい|変動の範囲内|改善(?:して(?:い)?ない|とは言えない)",
@@ -312,9 +312,9 @@ async def rewrite_claim_for_direction(
 def _supporting_excerpts(j: KeyJudgment) -> list[str]:
     """見立てを支える証拠の抜粋 (反転の書き直しと同じ選び方: supports・抜粋あり・先頭 4 件)。
 
-    抜粋は ACH が本文から引いた引用なので、固着の書き直しでは字数で切らずに渡す
-    (途中で切ると引用の意味が変わる)。反転の書き直し (``_render_prompt``) は旗 off の
-    プロンプトを変えないため従来どおり ``_EXCERPT_CHARS`` で切る。
+    抜粋は ACH が本文から引いた引用なので、向きを渡す書き直し (固着・旗 on の反転) では字数で
+    切らずに渡す (途中で切ると引用の意味が変わる)。旗 off の反転の書き直しはプロンプトを
+    変えないため従来どおり ``_EXCERPT_CHARS`` で切る。
     """
     return [e.excerpt for e in j.evidence if e.polarity == "supports" and e.excerpt][
         :_MAX_EVIDENCE_SHOWN
@@ -342,7 +342,10 @@ def _render_prompt(
         direction_hint=direction_hint(j.leading_hypothesis) if with_direction else "",
         confidence=j.confidence,
         prev_claim=prev.claim,
-        evidence=[
+        # 旗 on (向きを渡す) は抜粋を切らない (固着の書き直しと同じ)。旗 off は従来どおり切る
+        evidence=_supporting_excerpts(j)
+        if with_direction
+        else [
             e.excerpt[:_EXCERPT_CHARS] for e in j.evidence if e.polarity == "supports" and e.excerpt
         ][:_MAX_EVIDENCE_SHOWN],
     )

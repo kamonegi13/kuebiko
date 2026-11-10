@@ -315,3 +315,42 @@ async def test_stuck_rewrite_prompt_carries_confidence_and_whole_supporting_exce
     assert f"「{long_excerpt}」" in prompt
     assert "反証の抜粋" not in prompt
     assert "支持2" in prompt and "支持3" not in prompt
+
+
+def _long_evidence_judgment() -> KeyJudgment:
+    from dataclasses import replace
+
+    from src.synthesis.grounded.estimate import EvidenceItem
+
+    long_excerpt = "長い引用" * 60
+    ev = (EvidenceItem("a1", "unknown", "unattributed", long_excerpt, "supports"),)
+    return replace(_j(DENY), evidence=ev)
+
+
+def test_flip_rewrite_with_direction_keeps_whole_excerpt_and_indirect_rule() -> None:
+    """旗 on の反転の書き直しは抜粋を切らず間接の推定を明記する規則を渡す。旗 off は従来どおり。"""
+    j = _long_evidence_judgment()
+    on = claim_guard._render_prompt(j, _prev(), "T", QUESTION, with_direction=True)
+    off = claim_guard._render_prompt(j, _prev(), "T", QUESTION, with_direction=False)
+    whole = j.evidence[0].excerpt
+    assert f"「{whole}」" in on
+    assert "間接の推定" in on
+    assert f"「{whole[:120]}」" in off
+    assert "間接の推定" not in off
+
+
+@pytest.mark.asyncio
+async def test_stuck_rewrite_prompt_carries_indirect_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+    llm = _llm(GOOD)
+    await _gate(llm, _long_evidence_judgment(), flip=False)
+    assert "間接の推定" in llm.generate_structured.await_args.args[0]
+
+
+def test_indirect_claim_does_not_conflict_with_worsening() -> None:
+    """間接と明記した悪化の claim は向きの関門に当たらない。"""
+    claim = (
+        "日本での直接の確認はなく、他国・地域の事例からの間接の推定であるが、"
+        "日本の重要インフラに対する破壊・妨害は悪化している可能性がある。"
+    )
+    assert direction_conflict("trend_worsening", claim) == ""
