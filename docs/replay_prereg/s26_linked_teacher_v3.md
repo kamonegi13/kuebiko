@@ -49,3 +49,5 @@
 - 最終監査 (Fable claude-fable-5-2) の標本: **拡張の完了 (段 4 まで) の後に**、`random.Random(53).sample(sorted(採用した新しい行のうち v1・v2・v3 の監査の標本に入っていない行), min(30, その数))`。新しい行の採用数が少なければ全件。v3 の最終監査 14 件と合わせた件数 (30 に届かなければ届かないと報告) を併記する。
 - 合格の線は v3 と同じ (拡張の標本で違反なし >= 0.8 かつ 平均違反 <= 0.2 件/例)。合格なら新しい行を既存の v3 の 27 行と合わせ `summary_s26_linked_v3x.jsonl` に出す (元の `summary_s26_linked_v3.jsonl` は変えない)。不合格なら新しい行は `summary_s26_linked_v3x_ext_candidate.jsonl` に退避し v3x は作らない。標本の取り直し・線の変更・例外の採用をしない。
 - 記録: `data/eval/adjudication_ledger.jsonl` に段ごと (item `S26-LINKED-TEACHER-V3X`、Fable は other_calls_charged)。ロックは `data/eval/adjudication.lock`。
+- 実行の記録 (11-12): 共通ロックの取り合いで待ちが長いため、口 `linked_teacher_s26_v3x.py` にロックの待ち間隔 15 秒 (段 1 は 300 秒)・専用ロック `data/eval/adjudication_s26_linked.lock` (調整役の指示、final 段から) を足した。設計・依頼文・検査・予算・線は不変。最終の口の sha256 `e4751261566de6412fd064f03ea11eb0dd61bbbab9a981cc5972fd1ad97fe14c`。
+- 結果 (11-12): 新しい母集団 34 -> 除外後 23 -> 採用 15。Fable の最終監査 (拡張の標本 15 件 = 全件、seed 53) は違反なし 15/15・平均違反 0.0 で合格。v3 の 14 件と合わせ 28/29 (Fable の件数は 29 で 30 に 1 届かない)。合計 42 行を `summary_s26_linked_v3x.jsonl` に出した。
