@@ -343,3 +343,12 @@ H3: s26 が新しく学習した step (要約の v8r7・SIR 別の要点の v6 �
    台帳の補助 (反証役・書き直し) は本書の範囲外の駆動が別に要る。
 5. **基準腕・候補腕の env**: `data/eval/baseline_arms_1112/arm_env.list` (本番の env + `GROK_LINK_FETCH=on` + `LLM_USAGE_LOCAL=0` + `LLM_LOCAL_FALLBACK=0`) を両腕に渡す。manifest に sha256 を残す。
 
+
+## 15. 日程の補足 (2026-11-12、結果の前)
+
+**この節は、s26 の runaway_set・s26_capability_check のどちらの出力も存在しない時点で書いた日程の補足。線 (S6 (ii) 広い定義 ≤ 16/300)・標本 (runaway_set 300)・判定の定義は変えない。**
+
+- §6-2 S6 (ii) の `runaway_set` と `s26_capability_check.md` の生成は、W3 (11-16) の GPU の余りから、**利用者の前倒しの指示 (11-12) により 11-12 夜の窓 (20:40〜21:55 の見込み、本番の停止は調整役の pstop) へ移す**。台本は `data/eval/baseline_arms_1112/tools/window3.sh`。
+- 入力は生成の前に凍結し sha256 を残す: runaway_set は `data/eval/runaway_set.jsonl` の 300 件を、s26 の腕の他部品と同じ v8r7 の本番テンプレート (`S24A_rubric_v8r7.json`、`summary_v8r7` と同じ組み立て) で描画した `inputs/runaway.jsonl` (sha256 は manifest)。腕は s26 のみ (Opus 0 回)。
+- 1 窓で終わらない場合は、続きを次の窓で再開する (出力は再開可・各行に入力の sha256)。300 件そろうまで判定しない (途中の件数で 17 以上が確定すれば不合格)。流し切れなければ未実施で判定不能 (§6-2 のとおり)。
+- Opus の判定の日程 (11-16 中) は変えない。`s26_capability_check.md` の裁定 (Opus ≤ 40) も同じ。
