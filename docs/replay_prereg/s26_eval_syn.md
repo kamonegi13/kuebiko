@@ -312,3 +312,12 @@ H4 (detect): 分けた形 + 4 旗の出荷の構成で、書き手と束ねを s
 - 2026-11-10: §9 (detect) を追記 (DETECT-REJUDGE-2 の合格の後、§9 の窓の入力・出力の存在する前)。§1〜§8 は不変
 - 2026-11-12: §9.2・§9.3 の窓・上限・待ち・日程を §9.8 のとおり改訂 (窓の記事・出力・裁定の前。理由: 利用者 11-12 の前倒しの指示。`s26_eval.md` と同じコミット)
 - 2026-11-12: §9.8 に利用者決定 (D4b の Opus は 11-17 14〜19 時の例外・09:00 疎通確認・裁定が抽出の 80% 未満なら判定不能 → detect だけ旧に残す) と Opus 回数の整合 (216 回、台帳の 210 との 6 の差) を追記 (結果・出力・裁定の存在する前。線・母集団は変えない)
+
+## 2.5 入力の作り方の補足: 台帳の補助の連鎖 (2026-11-12、結果の前)
+
+**この節は、s26・s24ci65 のどちらの出力・裁定も存在しない時点で書いた「連鎖の組み方」の補足。合格線・標本の数・乱数種・検定は変えない。** §2.4 の「各腕は自分の増分の出力を反証役に渡す (本番の経路と同じ)」の実装を次のとおり固定する (駆動: `data/eval/baseline_arms_1112/tools/gen_arm2.py` の `_ach_aux_chain`)。
+
+1. 連鎖は行ごと・腕ごとに閉じる。増分 (`synthesis_analysis`) → 確度の較正 (`compute_source_basis` + `final_confidence`、standing は集約の上限、posture cap) → `KeyJudgment` → 反証役 (`adversarial_review`、`Step.LEDGER_ACH_AUX`) → `apply_adversarial` → `_hold_unconfirmed_flip` → `guard_claim` (見立てが反転したときの claim の書き直しと主語の関門)。どの段にも他の腕の出力を渡さない。
+2. 反証役は **1 行 = 1 回** (本番は 1 run の全判定を 1 バッチで渡すが、腕・行の対比較のため 1 判定ずつ。バッチの文脈の違いは両腕に共通の差として残る)。
+3. 確度の較正の基礎ソース = その改訂の時刻 (`created_at`) までの証拠 + 新着 (後知恵を入れない)。集約の測定 (standing) は凍結時に改訂の時刻で作った値を入力に持つ。`was_dormant` は False、`prev` = §2.4 の prior 改訂。
+4. 腕の LLM は増分と同じ `build_llm_for_ref(model, Step.SYNTHESIS_ANALYSIS)`、補助は `client_for_step(llm, Step.LEDGER_ACH_AUX)` (本番と同じ解決)。出力は増分 (`inc`) と補助 (`aux`: 反証の結果・保留の注記・書き直しの注記・最終の判断) を 1 行に残す。H2 の実在率は `aux` の根拠と `inc` の evidence を材料にする。
