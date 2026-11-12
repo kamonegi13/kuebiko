@@ -322,3 +322,24 @@ H3: s26 が新しく学習した step (要約の v8r7・SIR 別の要点の v6 �
 | 標本: dedup 20・ioc/judgment 各 30・pir_judge 30 記事・focus 19 | (b) | 台帳の「cluster 帯 20」・「60 件ずつ」・RP-9 の 19 単位。小さく検定を主張しない (§11-4) | 変更なし |
 
 **利用者の承認が要る点**: なし (S1 の線 (点 0.065 / 上側 0.12) と runaway_set の 16/300 は利用者が 2026-11-12 に承認済み)。
+
+## 14. 入力の作り方の補足 (2026-11-12、結果の前)
+
+**この節は、s26・s24ci65 のどちらの出力・裁定も存在しない時点で書いた「入力の作り方」の補足。合格線・標本の数・乱数種・検定・判定集の同一性は変えない。**
+基準腕 (s24ci65) の入力を凍結する駆動 (`data/eval/baseline_arms_1112/tools/gen_arm2.py`) を作る際、本書に規則が無かった箇所を次のとおり固定する。
+候補腕 (s26) は同じ凍結入力 (`inputs/*.jsonl`、sha256 は manifest) を読む。入力の組み立てを両腕で再実行しない。
+
+1. **pir_daily_focus の 19 単位の再構成 (§6-5)**: 凍結物 `frozen_focus_units.jsonl` は SIR 名 (`sir_title`) と記事 id (`match_article_ids`) だけを持つ。
+   - SIR = 評価時点で enabled な PIR のうち `title` が `sir_title` に一致するもの。一致が 1 件でなければその単位は「再構成不能」として数え、報告に書く。
+   - 記事 = `match_article_ids` の順に、`articles` の最新行から `PirMatch` を作る (title・url・feed_title・importance・posted_channel・created_at・feed_url・summary は評価時の DB の値。`matched_via` は文面に使われないため固定値)。importance・summary が凍結時から変わっている可能性は既知の偏りとして両腕に共通。
+   - 生成は本番の `_generate_llm_summary` (識別子の関門・再生成込み)。**文面は両腕とも v6.2 に揃える** (`PIR_FOCUS_PROMPT_V6=1`。本番の既定は前方一致 `kuebiko-sft:s24c` のみで s26 は対象外のため、揃えないと文面の差がモデルの差に混ざる)。
+2. **pir_llm_judge の組 (§4.1・§6-4)**: 単位 = rp9_frozen 150 記事のうち、評価時点の `pir_llm_judgments` に行がある (記事, SIR) の組 (SIR は enabled かつ llm_judge 有効かつ match あり)。
+   s26 だけが判定する組が他にあれば、候補腕の実行時に同じ規則で追加し、和集合にする (基準腕を追って作り直す)。判定は本番の `build_judge_prompt`、温度 0.0・max_tokens 300。
+   正解は §4.1 のとおり Opus が SIR の定義だけを見て付ける。その 30 記事の抽出 (層 5 × 各 6、seed 20261112) は凍結時のまま、基準腕の組は全 150 記事分を superset として持つ。
+3. **thin_body_judge の入力 (§6-6)**: `thin_fresh_1103/sample.jsonl` の 150 記事。本文は `body_sha256` が一致する行、問いは本番の `_thin_body_probe_question(title, body.strip())` (title は `original_title` があればそれ、無ければ `title`)。判定は本番の `probe_choice(Step.THIN_BODY_JUDGE, ..., ("Yes","No"))` の P(Yes)。
+   モデルは引数で与え、課題の印は評価時の `SFT_TASK_PREFIX_MODELS` に従う (s26 が `model_registry` に入る前は評価用の env で足す、§3)。
+4. **ACH 30 情勢の入力 (s26_eval_syn §2.4)**: `ach30.json` の primary 30 行に、`build_ach_standing.py prepare` と同じ式 (新着 = 窓内 8 件・前回の抜粋 5 件・standing は問いと集約・`_prior_view(reset_internal_claim=True)`) を本番の `incremental_ground_and_score` に捕獲クライアントで当て、引数一式と prompt を凍結する。
+   凍結後に DB の証拠の状態 (`weak_at` など) が変わると新着の id が `ach30.json` と食い違いうる。食い違いは行ごとに記録し (`new_ids_match_ach30` / `prior_ids_match_ach30`)、判定は凍結入力で行う。
+   台帳の補助 (反証役・書き直し) は本書の範囲外の駆動が別に要る。
+5. **基準腕・候補腕の env**: `data/eval/baseline_arms_1112/arm_env.list` (本番の env + `GROK_LINK_FETCH=on` + `LLM_USAGE_LOCAL=0` + `LLM_LOCAL_FALLBACK=0`) を両腕に渡す。manifest に sha256 を残す。
+
