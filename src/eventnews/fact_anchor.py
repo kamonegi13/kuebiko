@@ -18,6 +18,11 @@ completion だけは anchor つきの形 (``AnchorGateResult.anchored``、``anch
 固有名詞の照合 (設計の ③ の後半) は ``entity_grounding`` (旗 ``EVENTNEWS_ENTITY_GATE``) が担う:
 ``entity_gate`` を渡したときだけ ``entity_unsupported`` / ``entity_far_from_anchor`` を足す
 (渡さなければ従来と同一。教師の completion の経路 ``anchored_completion`` は渡さない)。
+
+eventnews-v8 (旗 ``EVENTNEWS_SUBJECT_SCHEMA``) は行ごとに ``subject`` を持つ形
+(``SubjectFactItem`` / ``SubjectEventNewsDraft``) で、``subject_gate`` を渡したときだけ
+``subject_gate.subject_findings`` の違反 (subject_unsupported / subject_far_from_anchor /
+subject_mismatch) を足す。subject も anchor と同じく表示・保存しない (``to_plain`` で捨てる)。
 """
 
 from __future__ import annotations
@@ -43,6 +48,7 @@ from src.eventnews.models import (
     EventNewsDraft,
     FactItem,
 )
+from src.eventnews.subject_gate import SUBJECT_KINDS, subject_findings
 from src.tools.llm_schema import require_all_properties
 
 #: anchor の長さ (字)。学習の関門 (scripts/sft_gate_n20_schemas.py) と同じ値。
@@ -266,6 +272,16 @@ class AnchoredFactItem(BaseModel):
         )
 
 
+class SubjectFactItem(AnchoredFactItem):
+    """eventnews-v8 の行: ``AnchoredFactItem`` + ``subject`` (anchor の後に置く)。
+
+    ``subject`` = その行で言う・する・受ける主体の原文の表記 / ``"[記事]"`` (記事・媒体自身) /
+    ``""`` (主体なし)。表示・保存しない (``to_plain`` は ``FactItem`` を返し subject を捨てる)。
+    """
+
+    subject: str
+
+
 class AnchoredEventNewsDraft(BaseModel):
     """eventnews-v7 の構造化出力。``EventNewsDraft`` と同じ欄 + 行ごとの anchor。"""
 
@@ -294,6 +310,22 @@ class AnchoredEventNewsDraft(BaseModel):
         return require_all_properties(dict(handler(core_schema)))
 
 
+class SubjectEventNewsDraft(AnchoredEventNewsDraft):
+    """eventnews-v8 の構造化出力。v7 と同じ欄で、3 欄の行が ``SubjectFactItem``。"""
+
+    # 欄の型を v8 の行に絞る (list は不変なので mypy は上書きを不整合とみなすが、pydantic の
+    # 欄の再宣言としては正しい。読み手は基底の AnchoredFactItem として扱ってよい)
+    facts: list[SubjectFactItem] = Field(  # type: ignore[assignment]
+        default_factory=list, json_schema_extra={"maxItems": FACTS_MAX}
+    )
+    discrepancies: list[SubjectFactItem] = Field(  # type: ignore[assignment]
+        default_factory=list, json_schema_extra={"maxItems": DISCREPANCIES_MAX}
+    )
+    caveats: list[SubjectFactItem] = Field(  # type: ignore[assignment]
+        default_factory=list, json_schema_extra={"maxItems": CAVEATS_MAX}
+    )
+
+
 def completion_json(draft: AnchoredEventNewsDraft) -> str:
     """教師の completion の正規形 (1 つに固定): ``model_dump_json`` (欄はモデルの定義順・
     非 ASCII はそのまま)。本番の body_json (``EventNewsDraft.model_dump_json``) と同じ流儀。"""
@@ -303,7 +335,8 @@ def completion_json(draft: AnchoredEventNewsDraft) -> str:
 @dataclass(frozen=True)
 class AnchorIssue:
     """1 行の違反。kind = anchor_length / anchor_not_found / hedge_dropped / number_unsupported /
-    entity_unsupported / entity_far_from_anchor。``detail`` は帰属の違反の分類だけ (本文なし)。"""
+    entity_unsupported / entity_far_from_anchor / subject_unsupported / subject_far_from_anchor /
+    subject_mismatch。``detail`` は帰属・主体の違反の分類だけ (本文なし)。"""
 
     section: str
     position: int
@@ -373,9 +406,10 @@ def line_issues(
     *,
     section: str = "facts",
     entity_gate: EntityGate | None = None,
+    subject_gate: EntityGate | None = None,
 ) -> list[str]:
     """1 行の違反の種類 (空 = 通過)。anchor が不正なら他の検査はしない。"""
-    return [kind for kind, _ in _line_findings(item, texts, section, entity_gate)]
+    return [kind for kind, _ in _line_findings(item, texts, section, entity_gate, subject_gate)]
 
 
 def _line_findings(
@@ -383,8 +417,10 @@ def _line_findings(
     texts: Mapping[int, str],
     section: str,
     entity_gate: EntityGate | None,
+    subject_gate: EntityGate | None = None,
 ) -> list[tuple[str, str]]:
-    """(kind, detail) の並び。帰属の検査は ``entity_gate`` を渡したときだけ。"""
+    """(kind, detail) の並び。帰属の検査は ``entity_gate``、主体の検査は ``subject_gate``
+    (かつ行が ``SubjectFactItem``) を渡したときだけ。"""
     anchor = item.anchor.strip()
     if not ANCHOR_MIN_CHARS <= len(anchor) <= ANCHOR_MAX_CHARS:
         return [("anchor_length", "")]
@@ -404,7 +440,25 @@ def _line_findings(
         for f in found:
             firsts.setdefault(f.kind, f.detail)
         out.extend(firsts.items())
+    if subject_gate is not None and isinstance(item, SubjectFactItem):
+        out.extend(_subject_line_findings(item, anchor, texts, section, subject_gate))
     return out
+
+
+def _subject_line_findings(
+    item: SubjectFactItem,
+    anchor: str,
+    texts: Mapping[int, str],
+    section: str,
+    gate: EntityGate,
+) -> list[tuple[str, str]]:
+    """主体の違反 (1 行に同じ種類が複数あっても 1 件)。"""
+    firsts: dict[str, str] = {}
+    for f in subject_findings(
+        item.text, anchor, item.subject, item.source_index, texts, gate, section=section
+    ):
+        firsts.setdefault(f.kind, f.detail)
+    return list(firsts.items())
 
 
 def apply_anchor_gate(
@@ -413,6 +467,7 @@ def apply_anchor_gate(
     *,
     drop: bool,
     entity_gate: EntityGate | None = None,
+    subject_gate: EntityGate | None = None,
 ) -> AnchorGateResult:
     """3 欄の各行を検査する。``drop`` なら違反の行を落とす。
 
@@ -420,6 +475,7 @@ def apply_anchor_gate(
     持つ形 (教師の completion 用 — 契約: 関門を通した後で各行に anchor を持つ)。
     ``texts`` は [N] → プロンプトで見せた本文 (``generator.prompt_member_texts``)。
     ``entity_gate`` を渡すと帰属の検査 (``entity_grounding``) も違反に数える (None = 従来と同一)。
+    ``subject_gate`` を渡すと v8 の行 (``SubjectFactItem``) の主体の検査も数える。
     """
     issues: list[AnchorIssue] = []
     kept: dict[str, list[AnchoredFactItem]] = {}
@@ -427,7 +483,7 @@ def apply_anchor_gate(
         rows: list[AnchoredFactItem] = getattr(draft, section)
         kept[section] = []
         for pos, item in enumerate(rows):
-            kinds = _line_findings(item, texts, section, entity_gate)
+            kinds = _line_findings(item, texts, section, entity_gate, subject_gate)
             issues.extend(AnchorIssue(section, pos, k, d) for k, d in kinds)
             if kinds and drop:
                 continue
@@ -465,13 +521,15 @@ def hedge_rewrite_hint(result: AnchorGateResult) -> str:
 
 
 ENTITY_KINDS: frozenset[str] = frozenset({"entity_unsupported", "entity_far_from_anchor"})
+#: 主体の違反の種類 (``subject_gate`` の SSoT を再公開)
+SUBJECT_ISSUE_KINDS: frozenset[str] = SUBJECT_KINDS
 
 
 def entity_issue_counts(issues: tuple[AnchorIssue, ...]) -> dict[str, int]:
-    """帰属の違反の ``kind:detail`` ごとの件数 (log 用。本文・名前は持たない)。"""
+    """帰属・主体の違反の ``kind:detail`` ごとの件数 (log 用。本文・名前は持たない)。"""
     out: dict[str, int] = {}
     for i in issues:
-        if i.kind in ENTITY_KINDS:
+        if i.kind in ENTITY_KINDS or i.kind in SUBJECT_KINDS:
             key = f"{i.kind}:{i.detail}" if i.detail else i.kind
             out[key] = out.get(key, 0) + 1
     return out

@@ -117,3 +117,51 @@ def test_main_end_to_end_with_raw_anchored(
     assert report["proximity_measured"] is True
     assert report["by_kind"]["entity_unsupported:other_source"]["on_target_heavy"] == 1
     assert report["by_kind"]["any"]["recall_target"] == 1.0
+
+
+def test_main_scores_v8_subject_gate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """v8 の生成物 (行に subject) は主体の関門も採点する。報道側の助言 → 被害企業の告知の型。"""
+    item = {
+        "id": "1",
+        "input": {
+            "members": [
+                {
+                    "article_id": "a",
+                    "title": "t",
+                    "feed_title": "F",
+                    "anchor_ts": "2026-11-01T00:00:00+00:00",
+                }
+            ]
+        },
+        "bodies": {
+            "a": {
+                "body": "Acme Corp disclosed a breach on Monday. "
+                "Users are advised to reset their passwords."
+            }
+        },
+    }
+    row = {
+        "text": "同社は利用者にパスワードの変更を呼びかけている。",
+        "source_index": 1,
+        "paragraph": 1,
+        "section": "action",
+        "anchor": "Users are advised to reset their passwords",
+        "subject": "[記事]",
+    }
+    raw = {"headline": "h", "bluf": "b", "facts": [row]}
+    out = {"id": "1", "run_no": 1, "raw_anchored": raw}
+    rec = _confirm(
+        "行為者・対象の誤り", "重い違反", "同社は利用者にパスワードの変更を呼びかけている"
+    )
+    code = main(
+        [
+            "--items", str(_write(tmp_path / "i.jsonl", [item])),
+            "--outputs", str(_write(tmp_path / "o.jsonl", [out])),
+            "--confirm", str(_write(tmp_path / "c.jsonl", [rec])),
+            "--arm", "n20",
+        ]
+    )  # fmt: skip
+    assert code == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["by_kind"]["subject_mismatch:article"]["on_target_heavy"] == 1
+    assert report["by_kind"]["any"]["recall_target"] == 1.0

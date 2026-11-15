@@ -347,6 +347,9 @@ services:
       FACT_ANCHOR: ${FACT_ANCHOR:-0}
       # 事象ニュースの帰属の関門 (FACT_ANCHOR が on/shadow のときだけ効く)。shadow=件数を log のみ / 1=違反の行を落とす / 0
       EVENTNEWS_ENTITY_GATE: ${EVENTNEWS_ENTITY_GATE:-shadow}
+      # 事象ニュース eventnews-v8 (行ごとの subject + 主体の関門、FACT_ANCHOR=1 のときだけ効く)。
+      # 0/1 のみ。n20rd は v8 を学習していない (n21 用) ので既定 0
+      EVENTNEWS_SUBJECT_SCHEMA: ${EVENTNEWS_SUBJECT_SCHEMA:-0}
       SLOT_RENDER: ${SLOT_RENDER:-0}
       SPOTLIGHT_STAGED: ${SPOTLIGHT_STAGED:-0}
       DEEP_DIVE_SLOT_RENDER: ${DEEP_DIVE_SLOT_RENDER:-0}

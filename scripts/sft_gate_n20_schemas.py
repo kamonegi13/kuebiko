@@ -9,7 +9,9 @@
 行を学習が正例として教える / 本番が通す行を学習が捨てる)。共有するもの:
 - event_news: anchor の照合 (``fact_anchor.line_issues`` = ``normalize_for_match``・その行の
   ``source_index`` の記事だけ・strip 後の長さ・留保語・数値)。記事の本文はプロンプトから
-  ``generator.parse_prompt_member_texts`` で読み戻す
+  ``generator.parse_prompt_member_texts`` で読み戻す。eventnews-v8 のプロンプト (出力例に
+  ``"subject":`` がある) の行は ``subject`` を必須とし、主体の関門 (``subject_gate``、辞書の
+  アクター + プロンプトの媒体名) も本番と同じ ``line_issues(subject_gate=…)`` で当てる
 - synthesis: ``slot_render.BANNED_IN_CLAUSE`` / ``causal_unsupported`` / wanted (変化した判定 +
   継続中の判定、``prompt_wanted_ids``) の全件の網羅
 - spotlight: ``staged`` の anchor 照合・index の範囲・件数 (候補 < 5 件は候補の件数まで)・
@@ -23,6 +25,7 @@ Spotlight は利用者判断 U-A: 観点は a|b だけを LLM が書き、(c) �
 
 from __future__ import annotations
 
+import functools
 import re
 import sys
 from collections.abc import Callable
@@ -33,6 +36,7 @@ from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.cti.actor_normalizer import ActorAliasRegistry, load_actor_aliases  # noqa: E402
 from src.digest.recap_points import (  # noqa: E402
     HEADING_MAX_CHARS,
     RecapPointsOutput,
@@ -41,6 +45,7 @@ from src.digest.recap_points import (  # noqa: E402
 )
 from src.digest.recap_render import thin_sections, uncited_articles  # noqa: E402
 from src.eventnews import fact_anchor  # noqa: E402
+from src.eventnews.entity_grounding import EntityGate  # noqa: E402
 from src.eventnews.generator import parse_prompt_member_texts  # noqa: E402
 from src.spotlight import staged  # noqa: E402
 from src.synthesis.grounded.slot_render import (  # noqa: E402
@@ -100,15 +105,41 @@ def _keys(j: dict[str, Any], keys: frozenset[str]) -> list[str]:
 # --- event_news ------------------------------------------------------------
 
 
-def _event_row_errors(item: Any, section: str, i: int, texts: dict[int, str]) -> list[str]:
+#: eventnews-v8 のプロンプトの印 (出力例の行に subject 欄がある)
+_V8_MARKER = '"subject":'
+_MEMBER_FEED = re.compile(r"^\[\d+\] \*\*.*\*\* \((.*), [^,()]*\)$", re.M)
+
+
+@functools.lru_cache(maxsize=1)
+def _actors() -> ActorAliasRegistry:
+    return load_actor_aliases()
+
+
+def _subject_gate(user: str) -> EntityGate | None:
+    """v8 のプロンプトなら本番と同じ主体の関門の設定 (媒体名はプロンプトの記事の見出しから)。"""
+    if _V8_MARKER not in user:
+        return None
+    feeds = _MEMBER_FEED.findall(user.split("\n## 識別子カタログ", 1)[0])
+    return EntityGate(actors=_actors(), attribution="\n".join(feeds))
+
+
+def _event_row_errors(
+    item: Any, section: str, i: int, texts: dict[int, str], subject_gate: EntityGate | None = None
+) -> list[str]:
     label = f"{section}[{i}]"
     if not isinstance(item, dict) or "anchor" not in item:
         return [f"anchor_missing:{label}"]
+    if subject_gate is not None and "subject" not in item:
+        return [f"subject_missing:{label}"]
+    model = (
+        fact_anchor.SubjectFactItem if subject_gate is not None else fact_anchor.AnchoredFactItem
+    )
     try:
-        row = fact_anchor.AnchoredFactItem.model_validate(item)
+        row = model.model_validate(item)
     except ValidationError:
         return [f"row_fields:{label}"]
-    errs = [f"{k}:{label}" for k in fact_anchor.line_issues(row, texts, section=section)]
+    kinds = fact_anchor.line_issues(row, texts, section=section, subject_gate=subject_gate)
+    errs = [f"{k}:{label}" for k in kinds]
     if section == "facts" and not 1 <= row.source_index <= len(texts):
         errs.append(f"source_index_out_of_range:{label}")
     return errs
@@ -123,13 +154,14 @@ def schema_errors_event_news(j: Any, user: str) -> list[str]:
     texts = parse_prompt_member_texts(user)
     if not texts:
         return errs + ["no_members_in_prompt"]
+    subject_gate = _subject_gate(user)
     for section in ANCHORED_SECTIONS:
         items = j.get(section) or []
         if not isinstance(items, list):
             errs.append(f"not_list:{section}")
             continue
         for i, item in enumerate(items):
-            errs += _event_row_errors(item, section, i, texts)
+            errs += _event_row_errors(item, section, i, texts, subject_gate)
     catalog = {int(x) for x in _CATALOG_LINE.findall(user)}
     if {int(x) for x in _ID_TOKEN.findall("\n".join(_texts(j)))} - catalog:
         errs.append("identifier_token_not_in_catalog")

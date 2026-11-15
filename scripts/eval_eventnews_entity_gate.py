@@ -17,7 +17,9 @@
 - ``--outputs``: 1 行 = (``id``, ``run_no``)。**``raw_anchored``** (関門の前の
   ``AnchoredEventNewsDraft``、dict か JSON 文字列) があれば anchor の近さも測る。無ければ
   ``output.body_json`` (関門の後・anchor なし) の行で**名前の在否だけ**を測る
-  (``entity_far_from_anchor`` は n/a。EVAL-N20 の生成物はこちら)。
+  (``entity_far_from_anchor`` は n/a。EVAL-N20 の生成物はこちら)。``raw_anchored`` の行に
+  ``subject`` があれば (eventnews-v8 = ``SubjectEventNewsDraft``) 主体の関門 (``subject_gate``) も
+  同じ表で採点する (``subject_unsupported`` / ``subject_far_from_anchor`` / ``subject_mismatch``)。
 - ``--confirm``: n20_e1 の judge 形式 (``asked[]`` = {id, arm, quote, kind}、
   ``items[]`` = {id, verdict})。
   ``verdict == 重い違反`` の指摘を ``quote`` で生成物の行 (facts / caveats / discrepancies) に
@@ -56,6 +58,7 @@ from src.eventnews.entity_grounding import (  # noqa: E402
 )
 from src.eventnews.generator import prompt_member_texts  # noqa: E402
 from src.eventnews.models import EventNewsDraft, MemberArticle  # noqa: E402
+from src.eventnews.subject_gate import subject_findings  # noqa: E402
 
 TARGET_KINDS: tuple[str, ...] = ("行為者・対象の誤り", "出典ずれ")
 HEAVY = "重い違反"
@@ -107,13 +110,33 @@ def _as_obj(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
 
 
-def draft_lines(row: Mapping[str, Any]) -> tuple[list[tuple[str, int, str, int, str]], bool]:
-    """生成物の行 (section, position, text, source_index, anchor) と anchor の有無。"""
+#: (section, position, text, source_index, anchor, subject)。subject は v8 の生成物だけ (他は None)
+DraftLine = tuple[str, int, str, int, str, str | None]
+
+
+def _is_v8(raw: Any) -> bool:
+    return any(
+        isinstance(it, dict) and "subject" in it
+        for s in fact_anchor.ANCHORED_SECTIONS
+        for it in (raw.get(s) or [])
+    )
+
+
+def draft_lines(row: Mapping[str, Any]) -> tuple[list[DraftLine], bool]:
+    """生成物の行 (section, position, text, source_index, anchor, subject) と anchor の有無。"""
     raw = row.get("raw_anchored")
     if raw:
-        draft = fact_anchor.AnchoredEventNewsDraft.model_validate(_as_obj(raw))
-        rows = [
-            (s, p, it.text, it.source_index, it.anchor)
+        obj = _as_obj(raw)
+        if _is_v8(obj):
+            v8 = fact_anchor.SubjectEventNewsDraft.model_validate(obj)
+            return [
+                (s, p, it.text, it.source_index, it.anchor, it.subject)
+                for s in fact_anchor.ANCHORED_SECTIONS
+                for p, it in enumerate(getattr(v8, s))
+            ], True
+        draft = fact_anchor.AnchoredEventNewsDraft.model_validate(obj)
+        rows: list[DraftLine] = [
+            (s, p, it.text, it.source_index, it.anchor, None)
             for s in fact_anchor.ANCHORED_SECTIONS
             for p, it in enumerate(getattr(draft, s))
         ]
@@ -124,7 +147,7 @@ def draft_lines(row: Mapping[str, Any]) -> tuple[list[tuple[str, int, str, int, 
         return [], False
     plain = EventNewsDraft.model_validate(_as_obj(body))
     rows = [
-        (s, p, it.text, it.source_index, "")
+        (s, p, it.text, it.source_index, "", None)
         for s in fact_anchor.ANCHORED_SECTIONS
         for p, it in enumerate(getattr(plain, s))
     ]
@@ -153,11 +176,22 @@ def flag_lines(
         )
         rows, has_anchor = draft_lines(row)
         anchored_rows += len(rows) if has_anchor else 0
-        lines[(rid, run)] = [(s, p, t) for s, p, t, _, _ in rows]
-        for section, pos, text, idx, anchor in rows:
+        lines[(rid, run)] = [(s, p, t) for s, p, t, _, _, _ in rows]
+        for section, pos, text, idx, anchor, subject in rows:
             kinds: set[str] = set()
-            for f in entity_findings(text, anchor, idx, texts, gate, section=section):
-                kinds.update({f.kind, f"{f.kind}:{f.detail}"})
+            found: list[tuple[str, str]] = [
+                (f.kind, f.detail)
+                for f in entity_findings(text, anchor, idx, texts, gate, section=section)
+            ]
+            if subject is not None:
+                found += [
+                    (f.kind, f.detail)
+                    for f in subject_findings(
+                        text, anchor, subject, idx, texts, gate, section=section
+                    )
+                ]
+            for kind, detail in found:
+                kinds.update({kind, f"{kind}:{detail}" if detail else kind})
             if kinds:
                 flagged[(rid, run, section, pos)] = kinds
     return flagged, lines, anchored_rows

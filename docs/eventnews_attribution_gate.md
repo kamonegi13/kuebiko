@@ -61,7 +61,53 @@ uv run python scripts/eval_eventnews_entity_gate.py \
 Opus は全行を判定していないので、「Opus が指摘していない」をそのまま誤検出とは読まない。on にする前に、
 旗を立てた行を標本にして Opus に裁定させる。
 
-## 2. step 2 (設計のみ) — 行ごとの `subject` 欄
+## 2. step 2 (実装済み、2026-11-16。既定 0) — 行ごとの `subject` 欄
+
+### 2.0 実装の要約
+
+- 旗 `EVENTNEWS_SUBJECT_SCHEMA=0|1` (shadow なし)。コード・compose とも既定 0。**`FACT_ANCHOR=1` のときだけ効く**
+  (`n20_flags.eventnews_subject_schema_on`)。on で `prompts/eventnews/refine_v8.j2`、構造化出力
+  `fact_anchor.SubjectEventNewsDraft` (行は `SubjectFactItem` = v7 の行 + 末尾に `subject`)、版
+  `eventnews-v8`。主体の違反の行は v7 の anchor の違反と同じく落とす (作り直さない)。log
+  `eventnews_fact_anchor_gate` の `issues` に件数だけ。⚠ 本番の n20rd は v8 を学習していない (n21 用)。
+- 旗 0 のプロンプトは不変 (v7 の 2 記事 / 1 記事の sha256 を `tests/unit/test_eventnews_subject_gate.py` が固定)。
+- 関門は `src/eventnews/subject_gate.py`。照合は `entity_grounding` (名前・識別子・辞書のアクター) を再利用。
+- 学習の形の検査 `scripts/sft_gate_n20_schemas.py` は v8 のプロンプト (出力例に `"subject":`) の行で
+  subject を必須にし、本番と同じ `line_issues(subject_gate=…)` を当てる。
+- 採点 `scripts/eval_eventnews_entity_gate.py` は `raw_anchored` の行に subject があれば主体の関門も同じ表で数える。
+- n21 の教師の変換 `scripts/n21_build/eventnews_v8_teacher.py` (§2.4 の結果)。
+
+### 2.0.1 設計からの変更 (n21 教師 714 行 = 7,550 行で測った。調整に使ったので dev で確かめ直す)
+
+設計どおりの規則を教師に当てると 7,550 行中 2,472 行 (33%) が違反になり、大半は正しい行だった。
+次のように絞った (教師の違反は 256 行 = 3.4% に)。
+
+| 規則 | 設計 | 実装 | 教師の違反 (設計 → 実装) |
+|---|---|---|---|
+| `[記事]` の text | 報道の型 (記事は/報道によると/報じ) を必須 | 報道の型 (記事・原文・報道・報じ・伝え・媒体名) が無く、**主語の位置に名前か照応語 (同社等) があり、発言・助言の述語 (呼びかけ・推奨・述べ・としている 等) がある**ときだけ違反 | 1,606 → 94 |
+| 名前の subject の text | 主語の区切りより前に subject の名前か照応語 | 区切りは は・が・によると だけ (「X の研究者 Y 氏は」の「の研究者」で切らない)。**区切りの直前の名前** (社・氏・側を許す) が別の名前で、subject の主名 (括弧の添え書きを除く・語 1 つ・頭字語・辞書の別名) と照応語が text のどこにも無く、主語の位置に人の役割の語 (広報担当者・研究者 等) も無いときだけ違反。カタカナだけの語は名前に数えない | 395 → 67 |
+| anchor との近さ | ±300 字 (step 1 と同じ) | ±1,500 字 (`SUBJECT_ANCHOR_WINDOW_CHARS`)。原文は主体を冒頭で名乗り以後 he / the company で受ける | 530 → 100 |
+| [N] に無い | — | 変更なし | 1 |
+
+教師が分けた `[記事]` は 3,110 行 (41%) で、設計の「記事自身の解説・助言」より広く、報道の地の文・
+但し書きを含む (subject の sidecar の指示が「報道としての記述なら [記事]」だったため)。
+
+### 2.0.2 n21 教師の変換 (2026-11-16)
+
+- 入力: `data/mlx/dataset_n20_b3` の事象ニュース 2,212 位置 = 一意 756 行、`rows_final.jsonl`・
+  `fixed_rows.jsonl` (9 行)・`subjects.jsonl` (714 行・7,550 行分)。
+- v7 のプロンプトから描画の入力を読み戻し、v7 で描き直して元と 1 バイトも違わないことを確かめて
+  から v8 を描いた: 756/756 一致。
+- 変換 714 行 → 2,088 位置 (train 2,061 / valid 27)。**subject の無い 42 行 (単一記事 41・複数記事 1、
+  124 位置) は変換せず** `v8/unresolved.jsonl` に挙げた (うち直した行 2)。
+- 直した 9 行: b3 では 25 位置。全位置で旧 completion の sha256 と一致を確認。変換できた 7 行の 19 位置に
+  直した completion を当てた (残り 2 行 6 位置は subject 無しで未変換)。
+- 本番の関門 (主体の関門 + v7 の anchor の関門) を全 7,550 行に当てた: anchor の違反 0、主体の違反
+  256 行 (149 教師行。内訳 far_from_anchor 100・mismatch:article 94・mismatch:other_name 67・
+  unsupported:other_source 1、複数記事 92 行 / 単一記事 57 行)。違反の行も落とさず `v8/gate_report.json`
+  に記録した。目視 (各 14 行) では、mismatch の多くは教師の subject の付け方の揺れ (「JVN は…呼びかけて
+  いる」に `[記事]`、「watchTowr によれば」に研究者個人) で、一部は関門の誤り (製品名・マルウェア名が
+  主語の行)。直すか関門を緩めるかは未決。
 
 ### 2.1 スキーマ (eventnews-v8)
 
@@ -70,7 +116,7 @@ Opus は全行を判定していないので、「Opus が指摘していない�
 主体が記事そのもの (報道側の助言・解説) なら、固定の値 `"[記事]"` を書かせる。主体がない
 (製品の性質など) なら `""` にする。v7 と同じく表示も保存もしない。関門を通した後で捨てる。
 
-### 2.2 関門 (決定論)
+### 2.2 関門 (決定論、設計時。実装は §2.0.1 で絞った)
 
 1. `subject` が `[記事]` でも空でもなければ、[N] の本文 (見せた範囲) にあること
    (`entity_grounding` の照合を使う。アクターは辞書で畳む)。なければ `subject_unsupported`。

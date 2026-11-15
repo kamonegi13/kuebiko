@@ -31,6 +31,8 @@ EVENT_NEWS_MAX_TOKENS = 6144
 _PROMPT_TEMPLATE = "eventnews/refine.j2"
 #: n20 T5 (旗 FACT_ANCHOR=on): facts・caveats・discrepancies に anchor を足した版
 _PROMPT_TEMPLATE_V7 = "eventnews/refine_v7.j2"
+#: 帰属の関門 step 2 (旗 EVENTNEWS_SUBJECT_SCHEMA=1 かつ FACT_ANCHOR=on): v7 + 行ごとの subject
+_PROMPT_TEMPLATE_V8 = "eventnews/refine_v8.j2"
 _PROMPTS_DIR = Path("prompts")
 
 # member 1 件あたり title/feed_title の切詰め上限
@@ -174,10 +176,15 @@ def parse_prompt_member_texts(prompt: str) -> dict[int, str]:
 
 
 def _template_name() -> str:
-    """旗 ``FACT_ANCHOR=on`` のときだけ eventnews-v7 (anchor つき)。既定は v6 (refine.j2)。"""
-    from src.tools.n20_flags import fact_anchor_mode
+    """旗 ``FACT_ANCHOR=on`` のときだけ eventnews-v7 (anchor つき)。既定は v6 (refine.j2)。
 
-    return _PROMPT_TEMPLATE_V7 if fact_anchor_mode() == "on" else _PROMPT_TEMPLATE
+    さらに ``EVENTNEWS_SUBJECT_SCHEMA=1`` なら eventnews-v8 (行ごとの subject)。
+    """
+    from src.tools.n20_flags import eventnews_subject_schema_on, fact_anchor_mode
+
+    if fact_anchor_mode() != "on":
+        return _PROMPT_TEMPLATE
+    return _PROMPT_TEMPLATE_V8 if eventnews_subject_schema_on() else _PROMPT_TEMPLATE_V7
 
 
 def build_prompt(

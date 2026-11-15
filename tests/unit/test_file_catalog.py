@@ -49,7 +49,8 @@ class TestCatalogCompleteness:
         # (_persona_local.j2 を数えない形に 2026-10-30 変更。旧 30 はそれを含む開発機の数)
         # +eventnews/refine_v7.j2 / synthesis/render_v9.j2 / spotlight/pir_spotlight_staged_v7.j2 /
         # digest/weekly_recap_v3.j2 (n20 T5、旗の下だけで使う、既定 off、2026-11-02)。
-        assert len(actual) == 33
+        # +eventnews/refine_v8.j2 (帰属の関門 step 2、EVENTNEWS_SUBJECT_SCHEMA、既定 0、11-16)。
+        assert len(actual) == 34
         missing = actual - set(PROMPT_CATALOG)
         assert not missing, f"カタログ未登録のプロンプト: {sorted(missing)}"
 

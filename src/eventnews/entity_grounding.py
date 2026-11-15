@@ -193,6 +193,13 @@ def _counts_as_unsupported(entity: LineEntity, support: Support) -> bool:
     return not (entity.kind == "term" and _KATAKANA_ONLY.fullmatch(entity.surface))
 
 
+def entity_support(
+    entity: LineEntity, own: str, others: Sequence[str], gate: EntityGate
+) -> Support:
+    """名前が ``own`` に在るか (在る・音の類似・出典名だけ) / 別の記事にだけ在る / どこにも無い。"""
+    return _classify(entity, own, others, gate)
+
+
 def subject_entities(text: str, entities: Sequence[LineEntity]) -> list[LineEntity]:
     """主語らしい名前: 最初の主語の区切りより前の名前。区切りが無ければ最初の名前だけ。"""
     if not entities:

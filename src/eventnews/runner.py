@@ -45,7 +45,7 @@ from src.ops.generation_inputs import record_generation_input
 from src.storage.repo_eventnews import EventNewsMixin
 from src.tools.identifier_catalog import IdentifierCatalog
 from src.tools.llm_client import LLMClient, LLMError
-from src.tools.n20_flags import fact_anchor_mode
+from src.tools.n20_flags import eventnews_subject_schema_on, fact_anchor_mode
 
 _log = get_logger(__name__)
 
@@ -61,8 +61,13 @@ _PROMPT_VERSION = "eventnews-v6"
 
 
 def _prompt_version() -> str:
-    """版に記録するプロンプトの版。旗 ``FACT_ANCHOR=on`` のときだけ eventnews-v7。"""
-    return anchored_generator.PROMPT_VERSION_V7 if fact_anchor_mode() == "on" else _PROMPT_VERSION
+    """版に記録するプロンプトの版。旗 ``FACT_ANCHOR=on`` のときだけ eventnews-v7、
+    さらに ``EVENTNEWS_SUBJECT_SCHEMA=1`` なら eventnews-v8。"""
+    if fact_anchor_mode() != "on":
+        return _PROMPT_VERSION
+    if eventnews_subject_schema_on():
+        return anchored_generator.PROMPT_VERSION_V8
+    return anchored_generator.PROMPT_VERSION_V7
 
 
 # これ以上の事実行があるのに節が 1 種類なら、割り当てが効いていないとみなす
