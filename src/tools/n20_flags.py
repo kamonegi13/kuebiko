@@ -12,6 +12,11 @@
 - ``DEEP_DIVE_SLOT_RENDER`` (深掘りの本文): off = 節の散文 / shadow = 散文で配信し、要点の形を別に
   生成して log / on = 要点の構造 → 文はコードが組む
 
+- ``EVENTNEWS_ENTITY_GATE`` (事象ニュースの帰属の関門、FACT_ANCHOR が on / shadow のときだけ効く):
+  off = 従来 / shadow = 違反の件数だけ log (``eventnews_entity_gate_shadow``、出力は不変) /
+  on = ``entity_unsupported`` / ``entity_far_from_anchor`` の行も落とす
+  (コードの既定 0、compose は shadow)
+
 値は ``0`` / ``off`` (既定)・``shadow``・``1`` / ``on``。**未知の値は off** (本番の挙動に倒す)。
 shadow は LLM の呼び出しが増える (配信は変わらない)。旗を on にする切替は SW-N20 の側で行う。
 """
@@ -27,6 +32,7 @@ FACT_ANCHOR_ENV = "FACT_ANCHOR"
 SLOT_RENDER_ENV = "SLOT_RENDER"
 SPOTLIGHT_STAGED_ENV = "SPOTLIGHT_STAGED"
 DEEP_DIVE_SLOT_RENDER_ENV = "DEEP_DIVE_SLOT_RENDER"
+EVENTNEWS_ENTITY_GATE_ENV = "EVENTNEWS_ENTITY_GATE"
 #: 深掘りの要点ごとの裏付け関門 (DEEP_DIVE_SLOT_RENDER=on のときだけ効く)。既定 on (= 1)
 DEEP_DIVE_POINT_GROUNDING_ENV = "DEEP_DIVE_POINT_GROUNDING"
 #: 多段 Spotlight の全体の上限 (秒)。未設定なら本番の step の上限 (STEP_REGISTRY の
@@ -49,6 +55,10 @@ def _mode(env: str, default: str = "0") -> FlagMode:
 
 def fact_anchor_mode() -> FlagMode:
     return _mode(FACT_ANCHOR_ENV)
+
+
+def eventnews_entity_gate_mode() -> FlagMode:
+    return _mode(EVENTNEWS_ENTITY_GATE_ENV)
 
 
 def slot_render_mode() -> FlagMode:

@@ -15,8 +15,9 @@ completion だけは anchor つきの形 (``AnchorGateResult.anchored``、``anch
 (``verbatim.py``) は text にだけ当たり、anchor には当たらない (anchor はここで消えるため)。
 純粋関数のみ (LLM を呼ばない)。
 
-⚠ 固有名詞の照合 (設計の ③ の後半) は未実装: 原文が英語で text が日本語のとき表記が揃わず、
-誤検知の測り方が未定のため (T5 の未決事項)。
+固有名詞の照合 (設計の ③ の後半) は ``entity_grounding`` (旗 ``EVENTNEWS_ENTITY_GATE``) が担う:
+``entity_gate`` を渡したときだけ ``entity_unsupported`` / ``entity_far_from_anchor`` を足す
+(渡さなければ従来と同一。教師の completion の経路 ``anchored_completion`` は渡さない)。
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from src.assessment.evidence_verify import normalize_for_match
+from src.eventnews.entity_grounding import EntityGate, entity_findings
 from src.eventnews.models import (
     CAVEATS_MAX,
     DISCREPANCIES_MAX,
@@ -300,11 +302,13 @@ def completion_json(draft: AnchoredEventNewsDraft) -> str:
 
 @dataclass(frozen=True)
 class AnchorIssue:
-    """1 行の違反。kind = anchor_length / anchor_not_found / hedge_dropped / number_unsupported。"""
+    """1 行の違反。kind = anchor_length / anchor_not_found / hedge_dropped / number_unsupported /
+    entity_unsupported / entity_far_from_anchor。``detail`` は帰属の違反の分類だけ (本文なし)。"""
 
     section: str
     position: int
     kind: str
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -364,30 +368,58 @@ def number_source_text(section: str, source_index: int, texts: Mapping[int, str]
 
 
 def line_issues(
-    item: AnchoredFactItem, texts: Mapping[int, str], *, section: str = "facts"
+    item: AnchoredFactItem,
+    texts: Mapping[int, str],
+    *,
+    section: str = "facts",
+    entity_gate: EntityGate | None = None,
 ) -> list[str]:
     """1 行の違反の種類 (空 = 通過)。anchor が不正なら他の検査はしない。"""
+    return [kind for kind, _ in _line_findings(item, texts, section, entity_gate)]
+
+
+def _line_findings(
+    item: AnchoredFactItem,
+    texts: Mapping[int, str],
+    section: str,
+    entity_gate: EntityGate | None,
+) -> list[tuple[str, str]]:
+    """(kind, detail) の並び。帰属の検査は ``entity_gate`` を渡したときだけ。"""
     anchor = item.anchor.strip()
     if not ANCHOR_MIN_CHARS <= len(anchor) <= ANCHOR_MAX_CHARS:
-        return ["anchor_length"]
+        return [("anchor_length", "")]
     if not _anchor_found(anchor, item.source_index, texts):
-        return ["anchor_not_found"]
-    kinds: list[str] = []
+        return [("anchor_not_found", "")]
+    out: list[tuple[str, str]] = []
     if has_hedge(anchor) and not carries_hedge(item.text):
-        kinds.append("hedge_dropped")
+        out.append(("hedge_dropped", ""))
     if unsupported_numbers(item.text, number_source_text(section, item.source_index, texts)):
-        kinds.append("number_unsupported")
-    return kinds
+        out.append(("number_unsupported", ""))
+    if entity_gate is not None:
+        found = entity_findings(
+            item.text, anchor, item.source_index, texts, entity_gate, section=section
+        )
+        # 1 行に同じ種類が複数あっても 1 件 (行を落とす単位で数える)。分類は最初のもの
+        firsts: dict[str, str] = {}
+        for f in found:
+            firsts.setdefault(f.kind, f.detail)
+        out.extend(firsts.items())
+    return out
 
 
 def apply_anchor_gate(
-    draft: AnchoredEventNewsDraft, texts: Mapping[int, str], *, drop: bool
+    draft: AnchoredEventNewsDraft,
+    texts: Mapping[int, str],
+    *,
+    drop: bool,
+    entity_gate: EntityGate | None = None,
 ) -> AnchorGateResult:
     """3 欄の各行を検査する。``drop`` なら違反の行を落とす。
 
     ``draft`` は anchor を捨てた本番の形 (既存の戻り値)、``anchored`` は同じ行を anchor つきで
     持つ形 (教師の completion 用 — 契約: 関門を通した後で各行に anchor を持つ)。
     ``texts`` は [N] → プロンプトで見せた本文 (``generator.prompt_member_texts``)。
+    ``entity_gate`` を渡すと帰属の検査 (``entity_grounding``) も違反に数える (None = 従来と同一)。
     """
     issues: list[AnchorIssue] = []
     kept: dict[str, list[AnchoredFactItem]] = {}
@@ -395,8 +427,8 @@ def apply_anchor_gate(
         rows: list[AnchoredFactItem] = getattr(draft, section)
         kept[section] = []
         for pos, item in enumerate(rows):
-            kinds = line_issues(item, texts, section=section)
-            issues.extend(AnchorIssue(section, pos, k) for k in kinds)
+            kinds = _line_findings(item, texts, section, entity_gate)
+            issues.extend(AnchorIssue(section, pos, k, d) for k, d in kinds)
             if kinds and drop:
                 continue
             kept[section].append(item)
@@ -430,6 +462,19 @@ def hedge_rewrite_hint(result: AnchorGateResult) -> str:
         " (allegedly / reportedly / とされる / 可能性 等) を含むのに、text が断定になっています。"
         "text に留保・帰属の語を残してください: " + ", ".join(where)
     )
+
+
+ENTITY_KINDS: frozenset[str] = frozenset({"entity_unsupported", "entity_far_from_anchor"})
+
+
+def entity_issue_counts(issues: tuple[AnchorIssue, ...]) -> dict[str, int]:
+    """帰属の違反の ``kind:detail`` ごとの件数 (log 用。本文・名前は持たない)。"""
+    out: dict[str, int] = {}
+    for i in issues:
+        if i.kind in ENTITY_KINDS:
+            key = f"{i.kind}:{i.detail}" if i.detail else i.kind
+            out[key] = out.get(key, 0) + 1
+    return out
 
 
 def issue_counts(issues: tuple[AnchorIssue, ...]) -> dict[str, int]:
