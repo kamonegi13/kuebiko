@@ -163,6 +163,162 @@ class TestViolations:
             assert _kinds(text, ANCHOR_ADVICE, SUBJECT_ARTICLE) == [(SUBJECT_MISMATCH, "article")]
 
 
+#: 記事 3: 冒頭で主体を名乗り、以後は照応語で受ける (anaphor_chain) / 話者が替わる (speaker_change)
+SRC_CHAIN = (
+    "Acme Corp disclosed a breach on Monday. "
+    + FILLER
+    + "The company advised users to reset their passwords. "
+    + FILLER
+)
+SRC_SPEAKER = (
+    "Acme Corp disclosed a breach on Monday. "
+    + FILLER
+    + "Mandiant analyst John Doe said the intrusion used stolen credentials. "
+    + "The company advised users to reset their passwords. "
+    + FILLER
+)
+SRC_CONTINUOUS = (
+    "Acme Corp disclosed a breach on Monday. "
+    + FILLER
+    + "Users are advised to reset their passwords and enable MFA. "
+)
+
+
+def _far_kinds(src: str, text: str, anchor: str, subject: str = "Acme Corp") -> list[str]:
+    found = subject_findings(text, anchor, subject, 1, {1: src}, GATE)
+    return [f.kind for f in found]
+
+
+class TestFarFromAnchorAllowances:
+    """教師の誤検出 (pronoun_chain) の許容。真の違反 (別の話者への付け替え) は残す。"""
+
+    def test_anaphor_before_anchor_after_speaker_change(self) -> None:
+        # 別の話者 (Mandiant) が挟まっても、anchor の直前に「The company」で主体を受け直している
+        kinds = _far_kinds(
+            SRC_SPEAKER,
+            "同社は利用者にパスワードの変更を促している。",
+            "advised users to reset their passwords",
+        )
+        assert kinds == []
+
+    def test_no_speaker_change_between_subject_and_anchor(self) -> None:
+        kinds = _far_kinds(
+            SRC_CONTINUOUS,
+            "Acme Corp は利用者にパスワードの変更を呼びかけている。",
+            "Users are advised to reset their passwords",
+        )
+        assert kinds == []
+
+    def test_speaker_change_without_anaphor_is_still_far(self) -> None:
+        # 別の名前の話者 (John Doe said) が挟まり、anchor の周りに照応語も無い
+        src = SRC_SPEAKER.replace("The company advised users", "Users are advised")
+        kinds = _far_kinds(
+            src, "Acme Corp は利用者にパスワードの変更を促している。", "Users are advised to reset"
+        )
+        assert kinds == [SUBJECT_FAR_FROM_ANCHOR]
+
+    def test_person_anaphor_in_text_continues_the_chain(self) -> None:
+        src = SRC_SPEAKER.replace("The company advised users", "Users are advised")
+        kinds = _far_kinds(
+            src,
+            "研究者は利用者にパスワードの変更を促している。",
+            "Users are advised to reset",
+            subject="John Doe (Mandiant)",
+        )
+        assert kinds == []
+
+
+#: 名前の変種を並べた記事 (subject が出典に在ることが前提)
+SRC_NAMES = (
+    "Acme Corp disclosed a breach on Monday. The Federal Security Service (FSB) and "
+    "@AcmeResearch commented, as did Dr. Acme and US Central Command. 西門子 also commented."
+)
+ANCHOR_NAMES = "Acme Corp disclosed a breach on Monday"
+
+
+def _name_kinds(text: str, subject: str, anchor: str = ANCHOR_NAMES) -> list[tuple[str, str]]:
+    found = subject_findings(text, anchor, subject, 1, {1: SRC_NAMES}, GATE)
+    return [(f.kind, f.detail) for f in found]
+
+
+class TestMismatchAllowances:
+    """教師の誤検出 (name_variant・product_subject・role_word・conditional) の許容。"""
+
+    def test_leading_source_is_not_the_subject(self) -> None:
+        # 「<出典> によると、Acme は…」の出典 (Mandiant) は主語ではない
+        text = "Mandiant によると、Acme Corp は月曜に侵害を公表した。"
+        assert _kinds(text, ANCHOR_BREACH, "Acme Corp") == []
+
+    def test_source_head_still_mismatch_without_embedded_subject(self) -> None:
+        text = "Mandiant は、盗んだ認証情報が使われたと述べている。"
+        assert _kinds(text, ANCHOR_QUOTE, "John Doe (Mandiant)") == [
+            (SUBJECT_MISMATCH, "other_name")
+        ]
+
+    def test_outlet_reports_embedded_subject(self) -> None:
+        text = "Globex は、Acme Corp が月曜に侵害を公表したと報じた。"
+        assert _kinds(text, ANCHOR_BREACH, "Acme Corp") == []
+
+    def test_parenthetical_abbreviation_is_an_alias(self) -> None:
+        text = "FSB は月曜に侵害を公表した。"
+        assert _name_kinds(text, "Federal Security Service (FSB)") == []
+
+    def test_employer_in_parenthesis_is_not_an_alias(self) -> None:
+        # 個人名の括弧は勤務先 — 別名に数えない (アナリスト → 勤務先の付け替えを止める)
+        text = "Mandiant は、盗んだ認証情報が使われたと述べている。"
+        assert _kinds(text, ANCHOR_QUOTE, "John Doe (MANDIANT)") == [
+            (SUBJECT_MISMATCH, "other_name")
+        ]
+
+    def test_handle_and_title_are_aliases(self) -> None:
+        assert _name_kinds("Acme は月曜に侵害を公表した。", "@AcmeResearch") == []
+        assert _name_kinds("Acme 氏は月曜に侵害を公表した。", "Dr. Acme") == []
+
+    def test_abbreviation_built_from_word_prefixes(self) -> None:
+        text = "CENTCOM は月曜に侵害を公表した。"
+        assert _name_kinds(text, "US Central Command") == []
+
+    def test_product_or_malware_as_grammatical_subject(self) -> None:
+        for text in (
+            "LockBit は月曜に侵害を公表した。",
+            "AcmeLoader は月曜に侵害を公表した。",
+            "Windows 11 は月曜に侵害を公表した。",
+        ):
+            assert _name_kinds(text, "Acme Corp") == [], text
+
+    def test_other_organization_is_still_a_mismatch(self) -> None:
+        assert _kinds("Globex は月曜に侵害を公表した。", ANCHOR_BREACH, "Acme Corp") == [
+            (SUBJECT_MISMATCH, "other_name")
+        ]
+
+    def test_different_script_subject_is_not_judged(self) -> None:
+        assert _name_kinds("Siemens は月曜に侵害を公表した。", "西門子") == []
+
+    def test_role_words_extended(self) -> None:
+        text = "Globex の次長は、盗んだ認証情報が使われたと述べた。"
+        assert _kinds(text, ANCHOR_QUOTE, "John Doe (Mandiant)") == []
+
+    def test_competing_name_inside_conditional_is_skipped(self) -> None:
+        text = "Globex が要求を撤回しなければ、情報を公開すると脅したと報じられている。"
+        assert _kinds(text, ANCHOR_BREACH, "Acme Corp") == []
+
+    def test_passive_speech_is_not_an_article_swap(self) -> None:
+        text = "同社が除去した不正なプログラムの種類は公表されておらず、断定できない。"
+        assert _kinds(text, ANCHOR_ADVICE, SUBJECT_ARTICLE) == []
+
+    def test_product_as_article_head_is_not_an_article_swap(self) -> None:
+        text = "Acme Server は利用者に変更を呼びかけている。"
+        assert _kinds(text, ANCHOR_ADVICE, SUBJECT_ARTICLE) == []
+
+    def test_discrepancy_with_article_subject_is_not_judged(self) -> None:
+        text = "Acme Corp は侵害と述べたのに対し、Globex Inc は障害と述べた。"
+        assert _kinds(text, ANCHOR_BREACH, SUBJECT_ARTICLE, idx=0, section="discrepancies") == []
+
+    def test_outlet_advice_as_victim_notice_still_blocked(self) -> None:
+        text = "同社は利用者にパスワードの変更を呼びかけている。"
+        assert _kinds(text, ANCHOR_ADVICE, SUBJECT_ARTICLE) == [(SUBJECT_MISMATCH, "article")]
+
+
 def _row(text: str, anchor: str, subject: str, idx: int = 1) -> SubjectFactItem:
     return SubjectFactItem(
         text=text, source_index=idx, paragraph=1, section="what", anchor=anchor, subject=subject

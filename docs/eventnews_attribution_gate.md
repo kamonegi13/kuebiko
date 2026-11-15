@@ -109,6 +109,32 @@ Opus は全行を判定していないので、「Opus が指摘していない�
   いる」に `[記事]`、「watchTowr によれば」に研究者個人) で、一部は関門の誤り (製品名・マルウェア名が
   主語の行)。直すか関門を緩めるかは未決。
 
+### 2.0.3 教師の誤検出の許容 (2026-11-16 夜、relabel の後)
+
+教師を Opus で付け直した後 (`v8/fixed`、7,973 行) も 220 行 (99 教師行) が違反で、Opus は全て関門の誤検出と
+判定していた (pronoun_chain 116・name_variant 30・product_subject 24・other 37・role_word 13・
+conditional 3、残り 1 は未判定)。次の許容を足した (関門の誤検出を減らし、真の違反の型 =
+**報道側の助言を被害組織の告知に付け替えた行**・**アナリストを勤務先に付け替えた行**・出典ずれは
+固定したテストで残す)。
+
+| 型 | 許容 (`subject_gate.py`) |
+|---|---|
+| pronoun_chain | 近さの違反は、subject が anchor より前に在り、(a) subject の最後の言及から anchor までに**別の話者の発言** (`X said` の X が subject でも代名詞でもない固有名、日本語の述べ・によると 等) が挟まらない、または (b) anchor の文頭付近 (前 300 字〜先頭 20 字) に照応語 (he / she / they / we / the company / the researchers / 同社 / 同氏 / 報告書 等)、または text の主語の位置に人の照応語 (同氏・研究者・筆者 等) があるとき免除。別話者が挟まり照応語も無い行は従来どおり止める |
+| name_variant | 先頭の「<出典> によると」(と媒体名の主語) は主語ではない: 出典そのもの・その次の主語の**どちらかの読み**で食い違わなければ違反にしない。「X は … Y が … と報じた」の Y も別の読みとして数える。subject の別名: 組織の括弧の略称 (`(FSB)`・`(CERT-FR)`。個人名の括弧は勤務先なので数えない)・`@` ハンドルと末尾の research / labs / team・敬称 (氏・Dr. 等) を外した形・`/` 区切り・大文字の略称が主名の語の頭の綴りを順に繋いだもの (CENTCOM = CENT + COM)。subject が漢字だけ等でラテン文字・かなを含まず、text の名前がラテン文字なら判定しない (西門子 ⇔ Siemens) |
+| product_subject | 主語の位置の名前が製品・マルウェア・ツール・脆弱性らしいとき (`is_thing_name`: 末尾が ware・bot・loader・stealer・Server・Series 等 / 数字を含む / `malware_aliases.yaml` と AI 製品名の語彙) は発言者の付け替えとみなさない (`[記事]` の行も同様) |
+| role_word | 人の役割の語を拡張 (次長・副長官・研究員・司令官・筆者・読者・利用者・取締役 等) |
+| conditional | text の最初の文に条件・疑問・引用の従属節 (なければ・ならば・場合・かどうか・という点 等) があれば食い違いを判定しない。受け身・否定の発言述語 (公表されておらず 等) は `[記事]` の発言に数えない。`[記事]` の discrepancies 行 (複数の当事者の食い違いの比較) は食い違いを判定しない |
+
+教師 (relabel 後、7,973 行) の違反: **220 行 → 73 行** (far_from_anchor 143 → 43・mismatch:other_name
+59 → 21・mismatch:article 18 → 5・unsupported 5 → 5)。Opus の分類別: pronoun_chain 116 → 32、
+name_variant 30 → 9、product_subject 24 → 10、other 37 → 17、role_word 13 → 4、conditional 3 → 0。
+**⚠ 調整は教師の同じ標本で行った**ので、この数字は楽観的 (許容が当てはまる型を教師の誤検出から選んだ)。
+本当の確認は dev 集合 (`data/eval/n21_eventnews_dev`、n21 の v8 出力が出てから) で、そこで
+真の違反を取りこぼしていないか (許容を足した前後の違反率と、違反で落ちた行の Opus 確認) を見る。
+残る 73 行の多くは、(1) 引用・発言の合間に別の話者が挟まる長い記事の行 (far_from_anchor)、
+(2) 話題の組織が文頭に在り subject が報じた側の行 (mismatch:other_name)。教師の付け方の誤りの候補は
+subject がハンドル名のまま (`@realdgame`・`@socradar`) で本文に無い行・subject が語り手と別の行。
+
 ### 2.1 スキーマ (eventnews-v8)
 
 `AnchoredFactItem` に `subject: str` を足す。中身は、その行で「言う・する・受ける」主体の名前を

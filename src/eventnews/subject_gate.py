@@ -16,6 +16,8 @@ v8 は facts・caveats・discrepancies の各行に ``subject`` を書かせる�
    ``SUBJECT_ANCHOR_WINDOW_CHARS`` (正規化後の字数) より離れた所にしか無い。step 1 の 300 字より
    広い — 原文は主体を冒頭で名乗り以後は「he」「the company」で受けるので、300 字では正しい教師の
    行の 13.8% (530/3,840) が違反になった。1,500 字で 2.6% (100 行、11-16 の n21 教師)。
+   さらに、subject が anchor より前に在り、別の話者の発言が挟まらない・anchor の周りが照応語で
+   つながる行は免除する (docs §2.0.3。教師の同じ標本で調整したので dev 集合で確かめ直す)。
 3. ``subject_mismatch``: text の主語が subject と食い違う。
    - ``detail=article``: subject が ``[記事]`` なのに text が報道の型 (記事・報道・報じ・伝え・
      媒体名 等) を持たない。**報道側の助言を被害組織の告知として書いた型** (「同社は…を呼びかけて
@@ -40,6 +42,7 @@ from typing import Literal
 
 from src.assessment.claim_grounding import GroundingSources, check_grounding, extract_terms
 from src.assessment.evidence_verify import normalize_for_match
+from src.cti.malware_normalizer import load_malware_normalizer
 from src.eventnews.entity_grounding import (
     EntityGate,
     LineEntity,
@@ -190,9 +193,135 @@ _PERSON_ROLES: tuple[str, ...] = (
     "CTO",
     "CISO",
     "氏",
+    "次長",
+    "副長官",
+    "報道担当",
+    "広報官",
+    "代表者",
+    "研究チーム",
+    "研究員",
+    "調査員",
+    "捜査官",
+    "検事",
+    "弁護士",
+    "筆者",
+    "著者",
+    "記者",
+    "司令官",
+    "国防相",
+    "高官",
+    "議長",
+    "総裁",
+    "会長",
+    "取締役",
+    "従業員",
+    "読者",
+    "利用者",
+    "投稿者",
+    "当事者",
+    "代理人",
+    "弁護人",
 )
 #: 主語の区切りの直前に名前があるとみなす残り (「Acme 社は」「Doe 氏が」「当局側は」)
 _IMMEDIATE_TAIL = re.compile(r"\s*(?:社|氏|側|さん)?\s*")
+
+#: 従属節・条件・引用の中の名前 (「…でなければ」「…かどうかは」「…という点は」)。
+#: 主語の位置の名前とは言えないので、text の最初の文にあれば食い違いを判定しない
+_SUBORDINATE = re.compile(
+    r"なければ|ならば|であれば|すれば|ないかぎり|場合|かどうか|か否か|という点|という見方|との見方|との主張"
+)
+#: 受け身・否定の発言述語 (「公表されておらず」)。主体が書かれない文なので発言の付け替えに数えない
+_PASSIVE_SPEECH = re.compile(
+    r"(?:公表|発表|報告|説明|指摘|明らかに|勧告|推奨|警告|強調)(?:され|さ(?:れ|ない|ず))"
+)
+#: 出典の本文側の照応語 (he/she/the company 等・同社・同氏・報告書は 等)。主体を冒頭で名乗り、
+#: 以後はこれで受ける原文の型
+_SOURCE_ANAPHOR = re.compile(
+    r"\b(?:he|she|they|his|her|we|our)\b"
+    r"|\bthe\s+(?:company|firm|group|researchers?|agency|vendor|organi[sz]ation|ministry|"
+    r"department|authority|authorities|team|bureau|operators?|spokes\w+|attackers?|actors?|"
+    r"center|centre|institute|committee|report|guidance|advisory|study|post|blog|paper|"
+    r"analysts?|authors?|writers?|commander|minister|president|official|officials)\b"
+    r"|同[社氏庁省局署部隊機関組織団体グループチーム研究者大学政府当局国市病院センター協会財団ベンダー]"
+    r"|彼女?|当社|当局|当団体|我々|われわれ|報告書|ガイダンス|声明|指針|同報告|同レポート|同研究"
+)
+#: 別の話者への切り替わりを示す発言の手掛かり (subject の最後の言及から anchor までに在れば、同じ
+#: 主体が話し続けているとは言えない)
+_SPEAKER_CHANGE = re.compile(
+    r"\b(?:said|says|stated|states|told|tells|according to|warned|warns|noted|notes|explained|"
+    r"explains|added|adds|wrote|writes|argued|argues|claimed|claims|announced|quoted|"
+    r"commented|stressed|emphasi[sz]ed)\b|述べ|語っ|話し|によると|によれば|と説明|と指摘"
+)
+#: 発言の手掛かりの直前を見る字数 / 固有名とみなさない語 (文頭の接続語・役職語)
+_CUE_LOOKBEHIND_CHARS = 100
+_NOT_NAMES = frozenset(
+    {
+        "the",
+        "this",
+        "that",
+        "these",
+        "however",
+        "but",
+        "also",
+        "then",
+        "in",
+        "on",
+        "he",
+        "she",
+        "they",
+    }
+)
+#: anchor の前後で照応語を探す範囲 (原文の字数)
+_ANAPHOR_BEFORE_CHARS = 300
+_ANAPHOR_AFTER_CHARS = 20
+#: text 側の人物の照応語 (「同氏は」「研究者は」)。subject が主語を受け継いでいる印
+_TEXT_PERSON_ANAPHORS: tuple[str, ...] = (
+    "同氏",
+    "同研究者",
+    "研究者",
+    "担当者",
+    "同人",
+    "彼女",
+    "彼",
+    "筆者",
+    "著者",
+    "寄稿者",
+    "同記者",
+)
+#: 製品・マルウェア・ツールの種類を表す末尾の語 (主語の位置に在っても発言者ではない)
+_THING_SUFFIX = re.compile(
+    r"(?i)(?:ware|bot|botnet|rat|loader|stealer|ransomware|backdoor|trojan|malware|worm|miner|"
+    r"wiper|dropper|implant|rootkit|exploit|framework|toolkit|software|series|server|client|"
+    r"agent|service|platform|plugin|library|app|kernel|os|linux|studio|manager|gateway|"
+    r"firewall|router|extension|module|driver|script|protocol|api|sdk|vpn|cms|ui|lister|locker|"
+    r"vulnerability|flaw|bug|campaign|operation|payload|repository)$"
+)
+#: 製品名の語尾の和語 (「…ゲート」等は扱わない)。数字を含む語 (YJ-20・3130 Series) も製品とみなす
+_HAS_DIGIT = re.compile(r"\d")
+#: 敬称・肩書 (別名の照合のために外す)
+_TITLE_PREFIX = re.compile(r"^(?:mr|ms|mrs|dr|prof|sir)\.?\s+", re.I)
+_TITLE_SUFFIX = re.compile(
+    r"(?:氏|さん|博士|教授|報道官|長官|大統領|首相|大臣|社長|代表|CEO|CTO|CISO)$"
+)
+#: ハンドルの末尾の語 (@ESETresearch → ESET)
+_HANDLE_SUFFIX = re.compile(
+    r"(?i)(?:research|labs?|team|threatintel|intel|cti|security|sec|official)$"
+)
+#: ラテン文字もかなも含まない名前 (漢字だけ・ハングル等)。text 側の綴りが違っても同じ主体でありうる
+_LATIN_OR_KANA = re.compile(r"[A-Za-z\u3040-\u30ff]")
+#: 大文字の略称 (FSB・CERT-FR)。括弧の中身を別名に数える条件
+_ABBREVIATION = re.compile(r"[A-Z][A-Z0-9\-]{1,11}")
+#: 個人名の形 (大文字始まりの 2〜3 語・組織の語を含まない)
+_PERSON_SHAPE = re.compile(r"[A-Z][a-z'.\-]+(?: [A-Z][a-z'.\-]+){1,2}")
+_ORG_WORDS = re.compile(
+    r"(?i)\b(?:service|agency|ministry|office|commission|command|corp|inc|group|team|labs?|"
+    r"department|bureau|authority|council|forces|army|union|university|institute|center|"
+    r"centre|committee|government|police|force|company|foundation|association)\b"
+)
+#: 「…と報じた」の型 (先頭の名前は報じた側)
+_REPORTING = re.compile(r"と(?:報じ|伝え)")
+#: 句点で切った最初の文
+_FIRST_SENTENCE = re.compile(r"^[^。]*")
 
 #: subject と anchor の許容距離 (``normalize_for_match`` 後の字数)。教師 3,840 行で決めた事前値
 #: (300→13.8%・600→6.3%・1,000→3.9%・1,500→2.6%・2,500→1.5% が違反)。dev 集合で見直す
@@ -201,6 +330,10 @@ SUBJECT_ANCHOR_WINDOW_CHARS = 1500
 #: 頭字語を作るときに飛ばす語 (「The Punjab Land Records Authority」→ PLRA)
 _ACRONYM_SKIP: frozenset[str] = frozenset({"the", "of", "and", "for", "a", "an", "&"})
 _ACRONYM_MIN_LEN = 2
+#: 別名として採る最短の字数 (「氏」だけ等の残りを拾わない)
+_MIN_ALIAS_LEN = 2
+#: 略称 (CENTCOM 等) と照らす主名の最少の語数
+_ABBREV_MIN_WORDS = 2
 
 Found = Literal["here", "sound", ""]
 
@@ -250,11 +383,110 @@ def _support(primary: str, own: str, others: Sequence[str], gate: EntityGate) ->
     return "nowhere"
 
 
-def _far(primary: str, subject: str, anchor: str, own: str, gate: EntityGate) -> bool:
+def _norm_index(raw: str) -> tuple[str, list[int]]:
+    """``normalize_for_match`` 後の文字列と、各文字の ``raw`` 上の位置。"""
+    chars: list[str] = []
+    index: list[int] = []
+    for i, ch in enumerate(raw):
+        for c in normalize_for_match(ch):
+            chars.append(c)
+            index.append(i)
+    return "".join(chars), index
+
+
+def _speaker_changes(stretch: str, subject_names: Sequence[str]) -> bool:
+    """subject の言及から anchor までの間に、別の話者の発言 (X said…) が挟まるか。
+
+    発言の手掛かりの直前に、subject の名前でも代名詞でもない固有名 (大文字始まりの語) が在れば
+    別の話者とみなす。「he said」「the company said」は同じ主体の続き。
+    """
+    known = {w.casefold() for n in subject_names for w in re.findall(r"[A-Za-z0-9]+", n)}
+    for m in _SPEAKER_CHANGE.finditer(stretch.casefold()):
+        if not m.group(0).isascii():
+            return True
+        before = stretch[max(0, m.start() - _CUE_LOOKBEHIND_CHARS) : m.start()]
+        sentence = re.split(r"[.!?。]\s+", before)[-1]
+        names = re.findall(r"\b[A-Z][\w'\-]+", sentence)
+        if any(w.casefold() not in known and w.casefold() not in _NOT_NAMES for w in names):
+            return True
+    return False
+
+
+def _anaphor_before_subject_chain(
+    subject_names: Sequence[str], anchor: str, own: str, text_head: str
+) -> bool:
+    """subject が anchor より前に在り、anchor の周りか text の主語の位置に照応語があるか。
+
+    原文は主体を冒頭で名乗り、以後は「he」「the company」「同社」で受ける。字面の距離だけでは
+    止まるので、主体が前に在り照応語でつながっているなら近いものとして扱う。
+    """
+    raw = _nfkc(own)
+    hay, index = _norm_index(raw)
+    key = normalize_for_match(anchor)
+    at = hay.find(key) if key else -1
+    if at < 0:
+        return False
+    starts = [hay.find(k) for k in map(normalize_for_match, subject_names) if k and k in hay]
+    if not starts or min(starts) >= at:
+        return False
+    a0, a1 = index[at], index[min(at + len(key), len(index)) - 1] + 1
+    keys = [k for k in map(normalize_for_match, subject_names) if k]
+    last = max((hay.rfind(k, 0, at) for k in keys), default=-1)
+    if last >= 0 and not _speaker_changes(raw[index[last] : a0], subject_names):
+        return True
+    region = raw[max(0, a0 - _ANAPHOR_BEFORE_CHARS) : min(a1, a0 + _ANAPHOR_AFTER_CHARS)]
+    if _SOURCE_ANAPHOR.search(region.casefold()):
+        return True
+    return any(w in text_head for w in _TEXT_PERSON_ANAPHORS)
+
+
+def _far(
+    primary: str, subject: str, anchor: str, own: str, gate: EntityGate, text: str = ""
+) -> bool:
     names = [subject, primary]
     names += [n for e in line_entities(primary, gate.actors) for n in e.names]
-    entity = LineEntity(primary, "term", 0, tuple(dict.fromkeys(names)))
-    return bool(far_from_anchor(entity, anchor, own, SUBJECT_ANCHOR_WINDOW_CHARS))
+    names += _alias_names(subject)
+    unique = tuple(dict.fromkeys(n for n in names if n))
+    entity = LineEntity(primary, "term", 0, unique)
+    if not far_from_anchor(entity, anchor, own, SUBJECT_ANCHOR_WINDOW_CHARS):
+        return False
+    head = _first_head(text)
+    return not _anaphor_before_subject_chain(unique, anchor, own, head)
+
+
+def _first_head(text: str) -> str:
+    head = subject_head(text)
+    return head or ""
+
+
+def _is_person_shaped(name: str) -> bool:
+    return bool(_PERSON_SHAPE.fullmatch(name.strip())) and not _ORG_WORDS.search(name)
+
+
+def _alias_names(subject: str) -> list[str]:
+    """subject の別の書き方: 括弧の中身・「/」区切り・敬称を外した形・ハンドルの @ と末尾の語。"""
+    line = _nfkc(subject).strip()
+    base = primary_name(line)
+    parts: list[str] = []
+    if not _is_person_shaped(base):
+        # 括弧は組織の略称 (FSB) として数える。個人名の括弧は勤務先なので別名ではない
+        parts += [
+            m.strip()
+            for m in re.findall(r"[（(]([^()（）]*)[)）]", line)
+            if _ABBREVIATION.fullmatch(m.strip())
+        ]
+    parts += [p.strip() for p in re.split(r"[/／、,]", base)]
+    out: list[str] = []
+    for part in parts:
+        name = part.lstrip("@").strip()
+        name = _TITLE_PREFIX.sub("", name)
+        name = _TITLE_SUFFIX.sub("", name).strip()
+        if part.startswith("@"):
+            handle = _HANDLE_SUFFIX.sub("", name)
+            out.extend([handle] if len(handle) >= _MIN_ALIAS_LEN else [])
+        if len(name) >= _MIN_ALIAS_LEN:
+            out.append(name)
+    return list(dict.fromkeys(out))
 
 
 def has_article_marker(text: str, attribution: str) -> bool:
@@ -272,13 +504,20 @@ def subject_head(text: str) -> str | None:
     return None if m is None else line[: m.start()]
 
 
-def _head_names_subject(head: str, primary: str, gate: EntityGate) -> bool:
+def _head_names_subject(head: str, subject: str, gate: EntityGate) -> bool:
     """主語の位置に subject の主名 (字面・語のどれか 1 つ・辞書の別名) か照応語があるか。
 
     語は 1 つで足りる (「Acme Corp」→「Acme は」・「John Doe」→「Doe 氏は」) が、法人格の語
-    (Corp・Inc 等) だけの一致は数えない。
+    (Corp・Inc 等) だけの一致は数えない。括弧の中身・ハンドル・敬称を外した形も別名として数える。
     """
-    if _literal(primary, head) or any(a in head for a in _ANAPHORS):
+    if any(a in head for a in _ANAPHORS):
+        return True
+    names = [primary_name(subject), *_alias_names(subject)]
+    return any(_head_names(head, name, gate) for name in dict.fromkeys(names))
+
+
+def _head_names(head: str, primary: str, gate: EntityGate) -> bool:
+    if _literal(primary, head):
         return True
     actors = [e for e in line_entities(primary, gate.actors) if e.kind == "actor"]
     if any(entity_support(e, head, (), gate) == "here" for e in actors):
@@ -290,8 +529,30 @@ def _head_names_subject(head: str, primary: str, gate: EntityGate) -> bool:
     return _acronym_in(primary, head)
 
 
+def _abbreviates(token: str, words: Sequence[str]) -> bool:
+    """大文字の略称 ``token`` が ``words`` の頭の綴りを順に繋いだものか (CENTCOM = CENT + COM)。"""
+    low = [w.lower() for w in words if w.lower() not in _ACRONYM_SKIP]
+    key = token.lower()
+
+    def walk(pos: int, w: int) -> bool:
+        if pos == len(key):
+            return True
+        for j in range(w, len(low)):
+            word = low[j]
+            for size in range(min(len(word), len(key) - pos), 0, -1):
+                if word.startswith(key[pos : pos + size]) and walk(pos + size, j + 1):
+                    return True
+        return False
+
+    return walk(0, 0)
+
+
 def _acronym_in(primary: str, head: str) -> bool:
     """主名の頭字語 (大文字始まりの語の頭文字) が head に語として在るか。"""
+    words = re.findall(r"[A-Za-z]+", primary)
+    for token in re.findall(r"(?<![A-Za-z])[A-Z]{3,10}(?![A-Za-z])", head):
+        if len(words) >= _ABBREV_MIN_WORDS and _abbreviates(token, words):
+            return True
     initials = "".join(
         w[0] for w in primary.split() if w.lower() not in _ACRONYM_SKIP and w[:1].isupper()
     )
@@ -313,16 +574,85 @@ def immediate_subject(head: str, gate: EntityGate) -> LineEntity | None:
     return last if _IMMEDIATE_TAIL.fullmatch(tail) else None
 
 
+def is_thing_name(surface: str) -> bool:
+    """製品・マルウェア・ツール・脆弱性の名前らしいか (主語の位置に在っても発言者ではない)。"""
+    name = _nfkc(surface).strip()
+    if not name:
+        return False
+    if _HAS_DIGIT.search(name) or _THING_SUFFIX.search(name):
+        return True
+    normalizer = load_malware_normalizer()
+    return normalizer.knows_name(name) or normalizer.is_ai_platform(name)
+
+
+def _is_subordinate(text: str) -> bool:
+    """最初の文に条件・疑問・引用の従属節があるか (名前が主語の位置に在るとは言えない)。"""
+    first = _FIRST_SENTENCE.match(_nfkc(text))
+    return bool(first and _SUBORDINATE.search(first.group(0)))
+
+
+#: 「<出典> によると」の区切り。直前は主語ではなく情報源 (媒体・機関)
+_SOURCE_MARKERS = ("によると", "によれば")
+
+
+def effective_head(text: str, gate: EntityGate) -> str | None:
+    """主語の区切りより前。先頭が「<出典> によると」か媒体名なら、次の区切りまでを返す。"""
+    line = _ID_TOKEN.sub(" ", _nfkc(text))
+    m = _HEAD_MARKER.search(line)
+    if m is None:
+        return None
+    lead = line[: m.start()]
+    if m.group(0) in _SOURCE_MARKERS or _is_outlet(lead, gate.attribution):
+        rest = line[m.end() :]
+        nxt = _HEAD_MARKER.search(rest)
+        return None if nxt is None else rest[: nxt.start()]
+    return lead
+
+
+def _reported_head(text: str) -> str | None:
+    """「X は … Y が … と報じた」の Y。X は報じた側 (媒体) で、実際の主体は埋め込みの主語。"""
+    line = _ID_TOKEN.sub(" ", _nfkc(text))
+    first = _FIRST_SENTENCE.match(line)
+    sentence = first.group(0) if first else ""
+    if not _REPORTING.search(sentence):
+        return None
+    m = _HEAD_MARKER.search(sentence)
+    if m is None:
+        return None
+    rest = sentence[m.end() :]
+    nxt = _HEAD_MARKER.search(rest)
+    return None if nxt is None else rest[: nxt.start()]
+
+
+def _is_outlet(name: str, attribution: str) -> bool:
+    key = normalize_for_match(name)
+    if not key:
+        return False
+    return any(
+        normalize_for_match(a) == key for a in attribution.splitlines() if normalize_for_match(a)
+    )
+
+
 def _article_mismatch(text: str, gate: EntityGate) -> str:
     """``[記事]`` の行: 報道の型が無く、名前・照応語を主語にして発言・助言をさせていれば違反。"""
-    if has_article_marker(text, gate.attribution):
+    if has_article_marker(text, gate.attribution) or _is_subordinate(text):
         return ""
     head = subject_head(text)
-    if head is None or not any(p in text for p in _SPEECH_PREDICATES):
+    line = _PASSIVE_SPEECH.sub("", _nfkc(text))
+    if head is None or not any(p in line for p in _SPEECH_PREDICATES):
         return ""
-    if any(a in head for a in _ANAPHORS) or immediate_subject(head, gate) is not None:
+    if any(a in head for a in _ANAPHORS):
         return "article"
-    return ""
+    named = immediate_subject(head, gate)
+    return "article" if named is not None and not is_thing_name(named.surface) else ""
+
+
+def _script_differs(subject: str, entity: LineEntity) -> bool:
+    """subject がラテン文字もかなも含まず (漢字・ハングル等)、text の名前はラテン文字か。
+
+    綴りの違う同じ主体 (「西門子」と Siemens) は決定論で結べない — 判定しない。
+    """
+    return not _LATIN_OR_KANA.search(subject) and bool(re.search(r"[A-Za-z]", entity.surface))
 
 
 def mismatch_detail(text: str, subject: str, gate: EntityGate) -> str:
@@ -330,16 +660,35 @@ def mismatch_detail(text: str, subject: str, gate: EntityGate) -> str:
 
     名前のある subject: 主語の区切りの直前に別の名前があり、subject の主名・照応語が text の
     どこにも無く、主語の位置に人の役割の語も無いときだけ ``other_name`` (適合率優先)。
+    先頭が「<出典> によると、」なら、出典そのものを主語とみなす読みと、その次の主語とみなす読みの
+    どちらかで食い違わなければ違反にしない。製品・マルウェア名や条件節の中の名前、綴りの違う
+    主体 (漢字だけの subject ⇔ 英字の名前) は発言者の付け替えとはみなさない。
     """
     if subject == SUBJECT_ARTICLE:
         return _article_mismatch(text, gate)
-    head = subject_head(text)
-    primary = primary_name(subject)
-    if head is None or _head_names_subject(head, primary, gate):
+    if _is_subordinate(text):
         return ""
-    if any(r in head for r in _PERSON_ROLES) or immediate_subject(head, gate) is None:
+    heads = [
+        h
+        for h in (subject_head(text), effective_head(text, gate), _reported_head(text))
+        if h is not None
+    ]
+    if not heads:
         return ""
-    return "" if _head_names_subject(_nfkc(text), primary, gate) else "other_name"
+    for head in dict.fromkeys(heads):
+        if not _head_mismatch(head, text, subject, gate):
+            return ""
+    return "other_name"
+
+
+def _head_mismatch(head: str, text: str, subject: str, gate: EntityGate) -> bool:
+    """1 つの読みの主語 ``head`` が subject の付け替えに見えるか。"""
+    if _head_names_subject(head, subject, gate) or any(r in head for r in _PERSON_ROLES):
+        return False
+    named = immediate_subject(head, gate)
+    if named is None or is_thing_name(named.surface) or _script_differs(subject, named):
+        return False
+    return not _head_names_subject(_nfkc(text), subject, gate)
 
 
 def subject_findings(
@@ -358,8 +707,9 @@ def subject_findings(
         return []
     out: list[SubjectFinding] = []
     if subject != SUBJECT_ARTICLE:
-        out.extend(_grounding_findings(subject, anchor, source_index, texts, gate, section))
-    detail = mismatch_detail(text, subject, gate)
+        out.extend(_grounding_findings(subject, text, anchor, source_index, texts, gate, section))
+    skip = subject == SUBJECT_ARTICLE and section == "discrepancies"
+    detail = "" if skip else mismatch_detail(text, subject, gate)
     if detail:
         out.append(SubjectFinding(SUBJECT_MISMATCH, detail))
     return out
@@ -367,6 +717,7 @@ def subject_findings(
 
 def _grounding_findings(
     subject: str,
+    text: str,
     anchor: str,
     source_index: int,
     texts: Mapping[int, str],
@@ -385,6 +736,6 @@ def _grounding_findings(
     if support in ("other_source", "nowhere"):
         return [SubjectFinding(SUBJECT_UNSUPPORTED, support)]
     near_checkable = support == "here" and not any_source and bool(anchor.strip())
-    if near_checkable and _far(primary, subject, anchor, own, gate):
+    if near_checkable and _far(primary, subject, anchor, own, gate, text):
         return [SubjectFinding(SUBJECT_FAR_FROM_ANCHOR, "")]
     return []
