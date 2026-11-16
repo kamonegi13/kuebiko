@@ -200,6 +200,35 @@ def _entry_to_article(entry: dict[str, Any], feed: FeedDef) -> Article | None:
     )
 
 
+# 公開時刻が取得時刻よりこれを超えて未来の記事は published_future に数える。
+_FUTURE_PUBLISHED_TOLERANCE = timedelta(hours=1)
+
+
+def log_future_published(
+    feed: FeedDef, articles: Sequence[Article], *, now: datetime | None = None
+) -> int:
+    """取得時刻より 1 時間超未来の公開時刻を数えてログに残す (値は変えない)。
+
+    時間帯の無い feed の時刻を UTC とみなして未来日になる件の観測用
+    (docs/article_time_contract.md T3)。補正は後の判断。本文は出さない。
+    """
+    base = now or datetime.now(UTC)
+    diffs = [
+        (_aware(a.published) - base).total_seconds() / 3600
+        for a in articles
+        if _aware(a.published) - base > _FUTURE_PUBLISHED_TOLERANCE
+    ]
+    if not diffs:
+        return 0
+    _log.info(
+        "published_future",
+        feed=feed.name,
+        count=len(diffs),
+        max_diff_hours=round(max(diffs), 1),
+    )
+    return len(diffs)
+
+
 async def _fetch_one_feed(
     client: httpx.AsyncClient,
     feed: FeedDef,
@@ -249,6 +278,7 @@ async def _fetch_one_feed(
                     article.url, anchor_url=feed.url
                 )  # 記事 URL の本文取得に印を引き継ぐ
 
+    log_future_published(feed, articles)
     _log.info(
         "rss_feed_fetched",
         feed=feed.name,
