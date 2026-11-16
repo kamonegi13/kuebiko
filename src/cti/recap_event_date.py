@@ -45,3 +45,13 @@ def apply_recap_event_date_gate(
     if mode == "1":
         return None, None
     return event_date, event_date_basis
+
+
+def drop_compromise_with_event(article_type: str | None, compromise_date: str | None) -> str | None:
+    """recap で発生日を null にする (旗 1) なら侵害開始日も null にする。
+
+    発生日の無い侵害開始日を残さない。
+    """
+    if article_type == RECAP_TYPE and recap_gate_mode() == "1":
+        return None
+    return compromise_date

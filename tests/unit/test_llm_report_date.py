@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from src.cti.recap_event_date import apply_recap_event_date_gate
+from src.cti.recap_event_date import apply_recap_event_date_gate, drop_compromise_with_event
 from src.cti.severity_c import build_question
 from src.storage.event_time import llm_report_date, report_date_jst
 
@@ -74,3 +74,13 @@ def test_recap_gate_ignores_other_types(monkeypatch: pytest.MonkeyPatch) -> None
         "2026-11-01",
         "stated",
     )
+
+
+def test_recap_gate_also_drops_compromise_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 発生日を null にしたら侵害開始日も残さない (発生日より前の日付だけ採る既存の規則と同じ向き)
+    monkeypatch.setenv("RECAP_EVENT_DATE_NULL", "1")
+    assert drop_compromise_with_event("recap", "2026-10-01") is None
+    monkeypatch.setenv("RECAP_EVENT_DATE_NULL", "shadow")
+    assert drop_compromise_with_event("recap", "2026-10-01") == "2026-10-01"
+    monkeypatch.setenv("RECAP_EVENT_DATE_NULL", "1")
+    assert drop_compromise_with_event("breaking", "2026-10-01") == "2026-10-01"
