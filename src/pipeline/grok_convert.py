@@ -6,6 +6,7 @@ import hashlib
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 import jinja2
@@ -203,6 +204,18 @@ def canonical_post_url(url: str, tweet_id: str = "") -> str:
     return ""
 
 
+def _posted_at_update(posted_at: str) -> dict[str, datetime]:
+    """投稿の時刻 (ISO 8601) → ``{"published": aware UTC}``。読めない・空なら空 dict。"""
+    raw = (posted_at or "").strip()
+    if not raw:
+        return {}
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return {}
+    return {"published": dt if dt.tzinfo else dt.replace(tzinfo=UTC)}
+
+
 def grok_subarticle_source(
     parent: Article,
     tweet_url: str,
@@ -210,6 +223,7 @@ def grok_subarticle_source(
     account_class: str = "",
     tweet_id: str = "",
     fallback_key: str = "",
+    posted_at: str = "",
 ) -> Article:
     """per-tweet の source identity を持つ Article を返す (永続化・既読化用)。
 
@@ -232,11 +246,15 @@ def grok_subarticle_source(
     permalink にならない URL でも tweet id (無ければ ``fallback_key``) で投稿ごとの URL にする。
     """
     post_url = canonical_post_url(tweet_url, tweet_id)
+    # 公開時刻は投稿の時刻 (親 = 通知メールの受信時刻ではない)。読めなければ親の値のまま
+    # (docs/article_time_contract.md §2、T2)。
+    published_update = _posted_at_update(posted_at)
     m = _X_PERMALINK.match(post_url)
     if not m or m.group(1) == _ANON_HANDLE:
         # 投稿者は URL から取れない: 媒体は親のまま、識別子 (URL) だけ投稿ごとにする
         return parent.model_copy(
             update={
+                **published_update,
                 "url": post_url or synthetic_post_url(fallback_key),
                 "account_class": account_class,
                 "has_title": False,
@@ -245,6 +263,7 @@ def grok_subarticle_source(
     handle = m.group(1)
     return parent.model_copy(
         update={
+            **published_update,
             "url": post_url,
             # 媒体 = 投稿者。feed_url が source key の第一候補 (Source Identity Decoupling)
             "feed_url": f"https://x.com/{handle}",
