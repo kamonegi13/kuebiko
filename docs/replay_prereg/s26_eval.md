@@ -520,3 +520,6 @@ H3: s26 が新しく学習した step (要約の v8r7・SIR 別の要点の v6 �
    - judgment: 誤り 14/18 が event_date の欠落 (日付の無い具体的事象を報道日 + reported とする規則を破り null)。**rb5 と rb7 の judgment の教師 390 行は同一** → 教師の差ではなく学び直しの揺れ (H200・データ順。§26-8(i))。
    - 軸: 直しは狙いの 7 件 (正解 unknown を not_applicable にしていた) を直したが、正解 not_applicable 4・regular 6 も unknown に流れ、regular → not_recoverable 2。直しの範囲が広すぎた。
 3. **宿題 (次の S の学習・評価へ、利用者判断 11-16 = 案 A)**: (a) dedup の教師に different (修正 ⇔ 悪用・続報の波など) を足して均す、(b) 軸の直しを not_applicable → unknown の型に絞り regular を巻き込まない、(c) IoC の正解の基準 (修正だけの CVE の keep/drop) を揃える、(d) 評価: D1 の標本の different を増やす・n=30 規模では学び直しの揺れと教師の効果を分けられないので揺れの見積り (同じデータの再学習 or 標本の拡大) を設計に入れる。s26r2 の重み・Ollama のモデルは保全 (削除しない)。
+
+### §27 の訂正 (2026-11-16 夜、規則・判定の変更なし)
+- §27 の judgment の所見で「日付の無い具体的事象を報道日 + reported とする規則」と書いたのは誤り。教師・評価のプロンプト (vnext、390 行同一) の規則は「本文に明示された日付だけ。例外 3 種 (当局の発表・暴露サイトへの掲載・ベンダーの勧告) は本文に日付が無ければ報道日 + basis=disclosed、reported は使わない」。「報道日 + reported」は旧版 (_PROMPT_TEMPLATE_LEGACY) の文言。s26r2 の誤りの記述 (例外の型で null にする) と結論 (s26r を維持) は不変。教師の点検 (data/mlx/s27_teacher/judgment/) で、この型の違反は教師に 0 件。
