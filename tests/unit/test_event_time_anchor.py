@@ -279,3 +279,48 @@ def test_article_list_orders_by_event_time_but_filters_by_ingest(tmp_path: objec
     # 絞り込みは取得時刻。直近 2h で切っても後追い配信は残る (見落とさない)
     recent = repo.list_articles(since=now - timedelta(hours=2), limit=10)
     assert {a.article_id for a in recent} == {"fresh", "late"}
+
+
+class TestReportTimeVariants:
+    """報道時刻の式は錨 1 種類だけ (T12)。COALESCE(published_at, created_at) の変種を許さない。"""
+
+    def test_no_coalesce_published_created_variant_outside_event_time(self) -> None:
+        import re
+
+        pat = re.compile(
+            r"COALESCE\(\s*(?:datetime\()?\s*\w*\.?published_at\)?\s*,"
+            r"\s*(?:datetime\()?\s*\w*\.?created_at"
+        )
+        src_root = Path(__file__).resolve().parents[2] / "src"
+        offenders = [
+            str(path.relative_to(src_root))
+            for path in src_root.rglob("*.py")
+            if pat.search(path.read_text(encoding="utf-8")) and path.name != "event_time.py"
+        ]
+        assert offenders == [], f"COALESCE の変種を検出: {offenders} (event_time の錨を使う)"
+
+    def test_window_clause_clamps_future_published_to_ingest(self, tmp_path: Path) -> None:
+        import sqlite3
+
+        from src.storage.event_time import window_clause
+
+        con = sqlite3.connect(tmp_path / "w.db")
+        con.execute("CREATE TABLE articles (id TEXT, published_at TEXT, created_at TEXT)")
+        old = "2026-08-01T00:00:00+00:00"
+        future = "2026-09-30T00:00:00+00:00"
+        rows = [
+            ("future_pub", future, old),  # 公開が取込より後 → 取込 (古い) で窓外
+            ("no_pub", None, "2026-08-21T00:00:00+00:00"),  # 欠損 → 取込で窓内
+            ("old_pub", "2026-07-01T00:00:00+00:00", "2026-08-21T00:00:00+00:00"),  # 窓外
+        ]
+        con.executemany("INSERT INTO articles VALUES (?,?,?)", rows)
+        since = "2026-08-10T00:00:00+00:00"
+
+        got = {
+            r[0]
+            for r in con.execute(
+                "SELECT id FROM articles WHERE 1=1" + window_clause("report"), (since,)
+            )
+        }
+
+        assert got == {"no_pub"}

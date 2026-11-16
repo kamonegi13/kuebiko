@@ -31,7 +31,7 @@ from src.cti.geocoder import Geocoder
 from src.cti.routing_signals import looks_accidental_leak
 from src.cti.subject_gate import trusted_subject_clause
 from src.logging_config import get_logger
-from src.storage.event_time import window_clause
+from src.storage.event_time import EVENT_TS_EXPR, event_ts_dt_sql, window_clause
 
 _log = get_logger(__name__)
 
@@ -401,7 +401,7 @@ def _time_coverage(con: Any, since: datetime | None) -> dict[str, int]:
     )
     params: list[Any] = [*_cyber_category_params(), *sorted(_GEOPOLITICAL_CATEGORIES)]
     if since is not None:
-        sql += " AND COALESCE(datetime(published_at), datetime(created_at)) >= datetime(?)"
+        sql += " AND " + event_ts_dt_sql("") + " >= datetime(?)"
         params.append(since.isoformat())
     row = con.execute(sql, tuple(params)).fetchone()
     total = int(row["total"] or 0)
@@ -769,7 +769,7 @@ def country_articles(
     )
     params: list[Any] = [*status_params, iso_u, *cat_params]
     if since is not None:
-        sql += " AND COALESCE(datetime(published_at), datetime(created_at)) >= datetime(?)"
+        sql += " AND " + event_ts_dt_sql("") + " >= datetime(?)"
         params.append(since.isoformat())
     sql += " ORDER BY datetime(created_at) DESC"
 
@@ -847,7 +847,7 @@ def trend(
     imp_clause = _importance_clause(min_importance) if domain == "cyber" else ""
     pmesii_clause = _pmesii_clause(pmesii) if domain == "geopolitical" else ""
     sql = (
-        f"SELECT {col} AS k, COALESCE(published_at, created_at) AS d FROM articles "
+        f"SELECT {col} AS k, {EVENT_TS_EXPR.format(a='articles')} AS d FROM articles "
         f"WHERE {status_clause} "
         f"AND {col} IS NOT NULL AND {col} != '' "
         f"AND {cat_clause}{imp_clause}{pmesii_clause}"
@@ -859,7 +859,7 @@ def trend(
         sql += f" AND victim_country_iso IN ({ph})"
         params.extend(isos)
     if since is not None:
-        sql += " AND COALESCE(datetime(published_at), datetime(created_at)) >= datetime(?)"
+        sql += " AND " + event_ts_dt_sql("") + " >= datetime(?)"
         params.append(since.isoformat())
     con = _connect(db_path)
     try:

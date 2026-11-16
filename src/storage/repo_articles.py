@@ -8,7 +8,12 @@ from typing import Any
 
 from src.cti.importance_v2 import legacy_level_filter_to_severity
 from src.logging_config import mask_text
-from src.storage.event_time import EVENT_TS_EXPR, occurred_date_clause, occurred_sort_key_sql
+from src.storage.event_time import (
+    EVENT_TS_EXPR,
+    event_ts_dt_sql,
+    occurred_date_clause,
+    occurred_sort_key_sql,
+)
 from src.storage.importance_level_sql import (
     level_scalar_subquery,
     order_by_level_then_recency,
@@ -854,12 +859,12 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         """ニュース等 (ransomware.live 以外) の posted 記事の (victim_org小文字, 実効日) を返す。
 
         被害状況コレクタのクロスソース重複判定 (ニュースが同一被害組織を扱っていれば
-        ransomware.live 側を重複扱い) に使う。実効日 = COALESCE(published_at, created_at)。
+        ransomware.live 側を重複扱い) に使う。実効日 = 報道時刻の錨 (EVENT_TS_EXPR)。
         """
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT LOWER(ae.value) AS org, "
-                "COALESCE(a.published_at, a.created_at) AS d "
+                f"{EVENT_TS_EXPR.format(a='a')} AS d "
                 "FROM article_entities ae JOIN articles a ON a.article_id = ae.article_id "
                 "WHERE ae.entity_type='victim_org' AND a.status='posted' "
                 "AND (a.feed_title IS NULL OR a.feed_title <> 'ransomware.live')"
@@ -914,7 +919,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT a.id AS id, LOWER(ae.value) AS org, "
-                "COALESCE(a.published_at, a.created_at) AS d "
+                f"{EVENT_TS_EXPR.format(a='a')} AS d "
                 "FROM articles a JOIN article_entities ae ON a.article_id = ae.article_id "
                 "WHERE a.feed_title='ransomware.live' AND a.status='collected' "
                 "AND ae.entity_type='victim_org'"
@@ -1001,7 +1006,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         )
         params: list[Any] = []
         if since_iso is not None:
-            sql += " AND COALESCE(datetime(published_at), datetime(created_at)) >= datetime(?)"
+            sql += " AND " + event_ts_dt_sql("") + " >= datetime(?)"
             params.append(since_iso)
         with self._connect() as conn:
             rows = conn.execute(sql, tuple(params)).fetchall()
