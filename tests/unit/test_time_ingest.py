@@ -5,13 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from structlog.testing import capture_logs
+import pytest
 
 from src.grok.jsonl_parser import TweetRecord
 from src.pipeline.grok_convert import grok_subarticle_source
 from src.pipeline.persistence import _persist_article_outcomes, resolve_persisted_published
 from src.sources.ransomware_ingest import _parse_dt, _to_dt
 from src.storage.run_history import RunHistoryRepository, RunRecord
+from src.tools import direct_rss_source
 from src.tools.article_model import Article
 from src.tools.direct_rss_source import FeedDef, log_future_published
 from src.tools.discord_publisher import BriefingMessage
@@ -164,29 +165,46 @@ class TestT3TweetRecordPostedAt:
         assert (INGESTED - dt).total_seconds() > 0  # 例外にならない
 
 
+class _RecordingLog:
+    """ログの記録だけを持つ代役 (本文は扱わない)。"""
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict[str, object]]] = []
+
+    def info(self, event: str, **kw: object) -> None:
+        self.events.append((event, kw))
+
+    def warning(self, event: str, **kw: object) -> None:
+        self.events.append((event, kw))
+
+
 class TestT3FuturePublishedLog:
     def _feed(self) -> FeedDef:
         return FeedDef(name="f1", url="https://example.com/feed")
 
-    def test_logs_future_beyond_one_hour(self) -> None:
+    def test_logs_future_beyond_one_hour(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # モジュールのロガーは最初の使用でキャッシュされ、capture_logs は実行順に依存する。
+        # そのためロガーを差し替えて記録を見る
+        rec = _RecordingLog()
+        monkeypatch.setattr(direct_rss_source, "_log", rec)
         now = datetime(2026, 11, 16, 0, 0, tzinfo=UTC)
         arts = [
             _article(id="x1", published=now + timedelta(hours=8)),
             _article(id="x2", published=now + timedelta(minutes=30)),
             _article(id="x3", published=now - timedelta(hours=1)),
         ]
-        with capture_logs() as logs:
-            n = log_future_published(self._feed(), arts, now=now)
+        n = log_future_published(self._feed(), arts, now=now)
         assert n == 1
-        ev = [e for e in logs if e["event"] == "published_future"]
+        ev = [kw for name, kw in rec.events if name == "published_future"]
         assert len(ev) == 1
         assert ev[0]["feed"] == "f1" and ev[0]["count"] == 1
         assert ev[0]["max_diff_hours"] == 8.0
         # 値は変えない
         assert arts[0].published == now + timedelta(hours=8)
 
-    def test_no_log_when_none_future(self) -> None:
+    def test_no_log_when_none_future(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        rec = _RecordingLog()
+        monkeypatch.setattr(direct_rss_source, "_log", rec)
         now = datetime(2026, 11, 16, 0, 0, tzinfo=UTC)
-        with capture_logs() as logs:
-            n = log_future_published(self._feed(), [_article(published=now)], now=now)
-        assert n == 0 and not logs
+        n = log_future_published(self._feed(), [_article(published=now)], now=now)
+        assert n == 0 and not rec.events
