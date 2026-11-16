@@ -324,3 +324,34 @@ class TestReportTimeVariants:
         }
 
         assert got == {"no_pub"}
+
+
+class TestReportDateJst:
+    def test_aware_utc_to_jst_next_day(self) -> None:
+        from src.storage.event_time import report_date_jst
+
+        assert report_date_jst(datetime(2026, 7, 1, 15, 0, tzinfo=UTC)) == "2026-07-02"
+
+    def test_naive_is_treated_as_utc(self) -> None:
+        from src.storage.event_time import report_date_jst
+
+        assert report_date_jst(datetime(2026, 7, 1, 14, 59)) == "2026-07-01"
+
+    def test_iso_string_and_none(self) -> None:
+        from src.storage.event_time import report_date_jst
+
+        assert report_date_jst("2026-07-01T15:00:00Z") == "2026-07-02"
+        assert report_date_jst("2026-07-01 15:00:00+00") == "2026-07-02"
+        assert report_date_jst(None) is None
+        assert report_date_jst("garbage") is None
+
+
+class TestArticleGroundingAnchor:
+    def test_reported_at_is_anchor_not_ingest(self, repo: RunHistoryRepository) -> None:
+        old = _NOW - timedelta(days=40)
+        _article(repo, "g1", created=_NOW, published=old)
+
+        g = repo.get_article_grounding("g1")
+
+        assert g is not None
+        assert abs((datetime.fromisoformat(str(g["reported_at"])) - old).total_seconds()) < 3600

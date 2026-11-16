@@ -9,6 +9,7 @@ from typing import Any
 from src.cti.importance_v2 import legacy_level_filter_to_severity
 from src.logging_config import mask_text
 from src.storage.event_time import (
+    DEDUP_ARTICLES,
     EVENT_TS_EXPR,
     event_ts_dt_sql,
     occurred_date_clause,
@@ -459,7 +460,8 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         """grounded synthesis の証拠接地用に 1 article の本文系を返す。
 
         body 優先、無ければ summary を fallback (grounded フィールドで区別)。feed メタは
-        source tier 判定 (classify_source_tier) に使う。created_at 最新を採る。
+        source tier 判定 (classify_source_tier) に使う。本文は created_at 最新の行を採り、
+        報道時刻 (reported_at) は錨で返す。
         """
         with self._connect() as conn:
             row = conn.execute(
@@ -472,6 +474,13 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             ).fetchone()
         if row is None:
             return None
+        # 報道時刻 = 錨 (公開時刻、取込で上限、欠損は取込時刻)。同一 article_id の複数行は畳む。
+        with self._connect() as conn:
+            anchor_row = conn.execute(
+                f"SELECT {EVENT_TS_EXPR.format(a='a')} AS ts FROM {DEDUP_ARTICLES} a"  # noqa: S608
+                " WHERE a.article_id=?",
+                (article_id,),
+            ).fetchone()
         body = row["body"]
         summary = row["summary"]
         return {
@@ -483,6 +492,8 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             "grounded": bool(body),  # True=本文、False=summary fallback
             # 時系列 (発生日時の前後関係) を接地 ACH に供給 (因果は断定しない)。
             "created_at": str(row["created_at"] or ""),
+            # 報道時刻 (錨)。状況総括・台帳の「報道 MM-DD」はこれ (取込時刻 created_at ではない)。
+            "reported_at": str(anchor_row["ts"] or "") if anchor_row else "",
             "event_date": str(row["event_date"] or ""),
             "event_date_basis": str(row["event_date_basis"] or ""),
         }

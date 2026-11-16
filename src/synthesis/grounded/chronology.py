@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from src.storage.event_time import report_date_jst
+
 # 事象日が報道日よりこの日数以上前なら「再浮上 (旧事案の再報道)」とみなす。
 _RESURFACE_DAYS = 14
 
@@ -29,9 +31,13 @@ def _parse_date(raw: str | None) -> date | None:
 
 
 def _report_date(report: str | datetime | None) -> date | None:
-    if isinstance(report, datetime):
-        return report.date()
-    return _parse_date(report if isinstance(report, str) else None)
+    """報道日 (日本時間の日付、約束 §3)。時刻つきは日本時間へ、日付だけの文字列はそのまま。"""
+    if report is None or report == "":
+        return None
+    if isinstance(report, str) and len(report.strip()) <= 10:
+        return _parse_date(report)
+    jst = report_date_jst(report)
+    return _parse_date(jst) if jst else None
 
 
 @dataclass(frozen=True)

@@ -55,3 +55,23 @@ class TestChronology:
         # 14 日ちょうどは閾値超えでない (> のみ)
         c = article_chronology(report="2026-07-15 00:00:00+00", event_date="2026-07-01")
         assert c.resurfaced is False
+
+
+class TestChronologyJst:
+    def test_report_date_is_japan_date(self) -> None:
+        """UTC 20:00 は日本では翌日 (約束 §3)。"""
+        c = article_chronology(report="2026-07-01 20:00:00+00:00", event_date="2026-07-01")
+        assert c.report_short == "07-02"
+
+    def test_datetime_report_is_japan_date(self) -> None:
+        from datetime import UTC
+
+        c = article_chronology(report=datetime(2026, 7, 1, 16, 0, tzinfo=UTC), event_date=None)
+        assert c.report_short == "07-02"
+
+    def test_resurface_uses_japan_date(self) -> None:
+        # 報道 (JST) 07-15 / 事象 07-01 = 14 日差は再浮上でない、15 日差は再浮上
+        c14 = article_chronology(report="2026-07-14 16:00:00+00:00", event_date="2026-07-01")
+        c15 = article_chronology(report="2026-07-15 16:00:00+00:00", event_date="2026-07-01")
+        assert c14.resurfaced is False
+        assert c15.resurfaced is True
