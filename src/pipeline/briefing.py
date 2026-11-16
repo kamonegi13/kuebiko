@@ -250,6 +250,8 @@ async def _summarize_and_build(
     # (docs/actor_observed_history_design.md)。失敗時は None → summarizer 由来を維持 (正直な欠測)。
     from src.cti.actor_normalizer import load_actor_aliases
     from src.cti.judgment_classifier import classify_judgment
+    from src.cti.recap_event_date import apply_recap_event_date_gate
+    from src.storage.event_time import llm_report_date
     from src.tools.model_tiers import Step  # この関数内の後段の局所 import と同じ名前
     from src.tools.task_prefix import client_for_step
 
@@ -262,7 +264,7 @@ async def _summarize_and_build(
         title=getattr(article, "title", "") or "",
         category=summary.category,
         body=llm_body,
-        published=_published.strftime("%Y-%m-%d") if _published else None,
+        published=llm_report_date(_published),
         candidates=_candidates,
         # 本文が空/極短のときの代替入力 (旧 analysis_axes の fallback 復元、監査 2026-08-01)
         summary_text=summary.summary,
@@ -287,6 +289,13 @@ async def _summarize_and_build(
         # 主題判定の根拠 (2026-08-13 可視化): 特に「主題なし」の理由を記事詳細へ届ける
         if _j.subject_rationale and _j.article_type != "recap":
             _rf["subject_rationale"] = _j.subject_rationale
+        # recap は主題の出来事が無いので発生日を保存しない (RECAP_EVENT_DATE_NULL、既定 0)
+        _recap_ev, _recap_basis = apply_recap_event_date_gate(
+            _j.article_type,
+            _j.event_date,
+            _j.event_date_basis,
+            article_id=str(getattr(article, "id", "") or ""),
+        )
         summary = summary.model_copy(
             update={
                 "editorial_stance": _j.editorial_stance,
@@ -297,8 +306,8 @@ async def _summarize_and_build(
                 # 挙動は変わらない。
                 "article_type": _j.article_type,
                 "diamond": _j.to_diamond_dict(),
-                "event_date": _j.event_date,
-                "event_date_basis": _j.event_date_basis,
+                "event_date": _recap_ev,
+                "event_date_basis": _recap_basis,
                 "compromise_date": _j.compromise_date,
                 "pmesii_axes": _pmesii,
                 "routing_flags": _rf,
@@ -320,7 +329,7 @@ async def _summarize_and_build(
         importance=summary.importance,
         category=summary.category,
         body=llm_body,
-        published=_published.strftime("%Y-%m-%d") if _published else None,
+        published=llm_report_date(_published),
     )
 
     # c. Phase 4: 機械的 IOC 抽出 + アクター名正規化

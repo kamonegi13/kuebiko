@@ -280,6 +280,10 @@ services:
       TRANSLATE_RETAIN_PASSTHROUGH: ${TRANSLATE_RETAIN_PASSTHROUGH:-shadow}
       # 翻訳のインドの数の単位 (lakh・crore) の換算を照合して記録する (2026-11-16): 0 / shadow (ログのみ、出力は不変)
       TRANSLATE_INDIAN_UNITS_CHECK: ${TRANSLATE_INDIAN_UNITS_CHECK:-shadow}
+      # LLM に渡す報道日・公開日の時間帯 (2026-11-16、docs/article_time_contract.md §3): utc = 従来 / jst = 日本時間の日付
+      LLM_REPORT_DATE_TZ: ${LLM_REPORT_DATE_TZ:-jst}
+      # recap の発生日を保存しない (T6): 0 / shadow (ログ recap_event_date_null のみ) / 1
+      RECAP_EVENT_DATE_NULL: ${RECAP_EVENT_DATE_NULL:-shadow}
       # 翻訳キューの先頭詰まり対策 (2026-10-29 P0-24): 失敗が続く記事を 24h・72h・7 日空けるまで選ばない。0 = 従来の選び方
       TRANSLATE_QUEUE_BACKOFF: ${TRANSLATE_QUEUE_BACKOFF:-1}
       # Grok の描画されなかったレポートの通知の間引き (2026-10-29 P0-25): 取り直しは毎時続け、通知は最初と N 回目ごとだけ。0 = 毎回通知

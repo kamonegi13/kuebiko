@@ -14,6 +14,10 @@ repo_synthesis と src/eventnews の両方で、**錨式のリテラルはこの
 
 from __future__ import annotations
 
+import os
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
 # 錨は「公開時刻。ただし取込より後にはならない (実測 0.5% が不正)。欠損は取込時刻」。
 # 利用側は EVENT_TS_EXPR.format(a="<articles の別名>")。
 EVENT_TS_EXPR = (
@@ -182,3 +186,51 @@ __all__ = [
     "row_value",
     "window_clause",
 ]
+
+
+# ---------------------------------------------------------------------------
+# LLM に渡す「報道日」「公開日」の SSoT (docs/article_time_contract.md §3、2026-11-16)。
+# 部品ごとに strftime しない。UTC の日付と日本時間の日付は約 39% の記事で違う。
+# ---------------------------------------------------------------------------
+REPORT_DATE_TZ_ENV = "LLM_REPORT_DATE_TZ"
+_JST = ZoneInfo("Asia/Tokyo")
+
+
+def _to_datetime(ts: datetime | str) -> datetime | None:
+    if isinstance(ts, datetime):
+        return ts
+    text = str(ts).strip()
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def report_date_jst(ts: datetime | str | None) -> str | None:
+    """報道時刻を日本時間 (Asia/Tokyo) の YYYY-MM-DD にする。
+
+    aware はそのまま換算、naive は UTC とみなす。ISO 文字列も受ける。None・空・解釈不能は None。
+    """
+    if ts is None:
+        return None
+    dt = _to_datetime(ts)
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(_JST).strftime("%Y-%m-%d")
+
+
+def llm_report_date(ts: datetime | str | None) -> str | None:
+    """LLM に渡す日付。``LLM_REPORT_DATE_TZ=utc`` (コードの既定) は従来どおり元の値の日付部、
+    ``jst`` は ``report_date_jst``。解釈できない値は None。
+    utc では文字列の先頭 10 字を従来どおり返す。"""
+    if ts is None:
+        return None
+    if os.environ.get(REPORT_DATE_TZ_ENV, "utc").strip().lower() == "jst":
+        return report_date_jst(ts)
+    if isinstance(ts, datetime):
+        return ts.strftime("%Y-%m-%d")
+    return str(ts)[:10] or None
