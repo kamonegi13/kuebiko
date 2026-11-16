@@ -59,3 +59,18 @@
 - T8: 例外 3 種を出所の規則に一本化するか (LLM の null + 発表の出所 → 決定論で報道日 + disclosed)。
 - T9: `recent_action` に消費者を付けるか、軸から外すか (外すと教師の形が変わる → 次の S と同時)。
 - T6 のプロンプトの 1 行と T5 は、教師の入力とそろえるため次の S (s27) の教師にも同じ変更を当てる。
+
+## 7. 直した状況 (11-16 夜、feat/article-time-contract = feat/time-ingest + feat/time-consumers + feat/time-llm、未マージ・未デプロイ)
+| # | 状況 | 旗 |
+|---|---|---|
+| T1 | 済 (persistence.resolve_persisted_published)。⚠ 本文を先に取ってある記事 (thin prefetch の経路) は `_resolve_published` を通らないので置き換わらない (残り) | なし |
+| T2 | 済 (grok_subarticle_source に posted_at) | なし |
+| T3 | ransomware の TZ・Grok の naive は済。RSS の未来日は数えるだけ (ログ published_future)。feed ごとの時間帯の補正は判断待ち | なし |
+| T4 | 判断待ち (§6) | — |
+| T5 | 済 (event_time.llm_report_date → report_date_jst)。軸・severity_c は錨でなく公開時刻のまま (取込の上限なし) | LLM_REPORT_DATE_TZ (コード utc / compose jst) |
+| T6 | 保存側の関門は済 (侵害開始日も null)。プロンプトの 1 行は s27 と同時。教師は judgment/recap_corrections.jsonl | RECAP_EVENT_DATE_NULL (コード 0 / compose shadow) |
+| T7 | 済 (legacy・seed を本番の版 2 と同文に、案内文も) | なし (挙動不変) |
+| T8・T9 | 判断待ち (§6) | — |
+| T10〜T12 | 済。`COALESCE(published_at, created_at)` の変種は src/ 全体でテストが禁止 | なし |
+| T13 | 済 (Spotlight のラベル・key_events・alert の重複判定)。残り: Spotlight の候補に渡す `created_at_jst`・alert_dedup_shadow の左右・事象ニュースのプロンプトのメンバー時刻 (学習済みの入力の形のため据え置き) | なし |
+| T14 | 済 | なし |
