@@ -374,8 +374,13 @@ def build_body_prompt(title: str, body: str, published: str | None = None) -> st
 
 
 _RECOV_FIX_FLAG = "AXES_RECOVERABILITY_FIX"
-#: 被害なしを表す impact (これ以外で recoverability=not_applicable は矛盾)
+#: 被害なしを表す impact。recoverability=not_applicable (被害なし) と双方向に対応する
+#: (被害なし ⇔ not_applicable。教師の方針 data/mlx/s27_teacher/axes/POLICY_v2.md §1 と同じ境界)
 _NO_DAMAGE_IMPACTS = frozenset({"none", "attempted"})
+_NOT_APPLICABLE = "not_applicable"
+#: 直しの向き (ログの direction)
+_DIR_DAMAGE = "damage_to_unknown"
+_DIR_NO_DAMAGE = "no_damage_to_not_applicable"
 
 
 def recoverability_fix_mode() -> Literal["0", "shadow", "1"]:
@@ -388,12 +393,32 @@ def recoverability_fix_mode() -> Literal["0", "shadow", "1"]:
     return "shadow"
 
 
+def _fix_direction(axes: SeverityAxes) -> str | None:
+    """impact と recoverability の矛盾の向き。矛盾が無い (または欄の欠落) なら None。"""
+    recov = axes.recoverability
+    if recov is None:
+        return None
+    no_damage = axes.impact in _NO_DAMAGE_IMPACTS
+    if not no_damage and recov == _NOT_APPLICABLE:
+        return _DIR_DAMAGE
+    if no_damage and recov != _NOT_APPLICABLE:
+        return _DIR_NO_DAMAGE
+    return None
+
+
 def normalize_recoverability(axes: SeverityAxes) -> tuple[SeverityAxes, bool]:
-    """被害あり (impact が none/attempted 以外) なのに recoverability=not_applicable (被害なし)
-    という矛盾を unknown (記載なし) に直した複製を返す。(新しい軸, 変えたか)。"""
-    if axes.impact in _NO_DAMAGE_IMPACTS or axes.recoverability != "not_applicable":
+    """impact と recoverability の矛盾を直した複製を返す。(新しい軸, 変えたか)。
+
+    - 被害あり (impact が none/attempted 以外) なのに not_applicable (被害なし) → unknown (記載なし)
+    - 被害なし (none/attempted) なのに not_applicable 以外 → not_applicable
+    片方向だけ直すと出力が一方へ寄る (s26r2 の教師で起きた) ため、両方向を同じ規則で扱う。
+    欄の欠落 (None) は欠測として触らない。
+    """
+    direction = _fix_direction(axes)
+    if direction is None:
         return axes, False
-    return axes.model_copy(update={"recoverability": "unknown"}), True
+    target = "unknown" if direction == _DIR_DAMAGE else _NOT_APPLICABLE
+    return axes.model_copy(update={"recoverability": target}), True
 
 
 def apply_recoverability_fix(
@@ -403,13 +428,15 @@ def apply_recoverability_fix(
     mode = recoverability_fix_mode()
     if axes is None or mode == "0":
         return axes
-    fixed, changed = normalize_recoverability(axes)
-    if not changed:
+    direction = _fix_direction(axes)
+    if direction is None:
         return axes
+    fixed, _ = normalize_recoverability(axes)
     _log.info(
         "axes_recoverability_inconsistent",
         article_id=article_id,
         impact=axes.impact,
+        direction=direction,
         mode=mode,
     )
     return fixed if mode == "1" else axes
