@@ -38,6 +38,12 @@ def event_ts_dt_sql(alias: str = "") -> str:
     return _EVENT_TS_DT_EXPR.format(p=f"{alias}published_at", c=f"{alias}created_at")
 
 
+# 同一 article_id の posted 行を 1 行へ畳む WHERE 片 (列を取りたい行単位の集計用。
+# 列を持たない DEDUP_ARTICLES の代わりに、articles 自身の最小 id の行だけを残す)。
+ONE_POSTED_ROW_PER_ARTICLE = (
+    "id IN (SELECT MIN(id) FROM articles WHERE status='posted' GROUP BY article_id)"
+)
+
 _JST = ZoneInfo("Asia/Tokyo")
 
 
@@ -210,6 +216,7 @@ def coverage_counts(states: list[str], in_window: int = 0) -> dict[str, int]:
 __all__ = [
     "DEDUP_ARTICLES",
     "EVENT_TS_EXPR",
+    "ONE_POSTED_ROW_PER_ARTICLE",
     "OCCURRED_DATE_CLAUSE",
     "TIME_VOCAB",
     "anchor_ts",

@@ -14,8 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from src.logging_config import get_logger
+from src.storage.event_time import ONE_POSTED_ROW_PER_ARTICLE, event_ts_dt_sql
 
 _log = get_logger(__name__)
+
+# 報道時刻の錨 (SQL)。窓・バケツは取込時刻でなくこれで切る。
+_ANCHOR_SQL = event_ts_dt_sql("")
 
 DEFAULT_DB_PATH = Path("data/run_history.db")
 
@@ -91,10 +95,10 @@ def _count_axis_in_window(
     until: datetime,
 ) -> int:
     sql = (
-        f"SELECT COUNT(*) AS n FROM articles "  # noqa: S608 (column 名は内部固定 list)
+        f"SELECT COUNT(DISTINCT article_id) AS n FROM articles "  # noqa: S608 (column 名は内部固定 list)
         f"WHERE {axis_column}=1 AND status='posted' "
-        f"AND datetime(created_at) >= datetime(?) "
-        f"AND datetime(created_at) < datetime(?)"
+        f"AND {_ANCHOR_SQL} >= datetime(?) "
+        f"AND {_ANCHOR_SQL} < datetime(?)"
     )
     row = con.execute(sql, (since.isoformat(), until.isoformat())).fetchone()
     return int(row["n"]) if row and row["n"] is not None else 0
@@ -110,11 +114,11 @@ def _top_entities_in_window(
 ) -> list[TopEntity]:
     """軸内で field (victim_sector_canonical or victim_country_iso) 別の上位 entity。"""
     sql = (
-        f"SELECT {field} AS label, COUNT(*) AS n FROM articles "  # noqa: S608
+        f"SELECT {field} AS label, COUNT(DISTINCT article_id) AS n FROM articles "  # noqa: S608
         f"WHERE {axis_column}=1 AND status='posted' "
         f"AND {field} IS NOT NULL "
-        f"AND datetime(created_at) >= datetime(?) "
-        f"AND datetime(created_at) < datetime(?) "
+        f"AND {_ANCHOR_SQL} >= datetime(?) "
+        f"AND {_ANCHOR_SQL} < datetime(?) "
         f"GROUP BY {field} "
         f"ORDER BY n DESC LIMIT ?"
     )
@@ -134,12 +138,12 @@ def _recent_incidents_for_axis(
 ) -> list[RecentIncident]:
     sql = (
         f"SELECT article_id, title, url, feed_title, importance, "
-        f"posted_channel, created_at, discord_message_id, discord_channel_id "
+        f"posted_channel, {_ANCHOR_SQL} AS anchor_at, discord_message_id, discord_channel_id "
         f"FROM articles "  # noqa: S608
-        f"WHERE {axis_column}=1 AND status='posted' "
-        f"AND datetime(created_at) >= datetime(?) "
-        f"AND datetime(created_at) < datetime(?) "
-        f"ORDER BY datetime(created_at) DESC LIMIT ?"
+        f"WHERE {axis_column}=1 AND status='posted' AND {ONE_POSTED_ROW_PER_ARTICLE} "
+        f"AND {_ANCHOR_SQL} >= datetime(?) "
+        f"AND {_ANCHOR_SQL} < datetime(?) "
+        f"ORDER BY {_ANCHOR_SQL} DESC LIMIT ?"
     )
     rows = con.execute(
         sql,
@@ -158,7 +162,7 @@ def _recent_incidents_for_axis(
                 feed_title=str(r["feed_title"] or ""),
                 importance=r["importance"],
                 posted_channel=r["posted_channel"],
-                created_at=str(r["created_at"]),
+                created_at=str(r["anchor_at"]),
                 discord_message_id=dmid,
                 discord_channel_id=dcid,
             ),
