@@ -159,10 +159,17 @@ rationale = 判定根拠の日本語 1 行 (80 字以内)。unknown なら null�
 
 # technical — Capability⇄Infrastructure の技術的結線 (1 行 string、無ければ null)
 
-# 時間軸 — event_date (YYYY-MM-DD|null) / event_date_basis / compromise_date
-event_date = 記事が報じる主要事象の日付。明示日付優先。進行中/直近の具体的事象で日付が本文に
-無ければ報道日を係留し basis=reported。過去事案の参照日は使わない。
-event_date_basis = occurred|detected|disclosed|reported|relative。
+# 時間軸 — event_date (YYYY-MM-DD|YYYY-MM|null) / event_date_basis / compromise_date
+event_date = 記事の**主題の出来事**の日付。**本文に明示された日付だけ**を使う (報道日で埋めない)。
+日まで分かれば YYYY-MM-DD、月しか分からなければ YYYY-MM (1 日に寄せない)、年だけなら null。
+過去の別事案・背景・過去の参照日は使わない (主題の出来事の日付だけ)。
+「先月」「数年来」「最近」等の相対表現だけで日付が定まらないときは event_date=null,
+event_date_basis=relative。本文に出来事の日付が無ければ null (basis も null)。
+例外: 次の 3 種類は**発表そのものが出来事**。本文に出来事の日付が無ければ報道日を event_date とし
+basis=disclosed: 当局の発表 (摘発・起訴・注意喚起・勧告) / 暴露サイトへの掲載 (犯行声明) /
+ベンダーの勧告。
+event_date_basis = occurred(起きた日)|detected(検知日)|disclosed(公表日)|relative(相対表現のみ)|null。
+reported は使わない。
 compromise_date = 初期侵害開始日が本文に明示されていれば (YYYY-MM-DD)、無ければ null。
 
 # i_infra (true|false)
@@ -203,7 +210,7 @@ OT・ICS・SCADA) への攻撃・脅威・防護・政策に **実質的に** �
 タイトル: {title}
 本文:
 {body}
-"""
+"""  # noqa: E501 — 本番 (DB の judgment_rubric) の時間軸の節と同文に保つ
 
 
 # ---------- プロンプトの層分け (python_block kind、2026-08-21、group 4 の 2 本目) ----------

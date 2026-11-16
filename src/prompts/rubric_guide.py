@@ -303,7 +303,8 @@ _FIELD_GUIDES: tuple[FieldGuide, ...] = (
         group="suppressed",
         order=4,
         effect=(
-            "(出力させない) 事象の実発生日。報道時刻・取得時刻と分離した時間軸の基準になります。"
+            "(出力させない) 主題の出来事の日付 (本文に明示された日付だけ。月だけなら YYYY-MM、"
+            "年だけなら null)。報道日で埋めません。"
         ),
         sources=("src/cti/analysis_axes_classifier.py", "src/pipeline/summary.py"),
     ),
@@ -312,8 +313,8 @@ _FIELD_GUIDES: tuple[FieldGuide, ...] = (
         group="suppressed",
         order=5,
         effect=(
-            "(出力させない) 発生日が何を指すか (発生 / 検知 / 公表 / 報道 / 推定)。"
-            "日付の正直さを担保します。"
+            "(出力させない) 発生日が何を指すか (発生 / 検知 / 公表 / 相対表現のみ)。"
+            "reported は使いません。例外 3 種は日付が無ければ報道日 + 公表。"
         ),
         sources=("src/cti/analysis_axes_classifier.py", "src/pipeline/summary.py"),
     ),

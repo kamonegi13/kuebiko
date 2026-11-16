@@ -14,6 +14,7 @@ repo_synthesis と src/eventnews の両方で、**錨式のリテラルはこの
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -230,3 +231,23 @@ __all__ = [
     "row_value",
     "window_clause",
 ]
+
+
+# ---------------------------------------------------------------------------
+# LLM に渡す「報道日」「公開日」の SSoT (docs/article_time_contract.md §3、2026-11-16)。
+# 部品ごとに strftime しない。UTC の日付と日本時間の日付は約 39% の記事で違う。
+# ---------------------------------------------------------------------------
+REPORT_DATE_TZ_ENV = "LLM_REPORT_DATE_TZ"
+
+
+def llm_report_date(ts: datetime | str | None) -> str | None:
+    """LLM に渡す日付。``LLM_REPORT_DATE_TZ=utc`` (コードの既定) は従来どおり元の値の日付部、
+    ``jst`` は ``report_date_jst``。解釈できない値は None。
+    utc では文字列の先頭 10 字を従来どおり返す。"""
+    if ts is None:
+        return None
+    if os.environ.get(REPORT_DATE_TZ_ENV, "utc").strip().lower() == "jst":
+        return report_date_jst(ts)
+    if isinstance(ts, datetime):
+        return ts.strftime("%Y-%m-%d")
+    return str(ts)[:10] or None
