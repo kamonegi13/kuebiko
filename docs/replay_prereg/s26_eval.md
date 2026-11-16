@@ -523,3 +523,10 @@ H3: s26 が新しく学習した step (要約の v8r7・SIR 別の要点の v6 �
 
 ### §27 の訂正 (2026-11-16 夜、規則・判定の変更なし)
 - §27 の judgment の所見で「日付の無い具体的事象を報道日 + reported とする規則」と書いたのは誤り。教師・評価のプロンプト (vnext、390 行同一) の規則は「本文に明示された日付だけ。例外 3 種 (当局の発表・暴露サイトへの掲載・ベンダーの勧告) は本文に日付が無ければ報道日 + basis=disclosed、reported は使わない」。「報道日 + reported」は旧版 (_PROMPT_TEMPLATE_LEGACY) の文言。s26r2 の誤りの記述 (例外の型で null にする) と結論 (s26r を維持) は不変。教師の点検 (data/mlx/s27_teacher/judgment/) で、この型の違反は教師に 0 件。
+
+## 28. s26r の印の不一致の測り直し (2026-11-17 05:50、測り直しの出力・裁定の存在する前)
+1. **不備**: s26r・s26r2 は登録簿に無いまま評価し、judgment・IoC 検証に `[task: summary]`、重複判定に印なし、ACH 補助 (adversarial_review・guard_claim) に `[task: ach]` が付いた。学習の印は `[task: judgment]`・`[task: ioc_verify]`・`[task: dedup_judge]`・`[task: ach_aux]`。よって §23〜§27 の D1・I1 (ioc・judgment)・ACH・H3 の s26r / s26r2 の値は学習と違う入力の値 (無効)。他の部品 (要約・軸・SIR 別の要点・triage・thin・pir_judge・kind) は印が学習と一致し有効。基準腕 s24ci65 は正しい印で有効。
+2. **測り直し (利用者判断 11-17 = 案 A、s26r のみ)**: 評価用の src に s26r の登録簿の行 (`task_prefix`・`evidence_fields`・`focus_v6`・`new_task_markers`、前方一致) を足し、`prefix_for` が学習の印を返すことを生成の前に確かめてから、腕 `s26r_mk` で dedup20・ioc30・judgment30 (gen_arm5)・ach (gen_arm2)・h3 (gen_arm6) を生成し直す。入力 (inputs/*.jsonl)・基準腕の出力・標本・線・採点・乱数種は §24 と同じ。
+3. **線** (§24 と同じ): D1 = s26r の誤った同一視 ≤ s24ci65 + 1 かつ ≤ 2/20。I1 ioc = 誤り候補 ≤ s24ci65 かつ重い誤り 0。I1 judgment = 誤り軸 ≤ s24ci65。ACH・H3 は §23 の参考 (非劣性) の扱いのまま。
+4. **Opus の順と上限**: D1・I1 (80) → ACH (30) → H3 (36)。枠 (残り 22%) が尽きたらそこで止め、未裁定の部品は「未判定」と記録する。
+5. §23 の採用の判断 (線未満のまま採用に進める) は、本節の結果を見てから利用者が改めて判断する。
