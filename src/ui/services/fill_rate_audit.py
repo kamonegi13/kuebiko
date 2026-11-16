@@ -23,6 +23,7 @@ from src.cti.category_scopes import COVERAGE_CYBER as _CYBER
 from src.cti.category_scopes import COVERAGE_CYBER_EVENT as _CYBER_EVENT
 from src.cti.category_scopes import COVERAGE_VULN as _VULN
 from src.logging_config import get_logger
+from src.storage.event_time import occurred_date_clause
 from src.ui.services.fill_rate_sections import (  # 分離した節 (2026-09-27、名前は再公開)
     _FULL_BODY_COND,
     _actor_skew_lines,
@@ -239,7 +240,9 @@ METRICS: tuple[FillMetric, ...] = (
     FillMetric(
         "event_date_cyber",
         "event_date(cyber)",
-        "a.event_date IS NOT NULL AND a.event_date <> ''",
+        # basis=reported (報道日の写し) は発生日として数えない (約束 §5 T14): reported の廃止
+        # (改善) を後退として出さず、報道日の写しが被覆を水増しもしない。
+        occurred_date_clause("a."),
         _CYBER_EVENT,
     ),
     # scope は侵入事案系のみ (監査 2026-08-01): advisory/vulnerability には「初期侵害

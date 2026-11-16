@@ -58,6 +58,7 @@ from src.cti.threat_actor_doctrine import (
     is_state_actor,
 )
 from src.logging_config import get_logger
+from src.storage.event_time import event_ts_dt_sql
 
 _log = get_logger(__name__)
 
@@ -87,10 +88,10 @@ def _win_clause(since: datetime | None, until: datetime | None) -> tuple[str, li
     frag = ""
     params: list[Any] = []
     if since is not None:
-        frag += " AND COALESCE(datetime(published_at), datetime(created_at)) >= datetime(?)"
+        frag += " AND " + event_ts_dt_sql("") + " >= datetime(?)"
         params.append(since.isoformat())
     if until is not None:
-        frag += " AND COALESCE(datetime(published_at), datetime(created_at)) < datetime(?)"
+        frag += " AND " + event_ts_dt_sql("") + " < datetime(?)"
         params.append(until.isoformat())
     return frag, params
 
@@ -111,7 +112,7 @@ def _fetch_rows(
         "feed_title, summary, status "
         "FROM articles "
         f"WHERE category IN ({cat_ph}) {where_extra}{win_frag} "
-        "ORDER BY COALESCE(datetime(published_at), datetime(created_at)) DESC "
+        "ORDER BY " + event_ts_dt_sql("") + " DESC "
         f"LIMIT {_FETCH_CAP}"
     )
     return list(con.execute(sql, (*categories, *win_params)).fetchall())
