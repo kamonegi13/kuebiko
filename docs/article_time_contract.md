@@ -1,0 +1,60 @@
+# 記事の日時の約束 (2026-11-16、全体の棚卸しの後)
+
+記事の日時を扱う部品 (取り込み・LLM の抽出・集計・画面・公開面) が守る約束。
+語彙の SSoT は `src/storage/event_time.py` の `TIME_VOCAB` (UI は `frontend/src/utils/timeVocab.ts`)。
+本書はその語彙の**作り方・渡し方・使い方**を決める。棚卸しの根拠は §5。
+
+## 1. 日時の種類 (4 つ。これ以外を作らない)
+
+| 種類 | 列 | 意味 | 作り方 |
+|---|---|---|---|
+| 公開時刻 | `articles.published_at` | 発行元が記事を出した時刻 | 取り込みの経路ごとに §2。**記事のページから抽出した公開日を優先**し、feed の更新日・sitemap の lastmod・取込時刻は代用 |
+| 取込時刻 | `articles.created_at` | この系が記事を最初に取り込んだ時刻 | DB が書く。新着の窓 (ダイジェスト・PIR 日次・fill-rate) にだけ使う |
+| 報道時刻 (錨) | `EVENT_TS_EXPR` | いつ報じられたか | 公開時刻。ただし取込より後なら取込時刻 (未来・時間帯の読み違いの防波堤)。欠けたら取込時刻 |
+| 発生日 | `event_date` + `event_date_basis` + `event_date_precision` | 主題の出来事がいつ起きたか | judgment の LLM (§3)。basis が null / relative の行は発生日として使わない |
+
+## 2. 取り込みの約束
+- 時刻は**時間帯つき (aware)** で受け、UTC で保存する。時間帯の無い値は経路ごとに既定の時間帯を決めて付ける (黙って UTC とみなさない。TZ を捨てて naive にしない)。
+- **抽出した公開日は保存まで運ぶ** (配信用の情報だけに使わない)。
+- 代用 (取込時刻・更新日・lastmod) で埋めた公開時刻は、代用だと分かる形で残す (§6 の宿題: 出どころの列)。
+- Grok の投稿は**投稿の時刻** (`posted_at`) を公開時刻にする (通知メールの受信時刻ではない)。
+
+## 3. LLM に渡す日付の約束
+- LLM に渡す「報道日」「公開日」は **報道時刻 (錨) を日本時間 (Asia/Tokyo) の日付**にしたもの。SSoT は 1 関数 (`event_time.report_date_jst`)。部品ごとに `strftime` しない。
+  - 理由: 画面・期間のラベルは日本時間で、UTC の日付と日本時間の日付は 39% の記事で違う (日本の朝の記事が前日になる)。
+- judgment の発生日の規則 (本番 = DB の judgment_rubric 版 2、教師と同文):
+  本文に明示された日付だけ。月だけなら YYYY-MM、年だけなら null。相対表現だけなら null + relative。
+  例外 3 種 (当局の発表・暴露サイトへの掲載・ベンダーの勧告) は本文に日付が無ければ報道日 + disclosed。reported は使わない。
+  - **追加 (11-16)**: article_type=recap (独立した複数の事案の束) は event_date=null・basis=null (主題の出来事が無い。主題のアクター・群化・publication_event がすでに同じ扱い)。プロンプトの 1 行は次の S の切替と同時、保存側の関門は先に shadow で。
+- 状況総括・台帳・Spotlight・事象ニュースに渡す記事の日付も報道時刻 (錨) の日本時間の日付。取込時刻を渡さない。
+
+## 4. 使う側の約束
+- 「いつ報じられたか」で窓・並び・バケツを切るときは**必ず錨** (`EVENT_TS_EXPR`、同じ記事の複数行は `DEDUP_ARTICLES`)。
+  `COALESCE(published_at, created_at)` の変種・`created_at` を事象の時系列に使わない。
+- 「いつ起きたか」は発生日 (`occurred_date_clause`)。
+- 「新しく入ったもの」は取込時刻 (新着のダイジェスト等)。
+- 期間・日付の境目は日本時間。表示は formatJst (既存どおり)。
+
+## 5. 棚卸しで見つかった食い違い (11-16、確認済み)
+| # | 層 | 食い違い | 重さ |
+|---|---|---|---|
+| T1 | 取り込み | 一覧系 watcher (HTML 一覧・Playwright・lastmod の無い sitemap) で、ページから抽出した公開日が保存されず取込時刻のまま (`briefing._resolve_published` の結果を保存側が使わない。watcher の 98.7% が取込と 20 分以内) | 高 |
+| T2 | 取り込み | Grok の投稿が投稿の時刻でなく通知メールの受信時刻で保存 (30 日 1,680 件に 189 値) | 中 |
+| T3 | 取り込み | 時間帯の無い feed の時刻を UTC とみなし未来日 (iThome 60 日で 380/481 件、+8h) / ransomware.live が TZ を捨てる / Grok の posted_at の naive で例外の恐れ | 中 |
+| T4 | 取り込み | RSS の updated・sitemap の lastmod (更新日) を公開時刻にし、代用の印が無い | 中 (列の追加が要る → §6) |
+| T5 | LLM | judgment・軸・severity_c に渡す報道日が UTC の日付 | 中 |
+| T6 | LLM | recap の event_date の規則が無く、教師 (週報で null 4 / disclosed 3) と本番 (recap 286 件中 occurred 25・disclosed 27) が割れる | 中 |
+| T7 | LLM | 旧定義の残骸: `_PROMPT_TEMPLATE_LEGACY` と seed `config/prompts/judgment_rubric.yaml` が旧規則 (報道日で埋めて reported)。DB の版が無い・合成失敗・`JUDGMENT_COMPOSER=0` で黙って旧規則に戻る。案内文 (rubric_guide・rubric_field_stats) も古い | 低 (戻すと黙って意味が変わる) |
+| T8 | LLM | 例外 3 種の判定が 2 つ (プロンプト = 中身 / `publication_event` = 出所)。本番は LLM が reported を出さないので `resolve_publication_basis` は新しい行で何もしない | 中 (§6) |
+| T9 | LLM | 軸の `recent_action` に消費者が無い (§7 の write-only)。定義も 2 つ | 低 (§6) |
+| T10 | 使う側 | 脅威アクター・PMESII の spike / waking / スパークラインが取込時刻で集計 (§7 の原則に正面から反する) | 中 |
+| T11 | 使う側 | 状況総括・台帳の LLM に渡す「報道 MM-DD」が取込時刻 (`get_article_grounding`、21.9% が錨と別の日) | 中 |
+| T12 | 使う側 | 報道時刻の式が 2 種 (`window_clause` 等の上限なしの COALESCE)。錨のリテラル検査はこの変種を素通しする | 低〜中 |
+| T13 | 使う側 | Spotlight の前期のラベルが UTC の日付で 1 日ずれ / key_events の日付が取込時刻 / alert の重複判定の時間差の左右が別の基準 / 事象ニュースのプロンプトのメンバー時刻が UTC の ISO | 低 |
+| T14 | 監査 | fill-rate の番兵 `event_date_cyber` が basis を見ず、reported の廃止 (改善) を後退として出す | 低 |
+
+## 6. 直さずに判断を待つもの
+- T4: 公開時刻の出どころの列 (`published_at_source` = page / feed / feed_updated / lastmod / ingest) を足すか (スキーマ変更)。
+- T8: 例外 3 種を出所の規則に一本化するか (LLM の null + 発表の出所 → 決定論で報道日 + disclosed)。
+- T9: `recent_action` に消費者を付けるか、軸から外すか (外すと教師の形が変わる → 次の S と同時)。
+- T6 のプロンプトの 1 行と T5 は、教師の入力とそろえるため次の S (s27) の教師にも同じ変更を当てる。
