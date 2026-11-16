@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 
 from src.cti.ioc_source_filter import is_source_reference
 from src.cti.subject_actor import (  # noqa: PLC0414 — `as` 形式 = mypy 明示 re-export
@@ -45,6 +46,25 @@ def _extraction_failure_state(failure_reason: str) -> tuple[str, str] | None:
     if reason.startswith("body_too_short"):
         return ("pending_refetch", "body_too_short")
     return None
+
+
+def resolve_persisted_published(article: Article, msg: BriefingMessage | None) -> datetime:
+    """DB の published_at に保存する公開時刻 (docs/article_time_contract.md §2、T1)。
+
+    取得時の公開時刻が取込時刻の代用 (``published_is_placeholder``) の記事は、briefing が
+    ページから抽出した公開日で置き換えて ``msg.metadata["published"]`` に載せている。
+    その値が読めるときだけそれを保存する。それ以外は従来どおり取得時の値。
+    """
+    if not article.published_is_placeholder or msg is None:
+        return article.published
+    raw = msg.metadata.get("published")
+    if not isinstance(raw, str):
+        return article.published
+    try:
+        resolved = datetime.fromisoformat(raw)
+    except ValueError:
+        return article.published
+    return resolved if resolved.tzinfo else resolved.replace(tzinfo=UTC)
 
 
 def _persist_article_outcomes(
@@ -276,7 +296,7 @@ def _persist_article_outcomes(
                         else None
                     ),
                     # 記事の公開時刻 (RSS pubDate)。created_at は取得/処理時刻なので別保持。
-                    published_at=article.published,
+                    published_at=resolve_persisted_published(article, msg),
                     # 時間軸レイヤ b/c: 事象の実発生日 / 基準 / 侵害開始日 (報道時刻と分離)。
                     event_date=event_date_val,
                     event_date_basis=event_date_basis_val,
