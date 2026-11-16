@@ -811,7 +811,7 @@ def _suppressed_fields(ctx: _Ctx) -> dict[str, dict[str, Any]]:
             "diamond",
             availability="partial",
             source_note="articles.socio_political_intent / technical_axis_summary",
-            notes=["取込時に analysis_axes_classifier が確定します。"],
+            notes=["取込時に judgment_classifier (統合判断分類器) が確定します。"],
             distribution=[
                 _bucket(v, c, ctx.total, vocab="intent")
                 for v, c in ctx.dist["socio_political_intent"]

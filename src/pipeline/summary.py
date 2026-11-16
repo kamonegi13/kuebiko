@@ -280,10 +280,12 @@ class SummaryOutput(BaseModel):
     # 欠落 / 不正値は parse_diamond_axes が unknown / 空に倒す (後方互換)。
     diamond: dict[str, object] = Field(default_factory=dict)
     # 時間軸レイヤ b/c (2026-06-27): 取得/報道時刻と「実発生時刻」を分離する。
-    # 2026-07-13 から summarizer は出力しない — analysis_axes_classifier が上書きする
-    # (basis=reported で報道日係留を許可する「確度つき記録」レジーム)。
-    # event_date = 主要事象の発生(または検知/公表)日 (YYYY-MM-DD、月のみ明示は当月1日)。
-    # event_date_basis = occurred|detected|disclosed|reported|relative (date が何を指すか=正直さ)。
+    # 2026-07-13 から summarizer は出力しない — 統合判断分類器 (judgment_classifier) が上書きする。
+    # 本番の規則 (DB の judgment_rubric、docs/article_time_contract.md §3): 本文に明示された日付だけ
+    # (報道日で埋めない)。例外 3 種 (当局の発表・暴露サイトへの掲載・ベンダーの勧告) は本文に日付が
+    # 無ければ報道日 + disclosed。reported は使わない。
+    # event_date = 主題の出来事の日付 (YYYY-MM-DD、月のみ明示は当月)。
+    # event_date_basis = occurred|detected|disclosed|relative (date が何を指すか=正直さ)。
     # compromise_date = 初期侵害開始日 (明示時のみ)。dwell = event_date - compromise_date。
     event_date: str | None = None
     event_date_basis: str | None = None
