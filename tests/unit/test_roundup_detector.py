@@ -109,3 +109,41 @@ def test_cap_off_and_non_high_are_untouched() -> None:
 def test_cap_mode_parsing(monkeypatch: pytest.MonkeyPatch, raw: str, expected: str) -> None:
     monkeypatch.setenv("ROUNDUP_IMPORTANCE_CAP", raw)
     assert cap_mode() == expected
+
+
+# ---- 2026-11-22: 誤検出の除去 (第N回・普通の語の weekly / monthly / this week・メルマガ停止) ----
+@pytest.mark.parametrize(
+    "title",
+    [
+        "米中軍、海上軍事安全協議メカニズムで第2回作業部会と年次会合を開催",
+        "中国共産党第20期中央委員会第5回総会、PLA 指揮部を粛清",
+        "Okta Blog 第21回「パスキー」って何が安全?",
+        "Mongoose Security Flaws Impact 4.8 Million Weekly Users",
+        "Critical Flaw Hits Framework With 5.5M Weekly Downloads",
+        "Dizigom illegal streaming service with 21M monthly visits shuts down",
+        "Nikoladze quoted in Washington Monthly on the sanctions act",
+        "Swiss foreign minister to visit North Korea this week",
+        "神戸新聞NEXT、不正アクセスでメールアドレスが流出 ニュースレター・メルマガを停止",
+    ],
+)
+def test_ordinary_titles_are_not_roundups(title: str) -> None:
+    from src.cti.roundup_detector import roundup_basis
+
+    assert roundup_basis(title) is None
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "今日もどこかで情報漏えい 第53回「2026年9月の情報漏えい」",
+        "This week in exploited CVEs: 9 added to CISA KEV",
+        "Security Affairs newsletter Round 601",
+        "Weekly Ransomware Digest - Total 282 Victims",
+        "VMRay's October 2026 roundup adds VTIs",
+        "今週の気になるセキュリティニュース - Issue #300",
+    ],
+)
+def test_true_roundups_still_detected(title: str) -> None:
+    from src.cti.roundup_detector import roundup_basis
+
+    assert roundup_basis(title) == "title"
