@@ -136,6 +136,7 @@ def train(features_path: Path, out: Path) -> None:
         "n_same": int(y.sum()),
         "question_version": QUESTION_VERSION,
         "probe_model": "kuebiko-sft:s26r",
+        "kinds_model": "kuebiko-sft:s26r",
         "trees": export_trees(model.estimators_),
     }
     out.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")

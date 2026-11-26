@@ -49,6 +49,7 @@ RETRAIN_TARGETS: Final[tuple[str, ...]] = (
     "pair_model.json",
     "relation_model.json",
     "geo_rescue_model.json",
+    "pair_judge_v2.json",
 )
 
 #: 対象外の ML と理由 (S 由来の特徴を持たないか、持っても別の経路で扱う)
@@ -116,6 +117,14 @@ RETRAIN_PLAN: Final[tuple[RetrainStep, ...]] = (
         "Opus の正解 (data/eval/geo_rescue_shadow_2026_11_15) の交差検証で"
         "回収・誤救済が現行を下回らない (11-17 の初版: 回収 0.853・誤救済 15.4%)。"
         "shadow のみの間は記録の probe_model_match で照合",
+    ),
+    RetrainStep(
+        "pair_judge_v2.json",
+        "scripts/train_pair_judge_v2.py",
+        ("pair_judge", "event_kind"),
+        "指示 v2 の Opus 正解の組分けの交差検証で、適合 0.95 での回収が"
+        "現行 (11-27 の初版: 0.699) を下回らない (docs/eventnews_grouping_plan_v2.md §15)。"
+        "shadow のみの間はログの model_match で照合",
     ),
 )
 
@@ -236,6 +245,23 @@ ML_SPECS: Final[tuple[MlSpec, ...]] = (
             _r(r"^(n_cues|has_cyber_geo_cue|cue_|is_summary)", "det", DET),
         ),
         {"triage_geo_rescue": "probe_model", "geo_rescue_judge": "probe_model"},
+    ),
+    MlSpec(
+        "pair_judge_v2.json",
+        "src/eventnews/judge_v2.py (feature_vector)",
+        (
+            _r(r"^(p_def_|p_cur$)", "pair_judge", STRONG),
+            _r(r"^kind_", "event_kind", STRONG),
+            _r(r"^(cos_summary|cos_delta|same_category|shared_victim)$", "article_summary", WEAK),
+            _r(
+                r"^(cos|gap_h|n_shared_|n_freq_only|no_shared|digest_any|leak_listing"
+                r"|shared_(names|cves|malware|tool|actor)|victim_conflict|roundup_"
+                r"|same_feed|title_|hours_apart|count_)",
+                "det",
+                DET,
+            ),
+        ),
+        {"pair_judge": "probe_model", "event_kind": "kinds_model"},
     ),
     # 対象外の ML も特徴の振り分けは持つ (新しい特徴の見落とし検査のため)
     MlSpec(
