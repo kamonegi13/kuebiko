@@ -116,6 +116,25 @@ class PairJudgeV2Mixin(RunHistoryRepositoryBase):
                 )
         return len(rows)
 
+    def recent_duplicate_pairs(self: Any, hours: int) -> list[tuple[str, str, str]]:
+        """直近 ``hours`` に配信直前の重複で抑止した記事 → (記事, 根, 一致の層の理由の頭)。"""
+        cutoff = _to_iso(datetime.now(UTC) - timedelta(hours=hours))
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT article_id, duplicate_of, failure_reason FROM articles"
+                " WHERE duplicate_of IS NOT NULL AND created_at >= ?",
+                (cutoff,),
+            ).fetchall()
+        return [
+            (
+                str(r["article_id"]),
+                str(r["duplicate_of"]),
+                str(r["failure_reason"] or "").split(":")[0],
+            )
+            for r in rows
+            if r["article_id"] != r["duplicate_of"]
+        ]
+
     def purge_pair_judge_v2(self: Any, days: int) -> int:
         cutoff = _to_iso(datetime.now(UTC) - timedelta(days=days))
         with self._connect() as conn:

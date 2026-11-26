@@ -2,7 +2,7 @@
 """群化の対の判定 v2 の影の記録 (``PAIR_JUDGE_V2=shadow``、2026-11-27)。
 
 毎時の統合の段の後に、S4 の候補 (今の候補 = 固有名の共有 ∪ 頻出名の近さの経路、∪ 本文の近傍 cos ≥ 0.60・72h) のうち、
-直近 ``RECENT_HOURS`` に入った記事を含む組に、今の判定役と v2 の判定を当てて ``pair_judge_v2_shadow`` に並べて残す。
+直近 ``RECENT_HOURS`` に入った記事を含む組と、同じ時間に配信直前の重複判定で抑止した組 (記事, 根) に、今の判定役と v2 の判定を当てて ``pair_judge_v2_shadow`` に並べて残す。
 **本番の統合・群化の判断は変えない**。問いの確率は ``event_pair_probe`` に残して使い回す。
 docs/eventnews_grouping_plan_v2.md §15。
 """
@@ -33,6 +33,8 @@ KNN_GAP_HOURS = 72
 RECENT_HOURS = 24
 PROBE_PAIRS_PER_RUN = 60
 PROBE_BUDGET_SECONDS = 60.0
+#: 配信直前の重複判定で抑止した組の経路名の接頭辞 (後ろに一致の層の理由)
+DEDUP_SOURCE_PREFIX = "dedup:"
 
 
 def _sides(repo: RunHistoryRepository, inputs: Any) -> dict[str, ArticleSide]:
@@ -93,9 +95,13 @@ def _candidates(
         return (p[0] in recent or p[1] in recent) and inputs.item_of[p[0]] != inputs.item_of[p[1]]
 
     src: dict[tuple[str, str], str] = {}
+    # 配信直前の重複で抑止した組 (今の判定 = 同じ)。同じ事象の中でも記録する (11-27、手順 2)
+    for art, root, layer in repo.recent_duplicate_pairs(RECENT_HOURS):
+        if art in sides and root in sides:
+            src[(art, root) if art < root else (root, art)] = f"{DEDUP_SOURCE_PREFIX}{layer}"
     for p in candidate_pairs_by_entity(inputs.entities, vectors=inputs.vectors):
         if p[0] in sides and p[1] in sides and keep(p):
-            src[p] = "entity"
+            src.setdefault(p, "entity")
     freq = frequent_entity_pairs(
         uncapped={a: s.uncapped for a, s in sides.items()},
         capped=inputs.entities,
@@ -136,6 +142,8 @@ def _old(
             or prob >= merge_job.frequent_recent_min_proba()
         )
         return prob, bool(model.joins(f, llm_available=False) and ok)
+    if source.startswith(DEDUP_SOURCE_PREFIX):
+        return prob, True  # 配信直前の重複判定は同じとして抑止した
     return prob, False  # 近傍だけの組は今は候補でない
 
 
