@@ -415,6 +415,16 @@ METRICS: tuple[FillMetric, ...] = (
         " WHERE substr(g.created_at, 1, 10) = substr(a.created_at, 1, 10))",
         None,
     ),
+    # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。日の代理は記事の取り込み日。
+    # 消費者は判定の切替の評価 (docs/eventnews_grouping_plan_v2.md §15)。監視対象は**完全な沈黙**
+    # (問い・モデル JSON の断線)。旗が 0 の間は 0% が正常
+    FillMetric(
+        "pair_judge_v2_shadow",
+        "群化の対の判定v2影の記録",
+        "EXISTS (SELECT 1 FROM pair_judge_v2_shadow g"
+        " WHERE substr(g.observed_at, 1, 10) = substr(a.created_at, 1, 10))",
+        None,
+    ),
     # 深刻さ C の影の記録 (2026-10-22)。配信済みの記事に毎時付く (外す記事は理由だけ)。
     # 消費者は GET /api/v1/severity-c-shadow/summary。監視対象は**完全な沈黙**
     # (問いの段・モデルの断線)。モデル JSON が無い間は 0% が正常

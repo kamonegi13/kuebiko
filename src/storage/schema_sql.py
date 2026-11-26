@@ -862,6 +862,32 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_geo_rescue_shadow_article ON geo_rescue_sha
 -- 地政学の救済の学習版 (GEO_RESCUE_LEARNED=shadow、2026-11-17)。ML の確率・判定と本番の v2 の判定を
 -- 記事ごとに 1 行。本文・題は持たない (入力は geo_rescue_shadow)。
 -- 本番の救済は変えない。retention 180 日。
+-- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。問いの確率の使い回しと、新旧の判定の影の記録。
+CREATE TABLE IF NOT EXISTS event_pair_probe (
+    pair_key          TEXT    NOT NULL,
+    question_version  TEXT    NOT NULL,
+    model             TEXT    NOT NULL,
+    p_def_json        TEXT,
+    p_cur             REAL,
+    created_at        TEXT    NOT NULL,
+    PRIMARY KEY (pair_key, question_version, model)
+);
+CREATE INDEX IF NOT EXISTS idx_event_pair_probe_ts ON event_pair_probe(created_at);
+CREATE TABLE IF NOT EXISTS pair_judge_v2_shadow (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    observed_at  TEXT    NOT NULL,
+    a            TEXT    NOT NULL,
+    b            TEXT    NOT NULL,
+    item_a       TEXT    NOT NULL,
+    item_b       TEXT    NOT NULL,
+    source       TEXT    NOT NULL,
+    p_old        REAL,
+    approve_old  INTEGER NOT NULL,
+    p_new        REAL    NOT NULL,
+    approve_new  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pair_judge_v2_shadow_ts ON pair_judge_v2_shadow(observed_at);
+
 CREATE TABLE IF NOT EXISTS geo_rescue_learned_shadow (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     article_id        TEXT    NOT NULL UNIQUE,

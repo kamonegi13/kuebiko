@@ -62,6 +62,8 @@ _ROUTING_V2_SHADOW_RETENTION_DAYS = 180
 _ALERT_DEDUP_SHADOW_RETENTION_DAYS = 180
 _SEVERITY_C_SHADOW_RETENTION_DAYS = 180
 _GEO_RESCUE_SHADOW_RETENTION_DAYS = 180
+#: 群化の対の判定 v2 の記録 (問いの確率・影の記録、2026-11-27)
+_PAIR_JUDGE_V2_RETENTION_DAYS = 180
 # 導いた線の日次の写し (2026-11-02 GRAPH-G0)。replay の材料として 180 日
 _EVENT_EDGE_RECORDS_RETENTION_DAYS = 180
 # 翻訳キューの失敗の印 (2026-10-29 P0-24)。最長のバックオフ (7 日) より十分長い 90 日
@@ -107,6 +109,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
         purged_geo_rescue_shadow = repo.purge_geo_rescue_shadow(
             days=_GEO_RESCUE_SHADOW_RETENTION_DAYS
         )
+        purged_pair_judge_v2 = repo.purge_pair_judge_v2(days=_PAIR_JUDGE_V2_RETENTION_DAYS)
         purged_event_edge_records = repo.purge_event_edge_records(
             days=_EVENT_EDGE_RECORDS_RETENTION_DAYS
         )
@@ -139,6 +142,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
             purged_severity_c_shadow=purged_severity_c_shadow,
             purged_geo_rescue_shadow=purged_geo_rescue_shadow,
             purged_event_edge_records=purged_event_edge_records,
+            purged_pair_judge_v2=purged_pair_judge_v2,
             purged_translate_attempts=purged_translate_attempts,
             purged_grok_attempts=purged_grok_attempts,
             purged_llm_usage=purged_llm_usage,
