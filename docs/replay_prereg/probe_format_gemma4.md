@@ -1,0 +1,69 @@
+# 事前登録: logprob 判定の raw の組み方を Gemma 4 の区切りに直すと判定が良くなるか — 2026-11-28
+
+## 1. 発端 (確かめた事実)
+
+- `src/tools/decision_probe.py` の `_json_biased_prompt` は、SFT モデル (s26r 等) の判定を raw モードで
+  **Gemma 3 の区切り** (`<start_of_turn>user\n…<end_of_turn>\n<start_of_turn>model\n{"answer": "`) で組んでいる。
+- 本番のモデルは Gemma 4 (`ollama show kuebiko-sft:s26r`: architecture gemma4、テンプレート `{{ .Prompt }}`)。
+  s26r で `<start_of_turn>` は普通の文字列 7 トークン、`<|turn>` は 1 トークン (特別なトークン)。
+  raw モードは BOS を足さない (`hello` = 1 トークン、`<bos>hello` = 2 トークン = 文字列の `<bos>` は特別なトークンとして読まれる)。
+  Ollama の chat 経路 (`/api/chat`、think=False) は `hello` を 10 トークン = `<bos>` + `<|turn>user\nhello<turn|>\n<|turn>model\n` (9) で組む。
+- 学習 (`scripts/cloud_train/train_lora.py` の `encode`) は transformers の Gemma 4 テンプレートで
+  `<bos><|turn>user\n…<turn|>\n<|turn>model\n` (末尾の空の思考欄を外す) を組み、`add_special_tokens=False` でトークン化する
+  = **先頭の `<bos>` は特別なトークンとして学習の入力に入っている**。`data/mlx/s27_teacher/probe_roundtrip.py` で、
+  学習の文字列 (先頭の `<bos>` を除く) + `{"answer": "` が Gemma 4 の区切りの raw と一致し、今の本番とは一致しないことを確認済み。
+- よって学習と一致する組み方 = **`<bos><|turn>user\n{印}{問い}<turn|>\n<|turn>model\n{"answer": "`** (BOS あり)。
+
+## 2. 腕 (いま固定)
+
+| 腕 | raw の文字列 |
+|---|---|
+| current (今の本番) | `<start_of_turn>user\n{印+問い}<end_of_turn>\n<start_of_turn>model\n{"answer": "` |
+| **fixed (主)** | `<bos><|turn>user\n{印+問い}<turn|>\n<|turn>model\n{"answer": "` (学習・Ollama の chat 経路と同じ) |
+| fixed_nobos (変種、参考) | fixed から先頭の `<bos>` を除いたもの |
+
+- 印 (`prefix_for(step, model)`)・問いの文面・選択肢・`num_predict=1`・`temperature=0`・`top_logprobs=20`・選択肢の読み方
+  (`_extract_choice_probabilities`) は 3 腕とも同じ。違いは区切りと BOS だけ。
+- 実装は branch `feat/probe-gemma4-format` (旗 `DECISION_PROBE_GEMMA4_FORMAT=0|1`、コードの既定 0)。測定ではその branch の
+  `src` を使い捨てのコンテナへ載せ、腕ごとに区切りを切り替える (fixed_nobos は測定の道具の中で `<bos>` を外す)。
+- モデル: 各 step の本番の割当 (`resolve_step_model`) — 4 つの判定と深刻さ C はいずれも S 枠 = `kuebiko-sft:s26r`
+  (digest 31342bd702c5) の見込み。実行時に解決した名前と digest を記録し、s26r でなければ止める。N 枠 (n20rd) を使う判定は無い。
+
+## 3. 判定と正解 (新しい Opus は使わない。いずれも既存の正解)
+
+| 族 | 判定 (本番の関数で組む) | 正解 | 主の指標 |
+|---|---|---|---|
+| pair | `pair_probe.definition_question` の 4 択 (P(同一)) と `current_question` (P(はい))、`Step.PAIR_JUDGE` | `data/eval/grouping_v2_v1/gold.jsonl` (199 組、sha256 13b8bf36…) + `data/eval/pair_v2_apply_1128/gold.jsonl` (104 組、aa290211…)。final=same が正、lineage/contains/different が負、boundary/unclear は除く | **AUC(P(同一))** (副: AUC(P(はい))) |
+| geo | `geo_rescue_judge.judge_prompt` の QW / QC / QD (P(Yes))、`Step.GEO_RESCUE_JUDGE`。手掛かりの有無に関わらず 549 件すべてに 3 問 | `data/eval/geo_rescue_shadow_2026_11_15/gold.jsonl` (429、e9d90676…) + `data/eval/geo_learned_1124/gold.json` (120、68b5b548…)。rescue=true が正。入力は DB の `geo_rescue_shadow.title`・`input_text` (549 件すべて在る) | **AUC(max(QW, QC, QD))** (副: 問いごと、confident のみ) |
+| org | `org_identity.same_event_question` / `same_org_question` (v2 の文面、旗 1 の本番と同じ)、`Step.ORG_IDENTITY_JUDGE`、logit (±15 で飽和) | `data/eval/org_identity_s26_eval/gold.jsonl` (100 組、1073592c…)。same が正、different が負、unclear は除く。入力 (名前・文) は `data/mlx/s26_teacher/org_identity_s26.py` の `_eval_pairs` → `name_info(T2)` → `contexts` で組み直す | **AUC(min(event_logit, org_logit))** (s26r のしきい値は 0/0 なので本番の余裕と同順。副: 各問い) |
+| thin | `briefing._thin_body_probe_question` (P(Yes) = 中身あり)、`Step.THIN_BODY_JUDGE` | `data/eval/thin_fresh_1103/gold.jsonl` (150、6649fc6e…)。content が正、thin が負、boundary は除く。入力は DB の articles の最新行の title・body (`body_sha256` を照合し、違う行は除く) | **AUC(P(Yes))** |
+| severity (参考) | `severity_c.QUESTIONS` の 9 問 (`build_question`)、`Step.SEVERITY_AXES` | `data/eval/sevc_v5/items.jsonl` (604、801cf6c7…) の gold_severity。S3 が正 | 9 問の logit を入力にしたロジスティック回帰の 5 分割交差検証 (層化・乱数種 20261128) の AUC。副: 問いごとの AUC |
+
+- 入力が組み直せない項目は、結果を見る前に全腕から除き件数を報告する。
+- 判定が読めない (`None`) 呼び出しの数を腕ごとに報告する。AUC では None を中立 (確率 0.5 / logit 0) として扱う (本番の特徴量と同じ扱い)。
+- 正解の重み (層の抽出率) は使わず、重みなしの AUC を主にする (層の比較ではなく判定の識別力を比べるため)。
+
+## 4. 線 (いま固定)
+
+- Δ = AUC(fixed) − AUC(current) を本番の 4 つの判定 (pair・geo・org・thin の主の指標) で出す。
+- **s27 の前に切り替えることを勧める** = Δ ≥ +0.02 が 4 つのうち **2 つ以上**、かつ 4 つのどれも Δ < −0.01 でない。
+- それ以外は **s27 まで待つ** (s27 は学習と同じ組み方で教師を作るので、切替と再較正を s27 の切替に合わせる)。
+- severity (shadow) と副の指標・fixed_nobos は判断に使わず報告する。
+- 参考として、対の差 ΔAUC の 95% 区間 (対の bootstrap 2,000 回、乱数種 20261128) と、P(正の選択肢) の分布 (中央値・平均・
+  0.5 以上の割合) の腕の間の差を出す。
+
+## 5. 実行
+
+- 本番のコンテナでは回さない。`docker compose run --rm --no-deps` の使い捨てのコンテナで、DB は読み取り専用
+  (`PGOPTIONS=-c default_transaction_read_only=on`)、`LLM_USAGE_LOCAL=0`。Ollama は本番と共有するので、本番のジョブが実行中の間
+  (`/api/v1/jobs` の last_run.status=running) と毎時 :58〜:06・:28〜:34 は止まって待つ。
+- 同じ項目の腕は続けて当てる (温度 0 で決定的。順は項目ごとに固定)。
+- 出力: `data/eval/probe_format_gemma4/` (確率のみ、本文は書かない)。
+
+## 6. 変更履歴
+
+(結果を見る前の変更はここに日時・項目・前後・理由を書く。結果を見た後の変更は探索的扱い。)
+
+## 7. 結果
+
+(測定の後に書く)
