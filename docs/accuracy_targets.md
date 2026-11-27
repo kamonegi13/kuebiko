@@ -89,6 +89,7 @@
 | 事象の統合 | 統合したものの適合率 | ≥ 95% (戻しにくい) | 未集計 (ML 承認のみで運用) | 未 |
 | 事象の関係 | 適合率 | ≥ 85% | 同じ出来事 0.85 / 同じアクター 0.88 | 済 |
 | 台帳の証拠の割当 | 適合率 | ≥ 80% | 61% (埋込 0.65 の帯、09-24) → **10-11 (F2/F2b) gemma4:26b の P(yes) (logit) を ML の特徴量に追加、本番 on** (`ASSIGN_PROBE_FEATURE=1`、973fd6d7 + e097a6f0。`kuebiko-sft:s23i` はこの問い方では無情報 — AUC 0.537、ほぼ常に Yes — のため特徴量に使わない)。**規則が候補を出した組 (248 件) での交差検証: 閾値 0.73 で精度 82%・回収 73%** (base 単独は同じ精度域で回収が下回る、`data/mlx/assign_probe_cv.py`/`assign_model_probe.json`)。**(11-28) 本番投入後の再測定: 51.7% (31/60、区間 39〜64、Opus 2 回一致) = 目標未達**。母集団は 11-18 15:00 以降の non-weak 全行 (87% が polarity=neutral)、標本の誤りは全て neutral (46%、25/54)・supports/contradicts は 6/6 (標本小)。CV 82% は規則の候補を ML で絞った後で定義が違う ([replay_prereg/ledger_assign_precision_1128.md](replay_prereg/ledger_assign_precision_1128.md)) | 未達 |
+| 台帳の証拠の割当 (評価に使われる supports/contradicts の行のみ、11-28) | 適合率 | ≥ 80% | **96.0% (48/50、Wilson 86.5〜98.9)**。向きの正しさ 79.2% (38/48)。誤りの多い neutral の行 (母集団の約 9 割、全体 51.7%) の読者への影響は [replay_prereg/ledger_assign_polarity_1128.md](replay_prereg/ledger_assign_polarity_1128.md) §2-3 (常設の問いの確度の上限・出典基盤・件数が neutral 込みで決まる) | 済 |
 | 見立ての安定 | 次の改訂で元に戻る反転 | ≤ 5% | 約 20% (20/103、10-02) → 保留の仕組み後: 10-03〜11-09 は 7.9% (7/89、AT-3)。**(11-28) 10-19〜11-28: 5.3% (5/94、Wilson 2.3〜11.9)。11-18 14:45 の前 6.6% (5/76)・後 0/18**。点推定は目標 5% の僅か上、11-18 以降は標本が小さい ([replay_prereg/ledger_assign_precision_1128.md](replay_prereg/ledger_assign_precision_1128.md)) | 改善、目標ほぼ (済に近い) |
 
 ### 4.5 生成物と配信
