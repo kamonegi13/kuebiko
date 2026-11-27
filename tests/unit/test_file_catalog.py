@@ -75,7 +75,8 @@ class TestCatalogCompleteness:
         # +fetch/hostile_domains (公開版の規則)。source_reliability_overrides は seed 専用の非推奨
         # として残す (DB へ移行、削除は後続コミット)。生成物 (gitignore) とローカル層を数えない形に
         # (2026-10-30。旧 35 は開発機の生成物 2 本を含む数)
-        assert len(actual) == 35
+        # +runtime_flags (旗の registry、2026-11-27)
+        assert len(actual) == 36
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 

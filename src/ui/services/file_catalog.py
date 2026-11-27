@@ -336,6 +336,11 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "非推奨。runtime は DB (config_store) で、DB 未投入の初回 seed 元としてだけ読む。"
         "後続コミットで削除予定",
     ),
+    "config/runtime_flags.yaml": FileInfo(
+        "その他",
+        "旗 (環境変数) の registry",
+        "旗の既定・本番の現在値・判定期日の SSoT (test_runtime_flags_registry.py が検査)",
+    ),
     "config/pipelines.yaml": FileInfo(
         "パイプライン",
         "パイプライン宣言",
