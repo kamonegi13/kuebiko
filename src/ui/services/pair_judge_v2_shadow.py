@@ -147,6 +147,15 @@ def _old(
     return prob, False  # 近傍だけの組は今は候補でない
 
 
+_SOURCE_RANK = {"entity": 1, "frequent": 2, "knn": 3}
+
+
+def _priority(sides: dict[str, ArticleSide], p: tuple[str, str], source: str) -> tuple[int, float]:
+    """問う順: 配信直前の重複の組 → 固有名の共有 → 頻出名 → 本文の近傍 (cos の高い順)。"""
+    rank = 0 if source.startswith(DEDUP_SOURCE_PREFIX) else _SOURCE_RANK.get(source, 4)
+    return rank, -float(np.dot(sides[p[0]].vector, sides[p[1]].vector))
+
+
 async def run_pair_judge_v2_shadow(repo: RunHistoryRepository, inputs: Any) -> dict[str, object]:
     """影の記録の本体。失敗は呼び手が握る (統合の段を止めない)。"""
     if judge_v2.mode() != "shadow":
@@ -163,11 +172,7 @@ async def run_pair_judge_v2_shadow(repo: RunHistoryRepository, inputs: Any) -> d
     probe_model = resolve_step_model(Step.PAIR_JUDGE)
     sides = _sides(repo, inputs)
     cands = _candidates(repo, inputs, sides)
-    order = sorted(
-        cands,
-        key=lambda p: max(sides[p[0]].member.anchor_ts, sides[p[1]].member.anchor_ts),
-        reverse=True,
-    )
+    order = sorted(cands, key=lambda p: _priority(sides, p, cands[p]))
     cached = repo.get_pair_probes(
         [pair_key(*p) for p in order], question_version=QUESTION_VERSION, model=probe_model
     )
@@ -204,7 +209,10 @@ async def run_pair_judge_v2_shadow(repo: RunHistoryRepository, inputs: Any) -> d
         )
     repo.put_pair_probes(new_rows)
     rows: list[PairJudgeV2ShadowRow] = []
+    fresh = {r.pair_key for r in new_rows}  # 記録は初めて問うた回だけ (毎時の重複行を作らない)
     for p, pr in probes.items():
+        if pair_key(*p) not in fresh:
+            continue
         source = cands[p]
         p_old, ap_old = _old(inputs, sides, p, source, model_old)
         p_new = model_v2.probability(judge_v2.feature_vector(sides[p[0]], sides[p[1]], pr))

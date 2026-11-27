@@ -188,3 +188,24 @@ def test_old_judge_marks_dedup_pairs_as_approved() -> None:
     p, ok = sh._old(None, {"a": a, "b": b}, ("a", "b"), "dedup:cve dedup", model)
 
     assert ok is True and p == 0.2
+
+
+def test_priority_puts_dedup_first_then_entity_then_knn_by_cos() -> None:
+    from src.ui.services import pair_judge_v2_shadow as sh
+
+    sides = {
+        "a": _side("a", (1, 0), T0),
+        "b": _side("b", (1, 1), T0),
+        "c": _side("c", (1, 0.1), T0),
+    }
+    cands = {
+        ("a", "b"): "knn",
+        ("a", "c"): "knn",
+        ("b", "c"): "entity",
+        ("a", "x"): "dedup:cve dedup",
+    }
+    sides["x"] = _side("x", (0, 1), T0)
+
+    order = sorted(cands, key=lambda p: sh._priority(sides, p, cands[p]))
+
+    assert order == [("a", "x"), ("b", "c"), ("a", "c"), ("a", "b")]
