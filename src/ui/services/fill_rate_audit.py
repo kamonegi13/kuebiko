@@ -23,6 +23,7 @@ from src.cti.category_scopes import COVERAGE_CYBER as _CYBER
 from src.cti.category_scopes import COVERAGE_CYBER_EVENT as _CYBER_EVENT
 from src.cti.category_scopes import COVERAGE_VULN as _VULN
 from src.logging_config import get_logger
+from src.storage.event_time import occurred_date_clause
 from src.ui.services.fill_rate_sections import (  # 分離した節 (2026-09-27、名前は再公開)
     _FULL_BODY_COND,
     _actor_skew_lines,
@@ -98,6 +99,15 @@ def _entity_cond_any(*entity_types: str) -> str:
 # 監視対象の SSoT。**新しい分析列 / entity_type を追加する PR はここにも 1 行追加する**
 # (CLAUDE.md §7 の規約)。
 METRICS: tuple[FillMetric, ...] = (
+    FillMetric(
+        # 公開時刻の出どころ (2026-11-28、docs/article_time_contract.md T4)。旧行は NULL
+        # (遡及しない) なので導入直後は低く、新規行で 100% に近づくのが正常。低下は
+        # 「出どころを付けない経路が増えた」。消費者は記事詳細 API の published_at_source
+        "published_at_source",
+        "公開時刻の出どころ",
+        "a.published_at_source IS NOT NULL",
+        None,
+    ),
     FillMetric(
         # 分析専用の行 (articles.analysis_only、2026-10-30 GEO_RESCUE_MODE=analysis) の要約。
         # 配信しない行は要約が唯一の読み物 (PIR 評価・台帳・群化の入力) — 欠けたら分析で使えない。
@@ -253,7 +263,9 @@ METRICS: tuple[FillMetric, ...] = (
     FillMetric(
         "event_date_cyber",
         "event_date(cyber)",
-        "a.event_date IS NOT NULL AND a.event_date <> ''",
+        # basis=reported (報道日の写し) は発生日として数えない (約束 §5 T14): reported の廃止
+        # (改善) を後退として出さず、報道日の写しが被覆を水増しもしない。
+        occurred_date_clause("a."),
         _CYBER_EVENT,
     ),
     # scope は侵入事案系のみ (監査 2026-08-01): advisory/vulnerability には「初期侵害

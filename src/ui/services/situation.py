@@ -23,6 +23,7 @@ from src.storage.event_time import (
     anchor_ts,
     classify_event_date,
     coverage_counts,
+    event_ts_dt_sql,
     row_value,
     window_clause,
 )
@@ -119,7 +120,7 @@ def _face_rows(
     if since is not None:
         sql += window_clause(time_basis)
         params.append(since.isoformat())
-    sql += " ORDER BY COALESCE(datetime(published_at), datetime(created_at)) DESC"
+    sql += " ORDER BY " + event_ts_dt_sql("") + " DESC"
     return list(con.execute(sql, tuple(params)).fetchall())
 
 
@@ -156,7 +157,7 @@ def _attacker_face_rows(
     if since is not None:
         sql += window_clause(time_basis)
         params.append(since.isoformat())
-    sql += " ORDER BY COALESCE(datetime(published_at), datetime(created_at)) DESC"
+    sql += " ORDER BY " + event_ts_dt_sql("") + " DESC"
     return list(con.execute(sql, tuple(params)).fetchall())
 
 
@@ -200,7 +201,7 @@ def _cyber_mention_rows(
     if since is not None:
         sql += window_clause(time_basis)
         params.append(since.isoformat())
-    sql += " ORDER BY COALESCE(datetime(published_at), datetime(created_at)) DESC"
+    sql += " ORDER BY " + event_ts_dt_sql("") + " DESC"
     return list(con.execute(sql, tuple(params)).fetchall())
 
 
@@ -266,7 +267,7 @@ def _victim_window_clause(since: datetime | None, params: list[Any]) -> str:
     if since is None:
         return ""
     params.append(since.isoformat())
-    return " AND COALESCE(datetime(a.published_at), datetime(a.created_at)) >= datetime(?)"
+    return " AND " + event_ts_dt_sql("a.") + " >= datetime(?)"
 
 
 def _victim_cyber_face(con: Any, iso: str, since: datetime | None) -> dict[str, Any]:
@@ -286,7 +287,7 @@ def _victim_cyber_face(con: Any, iso: str, since: datetime | None) -> dict[str, 
         f"AND LOWER(category) IN ({cats_ph})"
     )
     rsql += _victim_window_clause(since, rparams)
-    rsql += " ORDER BY COALESCE(datetime(a.published_at), datetime(a.created_at)) DESC"
+    rsql += " ORDER BY " + event_ts_dt_sql("a.") + " DESC"
     rows = list(con.execute(rsql, tuple(rparams)).fetchall())
 
     face = _summarize_face(rows)
@@ -369,7 +370,7 @@ def list_nations(
         )
         gparams: list[Any] = []
         if since is not None:
-            gsql += " AND COALESCE(datetime(a.published_at), datetime(a.created_at)) >= datetime(?)"
+            gsql += " AND " + event_ts_dt_sql("a.") + " >= datetime(?)"
             gparams.append(since.isoformat())
         gsql += " GROUP BY UPPER(ae.value)"
         for r in con.execute(gsql, tuple(gparams)).fetchall():

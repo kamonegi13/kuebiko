@@ -467,3 +467,32 @@ class TestFindPriorAlertDuplicateEmbeddingPairModel:
             entities=frozenset({("actor", "flax-typhoon")}),
         )
         assert result is None
+
+
+class TestSideTimesUseAnchor:
+    """時間差は両側とも報道時刻の錨 (学習側 pair_shadow と同じ基準)。"""
+
+    def test_current_side_is_clamped_to_now(self) -> None:
+        from src.cti.alert_dedup_gate import current_side_time
+
+        now = datetime(2026, 8, 1, 12, 0, tzinfo=UTC)
+        assert current_side_time(now + timedelta(days=2), now=now) == now
+        assert current_side_time(now - timedelta(hours=5), now=now) == now - timedelta(hours=5)
+
+    def test_prior_side_uses_published_not_ingest(self) -> None:
+        from types import SimpleNamespace
+
+        from src.cti.alert_dedup_gate import prior_side_time
+
+        created = datetime(2026, 8, 1, 12, 0, tzinfo=UTC)
+        art = SimpleNamespace(created_at=created, published_at=created - timedelta(hours=30))
+        assert prior_side_time(art) == created - timedelta(hours=30)
+
+    def test_prior_side_clamps_future_publish_to_ingest(self) -> None:
+        from types import SimpleNamespace
+
+        from src.cti.alert_dedup_gate import prior_side_time
+
+        created = datetime(2026, 8, 1, 12, 0, tzinfo=UTC)
+        art = SimpleNamespace(created_at=created, published_at=created + timedelta(days=3))
+        assert prior_side_time(art) == created

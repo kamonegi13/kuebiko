@@ -42,7 +42,11 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
-from src.tools.article_model import Article
+from src.tools.article_model import (
+    PUBLISHED_SOURCE_LASTMOD,
+    PUBLISHED_SOURCE_PLACEHOLDER,
+    Article,
+)
 from src.tools.fetch_policy import XML_ACCEPT, staged_get
 from src.tools.source_fetch_outcome import FetchObservation, SourceFetchOutcome
 from src.tools.url_guard import (
@@ -333,6 +337,9 @@ class SitemapWatcher:
             # lastmod が無い sitemap のみ取込時刻へ fallback (placeholder であることを明示)。
             published=lastmod or datetime.now().astimezone(),
             published_is_placeholder=lastmod is None,
+            published_source=(
+                PUBLISHED_SOURCE_LASTMOD if lastmod is not None else PUBLISHED_SOURCE_PLACEHOLDER
+            ),
             feed_title=self.feed_title,
             feed_url=self.sitemap_urls[0] if self.sitemap_urls else "",
         )

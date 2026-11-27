@@ -340,6 +340,8 @@ def fetch_published(repo: Any, article_ids: Sequence[str]) -> dict[str, str]:
     ids = [a for a in dict.fromkeys(article_ids) if a]
     if not ids or not axes_from_body_enabled():
         return {}
+    from src.storage.event_time import llm_report_date
+
     marks = ",".join("?" for _ in ids)
     try:
         with repo._connect() as conn:  # noqa: SLF001 — 読み取り専用の接続 seam 共有
@@ -352,7 +354,7 @@ def fetch_published(repo: Any, article_ids: Sequence[str]) -> dict[str, str]:
         return {}
     out: dict[str, str] = {}
     for r in rows:
-        day = str(r["published_at"] or "")[:10]
+        day = llm_report_date(r["published_at"]) or ""
         key = str(r["article_id"])
         if day and day > out.get(key, ""):
             out[key] = day

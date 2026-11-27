@@ -32,6 +32,7 @@ from src.logging_config import get_logger
 from src.pir.article_facts import ArticleFacts
 from src.pir.models import Pir, StrongSignals
 from src.pir.signal_match import evaluate_match
+from src.storage.event_time import anchor_ts, row_value
 from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
@@ -56,6 +57,8 @@ class PirMatch:
     # 分析専用の行 (配信していない、2026-10-30)。評価・KPI・Spotlight の根拠には数えるが、
     # 配信する一覧 (日次の要点の上位記事) には出さない
     analysis_only: bool = False
+    # 報道時刻 (錨: 公開時刻、取込で上限、欠損は取込時刻)。created_at は取込時刻 (新着の窓用)。
+    reported_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -489,7 +492,7 @@ def _load_posted_rows(
         rows = conn.execute(
             """
             SELECT article_id, title, url, feed_title, feed_url, importance,
-                   posted_channel, created_at, summary, body,
+                   posted_channel, created_at, published_at, summary, body,
                    victim_sector_canonical, victim_country_iso,
                    subject_actor_ids, subject_actor_source,
                    category, socio_political_intent, is_ransomware, analysis_only
@@ -564,6 +567,12 @@ def _is_analysis_only(row: Any) -> bool:
         return False
 
 
+def _iso_text(value: object) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value) if value else ""
+
+
 def _to_pir_match(row: sqlite3.Row, matched_via: tuple[str, ...]) -> PirMatch:
     return PirMatch(
         article_id=row["article_id"],
@@ -582,6 +591,9 @@ def _to_pir_match(row: sqlite3.Row, matched_via: tuple[str, ...]) -> PirMatch:
         matched_via=matched_via,
         summary=row["summary"] or "",
         analysis_only=_is_analysis_only(row),
+        reported_at=_iso_text(
+            anchor_ts(row_value(row, "published_at"), row_value(row, "created_at"))
+        ),
     )
 
 

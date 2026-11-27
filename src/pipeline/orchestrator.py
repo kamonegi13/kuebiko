@@ -961,6 +961,7 @@ async def run_pipeline(
                                 account_class=getattr(msg, "account_class", "") or "",
                                 tweet_id=str(msg.metadata.get("tweet_id") or ""),
                                 fallback_key=str(msg.metadata.get("post_key") or sub_id),
+                                posted_at=str(msg.metadata.get("posted_at") or ""),
                             ),
                         )
                     )

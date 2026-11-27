@@ -20,6 +20,7 @@ from src.ops.generation_inputs import record_generation_input
 from src.pir.evaluator import evaluate_pir_matches
 from src.pir.models import Pir
 from src.spotlight.models import KeyEvent, SpotlightPeriod, SpotlightRecord
+from src.storage.event_time import report_date_jst
 from src.storage.run_history import RunHistoryRepository
 from src.tools.llm_client import LLMClient
 
@@ -253,7 +254,7 @@ def _load_previous_spotlight(
     if prev is None:
         return None
     return {
-        "period_label": prev.period_start.date().isoformat(),
+        "period_label": report_date_jst(prev.period_start) or "",
         "headline": prev.headline,
         "outlook": (prev.outlook or "")[:600],
         "key_event_titles": [ke.title for ke in prev.key_events[:5]],
@@ -642,7 +643,7 @@ async def generate_spotlight(
                 url=m.url,
                 feed_title=m.feed_title,
                 importance=m.importance,
-                published_at=m.created_at,
+                published_at=getattr(m, "reported_at", "") or m.created_at,
             )
         )
 

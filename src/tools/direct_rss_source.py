@@ -32,7 +32,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.logging_config import get_logger
 from src.sources import source_store
-from src.tools.article_model import Article
+from src.tools.article_model import (
+    PUBLISHED_SOURCE_FEED,
+    PUBLISHED_SOURCE_FEED_UPDATED,
+    PUBLISHED_SOURCE_INGEST,
+    Article,
+)
 from src.tools.fetch_policy import FEED_ACCEPT, staged_get
 from src.tools.hostile_fetch import register_tagged_url
 from src.tools.rss_unseen_breakdown import compute_unseen_breakdown
@@ -170,21 +175,29 @@ _TZ_SUFFIX = re.compile(r"(Z|[+-]\d{2}:?\d{2}|\b[A-Z]{2,5})\s*$")
 
 
 def _parse_published(entry: dict[str, Any], tz: str | None) -> datetime:
-    """公開日時: published_parsed > updated_parsed > now。
+    """公開日時: published_parsed > updated_parsed > now。"""
+    return _parse_published_with_source(entry, tz)[0]
+
+
+def _parse_published_with_source(entry: dict[str, Any], tz: str | None) -> tuple[datetime, str]:
+    """``_parse_published`` + 出どころ (feed / feed_updated / ingest、T4)。
 
     feedparser は時間帯の無い日付を UTC とみなす。feed に ``published_tz`` があり、生の
     文字列に時間帯が無いときだけ、その時間帯の時刻として読み直す。
     """
-    for parsed_key, raw_key in (("published_parsed", "published"), ("updated_parsed", "updated")):
+    for parsed_key, raw_key, source in (
+        ("published_parsed", "published", PUBLISHED_SOURCE_FEED),
+        ("updated_parsed", "updated", PUBLISHED_SOURCE_FEED_UPDATED),
+    ):
         st = entry.get(parsed_key)
         if not st:
             continue
         naive = datetime(*st[:6])
         raw = str(entry.get(raw_key) or "").strip()
         if tz and raw and not _TZ_SUFFIX.search(raw):
-            return naive.replace(tzinfo=ZoneInfo(tz)).astimezone(UTC)
-        return naive.replace(tzinfo=UTC)
-    return datetime.now(UTC)
+            return naive.replace(tzinfo=ZoneInfo(tz)).astimezone(UTC), source
+        return naive.replace(tzinfo=UTC), source
+    return datetime.now(UTC), PUBLISHED_SOURCE_INGEST
 
 
 def _entry_to_article(entry: dict[str, Any], feed: FeedDef) -> Article | None:
@@ -204,7 +217,7 @@ def _entry_to_article(entry: dict[str, Any], feed: FeedDef) -> Article | None:
     elif "description" in entry:
         summary_html = entry["description"] or ""
 
-    published = _parse_published(entry, feed.published_tz)
+    published, published_source = _parse_published_with_source(entry, feed.published_tz)
 
     # 著者
     author = entry.get("author") or None
@@ -223,9 +236,39 @@ def _entry_to_article(entry: dict[str, Any], feed: FeedDef) -> Article | None:
         summary_html=summary_html,
         author=author,
         published=published,
+        published_source=published_source,
         feed_title=feed.name,
         feed_url=feed.url,
     )
+
+
+# 公開時刻が取得時刻よりこれを超えて未来の記事は published_future に数える。
+_FUTURE_PUBLISHED_TOLERANCE = timedelta(hours=1)
+
+
+def log_future_published(
+    feed: FeedDef, articles: Sequence[Article], *, now: datetime | None = None
+) -> int:
+    """取得時刻より 1 時間超未来の公開時刻を数えてログに残す (値は変えない)。
+
+    時間帯の無い feed の時刻を UTC とみなして未来日になる件の観測用
+    (docs/article_time_contract.md T3)。補正は後の判断。本文は出さない。
+    """
+    base = now or datetime.now(UTC)
+    diffs = [
+        (_aware(a.published) - base).total_seconds() / 3600
+        for a in articles
+        if _aware(a.published) - base > _FUTURE_PUBLISHED_TOLERANCE
+    ]
+    if not diffs:
+        return 0
+    _log.info(
+        "published_future",
+        feed=feed.name,
+        count=len(diffs),
+        max_diff_hours=round(max(diffs), 1),
+    )
+    return len(diffs)
 
 
 async def _fetch_one_feed(
@@ -277,6 +320,7 @@ async def _fetch_one_feed(
                     article.url, anchor_url=feed.url
                 )  # 記事 URL の本文取得に印を引き継ぐ
 
+    log_future_published(feed, articles)
     _log.info(
         "rss_feed_fetched",
         feed=feed.name,

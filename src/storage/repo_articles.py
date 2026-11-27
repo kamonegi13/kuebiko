@@ -8,7 +8,13 @@ from typing import Any
 
 from src.cti.importance_v2 import legacy_level_filter_to_severity
 from src.logging_config import mask_text
-from src.storage.event_time import EVENT_TS_EXPR, occurred_date_clause, occurred_sort_key_sql
+from src.storage.event_time import (
+    DEDUP_ARTICLES,
+    EVENT_TS_EXPR,
+    event_ts_dt_sql,
+    occurred_date_clause,
+    occurred_sort_key_sql,
+)
 from src.storage.importance_level_sql import (
     level_scalar_subquery,
     order_by_level_then_recency,
@@ -65,10 +71,11 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                    subject_actor_ids, subject_actor_source, subject_actor_confidence,
                    llm_primary_actor_raw, llm_primary_confidence,
                    subject_actor_rationale, duplicate_of, original_title,
-                   analysis_only, article_type, account_class, created_at)
+                   analysis_only, article_type, account_class, created_at,
+                   published_at_source)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.run_id,
@@ -126,6 +133,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                     record.article_type,
                     record.account_class,
                     _to_iso(record.created_at),
+                    record.published_at_source,
                 ),
             )
             assert cur.lastrowid is not None
@@ -462,7 +470,8 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         """grounded synthesis の証拠接地用に 1 article の本文系を返す。
 
         body 優先、無ければ summary を fallback (grounded フィールドで区別)。feed メタは
-        source tier 判定 (classify_source_tier) に使う。created_at 最新を採る。
+        source tier 判定 (classify_source_tier) に使う。本文は created_at 最新の行を採り、
+        報道時刻 (reported_at) は錨で返す。
         """
         with self._connect() as conn:
             row = conn.execute(
@@ -475,6 +484,13 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             ).fetchone()
         if row is None:
             return None
+        # 報道時刻 = 錨 (公開時刻、取込で上限、欠損は取込時刻)。同一 article_id の複数行は畳む。
+        with self._connect() as conn:
+            anchor_row = conn.execute(
+                f"SELECT {EVENT_TS_EXPR.format(a='a')} AS ts FROM {DEDUP_ARTICLES} a"  # noqa: S608
+                " WHERE a.article_id=?",
+                (article_id,),
+            ).fetchone()
         body = row["body"]
         summary = row["summary"]
         return {
@@ -486,6 +502,8 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             "grounded": bool(body),  # True=本文、False=summary fallback
             # 時系列 (発生日時の前後関係) を接地 ACH に供給 (因果は断定しない)。
             "created_at": str(row["created_at"] or ""),
+            # 報道時刻 (錨)。状況総括・台帳の「報道 MM-DD」はこれ (取込時刻 created_at ではない)。
+            "reported_at": str(anchor_row["ts"] or "") if anchor_row else "",
             "event_date": str(row["event_date"] or ""),
             "event_date_basis": str(row["event_date_basis"] or ""),
         }
@@ -938,12 +956,12 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         """ニュース等 (ransomware.live 以外) の posted 記事の (victim_org小文字, 実効日) を返す。
 
         被害状況コレクタのクロスソース重複判定 (ニュースが同一被害組織を扱っていれば
-        ransomware.live 側を重複扱い) に使う。実効日 = COALESCE(published_at, created_at)。
+        ransomware.live 側を重複扱い) に使う。実効日 = 報道時刻の錨 (EVENT_TS_EXPR)。
         """
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT LOWER(ae.value) AS org, "
-                "COALESCE(a.published_at, a.created_at) AS d "
+                f"{EVENT_TS_EXPR.format(a='a')} AS d "
                 "FROM article_entities ae JOIN articles a ON a.article_id = ae.article_id "
                 "WHERE ae.entity_type='victim_org' AND a.status='posted' "
                 "AND (a.feed_title IS NULL OR a.feed_title <> 'ransomware.live')"
@@ -998,7 +1016,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT a.id AS id, LOWER(ae.value) AS org, "
-                "COALESCE(a.published_at, a.created_at) AS d "
+                f"{EVENT_TS_EXPR.format(a='a')} AS d "
                 "FROM articles a JOIN article_entities ae ON a.article_id = ae.article_id "
                 "WHERE a.feed_title='ransomware.live' AND a.status='collected' "
                 "AND ae.entity_type='victim_org'"
@@ -1085,7 +1103,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         )
         params: list[Any] = []
         if since_iso is not None:
-            sql += " AND COALESCE(datetime(published_at), datetime(created_at)) >= datetime(?)"
+            sql += " AND " + event_ts_dt_sql("") + " >= datetime(?)"
             params.append(since_iso)
         with self._connect() as conn:
             rows = conn.execute(sql, tuple(params)).fetchall()

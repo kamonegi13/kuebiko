@@ -37,14 +37,19 @@ from src.cti.japan_relevance import JAPAN_TARGETED_SQL_FRAGMENT, is_japan_target
 from src.cti.subject_gate import passes_subject_gate
 from src.logging_config import get_logger
 from src.storage.event_time import (
+    ONE_POSTED_ROW_PER_ARTICLE,
     anchor_ts,
     classify_event_date,
     coverage_counts,
     event_date_label,
+    event_ts_dt_sql,
     row_value,
 )
 
 _log = get_logger(__name__)
+
+# 報道時刻の錨 (SQL)。spike / waking / スパークラインの窓とバケツはこれで切る (取込時刻は使わない)。
+_ANCHOR_SQL = event_ts_dt_sql("")
 
 DEFAULT_DB_PATH = Path("data/run_history.db")
 
@@ -424,7 +429,8 @@ def _bucketize_daily(
     counts = [0] * buckets
     for r in rows:
         try:
-            dt = datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00"))
+            raw_ts = row_value(r, "anchor_at") or r["created_at"]
+            dt = datetime.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
         except (ValueError, TypeError):
             continue
         if dt.tzinfo is None:
@@ -666,7 +672,8 @@ def _compute_snapshot_core(
     # 1 query で必要な期間 article をすべて取得 (article 件数は ~1000s/30d なので OK)
     sql_clauses = [
         "status='posted'",
-        "datetime(created_at) >= datetime(?)",
+        f"{_ANCHOR_SQL} >= datetime(?)",
+        ONE_POSTED_ROW_PER_ARTICLE,
     ]
     params: list[object] = [earliest.isoformat()]
     if high_importance_only:
@@ -679,12 +686,13 @@ def _compute_snapshot_core(
         rows = con.execute(
             f"""
             SELECT article_id, title, summary, feed_title, importance,
-                   posted_channel, created_at, victim_sector_canonical,
+                   posted_channel, created_at, {_ANCHOR_SQL} AS anchor_at,
+                   victim_sector_canonical,
                    victim_country_iso, socio_political_intent,
                    subject_actor_ids, subject_actor_source
               FROM articles
              WHERE {where}
-             ORDER BY datetime(created_at) ASC
+             ORDER BY {_ANCHOR_SQL} ASC
             """,  # noqa: S608
             params,
         ).fetchall()
@@ -694,14 +702,14 @@ def _compute_snapshot_core(
     baseline_since = baseline_until - timedelta(days=lookback_days)
     with _connect(db_path) as con:
         baseline_rows = con.execute(
-            """
+            f"""
             SELECT article_id, title, summary,
                    subject_actor_ids, subject_actor_source
               FROM articles
-             WHERE status='posted'
-               AND datetime(created_at) >= datetime(?)
-               AND datetime(created_at) < datetime(?)
-            """,
+             WHERE status='posted' AND {ONE_POSTED_ROW_PER_ARTICLE}
+               AND {_ANCHOR_SQL} >= datetime(?)
+               AND {_ANCHOR_SQL} < datetime(?)
+            """,  # noqa: S608
             (baseline_since.isoformat(), baseline_until.isoformat()),
         ).fetchall()
 
@@ -710,14 +718,14 @@ def _compute_snapshot_core(
     silent_since = silent_until - timedelta(days=WAKING_SILENT_DAYS)
     with _connect(db_path) as con:
         silent_period_rows = con.execute(
-            """
+            f"""
             SELECT article_id, title, summary,
                    subject_actor_ids, subject_actor_source
               FROM articles
-             WHERE status='posted'
-               AND datetime(created_at) >= datetime(?)
-               AND datetime(created_at) < datetime(?)
-            """,
+             WHERE status='posted' AND {ONE_POSTED_ROW_PER_ARTICLE}
+               AND {_ANCHOR_SQL} >= datetime(?)
+               AND {_ANCHOR_SQL} < datetime(?)
+            """,  # noqa: S608
             (silent_since.isoformat(), silent_until.isoformat()),
         ).fetchall()
 
@@ -846,8 +854,9 @@ def _compute_snapshot_core(
                     ttps_c[m.group(0).upper()] += 1
             if is_japan_targeted_row(r["victim_country_iso"], r["posted_channel"]):
                 japan_n += 1
-            if r["created_at"] and (not last_seen or str(r["created_at"]) > last_seen):
-                last_seen = str(r["created_at"])
+            seen_ts = row_value(r, "anchor_at") or r["created_at"]
+            if seen_ts and (not last_seen or str(seen_ts) > last_seen):
+                last_seen = str(seen_ts)
         counts = _bucketize_daily(ar, lookback_days=lookback_days, now=base)
         activities.append(
             ActorActivity(
@@ -1090,18 +1099,19 @@ def fetch_actor_detail(
 
     with _connect(db_path) as con:
         rows = con.execute(
-            """
+            f"""
             SELECT article_id, title, summary, url, feed_title, importance,
-                   posted_channel, created_at, discord_message_id, discord_channel_id,
+                   posted_channel, created_at, {_ANCHOR_SQL} AS anchor_at,
+                   discord_message_id, discord_channel_id,
                    victim_sector_canonical, victim_country_iso,
                    socio_political_intent, technical_axis_summary, event_date,
                    event_date_basis, event_date_precision, published_at,
                    subject_actor_ids, subject_actor_source
               FROM articles
-             WHERE status='posted'
-               AND datetime(created_at) >= datetime(?)
-             ORDER BY datetime(created_at) DESC
-            """,
+             WHERE status='posted' AND {ONE_POSTED_ROW_PER_ARTICLE}
+               AND {_ANCHOR_SQL} >= datetime(?)
+             ORDER BY {_ANCHOR_SQL} DESC
+            """,  # noqa: S608
             (earliest.isoformat(),),
         ).fetchall()
 
@@ -1146,7 +1156,7 @@ def fetch_actor_detail(
             total_articles=len(matched_rows),
             daily_counts=counts,
             sparkline=_make_sparkline(counts),
-            last_seen_iso=str(matched_rows[0]["created_at"]) if matched_rows else "",
+            last_seen_iso=str(matched_rows[0]["anchor_at"]) if matched_rows else "",
             top_sectors=(),
             top_countries=(),
             top_cves=(),

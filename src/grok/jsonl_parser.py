@@ -86,9 +86,11 @@ class TweetRecord(BaseModel):
     def posted_at_dt(self) -> datetime | None:
         """posted_at を datetime に。parse 失敗時は None。"""
         try:
-            return datetime.fromisoformat(self.posted_at.replace("Z", "+00:00"))
+            dt = datetime.fromisoformat(self.posted_at.replace("Z", "+00:00"))
         except (ValueError, AttributeError):
             return None
+        # 時間帯の無い値は UTC とみなす (aware との比較・引き算で例外にしない)
+        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
     @property
     def is_slot1_theme(self) -> bool:

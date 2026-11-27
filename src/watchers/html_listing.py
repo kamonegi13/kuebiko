@@ -29,7 +29,7 @@ from pathlib import Path
 import httpx
 
 from src.logging_config import get_logger
-from src.tools.article_model import Article
+from src.tools.article_model import PUBLISHED_SOURCE_PLACEHOLDER, Article
 from src.tools.fetch_policy import HTML_ACCEPT, staged_get
 from src.tools.source_fetch_outcome import FetchObservation, SourceFetchOutcome
 from src.tools.user_agent import bot_user_agent
@@ -230,6 +230,7 @@ class HtmlListingWatcher:
             # 旗で明示し、後段が「取込時刻を公開日として信用する」のを防ぐ (2026-08-16)。
             published=datetime.now().astimezone(),
             published_is_placeholder=True,
+            published_source=PUBLISHED_SOURCE_PLACEHOLDER,
             feed_title=self.feed_title,
             feed_url=self.listing_url,
         )
