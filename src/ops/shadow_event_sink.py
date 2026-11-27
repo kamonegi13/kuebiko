@@ -51,6 +51,7 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "triage_reuse_shadow",
     "daily_focus_claim_gate_shadow",
     "synthesis_clause_chunk_shadow",
+    "synthesis_clause_chunk_foreign_items_dropped",
     "synthesis_length_gate_shadow",
     "eventnews_merge_frequent_recent",
     "geo_rescue_learned_union",

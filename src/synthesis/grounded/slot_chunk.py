@@ -88,17 +88,43 @@ async def write_chunked_clauses(
             first=k == 0,
             template=template,
         )
-        parts.append(
-            await write_clauses(
-                llm=llm, prompt=prompt, est=est, period_label=f"{period_label} [束{k + 1}]"
-            )
+        written = await write_clauses(
+            llm=llm, prompt=prompt, est=est, period_label=f"{period_label} [束{k + 1}]"
         )
+        parts.append(_keep_chunk_items(written, ids, period_label=period_label, chunk=k + 1))
     merged = WireJudgmentClauses(
         headline_clause=parts[0].headline_clause if parts else "",
         items=[item for part in parts for item in part.items],
         watch_clause=next((p.watch_clause for p in parts if p.watch_clause.strip()), ""),
     )
     return merged, len(chunks)
+
+
+def _keep_chunk_items(
+    written: WireJudgmentClauses, ids: Sequence[str], *, period_label: str, chunk: int
+) -> WireJudgmentClauses:
+    """束の出力のうち、その束に載せた判定の項目だけを残す (束内の重複は初出のみ)。
+
+    束の出力が暴走すると束外の id (捏造・別の束の複製) の項目が大量に出る。連結に混ぜると
+    後段の関門が unknown_ids として数え、節の末尾にゴミ文が付く (11-23 週次の shadow で
+    unknown_ids 59、配信版は 0)。落とした数はログに残す。
+    """
+    allowed = set(ids)
+    seen: set[str] = set()
+    kept = []
+    for item in written.items:
+        if item.judgment_id in allowed and item.judgment_id not in seen:
+            seen.add(item.judgment_id)
+            kept.append(item)
+    dropped = len(written.items) - len(kept)
+    if dropped:
+        _log.warning(
+            "synthesis_clause_chunk_foreign_items_dropped",
+            period=period_label,
+            chunk=chunk,
+            dropped=dropped,
+        )
+    return written.model_copy(update={"items": kept})
 
 
 def _append_shadow_row(row: dict[str, object], now: datetime) -> None:

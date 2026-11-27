@@ -158,3 +158,34 @@ async def test_shadow_failure_does_not_affect_delivery(
 
     assert out.weight_section
     assert not list(tmp_path.glob("*.jsonl"))
+
+
+@pytest.mark.asyncio
+async def test_chunk_items_outside_the_chunk_are_dropped(
+    monkeypatch: pytest.MonkeyPatch, wide_caps: None
+) -> None:
+    # 束の出力に束外の id (暴走の捏造 id・別の束の id の複製) が混ざっても連結に入れない
+    # (11-23 週次の shadow で unknown_ids 59 / 配信版は 0)
+    from src.synthesis.grounded.slot_chunk import write_chunked_clauses
+
+    class _Junk(_EchoLLM):
+        async def generate_structured(self, prompt: str, schema: type, **kw: Any) -> Any:
+            out = await super().generate_structured(prompt, schema, **kw)
+            junk = [ClauseItem(judgment_id=f"x-{n}", world_clause="さく") for n in range(5)]
+            dup = [ClauseItem(judgment_id="s-000", world_clause="別の束の複製")]
+            return out.model_copy(update={"items": [*out.items, *dup, *junk]})
+
+    est = _wide(20, 13)
+    plan = build_render_plan(est=est, period_label=LABEL, template=slot_render.TEMPLATE_V9)
+    clauses, n = await write_chunked_clauses(
+        llm=_Junk(),  # type: ignore[arg-type]
+        est=est,
+        plan=plan,
+        period_label=LABEL,
+        template=slot_render.TEMPLATE_V9,
+    )
+
+    assert n == 3
+    assert [i.judgment_id for i in clauses.items] == [*plan.moved_ids, *plan.standing_ids]
+    _, stats = slot_render.assemble_sections(clauses, est=est, plan=plan, fit=True)
+    assert stats.unknown_ids == 0
