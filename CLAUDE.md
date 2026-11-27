@@ -469,6 +469,11 @@ kuebiko/
   `LEDGER_REASSESS_HOURLY`) を置く。**候補数 (30) / 開設上限 (8/run、ML 和集合込みで 12) / 更新上限 (12/run + 毎時 6) /
   報告の幅 (render 側) は別物**で、混同しない。設計と実測は
   [docs/research/llm_training/SYNTHESIS.md](docs/research/llm_training/SYNTHESIS.md) §47-48
+- **旗 (環境変数) の現在値・既定・判定期日の SSoT は [config/runtime_flags.yaml](config/runtime_flags.yaml)** (2026-11-27):
+  コードの既定 (`code_default`)・compose の既定・本番の現在値 (`prod_expected`)・状態 (final/shadow/off/judging)・
+  判定期日 (`decide_by`) を 1 旗 1 項目で持つ。`tests/unit/test_runtime_flags_registry.py` が src/ の走査
+  (`src/tools/flag_scan.py`) と docker-compose.yml との整合を検査し、日次ハートビートが本番値のずれと期日超過を知らせる
+  (`src/ops/flag_drift.py`)。下の表は**変更の履歴 (変更ログ)** で、現在値の記載はこちらを優先する。旗を足す・値を変えるときは registry も更新する。
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|

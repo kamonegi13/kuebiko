@@ -359,6 +359,7 @@ async def run_daily_heartbeat() -> None:
             {h.source_key: h for h in repo.list_source_fetch_health()},
             now=datetime.now(UTC),
         )
+        from src.ops.flag_drift import build_flag_drift_line
         from src.ops.runtime_changes import build_runtime_change_line
         from src.ui.services.brief_silence import build_brief_silence_line
         from src.ui.services.collection_gap_watch import build_collection_gap_line
@@ -388,6 +389,7 @@ async def run_daily_heartbeat() -> None:
                 build_token_cap_line(repo),
                 build_output_drift_line(repo),
                 build_brief_silence_line(),
+                build_flag_drift_line(),
             ),
         )
         from src.ui.services.ops_notify import post_ops_message

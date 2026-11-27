@@ -1,0 +1,1935 @@
+# runtime flag registry (環境変数の旗の SSoT: 現在値・既定・判定期日)
+#
+# src/ が os.environ / os.getenv で読む旗を 1 つずつ登録する。検査は
+# tests/unit/test_runtime_flags_registry.py (走査は src/tools/flag_scan.py)。
+# 履歴の変更ログは CLAUDE.md §7 の表。値の現状はこのファイルを見る。
+#
+# 除外 (excluded に名前を列挙。登録しない):
+#   - 名前に KEY / TOKEN / SECRET / PASSWORD / WEBHOOK / URL / HOST / PORT / DATABASE / PATH
+#     の語 (_ 区切りの 1 語) を含むもの = 秘密・接続先の設定 (値は決して書かない)
+#   - TZ / TIMEZONE / LOG_LEVEL / PYTEST_CURRENT_TEST と、保存先ディレクトリ・
+#     ホスト固有の接続設定 (*_DIR, *_ROOT, *_HOSTNAME, *_ORIGIN, HOSTILE_GEOIP_DB)
+#   - 例外: IOC_VICTIM_HOST_FILTER は HOST を含むが挙動の旗なので登録する
+#
+# 欄:
+#   code_default    コードが読むときの既定 (文字列。読まない/無ければ null)
+#   compose_default docker-compose.yml の kuebiko service の ${NAME:-x} の x (無ければ null)
+#   prod_expected   本番コンテナの現在値 (未設定 = null)。ずれの検知に使う
+#   state           final / shadow / off / judging。shadow・judging は decide_by 必須
+#   decide_by       判定の期日 (ISO)。期日の記載が無いものは 2026-12-04 (暫定)
+#   decision        最終状態にする前に確かめること
+#   doc             根拠の場所
+#
+# 注意: f-string で組む派生名 (例 EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS / _MIN_P) は
+# 走査できないため未登録 (親の旗の doc を見る)。
+
+excluded:
+- CLOUDFLARE_TUNNEL_HOSTNAME
+- CTI_PROJECT_ROOT
+- DATABASE_URL
+- FULL_INSTANCE_URL
+- HOSTILE_GEOIP_DB
+- HOST_WATCHDOG_DATA_DIR
+- KUEBIKO_LOCAL_CONFIG_DIR
+- LOG_LEVEL
+- MOBILE_TUNNEL_DATA_DIR
+- OLLAMA_BASE_URL
+- PUBLIC_SITE_ORIGIN
+- PUBLIC_SITE_URL
+- PYTEST_CURRENT_TEST
+- RECENT_MERGE_SAMPLE_DIR
+- SYNTHESIS_CHUNK_SHADOW_DIR
+- SYNTHESIS_PATTERNS_SHADOW_DIR
+- TIMEZONE
+- VETO_SAMPLE_DIR
+flags:
+- name: ACH_EVIDENCE_CAP
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ACTOR_CANDIDATE_HARVEST
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ACTOR_IDENTITY_CUES
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ADVERSARY_TIER
+  code_default: null
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: shadow のログ adversary_tier_shadow の一致を読んで 1 を判断
+  doc: CLAUDE.md §7 (10-30)
+- name: ALERT_DEDUP_EVENT
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (10-11)
+- name: ALERT_DEDUP_SHADOW
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (10-11)
+- name: ALERT_EXCLUDE_LAW_ENFORCEMENT
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-11)
+- name: ARTICLE_CONCURRENCY
+  code_default: ''
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ARTICLE_TIMEOUT_BUDGET_CAP
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-31)
+- name: ASSIGN_EMBED_GATE
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: 'on'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ASSIGN_ML
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ASSIGN_PROBE_FEATURE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (10-11)
+- name: AXES_FROM_BODY
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-27)
+- name: AXES_RECOVERABILITY_FIX
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: CLAUDE.md §7 (11-14)
+- name: BODY_PURGE_DAYS
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (10-24)
+- name: BOT_UA_NEUTRAL
+  code_default: null
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-30)
+- name: BRIEF_DISCORD_V2
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: BRIEF_SYNTHESIS_LINE
+  code_default: '1'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: CLAUDECODE_EFFORT
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: CONTENT_EXTRACTOR_USER_AGENT
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: CTI_DISABLE_OPS_NOTIFY
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: CYBER_POLICY_RESCUE
+  code_default: '0'
+  compose_default: 'off'
+  prod_expected: 'off'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: DEDUP_CLUSTER_JUDGE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-16)
+- name: DEDUP_KEEP_FOR_ANALYSIS
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-02)
+- name: DEDUP_PERIODIC_EXEMPT
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: shadow の数日と別の号の裁定の後に 1
+  doc: CLAUDE.md §7 (11-14)
+- name: DEDUP_ROOT_STRICT
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-20)
+- name: DEDUP_RULE_SHADOW
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-20)
+- name: DEEPDIVE_ML_PREFILTER
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: DEEP_DIVE_POINT_GROUNDING
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-15)
+- name: DEEP_DIVE_SLOT_RENDER
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: DETECT_CLAIM_SALVAGE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-10)
+- name: DETECT_DECOMPOSE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-16)
+- name: DETECT_MERGE_CONFLICT_GATE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-10)
+- name: DETECT_ML_PREFILTER
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: DETECT_ML_SHADOW
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: DETECT_ML_UNION
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: DETECT_SCOPE_NARROW
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: DETECT_WRITER_CAP_REFILL
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-10)
+- name: DETECT_WRITER_GATES
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-10)
+- name: DETECT_WRITER_INPUT_V2
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-10)
+- name: DNS_ERROR_SPLIT
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-20)
+- name: EMBEDDING_BACKFILL
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_FOCUS_RECORD
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: EVENTNEWS_HOURLY
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_MASKED_VICTIM_GATE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-15)
+- name: EVENTNEWS_MERGE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_MERGE_BULLETIN_BRIDGE_GATE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-15)
+- name: EVENTNEWS_MERGE_CVE_GATE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_MERGE_EMBED_FILL_CAP
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_MERGE_FOCUS_GATE
+  code_default: null
+  compose_default: 'on'
+  prod_expected: 'on'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: EVENTNEWS_MERGE_FREQUENT
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-02)
+- name: EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-20)
+- name: EVENTNEWS_MERGE_FREQUENT_RECENT
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-21)
+- name: EVENTNEWS_MERGE_HUB_GATE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (10-22)
+- name: EVENTNEWS_MERGE_HUB_SPLIT
+  code_default: null
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-11)
+- name: EVENTNEWS_MERGE_MAX_GAP_DAYS
+  code_default: null
+  compose_default: '60'
+  prod_expected: '60'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-22)
+- name: EVENTNEWS_MERGE_REAL_KIND
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (10-22)
+- name: EVENTNEWS_MERGE_REGEN_BUDGET_SECONDS
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_MERGE_REGEN_CAP
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_MERGE_REPORT_PERIOD_GATE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-22)
+- name: EVENTNEWS_ORG_ALIAS_SOURCE
+  code_default: null
+  compose_default: pairs
+  prod_expected: pairs
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_ORG_IDENTITY
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 統合の適合率が目標未達のため保留。適合率の再測定後に判断
+  doc: CLAUDE.md §7 (10-12)
+- name: EVENTNEWS_ORG_NORM
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-12)
+- name: EVENTNEWS_PAIR_LLM
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-30)
+- name: EVENTNEWS_PAIR_ML
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_PAIR_SHADOW
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_SELECT_RECENT
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: EVENTNEWS_SINGLETON_RESCUE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENTNEWS_TAIL_GATE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENT_DATE_MONTH_FORM
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: EVENT_DATE_PUBLICATION_AS_EVENT
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-19)
+- name: EVENT_EDGES_RECORD
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: EVENT_KIND_DIGEST_OVERRIDE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-22)
+- name: FACT_ANCHOR
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: GENERATION_INPUT_RECORD
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: GEOPOLITICAL_HIGH_CAP
+  code_default: null
+  compose_default: 'on'
+  prod_expected: 'on'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: GEO_RESCUE_JUDGED_SHADOW
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-31)
+- name: GEO_RESCUE_LEARNED
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: union
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: GEO_RESCUE_LEARNED_TIMEOUT_SECONDS
+  code_default: '60'
+  compose_default: null
+  prod_expected: null
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: GEO_RESCUE_MODE
+  code_default: deliver
+  compose_default: deliver
+  prod_expected: analysis
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-30)
+- name: GEO_RESCUE_PROMPT
+  code_default: flat
+  compose_default: flat
+  prod_expected: flat
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-30)
+- name: GEO_RESCUE_SHADOW_BUDGET_SECONDS
+  code_default: '150'
+  compose_default: '150'
+  prod_expected: '150'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-31)
+- name: GEO_RESCUE_SHADOW_PER_RUN
+  code_default: '30'
+  compose_default: '30'
+  prod_expected: '30'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-31)
+- name: GEO_RESCUE_V2
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-16)
+- name: GEO_RESCUE_V2_MIN_REMAINING_SECONDS
+  code_default: '150'
+  compose_default: null
+  prod_expected: null
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-16)
+- name: GEO_RESCUE_V2_TIMEOUT_SECONDS
+  code_default: '90'
+  compose_default: null
+  prod_expected: null
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-16)
+- name: GROK_BACKFILL
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (11-19)
+- name: GROK_BACKFILL_LOOKBACK_MINUTES
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-19)
+- name: GROK_BACKFILL_UNTIL
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-19)
+- name: GROK_LINK_FETCH
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: 'on'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: GROK_LINK_RELEVANCE_GATE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: GROK_RUN_CLAIM
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-21)
+- name: GROK_SUMMARY_GROUNDING
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 発火率 (約 1 割で機械変換版に落ちる) を見て on を判断
+  doc: CLAUDE.md §7 (10-24)
+- name: GROK_UNRENDERED_SUMMARY_EVERY
+  code_default: ''
+  compose_default: '6'
+  prod_expected: '6'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-29)
+- name: HOSTILE_FETCH_PAUSE
+  code_default: null
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (10-30)
+- name: HOSTILE_FETCH_POLICY
+  code_default: null
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-05)
+- name: IMPORTANCE_V2_RECORD
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: INGEST_GEO_THEATRE_HINT
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: CLAUDE.md §7 (10-30)
+- name: INGEST_RULE_V2
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: INVOLVED_COUNTRY_CUE_EXCEPTION
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: INVOLVED_COUNTRY_GATE
+  code_default: shadow
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-12)
+- name: IOC_CVE_VERIFY_CAP
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: IOC_VICTIM_HOST_FILTER
+  code_default: null
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: JOB_RECOVERY_TIMEOUT_RETRY
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: コード (docstring)
+- name: LEDGER_ASSIGN_STRONG_ANCHOR
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: LEDGER_CLAIM_INTERNAL_RESET
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-19)
+- name: LEDGER_CLAIM_LENGTH_GATE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: CLAUDE.md §7 (11-20)
+- name: LEDGER_CLAIM_REWRITE_ON_FLIP
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: LEDGER_CLAIM_SUBJECT_GATE
+  code_default: shadow
+  compose_default: 'on'
+  prod_expected: 'on'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-19)
+- name: LEDGER_DUP_RESCUE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (11-17)
+- name: LEDGER_FLIP_HYSTERESIS
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-02)
+- name: LEDGER_IMPL_GROUNDING
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: LEDGER_JP_IMPLICATION
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (11-17)
+- name: LEDGER_OCCURRENCE_FLOOR
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: LEDGER_REASSESS_HOURLY
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: LEDGER_REASSESS_HOURLY_CAP
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: LEDGER_SEED_STRICT
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: LLM_LOCAL_FALLBACK
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: LLM_USAGE_LOCAL
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-29)
+- name: MODEL_EVAL_ALLOW
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: MODEL_TIERS_CONFIG_DB
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ORG_IDENTITY_ORG_QUESTION_V2
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-10)
+- name: ORG_IDENTITY_SFT_JUDGE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-10)
+- name: PAIR_MODEL_CHECK
+  code_default: warn
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PER_ARTICLE_TIMEOUT_SECONDS
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS
+  code_default: ''
+  compose_default: '150'
+  prod_expected: '150'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-31)
+- name: PIPELINE_TIMEOUT_SLEEP_AWARE
+  code_default: 'off'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: コード (docstring)
+- name: PIPELINE_TIME_BUDGET_SECONDS
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PIPELINE_WEB_ONLY
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PIR_DRIVEN_TRIAGE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PIR_FOCUS_CLAIM_GATE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: CLAUDE.md §7 (10-11)
+- name: PIR_FOCUS_FIDELITY_GATE
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-11)
+- name: PIR_FOCUS_PROMPT_V6
+  code_default: ''
+  compose_default: ''
+  prod_expected: ''
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PIR_JUDGE_REASON_V2
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PIR_LLM_JUDGE
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PIR_SIGNAL_FIRST
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PLAYWRIGHT_EXTRACT_CAP
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PLAYWRIGHT_LISTING_CAP
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: PROBE_THRESHOLDS_TABLE
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: READ_ONLY
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: READ_ONLY_ALLOW_REMOTE_WRITE
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: RELEVANCE_JP_CASCADE_LLM
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: CLAUDE.md §7 (11-07)
+- name: ROUNDUP_IMPORTANCE_CAP
+  code_default: null
+  compose_default: title
+  prod_expected: title
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-19)
+- name: ROUTING_RULES_ENGINE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: ROUTING_V2_INLINE_AXES
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-10)
+- name: RSS_FAIR_ORDER
+  code_default: ''
+  compose_default: rotate
+  prod_expected: rotate
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-31)
+- name: SEVERITY_AXES_HOURLY
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SEVERITY_AXES_HOURLY_CAP
+  code_default: null
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SEVERITY_C_SHADOW
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-22)
+- name: SEVERITY_C_SHADOW_BUDGET_S
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SFT_EVIDENCE_MODELS
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SFT_TASK_PREFIX_MODELS
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: SLOT_CHAIN_GROUPING
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: SLOT_CLAIM_DISPLAY_FIRST_SENTENCE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-20)
+- name: SLOT_PIR_COMPACT
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: SLOT_RENDER
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: SLOT_RENDER_DEDUP
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SNAPSHOT_WARMUP
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SOURCES_CONFIG_DB
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SOURCE_RELIABILITY_OVERRIDES_DB
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-30)
+- name: SPOTLIGHT_GRAPH_CONTEXT
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: SPOTLIGHT_IDENTIFIER_GATE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SPOTLIGHT_REPETITION_GUARD
+  code_default: shadow
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: SPOTLIGHT_STAGED
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: SPOTLIGHT_STAGED_TIMEOUT_SECONDS
+  code_default: ''
+  compose_default: ''
+  prod_expected: '300'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: SPOTLIGHT_TAIL_GATE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: STANDING_EVIDENCE_PROXIMITY
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-22)
+- name: STANDING_EVIDENCE_SCOPE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-22)
+- name: STANDING_RESERVE
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: STANDING_SITUATIONS
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SUBJECT_ACTOR_GATE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SUBJECT_ACTOR_LLM
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SUBJECT_KIND_GATE
+  code_default: null
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 新しい標本の Opus 確認の後に on
+  doc: CLAUDE.md §7 (11-14)
+- name: SUMMARIZER_COMPOSER
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SUMMARIZER_RUBRIC_V8R4
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SUMMARY_META_GUARD
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: shadow の数日のログを読んでから on
+  doc: CLAUDE.md §7 (11-20)
+- name: SUMMARY_REPETITION_GUARD
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-17)
+- name: SYNTHESIS_ANCHOR_RELATIONS
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 停止中 (再開条件の記載なし)
+  doc: コード (docstring)
+- name: SYNTHESIS_CLAUSE_CHUNK
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: shadow の束の節を盲検で読んでから 1
+  doc: CLAUDE.md §7 (11-20)
+- name: SYNTHESIS_COT_NOTES
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SYNTHESIS_GEO_RESERVE
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SYNTHESIS_GROUNDED
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SYNTHESIS_LENGTH_GATE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-20)
+- name: SYNTHESIS_PATTERNS
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: judging
+  decide_by: '2026-12-04'
+  decision: 5 回目の判定 (12 窓・Opus 盲検) に合格してから on
+  doc: CLAUDE.md §7 (11-19)
+- name: SYNTHESIS_REASSESS_CAP
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SYNTHESIS_RENDER_NARRATIVE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SYNTHESIS_SIR_REF
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: SYNTHESIS_STATE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: THIN_BODY_GATE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-11)
+- name: THIN_BODY_PROBE
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-11)
+- name: TRANSLATE_ECHO_EXEMPT_RETAINABLE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-02)
+- name: TRANSLATE_FIDELITY_GATE
+  code_default: shadow
+  compose_default: ident
+  prod_expected: ident
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-12)
+- name: TRANSLATE_INDIAN_UNITS_CHECK
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: CLAUDE.md §7 (11-16)
+- name: TRANSLATE_JSON_SOURCE_EXEMPT
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-19)
+- name: TRANSLATE_QUEUE_BACKOFF
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-29)
+- name: TRANSLATE_RETAIN_LINES_V2
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: CLAUDE.md §7 (11-18)
+- name: TRANSLATE_RETAIN_PASSTHROUGH
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (11-16)
+- name: TRIAGE_BLOCKED_MATERIAL
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: shadow の件数と題だけの triage の再判定を見てから on
+  doc: CLAUDE.md §7 (11-20)
+- name: TRIAGE_CONCURRENCY
+  code_default: ''
+  compose_default: '5'
+  prod_expected: '5'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: TRIAGE_DECISION_REUSE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: shadow の一致率 (目安 9 割) を見てから 1
+  doc: CLAUDE.md §7 (11-20)
+- name: TRIAGE_FLAT
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-30)
+- name: TRIAGE_GEO_RESCUE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-02)
+- name: TRIAGE_SHADOW_BUDGET_SECONDS
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
+- name: TRIAGE_SHADOW_PER_RUN
+  code_default: ''
+  compose_default: '20'
+  prod_expected: '20'
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-31)
+- name: TTP_EVIDENCE_GATE
+  code_default: 'on'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: TTP_LIMIT
+  code_default: shadow
+  compose_default: 'on'
+  prod_expected: 'on'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-24)
+- name: VICTIM_COUNTRY_FILL
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 記録を読んで判定 (条件の記載なし)
+  doc: CLAUDE.md §7 (10-22)
+- name: VICTIM_COUNTRY_GATE
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-10)
+- name: VICTIM_COUNTRY_GATE_KEYWORD
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: CLAUDE.md §7 (10-11)
+- name: VICTIM_ORG_DEDUP
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み
+  doc: コード (docstring)
