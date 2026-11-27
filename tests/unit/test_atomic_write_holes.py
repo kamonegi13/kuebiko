@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from src.assessment.situation_store import SituationStore
+from src.assessment.situation_store import RevisionRow, SituationStore
 from src.cti.actor_observed_history import ActorMonthProfile
 from src.eventnews import generator as gen
 from src.eventnews import identifier_gate, quantities, runner
@@ -39,6 +39,11 @@ def _trigger(repo: RunHistoryRepository, sql: str) -> None:
 def _scalar(repo: RunHistoryRepository, sql: str, params: tuple[Any, ...] = ()) -> Any:
     with repo._connect() as conn:  # noqa: SLF001
         return conn.execute(sql, params).fetchone()[0]
+
+
+def _rows(repo: RunHistoryRepository, sql: str) -> list[Any]:
+    with repo._connect() as conn:  # noqa: SLF001
+        return list(conn.execute(sql).fetchall())
 
 
 def _add_article(
@@ -209,6 +214,114 @@ def test_m4_merge_situation_rolls_back_when_tombstone_fails(tmp_path: Path) -> N
         (dup,),
     )
     assert count == 1
+
+
+# ---- M3 (台帳の改訂・証拠の書き込み束、入れ子・SAVEPOINT) ----
+def test_m3_store_writes_join_one_transaction(tmp_path: Path) -> None:
+    """stateful の書き込み束 (touch → revision → evidence) が 1 トランザクションに合流する。"""
+    store = _store(tmp_path)
+    sid = _open(store, "情勢")
+    _trigger(
+        store._repo,  # noqa: SLF001
+        "CREATE TRIGGER boom BEFORE INSERT ON situation_evidence BEGIN "
+        "SELECT RAISE(ABORT, 'boom'); END",
+    )
+    with pytest.raises(sqlite3.DatabaseError), store._repo.atomic():  # noqa: SLF001
+        store.touch_situation(sid, last_evidence_at=_ISO, status="dormant")
+        store.record_assignment(
+            situation_id=sid, article_id="a1", added_at=_ISO, assigned_by="seed"
+        )
+    rows = store.load_situations(("active", "dormant", "closed"))
+    assert next(r for r in rows if r.situation_id == sid).status != "dormant"
+
+
+def test_nested_atomic_joins_outer_transaction(tmp_path: Path) -> None:
+    """入れ子の atomic は外側に合流し、外側の失敗で内側の書き込みも戻る。"""
+    repo = _repo(tmp_path)
+    with pytest.raises(RuntimeError), repo.atomic():
+        with repo.atomic():
+            _add_article(repo, "n1")
+        _add_article(repo, "n2")
+        raise RuntimeError("outer fails")
+    assert _scalar(repo, "SELECT COUNT(*) FROM articles") == 0
+
+
+def test_savepoint_rolls_back_only_inner_failure(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    with repo.atomic():
+        _add_article(repo, "keep")
+        with pytest.raises(RuntimeError), repo.savepoint():
+            _add_article(repo, "drop")
+            raise RuntimeError("inner fails")
+        with repo.savepoint():  # 直後の SAVEPOINT も使える (名前の再利用)
+            _add_article(repo, "keep2")
+    ids = {r[0] for r in _rows(repo, "SELECT article_id FROM articles")}
+    assert ids == {"keep", "keep2"}
+
+
+def test_savepoint_outside_atomic_is_noop(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    with repo.savepoint():
+        _add_article(repo, "x")
+    assert _scalar(repo, "SELECT COUNT(*) FROM articles") == 1
+
+
+def test_m3_add_revision_unique_retry_inside_atomic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """add_revision の UNIQUE retry が atomic の中でも動き、前半の書き込みを残す。"""
+    store = _store(tmp_path)
+    sid = _open(store, "情勢")
+    repo = store._repo  # noqa: SLF001
+    real_connect = repo._connect  # noqa: SLF001
+    fired = {"n": 0}
+
+    class _Flaky:
+        def __init__(self, inner: Any) -> None:
+            self._inner = inner
+
+        def execute(self, sql: str, *a: Any, **k: Any) -> Any:
+            if "INSERT INTO situation_revisions" in sql and fired["n"] == 0:
+                fired["n"] = 1
+                raise sqlite3.IntegrityError("UNIQUE constraint failed: situation_revisions.rev")
+            return self._inner.execute(sql, *a, **k)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._inner, name)
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def flaky_connect() -> Any:
+        with real_connect() as conn:
+            yield _Flaky(conn)
+
+    monkeypatch.setattr(repo, "_connect", flaky_connect)
+    row = RevisionRow(
+        situation_id=sid,
+        rev=0,
+        run_id="r",
+        claim="c",
+        claim_type="t",
+        leading_hypothesis="h",
+        confidence="low",
+        confidence_basis="b",
+        hypotheses_json="[]",
+        assumptions_json="[]",
+        missing_json="[]",
+        indicators_json="[]",
+        implication="i",
+        delta_type="opened",
+        delta_note="",
+        created_at=_ISO,
+    )
+    with repo.atomic():
+        store.touch_situation(sid, last_evidence_at=_ISO, status="dormant")
+        got = store.add_revision(row)
+    assert fired["n"] == 1
+    assert got.rev == 1
+    rows = store.load_situations(("active", "dormant", "closed"))
+    assert next(r for r in rows if r.situation_id == sid).status == "dormant"
 
 
 # ---- M5 ----
