@@ -110,6 +110,41 @@ class RunHistoryRepositoryBase:
             finally:
                 bound.pop(key, None)
 
+    @contextmanager
+    def savepoint(self) -> Iterator[None]:
+        """``atomic()`` の中で「失敗しうる 1 文」を部分ロールバック可能にする。
+
+        PG はトランザクション内で文が失敗すると以降の文がすべて拒否される (aborted) ため、
+        UNIQUE 衝突を捕まえて retry する処理は SAVEPOINT で囲まないと外側ごと壊れる。
+        ``atomic()`` の外では何もしない (autocommit で各文が独立、失敗しても後続は動く)。
+        SAVEPOINT 名は入れ子の深さごとに一意。
+        """
+        shared = self._tx_bound().get(_current_task())
+        if shared is None:
+            yield
+            return
+        local = self._tls()
+        depth = int(getattr(local, "sp_depth", 0))
+        name = f"kuebiko_sp_{depth}"
+        shared.execute(f"SAVEPOINT {name}")
+        local.sp_depth = depth + 1
+        try:
+            yield
+        except BaseException:
+            shared.execute(f"ROLLBACK TO SAVEPOINT {name}")
+            shared.execute(f"RELEASE SAVEPOINT {name}")
+            raise
+        else:
+            shared.execute(f"RELEASE SAVEPOINT {name}")
+        finally:
+            local.sp_depth = depth
+
+    def _tls(self) -> Any:
+        local = self.__dict__.setdefault("_tx_local", threading.local())
+        if not hasattr(local, "bound"):
+            local.bound = {}
+        return local
+
     def _tx_bound(self) -> dict[object, _SharedConnection]:
         """このスレッドで ``atomic()`` に束ねた接続 (キーは asyncio タスク、無ければ None)。"""
         local = self.__dict__.setdefault("_tx_local", threading.local())

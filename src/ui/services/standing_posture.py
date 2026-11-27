@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from src.assessment.counted_evidence import counted_evidence_clause, resolve_counted
+from src.assessment.counted_evidence import assigned_evidence_clause, counted_evidence_clause
 from src.assessment.situation_store import SituationStore
 from src.assessment.standing import STANDING_KIND, STANDING_SEEDS
 from src.assessment.standing_proximity import count_proximity
@@ -130,9 +130,9 @@ def _subject_nation(situation_id: str) -> str:
     return ""
 
 
-def _window_counts(conn: Any, sid: str, since: str, *, strict: bool) -> tuple[int, int]:
-    """直近窓の根拠の (関連件数, 日本被害の件数)。strict = 評価に使われた行だけ。"""
-    extra = f" AND {counted_evidence_clause('e')}" if strict else ""
+def _window_counts(conn: Any, sid: str, since: str, *, clause: str = "") -> tuple[int, int]:
+    """直近窓の根拠の (関連件数, 日本被害の件数)。``clause`` は e の別名つき WHERE 断片。"""
+    extra = f" AND {clause}" if clause else ""
     row = conn.execute(
         "SELECT COUNT(*),"
         " SUM(CASE WHEN a.victim_country_iso = 'JP' THEN 1 ELSE 0 END)"
@@ -141,26 +141,6 @@ def _window_counts(conn: Any, sid: str, since: str, *, strict: bool) -> tuple[in
         (sid, since),
     ).fetchone()
     return int(row[0] or 0), int(row[1] or 0)
-
-
-def _posture_counts(conn: Any, sid: str, since: str) -> tuple[int, int]:
-    """カードの (関連件数, 日本被害の件数)。旗 LEDGER_COUNTED_EVIDENCE に従う。"""
-    return resolve_counted(
-        "posture_counts",
-        sid,
-        lambda strict: _window_counts(conn, sid, since, strict=strict),
-        lambda c: {"related": c[0], "direct": c[1]},
-    )
-
-
-def _posture_proximity(conn: Any, sid: str, since: str) -> dict[str, int]:
-    """カードの近さの内訳。旗 LEDGER_COUNTED_EVIDENCE に従う。"""
-    return resolve_counted(
-        "posture_proximity",
-        sid,
-        lambda strict: count_proximity(conn, sid, since_iso=since, counted=strict),
-        dict,
-    )
 
 
 def build_standing_posture(
@@ -198,8 +178,15 @@ def build_standing_posture(
                 " ORDER BY opened_at DESC LIMIT ?",
                 (sid, _INDICATOR_LIMIT),
             ).fetchall()
-            counts = _posture_counts(conn, sid, since)
-            proximity = _posture_proximity(conn, sid, since) if proximity_enabled() else None
+            counts = _window_counts(conn, sid, since)  # 旧: 全行 (weak 込み)、互換のため据え置き
+            counted = _window_counts(conn, sid, since, clause=counted_evidence_clause("e"))
+            assigned = _window_counts(conn, sid, since, clause=assigned_evidence_clause("e"))
+            proximity = count_proximity(conn, sid, since_iso=since) if proximity_enabled() else None
+            proximity_counted = (
+                count_proximity(conn, sid, since_iso=since, counted=True)
+                if proximity_enabled()
+                else None
+            )
         revs = _within_trajectory_window(list(reversed(rev_rows)), now=now)
         latest = revs[-1] if revs else None
         leading = str(latest[2]) if latest else ""
@@ -245,6 +232,13 @@ def build_standing_posture(
                 # 根拠を被害国で 直接 (日本・同盟国) / 間接 (それ以外) / 不明 に分けた件数。
                 # 印だけで答えの重みは変えない (旗 STANDING_EVIDENCE_PROXIMITY=0 で None)
                 "evidence_proximity_30d": proximity,
+                # 評価に使った根拠 (非 weak ∧ 評価済み ∧ supports/contradicts) と
+                # 割り当てた記事 (非 weak の全行) を分けた件数。カードの主表示はこちら
+                "evidence_counted_30d": counted[0],
+                "evidence_counted_direct_30d": counted[1],
+                "evidence_assigned_30d": assigned[0],
+                "evidence_assigned_direct_30d": assigned[1],
+                "evidence_proximity_counted_30d": proximity_counted,
                 "trajectory": [
                     {
                         "rev": int(r[0]),

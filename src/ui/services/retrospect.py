@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from src.storage.run_history import RunHistoryRepository
+from src.synthesis.truncation import truncation_fields
 
 _JST = ZoneInfo("Asia/Tokyo")
 _MAX_TOP_ARTICLES = 25
@@ -54,6 +55,7 @@ def build_retrospect(
                 "pir_section": rec.pir_section,
                 "article_count": rec.article_count,
                 "generated_at": rec.generated_at.isoformat(),
+                **truncation_fields(rec),
             }
             break
 

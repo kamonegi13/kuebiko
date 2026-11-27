@@ -329,6 +329,8 @@ services:
       AXES_FROM_BODY: ${AXES_FROM_BODY:-0}
       # PIR 判定の理由を「40 字以内」に (s24b/s24c の教師に合わせる。既定 30 字)
       PIR_JUDGE_REASON_V2: ${PIR_JUDGE_REASON_V2:-0}
+      # PIR 判定 (SIR の主題判定) の見出しを「SIR」に (s26 の教師と同時に SW-S26 で立てる。既定 0 = 従来の「PIR」)
+      PIR_JUDGE_SIR_WORDING: ${PIR_JUDGE_SIR_WORDING:-0}
       # ACH の証拠を保存の前に 6 件へ切る (s24b/s24c の教師の形)
       ACH_EVIDENCE_CAP: ${ACH_EVIDENCE_CAP:-0}
       # YYYY-MM-01 を本当の 1 日として扱う / 相対表現のみの記事の basis を残す (vnext の判断プロンプト用)
@@ -375,6 +377,11 @@ services:
       TRIAGE_BLOCKED_MATERIAL: ${TRIAGE_BLOCKED_MATERIAL:-shadow}
       # 11-20: 繰り越した記事の triage の判定の使い回し (0 / shadow / 1、CLAUDE.md §7)
       TRIAGE_DECISION_REUSE: ${TRIAGE_DECISION_REUSE:-shadow}
+      # 11-28: 救済の判定の使い回し (0 / shadow / 1)・救済の後段化と RSS ループの並びの shadow (0 / shadow。
+      # 適用は未実装)。CLAUDE.md §7 の 11-28 の行
+      GEO_RESCUE_DECISION_REUSE: ${GEO_RESCUE_DECISION_REUSE:-shadow}
+      GEO_RESCUE_DEFER: ${GEO_RESCUE_DEFER:-shadow}
+      RSS_LOOP_PRIORITY: ${RSS_LOOP_PRIORITY:-shadow}
       # 地政学の救済の判定 v2 の影の記録 (2026-10-31、CLAUDE.md §7 の 10-31 の行)。本番の救済は変えない。
       # 1=triage の時点で候補を写し (LLM なし)、毎時保守チェーンの最後の段で pir・QW/QC/QD を判定して
       # geo_rescue_shadow に記録 / 0=止める (コードの既定 0)。件数・予算は判定の段の 1 回あたり
@@ -428,8 +435,8 @@ services:
       EVENTNEWS_MERGE_HUB_RESCUE_BLOCK: ${EVENTNEWS_MERGE_HUB_RESCUE_BLOCK:-shadow}
       # 台帳 claim の長さの関門 (0 / shadow / 1) と、長い claim を状況総括で第 1 文に描く (0 / 1)
       LEDGER_CLAIM_LENGTH_GATE: ${LEDGER_CLAIM_LENGTH_GATE:-shadow}
-      # 台帳の「数える根拠」を評価に使われた行 (非 weak ∧ 評価済み ∧ supports/contradicts) だけに (0 / shadow / 1)
-      LEDGER_COUNTED_EVIDENCE: ${LEDGER_COUNTED_EVIDENCE:-shadow}
+      # 出典基盤を厳格な行だけで数える (0 / shadow / 1、2026-11-28)
+      SOURCE_BASIS_COUNTED: ${SOURCE_BASIS_COUNTED:-shadow}
       SLOT_CLAIM_DISPLAY_FIRST_SENTENCE: ${SLOT_CLAIM_DISPLAY_FIRST_SENTENCE:-1}
       # 状況総括の長さの関門 (2026-11-20、docs/synthesis_length_gate.md): 節を末尾から簡潔にして
       # 上限に収める・上限到達の信号で途中切れを判定する。束に分けて書かせる形は shadow から

@@ -387,3 +387,46 @@ def test_rebuild_includes_match_tree_only_pir(tmp_path, monkeypatch) -> None:  #
 
     assert stats["pirs"] == 1
     assert ("pir", "pir_tree_only") in repo.get_entities_by_article("v1")
+
+
+# ---- PIR_JUDGE_SIR_WORDING (見出しの語) ----
+
+#: 旗導入前 (main 71a672a0) の出力の sha256 (question=Q, 題 T / 概要 S / 本文 B)。
+_LEGACY_PROMPT_SHA = "7cc5e601ac3f2458af7ba267834a3b27ffa0525ecc2d3914df987c8dbfde2295"
+
+
+def _wording_prompt() -> str:
+    pir = _judge_pir(question="Q")
+    return build_judge_prompt(pir, {"title": "T", "summary": "S", "body": "B"})
+
+
+def test_judge_prompt_unchanged_when_sir_wording_flag_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+
+    monkeypatch.delenv("PIR_JUDGE_SIR_WORDING", raising=False)
+    monkeypatch.delenv("PIR_JUDGE_REASON_V2", raising=False)
+
+    prompt = _wording_prompt()
+
+    assert hashlib.sha256(prompt.encode()).hexdigest() == _LEGACY_PROMPT_SHA
+
+
+def test_judge_prompt_changes_only_three_headings_when_flag_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PIR_JUDGE_REASON_V2", raising=False)
+    monkeypatch.delenv("PIR_JUDGE_SIR_WORDING", raising=False)
+    old = _wording_prompt()
+    monkeypatch.setenv("PIR_JUDGE_SIR_WORDING", "1")
+
+    new = _wording_prompt()
+
+    old_lines, new_lines = old.split("\n"), new.split("\n")
+    assert len(old_lines) == len(new_lines)
+    diff = [(a, b) for a, b in zip(old_lines, new_lines, strict=True) if a != b]
+    assert len(diff) == 3
+    assert "(PIR)" not in new
+    assert new.count("SIR") == 3
+    assert (
+        new.replace("収集要求 (SIR)", "情報要求 (PIR)").replace("この SIR の", "この PIR の") == old
+    )

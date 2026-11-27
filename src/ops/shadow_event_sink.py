@@ -29,6 +29,7 @@ _ON_VALUES = ("1", "true", "yes", "on")
 # 永続化する shadow イベント名 (SSoT)。新しい shadow 旗を足したらここへ 1 行足す。
 SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_merge_closure_recheck",
+    "source_basis_counted_shadow",
     "jp_victim_importance_floor",
     "eventnews_merge_hub_rescue_block",
     "subject_kind_gate",
@@ -49,13 +50,15 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "dedup_pair_probe_release",
     "pair_judge_v2_shadow",
     "triage_reuse_shadow",
+    "geo_rescue_reuse_shadow",
+    "geo_rescue_defer_shadow",
+    "rss_loop_priority_shadow",
     "daily_focus_claim_gate_shadow",
     "synthesis_clause_chunk_shadow",
     "synthesis_clause_chunk_foreign_items_dropped",
     "synthesis_length_gate_shadow",
     "eventnews_merge_frequent_recent",
     "geo_rescue_learned_union",
-    "ledger_counted_evidence_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

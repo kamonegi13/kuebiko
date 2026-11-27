@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -19,10 +20,23 @@ from src.cti.ingest_relevance import (
 from src.grok.report_url import is_grok_report_url
 from src.logging_config import get_logger
 from src.pipeline import dedup_periodic
+from src.pipeline.geo_rescue_reuse import CachedRescue
+from src.pipeline.geo_rescue_reuse import open_cache as open_rescue_cache
+from src.pipeline.geo_rescue_reuse import reuse_mode as rescue_reuse_mode
+from src.pipeline.geo_rescue_reuse_glue import record_rescue_decision, rescue_decision_key
 from src.pipeline.geo_rescue_shadow import GeoRescueCandidate
 from src.pipeline.geo_rescue_v2 import V2Outcome, decide_v2, geo_rescue_v2_mode
 from src.pipeline.geo_rescue_v2 import log_outcome as log_v2_outcome
 from src.pipeline.grok_convert import _is_grok_article
+from src.pipeline.loop_priority import (
+    Candidate,
+    CarryoverStore,
+    defer_mode,
+    log_defer_shadow,
+    log_priority_shadow,
+    priority_mode,
+    url_key,
+)
 from src.pipeline.policy_rescue import policy_rescue_mode, rescue_cyber_policy
 from src.pipeline.triage_material import (
     blocked_material_mode,
@@ -306,6 +320,7 @@ async def _filter_by_triage(
 
     rescued: set[str] = set()
     geo_rescued: set[str] = set()
+    rescue_started = time.monotonic()
     if rescue_llm is not None and os.environ.get("TRIAGE_GEO_RESCUE", "1") != "0":
         decisions, rescued = await _rescue_geopolitical(
             decisions,
@@ -317,6 +332,7 @@ async def _filter_by_triage(
             v2_remaining=geo_v2_remaining,
         )
         geo_rescued = set(rescued)
+    rescue_seconds = time.monotonic() - rescue_started
 
     # サイバー政策の救済 (2026-10-10)。CYBER_POLICY_RESCUE=1 で適用 / shadow で記録のみ
     policy_mode = policy_rescue_mode()
@@ -328,6 +344,7 @@ async def _filter_by_triage(
 
     # importance ランクで並び替え。救済した記事は同じ重要度の中で後ろ (枠あふれで先に押し出す)
     importance_rank = {"high": 0, "medium": 1, "low": 2}
+    _shadow_loop_priority(decisions, rescued, keep_importance, max_keep, importance_rank)
     decisions.sort(key=lambda x: (importance_rank.get(x[1], 3), x[0].id in rescued))
 
     ingest_rule_v2 = _ingest_rule_v2_enabled()
@@ -369,6 +386,13 @@ async def _filter_by_triage(
         # else: 枠あふれ (評価は keep 水準) — skipped には数えるが rejected ではない
 
     kept_ids = {a.id for a in kept}
+    if defer_mode() == "shadow":
+        log_defer_shadow(
+            rescue_seconds=rescue_seconds,
+            rescued=len(geo_rescued),
+            rescued_in_kept=len(kept_ids & geo_rescued),
+            kept=len(kept),
+        )
     # GEO_RESCUE_MODE=analysis: 救済した地政学の記事は分析専用 (要約・タグ・群化・PIR 評価には
     # 入れるが Discord へは流さない)。呼び出し側が集合を渡したときだけ記録する
     if analysis_only_out is not None and geo_rescue_mode() == "analysis":
@@ -405,6 +429,35 @@ async def _filter_by_triage(
         _log.warning("triage_shadow_run_failed", error=str(e)[:200])
 
     return survivors, len(skipped_ids), skipped_ids, triage_error_count, rejected, shadow_rows
+
+
+def _shadow_loop_priority(
+    decisions: list[tuple[Article, str, bool, str]],
+    rescued: set[str],
+    keep_importance: set[str],
+    max_keep: int,
+    importance_rank: dict[str, int],
+) -> None:
+    """RSS_LOOP_PRIORITY=shadow: 新しい並び (エイジング) で選んだ集合との差をログに出すだけ。"""
+    if priority_mode() != "shadow":
+        return
+    try:
+        evaluated = [d for d in decisions if d[1] in keep_importance]
+        store = CarryoverStore(RunHistoryRepository())
+        carried = store.bump([d[0].url or d[0].id for d in decisions])
+        candidates = [
+            Candidate(
+                article_id=a.id,
+                importance_rank=importance_rank.get(imp, 3),
+                is_analysis_only=a.id in rescued,
+                carried=carried.get(url_key(a.url or a.id), 0),
+                published=a.published,
+            )
+            for a, imp, _err, _reason in evaluated
+        ]
+        log_priority_shadow(candidates, max_keep, store=store)
+    except Exception as e:  # noqa: BLE001 — 記録の失敗は本処理を止めない
+        _log.warning("rss_loop_priority_shadow_failed", error_type=type(e).__name__)
 
 
 #: 救済の対象 = triage が地政学・軍事・外交を理由に落とした記事 (理由の欄で判定する)
@@ -471,10 +524,38 @@ async def _rescue_geopolitical(
     sem = asyncio.Semaphore(_triage_concurrency())
 
     v2_mode = geo_rescue_v2_mode() if v2_config is not None else "0"
+    reuse = rescue_reuse_mode()
+    cache = open_rescue_cache(reuse)
+    keys: dict[int, str] = {}
+    reused: dict[int, CachedRescue] = {}
 
-    async def _one(i: int) -> tuple[int, TriageDecision, V2Outcome | None]:
+    def _key_for(article: Article) -> str | None:
+        if cache is None:
+            return None
+        try:
+            return rescue_decision_key(
+                article,
+                triage,
+                rescue_llm=rescue_llm,
+                think=think,
+                prompt_mode=prompt_mode,
+                v2_mode=v2_mode,
+            )
+        except Exception as e:  # noqa: BLE001 — 鍵が作れなければ使い回さない
+            _log.warning("geo_rescue_reuse_key_failed", error_type=type(e).__name__)
+            return None
+
+    async def _one(i: int) -> tuple[int, TriageDecision | None, V2Outcome | None]:
         async with sem:
             article = decisions[i][0]
+            key = _key_for(article)
+            if key is not None and cache is not None:
+                keys[i] = key
+                hit = cache.get(key)
+                if hit is not None and reuse == "on":
+                    reused[i] = hit
+                    _log.info("geo_rescue_reused", article_id=article.id, rescued=hit.rescued)
+                    return i, None, None
             d = await triage.triage(article)
             if v2_mode == "0" or v2_config is None:
                 return i, d, None
@@ -495,6 +576,12 @@ async def _rescue_geopolitical(
     rescued: set[str] = set()
     for i, d, outcome in await asyncio.gather(*(_one(i) for i in targets)):
         article = out[i][0]
+        if d is None:  # 使い回し (GEO_RESCUE_DECISION_REUSE=1): 記録した判定をそのまま使う
+            hit = reused[i]
+            if hit.rescued:
+                out[i] = (article, "medium", False, _RESCUE_MARK + hit.reason)
+                rescued.add(article.id)
+            continue
         if shadow_out is not None:
             shadow_out.append(
                 GeoRescueCandidate(article=article, flat="error" if d.error else d.importance)
@@ -505,6 +592,16 @@ async def _rescue_geopolitical(
             log_v2_outcome(article.id, outcome, mode=v2_mode)
             if v2_mode == "1" and outcome.fallback is None:
                 keep_it, reason = outcome.rescued, outcome.reason_text
+        record_rescue_decision(
+            cache,
+            keys.get(i),
+            article_id=article.id,
+            decision=d,
+            outcome=outcome,
+            rescued=keep_it,
+            reason=reason,
+            reuse=reuse,
+        )
         if not keep_it:
             continue
         out[i] = (article, "medium", False, _RESCUE_MARK + reason)
@@ -513,6 +610,7 @@ async def _rescue_geopolitical(
         "triage_geo_rescue",
         candidates=len(targets),
         rescued=len(rescued),
+        reused=len(reused),
         prompt_mode=prompt_mode,
         prompt_path=triage.prompt_path,
     )

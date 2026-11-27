@@ -167,6 +167,14 @@ export interface PostureCard {
   evidence_direct_30d: number;
   /** 根拠を被害国で分けた件数 (直接 = 日本・同盟国 / 間接 = それ以外)。旗 off のとき null。 */
   evidence_proximity_30d: { direct: number; indirect: number; unknown: number } | null;
+  /** 評価に使った根拠 (非 weak・評価済み・支持か反証) の件数 N と、そのうち日本被害の件数。 */
+  evidence_counted_30d: number;
+  evidence_counted_direct_30d: number;
+  /** 割り当てた記事 (非 weak の全行) の件数 M と、そのうち日本被害の件数。 */
+  evidence_assigned_30d: number;
+  evidence_assigned_direct_30d: number;
+  /** 評価に使った根拠の被害国の内訳。旗 off のとき null。 */
+  evidence_proximity_counted_30d: { direct: number; indirect: number; unknown: number } | null;
   trajectory: PostureTrajectoryPoint[];
 }
 

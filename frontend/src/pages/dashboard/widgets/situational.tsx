@@ -11,6 +11,7 @@ import {
   INTEL, WidgetCard, WidgetShell, Loading, Empty, WidgetError, Stat, StatusBadge, HBar, cfgStr, type WidgetProps,
 } from "../shared";
 import { vocabLabel } from "../../../hooks/useVocab";
+import { TruncatedNote } from "../../../components/TruncatedNote";
 
 // ── システム状態 (ops、降格) ──
 export function StatusStripWidget() {
@@ -116,7 +117,10 @@ export function SynthesisSectionWidget({ config }: WidgetProps) {
       ) : text.trim() === "" ? (
         <Empty>この区間に該当セクションがありません。</Empty>
       ) : (
-        <div className="text-sm text-fg whitespace-pre-wrap break-words leading-relaxed">{text}</div>
+        <>
+          <TruncatedNote note={data.latest?.truncated_note} />
+          <div className="text-sm text-fg whitespace-pre-wrap break-words leading-relaxed">{text}</div>
+        </>
       )}
     </WidgetCard>
   );

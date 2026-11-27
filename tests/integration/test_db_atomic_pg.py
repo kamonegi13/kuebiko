@@ -50,6 +50,15 @@ class _BoomError(RuntimeError):
     pass
 
 
+_STUB_TABLES = ("article_severity_axes", "article_importance_v2")
+
+
+def _drop_stub_tables(conn: Any) -> None:
+    """本物の schema と形が違う簡易表を作り直せるよう先に落とす (他テストの実表の残りも)。"""
+    for t in _STUB_TABLES:
+        conn.execute(f"DROP TABLE IF EXISTS {t}")  # noqa: S608
+
+
 @pytest.fixture
 def repo(monkeypatch: pytest.MonkeyPatch) -> Iterator[RunHistoryRepository]:
     assert _URL is not None
@@ -58,12 +67,15 @@ def repo(monkeypatch: pytest.MonkeyPatch) -> Iterator[RunHistoryRepository]:
     monkeypatch.setattr(db_backend, "_pg_schema_ensured", True)
     r = RunHistoryRepository()
     with r._connect() as conn:  # noqa: SLF001
-        conn.execute("DROP TABLE IF EXISTS article_severity_axes")
+        _drop_stub_tables(conn)
         for ddl in _DDL:
             conn.execute(ddl)
         for t in ("atomic_t", "article_entities", "article_severity_axes", "article_importance_v2"):
             conn.execute(f"DELETE FROM {t}")  # noqa: S608
     yield r
+    # 検証用の簡易表を残さない (本物の schema を入れる別テストと表が衝突するため)
+    with r._connect() as conn:  # noqa: SLF001
+        _drop_stub_tables(conn)
     db_backend.close_pool()
 
 

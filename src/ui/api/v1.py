@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository, StatusSynthesisRecord
+from src.synthesis.truncation import truncation_fields
 from src.ui.services.actor_threat import (
     ActorThreatAssessment,
     fetch_mission_threat_assessments,
@@ -292,6 +293,7 @@ def get_pmesii(
             "period_end": latest.period_end.isoformat(),
             "generated_at": latest.generated_at.isoformat(),
             "article_count": latest.article_count,
+            **truncation_fields(latest),
         }
     return {
         "cards": cards,
@@ -455,6 +457,7 @@ def get_synthesis(period_type: str = "weekly") -> dict[str, Any]:
             "generated_at": latest.generated_at.isoformat(),
             "article_count": latest.article_count,
             "llm_model": latest.llm_model or "",
+            **truncation_fields(latest),
         },
         "axes_evidence": axes_evidence,
         "tradecraft": tradecraft,
