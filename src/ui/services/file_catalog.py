@@ -435,6 +435,12 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "記事要約の判定基準 v8r4 (s24c 用)",
         "SUMMARIZER_RUBRIC_V8R4=1 のとき DB より優先して使う写し (DB は書かない。2026-10-22)",
     ),
+    "config/prompts/summarizer_rubric_v8r5.yaml": FileInfo(
+        "プロンプト",
+        "記事要約の判定基準 v8r5 (s27 の教師用)",
+        "v8r4 の写しで importance 節だけ変更 (日本の組織の被害を攻撃か否かで分ける)。"
+        "本番の要約は読まない (2026-11-28)",
+    ),
     "config/prompts/deep_dive_rubric.yaml": FileInfo(
         "プロンプト",
         "深掘り選定ルーブリックの編集層 (blocks)",

@@ -76,7 +76,8 @@ class TestCatalogCompleteness:
         # として残す (DB へ移行、削除は後続コミット)。生成物 (gitignore) とローカル層を数えない形に
         # (2026-10-30。旧 35 は開発機の生成物 2 本を含む数)
         # +runtime_flags (旗の registry、2026-11-27)
-        assert len(actual) == 36
+        # +summarizer_rubric_v8r5 (s27 の教師用の写し、2026-11-28)
+        assert len(actual) == 37
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 
