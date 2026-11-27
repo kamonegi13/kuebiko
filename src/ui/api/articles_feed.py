@@ -655,6 +655,8 @@ def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
             "discord_message_id": a.discord_message_id,
             "discord_channel_id": a.discord_channel_id,
             "published_at": a.published_at.isoformat() if a.published_at else None,
+            # 公開時刻の出どころ (T4。null = 不明の旧行)。画面に代用か実公開日かを出す入口
+            "published_at_source": a.published_at_source,
             "created_at": a.created_at.isoformat() if a.created_at else None,
             # 時間軸レイヤ b/c (2026-06-27): 事象の実発生(検知/公表)日を報道時刻と分離。
             # reporting_lag = 報道日 - 発生日 (大きいほど retrospective/続報)。

@@ -345,6 +345,8 @@ CREATE INDEX IF NOT EXISTS idx_pir_spotlight_period
 -- CREATE TABLE IF NOT EXISTS は既存テーブルに列を足さないため、後から増えた列は
 -- ADD COLUMN IF NOT EXISTS で明示的に追加する (PG 9.6+ 対応)。
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
+-- published_at の出どころ (article_model.PUBLISHED_SOURCES、T4)。旧行は NULL = 不明
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS published_at_source TEXT;
 -- Phase Diamond-Axes: Diamond Model meta-feature 軸の列を既存 articles に追加
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS socio_political_intent TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS intent_confidence TEXT;

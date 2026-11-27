@@ -304,6 +304,9 @@ class RunHistoryRepositoryBase:
         # 既存行は NULL (公開時刻は再取得不能) → 表示側で created_at にフォールバック。
         if "published_at" not in existing_articles:
             conn.execute("ALTER TABLE articles ADD COLUMN published_at TEXT")
+        # published_at の出どころ (T4)。旧行は NULL = 不明
+        if "published_at_source" not in existing_articles:
+            conn.execute("ALTER TABLE articles ADD COLUMN published_at_source TEXT")
 
         # 時間軸レイヤ b/c (2026-06-27): 事象発生日 / 基準 / 侵害開始日 (SQLite fallback)。
         for col in ("event_date", "event_date_basis", "event_date_precision", "compromise_date"):

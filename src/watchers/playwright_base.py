@@ -47,7 +47,7 @@ from playwright.async_api import (
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
-from src.tools.article_model import Article
+from src.tools.article_model import PUBLISHED_SOURCE_PLACEHOLDER, Article
 from src.tools.hostile_fetch import should_skip_playwright
 from src.tools.user_agent import browser_user_agent
 
@@ -273,6 +273,7 @@ class PlaywrightWatcher:
             author=None,
             published=published,
             published_is_placeholder=True,
+            published_source=PUBLISHED_SOURCE_PLACEHOLDER,
             feed_title=self.feed_title,
             feed_url=self.target_url,
         )

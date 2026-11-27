@@ -26,7 +26,7 @@ from src.config_loader import AppConfig, SourceConfig
 from src.grok.fetcher import GrokFetcher
 from src.grok.report_url import is_grok_report_url
 from src.logging_config import get_logger
-from src.tools.article_model import Article
+from src.tools.article_model import PUBLISHED_SOURCE_INGEST, Article
 from src.tools.content_extractor import ContentExtractor
 from src.tools.grok_retry import (
     UNRENDERED_REASON,
@@ -340,6 +340,7 @@ class GrokEmailSource:
             summary_html=summary_payload,
             author=msg.sender or None,
             published=msg.received_at,
+            published_source=PUBLISHED_SOURCE_INGEST,
             feed_title="Grok",
             feed_url="https://grok.com/",
         )

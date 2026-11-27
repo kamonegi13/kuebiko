@@ -27,7 +27,7 @@ from src.pipeline.summary import (
     event_date_month_form_enabled,
     event_date_precision,
 )
-from src.tools.article_model import Article
+from src.tools.article_model import PUBLISHED_SOURCE_PAGE, Article
 from src.tools.block_page import (
     BLOCK_PAGE_MAX_LEN,
     BLOCK_PAGE_RE,
@@ -733,7 +733,13 @@ def _resolve_published(article: Article, extraction: ExtractionResult) -> Articl
             fallback=article.published.isoformat(),
         )
         return article
-    return article.model_copy(update={"published": resolved, "published_is_placeholder": False})
+    return article.model_copy(
+        update={
+            "published": resolved,
+            "published_is_placeholder": False,
+            "published_source": PUBLISHED_SOURCE_PAGE,
+        }
+    )
 
 
 def _is_plausible_published(extracted: datetime, ingested_at: datetime) -> bool:

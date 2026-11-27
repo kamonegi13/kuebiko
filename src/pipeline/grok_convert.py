@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import quote
 
 import jinja2
@@ -24,7 +25,7 @@ from src.grok.link_fetch import (
 from src.grok.link_relevance import apply_relevance_gate, link_relevance_gate_enabled
 from src.logging_config import get_logger
 from src.pipeline.briefing import _summarize_and_build
-from src.tools.article_model import Article
+from src.tools.article_model import PUBLISHED_SOURCE_INGEST, PUBLISHED_SOURCE_POST, Article
 from src.tools.discord_publisher import BriefingMessage
 from src.tools.llm_client import LLMClient
 from src.tools.url_normalizer import url_hash
@@ -243,7 +244,7 @@ def canonical_post_url(url: str, tweet_id: str = "") -> str:
     return ""
 
 
-def _posted_at_update(posted_at: str) -> dict[str, datetime]:
+def _posted_at_update(posted_at: str) -> dict[str, Any]:
     """投稿の時刻 (ISO 8601) → ``{"published": aware UTC}``。読めない・空なら空 dict。"""
     raw = (posted_at or "").strip()
     if not raw:
@@ -252,7 +253,10 @@ def _posted_at_update(posted_at: str) -> dict[str, datetime]:
         dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError:
         return {}
-    return {"published": dt if dt.tzinfo else dt.replace(tzinfo=UTC)}
+    return {
+        "published": dt if dt.tzinfo else dt.replace(tzinfo=UTC),
+        "published_source": PUBLISHED_SOURCE_POST,
+    }
 
 
 def grok_subarticle_source(
@@ -572,6 +576,9 @@ async def _grok_record_to_message(
         summary_html=record.text,
         author=handle,
         published=record.posted_at_dt or article.published,
+        published_source=(
+            PUBLISHED_SOURCE_POST if record.posted_at_dt else PUBLISHED_SOURCE_INGEST
+        ),
         feed_title=feed_title,
         feed_url=record.url,
         # 発信者種別を下流へ運ぶ (従来は収集フィルタの判定にだけ使って捨てていた)

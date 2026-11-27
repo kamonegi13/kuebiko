@@ -71,10 +71,11 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                    subject_actor_ids, subject_actor_source, subject_actor_confidence,
                    llm_primary_actor_raw, llm_primary_confidence,
                    subject_actor_rationale, duplicate_of, original_title,
-                   analysis_only, article_type, account_class, created_at)
+                   analysis_only, article_type, account_class, created_at,
+                   published_at_source)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.run_id,
@@ -132,6 +133,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                     record.article_type,
                     record.account_class,
                     _to_iso(record.created_at),
+                    record.published_at_source,
                 ),
             )
             assert cur.lastrowid is not None

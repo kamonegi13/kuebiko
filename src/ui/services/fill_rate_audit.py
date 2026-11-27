@@ -100,6 +100,15 @@ def _entity_cond_any(*entity_types: str) -> str:
 # (CLAUDE.md §7 の規約)。
 METRICS: tuple[FillMetric, ...] = (
     FillMetric(
+        # 公開時刻の出どころ (2026-11-28、docs/article_time_contract.md T4)。旧行は NULL
+        # (遡及しない) なので導入直後は低く、新規行で 100% に近づくのが正常。低下は
+        # 「出どころを付けない経路が増えた」。消費者は記事詳細 API の published_at_source
+        "published_at_source",
+        "公開時刻の出どころ",
+        "a.published_at_source IS NOT NULL",
+        None,
+    ),
+    FillMetric(
         # 分析専用の行 (articles.analysis_only、2026-10-30 GEO_RESCUE_MODE=analysis) の要約。
         # 配信しない行は要約が唯一の読み物 (PIR 評価・台帳・群化の入力) — 欠けたら分析で使えない。
         # 消費者は PIR 評価 (evaluator) と日次の要点の除外 (pir_daily_focus)
