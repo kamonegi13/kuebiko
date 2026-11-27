@@ -12,6 +12,7 @@ import jinja2
 
 from src.cti.geopolitical_cap import cap_geopolitical_importance
 from src.cti.geopolitical_cap import cap_mode as geopolitical_cap_mode
+from src.cti.jp_victim_floor import floor_jp_victim_importance
 from src.cti.publication_event import resolve_publication_basis
 from src.cti.roundup_detector import cap_mode, cap_roundup_importance
 from src.logging_config import get_logger
@@ -1358,6 +1359,23 @@ def _build_briefing(
             applied=_geo.applied,
         )
     capped_importance = _geo.importance
+    # 日本の組織の被害 (速報の情報漏えい・事案) の low は medium まで上げる (2026-11-28、
+    # JP_VICTIM_IMPORTANCE_FLOOR=0|shadow|1、docs/replay_prereg/jp_victim_importance_floor.md)。
+    _jp = floor_jp_victim_importance(
+        capped_importance,
+        victim_country_iso=str(metadata.get("victim_country_iso") or ""),
+        category=summary.category,
+        article_type=summary.article_type,
+        title=display_title,
+    )
+    if _jp.would_floor:
+        _log.info(
+            "jp_victim_importance_floor",
+            article_id=article.id,
+            category=summary.category,
+            applied=_jp.applied,
+        )
+    capped_importance = _jp.importance
     # M3b 段1: inline で取った深刻度の軸を metadata に載せる (persistence が
     # set_severity_axes と同じ setter で保存し、毎時の段がこの記事をスキップする)。
     if severity_axes:

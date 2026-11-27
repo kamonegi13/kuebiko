@@ -29,6 +29,7 @@ _ON_VALUES = ("1", "true", "yes", "on")
 # 永続化する shadow イベント名 (SSoT)。新しい shadow 旗を足したらここへ 1 行足す。
 SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_merge_closure_recheck",
+    "jp_victim_importance_floor",
     "eventnews_merge_hub_rescue_block",
     "subject_kind_gate",
     "triage_material_blocked",

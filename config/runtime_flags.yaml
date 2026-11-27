@@ -1015,6 +1015,15 @@ flags:
   decide_by: '2026-12-04'
   decision: 記録を読んで判定 (条件の記載なし)
   doc: コード (docstring)
+- name: JP_VICTIM_IMPORTANCE_FLOOR
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: judging
+  decide_by: '2026-12-12'
+  decision: 1 回目不合格 (p 0.48、誤りは攻撃でない事故)。v2 (見出しに攻撃の語) を 12-01〜10 の新標本で判定
+  doc: docs/replay_prereg/jp_victim_importance_floor.md
 - name: LEDGER_ASSIGN_STRONG_ANCHOR
   code_default: '0'
   compose_default: shadow
