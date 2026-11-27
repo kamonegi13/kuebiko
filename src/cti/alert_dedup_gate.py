@@ -50,7 +50,8 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 
@@ -58,6 +59,7 @@ from src.cti.content_dedup import dedup_root_strict_enabled, extract_advisory_id
 from src.eventnews.pair_features import PairSide, pair_features
 from src.eventnews.pair_model import load_model
 from src.logging_config import get_logger
+from src.storage.event_time import anchor_ts
 from src.storage.run_history import ArticleRecord, RunHistoryRepository
 
 _log = get_logger(__name__)
@@ -167,6 +169,22 @@ def _exact_match_candidates(
     ]
 
 
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def current_side_time(published_at: datetime, *, now: datetime | None = None) -> datetime:
+    """判定中の記事の報道時刻 (錨)。公開時刻、ただし今 (= 取込) より後にはならない。"""
+    now_dt = _aware(now or datetime.now(UTC))
+    return min(_aware(published_at), now_dt)
+
+
+def prior_side_time(art: Any) -> datetime:
+    """過去 alert の報道時刻 (錨)。学習側 (pair_shadow) と同じ基準 (created_at は使わない)。"""
+    ts = anchor_ts(getattr(art, "published_at", None), art.created_at)
+    return _aware(ts if isinstance(ts, datetime) else art.created_at)
+
+
 def find_prior_alert_duplicate(
     *,
     repo: RunHistoryRepository,
@@ -244,7 +262,7 @@ def find_prior_alert_duplicate(
         title=title,
         category=category,
         feed_title=feed_title,
-        published_at=published_at,
+        published_at=current_side_time(published_at),
         entities=entities,
         vector=np.asarray(vector, dtype=np.float32),
     )
@@ -269,7 +287,7 @@ def find_prior_alert_duplicate(
             title=cand_art.title or "",
             category=cand_art.category or "",
             feed_title=cand_art.feed_title or "",
-            published_at=cand_art.created_at,
+            published_at=prior_side_time(cand_art),
             entities=prior_entities,
             vector=prior_vector,
         )

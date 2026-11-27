@@ -28,7 +28,7 @@ from pathlib import Path
 import httpx
 
 from src.logging_config import get_logger
-from src.tools.article_model import Article
+from src.tools.article_model import PUBLISHED_SOURCE_PLACEHOLDER, Article
 from src.tools.user_agent import browser_user_agent
 from src.watchers.sitemap_base import WatcherState
 
@@ -125,6 +125,7 @@ def _to_article(pdf_url: str, year: str) -> Article:
         summary_html=summary,
         author="NICT サイバーセキュリティ研究室",
         published=published,
+        published_source=PUBLISHED_SOURCE_PLACEHOLDER,
         feed_title=FEED_TITLE,
         feed_url=REPORT_INDEX_URL,
     )

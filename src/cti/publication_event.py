@@ -11,6 +11,12 @@
                で、解説・論説・まとめでない記事
 
 env EVENT_DATE_PUBLICATION_AS_EVENT=0 で旧挙動 (reported のまま)。
+
+T8 (2026-11-28): 発表そのものが出来事かの判定は**この決定論の規則が唯一の出所**。本番の
+judgment LLM は reported を出さない (プロンプトは例外 3 種を disclosed で書く) ため、
+``resolve_publication_basis`` は新しい行で何もしない。LLM が日付を出さなかった (null / relative)
+発表の出所の記事には、``apply_source_rule_event_date`` が報道日 (日本時間) + disclosed を付ける。
+``EVENT_DATE_SOURCE_RULE_ONLY=0|shadow|1`` (コード既定 0。shadow はログのみ)。
 """
 
 from __future__ import annotations
@@ -18,6 +24,10 @@ from __future__ import annotations
 import os
 from typing import Literal
 from urllib.parse import urlparse
+
+import structlog
+
+_log = structlog.get_logger(__name__)
 
 PublicationKind = Literal["authority", "leak_site", "advisory"]
 
@@ -105,3 +115,50 @@ def resolve_publication_basis(
         account_class=account_class,
     )
     return "disclosed" if kind else basis
+
+
+SOURCE_RULE_ENV = "EVENT_DATE_SOURCE_RULE_ONLY"
+# LLM が日付を出さなかった basis (None = 日付なし、relative = 相対表現だけ)
+_UNDATED_BASES = frozenset({None, "relative"})
+
+
+def source_rule_mode() -> str:
+    raw = os.environ.get(SOURCE_RULE_ENV, "0").strip().lower()
+    return raw if raw in ("shadow", "1") else "0"
+
+
+def apply_source_rule_event_date(
+    event_date: str | None,
+    basis: str | None,
+    *,
+    report_date: str | None,
+    article_id: str = "",
+    article_type: str | None = None,
+    category: str | None = None,
+    feed_title: str | None = None,
+    feed_url: str | None = None,
+    account_class: str | None = None,
+) -> tuple[str | None, str | None, bool]:
+    """(event_date, basis, 補ったか)。発表の出所で LLM が日付を出さなければ報道日 + disclosed。
+
+    日付が既にある・basis が日付ありの種類・report_date が無い・出所の規則に当たらない
+    ときは入力のまま。shadow はログ ``event_date_source_rule`` (記事 id・種別・元の basis) のみ。
+    """
+    if event_date or basis not in _UNDATED_BASES or not report_date:
+        return event_date, basis, False
+    mode = source_rule_mode()
+    if mode == "0" or not is_enabled():
+        return event_date, basis, False
+    kind = publication_kind(
+        article_type=article_type,
+        category=category,
+        feed_title=feed_title,
+        feed_url=feed_url,
+        account_class=account_class,
+    )
+    if kind is None:
+        return event_date, basis, False
+    _log.info("event_date_source_rule", mode=mode, article_id=article_id, kind=kind, basis=basis)
+    if mode == "1":
+        return report_date, "disclosed", True
+    return event_date, basis, False

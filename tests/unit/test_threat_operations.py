@@ -219,6 +219,36 @@ class TestFetchSnapshot:
         assert salt.nation == "cn"
         assert salt.is_new is True  # baseline 期間に未観測
 
+    def test_window_uses_report_time_not_ingest_time(
+        self,
+        repo: RunHistoryRepository,
+        tmp_path: Path,
+    ) -> None:
+        """公開が 60 日前・取込が今の記事 (バックフィル) は直近の窓に入れない (錨、約束 §4)。"""
+        # Arrange
+        run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="x", dry_run=False))
+        repo.add_article(
+            ArticleRecord(
+                run_id=run_id,
+                article_id="old",
+                title="Salt Typhoon が新たな侵入",
+                url="https://example.com/old",
+                feed_title="t",
+                summary="米通信網標的",
+                importance="medium",
+                posted_channel="brief",
+                status="posted",
+                created_at=_now() - timedelta(hours=1),
+                published_at=_now() - timedelta(days=60),
+            ),
+        )
+
+        # Act
+        snap = fetch_threat_operations_snapshot(lookback_days=30, db_path=tmp_path / "th.db")
+
+        # Assert
+        assert not [a for a in snap.actors if a.actor_id == "salt_typhoon"]
+
     def test_subject_gate_excludes_mention_only_actor(
         self,
         repo: RunHistoryRepository,

@@ -315,6 +315,7 @@ class TestArticleRecording:
             "routing_rule_id": "rule1",
             "routing_reason": "reason",
             "published_at": datetime(2026, 5, 20, 9, 0, tzinfo=UTC),
+            "published_at_source": "feed",
             "event_date": "2026-05-19",
             "event_date_basis": "reported",
             "event_date_precision": "unknown",

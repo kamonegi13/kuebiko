@@ -14,12 +14,59 @@ repo_synthesis と src/eventnews の両方で、**錨式のリテラルはこの
 
 from __future__ import annotations
 
+import os
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
 # 錨は「公開時刻。ただし取込より後にはならない (実測 0.5% が不正)。欠損は取込時刻」。
 # 利用側は EVENT_TS_EXPR.format(a="<articles の別名>")。
 EVENT_TS_EXPR = (
     "CASE WHEN {a}.published_at IS NOT NULL AND {a}.published_at <= {a}.created_at"
     " THEN {a}.published_at ELSE {a}.created_at END"
 )
+
+# datetime() 正規化つきの錨 (窓の比較・ORDER BY 用)。SQLite は datetime() で形式を揃え、
+# PG は db_backend.translate_sql が datetime(col) → col に直す。意味は EVENT_TS_EXPR と同じ。
+# 利用側は event_ts_dt_sql("a.") を使う (alias は末尾ドット込み、無ければ "")。
+_EVENT_TS_DT_EXPR = (
+    "CASE WHEN {p} IS NOT NULL AND datetime({p}) <= datetime({c})"
+    " THEN datetime({p}) ELSE datetime({c}) END"
+)
+
+
+def event_ts_dt_sql(alias: str = "") -> str:
+    """錨 (公開時刻、取込で上限、欠損は取込時刻) の datetime() 正規化版 SQL 式。"""
+    return _EVENT_TS_DT_EXPR.format(p=f"{alias}published_at", c=f"{alias}created_at")
+
+
+# 同一 article_id の posted 行を 1 行へ畳む WHERE 片 (列を取りたい行単位の集計用。
+# 列を持たない DEDUP_ARTICLES の代わりに、articles 自身の最小 id の行だけを残す)。
+ONE_POSTED_ROW_PER_ARTICLE = (
+    "id IN (SELECT MIN(id) FROM articles WHERE status='posted' GROUP BY article_id)"
+)
+
+_JST = ZoneInfo("Asia/Tokyo")
+
+
+def report_date_jst(ts: object) -> str | None:
+    """報道時刻を日本時間 (Asia/Tokyo) の YYYY-MM-DD にする。
+
+    aware / naive (UTC とみなす) の datetime か ISO 文字列を受ける。None・解釈不能は None。
+    LLM に渡す報道日・画面の期間ラベルは UTC でなくこれを使う (約束 §3)。
+    """
+    if ts is None or ts == "":
+        return None
+    if isinstance(ts, datetime):
+        dt = ts
+    else:
+        try:
+            dt = datetime.fromisoformat(str(ts).strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(_JST).strftime("%Y-%m-%d")
+
 
 # articles は同一 article_id が複数行ありうる (実測 3,593 行 / 最大 7 行)。
 # join 前に 1 行へ畳んで言及・媒体数の水増し (fan-out) を防ぐ。
@@ -67,15 +114,14 @@ def occurred_date_clause(alias: str = "") -> str:
 def window_clause(time_basis: str, alias: str = "") -> str:
     """窓フィルタ SQL 片 (先頭 ' AND ' 込み、param は since.isoformat() を 1 つ追加)。
 
-    report = 報道時刻 (COALESCE published/created)。
+    report = 報道時刻 (錨: 公開時刻、取込で上限、欠損は取込時刻)。
     event  = 「その期間に発生した」= 発生日 (basis=reported 除く) で窓を切る。
     地図・アクター・国家の情勢はすべてこの関数を使う。
     """
     if time_basis == "event":
         # event_date は TEXT 'YYYY-MM-DD' のため日付部の辞書順比較 (ISO は辞書順=時系列順)。
         return f" AND {alias}event_date >= substr(?, 1, 10) AND {occurred_date_clause(alias)}"
-    pub, cre = f"{alias}published_at", f"{alias}created_at"
-    return f" AND COALESCE(datetime({pub}), datetime({cre})) >= datetime(?)"
+    return f" AND {event_ts_dt_sql(alias)} >= datetime(?)"
 
 
 def classify_event_date(event_date: object, basis: object = None, precision: object = None) -> str:
@@ -171,6 +217,7 @@ def coverage_counts(states: list[str], in_window: int = 0) -> dict[str, int]:
 __all__ = [
     "DEDUP_ARTICLES",
     "EVENT_TS_EXPR",
+    "ONE_POSTED_ROW_PER_ARTICLE",
     "OCCURRED_DATE_CLAUSE",
     "TIME_VOCAB",
     "anchor_ts",
@@ -178,7 +225,29 @@ __all__ = [
     "occurred_sort_key_sql",
     "classify_event_date",
     "coverage_counts",
+    "event_ts_dt_sql",
+    "report_date_jst",
     "occurred_date_clause",
     "row_value",
     "window_clause",
 ]
+
+
+# ---------------------------------------------------------------------------
+# LLM に渡す「報道日」「公開日」の SSoT (docs/article_time_contract.md §3、2026-11-16)。
+# 部品ごとに strftime しない。UTC の日付と日本時間の日付は約 39% の記事で違う。
+# ---------------------------------------------------------------------------
+REPORT_DATE_TZ_ENV = "LLM_REPORT_DATE_TZ"
+
+
+def llm_report_date(ts: datetime | str | None) -> str | None:
+    """LLM に渡す日付。``LLM_REPORT_DATE_TZ=utc`` (コードの既定) は従来どおり元の値の日付部、
+    ``jst`` は ``report_date_jst``。解釈できない値は None。
+    utc では文字列の先頭 10 字を従来どおり返す。"""
+    if ts is None:
+        return None
+    if os.environ.get(REPORT_DATE_TZ_ENV, "utc").strip().lower() == "jst":
+        return report_date_jst(ts)
+    if isinstance(ts, datetime):
+        return ts.strftime("%Y-%m-%d")
+    return str(ts)[:10] or None

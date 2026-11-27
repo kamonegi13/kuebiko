@@ -430,7 +430,7 @@ def _build_source(
     if not g or not g["text"]:
         return None
     chrono = article_chronology(
-        report=g.get("created_at"),
+        report=g.get("reported_at") or g.get("created_at"),
         event_date=g.get("event_date"),
         event_date_basis=g.get("event_date_basis"),
     )

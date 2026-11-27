@@ -34,6 +34,7 @@ from src.cti.severity_c import (
     scope_skip_reason,
     shadow_enabled,
 )
+from src.storage.event_time import llm_report_date
 from src.storage.repo_severity_c_shadow import SeverityCShadowRow
 
 _log = structlog.get_logger(__name__)
@@ -184,7 +185,7 @@ async def run_shadow(
         if clock() - started >= budget_s or streak >= MAX_CONSECUTIVE_FAILURES:
             continue  # 問いを当てる枠が尽きた。次の時間に持ち越す (外す記事は続けて処理する)
         body = str(r["body"] or "") or str(r["summary"] or "")
-        published = str(r["published_at"] or "")[:10] or None
+        published = llm_report_date(r["published_at"])
         probs = await probe(str(r["title"] or ""), published, body)
         missing = sum(1 for q in QUESTION_IDS if probs.get(q) is None)
         if missing > MAX_MISSING_QUESTIONS:

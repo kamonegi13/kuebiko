@@ -16,6 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from src.storage.event_time import EVENT_TS_EXPR
 from src.storage.repo_base import RunHistoryRepositoryBase
 from src.storage.row_mappers import _to_iso
 
@@ -87,7 +88,7 @@ class TuningLabelsMixin(RunHistoryRepositoryBase):
     def fetch_feed_subject_claims(self, since_iso: str) -> list[dict[str, Any]]:
         """犯行声明 (feed 帰属) 記事 × victim_org を返す (収穫①の突合元)。
 
-        時刻錨は **発覚日** COALESCE(published_at, created_at) — 掲載日 (created_at) を
+        時刻錨は **発覚日** 報道時刻の錨 (EVENT_TS_EXPR) — 掲載日 (created_at) を
         錨にすると、数か月前の事件を遅れて掲載した声明が同一組織の別インシデント報道と
         誤結合する (2026-08-22 に LexisNexis で実発生: 発覚 05-01 の声明が 08-11 掲載され、
         08-10 の別事件報道へ誤ラベル)。reconcile の「実効日」と同じ既定。
@@ -98,7 +99,7 @@ class TuningLabelsMixin(RunHistoryRepositoryBase):
             rows = conn.execute(
                 "SELECT a.article_id, a.subject_actor_ids AS gt,"
                 " LOWER(TRIM(e.value)) AS org,"
-                " COALESCE(a.published_at, a.created_at) AS created_at,"
+                f" {EVENT_TS_EXPR.format(a='a')} AS created_at,"
                 " a.url"
                 " FROM articles a JOIN article_entities e"
                 "   ON e.article_id = a.article_id AND e.entity_type = 'victim_org'"
@@ -132,7 +133,7 @@ class TuningLabelsMixin(RunHistoryRepositoryBase):
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT a.article_id, LOWER(TRIM(e.value)) AS org,"
-                " COALESCE(a.published_at, a.created_at) AS created_at,"
+                f" {EVENT_TS_EXPR.format(a='a')} AS created_at,"
                 " a.title, a.body, a.category, a.url,"
                 " COALESCE(a.subject_actor_ids, '') AS subject_actor_ids,"
                 " COALESCE(a.subject_actor_source, '') AS subject_actor_source"

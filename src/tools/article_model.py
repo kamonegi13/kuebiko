@@ -11,6 +11,34 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+# ``Article.published`` / ``articles.published_at_source`` の値 (T4)。
+#   page        = 記事のページから抽出した公開日 (最も信用できる)
+#   feed        = feed の pubDate / published
+#   feed_updated= feed の updated (更新日。公開日とは限らない)
+#   lastmod     = sitemap の lastmod (更新日。公開日とは限らない)
+#   post        = Grok/X の投稿の時刻
+#   ingest      = 出どころが取れず取込時刻 (RSS に日付が無い・Grok の通知メール受信時刻)
+#   placeholder = 一覧系 watcher が取込時刻を代用 (後段がページ公開日で置き換えうる)
+# NULL (空) = 不明 (この列を足す前の行・出どころを付けない経路)。
+PUBLISHED_SOURCE_PAGE = "page"
+PUBLISHED_SOURCE_FEED = "feed"
+PUBLISHED_SOURCE_FEED_UPDATED = "feed_updated"
+PUBLISHED_SOURCE_LASTMOD = "lastmod"
+PUBLISHED_SOURCE_POST = "post"
+PUBLISHED_SOURCE_INGEST = "ingest"
+PUBLISHED_SOURCE_PLACEHOLDER = "placeholder"
+PUBLISHED_SOURCES = frozenset(
+    {
+        PUBLISHED_SOURCE_PAGE,
+        PUBLISHED_SOURCE_FEED,
+        PUBLISHED_SOURCE_FEED_UPDATED,
+        PUBLISHED_SOURCE_LASTMOD,
+        PUBLISHED_SOURCE_POST,
+        PUBLISHED_SOURCE_INGEST,
+        PUBLISHED_SOURCE_PLACEHOLDER,
+    }
+)
+
 
 class Article(BaseModel):
     """1 件の記事を表す source-agnostic な正規化モデル。"""
@@ -41,3 +69,6 @@ class Article(BaseModel):
     # True を立てる。**「published が信用できるか」を後段が判定できるようにするための旗**で、
     # これが無いと取込時刻と実公開日が区別できず、古い記事が「今日」として扱われる。
     published_is_placeholder: bool = False
+    # ``published`` の出どころ (docs/article_time_contract.md T4、``PUBLISHED_SOURCES``)。
+    # 空 = 不明 (経路が付けていない)。DB の ``articles.published_at_source`` へ保存される。
+    published_source: str = ""

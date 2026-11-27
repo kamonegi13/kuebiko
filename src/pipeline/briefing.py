@@ -13,7 +13,7 @@ import jinja2
 from src.cti.geopolitical_cap import cap_geopolitical_importance
 from src.cti.geopolitical_cap import cap_mode as geopolitical_cap_mode
 from src.cti.jp_victim_floor import floor_jp_victim_importance
-from src.cti.publication_event import resolve_publication_basis
+from src.cti.publication_event import apply_source_rule_event_date, resolve_publication_basis
 from src.cti.roundup_detector import cap_mode, cap_roundup_importance
 from src.logging_config import get_logger
 from src.pipeline.body_limits import MAX_STORED_BODY_CHARS
@@ -27,7 +27,8 @@ from src.pipeline.summary import (
     event_date_month_form_enabled,
     event_date_precision,
 )
-from src.tools.article_model import Article
+from src.storage.event_time import report_date_jst
+from src.tools.article_model import PUBLISHED_SOURCE_PAGE, Article
 from src.tools.block_page import (
     BLOCK_PAGE_MAX_LEN,
     BLOCK_PAGE_RE,
@@ -259,6 +260,8 @@ async def _summarize_and_build(
     # (docs/actor_observed_history_design.md)。失敗時は None → summarizer 由来を維持 (正直な欠測)。
     from src.cti.actor_normalizer import load_actor_aliases
     from src.cti.judgment_classifier import classify_judgment
+    from src.cti.recap_event_date import apply_recap_event_date_gate, drop_compromise_with_event
+    from src.storage.event_time import llm_report_date
     from src.tools.model_tiers import Step  # この関数内の後段の局所 import と同じ名前
     from src.tools.task_prefix import client_for_step
 
@@ -271,7 +274,7 @@ async def _summarize_and_build(
         title=getattr(article, "title", "") or "",
         category=summary.category,
         body=llm_body,
-        published=_published.strftime("%Y-%m-%d") if _published else None,
+        published=llm_report_date(_published),
         candidates=_candidates,
         # 本文が空/極短のときの代替入力 (旧 analysis_axes の fallback 復元、監査 2026-08-01)
         summary_text=summary.summary,
@@ -296,6 +299,13 @@ async def _summarize_and_build(
         # 主題判定の根拠 (2026-08-13 可視化): 特に「主題なし」の理由を記事詳細へ届ける
         if _j.subject_rationale and _j.article_type != "recap":
             _rf["subject_rationale"] = _j.subject_rationale
+        # recap は主題の出来事が無いので発生日を保存しない (RECAP_EVENT_DATE_NULL、既定 0)
+        _recap_ev, _recap_basis = apply_recap_event_date_gate(
+            _j.article_type,
+            _j.event_date,
+            _j.event_date_basis,
+            article_id=str(getattr(article, "id", "") or ""),
+        )
         summary = summary.model_copy(
             update={
                 "editorial_stance": _j.editorial_stance,
@@ -306,9 +316,9 @@ async def _summarize_and_build(
                 # 挙動は変わらない。
                 "article_type": _j.article_type,
                 "diamond": _j.to_diamond_dict(),
-                "event_date": _j.event_date,
-                "event_date_basis": _j.event_date_basis,
-                "compromise_date": _j.compromise_date,
+                "event_date": _recap_ev,
+                "event_date_basis": _recap_basis,
+                "compromise_date": drop_compromise_with_event(_j.article_type, _j.compromise_date),
                 "pmesii_axes": _pmesii,
                 "routing_flags": _rf,
             }
@@ -329,7 +339,7 @@ async def _summarize_and_build(
         importance=summary.importance,
         category=summary.category,
         body=llm_body,
-        published=_published.strftime("%Y-%m-%d") if _published else None,
+        published=llm_report_date(_published),
         article_id=article.id,
     )
 
@@ -724,7 +734,13 @@ def _resolve_published(article: Article, extraction: ExtractionResult) -> Articl
             fallback=article.published.isoformat(),
         )
         return article
-    return article.model_copy(update={"published": resolved, "published_is_placeholder": False})
+    return article.model_copy(
+        update={
+            "published": resolved,
+            "published_is_placeholder": False,
+            "published_source": PUBLISHED_SOURCE_PAGE,
+        }
+    )
 
 
 def _is_plausible_published(extracted: datetime, ingested_at: datetime) -> bool:
@@ -1198,6 +1214,19 @@ def _build_briefing(
         summary.compromise_date,
         reference=_ref_date,
     )
+    # T8: 発表の出所の記事で LLM が日付を出さなかったら、決定論の規則が報道日 + disclosed を付ける
+    # (EVENT_DATE_SOURCE_RULE_ONLY、既定 0)。出所の判定はこの規則が唯一の出どころ。
+    _ev, _basis, _rule_filled = apply_source_rule_event_date(
+        _ev,
+        _basis,
+        report_date=report_date_jst(min(_ref_dt, datetime.now(UTC))),
+        article_id=str(getattr(article, "id", "") or ""),
+        article_type=summary.article_type,
+        category=summary.category,
+        feed_title=article.feed_title,
+        feed_url=article.feed_url,
+        account_class=article.account_class or None,
+    )
     if _ev:
         metadata["event_date"] = _ev
         # 発表そのものが出来事の種別 (当局の発表・流出サイト・勧告) は reported → disclosed。
@@ -1211,7 +1240,7 @@ def _build_briefing(
         )
         if _basis:
             metadata["event_date_basis"] = _basis
-        _precision = event_date_precision(summary.event_date, _ev, _basis)
+        _precision = event_date_precision(_ev if _rule_filled else summary.event_date, _ev, _basis)
         if _precision:
             metadata["event_date_precision"] = _precision
     elif _basis == "relative" and event_date_month_form_enabled():

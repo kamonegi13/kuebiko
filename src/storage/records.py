@@ -195,6 +195,8 @@ class ArticleRecord(BaseModel):
     # 記事の公開時刻 (RSS pubDate 等)。created_at(取得/処理時刻) と区別して表示に使う。
     # 既存行 / 公開時刻不明は None → 表示側で created_at にフォールバック。
     published_at: datetime | None = None
+    # published_at の出どころ (``article_model.PUBLISHED_SOURCES``、T4)。None = 不明 (旧行)
+    published_at_source: str | None = None
     # 時間軸レイヤ b/c (2026-06-27): 事象の実発生(または検知/公表)日 (YYYY-MM-DD)。
     # published_at(報道時刻) と分離。明示時のみ、推測しない。basis = date が何を指すか。
     # compromise_date = 初期侵害開始日 → dwell = event_date - compromise_date。

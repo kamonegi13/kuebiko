@@ -47,21 +47,28 @@ _DUP_WINDOW_DAYS = 60
 _NEWS_TAG_WINDOW_DAYS = 400
 
 
+def _naive_utc(dt: datetime) -> datetime:
+    """aware は UTC へ変換して tz を外す。naive は UTC とみなしてそのまま (TZ を捨てない)。"""
+    if dt.tzinfo is None:
+        return dt
+    return dt.astimezone(UTC).replace(tzinfo=None)
+
+
 def _parse_dt(s: str) -> datetime | None:
-    """ISO8601 文字列 → datetime (naive、失敗時 None)。published_at 用。"""
+    """ISO8601 文字列 → datetime (naive の UTC、失敗時 None)。published_at 用。"""
     s = (s or "").strip()
     if not s:
         return None
     try:
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None)
+        return _naive_utc(datetime.fromisoformat(s.replace("Z", "+00:00")))
     except ValueError:
         return None
 
 
 def _to_dt(v: object) -> datetime | None:
-    """DB 値 (datetime or ISO 文字列) → naive datetime。tz は揃えるため落とす。"""
+    """DB 値 (datetime or ISO 文字列) → naive (UTC) datetime。aware は UTC へ変換して揃える。"""
     if isinstance(v, datetime):
-        return v.replace(tzinfo=None)
+        return _naive_utc(v)
     if isinstance(v, str):
         return _parse_dt(v)
     return None
