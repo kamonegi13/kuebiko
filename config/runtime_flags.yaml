@@ -1333,11 +1333,11 @@ flags:
 - name: PIR_JUDGE_SIR_WORDING
   code_default: '0'
   compose_default: '0'
-  prod_expected: '0'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: s27 の切替と同時に 1 (11-28 利用者承認。片方だけ戻さない)
+  decision: 11-28 に 1 (s26r は SIR の文面で学習済み、100 組で反転 2%、docs/replay_prereg/pir_judge_sir_wording.md)。数日 matched=1 の件数を見る
   doc: docs/sir_pir_s26_decisions_2026_11_10.md
 - name: PIR_LLM_JUDGE
   code_default: '1'
