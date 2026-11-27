@@ -26,3 +26,9 @@ shadow のログはデプロイのたびに消えるため、DB に残った入�
 当て直しで判定の材料が無かったもの: ADVERSARY_TIER / IOC_GATE (180 日で該当 0、測るものが無い)・CLOSURE_RECHECK (30 日で 1 組)・
 HUB_RESCUE_BLOCK (当て直し不可) → shadow のイベントを DB に残す仕組み (SHADOW_EVENT_SINK) で記録を続ける。
 TRIAGE_BLOCKED_MATERIAL・TRANSLATE_RETAIN_LINES_V2 は入力が保存されておらず当て直し不可 → 同じく記録を続ける。
+
+## 追加の事前登録 (11-27 23:5x、判定の前): VICTIM_COUNTRY_FILL
+
+- 標本: 直近 30 日で補完できる行の全件 62 (`retro_victim_country_fill._plan`、org_history 51・jp_legal_form 9・jp_notice_title 2)
+- 問い (Opus 5.5・中、盲検: 規則名は渡さない): 記事の被害組織の国は X か (yes / no、記事から決められなければ no)
+- on の線: **正しい国が 62 中 59 以上 (≥ 95%)** かつ **規則ごとに 90% 以上**。満たせば 1 と遡及の適用 (`--apply`、退避表つき) を行う
