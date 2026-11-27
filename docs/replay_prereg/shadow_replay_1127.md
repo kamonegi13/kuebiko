@@ -48,3 +48,13 @@ TRIAGE_BLOCKED_MATERIAL・TRANSLATE_RETAIN_LINES_V2 は入力が保存されて�
   1Password は US 2・国なし 9。少数の誤った過去の記録が 29 行に広がる
 - 直しの案 (別の事前登録で新しい標本): 国つきの記録の比率 (国なしを含む全記録の一定割合以上) と、国どうしの食い違いが無いことを条件に足す。
   jp_legal_form・jp_notice_title (11/11) だけを先に on にする案も、新しい標本で確かめてから
+
+## 追記 (2026-11-28): shadow の記録の棚卸し (Opus なしの件数・率の判定)
+詳細は [shadow_flags_review_1128.md](shadow_flags_review_1128.md)。要点 (旗の値は変えていない・推奨のみ):
+- ADVERSARY_TIER / IOC_GATE: 購読に敵対 host が 0 件で発火できない (構造的に 0)。測るものが無い
+- TRIAGE_BLOCKED_MATERIAL: 8 日 0 件、母集団が消えている → **線 (本日固定): 12-04 まで 0 件なら off**
+- CLOSURE_RECHECK / HUB_RESCUE_BLOCK: 18 時間で 0 件。**線 (本日固定): 12-04 までの合計が 5 組未満なら off**
+- TRANSLATE_INDIAN_UNITS_CHECK・PIPELINE_TIMEOUT_SLEEP_AWARE・JOB_RECOVERY_TIMEOUT_RETRY: イベントが許可リスト外で記録されない (構成の欠陥)
+- PIR_FOCUS_CLAIM_GATE: 文の 0.8% (13/1,540)・セクションの 8.5% が閾値未満 (記述のみ、線は未決)
+- GROK_SUMMARY_GROUNDING・LEDGER_CLAIM_LENGTH_GATE: 12-04 に off を推奨 (理由は同文書 3-5・3-6)
+- AXES_RECOVERABILITY_FIX: [axes_recoverability_fix.md](axes_recoverability_fix.md) を事前登録
