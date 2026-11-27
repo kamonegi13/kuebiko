@@ -165,6 +165,8 @@ export interface PMESIISynthesisContext {
   period_end: string;
   generated_at: string;
   article_count: number;
+  truncated?: boolean;
+  truncated_note?: string;
 }
 
 export interface PMESIIResponse {
@@ -245,6 +247,8 @@ export interface SynthesisLatest {
   generated_at: string;
   article_count: number;
   llm_model: string;
+  truncated?: boolean;
+  truncated_note?: string;
 }
 
 export interface SynthesisEvent {
@@ -416,6 +420,8 @@ export interface RetrospectSynthesis {
   pir_section: string;
   article_count: number;
   generated_at: string;
+  truncated?: boolean;
+  truncated_note?: string;
 }
 
 export interface RetrospectArticle {
