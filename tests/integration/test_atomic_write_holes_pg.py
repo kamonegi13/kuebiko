@@ -38,6 +38,7 @@ _TABLES = (
     "event_items",
     "article_entities",
     "situation_relations",
+    "situation_revisions",
     "situation_evidence",
     "situations",
     "articles",
@@ -205,6 +206,71 @@ def test_m4_merge_situation_rolls_back_on_pg(repo: RunHistoryRepository) -> None
     sql = "SELECT COUNT(*) FROM situation_evidence WHERE situation_id=?"
     assert u._scalar(repo, sql, (dup,)) == 1
     assert u._scalar(repo, sql, (keep,)) == 0
+
+
+def test_m3_add_revision_unique_retry_survives_inside_atomic_on_pg(
+    repo: RunHistoryRepository,
+) -> None:
+    """atomic の中で UNIQUE 違反 → retry しても、SAVEPOINT のおかげで外側が aborted にならない。"""
+    from src.assessment.situation_store import RevisionRow
+
+    store = _store(repo)
+    sid = u._open(store, "情勢")
+    _sql(
+        repo,
+        "DROP SEQUENCE IF EXISTS boom_seq",
+        "CREATE SEQUENCE boom_seq",
+        "CREATE OR REPLACE FUNCTION boom_fn() RETURNS trigger AS $$ BEGIN "
+        "IF nextval('boom_seq') = 1 THEN "
+        "RAISE EXCEPTION 'dup' USING ERRCODE = '23505'; END IF; RETURN NEW; END $$ "
+        "LANGUAGE plpgsql",
+        "DROP TRIGGER IF EXISTS boom ON situation_revisions",
+        "CREATE TRIGGER boom BEFORE INSERT ON situation_revisions FOR EACH ROW "
+        "EXECUTE FUNCTION boom_fn()",
+    )
+    row = RevisionRow(
+        situation_id=sid,
+        rev=0,
+        run_id="r",
+        claim="c",
+        claim_type="t",
+        leading_hypothesis="h",
+        confidence="low",
+        confidence_basis="b",
+        hypotheses_json="[]",
+        assumptions_json="[]",
+        missing_json="[]",
+        indicators_json="[]",
+        implication="i",
+        delta_type="opened",
+        delta_note="",
+        created_at=u._ISO,
+    )
+    try:
+        with store._repo.atomic():  # noqa: SLF001
+            store.touch_situation(sid, last_evidence_at=u._ISO, status="dormant")
+            got = store.add_revision(row)
+        assert got.rev == 1
+        rows = store.load_situations(("active", "dormant", "closed"))
+        assert next(r for r in rows if r.situation_id == sid).status == "dormant"
+    finally:
+        _drop_trigger(repo, "situation_revisions")
+        _sql(repo, "DROP SEQUENCE IF EXISTS boom_seq")
+
+
+def test_nested_atomic_and_savepoint_on_pg(repo: RunHistoryRepository) -> None:
+    with pytest.raises(RuntimeError), repo.atomic():
+        with repo.atomic():
+            u._add_article(repo, "n1")
+        u._add_article(repo, "n2")
+        raise RuntimeError("outer")
+    assert u._scalar(repo, "SELECT COUNT(*) FROM articles") == 0
+    with repo.atomic():
+        u._add_article(repo, "k")
+        with pytest.raises(RuntimeError), repo.savepoint():
+            u._add_article(repo, "d")
+            raise RuntimeError("inner")
+    assert u._scalar(repo, "SELECT COUNT(*) FROM articles") == 1
 
 
 def _race_merges(
