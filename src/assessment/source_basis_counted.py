@@ -1,7 +1,8 @@
 """出典基盤 (source_basis) を厳格な行だけで数える旗 ``SOURCE_BASIS_COUNTED`` (2026-11-28)。
 
 台帳の確度 (``final_confidence``) の上限 ``source_basis`` は、非 weak の全行
-(neutral・未評価の割当込み) の記事の出典から決まる。評価に数える行 (非 weak ∧ 評価済み ∧ supports/contradicts) だけにすると
+(neutral・未評価の割当込み) の記事の出典から決まる。評価に数える行
+(非 weak ∧ 評価済み ∧ supports/contradicts) だけにすると
 確度の上限が下がる向きに動く (docs/replay_prereg/ledger_assign_polarity_1128.md §4 (c)・§5)。
 
 - ``0`` (コードの既定): 従来どおり (全行)。
