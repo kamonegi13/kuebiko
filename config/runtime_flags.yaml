@@ -732,7 +732,7 @@ flags:
   compose_default: utc
   prod_expected: utc
   values: utc|jst
-  state: off
+  state: 'off'
   decide_by: null
   decision: 軸・severity_c の学習時の入力が UTC の日付のため、s27 の教師に同じ変更を当てて切り替えるまで utc (11-28)
   doc: docs/article_time_contract.md T5
