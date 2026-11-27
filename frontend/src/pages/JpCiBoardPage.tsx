@@ -241,7 +241,9 @@ function PostureSection({ cards }: { cards: PostureCard[] }) {
                 <div className="text-[12px] text-fg-subtle">確度の根拠: {c.confidence_basis}</div>
               )}
               <div className="text-[12px] text-fg-subtle flex flex-wrap gap-x-3 gap-y-0.5">
-                <span>直接 (JP) {c.evidence_direct_30d} / 関連 {c.evidence_related_30d} 件 (30日)</span>
+                <span>
+                  評価に使った根拠 {c.evidence_counted_30d} / 割り当てた記事 {c.evidence_assigned_30d} 件 (30日)
+                </span>
                 {c.assessed && (
                   <span>
                     軌跡 <span className="tnum tracking-tighter">{spark}</span>

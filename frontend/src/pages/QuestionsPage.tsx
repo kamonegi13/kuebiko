@@ -125,12 +125,26 @@ function QuestionCard({ q, moved }: { q: PostureCard; moved: boolean }) {
               {idle > 0 ? ` (${idle} 日前)` : " (本日)"}
             </span>
           )}
-          <span>
-            証拠 直接 {q.evidence_direct_30d} / 関連 {q.evidence_related_30d} 件 (30 日)
+          <span title="評価に使った根拠は、読んで支持か反証と判断した記事。割り当てた記事は、関連がありそうとして結んだ記事 (評価に使っていないものを含む)">
+            評価に使った根拠 {q.evidence_counted_30d} / 割り当てた記事 {q.evidence_assigned_30d} 件
+            (30 日)
           </span>
+          <span>
+            うち日本の被害 {q.evidence_counted_direct_30d} / {q.evidence_assigned_direct_30d}
+          </span>
+          {q.evidence_proximity_counted_30d && (
+            <span title="被害国が日本・同盟国なら直接、それ以外は間接 (答えの重みは同じ)。評価に使った根拠だけの内訳">
+              被害国 (評価に使った根拠): 日本・同盟国 {q.evidence_proximity_counted_30d.direct} /
+              それ以外 {q.evidence_proximity_counted_30d.indirect} / 不明{" "}
+              {q.evidence_proximity_counted_30d.unknown}
+            </span>
+          )}
           {q.evidence_proximity_30d && (
-            <span title="被害国が日本・同盟国なら直接、それ以外は間接 (答えの重みは同じ)">
-              被害国: 日本・同盟国 {q.evidence_proximity_30d.direct} / それ以外{" "}
+            <span
+              className="text-fg-subtle"
+              title="割り当てた記事すべて (評価に使っていないものと弱い証拠を含む) の被害国の内訳"
+            >
+              被害国 (割り当て全部): 日本・同盟国 {q.evidence_proximity_30d.direct} / それ以外{" "}
               {q.evidence_proximity_30d.indirect} / 不明 {q.evidence_proximity_30d.unknown}
             </span>
           )}
