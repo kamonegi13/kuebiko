@@ -73,3 +73,35 @@ neutral の行は ACH の評価 (引用) の外にあるので、「読まれて
 
 結果を見て線・定義は動かしていない。
 - 成果物 (gitignore): `data/eval/ledger_assign_1128/{items_polar.jsonl,pop_polar.py,label_polar.py,labels_polar.json}`
+
+### 4. 厳格な行 (非 weak ∧ 評価済み ∧ supports/contradicts) だけを数えたときの変化 (11-28、読み取りのみ・LLM なし)
+
+本番 DB を SELECT だけで再計算した (active な常設の問い 10 本・active な状況 514 本)。「全行」= 今の挙動、「厳格」= 提案の挙動。
+
+**(a) standing.py:516 の確度の上限**: 上限が掛かるのは leading が `posture_active_prepositioning_jp` かつ確度 high のときだけ (stateful.py:1827-1834)。
+いま active な 10 本のうち leading がそれの問いは **0 本** (prepos-cn/ir/kp/ru は posture_global_no_jp_evidence、残りは trend/threshold 系) なので、**現時点で確度が変わる問いは 0**。
+参考 (日本被害の記事のある行の数、全行 → 厳格): prepos-cn 2→0、prepos-kp 1→0、prepos-ru 2→0、q-295 22→7、q-a02 6→0、q-b65 21→8、q-c69 3→3、q-f2d 32→17、q-6e5 1→0、prepos-ir 0→0。
+つまり将来 H-P1 が leading で high になれば、prepos 系 3 本 (cn/kp/ru) は全行では「日本の直接の根拠あり」で上限が外れるが、厳格では無しと判定され moderate に抑えられる (潜在の変化)。
+
+**(b) カードの件数 `evidence_related_30d` / `evidence_direct_30d` と `evidence_proximity_30d`** (直近 30 日、全行 → 厳格。direct は victim=JP の件数):
+
+| 問い | related (全→厳) | direct (全→厳) | 近さ 直接/間接/不明 全 | 同 厳格 |
+|---|---|---|---|---|
+| prepos-cn | 51→7 | 1→0 | 18/0/32 | 4/0/3 |
+| prepos-ir | 3→0 | 0→0 | 0/0/3 | 0/0/0 |
+| prepos-kp | 6→0 | 0→0 | 2/0/4 | 0/0/0 |
+| prepos-ru | 16→2 | 0→0 | 1/5/10 | 0/0/2 |
+| q-295 (日本の金銭目的) | 130→6 | 18→5 | 67/36/16 | 4/0/1 |
+| q-6e5 | 11→0 | 0→0 | 2/8/1 | 0/0/0 |
+| q-a02 | 64→15 | 4→0 | 23/3/36 | 4/0/11 |
+| q-b65 | 26→0 | 0→0 | 1/12/13 | 0/0/0 |
+| q-c69 | 64→7 | 0→0 | 3/1/60 | 0/0/7 |
+| q-f2d | 155→19 | 14→4 | 54/37/62 | 7/1/11 |
+
+10 本すべてで related が減り (合計 526 → 56)、読者に見える件数の約 9 割が neutral・未評価・weak の行だった。標準の定義にすると「関連の根拠 30 日 130 件」が 6 件になる問いがある (q-295)。近さの内訳は「不明」の比率が上がる (被害国が空の記事が厳格な行に多い)。
+
+**(c) 出典基盤 `compute_source_basis` の確度** (stateful.py:1809 の基盤 ID は 全行 + 新着。ここでは新着を足さず、既存の行を 全行 / 厳格 に分けて比べた = 差の上限の見積り。KEV は cache の 1,808 件):
+active な 514 状況の source_basis の確度 (全 → 厳格): high→high 162、high→medium 73、high→low 10、high→出典なし 40、medium→medium 107、medium→low 18、medium→出典なし 97、low→出典なし 7。出典の数が変わる状況は 499 (97%)。
+ただし `final_confidence` の中で source_basis は **LLM の確度への上限** (`estimate.final_confidence` → `evidence_ceiling`) としてだけ働くので、厳格にすると上限が下がる向きに動き、LLM の確度が上限を超えている状況の確度だけが下がる。「出典なし」になる 144 状況 (28%) は厳格な行がゼロ = 評価済みの根拠がまだ無い状況で、新着が来れば解消する (実運用では新着の記事も basis_ids に入る)。
+→ (c) は影響の範囲が広く (97% の状況で出典数が変わる)、確度を下げる方向の一括変更になるので、**今回の旗には入れない** (別の shadow で確度の最終値の差を比べてから)。
+現時点の主な影響は (b) の件数 (全問いで約 9 割減)。(a) は潜在、(c) は別の検討。
