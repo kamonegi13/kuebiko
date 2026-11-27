@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useFilters, type PeriodType } from "../../state/filters";
 import { SynthesisProse } from "../SynthesisProse";
+import { TruncatedNote } from "../TruncatedNote";
 import { formatJst, formatJstDate } from "../../utils/date";
 import { spotlightApi, type SpotlightSummary, type SourceBasis, SPOTLIGHT_DEFAULT_PERIOD } from "../../api/spotlight";
 import { LedgerView } from "./LedgerView";
@@ -132,6 +133,7 @@ function GlobalSynthesisView() {
               <span>{formatJst(data.latest.generated_at)}</span>
               <span>{data.latest.llm_model}</span>
             </div>
+            <TruncatedNote note={data.latest.truncated_note} />
           </div>
 
           {/* Sections — 2 カラム grid。行内のカード高さは stretch で揃える (隙間ガタつき防止)。
