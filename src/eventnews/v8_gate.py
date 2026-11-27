@@ -1,0 +1,87 @@
+"""eventnews-v8 (n21) の行の関門をまとめて当てる (設計 §3)。LLM は呼ばない・純粋関数。
+
+- facts・caveats: v7 の anchor の関門 + v8 の主体の関門 (``fact_anchor.line_issues``) +
+  日付の関門 (``date_gate``)
+- discrepancies: 相違の関門 (``discrepancy_gate``) + a 側の主体の関門 (conflict の行、subject が
+  空でないとき)
+
+違反は ``fact_anchor.AnchorIssue`` の並び。kind が ``soft:`` / ``note:`` で始まるものは記録用
+(本番では落とさない。``is_hard`` が False)。描画済みのプロンプトから本文・媒体名・記事の時刻を
+読み戻す補助 (``prompt_members``) も持つ (学習の関門と教師の組み立てが同じ照合範囲を使うため)。
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from src.eventnews.date_gate import date_findings
+from src.eventnews.discrepancy_gate import discrepancy_findings
+from src.eventnews.entity_grounding import EntityGate
+from src.eventnews.fact_anchor import AnchorIssue, _line_findings
+from src.eventnews.generator import parse_prompt_member_texts
+from src.eventnews.subject_gate import subject_findings
+from src.eventnews.v8_rows import EventNewsDraftV8
+
+_MEMBER_HEAD = re.compile(r"^\[(\d+)\] \*\*.*\*\* \((.*), ([^,()]*)\)$", re.M)
+_MEMBERS_END = "\n## 識別子カタログ"
+
+
+@dataclass(frozen=True)
+class PromptMembers:
+    """プロンプトの [N] → 見せた本文・媒体名・記事の時刻。"""
+
+    texts: Mapping[int, str]
+    outlets: Mapping[int, str]
+    report_ts: Mapping[int, str]
+
+    @property
+    def attribution(self) -> str:
+        return "\n".join(self.outlets[k] for k in sorted(self.outlets))
+
+
+def prompt_members(prompt: str) -> PromptMembers:
+    head = prompt.split(_MEMBERS_END, 1)[0]
+    outlets: dict[int, str] = {}
+    ts: dict[int, str] = {}
+    for m in _MEMBER_HEAD.finditer(head):
+        outlets[int(m.group(1))] = m.group(2)
+        ts[int(m.group(1))] = m.group(3)
+    return PromptMembers(parse_prompt_member_texts(prompt), outlets, ts)
+
+
+def is_hard(issue: AnchorIssue) -> bool:
+    return not issue.kind.startswith(("soft:", "note:"))
+
+
+def v8_issues(
+    draft: EventNewsDraftV8, members: PromptMembers, subject_gate: EntityGate | None
+) -> tuple[AnchorIssue, ...]:
+    """draft の全行の違反。``subject_gate`` が None なら主体の関門は当てない。"""
+    issues: list[AnchorIssue] = []
+    texts = members.texts
+    for section in ("facts", "caveats"):
+        for pos, row in enumerate(getattr(draft, section)):
+            kinds = _line_findings(row, texts, section, None, subject_gate)
+            if section == "facts" and not 1 <= row.source_index <= len(texts):
+                kinds.append(("source_index_out_of_range", ""))
+            kinds += date_findings(
+                row.text, row.date, row.date_role, row.source_index, texts, members.report_ts
+            )
+            issues.extend(AnchorIssue(section, pos, k, d) for k, d in kinds)
+    for pos, d in enumerate(draft.discrepancies):
+        kinds = discrepancy_findings(d, texts, members.outlets)
+        if subject_gate is not None and d.kind == "conflict" and d.subject.strip():
+            for f in subject_findings(
+                d.text,
+                d.anchor_a,
+                d.subject,
+                d.source_a,
+                texts,
+                subject_gate,
+                section="discrepancies",
+            ):
+                kinds.append((f.kind, f.detail))
+        issues.extend(AnchorIssue("discrepancies", pos, k, det) for k, det in kinds)
+    return tuple(issues)

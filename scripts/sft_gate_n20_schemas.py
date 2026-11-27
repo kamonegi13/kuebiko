@@ -47,6 +47,8 @@ from src.digest.recap_render import thin_sections, uncited_articles  # noqa: E40
 from src.eventnews import fact_anchor  # noqa: E402
 from src.eventnews.entity_grounding import EntityGate  # noqa: E402
 from src.eventnews.generator import parse_prompt_member_texts  # noqa: E402
+from src.eventnews.v8_gate import is_hard, prompt_members, v8_issues  # noqa: E402
+from src.eventnews.v8_rows import V8_PROMPT_MARKER, EventNewsDraftV8  # noqa: E402
 from src.spotlight import staged  # noqa: E402
 from src.synthesis.grounded.slot_render import (  # noqa: E402
     BANNED_IN_CLAUSE,
@@ -145,10 +147,33 @@ def _event_row_errors(
     return errs
 
 
+def _event_news_v8_errors(j: dict[str, Any], user: str) -> list[str]:
+    """n21 の v8 (date / date_role・相違の両側): 本番と同じ ``v8_gate.v8_issues`` の硬い違反。"""
+    try:
+        draft = EventNewsDraftV8.model_validate(j)
+    except ValidationError:
+        return ["v8_row_fields"]
+    members = prompt_members(user)
+    gate = EntityGate(actors=_actors(), attribution=members.attribution)
+    return [
+        f"{i.kind}:{i.section}[{i.position}]" for i in v8_issues(draft, members, gate) if is_hard(i)
+    ]
+
+
 def schema_errors_event_news(j: Any, user: str) -> list[str]:
     if not isinstance(j, dict):
         return ["not_object"]
     errs = _keys(j, EVENT_NEWS_KEYS)
+    if V8_PROMPT_MARKER in user:
+        if not str(j.get("bluf") or "").strip():
+            errs.append("empty_bluf")
+        if not parse_prompt_member_texts(user):
+            return errs + ["no_members_in_prompt"]
+        errs += _event_news_v8_errors(j, user)
+        catalog = {int(x) for x in _CATALOG_LINE.findall(user)}
+        if {int(x) for x in _ID_TOKEN.findall("\n".join(_texts(j)))} - catalog:
+            errs.append("identifier_token_not_in_catalog")
+        return errs
     if not str(j.get("bluf") or "").strip():
         errs.append("empty_bluf")
     texts = parse_prompt_member_texts(user)

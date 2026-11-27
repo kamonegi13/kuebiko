@@ -144,8 +144,10 @@ def test_sft_gate_checks_subject_on_v8_prompts() -> None:
 
     v8 = conv.v8_prompt(_v7_user())
     obj = json.loads(_completion())
-    errs = n20.schema_errors_event_news(obj, v8)
-    assert "subject_missing:facts[0]" in errs
+    # n21 の v8 のプロンプト (date_role の欄がある) は date / date_role・subject を全行に求める
+    assert n20.schema_errors_event_news(obj, v8) == ["v8_row_fields"]
+    for item in obj["facts"]:
+        item.update(date="", date_role="")
     obj["facts"][0]["subject"] = "The vendor"
     obj["facts"][1]["subject"] = "Initech"
     errs = n20.schema_errors_event_news(obj, v8)

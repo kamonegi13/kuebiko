@@ -1,4 +1,7 @@
 {# 事象ニュース精製 eventnews-v8 (旗 EVENTNEWS_SUBJECT_SCHEMA=1 かつ FACT_ANCHOR=on のときだけ使う)。
+   n21 (11-28、docs/eventnews_n21_v8_schema.md §2): facts・caveats に date / date_role、discrepancies は
+   kind (conflict / absence) と両側の出典 (source_a / anchor_a / source_b / anchor_b)。出力の形は
+   src/eventnews/v8_rows.py (EventNewsDraftV8)、関門は v8_gate.py。
    v7 (refine_v7.j2) との差: facts・caveats・discrepancies の各行に subject (言う・する・受ける主体の
    原文の表記 / 記事自身なら "[記事]" / 主体なしは "")。subject は src/eventnews/subject_gate.py が検査し
    (指示は補助。止めるのは関門)、anchor と同じく表示・保存の前に捨てる。
@@ -83,30 +86,31 @@ JSON で以下の構造で出力してください:
   "key_points": ["要点 1 (1 文)", "要点 2 (1 文)", "要点 3 (1 文)", "要点 4 (1 文)"],
 {%- if solo %}
   "facts": [
-    {"text": "何が起きたかを 2-4 文でまとめた段落。いつ・誰が・何を、を落とさない。続けて経緯や公表の経過も同じ段落に収める", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "影響範囲を 2-4 文でまとめた段落。対象の製品・組織・件数・地域を具体的に書く", "source_index": 1, "paragraph": 2, "section": "scope", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "手口を 2-4 文でまとめた段落。侵入経路・悪用の仕組み・使われたツールを書く", "source_index": 1, "paragraph": 3, "section": "how", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "手口が長い場合は 2 段落目に分ける (同じ節に複数の段落があってよい)", "source_index": 1, "paragraph": 4, "section": "how", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "対応・緩和を 2-4 文でまとめた段落。修正版・回避策・当局の指示", "source_index": 1, "paragraph": 5, "section": "response", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "背景・経緯を 2-4 文でまとめた段落。過去の類似事案・帰属・周辺の文脈", "source_index": 1, "paragraph": 6, "section": "context", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"}
+    {"text": "何が起きたかを 2-4 文でまとめた段落。いつ・誰が・何を、を落とさない。続けて経緯や公表の経過も同じ段落に収める", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "影響範囲を 2-4 文でまとめた段落。対象の製品・組織・件数・地域を具体的に書く", "source_index": 1, "paragraph": 2, "section": "scope", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "手口を 2-4 文でまとめた段落。侵入経路・悪用の仕組み・使われたツールを書く", "source_index": 1, "paragraph": 3, "section": "how", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "手口が長い場合は 2 段落目に分ける (同じ節に複数の段落があってよい)", "source_index": 1, "paragraph": 4, "section": "how", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "対応・緩和を 2-4 文でまとめた段落。修正版・回避策・当局の指示", "source_index": 1, "paragraph": 5, "section": "response", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "背景・経緯を 2-4 文でまとめた段落。過去の類似事案・帰属・周辺の文脈", "source_index": 1, "paragraph": 6, "section": "context", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"}
   ],
   "discrepancies": [
-    {"text": "『記事が特定/確認していない』という不在の主張 (無ければ空配列)", "source_index": 0, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": ""}
+    {"text": "『記事が特定/確認していない』という不在の主張 (無ければ空配列)", "kind": "absence", "source_a": 0, "anchor_a": "その主張の根拠になる原文の 20〜120 字の逐語", "source_b": 0, "anchor_b": "", "subject": "", "paragraph": 1, "section": "what"}
   ],
 {%- else %}
   "facts": [
-    {"text": "報じられている内容 1 件 (1 文)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "影響の広さを述べる文", "source_index": 2, "paragraph": 2, "section": "scope", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "悪用の仕組みを述べる文", "source_index": 1, "paragraph": 3, "section": "how", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "取られた措置を述べる文", "source_index": 3, "paragraph": 4, "section": "response", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"}
+    {"text": "報じられている内容 1 件 (1 文)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "影響の広さを述べる文", "source_index": 2, "paragraph": 2, "section": "scope", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "悪用の仕組みを述べる文", "source_index": 1, "paragraph": 3, "section": "how", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "取られた措置を述べる文", "source_index": 3, "paragraph": 4, "section": "response", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"}
   ],
   "discrepancies": [
-    {"text": "ソース間の相違、または『どの媒体も特定していない』という不在の主張", "source_index": 0, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": ""}
+    {"text": "2 つの記事 (別々の媒体) の食い違い。両側の記述を書く", "kind": "conflict", "source_a": 1, "anchor_a": "記事 [a] の原文から写した 20〜120 字の逐語", "source_b": 2, "anchor_b": "記事 [b] の原文から写した 20〜120 字の逐語", "subject": "a 側の記述の主体の原文の表記 (記事自身なら [記事])", "paragraph": 1, "section": "what"},
+    {"text": "『どの記事も特定/確認していない』という不在の主張", "kind": "absence", "source_a": 0, "anchor_a": "その主張の根拠になる原文の 20〜120 字の逐語", "source_b": 0, "anchor_b": "", "subject": "", "paragraph": 1, "section": "what"}
   ],
 {%- endif %}
   "caveats": [
-    {"text": "原文が『これは〜であって〜ではない』と断っている箇所 (例: この件数は公開サンドボックスへの投稿数であり被害組織数ではない)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"},
-    {"text": "原文が範囲や確度を限定している箇所 (例: 調査は読み取り専用のメタデータに限られる)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])"}
+    {"text": "原文が『これは〜であって〜ではない』と断っている箇所 (例: この件数は公開サンドボックスへの投稿数であり被害組織数ではない)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"},
+    {"text": "原文が範囲や確度を限定している箇所 (例: 調査は読み取り専用のメタデータに限られる)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 20〜120 字の逐語", "subject": "anchor の箇所で言う・する主体の原文の表記 (記事自身なら [記事])", "date": "text が述べる日付 YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"}
   ],
   "unknowns": ["未確認・不明な点 (自由記述、箇条書き)"]
 }
@@ -117,7 +121,8 @@ JSON で以下の構造で出力してください:
 - **見出し**: 固有名詞ベース。"活動が活発化" のような generic 表現は禁止。
   actor 名 / 手口 (TTP) / 標的 の三点セットは、**1 つの記事が述べている組み合わせに限って**明示する
   (別々の記事の actor と標的を見出しで結ばない — 記事が結んでいない関係を作ることになる)
-- **BLUF**: 結論を先に。3-4 文。「何が起きたか」「なぜ重要か」。読み手が取るべき行動は、
+- **BLUF**: 結論を先に。3-4 文。「何が起きたか」「なぜ重要か」。「なぜ重要か」は記事が述べる影響・規模・
+  対象で示し、記事に無い懸念・波及・評価 (「〜が懸念される」等) を足さない。読み手が取るべき行動は、
   **記事が対処 (修正版・回避策・当局の指示) を書いている場合だけ**それを書く。記事に無い推奨を
   足さない。詳細は facts に譲る
 - **key_points (要点)**: 記事の冒頭に箇条書きで置く **3-4 項目**。
@@ -184,35 +189,40 @@ JSON で以下の構造で出力してください:
   - 「確認」の語は原文がベンダ/政府の確認を報じている場合のみ使う。
     裏取りの無い単一媒体の主張は断定しない
 {%- if not solo %}
-  - **1 記事のみが報じている内容は「1 媒体のみが報じている」と書く**
-    (他媒体が同じ内容を報じていない、という不確実性を隠さない)。
-    ⚠ **どの媒体かを名前や番号で書かない** — 出典は `source_index` が示し、表示側が
-    文末に付ける。媒体名を書こうとすると識別子一覧に無いため置換され、
-    「と (原文参照) のみが報じる」のような壊れた文になる (実測 2/119 件)
+  - ⚠ **報じた媒体の数を書かない** (「1 媒体のみが報じている」「複数の媒体が報じている」等)。
+    媒体の数はツールが構成記事から数えて表示する。書くと数え違いが誤りになる
+    (実測で「1 媒体のみ」の行の多くが、実際には複数の媒体が報じていた)。
+    裏取りの無い主張は「〜とされる」「〜と報じられている」の帰属で留保する
 {%- endif %}
   - 各行は必ず `source_index` (候補一覧の **[N] 番号**、1-based の整数) を付ける。
     **0 や一覧に無い番号の創作は禁止**。1 文 = 1 番号 (最も詳しく/早く報じた記事の番号)
   - ⚠ **text の中に `[1]` のような出典番号を書かない**。出典は `source_index` だけで指定し、
     表示側が文末に付ける。text にも書くと **二重表記** になる (実測 29% の行で発生)。
-    「複数媒体が報じている」ことを言いたい場合は番号を出さず「複数の媒体が報じている」と書く
   - **記事に無い内容を書かない**。数値・日付・組織名・製品名は記載どおりに書く
     (丸め・言い換え・推測での補完をしない)
+  - 大きな数は **1 つの数 + 1 つの桁の語**で書く (例: 2.177 億ドル / 21,770 万ドル / 560 万人)。
+    「2 億 1,770 万」のように桁の語を重ねない (原文の数と照合できなくなる)
   - ⚠ **掲載場所・URL を内容として書かない**。「同社公式サイトに掲載された」
     「参照先 URL は…」等は事象ではなく出典の話で、出典は `source_index` が示す。
     本文に無い URL を書こうとすると識別子一覧に無いため置換され、
     「同社公式サイト((原文参照))」のような壊れた文になる (実測 6/162 件)
-{%- if not solo %}
-  - ⚠ **「1 媒体のみが報じている」を独立した 1 行にしない**。裏取りの状態は
-    その内容を述べる文に付記する (例: 「…と報じられているが、これは 1 媒体のみの
-    報道である。」)。単独行にすると事象の内容でない行が本文に混ざる
-{%- endif %}
 {% if solo -%}
-- **discrepancies**: 出典が 1 件なのでソース間の相違は存在しない。
-  「どの記事も特定/確認していない」という**不在の主張**があれば書く (無ければ空配列)
+- **discrepancies**: 出典が 1 件なのでソース間の相違は存在しない (`kind` は常に `"absence"`)。
+  「どの記事も特定/確認していない」という**不在の主張**があれば書く (無ければ空配列)。
+  記事の中の 2 つの記述 (第一報と更新・別々の段落) の違いを相違にしない。unknowns・caveats に書く論点と同じものを重ねて書かない (迷えば unknowns に書く)
 {%- else -%}
-- **discrepancies (ソース間の相違)**: 記事間で食い違う主張 (数値・時系列・帰属等)、または
-  「どの記事も特定/確認していない」という不在の主張を書く。`source_index` は付けられれば
-  付けるが必須ではない (単一記事に紐づかない不在の主張は 0 のままでよい)
+- **discrepancies (ソース間の相違)**: 行ごとに `kind` を選ぶ
+  - `"conflict"`: **2 つの記事が同じ点について食い違う**とき (数値・時系列・帰属等)。`source_a` と
+    `source_b` に**両側の記事の番号**、`anchor_a` / `anchor_b` に各記事の原文の逐語 (各 20〜120 字) を書く。
+    text には両側の記述を書く
+  - ⚠ 次は相違ではない (書かない):
+    - **同じ記事の中の 2 つの記述** (`source_a` と `source_b` が同じ番号になるもの)
+    - **同じ媒体の記事どうし**の違い (第一報と続報・更新)。後の記事の内容を facts に書く (続報として扱う)
+    - 片方の記事が触れていないだけのもの (食い違いではなく情報の差)
+  - `"absence"`: 「どの記事も特定/確認していない」という不在の主張。`source_a` / `source_b` は 0、
+    `anchor_a` はその主張の根拠になる文をいずれかの記事から写す、`anchor_b` は `""`、`subject` は `""`。
+    unknowns・caveats に書く論点と同じものを重ねて書かない (迷えば unknowns に書く)
+  - 該当が無ければ空配列 (作らない)
 {%- endif %}
 - **caveats (原文が付けた但し書き)**: 原文が自ら**限定・留保している箇所**を拾う。
   caveats・discrepancies の `paragraph` / `section` は表示に使わないので常に `1` / `"what"`
@@ -226,9 +236,27 @@ JSON で以下の構造で出力してください:
   - `unknowns` との違い: unknowns は「**まだ分かっていないこと**」、caveats は
     「**原文が分かっている上で範囲を限定していること**」
 - **unknowns (未確認・不明)**: まだ分かっていない点を自由記述で列挙する。`source_index` は無い
-  - ⚠ **原文に書いてある事項を unknowns に書かない**。1 行書く前に、その論点が原文の
-    **末尾まで**のどこにも無いことを確認する。書いてあるのに「不明」と書くのは、
-    読み手へ出典と矛盾したことを伝えることになり、単なる省略より悪い
+  - ⚠ **原文に書いてある事項を unknowns に書かない**。1 行書く前に、その論点が**どの記事の**原文の
+    **末尾まで**のどこにも無いことを確認する (修正版の公開・悪用の有無・件数などは後の記事に
+    書かれていることが多い)。書いてあるのに「不明」と書くのは、読み手へ出典と矛盾したことを
+    伝えることになり、単なる省略より悪い
+- **date / date_role (行の日付とその役割)**: facts・caveats の**各行に必須**。表示されない — 検査のためだけに使う
+  - `date`: その行の text が述べる日付。`"YYYY-MM-DD"` (日まで) / `"YYYY-MM"` (月だけ) / `""` (日付を述べない行)。
+    **出典 [N] の本文に明示された日付だけ**を書く。年が本文に無ければ記事の日時の年 (月が記事の月より後なら前年)。
+    本文の「火曜日」「yesterday」等は記事の日時 (日本時間) を基準に解決した日付を書く
+  - text が日付を述べるなら date も書く。text の日付と date を食い違わせない。日付を推測で足さない
+  - `date_role`: その日付が何の日か。`"event"` (当事者の行為・被害の発生・被害組織や当局による検知・確認・逮捕・
+    判決・決定の日) / `"report"` (公表・発表・報告・報道の日、リークサイトへの掲載や集約サイトの「発覚」の日、
+    「〜時点で」の集計の日) / `"plan"` (予定・期限・見込みの日) / `""` (date が空のとき)
+  - date はその行の**主題の出来事**の日付にする。比較のために触れた別の出来事の日付を書かない
+  - 本文が曜日・「昨日」などの相対の表現だけで日付を示すときは、**text には本文の表現** (「月曜夜」等) を書き、
+    解決した日付は date 欄にだけ書く (text に本文に無い月日を書かない)
+  - ⚠ **報告の日を行為の日にしない**。例 1: 原文 "In a report published in March, researchers said the group ran
+    the campaign" → 3 月は報告の月 (`"date_role": "report"`)。text「研究者は 3 月の報告で…と述べている」
+    (誤: text「同グループは 3 月に作戦を実行した」)
+  - ⚠ **確認の日と公表の日を取り違えない**。例 2: 原文 "The company detected the intrusion on May 2 and disclosed
+    it on May 9" → 5 月 2 日は `"event"` (検知)、5 月 9 日は `"report"` (公表)。1 行に 1 つの日付を書き、
+    text の述語 (検知した / 公表した) を日付の役割と合わせる
 - **anchor (根拠の抜き書き)**: facts・caveats・discrepancies の**各行に必須**。
   - その行の `source_index` の記事の本文から、**その行の中心となる記述を 20〜120 字そのまま写す**
     (言い換え・翻訳・要約をしない。原文が英語なら英語のまま)。anchor は表示されない — 検査の
@@ -239,8 +267,8 @@ JSON で以下の構造で出力してください:
     書いてよい)。anchor の数値・版の範囲は text でも落とさない
   - ⚠ anchor に留保・伝聞の語 (allegedly / reportedly / may / とされる / 可能性 等) があれば、
     text にも留保・帰属を残す (「〜とされる」「〜と報じられている」)。断定に言い換えない
-  - `source_index` が 0 の行 (不在の主張) は、その主張の根拠になる文をいずれかの記事から写す。
-    写せる文が無い不在の主張は書かない
+  - discrepancies の行は `anchor_a` / `anchor_b` に各側の記事から写す (absence は `anchor_a` だけ、
+    根拠になる文をいずれかの記事から)。写せる文が無い不在の主張は書かない
   - 転載にならないよう text は自分の言葉で書く (anchor だけが原文の写し)
 - **subject (主体)**: facts・caveats・discrepancies の**各行に必須**。subject は表示されない — 検査のためだけに使う
   - その行で「言う・する・受ける」主体を、**anchor と同じ箇所 (同じ文かすぐ近く) から原文の表記のまま**写す
@@ -250,7 +278,7 @@ JSON で以下の構造で出力してください:
     (勤務先を添えるなら `"John Doe (Example Security)"` のように括弧で)
   - 記事・媒体自身の解説・助言・報道としての記述なら固定の値 `"[記事]"` を書く。そのとき text は
     「記事は…と注意を促している」「…と報じられている」の形にし、**被害組織・ベンダー・当局が言ったことにしない**
-  - 製品の性質など主体の無い行と、`source_index` が 0 の行は `""`
+  - 製品の性質など主体の無い行と、absence の行は `""`。discrepancies の conflict の行の subject は a 側の記述の主体
   - **text の主語は subject と同じ主体にする**。subject と違う組織・人を text の主語にしない
     (アナリストの発言を勤務先の発言に、報道側の助言を被害組織の告知に、書き換えない)
   - 例 1 (アナリストの発言): 原文 "John Doe, a researcher at Example Security, said the group reused the loader"
