@@ -13,7 +13,7 @@ import jinja2
 from src.cti.geopolitical_cap import cap_geopolitical_importance
 from src.cti.geopolitical_cap import cap_mode as geopolitical_cap_mode
 from src.cti.jp_victim_floor import floor_jp_victim_importance
-from src.cti.publication_event import resolve_publication_basis
+from src.cti.publication_event import apply_source_rule_event_date, resolve_publication_basis
 from src.cti.roundup_detector import cap_mode, cap_roundup_importance
 from src.logging_config import get_logger
 from src.pipeline.body_limits import MAX_STORED_BODY_CHARS
@@ -27,6 +27,7 @@ from src.pipeline.summary import (
     event_date_month_form_enabled,
     event_date_precision,
 )
+from src.storage.event_time import report_date_jst
 from src.tools.article_model import PUBLISHED_SOURCE_PAGE, Article
 from src.tools.block_page import (
     BLOCK_PAGE_MAX_LEN,
@@ -1213,6 +1214,19 @@ def _build_briefing(
         summary.compromise_date,
         reference=_ref_date,
     )
+    # T8: 発表の出所の記事で LLM が日付を出さなかったら、決定論の規則が報道日 + disclosed を付ける
+    # (EVENT_DATE_SOURCE_RULE_ONLY、既定 0)。出所の判定はこの規則が唯一の出どころ。
+    _ev, _basis, _rule_filled = apply_source_rule_event_date(
+        _ev,
+        _basis,
+        report_date=report_date_jst(min(_ref_dt, datetime.now(UTC))),
+        article_id=str(getattr(article, "id", "") or ""),
+        article_type=summary.article_type,
+        category=summary.category,
+        feed_title=article.feed_title,
+        feed_url=article.feed_url,
+        account_class=article.account_class or None,
+    )
     if _ev:
         metadata["event_date"] = _ev
         # 発表そのものが出来事の種別 (当局の発表・流出サイト・勧告) は reported → disclosed。
@@ -1226,7 +1240,7 @@ def _build_briefing(
         )
         if _basis:
             metadata["event_date_basis"] = _basis
-        _precision = event_date_precision(summary.event_date, _ev, _basis)
+        _precision = event_date_precision(_ev if _rule_filled else summary.event_date, _ev, _basis)
         if _precision:
             metadata["event_date_precision"] = _precision
     elif _basis == "relative" and event_date_month_form_enabled():

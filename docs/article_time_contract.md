@@ -16,7 +16,7 @@
 ## 2. 取り込みの約束
 - 時刻は**時間帯つき (aware)** で受け、UTC で保存する。時間帯の無い値は経路ごとに既定の時間帯を決めて付ける (黙って UTC とみなさない。TZ を捨てて naive にしない)。
 - **抽出した公開日は保存まで運ぶ** (配信用の情報だけに使わない)。
-- 代用 (取込時刻・更新日・lastmod) で埋めた公開時刻は、代用だと分かる形で残す (§6 の宿題: 出どころの列)。
+- 代用 (取込時刻・更新日・lastmod) で埋めた公開時刻は、代用だと分かる形で残す (`articles.published_at_source`、§6)。
 - Grok の投稿は**投稿の時刻** (`posted_at`) を公開時刻にする (通知メールの受信時刻ではない)。
 
 ## 3. LLM に渡す日付の約束
@@ -54,10 +54,14 @@
 | T13 | 使う側 | Spotlight の前期のラベルが UTC の日付で 1 日ずれ / key_events の日付が取込時刻 / alert の重複判定の時間差の左右が別の基準 / 事象ニュースのプロンプトのメンバー時刻が UTC の ISO | 低 |
 | T14 | 監査 | fill-rate の番兵 `event_date_cyber` が basis を見ず、reported の廃止 (改善) を後退として出す | 低 |
 
-## 6. 直さずに判断を待つもの
-- T4: 公開時刻の出どころの列 (`published_at_source` = page / feed / feed_updated / lastmod / ingest) を足すか (スキーマ変更)。
-- T8: 例外 3 種を出所の規則に一本化するか (LLM の null + 発表の出所 → 決定論で報道日 + disclosed)。
-- T9: `recent_action` に消費者を付けるか、軸から外すか (外すと教師の形が変わる → 次の S と同時)。
+## 6. 判断の結果 (11-28 利用者判断) と残り
+- **T4 (決定、11-28 実装)**: `articles.published_at_source` を足した。値は page / feed / feed_updated / lastmod / post (Grok の投稿時刻) / ingest (出どころが取れず取込時刻) / placeholder (一覧系 watcher の代用)。SSoT は `article_model.PUBLISHED_SOURCES`。全 transport が付け、`_resolve_published` (本処理・prefetch 共通) が置き換えたときは page。**旧行は遡及せず NULL = 不明**。消費者は fill-rate 監査 `published_at_source` と記事詳細 API の `published_at_source`。
+- **T8 (決定、11-28 実装)**: 例外 3 種 (当局の発表・暴露サイト・勧告) の判定は決定論の `publication_event` を唯一の出どころにする。LLM が日付を出さなかった (null / relative) 発表の出所の記事には、報道日 (日本時間) + disclosed を `apply_source_rule_event_date` が付ける。reported→disclosed の `resolve_publication_basis` は互換のため残す (本番の LLM は reported を出さず実質何もしない)。旗 `EVENT_DATE_SOURCE_RULE_ONLY=0|shadow|1` (コード 0 / compose shadow)。**直近 30 日の posted 9,074 行の再現: 変わる行 76 (0.84%、authority 53・advisory 14・leak_site 9)**。出所の規則に当たる 279 行のうち 191 は既に disclosed。プロンプトの例外 3 種の文は s27 の教師と同時に外す (LLM が出した disclosed を決定論と食い違わせないため、それまでは併存)。
+- **T9 (決定: 外す。ただし s27 の教師と同時)**: 軸の `recent_action` は消費者が無い (write-only)。外すと教師・出力の形が変わるので**いまは触らない**。計画:
+  1. s27 の教師 (軸) の生成プロンプト・スキーマ・正解から `recent_action` を除く (定義が `cti/severity_axes` とプロンプトの 2 か所にあるので両方)。
+  2. `severity_axes` のスキーマ・正規化・保存列・`severity_c` の特徴量・detect/severity_s3 の学習特徴から参照を外す。参照が残っていないかをテストで固定する (grep 関門)。
+  3. s26r 系の評価・ML (detect・severity_s3 ほか) を s27 の軸で学び直した版に同時に差し替える (片方だけ戻さない。CLAUDE.md §7 の 10-27・11-17 の切替と同じ手順)。
+  4. DB の既存列・過去の軸は触らない (読み手が無くなるだけ)。戻しはモデルの版履歴と ML の退避ファイル。
 - T6 のプロンプトの 1 行と T5 は、教師の入力とそろえるため次の S (s27) の教師にも同じ変更を当てる。
 
 ## 7. 直した状況 (11-16 夜、feat/article-time-contract = feat/time-ingest + feat/time-consumers + feat/time-llm、未マージ・未デプロイ)
@@ -66,11 +70,12 @@
 | T1 | 済 (persistence.resolve_persisted_published)。⚠ 本文を先に取ってある記事 (thin prefetch の経路) は `_resolve_published` を通らないので置き換わらない (残り) | なし |
 | T2 | 済 (grok_subarticle_source に posted_at) | なし |
 | T3 | ransomware の TZ・Grok の naive は済。RSS の未来日は数えるだけ (ログ published_future)。feed ごとの時間帯の補正は判断待ち | なし |
-| T4 | 判断待ち (§6) | — |
+| T4 | 済 (11-28、`published_at_source`。旧行は NULL。§6) | なし |
 | T5 | 済 (event_time.llm_report_date → report_date_jst)。軸・severity_c は錨でなく公開時刻のまま (取込の上限なし) | LLM_REPORT_DATE_TZ (コード utc / compose jst) |
 | T6 | 保存側の関門は済 (侵害開始日も null)。プロンプトの 1 行は s27 と同時。教師は judgment/recap_corrections.jsonl | RECAP_EVENT_DATE_NULL (コード 0 / compose shadow) |
 | T7 | 済 (legacy・seed を本番の版 2 と同文に、案内文も) | なし (挙動不変) |
-| T8・T9 | 判断待ち (§6) | — |
+| T8 | 済 (11-28、決定論の規則を唯一の出どころに。§6) | EVENT_DATE_SOURCE_RULE_ONLY (コード 0 / compose shadow) |
+| T9 | 計画のみ (§6、s27 の教師と同時) | — |
 | T10〜T12 | 済。`COALESCE(published_at, created_at)` の変種は src/ 全体でテストが禁止 | なし |
 | T13 | 済 (Spotlight のラベル・key_events・alert の重複判定)。残り: Spotlight の候補に渡す `created_at_jst`・alert_dedup_shadow の左右・事象ニュースのプロンプトのメンバー時刻 (学習済みの入力の形のため据え置き) | なし |
 | T14 | 済 | なし |
