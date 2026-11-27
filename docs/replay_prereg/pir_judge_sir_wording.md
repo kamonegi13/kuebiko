@@ -46,4 +46,23 @@
 
 ## 結果
 
-(未実施)
+実施 2026-11-28 07:0x JST (使い捨てコンテナ・worktree の src を :ro・モデル `kuebiko-sft:s26r`・本番と同じ `generate_structured` の呼び出し・同時実行 1)。
+
+### 標本 (逸脱は §1 のとおり)
+- 母集団 336 行 (matched=1 が 36・0 が 300)。抽出 100 = matched=1 全 36 + matched=0 64 (seed 20261128)。stale (pir_rev 不一致) 0 件、実行失敗 0 件。
+  `data/eval/pir_sir_wording_1128/items.jsonl` sha256 `58152e9c7547aa1b88e28f0a21e08da68e85b5e91e2dae16cd5db518b43e761c` (実行前に固定)
+
+### 反転率
+- 旗 0 は保存済みの本番判定と **100/100 一致** (入力・実装の再現を確認)。旗 1 は 98/100 一致
+- **反転 2/100 = 2.0%** (0→1 が 2、1→0 が 0。pir_state_ransomware 1・pir_geopolitical_cyber 1)。プロンプトは 100 件全てで文面が違う (hash 不一致) のに答えはほぼ動かない
+
+### Opus の裁定 (盲検・effort high・1 回・22 呼び出し / 上限 80)
+- 反転 2 組: SIR 文面の答え (matched=1) は **Opus (範囲外) と 0/2 一致**。旗 0 (matched=0) は 2/2 一致。つまり反転 2 件は SIR 文面側の誤り寄り (n=2 で一致率の線 60% の判定は不能)
+- 対照 20 組 (両文面とも同じ答え): Opus との一致 18/20 (matched=1 の 10 組中 8、matched=0 の 10 組中 10)。不一致 2 は両文面とも同じ側の判定で文面と無関係
+- 裁定の記録: `data/eval/pir_sir_wording_1128/opus_results.jsonl`
+
+### 判定
+- §5 の線: 反転率 2.0% ≤ 3% → **旗を 1 にする** (差がほぼ無く、学習時の文面に合う)。反転が 5 未満なので一致率の線は使わない (§5 の最後の規則)
+- 注意 (線の外の所見): 反転 2 件はどちらも「該当にする」側で、Opus は範囲外とした (n=2)。実害は 1 日あたり反転率 2% × 毎時の判定数で、matched=1 の偽陽性が週に数件増える程度。
+  切替後は `pir_llm_judgments` の matched=1 の件数が前の週より増えていないかを数日見る
+- 戻し: `.env` の `PIR_JUDGE_SIR_WORDING` を消す (旗はコードの branch `feat/pir-judge-sir-wording` を main に入れるまで本番には存在しない)。本番への適用 (branch の merge と `.env`) は本記録の範囲外
