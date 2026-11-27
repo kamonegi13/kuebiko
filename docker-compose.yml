@@ -311,7 +311,7 @@ services:
       # 翻訳のインドの数の単位 (lakh・crore) の換算を照合して記録する (2026-11-16): 0 / shadow (ログのみ、出力は不変)
       TRANSLATE_INDIAN_UNITS_CHECK: ${TRANSLATE_INDIAN_UNITS_CHECK:-shadow}
       # LLM に渡す報道日・公開日の時間帯 (2026-11-16、docs/article_time_contract.md §3): utc = 従来 / jst = 日本時間の日付
-      LLM_REPORT_DATE_TZ: ${LLM_REPORT_DATE_TZ:-jst}
+      LLM_REPORT_DATE_TZ: ${LLM_REPORT_DATE_TZ:-utc}
       # recap の発生日を保存しない (T6): 0 / shadow (ログ recap_event_date_null のみ) / 1
       RECAP_EVENT_DATE_NULL: ${RECAP_EVENT_DATE_NULL:-shadow}
       EVENT_DATE_SOURCE_RULE_ONLY: ${EVENT_DATE_SOURCE_RULE_ONLY:-shadow}

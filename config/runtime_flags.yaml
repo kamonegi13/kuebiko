@@ -729,12 +729,12 @@ flags:
   doc: CLAUDE.md §7 (11-28) / docs/article_time_contract.md T8
 - name: LLM_REPORT_DATE_TZ
   code_default: utc
-  compose_default: jst
-  prod_expected: null
+  compose_default: utc
+  prod_expected: utc
   values: utc|jst
-  state: judging
-  decide_by: '2026-12-12'
-  decision: feat/article-time-contract のマージ・デプロイ後に出力の分布を見る
+  state: off
+  decide_by: null
+  decision: 軸・severity_c の学習時の入力が UTC の日付のため、s27 の教師に同じ変更を当てて切り替えるまで utc (11-28)
   doc: docs/article_time_contract.md T5
 - name: RECAP_EVENT_DATE_NULL
   code_default: '0'
