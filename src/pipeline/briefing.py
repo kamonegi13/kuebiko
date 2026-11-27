@@ -330,6 +330,7 @@ async def _summarize_and_build(
         category=summary.category,
         body=llm_body,
         published=_published.strftime("%Y-%m-%d") if _published else None,
+        article_id=article.id,
     )
 
     # c. Phase 4: 機械的 IOC 抽出 + アクター名正規化

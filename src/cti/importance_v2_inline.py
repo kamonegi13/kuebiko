@@ -72,6 +72,7 @@ async def classify_axes_inline(
     category: str,
     body: str = "",
     published: str | None = None,
+    article_id: str | None = None,
 ) -> tuple[dict[str, str] | None, str]:
     """eligible なら深刻度の軸を 1 回 LLM で取る。不適格・失敗は ``(None, "")``。
 
@@ -83,14 +84,15 @@ async def classify_axes_inline(
     """
     if not inline_axes_enabled() or not axes_eligible(importance, category):
         return None, ""
-    from src.cti.severity_axes import classify_axes
+    from src.cti.severity_axes import article_scope, classify_axes
 
     try:
         llm = _axes_llm()
     except Exception as e:  # noqa: BLE001 — client を組めなくても本処理を止めない
         _log.warning("routing_v2_inline_axes_client_failed", error=type(e).__name__)
         return None, ""
-    axes = await classify_axes(llm, title, summary, body, published)
+    with article_scope(article_id):
+        axes = await classify_axes(llm, title, summary, body, published)
     if axes is None:
         return None, ""
     try:

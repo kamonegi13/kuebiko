@@ -135,3 +135,55 @@ async def test_classify_axes_applies_fix(monkeypatch: pytest.MonkeyPatch) -> Non
     out = await sa.classify_axes(llm, "t", "s")
     assert out is not None
     assert out.recoverability == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_classify_axes_logs_article_id_from_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AXES_RECOVERABILITY_FIX", "shadow")
+    llm: Any = AsyncMock()
+    llm.generate_structured.return_value = _axes("disruption")
+    with capture_logs() as logs, sa.article_scope("art-1"):
+        await sa.classify_axes(llm, "t", "s")
+    events = [e for e in logs if e["event"] == "axes_recoverability_inconsistent"]
+    assert [e["article_id"] for e in events] == ["art-1"]
+    assert sa.current_article_id() is None  # スコープを出たら戻る
+
+
+@pytest.mark.asyncio
+async def test_ensure_axes_threads_article_id_into_shadow_log(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.synthesis.grounded.detect_ml import ensure_axes
+
+    monkeypatch.setenv("AXES_RECOVERABILITY_FIX", "shadow")
+    llm: Any = AsyncMock()
+    llm.generate_structured.return_value = _axes("disruption")
+
+    async def _classify(title: str, summary: str) -> dict[str, str] | None:
+        axes = await sa.classify_axes(llm, title, summary)
+        return axes.model_dump() if axes is not None else None
+
+    repo: Any = AsyncMock()
+    repo.get_severity_axes = lambda ids: {}
+    repo.set_severity_axes = lambda *a, **k: None
+    with capture_logs() as logs:
+        await ensure_axes(repo, [("a1", "t", "s"), ("a2", "t", "s")], _classify, model_label="m")
+    ids = sorted(e["article_id"] for e in logs if e["event"] == "axes_recoverability_inconsistent")
+    assert ids == ["a1", "a2"]
+
+
+@pytest.mark.asyncio
+async def test_inline_axes_logs_article_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.cti import importance_v2_inline as inline
+
+    monkeypatch.setenv("AXES_RECOVERABILITY_FIX", "shadow")
+    monkeypatch.setenv("ROUTING_V2_INLINE_AXES", "1")
+    llm: Any = AsyncMock()
+    llm.generate_structured.return_value = _axes("disruption")
+    monkeypatch.setattr(inline, "_axes_llm", lambda: llm)
+    with capture_logs() as logs:
+        await inline.classify_axes_inline(
+            "t", "s", importance="high", category="breach", article_id="in-1"
+        )
+    events = [e for e in logs if e["event"] == "axes_recoverability_inconsistent"]
+    assert [e["article_id"] for e in events] == ["in-1"]

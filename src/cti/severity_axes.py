@@ -23,7 +23,9 @@ from __future__ import annotations
 import math
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
@@ -421,6 +423,23 @@ def normalize_recoverability(axes: SeverityAxes) -> tuple[SeverityAxes, bool]:
     return axes.model_copy(update={"recoverability": target}), True
 
 
+_ARTICLE_ID: ContextVar[str | None] = ContextVar("severity_axes_article_id", default=None)
+
+
+@contextmanager
+def article_scope(article_id: str | None) -> Iterator[None]:
+    """この間の ``classify_axes`` の shadow ログに記事 id を付ける (呼び手の署名を変えない)。"""
+    token = _ARTICLE_ID.set(article_id)
+    try:
+        yield
+    finally:
+        _ARTICLE_ID.reset(token)
+
+
+def current_article_id() -> str | None:
+    return _ARTICLE_ID.get()
+
+
 def apply_recoverability_fix(
     axes: SeverityAxes | None, article_id: str | None = None
 ) -> SeverityAxes | None:
@@ -467,7 +486,7 @@ async def classify_axes(
             max_tokens=max_tokens,
             think=False,
         )
-        return apply_recoverability_fix(result, article_id)
+        return apply_recoverability_fix(result, article_id or current_article_id())
     except Exception as exc:  # noqa: BLE001 — 軸の失敗で detect / 毎時の段を止めない
         _log.warning("severity_axes_classify_failed", error=type(exc).__name__)
         return None
