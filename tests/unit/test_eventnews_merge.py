@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from src.eventnews.merge import MergeGroup, candidate_pairs_by_entity, plan_merges
 
@@ -249,6 +250,48 @@ def test_frequent_entity_pairs_requires_cos_cross_item_and_no_roundup() -> None:
     assert got == {("a", "b"), ("b", "d")}
 
 
+def test_frequent_entity_pairs_recent_gap_adds_low_cos_pairs_within_gap() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from src.eventnews.merge import frequent_entity_pairs
+
+    tool = ("tool", "cairn")
+    t0 = datetime(2026, 11, 20, 10, tzinfo=UTC)
+    kwargs = {
+        "uncapped": {"a": {tool}, "b": {tool}, "c": {tool}},
+        "capped": {"a": frozenset(), "b": frozenset(), "c": frozenset()},
+        "item_of": {"a": "i1", "b": "i2", "c": "i3"},
+        # どの組も cos < 0.80
+        "vectors": {"a": _v(1, 0), "b": _v(1, 1), "c": _v(0, 1)},
+        "roundups": set(),
+        "threshold": 0.80,
+        "article_ts": {"a": t0, "b": t0 + timedelta(hours=5), "c": t0 + timedelta(hours=60)},
+    }
+
+    assert frequent_entity_pairs(**kwargs) == set()  # type: ignore[arg-type]
+    got = frequent_entity_pairs(**kwargs, recent_gap=timedelta(hours=24))  # type: ignore[arg-type]
+    assert got == {("a", "b")}  # c は 55h 以上離れる
+
+
+def test_frequent_entity_pairs_recent_gap_needs_timestamps() -> None:
+    from datetime import timedelta
+
+    from src.eventnews.merge import frequent_entity_pairs
+
+    tool = ("tool", "cairn")
+    got = frequent_entity_pairs(
+        uncapped={"a": {tool}, "b": {tool}},
+        capped={"a": frozenset(), "b": frozenset()},
+        item_of={"a": "i1", "b": "i2"},
+        vectors={"a": _v(1, 0), "b": _v(1, 1)},
+        roundups=set(),
+        threshold=0.80,
+        recent_gap=timedelta(hours=24),
+    )
+
+    assert got == set()
+
+
 class TestCveDisjointGate:
     """別の CVE を主題にする同ベンダ勧告どうしを統合しない (2026-10-12)。"""
 
@@ -457,3 +500,163 @@ class TestReportPeriodGate:
         periods = {"a1": "2026-07", "a2": "2026-07"}
 
         assert len(self._plan(periods, gate=True)) == 1
+
+
+class TestHubRescueBlockAndClosureRecheck:
+    """統合の精度 (2026-11-20、11-19 監査 D3 I-5・I-6)。
+
+    - 辺 1 本の救済は「単独記事 ⇔ 小さな事象」の設計なのに、勧告のハブ (8 記事以上) へ
+      直接・推移で論説などが入っていた (決定 401 は小さな事象を経由してハブへ)。
+    - 焦点の照合は組ごとなので、A–B・B–C を結ぶと A–C の conflict が見られず、別々の被害者の
+      リーク掲載が 1 つの事象に入っていた (決定 359〜362)。
+    """
+
+    @staticmethod
+    def _ents(keys: list[str]) -> dict[str, frozenset[tuple[str, str]]]:
+        return {k: frozenset({_E, _F}) for k in keys}
+
+    def _hub_plan(self, **kw: object) -> list[MergeGroup]:
+        hub = [f"h{i}" for i in range(8)]
+        item_of = {**dict.fromkeys(hub, "hub"), "c1": "small", "c2": "small", "s": "single"}
+        keys = list(item_of)
+        approved = [("h0", "c1"), ("h1", "c2"), ("c1", "s")]
+        return plan_merges(
+            item_of=item_of,
+            first_seen={"hub": "2026-11-01", "small": "2026-11-02", "single": "2026-11-03"},
+            entities=self._ents(keys),
+            vectors={k: _v(1, 0.001 * i) for i, k in enumerate(keys)},
+            approved=approved,
+            single_edge_ok={("c1", "s")},
+            **kw,  # type: ignore[arg-type]
+        )
+
+    def test_rescue_transitively_into_hub_is_blocked(self) -> None:
+        blocked: list[tuple[str, str]] = []
+        got = self._hub_plan(
+            hub_rescue_block_size=8, hub_rescue_enforce=True, rescue_blocked_out=blocked
+        )
+        assert [(g.target, set(g.absorbed)) for g in got] == [("hub", {"small"})]
+        assert blocked == [("single", "small")]
+
+    def test_rescue_block_shadow_keeps_merge_but_records(self) -> None:
+        blocked: list[tuple[str, str]] = []
+        got = self._hub_plan(
+            hub_rescue_block_size=8, hub_rescue_enforce=False, rescue_blocked_out=blocked
+        )
+        assert [(g.target, set(g.absorbed)) for g in got] == [("hub", {"small", "single"})]
+        assert blocked == [("single", "small")]
+
+    def test_default_is_unchanged(self) -> None:
+        got = self._hub_plan()
+        assert [(g.target, set(g.absorbed)) for g in got] == [("hub", {"small", "single"})]
+
+    def _chain_plan(self, **kw: object) -> list[MergeGroup]:
+        from src.eventnews.merge import LinkVerdict
+
+        item_of = {"a1": "i1", "a2": "i1", "b1": "i2", "b2": "i2", "c1": "i3", "c2": "i3"}
+        keys = list(item_of)
+
+        def veto(x: str, y: str) -> LinkVerdict | None:
+            return LinkVerdict("conflict", "別の被害者") if {x, y} == {"i1", "i3"} else None
+
+        return plan_merges(
+            item_of=item_of,
+            first_seen={"i1": "2026-11-01", "i2": "2026-11-02", "i3": "2026-11-03"},
+            entities=self._ents(keys),
+            vectors={k: _v(1, 0.001 * i) for i, k in enumerate(keys)},
+            approved=[("a1", "b1"), ("a2", "b2"), ("b1", "c1"), ("b2", "c2")],
+            link_veto=veto,
+            **kw,  # type: ignore[arg-type]
+        )
+
+    def test_closure_recheck_splits_conflicting_member(self) -> None:
+        out: list[object] = []
+        got = self._chain_plan(closure_recheck=True, closure_enforce=True, closure_out=out)
+        assert [(g.target, g.absorbed) for g in got] == [("i1", ("i2",))]
+        assert len(out) == 1
+
+    def test_closure_recheck_shadow_records_only(self) -> None:
+        out: list[object] = []
+        got = self._chain_plan(closure_recheck=True, closure_enforce=False, closure_out=out)
+        assert [(g.target, set(g.absorbed)) for g in got] == [("i1", {"i2", "i3"})]
+        assert len(out) == 1
+
+    def test_without_recheck_conflict_passes_through_chain(self) -> None:
+        got = self._chain_plan()
+        assert [(g.target, set(g.absorbed)) for g in got] == [("i1", {"i2", "i3"})]
+
+
+def test_closure_recheck_keeps_links_of_the_remaining_group() -> None:
+    t = TestHubRescueBlockAndClosureRecheck()
+    got = t._chain_plan(closure_recheck=True, closure_enforce=True, closure_out=[])
+    assert got and {(lk.item_a, lk.item_b) for lk in got[0].links} == {("i1", "i2")}
+
+
+def test_frequent_pairs_skip_two_leak_site_postings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """11-20: 流出サイトの掲載どうしは定型文で cos が高く、グループ名 (頻出) だけで別々の
+    被害者が統合されていた (決定 359〜362)。掲載と報道の組は従来どおり候補に残す。"""
+    from src.eventnews.merge import frequent_entity_pairs
+
+    group = ("actor", "examplegroup")
+    kwargs = {
+        "uncapped": {"rl_a": {group}, "rl_b": {group}, "news": {group}},
+        "capped": {"rl_a": frozenset(), "rl_b": frozenset(), "news": frozenset()},
+        "item_of": {"rl_a": "i1", "rl_b": "i2", "news": "i3"},
+        "vectors": {"rl_a": _v(1, 0), "rl_b": _v(1, 0), "news": _v(1, 0.05)},
+        "roundups": set(),
+        "threshold": 0.80,
+    }
+    monkeypatch.delenv("EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE", raising=False)
+    assert frequent_entity_pairs(**kwargs) == {("news", "rl_a"), ("news", "rl_b")}  # type: ignore[arg-type]
+
+    monkeypatch.setenv("EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE", "0")
+    assert ("rl_a", "rl_b") in frequent_entity_pairs(**kwargs)  # type: ignore[arg-type]
+
+
+def test_frequent_entity_pairs_recent_gap_skips_leak_listing_pairs() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from src.eventnews.merge import frequent_entity_pairs
+
+    grp = ("actor", "lockbit")
+    t0 = datetime(2026, 11, 20, 10, tzinfo=UTC)
+    got = frequent_entity_pairs(
+        uncapped={"a": {grp}, "b": {grp}, "c": {grp}},
+        capped={"a": frozenset(), "b": frozenset(), "c": frozenset()},
+        item_of={"a": "i1", "b": "i2", "c": "i3"},
+        vectors={"a": _v(1, 0), "b": _v(1, 1), "c": _v(0, 1)},
+        roundups=set(),
+        threshold=0.80,
+        article_ts={"a": t0, "b": t0 + timedelta(hours=3), "c": t0 + timedelta(hours=4)},
+        recent_gap=timedelta(hours=24),
+        titles={
+            "a": "LockBit 5.0、被害組織 6 件をリークサイトに掲載",
+            "b": "LockBit: victim-a.example (US)",
+            "c": "LockBit 幹部を米司法省が起訴",
+        },
+    )
+
+    # a・b は掲載の形 (外す)。b-c も b が掲載の形なので外す。cos 高い組は無い
+    assert got == set()
+
+
+def test_frequent_entity_pairs_recent_gap_skips_digest_articles() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from src.eventnews.merge import frequent_entity_pairs
+
+    vic = ("victim_org", "binance")
+    t0 = datetime(2026, 11, 20, 10, tzinfo=UTC)
+    kwargs = {
+        "uncapped": {"a": {vic}, "b": {vic}},
+        "capped": {"a": frozenset(), "b": frozenset()},
+        "item_of": {"a": "i1", "b": "i2"},
+        "vectors": {"a": _v(1, 0), "b": _v(1, 1)},
+        "roundups": set(),
+        "threshold": 0.80,
+        "article_ts": {"a": t0, "b": t0 + timedelta(hours=3)},
+        "recent_gap": timedelta(hours=24),
+    }
+
+    assert frequent_entity_pairs(**kwargs) == {("a", "b")}  # type: ignore[arg-type]
+    assert frequent_entity_pairs(**kwargs, digests={"a"}) == set()  # type: ignore[arg-type]

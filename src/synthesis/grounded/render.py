@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -20,6 +21,7 @@ from pydantic_core import CoreSchema
 
 from src.logging_config import get_logger
 from src.ops.generation_inputs import record_generation_input
+from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.storage.run_history import StatusSynthesisRecord
 from src.synthesis.grounded.estimate import (
     STRONG_ATTRIBUTION,
@@ -218,8 +220,10 @@ class _WireSectionsCoT(BaseModel):
 _BODY_SALIENCE_RATIO = 0.5
 #: 下限 = これ未満には絞らない (daily は moved 中央 5 件なので実質「全件」になる)。
 _MOVED_SECTION_MIN: dict[str, int] = {"daily": 12, "weekly": 12, "monthly": 15}
-#: 上限 = 病的な期間での暴走を防ぐ安全弁 (40 件 × 1-2 文 ≒ 5,600 字で出力上限内)。
-_MOVED_SECTION_MAX: dict[str, int] = {"daily": 12, "weekly": 40, "monthly": 40}
+#: 上限 = 病的な期間での暴走を防ぐ安全弁。weekly は 09-15 に 40 へ広げたが、本文 43 件・
+#: 入力 3.2 万トークンで出力上限 (10,000) に 4/4 回当たり、後ろの節が空のまま途中で切れて
+#: 投稿されていた (9 週)。12 (+PIR 保証 6) に戻す (2026-11-20、11-19 監査 P0-2 の暫定)。
+_MOVED_SECTION_MAX: dict[str, int] = {"daily": 12, "weekly": 12, "monthly": 40}
 
 #: 継続中の判定 (standing) も **同じ重要度基準**で選ぶ (2026-09-15)。weekly では軌跡射影の
 #: no_change 判定がそのまま載り 22 件 = 3.2k tok を占めていた。daily は上流
@@ -456,6 +460,7 @@ class RenderPlan:
     listed_ids: tuple[str, ...] = ()
     standing_ids: tuple[str, ...] = ()
     relation_lines: tuple[str, ...] = ()
+    standing_omitted: int = 0
 
 
 def _anchor_relations_enabled() -> bool:
@@ -607,24 +612,19 @@ def build_render_plan(
         if a in claim_by_id and b in claim_by_id and _anchor_relations_enabled()
     ][:8]
     mode = _headline_mode(head)
-    prompt = _render(
+    prompt = _render_prompt(
         template,
+        est=est,
         period_label=period_label,
-        headline_id=head.id if head else "",
-        headline_view=_judgment_view(head) if head else None,
-        headline_mode=mode,
-        moved=[_judgment_view(j) for j in moved],
-        moved_list=[_judgment_line(j) for j in moved_list],
+        head=head,
+        mode=mode,
+        moved=moved,
+        moved_list=moved_list,
         moved_omitted=moved_omitted,
-        section_min_sentences=_SECTION_SENTENCES.get(est.period_type, (2, 5))[0],
-        section_max_sentences=_SECTION_SENTENCES.get(est.period_type, (2, 5))[1],
-        standing=[_judgment_view(j) for j in standing],
+        standing=standing,
         standing_omitted=standing_omitted,
-        pir_rollup=_pir_rollup(
-            est.judgments,
-            shown_ids=frozenset(
-                j.id for j in (*([head] if head else []), *moved, *moved_list, *standing)
-            ),
+        shown_ids=frozenset(
+            j.id for j in (*([head] if head else []), *moved, *moved_list, *standing)
         ),
         relation_lines=relation_lines,
         cot_notes=cot_notes_enabled() if cot_notes is None else cot_notes,
@@ -641,6 +641,84 @@ def build_render_plan(
         listed_ids=tuple(j.id for j in moved_list),
         standing_ids=tuple(j.id for j in standing),
         relation_lines=tuple(relation_lines),
+        standing_omitted=standing_omitted,
+    )
+
+
+def _render_prompt(
+    template: str,
+    *,
+    est: Estimate,
+    period_label: str,
+    head: KeyJudgment | None,
+    mode: str,
+    moved: Sequence[KeyJudgment],
+    moved_list: Sequence[KeyJudgment],
+    moved_omitted: int,
+    standing: Sequence[KeyJudgment],
+    standing_omitted: int,
+    shown_ids: frozenset[str],
+    relation_lines: Sequence[str],
+    cot_notes: bool,
+) -> str:
+    """render のプロンプトを描く。束に分けて書かせる形 (``slot_chunk``) と共有する。"""
+    return _render(
+        template,
+        period_label=period_label,
+        headline_id=head.id if head else "",
+        headline_view=_judgment_view(head) if head else None,
+        headline_mode=mode,
+        moved=[_judgment_view(j) for j in moved],
+        moved_list=[_judgment_line(j) for j in moved_list],
+        moved_omitted=moved_omitted,
+        section_min_sentences=_SECTION_SENTENCES.get(est.period_type, (2, 5))[0],
+        section_max_sentences=_SECTION_SENTENCES.get(est.period_type, (2, 5))[1],
+        standing=[_judgment_view(j) for j in standing],
+        standing_omitted=standing_omitted,
+        pir_rollup=_pir_rollup(est.judgments, shown_ids=shown_ids),
+        relation_lines=list(relation_lines),
+        cot_notes=cot_notes,
+    )
+
+
+def render_chunk_prompt(
+    *,
+    est: Estimate,
+    plan: RenderPlan,
+    period_label: str,
+    moved_ids: Sequence[str],
+    standing_ids: Sequence[str],
+    first: bool,
+    template: str,
+) -> str:
+    """束 1 つ分のプロンプト (その束の判定だけを本文に載せる)。
+
+    見出しの判定・一覧・省略件数の注記は第 1 束だけに載せる。SIR 対応と関係の行は全束で同じ
+    (``shown_ids`` は全体の掲載に揃える)。
+    """
+    by_id = {j.id: j for j in est.judgments}
+    shown = frozenset(
+        [
+            *([plan.head.id] if plan.head else []),
+            *plan.moved_ids,
+            *plan.listed_ids,
+            *plan.standing_ids,
+        ]
+    )
+    return _render_prompt(
+        template,
+        est=est,
+        period_label=period_label,
+        head=plan.head if first else None,
+        mode=plan.mode,
+        moved=[by_id[i] for i in moved_ids if i in by_id],
+        moved_list=[by_id[i] for i in plan.listed_ids if i in by_id] if first else [],
+        moved_omitted=plan.omitted_count if first else 0,
+        standing=[by_id[i] for i in standing_ids if i in by_id],
+        standing_omitted=plan.standing_omitted if first else 0,
+        shown_ids=shown,
+        relation_lines=plan.relation_lines,
+        cot_notes=False,
     )
 
 
@@ -658,6 +736,7 @@ def _collapse_runaway(sections: _WireSections, *, period_label: str) -> _WireSec
     """各節の反復暴走を畳む (2026-09-25、``text_guard``)。畳んだら記録する — 黙って直すと
     モデルの暴走率が見えなくなる (09-19 の spotlight 126 件と同じ理由)。"""
     from src.synthesis.text_guard import collapse_repetition
+    from src.tools.text_budget import trim_to_boundary
 
     update: dict[str, str] = {}
     for name in _SECTION_FIELDS:
@@ -665,15 +744,17 @@ def _collapse_runaway(sections: _WireSections, *, period_label: str) -> _WireSec
         fixed, runs = collapse_repetition(text)
         cap = _HEADLINE_MAX_CHARS if name == "headline" else _SECTION_MAX_CHARS
         if len(fixed) > cap:
-            # 反復でない暴走 (言語の逸脱など) は畳めない — 配信を守るため上限で切って記録する
+            # 反復でない暴走・出力上限での途中切れは畳めない。文の途中で切らず、行 → 文の
+            # 境界で縮めて省いた件数を明示する (2026-11-20、11-19 監査 P0-2)
+            fixed, omitted = trim_to_boundary(fixed, cap)
             _log.warning(
                 "synthesis_section_truncated",
                 section=name,
-                chars=len(fixed),
+                chars=len(text),
                 cap=cap,
+                omitted=omitted,
                 period=period_label,
             )
-            fixed = fixed[:cap]
             runs = runs or 1
         if runs:
             update[name] = fixed
@@ -694,13 +775,20 @@ async def _llm_sections(
     schema: type[_WireSections] | type[_WireSectionsCoT] = (
         _WireSectionsCoT if cot else _WireSections
     )
-    raw = await llm.generate_structured(
-        plan.prompt,
-        schema,
-        temperature=_TEMPERATURE,
-        max_tokens=_MAX_TOKENS_BY_PERIOD.get(est.period_type, _MAX_TOKENS),
-        think=False,
-    )
+    from src.tools.llm_truncation import watch_truncation
+
+    with watch_truncation() as probe:
+        raw = await llm.generate_structured(
+            plan.prompt,
+            schema,
+            temperature=_TEMPERATURE,
+            max_tokens=_MAX_TOKENS_BY_PERIOD.get(est.period_type, _MAX_TOKENS),
+            think=False,
+        )
+    if probe.truncated:
+        degraded = _degraded_if_on(plan, est)
+        if degraded is not None:
+            return degraded
     if isinstance(raw, _WireSectionsCoT):
         # 下流 (射影・保存・表示) は CoT 欄を知らない。長さだけ観測に残す
         # (「欄は作ったが空だった」を後から数えられるようにする)。
@@ -709,12 +797,95 @@ async def _llm_sections(
     return raw
 
 
+def _degraded_if_on(plan: RenderPlan, est: Estimate) -> _WireSections | None:
+    """旧経路の出力が上限に当たったとき、LLM の節を捨てて部品なしの決定論の組み立てに倒す。
+
+    旗 ``SYNTHESIS_LENGTH_GATE=1`` のときだけ (shadow は記録のみ、2026-11-20)。救済された JSON は
+    後ろの節が空のまま検証を通るため、作り直し (LLM の再試行はしない) で 6 節を埋める。
+    """
+    from src.synthesis.grounded.length_gate import length_gate_mode
+    from src.synthesis.grounded.slot_render import WireJudgmentClauses, assemble_sections
+
+    mode = length_gate_mode()
+    _log.warning("synthesis_render_degraded", period_type=est.period_type, mode=mode)
+    if mode != "on":
+        return None
+    sections, _ = assemble_sections(WireJudgmentClauses(), est=est, plan=plan, fit=True)
+    return sections
+
+
+async def _pattern_sections_if_on(
+    *,
+    llm: LLMClient,
+    est: Estimate,
+    period_label: str,
+    attrs: Mapping[str, JudgmentAttrs] | None,
+    moved_questions: Sequence[str],
+) -> _WireSections | None:
+    """旗 ``SYNTHESIS_PATTERNS=1`` かつ属性ありのときだけパターン版を作る。失敗は None。"""
+    from src.tools.n20_flags import synthesis_patterns_mode
+
+    if attrs is None or synthesis_patterns_mode() != "on":
+        return None
+    from src.synthesis.grounded.pattern_render import render_pattern_sections
+
+    try:
+        return await render_pattern_sections(
+            llm=llm,
+            est=est,
+            period_label=period_label,
+            attrs=attrs,
+            moved_questions=moved_questions,
+        )
+    except Exception as e:  # noqa: BLE001 — パターン版の失敗は現行の描き方に倒す
+        _log.warning("synthesis_pattern_render_failed", error=str(e)[:160])
+        return None
+
+
+async def _pattern_shadow(
+    *,
+    llm: LLMClient,
+    est: Estimate,
+    period_label: str,
+    attrs: Mapping[str, JudgmentAttrs] | None,
+    moved_questions: Sequence[str],
+) -> None:
+    """旗 shadow: 現行で配信する節が決まった後に、パターン版を別に作って件数を記録する。"""
+    from src.tools.n20_flags import synthesis_patterns_mode
+
+    if attrs is None or synthesis_patterns_mode() != "shadow":
+        return
+    from src.synthesis.grounded.pattern_render import shadow_patterns
+
+    await shadow_patterns(
+        llm=llm, est=est, period_label=period_label, attrs=attrs, moved_questions=moved_questions
+    )
+
+
+#: 判定がある期間に空であってはならない節 (旧経路で出力上限に当たると後ろから空になる)
+_REQUIRED_SECTIONS = ("headline", "weight_section", "pir_section")
+
+
+def _log_missing_sections(sections: _WireSections, *, period_label: str) -> None:
+    """必須の節が空なら記録する (11-20、11-19 監査 D1)。
+
+    出力上限に当たった JSON は救済で括弧を閉じられ、全欄に既定値 "" があるので検証を通る。
+    ``llm_usage.hit_token_cap`` と合わせて、上限到達で節が欠けたことを生成物の側でも残す。
+    出力は変えない (縮める・作り直す関門は SYNTHESIS_LENGTH_GATE の設計で別に入れる)。
+    """
+    missing = [name for name in _REQUIRED_SECTIONS if not getattr(sections, name).strip()]
+    if missing:
+        _log.warning("synthesis_sections_missing", period=period_label, missing=missing)
+
+
 async def render_sections(
     *,
     llm: LLMClient,
     est: Estimate,
     period_label: str,
     prev_headline_judgment_id: str | None = None,
+    attrs: Mapping[str, JudgmentAttrs] | None = None,
+    moved_questions: Sequence[str] = (),
 ) -> _WireSections:
     """Estimate のみを入力に、制約付きで narrative セクションを LLM render する。
 
@@ -750,7 +921,14 @@ async def render_sections(
         },
     )
     legacy = lambda: _llm_sections(llm, plan, est, cot=cot)  # noqa: E731
+    patterned = await _pattern_sections_if_on(
+        llm=llm, est=est, period_label=period_label, attrs=attrs, moved_questions=moved_questions
+    )
+    if patterned is not None:
+        # パターン版の見出しは横断の文。単独判定の見出しの関門 (_guard_headline) は掛けない
+        return _collapse_runaway(patterned, period_label=period_label)
     sections = await choose_sections(llm=llm, est=est, period_label=period_label, legacy=legacy)
+    _log_missing_sections(sections, period_label=period_label)
     sections = _collapse_runaway(sections, period_label=period_label)
     sections = _guard_headline(sections, head, mode)
     # 反復抑制 (2026-08-07): daily の quiet 日に前日と同一の standing 判定が headline へ
@@ -770,6 +948,9 @@ async def render_sections(
                 )
             }
         )
+    await _pattern_shadow(
+        llm=llm, est=est, period_label=period_label, attrs=attrs, moved_questions=moved_questions
+    )
     return sections
 
 
@@ -781,6 +962,8 @@ async def render_record(
     article_count: int = 0,
     forecast_ctx: dict[str, Any] | None = None,
     prev_headline_judgment_id: str | None = None,
+    attrs: Mapping[str, JudgmentAttrs] | None = None,
+    moved_questions: Sequence[str] = (),
 ) -> StatusSynthesisRecord:
     """Estimate を StatusSynthesisRecord に射影 (後方互換のため既存スキーマに乗せる)。
 
@@ -794,6 +977,8 @@ async def render_record(
         est=est,
         period_label=period_label,
         prev_headline_judgment_id=prev_headline_judgment_id,
+        attrs=attrs,
+        moved_questions=moved_questions,
     )
     tradecraft = project_tradecraft(est, forecast_ctx=forecast_ctx)
     # canonical estimate を tradecraft に埋め込む (schema 変更回避。段7 UI が ACH/証拠を表示)。

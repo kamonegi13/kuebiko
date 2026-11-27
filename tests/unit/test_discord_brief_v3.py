@@ -189,10 +189,10 @@ class TestPersistence:
         )
         assert repo.list_daily_briefs(limit=1)[0]["discord_text"] == ""
 
-    def test_fill_rate_registered(self) -> None:
+    def test_fill_rate_not_an_article_metric(self) -> None:
         from src.ui.services.fill_rate_audit import METRICS
 
-        assert "daily_brief_discord_text" in {m.key for m in METRICS}
+        assert "daily_brief_discord_text" not in {m.key for m in METRICS}
 
 
 class TestCollectors:

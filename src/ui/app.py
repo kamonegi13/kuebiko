@@ -291,6 +291,7 @@ def _register_bespoke_jobs(
     from src.ui.services.severity_axes_job import run_severity_axes_hourly
     from src.ui.services.source_health import run_daily_heartbeat
     from src.ui.services.ua_health import run_ua_health_check
+    from src.ui.services.veto_sample_job import run_weekly_veto_sample
 
     async def _job_recovery() -> None:
         from src.scheduler.job_recovery import run_job_recovery
@@ -314,6 +315,7 @@ def _register_bespoke_jobs(
         "nvd-cvss-refresh": run_cvss_refresh,
         "daily-maintenance": run_daily_maintenance,
         "graph-edges-daily": run_graph_edges_daily,
+        "weekly-veto-sample": run_weekly_veto_sample,
         "daily-heartbeat": run_daily_heartbeat,
         "weekly-fill-rate-audit": run_weekly_fill_rate_audit,
         "weekly-prompt-governance": run_weekly_prompt_governance,
@@ -443,6 +445,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         dangling_jobs = repo.fail_dangling_job_runs()
         if dangling_jobs > 0:
             _log.warning("recovered_dangling_job_runs", count=dangling_jobs)
+        # 実行時の構成変更 (旗・コード) を記録 (2026-11-20、11-19 監査 P1-5)
+        from src.ops.runtime_changes import record_at_startup
+
+        record_at_startup(repo, project_root)
     purged = repo.purge_old_logs()
     if purged > 0:
         _log.info("purged_old_logs", count=purged)

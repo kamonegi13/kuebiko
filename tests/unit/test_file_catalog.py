@@ -49,7 +49,8 @@ class TestCatalogCompleteness:
         # (_persona_local.j2 を数えない形に 2026-10-30 変更。旧 30 はそれを含む開発機の数)
         # +eventnews/refine_v7.j2 / synthesis/render_v9.j2 / spotlight/pir_spotlight_staged_v7.j2 /
         # digest/weekly_recap_v3.j2 (n20 T5、旗の下だけで使う、既定 off、2026-11-02)。
-        assert len(actual) == 33
+        # +synthesis/render_patterns.j2 (SYNTHESIS_PATTERNS の下だけ、既定 off、2026-11-17)。
+        assert len(actual) == 34
         missing = actual - set(PROMPT_CATALOG)
         assert not missing, f"カタログ未登録のプロンプト: {sorted(missing)}"
 
@@ -74,7 +75,8 @@ class TestCatalogCompleteness:
         # +fetch/hostile_domains (公開版の規則)。source_reliability_overrides は seed 専用の非推奨
         # として残す (DB へ移行、削除は後続コミット)。生成物 (gitignore) とローカル層を数えない形に
         # (2026-10-30。旧 35 は開発機の生成物 2 本を含む数)
-        assert len(actual) == 35
+        # +runtime_flags (旗の registry、2026-11-27)
+        assert len(actual) == 36
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 

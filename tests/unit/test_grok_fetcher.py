@@ -393,3 +393,126 @@ def test_redirect_off_report_page_is_detected() -> None:
     # 正常な転送: /chat/<id> は /c/<id>?rid=... へ飛ぶ (09-27 のデプロイで全件失敗扱いにしていた)
     assert not _redirected_off_report("https://grok.com/chat/abc", "https://grok.com/c/abc?rid=r1")
     assert _redirected_off_report("https://grok.com/chat/abc", "https://grok.com/c/other")
+
+
+class TestUnwrapJsonlAutolinks:
+    """JSONL の行の自動リンクを本文の抽出の前に戻す (2026-11-18、要約 0 件の根治)。"""
+
+    @pytest.mark.asyncio
+    async def test_unwrap_runs_before_inner_text(self) -> None:
+        from src.grok.fetcher import _UNWRAP_JSONL_AUTOLINKS_JS
+
+        calls: list[str] = []
+        locator = MagicMock()
+        locator.count = AsyncMock(return_value=1)
+
+        async def evaluate_all(js: str) -> int:
+            calls.append("unwrap")
+            assert js == _UNWRAP_JSONL_AUTOLINKS_JS
+            return 3
+
+        async def all_inner_texts() -> list[str]:
+            calls.append("read")
+            return ['{"tweet_id":"1","url":"https://x.com/a/status/1"}']
+
+        locator.evaluate_all = evaluate_all
+        locator.all_inner_texts = all_inner_texts
+        page = MagicMock()
+        page.locator = MagicMock(return_value=locator)
+
+        fetcher = GrokFetcher(state_path=Path("/nonexistent/state.json"))
+        body = await fetcher._extract_body_text(page)
+
+        assert calls == ["unwrap", "read"]
+        assert body.startswith('{"tweet_id"')
+
+    @pytest.mark.asyncio
+    async def test_unwrap_failure_keeps_extracting(self) -> None:
+        locator = MagicMock()
+        locator.count = AsyncMock(return_value=1)
+        locator.evaluate_all = AsyncMock(side_effect=RuntimeError("detached"))
+        locator.all_inner_texts = AsyncMock(return_value=["report body"])
+        page = MagicMock()
+        page.locator = MagicMock(return_value=locator)
+
+        fetcher = GrokFetcher(state_path=Path("/nonexistent/state.json"))
+        assert await fetcher._extract_body_text(page) == "report body"
+
+    def test_js_only_touches_jsonl_lines_and_decodes_href(self) -> None:
+        from src.grok.fetcher import _UNWRAP_JSONL_AUTOLINKS_JS as JS
+
+        # 普通の文のリンクを壊さない条件と href のデコード (JS 本体は実ブラウザで確認済み)
+        assert "startsWith('{')" in JS
+        assert "decodeURIComponent(href)" in JS
+        assert "^https?:" in JS
+
+
+def _polling_fetcher(tmp_path: Path, bodies: list[str]) -> tuple[GrokFetcher, MagicMock]:
+    """_extract_body_text が呼ばれるたびに bodies を先頭から返す fetcher (DOM は使わない)。"""
+    page = MagicMock()
+    page.goto = AsyncMock(return_value=MagicMock(status=200))
+    page.wait_for_timeout = AsyncMock()
+    page.content = AsyncMock(return_value="<html></html>")
+    page.title = AsyncMock(return_value="x")
+    page.url = "https://grok.com/chat/x"
+    ctx = MagicMock()
+    ctx.set_default_navigation_timeout = MagicMock()
+    ctx.add_init_script = AsyncMock()
+    ctx.new_page = AsyncMock(return_value=page)
+    ctx.close = AsyncMock()
+    browser = MagicMock()
+    browser.new_context = AsyncMock(return_value=ctx)
+    fetcher = GrokFetcher(state_path=tmp_path / "state.json")
+    fetcher._browser = browser
+    remaining = list(bodies)
+
+    async def _extract(_page: object) -> str:
+        return remaining.pop(0) if len(remaining) > 1 else remaining[0]
+
+    fetcher._extract_body_text = _extract  # type: ignore[method-assign,assignment]  # テストの差し替え
+    return fetcher, page
+
+
+@pytest.mark.asyncio
+async def test_slow_render_is_waited_for_until_body_appears(tmp_path: Path) -> None:
+    """古い会話のように本文が遅れて出るページは、出た時点の本文を返す (12 秒で見切らない)。"""
+    from src.grok.fetcher import BODY_RENDER_POLL_MS
+
+    body = "x" * 500
+    fetcher, page = _polling_fetcher(tmp_path, ["", "", "", "", "", body])
+
+    result = await fetcher.fetch("https://grok.com/chat/x")
+
+    assert result.body_text == body
+    calls = page.wait_for_timeout.await_args_list
+    poll_waits = [c for c in calls if c.args == (BODY_RENDER_POLL_MS,)]
+    assert len(poll_waits) == 5
+
+
+@pytest.mark.asyncio
+async def test_never_rendering_page_stops_at_the_cap(tmp_path: Path) -> None:
+    """本文が出ないページは上限で打ち切り、空の本文を返す (無限に待たない)。"""
+    from src.grok.fetcher import BODY_RENDER_MAX_WAIT_MS, BODY_RENDER_POLL_MS
+
+    fetcher, page = _polling_fetcher(tmp_path, [""])
+
+    result = await fetcher.fetch("https://grok.com/chat/x")
+
+    assert result.body_text == ""
+    calls = page.wait_for_timeout.await_args_list
+    poll_waits = [c for c in calls if c.args == (BODY_RENDER_POLL_MS,)]
+    assert len(poll_waits) == BODY_RENDER_MAX_WAIT_MS // BODY_RENDER_POLL_MS
+
+
+@pytest.mark.asyncio
+async def test_fast_page_does_not_poll(tmp_path: Path) -> None:
+    """最初から本文があるページは追加で待たない (速いページの所要は変わらない)。"""
+    from src.grok.fetcher import BODY_RENDER_POLL_MS
+
+    fetcher, page = _polling_fetcher(tmp_path, ["y" * 500])
+
+    result = await fetcher.fetch("https://grok.com/chat/x")
+
+    assert result.body_text == "y" * 500
+    calls = page.wait_for_timeout.await_args_list
+    assert not [c for c in calls if c.args == (BODY_RENDER_POLL_MS,)]

@@ -68,6 +68,17 @@ class FillMetric:
     # 母集団の追加条件 (a に対する SQL boolean 式)。例: X 由来の記事だけ (2026-09-27)。
     # ⚠ LIKE の % は %% と書く (PG のパラメータ付き実行)
     population: str | None = None
+    # 母集団の articles.status (既定 posted)。ransomware.live の global 行のように
+    # 'collected' でしか存在しない母集団を監視するときだけ変える (2026-11 V1-FILLRATE-POP)。
+    status: str = "posted"
+
+
+# 本文を持たない・持たせない取込経路 (Grok 投稿 / ransomware.live の構造化レジストリ)。
+# 全文取得率の母集団から外す (源の別の日次行 fetch_feed_body_health_rows と同じ除外)。
+_NON_FEED_BODY_POPULATION = (
+    "a.article_id NOT LIKE 'grok:%%'"
+    " AND COALESCE(LOWER(a.feed_title), '') NOT IN ('grok', 'ransomware.live')"
+)
 
 
 def _entity_cond(entity_type: str) -> str:
@@ -224,6 +235,9 @@ METRICS: tuple[FillMetric, ...] = (
         "本文全文取得",
         "a.body_source IN ('full_extract','playwright_extract','prefetch','scraper')",
         _CYBER,
+        # 母集団は feed 記事だけ。Grok 投稿 (本文は投稿そのもの) と ransomware.live を含めると
+        # 実測 94% が 61.8% に希釈される (V1-FILLRATE-POP、v1 §4 #12)
+        population=_NON_FEED_BODY_POPULATION,
     ),
     FillMetric(
         "technical_axis",
@@ -375,20 +389,11 @@ METRICS: tuple[FillMetric, ...] = (
         "EXISTS (SELECT 1 FROM triage_shadow s WHERE s.article_id = a.article_id)",
         None,
     ),
-    # Discord に投稿した本文の保存 (2026-10-22)。daily_briefs.discord_text は記事単位の
-    # 列ではないので「その日 (UTC) に本文つきのブリーフが保存されたか」を日の代理にする。
-    # 消費者は GET /api/v1/daily-briefs (discord_text)。監視対象は**完全な沈黙**
-    # (保存の経路の断線)。ブリーフは朝夕の 2 本/日なので被覆率は日単位で 0 か 100
-    FillMetric(
-        "daily_brief_discord_text",
-        "Discord投稿本文の保存",
-        "EXISTS (SELECT 1 FROM daily_briefs d WHERE COALESCE(d.discord_text, '') <> ''"
-        " AND substr(d.generated_at, 1, 10) = substr(a.created_at, 1, 10))",
-        None,
-    ),
+    # (daily_brief_discord_text は 2026-11 に撤去: daily_briefs の列で記事の指標ではなく、
+    #  「その日に保存されたか」を記事行の分母に載せていた = 母集団の欠陥。V1-FILLRATE-POP)
     # 地政学の救済の判定 v2 の影の記録 (2026-10-31、GEO_RESCUE_JUDGED_SHADOW=1)。救済の候補は
     # 落選した記事 (articles に無い) が主なので、記事単位ではなく「その日 (UTC) に記録が 1 件でも
-    # あるか」を日の代理にする (daily_brief_discord_text と同じ形)。消費者は
+    # あるか」を日の代理にする (日の代理の形)。消費者は
     # GET /api/v1/geo-rescue-shadow/summary。監視対象は**完全な沈黙** (記録の経路の断線)。
     # 旗が 0 の間は 0% が正常
     FillMetric(
@@ -398,6 +403,17 @@ METRICS: tuple[FillMetric, ...] = (
         " WHERE substr(g.created_at, 1, 10) = substr(a.created_at, 1, 10))",
         None,
     ),
+    # ransomware.live の global 行 (status='collected') は posted の母集団に出ず、どの指標でも
+    # 見えなかった (14 日で 3,361 件)。消費者は地図 (geo_cyber_map: 被害国のある行を拾う)。
+    # 監視対象は被害国の充足 — 取込・国コード解決の断線で崩れる
+    FillMetric(
+        "ransomware_collected_country",
+        "ransomware.live(collected)被害国",
+        "a.victim_country_iso IS NOT NULL AND a.victim_country_iso <> ''",
+        None,
+        population="a.feed_title = 'ransomware.live'",
+        status="collected",
+    ),
     # 同じ影の記録の、判定のある行 (status='ok') に判定の入力 (本文プレビュー) が保存されているか
     # (正解付けの入力の断線の検知)。日の代理は上と同じ。上より低ければ入力の保存が欠けている
     FillMetric(
@@ -406,6 +422,26 @@ METRICS: tuple[FillMetric, ...] = (
         "EXISTS (SELECT 1 FROM geo_rescue_shadow g"
         " WHERE substr(g.created_at, 1, 10) = substr(a.created_at, 1, 10)"
         " AND g.status = 'ok' AND COALESCE(g.input_text, '') <> '')",
+        None,
+    ),
+    # 地政学の救済の学習版の影の記録 (2026-11-17、GEO_RESCUE_LEARNED=shadow)。日の代理は上と同じ。
+    # 消費者は GET /api/v1/geo-rescue-shadow/summary の learned。監視対象は**完全な沈黙**
+    # (問い・埋め込み・モデル JSON の断線)。旗が 0 の間は 0% が正常
+    FillMetric(
+        "geo_rescue_learned_shadow",
+        "地政学の救済学習版影の記録",
+        "EXISTS (SELECT 1 FROM geo_rescue_learned_shadow g"
+        " WHERE substr(g.created_at, 1, 10) = substr(a.created_at, 1, 10))",
+        None,
+    ),
+    # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。日の代理は記事の取り込み日。
+    # 消費者は判定の切替の評価 (docs/eventnews_grouping_plan_v2.md §15)。監視対象は**完全な沈黙**
+    # (問い・モデル JSON の断線)。旗が 0 の間は 0% が正常
+    FillMetric(
+        "pair_judge_v2_shadow",
+        "群化の対の判定v2影の記録",
+        "EXISTS (SELECT 1 FROM pair_judge_v2_shadow g"
+        " WHERE substr(g.observed_at, 1, 10) = substr(a.created_at, 1, 10))",
         None,
     ),
     # 深刻さ C の影の記録 (2026-10-22)。配信済みの記事に毎時付く (外す記事は理由だけ)。
@@ -443,6 +479,17 @@ METRICS: tuple[FillMetric, ...] = (
             " WHERE m.article_id = a.article_id AND i.origin = 'live'"
             " AND (i.merged_into IS NULL OR i.merged_into = ''))"
         ),
+    ),
+    # detect ML の候補ごとの確率の記録 (2026-11、P0-17、DETECT_SCORE_RECORD=1)。列ではないので
+    # 「その日 (UTC) に記録が 1 件でもあるか」を日の代理にする (geo_rescue_shadow と同じ形)。
+    # 消費者は detect_candidate_records を読む閾値・top_k の再校正と前段で落ちた記事の事後検証。
+    # 監視対象は**完全な沈黙** (採点・記録の断線)。旗が 0 の間は 0% が正常
+    FillMetric(
+        "detect_candidate_records",
+        "detect候補の確率の記録",
+        "EXISTS (SELECT 1 FROM detect_candidate_records d"
+        " WHERE substr(d.run_at, 1, 10) = substr(a.created_at, 1, 10))",
+        None,
     ),
     # 本文の訳 (body_ja、2026-10-29 P0-24)。消費者は translate_attempts のバックオフ付き
     # 未訳キュー (list_articles_untranslated) と記事詳細の訳表示。母集団は本文のある記事 —
@@ -522,7 +569,7 @@ def _week_start(d: date) -> date:
 def fetch_daily_rows(con: Any, metric: FillMetric, since_iso: str) -> list[tuple[str, int, int]]:
     """指標 1 つの (day, n, filled) 日次行を返す (posted のみ、カテゴリ内)。"""
     cat_clause = ""
-    params: list[object] = [since_iso]
+    params: list[object] = [metric.status, since_iso]
     if metric.categories:
         placeholders = ", ".join("?" for _ in metric.categories)
         cat_clause = f" AND a.category IN ({placeholders})"
@@ -535,7 +582,7 @@ def fetch_daily_rows(con: Any, metric: FillMetric, since_iso: str) -> list[tuple
         "SELECT substr(a.created_at, 1, 10) AS day, COUNT(*) AS n,"
         f" COUNT(CASE WHEN {metric.condition} THEN 1 END) AS filled"
         " FROM articles a"
-        " WHERE a.status = 'posted' AND a.created_at >= ?"
+        " WHERE a.status = ? AND a.created_at >= ?"
         f"{cat_clause}"
         " GROUP BY substr(a.created_at, 1, 10)"
     )

@@ -16,6 +16,7 @@ import jinja2
 import structlog
 
 from src.cti.source_basis import classify_source_tier
+from src.eventnews.draft_fixes import apply_draft_fixes
 from src.eventnews.list_dedup import dedup_draft
 from src.eventnews.models import PROMPT_MEMBER_CAP, EventNewsDraft, MemberArticle
 from src.eventnews.tail_gate import MAX_RESAMPLES, looks_truncated, tail_all_empty, tail_score
@@ -226,9 +227,10 @@ async def generate_draft(
     if fact_anchor_mode() == "on":
         from src.eventnews.anchored_generator import generate_anchored_draft
 
-        return await generate_anchored_draft(
+        anchored = await generate_anchored_draft(
             members, allowed_identifiers_text, llm, rewrite_hint=rewrite_hint
         )
+        return apply_draft_fixes(anchored)[0]
     prompt = build_prompt(members, allowed_identifiers_text, rewrite_hint=rewrite_hint)
     draft: EventNewsDraft = await llm.generate_structured(
         prompt=prompt,
@@ -268,4 +270,4 @@ async def generate_draft(
         if tail_all_empty(best):
             _log.warning("eventnews_tail_unmet")
         draft = best
-    return draft
+    return apply_draft_fixes(draft)[0]

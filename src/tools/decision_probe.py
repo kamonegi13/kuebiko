@@ -35,7 +35,7 @@ from src.tools.llm_client import LLMForbiddenModelError, validate_model_name
 from src.tools.local_usage import record_probe_usage
 from src.tools.model_tiers import STEP_REGISTRY, Step, is_external_model, resolve_step_model
 from src.tools.ollama_timing import extract_timing
-from src.tools.task_prefix import PREFIX_TRAINED_MODELS, is_prefix_trained
+from src.tools.task_prefix import PREFIX_TRAINED_MODELS, is_prefix_trained, prefix_for
 
 if TYPE_CHECKING:
     from src.config_loader import AppConfig
@@ -86,14 +86,14 @@ def _question_with_choices(question: str, choices: tuple[str, ...]) -> str:
     return f"{question}\n\n1語だけで答えてください ({choices_str})。"
 
 
-def _json_biased_prompt(question: str, choices: tuple[str, ...]) -> str:
+def _json_biased_prompt(question: str, choices: tuple[str, ...], task_marker: str = "") -> str:
     """JSON 課題で学習した SFT モデル向け raw プロンプト (Gemma chat テンプレート手組み)。
 
     Ollama 自身のテンプレート適用を経由せず、chat ターンを手組みし、さらにアシスタント
     側の返答を ``_JSON_ANSWER_PREFIX`` まで前置して続きを読む (素の 1 語応答だと最初の
     トークンが ``{"`` に寄ってしまうのを避ける対策、s1_common.py 踏襲)。
     """
-    body = _question_with_choices(question, choices)
+    body = task_marker + _question_with_choices(question, choices)
     return f"<start_of_turn>user\n{body}<end_of_turn>\n<start_of_turn>model\n{_JSON_ANSWER_PREFIX}"
 
 
@@ -162,17 +162,21 @@ async def probe_choice(
     db_path: Path | None = None,
     top_logprobs: int = DEFAULT_TOP_LOGPROBS,
     client: ollama.AsyncClient | None = None,
+    model: str | None = None,
 ) -> dict[str, float] | None:
     """``(question, choices)`` → 選択肢ごとの確率。生成せず 1 回の前向き計算で読む。
 
     モデルは ``step`` から解決する (model_tiers、CLAUDE.md §4 の denylist 検証込み)。
+    ``model`` を渡すとその名前を使う (S の切替前に新しい S で特徴を付け直す道具
+    ``scripts/s_switch_retrain.py`` 用。本番の呼び手は渡さない。denylist の検証は同じに掛かる)。
     外部 LLM 割当時・denylist 抵触時・応答に選択肢が無い時・通信失敗時はすべて ``None``
     (呼び出し側は従来の決定的な経路にそのまま戻ること — この関数は補強であって必須経路ではない)。
     """
     if not choices:
         raise ValueError("choices は 1 件以上必要です")
 
-    model = resolve_step_model(step, db_path=db_path)
+    if model is None:
+        model = resolve_step_model(step, db_path=db_path)
     if is_external_model(model):
         # logprob を読む口を持たない (Anthropic/Claude Code/ユーザ定義接続先)。
         return None
@@ -202,7 +206,7 @@ async def probe_choice(
         if _is_json_biased(model):
             response = await active_client.generate(
                 model=model,
-                prompt=_json_biased_prompt(question, choices),
+                prompt=_json_biased_prompt(question, choices, prefix_for(step, model)),
                 raw=True,
                 logprobs=True,
                 top_logprobs=top_logprobs,

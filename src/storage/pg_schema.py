@@ -1003,6 +1003,62 @@ DELETE FROM geo_rescue_shadow
  WHERE id NOT IN (SELECT MIN(id) FROM geo_rescue_shadow GROUP BY article_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_geo_rescue_shadow_article ON geo_rescue_shadow(article_id);
 
+-- 地政学の救済の学習版 (GEO_RESCUE_LEARNED=shadow、2026-11-17)。ML の確率・判定と本番の v2 の判定を
+-- 記事ごとに 1 行。本文・題は持たない (入力は geo_rescue_shadow)。
+-- 本番の救済は変えない。retention 180 日。
+-- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
+-- 問いの確率の使い回しと、新旧の判定の影の記録。
+CREATE TABLE IF NOT EXISTS event_pair_probe (
+    pair_key          TEXT    NOT NULL,
+    question_version  TEXT    NOT NULL,
+    model             TEXT    NOT NULL,
+    p_def_json        TEXT,
+    p_cur             DOUBLE PRECISION,
+    created_at        TEXT    NOT NULL,
+    PRIMARY KEY (pair_key, question_version, model)
+);
+CREATE INDEX IF NOT EXISTS idx_event_pair_probe_ts ON event_pair_probe(created_at);
+CREATE TABLE IF NOT EXISTS pair_judge_v2_shadow (
+    id           BIGSERIAL PRIMARY KEY,
+    observed_at  TEXT    NOT NULL,
+    a            TEXT    NOT NULL,
+    b            TEXT    NOT NULL,
+    item_a       TEXT    NOT NULL,
+    item_b       TEXT    NOT NULL,
+    source       TEXT    NOT NULL,
+    p_old        DOUBLE PRECISION,
+    approve_old  SMALLINT NOT NULL,
+    p_new        DOUBLE PRECISION    NOT NULL,
+    approve_new  SMALLINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pair_judge_v2_shadow_ts ON pair_judge_v2_shadow(observed_at);
+
+CREATE TABLE IF NOT EXISTS geo_rescue_learned_shadow (
+    id                BIGSERIAL PRIMARY KEY,
+    article_id        TEXT    NOT NULL UNIQUE,
+    created_at        TEXT    NOT NULL,
+    p_ml              DOUBLE PRECISION    NOT NULL,
+    ml_rescued        SMALLINT NOT NULL,
+    v2_judged         SMALLINT,
+    flat              TEXT    NOT NULL,
+    pir               TEXT,
+    threshold         DOUBLE PRECISION    NOT NULL,
+    probe_model       TEXT,
+    probe_model_match SMALLINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_geo_rescue_learned_ts
+    ON geo_rescue_learned_shadow(created_at);
+
+-- 影の記録の構造化ログ (SHADOW_EVENT_SINK、2026-11-27)。コンテナ再作成で stdout が消えるため、
+-- 許可リストの shadow イベントだけを payload (機密キー除外) つきで残す。retention 180 日。
+CREATE TABLE IF NOT EXISTS shadow_events (
+    id           BIGSERIAL PRIMARY KEY,
+    ts           TEXT NOT NULL,
+    event        TEXT NOT NULL,
+    payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shadow_events_event_ts ON shadow_events(event, ts);
+
 -- 遅延正解ラベル = 凍結資産 (2026-08-21 導入・08-22 producer 撤収、SQLite _SCHEMA と対)。
 -- 詳細コメントは schema_sql.py の同表を参照。
 CREATE TABLE IF NOT EXISTS tuning_labels (
@@ -1021,13 +1077,6 @@ CREATE TABLE IF NOT EXISTS tuning_labels (
 
 ALTER TABLE tuning_labels ADD COLUMN IF NOT EXISTS snapshot TEXT;
 
--- SFT 教師データ用: 生成に使った基底プロンプト (書き直しヒント抜き) を版と対で残す。
--- メンバー記事は後から合流して動くため、事後の再構成では正確な対にならない
--- (2026-08-27)。公開 API には出さない (内部の学習データ)。
-ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS prompt_text TEXT;
--- 群化シャドーへ ML の判定を併記する (2026-08-31)。既存行は NULL のまま。
-ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_proba REAL;
-ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_joined INTEGER;
 -- 情勢どうしの統合 (2026-09-22)。吸収された側が統合先を指す (redirect + 墓標)。
 ALTER TABLE situations ADD COLUMN IF NOT EXISTS merged_into TEXT;
 
@@ -1089,6 +1138,10 @@ CREATE TABLE IF NOT EXISTS event_pair_shadow (
     ml_proba       REAL,
     ml_joined      INTEGER
 );
+-- (順序の不変条件: ALTER は対応する CREATE TABLE の後。tests/unit/test_pg_schema_order.py)
+-- 群化シャドーへ ML の判定を併記する (2026-08-31)。既存行は NULL のまま。
+ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_proba REAL;
+ALTER TABLE event_pair_shadow ADD COLUMN IF NOT EXISTS ml_joined INTEGER;
 
 -- 統合の判断記録 (2026-10-22)。吸収された事象 1 つ = 1 行。どの記事対 (cos・ML 確率) と
 -- どの関門の状態で結んだかを残し、誤統合を戻せるようにする。戻したら undone_at を立てる。
@@ -1218,6 +1271,23 @@ CREATE TABLE IF NOT EXISTS detect_ml_shadow (
     PRIMARY KEY (run_at, article_id)
 );
 
+-- detect ML の候補ごとの確率の記録 (P0-17、DETECT_SCORE_RECORD=1)。採点した全候補の確率と
+-- 前段 (上位 K + 下限保証) の扱い。記録だけで開設は変えない。本文は持たない。
+CREATE TABLE IF NOT EXISTS detect_candidate_records (
+    run_at        TEXT    NOT NULL,
+    article_id    TEXT    NOT NULL,
+    probability   REAL    NOT NULL,
+    kind          TEXT    NOT NULL,
+    in_llm_input  INTEGER NOT NULL DEFAULT 0,
+    is_floor      INTEGER NOT NULL DEFAULT 0,
+    is_rollup     INTEGER NOT NULL DEFAULT 0,
+    threshold     REAL    NOT NULL,
+    axes_model    TEXT    NOT NULL DEFAULT '',
+    PRIMARY KEY (run_at, article_id)
+);
+CREATE INDEX IF NOT EXISTS idx_detect_candidate_records_article
+    ON detect_candidate_records(article_id);
+
 -- detect が束ねた記事の記録 (2026-10-16、M2)。LLM の束ね (llm_article_ids) と後処理後の塊
 -- (final_article_ids)・開設/合流/見送りの結果を残す。variant: current = 本番の detect、
 -- decompose_shadow / decompose = 分けた形 (DETECT_DECOMPOSE)。記録だけで挙動は変えない。
@@ -1267,6 +1337,10 @@ CREATE TABLE IF NOT EXISTS event_item_versions (
     repaired_ids    INTEGER  NOT NULL DEFAULT 0,
     PRIMARY KEY (item_id, version)
 );
+-- SFT 教師データ用: 生成に使った基底プロンプト (書き直しヒント抜き) を版と対で残す。
+-- メンバー記事は後から合流して動くため、事後の再構成では正確な対にならない
+-- (2026-08-27)。公開 API には出さない (内部の学習データ)。
+ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS prompt_text TEXT;
 
 -- BOOL は使わない (dual-backend 規律) ため contributed_new_facts は SMALLINT (0/1)。
 CREATE TABLE IF NOT EXISTS event_item_members (
@@ -1313,6 +1387,28 @@ CREATE INDEX IF NOT EXISTS idx_generation_inputs_product
     ON generation_inputs(product_kind, product_id);
 CREATE INDEX IF NOT EXISTS idx_generation_inputs_recorded
     ON generation_inputs(recorded_at);
+-- 実行時の構成変更 (2026-11-20、11-19 監査 P1-5)。起動のたびにコードの指紋と秘密を
+-- 含まない旗の値を集め、前回と違うときだけ 1 行 (src/ops/runtime_changes.py)
+CREATE TABLE IF NOT EXISTS runtime_change_events (
+    id          BIGSERIAL PRIMARY KEY,
+    recorded_at TEXT NOT NULL,
+    code_sha    TEXT NOT NULL,
+    flags_sha   TEXT NOT NULL,
+    detail      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_runtime_change_events_recorded
+    ON runtime_change_events(recorded_at);
+
+-- triage の判定の記録 (2026-11-20、TRIAGE_DECISION_REUSE)。鍵 = sha256(URL・モデル・プロンプト)。
+-- 本文は持たない (理由は LLM の短い判定理由のみ)。48h より古い行は書き込みのついでに消す
+CREATE TABLE IF NOT EXISTS triage_decision_cache (
+    decision_key TEXT PRIMARY KEY,
+    importance   TEXT NOT NULL,
+    reason       TEXT NOT NULL,
+    decided_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_triage_decision_cache_decided
+    ON triage_decision_cache(decided_at);
 """
 
 

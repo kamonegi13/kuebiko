@@ -12,6 +12,7 @@ import jinja2
 
 from src.cti.geopolitical_cap import cap_geopolitical_importance
 from src.cti.geopolitical_cap import cap_mode as geopolitical_cap_mode
+from src.cti.jp_victim_floor import floor_jp_victim_importance
 from src.cti.publication_event import resolve_publication_basis
 from src.cti.roundup_detector import cap_mode, cap_roundup_importance
 from src.logging_config import get_logger
@@ -27,6 +28,12 @@ from src.pipeline.summary import (
     event_date_precision,
 )
 from src.tools.article_model import Article
+from src.tools.block_page import (
+    BLOCK_PAGE_MAX_LEN,
+    BLOCK_PAGE_RE,
+    BLOCK_PAGE_SCAN_CHARS,
+    is_block_page,
+)
 from src.tools.content_extractor import ContentExtractor, ExtractionResult, check_extracted_identity
 from src.tools.decision_probe import probe_choice
 from src.tools.discord_publisher import BriefingMessage, Source
@@ -233,6 +240,8 @@ async def _summarize_and_build(
     prompt_body = _frame_untrusted_body(article, llm_body) + link_text
     prompt = template.render(article=_prompt_article(article), body=prompt_body)
     summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
+    summary = await _guard_repetition(summary, llm, prompt, think=think, article_id=article.id)
+    summary = _guard_meta_sentences(summary, article_id=article.id)
     # b1. 薄い Grok 投稿の要約が本文に無い数字・矛盾を足していないか (GROK_SUMMARY_GROUNDING)
     summary = await _ensure_grounded_summary(
         summary,
@@ -330,6 +339,7 @@ async def _summarize_and_build(
         category=summary.category,
         body=llm_body,
         published=llm_report_date(_published),
+        article_id=article.id,
     )
 
     # c. Phase 4: 機械的 IOC 抽出 + アクター名正規化
@@ -483,14 +493,9 @@ async def _summarize_and_build(
 # ブロック画面や極短断片から LLM に要約させると、タイトルだけの幻覚がそのまま
 # 配信・台帳開設・headline まで到達する。ゴミ入力は境界 (要約前) で止める。
 _DEGENERATE_BODY_MIN_CHARS = 80
-_BLOCK_PAGE_RE = re.compile(
-    r"security service to protect (?:itself|against)|enable javascript and cookies|"
-    r"checking your browser|verify you are human|are you a robot|"
-    r"just a moment\.\.\.|attention required!|access to this page has been denied|"
-    r"please complete the security check|cf-browser-verification",
-    re.IGNORECASE,
-)
-_BLOCK_PAGE_SCAN_CHARS = 600
+# 語の一覧と範囲の SSoT は src/tools/block_page.py (11-20、triage の材料と共通にした)
+_BLOCK_PAGE_RE = BLOCK_PAGE_RE
+_BLOCK_PAGE_SCAN_CHARS = BLOCK_PAGE_SCAN_CHARS
 # WordPress の配信が抜粋の代わりに付ける定型文 (2026-10-02)。全文取得に失敗して feed の抜粋に
 # 落ちると、本文がこの 1 文だけになる。題しか無いのに LLM は手口まで書いた (FDD の実例)
 _FEED_BOILERPLATE_RE = re.compile(
@@ -536,7 +541,7 @@ _MEDIA_STUB_KEYWORDS_JA: tuple[str, ...] = (
     "ウェビナー",
 )
 # ブロック画面は短い。長い本文中に語句が出ても記事本文 (例: Cloudflare についての記事) とみなす
-_BLOCK_PAGE_MAX_LEN = 2000
+_BLOCK_PAGE_MAX_LEN = BLOCK_PAGE_MAX_LEN
 
 
 class DegenerateBodyError(Exception):
@@ -609,7 +614,7 @@ def _degenerate_body_reason(body: str, *, title: str = "", article_id: str = "")
         return "feed_boilerplate"
     if len(text) < _DEGENERATE_BODY_MIN_CHARS:
         return f"body_too_short:{len(text)}"
-    if len(text) <= _BLOCK_PAGE_MAX_LEN and _BLOCK_PAGE_RE.search(text[:_BLOCK_PAGE_SCAN_CHARS]):
+    if is_block_page(text):
         return "block_page"
     if (
         _thin_body_gate_enabled()
@@ -851,6 +856,51 @@ async def _summarize_without_runaway(
         return retried
     _log.warning("summary_runaway_repaired", url=url, reasons=still)
     return repair(retried)
+
+
+async def _guard_repetition(
+    summary: SummaryOutput, llm: LLMClient, prompt: str, *, think: bool, article_id: str | None
+) -> SummaryOutput:
+    """自由文欄の同じ文の繰り返しの関門 (SUMMARY_REPETITION_GUARD、既定 shadow)。"""
+    from src.pipeline.summary import summary_schema_for
+    from src.pipeline.summary_repetition import guard_summary_repetition
+    from src.tools.llm_client import DEFAULT_TEMPERATURE
+
+    schema = summary_schema_for(getattr(llm, "model", ""))
+
+    async def _regenerate(temperature: float) -> SummaryOutput:
+        out: SummaryOutput = await llm.generate_structured(
+            prompt, schema=schema, think=think, temperature=temperature
+        )
+        return out
+
+    return await guard_summary_repetition(
+        summary,
+        _regenerate,
+        base_temperature=DEFAULT_TEMPERATURE,
+        article_id=article_id,
+        model=getattr(llm, "model", ""),
+    )
+
+
+def _guard_meta_sentences(summary: SummaryOutput, *, article_id: str) -> SummaryOutput:
+    """重要度の理由づけ (メタ文) を要約・BLUF から除く (``SUMMARY_META_GUARD``、既定 0)。
+
+    shadow = ログ ``summary_meta_sentence`` (件数のみ) / 1 = 当たった文だけを決定論で削る。
+    """
+    from src.pipeline.summary_meta import find_meta_sentences, strip_meta_sentences
+
+    mode = os.environ.get("SUMMARY_META_GUARD", "0").strip()
+    if mode not in ("shadow", "1"):
+        return summary
+    found = {k: len(find_meta_sentences(getattr(summary, k) or "")) for k in ("summary", "bluf")}
+    if not any(found.values()):
+        return summary
+    _log.info("summary_meta_sentence", article_id=article_id, mode=mode, **found)
+    if mode != "1":
+        return summary
+    update = {k: strip_meta_sentences(getattr(summary, k)) for k, n in found.items() if n}
+    return summary.model_copy(update=update)
 
 
 class UngroundedSummaryError(Exception):
@@ -1319,6 +1369,23 @@ def _build_briefing(
             applied=_geo.applied,
         )
     capped_importance = _geo.importance
+    # 日本の組織の被害 (速報の情報漏えい・事案) の low は medium まで上げる (2026-11-28、
+    # JP_VICTIM_IMPORTANCE_FLOOR=0|shadow|1、docs/replay_prereg/jp_victim_importance_floor.md)。
+    _jp = floor_jp_victim_importance(
+        capped_importance,
+        victim_country_iso=str(metadata.get("victim_country_iso") or ""),
+        category=summary.category,
+        article_type=summary.article_type,
+        title=display_title,
+    )
+    if _jp.would_floor:
+        _log.info(
+            "jp_victim_importance_floor",
+            article_id=article.id,
+            category=summary.category,
+            applied=_jp.applied,
+        )
+    capped_importance = _jp.importance
     # M3b 段1: inline で取った深刻度の軸を metadata に載せる (persistence が
     # set_severity_axes と同じ setter で保存し、毎時の段がこの記事をスキップする)。
     if severity_axes:

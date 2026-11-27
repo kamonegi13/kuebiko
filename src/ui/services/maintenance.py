@@ -36,6 +36,8 @@ def body_purge_days() -> int:
 # situation_detection_log の retention は ledger.py と同一 SSoT (replay の材料、365 日)
 # detect_bundles (束ねの記録、M2) は評価の正解づくりに使うので長めに残す
 _DETECT_BUNDLES_RETENTION_DAYS = 180
+# detect ML の候補ごとの確率 (P0-17) も閾値・top_k の再校正の材料なので同じ 180 日
+_DETECT_CANDIDATES_RETENTION_DAYS = 180
 # articles.body / body_ja / linked_context の retention。2026-10-29 に既定を「消さない」
 # (0) へ変更 (利用者判断 J1: 過去の記事を検索できるよう本文はローカル Tier2 に全て残す)。
 # 公開面 (標準・アドバンスド) が本文を持たない関門は不変 (CLAUDE.md §9)。旗
@@ -56,12 +58,16 @@ _TRIAGE_REJECTIONS_RETENTION_DAYS = 180
 # triage 影子記録 (2026-10-08、M4)。go/no-go 判断用の短命な観察データ (§6) なので
 # replay の材料として 180 日残す (2026-10-29。purge_triage_shadow の既定と合わせる)。
 _TRIAGE_SHADOW_RETENTION_DAYS = 180
+# 影の記録の構造化ログ (2026-11-27、SHADOW_EVENT_SINK)。旗を on にする判断の材料なので 180 日。
+_SHADOW_EVENTS_RETENTION_DAYS = 180
 # routing v2 の影子記録 (2026-10-10、M3b 段1)。triage_shadow と同じ go/no-go 用の
 # 短命な観察データなので同水準の 60 日。
 _ROUTING_V2_SHADOW_RETENTION_DAYS = 180
 _ALERT_DEDUP_SHADOW_RETENTION_DAYS = 180
 _SEVERITY_C_SHADOW_RETENTION_DAYS = 180
 _GEO_RESCUE_SHADOW_RETENTION_DAYS = 180
+#: 群化の対の判定 v2 の記録 (問いの確率・影の記録、2026-11-27)
+_PAIR_JUDGE_V2_RETENTION_DAYS = 180
 # 導いた線の日次の写し (2026-11-02 GRAPH-G0)。replay の材料として 180 日
 _EVENT_EDGE_RECORDS_RETENTION_DAYS = 180
 # 翻訳キューの失敗の印 (2026-10-29 P0-24)。最長のバックオフ (7 日) より十分長い 90 日
@@ -107,6 +113,8 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
         purged_geo_rescue_shadow = repo.purge_geo_rescue_shadow(
             days=_GEO_RESCUE_SHADOW_RETENTION_DAYS
         )
+        purged_pair_judge_v2 = repo.purge_pair_judge_v2(days=_PAIR_JUDGE_V2_RETENTION_DAYS)
+        repo.purge_shadow_events(days=_SHADOW_EVENTS_RETENTION_DAYS)
         purged_event_edge_records = repo.purge_event_edge_records(
             days=_EVENT_EDGE_RECORDS_RETENTION_DAYS
         )
@@ -139,6 +147,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
             purged_severity_c_shadow=purged_severity_c_shadow,
             purged_geo_rescue_shadow=purged_geo_rescue_shadow,
             purged_event_edge_records=purged_event_edge_records,
+            purged_pair_judge_v2=purged_pair_judge_v2,
             purged_translate_attempts=purged_translate_attempts,
             purged_grok_attempts=purged_grok_attempts,
             purged_llm_usage=purged_llm_usage,
@@ -191,4 +200,12 @@ def _purge_detection_log(repo: RunHistoryRepository) -> int:
         _log.info("detect_bundles_purged", purged=bundles)
     except Exception as e:  # noqa: BLE001 — 記録表の purge 失敗は衛生バッチを止めない
         _log.warning("detect_bundles_purge_failed", error=type(e).__name__)
+    try:
+        cand_cutoff = (
+            datetime.now(UTC) - timedelta(days=_DETECT_CANDIDATES_RETENTION_DAYS)
+        ).isoformat()
+        cands = store.purge_detect_candidates(before_iso=cand_cutoff)
+        _log.info("detect_candidates_purged", purged=cands)
+    except Exception as e:  # noqa: BLE001 — 記録表の purge 失敗は衛生バッチを止めない
+        _log.warning("detect_candidates_purge_failed", error=type(e).__name__)
     return purged

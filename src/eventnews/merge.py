@@ -42,6 +42,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -50,6 +51,7 @@ import numpy as np
 
 from src.eventnews.grouping import blocked_by_different_victims, edge_is_allowed
 from src.eventnews.hub_split import HUB_SPLIT_CLASS, HubSplitCheck
+from src.eventnews.leak_listing import LEAK_POSTING_ID_PREFIX, is_leak_listing_pair
 from src.eventnews.models import FOCAL_CVE_MAX, FREQ_CAP_EXEMPT_TYPES, MemberArticle
 
 #: 事象どうしを結ぶのに要る辺の本数。**1 本では結ばない**。
@@ -155,6 +157,18 @@ def candidate_pairs_by_entity(
     return pairs
 
 
+FREQUENT_LEAK_EXCLUDE_ENV = "EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE"
+
+
+def frequent_leak_exclude_enabled() -> bool:
+    """流出サイトの掲載どうしを頻出名の救済で結ばない (既定 on、0 で従来)。"""
+    return os.environ.get(FREQUENT_LEAK_EXCLUDE_ENV, "1").strip() != "0"
+
+
+def _both_leak_postings(a: str, b: str) -> bool:
+    return a.startswith(LEAK_POSTING_ID_PREFIX) and b.startswith(LEAK_POSTING_ID_PREFIX)
+
+
 def frequent_entity_pairs(
     *,
     uncapped: Mapping[str, set[tuple[str, str]] | frozenset[tuple[str, str]]],
@@ -164,12 +178,29 @@ def frequent_entity_pairs(
     roundups: set[str],
     threshold: float,
     hub_cap: int = 400,
+    article_ts: Mapping[str, datetime] | None = None,
+    recent_gap: timedelta | None = None,
+    titles: Mapping[str, str] | None = None,
+    digests: set[str] | None = None,
 ) -> set[tuple[str, str]]:
     """頻出ガードで外した名前を共有する、別々の事象の記事対 (純粋関数、2026-10-02)。
 
     本文の埋込 cos が ``threshold`` 以上の組だけ (頻出の名前は単独では弱い信号なので、
     本文の近さと組にする)。まとめ記事・被害組織が食い違う組は除く。判定は呼び手が ML に回す。
+
+    ``recent_gap`` を渡すと、cos が ``threshold`` 未満でも記事の時刻の差が ``recent_gap`` 以内の
+    組を候補に足す (2026-11-21、``EVENTNEWS_MERGE_FREQUENT_RECENT``)。大きな事案の後追い記事は
+    cos が 0.5〜0.78 に留まり、頻出の名前 (例: 何度も報じられる道具名) の新しい事案ほど割れていた。
+    頻出の名前 + 時刻の近さを弱い信号の組として候補にし、判定は ML に任せる
+    (呼び手が確率の下限を足す)。近さで足す組のうち、グループ名だけを共有し片方が流出サイトの
+    掲載の形の組は足さない (``leak_listing``。束と 1 件の掲載は同じ事象ではない)。片方が日報・
+    アラートの形 (``digests``、呼び手が ``digest_form`` で決める) の組も足さない。
+
+    流出サイトの掲載どうし (``rl_``) も除く (11-20、11-19 監査 D3): 掲載は同じ定型文なので
+    cos が 1.0 近くになり、同じグループ名 (頻出) を共有するだけの別々の被害者が 1 つの事象に
+    統合されていた (決定 359〜362)。頻出名の救済の辺 139 本のうち 12 本がこの型。
     """
+    skip_leak = frequent_leak_exclude_enabled()
     by_key: dict[tuple[str, str], list[str]] = {}
     for aid, keys in uncapped.items():
         if aid in roundups or aid not in item_of or aid not in vectors:
@@ -188,7 +219,13 @@ def frequent_entity_pairs(
                 a, b = sorted((aids[i], aids[j]))
                 if item_of[a] == item_of[b]:
                     continue
-                if float(np.dot(vectors[a], vectors[b])) < threshold:
+                if skip_leak and _both_leak_postings(a, b):
+                    continue
+                if float(np.dot(vectors[a], vectors[b])) < threshold and not (
+                    _within_recent(article_ts, a, b, recent_gap)
+                    and not _leak_listing(a, b, uncapped, capped, titles)
+                    and not (digests and (a in digests or b in digests))
+                ):
                     continue
                 if blocked_by_different_victims(
                     capped.get(a, frozenset()), capped.get(b, frozenset())
@@ -196,6 +233,39 @@ def frequent_entity_pairs(
                     continue
                 pairs.add((a, b))
     return pairs
+
+
+def _leak_listing(
+    a: str,
+    b: str,
+    uncapped: Mapping[str, set[tuple[str, str]] | frozenset[tuple[str, str]]],
+    capped: Mapping[str, frozenset[tuple[str, str]]],
+    titles: Mapping[str, str] | None,
+) -> bool:
+    """近さで足す組が、グループ名だけを共有する流出サイトの掲載の型か。"""
+    kept = capped.get(a, frozenset()) | capped.get(b, frozenset())
+    shared = {
+        k
+        for k in set(uncapped.get(a, ())) & set(uncapped.get(b, ()))
+        if k not in kept and k[0] not in FREQ_CAP_EXEMPT_TYPES
+    }
+    t = titles or {}
+    return is_leak_listing_pair(shared, (a, t.get(a, "")), (b, t.get(b, "")))
+
+
+def _within_recent(
+    article_ts: Mapping[str, datetime] | None,
+    a: str,
+    b: str,
+    recent_gap: timedelta | None,
+) -> bool:
+    """2 記事の時刻の差が ``recent_gap`` 以内か (どちらかの時刻が無ければ False)。"""
+    if recent_gap is None or article_ts is None:
+        return False
+    ta, tb = article_ts.get(a), article_ts.get(b)
+    if ta is None or tb is None:
+        return False
+    return abs(ta - tb) <= recent_gap
 
 
 def focal_cves_by_item(
@@ -334,6 +404,12 @@ def plan_merges(
     hub_split: HubSplitCheck | None = None,
     hub_split_enforce: bool = False,
     hub_split_out: list[VetoedLink] | None = None,
+    hub_rescue_block_size: int | None = None,
+    hub_rescue_enforce: bool = False,
+    rescue_blocked_out: list[tuple[str, str]] | None = None,
+    closure_recheck: bool = False,
+    closure_enforce: bool = False,
+    closure_out: list[VetoedLink] | None = None,
 ) -> list[MergeGroup]:
     """統合する群を決める (純粋関数)。
 
@@ -437,7 +513,11 @@ def plan_merges(
         ):
             continue
         used.append(MergeLink(ia, ib, tuple(sorted(edge_articles[(ia, ib)])), is_rescued))
-        ra, rb = _root(parent, ia), _root(parent, ib)
+    used = _drop_rescues_into_hub(
+        used, item_of, hub_rescue_block_size, hub_rescue_enforce, rescue_blocked_out
+    )
+    for link in used:
+        ra, rb = _root(parent, link.item_a), _root(parent, link.item_b)
         if ra != rb:
             parent[ra] = rb
     groups: dict[str, list[str]] = {}
@@ -446,12 +526,19 @@ def plan_merges(
     links_of: dict[str, list[MergeLink]] = {}
     for link in used:
         links_of.setdefault(_root(parent, link.item_a), []).append(link)
+    if closure_recheck and link_veto is not None:
+        groups = _recheck_closure(
+            groups, used, first_seen, link_veto, enforce=closure_enforce, out=closure_out
+        )
     out: list[MergeGroup] = []
     for root, ids in groups.items():
         if len(ids) < 2:
             continue
         # ⭐ 統合先は **最初に立った事象** — URL がそこに残る
         ordered = sorted(ids, key=lambda i: str(first_seen.get(i, "")))
+        members = set(ids)
+        # 群の根拠は群の中の組だけ (照合し直しで群の鍵が union の根と変わっても失わない)
+        links_of[root] = [lk for lk in used if lk.item_a in members and lk.item_b in members]
         out.append(
             MergeGroup(
                 target=ordered[0],
@@ -460,6 +547,54 @@ def plan_merges(
             )
         )
     return out
+
+
+def _drop_rescues_into_hub(
+    used: list[MergeLink],
+    item_of: Mapping[str, str],
+    threshold: int | None,
+    enforce: bool,
+    out: list[tuple[str, str]] | None,
+) -> list[MergeLink]:
+    """辺 1 本の救済がハブ (``threshold`` 記事以上の群) に入るなら外す (I-6、2026-11-20)。"""
+    if not threshold:
+        return used
+    from src.eventnews.merge_closure import rescues_into_hub
+
+    sizes: dict[str, int] = {}
+    for item in item_of.values():
+        sizes[item] = sizes.get(item, 0) + 1
+    blocked = rescues_into_hub(used, sizes, threshold)
+    if out is not None:
+        out.extend(blocked)
+    if not enforce or not blocked:
+        return used
+    drop = {tuple(sorted(p)) for p in blocked}
+    return [lk for lk in used if tuple(sorted((lk.item_a, lk.item_b))) not in drop]
+
+
+def _recheck_closure(
+    groups: dict[str, list[str]],
+    used: list[MergeLink],
+    first_seen: Mapping[str, object],
+    link_veto: LinkVeto,
+    *,
+    enforce: bool,
+    out: list[VetoedLink] | None,
+) -> dict[str, list[str]]:
+    """推移で結んだ群の統合先 × 各吸収側を照合し直す (I-5、2026-11-20)。"""
+    from src.eventnews.merge_closure import split_closure_conflicts
+
+    result: dict[str, list[str]] = {}
+    for root, ids in groups.items():
+        if len(ids) < 2:
+            result[root] = ids
+            continue
+        for part in split_closure_conflicts(
+            ids, used, first_seen, link_veto, enforce=enforce, out=out
+        ):
+            result[min(part)] = part
+    return result
 
 
 def _hub_split(

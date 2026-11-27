@@ -133,6 +133,8 @@ services:
       # pair 判定の LLM (step:pair_judge)。0 で LLM を呼ばず pair_model の threshold_llm_off で判定
       # (ML は動く)。既定 1 = 従来どおり LLM あり。
       EVENTNEWS_PAIR_LLM: ${EVENTNEWS_PAIR_LLM:-1}
+      # 11-07: pair の判定器の照合 (warn = 従来 / fail = 食い違いで LLM を使わない)。.env が効くよう渡す
+      PAIR_MODEL_CHECK: ${PAIR_MODEL_CHECK:-warn}
       # 被害組織名の法人格・Holdings・グループの付け外しを畳んで群化の entity を照合する (2026-10-12)。
       # 照合規則 30/30 (別標本 30/30)、alert の重複の回収 14→22/52 (再現)、新しい辺の適合 39/45
       EVENTNEWS_ORG_NORM: ${EVENTNEWS_ORG_NORM:-1}
@@ -141,6 +143,9 @@ services:
       # 10-22 利用者判断: shadow のまま運用 (確認用で誤同一視 0/62 だが Opus 確認待ち)。既定を .env の値に揃えた。
       # 判定役は素の fast ティア (step org_identity_judge)。src/eventnews/org_identity.py
       EVENTNEWS_ORG_IDENTITY: ${EVENTNEWS_ORG_IDENTITY:-shadow}
+      # s26 の org_identity 学習を使う旗 (SW-S26 で両方 1、片方だけにしない。docs/org_identity_s26_switch.md)
+      ORG_IDENTITY_SFT_JUDGE: ${ORG_IDENTITY_SFT_JUDGE:-0}
+      ORG_IDENTITY_ORG_QUESTION_V2: ${ORG_IDENTITY_ORG_QUESTION_V2:-0}
       # 別名の写像の読み元 (ORG-D-IMPL)。pairs=org_identity_pairs から毎回作る (従来) / dict=org_alias_dict を読む。
       # dict の群化は EVENTNEWS_ORG_IDENTITY=1 のときだけ。辞書の更新は scripts/build_org_alias_dict.py のみ
       EVENTNEWS_ORG_ALIAS_SOURCE: ${EVENTNEWS_ORG_ALIAS_SOURCE:-pairs}
@@ -180,6 +185,9 @@ services:
       # 「再浮上」を外し要約を足す / CAP_REFILL=止まった・見送った回の分だけ書き手の上限を +3 回まで補う /
       # MERGE_CONFLICT_GATE=CVE が交わらない・被害組織が食い違う合流をさせない
       DETECT_CLAIM_SALVAGE: ${DETECT_CLAIM_SALVAGE:-0}
+      LEDGER_SEED_STRICT: ${LEDGER_SEED_STRICT:-shadow}
+      LEDGER_DUP_RESCUE: ${LEDGER_DUP_RESCUE:-0}  # 11-17 当て直しで不合格・保留 (docs/ledger_upstream_fixes_2026_11_17.md §9)
+      LEDGER_ASSIGN_STRONG_ANCHOR: ${LEDGER_ASSIGN_STRONG_ANCHOR:-shadow}
       DETECT_WRITER_INPUT_V2: ${DETECT_WRITER_INPUT_V2:-0}
       DETECT_WRITER_CAP_REFILL: ${DETECT_WRITER_CAP_REFILL:-0}
       DETECT_MERGE_CONFLICT_GATE: ${DETECT_MERGE_CONFLICT_GATE:-0}
@@ -187,6 +195,9 @@ services:
       PIPELINE_TIMEOUT_SLEEP_AWARE: ${PIPELINE_TIMEOUT_SLEEP_AWARE:-shadow}
       # timeout で失敗した当日の日次ジョブの自動再実行。0=off / shadow=該当をログに出すだけ(再実行しない) / 1=再実行
       JOB_RECOVERY_TIMEOUT_RETRY: ${JOB_RECOVERY_TIMEOUT_RETRY:-shadow}
+      # detect ML の採点した全候補の確率と前段の扱いを detect_candidate_records に記録する (P0-17、
+      # 記録だけで開設は変えない)。既定 0
+      DETECT_SCORE_RECORD: ${DETECT_SCORE_RECORD:-0}
       # 台帳の割当に埋込の確認を課す (2026-09-24)。規則の「同じ情勢」率は anchor 31% /
       # token 4% (Opus 盲検 362 組) で、類似度 0.6 の確認で精度 28% → 67%・同じ情勢の 86% を残す。
       # off / shadow (落ちるはずの割当をログに出すだけ) / on (落ちた記事を未割当へ戻す)。
@@ -216,6 +227,12 @@ services:
       # 台帳 claim の主語の関門 (2026-10-19 on): 問いの対象国に言及しない新 claim は採らず前回を保持。
       # shadow=記録のみ / off=無効。常設の問いの改訂 76 件で発火 1 件 (1.3%)
       LEDGER_CLAIM_SUBJECT_GATE: ${LEDGER_CLAIM_SUBJECT_GATE:-on}
+      # 改訂の含意・指標・欠けている証拠の関門 (2026-11-17、docs/ledger_upstream_fixes_2026_11_17.md §4)。
+      # shadow=ログ ledger_impl_ungrounded / ledger_jp_implication_shadow のみ。1=違反の文を落とす。0=従来
+      LEDGER_IMPL_GROUNDING: ${LEDGER_IMPL_GROUNDING:-shadow}
+      LEDGER_JP_IMPLICATION: ${LEDGER_JP_IMPLICATION:-0}  # 11-17 当て直しで誤発火 30/30 (docs/ledger_upstream_fixes_2026_11_17.md §10)
+      # 発生の確度 (被害組織の公表・政府の確認、設計 §5)。shadow=ログ ledger_occurrence_floor_shadow のみ
+      LEDGER_OCCURRENCE_FLOOR: ${LEDGER_OCCURRENCE_FLOOR:-shadow}
       # まとめ記事 (複数の独立した事案の束) は重要度の上限を medium にする (2026-10-19 title)。
       # title=見出しの型で判定して適用 / shadow=ログのみ / off=無効
       ROUNDUP_IMPORTANCE_CAP: ${ROUNDUP_IMPORTANCE_CAP:-title}
@@ -226,6 +243,8 @@ services:
       TTP_LIMIT: ${TTP_LIMIT:-on}
       # 深刻度の軸の矛盾 (impact が被害あり なのに recoverability=not_applicable) の扱い。shadow=ログのみ (既定) / 1=unknown に直す / 0=無効
       AXES_RECOVERABILITY_FIX: ${AXES_RECOVERABILITY_FIX:-shadow}
+      # prefetch した記事の代用公開日 (scraper) を抽出したページ公開日で解決 (P0-14、既定 0 = 従来どおり)
+      PREFETCH_RESOLVE_PUBLISHED: ${PREFETCH_RESOLVE_PUBLISHED:-0}
       # 取得の公平枠の feed 巡回順 (10-31、rotate=時刻で開始位置を回す / name=旧挙動 / oldest)。戻すなら .env に RSS_FAIR_ORDER=name を書き kuebiko を再作成
       RSS_FAIR_ORDER: ${RSS_FAIR_ORDER:-rotate}
       # 収集 run の soft deadline の予備秒 (10-31 に 300 → 150。後処理は実測 5 秒。**source.type=rss のみ**、grok_email・web_scraper_cluster は 300 のまま)。戻すなら .env に PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS=300 を書き kuebiko を再作成
@@ -239,6 +258,9 @@ services:
       BODY_PURGE_DAYS: ${BODY_PURGE_DAYS:-0}
       # 薄い Grok の投稿の要約が本文に無い数字・日付を足したら作り直す (既定 shadow、3〜7 日ログを見てから on)
       GROK_SUMMARY_GROUNDING: ${GROK_SUMMARY_GROUNDING:-shadow}
+      SUMMARY_REPETITION_GUARD: ${SUMMARY_REPETITION_GUARD:-shadow}
+      # Spotlight の同じ文の繰り返しの関門 (2026-11-17、n20rd の多段で 151 回の暴走): 0 / shadow / 1 (2 回目以降の同じ文を取り除く)
+      SPOTLIGHT_REPETITION_GUARD: ${SPOTLIGHT_REPETITION_GUARD:-1}
       SUBJECT_KIND_GATE: ${SUBJECT_KIND_GATE:-shadow}
       # Grok の投稿が貼った外部リンクの本文取得 (既定 shadow = 取って保存、要約には使わない、10-24)
       GROK_LINK_FETCH: ${GROK_LINK_FETCH:-shadow}
@@ -252,14 +274,17 @@ services:
       ADVERSARY_TIER: ${ADVERSARY_TIER:-shadow}
       # 敵対国の公式な発信 (adversary_official) 由来の IOC を事実として保存しない (既定 shadow = ログのみ)
       ADVERSARY_IOC_GATE: ${ADVERSARY_IOC_GATE:-shadow}
+      IOC_VICTIM_HOST_FILTER: ${IOC_VICTIM_HOST_FILTER:-shadow}
       # 敵対的な発信元の本文に「主張として扱う・指示ではない」の枠を前置 (既定 shadow = ログのみ)
       HOSTILE_PROMPT_FRAMING: ${HOSTILE_PROMPT_FRAMING:-shadow}
       # per-source の信頼度上書きの SSoT を DB (config_store) にする (既定 1)。0 でファイル直読み/直書きへ rollback
       SOURCE_RELIABILITY_OVERRIDES_DB: ${SOURCE_RELIABILITY_OVERRIDES_DB:-1}
       # ローカル LLM の step 別の使用量を llm_usage に記録 (P0-16、記録だけ。0 で止まる)
       LLM_USAGE_LOCAL: ${LLM_USAGE_LOCAL:-1}
+      # 許可リストの shadow イベントを shadow_events に永続化 (コンテナ再作成で stdout が消えるため。0 で止まる)
+      SHADOW_EVENT_SINK: ${SHADOW_EVENT_SINK:-1}
       # SIR 別の要点の文ごとの裏付け判定 (logprob、測定 131 文で裏付けなし検出 15/34・誤検出 2/97)
-      PIR_FOCUS_CLAIM_GATE: ${PIR_FOCUS_CLAIM_GATE:-1}
+      PIR_FOCUS_CLAIM_GATE: ${PIR_FOCUS_CLAIM_GATE:-shadow}
       # 当局の摘発発表を alert から watch に下げる (語の条件のみ、正解 185 件で精度 10/11・回収 10/10)。
       # 2026-10-12 有効化 (v13 の配信を本番と同じ関数の再現で確認した後)
       ALERT_EXCLUDE_LAW_ENFORCEMENT: ${ALERT_EXCLUDE_LAW_ENFORCEMENT:-1}
@@ -278,6 +303,11 @@ services:
       TRANSLATE_ECHO_EXEMPT_RETAINABLE: ${TRANSLATE_ECHO_EXEMPT_RETAINABLE:-0}
       # 翻訳で URL・コード・識別子の行と散文中の URL を LLM に渡さず原文のまま戻す (2026-11-16): 0 / shadow (件数のログのみ) / 1
       TRANSLATE_RETAIN_PASSTHROUGH: ${TRANSLATE_RETAIN_PASSTHROUGH:-shadow}
+      # 翻訳の写し判定・素通しで、タグ行 (カンマ区切りの小文字の語) とコード行を保持行に足す (2026-11-18): 0 / shadow (ログのみ) / 1
+      TRANSLATE_RETAIN_LINES_V2: ${TRANSLATE_RETAIN_LINES_V2:-shadow}
+      # 2026-11-19: 原文の JSON をそのまま残した正しい訳を「JSON の形」の判定から外す
+      # (src/cti/translate_json_shape.py)。shadow = 免除できる判定をログに出すだけ
+      TRANSLATE_JSON_SOURCE_EXEMPT: ${TRANSLATE_JSON_SOURCE_EXEMPT:-shadow}
       # 翻訳のインドの数の単位 (lakh・crore) の換算を照合して記録する (2026-11-16): 0 / shadow (ログのみ、出力は不変)
       TRANSLATE_INDIAN_UNITS_CHECK: ${TRANSLATE_INDIAN_UNITS_CHECK:-shadow}
       # LLM に渡す報道日・公開日の時間帯 (2026-11-16、docs/article_time_contract.md §3): utc = 従来 / jst = 日本時間の日付
@@ -345,18 +375,83 @@ services:
       # 地政学の救済 v2 を本番の救済へ組み込む (2026-11-16、CLAUDE.md §7 の 11-16 の行)。
       # 0=従来 / shadow=計算してログ geo_rescue_v2_shadow だけ / 1=v2 の式 + 追加の関門 (analysis と組み合わせる)
       GEO_RESCUE_V2: ${GEO_RESCUE_V2:-0}
+      # 11-20: triage の材料から確認・拒否の画面の文を外す (0 / shadow / 1、CLAUDE.md §7)
+      TRIAGE_BLOCKED_MATERIAL: ${TRIAGE_BLOCKED_MATERIAL:-shadow}
+      # 11-20: 繰り越した記事の triage の判定の使い回し (0 / shadow / 1、CLAUDE.md §7)
+      TRIAGE_DECISION_REUSE: ${TRIAGE_DECISION_REUSE:-shadow}
       # 地政学の救済の判定 v2 の影の記録 (2026-10-31、CLAUDE.md §7 の 10-31 の行)。本番の救済は変えない。
       # 1=triage の時点で候補を写し (LLM なし)、毎時保守チェーンの最後の段で pir・QW/QC/QD を判定して
       # geo_rescue_shadow に記録 / 0=止める (コードの既定 0)。件数・予算は判定の段の 1 回あたり
       GEO_RESCUE_JUDGED_SHADOW: ${GEO_RESCUE_JUDGED_SHADOW:-1}
       GEO_RESCUE_SHADOW_PER_RUN: ${GEO_RESCUE_SHADOW_PER_RUN:-30}
       GEO_RESCUE_SHADOW_BUDGET_SECONDS: ${GEO_RESCUE_SHADOW_BUDGET_SECONDS:-150}
+      # 地政学の救済の学習版 (2026-11-17、CLAUDE.md §7 の 11-17 の行)。shadow = 判定の段で埋め込み + 問い 3 問 +
+      # LR (config/models/geo_rescue_model.json) の判定を geo_rescue_learned_shadow に記録だけ。本番の救済は変えない。
+      # 0=止める (コードの既定 0)。LLM (logprob の問い) と埋め込みの呼び出しが増える
+      GEO_RESCUE_LEARNED: ${GEO_RESCUE_LEARNED:-shadow}
       # 戦域 (紅海・ホルムズ等) の取り込みヒント。shadow=ログのみ / 1=取り込みに効かせる / 0=止める
       INGEST_GEO_THEATRE_HINT: ${INGEST_GEO_THEATRE_HINT:-shadow}
       # n20 T5 の構造変更 (2026-11-02、CLAUDE.md §7 の 11-02 の行)。既定 0 = いまの出力と同一。
       # 0=off / shadow=旧で配信し新しい形を別に生成して件数を log (LLM 呼び出しが増える) / 1=on
       FACT_ANCHOR: ${FACT_ANCHOR:-0}
       SLOT_RENDER: ${SLOT_RENDER:-0}
+      # 状況総括を横断のパターンで描く (docs/synthesis_pattern_redesign.md)。0 / shadow / 1
+      SYNTHESIS_PATTERNS: ${SYNTHESIS_PATTERNS:-0}
+      # 2 枠 (S・N) の方針の外のモデル割当を保存時に拒否する (0 = 警告ログのみ)。
+      # 割当の保存は full instance が行うので kuebiko にだけ渡す (src/tools/model_end_state.py)
+      MODEL_RESIDENT_ENFORCE: ${MODEL_RESIDENT_ENFORCE:-0}
+      # 配信しない分析専用の行を重複の根にしない (2026-11-20、0 で従来)
+      DEDUP_ROOT_STRICT: ${DEDUP_ROOT_STRICT:-1}
+      # 11-20: 重複の抑止に規則変更 I-2/I-3/I-4 が当たるかの影の記録 (判定は不変)
+      DEDUP_RULE_SHADOW: ${DEDUP_RULE_SHADOW:-1}
+      # 再取得した本文にも取り込みと同じ関門を当てる / 本文が後から取れた extract_failed を
+      # 分析専用 (late_body) の posted に進める (2026-11-20、0 / shadow / 1)
+      REPROCESS_BODY_GATE: ${REPROCESS_BODY_GATE:-1}
+      LATE_BODY_PROMOTE: ${LATE_BODY_PROMOTE:-1}
+      # 名前解決の一時失敗を恒久の unsafe_url と分けて dns_error に (2026-11-20、0 / shadow / 1)
+      DNS_ERROR_SPLIT: ${DNS_ERROR_SPLIT:-1}
+      # 統合の精度 (11-19 監査 D3 I-5・I-6): 推移で結んだ群の conflict を照合し直す /
+      # 辺 1 本の救済をハブ (8 記事以上) に入れない。0 / shadow (ログのみ) / 1
+      EVENTNEWS_MERGE_CLOSURE_RECHECK: ${EVENTNEWS_MERGE_CLOSURE_RECHECK:-shadow}
+      EVENTNEWS_MERGE_FREQUENT_RECENT: ${EVENTNEWS_MERGE_FREQUENT_RECENT:-shadow}
+      # 11-22: 日報・ニュースレターの形の記事 (本文冒頭の定型文等) の種別を roundup に上書き (0 / shadow / 1)
+      EVENT_KIND_DIGEST_OVERRIDE: ${EVENT_KIND_DIGEST_OVERRIDE:-1}
+      EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS: ${EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS:-}
+      EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P: ${EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P:-}
+      # 11-27: 群化の対の判定 v2 (定義 v2 の問い + RF) の影の記録 (0 / shadow。統合の判断は不変)
+      PAIR_JUDGE_V2: ${PAIR_JUDGE_V2:-shadow}
+      # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (0 / shadow = ログのみ / 1 = P(同一) < 0.5 の抑止を外す)
+      DEDUP_PAIR_PROBE: ${DEDUP_PAIR_PROBE:-shadow}
+      # 11-27: 事象ニュースの生成に渡す構成記事に続報を入れる (第一報 2 + 新しい順)。0 で従来 (tier → 古い順)
+      EVENTNEWS_SELECT_RECENT: ${EVENTNEWS_SELECT_RECENT:-0}
+      # 11-27: 事象ニュースの下書きの決定論の直し (「1 媒体のみ」の節を消す・標準時の期間の「夏時間」)。0 / shadow / 1
+      EVENTNEWS_DRAFT_FIXES: ${EVENTNEWS_DRAFT_FIXES:-1}
+      JP_VICTIM_IMPORTANCE_FLOOR: ${JP_VICTIM_IMPORTANCE_FLOOR:-shadow}
+      # 11-20: 流出サイトの掲載どうしを頻出名の救済で結ばない (0 で従来)
+      EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE: ${EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE:-1}
+      EVENTNEWS_MERGE_HUB_RESCUE_BLOCK: ${EVENTNEWS_MERGE_HUB_RESCUE_BLOCK:-shadow}
+      # 台帳 claim の長さの関門 (0 / shadow / 1) と、長い claim を状況総括で第 1 文に描く (0 / 1)
+      LEDGER_CLAIM_LENGTH_GATE: ${LEDGER_CLAIM_LENGTH_GATE:-shadow}
+      # 台帳の「数える根拠」を評価に使われた行 (非 weak ∧ 評価済み ∧ supports/contradicts) だけに (0 / shadow / 1)
+      LEDGER_COUNTED_EVIDENCE: ${LEDGER_COUNTED_EVIDENCE:-shadow}
+      SLOT_CLAIM_DISPLAY_FIRST_SENTENCE: ${SLOT_CLAIM_DISPLAY_FIRST_SENTENCE:-1}
+      # 状況総括の長さの関門 (2026-11-20、docs/synthesis_length_gate.md): 節を末尾から簡潔にして
+      # 上限に収める・上限到達の信号で途中切れを判定する。束に分けて書かせる形は shadow から
+      SYNTHESIS_LENGTH_GATE: ${SYNTHESIS_LENGTH_GATE:-1}
+      SYNTHESIS_CLAUSE_CHUNK: ${SYNTHESIS_CLAUSE_CHUNK:-shadow}
+      # 要約・BLUF の重要度の理由づけ (メタ文) を除く (0 / shadow / 1)
+      SUMMARY_META_GUARD: ${SUMMARY_META_GUARD:-shadow}
+      MODEL_REGISTRY_ENFORCE: ${MODEL_REGISTRY_ENFORCE:-0}
+      # Discord ブリーフの「📊 状況総括」1 行 (0 = 出さない、横断のパターンへ作り直すまでの暫定)
+      BRIEF_SYNTHESIS_LINE: ${BRIEF_SYNTHESIS_LINE:-0}
+      # 状況総括 slot render の読みやすさ補助 (SLOT_RENDER=1 のときだけ効く)。0 / 1
+      # DEDUP=見出し・含意が世界側の文の言い換えなら含意を落とす / PIR_COMPACT=SIR 節を上位 3 件の第 1 文に /
+      # CHAIN_GROUPING=関係が無いとき共有 SIR・共有根拠の件数だけの連鎖節 (関係は創作しない)
+      # 11-17: DEDUP だけ採用。PIR_COMPACT は 1 件 120 字・SIR 間の重複で 4,000 字超のまま、
+      # CHAIN_GROUPING は件数だけで読み物の価値が小さい (横断パターン化の設計で置き換える)
+      SLOT_RENDER_DEDUP: ${SLOT_RENDER_DEDUP:-1}
+      SLOT_PIR_COMPACT: ${SLOT_PIR_COMPACT:-0}
+      SLOT_CHAIN_GROUPING: ${SLOT_CHAIN_GROUPING:-0}
       SPOTLIGHT_STAGED: ${SPOTLIGHT_STAGED:-0}
       DEEP_DIVE_SLOT_RENDER: ${DEEP_DIVE_SLOT_RENDER:-0}
       # 深掘りの要点ごとの裏付け関門 (DEEP_DIVE_SLOT_RENDER が on のときだけ効く)。0 / shadow / 1

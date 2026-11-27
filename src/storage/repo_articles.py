@@ -20,7 +20,11 @@ from src.storage.importance_level_sql import (
     order_by_level_then_recency,
     severity_relevance_sql,
 )
-from src.storage.records import ANALYSIS_ONLY_THIN_BODY_RECOVERY, ArticleRecord
+from src.storage.records import (
+    ANALYSIS_ONLY_LATE_BODY,
+    ANALYSIS_ONLY_THIN_BODY_RECOVERY,
+    ArticleRecord,
+)
 from src.storage.repo_base import RunHistoryRepositoryBase
 from src.storage.row_mappers import _row_to_article, _to_iso
 
@@ -31,9 +35,13 @@ from src.storage.row_mappers import _row_to_article, _to_iso
 _DISPLAY_ROW_ORDER = "CASE WHEN status='skipped_duplicate' THEN 1 ELSE 0 END ASC, created_at DESC"
 
 
-# 方針による見送り (hostile_fetch)。再取得の試行回数を消費しない失敗理由。
+# 本文の劣化で extract_failed になった行の failure_reason (late_body の対象)
+_DEGENERATE_LIKE = "degenerate_body:%"
+
+# 方針による見送り (hostile_fetch) と名前解決の一時失敗 (dns_error、2026-11-20)。
+# 再取得の試行回数を消費しない失敗理由 (backlog の末尾に回り、一定日数で対象外)。
 DEFERRED_REFETCH_REASONS: frozenset[str | None] = frozenset(
-    {"hostile_throttle_deferred", "hostile_paused"}
+    {"hostile_throttle_deferred", "hostile_paused", "dns_error"}
 )
 
 
@@ -643,6 +651,41 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         out = list(latest.values())
         return out[:limit] if limit else out
 
+    def list_degenerate_extract_failed(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[dict[str, object]]:
+        """本文の劣化 (degenerate_body:*) で extract_failed のまま、posted の行が無い記事。
+
+        late_body の回収 (2026-11-20) 用。形は ``list_thin_body_extract_failed`` と同じ
+        (article_id ごとに最新行・新しい順)。判定 (今の関門を通るか) は呼び出し側。
+        """
+        sql = (
+            "SELECT id, article_id, url, title, feed_title, feed_url, "
+            "published_at, created_at, body, body_source FROM articles a "
+            "WHERE status='extract_failed' AND failure_reason LIKE ? "
+            "AND body IS NOT NULL AND body <> '' "
+            "AND NOT EXISTS (SELECT 1 FROM articles p WHERE p.article_id = a.article_id "
+            "AND p.status = 'posted') "
+        )
+        # ⚠ LIKE の % は直書きしない (PG の psycopg がプレースホルダーとみなして落ちる)
+        params: list[object] = [_DEGENERATE_LIKE]
+        if since is not None:
+            sql += "AND created_at >= ? "
+            params.append(_to_iso(since))
+        if until is not None:
+            sql += "AND created_at < ? "
+            params.append(_to_iso(until))
+        sql += "ORDER BY id DESC"
+        with self._connect() as conn:
+            rows = conn.execute(sql, tuple(params)).fetchall()
+        latest: dict[str, dict[str, object]] = {}
+        for r in rows:
+            latest.setdefault(str(r["article_id"]), dict(r))
+        return list(latest.values())
+
     def promote_recovered_thin_body(
         self, row_id: int, *, importance: str | None, category: str | None
     ) -> int:
@@ -677,6 +720,47 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                     "WHERE article_id=(SELECT article_id FROM articles WHERE id=?) "
                     "AND id<>? AND status='extract_failed' AND failure_reason = ?",
                     (int(row_id), int(row_id), self.THIN_BODY_FAILURE_REASON),
+                )
+            return promoted
+
+    def promote_late_body(
+        self, article_id: str, *, importance: str | None, category: str | None
+    ) -> int:
+        """再取得で本文が取れた extract_failed の最新行を分析専用の posted へ進める。
+
+        2026-11-20 (11-19 監査 D2 P0-3a): 再取得の経路は要約・entity まで書くのに状態を
+        進めず、status='posted' 前提の分析 (PIR・台帳・総括) から外れていた。配信はしない
+        (posted_channel=NULL・analysis_only='late_body')。created_at は触らない。
+        同じ article_id に posted の行が既にあれば何もしない。WHERE に status を入れるので
+        再実行しても二重に動かない。同じ article_id の他の extract_failed 行は superseded。
+        """
+        with self.atomic(), self._connect() as conn:
+            posted = conn.execute(
+                "SELECT 1 FROM articles WHERE article_id=? AND status='posted' LIMIT 1",
+                (article_id,),
+            ).fetchone()
+            if posted:
+                return 0
+            row = conn.execute(
+                "SELECT id FROM articles WHERE article_id=? AND status='extract_failed'"
+                " AND failure_reason LIKE ? ORDER BY id DESC LIMIT 1",
+                (article_id, _DEGENERATE_LIKE),
+            ).fetchone()
+            if not row:
+                return 0
+            row_id = int(row["id"])
+            cur = conn.execute(
+                "UPDATE articles SET status='posted', posted_channel=NULL, importance=?,"
+                " category=?, routing_reason=?, analysis_only=?"
+                " WHERE id=? AND status='extract_failed'",
+                (importance, category, "recovered:late_body", ANALYSIS_ONLY_LATE_BODY, row_id),
+            )
+            promoted = int(cur.rowcount or 0)
+            if promoted:
+                conn.execute(
+                    "UPDATE articles SET failure_reason='superseded: late_body'"
+                    " WHERE article_id=? AND id<>? AND status='extract_failed'",
+                    (article_id, row_id),
                 )
             return promoted
 
@@ -1162,21 +1246,24 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         *,
         lookback_hours: int = 24,
         limit: int = 500,
+        exclude_analysis_only: bool = False,
     ) -> list[ArticleRecord]:
         """直近 ``lookback_hours`` 内に status='posted' で記録された article を返す。
 
         Phase B content-dedup: cross-source content similarity 比較で対象 article
-        集合として使う。
+        集合として使う。``exclude_analysis_only`` = 配信しない分析専用の行
+        (geo_rescue・grok_backfill 等) を重複の根の候補から外す (2026-11-20、他の 3 層と揃える)。
         """
+        only_clause = " AND analysis_only IS NULL" if exclude_analysis_only else ""
         with self._connect() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT * FROM articles
-                 WHERE status='posted'
+                 WHERE status='posted'{only_clause}
                    AND datetime(created_at) >= datetime('now', ?)
                  ORDER BY datetime(created_at) DESC
                  LIMIT ?
-                """,
+                """,  # noqa: S608 — only_clause は固定の 2 値
                 (f"-{lookback_hours} hours", limit),
             ).fetchall()
         return [_row_to_article(r) for r in rows]

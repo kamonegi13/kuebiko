@@ -53,6 +53,7 @@ from src.eventnews.merge import (
     frequent_entity_pairs,
     plan_merges,
 )
+from src.eventnews.merge_closure import HUB_RESCUE_MIN_ARTICLES
 from src.eventnews.models import ENTITY_FREQ_WINDOW_HOURS, MemberArticle
 from src.eventnews.pair_features import pair_features
 from src.eventnews.pair_model import PairModel
@@ -371,6 +372,24 @@ def hub_split_mode() -> str:
     return HUB_SPLIT_SHADOW
 
 
+def _tri_flag(name: str) -> str:
+    """``0`` / ``shadow`` / ``1`` (未設定・読めない値は 0)。"""
+    raw = os.environ.get(name, "0").strip().lower()
+    if raw in ("1", "on", "true"):
+        return "1"
+    return "shadow" if raw == "shadow" else "0"
+
+
+def closure_recheck_mode() -> str:
+    """``EVENTNEWS_MERGE_CLOSURE_RECHECK`` (I-5、2026-11-20): 推移で結んだ群を照合し直す。"""
+    return _tri_flag("EVENTNEWS_MERGE_CLOSURE_RECHECK")
+
+
+def hub_rescue_block_mode() -> str:
+    """``EVENTNEWS_MERGE_HUB_RESCUE_BLOCK`` (I-6、2026-11-20): ハブへの辺 1 本の救済を止める。"""
+    return _tri_flag("EVENTNEWS_MERGE_HUB_RESCUE_BLOCK")
+
+
 def hub_gate_enabled() -> bool:
     """ハブ事象の主題でない CVE を橋にしない (EVENTNEWS_MERGE_HUB_GATE=1)。"""
     return os.environ.get("EVENTNEWS_MERGE_HUB_GATE", "0") == "1"
@@ -391,6 +410,37 @@ def _report_periods(inputs: MergeInputs) -> dict[str, str] | None:
 def frequent_merge_enabled() -> bool:
     """頻出の名前の共有を統合の候補にする (既定 ON)。EVENTNEWS_MERGE_FREQUENT=0 で止める。"""
     return os.environ.get("EVENTNEWS_MERGE_FREQUENT", "1") != "0"
+
+
+#: 頻出の名前 + 時刻の近さの候補 (2026-11-21、docs/replay_prereg/merge_frequent_recent.md)。
+#: 既定は事前登録の最も狭い範囲 (P 0.85・24h)。採った範囲は .env で渡す
+FREQUENT_RECENT_ENV = "EVENTNEWS_MERGE_FREQUENT_RECENT"
+FREQUENT_RECENT_DEFAULT_GAP_HOURS = 24.0
+FREQUENT_RECENT_DEFAULT_MIN_PROBA = 0.85
+
+
+def frequent_recent_mode() -> str:
+    """``0`` (既定 = 従来) / ``shadow`` (記録だけ) / ``1`` (統合に使う)。"""
+    return _tri_flag(FREQUENT_RECENT_ENV)
+
+
+def _float_env(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    try:
+        value = float(raw) if raw else default
+    except ValueError:
+        _log.warning("eventnews_merge_bad_float_env", name=name)
+        return default
+    return value if value > 0 else default
+
+
+def frequent_recent_gap() -> timedelta:
+    hours = _float_env(f"{FREQUENT_RECENT_ENV}_GAP_HOURS", FREQUENT_RECENT_DEFAULT_GAP_HOURS)
+    return timedelta(hours=hours)
+
+
+def frequent_recent_min_proba() -> float:
+    return _float_env(f"{FREQUENT_RECENT_ENV}_MIN_P", FREQUENT_RECENT_DEFAULT_MIN_PROBA)
 
 
 def real_kind_enabled() -> bool:
@@ -436,6 +486,7 @@ def merge_flag_snapshot() -> dict[str, object]:
         "min_edges": MIN_EDGES_BETWEEN_ITEMS,
         "focus_gate": focus_gate_mode(),
         "hub_split": hub_split_mode(),
+        "frequent_recent": frequent_recent_mode(),
     }
 
 
@@ -494,7 +545,18 @@ def _frequent_entity_edges(
     """
     if not frequent_merge_enabled():
         return []
+    recent_mode = frequent_recent_mode()
     uncapped = _join_entities_for(repo, list(inputs.members), {})
+    gate_titles: dict[str, str] | None = None
+    digests: set[str] | None = None
+    if recent_mode != "0":
+        from src.ui.services.eventnews_hourly_job import _original_titles
+
+        originals = _original_titles(repo, list(inputs.members))
+        gate_titles = {
+            aid: f"{m.title}\n{originals.get(aid, '')}" for aid, m in inputs.members.items()
+        }
+        digests = _digest_articles(inputs, originals)
     pairs = frequent_entity_pairs(
         uncapped=uncapped,
         capped=inputs.entities,
@@ -502,18 +564,68 @@ def _frequent_entity_edges(
         vectors=inputs.vectors,
         roundups={aid for aid, m in inputs.members.items() if m.is_roundup},
         threshold=FREQUENT_ENTITY_MIN_COS,
+        article_ts={aid: m.anchor_ts for aid, m in inputs.members.items()},
+        recent_gap=None if recent_mode == "0" else frequent_recent_gap(),
+        titles=gate_titles,
+        digests=digests,
     )
+    probas = probas_out if probas_out is not None else {}
     approved = approve_pairs(
         inputs,
         model,
         on_pair=on_pair,
         pairs=sorted(pairs),
         real_kind=real_kind,
-        probas_out=probas_out,
+        probas_out=probas,
     )
+    approved = _apply_recent_floor(inputs, approved, probas, recent_mode)
     if pairs:
         _log.info("eventnews_merge_frequent", candidates=len(pairs), approved=len(approved))
     return approved
+
+
+def _digest_articles(inputs: MergeInputs, originals: Mapping[str, str]) -> set[str]:
+    """日報・アラートの形の記事 (近さの候補から外す)。"""
+    from src.eventnews.digest_form import is_digest_article
+
+    return {
+        aid
+        for aid, m in inputs.members.items()
+        if is_digest_article(m.title, originals.get(aid, ""), m.url, m.body)
+    }
+
+
+def _apply_recent_floor(
+    inputs: MergeInputs,
+    approved: list[tuple[str, str]],
+    probas: Mapping[tuple[str, str], float],
+    mode: str,
+) -> list[tuple[str, str]]:
+    """時刻の近さで候補にした組 (cos < 0.80) に確率の下限を掛ける。shadow は記録だけで外す。"""
+    if mode == "0":
+        return approved
+    floor = frequent_recent_min_proba()
+    kept: list[tuple[str, str]] = []
+    recent: list[tuple[str, str, float]] = []
+    for a, b in approved:
+        if float(np.dot(inputs.vectors[a], inputs.vectors[b])) >= FREQUENT_ENTITY_MIN_COS:
+            kept.append((a, b))
+            continue
+        p = probas.get((a, b) if a <= b else (b, a), 0.0)
+        if p < floor:
+            continue
+        recent.append((inputs.item_of[a], inputs.item_of[b], round(p, 3)))
+        if mode == "1":
+            kept.append((a, b))
+    if recent:
+        _log.info(
+            "eventnews_merge_frequent_recent",
+            mode=mode,
+            edges=len(recent),
+            item_pairs=len({tuple(sorted(r[:2])) for r in recent}),
+            sample=recent[:20],
+        )
+    return kept
 
 
 def plan_for(
@@ -548,6 +660,10 @@ def plan_for(
     gate_mode = focus_gate_mode()
     org_alias = load_org_alias(repo) if gate_mode != GATE_OFF else {}
     vetoed: list[VetoedLink] = []
+    # I-5・I-6 (2026-11-20)。旗 0 なら従来と同一 (何も計算しない)
+    rescue_mode, closure_mode = hub_rescue_block_mode(), closure_recheck_mode()
+    rescue_blocked: list[tuple[str, str]] = []
+    closure_vetoes: list[VetoedLink] = []
     split_mode = hub_split_mode()
     splits: list[VetoedLink] = []
     groups = plan_merges(
@@ -574,7 +690,15 @@ def plan_for(
         ),
         hub_split_enforce=split_mode == HUB_SPLIT_ON,
         hub_split_out=splits,
+        hub_rescue_block_size=HUB_RESCUE_MIN_ARTICLES if rescue_mode != "0" else None,
+        hub_rescue_enforce=rescue_mode == "1",
+        rescue_blocked_out=rescue_blocked,
+        closure_recheck=closure_mode != "0",
+        closure_enforce=closure_mode == "1",
+        closure_out=closure_vetoes,
     )
+    _log_closure_gates(rescue_blocked, closure_vetoes)
+    vetoed.extend(v for v in closure_vetoes if v.enforced)
     return MergePlan(
         groups=tuple(groups),
         inputs=inputs,
@@ -586,6 +710,25 @@ def plan_for(
         org_alias=org_alias,
         hub_splits=tuple(splits),
     )
+
+
+def _log_closure_gates(
+    rescue_blocked: list[tuple[str, str]], closure_vetoes: list[VetoedLink]
+) -> None:
+    if rescue_blocked:
+        _log.info(
+            "eventnews_merge_hub_rescue_block",
+            mode=hub_rescue_block_mode(),
+            pairs=[f"{a}->{b}" for a, b in rescue_blocked[:20]],
+            count=len(rescue_blocked),
+        )
+    if closure_vetoes:
+        _log.info(
+            "eventnews_merge_closure_recheck",
+            mode=closure_recheck_mode(),
+            pairs=[f"{v.item_a}<>{v.item_b}" for v in closure_vetoes[:20]],
+            count=len(closure_vetoes),
+        )
 
 
 def _members_of(inputs: MergeInputs) -> Callable[[str], list[MemberArticle]]:
@@ -814,5 +957,15 @@ async def run_eventnews_merge_hourly() -> dict[str, object]:
     )
     # ⚠ 統合数と再生成数を **同じ行に** 出す。桁で食い違っていたら本文なしが溜まっている。
     _log.info("eventnews_merge_summary", **outcome.as_dict())
+    # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。判断は変えない・失敗は握る
+    from src.eventnews import judge_v2
+
+    if judge_v2.mode() == "shadow":
+        from src.ui.services.pair_judge_v2_shadow import run_pair_judge_v2_shadow
+
+        try:
+            await run_pair_judge_v2_shadow(RunHistoryRepository(), outcome.plan.inputs)
+        except Exception as e:  # noqa: BLE001 — 影の記録の失敗で統合の段を止めない
+            _log.warning("pair_judge_v2_shadow_failed", error_type=type(e).__name__)
     # 焦点の記録 (F0)。統合の後に作り直す。記録だけで統合の判断には使わない
     return {**outcome.as_dict(), "focus": run_focus_record()}

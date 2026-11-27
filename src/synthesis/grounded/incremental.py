@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 
+from src.assessment.claim_length import apply_claim_length_gate
 from src.logging_config import get_logger
 from src.synthesis.grounded.estimate import HypothesisScore
 from src.synthesis.grounded.hypotheses import (
@@ -36,6 +37,7 @@ from src.synthesis.grounded.passes import (
     norm_claim_type,
 )
 from src.tools.llm_client import LLMClient
+from src.tools.text_budget import cut_at_sentence
 
 _log = get_logger(__name__)
 
@@ -59,6 +61,9 @@ _DETECT_OPEN_MAX_TOTAL = 12
 _CJK_EXT_RE = re.compile(r"[㐀-䶿\U00020000-\U0002a6df]")
 _HIRAGANA_RE = re.compile(r"[ぁ-ん]")
 
+#: 含意の上限 (従来の [:400] と同じ字数。文の境界で切る)
+_IMPLICATION_MAX_CHARS = 400
+
 
 def is_sane_japanese_claim(text: str) -> bool:
     """改訂 claim が日本語文として健全か (文字化け棄却の決定論ヒューリスティック)。"""
@@ -70,6 +75,22 @@ def is_sane_japanese_claim(text: str) -> bool:
 
 
 # ---------- 増分 ACH ----------
+
+#: 日本との接点が無い情勢の含意に日本への影響を書かせない注意 (LEDGER_JP_IMPLICATION=1 のときだけ)。
+#: 本体の指示は DB 合成テンプレート (rubric) 側が SSoT で .j2 を直しても届かないため、
+#: 両経路に届く決定論の事実ブロック (aggregate_signal) の末尾へ足す。旗が 0 / shadow の間は
+#: 呼ばれず、プロンプトは従来とバイト一致。
+NO_JAPAN_NOTICE = (
+    "【日本との接点】この情勢の証拠には日本との接点 "
+    "(日本の組織・日本国内の被害・日本の標的化) が無い。"
+    "implication に「日本を含む」「国内」「日本の組織」等、日本への影響を断定する文を書かない"
+    "(接点が無いなら一般的な防護上の示唆だけを述べる)。"
+)
+
+
+def with_no_japan_notice(aggregate_signal: str) -> str:
+    """``aggregate_signal`` の末尾に日本接点なしの注意を足す (空なら注意だけ)。"""
+    return f"{aggregate_signal}\n\n{NO_JAPAN_NOTICE}" if aggregate_signal else NO_JAPAN_NOTICE
 
 
 class _WireIncEvidence(BaseModel):
@@ -140,6 +161,7 @@ async def incremental_ground_and_score(
     hypotheses_override: tuple[Hypothesis, ...] | None = None,
     question: str = "",
     aggregate_signal: str = "",
+    no_japan_link: bool = False,
 ) -> IncrementalAnalysis:
     """前回判定 + 新着ソースで判定を増分更新する (対称再評価・ACH 集計は加算)。
 
@@ -163,7 +185,9 @@ async def incremental_ground_and_score(
         attribution_options=_ATTRIBUTION_OPTIONS,
         hypotheses=hypotheses_override or hypotheses_for_domain(domain),
         question=question,
-        aggregate_signal=aggregate_signal,
+        aggregate_signal=with_no_japan_notice(aggregate_signal)
+        if no_japan_link
+        else aggregate_signal,
     )
     # max_attempts=1: 増分 ACH は 1 呼出が数百秒級で、切断 JSON の同条件リトライは
     # 時間だけ倍加する (2026-07-04 実測: 800s×2 で pipeline timeout)。失敗した Situation は
@@ -209,7 +233,8 @@ async def incremental_ground_and_score(
         missing_evidence=tuple(s.strip() for s in a.missing_evidence[:3] if s.strip()),
         indicators=tuple(s.strip() for s in a.indicators[:3] if s.strip()),
         claim_type=norm_claim_type(a.claim_type.strip() or prior.claim_type),
-        implication=a.implication.strip()[:400],
+        # 文の途中で切らない (2026-11-20、11-19 監査 D1)
+        implication=cut_at_sentence(a.implication.strip(), _IMPLICATION_MAX_CHARS),
     )
     revised = a.claim.strip()
     if revised and revised != prior.claim and not is_sane_japanese_claim(revised):
@@ -219,6 +244,8 @@ async def incremental_ground_and_score(
             raw=revised[:60],
         )
         revised = ""  # 破損した改訂は棄却して前回 claim を維持
+    # 長さの関門 (LEDGER_CLAIM_LENGTH_GATE): 上限超・追記での肥大は前回を保つ (旗 1)
+    revised = apply_claim_length_gate(prior.claim, revised)
     return IncrementalAnalysis(
         analysis=analysis,
         claim=revised or prior.claim,

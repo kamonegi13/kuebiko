@@ -40,6 +40,18 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 2026-10-24 (F0): 事象の焦点の記録。構成記事の名前・種別から焦点を作って記録するだけで、
         # 生成物 (版の本文) は読まず、群化・統合の判断にも使わない (他層へ渡さない)
         "src/ui/services/eventnews_focus_job.py",
+        # 2026-11-20: 統合で止めた組の週次の抜き出し (記録の読み出しと焦点の写しだけ)。
+        # 生成物 (版の本文) は読まず、他層へ渡さない
+        "src/ui/services/veto_sample_job.py",
+        # 11-21: 近さの経路で統合した組の週次の抜き出し (週の札だけ使う)
+        "src/ui/services/recent_merge_sample.py",
+        # 11-27: 群化の対の判定 v2 の影の記録 (統合の入力を読み、新旧の判定を記録するだけ)
+        "src/ui/services/pair_judge_v2_shadow.py",
+        # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (問いの文面を共有するだけ)
+        "src/pipeline/dedup_pair_probe.py",
+        # 2026-11-20: 重複の抑止の規則変更の影の記録 (DEDUP_RULE_SHADOW)。参照するのは記事種別・
+        # 伏字の判定・定数のみで、ログを出すだけ (判定・生成物には触れない)
+        "src/pipeline/dedup_rule_shadow.py",
         # 2026-08-24: 読み手向けの出口 (分析者向け)。2026-08-25 に匿名からは外し、
         # 公開面は public_news.py が担うようになった (allowlist は default-deny)。
         "src/ui/api/eventnews.py",
@@ -57,6 +69,9 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 参照するのは群化の「被害組織の食い違い」判定 (blocked_by_different_victims) と
         # 別名の写像のみで、事象ニュースの生成物 (版・本文) は読まず、他層へ渡さない
         "src/assessment/detect_merge_gate.py",
+        # 2026-11-17: まとめ記事の判定 (roundup_detector) は ROUNDUP_KIND の定数だけを参照する
+        # (値の複製をやめる)。生成物 (版・本文) は読まない
+        "src/cti/roundup_detector.py",
         # 2026-09-26: 週次監査の 1 行 (固有情報の網羅率の週平均、src/eventnews/fidelity.py)。
         # 版の本文とプロンプトから率を数えて ops へ 1 行出すだけで、生成物の中身を他層へ渡さない
         # 2026-09-27: fill_rate_audit から fill_rate_sections へ移動

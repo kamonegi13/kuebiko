@@ -28,10 +28,12 @@ from src.cti.alert_demotion import DEMOTED_CHANNEL, maybe_demote_alert
 from src.cti.identity_dedup import DedupGateResult, check_pre_post_dedup
 from src.grok.report_url import is_grok_report_url
 from src.logging_config import get_logger
+from src.pipeline import dedup_pair_probe
 from src.pipeline.briefing import (
     DegenerateBodyError,
     _process_article,
 )
+from src.pipeline.dedup_rule_shadow import record_dedup_rule_shadow
 from src.pipeline.filters import (
     SemanticSkip,
     _filter_by_triage,
@@ -68,7 +70,7 @@ from src.pipeline.triage_shadow_deferred import (
     remaining_budget_seconds,
     run_deferred_triage_shadow,
 )
-from src.storage.records import ANALYSIS_ONLY_GEO_RESCUE
+from src.storage.records import ANALYSIS_ONLY_GEO_RESCUE, ANALYSIS_ONLY_GROK_BACKFILL
 from src.storage.run_history import RunHistoryRepository
 from src.tools.article_model import Article
 from src.tools.channel_registry import fallback_map, push_map
@@ -857,6 +859,10 @@ async def run_pipeline(
 
     # 持ち時間の頭打ちで切った記事の id (繰越として数え、errors には入れない)
     budget_cap_deferred: list[str] = []
+    # 同じ実行の中の別々の Grok レポートが同じ投稿を含むとき、最初のレポートだけが扱う (11-21)
+    from src.pipeline.grok_convert import RunClaims, grok_run_claim_enabled
+
+    grok_claims = RunClaims() if grok_run_claim_enabled() else None
 
     async def _handle_article(article: Article) -> _ArticleWork:
         """記事 1 本を処理し、**共有 list を触らずに**寄与分だけを返す。
@@ -874,6 +880,12 @@ async def run_pipeline(
         is_budget_capped = False
         try:
             if _is_grok_article(article):
+                ledger = (
+                    None if (skip_dedup or dedup_repo is None) else dedup_repo.filter_seen_and_touch
+                )
+                grok_seen = (
+                    ledger if grok_claims is None else grok_claims.filter_for(article.id, ledger)
+                )
                 # Grok レポート (JSONL output) を tweet 単位の briefing に展開する。
                 # 以降は通常記事と同様に enrichment / routing される。
                 expansion = await _grok_article_to_briefings(
@@ -884,11 +896,7 @@ async def run_pipeline(
                     brief_count_24h=brief_count_24h_snapshot,
                     # 1 レポートの投稿数に上限が無いため、投稿ごとに時間切れを見る (2026-10-29)
                     should_stop=should_stop,
-                    seen_filter=(
-                        None
-                        if (skip_dedup or dedup_repo is None)
-                        else dedup_repo.filter_seen_and_touch
-                    ),
+                    seen_filter=grok_seen,
                 )
                 deferred_posts = expansion.deferred
                 expanded = expansion.briefings
@@ -897,12 +905,7 @@ async def run_pipeline(
                 # が別 sub-article 化していた (実測 30 日で余剰 209 記事)。
                 from src.pipeline.grok_convert import filter_expanded_by_seen
 
-                expanded, _dup_dropped = filter_expanded_by_seen(
-                    expanded,
-                    None
-                    if (skip_dedup or dedup_repo is None)
-                    else dedup_repo.filter_seen_and_touch,
-                )
+                expanded, _dup_dropped = filter_expanded_by_seen(expanded, grok_seen)
                 if _dup_dropped:
                     _log.info(
                         "grok_subarticle_cross_run_dedup",
@@ -1204,9 +1207,10 @@ async def run_pipeline(
     # Phase 5L-4: ch 横断 dedup の準備。同 dedup_key で複数 ch にまたがる briefing
     # があれば、最も上位の ch (alert > japan_watch > brief > watch > ops) のみ投稿。
     # 履歴 (直近 48h) に同 key が成功投稿されていたらこの run でも skip。
-    cross_channel_seen_keys: set[str] = set()
+    # 鍵 → 最初に配信した記事 id (同じ run の一致にも根の id を残す、2026-11-20)
+    cross_channel_seen_keys: dict[str, str] = {}
     # Phase 5T-V-2: 正規化 CVE-ID ベースの同 run 内 dedup (LLM dedup_key 不安定対策)。
-    cross_channel_seen_cves: set[str] = set()
+    cross_channel_seen_cves: dict[str, str] = {}
     # C1: webhook 未設定 ch の fallback 定義 (レジストリ SSoT、run 中は固定)
     channel_fallbacks = fallback_map()
     # 通知再設計: web-only disposition は channel レジストリの push 属性で決める (情報フロー編集)。
@@ -1274,15 +1278,22 @@ async def run_pipeline(
         )
         persisted_early.add(art_id)
 
+    from src.grok.backfill import grok_backfill_enabled
+
+    grok_backfill = grok_backfill_enabled()
     for art_id, msg in briefings:
         outcome = outcome_by_msg_id.get(id(msg))
         channel = _resolve_channel(msg, importance_map)
-        if art_id in analysis_only_ids:
-            # 分析専用 (地政学の救済): 配信せず status='posted' / posted_channel=None で残す
-            # outcome が引けなくても配信はしない (fail-open で通常の投稿に落とさない)
+        backfilled = grok_backfill and art_id in grok_subarticles
+        if art_id in analysis_only_ids or backfilled:
+            # 分析専用 (地政学の救済 / Grok の過去分): 配信せず status='posted' /
+            # posted_channel=None で残す。outcome が引けなくても配信はしない
+            # (fail-open で通常の投稿に落とさない)
             if outcome is not None:
                 outcome["status"] = "posted"
-                outcome["analysis_only"] = ANALYSIS_ONLY_GEO_RESCUE
+                outcome["analysis_only"] = (
+                    ANALYSIS_ONLY_GROK_BACKFILL if backfilled else ANALYSIS_ONLY_GEO_RESCUE
+                )
                 if msg.summary:
                     outcome["summary"] = msg.summary
                 _register_seen(art_id)
@@ -1341,7 +1352,26 @@ async def run_pipeline(
                 reason=gate_result.failure_reason[:120],
             )
             gate_result = None
+        if gate_result is not None and await dedup_pair_probe.should_release(
+            dedup_repo,
+            art_id=art_id,
+            title=msg.title or "",
+            summary=msg.summary or "",
+            prior_article_id=gate_result.prior_article_id,
+            failure_reason=gate_result.failure_reason,
+            config=config,
+        ):
+            # 群化の定義 v2 の問いで別の事象と出た抑止は外す (DEDUP_PAIR_PROBE=1、2026-11-27)
+            gate_result = None
         if gate_result is not None:
+            # 規則変更 3 案 (I-2/I-3/I-4) の影の記録 (旗 DEDUP_RULE_SHADOW、判定は不変)
+            record_dedup_rule_shadow(
+                dedup_repo,
+                msg=msg,
+                art_id=art_id,
+                prior_article_id=gate_result.prior_article_id,
+                failure_reason=gate_result.failure_reason,
+            )
             if outcome is not None:
                 _record_duplicate_outcome(outcome, msg, gate_result, keep=keep_duplicates)
             if keep_duplicates and outcome is not None:

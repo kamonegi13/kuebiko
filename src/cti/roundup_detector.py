@@ -19,15 +19,27 @@ import os
 import re
 from dataclasses import dataclass
 
+from src.eventnews.models import ROUNDUP_KIND
 from src.tools.discord_publisher import Importance
 
 #: 見出しの定期刊行・束ねを示す語。単独で「複数の独立した話題の束」と読める。
+#: 2026-11-22 改訂 (誤検出の除去、U2 の正解 200 件で適合 24/25 → 24/24・回収は不変):
+#: - 「第N回」は単独で使わない (会議「第2回作業部会」「第5回総会」・連載ブログ「Okta Blog 第21回」に
+#:   当たり、地政学の記事が状況総括・台帳の根拠から外れていた)。月次のまとめの連載は
+#:   「YYYY年M月の情報漏えい」等の月次の語で拾う
+#: - weekly / monthly の直後が downloads・users・output 等、および「Washington Monthly」は除く
+#: - this week は題の先頭か「this week in / this week's」だけ (文中の「… this week」は普通の記事)
+#: - 「ニュースレター・メルマガを停止」(侵害の記事) を除く
 _PERIODICAL_TITLE = re.compile(
-    r"(週刊|週報|週次|月報(?!告)|日次まとめ|(?<!ゴルフ)ダイジェスト|ニュースレター|先週注目|今週の|今月の|週間.*まとめ|"
-    r"回顧|"
-    r"\b(weekly|monthly|roundup|round-up|recap|wrap[- ]?up|newsletter|(?<!golf\s)digest|"
-    r"week\s+in\s+review|this\s+week|bulletins?|threatsday)\b|"
-    r"\bissue\s*#?\s*\d+|第\s*\d+\s*回)",
+    r"(週刊|週報|週次|月報(?!告)|日次まとめ|(?<!ゴルフ)ダイジェスト|"
+    r"ニュースレター(?![・･]?メルマガ|.{0,6}停止)|先週注目|今週の|今月の|週間.*まとめ|"
+    r"回顧|\d{4}\s*年\s*\d{1,2}\s*月の(情報漏えい|情報漏洩|脅威|動向)|"
+    r"\b(weekly(?!\s+(downloads?|users?|visits?|installs?|active))|"
+    r"(?<!washington\s)monthly(?!\s+(downloads?|users?|visits?|installs?|active|output|subscribers?))|"
+    r"roundup|round-up|recap|wrap[- ]?up|newsletter|(?<!golf\s)digest|"
+    r"week\s+in\s+review|bulletins?|threatsday)\b|"
+    r"^\W*this\s+week\b|\bthis\s+week\s+in\b|\bthis\s+week's\b|"
+    r"\bissue\s*#?\s*\d+)",
     re.IGNORECASE,
 )
 
@@ -109,6 +121,27 @@ def is_roundup(
 ) -> bool:
     """見出しと LLM の article_type・category からまとめ記事かを判定する。"""
     return roundup_basis(title, llm_article_type=llm_article_type, category=category) is not None
+
+
+#: category がまとめ記事を表す値
+_ROUNDUP_CATEGORY_VALUE = "recap"
+
+
+def is_roundup_article(
+    title: str,
+    *,
+    kind: str | None = None,
+    category: str | None = None,
+) -> bool:
+    """まとめ記事かの**共通の判定 (SSoT)**: 見出しの語 / article_kinds の roundup / category=recap。
+
+    いずれか 1 つで True。LLM の article_type は信用しない (適合率が低い) ので渡さない。
+    """
+    if (kind or "").strip().lower() == ROUNDUP_KIND:
+        return True
+    if (category or "").strip().lower() == _ROUNDUP_CATEGORY_VALUE:
+        return True
+    return roundup_basis(title) == BASIS_TITLE
 
 
 # ---------- 重要度の上限 (まとめ記事は記事全体として high にしない) ----------

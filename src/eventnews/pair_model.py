@@ -27,8 +27,11 @@ _log = get_logger(__name__)
 
 DEFAULT_MODEL_PATH = Path("config/models/pair_model.json")
 #: 判定器の照合 (``PAIR_MODEL_CHECK``)。"warn" (既定) = 食い違いを警告するだけで判定は変えない。
-#: "off" = 照合しない。
+#: "off" = 照合しない。"fail" = 食い違い・宣言なし・解決の失敗のとき LLM を使わず
+#: LLM なしの閾値で判定する (``llm_allowed``、2026-11-07。s26 で pair_judge を LLM ありのまま
+#: 移すとき、古い判定器で学んだ特徴を新しい判定器の値で読ませない — 版 45 の回帰の型)。
 PAIR_MODEL_CHECK_ENV = "PAIR_MODEL_CHECK"
+_CHECK_FAIL = "fail"
 
 #: pair の LLM 判定の旗。"1" (既定) = 従来どおり LLM を呼ぶ。"0" = 呼ばず、``llm_same`` /
 #: ``llm_known`` を欠け (0, 0) にして ``threshold_llm_off`` で判定する (ML は動く)。
@@ -80,7 +83,7 @@ def pair_llm_mismatch(model: PairModel, actual: str) -> bool:
 
 def warn_on_pair_llm_mismatch(model: PairModel) -> None:
     """``step:pair_judge`` の実モデルとの食い違いを警告する。判定は変えない (warn のみ)。"""
-    if os.environ.get(PAIR_MODEL_CHECK_ENV, "warn").strip().lower() == "off":
+    if _check_mode() == "off":
         return
     if not is_llm_enabled():  # LLM を使わない構成では pair_judge の実モデルは判定に効かない
         return
@@ -95,6 +98,39 @@ def warn_on_pair_llm_mismatch(model: PairModel) -> None:
         _log.warning(
             "pair_model_llm_mismatch", trained=list(model.trained_llm_models), actual=actual
         )
+
+
+def _check_mode() -> str:
+    return os.environ.get(PAIR_MODEL_CHECK_ENV, "warn").strip().lower()
+
+
+def llm_allowed(model: PairModel | None) -> bool:
+    """pair の判定に LLM を使ってよいか。旗 ``EVENTNEWS_PAIR_LLM=0`` なら常に False。
+
+    ``PAIR_MODEL_CHECK=fail`` のときだけ、モデルの ``trained_llm_models`` と ``step:pair_judge`` の
+    実モデルを照合し、一致しなければ False (照合できない = 宣言なし・解決の失敗も False)。
+    モデルが無い (None) ときは決定論へ退避するので旗だけに従う。warn / off は従来どおり。
+    """
+    if not is_llm_enabled():
+        return False
+    if model is None or _check_mode() != _CHECK_FAIL:
+        return True
+    from src.tools.model_tiers import Step, resolve_step_model
+
+    try:
+        actual = resolve_step_model(Step.PAIR_JUDGE)
+    except Exception as e:  # noqa: BLE001 — 解決できなければ閉じる側へ (LLM を使わない)
+        _log.warning("pair_model_llm_fail_closed", reason="resolve_failed", error=str(e)[:200])
+        return False
+    if not model.trained_llm_models or pair_llm_mismatch(model, actual):
+        _log.warning(
+            "pair_model_llm_fail_closed",
+            reason="undeclared" if not model.trained_llm_models else "mismatch",
+            trained=list(model.trained_llm_models),
+            actual=actual,
+        )
+        return False
+    return True
 
 
 @lru_cache(maxsize=2)

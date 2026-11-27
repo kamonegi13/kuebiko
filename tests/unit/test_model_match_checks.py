@@ -185,9 +185,63 @@ class TestPairLlmCheck:
         monkeypatch.setenv("PAIR_MODEL_CHECK", "off")
         pair_model.warn_on_pair_llm_mismatch(_pair(("x",)))
 
-    def test_real_pair_json_declares_unknown(self) -> None:
-        """本物の JSON: 宣言は空 (不明) のまま、既存の読み込みが壊れていない。"""
+    def test_real_pair_json_declares_its_judge(self) -> None:
+        """本物の JSON: 11-17 の S 切替から、特徴量を作った判定器を宣言する。"""
         pair_model.load_model.cache_clear()
         model = pair_model.load_model()
         assert model is not None
-        assert model.trained_llm_models == ()
+        assert len(model.trained_llm_models) == 1
+        assert not pair_model.pair_llm_mismatch(model, model.trained_llm_models[0])
+
+
+class TestPairLlmFailClosed:
+    """PAIR_MODEL_CHECK=fail: 学習時の判定器と実割当が食い違えば LLM を使わない。"""
+
+    def _resolve(self, monkeypatch: pytest.MonkeyPatch, actual: str) -> None:
+        import src.tools.model_tiers as mt
+
+        monkeypatch.setattr(mt, "resolve_step_model", lambda step, **_: actual)
+
+    def test_warn_default_keeps_llm_on_mismatch(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Arrange
+        monkeypatch.delenv("PAIR_MODEL_CHECK", raising=False)
+        self._resolve(monkeypatch, "kuebiko-sft:s26")
+        # Act / Assert
+        assert pair_model.llm_allowed(_pair(("kuebiko-sft:s23i",)))
+
+    def test_fail_blocks_llm_on_mismatch(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("PAIR_MODEL_CHECK", "fail")
+        self._resolve(monkeypatch, "kuebiko-sft:s26")
+        assert not pair_model.llm_allowed(_pair(("kuebiko-sft:s23i",)))
+
+    def test_fail_allows_when_declared_matches(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("PAIR_MODEL_CHECK", "fail")
+        self._resolve(monkeypatch, "kuebiko-sft:s26")
+        assert pair_model.llm_allowed(_pair(("kuebiko-sft:s26",)))
+
+    def test_fail_blocks_when_declaration_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """fail は宣言の無いモデル (不明) も通さない — 照合できないものは閉じる側へ。"""
+        monkeypatch.setenv("PAIR_MODEL_CHECK", "fail")
+        self._resolve(monkeypatch, "kuebiko-sft:s23i")
+        assert not pair_model.llm_allowed(_pair(()))
+
+    def test_fail_blocks_when_resolution_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import src.tools.model_tiers as mt
+
+        def boom(step: Step, **_: object) -> str:
+            raise RuntimeError("db down")
+
+        monkeypatch.setattr(mt, "resolve_step_model", boom)
+        monkeypatch.setenv("PAIR_MODEL_CHECK", "fail")
+        assert not pair_model.llm_allowed(_pair(("kuebiko-sft:s23i",)))
+
+    def test_llm_flag_off_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("EVENTNEWS_PAIR_LLM", "0")
+        monkeypatch.delenv("PAIR_MODEL_CHECK", raising=False)
+        assert not pair_model.llm_allowed(_pair(()))
+
+    def test_no_model_follows_llm_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """モデルが無いときは決定論へ退避するので、照合は旗だけに従う (従来どおり)。"""
+        monkeypatch.setenv("PAIR_MODEL_CHECK", "fail")
+        monkeypatch.delenv("EVENTNEWS_PAIR_LLM", raising=False)
+        assert pair_model.llm_allowed(None)

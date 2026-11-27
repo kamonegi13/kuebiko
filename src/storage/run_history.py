@@ -56,19 +56,23 @@ from src.storage.repo_event_edge_records import EventEdgeRecordsMixin
 from src.storage.repo_event_focus import EventFocusMixin
 from src.storage.repo_eventnews import EventNewsMixin
 from src.storage.repo_generation_inputs import GenerationInputsMixin
+from src.storage.repo_geo_rescue_learned import GeoRescueLearnedMixin
 from src.storage.repo_geo_rescue_shadow import GeoRescueShadowMixin
 from src.storage.repo_grok_attempts import GrokAttemptsMixin
 from src.storage.repo_importance_v2 import ImportanceV2Mixin
+from src.storage.repo_judgment_attrs import JudgmentAttrsMixin
 from src.storage.repo_knowledge import KnowledgeMixin
 from src.storage.repo_llm_usage import LlmUsageMixin
 from src.storage.repo_merge_decisions import MergeDecisionsMixin
 from src.storage.repo_ops_notices import OpsNoticesMixin
 from src.storage.repo_org_identity import OrgIdentityMixin
+from src.storage.repo_pair_judge_v2 import PairJudgeV2Mixin
 from src.storage.repo_pir import PirJudgmentsMixin
 from src.storage.repo_routing_v2_shadow import RoutingV2ShadowMixin
 from src.storage.repo_runs import RunsMixin
 from src.storage.repo_severity_axes import SeverityAxesMixin
 from src.storage.repo_severity_c_shadow import SeverityCShadowMixin
+from src.storage.repo_shadow_events import ShadowEventsMixin
 from src.storage.repo_summary_embeddings import SummaryEmbeddingMixin
 from src.storage.repo_synthesis import SynthesisMixin
 from src.storage.repo_translate_attempts import TranslateAttemptsMixin
@@ -117,10 +121,14 @@ class RunHistoryRepository(
     EventFocusMixin,
     SummaryEmbeddingMixin,
     SeverityAxesMixin,
+    JudgmentAttrsMixin,
     ImportanceV2Mixin,
     RoutingV2ShadowMixin,
     AlertDedupShadowMixin,
     GeoRescueShadowMixin,
+    GeoRescueLearnedMixin,
+    PairJudgeV2Mixin,
+    ShadowEventsMixin,
     SeverityCShadowMixin,
     EventEdgeRecordsMixin,
     TranslateAttemptsMixin,

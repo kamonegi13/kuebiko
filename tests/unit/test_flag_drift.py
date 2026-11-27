@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from src.ops.flag_drift import (
+    FlagEntry,
+    build_flag_drift_line,
+    find_overdue,
+    find_value_drift,
+    format_line,
+    load_registry,
+)
+
+_YAML = """
+excluded: []
+flags:
+  - {name: A, state: final, decide_by: null, prod_expected: '1'}
+  - {name: B, state: shadow, decide_by: '2026-12-04', prod_expected: shadow}
+  - {name: C, state: judging, decide_by: '2026-11-01', prod_expected: null}
+"""
+
+
+def _entries() -> tuple[FlagEntry, ...]:
+    return (
+        FlagEntry("A", "final", None, "1"),
+        FlagEntry("B", "shadow", date(2026, 12, 4), "shadow"),
+        FlagEntry("C", "judging", date(2026, 11, 1), None),
+    )
+
+
+def test_value_drift_lists_flags_whose_env_differs_from_prod_expected() -> None:
+    assert find_value_drift(_entries(), {"A": "0", "B": "shadow"}) == ["A"]
+
+
+def test_unset_env_matches_null_prod_expected() -> None:
+    assert find_value_drift(_entries(), {"A": "1", "B": "shadow"}) == []
+
+
+def test_overdue_only_for_pending_states_past_decide_by() -> None:
+    assert find_overdue(_entries(), today=date(2026, 12, 5)) == ["B", "C"]
+    assert find_overdue(_entries(), today=date(2026, 11, 27)) == ["C"]
+
+
+def test_format_line_without_findings() -> None:
+    assert format_line([], []) == "旗: 乖離なし"
+
+
+def test_format_line_marks_warning_and_truncates_names() -> None:
+    line = format_line([f"F{i}" for i in range(7)], ["Z"])
+    assert line.startswith("⚠️")
+    assert "…他 2 件" in line and "判定期日超過 1 件 (Z)" in line
+
+
+def test_build_line_reads_registry_file(tmp_path: Path) -> None:
+    path = tmp_path / "flags.yaml"
+    path.write_text(_YAML, encoding="utf-8")
+    assert len(load_registry(path)) == 3
+    line = build_flag_drift_line(
+        now=datetime(2026, 12, 5, tzinfo=UTC), environ={"A": "1", "B": "x"}, path=path
+    )
+    assert line is not None
+    assert "ずれ 1 件 (B)" in line and "期日超過 2 件 (B, C)" in line
+
+
+def test_build_line_returns_none_when_registry_is_broken(tmp_path: Path) -> None:
+    assert build_flag_drift_line(path=tmp_path / "missing.yaml") is None

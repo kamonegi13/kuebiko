@@ -32,6 +32,8 @@ from typing import Any
 import structlog
 from structlog.types import EventDict
 
+from src.ops.shadow_event_sink import shadow_event_processor
+
 # CLAUDE.md §4 で出力禁止と明示された値の格納先キー名。
 # 大文字小文字を無視した部分一致で検出する。追加が必要になったらここに足す。
 # 部分一致ゆえ ``input_tokens`` / ``email_count`` 等の数値テレメトリを巻き込むため、
@@ -183,6 +185,8 @@ def configure_logging() -> None:
         ),
         # マスクは出力直前 (情報を集めた後にマスクすることで取りこぼしを減らす)
         mask_sensitive_processor,
+        # 許可リストの shadow イベントを DB に写す (旗 SHADOW_EVENT_SINK、出力は不変)
+        shadow_event_processor,
     ]
 
     structlog.configure(

@@ -198,9 +198,23 @@ def check_and_render(merged: StagedSpotlight, candidates: Sequence[dict[str, Any
 
 
 _PROMPT_CANDIDATE = re.compile(r"^\[(\d+)\] \*\*(.*)\*\* \(.*$", re.M)
-_PROMPT_SUMMARY = re.compile(r"^  summary: (.*)$", re.M)
+_PROMPT_SUMMARY_HEAD = re.compile(r"^  summary: ", re.M)
+# summary の後ろに来うる行 (テンプレートの順: summary → 観測技術) と、最後の候補の後ろの節
+_PROMPT_SUMMARY_TAIL = re.compile(r"\n  観測技術 \(MITRE ATT&CK, |\n## ")
 _PROMPT_CHOSEN = re.compile(r"^- \[(\d+)\] ", re.M)
 _PROMPT_CHOSEN_HEAD = "## 選ばれた主要事象"
+
+
+def _prompt_summary(body: str, start: int, end: int) -> str:
+    """候補 1 件の summary を複数行のまま読む (要約の改行で 1 行目だけになる誤りを防ぐ)。"""
+    head = _PROMPT_SUMMARY_HEAD.search(body, start, end)
+    if head is None:
+        return ""
+    text = body[head.end() : end]
+    tail = _PROMPT_SUMMARY_TAIL.search(text)
+    if tail is not None:
+        text = text[: tail.start()]
+    return text.rstrip("\n")
 
 
 def prompt_candidates(prompt: str) -> list[dict[str, str]]:
@@ -213,8 +227,7 @@ def prompt_candidates(prompt: str) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     for k, h in enumerate(heads):
         end = heads[k + 1].start() if k + 1 < len(heads) else len(body)
-        summary = _PROMPT_SUMMARY.search(body, h.end(), end)
-        out.append({"title": h.group(2), "summary": summary.group(1) if summary else ""})
+        out.append({"title": h.group(2), "summary": _prompt_summary(body, h.end(), end)})
     return out
 
 

@@ -91,7 +91,7 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
         evidence_fields=True,
         exception_until=_TWO_SLOT_DEADLINE,
     ),
-    # s24 系 (補間タグ ``s24i25`` / ``s24ci65`` 等を含む前方一致)。S 枠の中身 (s24ci65) もここ
+    # s24 系 (補間タグ ``s24i25`` / ``s24ci65`` 等を含む前方一致)。11-17 まで S 枠の中身 (s24ci65)
     ModelCapability(
         "kuebiko-sft:s24",
         match="prefix",
@@ -106,6 +106,18 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
     ModelCapability(
         "kuebiko-sft:s25",
         match="prefix",
+        task_prefix=True,
+        evidence_fields=True,
+        focus_v6=True,
+        new_task_markers=True,
+    ),
+    # s26r (11-14 採用判断 = s26_eval §23、学び直し rb5)。s25 と同じ課題・印に加え
+    # kind・pair・org_identity・detect_claim を学習。前方一致 (s26r2 も含む)。
+    # 評価は §28 で印をそろえて測り直す。常駐の枠はまだ (SW-S26)
+    ModelCapability(
+        "kuebiko-sft:s26r",
+        match="prefix",
+        slot="S",
         task_prefix=True,
         evidence_fields=True,
         focus_v6=True,
@@ -127,7 +139,7 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
 )
 
 #: 常駐の 2 枠のいまの中身 (s26 / n20 に替わるときはここの 1 行を変える)
-RESIDENT_SLOTS: Final[dict[Slot, str]] = {"S": "kuebiko-sft:s24ci65", "N": "kuebiko-sft:n20rd"}
+RESIDENT_SLOTS: Final[dict[Slot, str]] = {"S": "kuebiko-sft:s26r", "N": "kuebiko-sft:n20rd"}
 
 #: 既定値 (``BUILTIN_MODEL_TIERS``) の元。fast / reasoning / dialog = S、narrative = N
 _TIER_SLOTS: Final[dict[str, Slot]] = {
