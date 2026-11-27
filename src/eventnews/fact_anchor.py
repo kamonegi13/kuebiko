@@ -195,12 +195,46 @@ def _fold_compound(m: re.Match[str]) -> str:
 _NUMBER_MIN_DIGITS = 2
 
 
+#: 日本語の桁の語を重ねた数 (1万6000 / 2億1,770万 / 3 億 5000 万 2000)。上位の桁から順に並ぶものだけ
+_JA_COMPOUND_RE = re.compile(
+    r"(?<![\d.,])((?:\d[\d,]*(?:\.\d+)?\s?[兆億万]\s?){1,3}\d[\d,]*(?:\.\d+)?(?:\s?[兆億万千])?)"
+)
+_JA_PART_RE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s?([兆億万千]?)")
+_JA_ORDER = {"兆": 4, "億": 3, "万": 2, "千": 1, "": 0}
+#: 桁の語を後ろの数だけに付けた範囲 (3 to 7 million / 3-7 million / 3〜7 億)。
+#: 原文の側で前の数にも桁の語を掛けた値を足す
+_SHARED_SCALE_RANGE_RE = re.compile(
+    r"(\d+(?:[.,]\d+)*)\s*(?:to|-|–|—|~|〜|～|and|or)\s*\d+(?:[.,]\d+)*\s*"
+    r"(thousand|million|billion|trillion|[千万億兆])",
+    re.IGNORECASE,
+)
+
+
+def _fold_ja_compound(m: re.Match[str]) -> str:
+    parts = _JA_PART_RE.findall(m.group(1))
+    orders = [_JA_ORDER[u] for _, u in parts]
+    if len(parts) < 2 or any(a <= b for a, b in zip(orders, orders[1:], strict=False)):
+        return m.group(0)
+    total = Decimal(0)
+    for num, unit in parts:
+        try:
+            total += Decimal(num.replace(",", "")) * _SCALES.get(unit, 1)
+        except InvalidOperation:
+            return m.group(0)
+    last_num, last_unit = parts[-1]
+    if not last_unit and Decimal(last_num.replace(",", "")) >= _SCALES[parts[-2][1]]:
+        return m.group(0)
+    return f" {int(total) if total == total.to_integral_value() else total} "
+
+
 def _fold_number_text(text: str) -> str:
-    """照合の前の正規化: NFKC・識別子の番号を除く・英語の月名と数詞を数字へ。"""
+    """照合の前の正規化: NFKC・識別子の番号を除く・英語の月名と数詞を数字へ・日本語の桁の語を
+    重ねた数を 1 つの数へ (1万6000 → 16000)。"""
     folded = unicodedata.normalize("NFKC", _ID_TOKEN.sub(" ", text or ""))
     folded = _MONTH_RE.sub(lambda m: f" {_MONTHS[m.group(1).lower()]} ", folded)
     folded = _COMPOUND_NUMBER_RE.sub(_fold_compound, folded)
-    return _NUMBER_WORD_RE.sub(lambda m: str(_NUMBER_WORDS[m.group(1).lower()]), folded)
+    folded = _NUMBER_WORD_RE.sub(lambda m: str(_NUMBER_WORDS[m.group(1).lower()]), folded)
+    return _JA_COMPOUND_RE.sub(_fold_ja_compound, folded)
 
 
 def _canonical(token: str, scale: int) -> str | None:
@@ -237,6 +271,11 @@ def numeric_values(text: str, *, checked_only: bool) -> set[str]:
             raw = _canonical(token, 1)
             if raw is not None:
                 out.add(raw)
+    if not checked_only:
+        for m in _SHARED_SCALE_RANGE_RE.finditer(_fold_number_text(text)):
+            canon = _canonical(m.group(1).replace(",", ""), _SCALES[m.group(2).lower()])
+            if canon is not None:
+                out.add(canon)
     return out
 
 
