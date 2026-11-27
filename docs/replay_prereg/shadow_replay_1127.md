@@ -12,3 +12,17 @@ shadow のログはデプロイのたびに消えるため、DB に残った入�
 | LEDGER_CLAIM_LENGTH_GATE | 30 日 3,699 対中 155 から 40 (層化) | 前回の判定文を保ったとき、改訂の判定文にしかない重要な新事実を失うか | 「失わない」が 40 中 34 以上 (≥ 85%) |
 
 満たさない旗は shadow のまま (または off)。判定の結果は同じ文書の末尾に追記する。
+
+## 結果 (2026-11-27、Opus 5.5・中、盲検)
+
+| 旗 | 結果 | 線 | 判定 |
+|---|---|---|---|
+| SUMMARY_META_GUARD | メタ文 27/27 | ≥ 25 | **合格 → 1** |
+| DEDUP_PERIODIC_EXEMPT | 別の号 29/29 | ≥ 26 | **合格 → 1** |
+| SUBJECT_KIND_GATE | 記事全体の主題でない 10/12 | ≥ 9 | **合格 → 1** |
+| GROK_SUMMARY_GROUNDING | 裏付けが無い 4/40 (36 は誤検出) | ≥ 34 | **不合格** → shadow のまま。誤検出の型 (版番号・換算・参照先) を直すまで on にしない |
+| LEDGER_CLAIM_LENGTH_GATE | 前回を保っても失わない 18/40 | ≥ 34 | **不合格** → shadow のまま。保つと 55% で新事実を失う。長さの対処は表示側 (SLOT_CLAIM_DISPLAY_FIRST_SENTENCE) で足りる |
+
+当て直しで判定の材料が無かったもの: ADVERSARY_TIER / IOC_GATE (180 日で該当 0、測るものが無い)・CLOSURE_RECHECK (30 日で 1 組)・
+HUB_RESCUE_BLOCK (当て直し不可) → shadow のイベントを DB に残す仕組み (SHADOW_EVENT_SINK) で記録を続ける。
+TRIAGE_BLOCKED_MATERIAL・TRANSLATE_RETAIN_LINES_V2 は入力が保存されておらず当て直し不可 → 同じく記録を続ける。
