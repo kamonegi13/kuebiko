@@ -39,9 +39,11 @@ EXCLUDED_REASON = "excluded: thin_reprocess"
 DEFAULT_SINCE = "2026-11-05"
 DEFAULT_UNTIL = "2026-11-20"
 THIN_BODY_MAX_CHARS = 600  # 取り込みの薄い本文の関門と同じ線
+# LIKE の型はパラメータで渡す (SQL に % を直書きすると PG の psycopg が placeholder と読む)
+DEGENERATE_LIKE = "degenerate_body:%"
 _SELECT = (
     "SELECT id, article_id, created_at, failure_reason FROM articles"
-    " WHERE status = 'extract_failed' AND failure_reason LIKE 'degenerate_body:%'"
+    " WHERE status = 'extract_failed' AND failure_reason LIKE ?"
     " AND COALESCE(summary, '') <> ''"
     " AND LENGTH(COALESCE(body, '')) < ?"
     " AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)"
@@ -51,7 +53,7 @@ _SELECT = (
 
 def select_targets(conn: Any, since: str, until: str) -> list[dict[str, Any]]:
     """印を付ける対象の行 (id・article_id・created_at・元の failure_reason)。"""
-    rows = conn.execute(_SELECT, (THIN_BODY_MAX_CHARS, since, until)).fetchall()
+    rows = conn.execute(_SELECT, (DEGENERATE_LIKE, THIN_BODY_MAX_CHARS, since, until)).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -68,8 +70,8 @@ def apply_mark(repo: RunHistoryRepository, ids: list[int], stamp: str) -> tuple[
         cur = conn.execute(
             "UPDATE articles SET failure_reason = ?"  # noqa: S608
             f" WHERE id IN ({marks}) AND status = 'extract_failed'"
-            " AND failure_reason LIKE 'degenerate_body:%'",
-            (EXCLUDED_REASON, *ids),
+            " AND failure_reason LIKE ?",
+            (EXCLUDED_REASON, *ids, DEGENERATE_LIKE),
         )
     return backup, int(cur.rowcount)
 
