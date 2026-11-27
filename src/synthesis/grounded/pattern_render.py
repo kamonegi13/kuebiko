@@ -90,7 +90,7 @@ def build_prompt(plan: PatternPlan, period_label: str) -> str:
             "count": p.count,
             "s3": p.s3_count,
             "cases": [_case_view(c) for c in p.cases],
-            "marks": [m.label for m in p.common_marks],
+            "marks": [f"{m.label} ({m.cases}/{p.count} 件)" for m in p.common_marks],
         }
         for p in plan.patterns
     ]

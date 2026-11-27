@@ -30,7 +30,7 @@ def _case_line(c: PatternCase) -> str:
 
 def _pattern_block(p: Pattern, text: str) -> str:
     head = f"【{p.region}の{p.kind_label}】"
-    marks = "、".join(m.label for m in p.common_marks)
+    marks = "、".join(f"{m.label} ({m.cases}/{p.count} 件)" for m in p.common_marks)
     method = [f"共通の手口: {marks}"] if marks else []
     return "\n".join([f"{head}{text}", *method, *(_case_line(c) for c in p.cases)])
 
