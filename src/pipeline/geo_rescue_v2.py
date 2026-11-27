@@ -212,13 +212,20 @@ async def _with_learned_union(
     think: bool,
     config: AppConfig,
 ) -> V2Outcome:
-    """GEO_RESCUE_LEARNED=union: v2 が救わなかった候補に学習版を当て、救えば救う (v2 ∨ 学習版)。
+    """学習版を本番の救済に使う。
+
+    - ``union``: v2 が救わなかった候補に学習版を当て、救えば救う (v2 ∨ 学習版)
+    - ``1``: すべての候補で学習版の判定を使う (v2 が救っても学習版が救わなければ救わない)。
+      GEO-LEARNED 採用 (11-27)
 
     学習版の失敗・時間切れは v2 の結果をそのまま返す (v2 を巻き込んで flat に倒さない)。
     """
     from src.pipeline.geo_rescue_learned import learned_mode
 
-    if learned_mode() != "union" or outcome.rescued or outcome.fallback is not None:
+    mode = learned_mode()
+    if mode not in ("union", "1") or outcome.fallback is not None:
+        return outcome
+    if mode == "union" and outcome.rescued:
         return outcome
     try:
         p = await asyncio.wait_for(

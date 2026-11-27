@@ -112,7 +112,9 @@ def test_flag_default_off(monkeypatch: pytest.MonkeyPatch) -> None:
     assert gl.learned_mode() == "0"
     monkeypatch.setenv("GEO_RESCUE_LEARNED", "shadow")
     assert gl.learned_mode() == "shadow"
-    monkeypatch.setenv("GEO_RESCUE_LEARNED", "1")  # 適用は未実装: shadow 以外は 0
+    monkeypatch.setenv("GEO_RESCUE_LEARNED", "1")  # 11-27 GEO-LEARNED 採用で適用を実装
+    assert gl.learned_mode() == "1"
+    monkeypatch.setenv("GEO_RESCUE_LEARNED", "on")
     assert gl.learned_mode() == "0"
 
 

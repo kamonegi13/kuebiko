@@ -55,17 +55,18 @@ MODEL_VERSION = 1
 
 
 def learned_mode() -> str:
-    """``GEO_RESCUE_LEARNED``: ``shadow`` (記録だけ) / ``union`` (本番の救済 = v2 ∨ 学習版、記録も続ける)。
+    """``GEO_RESCUE_LEARNED``: ``shadow`` (記録だけ) / ``union`` (本番の救済 = v2 ∨ 学習版、記録も続ける) /
+    ``1`` (本番の救済 = 学習版、v2 の確率は特徴として使う。学習版が失敗したら v2 の判定、記録も続ける)。
 
-    他 (未設定・0・1) は ``"0"``。union は 11-17 利用者判断 (判定の期日 11-24 までの回収を落とさない)。
+    他 (未設定・0) は ``"0"``。union は 11-17 利用者判断。``1`` は GEO-LEARNED の判定 (11-27、採用) の後。
     """
     raw = os.environ.get(FLAG_ENV, "0").strip().lower()
-    return raw if raw in ("shadow", "union") else "0"
+    return raw if raw in ("shadow", "union", "1") else "0"
 
 
 def records_shadow() -> bool:
-    """影の記録 (``geo_rescue_learned_shadow``) を書くか。shadow と union の両方で書く。"""
-    return learned_mode() in ("shadow", "union")
+    """影の記録 (``geo_rescue_learned_shadow``) を書くか。shadow・union・1 で書く。"""
+    return learned_mode() in ("shadow", "union", "1")
 
 
 def embedding_input(title: str | None, text: str | None) -> str:
