@@ -1,0 +1,84 @@
+# s27 (次の S) の教師の組み立て計画 (2026-11-28)
+
+11-28 に承認された判断を s27 の教師 (rb8) へ入れる計画。データは含めない (件数のみ)。
+作業の詳細・道具は `data/mlx/s27_teacher/BUILD_PLAN.md` (gitignore)。親のデータセットは
+`dataset_s26_rb7_sirword` (5,279 行)。既存のデータセットは書き換えず、新しいディレクトリへ組む。
+
+## 1. 入れる変更と影響する行 (親で数えた値)
+
+| # | 変更 | 影響する課題・行 | 作り方 |
+|---|---|---|---|
+| 1 | 要約の importance: 日本の組織の被害は外部攻撃か否かで分ける (v8r5 の文、[prereg](replay_prereg/rubric_v8r5_importance.md)。「原因が本文に無い被害の公表 = 外部攻撃」を含む) | summary の入力 1,024 行すべて / 出力の付け直し候補 82 行 (日本 × breach/incident の low 31・medium 51) | 入力 = 決定論 (節の逐語の挿入)。出力 = Opus |
+| 2 | PIR 判定の見出しを SIR に (`PIR_JUDGE_SIR_WORDING`) | pir 434 行 | 確認のみ (434/434 が既に SIR の文面、旧語 0) |
+| 3 | 軸から `recent_action` を外す (T9、[日時の約束](article_time_contract.md) §6) | axes 316 行 (親 313 + 新しい NA の行 3) の入力と出力 | 決定論 (欄 8 を消し番号を詰める、出力の鍵を消す) |
+| 4 | CVE を IOC 検証から外す (`CVE_ENTITY_MODE`、feat/cve-not-ioc) | ioc_verify 218 行 (CVE の候補を含む 68) | 変更なし。IoC の教師は v4 のまま (旗と切り離す、11-16 の判断) |
+| 5 | recap の発生日は null (`RECAP_EVENT_DATE_NULL` と同じ規則) | judgment の入力 390 行に 1 行 / 出力は既存の直し 21 行で揃う | 決定論 |
+| 6 | T8: プロンプトの例外 3 種 (当局の発表・暴露サイト・勧告) の文を外す (決定論の規則が持つ) | judgment の入力 390 行 / 出力 28 行 (報道日で埋めた disclosed で本文に日付が無い行を null に) | 決定論 (+ 本文に日付があり残す 16 行は目視) |
+| 7 | T5: 報道日を日本時間の日付に (`LLM_REPORT_DATE_TZ=jst`) | judgment 167/390 行 (43%) | 決定論 (published_at から再計算) |
+
+既存の差分 (DECISIONS.md 11-16〜18) も同じ組み立てで当てる: judgment の直し 24 行・軸の直し 8 行・IoC v4 31 行・
+重複判定の付け直し 6 行・新しい行 72 (軸 3・重複判定 69)。
+
+## 2. 見つかった食い違い (判断が要る)
+
+1. **要約の基準の土台が違う**。config の `summarizer_rubric_v8r5.yaml` は v8r4 (actionability の文) の写しに節を足したもの。
+   一方 rb7 の要約の教師は `S24A_rubric_v8r7.json` (平たい深刻さ = triage と同じ基準) で組まれている (節の文字列で照合)。
+   本番は `SUMMARIZER_RUBRIC_V8R4=1` で v8r4 の文が動いている (コンテナで確認)。s26 系は v8r7 で学び v8r4 で動いている。
+   - 計画: s27 の基準 = **v8r7 + 日本の被害の節** (仮名 v8r8。10-28 の `S24A_rubric_v8r5.json` と 11-28 の config v8r5 の名前が衝突するので新しい名前)。
+     切替で本番もこの文にすれば教師と本番が揃う。
+   - 平たい基準の low (「暴露サイトへの掲載のみ」「小規模な事案」) と節 (掲載・小規模でも medium) が字面で食い違う。
+     v8r5 の測定は v8r4 の土台でしか行っていないので、節に「上の判定基準より優先する」の 1 文を足し、付け直しの前に測る案を推す。
+2. **軸の公開日**: 軸の入力の公開日は `recent_action` のためだけの入力。残すと `jst` で入力が約 4 割変わるが、軸の教師の行に
+   記事の id がほぼ無く日本時間へ直せない → 公開日の行も外す案を推す (`--axes-drop-published` で件数は 316 行)。
+3. **T8 の範囲**: 外した後は、発表の出所の記事 (当局・暴露サイト・勧告元) だけが決定論で報道日 + disclosed になる。
+   報道媒体・Grok が発表を報じた記事 (28 行中 約 18) は null のまま (publication_event の範囲どおり)。
+4. 試しに組んだ版の既存の関門 (`scripts/sft_quality_gate.py`): 軸の schema 316 件 (本番の `SeverityAxes` から欄を外せば消える)、
+   要約 4 行がトークン上限 12,500 を超える (節で約 +430)、重複判定の新しい行 2 行が評価の guard に当たる。
+
+## 3. Opus の付け直し (承認待ち、未着手)
+
+| 段 | 内容 | 回数 |
+|---|---|---|
+| A | 節の文 (v8r7 の土台) の検証: 10 月の新しい標本 42 件 × 2 + 対照 60 件 × 1。線は prereg の 2 回目と同じ | 約 142 |
+| B | 候補 82 行の importance の付け直し (2 回独立、割れた行は印を付けて人が見る。他の欄は変えない) | 約 164 |
+| 計 | | 約 306 (A を省けば 164) |
+
+## 4. 順番
+
+1. 決めること (§2 の 1〜4、Opus の回数) を決める
+2. 決定論の組み立て (P + 変更 2〜7、変更 1 の入力) → `dataset_s27_rb8_det`
+3. A (節の検証) → B (付け直し) → `dataset_s27_rb8`
+4. 関門 (既存 + §5) → 学習 → 評価 (未登録のモデルは印が学習と違う点に注意: 評価の前に `task_prefix` へ登録)
+
+## 5. 関門に足す項目
+
+| # | 内容 |
+|---|---|
+| G1 | 軸の行 (入力・出力) に `recent_action` が無い |
+| G2 | 要約の importance 節が v8r8 の節と逐語で一致 (manifest に基準のファイルの sha256) |
+| G3 | judgment の入力に例外 3 種の文が無く recap の 1 行がある / 報道日 = published_at の日本時間 |
+| G4 | recap の行の event_date・basis・compromise_date が null |
+| G5 | pir の見出し 3 か所が SIR・旧語なし |
+| G6 | manifest に task_counts と provenance (重複判定の rubric 2 版・pair の行) |
+| G7 | 軸の schema 検査を s27 の `SeverityAxes` (欄なし) で行う |
+
+決定論の組み立ての dry-run では G1〜G5 の違反 0。
+
+## 6. s27 の切替で入れる本番の変更 (いまは触らない)
+
+| # | 変更 | ファイル・旗 |
+|---|---|---|
+| 1 | 要約の基準を v8r8 に | 新しい `config/prompts/summarizer_rubric_v8r8.yaml` + `src/prompts/rubric_store.py` の読み込み (V8R4 の旗の代わり)、テスト |
+| 2 | SIR の文面 | `PIR_JUDGE_SIR_WORDING=1` (feat/pir-judge-sir-wording を先に merge)。戻すときも s27 と同時 |
+| 3 | 軸から recent_action | `src/cti/severity_axes.py` (`SeverityAxes`・`EXTRA_FIELDS`・`BOOL_EXTRA_FIELDS`・3 つのプロンプトの欄と番号・欄の数・公開日)、`scripts/m3b_routing_replay.py`、`src/vocab/registry.py` のコメント、`tests/unit/test_severity_axes.py`・`test_staging_inputs.py`、教師の道具 `axes_prompt_v10` → v11。保存・staging は `EXTRA_FIELDS` 経由で自動。DB の列は残す。src/ に語が残らないことをテストで固定 |
+| 4 | CVE の役割 | feat/cve-not-ioc を merge (shadow)。`CVE_ENTITY_MODE=1` は s27 と別に影の記録の後 |
+| 5 | 報道日の日本時間 | `LLM_REPORT_DATE_TZ=jst` (judgment・軸・深刻さ C の入力) |
+| 6 | judgment の版 3 | DB の judgment_rubric (例外 3 種の文を外し recap の 1 行)、`_PROMPT_TEMPLATE_LEGACY`・seed yaml も同文 (T7)。`RECAP_EVENT_DATE_NULL=1`・`EVENT_DATE_SOURCE_RULE_ONLY=1` を同時に |
+| 7 | モデル | model_tiers の S (API)、`model_registry.RESIDENT_SLOTS`、`task_prefix` の登録 (`PREFIX_TRAINED_MODELS`・`STEP_TRAINED_ONLY_FAMILIES`)、`probe_thresholds.json`、`GEO_JUDGE_THRESHOLD_BY_MODEL` |
+
+## 7. ML の学び直し
+
+SSoT は `src/tools/ml_s_dependency.RETRAIN_PLAN`: detect_model・deep_dive_model・severity_s3_model・pair_model・
+relation_model・geo_rescue_model・pair_judge_v2。`recent_action` を特徴に持つ ML は無い (`config/models/*.json` に無く、
+軸の特徴は 7 欄 + magnitude)。それでも軸・種別・問いの確率の分布が s27 で変わるので、全部を s27 の出力で付け直し、
+モデルの切替と同時に差し替える (片方だけ戻さない)。
