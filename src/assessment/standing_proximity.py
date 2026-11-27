@@ -33,7 +33,7 @@ def count_proximity(
 
     articles は同一 article_id が複数行ありうる (fan-out) ので article_id で 1 件に畳む。
     ``counted`` = True なら評価に使われた行 (非 weak ∧ 評価済み ∧ supports/contradicts) だけ
-    (LEDGER_COUNTED_EVIDENCE、``counted_evidence``)。
+    (``counted_evidence``)。
     """
     from src.assessment.counted_evidence import counted_evidence_clause
 

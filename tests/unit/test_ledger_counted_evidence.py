@@ -1,8 +1,7 @@
-"""台帳の「数える根拠」の厳格な定義 (LEDGER_COUNTED_EVIDENCE、2026-11-28)。
+"""台帳の「数える根拠」の厳格な定義。
 
-厳格な行 = 非 weak ∧ 評価済み ∧ supports/contradicts。常設の問いの確度の上限 (日本の直接の根拠)・
-カードの件数・近さの内訳が、neutral・未評価・weak の行を数えない。0 = 従来 / shadow = 両方を計算して
-ログだけ / 1 = 厳格。
+厳格な行 = 非 weak ∧ 評価済み ∧ supports/contradicts。確度の上限 (日本の直接の根拠) は厳格な行だけで
+判定し、カードは「評価に使った根拠 (厳格) / 割り当てた記事 (非 weak 全行)」の両方を出す。
 """
 
 from __future__ import annotations
@@ -11,14 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from structlog.testing import capture_logs
 
-from src.assessment.counted_evidence import (
-    COUNTED_EVIDENCE_EVENT,
-    counted_evidence_clause,
-    counted_evidence_mode,
-    resolve_counted,
-)
+from src.assessment.counted_evidence import assigned_evidence_clause, counted_evidence_clause
 from src.assessment.situation_store import SituationStore
 from src.assessment.standing import ensure_standing_situations, has_jp_direct_evidence
 from src.assessment.standing_proximity import count_proximity
@@ -80,85 +73,23 @@ class TestClauseAndMode:
     def test_clause_without_alias(self) -> None:
         assert counted_evidence_clause().startswith("weak_at IS NULL")
 
-    @pytest.mark.parametrize(
-        ("raw", "expected"),
-        [(None, "0"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), (" 1 ", "1"), ("x", "0")],
-    )
-    def test_mode_parsing(
-        self, monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str
-    ) -> None:
-        if raw is None:
-            monkeypatch.delenv("LEDGER_COUNTED_EVIDENCE", raising=False)
-        else:
-            monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", raw)
-        assert counted_evidence_mode() == expected
-
-
-class TestResolve:
-    def test_mode_0_uses_legacy_and_computes_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "0")
-        calls: list[bool] = []
-
-        def compute(strict: bool) -> int:
-            calls.append(strict)
-            return 10 if not strict else 2
-
-        assert resolve_counted("site", "s1", compute, lambda v: {"n": v}) == 10
-        assert calls == [False]
-
-    def test_shadow_returns_legacy_and_logs_both(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "shadow")
-        with capture_logs() as logs:
-            got = resolve_counted(
-                "site", "s1", lambda strict: 2 if strict else 10, lambda v: {"n": v}
-            )
-        assert got == 10
-        ev = [r for r in logs if r["event"] == COUNTED_EVIDENCE_EVENT]
-        assert len(ev) == 1
-        assert ev[0]["site"] == "site"
-        assert ev[0]["situation_id"] == "s1"
-        assert ev[0]["before"] == {"n": 10}
-        assert ev[0]["after"] == {"n": 2}
-        assert ev[0]["changed"] is True
-
-    def test_shadow_survives_strict_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "shadow")
-
-        def compute(strict: bool) -> int:
-            if strict:
-                raise RuntimeError("boom")
-            return 5
-
-        assert resolve_counted("site", "s1", compute, lambda v: {"n": v}) == 5
-
-    def test_mode_1_uses_strict(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "1")
-        assert resolve_counted("s", "s1", lambda strict: 2 if strict else 10, lambda v: {}) == 2
+    def test_assigned_clause_is_not_weak_only(self) -> None:
+        assert assigned_evidence_clause("e") == "e.weak_at IS NULL"
+        assert assigned_evidence_clause() == "weak_at IS NULL"
 
 
 class TestHasJpDirectEvidence:
-    def test_neutral_unassessed_jp_row_counts_only_in_legacy(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_neutral_unassessed_jp_row_does_not_lift_cap(self, store: SituationStore) -> None:
         _add(store, "jp-neutral", "JP")
-        db = store._repo.db_path  # noqa: SLF001
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "0")
-        assert has_jp_direct_evidence(db_path=db, situation_id=_SID) is True
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "1")
-        assert has_jp_direct_evidence(db_path=db, situation_id=_SID) is False
+        _add(store, "jp-neutral-assessed", "JP", polarity="neutral", assessed=True)
+        assert has_jp_direct_evidence(db_path=store._repo.db_path, situation_id=_SID) is False  # noqa: SLF001
 
-    def test_assessed_supporting_jp_row_counts_in_strict(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_assessed_supporting_jp_row_counts(self, store: SituationStore) -> None:
         _add(store, "jp-ok", "JP", polarity="supports", assessed=True)
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "1")
         assert has_jp_direct_evidence(db_path=store._repo.db_path, situation_id=_SID) is True  # noqa: SLF001
 
-    def test_weak_row_is_ignored_in_strict(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_weak_row_is_ignored(self, store: SituationStore) -> None:
         _add(store, "jp-weak", "JP", polarity="supports", assessed=True, weak=True)
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "1")
         assert has_jp_direct_evidence(db_path=store._repo.db_path, situation_id=_SID) is False  # noqa: SLF001
 
 
@@ -177,49 +108,33 @@ class TestCountProximityStrict:
 
 
 class TestPostureCardCounts:
-    def test_card_counts_follow_flag(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_card_shows_counted_and_assigned_separately(self, store: SituationStore) -> None:
         from src.ui.services.standing_posture import build_standing_posture
 
         _add(store, "ok", "JP", polarity="supports", assessed=True)
         _add(store, "neu", "JP", polarity="neutral", assessed=True)
         _add(store, "una", "PL")
-        db = store._repo.db_path  # noqa: SLF001
-
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "0")
-        card0 = next(
-            c for c in build_standing_posture(db_path=db, now=_NOW) if c["situation_id"] == _SID
+        _add(store, "wk", "JP", polarity="supports", assessed=True, weak=True)
+        card = next(
+            c
+            for c in build_standing_posture(db_path=store._repo.db_path, now=_NOW)  # noqa: SLF001
+            if c["situation_id"] == _SID
         )
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "1")
-        card1 = next(
-            c for c in build_standing_posture(db_path=db, now=_NOW) if c["situation_id"] == _SID
-        )
-        assert (card0["evidence_related_30d"], card0["evidence_direct_30d"]) == (3, 2)
-        assert (card1["evidence_related_30d"], card1["evidence_direct_30d"]) == (1, 1)
-        assert card1["evidence_proximity_30d"] == {"direct": 1, "indirect": 0, "unknown": 0}
-
-    def test_shadow_keeps_legacy_values_and_logs(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from src.ui.services.standing_posture import build_standing_posture
-
-        _add(store, "ok", "JP", polarity="supports", assessed=True)
-        _add(store, "una", "PL")
-        monkeypatch.setenv("LEDGER_COUNTED_EVIDENCE", "shadow")
-        with capture_logs() as logs:
-            card = next(
-                c
-                for c in build_standing_posture(db_path=store._repo.db_path, now=_NOW)  # noqa: SLF001
-                if c["situation_id"] == _SID
-            )
-        assert card["evidence_related_30d"] == 2
-        sites = {r["site"] for r in logs if r["event"] == COUNTED_EVIDENCE_EVENT}
-        assert {"posture_counts", "posture_proximity"} <= sites
+        # 旧フィールドは互換のため全行 (weak 込み) のまま
+        assert (card["evidence_related_30d"], card["evidence_direct_30d"]) == (4, 3)
+        assert card["evidence_proximity_30d"] == {"direct": 3, "indirect": 1, "unknown": 0}
+        # 新フィールド: N = 厳格 / M = 非 weak の全行
+        assert (card["evidence_counted_30d"], card["evidence_counted_direct_30d"]) == (1, 1)
+        assert (card["evidence_assigned_30d"], card["evidence_assigned_direct_30d"]) == (3, 2)
+        assert card["evidence_proximity_counted_30d"] == {
+            "direct": 1,
+            "indirect": 0,
+            "unknown": 0,
+        }
 
 
 class TestRegistration:
-    def test_event_is_in_shadow_allowlist(self) -> None:
+    def test_flag_and_shadow_event_are_gone(self) -> None:
         from src.ops.shadow_event_sink import SHADOW_EVENT_ALLOWLIST
 
-        assert COUNTED_EVIDENCE_EVENT in SHADOW_EVENT_ALLOWLIST
+        assert "ledger_counted_evidence_shadow" not in SHADOW_EVENT_ALLOWLIST
