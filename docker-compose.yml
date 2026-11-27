@@ -377,6 +377,11 @@ services:
       TRIAGE_BLOCKED_MATERIAL: ${TRIAGE_BLOCKED_MATERIAL:-shadow}
       # 11-20: 繰り越した記事の triage の判定の使い回し (0 / shadow / 1、CLAUDE.md §7)
       TRIAGE_DECISION_REUSE: ${TRIAGE_DECISION_REUSE:-shadow}
+      # 11-28: 救済の判定の使い回し (0 / shadow / 1)・救済の後段化と RSS ループの並びの shadow (0 / shadow。
+      # 適用は未実装)。CLAUDE.md §7 の 11-28 の行
+      GEO_RESCUE_DECISION_REUSE: ${GEO_RESCUE_DECISION_REUSE:-shadow}
+      GEO_RESCUE_DEFER: ${GEO_RESCUE_DEFER:-shadow}
+      RSS_LOOP_PRIORITY: ${RSS_LOOP_PRIORITY:-shadow}
       # 地政学の救済の判定 v2 の影の記録 (2026-10-31、CLAUDE.md §7 の 10-31 の行)。本番の救済は変えない。
       # 1=triage の時点で候補を写し (LLM なし)、毎時保守チェーンの最後の段で pir・QW/QC/QD を判定して
       # geo_rescue_shadow に記録 / 0=止める (コードの既定 0)。件数・予算は判定の段の 1 回あたり

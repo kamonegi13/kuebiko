@@ -772,6 +772,33 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-31)
+- name: GEO_RESCUE_DECISION_REUSE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: judging
+  decide_by: '2026-12-05'
+  decision: shadow の一致率 (線 9 割) を 7 日読んでから 1
+  doc: CLAUDE.md §7 (11-28)
+- name: GEO_RESCUE_DEFER
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow
+  state: judging
+  decide_by: '2026-12-05'
+  decision: shadow の救済の秒数・枠を読み、利用者判断 6 (分析専用 1h 遅れ) と本文保持の設計の後に実装
+  doc: CLAUDE.md §7 (11-28)
+- name: RSS_LOOP_PRIORITY
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow
+  state: judging
+  decide_by: '2026-12-05'
+  decision: shadow の集合の差を 7 日読み、適用の可否を PLAN.md step 9 の線で判定 (1 は未実装)
+  doc: CLAUDE.md §7 (11-28)
 - name: GEO_RESCUE_LEARNED
   code_default: '0'
   compose_default: shadow
