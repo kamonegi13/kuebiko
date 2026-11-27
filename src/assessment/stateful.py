@@ -69,6 +69,7 @@ from src.assessment.situation_store import (
     SituationRow,
     SituationStore,
 )
+from src.assessment.source_basis_counted import resolve_source_basis_confidence
 from src.assessment.standing import (
     POSTURE_ACTIVE_JP,
     STANDING_KIND,
@@ -101,7 +102,6 @@ from src.synthesis.grounded.estimate import (
     EvidenceItem,
     HypothesisScore,
     KeyJudgment,
-    final_confidence,
 )
 from src.synthesis.grounded.hypotheses import get_hypothesis
 from src.synthesis.grounded.incremental import (
@@ -1228,7 +1228,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     選ぶ) に使う。narrative 推論 (ACH/adversarial 等) は主 ``llm`` (Dense 31B) のまま。
     None なら detect も ``llm`` を流用 (後方互換)。
     """
-    from src.cti.source_basis import classify_source_tier, compute_source_basis
+    from src.cti.source_basis import classify_source_tier
     from src.synthesis.generator import _build_high_importance_cross_axis, _resolve_period
     from src.synthesis.grounded.adversary import adversarial_review, apply_adversarial
     from src.synthesis.grounded.pipeline import (
@@ -1808,9 +1808,14 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         )
         prior_aids = store.evidence_ids_by_situation([sid]).get(sid, set()) if sid else set()
         basis_ids = list({*prior_aids, *p["new_aids"]})
-        sb = compute_source_basis(repo, basis_ids, kev_set=kev_set)
-        conf, reason = final_confidence(
-            analysis.llm_confidence, sb.confidence, analysis.leading_hypothesis, analysis.evidence
+        sb, conf, reason = resolve_source_basis_confidence(
+            repo=repo,
+            store=store,
+            situation_id=sid,
+            basis_ids=basis_ids,
+            new_aids=list(p["new_aids"]),
+            kev_set=kev_set,
+            analysis=analysis,
         )
         basis = f"ACH={analysis.llm_confidence} / source_basis={sb.confidence}"
         if reason:

@@ -718,6 +718,18 @@ class SituationStore(SituationMarksMixin):
             out.setdefault(str(r["situation_id"]), set()).add(str(r["article_id"]))
         return out
 
+    def counted_evidence_ids(self, situation_id: str) -> set[str]:
+        """厳格な行 (非 weak ∧ 評価済み ∧ supports/contradicts) の article_id。"""
+        from src.assessment.counted_evidence import counted_evidence_clause
+
+        sql = (
+            "SELECT article_id FROM situation_evidence"
+            f" WHERE situation_id = ? AND {counted_evidence_clause()}"  # noqa: S608 — 定数断片
+        )
+        with self._repo._connect() as conn:  # noqa: SLF001
+            rows = conn.execute(sql, [situation_id]).fetchall()
+        return {str(r["article_id"]) for r in rows}
+
     def evidence_items(self, situation_id: str, *, limit: int = 5) -> list[dict[str, str]]:
         """射影/週次 sweep 用: **評価済み** 証拠行を EvidenceItem 互換 dict で返す (新しい順)。
 
