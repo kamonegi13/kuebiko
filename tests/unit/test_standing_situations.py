@@ -296,6 +296,14 @@ class TestStageB:
             entities=(("actor", "volt_typhoon"),),
         )
         _harvest(store)  # R3 で収穫される
+        # 収穫しただけの行は未評価 (neutral) なので上限を外さない (2026-11-28、厳格な行だけ)
+        assert has_jp_direct_evidence(db_path=db, situation_id="s-standing-prepos-cn") is False
+        with store._repo._connect() as conn:  # noqa: SLF001
+            conn.execute(
+                "UPDATE situation_evidence SET polarity='supports', assessed_at=?"
+                " WHERE situation_id='s-standing-prepos-cn' AND article_id='jp1'",
+                (_NOW_ISO,),
+            )
         assert has_jp_direct_evidence(db_path=db, situation_id="s-standing-prepos-cn") is True
 
     def test_evidence_article_ids_ordered_and_limited(self, store: SituationStore) -> None:
