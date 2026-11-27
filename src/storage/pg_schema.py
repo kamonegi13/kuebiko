@@ -1413,5 +1413,29 @@ CREATE INDEX IF NOT EXISTS idx_triage_decision_cache_decided
 
 
 def get_schema_sql() -> str:
-    """全 schema を 1 つの SQL string で返す (idempotent、CREATE TABLE IF NOT EXISTS のみ)。"""
+    """全 schema を 1 つの SQL string で返す (idempotent、CREATE TABLE IF NOT EXISTS のみ)。
+
+    -- 地政学の救済の判定の記録 (2026-11-28、GEO_RESCUE_DECISION_REUSE)。
+    -- 鍵 = 判定を変えうる入力の sha256。
+    -- 本文は持たない。48h より古い行は書き込みのついでに消す
+    CREATE TABLE IF NOT EXISTS geo_rescue_decision_cache (
+        decision_key TEXT PRIMARY KEY,
+        rescued      INTEGER NOT NULL,
+        reason       TEXT NOT NULL,
+        decided_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_geo_rescue_decision_cache_decided
+        ON geo_rescue_decision_cache(decided_at);
+
+    -- RSS の繰り越し回数 (2026-11-28、RSS_LOOP_PRIORITY の shadow。エイジングの材料)。
+    -- 鍵 = URL の sha256 (本文・URL は持たない)。14 日より古い行は書き込みのついでに消す
+    CREATE TABLE IF NOT EXISTS rss_carryover (
+        url_key       TEXT PRIMARY KEY,
+        seen_count    INTEGER NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at  TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rss_carryover_last
+        ON rss_carryover(last_seen_at);
+    """
     return PG_SCHEMA_SQL
