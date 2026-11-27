@@ -8,7 +8,8 @@
 - ``data/eval/merge_recent_samples/<週>.jsonl`` (近さの統合で結んだ記事の組) → ``labels/<週>.jsonl``。結んだのが正しい = same
 - 指示は「同じ事象」の定義 (docs/event_identity_definition.md §1、逐語) + 読み方の補足 v2 (群化の正解 S1・V1 と同じ)。
   2 回独立に判定し、割れたら unclear。キャッシュ (adjudication_cache) に当たる組は Opus を呼ばない
-- 線: 止めた組の「本当に別」の Wilson 下限 80% (焦点の関門、CLAUDE.md §7 10-24)、近さの統合の適合 0.9 (11-21)
+- 線: 止めた組の「本当に別」の Wilson 下限 80% (焦点の関門、CLAUDE.md §7 10-24)、近さの統合の適合 0.9 (11-21)。
+  **全週の累積で判定する** (1 週 10 組では 10/10 でも Wilson 下限 0.72 で線に届かない)。今週の数は参考
 """
 
 from __future__ import annotations
@@ -127,6 +128,11 @@ def run(week: str, dry: bool) -> None:
     append_ledger(f"WEEKLY-{week}", "event_identity_definition", budget, vetoes=len(v_lab), recent=len(r_lab))
 
 
+def _all_labels(labels_dir: Path) -> list[dict[str, Any]]:
+    """全週の裁定 (線は 1 週 10 組では判定できないため累積で見る: 10/10 でも Wilson 下限 0.72)。"""
+    return [r for f in sorted(labels_dir.glob("*.jsonl")) for r in _rj(f)]
+
+
 def _veto_label(v: str) -> str:
     return {"same": "same", "lineage": "lineage", "different": "different", "contains": "different"}.get(v, "unclear")
 
@@ -140,7 +146,10 @@ def _write_vetoes(path: Path, vetoes: list[dict[str, Any]], lab: dict[str, str])
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
     decided = [r for r in rows if r["label"] != "unclear"]
     right = sum(r["label"] != "same" for r in decided)
-    print(f"止めた組: 本当に別 {right}/{len(decided)} (unclear {len(rows) - len(decided)})、Wilson 下限 {_wilson_low(right, len(decided)):.2f} (線 0.80)")
+    print(f"止めた組 (今週): 本当に別 {right}/{len(decided)} (unclear {len(rows) - len(decided)})")
+    tot = [r for r in _all_labels(out.parent) if r.get("label") not in (None, "unclear")]
+    ok = sum(r["label"] != "same" for r in tot)
+    print(f"止めた組 (累積 {len(tot)} 組): 本当に別 {ok}/{len(tot)}、Wilson 下限 {_wilson_low(ok, len(tot)):.2f} (線 0.80)")
 
 
 def _write_recent(path: Path, recent: list[dict[str, Any]], lab: dict[str, str]) -> None:
@@ -152,7 +161,10 @@ def _write_recent(path: Path, recent: list[dict[str, Any]], lab: dict[str, str])
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
     decided = [r for r in rows if r["label"] not in ("unclear", "boundary")]
     same = sum(r["label"] == "same" for r in decided)
-    print(f"近さの統合: same {same}/{len(decided)} = {same / max(1, len(decided)):.3f} (線 0.90、unclear・境界 {len(rows) - len(decided)})")
+    print(f"近さの統合 (今週): same {same}/{len(decided)} (unclear・境界 {len(rows) - len(decided)})")
+    tot = [r for r in _all_labels(out.parent) if r.get("label") not in (None, "unclear", "boundary")]
+    ok = sum(r["label"] == "same" for r in tot)
+    print(f"近さの統合 (累積 {len(tot)} 組): 適合 {ok / max(1, len(tot)):.3f} (線 0.90)、Wilson 下限 {_wilson_low(ok, len(tot)):.2f}")
 
 
 def main() -> None:
