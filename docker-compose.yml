@@ -281,6 +281,8 @@ services:
       SOURCE_RELIABILITY_OVERRIDES_DB: ${SOURCE_RELIABILITY_OVERRIDES_DB:-1}
       # ローカル LLM の step 別の使用量を llm_usage に記録 (P0-16、記録だけ。0 で止まる)
       LLM_USAGE_LOCAL: ${LLM_USAGE_LOCAL:-1}
+      # 許可リストの shadow イベントを shadow_events に永続化 (コンテナ再作成で stdout が消えるため。0 で止まる)
+      SHADOW_EVENT_SINK: ${SHADOW_EVENT_SINK:-1}
       # SIR 別の要点の文ごとの裏付け判定 (logprob、測定 131 文で裏付けなし検出 15/34・誤検出 2/97)
       PIR_FOCUS_CLAIM_GATE: ${PIR_FOCUS_CLAIM_GATE:-shadow}
       # 当局の摘発発表を alert から watch に下げる (語の条件のみ、正解 185 件で精度 10/11・回収 10/10)。

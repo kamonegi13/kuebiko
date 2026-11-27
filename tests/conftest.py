@@ -15,6 +15,8 @@ def _disable_local_llm_usage_recording(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_USAGE_LOCAL", "0")
     # 生成物の入力 (P0-18) も同様。記録を試すテストは自分で delenv / setenv する
     monkeypatch.setenv("GENERATION_INPUT_RECORD", "0")
+    # 影の記録の永続化 (SHADOW_EVENT_SINK) もテストでは止める。試すテストは自分で setenv する
+    monkeypatch.setenv("SHADOW_EVENT_SINK", "0")
 
 
 @pytest.fixture(autouse=True)

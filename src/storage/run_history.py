@@ -72,6 +72,7 @@ from src.storage.repo_routing_v2_shadow import RoutingV2ShadowMixin
 from src.storage.repo_runs import RunsMixin
 from src.storage.repo_severity_axes import SeverityAxesMixin
 from src.storage.repo_severity_c_shadow import SeverityCShadowMixin
+from src.storage.repo_shadow_events import ShadowEventsMixin
 from src.storage.repo_summary_embeddings import SummaryEmbeddingMixin
 from src.storage.repo_synthesis import SynthesisMixin
 from src.storage.repo_translate_attempts import TranslateAttemptsMixin
@@ -127,6 +128,7 @@ class RunHistoryRepository(
     GeoRescueShadowMixin,
     GeoRescueLearnedMixin,
     PairJudgeV2Mixin,
+    ShadowEventsMixin,
     SeverityCShadowMixin,
     EventEdgeRecordsMixin,
     TranslateAttemptsMixin,

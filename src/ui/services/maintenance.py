@@ -58,6 +58,8 @@ _TRIAGE_REJECTIONS_RETENTION_DAYS = 180
 # triage 影子記録 (2026-10-08、M4)。go/no-go 判断用の短命な観察データ (§6) なので
 # replay の材料として 180 日残す (2026-10-29。purge_triage_shadow の既定と合わせる)。
 _TRIAGE_SHADOW_RETENTION_DAYS = 180
+# 影の記録の構造化ログ (2026-11-27、SHADOW_EVENT_SINK)。旗を on にする判断の材料なので 180 日。
+_SHADOW_EVENTS_RETENTION_DAYS = 180
 # routing v2 の影子記録 (2026-10-10、M3b 段1)。triage_shadow と同じ go/no-go 用の
 # 短命な観察データなので同水準の 60 日。
 _ROUTING_V2_SHADOW_RETENTION_DAYS = 180
@@ -112,6 +114,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
             days=_GEO_RESCUE_SHADOW_RETENTION_DAYS
         )
         purged_pair_judge_v2 = repo.purge_pair_judge_v2(days=_PAIR_JUDGE_V2_RETENTION_DAYS)
+        repo.purge_shadow_events(days=_SHADOW_EVENTS_RETENTION_DAYS)
         purged_event_edge_records = repo.purge_event_edge_records(
             days=_EVENT_EDGE_RECORDS_RETENTION_DAYS
         )

@@ -1,0 +1,229 @@
+"""影の記録 (shadow 旗) の構造化ログ行を DB に残す structlog プロセッサ (2026-11-27)。
+
+動機: in-process の job が出す shadow イベントは app コンテナの stdout にしか出ず、デプロイの
+コンテナ再作成で消える。旗を on にする判断の材料が残らないため、**許可リストの名前だけ**を
+``shadow_events`` に写す。
+
+- プロセッサは event dict を**そのまま返す** (出力は不変)。例外は絶対に上げない。
+- payload は標準キーと機密らしいキー (本文・題・要約・プロンプト等) を除き、長い文字列は切り詰める。
+- 書き込みは ``local_usage.LocalUsageBuffer`` と同じ型でバッチ (50 件 / 10 秒)。logging の経路は
+  DB を待たない (バッファに積むだけ。flush は別スレッド)。失敗は ``write_failures`` に数える。
+- 旗 ``SHADOW_EVENT_SINK`` (コード既定 0、compose 既定 1)。``READ_ONLY=1`` の instance は書かない。
+"""
+
+from __future__ import annotations
+
+import atexit
+import json
+import os
+import threading
+import time
+from collections.abc import Callable, Sequence
+from typing import Any
+
+from structlog.types import EventDict
+
+SHADOW_EVENT_SINK_ENV = "SHADOW_EVENT_SINK"
+_ON_VALUES = ("1", "true", "yes", "on")
+
+# 永続化する shadow イベント名 (SSoT)。新しい shadow 旗を足したらここへ 1 行足す。
+SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
+    "eventnews_merge_closure_recheck",
+    "eventnews_merge_hub_rescue_block",
+    "subject_kind_gate",
+    "triage_material_blocked",
+    "translate_retain_lines_v2",
+    "adversary_tier_shadow",
+    "adversary_ioc_gate",
+    "hostile_prompt_framing",
+    "axes_recoverability_inconsistent",
+    "summary_meta_sentence",
+    "ledger_claim_length_gate",
+    "dedup_periodic_exempt",
+    "victim_country_fill",
+    "geo_theatre_hint",
+    "grok_summary_ungrounded",
+    "dedup_rule_shadow",
+    "dedup_pair_probe",
+    "dedup_pair_probe_release",
+    "pair_judge_v2_shadow",
+    "triage_reuse_shadow",
+    "daily_focus_claim_gate_shadow",
+    "synthesis_clause_chunk_shadow",
+    "synthesis_length_gate_shadow",
+    "eventnews_merge_frequent_recent",
+    "geo_rescue_learned_union",
+)
+_ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
+
+# payload に入れない structlog の標準キー
+_STANDARD_KEYS = frozenset(
+    {"event", "logger", "level", "timestamp", "lineno", "func_name", "module"}
+)
+# 名前にこれらを含むキーは値を残さない (本文・資格情報の取りこぼし防止)
+_SENSITIVE_KEY_PARTS = (
+    "key",
+    "token",
+    "secret",
+    "password",
+    "webhook",
+    "authorization",
+    "cookie",
+    "body",
+    "text",
+    "prompt",
+    "summary",
+    "title",
+)
+MAX_STRING_CHARS = 300
+MAX_LIST_ITEMS = 50
+FLUSH_SIZE = 50
+FLUSH_INTERVAL_SECONDS = 10.0
+MAX_PENDING = 2000
+SHUTDOWN_FLUSH_TIMEOUT_SECONDS = 2.0
+_COMPONENT = "shadow_event_sink"
+
+ShadowRow = tuple[str, str, str]
+BatchWriter = Callable[[Sequence[ShadowRow]], None]
+
+
+def _count_failure(exc: BaseException) -> None:
+    """失敗の計数。``write_failures`` は logging_config を使うため遅延 import (循環回避)。"""
+    try:
+        from src.ops.write_failures import record_failure
+
+        record_failure(_COMPONENT, exc)
+    except Exception:  # noqa: BLE001, S110 — 計数の失敗でログ経路を壊さない
+        pass
+
+
+def sink_enabled() -> bool:
+    """旗が on で、書き込みのない instance (READ_ONLY=1) でもないか。"""
+    if os.environ.get(SHADOW_EVENT_SINK_ENV, "0").strip().lower() not in _ON_VALUES:
+        return False
+    return os.environ.get("READ_ONLY", "0").strip().lower() not in _ON_VALUES
+
+
+def _is_sensitive(key: str) -> bool:
+    lowered = key.lower()
+    return any(part in lowered for part in _SENSITIVE_KEY_PARTS)
+
+
+def _clean_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return value if len(value) <= MAX_STRING_CHARS else value[:MAX_STRING_CHARS] + "…"
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    if isinstance(value, dict):
+        return {str(k): _clean_value(v) for k, v in value.items() if not _is_sensitive(str(k))}
+    if isinstance(value, (list, tuple)):
+        return [_clean_value(v) for v in list(value)[:MAX_LIST_ITEMS]]
+    return _clean_value(str(value))
+
+
+def build_payload(event_dict: EventDict) -> dict[str, Any]:
+    """標準キーと機密らしいキーを除き、値を切り詰めた payload。"""
+    return {
+        str(k): _clean_value(v)
+        for k, v in event_dict.items()
+        if k not in _STANDARD_KEYS and not _is_sensitive(str(k))
+    }
+
+
+def _default_writer(batch: Sequence[ShadowRow]) -> None:
+    from src.storage.run_history import RunHistoryRepository  # 遅延 import (循環回避)
+
+    RunHistoryRepository().record_shadow_events(batch)
+
+
+class ShadowEventBuffer:
+    """スレッド安全なバッファ。``add`` / ``flush`` は例外を上げず、書き込みは別スレッド。"""
+
+    def __init__(
+        self,
+        writer: BatchWriter = _default_writer,
+        *,
+        flush_size: int = FLUSH_SIZE,
+        flush_interval: float = FLUSH_INTERVAL_SECONDS,
+        max_pending: int = MAX_PENDING,
+    ) -> None:
+        self._writer = writer
+        self._flush_size = flush_size
+        self._flush_interval = flush_interval
+        self._max_pending = max_pending
+        self._lock = threading.RLock()
+        self._pending: list[ShadowRow] = []
+        self._last_flush = time.monotonic()
+
+    def add(self, row: ShadowRow) -> None:
+        overflowed = False
+        with self._lock:
+            self._pending = [*self._pending, row]
+            if len(self._pending) > self._max_pending:
+                self._pending = self._pending[-self._max_pending :]
+                overflowed = True
+            due = (
+                len(self._pending) >= self._flush_size
+                or time.monotonic() - self._last_flush >= self._flush_interval
+            )
+        if overflowed:
+            _count_failure(OverflowError("buffer overflow"))
+        if due:
+            self._flush_in_thread()
+
+    def _drain(self) -> list[ShadowRow]:
+        with self._lock:
+            batch, self._pending = self._pending, []
+            self._last_flush = time.monotonic()
+        return batch
+
+    def _write(self, batch: Sequence[ShadowRow]) -> None:
+        if not batch:
+            return
+        try:
+            self._writer(batch)
+        except Exception as e:  # noqa: BLE001 — 記録の失敗でログ出力を壊さない
+            _count_failure(e)
+
+    def _flush_in_thread(self) -> None:
+        """書き込みを別スレッドへ (ログを呼んだスレッドを DB で塞がない)。"""
+        batch = self._drain()
+        if batch:
+            threading.Thread(target=self._write, args=(batch,), daemon=True).start()
+
+    def flush(self, timeout: float = SHUTDOWN_FLUSH_TIMEOUT_SECONDS) -> None:
+        """終了時: 別スレッドで書き出し ``timeout`` 秒で見切る (DB 停止で終了を遅らせない)。"""
+        batch = self._drain()
+        if not batch:
+            return
+        worker = threading.Thread(target=self._write, args=(batch,), daemon=True)
+        worker.start()
+        worker.join(timeout)
+
+
+_BUFFER = ShadowEventBuffer()
+atexit.register(_BUFFER.flush)
+
+
+def make_shadow_event_processor(
+    buffer: ShadowEventBuffer | None = None,
+    enabled: Callable[[], bool] = sink_enabled,
+) -> Callable[[Any, str, EventDict], EventDict]:
+    """structlog プロセッサを作る。event dict は常にそのまま返す。"""
+    target = buffer or _BUFFER
+
+    def _processor(_: Any, __: str, event_dict: EventDict) -> EventDict:
+        try:
+            name = event_dict.get("event")
+            if name in _ALLOWED and enabled():
+                ts = str(event_dict.get("timestamp") or "")
+                payload = json.dumps(build_payload(event_dict), ensure_ascii=False, default=str)
+                target.add((str(name), ts, payload))
+        except Exception as e:  # noqa: BLE001 — 何があってもログ出力を壊さない
+            _count_failure(e)
+        return event_dict
+
+    return _processor
+
+
+shadow_event_processor = make_shadow_event_processor()

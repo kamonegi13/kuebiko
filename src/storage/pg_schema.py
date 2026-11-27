@@ -1049,6 +1049,16 @@ CREATE TABLE IF NOT EXISTS geo_rescue_learned_shadow (
 CREATE INDEX IF NOT EXISTS idx_geo_rescue_learned_ts
     ON geo_rescue_learned_shadow(created_at);
 
+-- 影の記録の構造化ログ (SHADOW_EVENT_SINK、2026-11-27)。コンテナ再作成で stdout が消えるため、
+-- 許可リストの shadow イベントだけを payload (機密キー除外) つきで残す。retention 180 日。
+CREATE TABLE IF NOT EXISTS shadow_events (
+    id           BIGSERIAL PRIMARY KEY,
+    ts           TEXT NOT NULL,
+    event        TEXT NOT NULL,
+    payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shadow_events_event_ts ON shadow_events(event, ts);
+
 -- 遅延正解ラベル = 凍結資産 (2026-08-21 導入・08-22 producer 撤収、SQLite _SCHEMA と対)。
 -- 詳細コメントは schema_sql.py の同表を参照。
 CREATE TABLE IF NOT EXISTS tuning_labels (
