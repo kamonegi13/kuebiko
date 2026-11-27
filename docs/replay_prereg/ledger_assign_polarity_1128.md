@@ -105,3 +105,18 @@ active な 514 状況の source_basis の確度 (全 → 厳格): high→high 16
 ただし `final_confidence` の中で source_basis は **LLM の確度への上限** (`estimate.final_confidence` → `evidence_ceiling`) としてだけ働くので、厳格にすると上限が下がる向きに動き、LLM の確度が上限を超えている状況の確度だけが下がる。「出典なし」になる 144 状況 (28%) は厳格な行がゼロ = 評価済みの根拠がまだ無い状況で、新着が来れば解消する (実運用では新着の記事も basis_ids に入る)。
 → (c) は影響の範囲が広く (97% の状況で出典数が変わる)、確度を下げる方向の一括変更になるので、**今回の旗には入れない** (別の shadow で確度の最終値の差を比べてから)。
 現時点の主な影響は (b) の件数 (全問いで約 9 割減)。(a) は潜在、(c) は別の検討。
+
+### 5. 出典基盤を厳格な行だけで数えたときの最終の確度の変化 (11-28、読み取りのみ・LLM なし)
+
+§4 (c) は source_basis の水準だけを比べた上限の見積りだった。ここでは `final_confidence` (`estimate.final_confidence`) まで通して、active 519 状況の最新の改訂について 全行 → 厳格 を比べた。
+旗 `SOURCE_BASIS_COUNTED=0|shadow|1` (branch `feat/source-basis-counted-shadow`) の shadow は同じ計算を改訂のたびに記録する。
+
+方法: 状況ごとに最新の改訂の `confidence_basis` から ACH の確度 (LLM) と leading を取り、`situation_evidence` (非 weak) の全行 / 厳格な行で `compute_source_basis` → `final_confidence`。
+証拠 (強帰属の一段引上げ・帰属の上限) は厳格な行の attribution_basis・polarity から再構成 (本番は ACH が引用した証拠で、近似)。新着は足さない (差の上限寄り)。
+
+- source_basis の水準 (全 → 厳格): high→high 120、high→medium 85、high→low 30、medium→medium 137、medium→low 139、low→low 8
+- **最終の確度 (全 → 厳格)**: high→high 21、high→low 1、moderate→moderate 146、moderate→low 13、low→low 338。**変わるのは 14 状況 (2.7%)**。内訳は下がる向きだけ (moderate→low 13、high→low 1)
+- source_basis は 97% で下がるが、最終の確度は LLM の確度が上限を超えている状況でしか動かない。338 状況はもともと low で、厳格にしても変わらない
+- 解釈: 一括で確度を下げる影響は小さい (2.7%)。ただし新着が来れば厳格な行にも足されるため、実運用の差はこれ以下になる見込み。shadow (改訂ごとのログ `source_basis_counted_shadow`) で実際の差を数え、12-12 に `1` にするか決める
+
+成果物 (gitignore 外ではなくスクリプトのみ): 当て直しのスクリプトは作業用 (本番 DB へは読み取り専用の接続、スキーマ作成も無効化して実行)。
