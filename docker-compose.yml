@@ -418,6 +418,8 @@ services:
       PAIR_JUDGE_V2: ${PAIR_JUDGE_V2:-shadow}
       # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (0 / shadow = ログのみ / 1 = P(同一) < 0.5 の抑止を外す)
       DEDUP_PAIR_PROBE: ${DEDUP_PAIR_PROBE:-shadow}
+      # 11-27: 事象ニュースの生成に渡す構成記事に続報を入れる (第一報 2 + 新しい順)。0 で従来 (tier → 古い順)
+      EVENTNEWS_SELECT_RECENT: ${EVENTNEWS_SELECT_RECENT:-0}
       # 11-20: 流出サイトの掲載どうしを頻出名の救済で結ばない (0 で従来)
       EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE: ${EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE:-1}
       EVENTNEWS_MERGE_HUB_RESCUE_BLOCK: ${EVENTNEWS_MERGE_HUB_RESCUE_BLOCK:-shadow}

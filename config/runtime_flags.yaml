@@ -666,13 +666,13 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_SELECT_RECENT
   code_default: '0'
-  compose_default: null
-  prod_expected: null
+  compose_default: '0'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: コード (docstring)
+  decision: 本文つきの再判定で合格 (今の状態 11:1・誤り 8 対 7、11-27) → 1
+  doc: docs/replay_prereg/eventnews_select_recent.md
 - name: EVENTNEWS_SINGLETON_RESCUE
   code_default: '1'
   compose_default: null
