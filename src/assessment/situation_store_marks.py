@@ -18,6 +18,14 @@ if TYPE_CHECKING:
 #: 評価 (ACH・総括・深掘り) の読み取りから弱い証拠を外す条件
 NOT_WEAK = "weak_at IS NULL"
 
+#: 「数える根拠」の厳格な定義 (LEDGER_COUNTED_EVIDENCE、2026-11-28) の SQL 断片の SSoT。
+#: 非 weak ∧ 評価済み (ACH が読んで採用した) ∧ 支持・反証の向きがある行。neutral・未評価の割当は
+#: 数えない。``{a}`` は列名の前置 (別名 + ``.`` または空)。使う側は ``counted_evidence``。
+COUNTED_EVIDENCE_TEMPLATE = (
+    "{a}weak_at IS NULL AND {a}assessed_at IS NOT NULL"
+    " AND {a}polarity IN ('supports', 'contradicts')"
+)
+
 
 class SituationMarksMixin:
     """弱い証拠・台帳の型・記事ごとの情勢。"""

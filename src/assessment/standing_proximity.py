@@ -26,15 +26,22 @@ def summarize_proximity(victim_countries: Iterable[str | None]) -> dict[str, int
     return counts
 
 
-def count_proximity(conn: Any, situation_id: str, *, since_iso: str) -> dict[str, int]:
+def count_proximity(
+    conn: Any, situation_id: str, *, since_iso: str, counted: bool = False
+) -> dict[str, int]:
     """問い 1 件の、窓内の根拠の直接 / 間接の件数。
 
     articles は同一 article_id が複数行ありうる (fan-out) ので article_id で 1 件に畳む。
+    ``counted`` = True なら評価に使われた行 (非 weak ∧ 評価済み ∧ supports/contradicts) だけ
+    (LEDGER_COUNTED_EVIDENCE、``counted_evidence``)。
     """
+    from src.assessment.counted_evidence import counted_evidence_clause
+
+    extra = f" AND {counted_evidence_clause('e')}" if counted else ""
     rows = conn.execute(
         "SELECT e.article_id, MAX(a.victim_country_iso)"
         " FROM situation_evidence e JOIN articles a ON a.article_id = e.article_id"
-        " WHERE e.situation_id = ? AND datetime(a.created_at) >= datetime(?)"
+        f" WHERE e.situation_id = ? AND datetime(a.created_at) >= datetime(?){extra}"  # noqa: S608
         " GROUP BY e.article_id",
         (situation_id, since_iso),
     ).fetchall()

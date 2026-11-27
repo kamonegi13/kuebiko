@@ -508,15 +508,23 @@ def has_jp_direct_evidence(*, db_path: Path, situation_id: str) -> bool:
     H-P1 を leading にする場合、JP 直接証拠が無ければ確度は moderate 上限 (設計 §4.2、
     方向中立 cap — 逆に観測ゼロを「配置なし」の支持にもしない)。
     """
+    from src.assessment.counted_evidence import counted_evidence_clause, resolve_counted
     from src.storage.db_backend import connect
 
-    conn = connect(db_path)
-    try:
-        row = conn.execute(
-            "SELECT 1 FROM situation_evidence e JOIN articles a ON a.article_id = e.article_id"
-            " WHERE e.situation_id = ? AND a.victim_country_iso = 'JP' LIMIT 1",
-            (situation_id,),
-        ).fetchone()
-    finally:
-        conn.close()
-    return row is not None
+    def _exists(strict: bool) -> bool:
+        # 厳格 (LEDGER_COUNTED_EVIDENCE=1) は評価済みの支持・反証の行だけ。0 は従来の全行
+        extra = f" AND {counted_evidence_clause('e')}" if strict else ""
+        conn = connect(db_path)
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM situation_evidence e JOIN articles a ON a.article_id = e.article_id"
+                f" WHERE e.situation_id = ? AND a.victim_country_iso = 'JP'{extra} LIMIT 1",  # noqa: S608
+                (situation_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+        return row is not None
+
+    return resolve_counted(
+        "jp_direct_cap", situation_id, _exists, lambda v: {"has_jp_direct": int(v)}
+    )

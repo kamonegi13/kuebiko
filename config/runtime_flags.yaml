@@ -1051,6 +1051,15 @@ flags:
   decide_by: '2026-12-04'
   decision: 当て直しで不合格 (前回を保っても失わない 18/40、11-27)。表示側の対処で足りるなら off
   doc: docs/replay_prereg/shadow_replay_1127.md
+- name: LEDGER_COUNTED_EVIDENCE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: judging
+  decide_by: '2026-12-11'
+  decision: shadow のログ (ledger_counted_evidence_shadow) で常設の問いのカードの件数・近さ・日本の直接の根拠の上限がどう変わるかを見てから 1 (11-28 の再計算で件数は約 9 割減、確度の変化は現時点 0)
+  doc: docs/replay_prereg/ledger_assign_polarity_1128.md
 - name: LEDGER_CLAIM_REWRITE_ON_FLIP
   code_default: '1'
   compose_default: null

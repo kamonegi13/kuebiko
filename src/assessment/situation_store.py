@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from src.assessment.evidence_verify import excerpt_is_supported, excerpt_match_stats
+from src.assessment.situation_store_marks import (
+    COUNTED_EVIDENCE_TEMPLATE as COUNTED_EVIDENCE_TEMPLATE,
+)
 from src.assessment.situation_store_marks import NOT_WEAK as _NOT_WEAK
 from src.assessment.situation_store_marks import SituationMarksMixin
 from src.logging_config import get_logger
