@@ -1,4 +1,7 @@
-"""同じ実行の中の別々の Grok レポートが同じ投稿を含むとき、最初のレポートだけが扱う (2026-11-21)。"""
+"""同じ実行の中の別々の Grok レポートが同じ投稿を含むとき、最初のレポートだけが扱う。
+
+2026-11-21。
+"""
 
 from __future__ import annotations
 
@@ -26,7 +29,8 @@ def test_second_report_sees_keys_claimed_by_first() -> None:
 
 
 def test_owner_does_not_block_itself_on_second_check() -> None:
-    # drop_seen_records (要約の前) と filter_expanded_by_seen (展開の後) は同じレポートで 2 回照会する
+    # drop_seen_records (要約の前) と filter_expanded_by_seen (展開の後) は
+    # 同じレポートで 2 回照会する
     claims = RunClaims()
     f = claims.filter_for("report-1", None)
 

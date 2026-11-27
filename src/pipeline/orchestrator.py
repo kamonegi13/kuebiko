@@ -28,6 +28,7 @@ from src.cti.alert_demotion import DEMOTED_CHANNEL, maybe_demote_alert
 from src.cti.identity_dedup import DedupGateResult, check_pre_post_dedup
 from src.grok.report_url import is_grok_report_url
 from src.logging_config import get_logger
+from src.pipeline import dedup_pair_probe
 from src.pipeline.briefing import (
     DegenerateBodyError,
     _process_article,
@@ -1349,6 +1350,17 @@ async def run_pipeline(
                 prior_article_id=gate_result.prior_article_id,
                 reason=gate_result.failure_reason[:120],
             )
+            gate_result = None
+        if gate_result is not None and await dedup_pair_probe.should_release(
+            dedup_repo,
+            art_id=art_id,
+            title=msg.title or "",
+            summary=msg.summary or "",
+            prior_article_id=gate_result.prior_article_id,
+            failure_reason=gate_result.failure_reason,
+            config=config,
+        ):
+            # 群化の定義 v2 の問いで別の事象と出た抑止は外す (DEDUP_PAIR_PROBE=1、2026-11-27)
             gate_result = None
         if gate_result is not None:
             # 規則変更 3 案 (I-2/I-3/I-4) の影の記録 (旗 DEDUP_RULE_SHADOW、判定は不変)

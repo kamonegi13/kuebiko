@@ -1006,7 +1006,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_geo_rescue_shadow_article ON geo_rescue_sha
 -- 地政学の救済の学習版 (GEO_RESCUE_LEARNED=shadow、2026-11-17)。ML の確率・判定と本番の v2 の判定を
 -- 記事ごとに 1 行。本文・題は持たない (入力は geo_rescue_shadow)。
 -- 本番の救済は変えない。retention 180 日。
--- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。問いの確率の使い回しと、新旧の判定の影の記録。
+-- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
+-- 問いの確率の使い回しと、新旧の判定の影の記録。
 CREATE TABLE IF NOT EXISTS event_pair_probe (
     pair_key          TEXT    NOT NULL,
     question_version  TEXT    NOT NULL,
