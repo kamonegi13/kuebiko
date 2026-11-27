@@ -159,7 +159,7 @@ def test_heartbeat_escalates_importance_on_brief_silence() -> None:
         run_counts={"succeeded": 5},
         silent=[],
         feeds_total=10,
-        brief_silence_line="⚠️日次ブリーフ未投稿: 朝 (予定 06:30 JST)",
+        extra_lines=("⚠️日次ブリーフ未投稿: 朝 (予定 06:30 JST)",),
     )
     assert "日次ブリーフ未投稿" in body
     assert importance == "medium"
