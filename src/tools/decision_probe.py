@@ -23,6 +23,7 @@ data/eval/s1_report.md) の本番移植。最初の用途は薄い本文の 2 �
 from __future__ import annotations
 
 import math
+import os
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -58,6 +59,15 @@ _JSON_BIASED_MODELS: frozenset[str] = PREFIX_TRAINED_MODELS
 #: raw モードでの JSON 前置き (アシスタント側の応答をここまで埋めて続きを読む)。
 _JSON_ANSWER_PREFIX = '{"answer": "'
 
+#: raw の組み方を Gemma 4 の区切りにする旗 (既定 0 = 従来の Gemma 3 の区切り)。1 にすると
+#: 確率の目盛りが変わるので、probe の確率を特徴量・しきい値に使う物は較正し直す
+#: (docs/replay_prereg/probe_format_gemma4.md)。
+GEMMA4_FORMAT_ENV = "DECISION_PROBE_GEMMA4_FORMAT"
+
+#: Gemma 4 の BOS。raw モードの Ollama は BOS を足さないので明示する (文字列の ``<bos>`` は
+#: 特別なトークンとして読まれる、s26r で確認)。学習の入力も先頭に BOS を持つ。
+_GEMMA4_BOS = "<bos>"
+
 #: 表記揺れ (Yes. / Yes, 等) の末尾句読点を剥がすための 1 文字セット。
 _TOKEN_TRIM_SUFFIXES = (".", ",", "!", "?", "、", "。")
 
@@ -86,14 +96,33 @@ def _question_with_choices(question: str, choices: tuple[str, ...]) -> str:
     return f"{question}\n\n1語だけで答えてください ({choices_str})。"
 
 
-def _json_biased_prompt(question: str, choices: tuple[str, ...], task_marker: str = "") -> str:
-    """JSON 課題で学習した SFT モデル向け raw プロンプト (Gemma chat テンプレート手組み)。
+def gemma4_format_enabled() -> bool:
+    """``DECISION_PROBE_GEMMA4_FORMAT`` (既定 0 = 今の Gemma 3 の区切り)。呼ぶたびに読む。"""
+    return os.environ.get(GEMMA4_FORMAT_ENV, "0").strip() == "1"
+
+
+def _json_biased_prompt(
+    question: str,
+    choices: tuple[str, ...],
+    task_marker: str = "",
+    *,
+    gemma4: bool | None = None,
+) -> str:
+    """JSON 課題で学習した SFT モデル向け raw プロンプト (chat テンプレート手組み)。
 
     Ollama 自身のテンプレート適用を経由せず、chat ターンを手組みし、さらにアシスタント
     側の返答を ``_JSON_ANSWER_PREFIX`` まで前置して続きを読む (素の 1 語応答だと最初の
     トークンが ``{"`` に寄ってしまうのを避ける対策、s1_common.py 踏襲)。
+
+    ``gemma4`` (None = 旗 ``DECISION_PROBE_GEMMA4_FORMAT``) が真なら、学習 (train_lora.py の
+    encode) と Ollama の chat 経路と同じ Gemma 4 の形 (``<bos><|turn>user`` … ``<turn|>``、
+    空の思考欄なし) で組む。偽なら従来の Gemma 3 の区切り (Gemma 4 のトークナイザでは
+    特別なトークンにならず普通の文字列として読まれる、2026-11-28 確認)。
     """
     body = task_marker + _question_with_choices(question, choices)
+    use_gemma4 = gemma4_format_enabled() if gemma4 is None else gemma4
+    if use_gemma4:
+        return f"{_GEMMA4_BOS}<|turn>user\n{body}<turn|>\n<|turn>model\n{_JSON_ANSWER_PREFIX}"
     return f"<start_of_turn>user\n{body}<end_of_turn>\n<start_of_turn>model\n{_JSON_ANSWER_PREFIX}"
 
 

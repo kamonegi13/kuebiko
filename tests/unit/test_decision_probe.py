@@ -18,6 +18,7 @@ from src.tools.decision_probe import (
     _is_json_biased,
     _json_biased_prompt,
     _normalize_token,
+    gemma4_format_enabled,
     probe_choice,
 )
 from src.tools.model_tiers import BUILTIN_MODEL_TIERS, Step, invalidate_model_tiers_cache
@@ -171,6 +172,34 @@ class TestJsonBiasedPrompt:
         assert prompt.endswith('{"answer": "')
         assert "質問文" in prompt
         assert "Yes または No" in prompt
+
+    def test_default_flag_off_keeps_gemma3_turns(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("DECISION_PROBE_GEMMA4_FORMAT", raising=False)
+        prompt = _json_biased_prompt("質問文", ("Yes", "No"), "[task: x]\n")
+        assert prompt == (
+            "<start_of_turn>user\n[task: x]\n質問文\n\n1語だけで答えてください (Yes または No)。"
+            '<end_of_turn>\n<start_of_turn>model\n{"answer": "'
+        )
+
+    def test_flag_on_uses_gemma4_turns_with_bos(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
+        prompt = _json_biased_prompt("質問文", ("Yes", "No"), "[task: x]\n")
+        assert prompt == (
+            "<bos><|turn>user\n[task: x]\n質問文\n\n1語だけで答えてください (Yes または No)。"
+            '<turn|>\n<|turn>model\n{"answer": "'
+        )
+        assert "<start_of_turn>" not in prompt
+
+    def test_explicit_argument_overrides_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
+        assert _json_biased_prompt("q", ("Yes", "No"), gemma4=False).startswith("<start_of_turn>")
+        monkeypatch.delenv("DECISION_PROBE_GEMMA4_FORMAT")
+        assert _json_biased_prompt("q", ("Yes", "No"), gemma4=True).startswith("<bos><|turn>user")
+
+    @pytest.mark.parametrize("value", ["0", "", "true", "yes", "2"])
+    def test_flag_only_exact_one_enables(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+        monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", value)
+        assert gemma4_format_enabled() is False
 
     def test_is_json_biased_only_for_known_models(self) -> None:
         assert _is_json_biased("kuebiko-sft:i58") is True
