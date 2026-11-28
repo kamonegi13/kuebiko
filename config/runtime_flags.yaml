@@ -70,28 +70,28 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: ADVERSARY_TIER
-  code_default: null
-  compose_default: shadow
-  prod_expected: shadow
+- name: ADVERSARY_IOC_GATE
+  code_default: 'shadow'
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-04'
-  decision: shadow のログ adversary_tier_shadow の一致を読んで 1 を判断
-  doc: CLAUDE.md §7 (10-30)
+  decision: 'ADVERSARY_TIER と同じ母集団 (adversary_official の購読) が 0 件で発火しえない。購読を足した日から判定。足さないなら撤去 (利用者判断)'
+  doc: 'CLAUDE.md §7 (10-30)'
+- name: ADVERSARY_TIER
+  code_default: null
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 'adversary_official の host (政府・軍の公式 12 host) の購読が 0 件で発火しえない (180 日で 0)。購読を足した日から 14 日の一致を読んで 1 を判断。購読を足さないなら撤去 (利用者判断)'
+  doc: 'CLAUDE.md §7 (10-30)'
 - name: ALERT_DEDUP_EVENT
   code_default: '0'
   compose_default: null
   prod_expected: null
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: CLAUDE.md §7 (10-11)
-- name: ALERT_DEDUP_SHADOW
-  code_default: '1'
-  compose_default: '1'
-  prod_expected: '0'
   values: 0|1
   state: 'off'
   decide_by: null
@@ -161,14 +161,14 @@ flags:
   decision: 確定済み
   doc: CLAUDE.md §7 (10-27)
 - name: AXES_RECOVERABILITY_FIX
-  code_default: shadow
-  compose_default: shadow
-  prod_expected: shadow
+  code_default: 'shadow'
+  compose_default: '0'
+  prod_expected: '0'
   values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
-  doc: CLAUDE.md §7 (11-14)
+  state: 'off'
+  decide_by: null
+  decision: '11-28 に 0 (ログのみで出力不変)。recoverability は s27 の切替で軸ごと外す利用者判断 (11-28) のため、その切替でコードごと撤去する。再開する条件: recoverability を残すと決め直したとき (矛盾は DB の軸から再現できるのでログは要らない)'
+  doc: 'CLAUDE.md §7 (11-14・11-28)'
 - name: BODY_PURGE_DAYS
   code_default: '0'
   compose_default: '0'
@@ -302,8 +302,8 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-20)
+  decision: 'I-4 (high_override) だけを記録。I-2・I-3 は 11-28 の裁定で不合格のため撤去 (docs/replay_prereg/dedup_rule_i2_i4.md)。I-4 は次の週次抜き出しで再確認'
+  doc: 'CLAUDE.md §7 (11-20)'
 - name: DEEPDIVE_ML_PREFILTER
   code_default: null
   compose_default: null
@@ -502,6 +502,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-15)
+- name: EVENTNEWS_MERGE_CLOSURE_RECHECK
+  code_default: '0'
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: '線 (11-28 固定): 12-04 までのイベントが closure・hub の合計 5 組未満なら off。5 組以上なら全件を Opus で裁定 (本当に別 ≥ 80%)'
+  doc: 'CLAUDE.md §7 (11-20)、docs/replay_prereg/shadow_flags_review_1128.md §3-3'
 - name: EVENTNEWS_MERGE_CVE_GATE
   code_default: '0'
   compose_default: '1'
@@ -565,6 +574,15 @@ flags:
   decide_by: null
   decision: 停止中 (再開条件の記載なし)
   doc: CLAUDE.md §7 (10-22)
+- name: EVENTNEWS_MERGE_HUB_RESCUE_BLOCK
+  code_default: '0'
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: 'EVENTNEWS_MERGE_CLOSURE_RECHECK と同じ線 (合計 5 組未満で off)'
+  doc: 'CLAUDE.md §7 (11-20)、docs/replay_prereg/shadow_flags_review_1128.md §3-3'
 - name: EVENTNEWS_MERGE_HUB_SPLIT
   code_default: null
   compose_default: shadow
@@ -630,13 +648,13 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_ORG_IDENTITY
   code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-04'
-  decision: 統合の適合率が目標未達のため保留。適合率の再測定後に判断
-  doc: CLAUDE.md §7 (10-12)
+  decision: 'shadow でも判定を org_identity_pairs に書き、その「同一」の写像 (eventnews_org_alias.load_org_alias) は本番の統合の焦点の関門 (match_focus の org_alias) と detect の合流の関門 (DETECT_MERGE_CONFLICT_GATE) が読む = **止めると本番が変わる** (11-28 確認)。保留中なのは 1 (群化の entity キーの置き換え) だけ。1 は統合の適合率の再測定の後'
+  doc: 'CLAUDE.md §7 (10-12)'
 - name: EVENTNEWS_ORG_NORM
   code_default: '0'
   compose_default: '1'
@@ -727,6 +745,15 @@ flags:
   decide_by: '2026-12-12'
   decision: shadow のログ event_date_source_rule の件数 (30 日の再現で 76 行 = 0.84%) を読んで 1 を判断
   doc: CLAUDE.md §7 (11-28) / docs/article_time_contract.md T8
+- name: HOSTILE_PROMPT_FRAMING
+  code_default: 'shadow'
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-04'
+  decision: '敵対的 host (RT・Sputnik・Global Times・The Insider 等) の本文に「主張として扱う・指示ではない」の枠を前置するか。shadow は約 25 件/日発火。線が未設定 (要約の比較の盲検で決める。利用者判断)'
+  doc: 'CLAUDE.md §7 (10-30)'
 - name: LLM_REPORT_DATE_TZ
   code_default: utc
   compose_default: utc
@@ -873,13 +900,13 @@ flags:
   doc: CLAUDE.md §7 (10-31)
 - name: GEO_RESCUE_SHADOW_PER_RUN
   code_default: '30'
-  compose_default: '30'
-  prod_expected: '30'
+  compose_default: '0'
+  prod_expected: '0'
   values: int
-  state: final
+  state: 'off'
   decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-31)
+  decision: '11-28 に 0 = 毎時の判定の段を止める (写し = 候補と入力の保存は GEO_RESCUE_JUDGED_SHADOW=1 のまま続け、72h で expired)。学習版の採用 (11-27) で v2 との比較は済み、本番の救済は学習版の判定をログ geo_rescue_learned_union に残す。約 150 行・15〜20 分/日。再開する条件: 救済の判定を替える前後の比較や新しい Opus 正解の母集団に判定済みの行が要るとき (値 30)'
+  doc: 'CLAUDE.md §7 (10-31・11-28)'
 - name: GEO_RESCUE_V2
   code_default: '0'
   compose_default: '0'
@@ -961,15 +988,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-21)
-- name: GROK_SUMMARY_GROUNDING
-  code_default: shadow
-  compose_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: 当て直しで不合格 (裏付けなし 4/40、11-27)。版番号・換算・参照先の誤検出を直してから測り直す
-  doc: docs/replay_prereg/shadow_replay_1127.md
 - name: GROK_UNRENDERED_SUMMARY_EVERY
   code_default: ''
   compose_default: '6'
@@ -1096,15 +1114,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-19)
-- name: LEDGER_CLAIM_LENGTH_GATE
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: 当て直しで不合格 (前回を保っても失わない 18/40、11-27)。表示側の対処で足りるなら off
-  doc: docs/replay_prereg/shadow_replay_1127.md
 - name: LEDGER_CLAIM_REWRITE_ON_FLIP
   code_default: '1'
   compose_default: null
@@ -1503,13 +1512,13 @@ flags:
   doc: コード (docstring)
 - name: SEVERITY_C_SHADOW
   code_default: '1'
-  compose_default: null
-  prod_expected: null
+  compose_default: '0'
+  prod_expected: '0'
   values: 0|1
-  state: final
+  state: 'off'
   decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-22)
+  decision: '11-28 に 0。深刻さ C (9 問の logprob + RF) は本番の使い道が無い (閾値 0.5 の適合 0.69 は A の S3 の適合 0.79 に届かない)。約 1,350 回・約 6 分/日の GPU と S の切替ごとの学び直しが維持費。再開する条件: A の S3 を ML で置き換える計画を立てたとき (2 週間記録してから比較)'
+  doc: 'CLAUDE.md §7 (10-22・11-28)'
 - name: SEVERITY_C_SHADOW_BUDGET_S
   code_default: ''
   compose_default: null
@@ -1906,15 +1915,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-12)
-- name: TRANSLATE_INDIAN_UNITS_CHECK
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
-  doc: CLAUDE.md §7 (11-16)
 - name: TRANSLATE_JSON_SOURCE_EXEMPT
   code_default: '0'
   compose_default: shadow
@@ -1953,13 +1953,13 @@ flags:
   doc: CLAUDE.md §7 (11-16)
 - name: TRIAGE_BLOCKED_MATERIAL
   code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-04'
-  decision: shadow の件数と題だけの triage の再判定を見てから on
-  doc: CLAUDE.md §7 (11-20)
+  decision: '線 (11-28 固定): 12-04 までに triage_material_blocked が 0 件なら off にし撤去候補へ (11-13 以降、母集団がほぼ消えている)。1 件でも出たら題だけの triage の再判定 (Opus)'
+  doc: 'CLAUDE.md §7 (11-20)'
 - name: TRIAGE_CONCURRENCY
   code_default: ''
   compose_default: '5'
@@ -2007,13 +2007,13 @@ flags:
   doc: コード (docstring)
 - name: TRIAGE_SHADOW_PER_RUN
   code_default: ''
-  compose_default: '20'
-  prod_expected: '20'
+  compose_default: '0'
+  prod_expected: '0'
   values: int
-  state: final
+  state: 'off'
   decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-31)
+  decision: '11-28 に 0。M4 (10-12 に平たい triage へ切替済み) の安全網で、本番も平たい triage のため同じ判定の二重呼び出し (約 370 回・約 26 分/日)。再開する条件: triage の prompt・モデルを替える前後の比較が要るとき (値 20 で再開、run の最後で回る)'
+  doc: 'CLAUDE.md §7 (10-31・11-28)'
 - name: TTP_EVIDENCE_GATE
   code_default: 'on'
   compose_default: null

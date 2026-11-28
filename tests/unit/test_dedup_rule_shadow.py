@@ -1,4 +1,4 @@
-"""配信直前の重複判定の規則変更 3 案の影の記録 (I-2 / I-3 / I-4)。"""
+"""配信直前の重複判定の規則変更の影の記録 (I-4 のみ。I-2 / I-3 は 11-28 撤去)。"""
 
 from __future__ import annotations
 
@@ -11,9 +11,7 @@ from src.pipeline import dedup_rule_shadow as m
 from src.pipeline.dedup_rule_shadow import (
     LAYER_CVE,
     LAYER_VICTIM_ORG,
-    RULE_CVE_FOCAL,
     RULE_HIGH_OVERRIDE,
-    RULE_VICTIM_FOCAL,
     DedupMatchFacts,
     evaluate_shadow_rules,
     layer_of_reason,
@@ -25,51 +23,20 @@ def _lifted(**kw: Any) -> tuple[str, ...]:
     return evaluate_shadow_rules(DedupMatchFacts(**kw)).lifted_by
 
 
-# --- I-2 ---
-def test_cve_focal_lifts_when_new_article_is_bulk_advisory() -> None:
-    assert _lifted(layer=LAYER_CVE, new_cve_count=5) == (RULE_CVE_FOCAL,)
-
-
-def test_cve_focal_lifts_when_root_is_bulk_advisory() -> None:
-    assert _lifted(layer=LAYER_CVE, new_cve_count=1, root_cve_count=9) == (RULE_CVE_FOCAL,)
-
-
-def test_cve_focal_keeps_suppression_when_both_sides_are_focal() -> None:
-    assert _lifted(layer=LAYER_CVE, new_cve_count=1, root_cve_count=2) == ()
-
-
-def test_cve_focal_lifts_for_fix_vs_exploit() -> None:
-    assert _lifted(layer=LAYER_CVE, new_kind="exploitation", root_kind="advisory") == (
-        RULE_CVE_FOCAL,
-    )
-
-
-def test_cve_focal_keeps_suppression_for_same_kind_and_unknown_kind() -> None:
-    assert _lifted(layer=LAYER_CVE, new_kind="advisory", root_kind="advisory") == ()
-    assert _lifted(layer=LAYER_CVE, new_kind=None, root_kind="advisory") == ()
-
-
-# --- I-3 ---
-def test_victim_focal_lifts_with_many_victims() -> None:
-    assert _lifted(layer=LAYER_VICTIM_ORG, new_victims=("a", "b", "c")) == (RULE_VICTIM_FOCAL,)
-    assert _lifted(layer=LAYER_VICTIM_ORG, new_victims=("a",), root_victims=("a", "b", "c")) == (
-        RULE_VICTIM_FOCAL,
-    )
-
-
-def test_victim_focal_lifts_for_non_subject_kind_and_masked_victim() -> None:
-    assert _lifted(layer=LAYER_VICTIM_ORG, new_victims=("a",), root_kind="stats") == (
-        RULE_VICTIM_FOCAL,
-    )
-    assert _lifted(layer=LAYER_VICTIM_ORG, new_victims=("ab***",)) == (RULE_VICTIM_FOCAL,)
-
-
-def test_victim_focal_keeps_suppression_for_single_plain_victim() -> None:
-    assert _lifted(layer=LAYER_VICTIM_ORG, new_victims=("acme",), new_kind="breach") == ()
-
-
-def test_victim_rule_ignored_on_cve_layer() -> None:
-    assert _lifted(layer=LAYER_CVE, new_victims=("a", "b", "c")) == ()
+# --- I-2 / I-3 (11-28 撤去: 裁定で不合格。抑止を外す規則として数えない) ---
+def test_removed_cve_and_victim_rules_no_longer_lift() -> None:
+    assert _lifted(layer=LAYER_CVE, new_kind="advisory", root_kind="exploitation") == ()
+    assert _lifted(layer=LAYER_VICTIM_ORG, new_kind="roundup", root_kind="breach") == ()
+    assert m.__all__ == [
+        "DedupMatchFacts",
+        "ShadowVerdict",
+        "build_facts",
+        "dedup_rule_shadow_enabled",
+        "evaluate_shadow_rules",
+        "layer_of_reason",
+        "record_dedup_rule_shadow",
+    ]
+    assert not hasattr(m, "RULE_CVE_FOCAL") and not hasattr(m, "RULE_VICTIM_FOCAL")
 
 
 # --- I-4 ---
@@ -134,7 +101,7 @@ def test_flag_on_logs_lifting_rules(monkeypatch: pytest.MonkeyPatch) -> None:
     _run(_Repo())
 
     assert calls[0][0] == "dedup_rule_shadow"
-    assert calls[0][1]["lifted_by"] == [RULE_CVE_FOCAL, RULE_HIGH_OVERRIDE]
+    assert calls[0][1]["lifted_by"] == [RULE_HIGH_OVERRIDE]
     assert calls[0][1]["prior_article_id"] == "root"
 
 

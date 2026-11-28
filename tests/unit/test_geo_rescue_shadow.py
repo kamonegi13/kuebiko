@@ -331,6 +331,30 @@ async def test_judge_pending_oldest_first_with_cap_budget_and_expiry(
 
 
 @pytest.mark.asyncio
+async def test_judge_pending_per_run_zero_keeps_inputs_and_only_expires(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """11-28: 判定の段を止める (PER_RUN=0)。写した入力は残り、LLM を呼ばず期限切れだけ進む。"""
+    repo = RunHistoryRepository(db_path=tmp_path / "t.db")
+    repo.record_geo_rescue_shadow([_pending(str(i)) for i in range(2)])
+    with repo._connect() as conn:  # noqa: SLF001 — 古い行を作る
+        conn.execute(
+            "UPDATE geo_rescue_shadow SET created_at = ? WHERE article_id = '1'",
+            ((datetime.now(UTC) - timedelta(hours=80)).isoformat(),),
+        )
+    triage_calls = _spy_triage(monkeypatch, {})
+    _spy_judge(monkeypatch, {})
+    monkeypatch.setenv("GEO_RESCUE_SHADOW_PER_RUN", "0")
+
+    counts = await judge_pending(repo, _ctx())
+
+    assert counts == {"pending": 0, "ok": 0, "error": 0, "left": 0, "expired": 1}
+    assert not triage_calls
+    by = {r.article_id: r.status for r in repo.list_geo_rescue_shadow(days=7)}
+    assert by == {"0": STATUS_PENDING, "1": STATUS_EXPIRED}
+
+
+@pytest.mark.asyncio
 async def test_judge_pending_timeout_and_exception_never_raise(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

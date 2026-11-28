@@ -10,19 +10,17 @@ s24c の重い誤り (Opus 裁定) の主因は、本文が数百字の Grok 投
 さらに「攻撃者の帰属の記載はない」と書きながら本文に ``Threat Actor:`` 欄がある矛盾を拾う。
 
 換算 (万・億・兆・千の単位)・ハンドル名内の数字・投稿の年は正当な書き換えなので対象外にする。
+
+**2026-11-28 に本番の経路から外した** (旗 ``GROK_SUMMARY_GROUNDING`` を撤去)。11-27 の判定で
+裏付けなし 4/40 の不合格、直近の発火も年・製品名の数字・日付の表記違いの誤発火だったため。
+照合の純関数は判定の再現 (``scripts/rp4_1_grok_grounding``・
+``scripts/gpu_window/grok_link_arms.py``) のために残す。本番で使う呼び手は無い。
 """
 
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
-from typing import Literal
-
-GateMode = Literal["on", "shadow", "off"]
-
-#: 関門の動作 (on = 作り直して、なお違反なら LLM 要約を捨てる / shadow = 記録だけ / off = 無効)
-GATE_ENV = "GROK_SUMMARY_GROUNDING"
 
 #: この桁数 (数字だけ数えて) 未満の整数は照合しない (「4 件」「15 日」の偶然の一致を避ける)
 _MIN_INTEGER_DIGITS = 3
@@ -42,16 +40,6 @@ _ABSENCE_CLAIM = re.compile(
 )
 #: 本文の構造化欄 ("Threat Actor: CHAOS" / "Actor: #Redact")
 _ACTOR_FIELD = re.compile(r"(?i)\b(?:threat\s+)?actor\s*:\s*\S")
-
-
-def gate_mode() -> GateMode:
-    """``GROK_SUMMARY_GROUNDING`` (既定 shadow)。未知の値は shadow として扱う。"""
-    mode = os.environ.get(GATE_ENV, "shadow").strip().lower()
-    if mode == "on":
-        return "on"
-    if mode == "off":
-        return "off"
-    return "shadow"
 
 
 def _normalize_source(source: str) -> str:

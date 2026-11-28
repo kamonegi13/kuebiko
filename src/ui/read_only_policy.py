@@ -72,9 +72,6 @@ PUBLIC_GET_ALLOWLIST: tuple[str, ...] = (
 # 同様に GET /api/v1/routing-v2-shadow/summary (2026-10-10、M3b 段1) も意図的に
 # ここへ追加しない。記事 id・投稿先の食い違いを含む運用系の観察データのため。
 #
-# GET /api/v1/alert-dedup-shadow/summary (2026-10-11、R1h) も同様に追加しない。
-# 記事 id と先行 alert の対・特徴量を含む運用系の観察データのため (default-deny)。
-#
 # GET /api/v1/severity-c-shadow/summary (2026-10-22) も同様に追加しない。
 # 記事 id と深刻さの判定の食い違いを含む運用系の観察データのため (default-deny)。
 #

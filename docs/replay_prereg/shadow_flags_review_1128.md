@@ -103,3 +103,11 @@ shadow は日次 (判定 16 件 > 15 で 2 束) 3 回と週次 1 回。週次 (1
 4. DEDUP_PAIR_PROBE の判定は 12-01 でなく 12-04 に (件数が約 6/日で 12-01 は約 18 件、85% の線に対して区間が広すぎる)。
 5. AXES は `axes_recoverability_fix.md` の通り DB の母集団から抽出して Opus へ (待たなくてよい)。先に消費者の有無を決める。
 6. PIR_FOCUS_CLAIM_GATE・INGEST_GEO_THEATRE_HINT・TRANSLATE_RETAIN_LINES_V2 は「線が無い」ため期日が来ても判定できない。線を決めてから (3-4 の提案を叩き台に)。
+
+## 5. 実施 (11-28、ブランチ chore/shadow-cleanup-1128)
+- 撤去: GROK_SUMMARY_GROUNDING (3-5)・LEDGER_CLAIM_LENGTH_GATE (3-6)・TRANSLATE_INDIAN_UNITS_CHECK (3-1 の許可リスト追加の代わりに撤去。線も適用の形も無く、
+  DB の body / body_ja から後で再現できる)・ALERT_DEDUP_SHADOW (11-06 から停止・消費者なし)・DEDUP_RULE_SHADOW の I-2 / I-3。
+- 停止 (compose の既定 0、コードは残す): TRIAGE_SHADOW_PER_RUN・SEVERITY_C_SHADOW・GEO_RESCUE_SHADOW_PER_RUN (判定の段のみ)・AXES_RECOVERABILITY_FIX。
+- 許可リストに 3 イベント (3-1 の残り)、registry に未登録 4 旗を登録 (decide_by 12-04、3-3 の線を decision に)。
+- TRIAGE_BLOCKED_MATERIAL・CLOSURE_RECHECK・HUB_RESCUE_BLOCK は本書で固定した 12-04 の線のとおり待つ (shadow は LLM を使わない)。
+- 詳細と GPU 時間の見積りは CLAUDE.md §7 の (11-28) shadow の整理の行。
