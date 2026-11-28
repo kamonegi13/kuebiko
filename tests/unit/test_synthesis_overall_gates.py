@@ -74,6 +74,7 @@ def test_trend_word_without_backing_is_replaced() -> None:
     # 日本の事案は 5 対 4 = 差は小さい。総数の増加はあるが「減少」の裏付けは無い
     assert trend_violation("日本の事案は減少した。", _inp())
     assert not trend_violation("動いた事案の総数は増加した。", _inp())
+    assert trend_violation("海外の悪用は 0 件で前期間の 1 件から減り、差は小さい。", _inp())
 
 
 def test_trend_word_is_replaced_when_no_comparison_is_a_trend() -> None:
