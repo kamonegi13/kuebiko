@@ -198,3 +198,9 @@ relation_model・geo_rescue_model・pair_judge_v2。`recent_action` を特徴に
   QD の正例は 3 → **14** (目標 ~15)。logprob の教師は 655 行 (11.1%、上限 12% 以内)
 - 確かめ: verify 違反 0 (要約は 2 節の外の入力が不変、出力は title_ja・TTP・importance だけ)・関門は出どころ (73) と ach 系 (83、書き直し待ち) だけ・評価との重なりは記録済みの行だけ
 - 待ち: ach / ach_aux の書き直し (`ach_fixed_1128.jsonl`) と org_identity の文脈の直し
+
+## 14. 状況 (11-28 夜 (5)、dataset_s27_rb8_det6 = 5,838 行)
+
+- ach / ach_aux を書き直しの版に差し替え (306 行、直しても不合格の 48 行は外す)。関門 13 は 0 件
+- org_identity の文脈を本番の窓の関数 (s27 と同時に旗 1) で 72 行作り直し、Yes の 44 行を Opus で確かめ直した (Yes 34・判断できない 10 は外す、Opus 17 回)
+- 関門で落ちるのは出どころの項目だけ (pair の meta なし・rubric が 2 版の課題)。全行の突き合わせ・汚れの点検は違反 0
