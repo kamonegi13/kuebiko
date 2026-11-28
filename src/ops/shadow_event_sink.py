@@ -40,11 +40,9 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "hostile_prompt_framing",
     "axes_recoverability_inconsistent",
     "summary_meta_sentence",
-    "ledger_claim_length_gate",
     "dedup_periodic_exempt",
     "victim_country_fill",
     "geo_theatre_hint",
-    "grok_summary_ungrounded",
     "dedup_rule_shadow",
     "dedup_pair_probe",
     "dedup_pair_probe_release",
@@ -59,6 +57,10 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "synthesis_length_gate_shadow",
     "eventnews_merge_frequent_recent",
     "geo_rescue_learned_union",
+    # 11-28: 許可リストから漏れていた in-process の shadow (棚卸し shadow_flags_review_1128 §3-1)
+    "pipeline_clock_jump",
+    "pipeline_timeout_with_clock_jump",
+    "job_recovery_timeout_retry_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

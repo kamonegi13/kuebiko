@@ -38,8 +38,8 @@ HOSTILE_FEED = "https://news.example.ru/rss"
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-    monkeypatch.delenv(ac.ENV_IOC_GATE, raising=False)
-    monkeypatch.delenv(ac.ENV_PROMPT_FRAMING, raising=False)
+    monkeypatch.delenv(ac.IOC_GATE_ENV, raising=False)
+    monkeypatch.delenv(ac.PROMPT_FRAMING_ENV, raising=False)
     monkeypatch.delenv("ADVERSARY_TIER", raising=False)
     monkeypatch.setenv("KUEBIKO_LOCAL_CONFIG_DIR", str(tmp_path))
     (tmp_path / "source_reliability.yaml").write_text(_LOCAL_RELIABILITY, encoding="utf-8")
@@ -88,12 +88,12 @@ class TestIocGate:
     def test_on_holds_only_adversary_official_sources(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv(ac.ENV_IOC_GATE, "1")
+        monkeypatch.setenv(ac.IOC_GATE_ENV, "1")
         assert _hold_adversary_ioc("MFA", MFA, "ioc_ip", "a1")
         assert not _hold_adversary_ioc("CISA", "https://www.cisa.gov/feed", "ioc_ip", "a2")
 
     def test_off_never_holds(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(ac.ENV_IOC_GATE, "0")
+        monkeypatch.setenv(ac.IOC_GATE_ENV, "0")
         assert not _hold_adversary_ioc("MFA", MFA, "ioc_ip", "a1")
 
 
@@ -127,7 +127,7 @@ class TestBriefingFraming:
         assert _frame_untrusted_body(art, "BODY") == "BODY"
 
     def test_on_wraps_hostile_body_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(ac.ENV_PROMPT_FRAMING, "1")
+        monkeypatch.setenv(ac.PROMPT_FRAMING_ENV, "1")
         hostile = self._article(HOSTILE_FEED, "https://news.example.ru/a")
         ordinary = self._article("https://www.cisa.gov/feed", "https://www.cisa.gov/a")
         assert UNTRUSTED_TEXT_NOTICE in _frame_untrusted_body(hostile, "BODY")

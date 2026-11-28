@@ -63,7 +63,6 @@ _SHADOW_EVENTS_RETENTION_DAYS = 180
 # routing v2 の影子記録 (2026-10-10、M3b 段1)。triage_shadow と同じ go/no-go 用の
 # 短命な観察データなので同水準の 60 日。
 _ROUTING_V2_SHADOW_RETENTION_DAYS = 180
-_ALERT_DEDUP_SHADOW_RETENTION_DAYS = 180
 _SEVERITY_C_SHADOW_RETENTION_DAYS = 180
 _GEO_RESCUE_SHADOW_RETENTION_DAYS = 180
 #: 群化の対の判定 v2 の記録 (問いの確率・影の記録、2026-11-27)
@@ -104,9 +103,6 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
         purged_routing_v2_shadow = repo.purge_routing_v2_shadow(
             days=_ROUTING_V2_SHADOW_RETENTION_DAYS
         )
-        purged_alert_dedup_shadow = repo.purge_alert_dedup_shadow(
-            days=_ALERT_DEDUP_SHADOW_RETENTION_DAYS
-        )
         purged_severity_c_shadow = repo.purge_severity_c_shadow(
             days=_SEVERITY_C_SHADOW_RETENTION_DAYS
         )
@@ -143,7 +139,6 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
             purged_triage_rejections=purged_triage_rejections,
             purged_triage_shadow=purged_triage_shadow,
             purged_routing_v2_shadow=purged_routing_v2_shadow,
-            purged_alert_dedup_shadow=purged_alert_dedup_shadow,
             purged_severity_c_shadow=purged_severity_c_shadow,
             purged_geo_rescue_shadow=purged_geo_rescue_shadow,
             purged_event_edge_records=purged_event_edge_records,

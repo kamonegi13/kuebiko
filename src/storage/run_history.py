@@ -48,7 +48,6 @@ from src.storage.records import (
     TaxonomyProposalRecord,
 )
 from src.storage.repo_actor_profile import ActorProfileMixin
-from src.storage.repo_alert_dedup_shadow import AlertDedupShadowMixin
 from src.storage.repo_articles import ArticlesMixin
 from src.storage.repo_base import RunHistoryRepositoryBase
 from src.storage.repo_dedup import DedupMixin
@@ -124,7 +123,6 @@ class RunHistoryRepository(
     JudgmentAttrsMixin,
     ImportanceV2Mixin,
     RoutingV2ShadowMixin,
-    AlertDedupShadowMixin,
     GeoRescueShadowMixin,
     GeoRescueLearnedMixin,
     PairJudgeV2Mixin,

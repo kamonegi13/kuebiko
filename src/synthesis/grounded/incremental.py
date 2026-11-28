@@ -17,7 +17,6 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 
-from src.assessment.claim_length import apply_claim_length_gate
 from src.logging_config import get_logger
 from src.synthesis.grounded.estimate import HypothesisScore
 from src.synthesis.grounded.hypotheses import (
@@ -244,8 +243,6 @@ async def incremental_ground_and_score(
             raw=revised[:60],
         )
         revised = ""  # 破損した改訂は棄却して前回 claim を維持
-    # 長さの関門 (LEDGER_CLAIM_LENGTH_GATE): 上限超・追記での肥大は前回を保つ (旗 1)
-    revised = apply_claim_length_gate(prior.claim, revised)
     return IncrementalAnalysis(
         analysis=analysis,
         claim=revised or prior.claim,
