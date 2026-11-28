@@ -233,6 +233,10 @@ services:
       LEDGER_JP_IMPLICATION: ${LEDGER_JP_IMPLICATION:-0}  # 11-17 当て直しで誤発火 30/30 (docs/ledger_upstream_fixes_2026_11_17.md §10)
       # 発生の確度 (被害組織の公表・政府の確認、設計 §5)。shadow=ログ ledger_occurrence_floor_shadow のみ
       LEDGER_OCCURRENCE_FLOOR: ${LEDGER_OCCURRENCE_FLOOR:-shadow}
+      # 台帳 claim の向きの関門 (2026-11-10 shadow): 反転確定した新しい見立て (悪化・改善・段階が上がった)
+      # を claim が「証拠は乏しい・据え置き」と否定していたらログと注記に残す。on=向きを渡して 1 回
+      # 書き直し、なお食い違えば前回を保持 / off=無効
+      LEDGER_CLAIM_DIRECTION_GATE: ${LEDGER_CLAIM_DIRECTION_GATE:-shadow}
       # まとめ記事 (複数の独立した事案の束) は重要度の上限を medium にする (2026-10-19 title)。
       # title=見出しの型で判定して適用 / shadow=ログのみ / off=無効
       ROUNDUP_IMPORTANCE_CAP: ${ROUNDUP_IMPORTANCE_CAP:-title}
