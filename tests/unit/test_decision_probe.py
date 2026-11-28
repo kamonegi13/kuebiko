@@ -18,10 +18,10 @@ from src.tools.decision_probe import (
     _is_json_biased,
     _json_biased_prompt,
     _normalize_token,
-    gemma4_format_enabled,
     probe_choice,
 )
 from src.tools.model_tiers import BUILTIN_MODEL_TIERS, Step, invalidate_model_tiers_cache
+from src.tools.probe_format import gemma4_format_enabled
 
 # ---------- fixtures / ヘルパ ----------
 

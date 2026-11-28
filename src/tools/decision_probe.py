@@ -23,7 +23,6 @@ data/eval/s1_report.md) の本番移植。最初の用途は薄い本文の 2 �
 from __future__ import annotations
 
 import math
-import os
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,10 +35,12 @@ from src.tools.llm_client import LLMForbiddenModelError, validate_model_name
 from src.tools.local_usage import record_probe_usage
 from src.tools.model_tiers import STEP_REGISTRY, Step, is_external_model, resolve_step_model
 from src.tools.ollama_timing import extract_timing
+from src.tools.probe_format import gemma4_format_enabled
 from src.tools.task_prefix import PREFIX_TRAINED_MODELS, is_prefix_trained, prefix_for
 
 if TYPE_CHECKING:
     from src.config_loader import AppConfig
+
 
 _log = get_logger(__name__)
 
@@ -58,11 +59,6 @@ _JSON_BIASED_MODELS: frozenset[str] = PREFIX_TRAINED_MODELS
 
 #: raw モードでの JSON 前置き (アシスタント側の応答をここまで埋めて続きを読む)。
 _JSON_ANSWER_PREFIX = '{"answer": "'
-
-#: raw の組み方を Gemma 4 の区切りにする旗 (既定 0 = 従来の Gemma 3 の区切り)。1 にすると
-#: 確率の目盛りが変わるので、probe の確率を特徴量・しきい値に使う物は較正し直す
-#: (docs/replay_prereg/probe_format_gemma4.md)。
-GEMMA4_FORMAT_ENV = "DECISION_PROBE_GEMMA4_FORMAT"
 
 #: Gemma 4 の BOS。raw モードの Ollama は BOS を足さないので明示する (文字列の ``<bos>`` は
 #: 特別なトークンとして読まれる、s26r で確認)。学習の入力も先頭に BOS を持つ。
@@ -94,11 +90,6 @@ def _question_with_choices(question: str, choices: tuple[str, ...]) -> str:
     """選択肢を列挙した質問文 (末尾の答え欄は呼出側 (raw/chat) で組む)。"""
     choices_str = " または ".join(choices)
     return f"{question}\n\n1語だけで答えてください ({choices_str})。"
-
-
-def gemma4_format_enabled() -> bool:
-    """``DECISION_PROBE_GEMMA4_FORMAT`` (既定 0 = 今の Gemma 3 の区切り)。呼ぶたびに読む。"""
-    return os.environ.get(GEMMA4_FORMAT_ENV, "0").strip() == "1"
 
 
 def _json_biased_prompt(

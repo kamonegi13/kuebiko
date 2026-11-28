@@ -8,6 +8,11 @@
 本番の 3 判定 (薄い本文・PIR 要点の裏付け・組織名の同一性) は ``effective_threshold`` 経由で
 この表を読む (旗 ``PROBE_THRESHOLDS_TABLE``、既定 1。0 で従来の定数に戻る)。
 先頭が ``_`` のキー (``_calibration`` など) はしきい値として扱わない。
+
+**キーはモデル名 + probe の形式** (``probe_format.format_key``)。
+旗 ``DECISION_PROBE_GEMMA4_FORMAT=0`` (Gemma 3 の区切り) はモデル名そのもの (従来の表のまま)、
+``1`` は ``<モデル名>@gemma4``。形式が
+違えば確率の目盛りが違うので、本番の形式の項が無ければ ``None`` (その判定を使わない)。
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from typing import Any
 
 from src.logging_config import get_logger
 from src.tools.model_tiers import Step, resolve_step_model
+from src.tools.probe_format import current_probe_format, format_key
 
 _log = get_logger(__name__)
 
@@ -92,10 +98,16 @@ def load_thresholds(path: Path | None = None) -> Thresholds:
 
 
 def probe_threshold(
-    model: str, step: Step, question: str = MAIN_QUESTION, *, path: Path | None = None
+    model: str,
+    step: Step,
+    question: str = MAIN_QUESTION,
+    *,
+    path: Path | None = None,
+    probe_format: str | None = None,
 ) -> float | None:
-    """解決済みモデルの項。無ければ ``None`` (呼び出し側は判定を使わない)。"""
-    return load_thresholds(path).get(model.strip(), {}).get(step.value, {}).get(question)
+    """解決済みモデル × probe の形式 (省略 = 本番の旗) の項。無ければ ``None`` (判定を使わない)。"""
+    key = format_key(model, probe_format)
+    return load_thresholds(path).get(key, {}).get(step.value, {}).get(question)
 
 
 def table_enabled() -> bool:
@@ -108,11 +120,17 @@ _WARNED_MISSING: set[tuple[str, str]] = set()
 
 def _warn_missing_once(model: str, step: Step, question: str) -> None:
     """項なしの警告は (モデル, step) ごとに 1 プロセスで 1 回だけ (熱い経路のログ洪水を防ぐ)。"""
-    key = (model.strip(), step.value)
+    key = (format_key(model), step.value)
     if key in _WARNED_MISSING:
         return
     _WARNED_MISSING.add(key)
-    _log.warning("probe_threshold_missing", step=step.value, question=question, model=model)
+    _log.warning(
+        "probe_threshold_missing",
+        step=step.value,
+        question=question,
+        model=model,
+        probe_format=current_probe_format(),
+    )
 
 
 def effective_threshold(
@@ -144,9 +162,11 @@ def effective_threshold(
     return value
 
 
-def missing_entries(model: str, thresholds: Thresholds) -> list[str]:
-    """このモデルに足りない ``step/question`` (4 本すべての問いが揃っているかの検査用)。"""
-    entries = thresholds.get(model.strip(), {})
+def missing_entries(
+    model: str, thresholds: Thresholds, *, probe_format: str | None = None
+) -> list[str]:
+    """このモデル × 形式 (省略 = 本番の旗) に足りない ``step/question`` (揃っているかの検査用)。"""
+    entries = thresholds.get(format_key(model, probe_format), {})
     return [
         f"{step.value}/{q}"
         for step, questions in PROBE_STEP_QUESTIONS.items()

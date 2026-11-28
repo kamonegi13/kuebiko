@@ -49,6 +49,7 @@ RETRAIN_TARGETS: Final[tuple[str, ...]] = (
     "pair_model.json",
     "relation_model.json",
     "geo_rescue_model.json",
+    "geo_rescue_model_gemma4.json",
     "pair_judge_v2.json",
 )
 
@@ -113,6 +114,14 @@ RETRAIN_PLAN: Final[tuple[RetrainStep, ...]] = (
         "Opus の正解 (data/eval/geo_rescue_shadow_2026_11_15) の交差検証で"
         "回収・誤救済が現行を下回らない (11-17 の初版: 回収 0.853・誤救済 15.4%)。"
         "shadow のみの間は記録の probe_model_match で照合",
+    ),
+    RetrainStep(
+        "geo_rescue_model_gemma4.json",
+        "scripts/train_geo_rescue_model.py",
+        ("triage_geo_rescue", "geo_rescue_judge"),
+        "geo_rescue_model.json と同じ正解・同じ交差検証で、問いの確率を"
+        " Gemma 4 の区切りで当て直して学ぶ (--probes … --mask production"
+        " --probe-format gemma4_turns_bos、11-28 の初版: 回収 0.907・誤救済 15.8%)",
     ),
     RetrainStep(
         "pair_judge_v2.json",
@@ -234,6 +243,17 @@ ML_SPECS: Final[tuple[MlSpec, ...]] = (
     ),
     MlSpec(
         "geo_rescue_model.json",
+        "src/pipeline/geo_rescue_learned.py",
+        (
+            _r(r"^(pir|flat)$", "triage_geo_rescue", STRONG),
+            _r(r"^(qw|qc|qd)$", "geo_rescue_judge", STRONG),
+            _r(r"^(n_cues|has_cyber_geo_cue|cue_|is_summary)", "det", DET),
+        ),
+        {"triage_geo_rescue": "probe_model", "geo_rescue_judge": "probe_model"},
+    ),
+    # probe の形式が Gemma 4 の区切りのときに読む版 (DECISION_PROBE_GEMMA4_FORMAT=1、特徴は同じ)
+    MlSpec(
+        "geo_rescue_model_gemma4.json",
         "src/pipeline/geo_rescue_learned.py",
         (
             _r(r"^(pir|flat)$", "triage_geo_rescue", STRONG),

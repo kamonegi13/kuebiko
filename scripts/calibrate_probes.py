@@ -57,6 +57,7 @@ from src.tools.probe_calibration import (  # noqa: E402
     platt_fit,
     weighted_auc,
 )
+from src.tools.probe_format import current_probe_format, format_key  # noqa: E402
 from src.tools.probe_thresholds import (  # noqa: E402
     CURRENT_PRODUCTION_CONSTANTS,
     MAIN_QUESTION,
@@ -101,6 +102,14 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def file_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+#: run / fit で扱う課題 (``--tasks`` で絞る。既定は 4 本すべて)
+_TASK_FILTER: list[str] = list(TASKS)
+
+
+def _selected_tasks() -> tuple[str, ...]:
+    return tuple(t for t in TASKS if t in _TASK_FILTER)
 
 
 def safe_name(model: str) -> str:
@@ -390,13 +399,22 @@ async def show_raw_once(model: str, config: Any) -> None:
     print(f"[経路確認] model={model} path={path} top_logprobs={top}", flush=True)
 
 
+#: 本番の毎時の収集の帯 (毎時 :00〜:19) は GPU を使わない (評価の共通の決まり、11-28)
+_QUIET_MINUTES_END = 20
+
+
+async def _wait_quiet_window() -> None:
+    while datetime.now().minute < _QUIET_MINUTES_END:
+        await asyncio.sleep(30)
+
+
 async def cmd_run(model: str) -> int:
     import src.tools.decision_probe as dp
     from src.config_loader import AppConfig
 
     prepare_model(model)
     config = AppConfig()
-    out = RUNS / f"{safe_name(model)}.jsonl"
+    out = RUNS / f"{safe_name(format_key(model))}.jsonl"
     RUNS.mkdir(parents=True, exist_ok=True)
     done = {(r["task"], r["id"]) for r in read_jsonl(out)}
     recorder = BothChoicesRecorder()
@@ -405,10 +423,11 @@ async def cmd_run(model: str) -> int:
     await show_raw_once(model, config)
     failed = 0
     with out.open("a", encoding="utf-8") as fh:
-        for task in TASKS:
+        for task in _selected_tasks():
             rows = [r for r in LOADERS[task]() if (task, r["id"]) not in done]
             print(f"[{model}] {task}: 対象 {len(rows)}", flush=True)
             for r in rows:
+                await _wait_quiet_window()
                 recorder.drain()
                 got = await probe_row(task, r, config)
                 if got is None:
@@ -437,7 +456,11 @@ async def cmd_run(model: str) -> int:
 
 
 def joined(task: str, model: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    runs = {r["id"]: r for r in read_jsonl(RUNS / f"{safe_name(model)}.jsonl") if r["task"] == task}
+    runs = {
+        r["id"]: r
+        for r in read_jsonl(RUNS / f"{safe_name(format_key(model))}.jsonl")
+        if r["task"] == task
+    }
     return [(r, runs[r["id"]]) for r in LOADERS[task]() if r["id"] in runs]
 
 
@@ -554,12 +577,13 @@ def _step(task: str) -> Any:
 def cmd_fit(model: str, write: bool) -> int:
     report: dict[str, Any] = {
         "model": model,
+        "probe_format": current_probe_format(),
         "created": datetime.now(UTC).strftime("%Y-%m-%d"),
         "calib_sha256": {},
         "steps": {},
     }
     thresholds = load_thresholds()
-    for task in TASKS:
+    for task in _selected_tasks():
         pairs = joined(task, model)
         path = CALIB / f"{TASK_STEP[task]}.jsonl"
         report["calib_sha256"][path.name] = file_sha(path) if path.exists() else None
@@ -571,10 +595,13 @@ def cmd_fit(model: str, write: bool) -> int:
         values = result.get("threshold") or {}
         if write and values and all(v is not None for v in values.values()):
             thresholds = merged(
-                thresholds, model, _step(task), {k: float(v) for k, v in values.items()}
+                thresholds,
+                format_key(model),
+                _step(task),
+                {k: float(v) for k, v in values.items()},
             )
     CALIB.mkdir(parents=True, exist_ok=True)
-    out = CALIB / f"{safe_name(model)}.report.json"
+    out = CALIB / f"{safe_name(format_key(model))}.report.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     if write:
         save_thresholds(thresholds)
@@ -582,7 +609,7 @@ def cmd_fit(model: str, write: bool) -> int:
     print(
         f"→ {out}"
         + (
-            f" / {THRESHOLDS_PATH} に {model} の項を書いた"
+            f" / {THRESHOLDS_PATH} に {format_key(model)} の項を書いた"
             if write
             else " (しきい値は書いていない: --write)"
         )
@@ -621,9 +648,9 @@ def _ge(a: float | None, b: float | None, delta: float) -> bool | None:
 
 
 def cmd_gate(model: str, baseline: str) -> int:
-    cand = json.loads((CALIB / f"{safe_name(model)}.report.json").read_text(encoding="utf-8"))[
-        "steps"
-    ]
+    cand = json.loads(
+        (CALIB / f"{safe_name(format_key(model))}.report.json").read_text(encoding="utf-8")
+    )["steps"]
     base = json.loads((CALIB / f"{safe_name(baseline)}.report.json").read_text(encoding="utf-8"))[
         "steps"
     ]
@@ -670,7 +697,14 @@ def main() -> int:
     ap.add_argument("--model")
     ap.add_argument("--baseline")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument(
+        "--tasks",
+        default=",".join(TASKS),
+        help="run / fit で扱う課題 (カンマ区切り、既定は全て)。probe の形式は旗"
+        " DECISION_PROBE_GEMMA4_FORMAT に従い、runs・report・表のキーは <モデル>@gemma4 になる",
+    )
     a = ap.parse_args()
+    _TASK_FILTER[:] = [t for t in a.tasks.split(",") if t in TASKS]
     if a.command in ("run", "fit", "gate") and not a.model:
         ap.error("--model が要る")
     if a.command == "gate" and not a.baseline:

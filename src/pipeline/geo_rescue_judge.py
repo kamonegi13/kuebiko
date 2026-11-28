@@ -54,6 +54,7 @@ from typing import TYPE_CHECKING
 from src.pipeline.geo_rescue_cues import geo_cue_reasons, is_cyber_geo_cue
 from src.tools.decision_probe import probe_choice
 from src.tools.model_tiers import Step, resolve_step_model
+from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, current_probe_format
 
 if TYPE_CHECKING:
     from src.config_loader import AppConfig
@@ -65,6 +66,16 @@ GEO_JUDGE_THRESHOLD = 0.5
 #: (data/eval/geo_rescue_shadow_2026_11_15/s26r_replay/IMPROVE.md)。新しい標本での確かめは宿題
 #: (2026-11-17 利用者判断で 2 本体制のため採用)
 GEO_JUDGE_THRESHOLD_BY_MODEL: dict[str, float] = {"kuebiko-sft:s26r": 0.3}
+#: probe の形式が Gemma 4 の区切り (``DECISION_PROBE_GEMMA4_FORMAT=1``) のときのしきい値。
+#: 確率が 0/1 に寄るため 0.3 は使えない。同じ正解 429 行・同じ判定 (pir の段あり) で
+#: 「現行 (Gemma 3・0.3) の重み付き誤救済 14.4% 以下で回収最大」を選んだ:
+#: 0.1 = 回収 0.767・誤救済 12.6% (現行 0.746・14.4%)。
+#: **同じ標本で選んだ事後の値** (data/eval/probe_format_gemma4/geo_threshold.py、2026-11-28)
+GEO_JUDGE_THRESHOLD_BY_MODEL_GEMMA4: dict[str, float] = {"kuebiko-sft:s26r": 0.1}
+_THRESHOLDS_BY_FORMAT: dict[str, dict[str, float]] = {
+    PROBE_FORMAT_GEMMA3: GEO_JUDGE_THRESHOLD_BY_MODEL,
+    PROBE_FORMAT_GEMMA4: GEO_JUDGE_THRESHOLD_BY_MODEL_GEMMA4,
+}
 #: 選択肢 (各 1 トークンの英語の語。日本語の「いいえ」は複数トークンに分かれる)
 GEO_JUDGE_CHOICES: tuple[str, str] = ("Yes", "No")
 _YES = GEO_JUDGE_CHOICES[0]
@@ -175,9 +186,12 @@ def _is_yes(p: float | None, threshold: float = GEO_JUDGE_THRESHOLD) -> bool:
 
 
 def threshold_for_model(model: str) -> float:
-    """判定のモデル (前方一致) のしきい値。登録の無いモデルは ``GEO_JUDGE_THRESHOLD``。"""
+    """判定のモデル (前方一致) × 本番の probe の形式のしきい値。
+
+    登録の無いモデルは ``GEO_JUDGE_THRESHOLD``。
+    """
     name = model.strip()
-    for prefix, value in GEO_JUDGE_THRESHOLD_BY_MODEL.items():
+    for prefix, value in _THRESHOLDS_BY_FORMAT[current_probe_format()].items():
         if name.startswith(prefix):
             return value
     return GEO_JUDGE_THRESHOLD

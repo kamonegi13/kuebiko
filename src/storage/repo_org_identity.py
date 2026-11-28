@@ -19,6 +19,16 @@ _log = get_logger(__name__)
 
 #: 問いの版。``org_identity`` の問いかしきい値を変えたらここも上げる。
 FORM_VERSION = "and_event12_org-4_v2"
+
+
+def current_form_version() -> str:
+    """本番の probe の形式の問いの版。Gemma 4 の区切り (旗 ``DECISION_PROBE_GEMMA4_FORMAT=1``) は
+    確率の目盛りが違うので別の行 (``<版>@gemma4``) にする。旗 0 は ``FORM_VERSION`` そのもの。"""
+    from src.tools.probe_format import format_key
+
+    return format_key(FORM_VERSION)
+
+
 _KEY_MAX = 200
 
 

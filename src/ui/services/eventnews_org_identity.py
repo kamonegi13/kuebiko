@@ -16,7 +16,7 @@ from src.eventnews import org_identity as oi
 from src.eventnews.grouping import org_norm_enabled
 from src.eventnews.models import ItemState, MemberArticle
 from src.logging_config import get_logger
-from src.storage.repo_org_identity import FORM_VERSION
+from src.storage.repo_org_identity import current_form_version
 from src.storage.run_history import RunHistoryRepository
 from src.ui.services.eventnews_org_alias import SOURCE_DICT, load_org_alias, org_alias_source
 
@@ -41,10 +41,10 @@ class _RepoVerdictStore:
         self._repo = repo
 
     def get_many(self, keys: list[tuple[str, str]]) -> dict[tuple[str, str], float]:
-        return self._repo.get_org_identity_logits(keys, form=FORM_VERSION)
+        return self._repo.get_org_identity_logits(keys, form=current_form_version())
 
     def put_many(self, rows: dict[tuple[str, str], float]) -> None:
-        self._repo.put_org_identity_logits(rows, form=FORM_VERSION)
+        self._repo.put_org_identity_logits(rows, form=current_form_version())
 
 
 def _victim_names(repo: RunHistoryRepository, article_ids: Sequence[str]) -> dict[str, list[str]]:

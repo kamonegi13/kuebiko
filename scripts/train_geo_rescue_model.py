@@ -9,6 +9,13 @@
 ``frame_report.json`` (層の大きさ = 逆確率重み)。埋め込みは Ollama (既定は ``--ollama-url`` の
 snowflake-arctic-embed2) で取り ``--embed-cache`` (npz) に保存して再実行を速くする。
 
+probe の形式 (2026-11-28、``src/tools/probe_format``): 既定は従来どおり replay/qall の確率 (Gemma 3 の区切りで
+当てたもの) で学習し ``probe_format=gemma3_turns`` を書く。``--probes <jsonl>:<腕>`` を渡すと、その jsonl
+(``data/eval/probe_format_gemma4/out_geo.jsonl`` の形: ``{"id": article_id, "<腕>": {"qw", "qc", "qd"}}``) の
+確率で置き換え、``--probe-format`` を JSON に書く (推論側は本番の形式と食い違うモデルを読まない)。
+``--mask production`` は本番の推論と同じく手掛かりのある行に 3 問すべての確率を使う (既定 ``orig`` は
+replay/qall で問わなかった問いを 0 のまま = 従来の学習と同じ並び)。
+
 方式は eval-dir の ``s26r_replay/learned.py`` の (c) と同じ: [埋め込み | 特徴量 ÷ scale] の LR
 (C=0.5、class_weight=balanced、層の重み)・5 分割 × 5 回の交差検証・閾値は学習側で「重み付き誤救済 ≤ 12.1%
 (26b の水準) の中で回収最大」を fold ごとに選ぶ。出力する閾値は fold の閾値の中央値。交差検証の成績
@@ -35,6 +42,7 @@ from src.pipeline.geo_rescue_learned import (  # noqa: E402
     build_features,
     embedding_input,
 )
+from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4  # noqa: E402
 
 FALSE_RESCUE_CAP = 0.121  # 26b の誤救済 (重み付き)。閾値はこの範囲で回収最大
 C_REG = 0.5
@@ -47,6 +55,21 @@ THRESHOLD_GRID = np.linspace(0.05, 0.95, 37)
 
 def _load(p: Path) -> list[dict[str, Any]]:
     return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+_QS = ("qw", "qc", "qd")
+
+
+def _probe_values(
+    r: dict[str, Any], orig: dict[str, Any], probes: dict[str, Any] | None, mask: str
+) -> dict[str, Any]:
+    """行の問いの確率。``probes`` が無ければ元のまま。あれば差し替え、``mask`` で問わない問いを決める。"""
+    if probes is None:
+        return orig
+    new = probes[r["article_id"]]
+    if mask == "production":
+        return {q: (new[q] if r["cues"] else None) for q in _QS}
+    return {q: (new[q] if orig.get(q) is not None else None) for q in _QS}
 
 
 def _features(r: dict[str, Any], q: dict[str, Any]) -> tuple[float, ...]:
@@ -117,7 +140,18 @@ def main() -> None:
     ap.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     ap.add_argument("--embed-model", default=DEFAULT_EMBED_MODEL)
     ap.add_argument("--embed-cache", type=Path, default=None)
+    ap.add_argument("--probes", default=None, help="<jsonl>:<腕> (例 out_geo.jsonl:fixed)")
+    ap.add_argument("--mask", choices=["orig", "production"], default="orig")
+    ap.add_argument(
+        "--probe-format",
+        choices=[PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4],
+        default=PROBE_FORMAT_GEMMA3,
+    )
     a = ap.parse_args()
+    probes: dict[str, Any] | None = None
+    if a.probes:
+        path, arm = a.probes.rsplit(":", 1)
+        probes = {r["id"]: r[arm] for r in _load(Path(path))}
     d: Path = a.eval_dir
     rows = _load(d / "s26r_replay/replay_s26r.jsonl")
     qall = {r["key"]: r for r in _load(d / "s26r_replay/qall_s26r.jsonl")}
@@ -127,7 +161,10 @@ def main() -> None:
     y = np.array([int(r["gold"]) for r in rows])
     n_by = {s: sum(r["stratum"] == s for r in rows) for s in ("Y", "N")}
     w = np.array([sizes[r["stratum"]] / n_by[r["stratum"]] for r in rows])
-    xf = np.array([_features(r, qall.get(r["key"], r)) for r in rows], dtype=np.float64)
+    xf = np.array(
+        [_features(r, _probe_values(r, qall.get(r["key"], r), probes, a.mask)) for r in rows],
+        dtype=np.float64,
+    )
     scale = np.maximum(xf.max(axis=0), 1.0)
 
     texts = [
@@ -158,6 +195,9 @@ def main() -> None:
             "その中央値 (learned.py と同じ決め方)"
         ),
         "probe_model": PROBE_MODEL,
+        "probe_format": a.probe_format,
+        "probe_source": a.probes or "replay_s26r+qall_s26r",
+        "probe_mask": a.mask,
         "embedding_model": a.embed_model,
         "train_rows": len(rows),
         "train_gold_yes": int(y.sum()),
