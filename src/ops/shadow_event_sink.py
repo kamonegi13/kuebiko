@@ -61,6 +61,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "pipeline_clock_jump",
     "pipeline_timeout_with_clock_jump",
     "job_recovery_timeout_retry_shadow",
+    "eventnews_stale_regen_shadow",
+    "eventnews_unit_swap",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

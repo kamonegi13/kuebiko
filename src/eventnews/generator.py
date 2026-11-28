@@ -21,6 +21,7 @@ from src.eventnews.list_dedup import dedup_draft
 from src.eventnews.models import PROMPT_MEMBER_CAP, EventNewsDraft, MemberArticle
 from src.eventnews.tail_gate import MAX_RESAMPLES, looks_truncated, tail_all_empty, tail_score
 from src.eventnews.tail_gate import gate_enabled as tail_gate_enabled
+from src.eventnews.unit_swap import apply_unit_swap_fix
 from src.tools.llm_client import LLMClient
 
 _log = structlog.get_logger(__name__)
@@ -230,7 +231,7 @@ async def generate_draft(
         anchored = await generate_anchored_draft(
             members, allowed_identifiers_text, llm, rewrite_hint=rewrite_hint
         )
-        return apply_draft_fixes(anchored)[0]
+        return apply_unit_swap_fix(apply_draft_fixes(anchored)[0], members)[0]
     prompt = build_prompt(members, allowed_identifiers_text, rewrite_hint=rewrite_hint)
     draft: EventNewsDraft = await llm.generate_structured(
         prompt=prompt,
@@ -270,4 +271,5 @@ async def generate_draft(
         if tail_all_empty(best):
             _log.warning("eventnews_tail_unmet")
         draft = best
-    return apply_draft_fixes(draft)[0]
+    # 金額の単位の取り違え (「$27.66M in ETH」→「2,766 万 ETH」) を原文と照合して直す (11-28)
+    return apply_unit_swap_fix(apply_draft_fixes(draft)[0], members)[0]

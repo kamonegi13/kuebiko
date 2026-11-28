@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Sequence
 
@@ -57,8 +58,17 @@ def member_text(member: MemberArticle) -> str:
     return f"{member.title}\n{member.summary}\n{member.body}"
 
 
+#: 版の抽出器 v2 (文末の版・修正版の前置き) を事象ニュースのカタログに使う旗 (2026-11-28)。
+#: ``0`` (コードの既定) = 従来の抽出器 / ``1`` = v2。カタログ (= プロンプト) が変わるので旗にする。
+VERSION_V2_ENV = "EVENTNEWS_VERSION_EXTRACT_V2"
+
+
+def version_v2_enabled() -> bool:
+    return os.environ.get(VERSION_V2_ENV, "0").strip() == "1"
+
+
 def build_member_catalog(members: Sequence[MemberArticle]) -> IdentifierCatalog:
-    return build_catalog([member_text(m) for m in members])
+    return build_catalog([member_text(m) for m in members], version_v2=version_v2_enabled())
 
 
 #: プロンプトに提示する識別子の上限。IOC 一括列挙の記事で 1,000 件超になり、プロンプトが
@@ -95,7 +105,7 @@ def missing_important_identifiers(
         + " ".join(c.text for c in draft.caveats)
         + " ".join(draft.unknowns)
     )
-    used = {i.normalized for i in extract_identifiers(text)}
+    used = {i.normalized for i in extract_identifiers(text, version_v2=catalog.version_v2)}
     found: list[tuple[str, str, str]] = []
     for entry in catalog.entries:
         if not entry.token or entry.identifier.kind not in IMPORTANT_KINDS:

@@ -138,6 +138,9 @@ class CatalogEntry:
 @dataclass(frozen=True)
 class IdentifierCatalog:
     entries: tuple[CatalogEntry, ...]
+    # 版の抽出器の版 (``extract_identifiers(version_v2=)``)。照合は対称なので、カタログを
+    # 作った抽出器で生成側も読む (``resolve_text`` がこの値を使う)。
+    version_v2: bool = False
 
     @property
     def by_token(self) -> Mapping[str, CatalogEntry]:
@@ -189,7 +192,7 @@ class ResolveStats:
         )
 
 
-def build_catalog(member_texts: Sequence[str]) -> IdentifierCatalog:
+def build_catalog(member_texts: Sequence[str], *, version_v2: bool = False) -> IdentifierCatalog:
     """記事ごとのテキストから識別子カタログを作る (原文側の抽出は 1 経路のみ)。
 
     同一の識別子が複数記事に出る場合は 1 エントリにまとめ、``members`` に全記事番号を持つ。
@@ -197,7 +200,7 @@ def build_catalog(member_texts: Sequence[str]) -> IdentifierCatalog:
     """
     found: dict[str, tuple[Identifier, set[int]]] = {}
     for idx, text in enumerate(member_texts, start=1):
-        for ident in extract_identifiers(text):
+        for ident in extract_identifiers(text, version_v2=version_v2):
             key = ident.normalized
             if key in found:
                 found[key][1].add(idx)
@@ -212,7 +215,7 @@ def build_catalog(member_texts: Sequence[str]) -> IdentifierCatalog:
             continue
         n += 1
         entries.append(CatalogEntry(token=f"I{n}", identifier=ident, members=frozenset(members)))
-    return IdentifierCatalog(entries=tuple(entries))
+    return IdentifierCatalog(entries=tuple(entries), version_v2=version_v2)
 
 
 #: 提示上限に当たったとき残す優先順 (重要 → 固有 → 一括列挙されがちな IOC)。
@@ -312,7 +315,7 @@ def resolve_text(
     known = catalog.normalized_values
     substitutions: list[str] = []
     repairs: list[tuple[str, str]] = []
-    for ident in extract_identifiers(literal_source):
+    for ident in extract_identifiers(literal_source, version_v2=catalog.version_v2):
         if ident.normalized in known:
             mis = (
                 1

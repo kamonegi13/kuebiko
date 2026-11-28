@@ -32,6 +32,7 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 2026-09-21: 事象どうしの統合 (毎時の段)。判定は src/eventnews/merge.py、
         # ここは DB の出入りと本文の再生成のみ。生成物を他層へ渡さない
         "src/ui/services/eventnews_merge_job.py",
+        "src/ui/services/eventnews_stale_regen.py",  # 古い版の作り直し (11-28)
         # 2026-10-22: 統合の判断記録の組み立て (MergeGroup を行にするだけ) と、統合を戻す操作
         # (吸収側の merged_into・統合先のメンバー行・状態を戻す)。どちらも統合の段の一部で、
         # 生成物 (版の本文) は読まず、他層へ渡さない
