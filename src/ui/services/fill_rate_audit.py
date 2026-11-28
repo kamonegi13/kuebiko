@@ -409,7 +409,8 @@ METRICS: tuple[FillMetric, ...] = (
         "geo_rescue_shadow",
         "地政学の救済v2影の記録",
         "EXISTS (SELECT 1 FROM geo_rescue_shadow g"
-        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
+        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # ransomware.live の global 行 (status='collected') は posted の母集団に出ず、どの指標でも
@@ -431,7 +432,8 @@ METRICS: tuple[FillMetric, ...] = (
         "geo_rescue_shadow_input",
         "地政学の救済v2影の入力の保存",
         "EXISTS (SELECT 1 FROM geo_rescue_shadow g"
-        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10)"
+        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10)"
         " AND COALESCE(g.input_text, '') <> '')",
         None,
     ),
@@ -442,7 +444,8 @@ METRICS: tuple[FillMetric, ...] = (
         "geo_rescue_learned_shadow",
         "地政学の救済学習版影の記録",
         "EXISTS (SELECT 1 FROM geo_rescue_learned_shadow g"
-        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
+        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # RSS の繰り越し回数 (2026-11-28、RSS_LOOP_PRIORITY=shadow)。消費者は rss_loop_priority_shadow
@@ -451,7 +454,8 @@ METRICS: tuple[FillMetric, ...] = (
         "rss_carryover",
         "RSSの繰り越し回数",
         "EXISTS (SELECT 1 FROM rss_carryover g"
-        " WHERE substr(CAST(g.last_seen_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
+        " WHERE substr(CAST(g.last_seen_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。日の代理は記事の取り込み日。
@@ -461,7 +465,8 @@ METRICS: tuple[FillMetric, ...] = (
         "pair_judge_v2_shadow",
         "群化の対の判定v2影の記録",
         "EXISTS (SELECT 1 FROM pair_judge_v2_shadow g"
-        " WHERE substr(CAST(g.observed_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
+        " WHERE substr(CAST(g.observed_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 深刻さ C の影の記録 (2026-10-22)。配信済みの記事に毎時付く (外す記事は理由だけ)。
@@ -508,7 +513,8 @@ METRICS: tuple[FillMetric, ...] = (
         "detect_candidate_records",
         "detect候補の確率の記録",
         "EXISTS (SELECT 1 FROM detect_candidate_records d"
-        " WHERE substr(CAST(d.run_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
+        " WHERE substr(CAST(d.run_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 本文の訳 (body_ja、2026-10-29 P0-24)。消費者は translate_attempts のバックオフ付き
@@ -547,7 +553,8 @@ METRICS: tuple[FillMetric, ...] = (
         "generation_inputs",
         "生成物の入力の記録",
         "EXISTS (SELECT 1 FROM generation_inputs g"
-        " WHERE substr(CAST(g.recorded_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
+        " WHERE substr(CAST(g.recorded_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
 )
@@ -779,7 +786,8 @@ def fetch_feed_body_health_rows(con: Any, since_iso: str) -> list[tuple[str, str
     # カウント列は別名必須: PG は COUNT(*)/COUNT(CASE) を両方 "count" と名付け、db_backend
     # の dict-row で列名衝突して潰れる (positional r[3] が範囲外) ため n_total/n_full と区別。
     sql = (
-        "SELECT COALESCE(feed_title,'(不明)') AS feed, substr(CAST(created_at AS TEXT), 1, 10) AS day,"
+        "SELECT COALESCE(feed_title,'(不明)') AS feed,"
+        " substr(CAST(created_at AS TEXT), 1, 10) AS day,"
         " COUNT(*) AS n_total,"
         f" COUNT(CASE WHEN {_FULL_BODY_COND} THEN 1 END) AS n_full"
         " FROM articles"
@@ -1090,7 +1098,9 @@ async def run_weekly_fill_rate_audit() -> None:
 
             await post_ops_message(
                 title="📊 抽出 fill-rate 週次監査",
-                body=f"⚠️ 監査が失敗しました ({type(e).__name__})。ログ fill_rate_audit_failed を確認",
+                body=(
+                    f"⚠️ 監査が失敗しました ({type(e).__name__})。ログ fill_rate_audit_failed を確認"
+                ),
                 importance="medium",
             )
         except Exception as notify_error:  # noqa: BLE001

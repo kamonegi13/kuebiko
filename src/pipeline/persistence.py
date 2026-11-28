@@ -82,7 +82,10 @@ def resolve_persisted_published_source(article: Article, msg: BriefingMessage | 
 
 
 def one_outcome_per_article(outcomes: list[dict[str, object]]) -> list[dict[str, object]]:
-    """同じ article_id の outcome は 1 件にする (配信した行を優先、なければ先頭、2026-11-28 P0-2)。"""
+    """同じ article_id の outcome は 1 件にする (2026-11-28 P0-2)。
+
+    配信した行を優先し、なければ先頭を残す。
+    """
     best: dict[str, dict[str, object]] = {}
     for o in outcomes:
         aid = str(o["article_id"])
