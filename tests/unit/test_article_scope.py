@@ -10,10 +10,12 @@ from src.eventnews.article_scope import (
 )
 
 
-def test_joinable_excludes_multi_and_none_only() -> None:
+def test_joinable_excludes_bulletin_multi_and_none_only() -> None:
     assert is_joinable(ArticleScope.SINGLE)
     assert is_joinable(ArticleScope.UNKNOWN)
     assert is_joinable(None)
+    # 一括 (1 つの発行元の複数の項目) は包含と同じく結合にも錨にも使わない (定義 §1.3、11-28)
+    assert not is_joinable(ArticleScope.BULLETIN)
     assert not is_joinable(ArticleScope.MULTI)
     assert not is_joinable(ArticleScope.NONE)
 

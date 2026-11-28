@@ -21,6 +21,7 @@ from typing import Any, Protocol
 
 class ArticleScope(StrEnum):
     SINGLE = "single"
+    BULLETIN = "bulletin"
     MULTI = "multi"
     NONE = "none"
     #: 判定できない・判定していない (群化は single と同じに扱う = 今の挙動を変えない)
@@ -30,12 +31,15 @@ class ArticleScope(StrEnum):
 #: 問いの欄の行に出す表示 (unknown は出さない)
 SCOPE_LABELS_JA: Mapping[ArticleScope, str] = {
     ArticleScope.SINGLE: "1 件の事案",
+    ArticleScope.BULLETIN: "1 つの発行元の一括",
     ArticleScope.MULTI: "別々の事案を並べる",
     ArticleScope.NONE: "特定の事案なし",
 }
 
 #: 結合・錨から外す範囲
-EXCLUDED_SCOPES: frozenset[ArticleScope] = frozenset({ArticleScope.MULTI, ArticleScope.NONE})
+EXCLUDED_SCOPES: frozenset[ArticleScope] = frozenset(
+    {ArticleScope.BULLETIN, ArticleScope.MULTI, ArticleScope.NONE}
+)
 
 
 def is_joinable(scope: ArticleScope | None) -> bool:
@@ -102,7 +106,7 @@ class SemanticGateScopeProvider:
         out: dict[str, ArticleScope] = {}
         for aid, decision in got.items():
             code = str(sg.scope_code(decision))
-            if code in ("single", "multi", "none"):
+            if code in ("single", "bulletin", "multi", "none"):
                 out[aid] = ArticleScope(code)
         return out
 
