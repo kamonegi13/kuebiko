@@ -469,7 +469,8 @@ def _record_duplicate_outcome(
     """
     outcome["status"] = "posted" if keep else "skipped_duplicate"
     outcome["failure_reason"] = gate.failure_reason
-    if gate.prior_article_id:
+    # 根が自分自身 (同じ article_id の二重処理) は重複元にしない (2026-11-28 監査 P0-2)
+    if gate.prior_article_id and gate.prior_article_id != outcome.get("article_id"):
         outcome["duplicate_of"] = gate.prior_article_id
     if msg.summary:
         outcome["summary"] = msg.summary
@@ -940,9 +941,17 @@ async def run_pipeline(
                             url=article.url,
                         )
                     return _ArticleWork.empty(article.id)
-                for idx, msg in enumerate(expanded):
+                from src.pipeline.grok_convert import unique_by_subarticle_id
+
+                unique_expanded, _same_id_dropped = unique_by_subarticle_id(article.id, expanded)
+                if _same_id_dropped:
+                    _log.warning(
+                        "grok_subarticle_same_id_dropped",
+                        article_id=article.id,
+                        dropped=_same_id_dropped,
+                    )
+                for sub_id, msg in unique_expanded:
                     # per-tweet 一意 id (親共有による body/entity 混載バグの修正)
-                    sub_id = _grok_subarticle_id(article.id, msg, idx)
                     # 2026-07-05 退行修正: persist 用 map にも登録する。65c5dc4 が
                     # ここを登録し忘れ、_persist_article_outcomes が sub_id を
                     # 「記事不明」で skip → Grok tweet が articles テーブル
@@ -1268,7 +1277,7 @@ async def run_pipeline(
     persisted_early: set[str] = set()
 
     def _persist_grok_post_now(art_id: str, outcome: dict[str, object] | None) -> None:
-        if outcome is None or art_id not in grok_subarticles:
+        if outcome is None or art_id not in grok_subarticles or art_id in persisted_early:
             return
         _persist_article_outcomes(
             outcomes=[outcome],
