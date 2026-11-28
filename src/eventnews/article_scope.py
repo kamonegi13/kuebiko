@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class ArticleScope(StrEnum):
@@ -86,17 +86,17 @@ class SemanticGateScopeProvider:
         self._repo = repo
 
     def scopes(self, article_ids: Sequence[str]) -> Mapping[str, ArticleScope]:
-        try:
-            from src.semantic_gates import (
-                article_scope as sg,  # type: ignore[import-not-found, unused-ignore]
-            )
-            from src.semantic_gates.store import (
-                DecisionStore,  # type: ignore[import-not-found, unused-ignore]
-            )
+        import importlib
+
+        try:  # 別ブランチの部品なので型に依存しない (未マージでも型検査・実行が通る)
+            sg: Any = importlib.import_module("src.semantic_gates.article_scope")
+            store_mod: Any = importlib.import_module("src.semantic_gates.store")
         except ImportError:
             return {}
         try:
-            got = sg.lookup_article_scope(list(article_ids), store=DecisionStore(self._repo))
+            got = sg.lookup_article_scope(
+                list(article_ids), store=store_mod.DecisionStore(self._repo)
+            )
         except Exception:  # noqa: BLE001 — 記録が読めなければ unknown (結合から外さない)
             return {}
         out: dict[str, ArticleScope] = {}
