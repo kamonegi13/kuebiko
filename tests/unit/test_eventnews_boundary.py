@@ -23,6 +23,9 @@ _ALLOWLIST: frozenset[str] = frozenset(
     {
         "src/storage/repo_eventnews.py",
         "src/ui/services/eventnews_hourly_job.py",
+        # 2026-11-28: 重複判定の法人格の揺れ・CVE 集合 (DEDUP_VICTIM_ORG_V2 / DEDUP_CVE_SET) が
+        # まとめ記事の種別の定数 ROUNDUP_KIND だけを読む (生成物は読まない)
+        "src/cti/dedup_v2.py",
         # 2026-10-12: 毎時の群化に差し込む被害組織名の別名判定 (EVENTNEWS_ORG_IDENTITY)。
         # hourly_job の一部を切り出したもので、群化の入力 (entity のキー) を置き換えるだけ。
         # 生成物 (版・本文) は読まず、他層へ渡さない
