@@ -95,6 +95,12 @@ severity=`[task: axes]`・geo/thin=なし。出力 `data/eval/probe_format_gemma
 §7 の結果を見た後の作業 (事前登録の外)。branch `feat/probe-gemma4-format` (未マージ・未デプロイ)。
 旗 `DECISION_PROBE_GEMMA4_FORMAT=1` で、raw の組み方と**形式ごとの較正・学習の物**が同時に切り替わる (旗 0 は今と同一)。
 
+**旗 1 が効く判定は `probe_format.GEMMA4_FORMAT_STEPS` の 4 つだけ** (geo_rescue_judge・thin_body_judge・org_identity_judge・
+pir_focus_claim_judge = 較正・学習し直した本番の判定)。群化の対の問い (`pair_judge`: pair_judge_v2 の shadow・`dedup_pair_probe`) は、
+判定待ち (DEDUP_PAIR_PROBE の 12-04、pair-v2 の群化への和集合の事前登録) の記録が旧い目盛りで集まっているため、
+**旗 1 でも s27 の切替まで Gemma 3 の区切りのまま** (11-28 調整役の判断)。severity_axes (停止中)・assign_evidence_judge (無効) も同じ。
+しきい値の表・学習版・org のキャッシュの版は step ごとの形式で引く (assign は旗 1 でも従来の s26r の項)。
+
 | 物 | 旗 0 (今) | 旗 1 | 根拠 |
 |---|---|---|---|
 | しきい値の表のキー | `kuebiko-sft:s26r` | `kuebiko-sft:s26r@gemma4` (無ければ判定を使わない) | `probe_format.format_key` |
@@ -110,8 +116,8 @@ severity=`[task: axes]`・geo/thin=なし。出力 `data/eval/probe_format_gemma
   新しいモデルは本番と同じ並び (`--mask production`) で学習した (元の並びの版は回収 0.900・誤救済 16.2%)。
 - 照合: 学習版の JSON に `probe_format` を持たせ、本番の形式と違えば読まない (警告 `geo_rescue_model_format_mismatch`、
   学習版は v2 の判定に戻る)。しきい値の表は形式のキーで引く (無ければ `probe_threshold_missing` に `probe_format`)。
-- s27 まで残す物 (旗 1 でも直さない): `pair_judge_v2.json` (shadow)・`dedup_pair_probe` の 0.5 (shadow)・
-  `severity_s3_model.json` (停止中)・`assign_model_probe.json` (無効)。旗 1 の間、これらの shadow の確率は学習時と形式が違う
-  (`model_match` は形式を見ない。`event_pair_probe` のキャッシュは版が同じなので旧形式の確率と混ざる)。
+- s27 まで残す物 (旗 1 でも形式を変えない): `pair_judge_v2.json` (shadow)・`dedup_pair_probe` の 0.5 (shadow)・
+  `severity_s3_model.json` (停止中)・`assign_model_probe.json` (無効)。これらの問いは旗 1 でも Gemma 3 の区切りで当てるので、
+  記録の確率の目盛りは混ざらない (旗 1 で prompt が変わらないことをテストで固定)。
 - 材料: `data/eval/probe_format_gemma4/` (`gpu_job.sh`・`geo_threshold.py`・`geo_holdout.py`・`geo_g*_*.json`)、
   `data/eval/probe_calib/runs/kuebiko-sft_s26r@gemma4.jsonl`・`kuebiko-sft_s26r@gemma4.report.json`。
