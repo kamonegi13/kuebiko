@@ -57,10 +57,6 @@ NOT_RETRAINED: Final[Mapping[str, str]] = {
     "assign_model.json": "S 由来は synthesis_detect (s23i 固定) の弱い特徴のみ。S では動かない",
     "assign_model_probe.json": "logprob は gemma4:26b 固定 (assign_evidence_judge)。S では動かない",
     "relevance_jp_model.json": "埋込ティアのみ (S ではない)",
-    "alert_dedup_model.json": (
-        "p_pair (pair_model の確率) と要約由来の弱い特徴。pair 後に確認"
-        " (11-06 SHADOW-STOP で記録を止め、ALERT_DEDUP_EVENT も off = 今は消費者なし)"
-    ),
 }
 
 
@@ -264,21 +260,6 @@ ML_SPECS: Final[tuple[MlSpec, ...]] = (
         {"pair_judge": "probe_model", "event_kind": "kinds_model"},
     ),
     # 対象外の ML も特徴の振り分けは持つ (新しい特徴の見落とし検査のため)
-    MlSpec(
-        "alert_dedup_model.json",
-        "src/cti/alert_dedup_gate.py",
-        (
-            _r(r"^p_pair$", "pair_judge", WEAK),
-            _r(r"^(add|miss)_victim_org$", "article_summary", WEAK),
-            _r(
-                r"^(cos|hours_apart|same_feed|n_ent_|add_|miss_|num_|unit_num|new_state_|tier_"
-                r"|primary_added)",
-                "det",
-                DET,
-            ),
-        ),
-        {},
-    ),
     MlSpec(
         "assign_model.json",
         "src/assessment/assign_features.py",

@@ -236,23 +236,13 @@ async def _summarize_and_build(
     # テンプレは合成版と legacy .j2 の byte 同値が rollback 契約として固定されており、
     # 片方だけ変えると契約が崩れるため。無いものは「無い」と伝え、何をすべきかも同じ
     # 文字列で渡す。
-    # Grok の参照先の本文 (GROK_LINK_FETCH=on のときだけ非空) は要約の材料と裏付けの照合範囲
+    # Grok の参照先の本文 (GROK_LINK_FETCH=on のときだけ非空) は要約の材料
     # にだけ足す。IOC・アクター検出と保存本文は投稿の本文のまま (保存 ⊇ 検出の保証を保つ)。
     prompt_body = _frame_untrusted_body(article, llm_body) + link_text
     prompt = template.render(article=_prompt_article(article), body=prompt_body)
     summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
     summary = await _guard_repetition(summary, llm, prompt, think=think, article_id=article.id)
     summary = _guard_meta_sentences(summary, article_id=article.id)
-    # b1. 薄い Grok 投稿の要約が本文に無い数字・矛盾を足していないか (GROK_SUMMARY_GROUNDING)
-    summary = await _ensure_grounded_summary(
-        summary,
-        llm,
-        prompt,
-        article=article,
-        body=prompt_body,
-        think=think,
-        body_source=body_source,
-    )
     # b2. 統合判断分類器 (2026-07-26 抜本策): 過負荷 summarizer で枯死する判断系
     # (editorial_stance / intent / diamond / event_date / i_infra / article_type /
     # subject_actor) を **1 つの focused 呼び出し**に集約して上書きする。個別 focused 分類器
@@ -908,62 +898,6 @@ def _guard_meta_sentences(summary: SummaryOutput, *, article_id: str) -> Summary
         return summary
     update = {k: strip_meta_sentences(getattr(summary, k)) for k, n in found.items() if n}
     return summary.model_copy(update=update)
-
-
-class UngroundedSummaryError(Exception):
-    """Grok 投稿の要約が本文で裏付けられず、作り直しても直らなかった (LLM 要約を捨てる)。
-
-    Grok の呼び出し側 (grok_convert) は例外を受けて機械変換版 (LLM 要約なし) に落とす。
-    """
-
-    def __init__(self, reasons: list[str]) -> None:
-        super().__init__(",".join(reasons[:5]))
-        self.reasons = reasons
-
-
-def _grounding_reasons(summary: SummaryOutput, article: Article, body: str) -> list[str]:
-    from src.pipeline.summary_grounding import ungrounded_reasons
-
-    published = getattr(article, "published", None)
-    years = (published.year,) if published is not None else ()
-    text = f"{summary.summary}\n{summary.remediation or ''}"
-    return ungrounded_reasons(
-        text, body=body, title=getattr(article, "title", "") or "", exempt_years=years
-    )
-
-
-async def _ensure_grounded_summary(
-    summary: SummaryOutput,
-    llm: LLMClient,
-    prompt: str,
-    *,
-    article: Article,
-    body: str,
-    think: bool,
-    body_source: str,
-) -> SummaryOutput:
-    """Grok 投稿 (``body_source == "grok"``) の要約を本文に照らす (既定 shadow、2026-10-24)。
-
-    on: 違反なら 1 回だけ作り直し、なお違反なら ``UngroundedSummaryError``。
-    shadow: 違反を記録するだけ。off: 何もしない。
-    """
-    from src.pipeline.summary_grounding import gate_mode
-
-    mode = gate_mode()
-    if body_source != "grok" or mode == "off":
-        return summary
-    reasons = _grounding_reasons(summary, article, body)
-    if not reasons:
-        return summary
-    _log.warning("grok_summary_ungrounded", mode=mode, article_id=article.id, reasons=reasons[:8])
-    if mode != "on":
-        return summary
-    retried = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
-    still = _grounding_reasons(retried, article, body)
-    if not still:
-        return retried
-    _log.warning("grok_summary_dropped", article_id=article.id, reasons=still[:8])
-    raise UngroundedSummaryError(still)
 
 
 def _build_briefing(

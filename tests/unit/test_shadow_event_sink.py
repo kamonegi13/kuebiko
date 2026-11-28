@@ -143,3 +143,19 @@ def test_repo_roundtrip_count_and_purge(tmp_path: Path) -> None:
     assert repo.purge_shadow_events(days=180) == 1
     assert repo.count_shadow_events("a", old - timedelta(days=1)) == 2
     assert repo.record_shadow_events([]) == 0
+
+
+def test_allowlist_covers_in_process_sleep_aware_shadow_events() -> None:
+    """11-28 棚卸し: in-process の shadow (sleep 対応の timeout・job 復旧) を永続化する。"""
+    for event in (
+        "pipeline_clock_jump",
+        "pipeline_timeout_with_clock_jump",
+        "job_recovery_timeout_retry_shadow",
+    ):
+        assert event in SHADOW_EVENT_ALLOWLIST
+
+
+def test_allowlist_drops_removed_shadow_events() -> None:
+    """11-28 撤去した旗のイベントは許可リストに残さない。"""
+    for event in ("grok_summary_ungrounded", "ledger_claim_length_gate"):
+        assert event not in SHADOW_EVENT_ALLOWLIST

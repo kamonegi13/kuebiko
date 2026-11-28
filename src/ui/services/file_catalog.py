@@ -189,6 +189,12 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
         "台帳の見立てが反転確定したのに結論文 (claim) が前回のままのとき、新しい見立てに合わせて"
         "claim だけを書き直す小さなプロンプト (`LEDGER_CLAIM_REWRITE_ON_FLIP`)。",
     ),
+    "prompts/synthesis/claim_direction_rewrite.j2": FileInfo(
+        "状況総括 (synthesis)",
+        "見立てと食い違う claim の書き直し",
+        "見立てが動いていないのに結論文 (claim) が見立ての向きを否定・肯定しているとき、見立てに"
+        "合わせて claim だけを書き直す小さなプロンプト (`LEDGER_CLAIM_DIRECTION_GATE=on`)。",
+    ),
     "prompts/synthesis/adversarial.j2": FileInfo(
         "状況総括 (synthesis)",
         "対称 adversarial 検証",

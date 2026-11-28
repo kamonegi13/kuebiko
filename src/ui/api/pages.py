@@ -836,47 +836,6 @@ def geo_rescue_shadow_summary(request: Request, days: int = 7) -> dict[str, Any]
     return out
 
 
-#: alert-dedup-shadow summary の窓幅・件数の上限 (R1h、routing-v2-shadow と同じ基準)。
-_ALERT_DEDUP_SHADOW_MAX_DAYS = 60
-_ALERT_DEDUP_SHADOW_MAX_LIMIT = 200
-_P_HISTOGRAM_BINS = 10
-
-
-@pages_api.get("/alert-dedup-shadow/summary")
-def alert_dedup_shadow_summary(request: Request, days: int = 7, limit: int = 50) -> dict[str, Any]:
-    """重複 alert の ML (R1h) の影の記録の集計。件数・would_suppress 件数・p の分布・直近の行。
-
-    配信は変えない観察データ。運用系 read API のため PUBLIC_GET_ALLOWLIST には入れない
-    (src/ui/read_only_policy.py を参照)。
-    """
-    days = max(1, min(int(days), _ALERT_DEDUP_SHADOW_MAX_DAYS))
-    limit = max(1, min(int(limit), _ALERT_DEDUP_SHADOW_MAX_LIMIT))
-    repo: RunHistoryRepository = request.app.state.repo
-    values = repo.alert_dedup_shadow_p_values(days=days)
-    histogram = [0] * _P_HISTOGRAM_BINS
-    for p, _ in values:
-        histogram[min(int(p * _P_HISTOGRAM_BINS), _P_HISTOGRAM_BINS - 1)] += 1
-    recent = repo.list_alert_dedup_shadow(days=days, limit=limit)
-    return {
-        "days": days,
-        "total": len(values),
-        "would_suppress": sum(1 for _, w in values if w),
-        "p_histogram": histogram,
-        "recent": [
-            {
-                "article_id": r.article_id,
-                "prior_article_id": r.prior_article_id,
-                "p_suppress": round(r.p_suppress, 4),
-                "would_suppress": r.would_suppress,
-                "model_version": r.model_version,
-                "features": json.loads(r.features_json),
-                "created_at": r.created_at,
-            }
-            for r in recent
-        ],
-    }
-
-
 @pages_api.post("/subscriptions/reliability")
 def subscriptions_set_reliability(
     request: Request,
@@ -1382,7 +1341,6 @@ def _invalidate_actor_caches() -> None:
 
 def _proposal_to_dict(p: Any) -> dict[str, Any]:
     """ActorUpdateProposalRecord → UI 用 dict (payload は JSON parse 済で返す)。"""
-    import json
 
     try:
         payload = json.loads(p.payload)
@@ -1425,7 +1383,6 @@ def actors_sync_approve(request: Request, proposal_id: int) -> dict[str, Any]:
     - mitre_alias_conflict: alias を MITRE 側の actor に付け替え
     """
     import hashlib
-    import json
 
     from src.cti.actor_editor import (
         append_new_actor,
@@ -1938,7 +1895,6 @@ def taxonomy_review(request: Request) -> dict[str, Any]:
     def _evidence_ids(raw: str | None) -> list[str]:
         # 証拠記事 id (保存済みだが従来 UI 未表示だった — 2026-08-22 から表示する)。
         # JSON array 以外の破損値は空扱い (証拠が出ないだけで提案表示は壊さない)。
-        import json
 
         if not raw:
             return []
@@ -1992,7 +1948,6 @@ def taxonomy_action(
     クリック承認」と適用を約束)。actor 辞書化は actors/sync 承認と同じ終端処理
     (cache 破棄 + 暫定 entity 昇格 + 有界再帰属) まで行う。
     """
-    import json
 
     if action not in ("accept", "reject", "defer"):
         raise HTTPException(status_code=400, detail="不正な操作です")

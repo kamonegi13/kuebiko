@@ -372,6 +372,11 @@ def hub_split_mode() -> str:
     return HUB_SPLIT_SHADOW
 
 
+#: I-5 / I-6 の旗 (``_tri_flag`` 経由で読むため ``*_ENV`` 定数で registry の走査に載せる)
+CLOSURE_RECHECK_ENV = "EVENTNEWS_MERGE_CLOSURE_RECHECK"
+HUB_RESCUE_BLOCK_ENV = "EVENTNEWS_MERGE_HUB_RESCUE_BLOCK"
+
+
 def _tri_flag(name: str) -> str:
     """``0`` / ``shadow`` / ``1`` (未設定・読めない値は 0)。"""
     raw = os.environ.get(name, "0").strip().lower()
@@ -382,12 +387,12 @@ def _tri_flag(name: str) -> str:
 
 def closure_recheck_mode() -> str:
     """``EVENTNEWS_MERGE_CLOSURE_RECHECK`` (I-5、2026-11-20): 推移で結んだ群を照合し直す。"""
-    return _tri_flag("EVENTNEWS_MERGE_CLOSURE_RECHECK")
+    return _tri_flag(CLOSURE_RECHECK_ENV)
 
 
 def hub_rescue_block_mode() -> str:
     """``EVENTNEWS_MERGE_HUB_RESCUE_BLOCK`` (I-6、2026-11-20): ハブへの辺 1 本の救済を止める。"""
-    return _tri_flag("EVENTNEWS_MERGE_HUB_RESCUE_BLOCK")
+    return _tri_flag(HUB_RESCUE_BLOCK_ENV)
 
 
 def hub_gate_enabled() -> bool:

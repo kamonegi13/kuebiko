@@ -16,8 +16,8 @@ from src.tools.hostile_hosts import classify_host
 
 GateMode = Literal["off", "shadow", "on"]
 
-ENV_IOC_GATE = "ADVERSARY_IOC_GATE"
-ENV_PROMPT_FRAMING = "HOSTILE_PROMPT_FRAMING"
+IOC_GATE_ENV = "ADVERSARY_IOC_GATE"
+PROMPT_FRAMING_ENV = "HOSTILE_PROMPT_FRAMING"
 
 
 def _mode(env_name: str) -> GateMode:
@@ -30,11 +30,11 @@ def _mode(env_name: str) -> GateMode:
 
 
 def ioc_gate_mode() -> GateMode:
-    return _mode(ENV_IOC_GATE)
+    return _mode(IOC_GATE_ENV)
 
 
 def prompt_framing_mode() -> GateMode:
-    return _mode(ENV_PROMPT_FRAMING)
+    return _mode(PROMPT_FRAMING_ENV)
 
 
 def is_adversary_official(feed_title: str, feed_url: str) -> bool:

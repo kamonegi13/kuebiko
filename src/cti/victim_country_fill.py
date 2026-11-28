@@ -13,10 +13,18 @@
    で、他国への言及が無い (breach / incident のみ) → JP。
 3. ``org_legal_suffix``: 被害組織名の法人格が単一国に決まるもの (Pty Ltd=AU、S.p.A.=IT、
    Sp. z o.o.=PL)。GmbH / Co., Ltd / Inc / S.r.l. / Ltda 等は複数国で使われるので使わない。
-4. ``org_history``: 同じ被害組織が過去に単独の被害者として複数回、同じ国で記録されている
-   (全件一致のみ)。かつ組織名が見出しに出ている (見出しに無い組織は、事案の舞台として
-   触れられただけの基盤サービスで、被害者とは限らない)。自前の過去データから導く組織→国の対応で、外部辞書を持たない。
-   一覧記事 (被害組織が複数) は履歴に入れず、推論した行も履歴に入れない (循環強化の防止)。
+4. ``org_history``: 自前の過去データ (365 日) から導く組織→国の対応で、外部辞書を持たない。
+   組織名が見出しに出ていて (見出しに無い組織は、事案の舞台として触れられただけの
+   基盤サービスで、被害者とは限らない)、次の 3 つをすべて満たすときだけ使う
+   (v2、2026-11-28。v1 は「単独の被害者として同じ国で 2 回以上・全件一致」だけで、
+   少数の誤った過去の記録が多国籍の取引所・本社が別の国のサービスへ広がった。
+   docs/replay_prereg/victim_country_fill_v2.md):
+   (a) 単独・一覧を問わず、**別の国の記録が 1 つも無い**
+   (b) 単独の被害者として同じ国が ``ORG_HISTORY_MIN_ARTICLES`` 記事・
+       ``ORG_HISTORY_MIN_FEEDS`` 媒体以上
+   (c) 単独の被害者の記録のうち国つきの割合が ``ORG_HISTORY_MIN_TAGGED_RATIO`` 以上
+       (国なしの記録が多い組織は国が自明でない = 多国籍・世界規模のサービス)
+   推論した行は履歴に入れない (循環強化の防止)。
 
 規則どうしが食い違えば何も埋めない。LLM が値を出していた行 (raw が空でない) には触れない。
 
@@ -49,10 +57,14 @@ FILL_CATEGORIES: frozenset[str] = frozenset({"breach", "incident", "malware", "a
 #: 開示文の定型の見出しを JP とみなすカテゴリ
 NOTICE_CATEGORIES: frozenset[str] = frozenset({"breach", "incident"})
 
-#: 履歴の規則: 同じ組織が単独の被害者として記録された記事数の下限 (全件一致のみ採る)
-ORG_HISTORY_MIN_ARTICLES = 2
+#: 履歴の規則: 同じ組織が単独の被害者として同じ国で記録された記事数の下限
+ORG_HISTORY_MIN_ARTICLES = 3
+#: 履歴の規則: その記録の媒体 (feed) 数の下限
+ORG_HISTORY_MIN_FEEDS = 2
+#: 履歴の規則: 単独の被害者の記録のうち国つきの割合の下限
+ORG_HISTORY_MIN_TAGGED_RATIO = 0.5
 #: 履歴を作る窓 (日)
-ORG_HISTORY_WINDOW_DAYS = 180
+ORG_HISTORY_WINDOW_DAYS = 365
 #: 履歴の再読込間隔 (秒) / 読込失敗時に再試行するまでの間隔 (秒)
 ORG_HISTORY_TTL_SECONDS = 3600.0
 ORG_HISTORY_RETRY_SECONDS = 60.0
@@ -79,6 +91,22 @@ class FillMode(StrEnum):
     OFF = "off"
     SHADOW = "shadow"
     ON = "on"
+
+
+@dataclass(frozen=True)
+class OrgHistory:
+    """1 組織の過去の記録の集計 (履歴の規則の材料)。
+
+    ``countries``: 単独・一覧を問わず国つきの記録の国 → 記事数。
+    ``single_by_country``: 単独の被害者の記録の国 → 記事数。
+    ``single_feeds``: 単独の被害者の記録の国 → 媒体 (feed) の集合。
+    ``single_total``: 単独の被害者の記録の数 (国なしを含む)。
+    """
+
+    countries: Mapping[str, int]
+    single_by_country: Mapping[str, int]
+    single_feeds: Mapping[str, frozenset[str]]
+    single_total: int
 
 
 @dataclass(frozen=True)
@@ -139,16 +167,21 @@ def _rule_org_legal_suffix(orgs: list[str]) -> str | None:
 
 
 def _rule_org_history(
-    orgs: list[str], title: str, history: Mapping[str, Counter[str]] | None
+    orgs: list[str], title: str, history: Mapping[str, OrgHistory] | None
 ) -> str | None:
     if not history or len(orgs) != 1 or orgs[0].lower() not in title.lower():
         return None
-    counts = history.get(orgs[0].lower())
-    if not counts:
+    record = history.get(orgs[0].lower())
+    if record is None or len(record.countries) != 1:
+        return None  # 記録なし、または別の国の記録がある (多国籍・誤った過去の記録)
+    iso = next(iter(record.countries))
+    agree = record.single_by_country.get(iso, 0)
+    if agree < ORG_HISTORY_MIN_ARTICLES:
         return None
-    iso, top = counts.most_common(1)[0]
-    if top < ORG_HISTORY_MIN_ARTICLES or top != sum(counts.values()):
+    if len(record.single_feeds.get(iso, frozenset())) < ORG_HISTORY_MIN_FEEDS:
         return None
+    if agree / max(record.single_total, 1) < ORG_HISTORY_MIN_TAGGED_RATIO:
+        return None  # 国なしの記録が多い = 国が自明でない組織
     return iso
 
 
@@ -159,7 +192,7 @@ def infer_victim_country(
     victim_orgs: Sequence[str],
     title: str,
     summary: str,
-    org_history: Mapping[str, Counter[str]] | None = None,
+    org_history: Mapping[str, OrgHistory] | None = None,
 ) -> CountryFill | None:
     """被害国が空の速報サイバー記事に、確実な根拠がある場合だけ国を返す。"""
     if article_type != FILL_ARTICLE_TYPE or category not in FILL_CATEGORIES:
@@ -180,41 +213,66 @@ def infer_victim_country(
     return candidates[0]
 
 
-def build_org_history(
-    rows: Iterable[tuple[str, str, str | None, int]],
-) -> dict[str, Counter[str]]:
-    """(article_id, 被害組織名, 被害国 ISO, その記事の被害組織数) の行から組織→国の履歴を作る。
+#: build_org_history の入力行: (article_id, 被害組織名, 被害国 ISO, その記事の被害組織数, 媒体名)
+HistoryRow = tuple[str, str, str | None, int, str]
 
-    国が付いていて、被害組織が 1 件だけの記事だけを数える (一覧記事は組織と国の対応が
-    曖昧)。同じ (article_id, 組織) は 1 回と数える。
+
+def build_org_history(rows: Iterable[HistoryRow]) -> dict[str, OrgHistory]:
+    """過去の記録の行から組織 → :class:`OrgHistory` を作る。
+
+    国の有無・被害組織数を問わず全件を数える (国なし・一覧記事も「国が自明か」「別の国の
+    記録があるか」の材料になる)。同じ (article_id, 組織) は最初の行だけを数える
+    (呼び出し側は新しい順に渡す)。
     """
     seen: set[tuple[str, str]] = set()
-    history: dict[str, Counter[str]] = {}
-    for article_id, org, iso, org_count in rows:
-        key = (article_id, org.strip().lower())
-        if org_count != 1 or not (iso or "").strip() or not key[1] or key in seen:
+    countries: dict[str, Counter[str]] = {}
+    single: dict[str, Counter[str]] = {}
+    feeds: dict[str, dict[str, set[str]]] = {}
+    single_total: Counter[str] = Counter()
+    for article_id, org, iso, org_count, feed in rows:
+        name = org.strip().lower()
+        key = (article_id, name)
+        if not name or key in seen:
             continue
         seen.add(key)
-        history.setdefault(key[1], Counter())[str(iso).strip().upper()] += 1
-    return history
+        code = (iso or "").strip().upper()
+        if code:
+            countries.setdefault(name, Counter())[code] += 1
+        if org_count != 1:
+            continue
+        single_total[name] += 1
+        if code:
+            single.setdefault(name, Counter())[code] += 1
+            feeds.setdefault(name, {}).setdefault(code, set()).add(feed.strip())
+    names = set(countries) | set(single_total)
+    return {
+        name: OrgHistory(
+            countries=dict(countries.get(name, {})),
+            single_by_country=dict(single.get(name, {})),
+            single_feeds={c: frozenset(f) for c, f in feeds.get(name, {}).items()},
+            single_total=single_total[name],
+        )
+        for name in names
+    }
 
 
 _HISTORY_SQL = """
 SELECT a.article_id AS article_id, e.value AS org, a.victim_country_iso AS iso,
+       COALESCE(a.feed_title, '') AS feed,
        (SELECT COUNT(*) FROM article_entities e2
          WHERE e2.article_id = a.article_id AND e2.entity_type = 'victim_org') AS org_count
 FROM articles a
 JOIN article_entities e ON e.article_id = a.article_id AND e.entity_type = 'victim_org'
-WHERE a.status = 'posted' AND a.article_type = 'breaking'
-  AND a.victim_country_iso IS NOT NULL
+WHERE a.status = 'posted'
   AND COALESCE(a.victim_country_raw, '') NOT LIKE ?
   AND a.created_at >= ?
+ORDER BY a.id DESC
 """
 
 _cache: dict[str, Any] = {"history": {}, "expires_at": 0.0}
 
 
-def load_org_history(*, window_days: int = ORG_HISTORY_WINDOW_DAYS) -> dict[str, Counter[str]]:
+def load_org_history(*, window_days: int = ORG_HISTORY_WINDOW_DAYS) -> dict[str, OrgHistory]:
     """DB から組織→国の履歴を読む (推論行は除く)。"""
     from datetime import UTC, datetime, timedelta
 
@@ -226,8 +284,8 @@ def load_org_history(*, window_days: int = ORG_HISTORY_WINDOW_DAYS) -> dict[str,
         cur = conn.cursor()
         # LIKE の型は引数で渡す (SQL に % を直書きすると psycopg がプレースホルダと読む)
         cur.execute(_HISTORY_SQL, (f"{INFERRED_RAW_PREFIX}%", since))
-        rows = [
-            (str(r["article_id"]), str(r["org"]), r["iso"], int(r["org_count"]))
+        rows: list[HistoryRow] = [
+            (str(r["article_id"]), str(r["org"]), r["iso"], int(r["org_count"]), str(r["feed"]))
             for r in cur.fetchall()
         ]
     finally:
@@ -235,13 +293,13 @@ def load_org_history(*, window_days: int = ORG_HISTORY_WINDOW_DAYS) -> dict[str,
     return build_org_history(rows)
 
 
-def get_org_history() -> dict[str, Counter[str]]:
+def get_org_history() -> dict[str, OrgHistory]:
     """履歴を TTL 付きで返す。PG 未使用 (tests / dev) や読込失敗では空 (規則 4 が働かないだけ)。"""
     from src.storage.db_backend import is_pg_enabled
 
     now = time.monotonic()
     if now < float(_cache["expires_at"]):
-        history: dict[str, Counter[str]] = _cache["history"]
+        history: dict[str, OrgHistory] = _cache["history"]
         return history
     if not is_pg_enabled():
         return {}

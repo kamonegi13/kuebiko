@@ -233,6 +233,10 @@ services:
       LEDGER_JP_IMPLICATION: ${LEDGER_JP_IMPLICATION:-0}  # 11-17 当て直しで誤発火 30/30 (docs/ledger_upstream_fixes_2026_11_17.md §10)
       # 発生の確度 (被害組織の公表・政府の確認、設計 §5)。shadow=ログ ledger_occurrence_floor_shadow のみ
       LEDGER_OCCURRENCE_FLOOR: ${LEDGER_OCCURRENCE_FLOOR:-shadow}
+      # 台帳 claim の向きの関門 (2026-11-10 shadow): 反転確定した新しい見立て (悪化・改善・段階が上がった)
+      # を claim が「証拠は乏しい・据え置き」と否定していたらログと注記に残す。on=向きを渡して 1 回
+      # 書き直し、なお食い違えば前回を保持 / off=無効
+      LEDGER_CLAIM_DIRECTION_GATE: ${LEDGER_CLAIM_DIRECTION_GATE:-shadow}
       # まとめ記事 (複数の独立した事案の束) は重要度の上限を medium にする (2026-10-19 title)。
       # title=見出しの型で判定して適用 / shadow=ログのみ / off=無効
       ROUNDUP_IMPORTANCE_CAP: ${ROUNDUP_IMPORTANCE_CAP:-title}
@@ -241,8 +245,9 @@ services:
       GEOPOLITICAL_HIGH_CAP: ${GEOPOLITICAL_HIGH_CAP:-on}
       # TTP の歯止め (実在しない ID を落とす・同じ引用は 2 技術まで・12 件超は語の裏付けのある技術を優先、10-24)。保存済み 300 件で 20 件以上が 0 件・裏付けのある技術の脱落 3〜4 件
       TTP_LIMIT: ${TTP_LIMIT:-on}
-      # 深刻度の軸の矛盾 (impact が被害あり なのに recoverability=not_applicable) の扱い。shadow=ログのみ (既定) / 1=unknown に直す / 0=無効
-      AXES_RECOVERABILITY_FIX: ${AXES_RECOVERABILITY_FIX:-shadow}
+      # 深刻度の軸の矛盾 (impact が被害あり なのに recoverability=not_applicable) の扱い。shadow=ログのみ / 1=unknown に直す / 0=無効
+      # 11-28: 0 (recoverability は s27 の切替で軸ごと外す利用者判断。ログは DB の軸から再現できる)
+      AXES_RECOVERABILITY_FIX: ${AXES_RECOVERABILITY_FIX:-0}
       # prefetch した記事の代用公開日 (scraper) を抽出したページ公開日で解決 (P0-14、既定 0 = 従来どおり)
       PREFETCH_RESOLVE_PUBLISHED: ${PREFETCH_RESOLVE_PUBLISHED:-0}
       # 取得の公平枠の feed 巡回順 (10-31、rotate=時刻で開始位置を回す / name=旧挙動 / oldest)。戻すなら .env に RSS_FAIR_ORDER=name を書き kuebiko を再作成
@@ -251,13 +256,14 @@ services:
       PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS: ${PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS:-150}
       # 着手済み記事の timeout を持ち時間の残り − 90 秒で頭打ちにする (1=有効 / 0=従来の 600 秒固定)。切れた記事は errors でなく繰越
       ARTICLE_TIMEOUT_BUDGET_CAP: ${ARTICLE_TIMEOUT_BUDGET_CAP:-1}
-      # triage の影の記録の 1 回あたりの件数 (0 で止める、10-31 から run の最後で回す)
-      TRIAGE_SHADOW_PER_RUN: ${TRIAGE_SHADOW_PER_RUN:-20}
+      # triage の影の記録の 1 回あたりの件数 (0 で止める、10-31 から run の最後で回す)。
+      # 11-28: 0 (M4 の安全網。本番が平たい triage になり同じ判定の二重呼び出しになっていた。約 370 回/日)
+      TRIAGE_SHADOW_PER_RUN: ${TRIAGE_SHADOW_PER_RUN:-0}
+      # 深刻さ C の影の記録 (9 問の logprob + RF、10-22)。11-28: 0 (本番の使い道なし・約 1,350 回/日)
+      SEVERITY_C_SHADOW: ${SEVERITY_C_SHADOW:-0}
       # 記事本文 (body / body_ja / linked_context) を N 日で NULL 化する日次 purge。0 = 消さない
       # (2026-10-29 の既定、本文はローカルに全て残す)。90 = 従来の GC-root つき 90 日 purge に戻す。
       BODY_PURGE_DAYS: ${BODY_PURGE_DAYS:-0}
-      # 薄い Grok の投稿の要約が本文に無い数字・日付を足したら作り直す (既定 shadow、3〜7 日ログを見てから on)
-      GROK_SUMMARY_GROUNDING: ${GROK_SUMMARY_GROUNDING:-shadow}
       SUMMARY_REPETITION_GUARD: ${SUMMARY_REPETITION_GUARD:-shadow}
       # Spotlight の同じ文の繰り返しの関門 (2026-11-17、n20rd の多段で 151 回の暴走): 0 / shadow / 1 (2 回目以降の同じ文を取り除く)
       SPOTLIGHT_REPETITION_GUARD: ${SPOTLIGHT_REPETITION_GUARD:-1}
@@ -288,9 +294,6 @@ services:
       # 当局の摘発発表を alert から watch に下げる (語の条件のみ、正解 185 件で精度 10/11・回収 10/10)。
       # 2026-10-12 有効化 (v13 の配信を本番と同じ関数の再現で確認した後)
       ALERT_EXCLUDE_LAW_ENFORCEMENT: ${ALERT_EXCLUDE_LAW_ENFORCEMENT:-1}
-      # 重複 alert の影の記録 (alert_dedup_shadow)。2026-11-06 に .env の 0 で止めた (SHADOW-STOP)。
-      # 以前は compose が渡しておらず .env の値がコンテナに届かなかった (コードの既定 1 のまま)
-      ALERT_DEDUP_SHADOW: ${ALERT_DEDUP_SHADOW:-1}
       # 日本関連性カスケードの LLM の段 (影の記録 triage_shadow 専用、配信に効かない)。0 で組まない (P0-21、2026-11-07)
       RELEVANCE_JP_CASCADE_LLM: ${RELEVANCE_JP_CASCADE_LLM:-1}
       # 翻訳の化け (固有名詞・識別子・数字) を検出したら訳を保存せず原文を出す (2026-10-12)。
@@ -308,8 +311,6 @@ services:
       # 2026-11-19: 原文の JSON をそのまま残した正しい訳を「JSON の形」の判定から外す
       # (src/cti/translate_json_shape.py)。shadow = 免除できる判定をログに出すだけ
       TRANSLATE_JSON_SOURCE_EXEMPT: ${TRANSLATE_JSON_SOURCE_EXEMPT:-shadow}
-      # 翻訳のインドの数の単位 (lakh・crore) の換算を照合して記録する (2026-11-16): 0 / shadow (ログのみ、出力は不変)
-      TRANSLATE_INDIAN_UNITS_CHECK: ${TRANSLATE_INDIAN_UNITS_CHECK:-shadow}
       # LLM に渡す報道日・公開日の時間帯 (2026-11-16、docs/article_time_contract.md §3): utc = 従来 / jst = 日本時間の日付
       LLM_REPORT_DATE_TZ: ${LLM_REPORT_DATE_TZ:-utc}
       # recap の発生日を保存しない (T6): 0 / shadow (ログ recap_event_date_null のみ) / 1
@@ -391,7 +392,8 @@ services:
       # 1=triage の時点で候補を写し (LLM なし)、毎時保守チェーンの最後の段で pir・QW/QC/QD を判定して
       # geo_rescue_shadow に記録 / 0=止める (コードの既定 0)。件数・予算は判定の段の 1 回あたり
       GEO_RESCUE_JUDGED_SHADOW: ${GEO_RESCUE_JUDGED_SHADOW:-1}
-      GEO_RESCUE_SHADOW_PER_RUN: ${GEO_RESCUE_SHADOW_PER_RUN:-30}
+      # 11-28: 判定の段は 0 (学習版の採用 11-27 で比較は済み。写し = 入力の保存は続ける)
+      GEO_RESCUE_SHADOW_PER_RUN: ${GEO_RESCUE_SHADOW_PER_RUN:-0}
       GEO_RESCUE_SHADOW_BUDGET_SECONDS: ${GEO_RESCUE_SHADOW_BUDGET_SECONDS:-150}
       # 地政学の救済の学習版 (2026-11-17、CLAUDE.md §7 の 11-17 の行)。shadow = 判定の段で埋め込み + 問い 3 問 +
       # LR (config/models/geo_rescue_model.json) の判定を geo_rescue_learned_shadow に記録だけ。本番の救済は変えない。
@@ -438,8 +440,7 @@ services:
       # 11-20: 流出サイトの掲載どうしを頻出名の救済で結ばない (0 で従来)
       EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE: ${EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE:-1}
       EVENTNEWS_MERGE_HUB_RESCUE_BLOCK: ${EVENTNEWS_MERGE_HUB_RESCUE_BLOCK:-shadow}
-      # 台帳 claim の長さの関門 (0 / shadow / 1) と、長い claim を状況総括で第 1 文に描く (0 / 1)
-      LEDGER_CLAIM_LENGTH_GATE: ${LEDGER_CLAIM_LENGTH_GATE:-shadow}
+      # 長い台帳 claim を状況総括で第 1 文に描く (0 / 1。書き込みの長さの関門は 11-28 撤去)
       # 出典基盤を厳格な行だけで数える (0 / shadow / 1、2026-11-28)
       SOURCE_BASIS_COUNTED: ${SOURCE_BASIS_COUNTED:-shadow}
       SLOT_CLAIM_DISPLAY_FIRST_SENTENCE: ${SLOT_CLAIM_DISPLAY_FIRST_SENTENCE:-1}

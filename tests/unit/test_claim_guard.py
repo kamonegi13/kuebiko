@@ -27,6 +27,7 @@ NEW_CLAIM = "日本の重要インフラへの事前配置は横ばいで、新�
 def _subject_gate_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """関門の挙動を確かめるテストは on で回す (既定 shadow の検証は個別に env を消す)。"""
     monkeypatch.setenv(SUBJECT_GATE_ENV, "on")
+    monkeypatch.setenv("LEDGER_CLAIM_DIRECTION_GATE", "off")  # 向きの関門は別ファイルで検証
 
 
 def _prev(claim: str = OLD_CLAIM) -> RevisionRow:

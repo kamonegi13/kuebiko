@@ -7,12 +7,8 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.pipeline.summary_grounding import (
-    GATE_ENV,
     absent_actor_contradiction,
-    gate_mode,
     ungrounded_dates,
     ungrounded_numbers,
     ungrounded_reasons,
@@ -125,21 +121,3 @@ class TestUngroundedReasons:
 
     def test_clean_summary_has_no_reasons(self) -> None:
         assert ungrounded_reasons("CHAOS の被害に遭った。", body="CHAOS ransomware") == []
-
-
-class TestGateMode:
-    def test_default_is_shadow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(GATE_ENV, raising=False)
-
-        assert gate_mode() == "shadow"
-
-    @pytest.mark.parametrize("value", ["on", "off", "shadow"])
-    def test_known_values(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-        monkeypatch.setenv(GATE_ENV, value)
-
-        assert gate_mode() == value
-
-    def test_unknown_value_falls_back_to_shadow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(GATE_ENV, "bogus")
-
-        assert gate_mode() == "shadow"

@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
-from collections import Counter
-
 import pytest
 
 from src.cti.victim_country_fill import (
     ORG_HISTORY_MIN_ARTICLES,
+    ORG_HISTORY_MIN_FEEDS,
     FillMode,
+    HistoryRow,
+    OrgHistory,
     build_org_history,
     fill_mode,
     infer_victim_country,
@@ -25,7 +26,7 @@ def _infer(
     orgs: list[str] | None = None,
     article_type: str = "breaking",
     category: str = "breach",
-    history: dict[str, Counter[str]] | None = None,
+    history: dict[str, OrgHistory] | None = None,
 ) -> tuple[str, str] | None:
     fill = infer_victim_country(
         article_type=article_type,
@@ -111,43 +112,72 @@ class TestOrgLegalSuffix:
         assert _infer(orgs=["A Pty Ltd", "B S.p.A."]) is None
 
 
-class TestOrgHistory:
-    def _history(self, iso: str, n: int) -> dict[str, Counter[str]]:
-        return {"example cloud": Counter({iso: n})}
+def _record(
+    iso: str,
+    n: int,
+    *,
+    feeds: int = ORG_HISTORY_MIN_FEEDS,
+    untagged: int = 0,
+    other: dict[str, int] | None = None,
+) -> OrgHistory:
+    """単独の被害者として ``iso`` で n 記事 (媒体 feeds 種)。
 
-    def test_consistent_history_fills(self) -> None:
-        got = _infer(
+    ``untagged`` は国なしの単独の記録、``other`` は一覧記事の別の国の記録。
+    """
+    countries = {iso: n, **(other or {})}
+    return OrgHistory(
+        countries=countries,
+        single_by_country={iso: n},
+        single_feeds={iso: frozenset(f"feed{i}" for i in range(feeds))},
+        single_total=n + untagged,
+    )
+
+
+class TestOrgHistory:
+    def _history(self, record: OrgHistory) -> dict[str, OrgHistory]:
+        return {"example cloud": record}
+
+    def _infer_cloud(self, record: OrgHistory) -> tuple[str, str] | None:
+        return _infer(
             title="Example Cloud が侵害を公表",
             orgs=["Example Cloud"],
-            history=self._history("US", ORG_HISTORY_MIN_ARTICLES),
+            history=self._history(record),
         )
-        assert got == ("US", "org_history")
+
+    def test_consistent_history_fills(self) -> None:
+        assert self._infer_cloud(_record("US", ORG_HISTORY_MIN_ARTICLES)) == ("US", "org_history")
 
     def test_org_missing_from_title_does_not_fill(self) -> None:
         got = _infer(
             title="AI エージェントが隔離環境から脱出",
             orgs=["Example Cloud"],
-            history=self._history("US", 9),
+            history=self._history(_record("US", 9)),
         )
         assert got is None
 
     def test_too_few_articles_does_not_fill(self) -> None:
-        got = _infer(
-            title="Example Cloud が侵害を公表",
-            orgs=["Example Cloud"],
-            history=self._history("US", ORG_HISTORY_MIN_ARTICLES - 1),
-        )
-        assert got is None
+        assert self._infer_cloud(_record("US", ORG_HISTORY_MIN_ARTICLES - 1)) is None
 
-    def test_conflicting_history_does_not_fill(self) -> None:
-        history = {"example cloud": Counter({"US": 5, "NL": 1})}
-        assert _infer(title="Example Cloud 侵害", orgs=["Example Cloud"], history=history) is None
+    def test_single_feed_does_not_fill(self) -> None:
+        """1 媒体だけの記録は、その媒体の誤りが広がりうる。"""
+        assert self._infer_cloud(_record("US", 9, feeds=1)) is None
+
+    def test_other_country_in_list_posts_blocks(self) -> None:
+        """一覧記事の記録でも別の国があれば使わない (多国籍・誤った過去の記録)。"""
+        assert self._infer_cloud(_record("US", 9, other={"KR": 1})) is None
+
+    def test_mostly_untagged_org_does_not_fill(self) -> None:
+        """国なしの記録が多い組織は国が自明でない (世界規模のサービス・取引所の型)。"""
+        assert self._infer_cloud(_record("US", 4, untagged=100)) is None
+
+    def test_tagged_ratio_at_threshold_fills(self) -> None:
+        assert self._infer_cloud(_record("US", 4, untagged=4)) == ("US", "org_history")
 
     def test_list_posts_with_many_orgs_do_not_use_history(self) -> None:
         got = _infer(
             title="Example Cloud と Other Org",
             orgs=["Example Cloud", "Other Org"],
-            history=self._history("US", 9),
+            history=self._history(_record("US", 9)),
         )
         assert got is None
 
@@ -157,14 +187,14 @@ class TestOrgHistory:
 
 class TestConflicts:
     def test_rules_that_disagree_return_none(self) -> None:
-        history = {"架空商事株式会社": Counter({"US": 5})}
+        history = {"架空商事株式会社": _record("US", 5)}
         got = _infer(
             title="架空商事株式会社に不正アクセス", orgs=["架空商事株式会社"], history=history
         )
         assert got is None
 
     def test_rules_that_agree_keep_the_first_rule(self) -> None:
-        history = {"架空商事株式会社": Counter({"JP": 5})}
+        history = {"架空商事株式会社": _record("JP", 5)}
         got = _infer(
             title="架空商事株式会社に不正アクセス", orgs=["架空商事株式会社"], history=history
         )
@@ -172,20 +202,41 @@ class TestConflicts:
 
 
 class TestBuildOrgHistory:
-    def test_only_single_org_articles_with_iso_count(self) -> None:
-        rows = [
-            ("a1", "Example Cloud", "US", 1),
-            ("a2", "example cloud", "US", 1),
-            ("a3", "Example Cloud", "NL", 3),  # 一覧記事 (被害組織が複数) は数えない
-            ("a4", "Example Cloud", None, 1),  # 国なしは数えない
-            ("a5", "Example Cloud", "", 1),
+    def test_counts_all_records(self) -> None:
+        rows: list[HistoryRow] = [
+            ("a1", "Example Cloud", "US", 1, "Feed A"),
+            ("a2", "example cloud", "US", 1, "Feed B"),
+            ("a3", "Example Cloud", "NL", 3, "Feed A"),  # 一覧記事: 国の食い違いにだけ数える
+            ("a4", "Example Cloud", None, 1, "Feed C"),  # 国なし: 単独の記録の総数にだけ数える
+            ("a5", "Example Cloud", "", 1, "Feed C"),
         ]
-        history = build_org_history(rows)
-        assert history == {"example cloud": Counter({"US": 2})}
+        got = build_org_history(rows)["example cloud"]
+        assert got.countries == {"US": 2, "NL": 1}
+        assert got.single_by_country == {"US": 2}
+        assert got.single_feeds == {"US": frozenset({"Feed A", "Feed B"})}
+        assert got.single_total == 4
 
     def test_same_article_id_is_counted_once(self) -> None:
-        rows = [("a1", "Example Cloud", "US", 1), ("a1", "Example Cloud", "US", 1)]
-        assert build_org_history(rows)["example cloud"]["US"] == 1
+        rows: list[HistoryRow] = [
+            ("a1", "Example Cloud", "US", 1, "Feed A"),
+            ("a1", "Example Cloud", "NL", 1, "Feed A"),  # 古い行 (新しい順で後) は数えない
+        ]
+        got = build_org_history(rows)["example cloud"]
+        assert got.countries == {"US": 1}
+        assert got.single_total == 1
+
+    def test_built_history_drives_the_rule(self) -> None:
+        rows: list[HistoryRow] = [
+            ("a1", "Example Cloud", "US", 1, "Feed A"),
+            ("a2", "Example Cloud", "US", 1, "Feed B"),
+            ("a3", "Example Cloud", "US", 1, "Feed A"),
+        ]
+        got = _infer(
+            title="Example Cloud が侵害を公表",
+            orgs=["Example Cloud"],
+            history=build_org_history(rows),
+        )
+        assert got == ("US", "org_history")
 
 
 class TestFillMode:
