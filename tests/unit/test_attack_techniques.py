@@ -9,12 +9,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import structlog.testing
+
 from src.cti.attack_techniques import (
+    DEFAULT_CATALOG_PATH,
     TechniqueInfo,
     load_technique_catalog,
+    merge_technique_catalogs,
     parse_technique_catalog,
     save_technique_catalog,
 )
+from src.cti.ttp_evidence import limit_techniques
 
 _OBJECTS: list[dict[str, Any]] = [
     {
@@ -79,3 +84,74 @@ def test_save_and_load_roundtrip(tmp_path: Path) -> None:
 def test_missing_catalog_is_empty(tmp_path: Path) -> None:
     load_technique_catalog.cache_clear()
     assert load_technique_catalog(str(tmp_path / "none.json")) == {}
+
+
+# ---- ICS / Mobile マトリクス (2026-11-28) ----
+
+_ICS_OBJECTS: list[dict[str, Any]] = [
+    {
+        "type": "attack-pattern",
+        "id": "attack-pattern--ics1",
+        "name": "Modify Parameter",
+        "external_references": [{"source_name": "mitre-ics-attack", "external_id": "T0836"}],
+        "kill_chain_phases": [
+            {"kill_chain_name": "mitre-ics-attack", "phase_name": "impair-process-control"}
+        ],
+    }
+]
+_MOBILE_OBJECTS: list[dict[str, Any]] = [
+    {
+        "type": "attack-pattern",
+        "id": "attack-pattern--mob1",
+        "name": "Application Discovery",
+        "external_references": [{"source_name": "mitre-mobile-attack", "external_id": "T1418"}],
+        "kill_chain_phases": [
+            {"kill_chain_name": "mitre-mobile-attack", "phase_name": "discovery"}
+        ],
+    }
+]
+
+
+def test_parse_catalog_reads_ics_and_mobile_ids() -> None:
+    ics = parse_technique_catalog(_ICS_OBJECTS)
+    mobile = parse_technique_catalog(_MOBILE_OBJECTS)
+    assert ics["T0836"].tactics == ("impair-process-control",)
+    assert mobile["T1418"].tactics == ("discovery",)
+
+
+def test_merge_catalogs_is_pure_and_first_wins() -> None:
+    a = parse_technique_catalog(_OBJECTS)
+    b = parse_technique_catalog(_ICS_OBJECTS)
+    clash = {"T1566": TechniqueInfo("T1566", "Other", (), None)}
+    before = dict(a)
+    merged = merge_technique_catalogs(a, b, clash)
+    assert {"T1566", "T0836"} <= merged.keys()
+    assert merged["T1566"].name == "Phishing"
+    assert a == before and "T0836" not in a
+
+
+def test_default_catalog_path_is_absolute_and_package_relative() -> None:
+    assert DEFAULT_CATALOG_PATH.is_absolute()
+    assert DEFAULT_CATALOG_PATH.parts[-3:] == ("data", "cti", "attack_techniques.json")
+    assert (DEFAULT_CATALOG_PATH.parents[2] / "src" / "cti" / "attack_techniques.py").exists()
+
+
+def test_missing_catalog_logs_error(tmp_path: Path) -> None:
+    load_technique_catalog.cache_clear()
+    with structlog.testing.capture_logs() as logs:
+        assert load_technique_catalog(str(tmp_path / "none.json")) == {}
+    assert any(
+        r["event"] == "attack_technique_catalog_missing" and r["log_level"] == "error" for r in logs
+    )
+
+
+def test_limit_techniques_keeps_ics_and_mobile_ids_with_merged_catalog() -> None:
+    cat = merge_technique_catalogs(
+        parse_technique_catalog(_OBJECTS),
+        parse_technique_catalog(_ICS_OBJECTS),
+        parse_technique_catalog(_MOBILE_OBJECTS),
+    )
+    kept = limit_techniques(
+        ["T1566", "T0836", "T1418", "T0999"], [], "", mode="on", catalog=cat.keys()
+    )
+    assert kept == ["T1566", "T0836", "T1418"]  # 実在しない T0999 だけ落ちる

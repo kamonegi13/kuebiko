@@ -1231,6 +1231,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: ORG_IDENTITY_CONTEXT_WINDOW
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: s27 の切替 (再学習・しきい値の確認) と同時にだけ 1 にする
+  doc: CLAUDE.md §7 (11-28)
 - name: ORG_IDENTITY_ORG_QUESTION_V2
   code_default: '0'
   compose_default: '0'

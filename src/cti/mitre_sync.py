@@ -42,6 +42,12 @@ MITRE_ENTERPRISE_URL = (
     "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/"
     "enterprise-attack/enterprise-attack.json"
 )
+_ATTACK_STIX_BASE = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/"
+#: 技術の辞書にだけ足す ICS・Mobile マトリクス (アクター辞書は enterprise のまま)。
+MITRE_EXTRA_MATRIX_URLS = (
+    _ATTACK_STIX_BASE + "ics-attack/ics-attack.json",
+    _ATTACK_STIX_BASE + "mobile-attack/mobile-attack.json",
+)
 _FETCH_TIMEOUT_SECONDS = 120.0
 _MAX_REFERENCES = 8
 _TRANSLATE_MAX_TOKENS = 2000
@@ -253,6 +259,38 @@ def parse_mitre_bundle(objects: list[dict[str, Any]]) -> list[MitreGroup]:
     return out
 
 
+async def _fetch_extra_matrix_objects(
+    urls: tuple[str, ...] = MITRE_EXTRA_MATRIX_URLS,
+) -> list[dict[str, Any]]:
+    """ICS・Mobile の STIX objects を取る。1 つでも失敗したら例外 (半端な辞書を保存しない)。"""
+    objects: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=_FETCH_TIMEOUT_SECONDS, follow_redirects=True) as client:
+        for url in urls:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            objects.extend(resp.json().get("objects", []))
+    return objects
+
+
+async def _save_technique_catalog(enterprise_objects: list[dict[str, Any]]) -> None:
+    """enterprise + ICS + Mobile の技術の辞書を保存する。失敗時は保存せず警告 (旧辞書を残す)。"""
+    try:
+        from src.cti.attack_techniques import (
+            merge_technique_catalogs,
+            parse_technique_catalog,
+            save_technique_catalog,
+        )
+
+        extra = await _fetch_extra_matrix_objects()
+        catalog = merge_technique_catalogs(
+            parse_technique_catalog(enterprise_objects), parse_technique_catalog(extra)
+        )
+        save_technique_catalog(catalog)
+        _log.info("attack_technique_catalog_saved", techniques=len(catalog))
+    except Exception as e:  # noqa: BLE001
+        _log.warning("attack_technique_catalog_failed", error=str(e)[:160])
+
+
 async def fetch_mitre_groups(url: str = MITRE_ENTERPRISE_URL) -> list[MitreGroup]:
     """MITRE ATT&CK enterprise STIX を取得してパースする。"""
     _log.info("mitre_sync_fetch_start", url=url)
@@ -262,14 +300,7 @@ async def fetch_mitre_groups(url: str = MITRE_ENTERPRISE_URL) -> list[MitreGroup
     objects = resp.json().get("objects", [])
     groups = parse_mitre_bundle(objects)
     # 同じ bundle から技術の辞書 (名前・戦術・親技術) も作る (2026-09-27)。失敗しても同期は続ける
-    try:
-        from src.cti.attack_techniques import parse_technique_catalog, save_technique_catalog
-
-        catalog = parse_technique_catalog(objects)
-        save_technique_catalog(catalog)
-        _log.info("attack_technique_catalog_saved", techniques=len(catalog))
-    except Exception as e:  # noqa: BLE001
-        _log.warning("attack_technique_catalog_failed", error=str(e)[:160])
+    await _save_technique_catalog(objects)
     _log.info("mitre_sync_fetch_done", groups=len(groups))
     return groups
 

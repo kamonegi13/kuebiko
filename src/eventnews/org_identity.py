@@ -58,6 +58,11 @@ OPUS_SAME_ORG_CRITERIA = (
     "表記違い・略称・翻訳・旧社名・運営会社とそのサービス名・親会社と子会社は同じ組織"
 )
 _LEGACY_SAME_ORG_CRITERIA = "表記違い・略称・翻訳・旧社名は同じ組織"
+#: 1 のとき、問いに載せる文脈を「名前の前後」の窓にする (既定 0 = 文頭から切る従来の形)。
+#: 従来は名前を含む文の**先頭**から 130 字で切るため、長い文で名前が後ろにあると文脈から名前が
+#: 消えた (2026-11-28 教師監査: 判定した組の約 24%)。問いの入力が変わる = 学習・しきい値の前提が
+#: 変わるので、s27 の切替 (再学習・しきい値の確認) と同時にだけ 1 にする。
+CONTEXT_WINDOW_ENV = "ORG_IDENTITY_CONTEXT_WINDOW"
 Mode = Literal["off", "shadow", "on"]
 
 #: 本文の cos がこれ以上の記事の組だけ名前を調べる (30 日の実測: 1 時間あたり 5〜6 組)。
@@ -186,11 +191,32 @@ def candidate_name_pairs(
     return [(a, b) for _, _, a, b in scored[:limit]]
 
 
+def _window_around(sentence: str, name: str, limit: int) -> str:
+    """``sentence`` から ``name`` の出現位置を中心に ``limit`` 字を切る (短ければそのまま)。"""
+    if len(sentence) <= limit:
+        return sentence
+    idx = sentence.casefold().find(name.casefold())
+    if idx < 0:  # 正規化 (NFKC) でしか一致しない表記: 正規化した文で探す
+        idx = (
+            unicodedata.normalize("NFKC", sentence)
+            .casefold()
+            .find(unicodedata.normalize("NFKC", name).casefold())
+        )
+    if idx < 0:
+        return sentence[:limit]
+    start = idx - max(0, limit - len(name)) // 2
+    start = min(max(0, start), len(sentence) - limit)
+    return sentence[start : start + limit]
+
+
 def context_sentence(title: str, body: str, summary: str, name: str) -> str:
     """記事の中で名前が出る最初の 1 文。見つからなければ見出し。
 
     名前だけの短い文 (社名の見出し行など) は文脈にならないので、あれば次の文を優先する。
+    旗 ``ORG_IDENTITY_CONTEXT_WINDOW`` が 1 なら、長い文は名前の前後の窓で切る
+    (従来は文頭から切るため名前が文脈から落ちることがあった)。
     """
+    windowed = _flag_on(CONTEXT_WINDOW_ENV)
     needle = unicodedata.normalize("NFKC", name).casefold()
     text = f"{title}。{body or summary}"
     stub: str | None = None
@@ -199,6 +225,8 @@ def context_sentence(title: str, body: str, summary: str, name: str) -> str:
             continue
         stripped = sentence.strip()
         if len(stripped) >= len(needle) + _STUB_EXTRA_CHARS:
+            if windowed:
+                return _window_around(stripped, name, _CONTEXT_CHARS)
             return stripped[:_CONTEXT_CHARS]
         stub = stub or stripped
     return (stub or title)[:_CONTEXT_CHARS]
