@@ -104,5 +104,5 @@
 
 ### 6.5 学習した判定役
 
-- `config/models/pair_judge_v3.json` (ブランチ `feat/grouping-one-path`、sha256 `c426d44a…`): 884 組 (same 339)、特徴 = v2 の前半 31 列 + v3 の 4 択。
+- `config/models/pair_judge_v3.json` (ブランチ `feat/grouping-one-path`、sha256 `08e1ca1d…`): 884 組 (same 339)、特徴 = v2 の前半 31 列 + v3 の 4 択。
   τ = **0.7495** (out-of-fold で 2·FP + FN が最小、そのときの適合 0.938・回収 0.802)。B25 の事後の探索の 0.70 に近い。
