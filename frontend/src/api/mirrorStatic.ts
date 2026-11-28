@@ -8,6 +8,7 @@
 import type { ArticleFeedResponse } from "./articles";
 import type { EventNewsDetail, EventNewsListItem, EventNewsQuery } from "./eventnews";
 import { filterMirrorEvents, type MirrorEventNewsItem } from "./mirrorEventsFilter";
+import { createShardResolver, type MirrorItemResult, type ShardCounts, type ShardKind } from "./mirrorShards";
 
 /** 書き出したデータの置き場 (ページの基底に対する相対)。 */
 import { STATIC_TTL_MS, ttlCached } from "./ttlCache";
@@ -28,6 +29,8 @@ export interface MirrorMeta {
   events_truncated?: boolean;
   /** 載っている事象のうち最も古い最終報道時刻。切れているとき、ここより前の事象は無い。 */
   events_oldest_reported_at?: string | null;
+  /** 詳細の束の数 (2026-11-28〜)。無い写しは詳細が 1 件 1 ファイル。 */
+  shards?: ShardCounts;
 }
 
 async function getJson<T>(path: string): Promise<T> {
@@ -36,16 +39,14 @@ async function getJson<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-/** id → ファイル名。書き出し側 (_safe_name) と **同じ規則**でなければ引けない。
- *  記事 id は URL をそのまま使う経路があるため、ハッシュに落として桁を揃える。 */
-/** 書き出し側 export_mirror.py `_safe_name` と **同じ規則**。
- *  ここを唯一の実装にする — 2 つ持つとどちらかがずれ、ファイルが見つからない形で出る。 */
-export async function fileName(id: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
-  return [...new Uint8Array(buf)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")
-    .slice(0, 32);
+/** id → ファイル名 (実装は mirrorShards.ts の 1 箇所。書き出し側 `_safe_name` と同じ規則)。 */
+export { fileName } from "./mirrorShards";
+
+/** 無い・JSON でない (静的配信は無い path に index.html を 200 で返す) なら null。 */
+async function getJsonOrNull(path: string): Promise<unknown | null> {
+  const r = await fetch(`${DATA_BASE}${path}`, { credentials: "same-origin" });
+  if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return null;
+  return r.json();
 }
 
 
@@ -62,6 +63,24 @@ const loadEvents = ttlCached(
   STATIC_TTL_MS,
 );
 
+const resolveItem = createShardResolver({
+  loadShardCounts: async () => (await loadMeta()).shards,
+  fetchJson: getJsonOrNull,
+  ttlMs: STATIC_TTL_MS,
+});
+
+/** 記事・事象の詳細を写しから引く (束 → 旧 1 件 1 ファイル)。無ければ found=false。 */
+export function fetchMirrorItem(kind: ShardKind, id: string): Promise<MirrorItemResult> {
+  return resolveItem(kind, id);
+}
+
+/** 詳細を引き、無ければ従来の静的配信と同じ「404 Not Found」で失敗させる。 */
+async function requireItem<T>(kind: ShardKind, id: string): Promise<T> {
+  const r = await resolveItem(kind, id);
+  if (!r.found) throw new Error("404 Not Found");
+  return r.item as T;
+}
+
 /** 写しの素性を読む。 */
 export function fetchMirrorMeta(): Promise<MirrorMeta> {
   return loadMeta();
@@ -77,7 +96,7 @@ export async function fetchArticlesStatic(limit = 200): Promise<ArticleFeedRespo
 }
 
 export async function fetchArticleDetailStatic(articleId: string): Promise<unknown> {
-  return getJson(`/articles/${await fileName(articleId)}.json`);
+  return requireItem<unknown>("articles", articleId);
 }
 
 
@@ -93,5 +112,5 @@ export async function fetchEventNewsStatic(
 }
 
 export async function fetchEventNewsDetailStatic(id: string): Promise<EventNewsDetail> {
-  return getJson<EventNewsDetail>(`/eventnews/${await fileName(id)}.json`);
+  return requireItem<EventNewsDetail>("eventnews", id);
 }

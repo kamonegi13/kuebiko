@@ -411,6 +411,23 @@ describe("一覧の全件ファイル", () => {
   });
 
   // status=posted 以外は写し (= status=posted のみ書き出し済み) では救えない。
+  // 詳細は束 (shards) から引く (2026-11-28)。束の番号は mirrorShards.test.ts が書き出し側と固定する。
+  // ⚠ meta は mirrorStatic のモジュール内で 5 分握るので、この 2 本は同じ meta を使う。
+  test("記事の詳細は束から返す", async () => {
+    served["/data/meta.json"] = { shards: { articles: 128, eventnews: 160 } };
+    served["/data/shards/articles/015.json"] = { items: [{ id: "ev-123", item: { title: "束" } }] };
+    const r = await fetch(`/api/v1/articles/${encodeURIComponent("ev-123")}`);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ title: "束" });
+  });
+
+  test("束に無い記事の詳細は従来どおり 501 (写しに無い)", async () => {
+    served["/data/meta.json"] = { shards: { articles: 128, eventnews: 160 } };
+    served["/data/shards/articles/064.json"] = { items: [] };
+    const r = await fetch(`/api/v1/articles/${encodeURIComponent("https://example.com/a?token=x")}`);
+    expect(r.status).toBe(501);
+  });
+
   test("status=posted 以外は 501 にする", async () => {
     served["/data/articles.json"] = { articles: [fixtureArticle({})], count: 1 };
     const r = await fetch("/api/v1/articles?status=draft&limit=30");
