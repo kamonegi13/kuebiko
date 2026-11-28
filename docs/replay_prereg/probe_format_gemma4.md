@@ -56,13 +56,15 @@
 
 - 本番のコンテナでは回さない。`docker compose run --rm --no-deps` の使い捨てのコンテナで、DB は読み取り専用
   (`PGOPTIONS=-c default_transaction_read_only=on`)、`LLM_USAGE_LOCAL=0`。Ollama は本番と共有するので、本番のジョブが実行中の間
-  (`/api/v1/jobs` の last_run.status=running) と毎時 :58〜:06・:28〜:34 は止まって待つ。
+  (`/api/v1/jobs` の last_run.status=running) と毎時 :00〜:19・:28〜:34 は止まって待つ。評価の GPU は全体で 1 本ずつ (`scripts/gpu_eval_lock.sh` の下で実行)。
 - 同じ項目の腕は続けて当てる (温度 0 で決定的。順は項目ごとに固定)。
 - 出力: `data/eval/probe_format_gemma4/` (確率のみ、本文は書かない)。
 
 ## 6. 変更履歴
 
 (結果を見る前の変更はここに日時・項目・前後・理由を書く。結果を見た後の変更は探索的扱い。)
+
+- 2026-11-28 09:10 (結果の前、0 件の時点): 待つ帯を :58〜:06 から **:00〜:19** に広げ、`scripts/gpu_eval_lock.sh` の下で実行する。理由: 評価の並走が本番の毎時の収集と GPU を取り合っていた (調整役の規則)。判定・指標・線は不変。
 
 ## 7. 結果
 
