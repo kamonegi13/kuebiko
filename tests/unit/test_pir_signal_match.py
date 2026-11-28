@@ -472,3 +472,17 @@ def test_pir_match_property_vocab_covers_all_leaf_properties() -> None:
     vocab = get_vocabulary("pir_match_property")
     assert vocab is not None
     assert frozenset(vocab.values()) == KNOWN_PROPERTIES
+
+
+def test_has_actor_leaf_uses_subject_or_actor_entities(monkeypatch: pytest.MonkeyPatch) -> None:
+    """出力監査 11-28 P12: 帰属の有無で「日本標的の攻撃」を絞れる leaf。"""
+    from src.pir.signal_match import validate_match_tree
+
+    node = {"property": "has_actor", "op": "is_true"}
+    assert validate_match_tree(node) == ([], [])
+    monkeypatch.setattr("src.pir.signal_match._subject_gated", lambda f: False)
+    assert evaluate_match(node, ArticleFacts(actor_values=frozenset({"apt-x"})))[0] is True
+    assert evaluate_match(node, ArticleFacts())[0] is False
+    monkeypatch.setattr("src.pir.signal_match._subject_gated", lambda f: True)
+    assert evaluate_match(node, ArticleFacts(subject_ids=frozenset({"a1"})))[0] is True
+    assert evaluate_match(node, ArticleFacts(actor_values=frozenset({"apt-x"})))[0] is False
