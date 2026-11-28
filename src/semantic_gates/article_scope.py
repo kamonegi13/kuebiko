@@ -85,7 +85,13 @@ def scope_code(decision: GateDecision) -> ScopeCode:
 
 @dataclass(frozen=True)
 class RegexScope:
-    """置き換え対象の辞書 (正規表現) の判定。どれか 1 つが真なら ``multi``。"""
+    """置き換え対象の辞書 (正規表現) の判定。
+
+    ``multi`` はまとめ・日報・recap の題のどれか。掲載の形 (``leak_form``) は旗として記録するが
+    ``multi`` に含めない: ``leak_listing`` は「流出サイトの掲載の形」(1 件の掲載も束も) を見分ける
+    関門で、範囲の判定ではない (1 件の掲載は範囲としては「単一」。11-28 の測定で母集団の
+    食い違い 285 件のうち 155 件がこの写像の誤り、docs/semantic_gates_v1_result.md)。
+    """
 
     periodical_title: bool
     roundup_article: bool
@@ -95,7 +101,7 @@ class RegexScope:
 
     @property
     def multi(self) -> bool:
-        return self.roundup_article or self.digest or self.leak_form or self.recap_type
+        return self.roundup_article or self.digest or self.recap_type
 
     @property
     def label(self) -> str:

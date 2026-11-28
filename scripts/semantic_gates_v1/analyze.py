@@ -29,7 +29,7 @@ from src.semantic_gates.claim_direction import (  # noqa: E402
 )
 
 KINDS = ("advisory", "exploitation", "breach", "stats", "roundup", "other", "")
-_ENUM = re.compile(r"[①-⑩]|[0-9]️?⃣|・|(?m)^\s*\d+[.)]")
+_ENUM = re.compile(r"(?m)[①-⑩]|[0-9]\ufe0f?\u20e3|・|^\s*\d+[.)]")
 _CVE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
 SEED = 1128
 

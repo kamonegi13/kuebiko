@@ -187,7 +187,8 @@ def test_regex_scope_calls_production_detectors() -> None:
     weekly = sc.regex_scope(article_id="x", title="Weekly Threat Roundup #12")
     assert weekly.periodical_title and weekly.roundup_article and weekly.label == sc.MULTI
     leak = sc.regex_scope(article_id="rl_123", title="example victim")
-    assert leak.leak_form and leak.label == sc.MULTI
+    # 掲載の形は記録するが範囲の「複数」には数えない (1 件の掲載は範囲としては単一)
+    assert leak.leak_form and leak.label == sc.BASELINE_NOT_MULTI
     single = sc.regex_scope(article_id="y", title="Vendor patches a critical flaw")
     assert not single.multi and single.label == sc.BASELINE_NOT_MULTI
     assert set(single.flags()) == {
