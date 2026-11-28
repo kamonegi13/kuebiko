@@ -7,8 +7,6 @@ from collections.abc import Sequence
 from src.synthesis.grounded.pattern_case import PatternCase, first_full_sentence
 from src.synthesis.grounded.patterns import NotableCase, Pattern, PatternPlan
 
-#: 決定論の文に並べる事案の題の上限 (超えたら「ほか N 件」)
-TITLES_MAX = 5
 QUIET_HEADLINE = "確度をもって報告できる横断の動きはない。"
 NO_MOVE_HEADLINE = "本期間に確度ある主要判定は得られなかった。"
 
@@ -17,19 +15,17 @@ def _bare(title: str) -> str:
     return title.strip().rstrip("。")
 
 
-def _titles(cases: Sequence[PatternCase]) -> str:
-    shown = "、".join(_bare(c.title) for c in cases[:TITLES_MAX])
-    more = len(cases) - TITLES_MAX
-    return f"{shown}、ほか {more} 件" if more > 0 else shown
-
-
 def pattern_marks(p: Pattern) -> str:
     return f"{p.count} 件 (うち S3 {p.s3_count})"
 
 
 def fallback_pattern_text(p: Pattern) -> str:
-    """「{地域}の{種別}: {件数} 件 (うち S3 {n})。{事案の短い題}、…」。"""
-    return f"{p.region}の{p.kind_label}: {pattern_marks(p)}。{_titles(p.cases)}。"
+    """「{件数} 件 (うち S3 {n})。」(出力監査 11-28 P13)。
+
+    節は「【{地域}の{種別}】{この文}」の直後に事案の題を 1 行ずつ並べるので、地域・種別と題を
+    文に重ねない (旧: 題を読点で 5 件連結した文の後に同じ題の箇条が続いた)。
+    """
+    return f"{pattern_marks(p)}。"
 
 
 def fallback_notable_text(n: NotableCase) -> str:
@@ -60,15 +56,18 @@ def _second_case(plan: PatternPlan, top: PatternCase) -> PatternCase | None:
     return max(others, key=lambda c: (c.weight, -c.rank), default=None)
 
 
-def fallback_headline(plan: PatternPlan, moved_questions: Sequence[str] = ()) -> str:
+def fallback_headline(
+    plan: PatternPlan, moved_questions: Sequence[str] = (), *, with_extra: bool = True
+) -> str:
     """見出しの決定論の文。最も重い事案 + 高々もう 1 件、2 文以内、件数は書かない。
 
-    事案が無い日は静かな日の文。
+    事案が無い日は静かな日の文。``with_extra=False`` (SYNTHESIS_HEADLINE_PATTERN=1) は
+    「注目: 題」を足さない。
     """
     if plan.headline_subjects:
         top = plan.headline_subjects[0]
         text = f"{_pattern_label(plan, top)}{_bare(top.title)}。"
-        second = _second_case(plan, top)
+        second = _second_case(plan, top) if with_extra else None
         return text + (f"注目: {_bare(second.title)}。" if second else "")
     if moved_questions:
         return "動いた常設の問い: " + "、".join(moved_questions) + "。"

@@ -23,6 +23,7 @@ from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded.estimate import Estimate
 from src.synthesis.grounded.passes import _render
 from src.synthesis.grounded.pattern_case import PatternCase, first_full_sentence
+from src.synthesis.grounded.headline_pattern import headline_pattern_mode
 from src.synthesis.grounded.pattern_fallback import fallback_headline
 from src.synthesis.grounded.pattern_gates import GatedTexts, GateStats, gate_patterns
 from src.synthesis.grounded.pattern_sections import assemble_pattern_sections
@@ -109,6 +110,7 @@ def build_prompt(plan: PatternPlan, period_label: str) -> str:
         rest=[_case_view(c) for c in plan.rest],
         standing=standing,
         subjects=[{"title": c.title} for c in plan.headline_subjects],
+        headline_pattern=headline_pattern_mode() == "1" and bool(plan.patterns),
     )
 
 
