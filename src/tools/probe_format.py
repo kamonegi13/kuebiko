@@ -17,6 +17,19 @@ GEMMA4_FORMAT_ENV = "DECISION_PROBE_GEMMA4_FORMAT"
 PROBE_FORMAT_GEMMA3 = "gemma3_turns"
 #: 旗 1 = 学習 (train_lora.py の encode) と同じ BOS + Gemma 4 の区切り。
 PROBE_FORMAT_GEMMA4 = "gemma4_turns_bos"
+#: 旗 1 で Gemma 4 の区切りにする step (``Step`` の値)。**較正し直した本番の判定だけ** (しきい値・学習版を
+#: Gemma 4 の確率で作り直したもの)。ここに無い step は旗に関わらず Gemma 3 の区切りのまま —
+#: 群化の対の問い (``pair_judge``: pair_judge_v2 の shadow・``dedup_pair_probe``) は判定待ちの記録が
+#: 旧い目盛りで集まっているため s27 の切替まで動かさない (11-28 調整役の判断)。深刻さ C (``severity_axes``、
+#: 停止中)・``assign_evidence_judge`` (無効) も同じ。
+GEMMA4_FORMAT_STEPS: frozenset[str] = frozenset(
+    {
+        "geo_rescue_judge",
+        "thin_body_judge",
+        "org_identity_judge",
+        "pir_focus_claim_judge",
+    }
+)
 #: 形式ごとの表のキーの接尾辞 (Gemma 3 は接尾辞なし = 既存のキーのまま)。
 FORMAT_KEY_SUFFIX: dict[str, str] = {PROBE_FORMAT_GEMMA3: "", PROBE_FORMAT_GEMMA4: "@gemma4"}
 
@@ -27,11 +40,18 @@ def gemma4_format_enabled() -> bool:
 
 
 def current_probe_format() -> str:
-    """いまの raw の組み方の名前。"""
+    """旗の段の形式の名前 (道具のファイル名用)。判定ごとの形式は ``probe_format_for``。"""
     return PROBE_FORMAT_GEMMA4 if gemma4_format_enabled() else PROBE_FORMAT_GEMMA3
 
 
-def format_key(model: str, probe_format: str | None = None) -> str:
+def probe_format_for(step: str) -> str:
+    """その step の判定が使う形式。旗 1 かつ ``GEMMA4_FORMAT_STEPS`` の step だけ Gemma 4。"""
+    value = str(getattr(step, "value", step))
+    if gemma4_format_enabled() and value in GEMMA4_FORMAT_STEPS:
+        return PROBE_FORMAT_GEMMA4
+    return PROBE_FORMAT_GEMMA3
+
+
+def format_key(model: str, probe_format: str) -> str:
     """モデル名 + 形式の表のキー。Gemma 3 はモデル名そのもの (既存の表と同じ)。"""
-    fmt = current_probe_format() if probe_format is None else probe_format
-    return model.strip() + FORMAT_KEY_SUFFIX[fmt]
+    return model.strip() + FORMAT_KEY_SUFFIX[probe_format]

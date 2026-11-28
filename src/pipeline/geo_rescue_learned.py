@@ -28,7 +28,7 @@ from numpy.typing import ArrayLike
 
 from src.logging_config import get_logger
 from src.pipeline.geo_rescue_cues import is_cyber_geo_cue
-from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, current_probe_format
+from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, probe_format_for
 
 _log = get_logger(__name__)
 
@@ -157,7 +157,7 @@ def load_model(path: Path | None = None) -> LearnedModel | None:
     ``probe_format`` が本番の形式と違えば ``None`` (警告 ``geo_rescue_model_format_mismatch``)。
     学習版の呼び手は ``None`` で v2 の判定に戻る。
     """
-    fmt = current_probe_format()
+    fmt = probe_format_for("geo_rescue_judge")
     p = path or MODEL_PATH_BY_FORMAT[fmt]
     if not p.exists():
         _log.warning("geo_rescue_model_missing", path=p.name)

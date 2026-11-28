@@ -11,19 +11,24 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
+import ollama
 import pytest
 
 import src.pipeline.geo_rescue_learned as gl
 from src.pipeline import geo_rescue_judge as gj
 from src.storage.repo_org_identity import FORM_VERSION, current_form_version
+from src.tools import decision_probe as dp
 from src.tools import probe_thresholds as pt
-from src.tools.model_tiers import Step
+from src.tools.model_tiers import Step, invalidate_model_tiers_cache
 from src.tools.probe_format import (
     GEMMA4_FORMAT_ENV,
+    GEMMA4_FORMAT_STEPS,
     PROBE_FORMAT_GEMMA3,
     PROBE_FORMAT_GEMMA4,
     current_probe_format,
     format_key,
+    probe_format_for,
 )
 
 S26R = "kuebiko-sft:s26r"
@@ -45,14 +50,16 @@ def flag_on(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.usefixtures("flag_off")
 def test_flag_off_key_is_model_name() -> None:
     assert current_probe_format() == PROBE_FORMAT_GEMMA3
-    assert format_key(f" {S26R} ") == S26R
+    assert probe_format_for(Step.THIN_BODY_JUDGE) == PROBE_FORMAT_GEMMA3
+    assert format_key(f" {S26R} ", PROBE_FORMAT_GEMMA3) == S26R
     assert current_form_version() == FORM_VERSION
 
 
 @pytest.mark.usefixtures("flag_on")
 def test_flag_on_key_has_suffix() -> None:
     assert current_probe_format() == PROBE_FORMAT_GEMMA4
-    assert format_key(S26R) == f"{S26R}@gemma4"
+    assert probe_format_for(Step.THIN_BODY_JUDGE) == PROBE_FORMAT_GEMMA4
+    assert format_key(S26R, PROBE_FORMAT_GEMMA4) == f"{S26R}@gemma4"
     assert format_key(S26R, PROBE_FORMAT_GEMMA3) == S26R
     assert current_form_version() == f"{FORM_VERSION}@gemma4"
 
@@ -172,3 +179,131 @@ def test_shipped_models_carry_their_format() -> None:
     for fmt, path in gl.MODEL_PATH_BY_FORMAT.items():
         raw = json.loads(path.read_text(encoding="utf-8"))
         assert raw.get("probe_format", PROBE_FORMAT_GEMMA3) == fmt
+
+
+# ---------- 判定ごとの形式 (旗 1 でも群化の対の問いは Gemma 3 のまま) ----------
+
+
+class _Cfg:
+    ollama_base_url = "http://localhost:11434"
+
+
+@pytest.fixture
+def sent_prompts(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Ollama への raw の prompt を記録する (モデルは BUILTIN = 接頭辞つき SFT の raw 経路)。"""
+    monkeypatch.setenv("MODEL_TIERS_CONFIG_DB", "0")
+    invalidate_model_tiers_cache()
+    got: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert request.url.path == "/api/generate" and body["raw"] is True
+        got.append(body["prompt"])
+        top = [{"token": "Yes", "logprob": -0.1}, {"token": "No", "logprob": -2.0}]
+        return httpx.Response(
+            200,
+            json={
+                "model": "m",
+                "created_at": "2026-11-28T00:00:00Z",
+                "response": "Yes",
+                "done": True,
+                "logprobs": [{"token": "Yes", "logprob": -0.1, "top_logprobs": top}],
+            },
+        )
+
+    real = ollama.AsyncClient
+
+    def factory(*_a: Any, **_k: Any) -> ollama.AsyncClient:
+        return real(host="http://localhost:11434", transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(ollama, "AsyncClient", factory)
+    return got
+
+
+def test_allowlist_is_the_recalibrated_production_steps() -> None:
+    assert {
+        Step.GEO_RESCUE_JUDGE.value,
+        Step.THIN_BODY_JUDGE.value,
+        Step.ORG_IDENTITY_JUDGE.value,
+        Step.PIR_FOCUS_CLAIM_JUDGE.value,
+    } == GEMMA4_FORMAT_STEPS
+
+
+@pytest.mark.usefixtures("flag_on")
+@pytest.mark.parametrize(
+    "step",
+    [Step.PAIR_JUDGE, Step.SEVERITY_AXES, Step.ASSIGN_EVIDENCE_JUDGE],
+)
+def test_flag_on_keeps_gemma3_for_other_steps(step: Step) -> None:
+    assert probe_format_for(step) == PROBE_FORMAT_GEMMA3
+
+
+@pytest.mark.parametrize("on", [False, True])
+@pytest.mark.parametrize(
+    "step",
+    [
+        Step.GEO_RESCUE_JUDGE,
+        Step.THIN_BODY_JUDGE,
+        Step.ORG_IDENTITY_JUDGE,
+        Step.PIR_FOCUS_CLAIM_JUDGE,
+        Step.PAIR_JUDGE,
+        Step.SEVERITY_AXES,
+    ],
+)
+async def test_probe_choice_prompt_format_per_step(
+    step: Step, on: bool, sent_prompts: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if on:
+        monkeypatch.setenv(GEMMA4_FORMAT_ENV, "1")
+    else:
+        monkeypatch.delenv(GEMMA4_FORMAT_ENV, raising=False)
+    got = await dp.probe_choice(step, "質問", ("Yes", "No"), config=_Cfg())  # type: ignore[arg-type]
+    assert got is not None
+    gemma4 = on and step.value in GEMMA4_FORMAT_STEPS
+    assert sent_prompts[-1].startswith("<bos><|turn>user\n" if gemma4 else "<start_of_turn>user\n")
+
+
+async def _pair_and_dedup_prompts(sent: list[str]) -> list[str]:
+    from src.eventnews import pair_probe
+    from src.pipeline import dedup_pair_probe
+
+    sent.clear()
+    a = ("見出しA", "要約A。", "媒体A")
+    b = ("見出しB", "要約B。", "媒体B")
+    await pair_probe.probe_pair(a, b, config=_Cfg())  # type: ignore[arg-type]
+
+    class _Repo:
+        pass
+
+    def _root(_repo: Any, _aid: str) -> tuple[str, str]:
+        return ("根の見出し", "根の要約。")
+
+    import unittest.mock as um
+
+    with um.patch.object(dedup_pair_probe, "_root_text", _root):
+        await dedup_pair_probe.p_same(
+            _Repo(),
+            title="t",
+            summary="s",
+            prior_article_id="x",
+            config=_Cfg(),  # type: ignore[arg-type]
+        )
+    return list(sent)
+
+
+async def test_pair_and_dedup_prompts_unchanged_with_flag_on(
+    sent_prompts: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(GEMMA4_FORMAT_ENV, raising=False)
+    off = await _pair_and_dedup_prompts(sent_prompts)
+    monkeypatch.setenv(GEMMA4_FORMAT_ENV, "1")
+    on = await _pair_and_dedup_prompts(sent_prompts)
+    assert len(off) == 3 and off == on
+    assert all(p.startswith("<start_of_turn>user\n") for p in on)
+
+
+@pytest.mark.usefixtures("flag_on")
+def test_assign_threshold_stays_on_gemma3_entry() -> None:
+    # assign は Gemma 4 の対象外: 旗 1 でも従来の項 (s26r) を読む
+    got = pt.effective_threshold(Step.ASSIGN_EVIDENCE_JUDGE, fallback=0.5, model=S26R)
+    assert got == pytest.approx(0.9241418220680101)

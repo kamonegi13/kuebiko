@@ -54,7 +54,7 @@ from typing import TYPE_CHECKING
 from src.pipeline.geo_rescue_cues import geo_cue_reasons, is_cyber_geo_cue
 from src.tools.decision_probe import probe_choice
 from src.tools.model_tiers import Step, resolve_step_model
-from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, current_probe_format
+from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, probe_format_for
 
 if TYPE_CHECKING:
     from src.config_loader import AppConfig
@@ -191,7 +191,7 @@ def threshold_for_model(model: str) -> float:
     登録の無いモデルは ``GEO_JUDGE_THRESHOLD``。
     """
     name = model.strip()
-    for prefix, value in _THRESHOLDS_BY_FORMAT[current_probe_format()].items():
+    for prefix, value in _THRESHOLDS_BY_FORMAT[probe_format_for(Step.GEO_RESCUE_JUDGE)].items():
         if name.startswith(prefix):
             return value
     return GEO_JUDGE_THRESHOLD

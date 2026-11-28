@@ -173,28 +173,23 @@ class TestJsonBiasedPrompt:
         assert "質問文" in prompt
         assert "Yes または No" in prompt
 
-    def test_default_flag_off_keeps_gemma3_turns(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DECISION_PROBE_GEMMA4_FORMAT", raising=False)
+    def test_default_is_gemma3_turns(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(
+            "DECISION_PROBE_GEMMA4_FORMAT", "1"
+        )  # 旗だけでは変わらない (step で決まる)
         prompt = _json_biased_prompt("質問文", ("Yes", "No"), "[task: x]\n")
         assert prompt == (
             "<start_of_turn>user\n[task: x]\n質問文\n\n1語だけで答えてください (Yes または No)。"
             '<end_of_turn>\n<start_of_turn>model\n{"answer": "'
         )
 
-    def test_flag_on_uses_gemma4_turns_with_bos(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
-        prompt = _json_biased_prompt("質問文", ("Yes", "No"), "[task: x]\n")
+    def test_gemma4_turns_with_bos(self) -> None:
+        prompt = _json_biased_prompt("質問文", ("Yes", "No"), "[task: x]\n", gemma4=True)
         assert prompt == (
             "<bos><|turn>user\n[task: x]\n質問文\n\n1語だけで答えてください (Yes または No)。"
             '<turn|>\n<|turn>model\n{"answer": "'
         )
         assert "<start_of_turn>" not in prompt
-
-    def test_explicit_argument_overrides_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
-        assert _json_biased_prompt("q", ("Yes", "No"), gemma4=False).startswith("<start_of_turn>")
-        monkeypatch.delenv("DECISION_PROBE_GEMMA4_FORMAT")
-        assert _json_biased_prompt("q", ("Yes", "No"), gemma4=True).startswith("<bos><|turn>user")
 
     @pytest.mark.parametrize("value", ["0", "", "true", "yes", "2"])
     def test_flag_only_exact_one_enables(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:

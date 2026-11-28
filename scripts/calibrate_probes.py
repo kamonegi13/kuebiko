@@ -57,7 +57,11 @@ from src.tools.probe_calibration import (  # noqa: E402
     platt_fit,
     weighted_auc,
 )
-from src.tools.probe_format import current_probe_format, format_key  # noqa: E402
+from src.tools.probe_format import (  # noqa: E402
+    current_probe_format,
+    format_key,
+    probe_format_for,
+)
 from src.tools.probe_thresholds import (  # noqa: E402
     CURRENT_PRODUCTION_CONSTANTS,
     MAIN_QUESTION,
@@ -414,7 +418,7 @@ async def cmd_run(model: str) -> int:
 
     prepare_model(model)
     config = AppConfig()
-    out = RUNS / f"{safe_name(format_key(model))}.jsonl"
+    out = RUNS / f"{safe_name(format_key(model, current_probe_format()))}.jsonl"
     RUNS.mkdir(parents=True, exist_ok=True)
     done = {(r["task"], r["id"]) for r in read_jsonl(out)}
     recorder = BothChoicesRecorder()
@@ -458,7 +462,7 @@ async def cmd_run(model: str) -> int:
 def joined(task: str, model: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     runs = {
         r["id"]: r
-        for r in read_jsonl(RUNS / f"{safe_name(format_key(model))}.jsonl")
+        for r in read_jsonl(RUNS / f"{safe_name(format_key(model, current_probe_format()))}.jsonl")
         if r["task"] == task
     }
     return [(r, runs[r["id"]]) for r in LOADERS[task]() if r["id"] in runs]
@@ -596,12 +600,12 @@ def cmd_fit(model: str, write: bool) -> int:
         if write and values and all(v is not None for v in values.values()):
             thresholds = merged(
                 thresholds,
-                format_key(model),
+                format_key(model, probe_format_for(_step(task).value)),
                 _step(task),
                 {k: float(v) for k, v in values.items()},
             )
     CALIB.mkdir(parents=True, exist_ok=True)
-    out = CALIB / f"{safe_name(format_key(model))}.report.json"
+    out = CALIB / f"{safe_name(format_key(model, current_probe_format()))}.report.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     if write:
         save_thresholds(thresholds)
@@ -609,7 +613,7 @@ def cmd_fit(model: str, write: bool) -> int:
     print(
         f"→ {out}"
         + (
-            f" / {THRESHOLDS_PATH} に {format_key(model)} の項を書いた"
+            f" / {THRESHOLDS_PATH} に {format_key(model, current_probe_format())} の項を書いた"
             if write
             else " (しきい値は書いていない: --write)"
         )
@@ -649,7 +653,9 @@ def _ge(a: float | None, b: float | None, delta: float) -> bool | None:
 
 def cmd_gate(model: str, baseline: str) -> int:
     cand = json.loads(
-        (CALIB / f"{safe_name(format_key(model))}.report.json").read_text(encoding="utf-8")
+        (CALIB / f"{safe_name(format_key(model, current_probe_format()))}.report.json").read_text(
+            encoding="utf-8"
+        )
     )["steps"]
     base = json.loads((CALIB / f"{safe_name(baseline)}.report.json").read_text(encoding="utf-8"))[
         "steps"

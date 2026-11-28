@@ -35,7 +35,7 @@ from src.tools.llm_client import LLMForbiddenModelError, validate_model_name
 from src.tools.local_usage import record_probe_usage
 from src.tools.model_tiers import STEP_REGISTRY, Step, is_external_model, resolve_step_model
 from src.tools.ollama_timing import extract_timing
-from src.tools.probe_format import gemma4_format_enabled
+from src.tools.probe_format import PROBE_FORMAT_GEMMA4, probe_format_for
 from src.tools.task_prefix import PREFIX_TRAINED_MODELS, is_prefix_trained, prefix_for
 
 if TYPE_CHECKING:
@@ -97,7 +97,7 @@ def _json_biased_prompt(
     choices: tuple[str, ...],
     task_marker: str = "",
     *,
-    gemma4: bool | None = None,
+    gemma4: bool = False,
 ) -> str:
     """JSON 課題で学習した SFT モデル向け raw プロンプト (chat テンプレート手組み)。
 
@@ -105,14 +105,14 @@ def _json_biased_prompt(
     側の返答を ``_JSON_ANSWER_PREFIX`` まで前置して続きを読む (素の 1 語応答だと最初の
     トークンが ``{"`` に寄ってしまうのを避ける対策、s1_common.py 踏襲)。
 
-    ``gemma4`` (None = 旗 ``DECISION_PROBE_GEMMA4_FORMAT``) が真なら、学習 (train_lora.py の
+    ``gemma4`` が真なら (``probe_choice`` が ``probe_format.probe_format_for(step)`` で決める)、
+    学習 (train_lora.py の
     encode) と Ollama の chat 経路と同じ Gemma 4 の形 (``<bos><|turn>user`` … ``<turn|>``、
     空の思考欄なし) で組む。偽なら従来の Gemma 3 の区切り (Gemma 4 のトークナイザでは
     特別なトークンにならず普通の文字列として読まれる、2026-11-28 確認)。
     """
     body = task_marker + _question_with_choices(question, choices)
-    use_gemma4 = gemma4_format_enabled() if gemma4 is None else gemma4
-    if use_gemma4:
+    if gemma4:
         return f"{_GEMMA4_BOS}<|turn>user\n{body}<turn|>\n<|turn>model\n{_JSON_ANSWER_PREFIX}"
     return f"<start_of_turn>user\n{body}<end_of_turn>\n<start_of_turn>model\n{_JSON_ANSWER_PREFIX}"
 
@@ -226,7 +226,12 @@ async def probe_choice(
         if _is_json_biased(model):
             response = await active_client.generate(
                 model=model,
-                prompt=_json_biased_prompt(question, choices, prefix_for(step, model)),
+                prompt=_json_biased_prompt(
+                    question,
+                    choices,
+                    prefix_for(step, model),
+                    gemma4=probe_format_for(step) == PROBE_FORMAT_GEMMA4,
+                ),
                 raw=True,
                 logprobs=True,
                 top_logprobs=top_logprobs,
