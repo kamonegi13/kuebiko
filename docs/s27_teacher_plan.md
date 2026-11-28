@@ -75,6 +75,10 @@
 | 5 | 報道日の日本時間 | `LLM_REPORT_DATE_TZ=jst` (judgment・軸・深刻さ C の入力) |
 | 6 | judgment の版 3 | DB の judgment_rubric (例外 3 種の文を外し recap の 1 行)、`_PROMPT_TEMPLATE_LEGACY`・seed yaml も同文 (T7)。`RECAP_EVENT_DATE_NULL=1`・`EVENT_DATE_SOURCE_RULE_ONLY=1` を同時に |
 | 7 | モデル | model_tiers の S (API)、`model_registry.RESIDENT_SLOTS`、`task_prefix` の登録 (`PREFIX_TRAINED_MODELS`・`STEP_TRAINED_ONLY_FAMILIES`)、`probe_thresholds.json`、`GEO_JUDGE_THRESHOLD_BY_MODEL` |
+| 8 | 要約の基準 (11-28 改訂) | **v8r8 を DB の summarizer_rubric の新しい版として先に保存し、同じデプロイで `SUMMARIZER_RUBRIC_V8R4=0`**。s26r の切替でこの手順が抜け、教師 v8r7 / 本番 v8r4 の食い違いが起きた (replay_prereg/s26r_rubric_mismatch.md)。確かめ: 本番の要約の prompt を描画し、教師の行とバイトで比べる |
+| 9 | logprob の書式と印 | `decision_probe` の raw を Gemma 4 の区切りに (`<|turn>` / `<turn|>`、BOS なし)。印 `[task: geo_judge]`・`[task: pair_probe]` (新しい Step.PAIR_PROBE、dedup_pair_probe も)・pir の判定に `[task: triage]`。s27 系統だけ |
+| 10 | 軸から 2 欄を追加で外す | recoverability・credential_compromise を SeverityAxes・EXTRA_FIELDS・3 つのプロンプトから外す (DB の列は残す)。AXES_RECOVERABILITY_FIX を退役 (旗・normalize_recoverability・shadow の許可リスト・registry・compose・CLAUDE.md の行・テスト) |
+| 11 | **全課題のバイト比較** (切替の関門) | 課題ごとに、本番の関数で描画した入力 (プロンプトのテンプレート・合成の版・課題の印・logprob の書式・BOS・報道日の時間帯) と、教師の行を学習のテンプレートで組んだ文字列をバイトで比べる。1 課題でも違えば切替を止める |
 
 ## 7. ML の学び直し
 
