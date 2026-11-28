@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment
+from src.synthesis.grounded.occurrence_display import case_confidence_text, log_shadow
 from src.synthesis.grounded.pattern_case import PatternCase
 from src.synthesis.grounded.pattern_fallback import NO_MOVE_HEADLINE
 from src.synthesis.grounded.pattern_gates import GatedTexts
@@ -19,12 +20,11 @@ from src.synthesis.grounded.slot_render import (
 )
 
 NO_PATTERN_WEIGHT = "横断のパターンは立たなかった (同じ地域・種別で 2 件以上の動きがない)。"
-_CONF_JA = {"high": "高確度", "moderate": "中確度", "low": "低確度"}
 
 
 def _case_line(c: PatternCase) -> str:
     delta = _DELTA_JA.get(c.delta_type, c.delta_type)
-    conf = _CONF_JA.get(c.confidence, c.confidence)
+    conf = case_confidence_text(c.confidence, c.occurrence)
     return f"- {c.title.strip().rstrip('。')} ({delta}・{conf})"
 
 
@@ -36,6 +36,8 @@ def _pattern_block(p: Pattern, text: str) -> str:
 
 
 def weight_section(plan: PatternPlan, gated: GatedTexts) -> str:
+    cases = [*(c for p in plan.patterns for c in p.cases), *(n.case for n in plan.notable)]
+    log_shadow("pattern_weight", (c.occurrence for c in [*cases, *plan.rest]))
     blocks = [_pattern_block(p, gated.pattern_texts[p.pattern_id]) for p in plan.patterns]
     for n in plan.notable:
         blocks.append(f"【注目の単独事案】{gated.pattern_texts[n.item_id]}\n{_case_line(n.case)}")
@@ -87,7 +89,7 @@ def _shown(est: Estimate, plan: PatternPlan) -> list[KeyJudgment]:
 
 def standing_line(item: StandingItem) -> str:
     when = f"・最終 {item.last_moved}" if item.last_moved else ""
-    return f"- {item.title} ({_CONF_JA.get(item.confidence, item.confidence)}{when})"
+    return f"- {item.title} ({case_confidence_text(item.confidence, '')}{when})"
 
 
 def cog_section(plan: PatternPlan) -> str:
