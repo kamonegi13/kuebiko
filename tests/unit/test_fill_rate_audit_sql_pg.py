@@ -121,7 +121,10 @@ def test_all_metrics_run_on_real_postgres(pg_dsn: str) -> None:
 
     from src.storage.pg_schema import get_schema_sql
 
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+    # 先に走るテストが読み取り専用の既定 (PGOPTIONS 等) を残しても書けるよう、明示で読み書きにする
+    with psycopg.connect(
+        pg_dsn, autocommit=True, options="-c default_transaction_read_only=off"
+    ) as conn:
         conn.execute(get_schema_sql())
         for metric in METRICS:
             rec = _Recorder()
