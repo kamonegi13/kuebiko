@@ -46,7 +46,7 @@ import json
 import re
 import sys
 import urllib.parse
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -465,6 +465,20 @@ def _write(path: Path, payload: Any) -> int:
     return _dump(path, _gate(payload, path.name))
 
 
+def in_event_window(event: dict[str, Any], cutoff: datetime) -> bool:
+    """事象の最終報道が窓 (cutoff 以後) に入るか。時刻が無い・読めない事象は落とさない。"""
+    raw = event.get("last_reported_at")
+    if not raw:
+        return True
+    try:
+        at = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    return at >= cutoff
+
+
 def shard_index(item_id: str, count: int) -> int:
     """id → 束の番号。`_safe_name` と同じ sha256 の先頭 8 桁を整数にして count で割った余り。"""
     return int(_safe_name(item_id)[:8], 16) % count
@@ -628,6 +642,40 @@ def _fetch_articles(client: httpx.Client, days: int, cap: int) -> list[dict[str,
                 out.append(a)
         offset += _PAGE
     return out[:cap]
+
+
+def _fetch_events(
+    client: httpx.Client, cutoff: datetime, cap: int
+) -> tuple[list[dict[str, Any]], bool]:
+    """窓 (最終報道が cutoff 以後) の事象を offset で辿って集める。戻り値は (事象, 上限で切れたか)。
+
+    ⚠ 一覧 API は窓を持たない (全期間、11-28 時点で 24,000 件超)。以前は 4,000 件の上限が
+    事実上の窓になっていた。一覧は last_reported_at の新しい順なので、窓より古い事象が
+    出たページで止める。``cap`` は暴走の歯止め (切れたら meta の events_truncated)。
+    """
+    events: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    offset = 0
+    while len(events) < cap:
+        batch = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=offset).get("items", [])
+        if not batch:
+            break
+        for e in batch:
+            eid = str(e.get("id") or "")
+            if eid and eid not in seen and in_event_window(e, cutoff):
+                seen.add(eid)
+                events.append(e)
+        offset += _PAGE
+        if any(not in_event_window(e, cutoff) for e in batch):
+            break  # 以降のページは窓より古い
+    truncated = len(events) > cap
+    if not truncated and len(events) >= cap:
+        # ちょうど上限で止まった: 続きがあるかを 1 ページ先で確かめる
+        more = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=offset).get("items", [])
+        truncated = any(
+            str(e.get("id") or "") not in seen and in_event_window(e, cutoff) for e in more
+        )
+    return events[:cap], truncated
 
 
 def main() -> int:
@@ -854,28 +902,10 @@ def main() -> int:
             article_details[aid] = _gate(detail, f"articles/{aid}")
         total_bytes += _write_shards(out, "articles", article_details, SHARD_COUNTS["articles"])
 
-        # --- 事象ニュース (こちらも offset で全件辿る) ---
-        events: list[dict[str, Any]] = []
-        seen_ev: set[str] = set()
-        ev_offset = 0
-        while len(events) < args.max_events:
-            batch = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=ev_offset).get(
-                "items", []
-            )
-            if not batch:
-                break
-            for e in batch:
-                eid = str(e.get("id") or "")
-                if eid and eid not in seen_ev:
-                    seen_ev.add(eid)
-                    events.append(e)
-            ev_offset += _PAGE
-        events_truncated = len(events) > args.max_events
-        if not events_truncated and len(events) >= args.max_events:
-            # ちょうど上限で止まった: 続きがあるかを 1 ページ先で確かめる
-            more = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=ev_offset).get("items", [])
-            events_truncated = any(str(e.get("id") or "") not in seen_ev for e in more)
-        events = events[: args.max_events]
+        # --- 事象ニュース (窓 = 最終報道が --days 以内。_fetch_events) ---
+        events, events_truncated = _fetch_events(
+            client, generated_at - timedelta(days=args.days), args.max_events
+        )
         if len(events) < args.min_events:
             print(
                 f"事象ニュースが {len(events)} 件しかない (下限 {args.min_events})。中止する。",

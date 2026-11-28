@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -19,10 +20,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import export_mirror  # noqa: E402
 from export_mirror import (  # noqa: E402
     SHARD_COUNTS,
+    _fetch_events,
     _final_gate,
     _gate,
     _write_shards,
     build_shards,
+    in_event_window,
     shard_index,
     shard_relpath,
 )
@@ -134,3 +137,69 @@ def test_final_gate_catches_forbidden_key_inside_shard(tmp_path: Path) -> None:
     path.write_text(json.dumps({"items": [{"id": "a", "item": {"body": "本文"}}]}))
     with pytest.raises(SystemExit):
         _final_gate(tmp_path)
+
+
+# --- 事象の窓 (上限 4,000 を外した代わりに、最終報道で窓を切る) ---
+
+_NOW = datetime(2026, 11, 28, tzinfo=UTC)
+
+
+class _FakeResponse:
+    def __init__(self, payload: Any) -> None:
+        self._payload = payload
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> Any:
+        return self._payload
+
+
+class _FakeClient:
+    """一覧 API の代わり。last_reported_at の新しい順に offset/limit で返す。"""
+
+    def __init__(self, items: list[dict[str, Any]]) -> None:
+        self.items = items
+        self.calls = 0
+
+    def get(self, path: str, params: dict[str, Any] | None = None) -> _FakeResponse:
+        self.calls += 1
+        p = params or {}
+        off, lim = int(p.get("offset", 0)), int(p.get("limit", 200))
+        return _FakeResponse({"items": self.items[off : off + lim]})
+
+
+def _events(n: int, *, step_hours: int) -> list[dict[str, Any]]:
+    return [
+        {"id": f"ev-{i}", "last_reported_at": (_NOW - timedelta(hours=i * step_hours)).isoformat()}
+        for i in range(n)
+    ]
+
+
+def test_in_event_window_keeps_recent_and_undated() -> None:
+    cutoff = _NOW - timedelta(days=30)
+    assert in_event_window({"last_reported_at": "2026-11-20T00:00:00Z"}, cutoff)
+    assert not in_event_window({"last_reported_at": "2026-10-01T00:00:00+00:00"}, cutoff)
+    assert in_event_window({}, cutoff)
+    assert in_event_window({"last_reported_at": "壊れた値"}, cutoff)
+
+
+def test_fetch_events_stops_at_window_and_keeps_every_event_inside() -> None:
+    # Arrange: 1 時間おきに 2,000 件 (約 83 日)。30 日窓には 721 件 (0〜720 時間前)
+    items = _events(2000, step_hours=1)
+    client = _FakeClient(items)
+
+    # Act
+    events, truncated = _fetch_events(cast(Any, client), _NOW - timedelta(days=30), 40000)
+
+    # Assert: 窓の全件・窓の外は 0・窓より先のページは読まない
+    assert [e["id"] for e in events] == [f"ev-{i}" for i in range(721)]
+    assert truncated is False
+    assert client.calls == 4  # 200 件 × 4 ページ目で窓の外が出て止まる
+
+
+def test_fetch_events_reports_truncation_when_cap_hit() -> None:
+    client = _FakeClient(_events(500, step_hours=1))
+    events, truncated = _fetch_events(cast(Any, client), _NOW - timedelta(days=30), 400)
+    assert len(events) == 400
+    assert truncated is True
