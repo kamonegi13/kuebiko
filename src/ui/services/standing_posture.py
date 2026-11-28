@@ -59,6 +59,12 @@ def _split_delta_note(raw: object) -> tuple[str, list[str]]:
     return head.rstrip(" /").strip(), fired
 
 
+def _claim_head(claim: str) -> str:
+    """claim の第 1 文 (句点まで、空白は詰める)。"""
+    head = claim.strip().split("。", 1)[0]
+    return "".join(head.split())
+
+
 def _within_trajectory_window(revs: list[Any], *, now: datetime | None) -> list[Any]:
     """古い順の改訂 → 直近 ``_TRAJECTORY_DAYS`` 日の分 (最新の 1 版は必ず残す)。"""
     if not revs:
@@ -248,6 +254,9 @@ def build_standing_posture(
                         "note": str(r[6] or "")[:100],
                         # 変化の理由だけ (発火指標の接頭辞以降を除く)。PIR ブリーフが引用する
                         "reason": _labelize(_split_delta_note(r[6])[0])[:200],
+                        # 答えの第 1 文。文言だけの改訂 (claim_revised) を「答えが動いた」に
+                        # 数えないための比較材料 (PIR ブリーフ、出力監査 11-28 P10)
+                        "claim_head": _claim_head(str(r[1] or "")),
                     }
                     for r in revs
                 ],

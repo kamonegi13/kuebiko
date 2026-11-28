@@ -268,3 +268,31 @@ class TestUnrevisedClaimNotice:
 
         assert brief.moved[0].claim_unrevised is False
         assert "前回の見立てのまま" not in format_pir_brief_full(brief)
+
+
+class TestWordingOnlyRevision:
+    """出力監査 11-28 P10: 答えの第 1 文が変わらない claim_revised は「動いた」に数えない。"""
+
+    def _rev2(self, at: str, delta: str, head: str) -> dict[str, Any]:
+        return {**_rev(at, delta, "改訂"), "claim_head": head}
+
+    def test_same_first_sentence_is_not_moved(self) -> None:
+        traj = [
+            self._rev2("2026-09-27T10:00:00+00:00", "no_change", "直接証拠は現時点で無い"),
+            self._rev2("2026-09-28T21:00:00+00:00", "claim_revised", "直接証拠は現時点で無い"),
+        ]
+        brief = build_pir_brief([_card("a", trajectory=traj)], now=NOW)
+        assert len(brief.moved) == 0
+
+    def test_changed_first_sentence_is_moved(self) -> None:
+        traj = [
+            self._rev2("2026-09-27T10:00:00+00:00", "no_change", "直接証拠は現時点で無い"),
+            self._rev2("2026-09-28T21:00:00+00:00", "claim_revised", "直接証拠が観測された"),
+        ]
+        brief = build_pir_brief([_card("a", trajectory=traj)], now=NOW)
+        assert len(brief.moved) == 1
+
+    def test_without_previous_revision_keeps_legacy(self) -> None:
+        traj = [self._rev2("2026-09-28T21:00:00+00:00", "claim_revised", "直接証拠は無い")]
+        brief = build_pir_brief([_card("a", trajectory=traj)], now=NOW)
+        assert len(brief.moved) == 1
