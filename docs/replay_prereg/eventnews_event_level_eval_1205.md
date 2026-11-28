@@ -42,4 +42,4 @@ B25 は開発用)。1 経路の判定 (`EVENTNEWS_ONE_PATH`、ブランチ `feat
 ## 5. 凍結の記録 (抽出の後、正解の前に書く)
 
 - (未) 母集団の事象数・A / B / C の数・各ファイルの sha256:
-- (未) τ とモデルファイル (`pair_judge_v3.json`) の sha256:
+- τ = 0.7495、モデルファイル `config/models/pair_judge_v3.json` (ブランチ `feat/grouping-one-path` 6123c95a) の sha256 `c426d44a3d476a1999e7aa749282bd962e859c6e3b9504f35e8fb3ad07fb11cd` (11-28 に固定。正解の後に学び直さない)
