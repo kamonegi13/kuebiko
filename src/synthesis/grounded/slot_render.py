@@ -29,6 +29,12 @@ from src.synthesis.grounded.length_gate import (
     length_gate_mode,
     should_drop_last_item,
 )
+from src.synthesis.grounded.occurrence_display import (
+    log_shadow,
+    occurrence_display_mode,
+    occurrence_label,
+    split_certainty_sentence,
+)
 from src.synthesis.grounded.render import (
     _DELTA_JA,
     _MAX_TOKENS,
@@ -48,6 +54,7 @@ from src.synthesis.grounded.slot_render_extras import (
     compact_pir_section,
     first_sentence,
     grouped_chain_text,
+    indicator_line,
     is_near_duplicate,
 )
 from src.tools.llm_client import LLMClient
@@ -193,9 +200,17 @@ def has_banned(text: str) -> bool:
 
 
 def certainty_sentence(j: KeyJudgment) -> str:
-    """判定の確度の定型文 (確度語と見立ての名をコードが付ける)。"""
+    """判定の確度の定型文 (確度語と見立ての名をコードが付ける)。
+
+    ``SYNTHESIS_OCCURRENCE_DISPLAY=1`` では発生の印のある判定を「発生は…で確認されている」+
+    帰属の見立ての文に分ける (出力監査 11-28 P2、``occurrence_display``)。
+    """
+    label = f"「{_hyp_label(j.leading_hypothesis)}」"
+    occ = occurrence_label(j.confidence_basis)
+    if occ and occurrence_display_mode() == "1":
+        return split_certainty_sentence(j.confidence, j.leading_hypothesis, label, occ)
     tmpl = CERTAINTY_SENTENCE.get(j.confidence, CERTAINTY_SENTENCE["low"])
-    return tmpl.format(label=f"「{_hyp_label(j.leading_hypothesis)}」")
+    return tmpl.format(label=label)
 
 
 def render_judgment(j: KeyJudgment, world: str, implication: str, *, with_delta: bool) -> str:
@@ -263,13 +278,22 @@ def _listed_paragraph(listed: list[KeyJudgment]) -> str:
 
 
 def _spillover(watch: str, shown: list[KeyJudgment]) -> str:
-    fired = list(dict.fromkeys(i for j in shown for i in j.fired_indicators))[:_INDICATORS_MAX]
-    open_ = list(dict.fromkeys(i for j in shown for i in j.indicators[:2]))[:_INDICATORS_MAX]
-    parts = [_sentence(watch)]
-    if fired:
-        parts.append("発火した監視指標: " + "、".join(fired) + "。")
-    if open_:
-        parts.append("開いている監視指標: " + "、".join(open_) + "。")
+    """注視点 + 監視指標。指標は判定ごとに題を付けて並べる (別事案の文の後ろに付けない)。"""
+    fired = indicator_line(
+        "発火した監視指標",
+        [(display_claim(j.claim), j.fired_indicators) for j in shown],
+        _INDICATORS_MAX,
+    )
+    fired_set = {i for j in shown for i in j.fired_indicators}
+    open_ = indicator_line(
+        "開いている監視指標",
+        [
+            (display_claim(j.claim), [i for i in j.indicators[:2] if i not in fired_set])
+            for j in shown
+        ],
+        _INDICATORS_MAX,
+    )
+    parts = [_sentence(watch), fired, open_]
     return "".join(p for p in parts if p) or "特記なし。"
 
 
@@ -306,6 +330,7 @@ def _judgment_section(
     fit: bool,
 ) -> tuple[str, int, int]:
     """判定の行を並べた節。``fit`` なら上限に収める (末尾から簡潔に)。返り値は (文, 簡潔, 省略)。"""
+    log_shadow("slot_render", (occurrence_label(j.confidence_basis) for j in judgments))
     full = [render_judgment(j, *worlds[j.id], with_delta=j.id in moved_ids) for j in judgments]
     if not full:
         return (f"{empty}\n{tail}" if tail else empty), 0, 0

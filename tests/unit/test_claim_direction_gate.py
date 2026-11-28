@@ -360,3 +360,16 @@ async def test_evidence_rule_is_omitted_when_no_excerpt(monkeypatch: pytest.Monk
     assert "証拠の扱い" not in prompt
     on = claim_guard._render_prompt(_j(DENY), _prev(), "T", QUESTION, with_direction=True)
     assert "証拠の扱い" not in on
+
+
+def test_detects_worsening_denied_as_evidence_of_worsening() -> None:
+    """出力監査 11-28 P15: 「悪化していることを示す…証拠は乏しく…据え置く」は悪化と食い違う。"""
+    from src.assessment.claim_guard import direction_conflict
+
+    claim = (
+        "日本の重要インフラに対する諜報・情報窃取が悪化していることを示す直接的な証拠は乏しく、"
+        "判定は低確度のまま据え置く。"
+    )
+    assert direction_conflict("trend_worsening", claim) != ""
+    hedged = "脅威は強まっている可能性があるが、日本の組織を標的とする直接の証拠は乏しい。"
+    assert direction_conflict("trend_worsening", hedged) == ""

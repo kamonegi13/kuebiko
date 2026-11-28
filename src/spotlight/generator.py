@@ -626,6 +626,7 @@ async def generate_spotlight(
             produced=len(output.key_events),
             cap=_KEY_EVENTS_MAX,
         )
+    ref_by_aid = {c.article_id: i for i, c in enumerate(candidate_matches, start=1)}
     for ev in output.key_events[:_KEY_EVENTS_MAX]:
         m = _resolve_event_match(ev, candidate_matches, article_index)
         if m is None:
@@ -644,6 +645,7 @@ async def generate_spotlight(
                 feed_title=m.feed_title,
                 importance=m.importance,
                 published_at=getattr(m, "reported_at", "") or m.created_at,
+                ref=ref_by_aid.get(m.article_id),
             )
         )
 

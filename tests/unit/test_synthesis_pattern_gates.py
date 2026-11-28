@@ -201,8 +201,9 @@ def test_watch_dropped_when_banned_else_kept() -> None:
 def test_fallback_text_shape() -> None:
     p = _plan().patterns[0]
     text = fallback_pattern_text(p)
-    assert text.startswith("日本の侵害・情報漏えい: 3 件 (うち S3 1)。")
-    assert "アルファ証券で顧客情報が漏えいした" in text
+    # 題は節の箇条に並ぶので文には重ねない (出力監査 11-28 P13)
+    assert text == "3 件 (うち S3 1)。"
+    assert "アルファ証券" not in text
 
 
 def test_quiet_day_headline() -> None:

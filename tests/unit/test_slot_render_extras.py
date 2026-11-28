@@ -121,3 +121,28 @@ def test_assemble_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     on, _ = slot_render.assemble_sections(clauses, est=est, plan=plan)
     assert "に紐づく判定: 3 件" in on.chain_section
     assert on.pir_section.startswith("- ")
+
+
+def test_indicator_line_groups_by_judgment_and_dedupes() -> None:
+    from src.synthesis.grounded.slot_render_extras import indicator_line
+
+    line = indicator_line(
+        "開いている監視指標",
+        [
+            ("架空社 A の侵害。続き", ["リークサイト掲載", "身代金要求"]),
+            ("架空社 B の脆弱性の悪用", ["リークサイト 掲載", "修正版の公開"]),
+            ("指標のない判定", []),
+        ],
+        5,
+    )
+    assert line == (
+        "開いている監視指標: 「架空社 A の侵害」: リークサイト掲載、身代金要求"
+        " / 「架空社 B の脆弱性の悪用」: 修正版の公開。"
+    )
+
+
+def test_indicator_line_empty_and_budget() -> None:
+    from src.synthesis.grounded.slot_render_extras import indicator_line
+
+    assert indicator_line("x", [("t", [])], 5) == ""
+    assert indicator_line("x", [("t", ["a1", "a2", "a3"])], 2) == "x: 「t」: a1、a2。"

@@ -40,7 +40,9 @@ def build_spotlight_message(record: SpotlightRecord) -> BriefingMessage:
     for ke in record.key_events[:_MAX_EVENT_SOURCES]:
         url = (ke.url or "").strip()
         if url.startswith("http"):
-            sources.append(Source(title=ke.title[:120] or url, url=url))
+            title = ke.title[:120] or url
+            # 本文の [N] と同じ番号 (出力監査 11-28 P8)。旧行は番号なし
+            sources.append(Source(title=f"[{ke.ref}] {title}" if ke.ref else title, url=url))
 
     return BriefingMessage(
         title=f"🔦 {record.pir_title} ({label})",

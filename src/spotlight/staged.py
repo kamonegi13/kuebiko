@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.assessment.evidence_verify import normalize_for_match
 from src.logging_config import get_logger
-from src.spotlight import staged_render
+from src.spotlight import staged_render, tail_gate
 from src.tools.llm_client import LLMClient
 
 _log = get_logger(__name__)
@@ -171,7 +171,10 @@ def check_and_render(merged: StagedSpotlight, candidates: Sequence[dict[str, Any
         if not ok:
             counts["note_dropped"] += 1
             continue
-        (caveats if note.kind == "caveat" else unknowns).append(note.text.strip())
+        text = note.text.strip()
+        if tail_gate.tail_v2_mode() == "1" and not text.startswith(f"[{note.index}]"):
+            text = f"[{note.index}] {text}"  # どの事案の留保か (主要事象の番号と対応)
+        (caveats if note.kind == "caveat" else unknowns).append(text)
     points: list[tuple[str, str]] = []
     for p in merged.outlook_points[:OUTLOOK_POINTS_MAX]:
         if (
@@ -311,7 +314,7 @@ async def _notes_with_tail_gate(
     """尾部の最小件数の関門 (本番の 1 段と同じ下限・回数)。段 2 だけを再サンプルする。"""
     from src.spotlight import tail_gate
 
-    if not tail_gate.gate_enabled():
+    if not tail_gate.gate_enabled() or tail_gate.tail_v2_mode() == "1":
         return notes
 
     def tail(n: _StageNotes) -> _Tail:
@@ -332,6 +335,13 @@ async def _notes_with_tail_gate(
         if tail_gate.tail_score(cand_tail) > tail_gate.tail_score(best_tail):
             best, best_tail = cand, cand_tail
     counts["tail_unmet"] = int(bool(tail_gate.tail_deficit(best_tail)))
+    if tail_gate.tail_v2_mode() == "shadow":
+        _log.info(
+            "spotlight_tail_v2_shadow",
+            resamples=counts["tail_resamples"],
+            first_items=tail_gate.tail_score(tail(notes)),
+            chosen_items=tail_gate.tail_score(best_tail),
+        )
     return best
 
 
