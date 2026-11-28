@@ -169,10 +169,12 @@ async def test_store_failure_does_not_break_fetch(repo: RunHistoryRepository) ->
 
 
 def test_repo_roundtrip_and_purge(repo: RunHistoryRepository) -> None:
-    a = repo.record_grok_failure("7", NOW, "report_not_rendered", when=NOW)
-    b = repo.record_grok_failure("7", NOW, "report_not_rendered", when=NOW)
+    # purge は実時刻で年齢を測るので、残す側の行は実時刻で書く (固定の NOW だと 30 日後に消える)
+    recent = datetime.now(UTC)
+    a = repo.record_grok_failure("7", NOW, "report_not_rendered", when=recent)
+    b = repo.record_grok_failure("7", NOW, "report_not_rendered", when=recent)
     assert (a.fail_count, b.fail_count) == (1, 2)
-    repo.mark_grok_expiry_warned("7", when=NOW)
+    repo.mark_grok_expiry_warned("7", when=recent)
     got = repo.get_grok_attempt("7")
     assert got is not None and got.expiry_warned_at
     repo.record_grok_failure("old", NOW, "x", when=datetime.now(UTC) - timedelta(days=60))
