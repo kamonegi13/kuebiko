@@ -529,7 +529,7 @@ class SynthesisMixin(RunHistoryRepositoryBase):
         ``prefer_delivered=True`` は同じ article_id に複数行あるとき、最新ではなく
         「配信した行 (posted_channel あり) > 重複でも分析専用でもない行 > それ以外」を優先する
         (公開面の一覧 SQL が行単位で「重複でない行が 1 つでもあれば載せる」のと詳細を揃える、
-        2026-11-28 監査 P0-1)。""" 
+        2026-11-28 監査 P0-1)。"""
         if not article_ids:
             return {}
         uniq = list(dict.fromkeys(article_ids))

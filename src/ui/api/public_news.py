@@ -187,7 +187,8 @@ def _citations(repo: RunHistoryRepository, item_id: str) -> list[dict[str, Any]]
     out: list[dict[str, Any]] = []
     for i, m in enumerate(members, start=1):
         art = articles.get(m.article_id)
-        if art is None or not art.url:
+        # 出典は http(s) の URL だけ (相対パス等はリンク切れになる。全部外れたら 404、2026-11-28)
+        if art is None or not str(art.url or "").lower().startswith(("http://", "https://")):
             continue
         feed_title = art.feed_title or ""
         out.append(

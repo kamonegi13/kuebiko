@@ -85,7 +85,8 @@ def test_cleanup_plan_deletes_sibling_rows_and_nulls_orphans(tmp_path: Path) -> 
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
-        "cleanup_self_dup", Path(__file__).resolve().parents[2] / "scripts/cleanup_self_duplicate_rows.py"
+        "cleanup_self_dup",
+        Path(__file__).resolve().parents[2] / "scripts/cleanup_self_duplicate_rows.py",
     )
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -93,7 +94,7 @@ def test_cleanup_plan_deletes_sibling_rows_and_nulls_orphans(tmp_path: Path) -> 
 
     repo = RunHistoryRepository(db_path=tmp_path / "t.db")
     run_id = repo.start_run(RunRecord(started_at=NOW, pipeline="x", dry_run=False))
-    from src.storage.repo_articles import ArticleRecord
+    from src.storage.records import ArticleRecord
 
     def add(aid: str, **kw: object) -> None:
         repo.add_article(
@@ -112,13 +113,15 @@ def test_cleanup_plan_deletes_sibling_rows_and_nulls_orphans(tmp_path: Path) -> 
 
     with repo._connect() as conn:
         n = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
-        selfref = conn.execute("SELECT COUNT(*) FROM articles WHERE duplicate_of=article_id").fetchone()[0]
+        selfref = conn.execute(
+            "SELECT COUNT(*) FROM articles WHERE duplicate_of=article_id"
+        ).fetchone()[0]
         bk = conn.execute(f"SELECT COUNT(*) FROM {backup}").fetchone()[0]
     assert (n, selfref, bk) == (3, 0, 2)
 
 
 def test_get_articles_by_ids_prefers_delivered_row(tmp_path: Path) -> None:
-    from src.storage.repo_articles import ArticleRecord
+    from src.storage.records import ArticleRecord
 
     repo = RunHistoryRepository(db_path=tmp_path / "t.db")
     run_id = repo.start_run(RunRecord(started_at=NOW, pipeline="x", dry_run=False))

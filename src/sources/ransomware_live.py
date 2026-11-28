@@ -57,6 +57,23 @@ class RansomwareIncident:
     url: str  # claim_url / post_url (永続 URL)
 
 
+#: 相対パス (``/post/…``) で返る URL の補完先 (2026-11-28 監査 P1-3、97 行が相対 URL で保存され
+#: 公開面の出典がリンク切れになっていた)。
+_SITE_BASE = "https://www.ransomware.live"
+
+
+def absolutize_url(url: str) -> str:
+    """相対パスなら ransomware.live の絶対 URL に直す。http(s) 以外の形は空 (使わない)。"""
+    u = url.strip()
+    if not u:
+        return ""
+    if u.startswith("//"):
+        return f"https:{u}"
+    if u.startswith("/"):
+        return f"{_SITE_BASE}{u}"
+    return u if u.lower().startswith(("http://", "https://")) else ""
+
+
 def _first_str(raw: dict[str, object], *keys: str) -> str:
     """複数候補キーから最初の非空文字列を返す (endpoint 間のキー差異を吸収)。"""
     for k in keys:
@@ -82,7 +99,7 @@ def parse_incident(
     sector_raw = _first_str(raw, "activity", "sector")
     discovered = _first_str(raw, "discovered", "published", "attackdate")
     description = _first_str(raw, "description")
-    url = _first_str(raw, "claim_url", "post_url", "url", "website")
+    url = absolutize_url(_first_str(raw, "claim_url", "post_url", "url", "website"))
 
     country_iso, _ = normalizer.normalize_country(country_raw) if country_raw else (None, None)
     sector_canonical, _ = normalizer.normalize_sector(sector_raw) if sector_raw else (None, None)

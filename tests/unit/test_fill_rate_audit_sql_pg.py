@@ -96,12 +96,19 @@ def pg_dsn() -> Iterator[str]:
         import psycopg
 
         dsn = f"postgresql://postgres:t@127.0.0.1:{port}/postgres"
-        for _ in range(60):
-            try:
-                psycopg.connect(dsn).close()
-                break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        # 公式イメージは初期化用の一時サーバを止めてから本起動する。ready の行が 2 回出るまで待つ
+        for _ in range(120):
+            logs = subprocess.run(
+                ["docker", "logs", name], capture_output=True, text=True, check=False
+            )
+            ready = (logs.stdout + logs.stderr).count("ready to accept connections")
+            if ready >= 2:
+                try:
+                    psycopg.connect(dsn).close()
+                    break
+                except Exception:  # noqa: BLE001
+                    pass
+            time.sleep(0.5)
         else:
             pytest.skip("postgres が起動しない")
         yield dsn
@@ -115,9 +122,9 @@ def test_all_metrics_run_on_real_postgres(pg_dsn: str) -> None:
     from src.storage.pg_schema import get_schema_sql
 
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute(get_schema_sql())  # type: ignore[arg-type]
+        conn.execute(get_schema_sql())
         for metric in METRICS:
             rec = _Recorder()
             fetch_daily_rows(rec, metric, "2026-01-01")
             params: list[object] = [metric.status, "2026-01-01", *(metric.categories or ())]
-            conn.execute(translate_sql(rec.sqls[0]), params).fetchall()  # type: ignore[arg-type]
+            conn.execute(translate_sql(rec.sqls[0]), params).fetchall()

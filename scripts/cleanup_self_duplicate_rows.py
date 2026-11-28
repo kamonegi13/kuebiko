@@ -41,7 +41,9 @@ def plan(repo: RunHistoryRepository) -> tuple[list[int], list[int]]:
     return delete_ids, null_ids
 
 
-def apply(repo: RunHistoryRepository, delete_ids: list[int], null_ids: list[int], stamp: str) -> str:
+def apply(
+    repo: RunHistoryRepository, delete_ids: list[int], null_ids: list[int], stamp: str
+) -> str:
     backup = f"_backup_self_duplicate_{stamp}"
     all_ids = [*delete_ids, *null_ids]
     marks = ",".join("?" for _ in all_ids)
