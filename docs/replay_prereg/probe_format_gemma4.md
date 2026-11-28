@@ -89,3 +89,29 @@ severity=`[task: axes]`・geo/thin=なし。出力 `data/eval/probe_format_gemma
   org の 0/0 で 回収 15 → 18/22・誤同一 2 → 3/75)。
 - 参考 severity (503/604 で打ち切り): 9 問の LR 5 分割 AUC 0.862 → 0.888。問いごとは new_event −0.028 [−0.071, +0.016]・他は ±0 〜 +0.05。
 - 注意: org は n=97 (正 22) で区間が 0 をまたぐ。正解は geo の 429 件が s26r のしきい値 0.3 を選んだ標本 (AUC は閾値に依らないが、current 側の運用点はこの標本に合わせてある)。
+
+## 8. 切替の部品 (2026-11-28、調整役の判断で本番の判定だけ s27 の前に切り替える) — 探索的
+
+§7 の結果を見た後の作業 (事前登録の外)。branch `feat/probe-gemma4-format` (未マージ・未デプロイ)。
+旗 `DECISION_PROBE_GEMMA4_FORMAT=1` で、raw の組み方と**形式ごとの較正・学習の物**が同時に切り替わる (旗 0 は今と同一)。
+
+| 物 | 旗 0 (今) | 旗 1 | 根拠 |
+|---|---|---|---|
+| しきい値の表のキー | `kuebiko-sft:s26r` | `kuebiko-sft:s26r@gemma4` (無ければ判定を使わない) | `probe_format.format_key` |
+| thin (本番) | 0.4073 | **0.5622** | `calibrate_probes.py run → fit` (較正集 216 件): AUC 0.977 → 0.995・分割外 回収 0.783 → 0.950 (誤発火 3.2% で同じ)。正解 thin_fresh_1103 (較正に使っていない) で 誤発火 0/102 → 0/102・thin の回収 16/26 → 25/26 |
+| pir_focus_claim (shadow) | 0.7311 | 0.9466 | 同 (280 件): AUC 0.936 → 0.996・分割外 回収 0.707 → 0.967 |
+| org_identity (shadow) | 0 / 0 | 0 / 0 (s26r の事前登録の決まりと同じ) | margin AUC 0.939 → 0.941。fit の値は 7.25 / 6.75 (参考) |
+| assign (無効) | 0.924 | 項なし (使わない) | `ASSIGN_PROBE_FEATURE=0` |
+| 地政学の問いのしきい値 (v2) | 0.3 | **0.1** | 正解 429 行・pir の段あり・「現行 (0.3) の重み付き誤救済 14.4% 以下で回収最大」: 回収 0.746 → 0.767・誤救済 14.4% → 12.6% (同じ標本で選んだ値) |
+| 地政学の学習版 (本番 `GEO_RESCUE_LEARNED=1`) | `geo_rescue_model.json` (閾値 0.425) | **`geo_rescue_model_gemma4.json`** (閾値 0.35) | 同じ 429 行・同じ CV (5 分割 × 5 回): 回収 0.853 → **0.907**・誤救済 15.4% → 15.8%。学習に使っていない 120 行 (GEO-LEARNED の標本): 推定の回収 0.956 → 0.989・誤救済 26.3% → 23.2%・食い違い 60 行の正答 43 → 44 |
+| org の判定のキャッシュ | `and_event12_org-4_v2` | `and_event12_org-4_v2@gemma4` | 目盛りの違う logit を混ぜない |
+
+- 学習版の特徴: 本番の推論は手掛かりのある行で 3 問すべてを使うが、11-17 の学習は QD を問わなかった行で 0 のままだった。
+  新しいモデルは本番と同じ並び (`--mask production`) で学習した (元の並びの版は回収 0.900・誤救済 16.2%)。
+- 照合: 学習版の JSON に `probe_format` を持たせ、本番の形式と違えば読まない (警告 `geo_rescue_model_format_mismatch`、
+  学習版は v2 の判定に戻る)。しきい値の表は形式のキーで引く (無ければ `probe_threshold_missing` に `probe_format`)。
+- s27 まで残す物 (旗 1 でも直さない): `pair_judge_v2.json` (shadow)・`dedup_pair_probe` の 0.5 (shadow)・
+  `severity_s3_model.json` (停止中)・`assign_model_probe.json` (無効)。旗 1 の間、これらの shadow の確率は学習時と形式が違う
+  (`model_match` は形式を見ない。`event_pair_probe` のキャッシュは版が同じなので旧形式の確率と混ざる)。
+- 材料: `data/eval/probe_format_gemma4/` (`gpu_job.sh`・`geo_threshold.py`・`geo_holdout.py`・`geo_g*_*.json`)、
+  `data/eval/probe_calib/runs/kuebiko-sft_s26r@gemma4.jsonl`・`kuebiko-sft_s26r@gemma4.report.json`。
