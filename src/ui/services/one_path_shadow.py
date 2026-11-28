@@ -36,7 +36,6 @@ from src.eventnews.judge_v3 import ProbeV3
 from src.eventnews.pair_probe_v3 import (
     QUESTION_VERSION_V3,
     ArticleText,
-    probe_current_g4,
     probe_pair_v3,
 )
 from src.logging_config import get_logger
@@ -145,7 +144,7 @@ async def _probe(
         o = _ordered(p)
         k = pair_key(*o)
         if k in cached:
-            out[o] = ProbeV3(cached[k].p_def, cached[k].p_cur)
+            out[o] = ProbeV3(cached[k].p_def)
             continue
         if (
             len(new_rows) >= PROBE_PAIRS_PER_RUN
@@ -160,16 +159,9 @@ async def _probe(
             config=config,
             model=model,
         )
-        ma, mb = sides[o[0]].member, sides[o[1]].member
-        p_cur = await probe_current_g4(
-            (ma.title, ma.summary, ma.feed_title),
-            (mb.title, mb.summary, mb.feed_title),
-            config=config,
-            model=model,
-        )
-        out[o] = ProbeV3(p_def, p_cur)
+        out[o] = ProbeV3(p_def)
         new_rows.append(
-            PairProbeRow(k, QUESTION_VERSION_V3, model, dict(p_def) if p_def else None, p_cur)
+            PairProbeRow(k, QUESTION_VERSION_V3, model, dict(p_def) if p_def else None, None)
         )
     repo.put_pair_probes(new_rows)
     return out

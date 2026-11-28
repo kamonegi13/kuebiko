@@ -2,8 +2,8 @@
 """群化の対の判定 v3 の学習 (docs/replay_prereg/pair_question_v3.md、2026-11-28)。
 
 特徴 = v2 の学習の特徴の前半 (``pair_features`` + ``judge_v2.EXTRA_NAMES``、``data/eval/pair_judge_v2/features.jsonl`` の
-最初の 31 列、11-27 に本番と同じ関数で作った値) + 問い v3 の 4 択 (Gemma 4) + 今の問い (Gemma 4) の「はい」。
-問いの確率は使い捨てコンテナで取り直したファイル (1 行 1 組: key, v3, curg4)。
+最初の 31 列、11-27 に本番と同じ関数で作った値) + 問い v3 の 4 択 (Gemma 4、1 問だけ = 事前登録 §4 の R3)。
+問いの確率は使い捨てコンテナで取り直したファイル (1 行 1 組: key, v3)。
 
 τ = 交差検証 (事象で分けた 5 分割 × 10 回) の予測で、誤統合 2 : 取りこぼし 1 の期待損失 (2·FP + FN) が最小の点
 (2026-11-28 利用者判断の代償の比)。sklearn のある環境で:
@@ -40,12 +40,7 @@ def _rows(base: Path, probes: Path) -> tuple[list[dict], dict[str, dict]]:
 
 def _x(r: dict, p: dict) -> list[float]:
     d = p.get("v3") or {}
-    cur = p.get("curg4")
-    return (
-        list(r["x"][:N_BASE])
-        + [float(d.get(c, 0.5)) for c in CHOICES]
-        + [0.5 if cur is None else float(cur)]
-    )
+    return list(r["x"][:N_BASE]) + [float(d.get(c, 0.5)) for c in CHOICES]
 
 
 def tau_by_cost(oof, y) -> tuple[float, float]:  # type: ignore[no-untyped-def]

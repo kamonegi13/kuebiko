@@ -27,22 +27,21 @@ from src.tools.tree_forest import forest_probability
 _log = get_logger(__name__)
 
 DEFAULT_MODEL_PATH = Path("config/models/pair_judge_v3.json")
-PROBE_NAMES_V3: tuple[str, ...] = tuple(f"p_v3_{c}" for c in DEF_CHOICES) + ("p_cur_g4",)
+#: 問いは v3 の 1 問だけ (事前登録 pair_question_v3 §4: 今の問いを足した R1 と比べて 3 つの対の AUC がどれも − 0.005 以内)
+PROBE_NAMES_V3: tuple[str, ...] = tuple(f"p_v3_{c}" for c in DEF_CHOICES)
 FEATURE_NAMES_V3: tuple[str, ...] = tuple(FEATURE_NAMES) + EXTRA_NAMES + PROBE_NAMES_V3
 
 
 @dataclass(frozen=True)
 class ProbeV3:
-    """v3 の 4 択の確率と、今の問い (Gemma 4 の書式) の「はい」。"""
+    """v3 の 4 択の確率 (Gemma 4 の書式)。"""
 
     p_def: Mapping[str, float] | None
-    p_cur: float | None
 
 
 def _probe_cols(probe: ProbeV3 | None) -> list[float]:
     p_def = (probe.p_def if probe else None) or {}
-    p_cur = probe.p_cur if probe and probe.p_cur is not None else NEUTRAL
-    return [float(p_def.get(c, NEUTRAL)) for c in DEF_CHOICES] + [float(p_cur)]
+    return [float(p_def.get(c, NEUTRAL)) for c in DEF_CHOICES]
 
 
 def feature_vector_v3(a: ArticleSide, b: ArticleSide, probe: ProbeV3 | None) -> list[float]:

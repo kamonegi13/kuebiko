@@ -100,7 +100,7 @@ class _Model:
     probe_model = "kuebiko-sft:s26r"
 
     def probability(self, f: list[float]) -> float:
-        return float(f[-5])  # p_v3_同一
+        return float(f[-4])  # p_v3_同一
 
 
 async def test_shadow_records_side_by_side(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,11 +157,7 @@ async def test_shadow_records_side_by_side(monkeypatch: pytest.MonkeyPatch) -> N
         asked.append((new.title, other.title))
         return {"同一": 0.9, "系統": 0.05, "包含": 0.03, "別": 0.02}
 
-    async def fake_cur(*_a: Any, **_k: Any) -> float:
-        return 0.8
-
     monkeypatch.setattr(ops, "probe_pair_v3", fake_v3)
-    monkeypatch.setattr(ops, "probe_current_g4", fake_cur)
     logged: list[dict[str, Any]] = []
     monkeypatch.setattr(
         ops,
@@ -193,3 +189,13 @@ async def test_shadow_records_side_by_side(monkeypatch: pytest.MonkeyPatch) -> N
     # 新しい記事 (c) が記事A
     assert ("見出しc", "見出しm") in asked and not any(b == "見出しc" for _, b in asked)
     assert repo.probes and repo.probes[0].question_version == QUESTION_VERSION_V3
+
+
+def test_shipped_v3_model_loads_with_code_names() -> None:
+    from src.eventnews import judge_v3
+
+    judge_v3.load_model.cache_clear()
+    m = judge_v3.load_model()
+    assert m is not None and m.feature_names == judge_v3.FEATURE_NAMES_V3
+    assert 0.0 < m.tau < 1.0 and m.probe_model == "kuebiko-sft:s26r"
+    assert 0.0 <= m.probability([0.5] * len(m.feature_names)) <= 1.0

@@ -114,23 +114,6 @@ def question_version(*, with_fields: bool) -> str:
     return QUESTION_VERSION_V3_FIELDS if with_fields else QUESTION_VERSION_V3
 
 
-async def probe_current_g4(
-    a: tuple[str, str, str], b: tuple[str, str, str], *, config: AppConfig, model: str | None = None
-) -> float | None:
-    """今の対の問い (``pair_probe.current_question``) を Gemma 4 の書式で当てた「はい」の確率。"""
-    from src.eventnews.pair_probe import current_question
-
-    got = await probe_choice(
-        Step.PAIR_JUDGE,
-        current_question(a, b),
-        ("はい", "いいえ"),
-        config=config,
-        model=model,
-        probe_format=PROBE_FORMAT_V3,
-    )
-    return None if got is None else got.get("はい")
-
-
 async def probe_pair_v3(
     new: ArticleText,
     other: ArticleText,
