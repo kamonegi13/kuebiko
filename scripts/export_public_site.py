@@ -35,6 +35,7 @@ from src.tools.ops_host_guard import (  # noqa: E402
     collect_runtime_ops_hosts,
     find_ops_host_refs,
 )
+from src.tools.public_stance_guard import strip_payload as strip_stance  # noqa: E402
 from src.ui.api.public_news import (  # noqa: E402
     FEATURED_COUNT,
     PUBLIC_CATEGORIES,
@@ -143,7 +144,9 @@ def _assert_no_ops_host(text: str, where: str) -> None:
 def _write(path: Path, payload: Any) -> int:
     """FastAPI と同じエンコーダを通す — 静的ファイルと API の出力を一致させる。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(jsonable_encoder(payload), ensure_ascii=False, separators=(",", ":"))
+    # 運用者の立場の文を落とす (型はローカル層にだけある。出力監査 11-28 P11)
+    payload, _ = strip_stance(jsonable_encoder(payload))
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     _assert_no_ops_host(text, path.name)
     path.write_text(text, encoding="utf-8")
     return len(text.encode())
