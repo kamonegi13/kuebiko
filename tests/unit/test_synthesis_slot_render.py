@@ -71,7 +71,10 @@ class TestAssemble:
         assert "【新規】新たな侵入が報告された。" in sections.weight_section
         assert "侵入が続いている。" in sections.cog_section
         assert "可能性が高い" in sections.headline  # 指名判定 (high) の確度をコードが付ける
-        assert "発火した監視指標: 同種の侵入の再発" in sections.spillover_section
+        # 指標は判定の題を付けて並べる (出力監査 11-28 P9)。発火済みは「開いている」に重ねない
+        assert "発火した監視指標: 「s-aaa の主張" in sections.spillover_section
+        assert "」: 同種の侵入の再発。" in sections.spillover_section
+        assert "開いている監視指標" not in sections.spillover_section
         assert sections.chain_section == slot_render.RELATIONS_NOT_USED  # 既定は関係を渡さない
         assert stats == slot_render.SlotStats()
 

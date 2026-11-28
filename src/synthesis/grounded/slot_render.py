@@ -54,6 +54,7 @@ from src.synthesis.grounded.slot_render_extras import (
     compact_pir_section,
     first_sentence,
     grouped_chain_text,
+    indicator_line,
     is_near_duplicate,
 )
 from src.tools.llm_client import LLMClient
@@ -277,13 +278,22 @@ def _listed_paragraph(listed: list[KeyJudgment]) -> str:
 
 
 def _spillover(watch: str, shown: list[KeyJudgment]) -> str:
-    fired = list(dict.fromkeys(i for j in shown for i in j.fired_indicators))[:_INDICATORS_MAX]
-    open_ = list(dict.fromkeys(i for j in shown for i in j.indicators[:2]))[:_INDICATORS_MAX]
-    parts = [_sentence(watch)]
-    if fired:
-        parts.append("発火した監視指標: " + "、".join(fired) + "。")
-    if open_:
-        parts.append("開いている監視指標: " + "、".join(open_) + "。")
+    """注視点 + 監視指標。指標は判定ごとに題を付けて並べる (別事案の文の後ろに付けない)。"""
+    fired = indicator_line(
+        "発火した監視指標",
+        [(display_claim(j.claim), j.fired_indicators) for j in shown],
+        _INDICATORS_MAX,
+    )
+    fired_set = {i for j in shown for i in j.fired_indicators}
+    open_ = indicator_line(
+        "開いている監視指標",
+        [
+            (display_claim(j.claim), [i for i in j.indicators[:2] if i not in fired_set])
+            for j in shown
+        ],
+        _INDICATORS_MAX,
+    )
+    parts = [_sentence(watch), fired, open_]
     return "".join(p for p in parts if p) or "特記なし。"
 
 
