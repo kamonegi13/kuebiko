@@ -243,6 +243,10 @@ async def _summarize_and_build(
     summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
     summary = await _guard_repetition(summary, llm, prompt, think=think, article_id=article.id)
     summary = _guard_meta_sentences(summary, article_id=article.id)
+    # 台湾の媒体の見出しが中国語のまま素通しされたとき見出しだけを訳し直す (TITLE_ZH_RETRY)
+    from src.pipeline.title_translation import ensure_japanese_title
+
+    summary = await ensure_japanese_title(summary, llm, article_id=article.id)
     # b1. 薄い Grok 投稿の要約が本文に無い数字・矛盾を足していないか (GROK_SUMMARY_GROUNDING)
     summary = await _ensure_grounded_summary(
         summary,

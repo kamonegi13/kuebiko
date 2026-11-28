@@ -328,6 +328,12 @@ services:
       # cluster 帯 dedup の救済網 (実測 10.2% の誤 dedup を取込へ倒す)。既定 off
       DEDUP_CLUSTER_JUDGE: ${DEDUP_CLUSTER_JUDGE:-0}
       DEDUP_PERIODIC_EXEMPT: ${DEDUP_PERIODIC_EXEMPT:-shadow}
+      # 投稿直前の重複判定の取りこぼし (11-28 監査 P13): 被害組織名の法人格の揺れ・同じ run の先行記事・
+      # まとめ記事を根にしない / KEV 告知のような CVE 群の一致。shadow = ログのみ
+      DEDUP_VICTIM_ORG_V2: ${DEDUP_VICTIM_ORG_V2:-shadow}
+      DEDUP_CVE_SET: ${DEDUP_CVE_SET:-shadow}
+      # 中国語のまま残った和訳見出しの作り直し (11-28 監査 P14)。shadow = 検出のログのみ
+      TITLE_ZH_RETRY: ${TITLE_ZH_RETRY:-shadow}
       # --- s24c 切替の旗 (2026-10-22、data/eval/S24c_switch_runbook.md)。**既定はすべて現行 (s23i) の挙動**。
       # モデル割当 (UI「設定 → モデル」) と同時に揃える。片方だけ上げた状態は避ける
       # 深刻度の軸を本文入力 + 公開日つきの v10 に (s24 系で学習。detect ML の差し替えと同時)
@@ -434,6 +440,8 @@ services:
       EVENTNEWS_SELECT_RECENT: ${EVENTNEWS_SELECT_RECENT:-0}
       # 11-27: 事象ニュースの下書きの決定論の直し (「1 媒体のみ」の節を消す・標準時の期間の「夏時間」)。0 / shadow / 1
       EVENTNEWS_DRAFT_FIXES: ${EVENTNEWS_DRAFT_FIXES:-1}
+      # 台湾の媒体の語 (蜜罐・網銀 等) の決定論の置き換え。日本語の文に現れない語形だけの対応表 (11-28)
+      EVENTNEWS_ZH_TERMS: ${EVENTNEWS_ZH_TERMS:-1}
       JP_VICTIM_IMPORTANCE_FLOOR: ${JP_VICTIM_IMPORTANCE_FLOOR:-shadow}
       # 11-20: 流出サイトの掲載どうしを頻出名の救済で結ばない (0 で従来)
       EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE: ${EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE:-1}

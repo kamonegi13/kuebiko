@@ -1211,6 +1211,9 @@ async def run_pipeline(
     cross_channel_seen_keys: dict[str, str] = {}
     # Phase 5T-V-2: 正規化 CVE-ID ベースの同 run 内 dedup (LLM dedup_key 不安定対策)。
     cross_channel_seen_cves: dict[str, str] = {}
+    # 同じ run の先行記事を見る記憶 (RSS は run 末尾で一括保存のため DB 照会では見えない、11-28)
+    seen_victim_orgs: dict[str, str] = {}
+    seen_cve_sets: list[tuple[str, frozenset[str]]] = []
     # C1: webhook 未設定 ch の fallback 定義 (レジストリ SSoT、run 中は固定)
     channel_fallbacks = fallback_map()
     # 通知再設計: web-only disposition は channel レジストリの push 属性で決める (情報フロー編集)。
@@ -1331,6 +1334,8 @@ async def run_pipeline(
             article=articles_by_id.get(art_id),
             cross_channel_seen_keys=cross_channel_seen_keys,
             cross_channel_seen_cves=cross_channel_seen_cves,
+            seen_victim_orgs=seen_victim_orgs,
+            seen_cve_sets=seen_cve_sets,
         )
         if (
             gate_result is not None

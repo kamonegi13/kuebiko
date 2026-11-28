@@ -1011,6 +1011,50 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             return None
         return _row_to_article(row)
 
+    def list_recent_posted_entity_values(
+        self,
+        entity_type: str,
+        *,
+        within_hours: int,
+        exclude_article_id: str | None = None,
+        limit: int = 800,
+        now: datetime | None = None,
+    ) -> list[tuple[ArticleRecord, list[str]]]:
+        """直近 ``within_hours`` に配信済みの記事と、その記事の ``entity_type`` の値の一覧。
+
+        投稿直前の重複判定 (victim_org の表記ゆれ・CVE 群の一致) が、SQL の完全一致では
+        拾えない照合を Python 側で行うための材料 (2026-11-28)。値を 1 つも持たない記事は
+        返さない。配信しない分析専用の行は根にしない (``analysis_only IS NULL``)。
+        """
+        base = now or datetime.now(UTC)
+        since = base - timedelta(hours=within_hours)
+        sql = (
+            "SELECT * FROM articles"
+            " WHERE status = 'posted' AND analysis_only IS NULL AND created_at >= ?"
+            " AND article_id IN (SELECT article_id FROM article_entities WHERE entity_type = ?)"
+        )
+        params: list[object] = [_to_iso(since), entity_type]
+        if exclude_article_id:
+            sql += " AND article_id != ?"
+            params.append(exclude_article_id)
+        sql += " ORDER BY created_at DESC LIMIT ?"
+        params.append(limit)
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+            records = [_row_to_article(r) for r in rows]
+            if not records:
+                return []
+            placeholders = ",".join("?" for _ in records)
+            ent_rows = conn.execute(
+                "SELECT article_id, value FROM article_entities"  # noqa: S608
+                f" WHERE entity_type = ? AND article_id IN ({placeholders})",
+                [entity_type, *[r.article_id for r in records]],
+            ).fetchall()
+        values: dict[str, list[str]] = {}
+        for ent in ent_rows:
+            values.setdefault(str(ent[0]), []).append(str(ent[1]))
+        return [(r, values[r.article_id]) for r in records if r.article_id in values]
+
     def collected_ransomware_for_reconcile(self) -> list[tuple[int, str, Any]]:
         """ransomware.live の status='collected' 記事の (id, victim_org小文字, 実効日) を返す。"""
         with self._connect() as conn:
