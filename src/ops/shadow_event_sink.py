@@ -59,6 +59,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "synthesis_length_gate_shadow",
     "eventnews_merge_frequent_recent",
     "geo_rescue_learned_union",
+    "eventnews_stale_regen_shadow",
+    "eventnews_unit_swap",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

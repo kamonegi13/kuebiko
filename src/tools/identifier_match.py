@@ -44,6 +44,19 @@ _VERSION_CONTEXT_RE = re.compile(
 )
 _QUANTITY_SUFFIX_RE = re.compile(r"^[万億千兆件人％%ドル円倍pt]")
 _VERSION_WINDOW = 14
+# v2 (``version_v2=True``、2026-11-28): 文末の版 (「fixed in version 4.2.」) と、修正版を示す
+# 前置き (before / prior to / earlier / firmware / fixed …) を拾う。旧 regex は後ろに「.」が
+# 続く版を一律に捨て、2 部の版は上の文脈語しか見なかったため、原文「Firmware before 4.2」
+# 「addressed the vulnerability in software version 4.2.」の 4.2 がカタログから落ち、
+# 識別子を番号でしか書けない事象ニュースが、カタログに在った別の CVE の修正版 3.3 を
+# 書いた (11-28 監査 P6)。後ろの「.」は直後が英数字でないとき (= 文末) だけ許す。
+_VERSION_RE_V2 = re.compile(
+    r"(?<![0-9A-Za-z_.])\d{1,4}\.\d{1,4}(?:\.\d{1,5}){0,2}(?![0-9A-Za-z_])(?!\.[0-9A-Za-z_])"
+)
+_VERSION_CONTEXT_RE_V2 = re.compile(
+    _VERSION_CONTEXT_RE.pattern + r"|before|prior to|earlier|later|firmware|fixed|修正|まで|より前",
+    re.IGNORECASE,
+)
 
 # CVSS ベクトル文字列 (例: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H)
 _CVSS_VECTOR_RE = re.compile(r"CVSS:\d\.\d(?:/[A-Z]{1,3}:[A-Z]{1,3})+", re.IGNORECASE)
@@ -67,6 +80,12 @@ _CVE_LOOSE_RE = re.compile(r"(?<![A-Za-z0-9])CVE-\d{4}-\d{3,8}(?![0-9])", re.IGN
 # (151.0.7922.170) を IP と誤認する (2026-08-23 実測)。
 _IP_LOOSE_RE = re.compile(
     r"(?<![0-9A-Za-z.])([0-9A-Fa-f]{1,3})\.([0-9A-Fa-f]{1,3})\.([0-9A-Fa-f]{1,3})\.([0-9A-Fa-f]{1,3})(?![0-9A-Za-z.])"
+)
+
+# v2: 文末の IP (「… from 192.0.2.10.」) も拾う (版の v2 と同じ後ろの規則)。v2 の版の regex は
+# 文末の 4 部を版として拾えるため、IP 側も揃えないと文末の IP が版に化ける (30 日の再現で実測)。
+_IP_LOOSE_RE_V2 = re.compile(
+    r"(?<![0-9A-Za-z.])([0-9A-Fa-f]{1,3})\.([0-9A-Fa-f]{1,3})\.([0-9A-Fa-f]{1,3})\.([0-9A-Fa-f]{1,3})(?![0-9A-Za-z])(?!\.[0-9A-Za-z])"
 )
 
 # actor_id: UNC1234 / APT41 / TA505 / STORM-1234 / UAT-5647 / CL-STA-0043 系。
@@ -167,8 +186,12 @@ def _dedupe(idents: list[Identifier]) -> tuple[Identifier, ...]:
     return tuple(out)
 
 
-def extract_identifiers(text: str) -> tuple[Identifier, ...]:
-    """テキストから識別子を全種別抽出する (defang 対応込み)。"""
+def extract_identifiers(text: str, *, version_v2: bool = False) -> tuple[Identifier, ...]:
+    """テキストから識別子を全種別抽出する (defang 対応込み)。
+
+    ``version_v2`` は文末の版と修正版の前置きも拾う (``_VERSION_RE_V2``)。既定 False は
+    従来と同一 — 呼び手 (翻訳の忠実さ・深掘りの裏付け等) の挙動は変えない。
+    """
     if not text:
         return ()
 
@@ -188,14 +211,17 @@ def extract_identifiers(text: str) -> tuple[Identifier, ...]:
     refanged = refang(text)
     for m in _CVE_LOOSE_RE.finditer(refanged):
         idents.append(_make_identifier("cve", m.group(0)))
-    for m in _IP_LOOSE_RE.finditer(refanged):
+    ip_re = _IP_LOOSE_RE_V2 if version_v2 else _IP_LOOSE_RE
+    for m in ip_re.finditer(refanged):
         digit_groups = sum(1 for g in m.groups() if g.isdigit())
         if digit_groups >= 3:
             idents.append(_make_identifier("ip", m.group(0)))
 
     # version/cvss/actor_id は本モジュール固有の regex。defang 済みテキストに対して適用する。
-    ip_spans = {(m.start(), m.end()) for m in _IP_LOOSE_RE.finditer(refanged)}
-    for m in _VERSION_RE.finditer(refanged):
+    ip_spans = {(m.start(), m.end()) for m in ip_re.finditer(refanged)}
+    version_re = _VERSION_RE_V2 if version_v2 else _VERSION_RE
+    context_re = _VERSION_CONTEXT_RE_V2 if version_v2 else _VERSION_CONTEXT_RE
+    for m in version_re.finditer(refanged):
         tok = m.group(0)
         if (m.start(), m.end()) in ip_spans:
             continue  # IP として既に採ったトークンを version として二重計上しない
@@ -204,7 +230,7 @@ def extract_identifiers(text: str) -> tuple[Identifier, ...]:
             continue  # 数量表現 (1.9万件 等) — 識別子ではない
         if tok.count(".") < 2:
             window = refanged[max(0, m.start() - _VERSION_WINDOW) : m.end() + _VERSION_WINDOW]
-            if not _VERSION_CONTEXT_RE.search(window):
+            if not context_re.search(window):
                 continue  # 2 部数値は version 文脈語が無ければ拾わない
         idents.append(_make_identifier("version", tok))
     for m in _CVSS_VECTOR_RE.finditer(refanged):

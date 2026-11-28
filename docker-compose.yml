@@ -434,6 +434,12 @@ services:
       EVENTNEWS_SELECT_RECENT: ${EVENTNEWS_SELECT_RECENT:-0}
       # 11-27: 事象ニュースの下書きの決定論の直し (「1 媒体のみ」の節を消す・標準時の期間の「夏時間」)。0 / shadow / 1
       EVENTNEWS_DRAFT_FIXES: ${EVENTNEWS_DRAFT_FIXES:-1}
+      # 11-28 監査 P6: 金額の単位の取り違え (「$27.66M in ETH」→「2,766 万 ETH」) を原文で直す
+      EVENTNEWS_UNIT_SWAP_FIX: ${EVENTNEWS_UNIT_SWAP_FIX:-1}
+      # 11-28 監査 P6: 文末の版 (「version 4.2.」)・修正版の前置きもカタログに載せる
+      EVENTNEWS_VERSION_EXTRACT_V2: ${EVENTNEWS_VERSION_EXTRACT_V2:-1}
+      # 11-28 監査 P5: 続報が積もった古い版の作り直し (shadow = 候補のログのみ)
+      EVENTNEWS_STALE_REGEN: ${EVENTNEWS_STALE_REGEN:-shadow}
       JP_VICTIM_IMPORTANCE_FLOOR: ${JP_VICTIM_IMPORTANCE_FLOOR:-shadow}
       # 11-20: 流出サイトの掲載どうしを頻出名の救済で結ばない (0 で従来)
       EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE: ${EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE:-1}

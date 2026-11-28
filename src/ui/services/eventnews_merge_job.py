@@ -85,6 +85,7 @@ from src.ui.services.eventnews_merge_decisions import (
     mark_hub_split,
 )
 from src.ui.services.eventnews_org_alias import load_org_alias
+from src.ui.services.eventnews_stale_regen import run_stale_regen
 
 _log = get_logger(__name__)
 
@@ -925,6 +926,13 @@ async def merge_and_regenerate(
     stats, pending_total = await regenerate_pending(
         repo, limit=regen_limit, on_progress=on_regen_progress, stop_when=stop_when
     )
+    # 続報が積もった古い版の作り直し (EVENTNEWS_STALE_REGEN、11-28)。統合の再生成の後、
+    # 同じ時間予算の残りで。失敗は統合の結果を壊さない。
+    try:
+        stale = await run_stale_regen(repo, stop_when=stop_when)
+    except Exception as e:  # noqa: BLE001 — 作り直しの失敗で統合の段を落とさない
+        _log.error("eventnews_stale_regen_failed", error_type=type(e).__name__)
+        stale = {"mode": "error"}
     return MergeOutcome(
         plan=plan,
         applied_groups=applied,
@@ -940,6 +948,7 @@ async def merge_and_regenerate(
             "focus_vetoes": len(plan.vetoes),
             "focus_vetoes_recorded": vetoes_recorded,
             "summary_embeddings_filled": filled,
+            "stale_regen": stale,
         },
     )
 

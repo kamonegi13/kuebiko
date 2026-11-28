@@ -691,6 +691,33 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: EVENTNEWS_STALE_MIN_NEW_MEMBERS
+  code_default: '3'
+  compose_default: null
+  prod_expected: null
+  values: int
+  state: final
+  decide_by: null
+  decision: 作り直す新着の件数の下限 (直近 7 日に動いた事象で 3 件以上は 7 件、11-28)
+  doc: src/eventnews/stale_regen.py
+- name: EVENTNEWS_STALE_REGEN
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: shadow の候補 (新着 3 件以上・alert の参加) を数日読み、作り直した版を盲検で比べてから 1 (11-28 監査 P5)
+  doc: CLAUDE.md §7 (11-28)
+- name: EVENTNEWS_STALE_REGEN_PER_RUN
+  code_default: '2'
+  compose_default: null
+  prod_expected: null
+  values: int
+  state: final
+  decide_by: null
+  decision: 1 回 (毎時) に作り直す上限。統合の再生成と時間予算を共有
+  doc: src/eventnews/stale_regen.py
 - name: EVENTNEWS_TAIL_GATE
   code_default: '1'
   compose_default: null
@@ -700,6 +727,24 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: EVENTNEWS_UNIT_SWAP_FIX
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: 30 日 1,616 版の当て直しで直るのは実例 1 版 2 行だけ・誤直しは関門の修正後 0 (11-28)
+  doc: CLAUDE.md §7 (11-28)
+- name: EVENTNEWS_VERSION_EXTRACT_V2
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 30 日 1,616 版のうち 91 版 (5.6%) でカタログに版が増える (増えるのは原文に在る値だけ、11-28)
+  doc: CLAUDE.md §7 (11-28)
 - name: EVENT_DATE_MONTH_FORM
   code_default: '0'
   compose_default: '0'
