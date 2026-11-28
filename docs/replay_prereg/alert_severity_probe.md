@@ -39,7 +39,7 @@ article_type・severity_basis) は DB の `importance_v2` の記録と `articles
 | **QL** 問い + 特徴 | 9 問の logit + `severity_c.feature_vector` の数値の特徴 (KEV・CVSS・損失・CVE 数・種別・記事の型) の RF (`scripts/train_severity_s3_model.py` と同じ型・同じ種)。しきい値は開発の out-of-fold で回収 0.90 |
 | **L0** 特徴だけ (比較) | QL から 9 問の列を外し、s26r の軸 (one-hot) と規則の S3 (0/1) を足した RF。しきい値の決め方は QL と同じ |
 
-- 問いの書式は Gemma 4 (主、s27 の切替の後の形)。Gemma 3 の書式 (今の本番の step の形) は副として同じ表を出すが判定に使わない
+- 問いの書式は Gemma 3 (主、今の本番の step の形 — §8 の 11-28 22:45 の変更)。Gemma 4 の書式 (s27 の切替の後の形) は副として同じ表を出すが判定に使わない
 - 非サイバー・派生 (`scope_skip_reason` が理由を返す記事) は Q・QL・L0 とも S3 にしない (今の規則と同じ扱い)
 
 ## 3. 実行
@@ -81,3 +81,7 @@ article_type・severity_basis) は DB の `importance_v2` の記録と `articles
 ## 8. 変更履歴
 
 (結果を見る前の変更はここに日時・項目・理由を書く。結果を見た後の変更は探索的扱い)
+
+- 2026-11-28 22:45 JST (確率の計算の前): **主の書式を Gemma 3 に、Gemma 4 を副に入れ替える**。調整役の実行の指示
+  「本番のモデル、`GEMMA4_FORMAT_STEPS` に入る step だけ Gemma 4 の書式」による。`severity_axes` は一覧に入っておらず、本番は旗 1 でも
+  Gemma 3 の区切りで当てる。両方の書式で同じ表を出すことは変えない。線・腕・材料は変えない
