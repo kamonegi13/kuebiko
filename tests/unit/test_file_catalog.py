@@ -78,7 +78,7 @@ class TestCatalogCompleteness:
         # (2026-10-30。旧 35 は開発機の生成物 2 本を含む数)
         # +runtime_flags (旗の registry、2026-11-27)
         # +summarizer_rubric_v8r5 (s27 の教師用の写し、2026-11-28)
-        assert len(actual) == 37
+        assert len(actual) == 38
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 
