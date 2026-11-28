@@ -72,3 +72,19 @@ def test_no_mark_is_unchanged_even_when_on(monkeypatch: pytest.MonkeyPatch) -> N
     j = judgment("j1", confidence="moderate")
     assert certainty_sentence(j).startswith("見立ては")
     assert case_confidence_text("moderate", "") == "中確度"
+
+
+def test_rest_closing_count_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """出力監査 11-28 P17: 自動の収束は「そのほかの動き」で件数の 1 行に畳む (旗 1)。"""
+    from src.synthesis.grounded.pattern_sections import _rest_block
+
+    rest = (replace(_case(""), delta_type="closing", title="古い情勢"), _case(""))
+    monkeypatch.delenv("SYNTHESIS_REST_CLOSING_COUNT", raising=False)
+    assert "古い情勢 (収束・低確度)" in _rest_block(rest)
+    monkeypatch.setenv("SYNTHESIS_REST_CLOSING_COUNT", "1")
+    block = _rest_block(rest)
+    assert "古い情勢" not in block
+    assert "新しい根拠の途絶で収束した情勢 1 件" in block
+    assert "架空社が不正アクセスを公表" in block
+    only_closing = _rest_block(rest[:1])
+    assert only_closing.startswith("そのほかの動き:")
