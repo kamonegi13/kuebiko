@@ -84,7 +84,7 @@
 ## 結果 2 回目 (2026-11-28、文 rev2、9 月の 48 件 + 対照 60、Opus 156 回、指示の sha256 fca10d383959…)
 
 - **境界 10/48 (線 ≤ 10、線上) → 合格**
-  - 2 回の値が割れたのは 2 件 (unclear の鍵の偽警官の詐取 low/medium、attack の小規模な X のアカウント乗っ取り medium は同値で印だけ)。残りは印だけ
+  - 2 回の値が割れたのは 1 件 (unclear の鍵の偽警官の詐取 low/medium)。残り 9 件は同じ値で境界の印だけ
   - 内訳: unclear の鍵 7 (個人のアカウント 2・裁判所の誤登録・マスキング漏れ・児童の支援センターの誤送付・偽警官の詐取・補助金の誤送信)・attack 1・mishap_exception 1 (医院の問診票)・mishap 1
 - 意図との一致: 境界でなく鍵が unclear でない 36 件で **36/36 (1.00)**
   - 内訳: attack→medium 8・unknown_cause→medium 2・mishap→low 19・mishap_exception→medium 7
