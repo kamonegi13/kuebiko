@@ -118,6 +118,7 @@ def main() -> None:
         "question_version": QUESTION_VERSION_V3,
         "probe_format": PROBE_FORMAT_V3,
         "probe_model": sorted(models)[0] if len(models) == 1 else ",".join(sorted(models)),
+        "kinds_model": "kuebiko-sft:s26r",
         "trees": export_trees(model.estimators_),
     }
     a.out.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
