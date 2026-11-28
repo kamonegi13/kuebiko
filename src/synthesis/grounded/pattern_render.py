@@ -21,9 +21,9 @@ from src.logging_config import get_logger
 from src.ops.generation_inputs import record_generation_input
 from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded.estimate import Estimate
+from src.synthesis.grounded.headline_pattern import headline_pattern_mode
 from src.synthesis.grounded.passes import _render
 from src.synthesis.grounded.pattern_case import PatternCase, first_full_sentence
-from src.synthesis.grounded.headline_pattern import headline_pattern_mode
 from src.synthesis.grounded.pattern_fallback import fallback_headline
 from src.synthesis.grounded.pattern_gates import GatedTexts, GateStats, gate_patterns
 from src.synthesis.grounded.pattern_sections import assemble_pattern_sections
