@@ -257,6 +257,13 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
         "判定をコードが地域×種別でまとめたパターンごとに 1〜2 文・見出し・注視点だけを書かせる。"
         "旗 SYNTHESIS_PATTERNS=1 / shadow のときだけ使う (既定 off、pattern_render.py)",
     ),
+    "prompts/synthesis/overall_assessment.j2": FileInfo(
+        "状況総括 (synthesis)",
+        "冒頭の総括 (期間全体の判断)",
+        "前期間との差・新しい主体と手口・常設の問いの動き・S3・日本の材料 (コードが数えた値) から"
+        "総括の 2〜4 文だけを書かせる。旗 SYNTHESIS_OVERALL_ASSESSMENT=1 / shadow のときだけ使う"
+        " (既定 0、overall_render.py)",
+    ),
     "prompts/spotlight/pir_spotlight_staged_v7.j2": FileInfo(
         "Spotlight",
         "PIR Spotlight 多段 v7",

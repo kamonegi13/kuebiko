@@ -266,6 +266,27 @@ def _number_cases(
     )
 
 
+def _keyed_moved(
+    moved: Sequence[KeyJudgment], attrs: Mapping[str, JudgmentAttrs]
+) -> list[tuple[PatternCase, str, str | None]]:
+    """動いた判定 (salience 順) → (事案, 地域, 種別キー or None)。順序は事案の出現順。"""
+    order = {j.id: i for i, j in enumerate(moved)}
+    out: list[tuple[PatternCase, str, str | None]] = []
+    for members in _root_groups(moved, attrs):
+        case, kind = make_case(members, attrs, order[members[0].id])
+        out.append((case, REGION_JAPAN if case.is_japan else REGION_OVERSEAS, kind))
+    return out
+
+
+def moved_case_keys(
+    judgments: Sequence[KeyJudgment], attrs: Mapping[str, JudgmentAttrs]
+) -> tuple[tuple[PatternCase, str, str | None], ...]:
+    """期間の動いた事案と (地域, 種別キー)。パターンに満たない単独の事案も含む (総括の差分用)。"""
+    ranked = rank_judgments(tuple(judgments))
+    moved = [j for j in ranked if j.delta_type not in NO_CHANGE_TYPES]
+    return tuple(_keyed_moved(moved, attrs))
+
+
 def build_patterns(
     judgments: Sequence[KeyJudgment],
     attrs: Mapping[str, JudgmentAttrs],
@@ -277,13 +298,10 @@ def build_patterns(
     still = [j for j in ranked if j.delta_type in NO_CHANGE_TYPES]
     keyed: dict[tuple[str, str], list[PatternCase]] = {}
     rest: list[PatternCase] = []
-    order = {j.id: i for i, j in enumerate(moved)}
-    for members in _root_groups(moved, attrs):
-        case, kind = make_case(members, attrs, order[members[0].id])
+    for case, region, kind in _keyed_moved(moved, attrs):
         if kind is None:
             rest.append(case)
             continue
-        region = REGION_JAPAN if case.is_japan else REGION_OVERSEAS
         keyed.setdefault((region, kind), []).append(case)
     drafts: list[tuple[str, str, list[PatternCase]]] = []
     for (region, kind), cases in keyed.items():

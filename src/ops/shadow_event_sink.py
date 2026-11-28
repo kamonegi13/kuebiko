@@ -71,6 +71,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "ledger_seed_cluster_filter_shadow",
     "synthesis_occurrence_display_shadow",
     "synthesis_headline_pattern_shadow",
+    # 11-28: 状況総括の冒頭の総括 (docs/synthesis_overall_assessment.md)
+    "synthesis_overall_assessment_shadow",
     "synthesis_rest_closing_shadow",
     "spotlight_tail_v2_shadow",
 )

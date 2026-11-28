@@ -1,0 +1,248 @@
+"""総括の旗 (SYNTHESIS_OVERALL_ASSESSMENT): 0 は不変・shadow は記録のみ・1 は見出しの置換。"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from src.storage.records import StatusSynthesisRecord
+from src.storage.repo_judgment_attrs import JudgmentAttrs
+from src.synthesis.grounded import overall_history, overall_render
+from src.synthesis.grounded.estimate import Estimate, estimate_to_dict
+from src.synthesis.grounded.overall_inputs import StandingMove
+from src.synthesis.grounded.overall_render import (
+    BREAKDOWN_PREFIX,
+    SHADOW_DIR_ENV,
+    WireOverall,
+    apply_overall_assessment,
+    build_prompt,
+    compute_inputs,
+    generate_overall,
+)
+from src.synthesis.grounded.patterns import build_patterns
+from tests.unit.synthesis_pattern_fixtures import BREACH, JP, attrs, j
+
+START = datetime(2026, 11, 26, 15, 0, tzinfo=UTC)
+LABEL = "2026-11-27 00:00 〜 2026-11-27 19:30 JST"
+
+
+def _est(start: datetime = START, n: int = 3) -> Estimate:
+    js = tuple(j(f"s-{start.day}-{i}", f"アルファ{i}社で顧客情報が漏えいした。") for i in range(n))
+    return Estimate("daily", start, start + timedelta(hours=19.5), js, model="fake")
+
+
+def _attrs(est: Estimate) -> dict[str, JudgmentAttrs]:
+    return {x.id: attrs(countries=JP, kinds=BREACH) for x in est.judgments}
+
+
+def _record(est: Estimate, headline: str = "現行の見出し。") -> StatusSynthesisRecord:
+    return StatusSynthesisRecord(
+        period_type="daily",
+        period_start=est.period_start,
+        period_end=est.period_end,
+        headline=headline,
+        weight_section="【日本の侵害・情報漏えい】文",
+        chain_section="",
+        cog_section="",
+        spillover_section="",
+        pir_section="",
+        axes_evidence="{}",
+        tradecraft=json.dumps({"grounded_estimate": estimate_to_dict(est)}, ensure_ascii=False),
+    )
+
+
+class _Repo:
+    def __init__(self, records: list[StatusSynthesisRecord]) -> None:
+        self.records = records
+
+    def list_synthesis(self, *, period_type: str, limit: int = 12) -> list[StatusSynthesisRecord]:
+        return sorted(self.records, key=lambda r: r.period_start, reverse=True)[:limit]
+
+    def get_judgment_attrs(
+        self, situation_ids: Any, *, since: datetime, until: datetime
+    ) -> dict[str, JudgmentAttrs]:
+        return {sid: attrs(countries=JP, kinds=BREACH) for sid in situation_ids}
+
+
+GOOD = WireOverall(
+    overall="今期は日本の侵害・情報漏えいが中心だった。",
+    change="前期間と比べ件数の差は小さく、傾向とは言えない。",
+    japan="日本では 3 件の事案が動いた。",
+)
+
+
+ON_TEXT = "今期は日本の侵害・情報漏えいが中心だった (中確度)。" + GOOD.change + GOOD.japan
+
+
+class _LLM:
+    model = "fake-n"
+
+    def __init__(self, out: WireOverall | None = GOOD, *, fail: bool = False) -> None:
+        self.out = out
+        self.fail = fail
+        self.prompts: list[str] = []
+
+    async def generate_structured(self, prompt: str, schema: type, **_kw: Any) -> Any:
+        self.prompts.append(prompt)
+        if self.fail:
+            raise RuntimeError("boom")
+        return self.out
+
+
+@pytest.fixture(autouse=True)
+def _no_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    move = StandingMove("日本の組織への攻撃は悪化しているか", "強まった", "理由", "中確度", "答え")
+    monkeypatch.setattr(overall_history, "load_standing", lambda **_kw: ((move,), 9))
+    monkeypatch.setattr(overall_render, "record_generation_input", lambda **_kw: None)
+    monkeypatch.setenv(SHADOW_DIR_ENV, str(tmp_path / "shadow"))
+
+
+async def _apply(
+    llm: _LLM, *, with_attrs: bool = True
+) -> tuple[StatusSynthesisRecord, StatusSynthesisRecord]:
+    prev = _est(START - timedelta(days=1), n=3)
+    est = _est()
+    record = _record(est)
+    out = await apply_overall_assessment(
+        record=record,
+        llm=llm,  # type: ignore[arg-type]
+        est=est,
+        attrs=_attrs(est) if with_attrs else None,
+        repo=_Repo([_record(prev)]),
+        period_label=LABEL,
+    )
+    return record, out
+
+
+@pytest.mark.asyncio
+async def test_flag_off_returns_the_same_record_without_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SYNTHESIS_OVERALL_ASSESSMENT", raising=False)
+    llm = _LLM()
+    record, out = await _apply(llm)
+    assert out is record
+    assert llm.prompts == []
+
+
+@pytest.mark.asyncio
+async def test_shadow_keeps_delivery_and_appends_jsonl(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "shadow")
+    record, out = await _apply(_LLM())
+    assert out is record
+    rows = [
+        json.loads(line)
+        for f in (tmp_path / "shadow").glob("*.jsonl")
+        for line in f.read_text("utf-8").splitlines()
+    ]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["delivered_headline"] == "現行の見出し。"
+    assert row["assessment"]["overall"] == GOOD.overall
+    assert row["inputs"]["comparable"] is True
+    assert row["replaced"] == {}
+    assert row["on_headline"] == ON_TEXT
+    assert str(row["on_weight_section"]).startswith(BREAKDOWN_PREFIX)
+    assert len(row["judge_input"]) == 3 and row["judge_input"][0]["claim"]
+    assert len(row["history_starts"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_on_replaces_headline_and_moves_counts_to_breakdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "1")
+    _, out = await _apply(_LLM())
+    assert out.headline == ON_TEXT
+    assert out.weight_section.startswith(f"{BREAKDOWN_PREFIX}日本の侵害・情報漏えい 3 件。")
+    assert out.weight_section.endswith("【日本の侵害・情報漏えい】文")
+
+
+@pytest.mark.asyncio
+async def test_on_llm_failure_uses_deterministic_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "1")
+    _, out = await _apply(_LLM(fail=True))
+    assert out.headline.startswith("今期は動いた事案 3 件のうち、日本の侵害・情報漏えいが 3 件")
+    assert "日本では 3 件の事案が動いた" in out.headline
+
+
+@pytest.mark.asyncio
+async def test_without_pattern_attrs_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "1")
+    llm = _LLM()
+    record, out = await _apply(llm, with_attrs=False)
+    assert out is record and llm.prompts == []
+
+
+@pytest.mark.asyncio
+async def test_internal_failure_keeps_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "1")
+
+    def boom(*_a: Any, **_kw: Any) -> Any:
+        raise RuntimeError("db")
+
+    monkeypatch.setattr(overall_history, "load_history", boom)
+    record, out = await _apply(_LLM())
+    assert out is record
+
+
+def _inputs() -> Any:
+    est = _est()
+    a = _attrs(est)
+    prev = _est(START - timedelta(days=1), n=8)
+    from src.synthesis.grounded.overall_inputs import snapshot
+
+    hist = (
+        snapshot(
+            prev.judgments, _attrs(prev), period_start=prev.period_start, period_end=prev.period_end
+        ),
+    )
+    return compute_inputs(
+        est=est,
+        attrs=a,
+        plan=build_patterns(est.judgments, a),
+        history=hist,
+        standing=(),
+        standing_total=9,
+        period_label=LABEL,
+    )
+
+
+def test_prompt_lists_comparisons_with_verdict_words_and_json_contract() -> None:
+    prompt = build_prompt(_inputs())
+    assert "- 動いた事案の総数: 今期 3 件 / 前期間 8 件 → 判定: 減少" in prompt
+    assert "全体の確度は「中確度」" in prompt
+    assert "今期に答えが動いた問いは無い" in prompt
+    assert '出力は JSON: {"overall": str, "change": str, "japan": str}' in prompt
+
+
+def test_prompt_requires_hedge_when_nothing_is_a_trend() -> None:
+    inp = _inputs()
+    from dataclasses import replace
+
+    from src.synthesis.grounded.overall_inputs import classify
+
+    flat = replace(
+        inp, total=classify("動いた事案の総数", 3, 3), keys=(), japan=classify("日本の事案", 3, 3)
+    )
+    assert "change には「差は小さい」" in build_prompt(flat)
+    assert "change には「差は小さい」" not in build_prompt(inp)
+
+
+@pytest.mark.asyncio
+async def test_no_cases_skips_llm() -> None:
+    from dataclasses import replace
+
+    from src.synthesis.grounded.overall_inputs import classify
+
+    inp = replace(_inputs(), total=classify("動いた事案の総数", 0, 3))
+    llm = _LLM()
+    res = await generate_overall(llm=llm, inp=inp, product_id="x")  # type: ignore[arg-type]
+    assert not res.llm_called and llm.prompts == []
+    assert res.texts.text.startswith("今期は動いた事案が無かった (中確度)。")

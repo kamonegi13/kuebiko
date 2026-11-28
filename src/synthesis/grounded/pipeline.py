@@ -417,4 +417,16 @@ async def generate_grounded_synthesis(
         attrs=pattern_attrs,
         moved_questions=moved_questions,
     )
+    # 冒頭の総括 (旗 SYNTHESIS_OVERALL_ASSESSMENT、既定 0 = 何もしない。
+    # docs/synthesis_overall_assessment.md)
+    from src.synthesis.grounded.overall_render import apply_overall_assessment
+
+    record = await apply_overall_assessment(
+        record=record,
+        llm=render_llm,
+        est=est,
+        attrs=pattern_attrs,
+        repo=repo,
+        period_label=label,
+    )
     return SynthesisGenerationResult(record=record, raw_response="grounded", error=None)

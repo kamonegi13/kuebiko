@@ -1,0 +1,66 @@
+{# 状況総括の冒頭の「総括」(旗 SYNTHESIS_OVERALL_ASSESSMENT=shadow / 1 のときだけ使う)。
+   数・名前・増減の判定はすべてコードが決める (src/synthesis/grounded/overall_inputs.py)。LLM が書くのは
+   3 欄の 2〜4 文だけ。関門は src/synthesis/grounded/overall_gates.py、設計は
+   docs/synthesis_overall_assessment.md。
+#}
+{% include ["_persona_local.j2", "_persona.j2"] %}
+{{ period_label }}の状況総括の冒頭に置く「総括」を書きます。事案を 1 件ずつ並べるのではなく、期間全体の
+状況を踏まえた判断を書きます。下の材料はすべてコードが数えたもので、個々の事案とパターンの詳細は
+総括の下に別に載ります。
+
+書くもの (JSON の 3 欄、合わせて 2〜4 文):
+- overall: 期間全体の構図を 1〜2 文。何が中心で、全体として何が言えるか (事案の種類・地域・手口の共通点など、材料から言える全体の特徴)。前期間との比較・件数の増減は change に書き、overall には書かない。確度はコードが後ろに付けるので書かない (全体の確度は「{{ confidence }}」なので、言い切りの強さをそれに合わせる)。
+- change: 前期間からの目立つ変化を 1〜2 文。
+- japan: 日本の組織にとっての含意を 1 文 (何に注意すべきか・常設の問いの答えがどう動いたか)。「日本」の語を必ず入れる。overall と同じことを繰り返さない。事案の名前は出さないか 1 件まで。下の日本の材料と常設の問いの動きから言えることだけを書く。日本の材料が無ければ、無いことを書く。
+
+厳守:
+- 材料に無い事実・数・組織名・製品名・因果を足さない。数は材料の数だけを使う。
+- 「増加」「減少」「拡大」「悪化」など増減の語は、下の「件数の比較」で判定が「増加」「減少」の行についてだけ使う。判定が「差は小さい」「同数」「比べない」の行は増減として書かない。「傾向」は「傾向とは言えない」の形でだけ使ってよい{% if has_trend %} (判定が「増加」「減少」の行は除く){% endif %}。
+{% if not has_trend %}
+- 今期は増減と言える比較が無い。change には「差は小さい」「傾向とは言えない」「比べない」のどれかを必ず書く。{% if small_sample %}今期の事案は少ない (件数が少ない) ことにも触れてよい。{% endif %}
+
+{% endif %}
+- 確度語 (高確度・中確度・低確度) は書かない。
+- 個々の事案を並べない。事案の名前を出すのは 1 欄に 2 件まで (全体を代表する例として)。
+- 「確実に」「明らかに」など断定の言い過ぎを書かない。
+
+## 件数の比較 ({{ previous_note }})
+{% for d in deltas %}
+- {{ d.label }}: 今期 {{ d.current }} 件{% if d.previous is not none %} / 前期間 {{ d.previous }} 件{% endif %} → 判定: {{ d.word }}
+{% endfor %}
+
+{% if patterns %}
+## 今期のパターン (同じ地域・種別で 2 件以上)
+{% for p in patterns %}
+- {{ p.label }} {{ p.count }} 件 (うち S3 {{ p.s3 }} 件)
+{% endfor %}
+
+{% endif %}
+{% if s3_cases %}
+## 深刻度 S3 の事案
+{% for t in s3_cases %}
+- {{ t }}
+{% endfor %}
+
+{% endif %}
+{% if entities %}
+## 直前の期間に無かった主体・手口 (直近 {{ history_windows }} 期間で見て「新規」= どこにも無い / 「再出現」= それより前に有った)
+{% for e in entities %}
+- [{{ "主体" if e.category == "actor" else "手口・製品" }}・{{ "新規" if e.status == "new" else "再出現" }}] {{ e.label }}
+{% endfor %}
+
+{% endif %}
+## 常設の問い (PIR) の答えの動き ({{ standing_total }} 問中 {{ standing|length }} 問が動いた)
+{% for m in standing %}
+- 問い「{{ m.question }}」: {{ m.move }}{% if m.reason %} — 理由: {{ m.reason }}{% endif %} / いまの答え{% if m.confidence %} ({{ m.confidence }}){% endif %}: {{ m.answer }}
+{% else %}
+- 今期に答えが動いた問いは無い
+{% endfor %}
+
+## 日本
+- 日本の事案: 今期 {{ japan.current }} 件 (うち S3 {{ japan_s3 }} 件){% if japan.previous is not none %} / 前期間 {{ japan.previous }} 件{% endif %} → 判定: {{ japan.word }}
+{% for t in japan_cases %}
+- {{ t }}
+{% endfor %}
+
+出力は JSON: {"overall": str, "change": str, "japan": str}
