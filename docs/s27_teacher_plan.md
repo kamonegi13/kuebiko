@@ -75,7 +75,7 @@
 | 5 | 報道日の日本時間 | `LLM_REPORT_DATE_TZ=jst` (judgment・軸・深刻さ C の入力) |
 | 6 | judgment の版 3 | DB の judgment_rubric (例外 3 種の文を外し recap の 1 行)、`_PROMPT_TEMPLATE_LEGACY`・seed yaml も同文 (T7)。`RECAP_EVENT_DATE_NULL=1`・`EVENT_DATE_SOURCE_RULE_ONLY=1` を同時に |
 | 7 | モデル | model_tiers の S (API)、`model_registry.RESIDENT_SLOTS`、`task_prefix` の登録 (`PREFIX_TRAINED_MODELS`・`STEP_TRAINED_ONLY_FAMILIES`)、`probe_thresholds.json`、`GEO_JUDGE_THRESHOLD_BY_MODEL` |
-| 8 | 要約の基準 (11-28 改訂) | **v8r8 を DB の summarizer_rubric の新しい版として先に保存し、同じデプロイで `SUMMARIZER_RUBRIC_V8R4=0`**。s26r の切替でこの手順が抜け、教師 v8r7 / 本番 v8r4 の食い違いが起きた (replay_prereg/s26r_rubric_mismatch.md)。確かめ: 本番の要約の prompt を描画し、教師の行とバイトで比べる |
+| 8 | 要約の基準 (11-28 改訂) | **v8r8 を DB の summarizer_rubric の新しい版として先に保存し、同じデプロイで `SUMMARIZER_RUBRIC_V8R4=0`**。s26r の切替でこの手順が抜け、教師 v8r7 / 本番 v8r4 の食い違いが起きた (replay_prereg/s26r_rubric_mismatch.md)。確かめ: 本番の要約の prompt を描画し、教師の行とバイトで比べる。v8r8 は rev3 (title_ja の規則の文も変えた) で、要約の**全節**をバイトで比べる |
 | 9 | logprob の書式と印 | `decision_probe` の raw を Gemma 4 の区切りに (`<|turn>` / `<turn|>`、BOS なし)。印 `[task: geo_judge]`・`[task: pair_probe]` (新しい Step.PAIR_PROBE、dedup_pair_probe も)・pir の判定に `[task: triage]`。s27 系統だけ |
 | 10 | 軸から 2 欄を追加で外す | recoverability・credential_compromise を SeverityAxes・EXTRA_FIELDS・3 つのプロンプトから外す (DB の列は残す)。AXES_RECOVERABILITY_FIX を退役 (旗・normalize_recoverability・shadow の許可リスト・registry・compose・CLAUDE.md の行・テスト) |
 | 11 | **全課題のバイト比較** (切替の関門) | 課題ごとに、本番の関数で描画した入力 (プロンプトのテンプレート・合成の版・課題の印・logprob の書式・BOS・報道日の時間帯) と、教師の行を学習のテンプレートで組んだ文字列をバイトで比べる。1 課題でも違えば切替を止める |
@@ -172,3 +172,29 @@ relation_model・geo_rescue_model・pair_judge_v2。`recent_action` を特徴に
   - (余裕があれば) logprob の行を抜いた対照
 - 文字化け: det3 の全行を型ごとに走査し、triage 1 行 (Shift_JIS→GBK) だけを見つけた。
   塊ごとに戻すと置換文字なしで正しく戻ったので、次の組み直しで入力を差し替える (組み立ての段 T0、出力は不変)。
+
+## 12. 状況 (11-28 夜 (3)、dataset_s27_rb8_det4 = 5,816 行)
+
+- 要約の基準 v8r8 rev2: 新しい標本 (9 月 48 件) で事前登録の 3 線に合格。日本の被害の 75 行を付け直した (low→medium 11)。
+  要約の全行に v8r8 の節。
+- logprob 判定の教師 575 行 (全体の約 10%):
+  - 対の定義の問い 257
+  - 重複の定義 78
+  - 地政学の 3 問 180
+  - pir の判定 60
+  - 全行を本番の Gemma 4 の書式と一致させてある
+- 不具合の監査の決定論の直し: TTP の歯止め (21)・題のコピー (118、60 字超の 26 は判断待ち)・IoC のプロンプトの 1 文 (217)・関門 13/18 を追加
+- max-seq は 13,200 (13,000 だと 1 行が超える)
+- 残り:
+  - ach / ach_aux の書き直し (別の担当) と org_identity の文脈の直し (本番の修正の後)
+  - 関門 13 の 83 件はどちらも ach 系
+
+## 13. 状況 (11-28 夜 (4)、dataset_s27_rb8_det5 = 5,896 行、`--max-seq 13200`)
+
+- max-seq 13,200 を承認 (manifest の `max_seq` と学習の起動は `--max-seq 13200`。本文は切らない)。最大 13,108 トークン
+- v8r8 rev3 (文言のみ): 日本語の原題は字数に関わらずそのままコピー、60 字の上限は訳した題だけ。
+  title_ja の規則の文を要約 1,003 行で差し替え、題のコピーは 144 行 (rev2 で 60 字超として残した 26 行を含む)
+- 地政学の教師に D の手掛かりの記事を 20 件足した (10 件ずつ、QD の確率の高い順、Opus 13 回)。
+  QD の正例は 3 → **14** (目標 ~15)。logprob の教師は 655 行 (11.1%、上限 12% 以内)
+- 確かめ: verify 違反 0 (要約は 2 節の外の入力が不変、出力は title_ja・TTP・importance だけ)・関門は出どころ (73) と ach 系 (83、書き直し待ち) だけ・評価との重なりは記録済みの行だけ
+- 待ち: ach / ach_aux の書き直し (`ach_fixed_1128.jsonl`) と org_identity の文脈の直し

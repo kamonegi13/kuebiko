@@ -58,6 +58,7 @@ from src.tools.ops_host_guard import (  # noqa: E402
     collect_runtime_ops_hosts,
     find_ops_host_refs,
 )
+from src.tools.public_stance_guard import strip_payload as strip_stance  # noqa: E402
 
 #: 記事の窓。Pages の 1 デプロイ 20,000 ファイル制限に対する余裕を保つ
 #: (30 日で約 8,300 件。90 日にすると 28,000 件で超える)。
@@ -297,6 +298,8 @@ _EXCLUDED_ENDPOINTS = (
 #: (この表は書き出さない。万一の経路に対する安全網)
 #: discord_text = 日次ブリーフの Discord 文面。末尾に運用画面のリンクを持ち、画面は
 #: 使っていない (2026-11-20、11-19 監査 P0-1)
+#: discord_url = 記事を配信した Discord のメッセージの URL (サーバー・チャンネルの id を含む運用の
+#: 内部情報)。匿名の公開面に 517 記事ぶん出ていた (2026-11-28 出力監査 P1-2)
 _FORBIDDEN_BODY_KEYS = (
     "body",
     "body_ja",
@@ -305,6 +308,7 @@ _FORBIDDEN_BODY_KEYS = (
     "prompt_text",
     "input_json",
     "discord_text",
+    "discord_url",
 )
 
 
@@ -427,6 +431,8 @@ def _get(client: httpx.Client, path: str, **params: Any) -> Any:
 
 def _write(path: Path, payload: Any) -> int:
     payload = _strip_forbidden(payload)
+    # 運用者の立場の文を落とす (型はローカル層にだけある。出力監査 11-28 P11)
+    payload, _ = strip_stance(payload)
     _assert_no_credentials(payload, path.name)
     _assert_no_forbidden_keys(payload, path.name)
     _assert_no_ops_hosts(payload, path.name)

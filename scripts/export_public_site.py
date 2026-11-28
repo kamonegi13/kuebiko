@@ -28,12 +28,14 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from fastapi import HTTPException  # noqa: E402
 from fastapi.encoders import jsonable_encoder  # noqa: E402
 
 from src.tools.ops_host_guard import (  # noqa: E402
     collect_runtime_ops_hosts,
     find_ops_host_refs,
 )
+from src.tools.public_stance_guard import strip_payload as strip_stance  # noqa: E402
 from src.ui.api.public_news import (  # noqa: E402
     FEATURED_COUNT,
     PUBLIC_CATEGORIES,
@@ -142,27 +144,55 @@ def _assert_no_ops_host(text: str, where: str) -> None:
 def _write(path: Path, payload: Any) -> int:
     """FastAPI と同じエンコーダを通す — 静的ファイルと API の出力を一致させる。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(jsonable_encoder(payload), ensure_ascii=False, separators=(",", ":"))
+    # 運用者の立場の文を落とす (型はローカル層にだけある。出力監査 11-28 P11)
+    payload, _ = strip_stance(jsonable_encoder(payload))
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     _assert_no_ops_host(text, path.name)
     path.write_text(text, encoding="utf-8")
     return len(text.encode())
 
 
+def _fetch_details(items: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+    """詳細を先に全件引く。詳細が 404 の事象は (一覧と詳細の判定の食い違い) 一覧からも外す。
+
+    1 件の 404 で書き出し全体が落ち、公開面が 45 時間止まった (11-28)。外した id は返して記録する。
+    """
+    details: dict[str, Any] = {}
+    missing: list[str] = []
+    for item in items:
+        try:
+            details[item["id"]] = get_public_news(item["id"])
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+            missing.append(item["id"])
+    return details, missing
+
+
 def export(out_dir: Path) -> dict[str, Any]:
     items = _fetch_all_items()
     _assert_no_publisher_body(items, "index")
+    prefetched, missing = _fetch_details(items)
+    if missing:
+        print(
+            f"warning: 詳細が 404 の事象を一覧から外した: {len(missing)} 件 {missing[:5]}",
+            file=sys.stderr,
+        )
+        gone = set(missing)
+        items = [i for i in items if i["id"] not in gone]
 
     if out_dir.exists():
         shutil.rmtree(out_dir)
     # ⚠ **絞り込みの所属は API に決めさせる**。カテゴリ絞り込みは構成記事の分類で
     # 判定される一方、一覧に出る `category` は代表値 (多数決) なので、静的側で
     # `item.category == key` と実装すると結果がずれる。国も同様。
-    by_category = {key: _all_ids(category=key) for key in PUBLIC_CATEGORIES}
+    gone_ids = set(missing)
+    by_category = {key: _all_ids(category=key) - gone_ids for key in PUBLIC_CATEGORIES}
     countries = sorted(
         {node["iso"] for node in get_public_map().get("nodes", []) if node.get("iso")}
     )
-    by_country = {iso: _all_ids(country=iso) for iso in countries}
-    featured = sorted(_ids(list_public_news(limit=FEATURED_COUNT, featured=True)))
+    by_country = {iso: _all_ids(country=iso) - gone_ids for iso in countries}
+    featured = sorted(_ids(list_public_news(limit=FEATURED_COUNT, featured=True)) - gone_ids)
 
     _assert_index_fields_present(items)
     lean = [
@@ -199,7 +229,7 @@ def export(out_dir: Path) -> dict[str, Any]:
     searchable: dict[str, str] = {}
     details = 0
     for item in items:
-        detail = get_public_news(item["id"])
+        detail = prefetched[item["id"]]
         _assert_no_publisher_body(detail, f"news/{item['id']}")
         total += _write(out_dir / "news" / f"{item['id']}.json", detail)
         details += 1
