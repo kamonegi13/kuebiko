@@ -1060,6 +1060,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-17)
+- name: LEDGER_CLAIM_DIRECTION_GATE
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: shadow
+  values: off|shadow|on
+  state: shadow
+  decide_by: '2026-12-12'
+  decision: 当て直し合格 (docs/replay_prereg/claim_direction_gate.md、新 ≥ 旧 37/40)。on は利用者判断
+  doc: CLAUDE.md §7 (11-10)
 - name: LEDGER_CLAIM_INTERNAL_RESET
   code_default: '1'
   compose_default: null
