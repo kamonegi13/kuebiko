@@ -23,7 +23,12 @@ from typing import Any
 import numpy as np
 
 from src.eventnews import judge_v3
-from src.eventnews.article_scope import ArticleScope, KindScopeProvider
+from src.eventnews.article_scope import (
+    ArticleScope,
+    ChainedScopeProvider,
+    SemanticGateScopeProvider,
+    roundup_only_provider,
+)
 from src.eventnews.cos_window import cos_window_pairs
 from src.eventnews.identity_decide import Decision, decide, select_pairs
 from src.eventnews.judge_v2 import ArticleSide
@@ -202,8 +207,10 @@ async def run_one_path_shadow(
     started = time.monotonic()
     probe_model = resolve_step_model(Step.PAIR_JUDGE)
     sides = _sides(repo, inputs)
-    scopes: Mapping[str, ArticleScope] = KindScopeProvider(
-        {a: s.kind for a, s in sides.items()}, frozenset(a for a, s in sides.items() if s.is_digest)
+    # 範囲 = 意味の関門の記録 (無い記事は unknown) → 記録の無い記事だけ今の本番の規則 (まとめ記事は参加しない)
+    scopes: Mapping[str, ArticleScope] = ChainedScopeProvider(
+        SemanticGateScopeProvider(repo),
+        roundup_only_provider({a: s.kind for a, s in sides.items()}),
     ).scopes(sorted(sides))
     now = datetime.now(UTC)
     recent = {

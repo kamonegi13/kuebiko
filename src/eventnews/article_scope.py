@@ -73,3 +73,58 @@ class KindScopeProvider:
             if scope is not None:
                 out[aid] = scope
         return out
+
+
+class SemanticGateScopeProvider:
+    """意味の関門の記録 (``src.semantic_gates.article_scope.lookup_article_scope``、``feat/semantic-gates``) を読む薄い受け口。
+
+    LLM は呼ばない (記録だけを読む)。部品が無い (ブランチがまだ入っていない)・読めない・記録の無い記事は返さない
+    (= unknown、結合から外さない)。``src/semantic_gates/`` には手を入れない。
+    """
+
+    def __init__(self, repo: object) -> None:
+        self._repo = repo
+
+    def scopes(self, article_ids: Sequence[str]) -> Mapping[str, ArticleScope]:
+        try:
+            from src.semantic_gates import (
+                article_scope as sg,  # type: ignore[import-not-found, unused-ignore]
+            )
+            from src.semantic_gates.store import (
+                DecisionStore,  # type: ignore[import-not-found, unused-ignore]
+            )
+        except ImportError:
+            return {}
+        try:
+            got = sg.lookup_article_scope(list(article_ids), store=DecisionStore(self._repo))
+        except Exception:  # noqa: BLE001 — 記録が読めなければ unknown (結合から外さない)
+            return {}
+        out: dict[str, ArticleScope] = {}
+        for aid, decision in got.items():
+            code = str(sg.scope_code(decision))
+            if code in ("single", "multi", "none"):
+                out[aid] = ArticleScope(code)
+        return out
+
+
+class ChainedScopeProvider:
+    """前の provider が返した記事はその値、返さなかった記事だけ次の provider に聞く。"""
+
+    def __init__(self, *providers: ScopeProvider) -> None:
+        self._providers = providers
+
+    def scopes(self, article_ids: Sequence[str]) -> Mapping[str, ArticleScope]:
+        out: dict[str, ArticleScope] = {}
+        rest = list(article_ids)
+        for p in self._providers:
+            if not rest:
+                break
+            got = p.scopes(rest)
+            out.update({a: s for a, s in got.items() if a in set(rest)})
+            rest = [a for a in rest if a not in out]
+        return out
+
+
+def roundup_only_provider(kinds: Mapping[str, str]) -> KindScopeProvider:
+    """今の本番の規則 (まとめ記事 = 種別 roundup は群化に参加しない) だけを写した仮の provider。"""
+    return KindScopeProvider({a: k for a, k in kinds.items() if k == "roundup"})

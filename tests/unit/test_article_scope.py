@@ -24,3 +24,23 @@ def test_kind_provider_maps_roundup_stats_and_digest() -> None:
     )
     got = p.scopes(["a", "b", "c", "d", "e"])
     assert got == {"a": ArticleScope.MULTI, "b": ArticleScope.NONE, "d": ArticleScope.MULTI}
+
+
+def test_semantic_provider_missing_module_or_record_is_unknown() -> None:
+    from src.eventnews.article_scope import SemanticGateScopeProvider
+
+    # 部品が無い (未マージ) か記録が無ければ何も返さない = unknown (結合から外さない)
+    assert SemanticGateScopeProvider(object()).scopes(["a"]) == {}
+
+
+def test_chained_provider_prefers_first_then_falls_back() -> None:
+    from src.eventnews.article_scope import ChainedScopeProvider, roundup_only_provider
+
+    class _First:
+        def scopes(self, ids):  # type: ignore[no-untyped-def]
+            return {"a": ArticleScope.SINGLE}
+
+    p = ChainedScopeProvider(
+        _First(), roundup_only_provider({"a": "roundup", "b": "roundup", "c": "stats"})
+    )
+    assert p.scopes(["a", "b", "c"]) == {"a": ArticleScope.SINGLE, "b": ArticleScope.MULTI}
