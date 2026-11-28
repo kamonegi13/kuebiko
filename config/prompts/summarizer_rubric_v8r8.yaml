@@ -2,6 +2,7 @@
 # importance 節の research の段落とまとめ記事の段落の間に「日本の組織の被害」の節 (config/prompts/summarizer_rubric_v8r5.yaml の rev2 の文を逐語)
 # と、その節の 1 行目に「この節は上の基準より優先する。」を足した (利用者判断 11-28、docs/replay_prereg/rubric_v8r8_importance.md)。
 # rev2 (11-28、測定 A の不合格の後の 1 回だけの直し): 伝聞・フォーラムの主張・大規模の件数・なりすましメール・不具合による障害・行政の医療福祉の情報の 6 文を足した。
+# rev3 (11-28、文言のみ・importance に関わらないので測り直さない): title_ja の 60 字の上限を「他の言語から訳した題」にだけ掛け、日本語の原題は字数に関わらずそのままコピー。
 # 本番には未接続 (rubric_store は読まない)。s27 の切替で DB の新しい版として保存してから SUMMARIZER_RUBRIC_V8R4=0 にする。
 schema_version: 1
 intro: '以下の英語・中国語・日本語等の記事を読んで、CTI 担当者向けの
@@ -11,7 +12,7 @@ sections:
 - field_id: title_ja
   kind: rubric
   title: 和訳タイトル
-  body: "**記事タイトルの日本語訳 (60 字以内)**。\n  原タイトルが日本語(ひらがな/カタカナを含む)ならそのままコピー。\n  英語・中国語・その他の言語はすべて **必ず日本語に訳す**。固有名詞\n  (アクター名 / 製品名 / CVE-ID / 組織名) は **原文ママ** を維持。\n  例: \"Microsoft Patches Critical RCE in Exchange\" → \"Microsoft、Exchange の重大 RCE を修正\"。\n  例: \"重要数据性质的再认识\" → \"重要データ性質の再認識\"。"
+  body: "**記事タイトルの日本語訳**。\n  原タイトルが日本語(ひらがな/カタカナを含む)なら字数に関わらずそのままコピー。\n  英語・中国語・その他の言語はすべて **必ず日本語に訳す** (訳は 60 字以内)。固有名詞\n  (アクター名 / 製品名 / CVE-ID / 組織名) は **原文ママ** を維持。\n  例: \"Microsoft Patches Critical RCE in Exchange\" → \"Microsoft、Exchange の重大 RCE を修正\"。\n  例: \"重要数据性质的再认识\" → \"重要データ性質の再認識\"。"
   note: ''
 - field_id: importance
   kind: rubric
