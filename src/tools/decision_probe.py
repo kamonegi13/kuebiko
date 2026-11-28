@@ -35,7 +35,7 @@ from src.tools.llm_client import LLMForbiddenModelError, validate_model_name
 from src.tools.local_usage import record_probe_usage
 from src.tools.model_tiers import STEP_REGISTRY, Step, is_external_model, resolve_step_model
 from src.tools.ollama_timing import extract_timing
-from src.tools.probe_format import PROBE_FORMAT_GEMMA4, probe_format_for
+from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, probe_format_for
 from src.tools.task_prefix import PREFIX_TRAINED_MODELS, is_prefix_trained, prefix_for
 
 if TYPE_CHECKING:
@@ -183,17 +183,23 @@ async def probe_choice(
     top_logprobs: int = DEFAULT_TOP_LOGPROBS,
     client: ollama.AsyncClient | None = None,
     model: str | None = None,
+    probe_format: str | None = None,
 ) -> dict[str, float] | None:
     """``(question, choices)`` → 選択肢ごとの確率。生成せず 1 回の前向き計算で読む。
 
     モデルは ``step`` から解決する (model_tiers、CLAUDE.md §4 の denylist 検証込み)。
     ``model`` を渡すとその名前を使う (S の切替前に新しい S で特徴を付け直す道具
     ``scripts/s_switch_retrain.py`` 用。本番の呼び手は渡さない。denylist の検証は同じに掛かる)。
+    ``probe_format`` を渡すと raw の組み方をその形式に固定する (``probe_format.PROBE_FORMAT_*``。
+    旗 ``DECISION_PROBE_GEMMA4_FORMAT`` と step の一覧を見ない)。Gemma 4 の確率で学習した判定
+    (群化の対の問い v3) だけが渡す。None (既定) は従来どおり ``probe_format_for(step)``。
     外部 LLM 割当時・denylist 抵触時・応答に選択肢が無い時・通信失敗時はすべて ``None``
     (呼び出し側は従来の決定的な経路にそのまま戻ること — この関数は補強であって必須経路ではない)。
     """
     if not choices:
         raise ValueError("choices は 1 件以上必要です")
+    if probe_format is not None and probe_format not in (PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4):
+        raise ValueError(f"未知の probe の形式: {probe_format}")
 
     if model is None:
         model = resolve_step_model(step, db_path=db_path)
@@ -230,7 +236,7 @@ async def probe_choice(
                     question,
                     choices,
                     prefix_for(step, model),
-                    gemma4=probe_format_for(step) == PROBE_FORMAT_GEMMA4,
+                    gemma4=(probe_format or probe_format_for(step)) == PROBE_FORMAT_GEMMA4,
                 ),
                 raw=True,
                 logprobs=True,

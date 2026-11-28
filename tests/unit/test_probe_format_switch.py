@@ -310,3 +310,50 @@ def test_assign_threshold_stays_on_gemma3_entry() -> None:
     # assign は Gemma 4 の対象外: 旗 1 でも従来の項 (s26r) を読む
     got = pt.effective_threshold(Step.ASSIGN_EVIDENCE_JUDGE, fallback=0.5, model=S26R)
     assert got == pytest.approx(0.9241418220680101)
+
+
+# ---------- 形式の明示 (群化の対の問い v3、2026-11-28) ----------
+
+
+@pytest.mark.parametrize("on", [False, True])
+async def test_explicit_gemma4_format_ignores_flag_and_step(
+    on: bool, sent_prompts: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if on:
+        monkeypatch.setenv(GEMMA4_FORMAT_ENV, "1")
+    else:
+        monkeypatch.delenv(GEMMA4_FORMAT_ENV, raising=False)
+    got = await dp.probe_choice(
+        Step.PAIR_JUDGE,
+        "質問",
+        ("Yes", "No"),
+        config=_Cfg(),  # type: ignore[arg-type]
+        probe_format=PROBE_FORMAT_GEMMA4,
+    )
+    assert got is not None
+    assert sent_prompts[-1].startswith("<bos><|turn>user\n")
+
+
+@pytest.mark.usefixtures("flag_off")
+async def test_omitted_format_is_unchanged(sent_prompts: list[str]) -> None:
+    await dp.probe_choice(Step.PAIR_JUDGE, "質問", ("Yes", "No"), config=_Cfg())  # type: ignore[arg-type]
+    first = sent_prompts[-1]
+    await dp.probe_choice(
+        Step.PAIR_JUDGE,
+        "質問",
+        ("Yes", "No"),
+        config=_Cfg(),  # type: ignore[arg-type]
+        probe_format=None,
+    )
+    assert sent_prompts[-1] == first and first.startswith("<start_of_turn>user\n")
+
+
+async def test_unknown_format_is_rejected() -> None:
+    with pytest.raises(ValueError, match="形式"):
+        await dp.probe_choice(
+            Step.PAIR_JUDGE,
+            "質問",
+            ("Yes", "No"),
+            config=_Cfg(),  # type: ignore[arg-type]
+            probe_format="gemma5",
+        )

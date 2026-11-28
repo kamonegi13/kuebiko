@@ -51,6 +51,7 @@ RETRAIN_TARGETS: Final[tuple[str, ...]] = (
     "geo_rescue_model.json",
     "geo_rescue_model_gemma4.json",
     "pair_judge_v2.json",
+    "pair_judge_v3.json",
 )
 
 #: 対象外の ML と理由 (S 由来の特徴を持たないか、持っても別の経路で扱う)
@@ -130,6 +131,14 @@ RETRAIN_PLAN: Final[tuple[RetrainStep, ...]] = (
         "指示 v2 の Opus 正解の組分けの交差検証で、適合 0.95 での回収が"
         "現行 (11-27 の初版: 0.699) を下回らない (docs/eventnews_grouping_plan_v2.md §15)。"
         "shadow のみの間はログの model_match で照合",
+    ),
+    RetrainStep(
+        "pair_judge_v3.json",
+        "scripts/train_pair_judge_v3.py",
+        ("pair_judge", "event_kind"),
+        "問い v3 (Gemma 4) の確率を新しい S で取り直し、同じ 884 組・同じ交差検証で"
+        " 同一 ⇔ 系統・包含の AUC が現行 (11-28 の初版: 0.900・0.939) を下回らない"
+        " (docs/replay_prereg/pair_question_v3.md)。shadow のみの間はログの model_match で照合",
     ),
 )
 
@@ -267,6 +276,23 @@ ML_SPECS: Final[tuple[MlSpec, ...]] = (
         "src/eventnews/judge_v2.py (feature_vector)",
         (
             _r(r"^(p_def_|p_cur$)", "pair_judge", STRONG),
+            _r(r"^kind_", "event_kind", STRONG),
+            _r(r"^(cos_summary|cos_delta|same_category|shared_victim)$", "article_summary", WEAK),
+            _r(
+                r"^(cos|gap_h|n_shared_|n_freq_only|no_shared|digest_any|leak_listing"
+                r"|shared_(names|cves|malware|tool|actor)|victim_conflict|roundup_"
+                r"|same_feed|title_|hours_apart|count_)",
+                "det",
+                DET,
+            ),
+        ),
+        {"pair_judge": "probe_model", "event_kind": "kinds_model"},
+    ),
+    MlSpec(
+        "pair_judge_v3.json",
+        "src/eventnews/judge_v3.py (feature_vector_v3)",
+        (
+            _r(r"^p_v3_", "pair_judge", STRONG),
             _r(r"^kind_", "event_kind", STRONG),
             _r(r"^(cos_summary|cos_delta|same_category|shared_victim)$", "article_summary", WEAK),
             _r(

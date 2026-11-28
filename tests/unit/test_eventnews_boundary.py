@@ -51,6 +51,8 @@ _ALLOWLIST: frozenset[str] = frozenset(
         "src/ui/services/recent_merge_sample.py",
         # 11-27: 群化の対の判定 v2 の影の記録 (統合の入力を読み、新旧の判定を記録するだけ)
         "src/ui/services/pair_judge_v2_shadow.py",
+        # 11-28: 群化の 1 経路の判定の影の記録 (EVENTNEWS_ONE_PATH)
+        "src/ui/services/one_path_shadow.py",
         # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (問いの文面を共有するだけ)
         "src/pipeline/dedup_pair_probe.py",
         # 2026-11-20: 重複の抑止の規則変更の影の記録 (DEDUP_RULE_SHADOW)。参照するのは記事種別・
