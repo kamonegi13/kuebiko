@@ -68,6 +68,10 @@ _PAGE = 200
 #: 環境を揃えるだけでは再発する (公開サイトで実証済み) ので件数でも守る。
 #: 取りすぎの歯止め。Pages は 1 デプロイ 20,000 ファイルまで。
 MAX_ARTICLES = 9000
+#: 事象の上限。⚠ 30 日窓の事象は約 7,400 件あるが、Pages の 1 デプロイ 20,000 ファイルのうち
+#: 標準面 約 3,600 + 記事 約 7,700 + 事象 4,000 + 参照データで約 16,000 を使う。窓全体 (7,400) に
+#: 上げると約 19,500 でほぼ上限になり、成長で配信が止まる (11-28 監査 P1-1)。上限を保ち、
+#: 切れたことを meta (`events_truncated` / `events_oldest_reported_at`) と画面の帯に出す。
 MAX_EVENTS = 4000
 DEFAULT_MIN_ARTICLES = 100
 DEFAULT_MIN_EVENTS = 50
@@ -462,6 +466,15 @@ def _final_gate(out: Path) -> None:
             raise SystemExit(f"運用画面のホスト名が残っていた: {path.relative_to(out)}")
 
 
+def events_coverage(events: list[dict[str, Any]], *, truncated: bool) -> dict[str, Any]:
+    """meta に入れる事象の被覆。切れているとき利用者が「欠けている」と分かるための値。"""
+    stamps = [str(e["last_reported_at"]) for e in events if e.get("last_reported_at")]
+    return {
+        "events_truncated": truncated,
+        "events_oldest_reported_at": min(stamps) if stamps else None,
+    }
+
+
 def _safe_name(article_id: str) -> str:
     """id をファイル名にする。URL をそのまま id にしている経路があるため、
     ディレクトリ区切りや長さの問題を避けてハッシュに落とす。"""
@@ -789,6 +802,11 @@ def main() -> int:
                     seen_ev.add(eid)
                     events.append(e)
             ev_offset += _PAGE
+        events_truncated = len(events) > args.max_events
+        if not events_truncated and len(events) >= args.max_events:
+            # ちょうど上限で止まった: 続きがあるかを 1 ページ先で確かめる
+            more = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=ev_offset).get("items", [])
+            events_truncated = any(str(e.get("id") or "") not in seen_ev for e in more)
         events = events[: args.max_events]
         if len(events) < args.min_events:
             print(
@@ -828,6 +846,7 @@ def main() -> int:
         "window_days": args.days,
         "with_bodies": False,
         "counts": {"articles": len(articles), "eventnews": len(events)},
+        **events_coverage(events, truncated=events_truncated),
     }
     _write(out / "meta.json", meta)
 

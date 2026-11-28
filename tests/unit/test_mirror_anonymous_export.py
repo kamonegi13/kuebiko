@@ -432,3 +432,31 @@ class TestPublicChannels:
         ]
         assert out["webhook_set"] == {} and out["webhook_masked"] == {} and out["rule_refs"] == {}
         assert out["builtin_ids"] == ["alert"]
+
+
+class TestEventsCoverage:
+    """事象が上限で切れたことを meta に残す (11-28 監査 P1-1)。"""
+
+    def test_truncated_reports_oldest_reported_at(self) -> None:
+        from export_mirror import events_coverage
+
+        events = [
+            {"id": "a", "last_reported_at": "2026-11-27T01:00:00+00:00"},
+            {"id": "b", "last_reported_at": "2026-11-12T01:00:00+00:00"},
+            {"id": "c"},
+        ]
+
+        cov = events_coverage(events, truncated=True)
+
+        assert cov == {
+            "events_truncated": True,
+            "events_oldest_reported_at": "2026-11-12T01:00:00+00:00",
+        }
+
+    def test_empty_has_no_oldest(self) -> None:
+        from export_mirror import events_coverage
+
+        assert events_coverage([], truncated=False) == {
+            "events_truncated": False,
+            "events_oldest_reported_at": None,
+        }
