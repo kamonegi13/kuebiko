@@ -54,3 +54,12 @@ def test_missing_overlay_file_yields_no_patterns(
         assert g.load_patterns() == ()
     finally:
         g.load_patterns.cache_clear()
+
+
+def test_scrubs_discord_message_links_by_value() -> None:
+    link = "https://discord.com/channels/123/456/789"
+    payload = {"recap_text": f"詳細は {link} を参照。", "url": link, "n": 1}
+    out, n = g.scrub_internal_links(payload)
+    assert n == 2
+    assert "discord.com" not in str(out)
+    assert out["n"] == 1

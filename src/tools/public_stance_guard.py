@@ -21,6 +21,32 @@ from src.local_overlay import local_path
 
 PATTERNS_FILE = "public_stance_patterns.txt"
 _SENTENCE = re.compile(r"[^。\n]*(?:。|\n|$)")
+#: 配信した Discord のメッセージへのリンク (サーバー・チャンネルの id を含む運用の内部情報)。
+#: 公開面には値の形で出さない (11-28 出力監査 P1-2: 記事の discord_url・振り返りの本文に出ていた)
+DISCORD_LINK = re.compile(r"<?https?://(?:ptb\.|canary\.)?discord(?:app)?\.com/channels/[0-9/]+>?")
+
+
+def scrub_internal_links(payload: Any) -> tuple[Any, int]:
+    """全ての文字列の値から Discord のメッセージへのリンクを消した新しい構造と、消した数。"""
+    if isinstance(payload, str):
+        out, n = DISCORD_LINK.subn("", payload)
+        return out, n
+    if isinstance(payload, dict):
+        total = 0
+        d: dict[Any, Any] = {}
+        for key, value in payload.items():
+            d[key], n = scrub_internal_links(value)
+            total += n
+        return d, total
+    if isinstance(payload, list):
+        total = 0
+        items: list[Any] = []
+        for value in payload:
+            new, n = scrub_internal_links(value)
+            items.append(new)
+            total += n
+        return items, total
+    return payload, 0
 
 
 @lru_cache(maxsize=1)
@@ -77,4 +103,11 @@ def strip_payload(
     return payload, 0
 
 
-__all__ = ["PATTERNS_FILE", "load_patterns", "strip_payload", "strip_text"]
+__all__ = [
+    "DISCORD_LINK",
+    "PATTERNS_FILE",
+    "load_patterns",
+    "scrub_internal_links",
+    "strip_payload",
+    "strip_text",
+]

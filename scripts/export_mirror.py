@@ -58,6 +58,7 @@ from src.tools.ops_host_guard import (  # noqa: E402
     collect_runtime_ops_hosts,
     find_ops_host_refs,
 )
+from src.tools.public_stance_guard import scrub_internal_links  # noqa: E402
 from src.tools.public_stance_guard import strip_payload as strip_stance  # noqa: E402
 
 #: 記事の窓。Pages の 1 デプロイ 20,000 ファイル制限に対する余裕を保つ
@@ -433,6 +434,7 @@ def _write(path: Path, payload: Any) -> int:
     payload = _strip_forbidden(payload)
     # 運用者の立場の文を落とす (型はローカル層にだけある。出力監査 11-28 P11)
     payload, _ = strip_stance(payload)
+    payload, _ = scrub_internal_links(payload)
     _assert_no_credentials(payload, path.name)
     _assert_no_forbidden_keys(payload, path.name)
     _assert_no_ops_hosts(payload, path.name)
