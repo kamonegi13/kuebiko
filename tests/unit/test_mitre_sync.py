@@ -635,3 +635,47 @@ class TestGenericAliasFilter:
         proposals = [p for p in plan.proposals if p.proposal_type == "mitre_new_actor"]
         assert len(proposals) == 1
         assert proposals[0].payload["aliases"] == ["Diamond Sleet"]
+
+
+@pytest.mark.asyncio
+async def test_save_technique_catalog_merges_extra_matrices(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """enterprise + ICS + Mobile を 1 つの辞書として保存する。"""
+    from src.cti import attack_techniques as at
+    from src.cti import mitre_sync as ms
+
+    def _tech(tid: str, source: str) -> dict[str, Any]:
+        return {
+            "type": "attack-pattern",
+            "id": f"attack-pattern--{tid}",
+            "name": f"name {tid}",
+            "external_references": [{"source_name": source, "external_id": tid}],
+        }
+
+    saved: dict[str, Any] = {}
+
+    async def fake_extra(urls: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+        return [_tech("T0836", "mitre-ics-attack"), _tech("T1418", "mitre-mobile-attack")]
+
+    monkeypatch.setattr(ms, "_fetch_extra_matrix_objects", fake_extra)
+    monkeypatch.setattr(at, "save_technique_catalog", lambda c, *a, **k: saved.update(c))
+    await ms._save_technique_catalog([_tech("T1566", "mitre-attack")])
+    assert {"T1566", "T0836", "T1418"} == set(saved)
+
+
+@pytest.mark.asyncio
+async def test_save_technique_catalog_keeps_old_file_when_extra_fetch_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.cti import attack_techniques as at
+    from src.cti import mitre_sync as ms
+
+    async def boom(urls: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+        raise RuntimeError("network")
+
+    called: list[int] = []
+    monkeypatch.setattr(ms, "_fetch_extra_matrix_objects", boom)
+    monkeypatch.setattr(at, "save_technique_catalog", lambda *a, **k: called.append(1))
+    await ms._save_technique_catalog([])
+    assert called == []  # enterprise だけで ICS/Mobile を消す上書きをしない

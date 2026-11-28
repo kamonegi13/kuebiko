@@ -146,6 +146,7 @@ services:
       # s26 の org_identity 学習を使う旗 (SW-S26 で両方 1、片方だけにしない。docs/org_identity_s26_switch.md)
       ORG_IDENTITY_SFT_JUDGE: ${ORG_IDENTITY_SFT_JUDGE:-0}
       ORG_IDENTITY_ORG_QUESTION_V2: ${ORG_IDENTITY_ORG_QUESTION_V2:-0}
+      ORG_IDENTITY_CONTEXT_WINDOW: ${ORG_IDENTITY_CONTEXT_WINDOW:-0}
       # 別名の写像の読み元 (ORG-D-IMPL)。pairs=org_identity_pairs から毎回作る (従来) / dict=org_alias_dict を読む。
       # dict の群化は EVENTNEWS_ORG_IDENTITY=1 のときだけ。辞書の更新は scripts/build_org_alias_dict.py のみ
       EVENTNEWS_ORG_ALIAS_SOURCE: ${EVENTNEWS_ORG_ALIAS_SOURCE:-pairs}

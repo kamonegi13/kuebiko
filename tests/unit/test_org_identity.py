@@ -433,3 +433,66 @@ class TestJudgeNamePair:
         assert oi.to_logit(1.0) == 15.0
         assert oi.to_logit(0.0) == -15.0
         assert oi.to_logit(0.5) == 0.0
+
+
+_LONG_SENTENCE = (
+    "セキュリティ研究者によると、先月から続く一連の不正アクセスの調査の過程で、複数の国と地域に"
+    "またがる多数の企業や官公庁や大学や病院や自治体のネットワークに次々と侵入した攻撃グループが、"
+    "さらに新たにアルファ商事株式会社の"
+    "顧客データベースからも情報を窃取したとみられる。"
+)
+_LONG_SENTENCE = (
+    "セキュリティ研究者によると、先月から続く一連の不正アクセスの調査の過程で、複数の国と地域に"
+    "またがる多数の企業や官公庁や大学や病院や自治体のネットワークに次々と侵入した攻撃グループが、"
+    "さらに他の多くの組織の内部情報も継続的に窃取していたことが判明しており、その延長で新たに"
+    "アルファ商事株式会社の顧客データベースからも情報を窃取したとみられ、同社は調査を進めている。"
+)
+
+
+class TestContextWindowFlag:
+    def test_default_keeps_sentence_head_byte_identical(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv(oi.CONTEXT_WINDOW_ENV, raising=False)
+        ctx = oi.context_sentence("見出し", _LONG_SENTENCE, "", "アルファ商事")
+        assert ctx == _LONG_SENTENCE[:130]
+        assert "アルファ商事" not in ctx  # 従来の欠陥 (名前が文脈から落ちる) をそのまま保つ
+
+    def test_flag_zero_equals_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(oi.CONTEXT_WINDOW_ENV, "0")
+        assert oi.context_sentence("t", _LONG_SENTENCE, "", "アルファ商事") == _LONG_SENTENCE[:130]
+
+    def test_flag_centers_window_on_name_with_same_max_length(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(oi.CONTEXT_WINDOW_ENV, "1")
+        ctx = oi.context_sentence("t", _LONG_SENTENCE, "", "アルファ商事")
+        assert "アルファ商事" in ctx
+        assert len(ctx) == 130
+        ctx = oi.context_sentence("t", "あ" * 200 + "アルファ商事" + "い" * 200, "", "アルファ商事")
+        idx = ctx.index("アルファ商事")
+        assert abs(idx - (130 - len("アルファ商事")) // 2) <= 1
+
+    def test_flag_short_sentence_unchanged(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(oi.CONTEXT_WINDOW_ENV, "1")
+        text = "前置き。タイムズカーで漏えいが発生した。後続。"
+        assert (
+            oi.context_sentence("t", text, "", "タイムズカー") == "タイムズカーで漏えいが発生した。"
+        )
+
+    def test_flag_name_near_end_clamps_window(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(oi.CONTEXT_WINDOW_ENV, "1")
+        text = "あ" * 300 + "ZetaCorp"
+        ctx = oi.context_sentence("t", text, "", "ZetaCorp")
+        assert ctx.endswith("ZetaCorp") and len(ctx) == 130
+
+    def test_flag_matches_fullwidth_via_nfkc(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(oi.CONTEXT_WINDOW_ENV, "1")
+        text = "あ" * 200 + "ＺｅｔａＣｏｒｐ" + "い" * 200
+        assert "ＺｅｔａＣｏｒｐ" in oi.context_sentence("t", text, "", "ZetaCorp")
+
+    def test_flag_falls_back_to_title_when_name_absent(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(oi.CONTEXT_WINDOW_ENV, "1")
+        assert oi.context_sentence("見出し", "別の話。", "", "Nothing") == "見出し"
