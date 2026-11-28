@@ -37,6 +37,8 @@ _DISPLAY_ROW_ORDER = "CASE WHEN status='skipped_duplicate' THEN 1 ELSE 0 END ASC
 
 # 本文の劣化で extract_failed になった行の failure_reason (late_body の対象)
 _DEGENERATE_LIKE = "degenerate_body:%"
+#: 実際に配信した行だけ (抑止・分析専用の行は posted_channel が NULL、2026-11-28)
+DELIVERED_CLAUSE = " AND posted_channel IS NOT NULL"
 
 # 方針による見送り (hostile_fetch) と名前解決の一時失敗 (dns_error、2026-11-20)。
 # 再取得の試行回数を消費しない失敗理由 (backlog の末尾に回り、一定日数で対象外)。
@@ -906,8 +908,13 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         dedup_key: str,
         *,
         within_hours: int,
+        delivered_only: bool = False,
     ) -> ArticleRecord | None:
         """直近 ``within_hours`` 以内に同 dedup_key で投稿成功した article を返す。
+
+        ``delivered_only`` = 実際に配信した行 (``posted_channel IS NOT NULL``) だけを根にする
+        (``DEDUP_ROOT_DELIVERED``、2026-11-28)。抑止された行も status='posted' で残るため、
+        それを根にすると同じ事象の後続が連鎖で抑止される。
 
         ch 横断 dedup の判定用 (Phase 5L-4)。投稿失敗 / dedup 自体での skip は
         対象外 (失敗側はリトライ余地、skip 側は重ねて抑制不要)。
@@ -919,17 +926,18 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         """
         if not dedup_key:
             return None
+        delivered = DELIVERED_CLAUSE if delivered_only else ""
         with self._connect() as conn:
             row = conn.execute(
-                """
+                f"""
                 SELECT * FROM articles
                  WHERE dedup_key = ?
                    AND status = 'posted'
-                   AND analysis_only IS NULL
+                   AND analysis_only IS NULL{delivered}
                    AND datetime(created_at) >= datetime('now', ?)
                  ORDER BY created_at DESC
                  LIMIT 1
-                """,
+                """,  # noqa: S608 — delivered は固定の 2 値
                 (dedup_key, f"-{within_hours} hours"),
             ).fetchone()
         if row is None:
@@ -975,6 +983,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         within_hours: int,
         exclude_article_id: str | None = None,
         now: datetime | None = None,
+        delivered_only: bool = False,
     ) -> ArticleRecord | None:
         """直近 ``within_hours`` 以内に同一 victim_org で posted 済みの article を返す。
 
@@ -986,15 +995,41 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         victim_org の表記ゆれは完全一致 (LOWER + TRIM) のみで吸収し、部分一致・fuzzy
         判定はしない (誤爆で別組織の事案を潰す方が害が大きい)。
         """
+        found = self.recent_posted_articles_by_victim_org(
+            victim_org,
+            within_hours=within_hours,
+            exclude_article_id=exclude_article_id,
+            now=now,
+            delivered_only=delivered_only,
+            limit=1,
+        )
+        return found[0] if found else None
+
+    def recent_posted_articles_by_victim_org(
+        self,
+        victim_org: str,
+        *,
+        within_hours: int,
+        exclude_article_id: str | None = None,
+        now: datetime | None = None,
+        delivered_only: bool = False,
+        limit: int = 20,
+    ) -> list[ArticleRecord]:
+        """同一 victim_org で直近 posted 済みの article を新しい順に最大 ``limit`` 件。
+
+        主たる被害組織どうしの照合 (``DEDUP_VICTIM_PRIMARY``、2026-11-28) は候補を複数見て、
+        根の主たる被害組織が一致するものを選ぶ。
+        """
         org = victim_org.strip().lower()
         if not org:
-            return None
+            return []
         base = now or datetime.now(UTC)
         since = base - timedelta(hours=within_hours)
         sql = (
             "SELECT * FROM articles"
             " WHERE status = 'posted' AND analysis_only IS NULL"
-            " AND created_at >= ?"
+            + (DELIVERED_CLAUSE if delivered_only else "")
+            + " AND created_at >= ?"
             " AND article_id IN ("
             "   SELECT article_id FROM article_entities"
             "    WHERE entity_type = 'victim_org' AND LOWER(TRIM(value)) = ?"
@@ -1004,12 +1039,21 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         if exclude_article_id:
             sql += " AND article_id != ?"
             params.append(exclude_article_id)
-        sql += " ORDER BY created_at DESC LIMIT 1"
+        sql += " ORDER BY created_at DESC LIMIT ?"
+        params.append(int(limit))
         with self._connect() as conn:
-            row = conn.execute(sql, params).fetchone()
-        if row is None:
-            return None
-        return _row_to_article(row)
+            rows = conn.execute(sql, params).fetchall()
+        return [_row_to_article(r) for r in rows]
+
+    def get_victim_orgs_ordered(self, article_id: str) -> list[str]:
+        """1 記事の被害組織を保存順 (要約の列の順) で返す。先頭 = 主たる被害組織。"""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT value FROM article_entities"
+                " WHERE article_id = ? AND entity_type = 'victim_org' ORDER BY id",
+                (article_id,),
+            ).fetchall()
+        return [str(r["value"]) for r in rows]
 
     def list_recent_posted_entity_values(
         self,
@@ -1019,18 +1063,23 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         exclude_article_id: str | None = None,
         limit: int = 800,
         now: datetime | None = None,
+        delivered_only: bool = False,
     ) -> list[tuple[ArticleRecord, list[str]]]:
         """直近 ``within_hours`` に配信済みの記事と、その記事の ``entity_type`` の値の一覧。
 
         投稿直前の重複判定 (victim_org の表記ゆれ・CVE 群の一致) が、SQL の完全一致では
         拾えない照合を Python 側で行うための材料 (2026-11-28)。値を 1 つも持たない記事は
         返さない。配信しない分析専用の行は根にしない (``analysis_only IS NULL``)。
+        値は保存順 (先頭 = 主たる被害組織、``DEDUP_VICTIM_PRIMARY`` が使う)。
+        ``delivered_only`` = 実際に配信した行だけ (``DEDUP_ROOT_DELIVERED``)。
         """
         base = now or datetime.now(UTC)
         since = base - timedelta(hours=within_hours)
         sql = (
             "SELECT * FROM articles"
-            " WHERE status = 'posted' AND analysis_only IS NULL AND created_at >= ?"
+            " WHERE status = 'posted' AND analysis_only IS NULL"
+            + (DELIVERED_CLAUSE if delivered_only else "")
+            + " AND created_at >= ?"
             " AND article_id IN (SELECT article_id FROM article_entities WHERE entity_type = ?)"
         )
         params: list[object] = [_to_iso(since), entity_type]
@@ -1047,7 +1096,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             placeholders = ",".join("?" for _ in records)
             ent_rows = conn.execute(
                 "SELECT article_id, value FROM article_entities"  # noqa: S608
-                f" WHERE entity_type = ? AND article_id IN ({placeholders})",
+                f" WHERE entity_type = ? AND article_id IN ({placeholders}) ORDER BY id",
                 [entity_type, *[r.article_id for r in records]],
             ).fetchall()
         values: dict[str, list[str]] = {}
@@ -1293,6 +1342,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         lookback_hours: int = 24,
         limit: int = 500,
         exclude_analysis_only: bool = False,
+        delivered_only: bool = False,
     ) -> list[ArticleRecord]:
         """直近 ``lookback_hours`` 内に status='posted' で記録された article を返す。
 
@@ -1301,6 +1351,8 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         (geo_rescue・grok_backfill 等) を重複の根の候補から外す (2026-11-20、他の 3 層と揃える)。
         """
         only_clause = " AND analysis_only IS NULL" if exclude_analysis_only else ""
+        if delivered_only:
+            only_clause += DELIVERED_CLAUSE
         with self._connect() as conn:
             rows = conn.execute(
                 f"""

@@ -16,6 +16,26 @@
 層 1-3 (URL 既読 / embedding、``src/pipeline/filters.py``) はここに含まれない — 生
 Article 段階・LLM 呼出前の早期 skip であり、本ゲート (LLM 生成後・投稿直前) とは別の
 関心事 (LLM コスト回避) を持つため意図的に対象外。
+
+2026-11-28 に 2 つの再設計が入り、旗を組み合わせたときの順序をここで決める
+(どの旗も 0 なら判定は統合前と同一):
+
+- 層の順: dedup_key → CVE → content → CVE 群 (``DEDUP_CVE_SET``) → victim_org。
+  最初に一致した層で返す。
+- ``DEDUP_ROOT_DELIVERED`` (``src/cti/dedup_strict.py``) は**根の候補の集合**を絞る旗で、
+  全層の DB 照会 (CVE 群・正規化 victim_org を含む) に ``delivered_only`` として効く。
+  同じ run の記憶 (鍵・CVE・被害組織・CVE 群) からは、呼び出し側 (orchestrator) が抑止した
+  記事の登録を外す (``forget_roots`` / ``forget_set_roots``)。
+- ``DEDUP_VICTIM_PRIMARY`` は victim_org 層の**一致の条件**を絞る旗で、そのとき有効な照合器
+  (``DEDUP_VICTIM_ORG_V2`` が 1 なら正規化した鍵 + 同じ run の記憶、それ以外は従来の
+  完全一致) が見つけた候補に対して「主たる被害組織どうしの一致・一覧の規模でない・根が
+  roundup/stats でない」を当てる。正規化の側では主たる被害組織の比較も正規化した鍵で行う。
+  同じ run の記憶では、記事ごとに主たる被害組織の鍵を ``_PRIMARY_PREFIX`` 付きで別に持つ
+  (同じ run の根の種別は未分類のため種別の免除は当てない)。
+- ``shadow``: ``DEDUP_VICTIM_ORG_V2`` / ``DEDUP_CVE_SET`` の影の記録は本番の組
+  (``options``) の上で計算する。``DEDUP_ROOT_DELIVERED`` / ``DEDUP_VICTIM_PRIMARY`` の影は
+  ``src/pipeline/dedup_strict_shadow.py`` がゲート全体を厳格な組で当て直し (v2 / CVE 群の旗は
+  本番と同じ値のまま)、その間の各層のログは ``quiet_dedup_logs`` で出さない。
 """
 
 from __future__ import annotations
@@ -24,6 +44,14 @@ from dataclasses import dataclass
 
 from src.cti.content_dedup import find_recent_content_duplicate
 from src.cti.dedup_key import extract_cve_id
+from src.cti.dedup_strict import (
+    VICTIM_LISTING_MIN,
+    DedupStrictOptions,
+    clean_victims,
+    dedup_logs_quiet,
+    is_listing,
+    primary_victims_match,
+)
 from src.cti.dedup_v2 import (
     CVE_SET_MIN_COUNT,
     IN_RUN_MAX_ORGS,
@@ -38,7 +66,7 @@ from src.cti.dedup_v2 import (
 from src.cti.entity_dedup import find_recent_victim_org_duplicate, victim_org_dedup_enabled
 from src.cti.victim_org_filter import PROTECTED_CATEGORIES
 from src.logging_config import get_logger
-from src.storage.run_history import RunHistoryRepository
+from src.storage.run_history import ArticleRecord, RunHistoryRepository
 from src.tools.article_model import Article
 from src.tools.discord_publisher import BriefingMessage
 
@@ -48,6 +76,18 @@ _log = get_logger(__name__)
 # とは別 — ニュースの続報 (24h 超) は正当な情報のため、24h 以内のみ強制 skip する
 # (memory [[dedup_window_48h_design_intent]] / layer4-5 の 48h 窓と同じ思想)。
 _VICTIM_ORG_DEDUP_WITHIN_HOURS = 24
+#: 主たる被害組織の照合で見る根の候補の数 (同じ名前の配信が 24h にこれ以上並ぶことはまず無い)
+_VICTIM_PRIMARY_CANDIDATES = 20
+_DEFAULT_OPTIONS = DedupStrictOptions()
+#: 同じ run の被害組織の記憶で、主たる被害組織の鍵に付ける接頭辞。正規化した鍵は空白類
+#: (``\x1f`` を含む) を除くので、通常の鍵と衝突しない
+_PRIMARY_PREFIX = "primary\x1f"
+
+
+def _info(event: str, **kw: object) -> None:
+    """層のログ。重複判定の影の計算の中 (``quiet_dedup_logs``) では出さない。"""
+    if not dedup_logs_quiet():
+        _log.info(event, **kw)
 
 
 @dataclass(frozen=True)
@@ -93,6 +133,7 @@ def check_dedup_key_duplicate(
     channel: str,
     dedup_repo: RunHistoryRepository | None,
     cross_channel_seen_keys: SeenRoots,
+    options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """Phase 5L-4: dedup_key 完全一致 (in-run + 48h 履歴) の ch 横断 dedup。
 
@@ -105,7 +146,7 @@ def check_dedup_key_duplicate(
         return None
     seen_key, root = _seen_root(cross_channel_seen_keys, msg_dedup_key)
     if seen_key:
-        _log.info(
+        _info(
             "cross_channel_dedup_skipped",
             article_id=art_id,
             requested_channel=channel,
@@ -116,9 +157,11 @@ def check_dedup_key_duplicate(
             f"cross-ch dedup: same key in this run ({msg_dedup_key})", prior_article_id=root
         )
     if dedup_repo is not None:
-        prior = dedup_repo.find_recent_article_by_dedup_key(msg_dedup_key, within_hours=48)
+        prior = dedup_repo.find_recent_article_by_dedup_key(
+            msg_dedup_key, within_hours=48, delivered_only=options.root_delivered
+        )
         if prior is not None:
-            _log.info(
+            _info(
                 "cross_channel_dedup_skipped",
                 article_id=art_id,
                 requested_channel=channel,
@@ -141,6 +184,7 @@ def check_cve_duplicate(
     channel: str,
     dedup_repo: RunHistoryRepository | None,
     cross_channel_seen_cves: SeenRoots,
+    options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """Phase 5T-V-2: 正規化 CVE-ID による 48h 以内の強制 skip。
 
@@ -157,7 +201,7 @@ def check_cve_duplicate(
     )
     seen_cve, cve_root = _seen_root(cross_channel_seen_cves, cve_id) if cve_id else (False, None)
     if cve_id and seen_cve:
-        _log.info(
+        _info(
             "cve_normalized_dedup_skipped",
             article_id=art_id,
             requested_channel=channel,
@@ -168,9 +212,11 @@ def check_cve_duplicate(
             f"cve dedup: same CVE in this run ({cve_id})", prior_article_id=cve_root
         )
     if cve_id:
-        prior_cve = dedup_repo.find_recent_post_by_cve(cve_id, within_hours=48)
+        prior_cve = dedup_repo.find_recent_post_by_cve(
+            cve_id, within_hours=48, delivered_only=options.root_delivered
+        )
         if prior_cve is not None:
-            _log.info(
+            _info(
                 "cve_normalized_dedup_skipped",
                 article_id=art_id,
                 requested_channel=channel,
@@ -195,6 +241,7 @@ def check_content_duplicate(
     channel: str,
     dedup_repo: RunHistoryRepository | None,
     article: Article | None,
+    options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """Phase B-content-dedup: cross-source 同 advisory dedup (title signature Jaccard)。
 
@@ -213,6 +260,7 @@ def check_content_duplicate(
             # (JVN 日英別タイトル) があるため URL も渡す
             url=(article.url if article is not None else ""),
             candidate_article_id=art_id,
+            delivered_only=options.root_delivered,
         )
     except Exception as e:  # noqa: BLE001
         _log.warning(
@@ -223,7 +271,7 @@ def check_content_duplicate(
         return None
     if content_dup is None:
         return None
-    _log.info(
+    _info(
         "content_dedup_skipped",
         article_id=art_id,
         requested_channel=channel,
@@ -244,6 +292,7 @@ def check_victim_org_duplicate(
     channel: str,
     dedup_repo: RunHistoryRepository | None,
     seen_victim_orgs: SeenRoots | None = None,
+    options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """Step 3 (2026-08-19): victim_org × 24h の双方向 dedup。
 
@@ -258,6 +307,9 @@ def check_victim_org_duplicate(
     の ±60日窓とは別物) — 24h 超の続報は正当な情報のため殺さない。victim_org は完全
     一致 (lower/trim) のみで判定し、部分一致・fuzzy はしない (誤爆で別組織の事案を
     潰す方が害が大きい)。``VICTIM_ORG_DEDUP=0`` で無効化できる (既定 ON)。
+
+    ``options.victim_primary`` (``DEDUP_VICTIM_PRIMARY``) なら、有効な照合器 (v2 の正規化 /
+    従来の完全一致) が見つけた候補のうち主たる被害組織どうしが一致するものだけを根にする。
     """
     if dedup_repo is None or not victim_org_dedup_enabled():
         return None
@@ -269,15 +321,27 @@ def check_victim_org_duplicate(
     v2_mode = victim_org_v2_mode()
     if v2_mode == "1":
         return _victim_org_v2_gate(
-            art_id, channel, victim_orgs, dedup_repo, seen_victim_orgs, record_only=False
+            art_id,
+            channel,
+            victim_orgs,
+            dedup_repo,
+            seen_victim_orgs,
+            record_only=False,
+            options=options,
         )
     try:
-        match = find_recent_victim_org_duplicate(
-            dedup_repo,
-            victim_orgs,
-            within_hours=_VICTIM_ORG_DEDUP_WITHIN_HOURS,
-            exclude_article_id=art_id,
-        )
+        if options.victim_primary:
+            match = _find_primary_victim_match(
+                dedup_repo, victim_orgs, art_id=art_id, delivered_only=options.root_delivered
+            )
+        else:
+            match = find_recent_victim_org_duplicate(
+                dedup_repo,
+                victim_orgs,
+                within_hours=_VICTIM_ORG_DEDUP_WITHIN_HOURS,
+                exclude_article_id=art_id,
+                delivered_only=options.root_delivered,
+            )
     except Exception as e:  # noqa: BLE001 — DB 障害等でも投稿ループ自体は継続する
         _log.warning(
             "victim_org_dedup_lookup_failed",
@@ -288,11 +352,17 @@ def check_victim_org_duplicate(
     if match is None:
         if v2_mode == "shadow":
             _victim_org_v2_gate(
-                art_id, channel, victim_orgs, dedup_repo, seen_victim_orgs, record_only=True
+                art_id,
+                channel,
+                victim_orgs,
+                dedup_repo,
+                seen_victim_orgs,
+                record_only=True,
+                options=options,
             )
         return None
     matched_org, prior = match
-    _log.info(
+    _info(
         "victim_org_dedup_skipped",
         article_id=art_id,
         requested_channel=channel,
@@ -307,6 +377,67 @@ def check_victim_org_duplicate(
     )
 
 
+def _find_primary_victim_match(
+    repo: RunHistoryRepository, victim_orgs: list[object], *, art_id: str, delivered_only: bool
+) -> tuple[str, ArticleRecord] | None:
+    """主たる被害組織どうしの一致 (``DEDUP_VICTIM_PRIMARY``、従来の完全一致の照合器の上)。
+
+    一覧の記事は照合しない。
+    """
+    victims = clean_victims(victim_orgs)
+    if not victims or is_listing(victims):
+        return None
+    primary = victims[0]
+    candidates = repo.recent_posted_articles_by_victim_org(
+        primary,
+        within_hours=_VICTIM_ORG_DEDUP_WITHIN_HOURS,
+        exclude_article_id=art_id,
+        delivered_only=delivered_only,
+        limit=_VICTIM_PRIMARY_CANDIDATES,
+    )
+    if not candidates:
+        return None
+    kinds = repo.get_article_kinds([c.article_id for c in candidates])
+    for prior in candidates:
+        root_victims = repo.get_victim_orgs_ordered(prior.article_id)
+        if primary_victims_match(victims, root_victims, kinds.get(prior.article_id)):
+            return primary, prior
+    return None
+
+
+def _in_run_org_match(
+    keys: list[str], seen: SeenRoots, *, primary_only: bool
+) -> tuple[str, str | None] | None:
+    """同じ run の記憶の一致 (理由, 根)。``primary_only`` は主たる被害組織の鍵どうしだけ。"""
+    if primary_only:
+        if not keys or len(keys) >= VICTIM_LISTING_MIN:
+            return None
+        hit, root = _seen_root(seen, _PRIMARY_PREFIX + keys[0])
+        if hit:
+            return f"victim_org dedup: same org in this run (org={keys[0]})", root
+        return None
+    for key in keys:
+        hit, root = _seen_root(seen, key)
+        if hit:
+            return f"victim_org dedup: same org in this run (org={key})", root
+    return None
+
+
+def _remember_orgs(keys: list[str], seen: SeenRoots, art_id: str) -> None:
+    """通った記事の被害組織を同じ run の記憶に載せる (一覧・まとめ記事は載せない)。
+
+    主たる被害組織の鍵 (``_PRIMARY_PREFIX``) は旗に関わらず載せる — 本番が
+    ``DEDUP_VICTIM_PRIMARY=0`` でも、影の計算 (同じ記憶の写し) が主たる被害組織で照合できる
+    ように。この鍵は ``primary_only`` の照合でしか読まないので、旗が 0 の判定は変わらない。
+    """
+    if not 0 < len(keys) <= IN_RUN_MAX_ORGS:
+        return
+    for key in keys:
+        _remember(seen, key, art_id)
+    if len(keys) < VICTIM_LISTING_MIN:
+        _remember(seen, _PRIMARY_PREFIX + keys[0], art_id)
+
+
 def _victim_org_v2_gate(
     art_id: str,
     channel: str,
@@ -315,22 +446,22 @@ def _victim_org_v2_gate(
     seen_victim_orgs: SeenRoots | None,
     *,
     record_only: bool,
+    options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """``DEDUP_VICTIM_ORG_V2``: 法人格の正規化 + 同じ run の先行記事 + まとめ記事を根にしない。
 
     ``record_only`` (shadow) は一致をログ ``victim_org_dedup_v2_shadow`` に出すだけで None。
     同じ run の記憶は、被害組織が ``IN_RUN_MAX_ORGS`` 件以下の記事だけが載る (リーク一覧を除く)。
+    ``options`` の厳格化 (根を配信済みに限る・主たる被害組織どうし) はこの照合器の上に当てる。
     """
     orgs = [str(o) for o in victim_orgs]
     keys = org_keys(orgs)
     reason: str | None = None
     root: str | None = None
     if seen_victim_orgs is not None:
-        for key in keys:
-            seen, seen_root = _seen_root(seen_victim_orgs, key)
-            if seen:
-                reason, root = f"victim_org dedup: same org in this run (org={key})", seen_root
-                break
+        in_run = _in_run_org_match(keys, seen_victim_orgs, primary_only=options.victim_primary)
+        if in_run is not None:
+            reason, root = in_run
     if reason is None:
         try:
             match = find_recent_org_match(
@@ -338,6 +469,8 @@ def _victim_org_v2_gate(
                 orgs,
                 within_hours=_VICTIM_ORG_DEDUP_WITHIN_HOURS,
                 exclude_article_id=art_id,
+                delivered_only=options.root_delivered,
+                primary_only=options.victim_primary,
             )
         except Exception as e:  # noqa: BLE001 — DB 障害等でも投稿ループ自体は継続する
             _log.warning(
@@ -354,11 +487,10 @@ def _victim_org_v2_gate(
             )
             root = _root_id(prior)
     if reason is None:
-        if seen_victim_orgs is not None and 0 < len(keys) <= IN_RUN_MAX_ORGS:
-            for key in keys:
-                _remember(seen_victim_orgs, key, art_id)
+        if seen_victim_orgs is not None:
+            _remember_orgs(keys, seen_victim_orgs, art_id)
         return None
-    _log.info(
+    _info(
         "victim_org_dedup_v2_shadow" if record_only else "victim_org_dedup_skipped",
         article_id=art_id,
         requested_channel=channel,
@@ -375,6 +507,7 @@ def check_cve_set_duplicate(
     channel: str,
     dedup_repo: RunHistoryRepository | None,
     seen_cve_sets: list[tuple[str, frozenset[str]]] | None = None,
+    options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """``DEDUP_CVE_SET``: CVE 群が同じ記事 (KEV 追加の告知等) の重複を止める (2026-11-28)。
 
@@ -396,7 +529,9 @@ def check_cve_set_duplicate(
             break
     if reason is None:
         try:
-            prior = find_recent_cve_set_match(dedup_repo, cves, exclude_article_id=art_id)
+            prior = find_recent_cve_set_match(
+                dedup_repo, cves, exclude_article_id=art_id, delivered_only=options.root_delivered
+            )
         except Exception as e:  # noqa: BLE001 — DB 障害等でも投稿ループ自体は継続する
             _log.warning(
                 "cve_set_dedup_lookup_failed", article_id=art_id, error=f"{type(e).__name__}: {e}"
@@ -412,7 +547,7 @@ def check_cve_set_duplicate(
         if seen_cve_sets is not None:
             seen_cve_sets.append((art_id, cves))
         return None
-    _log.info(
+    _info(
         "cve_set_dedup_shadow" if mode == "shadow" else "cve_set_dedup_skipped",
         article_id=art_id,
         requested_channel=channel,
@@ -434,6 +569,7 @@ def check_pre_post_dedup(
     cross_channel_seen_cves: SeenRoots,
     seen_victim_orgs: SeenRoots | None = None,
     seen_cve_sets: list[tuple[str, frozenset[str]]] | None = None,
+    options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """投稿直前 dedup 4 層を順に評価する統合ゲート (Step 2)。
 
@@ -448,6 +584,7 @@ def check_pre_post_dedup(
         channel=channel,
         dedup_repo=dedup_repo,
         cross_channel_seen_keys=cross_channel_seen_keys,
+        options=options,
     )
     if dedup_key_result is not None:
         return dedup_key_result
@@ -458,6 +595,7 @@ def check_pre_post_dedup(
         channel=channel,
         dedup_repo=dedup_repo,
         cross_channel_seen_cves=cross_channel_seen_cves,
+        options=options,
     )
     if cve_result is not None:
         return cve_result
@@ -468,6 +606,7 @@ def check_pre_post_dedup(
         channel=channel,
         dedup_repo=dedup_repo,
         article=article,
+        options=options,
     )
     if content_result is not None:
         return content_result
@@ -478,6 +617,7 @@ def check_pre_post_dedup(
         channel=channel,
         dedup_repo=dedup_repo,
         seen_cve_sets=seen_cve_sets,
+        options=options,
     )
     if cve_set_result is not None:
         return cve_set_result
@@ -488,6 +628,7 @@ def check_pre_post_dedup(
         channel=channel,
         dedup_repo=dedup_repo,
         seen_victim_orgs=seen_victim_orgs,
+        options=options,
     )
 
 

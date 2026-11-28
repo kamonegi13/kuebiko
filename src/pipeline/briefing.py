@@ -335,6 +335,7 @@ async def _summarize_and_build(
         body=llm_body,
         published=llm_report_date(_published),
         article_id=article.id,
+        victim_country=_victim_country_iso_for_axes(summary.victim_country),
     )
 
     # c. Phase 4: 機械的 IOC 抽出 + アクター名正規化
@@ -768,6 +769,22 @@ def _resolve_body(article: Article, extraction: ExtractionResult) -> tuple[str, 
         fallback_length=len(fallback),
     )
     return fallback, "feed_summary", extraction.failure_reason
+
+
+def _victim_country_iso_for_axes(raw: str | None) -> str:
+    """軸の対象判定 (``AXES_LOW_JP_BREACH``) 用の被害国 ISO。low でなければ使わないので
+    旗 0 では正規化しない (従来の処理に何も足さない)。失敗は ""。"""
+    from src.cti.importance_v2_inline import low_jp_breach_mode
+
+    if not raw or low_jp_breach_mode() == "0":
+        return ""
+    try:
+        from src.cti.taxonomy_normalizer import load_normalizer
+
+        iso, _ = load_normalizer().normalize_country(raw)
+    except Exception:  # noqa: BLE001 — 判定の材料が取れなければ対象外 (従来どおり)
+        return ""
+    return iso or ""
 
 
 def _fill_victim_country(

@@ -439,6 +439,18 @@ services:
       PAIR_JUDGE_V2: ${PAIR_JUDGE_V2:-shadow}
       # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (0 / shadow = ログのみ / 1 = P(同一) < 0.5 の抑止を外す)
       DEDUP_PAIR_PROBE: ${DEDUP_PAIR_PROBE:-shadow}
+      # 11-28 配信面の監査 P1・P2: victim_org 層を主たる被害組織どうしに限る / 根を配信済みの記事に限る
+      # (0 / shadow = ログ dedup_strict_shadow のみ / 1)。docs/replay_prereg/delivery_audit_fixes_1128.md §A
+      DEDUP_VICTIM_PRIMARY: ${DEDUP_VICTIM_PRIMARY:-shadow}
+      DEDUP_ROOT_DELIVERED: ${DEDUP_ROOT_DELIVERED:-shadow}
+      # 11-28 P7・P9・P8: 朝夕ブリーフの「速報で配信」節 / 前夜の夕の既報を朝に再掲しない /
+      # PIR Daily Focus の該当しない要点を落とし 🔴 を high 3 件以上に (0 / shadow / 1)
+      BRIEF_ALERT_BLOCK: ${BRIEF_ALERT_BLOCK:-shadow}
+      BRIEF_SKIP_EVENING_LISTED: ${BRIEF_SKIP_EVENING_LISTED:-shadow}
+      BRIEF_FOCUS_STRICT: ${BRIEF_FOCUS_STRICT:-shadow}
+      # 11-28 P10・P11: 件数を被害組織自身の漏えいに絞る / low の国内の漏えいにも深刻度の軸 (0 / shadow / 1)
+      VICTIM_COUNT_SCOPED: ${VICTIM_COUNT_SCOPED:-shadow}
+      AXES_LOW_JP_BREACH: ${AXES_LOW_JP_BREACH:-shadow}
       # 11-27: 事象ニュースの生成に渡す構成記事に続報を入れる (第一報 2 + 新しい順)。0 で従来 (tier → 古い順)
       EVENTNEWS_SELECT_RECENT: ${EVENTNEWS_SELECT_RECENT:-0}
       # 11-27: 事象ニュースの下書きの決定論の直し (「1 媒体のみ」の節を消す・標準時の期間の「夏時間」)。0 / shadow / 1

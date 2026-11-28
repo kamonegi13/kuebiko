@@ -207,8 +207,10 @@ def _high_threat_block(
     total = int((ht or {}).get("total") or 0)
     items = list((ht or {}).get("items") or [])
     label = "朝以降の高脅威" if since_morning else "本日の高脅威"
+    skipped = int((ht or {}).get("evening_skipped") or 0)
+    skip_note = f"(前夜の夕ブリーフで既報の {skipped} 件は省略)" if skipped else ""
     if total == 0 or not items:
-        return f"🔴 **{label}** 0 件"
+        return "\n".join(p for p in (f"🔴 **{label}** 0 件", skip_note) if p)
     groups = _group_threats(items)
     shown = _high_threat_lines(groups, limit)
     n_events = _threat_group_total(ht)
@@ -221,7 +223,27 @@ def _high_threat_block(
         if base_url:
             tail += f" → {base_url}{_WEB_HIGH_PATH}"
         lines.append(tail)
+    if skip_note:
+        lines.append(skip_note)
     return "\n".join(lines)
+
+
+def _alert_block_variants(payload: dict[str, Any]) -> tuple[str, ...]:
+    """「速報で配信」の節 (BRIEF_ALERT_BLOCK=1 のときだけ)。短い候補 = 件数の行だけ。"""
+    from src.digest import brief_alert_digest as bad
+
+    digest = payload.get("alert_digest")
+    if bad.flag_mode(bad.ALERT_BLOCK_ENV) != bad.MODE_ON or not digest:
+        return ("",)
+    return (bad.format_alert_block(digest), bad.format_alert_block(digest, with_items=False))
+
+
+def _other_or_alert_blocks(payload: dict[str, Any]) -> list[_Block]:
+    """速報の節があれば、件数の重なる「別のチャンネル」の行は出さない。"""
+    alert = _alert_block_variants(payload)
+    if alert[0]:
+        return [_Block("alert_digest", alert)]
+    return [_Block("other_channels", (_other_channels_block(payload), ""))]
 
 
 def _other_channels_block(payload: dict[str, Any]) -> str:
@@ -304,8 +326,53 @@ def _applicable_summary(summary: str) -> str:
     return "。".join(kept) + "。" if kept else summary
 
 
-def _focus_gist(section: dict[str, Any]) -> str:
-    summary = _applicable_summary(str(section.get("summary") or ""))
+#: PIR Daily Focus の厳格化 (2026-11-28、配信面の監査 P8)。``0`` / ``shadow`` / ``1``
+FOCUS_STRICT_FLAG = "BRIEF_FOCUS_STRICT"
+#: 🔴 にする 24h の importance=high の一致の数の下限 (厳格化の後。従来は 1 件で 🔴)
+FOCUS_RED_MIN_HIGH = 3
+_NOT_APPLICABLE_POLITE = re.compile(r"該当しません|当たりません")
+
+
+def focus_strict_mode() -> str:
+    raw = os.environ.get(FOCUS_STRICT_FLAG, "0").strip().lower()
+    if raw in ("1", "on", "true"):
+        return "1"
+    return "shadow" if raw == "shadow" else "0"
+
+
+def _is_not_applicable(sentence: str) -> bool:
+    return focus_v6.is_not_applicable(sentence) or bool(_NOT_APPLICABLE_POLITE.search(sentence))
+
+
+def _all_not_applicable(summary: str) -> bool:
+    """要点の文がすべて「本 SIR に該当しない」の文か (= 一致は偽陽性)。空の要点は False。"""
+    sentences = [p for p in summary.replace("\n", " ").split("。") if p.strip()]
+    return bool(sentences) and all(_is_not_applicable(p) for p in sentences)
+
+
+def _high_count(section: dict[str, Any]) -> int:
+    """24h の窓の high の一致の数。payload に無い (古い保存) なら上位の一致の中の数。"""
+    if "high" in section:
+        return int(section.get("high") or 0)
+    return sum(1 for m in section.get("matches") or [] if str(m.get("importance")) == "high")
+
+
+def _is_red(section: dict[str, Any], *, strict: bool) -> bool:
+    """🔴 の条件。従来 = high の一致が 1 件以上。厳格 = high が ``FOCUS_RED_MIN_HIGH`` 件以上で、
+    要点が「該当しない」の文だけでない。"""
+    if not strict:
+        return any(str(m.get("importance")) == "high" for m in section.get("matches") or [])
+    if _all_not_applicable(str(section.get("summary") or "")):
+        return False
+    return _high_count(section) >= FOCUS_RED_MIN_HIGH
+
+
+def _focus_gist(section: dict[str, Any], *, strict: bool = False) -> str:
+    raw = str(section.get("summary") or "")
+    if strict and _all_not_applicable(raw):
+        # 該当しない文しか無い要点は出さない (文を要点として流さない)
+        return ""
+    summary = _applicable_summary(raw)
     if summary.strip():
         # 文として収まらない要点は出さない (見出しで代用もしない — 領域名と件数だけにする)
         return first_sentence(summary, SENTENCE_SOFT_MAX)
@@ -322,11 +389,10 @@ def _focus_variants(sections: list[dict[str, Any]]) -> list[str]:
     """
     if not sections:
         return [""]
-    red = [
-        s
-        for s in sections
-        if any(str(m.get("importance")) == "high" for m in s.get("matches") or [])
-    ]
+    strict = focus_strict_mode() == "1"
+    red = [s for s in sections if _is_red(s, strict=strict)]
+    if focus_strict_mode() == "shadow":
+        _log_focus_strict_shadow(sections, len(red))
     count_only = f"📍 **PIR Daily Focus** {len(sections)} 領域 (🔴 {len(red)}) → Web"
     if not red:
         return [count_only]
@@ -338,7 +404,7 @@ def _focus_variants(sections: list[dict[str, Any]]) -> list[str]:
             highs = [m for m in s.get("matches") or [] if str(m.get("importance")) == "high"]
             all_social = bool(highs) and all(str(m.get("tier")) == "social" for m in highs)
             marker = SOURCE_TIER_MARKER["social"] if all_social else ""
-            gist = _focus_gist(s)
+            gist = _focus_gist(s, strict=strict)
             line = f"🔴 **{s.get('title', '')}** ({s.get('total', 0)} 件)"
             line += f" — {gist}{marker}" if gist else marker
             lines.append(line)
@@ -351,6 +417,18 @@ def _focus_variants(sections: list[dict[str, Any]]) -> list[str]:
         if 0 < n < sizes[-1]:
             sizes.append(n)
     return [*(render(n) for n in sizes), count_only]
+
+
+def _log_focus_strict_shadow(sections: list[dict[str, Any]], red_now: int) -> None:
+    from src.logging_config import get_logger
+
+    get_logger(__name__).info(
+        "brief_focus_strict_shadow",
+        sections=len(sections),
+        red_now=red_now,
+        red_strict=sum(1 for s in sections if _is_red(s, strict=True)),
+        negative_gists=sum(1 for s in sections if _all_not_applicable(str(s.get("summary") or ""))),
+    )
 
 
 # ── 合成 ────────────────────────────────────────────────────────────
@@ -430,7 +508,7 @@ def compose_morning(
     blocks = [
         _Block("summary", (_summary_line(payload, bursts, since_morning=False),)),
         _Block("high_threats", (high_full, high_short)),
-        _Block("other_channels", (_other_channels_block(payload), "")),
+        *_other_or_alert_blocks(payload),
         _Block("pir_brief", (_pir_brief_block(pb), _pir_brief_block(pb, collapsed=True))),
         _Block("synthesis", (_synthesis_line(payload.get("synthesis")),)),
         _Block("burst", (_burst_block(bursts), "")),
@@ -464,7 +542,7 @@ def compose_evening(
     blocks = [
         _Block("summary", (_summary_line(payload, (), since_morning=True),)),
         _Block("high_threats", (high_full, high_short)),
-        _Block("other_channels", (_other_channels_block(payload), "")),
+        *_other_or_alert_blocks(payload),
         _Block("synthesis", (_synthesis_line(syn),)),
     ]
     return _fit(blocks, link, budget)

@@ -160,6 +160,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-27)
+- name: AXES_LOW_JP_BREACH
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: §E の GPU 再現 (新たな S3 の数と中身) の後に 1 か判断
+  doc: docs/replay_prereg/delivery_audit_fixes_1128.md §E
 - name: AXES_RECOVERABILITY_FIX
   code_default: 'shadow'
   compose_default: '0'
@@ -187,6 +196,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
+- name: BRIEF_ALERT_BLOCK
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: §B の再現 (監査の朝 3 本で最大の事象が上位 3) の後に 1 か判断
+  doc: docs/replay_prereg/delivery_audit_fixes_1128.md §B
 - name: BRIEF_DISCORD_V2
   code_default: '1'
   compose_default: null
@@ -196,6 +214,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: BRIEF_FOCUS_STRICT
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: §C の再現 (該当しない要点 0・🔴 平均 50% 以下) の後に 1 か判断
+  doc: docs/replay_prereg/delivery_audit_fixes_1128.md §C
 - name: BRIEF_SILENCE_CHECK
   code_default: '1'
   compose_default: null
@@ -205,6 +232,15 @@ flags:
   decide_by: null
   decision: 確定済み (朝夕ブリーフの沈黙の見張り)
   doc: CLAUDE.md §7 (11-06)
+- name: BRIEF_SKIP_EVENING_LISTED
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: §B の再現 (前夜の既報の再掲 0・他は消えない) の後に 1 か判断
+  doc: docs/replay_prereg/delivery_audit_fixes_1128.md §B
 - name: BRIEF_SYNTHESIS_LINE
   code_default: '1'
   compose_default: '0'
@@ -322,6 +358,15 @@ flags:
   decide_by: '2026-12-05'
   decision: 本番投入後の出力で誤置換 0 を確認 (語形が日本語に現れない対応表)
   doc: CLAUDE.md §7 (11-28)
+- name: DEDUP_ROOT_DELIVERED
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: '§A の Opus 判定 (外す組の 80% 以上が配信すべき・残す組の 85% 以上が正しい) で 1 か判断'
+  doc: 'docs/replay_prereg/delivery_audit_fixes_1128.md §A'
 - name: DEDUP_ROOT_STRICT
   code_default: '1'
   compose_default: '1'
@@ -340,6 +385,15 @@ flags:
   decide_by: null
   decision: 'I-4 (high_override) だけを記録。I-2・I-3 は 11-28 の裁定で不合格のため撤去 (docs/replay_prereg/dedup_rule_i2_i4.md)。I-4 は次の週次抜き出しで再確認'
   doc: 'CLAUDE.md §7 (11-20)'
+- name: DEDUP_VICTIM_PRIMARY
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: '§A の Opus 判定 (DEDUP_ROOT_DELIVERED と同じ線) で 1 か判断'
+  doc: 'docs/replay_prereg/delivery_audit_fixes_1128.md §A'
 - name: DEEPDIVE_ML_PREFILTER
   code_default: null
   compose_default: null
@@ -2158,6 +2212,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-11)
+- name: VICTIM_COUNT_SCOPED
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-05'
+  decision: §D の Opus 判定 (変わった件数の帯の一致 85% 以上) で 1 か判断。1 にするときは importance_v2 の RULE_VERSION を上げて過去分を付け直すか決める
+  doc: docs/replay_prereg/delivery_audit_fixes_1128.md §D
 - name: VICTIM_ORG_DEDUP
   code_default: '1'
   compose_default: null

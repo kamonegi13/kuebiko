@@ -119,27 +119,48 @@ def find_recent_org_match(
     *,
     within_hours: int,
     exclude_article_id: str | None,
+    delivered_only: bool = False,
+    primary_only: bool = False,
 ) -> tuple[str, ArticleRecord] | None:
     """法人格を正規化した被害組織名で、直近に配信済みの非まとめ記事を探す (新しい順)。
 
     まとめ記事 (``article_kinds`` が roundup) は根にしない — 同じ組織名を載せたまとめ記事が
     根になると、まとめ記事の免除で本来の根の個別記事まで見逃していた (原因 3)。
+
+    ``delivered_only`` (``DEDUP_ROOT_DELIVERED``) は実際に配信した行だけを根にする。
+    ``primary_only`` (``DEDUP_VICTIM_PRIMARY``) は正規化した鍵で見つかった候補のうち、
+    主たる被害組織 (列の先頭) どうしが一致し、どちらも一覧の規模でなく、根の種別が
+    ``ROOT_EXEMPT_KINDS`` (roundup・stats) でないものだけを根にする
+    (``src/cti/dedup_strict.py`` と同じ線を、正規化した鍵の上で当てる)。
     """
+    from src.cti.dedup_strict import ROOT_EXEMPT_KINDS, VICTIM_LISTING_MIN
     from src.eventnews.models import ROUNDUP_KIND
 
-    keys = set(org_keys(victim_orgs))
+    new_keys = org_keys(victim_orgs)
+    keys = set(new_keys)
     if not keys:
         return None
+    if primary_only and len(new_keys) >= VICTIM_LISTING_MIN:
+        return None
     rows = repo.list_recent_posted_entity_values(
-        "victim_org", within_hours=within_hours, exclude_article_id=exclude_article_id
+        "victim_org",
+        within_hours=within_hours,
+        exclude_article_id=exclude_article_id,
+        delivered_only=delivered_only,
     )
     hits = [(r, v) for r, v in rows if keys & set(org_keys(v))]
     if not hits:
         return None
     kinds = repo.get_article_kinds([r.article_id for r, _ in hits])
+    exempt = ROOT_EXEMPT_KINDS if primary_only else frozenset({ROUNDUP_KIND})
     for record, values in hits:
-        if kinds.get(record.article_id) == ROUNDUP_KIND:
+        if kinds.get(record.article_id) in exempt:
             continue
+        if primary_only:
+            root_keys = org_keys(values)
+            if len(root_keys) >= VICTIM_LISTING_MIN or root_keys[0] != new_keys[0]:
+                continue
+            return new_keys[0], record
         matched = sorted(keys & set(org_keys(values)))[0]
         return matched, record
     return None
@@ -150,12 +171,19 @@ def find_recent_cve_set_match(
     cves: frozenset[str],
     *,
     exclude_article_id: str | None,
+    delivered_only: bool = False,
 ) -> ArticleRecord | None:
-    """直近 48h に配信済みで CVE 群が (Jaccard で) 同じ記事を探す (新しい順の先頭)。"""
+    """直近 48h に配信済みで CVE 群が (Jaccard で) 同じ記事を探す (新しい順の先頭)。
+
+    ``delivered_only`` (``DEDUP_ROOT_DELIVERED``) は実際に配信した行だけを根にする。
+    """
     if len(cves) < CVE_SET_MIN_COUNT:
         return None
     rows = repo.list_recent_posted_entity_values(
-        "cve", within_hours=CVE_SET_WITHIN_HOURS, exclude_article_id=exclude_article_id
+        "cve",
+        within_hours=CVE_SET_WITHIN_HOURS,
+        exclude_article_id=exclude_article_id,
+        delivered_only=delivered_only,
     )
     for record, values in rows:
         if cve_sets_match(cves, extract_cve_set(values)):

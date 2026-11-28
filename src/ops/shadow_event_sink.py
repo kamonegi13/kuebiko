@@ -63,6 +63,10 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "job_recovery_timeout_retry_shadow",
     "eventnews_stale_regen_shadow",
     "eventnews_unit_swap",
+    # 11-28: 投稿直前の重複判定の 2 つの再設計 (dedup_v2 / dedup_strict) の影の記録
+    "dedup_strict_shadow",
+    "victim_org_dedup_v2_shadow",
+    "cve_set_dedup_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

@@ -99,6 +99,7 @@ def find_recent_victim_org_duplicate(
     *,
     within_hours: int,
     exclude_article_id: str | None = None,
+    delivered_only: bool = False,
 ) -> tuple[str, ArticleRecord] | None:
     """``victim_orgs`` のいずれかが直近 ``within_hours`` 以内に posted 済みの記事と
     完全一致 (lower/trim) すれば ``(一致した org, 先行 ArticleRecord)`` を返す。
@@ -115,6 +116,7 @@ def find_recent_victim_org_duplicate(
             normalized,
             within_hours=within_hours,
             exclude_article_id=exclude_article_id,
+            delivered_only=delivered_only,
         )
         if prior is not None:
             return normalized, prior

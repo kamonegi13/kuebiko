@@ -23,6 +23,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from src.cti.nisc_sectors import NON_CI_CANONICALS
+from src.logging_config import get_logger
+
+_log = get_logger(__name__)
 
 #: 版の履歴: .1 初版 / .2 正解集 (Opus 裁定 204 件) で直した — 攻撃者の主張だけは S1・
 #: 本文に書かれた CVSS も見る・マルウェアの解析は S2 / .3 複数組織への不正アクセスだけは S2
@@ -666,18 +669,44 @@ def stated_victim_count(text: str) -> int:
 
     2026-10-12: 全角数字 (NFKC)、万の後ろの千 (17万7千)、千万・億の組合せ、事故由来の語
     (誤送付・表示)、対象件数、関連記事の見出し行の除外を追加した。
+
+    2026-11-28: 旗 ``VICTIM_COUNT_SCOPED`` で、会員数などの規模の数と、他に件数があるときの
+    委託先・運営元の全体の件数を数えない (``src/cti/victim_count_scope.py``)。
     """
-    best = 0
+    from src.cti import victim_count_scope as vcs
+
     cleaned = _RELATED_LINE.sub("", unicodedata.normalize("NFKC", text))
+    own: list[int] = []
+    third: list[int] = []
+    legacy = 0
     for sent in _victim_count_sentences(cleaned):
-        for m in _JA_COUNT.finditer(sent):
-            if _NOT_VICTIM_AFTER.match(sent[m.end() :]):
-                continue
-            best = max(best, _ja_number(m.group(1)))
-        for m in _EN_COUNT.finditer(sent):
-            scale = _EN_COUNT_SCALE.get((m.group(2) or "").lower(), 1.0)
-            best = max(best, int(_num(m.group(1)) * scale))
-    return best
+        is_third = vcs.is_third_party_sentence(sent)
+        for start, n in _sentence_counts(sent):
+            legacy = max(legacy, n)
+            if not vcs.is_scale_count(sent, start):
+                (third if is_third else own).append(n)
+    mode = vcs.mode()
+    if mode == vcs.MODE_OFF:
+        return legacy
+    scoped = vcs.scoped_best(own, third)
+    if mode == vcs.MODE_ON:
+        return scoped
+    if scoped != legacy:
+        _log.info("victim_count_scoped", legacy=legacy, scoped=scoped)
+    return legacy
+
+
+def _sentence_counts(sent: str) -> list[tuple[int, int]]:
+    """1 文の被害の件数の候補 (数の位置, 値)。"""
+    out: list[tuple[int, int]] = []
+    for m in _JA_COUNT.finditer(sent):
+        if _NOT_VICTIM_AFTER.match(sent[m.end() :]):
+            continue
+        out.append((m.start(), _ja_number(m.group(1))))
+    for m in _EN_COUNT.finditer(sent):
+        scale = _EN_COUNT_SCALE.get((m.group(2) or "").lower(), 1.0)
+        out.append((m.start(), int(_num(m.group(1)) * scale)))
+    return out
 
 
 #: 影響を受けた「組織」の単位 (日本語は数字の直後、英語は数字の後ろの名詞)

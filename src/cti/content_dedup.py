@@ -20,6 +20,7 @@ import os
 import re
 from datetime import UTC, datetime
 
+from src.cti.dedup_strict import dedup_logs_quiet
 from src.logging_config import get_logger
 from src.storage.run_history import ArticleRecord, RunHistoryRepository
 
@@ -277,6 +278,12 @@ _JA_STOP_WORDS_PHRASES: tuple[str, ...] = (
 )
 
 
+def _log_match(event: str, **kw: object) -> None:
+    """一致のログ。重複判定の影の計算の中 (``quiet_dedup_logs``) では出さない。"""
+    if not dedup_logs_quiet():
+        _log.info(event, **kw)
+
+
 def extract_title_signature(title: str, summary: str = "") -> frozenset[str]:
     """タイトル (+ 要約 head) から signature token 集合を抽出。
 
@@ -377,11 +384,14 @@ def dedup_root_strict_enabled() -> bool:
     return os.environ.get("DEDUP_ROOT_STRICT", "1").strip() != "0"
 
 
-def _root_candidates(repo: RunHistoryRepository, *, lookback_hours: int) -> list[ArticleRecord]:
+def _root_candidates(
+    repo: RunHistoryRepository, *, lookback_hours: int, delivered_only: bool = False
+) -> list[ArticleRecord]:
     return repo.list_recent_posted_articles(
         lookback_hours=lookback_hours,
         limit=_IDENTITY_CANDIDATE_LIMIT,
         exclude_analysis_only=dedup_root_strict_enabled(),
+        delivered_only=delivered_only,
     )
 
 
@@ -394,6 +404,7 @@ def find_recent_content_duplicate(
     lookback_hours: int = DEFAULT_LOOKBACK_HOURS,
     jaccard_threshold: float = DEFAULT_JACCARD_THRESHOLD,
     candidate_article_id: str | None = None,
+    delivered_only: bool = False,
 ) -> ArticleRecord | None:
     """直近 ``lookback_hours`` の posted article から content-similar な記事を探す。
 
@@ -405,6 +416,7 @@ def find_recent_content_duplicate(
         lookback_hours: 比較対象 window (default 24h)
         jaccard_threshold: 類似と判定する Jaccard 下限 (default 0.4、DEFAULT_JACCARD_THRESHOLD)
         candidate_article_id: 自分自身を除外するための article_id (再判定用)
+        delivered_only: 実際に配信した行だけを根の候補にする (``DEDUP_ROOT_DELIVERED``)
 
     Returns:
         マッチした 先行 article record (公平な first-come-first-served なので、
@@ -424,7 +436,9 @@ def find_recent_content_duplicate(
     sig_new_cves = {t for t in sig_new if t.startswith("cve-")}
 
     # 候補は同一性延長窓 (72h) まで取得し、通常信号は 24h 内に限定して適用する
-    candidates = _root_candidates(repo, lookback_hours=IDENTITY_LOOKBACK_HOURS)
+    candidates = _root_candidates(
+        repo, lookback_hours=IDENTITY_LOOKBACK_HOURS, delivered_only=delivered_only
+    )
     now = datetime.now(UTC)
     best: ArticleRecord | None = None
     best_score = 0.0
@@ -436,7 +450,7 @@ def find_recent_content_duplicate(
         if ids_new:
             shared_ids = ids_new & extract_advisory_ids(art.url or "", art.title or "")
             if shared_ids:
-                _log.info(
+                _log_match(
                     "content_dedup_match",
                     reason="shared_advisory_id",
                     shared_ids=sorted(shared_ids),
@@ -464,7 +478,7 @@ def find_recent_content_duplicate(
         if one_roundup and not both_roundup and len(shared_cves) < 2:
             shared_cves = set()
         if shared_cves and within_normal_window:
-            _log.info(
+            _log_match(
                 "content_dedup_match",
                 reason="shared_cve",
                 shared_cves=sorted(shared_cves),
@@ -492,7 +506,7 @@ def find_recent_content_duplicate(
             best = art
             best_reason = "jaccard" if within_normal_window else "jaccard_identity"
     if best is not None:
-        _log.info(
+        _log_match(
             "content_dedup_match",
             reason=best_reason,
             jaccard=round(best_score, 3),

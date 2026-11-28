@@ -707,8 +707,11 @@ class DedupMixin(RunHistoryRepositoryBase):
         *,
         within_hours: int = 48,
         now: datetime | None = None,
+        delivered_only: bool = False,
     ) -> ArticleRecord | None:
         """直近 ``within_hours`` 以内に同 CVE で投稿された article を返す。
+
+        ``delivered_only`` = 実際に配信した行だけを根にする (``DEDUP_ROOT_DELIVERED``)。
 
         LLM 生成 dedup_key が同事象でばらつく問題への対処 (Phase 5T-V-2)。
         正規化 CVE-ID で 48h 以内の重複を強制 skip する。
@@ -731,17 +734,18 @@ class DedupMixin(RunHistoryRepositoryBase):
         # SQLite LIKE は escape 不要 (cve-YYYY-NNNN 部分のみ)
         pattern_exact = cve_id
         pattern_prefix = f"{cve_id}-%"
+        delivered = " AND posted_channel IS NOT NULL" if delivered_only else ""
         with self._connect() as conn:
             row = conn.execute(
-                """
+                f"""
                 SELECT * FROM articles
                  WHERE created_at >= ?
                    AND status = 'posted'
-                   AND analysis_only IS NULL
+                   AND analysis_only IS NULL{delivered}
                    AND (dedup_key = ? OR dedup_key LIKE ?)
                  ORDER BY created_at DESC
                  LIMIT 1
-                """,
+                """,  # noqa: S608 — delivered は固定の 2 値
                 (_to_iso(since), pattern_exact, pattern_prefix),
             ).fetchone()
         if row is None:

@@ -37,6 +37,27 @@ _log = get_logger(__name__)
 
 _INLINE_AXES_FLAG = "ROUTING_V2_INLINE_AXES"
 _ELIGIBLE_IMPORTANCE: frozenset[str] = frozenset({"high", "medium"})
+#: low でも軸を取る国内の漏えい・事案 (``AXES_LOW_JP_BREACH``、2026-11-28、配信面の監査 P11)。
+#: 数十万件の国内漏えいが low のまま軸を取らず alert に届かなかった (同じ事案が別媒体経由で
+#: alert と japan_watch(low) に分かれた)。21 日の平均で 1 日 約 3 件、軸 1 回 中央値 0.13 秒。
+LOW_JP_BREACH_FLAG = "AXES_LOW_JP_BREACH"
+LOW_JP_BREACH_CATEGORIES: frozenset[str] = frozenset({"breach", "incident"})
+
+
+def low_jp_breach_mode() -> str:
+    """``0`` / ``shadow`` (対象になる件数をログに出すだけ、LLM は呼ばない) / ``1``。"""
+    raw = os.environ.get(LOW_JP_BREACH_FLAG, "0").strip().lower()
+    if raw in ("1", "on", "true"):
+        return "1"
+    return "shadow" if raw == "shadow" else "0"
+
+
+def is_low_jp_breach(importance: str, category: str, victim_country: str) -> bool:
+    return (
+        importance == "low"
+        and category in LOW_JP_BREACH_CATEGORIES
+        and victim_country.upper() == "JP"
+    )
 
 
 def inline_axes_enabled() -> bool:
@@ -44,11 +65,16 @@ def inline_axes_enabled() -> bool:
     return os.environ.get(_INLINE_AXES_FLAG, "1") != "0"
 
 
-def axes_eligible(importance: str, category: str) -> bool:
-    """inline で深刻度の軸 LLM を呼ぶ対象か (importance 帯 + 深刻さを導出しうる category)。"""
+def axes_eligible(importance: str, category: str, victim_country: str = "") -> bool:
+    """inline で深刻度の軸 LLM を呼ぶ対象か (importance 帯 + 深刻さを導出しうる category)。
+
+    ``AXES_LOW_JP_BREACH=1`` なら low の国内の breach / incident も対象。
+    """
     from src.cti.importance_v2 import NON_CYBER_CATEGORIES
 
-    return importance in _ELIGIBLE_IMPORTANCE and category not in NON_CYBER_CATEGORIES
+    if importance in _ELIGIBLE_IMPORTANCE and category not in NON_CYBER_CATEGORIES:
+        return True
+    return low_jp_breach_mode() == "1" and is_low_jp_breach(importance, category, victim_country)
 
 
 def _axes_llm() -> LLMClient:
@@ -73,6 +99,7 @@ async def classify_axes_inline(
     body: str = "",
     published: str | None = None,
     article_id: str | None = None,
+    victim_country: str = "",
 ) -> tuple[dict[str, str] | None, str]:
     """eligible なら深刻度の軸を 1 回 LLM で取る。不適格・失敗は ``(None, "")``。
 
@@ -82,7 +109,13 @@ async def classify_axes_inline(
     LLM 呼び出し経路の末端 (本パイプラインを絶対に止めない) なので、想定外の戻り値
     (モック等) でも例外を外に出さない。
     """
-    if not inline_axes_enabled() or not axes_eligible(importance, category):
+    if (
+        low_jp_breach_mode() == "shadow"
+        and inline_axes_enabled()
+        and is_low_jp_breach(importance, category, victim_country)
+    ):
+        _log.info("axes_low_jp_breach_shadow", article_id=article_id, category=category)
+    if not inline_axes_enabled() or not axes_eligible(importance, category, victim_country):
         return None, ""
     from src.cti.severity_axes import article_scope, classify_axes
 
@@ -192,7 +225,10 @@ def build_importance_v2_inline(
 
 
 __all__ = [
+    "LOW_JP_BREACH_FLAG",
     "axes_eligible",
+    "is_low_jp_breach",
+    "low_jp_breach_mode",
     "build_importance_v2_inline",
     "classify_axes_inline",
     "inline_axes_enabled",

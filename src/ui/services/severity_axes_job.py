@@ -29,12 +29,18 @@ LOOKBACK_HOURS = 72
 _SQL = """
 SELECT a.article_id, a.title, a.summary
 FROM articles a
-WHERE a.status = 'posted' AND a.importance IN ('high', 'medium')
+WHERE a.status = 'posted' AND (a.importance IN ('high', 'medium'){low_jp})
   AND a.created_at >= ?
   AND NOT EXISTS (SELECT 1 FROM article_severity_axes s WHERE s.article_id = a.article_id)
 ORDER BY a.created_at DESC
 LIMIT ?
 """
+
+
+_LOW_JP_CLAUSE = (
+    " OR (a.importance = 'low' AND a.victim_country_iso = 'JP'"
+    " AND a.category IN ('breach', 'incident'))"
+)
 
 
 def hourly_axes_enabled() -> bool:
@@ -50,9 +56,13 @@ def pending_articles(
     repo: Any, *, cap: int, now: datetime | None = None
 ) -> list[tuple[str, str, str]]:
     """軸が無い配信済み high/medium を新しい順に最大 cap 件 (同一 id の重複行は 1 件に)。"""
+    from src.cti.importance_v2_inline import low_jp_breach_mode
+
     since = ((now or datetime.now(UTC)) - timedelta(hours=LOOKBACK_HOURS)).isoformat()
+    # AXES_LOW_JP_BREACH=1: low の国内の breach / incident も (inline と同じ対象、2026-11-28)
+    low_jp = _LOW_JP_CLAUSE if low_jp_breach_mode() == "1" else ""
     with repo._connect() as conn:  # noqa: SLF001 — 読み取り専用の接続 seam 共有
-        rows = conn.execute(_SQL, (since, cap * 2)).fetchall()
+        rows = conn.execute(_SQL.format(low_jp=low_jp), (since, cap * 2)).fetchall()
     seen: dict[str, tuple[str, str, str]] = {}
     for r in rows:
         aid = str(r["article_id"])

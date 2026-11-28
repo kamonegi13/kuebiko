@@ -115,4 +115,6 @@ def _pir_section_payload(section: PirFocusSection) -> dict[str, Any]:
         "total": section.total_match_count,
         "summary": section.llm_summary,
         "matches": matches,
+        # 24h の窓の importance=high の一致の数 (🔴 の判定、BRIEF_FOCUS_STRICT、2026-11-28)
+        "high": section.high_match_count,
     }

@@ -327,6 +327,55 @@ def _safe_other_channels(lookback_hours: int) -> dict[str, int] | None:
         return None
 
 
+def _safe_alert_digest(lookback_hours: int) -> dict[str, Any] | None:
+    """alert で配信した主な事案 (BRIEF_ALERT_BLOCK、P7)。旗 0・失敗は None。"""
+    from src.digest import brief_alert_digest as bad
+
+    mode = bad.flag_mode(bad.ALERT_BLOCK_ENV)
+    if mode == bad.MODE_OFF:
+        return None
+    try:
+        digest = bad.collect_alert_digest(lookback_hours=lookback_hours)
+    except Exception as e:  # noqa: BLE001 — 補いの節が出せなくても brief は出す
+        _log.warning("daily_brief_alert_digest_failed", error=str(e))
+        return None
+    _log.info(
+        "brief_alert_digest",
+        mode=mode,
+        counts=digest.get("counts"),
+        events=len(digest.get("events") or []),
+        event_total=digest.get("event_total"),
+    )
+    return digest
+
+
+def _skip_evening_listed(
+    items: list[Any], event_info: dict[str, tuple[str, str]]
+) -> tuple[list[Any], int]:
+    """前夜の夕ブリーフに載せた高脅威を外す (BRIEF_SKIP_EVENING_LISTED、P9)。
+
+    旗 0 は何もしない。shadow は外す件数をログに出すだけ。失敗は外さない (従来どおり)。
+    """
+    from src.digest import brief_alert_digest as bad
+
+    mode = bad.flag_mode(bad.SKIP_EVENING_ENV)
+    if mode == bad.MODE_OFF:
+        return items, 0
+    try:
+        listed = bad.evening_listed(bad.load_previous_evening_payload())
+    except Exception as e:  # noqa: BLE001 — 前夜の項目が読めなくても brief は出す
+        _log.warning("daily_brief_evening_listed_failed", error=str(e))
+        return items, 0
+    keep, drop = bad.split_already_listed(
+        [it.article_id for it in items], event_info, listed[0], listed[1]
+    )
+    _log.info("brief_skip_evening_listed", mode=mode, kept=len(keep), skipped=len(drop))
+    if mode != bad.MODE_ON or not drop:
+        return items, 0
+    dropped = set(drop)
+    return [it for it in items if it.article_id not in dropped], len(drop)
+
+
 def _latest_morning_headline() -> str:
     """直近の朝ブリーフの状況総括の見出し (夕の「朝と同じ」判定用)。取れなければ ""。"""
     try:
@@ -502,13 +551,19 @@ async def _run_daily_brief_default(
         _ht_items, _ht_total = collect_high_threats(
             lookback_hours=_ht_lookback, limit=WEB_MAX_ITEMS
         )
+        _ht_events = _safe_event_info(_ht_items)
+        _ht_skipped = 0
+        if is_morning:
+            # 前夜の夕ブリーフに載せた項目を朝に再掲しない (BRIEF_SKIP_EVENING_LISTED、P9)
+            _ht_items, _ht_skipped = _skip_evening_listed(_ht_items, _ht_events)
+            _ht_total -= _ht_skipped
         # Discord は 1 通に収まる件数、Web (保存するブリーフ) は全件 (2026-10-02)
         high_threat_compact = format_high_threat_compact(
             _ht_items[:DISCORD_MAX_ITEMS], total=_ht_total, base_url=resolve_public_base_url()
         )
-        high_threats_web = high_threats_payload(
-            _ht_items, total=_ht_total, event_info=_safe_event_info(_ht_items)
-        )
+        high_threats_web = high_threats_payload(_ht_items, total=_ht_total, event_info=_ht_events)
+        if _ht_skipped:
+            high_threats_web = {**high_threats_web, "evening_skipped": _ht_skipped}
     except Exception as e:  # noqa: BLE001 — 安全網の失敗で brief 全体を止めない
         _log.error("daily_brief_high_threat_failed", slot=slot, error=str(e))
 
@@ -523,6 +578,9 @@ async def _run_daily_brief_default(
     other_channels = _safe_other_channels(24 if is_morning else 13)
     if other_channels is not None:
         brief_payload = {**brief_payload, "other_channels": other_channels}
+    alert_digest = _safe_alert_digest(24 if is_morning else 13)
+    if alert_digest is not None:
+        brief_payload = {**brief_payload, "alert_digest": alert_digest}
     compact_summary = _compose_discord_summary(
         slot=slot,
         payload=brief_payload,

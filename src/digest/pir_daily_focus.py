@@ -296,6 +296,7 @@ class PirFocusSection:
     matches: list[PirMatch]  # importance 順 + recency でソート済、上限 _MAX_ARTICLES_PER_PIR 件
     total_match_count: int  # フィルタ前の全 match 件数
     llm_summary: str  # LLM 生成 1-2 文 (空文字なら未生成)
+    high_match_count: int = 0  # 窓内の importance=high の一致の数 (🔴 の判定用)
 
 
 @dataclass(frozen=True)
@@ -580,6 +581,9 @@ async def collect_pir_focus_sections(
                 matches=top,
                 total_match_count=len(meaningful),
                 llm_summary=llm_summary,
+                high_match_count=sum(
+                    1 for m in meaningful if (m.importance or "").lower() == "high"
+                ),
             ),
         )
 
