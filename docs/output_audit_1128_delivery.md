@@ -199,3 +199,75 @@ Opus の呼び出し 56 回 (要約 40 + 事象 15 + 試行 1)。⚠ 事象ニ�
 
 - 抽出・照合のスクリプトは使い捨て (scratchpad)。Opus の判定は `data/mlx/adjudication_cache.py` のキャッシュに残る (rubric と入力で引ける)。
 - 標本: 要約 40 件 = `md5(article_id||'1128')` 順で層化 (alert 8・vuln 4・japan_watch 10・watch の high/medium/low 各 6、本文 400 字超)。
+
+---
+
+## 8. 直しの記録 (2026-11-28 午後、branch `fix/eventnews-output-1128` / `fix/eventnews-output-1128-dup`、未デプロイ)
+
+### 8.1 P6 数値・版番号 (原因を本番の版の prompt で再現)
+
+- **版 4.2 → 3.3 は識別子カタログの修復 (`repaired_ids`) ではない**。`repaired_ids` は `{In}` を実値へ解決した数で、値を置き換える直し (近い値への寄せ) は長さ 6 以上の値にしか掛からない。原因は抽出器: 版の regex が後ろに「.」の続く版 (「in software version 4.2.」) を捨て、2 部の版の文脈語に before / prior to / firmware が無かった。原文の修正版 4.2 がカタログに載らず (ef4864b v3 の prompt のカタログに 3.3 だけが在る)、識別子を番号でしか書けない生成が別の CVE の修正版 3.3 を書いた。直し `EVENTNEWS_VERSION_EXTRACT_V2` (compose 既定 1)。30 日 1,616 版で カタログに版が増えるのは 91 版 (5.6%)。
+- **「$27.66M in ETH」→「2,766 万 ETH」は生成の誤りで、どの関門も見ていなかった** (数量の照合は ETH を単位に持たず、anchor は BLUF に掛からない)。直し `EVENTNEWS_UNIT_SWAP_FIX` (compose 既定 1): 生成の暗号資産の数量が原文にドル建てでだけ在れば「…ドル相当の ETH」に直す。30 日 1,616 版で直るのはこの 1 版 2 行だけ。
+
+### 8.2 P5 続報が見出しに入らない
+
+- 監査の 4 件 (238658a・db80374・d95e8c2・4209d9f) は**版の後に参加した記事が 0 件**。原因は `EVENTNEWS_SELECT_RECENT=1` (本番は 2026-11-27T15:35Z から) より前の版が、8 件を超える構成から古い順に選んでいたこと (db80374 は 6 件で全件が渡っており、選抜でなく生成の問題)。
+- 先々のための規則 `EVENTNEWS_STALE_REGEN` (compose 既定 shadow): 版の後の参加が 3 件以上、または alert 配信の記事が参加し版に alert が無い。7 日以内の候補は 新着 3 件以上 7・alert 1。
+- 1 回限りの作り直しの候補 (dry-run の一覧、**生成はしていない**): 最終報道 14 日以内で 49 件 = 選抜が古い順だった版 38 件・新着 3 件以上 13 件・alert の参加 1 件。(束ね) は §3 の束ねにも当たる事象で、作り直しても束ねは直らない。本番では `scripts/eventnews_stale_regen.py --selection-before 2026-11-27T15:35:43+00:00` で同じ一覧が出る。
+
+| 事象 | 重要度 | 構成 | 版の後の参加 | 現在の版 (UTC) | 理由 |
+|---|---|---|---|---|---|
+| ev-bef0420 | high | 134 | 0 | 2026-11-20T23:18 | selection_pre_recent |
+| ev-2262888 | high | 90 | 0 | 2026-11-16T01:12 | selection_pre_recent |
+| ev-bcd8216 | high | 76 | 0 | 2026-11-21T03:12 | selection_pre_recent |
+| ev-e0e2299 | high | 38 | 0 | 2026-11-19T07:23 | selection_pre_recent |
+| ev-bab3b9e (束ね) | high | 31 | 0 | 2026-11-27T05:09 | selection_pre_recent |
+| ev-ad220ff | high | 29 | 0 | 2026-11-25T19:15 | selection_pre_recent |
+| ev-4a13f3c (束ね) | high | 28 | 0 | 2026-11-26T04:35 | selection_pre_recent |
+| ev-8f558e7 | high | 28 | 0 | 2026-11-24T05:07 | selection_pre_recent |
+| ev-010b014 (束ね) | high | 26 | 0 | 2026-11-27T09:41 | selection_pre_recent |
+| ev-d95e8c2 | high | 22 | 0 | 2026-11-26T00:18 | selection_pre_recent |
+| ev-fb4b46f | high | 21 | 0 | 2026-11-24T06:18 | selection_pre_recent |
+| ev-11f9d65 | high | 16 | 1 | 2026-11-12T02:06 | selection_pre_recent |
+| ev-b04975f | high | 15 | 0 | 2026-11-26T00:15 | selection_pre_recent |
+| ev-33cc20c | high | 14 | 0 | 2026-11-25T23:12 | selection_pre_recent |
+| ev-c7b7417 | high | 14 | 0 | 2026-11-24T22:14 | selection_pre_recent |
+| ev-37e2d46 | high | 14 | 0 | 2026-11-21T13:11 | selection_pre_recent |
+| ev-99c8a6a | high | 14 | 0 | 2026-11-21T14:05 | selection_pre_recent |
+| ev-e036ab3 | high | 13 | 0 | 2026-11-18T22:40 | selection_pre_recent |
+| ev-31a75c5 | high | 13 | 0 | 2026-11-15T23:09 | selection_pre_recent |
+| ev-91379c9 | high | 12 | 0 | 2026-11-25T03:15 | selection_pre_recent |
+| ev-6dda371 | high | 12 | 3 | 2026-11-17T07:10 | selection_pre_recent new_members |
+| ev-d5e5b9a | high | 12 | 0 | 2026-11-21T13:10 | selection_pre_recent |
+| ev-d57773d | high | 12 | 0 | 2026-11-18T23:19 | selection_pre_recent |
+| ev-e36cd2d (束ね) | high | 11 | 0 | 2026-11-27T13:06 | selection_pre_recent |
+| ev-31d0e40 (束ね) | high | 11 | 0 | 2026-11-27T10:08 | selection_pre_recent |
+| ev-2dacd45 | high | 11 | 0 | 2026-11-17T20:21 | selection_pre_recent |
+| ev-80f8a02 | high | 11 | 5 | 2026-11-10T03:34 | selection_pre_recent new_members |
+| ev-0b02c08 | high | 9 | 7 | 2026-11-25T20:37 | selection_pre_recent new_members |
+| ev-537b086 | high | 9 | 0 | 2026-11-24T08:45 | selection_pre_recent |
+| ev-2d77556 | high | 9 | 0 | 2026-11-20T03:12 | selection_pre_recent |
+| ev-ef4864b (束ね) | high | 8 | 3 | 2026-11-26T06:44 | new_members |
+| ev-70d7054 | high | 8 | 4 | 2026-11-11T06:04 | new_members |
+| ev-8e8a139 | high | 7 | 3 | 2026-11-25T05:46 | new_members |
+| ev-d61a1d8 | high | 6 | 3 | 2026-11-13T17:31 | new_members |
+| ev-6a0a8f1 | high | 5 | 3 | 2026-11-24T16:54 | new_members |
+| ev-058e508 | high | 5 | 3 | 2026-11-16T08:37 | new_members |
+| ev-4209d9f | medium | 30 | 0 | 2026-11-27T03:12 | selection_pre_recent |
+| ev-2663f63 | medium | 15 | 0 | 2026-11-25T04:23 | selection_pre_recent |
+| ev-fe8b287 | medium | 14 | 0 | 2026-11-21T13:07 | selection_pre_recent |
+| ev-7eac075 | medium | 11 | 0 | 2026-11-26T05:11 | selection_pre_recent |
+| ev-e48dba0 | medium | 9 | 2 | 2026-11-20T07:17 | selection_pre_recent |
+| ev-f93681f | medium | 9 | 1 | 2026-11-19T09:36 | selection_pre_recent |
+| ev-238658a (束ね) | medium | 9 | 0 | 2026-11-26T00:14 | selection_pre_recent |
+| ev-7630fba | medium | 9 | 0 | 2026-11-25T19:14 | selection_pre_recent |
+| ev-f893e88 | medium | 6 | 3 | 2026-11-23T03:35 | new_members |
+| ev-b4f232c | medium | 5 | 3 | 2026-11-24T04:11 | new_members |
+| ev-b94cf50 | medium | 5 | 3 | 2026-11-12T02:25 | new_members |
+| ev-20909ab | medium | 5 | 3 | 2026-11-15T03:43 | new_members |
+| ev-e264b02 | medium | 4 | 2 | 2026-11-24T08:37 | alert_joined |
+
+### 8.3 P13・P14 (二重配信・未訳)
+
+- 二重配信は**同じ URL・同じ見出しの再配信は 0 件**で、すべて同じ事案の別媒体。原因 4 つ: 被害組織名の法人格の揺れ (「…株式会社」と「…」が完全一致しない、japan_watch 3 組・alert 2 組) / RSS は run の末尾でまとめて保存するので同じ run の先行記事が見えない (1 組) / まとめ記事が根に取られて免除される (1 組) / KEV の告知は見出し・要約に CVE が無く content・CVE 層が一致を見られない (3 本、CVE は article_entities にだけ在る)。直し `DEDUP_VICTIM_ORG_V2`・`DEDUP_CVE_SET` (いずれも compose 既定 shadow)。
+- 中国語の見出しは、原題が中国語なら要約 LLM の `title_ja` を使う判定は正しく、**LLM が中国語のまま返していた**。直し `TITLE_ZH_RETRY` (compose 既定 shadow、on は見出しだけを訳す呼び出しを 1 回足す) と、事象ニュースの台湾の語の対応表 `EVENTNEWS_ZH_TERMS` (compose 既定 1、蜜罐→ハニーポット 等 11 語)。
