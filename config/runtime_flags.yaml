@@ -397,11 +397,11 @@ flags:
 - name: DETECT_SCORE_RECORD
   code_default: '0'
   compose_default: '0'
-  prod_expected: '0'
+  prod_expected: '1'
   values: 0|1
-  state: judging
-  decide_by: '2026-12-04'
-  decision: P0-17 (11-27 取り込み)。記録のみの旗、11-06 の推奨は 1
+  state: final
+  decide_by: null
+  decision: '11-28 に 1 (LLM なし・DB に書くだけ。s27 の切替後の detect の ML の再較正に使う)'
   doc: CLAUDE.md §7 (11-05)
 - name: DETECT_WRITER_CAP_REFILL
   code_default: '0'
@@ -1027,11 +1027,11 @@ flags:
 - name: INGEST_GEO_THEATRE_HINT
   code_default: shadow
   compose_default: shadow
-  prod_expected: shadow
+  prod_expected: '1'
   values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
+  state: final
+  decide_by: null
+  decision: '11-28 に 1 (45 日の当て直しで役立つ 54/58 = 93%、docs/replay_prereg/geo_theatre_hint.md。GEO_RESCUE_MODE=analysis の下で分析専用)'
   doc: CLAUDE.md §7 (10-30)
 - name: INGEST_RULE_V2
   code_default: '0'
@@ -1108,11 +1108,11 @@ flags:
 - name: LEDGER_CLAIM_DIRECTION_GATE
   code_default: shadow
   compose_default: shadow
-  prod_expected: shadow
+  prod_expected: '1'
   values: off|shadow|on
-  state: shadow
-  decide_by: '2026-12-12'
-  decision: 当て直し合格 (docs/replay_prereg/claim_direction_gate.md、新 ≥ 旧 37/40)。on は利用者判断
+  state: final
+  decide_by: null
+  decision: '11-28 に 1 (正しさ 37/40・落とす 1/40・好まれる 37/40、docs/replay_prereg/claim_direction_gate.md)'
   doc: CLAUDE.md §7 (11-10)
 - name: LEDGER_CLAIM_INTERNAL_RESET
   code_default: '1'
@@ -1382,7 +1382,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: 11-28 に 1 (s26r は SIR の文面で学習済み、100 組で反転 2%、docs/replay_prereg/pir_judge_sir_wording.md)。数日 matched=1 の件数を見る
+  decision: '11-28 に 1 (s26r は SIR の文面で学習済み、100 組で反転 2%、docs/replay_prereg/pir_judge_sir_wording.md)。数日 matched=1 の件数を見る'
   doc: docs/sir_pir_s26_decisions_2026_11_10.md
 - name: PIR_LLM_JUDGE
   code_default: '1'
@@ -2044,11 +2044,11 @@ flags:
 - name: VICTIM_COUNTRY_FILL
   code_default: shadow
   compose_default: shadow
-  prod_expected: shadow
+  prod_expected: '1'
   values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
+  state: final
+  decide_by: null
+  decision: '11-28 に 1 (V2: 46/47・Wilson 0.889、docs/replay_prereg/victim_country_fill_v2.md)'
   doc: CLAUDE.md §7 (10-22)
 - name: VICTIM_COUNTRY_GATE
   code_default: '1'
