@@ -18,7 +18,16 @@ from src.logging_config import get_logger
 
 _log = get_logger(__name__)
 
-DEFAULT_CATALOG_PATH = Path("data/cti/attack_techniques.json")
+#: 実行時の作業ディレクトリに依らないようパッケージ基準の絶対パスにする (2026-11-28: 相対パスだと
+#: リポジトリの根以外で走らせたとき辞書が黙って空になり、TTP の関門が実在 ID を判定できなかった)。
+DEFAULT_CATALOG_PATH = (
+    Path(__file__).resolve().parents[2] / "data" / "cti" / "attack_techniques.json"
+)
+
+#: 辞書に載せる ATT&CK のマトリクスごとの出典名・kill chain 名 (enterprise / ICS / Mobile)。
+#: ICS の ID は T08xx、Mobile は T14xx〜T16xx で enterprise とは重ならない。
+_SOURCE_NAMES = frozenset({"mitre-attack", "mitre-ics-attack", "mitre-mobile-attack"})
+_KILL_CHAIN_NAMES = frozenset({"mitre-attack", "mitre-ics-attack", "mitre-mobile-attack"})
 
 
 @dataclass(frozen=True)
@@ -33,7 +42,7 @@ class TechniqueInfo:
 
 def _mitre_id(obj: dict[str, Any]) -> str | None:
     for ref in obj.get("external_references", []) or []:
-        if ref.get("source_name") == "mitre-attack" and ref.get("external_id"):
+        if ref.get("source_name") in _SOURCE_NAMES and ref.get("external_id"):
             return str(ref["external_id"])
     return None
 
@@ -65,7 +74,7 @@ def parse_technique_catalog(objects: list[dict[str, Any]]) -> dict[str, Techniqu
         tactics = tuple(
             str(p.get("phase_name"))
             for p in o.get("kill_chain_phases", []) or []
-            if p.get("kill_chain_name") == "mitre-attack" and p.get("phase_name")
+            if p.get("kill_chain_name") in _KILL_CHAIN_NAMES and p.get("phase_name")
         )
         parent = tid.split(".", 1)[0] if "." in tid else None
         out[tid] = TechniqueInfo(tid, str(o.get("name", "")), tactics, parent)
@@ -77,6 +86,14 @@ def parse_technique_catalog(objects: list[dict[str, Any]]) -> dict[str, Techniqu
                 old, cur.name, cur.tactics, cur.parent, replaced_by=cur.technique_id
             )
     return out
+
+
+def merge_technique_catalogs(*catalogs: dict[str, TechniqueInfo]) -> dict[str, TechniqueInfo]:
+    """複数マトリクスの辞書を 1 つにする (新しい dict を返す。同じ ID は先に渡した方を優先)。"""
+    merged: dict[str, TechniqueInfo] = {}
+    for catalog in reversed(catalogs):
+        merged.update(catalog)
+    return merged
 
 
 def save_technique_catalog(
@@ -97,6 +114,8 @@ def load_technique_catalog(path: str = str(DEFAULT_CATALOG_PATH)) -> dict[str, T
     """辞書を読む。無い・壊れているときは空 (呼び手は ID だけで縮退する)。"""
     p = Path(path)
     if not p.exists():
+        # 黙って空にしない: 空だと TTP の関門が実在 ID を判定できず検査が無効になる
+        _log.error("attack_technique_catalog_missing", path=str(p))
         return {}
     try:
         raw = json.loads(p.read_text(encoding="utf-8"))

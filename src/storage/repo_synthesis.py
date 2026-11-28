@@ -28,6 +28,15 @@ from src.storage.row_mappers import (
 )
 
 
+def _delivery_rank(rec: ArticleRecord) -> int:
+    """同じ article_id の複数行の優先度 (配信した行 2 > 重複でも分析専用でもない 1 > 0)。"""
+    if rec.posted_channel:
+        return 2
+    if rec.status != "skipped_duplicate" and not rec.duplicate_of and not rec.analysis_only:
+        return 1
+    return 0
+
+
 class SynthesisMixin(RunHistoryRepositoryBase):
     # ----- Phase 3: status synthesis -----
 
@@ -512,8 +521,15 @@ class SynthesisMixin(RunHistoryRepositoryBase):
             )
             return int(cur.rowcount or 0)
 
-    def get_articles_by_ids(self, article_ids: list[str]) -> dict[str, ArticleRecord]:
-        """``article_id`` → 最新 ArticleRecord の辞書 (note 一覧の title 解決用)。"""
+    def get_articles_by_ids(
+        self, article_ids: list[str], *, prefer_delivered: bool = False
+    ) -> dict[str, ArticleRecord]:
+        """``article_id`` → 最新 ArticleRecord の辞書 (note 一覧の title 解決用)。
+
+        ``prefer_delivered=True`` は同じ article_id に複数行あるとき、最新ではなく
+        「配信した行 (posted_channel あり) > 重複でも分析専用でもない行 > それ以外」を優先する
+        (公開面の一覧 SQL が行単位で「重複でない行が 1 つでもあれば載せる」のと詳細を揃える、
+        2026-11-28 監査 P0-1)。"""
         if not article_ids:
             return {}
         uniq = list(dict.fromkeys(article_ids))
@@ -527,6 +543,9 @@ class SynthesisMixin(RunHistoryRepositoryBase):
             rows = conn.execute(sql, uniq).fetchall()
         for r in rows:
             rec = _row_to_article(r)
+            cur = out.get(rec.article_id)
+            if prefer_delivered and cur is not None and _delivery_rank(rec) < _delivery_rank(cur):
+                continue
             out[rec.article_id] = rec  # ASC 順なので最新が残る
         return out
 

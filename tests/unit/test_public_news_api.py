@@ -330,3 +330,26 @@ class TestPublicMap:
         src = inspect.getsource(public_news.get_public_map)
         block = src.split("if point is None:")[1][:120]
         assert "unplaced += count" in block
+
+
+class TestCitationUrlsMustBeHttp:
+    """相対 URL の出典はリンク切れになる (2026-11-28 監査 P1-3)。"""
+
+    def test_non_http_urls_are_dropped_from_citations(self) -> None:
+        arts = {
+            "a1": SimpleNamespace(url="/post/x", title="t", feed_title="f", published_at=None,
+                                  feed_url="", account_class=""),
+            "a2": SimpleNamespace(url="https://ok.example/x", title="t", feed_title="f",
+                                  published_at=None, feed_url="", account_class=""),
+        }  # fmt: skip
+
+        class _Repo:
+            def list_event_members(self, item_id: str) -> list[SimpleNamespace]:
+                return [SimpleNamespace(article_id="a1"), SimpleNamespace(article_id="a2")]
+
+            def get_articles_by_ids(self, ids: list[str], **kw: object) -> dict[str, object]:
+                return dict(arts)
+
+        out = public_news._citations(_Repo(), "ev-1")  # type: ignore[arg-type]
+
+        assert [c["url"] for c in out] == ["https://ok.example/x"]

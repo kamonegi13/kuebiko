@@ -24,6 +24,10 @@ export interface MirrorMeta {
    *  「取得に失敗した」ではなく「写していない」を意味する。 */
   with_bodies: boolean;
   counts: { articles: number; eventnews: number };
+  /** 事象が上限で切れているか (ファイル数の予算)。true のとき window_days 全体は載っていない。 */
+  events_truncated?: boolean;
+  /** 載っている事象のうち最も古い最終報道時刻。切れているとき、ここより前の事象は無い。 */
+  events_oldest_reported_at?: string | null;
 }
 
 async function getJson<T>(path: string): Promise<T> {

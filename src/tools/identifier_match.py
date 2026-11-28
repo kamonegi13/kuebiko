@@ -167,6 +167,40 @@ def _dedupe(idents: list[Identifier]) -> tuple[Identifier, ...]:
     return tuple(out)
 
 
+#: CVSS の規格の版。スコアではなく「どの版で評価したか」を表すので識別子の値にしない
+#: (2026-11-28 教師監査: 事象ニュースのカタログに 3.0 / 4.0 が cvss の値として載っていた)。
+_CVSS_STANDARD_VERSIONS = frozenset({"2.0", "3.0", "3.1", "4.0"})
+_CVSS_VERSION_MARKER_RE = re.compile(r"(?:\bv|ver\.?|version)\s*$", re.IGNORECASE)
+_CVSS_NEXT_SCORE_RE = re.compile(r"[^0-9]{0,20}?(?<![0-9.A-Za-z])(\d{1,2}\.\d)(?![0-9.])")
+
+
+def _cvss_scores(text: str) -> list[str]:
+    """CVSS のスコア表記だけを返す (規格の版・ベクトル内の版は除く)。"""
+    vector_spans = [(m.start(), m.end()) for m in _CVSS_VECTOR_RE.finditer(text)]
+    out: list[str] = []
+    pos = 0
+    for m in _CVSS_SCORE_RE.finditer(text):
+        if m.start() < pos:
+            continue
+        value, start = m.group(1), m.start(1)
+        if any(a <= start < b for a, b in vector_spans):
+            continue  # CVSS:3.1/AV:... の版
+        marked = bool(_CVSS_VERSION_MARKER_RE.search(text[m.start() : start]))
+        if value in _CVSS_STANDARD_VERSIONS:
+            nxt = _CVSS_NEXT_SCORE_RE.match(text, m.end(1))
+            if marked or nxt:
+                # 版の直後にスコアが続くなら (CVSS 3.1 base score 9.8) そのスコアを拾う
+                if nxt and not any(a <= nxt.start(1) < b for a, b in vector_spans):
+                    out.append(nxt.group(1))
+                    pos = nxt.end(1)
+                else:
+                    pos = m.end(1)
+                continue
+        out.append(value)
+        pos = m.end(1)
+    return out
+
+
 def extract_identifiers(text: str) -> tuple[Identifier, ...]:
     """テキストから識別子を全種別抽出する (defang 対応込み)。"""
     if not text:
@@ -209,8 +243,8 @@ def extract_identifiers(text: str) -> tuple[Identifier, ...]:
         idents.append(_make_identifier("version", tok))
     for m in _CVSS_VECTOR_RE.finditer(refanged):
         idents.append(_make_identifier("cvss", m.group(0)))
-    for m in _CVSS_SCORE_RE.finditer(refanged):
-        idents.append(_make_identifier("cvss", m.group(1)))
+    for score in _cvss_scores(refanged):
+        idents.append(_make_identifier("cvss", score))
     for m in _ACTOR_ID_RE.finditer(refanged):
         idents.append(_make_identifier("actor_id", m.group(0)))
     for m in _PROPER_NOUN_RE.finditer(refanged):

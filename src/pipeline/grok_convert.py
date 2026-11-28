@@ -111,6 +111,26 @@ def _grok_subarticle_id(parent_article_id: str, msg: BriefingMessage, index: int
     return f"{parent_article_id}#{suffix}"
 
 
+def unique_by_subarticle_id(
+    parent_article_id: str, expanded: Sequence[BriefingMessage]
+) -> tuple[list[tuple[str, BriefingMessage]], int]:
+    """展開結果を (sub_id, msg) にし、同じ sub_id の 2 件目以降を落とす (2026-11-28 監査 P0-2)。
+
+    同じレポートが同じ投稿 (tweet_id / post_key) を 2 回含むと sub_id が衝突し、同じ article_id が
+    1 run で 2 行書かれ、2 件目が自分自身を重複元にしていた。RunClaims はレポート間の重複しか
+    見ない (同じ owner は自分を塞がない) ためここで止める。
+    """
+    kept: list[tuple[str, BriefingMessage]] = []
+    seen: set[str] = set()
+    for idx, msg in enumerate(expanded):
+        sub_id = _grok_subarticle_id(parent_article_id, msg, idx)
+        if sub_id in seen:
+            continue
+        seen.add(sub_id)
+        kept.append((sub_id, msg))
+    return kept, len(expanded) - len(kept)
+
+
 def _is_grok_article(article: Article) -> bool:
     """Article ID プレフィックス ("grok:") で Grok 経路を判定する。"""
     return article.id.startswith("grok:")

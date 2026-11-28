@@ -81,6 +81,20 @@ def resolve_persisted_published_source(article: Article, msg: BriefingMessage | 
     return article.published_source or None
 
 
+def one_outcome_per_article(outcomes: list[dict[str, object]]) -> list[dict[str, object]]:
+    """同じ article_id の outcome は 1 件にする (2026-11-28 P0-2)。
+
+    配信した行を優先し、なければ先頭を残す。
+    """
+    best: dict[str, dict[str, object]] = {}
+    for o in outcomes:
+        aid = str(o["article_id"])
+        cur = best.get(aid)
+        if cur is None or (not cur.get("posted_channel") and o.get("posted_channel")):
+            best[aid] = o
+    return list(best.values())
+
+
 def _persist_article_outcomes(
     *,
     outcomes: list[dict[str, object]],
@@ -96,7 +110,7 @@ def _persist_article_outcomes(
     """
     if run_id is None or dedup_repo is None or not outcomes:
         return
-    for outcome in outcomes:
+    for outcome in one_outcome_per_article(outcomes):
         article_id = str(outcome["article_id"])
         article = articles_by_id.get(article_id)
         if article is None:
