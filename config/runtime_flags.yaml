@@ -349,6 +349,15 @@ flags:
   decide_by: '2026-12-12'
   decision: '事前登録 docs/replay_prereg/ledger_seed_cluster_filter.md: 線 1 合格 (外す行の無関係 91.8%)・線 2 不合格 (残す行の無関係 35.2% > 23.8%)。shadow の記録で外す行を読み、供給元と下流 (P4) の扱いを決めてから 1'
   doc: CLAUDE.md §7 (11-28)
+- name: SPOTLIGHT_TAIL_V2
+  code_default: '0'
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-12'
+  decision: 'shadow の再サンプルの回数を見て、1 で 2 本描き但し書き・未解明点の埋め草が減るかを読んでから 1'
+  doc: CLAUDE.md §7 (11-28)
 - name: SYNTHESIS_HEADLINE_PATTERN
   code_default: '0'
   compose_default: 'shadow'

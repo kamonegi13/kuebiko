@@ -32,6 +32,10 @@ class KeyEvent(BaseModel):
     feed_title: str = ""
     importance: str = ""
     published_at: str = ""  # ISO 形式 (frontend で formatJst 経由表示)
+    # 本文 (見通し・但し書き・未解明点) の [N] の番号 = 生成時の候補の番号 (出力監査 11-28 P8)。
+    # 画面は主要事象を新しい順に並べ替えるので、番号を出さないと読者が [N] を辿れない。
+    # 旧行は None。
+    ref: int | None = None
 
 
 class SpotlightRecord(BaseModel):

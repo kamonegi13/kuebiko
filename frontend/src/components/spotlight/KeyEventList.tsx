@@ -21,6 +21,8 @@ function Rows({ events }: { events: KeyEvent[] }) {
     <ul className="m-0 p-0 list-none space-y-1">
       {events.map((ke) => (
         <li key={ke.article_id} className="flex items-baseline gap-2 text-sm">
+          {/* 本文の [N] と同じ番号 (出力監査 11-28 P8: 並べ替えた一覧でも本文の引用を辿れる) */}
+          {ke.ref != null && <span className="text-[12px] font-mono text-fg-subtle">[{ke.ref}]</span>}
           <span className={`text-[12px] px-1.5 py-0.5 rounded font-mono ${importanceTone(ke.importance)}`}>
             {importanceLabel(ke.importance)}
           </span>

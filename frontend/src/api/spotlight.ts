@@ -38,6 +38,8 @@ export interface KeyEvent {
   feed_title: string;
   importance: string;
   published_at: string;
+  /** 本文の [N] の番号 (生成時の候補の番号)。旧行は null/欠落 */
+  ref?: number | null;
   source_basis: SourceBasis;
 }
 

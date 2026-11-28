@@ -113,3 +113,19 @@ async def test_no_log_when_within_the_cap(monkeypatch: pytest.MonkeyPatch) -> No
     )
 
     assert "spotlight_key_events_truncated" not in seen
+
+
+@pytest.mark.asyncio
+async def test_key_events_carry_candidate_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    """出力監査 11-28 P8: 本文の [N] を辿れるよう主要事象に候補の番号を持たせる。"""
+    import src.spotlight.generator as gen
+
+    _patch(monkeypatch)
+    record = await gen.generate_spotlight(
+        _FakePir(),  # type: ignore[arg-type]
+        llm=_FloodLLM(3),  # type: ignore[arg-type]
+        assessment=object(),  # type: ignore[arg-type]
+        now=datetime(2026, 9, 6, tzinfo=UTC),
+    )
+    assert record is not None
+    assert [(e.article_id, e.ref) for e in record.key_events] == [("a0", 1), ("a1", 2), ("a2", 3)]

@@ -72,6 +72,7 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "synthesis_occurrence_display_shadow",
     "synthesis_headline_pattern_shadow",
     "synthesis_rest_closing_shadow",
+    "spotlight_tail_v2_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

@@ -487,3 +487,41 @@ class TestStagedPromptRestoredContext:
             "notes", pir=pir, period_label="p", candidate_articles=cands, ledger_situations=[]
         )
         assert "初期侵入経路" in notes and "数値の出所" in notes
+
+
+class TestTailV2:
+    """出力監査 11-28 P7: 但し書き・未解明点に事案の番号、最小件数の再サンプルをしない。"""
+
+    def test_notes_get_event_number_when_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SPOTLIGHT_TAIL_V2", "1")
+        res = staged.check_and_render(_merged(), _cands())
+        assert res.unknowns == ("[2] 侵入の経路は不明。",)
+        assert "[1] 影響範囲は限定的とされる。" in res.caveats
+
+    def test_notes_unchanged_when_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("SPOTLIGHT_TAIL_V2", raising=False)
+        res = staged.check_and_render(_merged(), _cands())
+        assert res.unknowns == ("侵入の経路は不明。",)
+
+    def test_no_resample_when_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SPOTLIGHT_TAIL_V2", "1")
+
+        class _Boom:
+            async def generate_structured(self, *a: Any, **k: Any) -> Any:
+                raise AssertionError("再サンプルしない")
+
+        events = staged._StageEvents(headline="h", key_events=_merged().key_events)
+        notes = staged._StageNotes(event_notes=[])
+        counts: dict[str, int] = {"tail_resamples": 0, "tail_unmet": 0}
+        out = asyncio.run(
+            staged._notes_with_tail_gate(
+                _Boom(),  # type: ignore[arg-type]
+                "p",
+                events,
+                notes,
+                _cands(),
+                counts,
+            )
+        )
+        assert out is notes
+        assert counts["tail_resamples"] == 0
