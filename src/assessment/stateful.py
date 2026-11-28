@@ -54,7 +54,7 @@ from src.assessment.ledger import (
     _sweep_lifecycle,
     compute_delta_type,
 )
-from src.assessment.ledger_flags import seed_strict_mode
+from src.assessment.ledger_flags import seed_cluster_filter_mode, seed_strict_mode
 from src.assessment.occurrence_floor import apply_occurrence_floor
 from src.assessment.question_store import hypotheses_for_standing
 from src.assessment.revision_grounding import (
@@ -62,6 +62,7 @@ from src.assessment.revision_grounding import (
     gate_analysis,
     no_japan_link,
 )
+from src.assessment.seed_cluster_filter import apply_seed_cluster_filter
 from src.assessment.situation_store import (
     AssignedBy,
     DeltaType,
@@ -1730,6 +1731,21 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             kind_by_id=seed_kinds,
             situation_ref=cid,
         )
+        # LEDGER_SEED_CLUSTER_FILTER (出力監査 11-28 P1): claim に名前の出ない塊・拡張の記事を外す。
+        # on は過去文脈のアンカーを絞った後の根拠から作る (汚れたアンカーで過去文脈が汚れない)
+        seed_mode = seed_cluster_filter_mode()
+        if seed_mode == "on":
+            expanded = list(
+                apply_seed_cluster_filter(
+                    mode="on",
+                    repo=repo,
+                    claim=c.claim,
+                    expanded=expanded,
+                    hist_ids=(),
+                    pool_titles=title_by_id,
+                    pool_entities=entities_by_id,
+                ).expanded
+            )
         anchors_hist = anchor_entities(entities_by_id, tuple(expanded))
         hist_ids = (
             repo.articles_for_entity_keys(
@@ -1741,6 +1757,17 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             if anchors_hist
             else []
         )
+        seeds = apply_seed_cluster_filter(
+            mode=seed_mode,
+            repo=repo,
+            claim=c.claim,
+            expanded=expanded,
+            hist_ids=hist_ids,
+            pool_titles=title_by_id,
+            pool_entities=entities_by_id,
+            situation_ref=cid,
+        )
+        hist_ids = list(seeds.hist_ids)
         sources = []
         tier_by_id = {}
         for aid in expanded:
@@ -1780,6 +1807,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 "scope_expanded": False,
                 "was_dormant": False,
                 "bundle_cid": cid,
+                "seed_dropped": len(seeds.dropped),
             }
         )
         opened_count += 1
@@ -1894,7 +1922,12 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             delta: DeltaType = "opened"
             note = "新規開設 (detect-new)"
             if p.get("bundle_cid"):
-                bundle_outcomes[str(p["bundle_cid"])] = ("opened", sid, "")
+                n_dropped = int(p.get("seed_dropped") or 0)
+                bundle_outcomes[str(p["bundle_cid"])] = (
+                    "opened",
+                    sid,
+                    f"seed_dropped={n_dropped}" if n_dropped else "",
+                )
         else:
             row = row_by_sid[sid]
             # L1b: 開設時に pir 未タグ (取込 inline の遅延) で空だった situation を自己修復。

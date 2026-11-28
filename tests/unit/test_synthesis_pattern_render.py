@@ -126,7 +126,45 @@ async def test_on_falls_back_to_deterministic_text_when_gate_fails(
     assert out.headline.startswith(
         "日本の侵害・情報漏えい: アルファ証券で顧客情報が漏えいした。注目:"
     )
-    assert "日本の侵害・情報漏えい: 3 件" in out.weight_section
+    assert "【日本の侵害・情報漏えい】3 件 (うち S3 1)。" in out.weight_section
+
+
+@pytest.mark.asyncio
+async def test_headline_pattern_on_puts_counts_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """旗 1: 第 1 文は件数 (コード)、第 2 文は LLM の構図の文 (名前不要)。"""
+    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+    monkeypatch.setenv("SYNTHESIS_HEADLINE_PATTERN", "1")
+    good = WirePatterns(headline="国内の侵害の公表が続いた。二文目は捨てる。", patterns=[])
+    out = await _render(_LLM(good))
+    assert out.headline.startswith("日本の侵害・情報漏えい 3 件 (うち S3 1)")
+    assert out.headline.endswith("国内の侵害の公表が続いた。")
+    assert "注目:" not in out.headline
+
+
+@pytest.mark.asyncio
+async def test_headline_pattern_on_gate_failure_keeps_count_sentence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+    monkeypatch.setenv("SYNTHESIS_HEADLINE_PATTERN", "1")
+    out = await _render(_LLM(WirePatterns(headline="確実に拡大", patterns=[])))
+    assert out.headline.startswith("日本の侵害・情報漏えい 3 件 (うち S3 1)")
+    assert "アルファ証券" not in out.headline
+    assert "注目:" not in out.headline
+
+
+def test_headline_pattern_prompt_drops_subject_requirement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.synthesis.grounded.patterns import build_patterns
+
+    plan = build_patterns(_est().judgments, _attrs())
+    off = pattern_render.build_prompt(plan, LABEL)
+    monkeypatch.setenv("SYNTHESIS_HEADLINE_PATTERN", "1")
+    on = pattern_render.build_prompt(plan, LABEL)
+    assert "見出しで必ず触れる事案" in off
+    assert "見出しで必ず触れる事案" not in on
+    assert "件数・事案の名前は書かない" in on
 
 
 @pytest.mark.asyncio

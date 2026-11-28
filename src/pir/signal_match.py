@@ -50,6 +50,9 @@ LEAF_OPS: dict[str, frozenset[str]] = {
     "title": frozenset({"keyword_any"}),
     "actor": frozenset({"any_of"}),
     "actor_nation": frozenset({"in"}),
+    # 帰属 (主題アクター) が 1 つでもあるか (出力監査 11-28 P12: 「日本標的の攻撃」SIR が
+    # 帰属なしの日本の侵害すべてを拾っていた。定義の照合条件で使う)
+    "has_actor": frozenset({"is_true"}),
 }
 
 # PIR 述語で使える property id (検証・UI authoring の値域)。
@@ -149,6 +152,12 @@ def _match_actor_nation_leaf(facts: ArticleFacts, value: object) -> tuple[bool, 
     return False, frozenset()
 
 
+def _match_has_actor_leaf(facts: ArticleFacts) -> tuple[bool, frozenset[str]]:
+    """has_actor is_true leaf — 主題評価済み行は主題アクターの有無、legacy 行は actor entity。"""
+    hit = bool(facts.subject_ids) if _subject_gated(facts) else bool(facts.actor_values)
+    return hit, (frozenset({"has_actor"}) if hit else frozenset())
+
+
 def _eval_leaf(node: dict[str, Any], facts: ArticleFacts) -> tuple[bool, frozenset[str]]:
     op = str(node.get("op", ""))
     prop_id = str(node.get("property", ""))
@@ -163,6 +172,8 @@ def _eval_leaf(node: dict[str, Any], facts: ArticleFacts) -> tuple[bool, frozens
         return _match_actor_leaf(facts, node.get("value"))
     if prop_id == "actor_nation":
         return _match_actor_nation_leaf(facts, node.get("value"))
+    if prop_id == "has_actor":
+        return _match_has_actor_leaf(facts)
     spec = _PROPS.get(prop_id)
     if spec is None:
         return False, frozenset()

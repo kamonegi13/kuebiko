@@ -49,3 +49,19 @@ def tail_deficit(output: _HasTail) -> tuple[str, ...]:
 def tail_score(output: _HasTail) -> int:
     """候補比較用の充足度 (件数の単純和。最良候補の選択にのみ使う)。"""
     return len(output.caveats) + len(output.unknowns)
+
+
+TAIL_V2_ENV = "SPOTLIGHT_TAIL_V2"
+
+
+def tail_v2_mode() -> str:
+    """``SPOTLIGHT_TAIL_V2=0|shadow|1`` (出力監査 11-28 P7、コードの既定 0)。
+
+    多段の Spotlight (``SPOTLIGHT_STAGED=1``) の但し書き・未解明点について
+    1 = 最小件数の再サンプルをしない (件数を揃えさせる関門が、入力記事に書いてあることを
+    「示されていない」とする埋め草を促していた) + 各項目の先頭にその事案の候補の番号 ``[N]``
+    を付ける (主要事象の番号と対応し、どの事案の留保かが読める)。
+    shadow = ログ ``spotlight_tail_v2_shadow`` (再サンプルの回数・項目数) のみ。
+    """
+    v = os.environ.get(TAIL_V2_ENV, "0").strip().lower()
+    return v if v in ("shadow", "1") else "0"

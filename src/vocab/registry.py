@@ -489,6 +489,7 @@ _REGISTRY: dict[str, Vocabulary] = {
             "title": "タイトルキーワード",
             "actor": "アクター",
             "actor_nation": "アクター国籍",
+            "has_actor": "帰属あり",
         },
         canonical=frozenset(
             {
@@ -502,6 +503,7 @@ _REGISTRY: dict[str, Vocabulary] = {
                 "title",
                 "actor",
                 "actor_nation",
+                "has_actor",
             }
         ),
     ),

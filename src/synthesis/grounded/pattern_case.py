@@ -22,6 +22,7 @@ from src.assessment.name_relevance import is_relevant, title_names
 from src.cti.importance_v2 import stated_victim_count
 from src.storage.repo_judgment_attrs import EventHeadline, JudgmentAttrs
 from src.synthesis.grounded.estimate import KeyJudgment
+from src.synthesis.grounded.occurrence_display import occurrence_label
 
 JAPAN_ISO = "JP"
 SEVERITY_S3 = "S3"
@@ -70,6 +71,8 @@ class PatternCase:
     techniques: frozenset[str] = frozenset()
     products: frozenset[str] = frozenset()
     links: frozenset[str] = frozenset()
+    #: 発生の印の根拠 (「被害組織の公表」等、``occurrence_display``)。無ければ空
+    occurrence: str = ""
 
     @property
     def weight(self) -> int:
@@ -161,5 +164,6 @@ def make_case(
         techniques=merged.techniques,
         products=merged.products,
         links=merged.links,
+        occurrence=occurrence_label(rep.confidence_basis),
     )
     return case, pattern_kind(merged.kinds)

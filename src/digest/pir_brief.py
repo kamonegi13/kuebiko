@@ -117,12 +117,28 @@ def _labelize(text: str) -> str:
     return _ID_TOKEN.sub(one, text)
 
 
+def _wording_only(rev: dict[str, Any], prev: dict[str, Any] | None) -> bool:
+    """``claim_revised`` で答えの第 1 文が前の改訂と同じ = 文言 (根拠の差し替え) だけの改訂。
+
+    出力監査 11-28 P10: 常設の問いの 2 週間の動き 16 件中 14 件が claim_revised で、多くは
+    第 2 文の「最近の関連報告」の差し替えだった。前の改訂が窓に無い・第 1 文が無いときは
+    従来どおり動いたに数える。
+    """
+    if str(rev.get("delta_type") or "") != "claim_revised" or prev is None:
+        return False
+    head, before = rev.get("claim_head"), prev.get("claim_head")
+    return bool(head) and head == before
+
+
 def _moves_in_window(card: dict[str, Any], since: datetime) -> tuple[Move, ...]:
     moves: list[Move] = []
+    earlier: dict[str, Any] | None = None
     for rev in card.get("trajectory") or []:
         delta = str(rev.get("delta_type") or "")
         at = _parse_ts(rev.get("at"))
-        if delta not in MOVED_DELTAS or at is None or at < since:
+        wording_only = _wording_only(rev, earlier)
+        earlier = rev
+        if delta not in MOVED_DELTAS or at is None or at < since or wording_only:
             continue
         reason = _labelize(str(rev.get("reason") or rev.get("note") or "").strip())
         moves.append(Move(at=str(rev.get("at")), delta_type=delta, reason=reason))

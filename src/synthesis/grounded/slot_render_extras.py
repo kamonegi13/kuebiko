@@ -104,3 +104,32 @@ def grouped_chain_text(judgments: Sequence[KeyJudgment], titles: dict[str, str])
         return ""
     note = "(共有の件数のみ。判定どうしの因果・関係はこの総括では扱っていない)"
     return "\n".join(f"- {line}" for line in lines) + "\n" + note
+
+
+#: 監視指標の行に付ける判定の短い題の上限字数
+INDICATOR_LABEL_MAX_CHARS = 40
+
+
+def indicator_line(label: str, groups: Sequence[tuple[str, Sequence[str]]], max_items: int) -> str:
+    """監視指標を判定ごとに「「題」: 指標、指標」で並べる (出力監査 11-28 P9)。
+
+    旧は表示した全判定の指標を事案の区別なく連結し、別事案の文の後ろに付いて読めた。
+    同じ指標 (記号・空白を除いて同一) は最初の判定にだけ出す。全体の件数は ``max_items`` まで。
+    空なら空文字。
+    """
+    seen: set[str] = set()
+    parts: list[str] = []
+    budget = max_items
+    for title, items in groups:
+        kept: list[str] = []
+        for item in items:
+            key = _STRIP.sub("", item)
+            if not key or key in seen or budget <= 0:
+                continue
+            seen.add(key)
+            kept.append(item.strip().rstrip("。"))
+            budget -= 1
+        if kept:
+            short = first_sentence(title, INDICATOR_LABEL_MAX_CHARS)
+            parts.append(f"「{short}」: " + "、".join(kept))
+    return f"{label}: " + " / ".join(parts) + "。" if parts else ""
