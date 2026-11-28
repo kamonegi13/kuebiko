@@ -1400,6 +1400,29 @@ CREATE TABLE IF NOT EXISTS triage_decision_cache (
 CREATE INDEX IF NOT EXISTS idx_triage_decision_cache_decided
     ON triage_decision_cache(decided_at);
 
+-- 意味の関門の判定の記録 (2026-11-28、src/semantic_gates/、
+-- docs/dictionary_replacement_design.md §3.2)。鍵 = (関門, 対象, 入力の sha, モデル,
+-- probe の形式, 問いの版)。本文は持たない (確率とラベルのみ)。
+-- 同じ対象の判定を 1 度だけ計算して消費者が使い回す。180 日より古い行は段のついでに消す
+CREATE TABLE IF NOT EXISTS semantic_gate_decisions (
+    gate             TEXT NOT NULL,
+    subject_id       TEXT NOT NULL,
+    input_sha        TEXT NOT NULL,
+    model            TEXT NOT NULL,
+    probe_format     TEXT NOT NULL,
+    question_version TEXT NOT NULL,
+    probs_json       TEXT NOT NULL,
+    label            TEXT NOT NULL,
+    calibrated       INTEGER NOT NULL,
+    baseline         TEXT,
+    decided_at       TEXT NOT NULL,
+    PRIMARY KEY (gate, subject_id, input_sha, model, probe_format, question_version)
+);
+CREATE INDEX IF NOT EXISTS idx_semantic_gate_decisions_decided
+    ON semantic_gate_decisions(decided_at);
+CREATE INDEX IF NOT EXISTS idx_semantic_gate_decisions_subject
+    ON semantic_gate_decisions(gate, subject_id);
+
 -- 地政学の救済の判定の記録 (2026-11-28、GEO_RESCUE_DECISION_REUSE)。
 -- 鍵 = 判定を変えうる入力の sha256。
 -- 本文は持たない。48h より古い行は書き込みのついでに消す

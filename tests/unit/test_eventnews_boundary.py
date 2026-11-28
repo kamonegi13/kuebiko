@@ -76,6 +76,10 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 2026-11-17: まとめ記事の判定 (roundup_detector) は ROUNDUP_KIND の定数だけを参照する
         # (値の複製をやめる)。生成物 (版・本文) は読まない
         "src/cti/roundup_detector.py",
+        # 2026-11-28: 意味の関門の記事の範囲の問い。置き換え対象の辞書
+        # (digest_form・leak_listing) を
+        # 比べる値として呼ぶだけ (生成物は読まない)
+        "src/semantic_gates/article_scope.py",
         # 2026-09-26: 週次監査の 1 行 (固有情報の網羅率の週平均、src/eventnews/fidelity.py)。
         # 版の本文とプロンプトから率を数えて ops へ 1 行出すだけで、生成物の中身を他層へ渡さない
         # 2026-09-27: fill_rate_audit から fill_rate_sections へ移動

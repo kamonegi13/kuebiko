@@ -288,6 +288,7 @@ def _register_bespoke_jobs(
     from src.ui.services.maintenance import run_daily_maintenance
     from src.ui.services.prompt_governance import run_weekly_prompt_governance
     from src.ui.services.public_reachability import run_public_reachability_check
+    from src.ui.services.semantic_gates_job import run_semantic_gates_hourly
     from src.ui.services.severity_axes_job import run_severity_axes_hourly
     from src.ui.services.source_health import run_daily_heartbeat
     from src.ui.services.ua_health import run_ua_health_check
@@ -308,6 +309,7 @@ def _register_bespoke_jobs(
         "ledger-reassess-hourly": run_ledger_reassess_hourly,
         "severity-axes-hourly": run_severity_axes_hourly,
         "geo-rescue-shadow-hourly": run_geo_rescue_shadow_hourly,
+        "semantic-gates-hourly": run_semantic_gates_hourly,
         "public-reachability": run_public_reachability_check,
         "body-translate-backlog": run_body_translate_backlog,
         "body-refetch-backlog": run_body_refetch_backlog,

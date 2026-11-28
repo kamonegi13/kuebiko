@@ -355,6 +355,27 @@ def default_jobs() -> list[JobDef]:
             upkeep=True,
         ),
         JobDef(
+            id="semantic-gates-hourly",
+            respects_analysis_window=True,  # pir-spotlight 帯の間は止める
+            enabled=False,  # 毎時保守チェーンの最後の段として実行 (単独発火は既定 OFF)
+            kind="bespoke",
+            title="意味の関門の影の判定 (毎時)",
+            description=(
+                "手作りの辞書を置き換える意味の問い (記事の範囲・台帳 claim の向き) を、"
+                "直近 48 時間の記録の無い対象に全関門で 120 秒まで当て、"
+                "semantic_gate_decisions に書く。本番の判定は変えない (記録のみ、2026-11-28)。"
+                "ARTICLE_SCOPE_GATE / CLAIM_DIRECTION_PROBE を 0 で停止。"
+            ),
+            disable_impact="意味の関門の記録が止まる (本番の辞書の判定は不変)。",
+            protection="optional",
+            schedule_type="interval",
+            interval_minutes=60,
+            # 単独発火の時刻 — 毎時チェーンの段なので、チェーンを無効にした rollback 時だけ使う
+            offset_minutes=57,
+            max_runtime_minutes=3,  # 予算 120 秒 + 読み込みの余裕
+            upkeep=True,
+        ),
+        JobDef(
             id="geo-rescue-shadow-hourly",
             respects_analysis_window=True,  # pir-spotlight 帯の間は止める (11-15)
             enabled=False,  # 毎時保守チェーンの最後の段として実行 (単独発火は既定 OFF)
@@ -819,8 +840,8 @@ def default_jobs() -> list[JobDef]:
             interval_minutes=60,
             offset_minutes=30,
             # 段の実測 (10-23〜30) は合計の中央 15 分・p90 21 分。
-            # 最後の影の判定 (最大 4 分) を足した値
-            max_runtime_minutes=29,
+            # 最後の影の判定 (最大 4 分) + 意味の関門 (最大 3 分) を足した値
+            max_runtime_minutes=32,
             steps=(
                 "body-translate-backlog",
                 "body-refetch-backlog",
@@ -830,6 +851,8 @@ def default_jobs() -> list[JobDef]:
                 "public-reachability",
                 # 影の記録の判定は最後 (他の段の時間を食わない。予算 150 秒、2026-10-31)
                 "geo-rescue-shadow-hourly",
+                # 意味の関門の影の判定 (予算 120 秒、2026-11-28)
+                "semantic-gates-hourly",
             ),
         ),
     ]

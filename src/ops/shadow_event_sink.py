@@ -75,6 +75,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "synthesis_overall_assessment_shadow",
     "synthesis_rest_closing_shadow",
     "spotlight_tail_v2_shadow",
+    # 11-28: 意味の関門の登録簿 (src/semantic_gates/)。関門を足してもイベント名は増やさない
+    "semantic_gate_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

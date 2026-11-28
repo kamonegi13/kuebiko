@@ -226,6 +226,9 @@ def test_allowlist_is_the_recalibrated_production_steps() -> None:
         Step.THIN_BODY_JUDGE.value,
         Step.ORG_IDENTITY_JUDGE.value,
         Step.PIR_FOCUS_CLAIM_JUDGE.value,
+        # 意味の関門 (11-28 新設、最初から Gemma 4 の確率で較正する)
+        Step.ARTICLE_SCOPE_JUDGE.value,
+        Step.CLAIM_DIRECTION_JUDGE.value,
     } == GEMMA4_FORMAT_STEPS
 
 

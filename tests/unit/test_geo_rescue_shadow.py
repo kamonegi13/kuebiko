@@ -470,7 +470,8 @@ def test_public_exports_never_read_the_table_and_forbid_the_key() -> None:
 def test_judging_step_is_last_in_hourly_upkeep_and_off_alone() -> None:
     jobs = {j.id: j for j in default_jobs()}
     upkeep = jobs["hourly-upkeep"]
-    assert upkeep.steps[-1] == "geo-rescue-shadow-hourly"
+    # 影の判定の段は末尾 (11-28 に意味の関門の段をその後ろに足した。どちらも予算つき)
+    assert upkeep.steps[-2:] == ("geo-rescue-shadow-hourly", "semantic-gates-hourly")
     step = jobs["geo-rescue-shadow-hourly"]
     assert step.enabled is False and step.max_runtime_minutes <= 5
 

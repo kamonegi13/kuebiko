@@ -184,6 +184,7 @@ class TestDynamicCollectionSuppression:
             "severity-axes-hourly",
             "ledger-reassess-hourly",
             "geo-rescue-shadow-hourly",
+            "semantic-gates-hourly",
         ]
 
         def sup(job: str, minute: int) -> bool:
@@ -395,7 +396,8 @@ class TestHourlyChains:
         by_id = {j.id: j for j in jr.default_jobs()}
         members = [s for cid in ("hourly-collect", "hourly-upkeep") for s in by_id[cid].steps]
         # +severity-axes-hourly (2026-09-25、深刻度の軸) +geo-rescue-shadow-hourly (2026-10-31)
-        assert len(members) == 14 and len(set(members)) == 14
+        # +semantic-gates-hourly (2026-11-28、意味の関門)
+        assert len(members) == 15 and len(set(members)) == 15
         for sid in members:
             assert by_id[sid].enabled is False, f"{sid} は段として実行されるので単独は OFF"
 

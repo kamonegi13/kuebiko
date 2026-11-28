@@ -187,6 +187,12 @@ class Step(StrEnum):
     # yes/no に偏る (s23i は常に yes) ので、fast ティアを SFT に割り当てている環境では
     # step 上書き (``step:org_identity_judge``) で素の 26B を明示すること。
     ORG_IDENTITY_JUDGE = "org_identity_judge"
+    # 意味の関門の登録簿 (src/semantic_gates/、2026-11-28、docs/dictionary_replacement_design.md)。
+    # 手作りの辞書の判断を logprob の問いで置き換える。どちらも 1 回の前向き計算 (num_predict=1)。
+    # 記事の範囲 (単一 / 複数 / なし): まとめ・日報・掲載の題の正規表現と群化の scope 欄が読む
+    ARTICLE_SCOPE_JUDGE = "article_scope_judge"
+    # 台帳 claim と見立ての向き (一致 / 逆 / 向きなし): claim_guard の向きの語表の置き換え
+    CLAIM_DIRECTION_JUDGE = "claim_direction_judge"
     # 記事本文の日本語全訳 (UI オンデマンド + 毎時バックログ)。2026-07-25 の haiku vs 26B
     # 品質比較でローカル 26B が同等以上と確定 → 翻訳系既存 step と同じ fast に置く
     # (dialog に置くと外部モデル割当時にバッチ翻訳が外部消費になるため)。
@@ -272,6 +278,9 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     Step.ASSIGN_EVIDENCE_JUDGE: StepSpec(Tier.FAST, 120.0),
     # logprob を 1 回読むだけ (num_predict=1)。他の小さな判定と同じ 120s。
     Step.ORG_IDENTITY_JUDGE: StepSpec(Tier.FAST, 120.0),
+    # 意味の関門 (logprob を 1 回読むだけ。他の小さな判定と同じ 120s)
+    Step.ARTICLE_SCOPE_JUDGE: StepSpec(Tier.FAST, 120.0),
+    Step.CLAIM_DIRECTION_JUDGE: StepSpec(Tier.FAST, 120.0),
     # 対話系 (dialog): user-facing・低頻度。外部 LLM を割り当てても収集系バッチ (fast) の
     # コストに波及しない。timeout は従来 (fast 時代) の値を踏襲。
     Step.PIR_COMPILE: StepSpec(Tier.DIALOG, 180.0),

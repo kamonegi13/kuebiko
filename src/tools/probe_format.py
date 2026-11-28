@@ -28,6 +28,9 @@ GEMMA4_FORMAT_STEPS: frozenset[str] = frozenset(
         "thin_body_judge",
         "org_identity_judge",
         "pir_focus_claim_judge",
+        # 意味の関門 (11-28 新設。最初から Gemma 4 の確率で較正する)
+        "article_scope_judge",
+        "claim_direction_judge",
     }
 )
 #: 形式ごとの表のキーの接尾辞 (Gemma 3 は接尾辞なし = 既存のキーのまま)。
