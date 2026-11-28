@@ -8,6 +8,8 @@
 
 対象の見立て = 趨勢 (TREND_CORE) と閾値 (THRESHOLD_CORE) — 向きを持つ見立て。旗 ``CLAIM_DIRECTION_PROBE``
 (``0`` / ``shadow`` / ``1``、コードの既定 0)。``1`` の適用は未実装 (shadow と同じ)。
+適用するときは **語表 ∨ 問い** (どちらかが当たれば食い違い) の形にする: 11-28 の測定で未学習の問いは語表が拾う
+「横ばいなのに悪化傾向は維持」を見落とし、語表は「水準を越えて」を取りこぼした (docs/semantic_gates_v1_result.md §4)。
 """
 
 from __future__ import annotations

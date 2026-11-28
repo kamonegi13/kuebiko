@@ -20,7 +20,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from src.semantic_gates.article_scope import MULTI, NONE, SINGLE, regex_scope  # noqa: E402
+from src.semantic_gates.article_scope import ARTICLE_SCOPE, MULTI, regex_scope  # noqa: E402
 from src.semantic_gates.claim_direction import (  # noqa: E402
     AGREE,
     CONFLICT,
@@ -148,7 +148,7 @@ def scope(data: Path) -> list[str]:
         probs = [sc.get(r["article_id"]) or {} for r in rs]
         pm = np.array([p.get(MULTI, 0.0) for p in probs])
         q = [
-            bool(p) and max((SINGLE, MULTI, NONE), key=lambda c: p.get(c, 0.0)) == MULTI
+            bool(p) and max(ARTICLE_SCOPE.choices, key=lambda c: p.get(c, 0.0)) == MULTI
             for p in probs
         ]
         q = [qq if p else x.multi for qq, p, x in zip(q, probs, rx, strict=True)]  # fail_open
@@ -161,7 +161,7 @@ def scope(data: Path) -> list[str]:
             "Q 問い (分割外のしきい値)": _cv_threshold(pm, y),
         }
         feats = np.array([_features(r) for r in rs])
-        qfeat = np.array([[p.get(SINGLE, 0.0), p.get(MULTI, 0.0), p.get(NONE, 0.0)] for p in probs])
+        qfeat = np.array([[p.get(c, 0.0) for c in ARTICLE_SCOPE.choices] for p in probs])
         arms["L0 問いなしの学習器"] = _cv(feats, y)
         arms["QL 問い + 特徴"] = _cv(np.hstack([feats, qfeat]), y)
         base = _metrics(arms["R 今の判定"], gold)
@@ -192,7 +192,7 @@ def scope_pop(data: Path) -> list[str]:
     cells: Counter[tuple[bool, str]] = Counter()
     for r in rows:
         p = sc[r["article_id"]] or {}
-        lab = max((SINGLE, MULTI, NONE), key=lambda c: p.get(c, 0.0)) if p else "なし(確率なし)"
+        lab = max(ARTICLE_SCOPE.choices, key=lambda c: p.get(c, 0.0)) if p else "なし(確率なし)"
         cells[(_regex(r).multi, lab)] += 1
     out = [
         f"## 母集団 (直近 3 日、{len(rows)} 記事) R × Q",

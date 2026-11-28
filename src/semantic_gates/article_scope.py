@@ -1,18 +1,19 @@
 # ruff: noqa: E501  (日本語の文は幅 2 で数えられ長く見える)
 """記事の範囲の問い (``ARTICLE_SCOPE_GATE``、2026-11-28、**shadow のみ**)。
 
-「この記事は 1 件の事案を報じるか / 独立した複数の事案を並べるか / 特定の事案を報じないか」を
-logprob で 1 回だけ問い、記録 (``semantic_gate_decisions``) を消費者が使い回す。置き換える辞書:
+「この記事は 1 件の事案を報じるか / 1 つの発行元が複数の項目を一括で出したものか / 独立した複数の
+事案を並べるか / 特定の事案を報じないか」(4 択、11-28 調整役の決定) を logprob で 1 回だけ問い、記録 (``semantic_gate_decisions``) を消費者が使い回す。置き換える辞書:
 ``cti/roundup_detector`` (まとめの題)・``eventnews/digest_form`` (日報)・``eventnews/leak_listing``
 (掲載の形)・``cti/article_classifier`` の recap、と ``dedup_periodic`` の「定期の束か」の前段。
-群化の再設計の ``scope`` 欄 (single / multi / none、docs/eventnews_grouping_redesign.md §3.2) と同じ値。
+定義は docs/event_identity_definition.md §1.3。消費者ごとの扱い: 群化は bulletin・multi・none を結合にも錨にも
+使わない (bulletin は包含と同じ扱い)、まとめの重要度の上限は multi だけ。
 
 **安定した入口** (群化の担当が使う):
 - ``ARTICLE_SCOPE_STEP`` (= ``Step.ARTICLE_SCOPE_JUDGE``)
 - ``scope_question(title, summary)`` — 問いの文面
 - ``judge_article_scope(...)`` — 記録があれば使い回し、無ければ 1 回問う
 - ``lookup_article_scope(article_ids, store=...)`` — 記録だけを読む (LLM を呼ばない)
-- ``ScopeCode`` = ``"single" | "multi" | "none"`` (``GateDecision.label`` は日本語の選択肢、``scope_code`` で変換)
+- ``ScopeCode`` = ``"single" | "bulletin" | "multi" | "none"`` (``GateDecision.label`` は日本語の選択肢、``scope_code`` で変換)
 
 旗 ``ARTICLE_SCOPE_GATE`` (``0`` / ``shadow`` / ``1``、コードの既定 0)。``1`` の適用は未実装 (shadow と同じ)。
 """
@@ -41,18 +42,26 @@ if TYPE_CHECKING:
 ARTICLE_SCOPE_STEP = Step.ARTICLE_SCOPE_JUDGE
 MODE_ENV = "ARTICLE_SCOPE_GATE"
 SINGLE = "単一"
+BULLETIN = "一括"
 MULTI = "複数"
 NONE = "なし"
-ScopeCode = Literal["single", "multi", "none"]
-SCOPE_CODES: Mapping[str, ScopeCode] = {SINGLE: "single", MULTI: "multi", NONE: "none"}
+ScopeCode = Literal["single", "bulletin", "multi", "none"]
+SCOPE_CODES: Mapping[str, ScopeCode] = {
+    SINGLE: "single",
+    BULLETIN: "bulletin",
+    MULTI: "multi",
+    NONE: "none",
+}
 #: 辞書 (正規表現) が「複数」と判定しなかったときの比べる値 (単一 / なしを辞書は区別しない)
 BASELINE_NOT_MULTI = "-"
 
 _TEMPLATE = (
     "次の記事が報じている範囲を 1 つ選んでください。\n"
     f"{SINGLE}: 特定の 1 つの事案 (1 つの攻撃・侵害・脆弱性・発表・作戦・事件) を報じる。その事案の続報・詳しい解説・背景を含んでもよい\n"
+    f"{BULLETIN}: 1 つの発行元が複数の項目を 1 本にまとめて出したもの (1 つのベンダーの複数の脆弱性の勧告・"
+    "当局の悪用済み脆弱性カタログへの複数の追加・複数の勧告の一括の発行・1 つのグループによる複数の被害者の掲載)\n"
     f"{MULTI}: 互いに独立した複数の事案を 1 本に並べる (日報・週次や月次のまとめ・ニュースレター・"
-    "流出サイトの複数の被害者の一覧・複数の脆弱性の一括の勧告・複数のベンダーの更新のまとめ)\n"
+    "複数の発行元の話題や更新を並べた記事)\n"
     f"{NONE}: 特定の事案を報じない (解説・論説・統計や傾向の報告・製品やサービスの紹介・手順の説明)\n\n"
     "見出し: {title}\n要約: {summary}"
 )
@@ -62,7 +71,7 @@ ARTICLE_SCOPE = GateSpec(
     step=ARTICLE_SCOPE_STEP,
     template=_TEMPLATE,
     input_fields=("title", "summary"),
-    choices=(SINGLE, MULTI, NONE),
+    choices=(SINGLE, BULLETIN, MULTI, NONE),
     positive=MULTI,
     mode_env=MODE_ENV,
     on_unavailable="fail_open",
@@ -79,7 +88,7 @@ def scope_question(title: str, summary: str) -> str:
 
 
 def scope_code(decision: GateDecision) -> ScopeCode:
-    """日本語の選択肢 → ``single`` / ``multi`` / ``none``。"""
+    """日本語の選択肢 → ``single`` / ``bulletin`` / ``multi`` / ``none`` (未知のラベルは ``single``)。"""
     return SCOPE_CODES.get(decision.label, "single")
 
 
@@ -184,6 +193,7 @@ __all__ = [
     "ARTICLE_SCOPE",
     "ARTICLE_SCOPE_STEP",
     "BASELINE_NOT_MULTI",
+    "BULLETIN",
     "MODE_ENV",
     "MULTI",
     "NONE",

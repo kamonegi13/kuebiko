@@ -55,13 +55,13 @@ def _flags_off(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_question_versions_are_frozen() -> None:
     # 文面を変えると記録の鍵が変わる (古い目盛りを使わない)。変えるのは意図したときだけ —
     # 変えたら較正の標本を流し直し、この値も更新する
-    assert sc.ARTICLE_SCOPE.question_version == "622cd0305b7d"
+    assert sc.ARTICLE_SCOPE.question_version == "9d60d03a2d72"
     assert cd.CLAIM_DIRECTION.question_version == "155111942434"
 
 
 def test_question_text_sha_is_frozen() -> None:
     q = sc.scope_question("見出し", "要約")
-    assert hashlib.sha256(q.encode()).hexdigest()[:12] == "2182dacaffbf"
+    assert hashlib.sha256(q.encode()).hexdigest()[:12] == "791e9c47b6a0"
 
 
 def test_gates_use_fast_tier_small_probe_steps() -> None:
@@ -97,6 +97,25 @@ def test_label_for_threshold_and_argmax() -> None:
     assert label_for(sc.ARTICLE_SCOPE, probs, None) == (sc.SINGLE, False)
     assert label_for(sc.ARTICLE_SCOPE, probs, 0.25) == (sc.MULTI, True)
     assert label_for(sc.ARTICLE_SCOPE, probs, 0.4) == (sc.SINGLE, True)
+
+
+def test_scope_is_four_way_and_codes_are_stable() -> None:
+    # 11-28 調整役の決定: 単一 / 一括 (1 つの発行元の複数の項目) / 複数 (独立した事案の束) / なし
+    assert sc.ARTICLE_SCOPE.choices == (sc.SINGLE, sc.BULLETIN, sc.MULTI, sc.NONE)
+    assert dict(sc.SCOPE_CODES) == {
+        sc.SINGLE: "single",
+        sc.BULLETIN: "bulletin",
+        sc.MULTI: "multi",
+        sc.NONE: "none",
+    }
+    # まとめの重要度の上限が読むのは「複数」だけ (しきい値は複数の確率に掛かる)
+    assert sc.ARTICLE_SCOPE.positive == sc.MULTI
+
+
+def test_bulletin_is_not_multi_under_threshold() -> None:
+    probs = {sc.SINGLE: 0.1, sc.BULLETIN: 0.6, sc.MULTI: 0.25, sc.NONE: 0.05}
+    assert label_for(sc.ARTICLE_SCOPE, probs, 0.5) == (sc.BULLETIN, True)
+    assert label_for(sc.ARTICLE_SCOPE, probs, 0.2) == (sc.MULTI, True)
 
 
 def test_registry_lists_only_enabled_gates(monkeypatch: pytest.MonkeyPatch) -> None:
