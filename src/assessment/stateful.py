@@ -63,6 +63,12 @@ from src.assessment.revision_grounding import (
     no_japan_link,
 )
 from src.assessment.seed_cluster_filter import apply_seed_cluster_filter
+from src.assessment.seed_probe import (
+    run_deadline,
+    run_seed_probe_shadow,
+    seed_probe_anchors,
+    seed_probe_mode,
+)
 from src.assessment.situation_store import (
     AssignedBy,
     DeltaType,
@@ -1665,6 +1671,9 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     bundle_outcomes: dict[str, tuple[Outcome, str | None, str]] = {}
     # LEDGER_SEED_STRICT: まとめ記事 (article_kinds) の判定に使う種別 (旗が off なら引かない)
     seed_kinds = _load_seed_kinds(repo, pool_ids)
+    # LEDGER_SEED_PROBE (shadow): 開設の seed に問いを当てて確率を記録するだけ。run 全体の時間の期限
+    seed_probe_on = seed_probe_mode() == "shadow"
+    seed_probe_deadline = run_deadline() if seed_probe_on else 0.0
     for c in detected.open:
         cid = _safe_claim_id(now_iso, bundle_variant, c.article_ids, c.claim)
         # 重複ガード: 既存 Situation に照合したら開設せず割当扱い (NetNut 型重複の根治)
@@ -1768,6 +1777,16 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             situation_ref=cid,
         )
         hist_ids = list(seeds.hist_ids)
+        if seed_probe_on:  # 出力は変えない (例外は run_seed_probe_shadow が握る)
+            probe_ids = [*expanded, *hist_ids]
+            await run_seed_probe_shadow(
+                claim=c.claim,
+                article_ids=probe_ids,
+                anchors=seed_probe_anchors(c.claim, probe_ids, entities_by_id),
+                repo=repo,
+                situation_ref=cid,
+                run_deadline=seed_probe_deadline,
+            )
         sources = []
         tier_by_id = {}
         for aid in expanded:

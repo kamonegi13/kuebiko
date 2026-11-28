@@ -69,6 +69,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "cve_set_dedup_shadow",
     # 11-28: 状況総括・台帳の出力監査 (docs/output_audit_1128_synthesis.md) の直し
     "ledger_seed_cluster_filter_shadow",
+    # 11-29: 開設の seed の問い (LEDGER_SEED_PROBE、evidence_link_probe の seed の層)
+    "ledger_seed_probe_shadow",
     "synthesis_occurrence_display_shadow",
     "synthesis_headline_pattern_shadow",
     # 11-28: 状況総括の冒頭の総括 (docs/synthesis_overall_assessment.md)
