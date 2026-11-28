@@ -196,8 +196,5 @@ relation_model・geo_rescue_model・pair_judge_v2。`recent_action` を特徴に
   title_ja の規則の文を要約 1,003 行で差し替え、題のコピーは 144 行 (rev2 で 60 字超として残した 26 行を含む)
 - 地政学の教師に D の手掛かりの記事を 20 件足した (10 件ずつ、QD の確率の高い順、Opus 13 回)。
   QD の正例は 3 → **14** (目標 ~15)。logprob の教師は 655 行 (11.1%、上限 12% 以内)
-- 確かめ:
-  - verify 違反 0。要約は importance・title_ja の 2 節の外の入力が不変、出力は title_ja・TTP・importance だけ
-  - 関門は出どころ (73) と ach 系 (83、書き直し待ち) だけ
-  - 評価との重なりは記録済みの行だけ
+- 確かめ: verify 違反 0 (要約は 2 節の外の入力が不変、出力は title_ja・TTP・importance だけ)・関門は出どころ (73) と ach 系 (83、書き直し待ち) だけ・評価との重なりは記録済みの行だけ
 - 待ち: ach / ach_aux の書き直し (`ach_fixed_1128.jsonl`) と org_identity の文脈の直し
