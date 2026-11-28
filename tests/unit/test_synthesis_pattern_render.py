@@ -131,7 +131,7 @@ async def test_on_falls_back_to_deterministic_text_when_gate_fails(
 
 @pytest.mark.asyncio
 async def test_headline_pattern_on_puts_counts_first(monkeypatch: pytest.MonkeyPatch) -> None:
-    """SYNTHESIS_HEADLINE_PATTERN=1: 第 1 文は件数 (コード)、第 2 文は LLM の構図の文 (名前不要)。"""
+    """旗 1: 第 1 文は件数 (コード)、第 2 文は LLM の構図の文 (名前不要)。"""
     monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     monkeypatch.setenv("SYNTHESIS_HEADLINE_PATTERN", "1")
     good = WirePatterns(headline="国内の侵害の公表が続いた。二文目は捨てる。", patterns=[])
