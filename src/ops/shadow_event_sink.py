@@ -67,6 +67,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "dedup_strict_shadow",
     "victim_org_dedup_v2_shadow",
     "cve_set_dedup_shadow",
+    # 11-28: 状況総括・台帳の出力監査 (docs/output_audit_1128_synthesis.md) の直し
+    "ledger_seed_cluster_filter_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 
