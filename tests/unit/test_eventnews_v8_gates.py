@@ -87,6 +87,18 @@ def test_relative_date_within_week_is_supported() -> None:
     assert not [k for k, _ in found if k == "date_unsupported"]
 
 
+def test_adjacent_day_from_explicit_date() -> None:
+    texts = {1: "Patched on June 17, the bug was flagged as exploited the next day by the vendor."}
+    found = date_findings("翌日 (6 月 18 日) に公表した。", "2026-06-18", "report", 1, texts, TS)
+    assert ("date_unsupported", "") not in found
+
+
+def test_historical_year_in_body_is_plausible() -> None:
+    texts = {1: "missiles in experimental silos by December 1980, a month after the test."}
+    found = date_findings("1980 年 12 月までに配備した。", "1980-12", "event", 1, texts, TS)
+    assert ("date_year_implausible", "") not in found
+
+
 def test_year_implausible() -> None:
     found = date_findings("5 月 2 日に検知した。", "2024-05-02", "event", 1, TEXTS, TS)
     assert ("date_year_implausible", "") in found

@@ -47,7 +47,7 @@ _EN_M = re.compile(
 _ISO = re.compile(r"\b(20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})\b")
 #: 18/10/2026 (日/月) と 10/18/2026 (月/日)。どちらとも読めるときは両方を数える
 _SLASH_Y = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})/(20\d\d)(?![\d/])")
-_YEAR = re.compile(r"(?<!\d)(20\d\d)(?!\d)")
+_YEAR = re.compile(r"(?<!\d)((?:19|20)\d\d)(?!\d)")
 _DATE_VALUE = re.compile(r"^(\d{4})-(\d{2})(?:-(\d{2}))?$")
 _RELATIVE = re.compile(
     r"\b(yesterday|today|tonight|this (?:morning|afternoon|evening|week)|last (?:week|night|"
@@ -74,6 +74,12 @@ _TEXT_REPORT_AFTER = re.compile(r"^.{0,15}?(発表|公表|報告|明らかにし
 _TEXT_ACT_AFTER = re.compile(r"^.{0,15}?(攻撃|侵入|使用|作戦|発生|悪用)")
 _ROLE_WINDOW = 40
 _RELATIVE_MAX_DAYS = 7
+#: 本文の明示の日付からの相対 (the next day / 翌日 / the day before / 前日): 明示の日付 ±1 日を通す
+_ADJACENT_DAY = re.compile(
+    r"\b(?:the )?(?:next|following) day\b|\ba day (?:later|earlier)\b|\bthe day (?:before|after)\b"
+    r"|翌日|前日",
+    re.I,
+)
 _JST = timezone(timedelta(hours=9))
 
 
@@ -122,6 +128,20 @@ def _relative_ok(body: str, day: date | None, ts: date | None) -> bool:
     if day is None or ts is None or not _RELATIVE.search(body):
         return False
     return timedelta(0) <= ts - day <= timedelta(days=_RELATIVE_MAX_DAYS)
+
+
+def _adjacent_ok(body: str, day: date | None, year: int) -> bool:
+    """本文に「翌日・前日」の語があり、date が本文の明示の月日の ±1 日なら通す。"""
+    if day is None or not _ADJACENT_DAY.search(_nfkc(body)):
+        return False
+    for m, d in month_days(body):
+        try:
+            explicit = date(year, m, d)
+        except ValueError:
+            continue
+        if abs((day - explicit).days) == 1:
+            return True
+    return False
 
 
 def _year_ok(year: int, month: int, body: str, ts: date | None) -> bool:
@@ -213,7 +233,11 @@ def date_findings(
     except ValueError:
         return [("date_format", "invalid_calendar_date")]
     if day is not None:
-        supported = (month, day) in month_days(body) or _relative_ok(body, as_day, ts)
+        supported = (
+            (month, day) in month_days(body)
+            or _relative_ok(body, as_day, ts)
+            or _adjacent_ok(body, as_day, year)
+        )
     else:
         supported = month in months(body)
     if not supported:
