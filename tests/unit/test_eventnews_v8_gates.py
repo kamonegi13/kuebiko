@@ -196,3 +196,37 @@ def test_schema_requires_all_fields() -> None:
     disc = schema["$defs"]["DiscrepancyV8"]
     assert set(disc["required"]) == set(DiscrepancyV8.model_fields)
     assert disc["properties"]["kind"]["enum"] == ["conflict", "absence"]
+
+
+def _sft_gate() -> object:
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    scripts = Path(__file__).resolve().parents[2] / "scripts"
+    sys.path.insert(0, str(scripts))
+    spec = importlib.util.spec_from_file_location(
+        "sft_gate_n20_schemas", scripts / "sft_gate_n20_schemas.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_sft_gate_v8_format_errors() -> None:
+    gate: Any = _sft_gate()
+    user = (
+        "## 識別子カタログ (本文では **番号で参照** すること)\n\n"
+        "I1 = CVE-2026-12345  (cve, 記事 [1])\nI2 = 3.0  (cvss, 記事 [1])\n"
+    )
+    draft = EventNewsDraftV8(
+        headline="CVE-2026-12345 の悪用",
+        bluf="一。二。三。四。五。",
+        facts=[_fact(text="CVSS 3.0 の評価で、これは 1 媒体のみの報道である。")],
+    )
+    errs = gate._v8_format_errors(draft, user)
+    assert "identifier_written_directly:headline" in errs
+    assert "outlet_count_sentence:facts[0]" in errs
+    assert "bluf_too_long" in errs
+    assert not [e for e in errs if e.startswith("identifier_written_directly:facts")]

@@ -147,6 +147,45 @@ def _event_row_errors(
     return errs
 
 
+_V8_BLUF_MAX_SENTENCES = 4
+_OUTLET_COUNT = re.compile(
+    r"媒体のみ|単一の(?:媒体|情報源)|複数の媒体が報じ|\d+\s*媒体(?:が|のみ|で)"
+)
+_CATALOG_ENTRY = re.compile(r"^I(\d+) = (.+?)  \((\w+), 記事", re.M)
+_BARE_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _v8_visible_texts(draft: EventNewsDraftV8) -> list[tuple[str, str]]:
+    """表示される欄 (anchor・subject・date は除く)。"""
+    out = [("headline", draft.headline), ("bluf", draft.bluf)]
+    out += [(f"key_points[{i}]", t) for i, t in enumerate(draft.key_points)]
+    for sec in ("facts", "caveats", "discrepancies"):
+        out += [(f"{sec}[{i}]", row.text) for i, row in enumerate(getattr(draft, sec))]
+    out += [(f"unknowns[{i}]", t) for i, t in enumerate(draft.unknowns)]
+    return out
+
+
+def _v8_format_errors(draft: EventNewsDraftV8, user: str) -> list[str]:
+    """n21 の v8 の形の約束: 識別子の値の直書き・媒体の数の文・BLUF の文の数。
+    短い数だけの値 (CVSS の版 3.0 / 4.0 などの誤登録) は識別子として扱わない。"""
+    entries = [
+        v.strip()
+        for _, v, _ in _CATALOG_ENTRY.findall(user)
+        if not _BARE_NUMBER.fullmatch(v.strip()) and len(v.strip()) >= 5
+    ]
+    errs: list[str] = []
+    for label, text in _v8_visible_texts(draft):
+        low = text.lower()
+        if any(v.lower() in low for v in entries):
+            errs.append(f"identifier_written_directly:{label}")
+        if _OUTLET_COUNT.search(text):
+            errs.append(f"outlet_count_sentence:{label}")
+    sentences = [x for x in re.split(r"(?<=[。．!?！？])", draft.bluf) if x.strip()]
+    if len(sentences) > _V8_BLUF_MAX_SENTENCES:
+        errs.append("bluf_too_long")
+    return errs
+
+
 def _event_news_v8_errors(j: dict[str, Any], user: str) -> list[str]:
     """n21 の v8 (date / date_role・相違の両側): 本番と同じ ``v8_gate.v8_issues`` の硬い違反。"""
     try:
@@ -155,9 +194,10 @@ def _event_news_v8_errors(j: dict[str, Any], user: str) -> list[str]:
         return ["v8_row_fields"]
     members = prompt_members(user)
     gate = EntityGate(actors=_actors(), attribution=members.attribution)
-    return [
+    hard = [
         f"{i.kind}:{i.section}[{i.position}]" for i in v8_issues(draft, members, gate) if is_hard(i)
     ]
+    return hard + _v8_format_errors(draft, user)
 
 
 def schema_errors_event_news(j: Any, user: str) -> list[str]:
