@@ -132,12 +132,12 @@ def _wording_only(rev: dict[str, Any], prev: dict[str, Any] | None) -> bool:
 
 def _moves_in_window(card: dict[str, Any], since: datetime) -> tuple[Move, ...]:
     moves: list[Move] = []
-    prev: dict[str, Any] | None = None
+    earlier: dict[str, Any] | None = None
     for rev in card.get("trajectory") or []:
         delta = str(rev.get("delta_type") or "")
         at = _parse_ts(rev.get("at"))
-        wording_only = _wording_only(rev, prev)
-        prev = rev
+        wording_only = _wording_only(rev, earlier)
+        earlier = rev
         if delta not in MOVED_DELTAS or at is None or at < since or wording_only:
             continue
         reason = _labelize(str(rev.get("reason") or rev.get("note") or "").strip())
