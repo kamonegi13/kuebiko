@@ -75,6 +75,9 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "synthesis_overall_assessment_shadow",
     "synthesis_rest_closing_shadow",
     "spotlight_tail_v2_shadow",
+    # 11-28: 群化の 1 経路の判定 (EVENTNEWS_ONE_PATH=shadow)
+    "eventnews_one_path_decision",
+    "eventnews_one_path_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

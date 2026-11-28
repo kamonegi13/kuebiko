@@ -71,14 +71,20 @@ def test_unknown_scope_and_empty_fields_emit_no_lines() -> None:
 def test_identifiers_are_capped() -> None:
     ids = tuple(f"CVE-2026-{i:04d}" for i in range(10))
     a = ArticleText("見出し", "要約。", ArticleFields(identifiers=ids))
-    line = [x for x in definition_question_v3(a, OLD, with_fields=True).split("\n") if x.startswith("識別子")][0]
+    line = [
+        x
+        for x in definition_question_v3(a, OLD, with_fields=True).split("\n")
+        if x.startswith("識別子")
+    ][0]
     assert line.count("CVE-") == pair_probe_v3.MAX_IDENTIFIERS
 
 
 async def test_probe_pair_v3_reads_gemma4_format(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, Any] = {}
 
-    async def fake(step: Any, question: str, choices: tuple[str, ...], **kw: Any) -> dict[str, float]:
+    async def fake(
+        step: Any, question: str, choices: tuple[str, ...], **kw: Any
+    ) -> dict[str, float]:
         seen.update(kw, question=question, choices=choices)
         return {"同一": 0.9, "系統": 0.05, "包含": 0.03, "別": 0.02}
 

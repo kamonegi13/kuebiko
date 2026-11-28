@@ -92,13 +92,17 @@ def _field_lines(f: ArticleFields | None) -> list[str]:
     return lines
 
 
-def article_block(art: ArticleText, label: str, *, new: bool = False, with_fields: bool = False) -> str:
+def article_block(
+    art: ArticleText, label: str, *, new: bool = False, with_fields: bool = False
+) -> str:
     head = f"記事{label}{' (新しい記事)' if new else ''}: 見出し: {art.title}\n要約: {art.summary}"
     extra = _field_lines(art.fields) if with_fields else []
     return "\n".join([head, *extra])
 
 
-def definition_question_v3(new: ArticleText, other: ArticleText, *, with_fields: bool = False) -> str:
+def definition_question_v3(
+    new: ArticleText, other: ArticleText, *, with_fields: bool = False
+) -> str:
     """新しい記事を記事A (先頭) に置いた v3 の 4 択の問い。"""
     return (
         f"{DEFINITION_V3}\n\n{article_block(new, 'A', new=True, with_fields=with_fields)}\n\n"
@@ -108,6 +112,23 @@ def definition_question_v3(new: ArticleText, other: ArticleText, *, with_fields:
 
 def question_version(*, with_fields: bool) -> str:
     return QUESTION_VERSION_V3_FIELDS if with_fields else QUESTION_VERSION_V3
+
+
+async def probe_current_g4(
+    a: tuple[str, str, str], b: tuple[str, str, str], *, config: AppConfig, model: str | None = None
+) -> float | None:
+    """今の対の問い (``pair_probe.current_question``) を Gemma 4 の書式で当てた「はい」の確率。"""
+    from src.eventnews.pair_probe import current_question
+
+    got = await probe_choice(
+        Step.PAIR_JUDGE,
+        current_question(a, b),
+        ("はい", "いいえ"),
+        config=config,
+        model=model,
+        probe_format=PROBE_FORMAT_V3,
+    )
+    return None if got is None else got.get("はい")
 
 
 async def probe_pair_v3(

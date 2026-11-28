@@ -447,6 +447,8 @@ services:
       EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P: ${EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P:-}
       # 11-27: 群化の対の判定 v2 (定義 v2 の問い + RF) の影の記録 (0 / shadow。統合の判断は不変)
       PAIR_JUDGE_V2: ${PAIR_JUDGE_V2:-shadow}
+      # 11-28: 群化の 1 経路の判定 (問い v3 + RF・承認を要する形) を本番と並べて記録 (0 / shadow。群化・統合の出力は不変)
+      EVENTNEWS_ONE_PATH: ${EVENTNEWS_ONE_PATH:-shadow}
       # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (0 / shadow = ログのみ / 1 = P(同一) < 0.5 の抑止を外す)
       DEDUP_PAIR_PROBE: ${DEDUP_PAIR_PROBE:-shadow}
       # 11-28 配信面の監査 P1・P2: victim_org 層を主たる被害組織どうしに限る / 根を配信済みの記事に限る

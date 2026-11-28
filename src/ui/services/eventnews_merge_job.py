@@ -981,5 +981,15 @@ async def run_eventnews_merge_hourly() -> dict[str, object]:
             await run_pair_judge_v2_shadow(RunHistoryRepository(), outcome.plan.inputs)
         except Exception as e:  # noqa: BLE001 — 影の記録の失敗で統合の段を止めない
             _log.warning("pair_judge_v2_shadow_failed", error_type=type(e).__name__)
+    # 群化の 1 経路の判定の影の記録 (11-28、EVENTNEWS_ONE_PATH)。判断は変えない・失敗は握る
+    from src.ui.services import one_path_shadow
+
+    if one_path_shadow.mode() == "shadow":
+        try:
+            await one_path_shadow.run_one_path_shadow(
+                RunHistoryRepository(), outcome.plan.inputs, production_groups=outcome.plan.groups
+            )
+        except Exception as e:  # noqa: BLE001 — 影の記録の失敗で統合の段を止めない
+            _log.warning("eventnews_one_path_shadow_failed", error_type=type(e).__name__)
     # 焦点の記録 (F0)。統合の後に作り直す。記録だけで統合の判断には使わない
     return {**outcome.as_dict(), "focus": run_focus_record()}
