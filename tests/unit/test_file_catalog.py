@@ -51,7 +51,8 @@ class TestCatalogCompleteness:
         # digest/weekly_recap_v3.j2 (n20 T5、旗の下だけで使う、既定 off、2026-11-02)。
         # +synthesis/render_patterns.j2 (SYNTHESIS_PATTERNS の下だけ、既定 off、2026-11-17)。
         # +synthesis/claim_direction_rewrite.j2 (LEDGER_CLAIM_DIRECTION_GATE=on のみ、11-10)。
-        assert len(actual) == 35
+        # +synthesis/overall_assessment.j2 (SYNTHESIS_OVERALL_ASSESSMENT の下だけ、既定 0、11-28)。
+        assert len(actual) == 36
         missing = actual - set(PROMPT_CATALOG)
         assert not missing, f"カタログ未登録のプロンプト: {sorted(missing)}"
 

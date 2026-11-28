@@ -1,0 +1,258 @@
+"""状況総括の「総括」の関門と決定論の文 (旗 SYNTHESIS_OVERALL_ASSESSMENT)。
+
+設計: docs/synthesis_overall_assessment.md §4。LLM の 3 欄 (overall / change / japan) を欄ごとに
+次の順で通し、通らなければその欄だけ決定論の文 (``fallback_*``) に置き換える:
+
+1. 空・断定の言い過ぎ (``PATTERN_BANNED``)
+2. 長さ (overall・change は 2 文、japan は 1 文、各 240 字。超えたら先頭の文に切る)
+3. 固有名詞・数値の裏付け: 文中の名前・数がすべて入力 (``source_corpus``) にあること
+4. 増減の語: 「増加・減少」等は、最小件数の決まりを通った比較 (``CountDelta.is_trend``) の向きか、
+   常設の問いの答え・理由の文に同じ語があるときだけ。「傾向」は否定 (言えない) と組むときだけ
+5. 控えめの語: 増減と呼べる比較が 1 つも無い期間の change は「差は小さい」等の語を必ず含む
+6. 確度語を書かない (全体の確度はコードが決め、overall の末尾に付ける — 11-28 の見本で
+   n20rd は指示しても確度語を写さず overall が 3/3 で落ちたため、書かせずに付ける形にした)
+7. 事案の羅列: 1 欄で事案 (題の主語・固有名) を 3 件以上名指ししたら落とす (総括は並べない)
+8. japan は「日本」を含む
+9. 役割の分離: overall に前期間との比較 (「前期間」「前週」「前日」) を書いたら落とす (change へ)
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from src.synthesis.grounded.overall_inputs import CONF_JA, OverallInputs
+from src.synthesis.grounded.pattern_case import case_names
+from src.synthesis.grounded.pattern_gates import grounding_violation, has_banned, split_sentences
+
+FIELDS = ("overall", "change", "japan")
+MAX_SENTENCES: dict[str, int] = {"overall": 2, "change": 2, "japan": 1}
+FIELD_MAX_CHARS = 240
+#: 1 欄で名指ししてよい事案の数 (これを超えたら羅列として落とす)
+MAX_NAMED_CASES = 2
+TREND_UP: tuple[str, ...] = ("増加", "増え", "急増", "拡大", "多発", "活発化", "悪化", "高まっ")
+TREND_DOWN: tuple[str, ...] = ("減少", "減っ", "縮小", "沈静", "鈍化", "改善", "収ま", "低下")
+TREND_WORD = "傾向"
+NEGATION_CUES: tuple[str, ...] = ("言えない", "いえない", "ではない", "見られない", "認められない")
+HEDGE_WORDS: tuple[str, ...] = (
+    "差は小さ",
+    "同程度",
+    "同数",
+    "傾向とは言えない",
+    "傾向とはいえない",
+    "比べない",
+    "比較できない",
+    "件数が少な",
+    "記録が無",
+    "記録がな",
+)
+JAPAN_WORD = "日本"
+#: overall に書かせない前期間との比較の語 (比較は change の役目)
+COMPARISON_WORDS: tuple[str, ...] = ("前期間", "前週", "前日")
+
+
+@dataclass(frozen=True)
+class OverallTexts:
+    overall: str
+    change: str
+    japan: str
+    #: 全体の確度 (コードが決めた語。overall の末尾に付ける)
+    confidence: str = ""
+    #: 決定論の文に置き換えた欄と理由 (log・評価用。本文は持たない)
+    replaced: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def overall_with_confidence(self) -> str:
+        head = self.overall.strip().rstrip("。")
+        return f"{head} ({self.confidence})。" if self.confidence else _end(head)
+
+    @property
+    def text(self) -> str:
+        parts = [self.overall_with_confidence, *(_end(t) for t in (self.change, self.japan))]
+        return "".join(p for p in parts if p.strip("。 "))
+
+
+def _end(text: str) -> str:
+    t = text.strip()
+    return t if t.endswith("。") else t + "。"
+
+
+# --- 入力の材料 ---------------------------------------------------------------
+
+
+def source_corpus(inp: OverallInputs) -> list[str]:
+    """名前の裏付けに使う入力の文 (事案の題・ラベル・常設の問い・主体と手口の名前)。"""
+    out = [inp.period_label, inp.previous_note, *inp.s3_cases, *inp.japan_cases]
+    out += [d.label for d in inp.deltas] + [p.label for p in inp.patterns]
+    out += [e.label for e in inp.entities]
+    for m in inp.standing:
+        out += [m.question, m.move, m.reason, m.answer]
+    return out
+
+
+def allowed_numbers(inp: OverallInputs) -> set[int]:
+    nums = {inp.standing_total, len(inp.standing), inp.history_windows, inp.japan_s3}
+    for d in inp.deltas:
+        nums.add(d.current)
+        if d.previous is not None:
+            nums |= {d.previous, abs(d.current - d.previous)}
+    for p in inp.patterns:
+        nums |= {p.count, p.s3}
+    return nums
+
+
+# --- 決定論の文 -----------------------------------------------------------------
+
+
+def fallback_overall(inp: OverallInputs) -> str:
+    if inp.total.current == 0:
+        return "今期は動いた事案が無かった。"
+    if inp.patterns:
+        top = inp.patterns[0]
+        return (
+            f"今期は動いた事案 {inp.total.current} 件のうち、{top.label}が {top.count} 件で"
+            "最も多かった。"
+        )
+    return (
+        f"今期は {inp.total.current} 件の事案が動いたが、同じ地域・種別にまとまる動きは無かった。"
+    )
+
+
+def fallback_change(inp: OverallInputs) -> str:
+    trends = sorted(
+        (d for d in inp.deltas if d.is_trend),
+        key=lambda d: -abs(d.current - (d.previous or 0)),
+    )[:2]
+    if trends:
+        parts = [f"{d.label}は {d.previous} 件から {d.current} 件に{d.word}" for d in trends]
+        head = "前期間と比べ、" + "、".join(parts) + "した。"
+    elif not inp.comparable:
+        head = f"{inp.previous_note}。"
+    else:
+        head = f"前期間 ({inp.total.previous} 件) と比べ件数の差は小さく、傾向とは言えない。"
+    # 決定論の文では主体 (アクター・マルウェア・キャンペーン) だけを挙げる。手口・製品の新しさは
+    # 7 期間の窓では偶然の出入りが多く (11-28 の見本)、受け皿の文には載せない (LLM の材料には渡す)
+    new = [e.label for e in inp.entities if e.status == "new" and e.category == "actor"][:3]
+    if new and inp.history_windows:
+        head += f"直近 {inp.history_windows} 期間に無かった {('・'.join(new))} が現れた。"
+    return head
+
+
+def fallback_japan(inp: OverallInputs) -> str:
+    jp_moves = [m for m in inp.standing if m.japan]
+    if inp.japan.current:
+        text = f"日本では {inp.japan.current} 件の事案が動いた"
+        text += f" (うち S3 {inp.japan_s3} 件)" if inp.japan_s3 else ""
+    else:
+        text = "日本の組織に直接関わる動きは今期の材料に無い"
+    if jp_moves:
+        m = jp_moves[0]
+        text += f"。常設の問い「{m.question}」の答えが動いた ({m.move})"
+    return text + "。"
+
+
+FALLBACKS: dict[str, Callable[[OverallInputs], str]] = {
+    "overall": fallback_overall,
+    "change": fallback_change,
+    "japan": fallback_japan,
+}
+
+
+def fallback_texts(inp: OverallInputs, reason: str = "fallback") -> OverallTexts:
+    return OverallTexts(
+        overall=fallback_overall(inp),
+        change=fallback_change(inp),
+        japan=fallback_japan(inp),
+        confidence=inp.confidence,
+        replaced=dict.fromkeys(FIELDS, reason),
+    )
+
+
+# --- 関門 -----------------------------------------------------------------------
+
+
+def _trim(text: str, max_sentences: int) -> str:
+    sentences = split_sentences(text)
+    return "".join(sentences[:max_sentences]) if len(sentences) > max_sentences else text
+
+
+def trend_violation(text: str, inp: OverallInputs) -> bool:
+    """裏付けの無い増減・傾向の語を含めば True。"""
+    allowed = inp.trend_directions()
+    standing_text = "\n".join(f"{m.answer}\n{m.reason}" for m in inp.standing)
+    for words, direction in ((TREND_UP, "up"), (TREND_DOWN, "down")):
+        for w in words:
+            if w in text and direction not in allowed and w not in standing_text:
+                return True
+    for sentence in split_sentences(text):
+        hedged = any(n in sentence for n in NEGATION_CUES)
+        if TREND_WORD in sentence and not inp.has_trend and not hedged:
+            return True
+    return False
+
+
+def confidence_violation(text: str) -> bool:
+    """確度語 (高確度・中確度・低確度) を書いていれば True (確度はコードが付ける)。"""
+    return any(c in text for c in CONF_JA.values())
+
+
+def named_case_count(text: str, inp: OverallInputs) -> int:
+    """文が名指しした事案の数 (S3・日本の事案の題の主語・固有名のどれかが出る題の数)。"""
+    hit: set[str] = set()
+    for title in dict.fromkeys((*inp.s3_cases, *inp.japan_cases)):
+        names = [n for n in case_names(title, "") if len(n) >= 2]
+        if names and any(n in text for n in names):
+            hit.add(names[0])  # 同じ事案の別の題 (S3 と日本の両方に載る) を 1 件に数える
+    return len(hit)
+
+
+def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
+    """1 欄を通す。(通った文 or None, 落とした理由)。"""
+    text = (raw or "").strip()
+    if not text:
+        return None, "empty"
+    if has_banned(text):
+        return None, "banned"
+    text = _trim(text, MAX_SENTENCES[name])
+    if len(text) > FIELD_MAX_CHARS:
+        return None, "length"
+    if grounding_violation(text, source_corpus(inp), {str(n) for n in allowed_numbers(inp)}):
+        return None, "grounding"
+    if trend_violation(text, inp):
+        return None, "trend"
+    if name == "change" and not inp.has_trend and not any(h in text for h in HEDGE_WORDS):
+        return None, "hedge"
+    if confidence_violation(text):
+        return None, "confidence"
+    if named_case_count(text, inp) > MAX_NAMED_CASES:
+        return None, "listing"
+    if name == "japan" and JAPAN_WORD not in text:
+        return None, "japan"
+    if name == "overall" and any(w in text for w in COMPARISON_WORDS):
+        return None, "comparison_in_overall"
+    return text, ""
+
+
+def gate_overall(overall: str, change: str, japan: str, inp: OverallInputs) -> OverallTexts:
+    raw = {"overall": overall, "change": change, "japan": japan}
+    out: dict[str, str] = {}
+    replaced: dict[str, str] = {}
+    for name in FIELDS:
+        text, reason = gate_one(name, raw[name], inp)
+        if text is None:
+            replaced[name] = reason
+            text = FALLBACKS[name](inp)
+        out[name] = text
+    return OverallTexts(**out, confidence=inp.confidence, replaced=replaced)
+
+
+__all__ = [
+    "FIELDS",
+    "OverallTexts",
+    "allowed_numbers",
+    "fallback_texts",
+    "gate_one",
+    "gate_overall",
+    "source_corpus",
+    "trend_violation",
+]

@@ -1,0 +1,188 @@
+"""状況総括の総括の関門と決定論の文 (名前・数・増減・控えめの語・確度・日本)。"""
+
+from __future__ import annotations
+
+from src.synthesis.grounded.overall_gates import (
+    fallback_texts,
+    gate_one,
+    gate_overall,
+    trend_violation,
+)
+from src.synthesis.grounded.overall_inputs import (
+    EntityChange,
+    OverallInputs,
+    PatternLine,
+    StandingMove,
+    classify,
+)
+
+
+def _inp(
+    *,
+    total: tuple[int, int | None] = (8, 3),
+    japan: tuple[int, int | None] = (5, 4),
+    comparable: bool = True,
+    standing: tuple[StandingMove, ...] = (),
+    confidence: str = "中確度",
+) -> OverallInputs:
+    return OverallInputs(
+        period_type="daily",
+        period_label="2026-11-27 00:00 〜 2026-11-27 19:30 JST",
+        comparable=comparable,
+        previous_note="前期間 2026-11-26 からの 20 時間分"
+        if comparable
+        else "記録が無いため比べない",
+        history_windows=7,
+        total=classify("動いた事案の総数", *total),
+        keys=(classify("日本の侵害・情報漏えい", 5, 4),),
+        s3=classify("深刻度 S3 の事案", 1, 1),
+        japan=classify("日本の事案", *japan),
+        patterns=(PatternLine("日本の侵害・情報漏えい", 5, 1),),
+        s3_cases=("アルファ証券で顧客情報 12 万件が漏えい",),
+        japan_cases=("アルファ証券で顧客情報 12 万件が漏えい", "ベータ銀行で不正アクセス"),
+        japan_s3=1,
+        entities=(EntityChange("actor", "actor:Fox Kitten", "Fox Kitten", "new"),),
+        standing=standing,
+        standing_total=9,
+        confidence=confidence,
+        small_sample=False,
+    )
+
+
+GOOD_OVERALL = "今期は日本の侵害・情報漏えいが中心で、5 件の事案が動いた。"
+GOOD_CHANGE = "前期間と比べ動いた事案の総数は 3 件から 8 件に増加し、Fox Kitten が新たに現れた。"
+GOOD_JAPAN = "日本ではアルファ証券の漏えいを含む 5 件が動き、同種の公表が続く可能性がある。"
+
+
+def test_good_fields_pass_unchanged() -> None:
+    out = gate_overall(GOOD_OVERALL, GOOD_CHANGE, GOOD_JAPAN, _inp())
+    assert out.replaced == {}
+    assert out.text == GOOD_OVERALL.rstrip("。") + " (中確度)。" + GOOD_CHANGE + GOOD_JAPAN
+
+
+def test_invented_name_is_replaced() -> None:
+    text, reason = gate_one("japan", "日本ではガンマ電機も狙われた。", _inp())
+    assert text is None and reason == "grounding"
+
+
+def test_invented_number_is_replaced() -> None:
+    text, reason = gate_one("overall", "今期は 42 件の事案が動いた。", _inp())
+    assert text is None and reason == "grounding"
+
+
+def test_trend_word_without_backing_is_replaced() -> None:
+    # 日本の事案は 5 対 4 = 差は小さい。総数の増加はあるが「減少」の裏付けは無い
+    assert trend_violation("日本の事案は減少した。", _inp())
+    assert not trend_violation("動いた事案の総数は増加した。", _inp())
+
+
+def test_trend_word_is_replaced_when_no_comparison_is_a_trend() -> None:
+    inp = _inp(total=(4, 3))
+    text, reason = gate_one("change", "前期間より事案が増加した。", inp)
+    assert text is None and reason == "trend"
+
+
+def test_trend_word_allowed_when_standing_answer_says_it() -> None:
+    move = StandingMove(
+        "日本の組織への攻撃は悪化しているか", "強まった", "", "中確度", "悪化している"
+    )
+    inp = _inp(total=(4, 3), standing=(move,))
+    assert not trend_violation("常設の問いでは悪化しているとの答えが強まった。", inp)
+
+
+def test_tendency_word_only_with_negation() -> None:
+    inp = _inp(total=(4, 3))
+    assert trend_violation("侵害が続く傾向にある。", inp)
+    assert not trend_violation("差は小さく、傾向とは言えない。", inp)
+
+
+def test_hedge_required_when_nothing_is_a_trend() -> None:
+    inp = _inp(total=(4, 3))
+    text, reason = gate_one("change", "前期間と同じく日本の侵害・情報漏えいが中心だった。", inp)
+    assert text is None and reason == "hedge"
+    ok, _ = gate_one("change", "前期間と比べ件数の差は小さい。", inp)
+    assert ok is not None
+
+
+def test_confidence_words_are_not_written_by_the_model() -> None:
+    assert gate_one("overall", "今期は日本の侵害・情報漏えいが中心だった。", _inp())[1] == ""
+    assert (
+        gate_one("overall", "今期は日本の侵害・情報漏えいが中心だった (中確度)。", _inp())[1]
+        == "confidence"
+    )
+    assert gate_one("japan", "日本では 5 件が動いた (低確度)。", _inp())[1] == "confidence"
+
+
+def test_listing_many_named_cases_is_replaced() -> None:
+    inp = _inp()
+    from dataclasses import replace
+
+    many = replace(
+        inp, japan_cases=("アルファ証券で漏えい", "ベータ銀行で不正アクセス", "ガンマ商事で侵害")
+    )
+    text = "日本ではアルファ証券、ベータ銀行、ガンマ商事で漏えいが公表された。"
+    assert gate_one("japan", text, many)[1] == "listing"
+    assert (
+        gate_one("japan", "日本ではアルファ証券、ベータ銀行で漏えいが公表された。", many)[1] == ""
+    )
+
+
+def test_japan_field_must_mention_japan() -> None:
+    assert gate_one("japan", "国内の 5 件が動いた。", _inp())[1] == "japan"
+
+
+def test_banned_and_empty() -> None:
+    assert gate_one("overall", "", _inp())[1] == "empty"
+    assert gate_one("overall", "明らかに侵害が中心だ。", _inp())[1] == "banned"
+
+
+def test_long_field_is_trimmed_to_max_sentences() -> None:
+    text, _ = gate_one("japan", "日本では 5 件が動いた。日本では続報がある。", _inp())
+    assert text == "日本では 5 件が動いた。"
+
+
+def test_fallback_uses_only_inputs() -> None:
+    out = fallback_texts(_inp(), "llm_failed")
+    assert (
+        out.overall == "今期は動いた事案 8 件のうち、日本の侵害・情報漏えいが 5 件で最も多かった。"
+    )
+    assert "動いた事案の総数は 3 件から 8 件に増加した" in out.change
+    assert "直近 7 期間に無かった Fox Kitten が現れた" in out.change
+    assert out.japan == "日本では 5 件の事案が動いた (うち S3 1 件)。"
+    assert set(out.replaced) == {"overall", "change", "japan"}
+
+
+def test_fallback_without_comparison_states_why() -> None:
+    out = fallback_texts(_inp(total=(8, None), japan=(0, None), comparable=False))
+    assert out.change.startswith("記録が無いため比べない。")
+    assert out.japan == "日本の組織に直接関わる動きは今期の材料に無い。"
+
+
+def test_fallback_mentions_japan_standing_move() -> None:
+    move = StandingMove(
+        "日本の組織に対する金銭目的は悪化しているか", "強まった", "", "中確度", "答え"
+    )
+    out = fallback_texts(_inp(standing=(move,)))
+    assert (
+        "常設の問い「日本の組織に対する金銭目的は悪化しているか」の答えが動いた (強まった)"
+        in out.japan
+    )
+
+
+def test_overall_must_not_carry_the_comparison() -> None:
+    text = "今期は日本の侵害・情報漏えいが中心で、前期間より 5 件多い。"
+    assert gate_one("overall", text, _inp())[1] == "comparison_in_overall"
+
+
+def test_fallback_change_names_only_new_actors() -> None:
+    from dataclasses import replace
+
+    inp = replace(
+        _inp(),
+        entities=(
+            EntityChange("vector", "technique:T1190", "T1190 Exploit", "new"),
+            EntityChange("actor", "actor:Fox Kitten", "Fox Kitten", "new"),
+        ),
+    )
+    out = fallback_texts(inp)
+    assert "Fox Kitten" in out.change and "T1190" not in out.change

@@ -39,6 +39,7 @@ excluded:
 - PYTEST_CURRENT_TEST
 - RECENT_MERGE_SAMPLE_DIR
 - SYNTHESIS_CHUNK_SHADOW_DIR
+- SYNTHESIS_OVERALL_SHADOW_DIR
 - SYNTHESIS_PATTERNS_SHADOW_DIR
 - TIMEZONE
 - VETO_SAMPLE_DIR
@@ -365,8 +366,17 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-12'
-  decision: 'LLM の文の形が変わる (プロンプトの見出しの指示が旗 1 で変わる)。使い捨てコンテナで 1 で 3 窓を描き、見出しで構図が伝わるかを読んでから 1'
+  decision: 'LLM の文の形が変わる (プロンプトの見出しの指示が旗 1 で変わる)。使い捨てコンテナで 1 で 3 窓を描き、見出しで構図が伝わるかを読んでから 1。11-28 追記: 件数を先頭に置く見出しは利用者の要件 (見出し = 期間全体の総括) と逆向きのため 1 にしない。SYNTHESIS_OVERALL_ASSESSMENT=1 が見出しを総括に置き換え、件数の文は「内訳:」の行へ移す (docs/synthesis_overall_assessment.md §6)'
   doc: CLAUDE.md §7 (11-28)
+- name: SYNTHESIS_OVERALL_ASSESSMENT
+  code_default: '0'
+  compose_default: 'shadow'
+  prod_expected: 'shadow'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-10'
+  decision: '12-03 以降に shadow の 12 窓以上を現行のパターン版と Opus で盲検比較 (事前登録 docs/replay_prereg/synthesis_overall_assessment.md)。合格で 1 (見出しが総括に置き換わり件数は「内訳:」の行へ。SYNTHESIS_HEADLINE_PATTERN の件数を先頭に置く文はこれで置き換える)'
+  doc: docs/synthesis_overall_assessment.md
 - name: SYNTHESIS_OCCURRENCE_DISPLAY
   code_default: '0'
   compose_default: 'shadow'
