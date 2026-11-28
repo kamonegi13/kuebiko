@@ -205,3 +205,4 @@ relation_model・geo_rescue_model・pair_judge_v2。`recent_action` を特徴に
 - org_identity の文脈を本番の窓の関数 (s27 と同時に旗 1) で 72 行作り直し、Yes の 44 行を Opus で確かめ直した (Yes 34・判断できない 10 は外す、Opus 17 回)
 - 関門で落ちるのは出どころの項目だけ (pair の meta なし・rubric が 2 版の課題)。全行の突き合わせ・汚れの点検は違反 0
 - (det7) 材料の記事が見つからない org 68 行を外した (432 → 366 行、Yes/No 0.49/0.51)。層 XS (別の組織の No) は比率が前の 78% に下がった (判断待ち)
+- (det8) 層 XS の No を 20 行足した (同じ手順、Opus 11 回)。org_identity は 386 行、どの層も det6 の比率の 80% 以上
