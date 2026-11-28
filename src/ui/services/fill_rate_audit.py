@@ -409,7 +409,7 @@ METRICS: tuple[FillMetric, ...] = (
         "geo_rescue_shadow",
         "地政学の救済v2影の記録",
         "EXISTS (SELECT 1 FROM geo_rescue_shadow g"
-        " WHERE substr(g.created_at, 1, 10) = substr(a.created_at, 1, 10))",
+        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # ransomware.live の global 行 (status='collected') は posted の母集団に出ず、どの指標でも
@@ -429,7 +429,7 @@ METRICS: tuple[FillMetric, ...] = (
         "geo_rescue_shadow_input",
         "地政学の救済v2影の入力の保存",
         "EXISTS (SELECT 1 FROM geo_rescue_shadow g"
-        " WHERE substr(g.created_at, 1, 10) = substr(a.created_at, 1, 10)"
+        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10)"
         " AND g.status = 'ok' AND COALESCE(g.input_text, '') <> '')",
         None,
     ),
@@ -440,7 +440,7 @@ METRICS: tuple[FillMetric, ...] = (
         "geo_rescue_learned_shadow",
         "地政学の救済学習版影の記録",
         "EXISTS (SELECT 1 FROM geo_rescue_learned_shadow g"
-        " WHERE substr(g.created_at, 1, 10) = substr(a.created_at, 1, 10))",
+        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # RSS の繰り越し回数 (2026-11-28、RSS_LOOP_PRIORITY=shadow)。消費者は rss_loop_priority_shadow
@@ -449,7 +449,7 @@ METRICS: tuple[FillMetric, ...] = (
         "rss_carryover",
         "RSSの繰り越し回数",
         "EXISTS (SELECT 1 FROM rss_carryover g"
-        " WHERE substr(g.last_seen_at, 1, 10) = substr(a.created_at, 1, 10))",
+        " WHERE substr(CAST(g.last_seen_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。日の代理は記事の取り込み日。
@@ -459,7 +459,7 @@ METRICS: tuple[FillMetric, ...] = (
         "pair_judge_v2_shadow",
         "群化の対の判定v2影の記録",
         "EXISTS (SELECT 1 FROM pair_judge_v2_shadow g"
-        " WHERE substr(g.observed_at, 1, 10) = substr(a.created_at, 1, 10))",
+        " WHERE substr(CAST(g.observed_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 深刻さ C の影の記録 (2026-10-22)。配信済みの記事に毎時付く (外す記事は理由だけ)。
@@ -479,7 +479,7 @@ METRICS: tuple[FillMetric, ...] = (
         "event_edge_records",
         "事象の線の日次の写し",
         "EXISTS (SELECT 1 FROM event_edge_records r"
-        " WHERE r.derived_at = substr(a.created_at, 1, 10))",
+        " WHERE r.derived_at = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 生きた事象 (吸収されていない) のうち、その日の写しで線を 1 本以上持つ割合。事象単位なので
@@ -488,7 +488,7 @@ METRICS: tuple[FillMetric, ...] = (
         "event_edge_coverage",
         "生きた事象の線の被覆",
         "EXISTS (SELECT 1 FROM event_item_members m JOIN event_items i ON i.id = m.item_id"
-        " JOIN event_edge_records r ON r.derived_at = substr(a.created_at, 1, 10)"
+        " JOIN event_edge_records r ON r.derived_at = substr(CAST(a.created_at AS TEXT), 1, 10)"
         " AND (r.item_a = i.id OR r.item_b = i.id)"
         " WHERE m.article_id = a.article_id)",
         None,
@@ -506,7 +506,7 @@ METRICS: tuple[FillMetric, ...] = (
         "detect_candidate_records",
         "detect候補の確率の記録",
         "EXISTS (SELECT 1 FROM detect_candidate_records d"
-        " WHERE substr(d.run_at, 1, 10) = substr(a.created_at, 1, 10))",
+        " WHERE substr(CAST(d.run_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 本文の訳 (body_ja、2026-10-29 P0-24)。消費者は translate_attempts のバックオフ付き
@@ -527,7 +527,7 @@ METRICS: tuple[FillMetric, ...] = (
         "local_llm_usage",
         "ローカルLLM使用量の記録",
         "EXISTS (SELECT 1 FROM llm_usage u WHERE u.provider = 'ollama' AND u.step IS NOT NULL"
-        " AND substr(u.ts, 1, 10) = substr(a.created_at, 1, 10))",
+        " AND substr(CAST(u.ts AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # Ollama の時間の内訳 (2026-10-30)。消費者は local-summary の median_eval_tok_s 等。
@@ -536,7 +536,7 @@ METRICS: tuple[FillMetric, ...] = (
         "ollama_timing",
         "Ollama時間内訳の記録",
         "EXISTS (SELECT 1 FROM llm_usage u WHERE u.provider = 'ollama' AND u.eval_ms IS NOT NULL"
-        " AND substr(u.ts, 1, 10) = substr(a.created_at, 1, 10))",
+        " AND substr(CAST(u.ts AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
     # 生成物の入力 (P0-18、2026-10-31)。消費者は local-summary の generation_inputs (件数)。
@@ -545,7 +545,7 @@ METRICS: tuple[FillMetric, ...] = (
         "generation_inputs",
         "生成物の入力の記録",
         "EXISTS (SELECT 1 FROM generation_inputs g"
-        " WHERE substr(g.recorded_at, 1, 10) = substr(a.created_at, 1, 10))",
+        " WHERE substr(CAST(g.recorded_at AS TEXT), 1, 10) = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
 )
@@ -597,12 +597,12 @@ def fetch_daily_rows(con: Any, metric: FillMetric, since_iso: str) -> list[tuple
     sql = (
         # ⚠ 集計列には必ず別名を付ける — PG は名前の無い COUNT を両方 count にし、
         #    dict 行で列が潰れて r[2] が範囲外になる (2026-09-27 まで PG で毎回失敗していた)
-        "SELECT substr(a.created_at, 1, 10) AS day, COUNT(*) AS n,"
+        "SELECT substr(CAST(a.created_at AS TEXT), 1, 10) AS day, COUNT(*) AS n,"
         f" COUNT(CASE WHEN {metric.condition} THEN 1 END) AS filled"
         " FROM articles a"
         " WHERE a.status = ? AND a.created_at >= ?"
         f"{cat_clause}"
-        " GROUP BY substr(a.created_at, 1, 10)"
+        " GROUP BY substr(CAST(a.created_at AS TEXT), 1, 10)"
     )
     rows = con.execute(sql, params).fetchall()
     return [(str(r[0]), int(r[1]), int(r[2])) for r in rows]
@@ -735,13 +735,31 @@ def _connect_default(db_path: Path | None = None) -> Any:
 
 
 def collect_weekly_cells(
-    con: Any, *, now: datetime, weeks: int = _BASELINE_WEEKS + 2
+    con: Any,
+    *,
+    now: datetime,
+    weeks: int = _BASELINE_WEEKS + 2,
+    failures: list[str] | None = None,
 ) -> dict[str, list[WeekCell]]:
-    """全指標の週次セルを収集する。"""
+    """全指標の週次セルを収集する。
+
+    指標ごとに try する (2026-11-28): 1 指標の SQL 失敗で監査全体が止まり、4 週間通知が
+    出なかった。失敗した指標の key は ``failures`` に足し、その指標は結果から外す。
+    PG は失敗でトランザクションが中断するので rollback してから次へ進む。
+    """
     since = (_week_start(now.date()) - timedelta(weeks=weeks)).isoformat()
     out: dict[str, list[WeekCell]] = {}
     for metric in METRICS:
-        daily = fetch_daily_rows(con, metric, since)
+        try:
+            daily = fetch_daily_rows(con, metric, since)
+        except Exception as e:  # noqa: BLE001 — 1 指標の失敗で全体を止めない
+            _log.warning("fill_rate_metric_failed", metric=metric.key, error=str(e)[:160])
+            if failures is not None:
+                failures.append(metric.key)
+            rollback = getattr(con, "rollback", None)
+            if callable(rollback):
+                rollback()
+            continue
         out[metric.key] = bucket_weekly(metric.key, daily)
     return out
 
@@ -759,13 +777,13 @@ def fetch_feed_body_health_rows(con: Any, since_iso: str) -> list[tuple[str, str
     # カウント列は別名必須: PG は COUNT(*)/COUNT(CASE) を両方 "count" と名付け、db_backend
     # の dict-row で列名衝突して潰れる (positional r[3] が範囲外) ため n_total/n_full と区別。
     sql = (
-        "SELECT COALESCE(feed_title,'(不明)') AS feed, substr(created_at,1,10) AS day,"
+        "SELECT COALESCE(feed_title,'(不明)') AS feed, substr(CAST(created_at AS TEXT), 1, 10) AS day,"
         " COUNT(*) AS n_total,"
         f" COUNT(CASE WHEN {_FULL_BODY_COND} THEN 1 END) AS n_full"
         " FROM articles"
         " WHERE created_at >= ?"
         " AND (feed_title IS NULL OR LOWER(feed_title) NOT IN ('grok','ransomware.live'))"
-        " GROUP BY COALESCE(feed_title,'(不明)'), substr(created_at,1,10)"
+        " GROUP BY COALESCE(feed_title,'(不明)'), substr(CAST(created_at AS TEXT), 1, 10)"
     )
     rows = con.execute(sql, [since_iso]).fetchall()
     return [(str(r[0]), str(r[1]), int(r[2]), int(r[3])) for r in rows]
@@ -824,8 +842,12 @@ async def run_weekly_fill_rate_audit() -> None:
             # drift 判定は「劣化前の基準」を要するため、collapse 用の 6 週より長い
             # 窓 (直近 3 週 + 基準最大 8 週 + 1) で収集する。collapse 判定は
             # eval_week 直前 4 週しか見ないため窓拡大の影響は受けない。
+            metric_failures: list[str] = []
             by_metric = collect_weekly_cells(
-                con, now=now, weeks=_DRIFT_BASELINE_MAX_WEEKS + _DRIFT_RECENT_WEEKS + 1
+                con,
+                now=now,
+                weeks=_DRIFT_BASELINE_MAX_WEEKS + _DRIFT_RECENT_WEEKS + 1,
+                failures=metric_failures,
             )
             # routing ルール発火監査 (失敗しても fill 監査は生かす)
             try:
@@ -1042,8 +1064,14 @@ async def run_weekly_fill_rate_audit() -> None:
             rule_lines.extend(drift_lines)
             rule_warn_count += len(drifts)
         title, body, importance = build_audit_report(
-            warns, eval_week=eval_week, metrics_checked=len(METRICS)
+            warns, eval_week=eval_week, metrics_checked=len(by_metric)
         )
+        if metric_failures:
+            rule_lines.append(
+                f"⚠️ 計算できなかった指標 {len(metric_failures)}/{len(METRICS)}: "
+                + ", ".join(metric_failures)
+            )
+            rule_warn_count += 1
         if rule_lines:
             body = body + "\n" + "\n".join(rule_lines)
         if rule_warn_count and importance == "low":
@@ -1054,6 +1082,17 @@ async def run_weekly_fill_rate_audit() -> None:
         _log.info("fill_rate_audit", sent=sent, warns=len(warns), rule_warns=rule_warn_count)
     except Exception as e:  # noqa: BLE001 — 監査自体の失敗で scheduler を汚さない
         _log.error("fill_rate_audit_failed", error=str(e))
+        # 沈黙しない: 失敗も ops へ 1 通出す (本文は例外の型名だけ、2026-11-28)
+        try:
+            from src.ui.services.ops_notify import post_ops_message
+
+            await post_ops_message(
+                title="📊 抽出 fill-rate 週次監査",
+                body=f"⚠️ 監査が失敗しました ({type(e).__name__})。ログ fill_rate_audit_failed を確認",
+                importance="medium",
+            )
+        except Exception as notify_error:  # noqa: BLE001
+            _log.warning("fill_rate_audit_failure_notice_failed", error=str(notify_error)[:80])
 
 
 def build_heartbeat_fill_line(db_path: Path | None = None) -> str | None:
