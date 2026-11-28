@@ -19,7 +19,12 @@ export function MirrorSwitchBar() {
   });
   if (!mirror) return null;
 
-  const stamp = isError || !data ? "時点不明" : `${formatJstCompact(data.generated_at)} 現在`;
+  const base = isError || !data ? "時点不明" : `${formatJstCompact(data.generated_at)} 現在`;
+  // 事象が上限で切れているとき、欠けていることを黙らない (2026-11-28 監査 P1-1)
+  const truncated = data?.events_truncated && data.events_oldest_reported_at;
+  const stamp = truncated
+    ? `${base} · 事象は ${formatJstCompact(data?.events_oldest_reported_at)} 以降`
+    : base;
   return (
     <div className="flex items-center gap-2.5 whitespace-nowrap px-4 pt-3 pb-2 border-b border-border">
       <a href="/app" className="text-[17px] font-bold tracking-tight text-fg hover:text-accent">

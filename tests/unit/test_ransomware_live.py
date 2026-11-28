@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from src.cti.taxonomy_normalizer import load_normalizer
 from src.sources.ransomware_live import (
     RansomwareIncident,
@@ -118,3 +120,63 @@ def test_parse_incidents_filters_invalid() -> None:
     # Assert: 2 件 (victim 無しは除外)
     assert len(out) == 2
     assert {i.victim for i in out} == {"Acme Kogyo K.K.", "Beta Tech Co"}
+
+
+def test_absolutize_url_completes_relative_paths() -> None:
+    from src.sources.ransomware_live import absolutize_url
+
+    assert absolutize_url("/post/abc") == "https://www.ransomware.live/post/abc"
+    assert absolutize_url("//x.example/a") == "https://x.example/a"
+    assert absolutize_url("http://x.onion/a") == "http://x.onion/a"
+    assert absolutize_url("javascript:alert(1)") == ""
+    assert absolutize_url("") == ""
+
+
+def test_parse_incident_makes_relative_claim_url_absolute() -> None:
+    row = {**_RECENT_ROW, "claim_url": "/post/acme", "url": ""}
+
+    inc = parse_incident(row, load_normalizer())
+
+    assert inc is not None and inc.url == "https://www.ransomware.live/post/acme"
+
+
+def test_backfill_script_absolutizes_only_ransomware_live_rows(tmp_path: Path) -> None:
+    import importlib.util
+    from datetime import UTC, datetime
+
+    from src.storage.records import ArticleRecord
+    from src.storage.run_history import RunHistoryRepository, RunRecord
+
+    spec = importlib.util.spec_from_file_location(
+        "bf_rl",
+        Path(__file__).resolve().parents[2] / "scripts/backfill_ransomware_relative_urls.py",
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    repo = RunHistoryRepository(db_path=tmp_path / "t.db")
+    run_id = repo.start_run(
+        RunRecord(started_at=datetime(2026, 11, 28, tzinfo=UTC), pipeline="x", dry_run=False)
+    )
+    for aid, url, feed in (
+        ("a", "/post/1", "ransomware.live"),
+        ("b", "https://ok.example/x", "ransomware.live"),
+        ("c", "/relative", "other"),
+    ):
+        repo.add_article(
+            ArticleRecord(run_id=run_id, article_id=aid, title="t", url=url, feed_title=feed,
+                          status="posted")
+        )  # fmt: skip
+
+    changes = mod.plan(repo)
+    assert len(changes) == 1
+    mod.apply(repo, changes, "t")
+
+    with repo._connect() as conn:
+        urls = {r[0]: r[1] for r in conn.execute("SELECT article_id, url FROM articles")}
+    assert urls == {
+        "a": "https://www.ransomware.live/post/1",
+        "b": "https://ok.example/x",
+        "c": "/relative",
+    }

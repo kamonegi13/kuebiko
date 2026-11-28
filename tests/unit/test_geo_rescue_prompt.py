@@ -181,7 +181,7 @@ def test_public_detail_404s_for_analysis_only_event(monkeypatch: pytest.MonkeyPa
     repo = SimpleNamespace(
         get_event_item=lambda _id: SimpleNamespace(state=SimpleNamespace(member_ids=("ana",))),
         list_event_versions=lambda _id: [object()],
-        get_articles_by_ids=lambda _ids: {"ana": ana},
+        get_articles_by_ids=lambda _ids, **_k: {"ana": ana},
     )
     monkeypatch.setattr(public_news, "_repo", lambda: repo)
     monkeypatch.setattr(public_news, "_is_public", lambda _r: True)

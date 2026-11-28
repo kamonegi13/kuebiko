@@ -149,6 +149,11 @@ def _repo() -> RunHistoryRepository:
     return RunHistoryRepository()
 
 
+def _articles_by_ids(repo: RunHistoryRepository, ids: list[str]) -> dict[str, Any]:
+    """一覧と詳細で同じ規則 (配信した行を優先) で article_id → 行を引く (P0-1)。"""
+    return repo.get_articles_by_ids(ids, prefer_delivered=True)
+
+
 def _is_duplicate_only(articles: dict[str, Any], member_ids: tuple[str, ...]) -> bool:
     """全メンバーが dedup で重複と判定されたか (契約 4)。
 
@@ -178,11 +183,12 @@ def _is_analysis_only_event(articles: dict[str, Any], member_ids: tuple[str, ...
 def _citations(repo: RunHistoryRepository, item_id: str) -> list[dict[str, Any]]:
     """出典 (媒体名 + 原記事 URL)。**原記事の本文・要約は含めない**。"""
     members = repo.list_event_members(item_id)
-    articles = repo.get_articles_by_ids([m.article_id for m in members])
+    articles = _articles_by_ids(repo, [m.article_id for m in members])
     out: list[dict[str, Any]] = []
     for i, m in enumerate(members, start=1):
         art = articles.get(m.article_id)
-        if art is None or not art.url:
+        # 出典は http(s) の URL だけ (相対パス等はリンク切れになる。全部外れたら 404、2026-11-28)
+        if art is None or not str(art.url or "").lower().startswith(("http://", "https://")):
             continue
         feed_title = art.feed_title or ""
         out.append(
@@ -248,7 +254,7 @@ def _score_pool(repo: RunHistoryRepository, pool: list[Any]) -> list[tuple[int, 
     ids = [a for r in pool for a in r.state.member_ids]
     if not ids:
         return []
-    articles = repo.get_articles_by_ids(ids)
+    articles = _articles_by_ids(repo, ids)
     bodies = repo.get_article_bodies(ids)
     out: list[tuple[int, Any]] = []
     for record in pool:
@@ -310,7 +316,7 @@ def _revisions(repo: RunHistoryRepository, versions: Sequence[Any]) -> list[dict
     for entity_type in UPDATE_DRIVER_TYPES:
         for aid, values in repo.entities_for_articles(article_ids, entity_type=entity_type).items():
             entities.setdefault(aid, []).extend((entity_type, v) for v in values)
-    articles = repo.get_articles_by_ids(article_ids) if article_ids else {}
+    articles = _articles_by_ids(repo, article_ids) if article_ids else {}
     out: list[dict[str, Any]] = []
     for v in merges:
         aid = version_diff.contributing_article_id(v.new_facts_json) or ""
@@ -414,7 +420,7 @@ def list_public_news(
         )
     versions = repo.latest_event_versions([r.state.item_id for r in records])
     marks = repo.event_update_marks([r.state.item_id for r in records])
-    articles = repo.get_articles_by_ids([a for r in records for a in r.state.member_ids])
+    articles = _articles_by_ids(repo, [a for r in records for a in r.state.member_ids])
     items: list[dict[str, Any]] = []
     for r in records:
         citations = _citations(repo, r.state.item_id)
@@ -490,7 +496,7 @@ def get_public_map(days: int = 30) -> dict[str, Any]:
         since=since,
         limit=5000,
     )
-    articles = repo.get_articles_by_ids([a for r in records for a in r.state.member_ids])
+    articles = _articles_by_ids(repo, [a for r in records for a in r.state.member_ids])
 
     counts: dict[str, int] = {}
     unplaced = 0
@@ -556,7 +562,7 @@ def get_public_news(item_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="not found")
 
     versions = repo.list_event_versions(item_id)
-    members = repo.get_articles_by_ids(list(record.state.member_ids))
+    members = _articles_by_ids(repo, list(record.state.member_ids))
     # 分析専用の行だけの事象は一覧と同じく生成済みでも出さない (配信した行を含めば出す)
     if _is_analysis_only_event(members, record.state.member_ids):
         raise HTTPException(status_code=404, detail="not found")
@@ -568,7 +574,7 @@ def get_public_news(item_id: str) -> dict[str, Any]:
     if latest is not None:
         bluf = str(body.get("bluf", ""))
     else:
-        first = repo.get_articles_by_ids([str(citations[0]["article_id"])]).get(
+        first = _articles_by_ids(repo, [str(citations[0]["article_id"])]).get(
             str(citations[0]["article_id"])
         )
         bluf = (getattr(first, "summary", "") or "") if first else ""
@@ -576,7 +582,7 @@ def get_public_news(item_id: str) -> dict[str, Any]:
         "id": item_id,
         "headline": latest.headline if latest else citations[0]["title"],
         "category": _dominant_category(
-            repo.get_articles_by_ids(list(record.state.member_ids)), record.state.member_ids
+            _articles_by_ids(repo, list(record.state.member_ids)), record.state.member_ids
         ),
         "generated": latest is not None,
         "bluf": bluf,
