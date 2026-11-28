@@ -65,4 +65,11 @@
 
 ## 6. 凍結と結果
 
-(計算の後に追記する)
+- **事案分けの凍結 (2026-11-28、関門の計算の前)**: `data/eval/bundle_gates_1128/partition.jsonl` (199 記事、
+  sha256 `2d38a50ad7e30dada2098a3cc71ee125a27dcd30a7f77ff16f00c50357ae6f20`)。欄 `incident` = 監査の見方 (同じ提供者の侵害でも
+  利用企業ごとの公表は別の事案)、`incident_alt` = 提供者の侵害を 1 事案とする見方 (定義が決まっていない型。
+  [pair_judge_v2_apply.md](pair_judge_v2_apply.md) の unclear 7 と同じ)。阻止は `incident` で判定し、`incident_alt` は参考。
+  Drupal のインストーラの 2 CVE は 1 事案 (pair_judge_v2_apply の Opus 正解に合わせた)。一括の KEV 追加・複数被害者の掲載・
+  複数ベンダーの勧告は、それぞれ独立の事案 (包含 = 別の事象)。
+
+(結果は計算の後に追記する)
