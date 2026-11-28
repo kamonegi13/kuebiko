@@ -115,3 +115,25 @@ def test_cleanup_plan_deletes_sibling_rows_and_nulls_orphans(tmp_path: Path) -> 
         selfref = conn.execute("SELECT COUNT(*) FROM articles WHERE duplicate_of=article_id").fetchone()[0]
         bk = conn.execute(f"SELECT COUNT(*) FROM {backup}").fetchone()[0]
     assert (n, selfref, bk) == (3, 0, 2)
+
+
+def test_get_articles_by_ids_prefers_delivered_row(tmp_path: Path) -> None:
+    from src.storage.repo_articles import ArticleRecord
+
+    repo = RunHistoryRepository(db_path=tmp_path / "t.db")
+    run_id = repo.start_run(RunRecord(started_at=NOW, pipeline="x", dry_run=False))
+
+    def add(**kw: object) -> None:
+        repo.add_article(
+            ArticleRecord(run_id=run_id, article_id="a", title="t", url="u", feed_title="f",
+                          status="posted", **kw)  # type: ignore[arg-type]
+        )  # fmt: skip
+
+    add(posted_channel="watch")
+    add(duplicate_of="a")  # 後から書かれた自己参照の行
+
+    latest = repo.get_articles_by_ids(["a"])["a"]
+    chosen = repo.get_articles_by_ids(["a"], prefer_delivered=True)["a"]
+
+    assert latest.duplicate_of == "a"  # 従来の規則 (最新) では重複扱いになる
+    assert chosen.posted_channel == "watch" and chosen.duplicate_of is None
