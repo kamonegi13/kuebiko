@@ -32,9 +32,9 @@ DATABASE_URL の無いホストで実行して空の SQLite にフォールバ�
 出力:
     meta.json            生成時刻・件数・with_bodies=false 固定 (画面が写しの注記を出すのに使う)
     articles.json        記事一覧 (直近 N 日、本文なし)
-    articles/<id>.json   記事の詳細 (本文なし)
+    shards/articles/<NNN>.json   記事の詳細 (本文なし) を id のハッシュで束ねたもの
     eventnews.json       事象ニュース一覧
-    eventnews/<id>.json  事象ニュースの詳細 (構成記事も本文なし)
+    shards/eventnews/<NNN>.json  事象ニュースの詳細 (構成記事も本文なし) を束ねたもの
     api/<hash>.json      その他の画面 API (ダッシュボード・週次深掘り含む)
 """
 
@@ -46,7 +46,7 @@ import json
 import re
 import sys
 import urllib.parse
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -61,8 +61,8 @@ from src.tools.ops_host_guard import (  # noqa: E402
 from src.tools.public_stance_guard import scrub_internal_links  # noqa: E402
 from src.tools.public_stance_guard import strip_payload as strip_stance  # noqa: E402
 
-#: 記事の窓。Pages の 1 デプロイ 20,000 ファイル制限に対する余裕を保つ
-#: (30 日で約 8,300 件。90 日にすると 28,000 件で超える)。
+#: 記事・事象の窓 (日)。詳細は束 (SHARD_COUNTS) なので窓を広げてもファイル数は
+#: ほぼ増えない (2026-11-28 まで 1 件 1 ファイルで、Pages の 20,000 ファイルが窓を縛っていた)。
 DEFAULT_DAYS = 30
 #: 一覧 API の 1 ページ上限 (API 側の制約と同じ値)
 _PAGE = 200
@@ -70,11 +70,19 @@ _PAGE = 200
 #: 環境を揃えるだけでは再発する (公開サイトで実証済み) ので件数でも守る。
 #: 取りすぎの歯止め。Pages は 1 デプロイ 20,000 ファイルまで。
 MAX_ARTICLES = 9000
-#: 事象の上限。⚠ 30 日窓の事象は約 7,400 件あるが、Pages の 1 デプロイ 20,000 ファイルのうち
-#: 標準面 約 3,600 + 記事 約 7,700 + 事象 4,000 + 参照データで約 16,000 を使う。窓全体 (7,400) に
-#: 上げると約 19,500 でほぼ上限になり、成長で配信が止まる (11-28 監査 P1-1)。上限を保ち、
-#: 切れたことを meta (`events_truncated` / `events_oldest_reported_at`) と画面の帯に出す。
-MAX_EVENTS = 4000
+#: 事象の取りすぎの歯止め (暴走の上限であって窓を切るための値ではない)。
+#: 2026-11-28 まで 4,000 で、1 事象 1 ファイルの詳細がファイル数を食うため 30 日窓の
+#: 約半分しか載らなかった。詳細を束ね (shards) にしてファイル数が件数に比例しなく
+#: なったので、窓全体 (約 7,400 件) を写す。meta の `events_truncated` はこの歯止めに
+#: 当たったときだけ true になる (帯の注記は互換のため残す)。
+MAX_EVENTS = 40000
+#: 詳細の束の数 (種類ごとに固定)。id の sha256 の先頭 8 桁 mod 束数 で束を決める
+#: (frontend/src/api/mirrorShards.ts と同じ規則。束数は meta.json の `shards` で画面へ渡す)。
+#: 1 束が gzip で 50〜150KB に収まる値を実測で選んだ (11-28: 記事 7,659 件 = 生 28MB /
+#: gzip 7.8MB → 128 束で約 61KB、事象 約 7,400 件 = gzip 約 11MB → 160 束で約 70KB)。
+#: データが倍になっても約 120〜140KB。⚠ 値を変えると古い meta を握った画面が 5 分ほど
+#: 束を引き違える (見つからない扱い) ので、むやみに動かさない。
+SHARD_COUNTS: dict[str, int] = {"articles": 128, "eventnews": 160}
 DEFAULT_MIN_ARTICLES = 100
 DEFAULT_MIN_EVENTS = 50
 #: 国別ニュース (脅威マップの国ドリルダウン) を書き出す上限国数 (日次窓あたり、件数降順)。
@@ -434,18 +442,83 @@ def _get(client: httpx.Client, path: str, **params: Any) -> Any:
     return r.json()
 
 
-def _write(path: Path, payload: Any) -> int:
+def _gate(payload: Any, where: str) -> Any:
+    """書き出す 1 件に全ての関門を当てた新しい構造を返す (通らなければ止める)。"""
     payload = _strip_forbidden(payload)
     # 運用者の立場の文を落とす (型はローカル層にだけある。出力監査 11-28 P11)
     payload, _ = strip_stance(payload)
     payload, _ = scrub_internal_links(payload)
-    _assert_no_credentials(payload, path.name)
-    _assert_no_forbidden_keys(payload, path.name)
-    _assert_no_ops_hosts(payload, path.name)
+    _assert_no_credentials(payload, where)
+    _assert_no_forbidden_keys(payload, where)
+    _assert_no_ops_hosts(payload, where)
+    return payload
+
+
+def _dump(path: Path, payload: Any) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     path.write_bytes(body)
     return len(body)
+
+
+def _write(path: Path, payload: Any) -> int:
+    return _dump(path, _gate(payload, path.name))
+
+
+def in_event_window(event: dict[str, Any], cutoff: datetime) -> bool:
+    """事象の最終報道が窓 (cutoff 以後) に入るか。時刻が無い・読めない事象は落とさない。"""
+    raw = event.get("last_reported_at")
+    if not raw:
+        return True
+    try:
+        at = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    return at >= cutoff
+
+
+def shard_index(item_id: str, count: int) -> int:
+    """id → 束の番号。`_safe_name` と同じ sha256 の先頭 8 桁を整数にして count で割った余り。"""
+    return int(_safe_name(item_id)[:8], 16) % count
+
+
+def shard_relpath(kind: str, index: int) -> str:
+    """束の置き場 (書き出し先からの相対)。画面側 mirrorShards.ts の shardPath と対。"""
+    return f"shards/{kind}/{index:03d}.json"
+
+
+def build_shards(kind: str, items: dict[str, Any], count: int) -> list[dict[str, Any]]:
+    """関門を通した詳細 (id → 中身) を count 個の束に分ける (空の束も作る)。
+
+    束の中は `{"id", "item"}` の並び。id を dict の項目名にしないのは、URL の id が
+    資格情報らしい項目名の関門 (末尾が token 等) に当たって誤って止まるのを避けるため。
+    並びは id の順で決定的 (同じ入力なら同じバイト列 = 配信の差分が出ない)。
+    """
+    buckets: list[list[dict[str, Any]]] = [[] for _ in range(count)]
+    for item_id in sorted(items):
+        buckets[shard_index(item_id, count)].append({"id": item_id, "item": items[item_id]})
+    return [
+        {"kind": kind, "shard": i, "count": count, "items": bucket}
+        for i, bucket in enumerate(buckets)
+    ]
+
+
+def _write_shards(out: Path, kind: str, items: dict[str, Any], count: int) -> int:
+    """詳細を束にして書く。``items`` は `_gate` を 1 件ずつ通したもの。
+
+    束ねた後にも資格情報・禁止項目・運用ホストを見直す (関門を通さず混ぜた経路の安全網。
+    文の除去は 1 件ずつ済んでいるので繰り返さない)。最後に `_final_gate` も全ファイルを見る。
+    """
+    total = 0
+    for bundle in build_shards(kind, items, count):
+        rel = shard_relpath(kind, int(bundle["shard"]))
+        _assert_no_credentials(bundle, rel)
+        _assert_no_forbidden_keys(bundle, rel)
+        _assert_no_ops_hosts(bundle, rel)
+        total += _dump(out / rel, bundle)
+    return total
 
 
 def _final_gate(out: Path) -> None:
@@ -569,6 +642,40 @@ def _fetch_articles(client: httpx.Client, days: int, cap: int) -> list[dict[str,
                 out.append(a)
         offset += _PAGE
     return out[:cap]
+
+
+def _fetch_events(
+    client: httpx.Client, cutoff: datetime, cap: int
+) -> tuple[list[dict[str, Any]], bool]:
+    """窓 (最終報道が cutoff 以後) の事象を offset で辿って集める。戻り値は (事象, 上限で切れたか)。
+
+    ⚠ 一覧 API は窓を持たない (全期間、11-28 時点で 24,000 件超)。以前は 4,000 件の上限が
+    事実上の窓になっていた。一覧は last_reported_at の新しい順なので、窓より古い事象が
+    出たページで止める。``cap`` は暴走の歯止め (切れたら meta の events_truncated)。
+    """
+    events: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    offset = 0
+    while len(events) < cap:
+        batch = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=offset).get("items", [])
+        if not batch:
+            break
+        for e in batch:
+            eid = str(e.get("id") or "")
+            if eid and eid not in seen and in_event_window(e, cutoff):
+                seen.add(eid)
+                events.append(e)
+        offset += _PAGE
+        if any(not in_event_window(e, cutoff) for e in batch):
+            break  # 以降のページは窓より古い
+    truncated = len(events) > cap
+    if not truncated and len(events) >= cap:
+        # ちょうど上限で止まった: 続きがあるかを 1 ページ先で確かめる
+        more = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=offset).get("items", [])
+        truncated = any(
+            str(e.get("id") or "") not in seen and in_event_window(e, cutoff) for e in more
+        )
+    return events[:cap], truncated
 
 
 def main() -> int:
@@ -779,6 +886,10 @@ def main() -> int:
             return 1
         total_bytes += _write(out / "articles.json", {"articles": articles, "count": len(articles)})
 
+        # 詳細は 1 件 1 ファイルではなく束 (shards) にする (2026-11-28)。Pages の
+        # 1 デプロイ 20,000 ファイルの上限に件数が比例して近づかないように。
+        # 関門は 1 件ずつ当ててから束ねる (本文 (body/body_ja) は _strip_forbidden が落とす)。
+        article_details: dict[str, Any] = {}
         for a in articles:
             aid = str(a.get("article_id") or "")
             if not aid:
@@ -788,31 +899,13 @@ def main() -> int:
                 detail = _get(client, f"/api/v1/articles/{enc}")
             except httpx.HTTPStatusError:
                 continue  # 1 件の欠落で写し全体を止めない
-            # 本文 (body/body_ja) は _write → _strip_forbidden が再帰的に落とす。
-            total_bytes += _write(out / "articles" / f"{_safe_name(aid)}.json", detail)
+            article_details[aid] = _gate(detail, f"articles/{aid}")
+        total_bytes += _write_shards(out, "articles", article_details, SHARD_COUNTS["articles"])
 
-        # --- 事象ニュース (こちらも offset で全件辿る) ---
-        events: list[dict[str, Any]] = []
-        seen_ev: set[str] = set()
-        ev_offset = 0
-        while len(events) < args.max_events:
-            batch = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=ev_offset).get(
-                "items", []
-            )
-            if not batch:
-                break
-            for e in batch:
-                eid = str(e.get("id") or "")
-                if eid and eid not in seen_ev:
-                    seen_ev.add(eid)
-                    events.append(e)
-            ev_offset += _PAGE
-        events_truncated = len(events) > args.max_events
-        if not events_truncated and len(events) >= args.max_events:
-            # ちょうど上限で止まった: 続きがあるかを 1 ページ先で確かめる
-            more = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=ev_offset).get("items", [])
-            events_truncated = any(str(e.get("id") or "") not in seen_ev for e in more)
-        events = events[: args.max_events]
+        # --- 事象ニュース (窓 = 最終報道が --days 以内。_fetch_events) ---
+        events, events_truncated = _fetch_events(
+            client, generated_at - timedelta(days=args.days), args.max_events
+        )
         if len(events) < args.min_events:
             print(
                 f"事象ニュースが {len(events)} 件しかない (下限 {args.min_events})。中止する。",
@@ -824,6 +917,7 @@ def main() -> int:
         # 一覧の書き出しは詳細取得の **後** に行う (immutable: 元の events は変えず
         # enriched という新しいリストを組み立てる)。
         enriched: list[dict[str, Any]] = []
+        event_details: dict[str, Any] = {}
         for e in events:
             eid = str(e.get("id") or "")
             if not eid:
@@ -836,9 +930,10 @@ def main() -> int:
                 continue
             # 焦点 (2026-10-24 F0) は運用画面だけの内部表現。匿名公開の写しには出さない
             public_detail = {k: v for k, v in detail.items() if k != "focus"}
-            total_bytes += _write(out / "eventnews" / f"{_safe_name(eid)}.json", public_detail)
+            event_details[eid] = _gate(public_detail, f"eventnews/{eid}")
             enriched.append({**e, **_eventnews_filter_tags(detail)})
 
+        total_bytes += _write_shards(out, "eventnews", event_details, SHARD_COUNTS["eventnews"])
         total_bytes += _write(out / "eventnews.json", {"items": enriched})
 
     # --- 写しであることの宣言 ---
@@ -852,6 +947,8 @@ def main() -> int:
         "with_bodies": False,
         "counts": {"articles": len(articles), "eventnews": len(events)},
         **events_coverage(events, truncated=events_truncated),
+        # 詳細の束の数。画面 (mirrorShards.ts) はこれで id → 束を引く
+        "shards": dict(SHARD_COUNTS),
     }
     _write(out / "meta.json", meta)
 

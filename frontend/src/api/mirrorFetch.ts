@@ -9,7 +9,7 @@
  *  index.html を 200 で返すため、そのままだと JSON として壊れた応答を掴んで
  *  再試行を繰り返す。黙って待たせるより、失敗として扱う方が画面は正しく振る舞う。
  */
-import { fileName } from "./mirrorStatic";
+import { fetchMirrorItem, fileName } from "./mirrorStatic";
 import type { ArticleFeedItem, ArticleFeedResponse } from "./articles";
 
 const DATA_BASE = import.meta.env.VITE_MIRROR_DATA || "/data";
@@ -235,12 +235,7 @@ async function fallbackArticles(
  *  「取得できませんでした」の形で表に出る。
  *  一覧の絞り込みは写しでは効かない (条件ごとにファイルを持つと組み合わせ爆発する)
  *  ため、全件を返してブラウザ側で絞る。 */
-async function locate(pathname: string, search: string): Promise<string | null> {
-  const detail = pathname.match(/^\/api\/v1\/(articles|eventnews)\/([^/]+)$/);
-  if (detail) {
-    const id = decodeURIComponent(detail[2]);
-    return `${DATA_BASE}/${detail[1]}/${await fileName(id)}.json`;
-  }
+function locate(pathname: string, search: string): string | null {
   // ⚠ 一覧の**全件ファイル**を絞り込みごとに別経路として無条件に使い回すと、
   //    画面は黙って違うものを出す (実測: 30 件のはずが 6,443 件出ていた)。
   //    絞り込み付きの記事一覧は `fallbackArticles` が対応範囲を判定してから
@@ -285,7 +280,14 @@ export function installMirrorFetch(): void {
     // 絞り込みごとに別ファイルとして写しているので、**問い合わせ文字列まで含めて**
     // 引く。無ければ path だけで引き直す (時刻など毎回変わる引数を持つ経路のため)。
     const [pathname, search] = path.split("?");
-    const named = await locate(pathname, search);
+    // 記事・事象の詳細は束 (shards) から引く (2026-11-28)。無ければ従来どおり 501。
+    const detail = pathname.match(/^\/api\/v1\/(articles|eventnews)\/([^/]+)$/);
+    if (detail) {
+      const kind = detail[1] as "articles" | "eventnews";
+      const found = await fetchMirrorItem(kind, decodeURIComponent(detail[2]));
+      return found.found ? jsonResponse(found.item) : notMirrored(path);
+    }
+    const named = locate(pathname, search);
     const candidates = named
       ? [named]
       : [
