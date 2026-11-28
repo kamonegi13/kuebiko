@@ -1543,9 +1543,9 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
-  doc: CLAUDE.md §7 (10-11)
+  decide_by: '2027-01-15'
+  decision: 11-28 判定 = on にしない (日次の要点は裏付けなしの文がほぼ無く誤発火 0/57、未学習の形はどれも線を満たさない)。s27 で FA (NLI 3 択) を学習してから測り直す。Gemma 4 のしきい値 0.9466 を台帳の文に流用しない
+  doc: docs/claim_support_probe_v2_result.md
 - name: PIR_FOCUS_FIDELITY_GATE
   code_default: '1'
   compose_default: '1'
