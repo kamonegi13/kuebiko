@@ -134,6 +134,9 @@ _SINGLE_INCIDENT_KIND = "breach"
 
 _WIDE = frozenset({"multi_org_or_provider", "sector_wide", "national"})
 _HARMED = frozenset({"unauthorized_access", "data_exposure", "disruption", "destructive"})
+#: 公開版 (配信の規則 ``src/cti/vuln_extra_basis.py`` が同じ集合を使う。SSoT は上の 2 つ)
+WIDE_SCOPES: frozenset[str] = _WIDE
+HARMED_IMPACTS: frozenset[str] = _HARMED
 _CRITICAL_TARGETS = frozenset({"government", "critical_infra", "defense"})
 _PRODUCT_TARGETS = frozenset({"enterprise_product", "ics_ot_product"})
 _LARGE_MAGNITUDE = frozenset({"100k_1m", "ge_1m"})
@@ -356,10 +359,17 @@ def _is_critical_target(inp: ImportanceInputs) -> bool:
     (``NON_CI_CANONICALS``) なら除く。軸が一般組織の記事を業種や見出しの語から重要インフラへ
     引き上げることはしない (14 日の本番で ``government`` 業種の誤配置が多く、適合が落ちた)。
     """
-    target = inp.axes.get("target")
+    return is_critical_target_value(inp.axes.get("target"), inp.victim_sector)
+
+
+def is_critical_target_value(target: object, victim_sector: str) -> bool:
+    """軸の ``target`` と被害業種から、標的が重要インフラ (P7) か (``_is_critical_target`` の本体)。
+
+    配信の規則 (``src/cti/vuln_extra_basis.py``) が同じ線で判定するために公開する。
+    """
     if target in {"government", "defense"}:
         return True
-    return target == "critical_infra" and inp.victim_sector not in NON_CI_CANONICALS
+    return target == "critical_infra" and victim_sector not in NON_CI_CANONICALS
 
 
 def _incident_severity(

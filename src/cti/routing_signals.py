@@ -167,6 +167,9 @@ class RoutingSignals:
     severity_basis: str = ""
     jp: str = ""
     relevant: bool = False
+    # VULN_EXTRA_BASIS=1 のときだけ入る (src/cti/vuln_extra_basis.py)。空 = 規則
+    # V2.vuln_extra は一致しない (旗 0 / shadow は常に空 = 従来と同一)
+    vuln_extra_basis: str = ""
 
     # 元データ (デバッグ用)
     extras: dict[str, object] = field(default_factory=dict)

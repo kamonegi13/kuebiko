@@ -291,6 +291,13 @@ def _build_property_catalog() -> list[PropertySpec]:
             domain="severity_bases",
         ),
         PropertySpec(
+            "vuln_extra_basis",
+            "str",
+            "深刻度",
+            "vuln に足す根拠 (配布経路の汚染・国家系の広域キャンペーン、VULN_EXTRA_BASIS)",
+            lambda s, _sq: s.vuln_extra_basis,
+        ),
+        PropertySpec(
             "jp",
             "str",
             "日本関連",

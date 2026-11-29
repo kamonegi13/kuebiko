@@ -28,11 +28,12 @@ from src.cti.alert_demotion import DEMOTED_CHANNEL, maybe_demote_alert
 from src.cti.identity_dedup import DedupGateResult, check_pre_post_dedup
 from src.grok.report_url import is_grok_report_url
 from src.logging_config import get_logger
-from src.pipeline import dedup_pair_probe
+from src.pipeline import dedup_pair_probe, japan_watch_push
 from src.pipeline.briefing import (
     DegenerateBodyError,
     _process_article,
 )
+from src.pipeline.dedup_nonpush_root import record_nonpush_root_shadow
 from src.pipeline.dedup_rule_shadow import record_dedup_rule_shadow
 from src.pipeline.dedup_strict_shadow import record_dedup_strict_shadow
 from src.pipeline.filters import (
@@ -1413,6 +1414,18 @@ async def run_pipeline(
                 prior_article_id=gate_result.prior_article_id,
                 failure_reason=gate_result.failure_reason,
             )
+            # 根が push されない channel の抑止 (旗 DEDUP_PUSH_ROOT_ONLY=shadow、判定は不変)
+            record_nonpush_root_shadow(
+                dedup_repo,
+                art_id=art_id,
+                channel=channel,
+                metadata=msg.metadata,
+                prior_article_id=gate_result.prior_article_id,
+                failure_reason=gate_result.failure_reason,
+                channel_push=channel_push,
+                pushed_in_run=posted_ids,
+                saved_only_in_run=web_only_ids,
+            )
             if outcome is not None:
                 _record_duplicate_outcome(outcome, msg, gate_result, keep=keep_duplicates)
             if keep_duplicates and outcome is not None:
@@ -1488,7 +1501,21 @@ async def run_pipeline(
         # 通知再設計: web-only disposition。channel レジストリで push=False の tier (情報フローで
         # 設定。既定は全 tier push=True) は Discord push をスキップし DB 保存のみ (status='posted'
         # 維持で web/分析サーフェスには出る)。dedup 後・STIX/post 前に判定。
-        if web_only_all or not channel_push.get(channel, True):
+        # 例外 (JAPAN_WATCH_PUSH_CONFIRMED=1、11-29): 保存のみの japan_watch でも、配信の時点の
+        # 軸が日本の組織の確認済みの被害を示す記事だけは push する (旗 0 は何もしない)
+        save_only = web_only_all or not channel_push.get(channel, True)
+        if (
+            save_only
+            and not web_only_all
+            and japan_watch_push.should_push(
+                channel=channel,
+                channel_pushes=channel_push.get(channel, True),
+                metadata=msg.metadata,
+                article_id=art_id,
+            )
+        ):
+            save_only = False
+        if save_only:
             if outcome is not None:
                 outcome["status"] = "posted"
                 outcome["posted_channel"] = channel

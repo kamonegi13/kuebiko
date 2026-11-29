@@ -2420,6 +2420,112 @@ class TestComposeCompactSummary:
         assert text.index("本日の高脅威") < text.index("急増検知") < text.index("headline")
 
 
+class TestJapanWatchPushConfirmed:
+    """JAPAN_WATCH_PUSH_CONFIRMED (11-29): 保存のみの japan_watch のうち確認済みの被害だけ push。"""
+
+    async def _run(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        template: jinja2.Template,
+        pipeline_cfg: PipelineConfig,
+        app_cfg: Any,
+        *,
+        flag: str | None,
+        impact: str,
+        web_only_env: bool = False,
+    ) -> tuple[Any, dict[str, DiscordPublisher]]:
+        pm = {"alert": True, "brief": True, "watch": False, "japan_watch": False, "ops": True}
+        monkeypatch.setattr("src.pipeline.orchestrator.push_map", lambda **_: pm)
+        monkeypatch.setattr("src.pipeline.orchestrator._resolve_channel", lambda *_a: "japan_watch")
+        monkeypatch.setattr(
+            "src.pipeline.japan_watch_push.confirmed_damage_impact", lambda _axes: impact
+        )
+        if flag is None:
+            monkeypatch.delenv("JAPAN_WATCH_PUSH_CONFIRMED", raising=False)
+        else:
+            monkeypatch.setenv("JAPAN_WATCH_PUSH_CONFIRMED", flag)
+        if web_only_env:
+            monkeypatch.setenv("PIPELINE_WEB_ONLY", "1")
+        articles = [_article(article_id="a-jp", url="https://x.com/jp")]
+        publishers = _build_publishers()
+        publishers["japan_watch"] = AsyncMock(spec=DiscordPublisher)
+        result = await run_pipeline(
+            config=app_cfg,
+            pipeline=pipeline_cfg,
+            source=_build_source(articles),
+            extractor=_build_extractor_with_results([_extraction_success()]),
+            llm=_build_llm_with_outputs([_summary_output(importance="medium")]),
+            publishers=publishers,
+            template=template,
+            dry_run=False,
+        )
+        return result, publishers
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("flag", [None, "0", "shadow"])
+    async def test_off_and_shadow_keep_save_only(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        template: jinja2.Template,
+        pipeline_cfg: PipelineConfig,
+        app_cfg: Any,
+        flag: str | None,
+    ) -> None:
+        result, pubs = await self._run(
+            monkeypatch, template, pipeline_cfg, app_cfg, flag=flag, impact="data_exposure"
+        )
+        assert result.posted == 0
+        assert _post_mock(pubs["japan_watch"]).call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_on_pushes_confirmed_damage(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        template: jinja2.Template,
+        pipeline_cfg: PipelineConfig,
+        app_cfg: Any,
+    ) -> None:
+        result, pubs = await self._run(
+            monkeypatch, template, pipeline_cfg, app_cfg, flag="1", impact="data_exposure"
+        )
+        assert result.posted == 1
+        assert _post_mock(pubs["japan_watch"]).call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_on_without_damage_stays_save_only(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        template: jinja2.Template,
+        pipeline_cfg: PipelineConfig,
+        app_cfg: Any,
+    ) -> None:
+        result, pubs = await self._run(
+            monkeypatch, template, pipeline_cfg, app_cfg, flag="1", impact=""
+        )
+        assert result.posted == 0
+        assert _post_mock(pubs["japan_watch"]).call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_web_only_env_wins_over_exception(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        template: jinja2.Template,
+        pipeline_cfg: PipelineConfig,
+        app_cfg: Any,
+    ) -> None:
+        result, pubs = await self._run(
+            monkeypatch,
+            template,
+            pipeline_cfg,
+            app_cfg,
+            flag="1",
+            impact="data_exposure",
+            web_only_env=True,
+        )
+        assert result.posted == 0
+        assert _post_mock(pubs["japan_watch"]).call_count == 0
+
+
 class TestWebOnlyDisposition:
     """通知再設計: channel push 属性による web-only disposition (push 抑止して DB 保存のみ)。
 

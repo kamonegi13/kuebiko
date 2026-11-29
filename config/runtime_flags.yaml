@@ -467,6 +467,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-20)
+- name: DEDUP_PUSH_ROOT_ONLY
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow
+  state: shadow
+  decide_by: '2026-12-12'
+  decision: '根が push されない channel (watch / japan_watch / 未配信) で抑止した push 行きの記事の記録を週 10 組ほど裁定し、抑止を外す適用 (未実装) を作るか決める'
+  doc: 'docs/alert_miss_analysis.md §6 E1、src/pipeline/dedup_nonpush_root.py'
 - name: DEDUP_RULE_SHADOW
   code_default: '0'
   compose_default: '1'
@@ -1322,6 +1331,15 @@ flags:
   decide_by: '2026-12-04'
   decision: 記録を読んで判定 (条件の記載なし)
   doc: コード (docstring)
+- name: JAPAN_WATCH_PUSH_CONFIRMED
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-12'
+  decision: 'shadow の件数 (目安 約 10 件/日) と記事を読み、確認済みの被害でない記事が混ざらないかを見て 1 にするか決める'
+  doc: '利用者判断 11-29 (1)、src/pipeline/japan_watch_push.py'
 - name: JP_VICTIM_IMPORTANCE_FLOOR
   code_default: '0'
   compose_default: shadow
@@ -2285,6 +2303,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-24)
+- name: VULN_EXTRA_BASIS
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-12'
+  decision: 'shadow の vuln_extra_basis_shadow (changed=true) の記事を読み 1 にするか決める。1 の前に DB のルールセットへ V2.vuln_extra を足す (scripts/apply_m3b_routing_rules.py --apply)'
+  doc: '利用者判断 11-29 (4)、src/cti/vuln_extra_basis.py'
 - name: VICTIM_COUNTRY_FILL
   code_default: shadow
   compose_default: shadow

@@ -460,6 +460,11 @@ services:
       # (0 / shadow = ログ dedup_strict_shadow のみ / 1)。docs/replay_prereg/delivery_audit_fixes_1128.md §A
       DEDUP_VICTIM_PRIMARY: ${DEDUP_VICTIM_PRIMARY:-shadow}
       DEDUP_ROOT_DELIVERED: ${DEDUP_ROOT_DELIVERED:-shadow}
+      # 11-29 alert の線の利用者判断: 保存のみの japan_watch のうち確認済みの被害だけ push /
+      # 配布経路の汚染・国家系の広域キャンペーンを vuln へ / 根が push されない抑止の記録 (0 / shadow / 1)
+      JAPAN_WATCH_PUSH_CONFIRMED: ${JAPAN_WATCH_PUSH_CONFIRMED:-shadow}
+      VULN_EXTRA_BASIS: ${VULN_EXTRA_BASIS:-shadow}
+      DEDUP_PUSH_ROOT_ONLY: ${DEDUP_PUSH_ROOT_ONLY:-shadow}
       # 11-28 P7・P9・P8: 朝夕ブリーフの「速報で配信」節 / 前夜の夕の既報を朝に再掲しない /
       # PIR Daily Focus の該当しない要点を落とし 🔴 を high 3 件以上に (0 / shadow / 1)
       BRIEF_ALERT_BLOCK: ${BRIEF_ALERT_BLOCK:-shadow}
