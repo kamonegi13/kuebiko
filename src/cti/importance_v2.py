@@ -298,7 +298,11 @@ def derive_severity(inp: ImportanceInputs) -> tuple[Severity | None, str]:
         return None, "no_axes"
     # s23 (a): 配布経路の汚染 (正規の配布経路から悪性版) は、カテゴリを問わず S3
     # (``.9``、本文から付けた記事だけ発火。欄が NULL の記事は .8 と同じ結果)
-    if ax.get("distribution_compromise") == "true":
+    # 保存済みの軸は文字列 "true"、配信の時点の inline の軸 (model_dump) は Python の True が来る
+    # (文字列とだけ比べて配信の時点で一度も発火していなかった — 11-29 に発見)。inline の dict は
+    # そのまま set_severity_axes にも渡る (bool を 1/0 にする) ので、入口で文字列に変えず
+    # 両方を受ける
+    if ax.get("distribution_compromise") in (True, "true"):
         return "S3", "distribution_compromise"
     # 暴露サイトへの掲載 (攻撃者の主張だけ) は、カテゴリがマルウェアでも事案として扱う
     if inp.category == "malware" and ax.get("confirmation") != "claimed_only":

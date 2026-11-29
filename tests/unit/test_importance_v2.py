@@ -257,6 +257,20 @@ class TestExtraAxesRules:
 
         assert derive_severity(inp) == ("S3", "distribution_compromise")
 
+    def test_distribution_compromise_python_bool_from_inline_axes_is_s3(self) -> None:
+        # 配信の時点の軸は model_dump() で渡り、欄は Python の True になる (11-29 に発見。
+        # 文字列 "true" とだけ比べていたため配信の時点では一度も発火しなかった)
+        axes: dict[str, object] = {**_AXES, "distribution_compromise": True}
+        inp = _inp(category="malware", article_type="research", axes=axes)
+
+        assert derive_severity(inp) == ("S3", "distribution_compromise")
+
+    def test_distribution_compromise_python_false_does_not_fire(self) -> None:
+        axes: dict[str, object] = {**_AXES, "distribution_compromise": False}
+        inp = _inp(category="malware", article_type="research", axes=axes)
+
+        assert derive_severity(inp) == ("S2", "malware")
+
     def test_distribution_compromise_false_does_not_change_the_8_result(self) -> None:
         inp = _inp(category="malware", article_type="research", axes=_axes())
         with_false = replace(inp, axes=_axes(distribution_compromise="false"))
