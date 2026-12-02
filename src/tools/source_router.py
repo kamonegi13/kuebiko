@@ -13,6 +13,7 @@ Phase 1 は RSS 単独だったが、Phase 2 から Grok 通知メールが入�
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Callable, Collection, Sequence
 from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime
@@ -70,6 +71,15 @@ def _is_permanent_fetch_failure(reason: str | None) -> bool:
     return text.startswith("http_error_4") and text not in _RETRYABLE_4XX
 
 
+#: 本文の描画失敗がこの数のメールで続き、まだ 1 件も読めていない回は残りを開かない
+#: (2026-12-03: 画面の作り替えで全件が描画失敗 → 1 通 ~107 秒 × 11 通で段の上限 20 分に
+#: 当たり、理由が残らないまま kill されていた)。打ち切ったメールは未読のまま次の回へ
+GROK_UNRENDERED_ABORT_STREAK = 2
+#: 1 回の取得 (メールを開く段) の時間の上限 (秒)。段の上限 20 分のうち要約の時間を残す。
+#: 過ぎたら残りのメールは開かず未読のまま次の回へ繰り越す
+GROK_FETCH_BUDGET_SECONDS = 600.0
+
+
 class GrokEmailSource:
     """Gmail で Grok 通知メールを受信 → Playwright で本文取得 → Article に変換。"""
 
@@ -100,8 +110,10 @@ class GrokEmailSource:
         url_host_allowlist: list[str] | None = None,
         retry_tracker: GrokRetryTracker | None = None,
         received_until: datetime | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._retry_tracker = retry_tracker
+        self._clock = clock
         self._imap = imap_client
         self._grok = grok_fetcher
         self._extractor = extractor
@@ -123,6 +135,9 @@ class GrokEmailSource:
         self.last_blocked_count: int = 0
         # レポートの画面は開けたが会話の本文が DOM に無かった件数 (2026-10-29、run 8740)
         self.last_not_rendered_count: int = 0
+        # 描画失敗が続いて開かなかったメールの数 / 時間の上限で繰り越したメールの数 (2026-12-03)
+        self.last_aborted_count: int = 0
+        self.last_budget_skipped_count: int = 0
         # 既読化を待つメール: uid → そのメールから作った記事の id (2026-10-29)。
         # 既読化は fetch では行わず、パイプラインが記事の成果を確定させた後に
         # ``commit_seen`` で行う (run 8732: 取得直後に既読化 → 処理中に kill → 投稿 ~280 件が消失)
@@ -134,6 +149,8 @@ class GrokEmailSource:
         self.last_session_expired_count = 0
         self.last_blocked_count = 0
         self.last_not_rendered_count = 0
+        self.last_aborted_count = 0
+        self.last_budget_skipped_count = 0
         self._pending_seen = {}
         if self._retry_tracker is not None:
             self._retry_tracker.begin_run()
@@ -155,8 +172,18 @@ class GrokEmailSource:
         articles: list[Article] = []
         pending: dict[str, tuple[str, ...]] = {}  # レポート抽出に成功したメール (既読化の候補)
         tracker = self._retry_tracker
-        for msg in emails:
+        started = self._clock()
+        streak = 0  # 描画失敗だけで終わったメールの連続数
+        for index, msg in enumerate(emails):
+            stop = self._stop_reason(started, streak, articles)
+            if stop is not None:
+                self._carry_over(emails[index:], stop)
+                break
             got_ids, complete, unrendered = await self._fetch_email(msg, articles, max_count)
+            if got_ids:
+                streak = 0
+            elif unrendered:
+                streak += 1
             if unrendered:
                 self._count_unrendered(msg, unrendered)
             if got_ids and complete:
@@ -177,6 +204,34 @@ class GrokEmailSource:
         )
         return articles
 
+    def _stop_reason(self, started: float, streak: int, articles: list[Article]) -> str | None:
+        """次のメールを開く前の打ち切りの判定。打ち切るなら理由 (aborted / budget)。"""
+        if streak >= GROK_UNRENDERED_ABORT_STREAK and not articles:
+            return "aborted"
+        if self._clock() - started >= GROK_FETCH_BUDGET_SECONDS:
+            return "budget"
+        return None
+
+    def _carry_over(self, rest: Sequence[EmailMessage], reason: str) -> None:
+        """開かなかったメールを数えて記録する (未読のまま = 次の回で取り直す)。"""
+        if reason == "aborted":
+            self.last_aborted_count = len(rest)
+            _log.warning(
+                "grok_fetch_aborted_unrendered",
+                streak=GROK_UNRENDERED_ABORT_STREAK,
+                remaining_emails=len(rest),
+            )
+        else:
+            self.last_budget_skipped_count = len(rest)
+            _log.warning(
+                "grok_fetch_budget_exceeded",
+                budget_seconds=GROK_FETCH_BUDGET_SECONDS,
+                remaining_emails=len(rest),
+            )
+        if self._retry_tracker is not None:
+            for msg in rest:
+                self._retry_tracker.check_expiry(msg)
+
     async def _fetch_email(
         self, msg: EmailMessage, articles: list[Article], max_count: int
     ) -> tuple[list[str], bool, int]:
@@ -188,7 +243,9 @@ class GrokEmailSource:
         candidates = [
             u
             for u in msg.extracted_urls
-            if self._url_host_allowed(u) and not self._is_non_report_url(u)
+            if self._url_host_allowed(u)
+            and not self._is_non_report_url(u)
+            and self._is_followable_grok_link(u)
         ]
         if not candidates:
             _log.info(
@@ -267,6 +324,23 @@ class GrokEmailSource:
             host == allowed.lower() or host.endswith("." + allowed.lower())
             for allowed in self._url_host_allowlist
         )
+
+    @staticmethod
+    def _is_followable_grok_link(url: str) -> bool:
+        """grok.com のリンクはレポート本体 (/chat/ /c/ /share/) だけを開く (2026-12-03)。
+
+        通知メールにはアイコン画像 (/icon-192x192.png) と自動化の管理画面
+        (/automations?automationId=…、11-26 時点で既に在る) も並ぶ。どちらもレポートでは
+        なく、開くと本文の描画を待って 1 通あたり ~70 秒を空費していた。grok.com 以外の
+        許可 host (設定で足したもの) は従来どおり開く。
+        """
+        try:
+            host = (urlparse(url).hostname or "").lower()
+        except ValueError:
+            return False
+        if host != "grok.com" and not host.endswith(".grok.com"):
+            return True
+        return is_grok_report_url(url)
 
     def _is_non_report_url(self, url: str) -> bool:
         """grok.com の同一ドメインでも、CTI レポート以外のページ (購読解除・認証等)

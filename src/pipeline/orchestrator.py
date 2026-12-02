@@ -53,6 +53,7 @@ from src.pipeline.grok_convert import (
     _is_grok_article,
     grok_subarticle_source,
 )
+from src.pipeline.grok_source_errors import grok_source_errors
 from src.pipeline.persistence import (
     _persist_article_outcomes,
     _persist_feed_health,
@@ -267,12 +268,6 @@ async def _run_articles_bounded[T, R](
 
     await asyncio.gather(*[worker() for _ in range(max(1, concurrency))])
     return [results[i] for i in sorted(results)], deferred
-
-
-def _int_attr(obj: object, name: str) -> int:
-    """source の計数属性を int で読む (無い・Mock など非 int は 0)。"""
-    value = getattr(obj, name, 0)
-    return value if isinstance(value, int) else 0
 
 
 def _per_article_timeout_seconds() -> float | None:
@@ -543,6 +538,7 @@ async def run_pipeline(
     # 1. 記事取得 (source 種別に依存しない)
     try:
         articles = await source.fetch(max_count=effective_max)
+        fetched_article_count = len(articles)
     except Exception as e:  # noqa: BLE001
         # Phase 5P: 中途エラーでも取得済み件数を回収する (例外が partial_count を
         # 持つ場合のみ。現行 source はいずれも立てないため実質 0)
@@ -784,45 +780,9 @@ async def run_pipeline(
     # Grok 展開時の per-tweet sub-article_id → 親 Article (persist の articles_by_id 補完用)。
     grok_subarticles: dict[str, Article] = {}
     errors: list[str] = []
-    # 監査残項目① (2026-07-05): Grok セッション失効は「🟢 取得 0」に化けていた。
-    # errors に載せて run を可視失敗にし、ops 通知 + UI (死活監視の Grok カード) へ誘導する。
-    _grok_expired_raw = getattr(source, "last_session_expired_count", 0)
-    _grok_expired = _grok_expired_raw if isinstance(_grok_expired_raw, int) else 0
-    if _grok_expired > 0:
-        errors.append(
-            f"grok: セッション失効で {_grok_expired} 件のレポート取得不可 — "
-            "Web UI 死活監視の Grok セッションカードから再取得してください"
-        )
-    # ログインしたまま確認の画面 (年齢等) で塞がれた件数 (2026-10-28、同じく可視失敗にする)
-    _grok_blocked_raw = getattr(source, "last_blocked_count", 0)
-    _grok_blocked = _grok_blocked_raw if isinstance(_grok_blocked_raw, int) else 0
-    if _grok_blocked > 0:
-        errors.append(
-            f"grok: 画面が確認のダイアログ (年齢等) で塞がれ {_grok_blocked} 件のレポートを"
-            "読めない — 普段のブラウザで grok.com を開き、確認に答えてください"
-        )
-    # レポートの画面は開けたが本文 (会話) が描かれなかった件数 (2026-10-29、run 8740)
-    _grok_unrendered_raw = getattr(source, "last_not_rendered_count", 0)
-    _grok_unrendered = _grok_unrendered_raw if isinstance(_grok_unrendered_raw, int) else 0
-    if _grok_unrendered > 0:
-        errors.append(
-            f"grok: {_grok_unrendered} 件のレポートの本文が画面に描かれなかった — "
-            "メールは未読に残し、次の回で取り直す"
-        )
-    # 描画失敗の取り直しの上限 (2026-10-29 P0-25)。通知は 1 通につき 1 回だけ
-    _grok_summary = _int_attr(source, "last_unrendered_summary_count")
-    if _grok_summary > 0:
-        errors.append(
-            f"grok: {_grok_summary} 件のメールは本文が続けて描かれず、まだ取れていない "
-            "(毎時の取り直しは続けている) — 取得窓から外れると失われる。"
-            "回線・grok.com の画面 (ログイン・待ち時間・DOM) を確認してください"
-        )
-    _grok_expiring = _int_attr(source, "last_expiring_count")
-    if _grok_expiring > 0:
-        errors.append(
-            f"grok: 未取得のメール {_grok_expiring} 件がまもなく取得窓から外れる — "
-            "このままでは取り込まれずに失われる"
-        )
+    # Grok の失敗 (セッション失効・確認の画面・描画失敗・打ち切り) は「🟢 取得 0」に化けるため
+    # errors に載せて run を可視失敗にする (文は grok_source_errors が SSoT)
+    errors.extend(grok_source_errors(source, fetched_articles=fetched_article_count))
     # Phase 5A fix: ダッシュボード / 履歴 (articles テーブル) 用の per-briefing 結果。
     # 1 ブリーフィング = 1 ArticleRecord (Grok の section 展開も独立行になる)。
     # 完全失敗した article (briefings 0 件) は失敗ステータスで 1 行残す。

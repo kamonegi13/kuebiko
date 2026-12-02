@@ -246,16 +246,18 @@ class TestGrokEmailSource:
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """レポート本体でないページ (タスク画面等) は body_text が空なら trafilatura で抽出する。"""
+        """レポート本体でないページは body_text が空なら trafilatura で抽出する。
+
+        grok.com の自動化の管理画面 (/automations) は 12-03 から開かない
+        (test_grok_fetch_1203)。ここでは設定で許可した別 host のページで確かめる。
+        """
         imap = AsyncMock()
-        imap.fetch_unread.return_value = [
-            _email(urls=["https://grok.com/automations?automationId=x"])
-        ]
+        imap.fetch_unread.return_value = [_email(urls=["https://example.com/report/x"])]
 
         grok = AsyncMock()
         grok.fetch.return_value = GrokFetchResult(
-            url="https://grok.com/automations?automationId=x",
-            final_url="https://grok.com/automations?automationId=x",
+            url="https://example.com/report/x",
+            final_url="https://example.com/report/x",
             html="<html><body>fallback HTML body</body></html>",
             body_text="",  # 空
             title="x",
@@ -268,7 +270,7 @@ class TestGrokEmailSource:
             raising=False,
         )
 
-        source = GrokEmailSource(imap, grok, extractor)
+        source = GrokEmailSource(imap, grok, extractor, url_host_allowlist=["example.com"])
         articles = await source.fetch(max_count=5)
 
         assert len(articles) == 1
@@ -481,7 +483,7 @@ class TestGrokEmailSource:
     ) -> None:
         imap = AsyncMock()
         imap.fetch_unread.return_value = [
-            _email(urls=["https://bad.com/", "https://grok.com/ok"]),
+            _email(urls=["https://bad.com/", "https://grok.com/share/ok"]),
         ]
         grok = AsyncMock()
 
@@ -492,6 +494,7 @@ class TestGrokEmailSource:
                 url=url,
                 final_url=url,
                 html="<p>ok</p>",
+                body_text="report body",
                 success=True,
             )
 

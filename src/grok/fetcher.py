@@ -34,6 +34,7 @@ from playwright.async_api import (
 )
 from pydantic import BaseModel, ConfigDict
 
+from src.grok.report_url import is_grok_report_url
 from src.logging_config import get_logger
 from src.tools.hostile_hosts import classify_host
 from src.tools.user_agent import browser_user_agent
@@ -57,10 +58,16 @@ MIN_BODY_CHARS = 100
 
 # Grok の chat ページから本文 (アシスタント応答) を抽出するための CSS selector。
 # 上から順に試して最初にマッチしたものを採用する。
+# - [data-testid='assistant-message'] > div:not([data-testid]): 2026-11-30 からの画面。
+#   応答は assistant-message の中の streamdown の段落に描かれ、markdown / prose / main の
+#   class は無くなった (全レポートが「本文が描かれない」で落ちた)。直下の子は 題 (h2)・
+#   思考の折り畳み (data-testid あり)・本文 (data-testid なし)・空の section の順で、
+#   data-testid の無い div だけが本文。class は hash 化されているので testid で指す
 # - [class*='markdown']: Grok の markdown-rendered 応答ブロック (一番きれい)
 # - .prose: tailwind typography の wrapper (思考プレフィックスを含むことあり)
 # - main: フォールバック (sidebar/nav を含むためノイジー)
 DEFAULT_BODY_SELECTORS: tuple[str, ...] = (
+    "[data-testid='assistant-message'] > div:not([data-testid])",
     "[class*='markdown']",
     ".prose",
     "main",
@@ -299,7 +306,9 @@ class GrokFetcher:
             # Phase Diamond Grok 再設計: JSONL output は code block でレンダリングされ、
             # markdown narrative より hydration に時間がかかる。本文が空 or 極端に短い間は
             # BODY_RENDER_POLL_MS ごとに取り直し、BODY_RENDER_MAX_WAIT_MS で打ち切る。
-            if len(body_text) < MIN_BODY_CHARS:
+            # レポート (会話) でない URL (アイコン画像・自動化の管理画面) は本文を待たない
+            # (2026-12-03: 1 通あたり 2 URL × 30 秒を空費していた)
+            if len(body_text) < MIN_BODY_CHARS and is_grok_report_url(url):
                 _log.info("grok_body_short_retry", url=url, initial_length=len(body_text))
                 waited_ms = 0
                 while len(body_text) < MIN_BODY_CHARS and waited_ms < BODY_RENDER_MAX_WAIT_MS:
