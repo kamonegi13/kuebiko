@@ -44,5 +44,16 @@
 
 ## 6. 凍結の記録 (抽出の後、正解の前に書く)
 
-- (未) 抽出の道具の sha256:
-- (未) anchors.jsonl の sha256・錨の数・相手の候補の延べ数:
+記録 2026-12-03 05:10 JST (抽出 = DB の写し 2026-12-02T20:08:40Z、SELECT のみ)。道具は作業領域 `grouping_recall_1203/`。
+
+- 抽出の道具の sha256: `sample.py` ad3802aaf8ce22564f5bd8c542933dad5994559027e31d95113f31488e2efa74 /
+  `common.py` 4318f9764c4ad133f83df8c939256ec3e3d3f5e54e11cf39079744452ecf1ce6 / `fetch.py` 23d46bf2e96f8896ea174e32b1f32d705f31f3ad8a2fda49e4a36458c9e92c75
+- anchors.jsonl の sha256: 48f7265e2fafd10d60a6e15e98b6dd9e7134454b864790faba0ec5a229eb81a9。錨 150 (母集団 740)・相手の候補の延べ 5,254 (錨あたり 25〜40、平均 35.0。
+  見出しだけ 2,254・埋込だけ 2,254・両方 746)。錨 150 件すべてに本文の埋込あり。
+- 解釈の固定 (§2 の文面で決まっていなかった点): 「記事 id」= `articles.article_id` (同じ article_id の複数行は最小の `id` の行)・
+  抽出は `random.Random(20261203).sample(昇順の一覧, 150)`・見出し = `articles.title` (和訳の題) を NFKC・小文字・空白除去して文字 2-gram・
+  時刻 = 事象時刻の錨 (`EVENT_TS_EXPR`)・相手の候補の母集団も「配信記事」(posted・analysis_only IS NULL、まとめ記事も含む)。
+- 正解の道具: `label.py` 00835a9d0132cc6b70b21b4b396aa4780ab9600a5c0d7f6e5731a2aefbe4421e。指示 (定義の「## 1. 定義」節 §1〜§1.3 逐語 +
+  週次の裁定の読み方 v2 逐語 + 出力の形) の sha256 63bf33fe853ef5f5be5dd055c5edf23aaad1e72321c496b54517b0f8f2d0af47。
+  入力 = 錨と候補の見出し・要約 (700 字まで)・媒体名・日付。候補の並びは回ごとに別の種で並べ替え、id は c01〜 (回ごとに振り直し)。
+  Opus 5.5 effort high、2 並列まで、上限 350 回 (全プロセス共有の予算ファイル)。
