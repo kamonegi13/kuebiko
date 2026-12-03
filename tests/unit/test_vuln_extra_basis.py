@@ -181,6 +181,24 @@ class TestRefinements:
     def test_state_on_critical_without_axes_excluded(self) -> None:
         assert _basis(severity="S3", severity_basis="state_on_critical", axes={}) == ""
 
+    def test_state_on_critical_research_article_excluded(self) -> None:
+        got = _basis(
+            severity="S3",
+            severity_basis="state_on_critical",
+            axes=_STATE_CI,
+            article_type="research",
+        )
+        assert got == ""
+
+    def test_state_on_critical_breaking_article_kept(self) -> None:
+        got = _basis(
+            severity="S3",
+            severity_basis="state_on_critical",
+            axes=_STATE_CI,
+            article_type="breaking",
+        )
+        assert got == veb.BASIS_STATE_CRITICAL
+
 
 def _sig(**kw: object) -> RoutingSignals:
     base: dict[str, object] = {

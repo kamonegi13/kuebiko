@@ -59,6 +59,7 @@ SHADOW_EVENT = "vuln_extra_basis_shadow"
 BASIS_DISTRIBUTION = "distribution_compromise"
 BASIS_STATE_CAMPAIGN = "state_campaign_wide"
 BASIS_STATE_CRITICAL = "state_on_critical_harm"
+_RESEARCH_ARTICLE_TYPE = "research"
 EXTRA_BASES: tuple[str, ...] = (BASIS_DISTRIBUTION, BASIS_STATE_CAMPAIGN, BASIS_STATE_CRITICAL)
 
 #: 配布経路の汚染でも被害の記載がない impact (阻止・研究。importance_v2 の軸の値)
@@ -126,7 +127,12 @@ def extra_vuln_basis(
         return ""
     if _is_state_campaign_wide(axes_map, victim_sector or ""):
         return BASIS_STATE_CAMPAIGN
-    if severity_basis == _STATE_CRITICAL_SEVERITY_BASIS and _is_state_critical_harm(axes_map):
+    # 解析レポート型の研究記事は即時の通知に向かない (過去の活動のまとめが多い。12-03 利用者判断)
+    if (
+        severity_basis == _STATE_CRITICAL_SEVERITY_BASIS
+        and article_type.strip().lower() != _RESEARCH_ARTICLE_TYPE
+        and _is_state_critical_harm(axes_map)
+    ):
         return BASIS_STATE_CRITICAL
     return ""
 

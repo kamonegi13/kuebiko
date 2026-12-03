@@ -58,6 +58,8 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 2026-11-20: 重複の抑止の規則変更の影の記録 (DEDUP_RULE_SHADOW)。参照するのは記事種別・
         # 伏字の判定・定数のみで、ログを出すだけ (判定・生成物には触れない)
         "src/pipeline/dedup_rule_shadow.py",
+        # 12-03: 日本の確認済み被害の push からまとめ・日報を外す (digest_form を読むだけ)
+        "src/pipeline/japan_watch_push.py",
         # 2026-08-24: 読み手向けの出口 (分析者向け)。2026-08-25 に匿名からは外し、
         # 公開面は public_news.py が担うようになった (allowlist は default-deny)。
         "src/ui/api/eventnews.py",
