@@ -33,13 +33,24 @@ def _basis(
     severity_basis: str = "harm",
     axes: Mapping[str, object] | None = None,
     victim_sector: str = "",
+    title: str = "",
+    summary: str = "",
+    article_type: str = "",
+    category: str = "",
 ) -> str:
     return veb.extra_vuln_basis(
         severity=severity,
         severity_basis=severity_basis,
         axes=_STATE_WIDE if axes is None else axes,
         victim_sector=victim_sector,
+        title=title,
+        summary=summary,
+        article_type=article_type,
+        category=category,
     )
+
+
+_STATE_CI: dict[str, str] = {**_STATE_WIDE, "target": "critical_infra", "scope": "single_org"}
 
 
 class TestExtraVulnBasis:
@@ -92,6 +103,83 @@ class TestExtraVulnBasis:
     def test_python_bool_and_case_tolerant(self) -> None:
         axes = {**_STATE_WIDE, "actor": "STATE", "distribution_compromise": False}
         assert _basis(axes=axes) == veb.BASIS_STATE_CAMPAIGN
+
+
+class TestRefinements:
+    """12-03: 法執行の発表・被害なしの配布経路・まとめは足さない。重要インフラの国家系は足す。"""
+
+    @pytest.mark.parametrize(
+        "title", ["米当局、北朝鮮の基盤を押収", "Authorities announce takedown of botnet"]
+    )
+    def test_law_enforcement_excluded_from_state_campaign(self, title: str) -> None:
+        assert _basis(title=title) == ""
+
+    def test_law_enforcement_in_summary_excluded(self) -> None:
+        assert _basis(title="t", summary="被疑者を逮捕した") == ""
+
+    def test_plain_state_campaign_still_included(self) -> None:
+        assert _basis(title="国家系グループの攻撃活動", summary="詳細") == veb.BASIS_STATE_CAMPAIGN
+
+    @pytest.mark.parametrize("impact", ["none", "attempted"])
+    def test_distribution_without_victims_excluded(self, impact: str) -> None:
+        axes = {"impact": impact, "confirmation": "no_impact_stated"}
+        got = _basis(severity="S3", severity_basis="distribution_compromise", axes=axes)
+        assert got == ""
+
+    def test_distribution_with_harm_included(self) -> None:
+        axes = {"impact": "unauthorized_access", "confirmation": "confirmed"}
+        got = _basis(severity="S3", severity_basis="distribution_compromise", axes=axes)
+        assert got == veb.BASIS_DISTRIBUTION
+
+    def test_distribution_roundup_excluded(self) -> None:
+        got = _basis(
+            severity="S3",
+            severity_basis="distribution_compromise",
+            axes={"impact": "data_exposure"},
+            title="週刊セキュリティまとめ",
+        )
+        assert got == ""
+
+    def test_distribution_llm_recap_on_vulnerability_excluded(self) -> None:
+        got = _basis(
+            severity="S3",
+            severity_basis="distribution_compromise",
+            axes={"impact": "data_exposure"},
+            title="今週の動き",
+            article_type="recap",
+            category="vulnerability",
+        )
+        assert got == ""
+
+    def test_state_on_critical_with_confirmed_harm(self) -> None:
+        got = _basis(severity="S3", severity_basis="state_on_critical", axes=_STATE_CI)
+        assert got == veb.BASIS_STATE_CRITICAL
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [("confirmation", "possible"), ("impact", "attempted"), ("impact", "none")],
+    )
+    def test_state_on_critical_needs_confirmed_harm(self, field: str, value: str) -> None:
+        axes = {**_STATE_CI, field: value}
+        assert _basis(severity="S3", severity_basis="state_on_critical", axes=axes) == ""
+
+    def test_state_on_critical_law_enforcement_excluded(self) -> None:
+        got = _basis(
+            severity="S3", severity_basis="state_on_critical", axes=_STATE_CI, title="資産を押収"
+        )
+        assert got == ""
+
+    def test_state_on_critical_roundup_excluded(self) -> None:
+        got = _basis(
+            severity="S3",
+            severity_basis="state_on_critical",
+            axes=_STATE_CI,
+            title="Weekly threat roundup",
+        )
+        assert got == ""
+
+    def test_state_on_critical_without_axes_excluded(self) -> None:
+        assert _basis(severity="S3", severity_basis="state_on_critical", axes={}) == ""
 
 
 def _sig(**kw: object) -> RoutingSignals:

@@ -63,14 +63,15 @@ M3B_RULES: list[dict[str, Any]] = [
     {
         # 利用者判断 4 (2026-11-29): 配布経路の汚染・国家系の広域キャンペーン (重要インフラ以外)
         # は関連性を問わず vuln (push)。property は VULN_EXTRA_BASIS=1 のときだけ入る
-        # (src/cti/vuln_extra_basis.py)。旗 0 / shadow では空なので一致しない
+        # (src/cti/vuln_extra_basis.py)。旗 0 / shadow では空なので一致しない。
+        # 12-03: 国家系が重要インフラを標的にした確認済みの被害 (関連性なしの S3) も vuln へ
         "id": "V2.vuln_extra",
-        "label": "配布経路の汚染・国家系の広域キャンペーン (関連性不問)",
+        "label": "配布経路の汚染・国家系の広域キャンペーン・重要インフラの国家系被害 (関連性不問)",
         "channel": "vuln",
         "when": {
             "property": "vuln_extra_basis",
             "op": "in",
-            "value": ["distribution_compromise", "state_campaign_wide"],
+            "value": ["distribution_compromise", "state_campaign_wide", "state_on_critical_harm"],
         },
     },
     {

@@ -1339,7 +1339,7 @@ flags:
   state: final
   decide_by: null
   decision: '11-29 10:49 に本番で 1 (利用者判断: 確認済みの被害だけ push、7 日の当て直しで 約 10.9 件/日)。戻しは .env の行を消して kuebiko を再作成'
-  doc: '利用者判断 11-29 (1)、src/pipeline/japan_watch_push.py'
+  doc: '利用者判断 11-29 (1)、src/pipeline/japan_watch_push.py (12-03: まとめ・日報・ニュースレターは push しない)'
 - name: JP_VICTIM_IMPORTANCE_FLOOR
   code_default: '0'
   compose_default: shadow
@@ -2310,7 +2310,7 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-12'
-  decision: 'shadow の vuln_extra_basis_shadow (changed=true) の記事を読み 1 にするか決める。1 の前に DB のルールセットへ V2.vuln_extra を足す (scripts/apply_m3b_routing_rules.py --apply)'
+  decision: 'shadow の vuln_extra_basis_shadow (changed=true) の記事を読み 1 にするか決める。1 の前に DB のルールセットへ V2.vuln_extra を足す (scripts/apply_m3b_routing_rules.py --apply)。12-03: 法執行・まとめ・被害なしの配布経路を除外し、重要インフラへの国家系の確認済み被害 (state_on_critical_harm) を足した (規則の値リストが変わったので DB へは足した後のルールで投入)'
   doc: '利用者判断 11-29 (4)、src/cti/vuln_extra_basis.py'
 - name: VICTIM_COUNTRY_FILL
   code_default: shadow

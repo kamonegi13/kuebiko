@@ -16,7 +16,19 @@
   data_exposure / disruption / destructive) ∧ 標的が重要インフラでない
   (``importance_v2.is_critical_target_value``、P7 と同じ線)。
 
-どちらも basis が既に V2.vuln に入る記事 (kev / exploited / exploited_product) には付けない。
+- (iii) ``state_on_critical_harm`` (12-03): 国家系が重要インフラ (政府・防衛を含む P7 の線) を
+  標的にした S3 (``severity_basis == state_on_critical``) で、軸が ``confirmed`` かつ実際の被害。
+  S3 でも関連性が無いと V2.alert に届かず watch に落ちていた (直近 21 日で約 20 件) ため、
+  (ii) の重要インフラ版として vuln へ。分類は ``derive_severity`` の basis をそのまま使う。
+
+12-03 の絞り込み (新しい語彙は作らず既存の信号だけを再利用):
+
+- 法執行の発表 (``law_enforcement_gate.has_law_enforcement_keyword``) は国家系の 2 つ (ii)(iii)
+  から外す (押収・摘発の発表は alert と同じく読む記事で push しない)
+- まとめ・日報 (``roundup_detector.is_roundup`` / ``is_roundup_article``) は 3 つすべてから外す
+- 配布経路の汚染で軸の impact が none / attempted (被害の記載なし: 研究・阻止) は外す
+
+どれも basis が既に V2.vuln に入る記事 (kev / exploited / exploited_product) には付けない。
 規則は ``src/cti/routing_v2.M3B_RULES`` の ``V2.vuln_extra`` (V2.alert・V2.vuln の後、
 V2.japan_watch の前)。first-match なので、S3 ∧ 関連性ありは従来どおり alert が先に取る。
 (ii) は japan_watch (日本が標的・被害) より前に評価されるため、該当すれば vuln (push) に移る。
@@ -38,13 +50,20 @@ import os
 from collections.abc import Mapping
 
 from src.cti.importance_v2 import HARMED_IMPACTS, WIDE_SCOPES, is_critical_target_value
+from src.cti.law_enforcement_gate import has_law_enforcement_keyword
+from src.cti.roundup_detector import is_roundup, is_roundup_article
 
 VULN_EXTRA_BASIS_ENV = "VULN_EXTRA_BASIS"
 SHADOW_EVENT = "vuln_extra_basis_shadow"
 
 BASIS_DISTRIBUTION = "distribution_compromise"
 BASIS_STATE_CAMPAIGN = "state_campaign_wide"
-EXTRA_BASES: tuple[str, ...] = (BASIS_DISTRIBUTION, BASIS_STATE_CAMPAIGN)
+BASIS_STATE_CRITICAL = "state_on_critical_harm"
+EXTRA_BASES: tuple[str, ...] = (BASIS_DISTRIBUTION, BASIS_STATE_CAMPAIGN, BASIS_STATE_CRITICAL)
+
+#: 配布経路の汚染でも被害の記載がない impact (阻止・研究。importance_v2 の軸の値)
+_NO_VICTIM_IMPACTS: frozenset[str] = frozenset({"none", "attempted"})
+_STATE_CRITICAL_SEVERITY_BASIS = "state_on_critical"
 
 #: V2.vuln が既に拾う basis (``routing_v2.M3B_RULES`` の V2.vuln と同じ値)
 VULN_RULE_BASES: frozenset[str] = frozenset({"kev", "exploited", "exploited_product"})
@@ -74,26 +93,48 @@ def _is_state_campaign_wide(axes: Mapping[str, object], victim_sector: str) -> b
     )
 
 
+def _is_state_critical_harm(axes: Mapping[str, object]) -> bool:
+    return (
+        _text(axes.get("confirmation")) == "confirmed"
+        and _text(axes.get("impact")) in HARMED_IMPACTS
+    )
+
+
 def extra_vuln_basis(
     *,
     severity: str | None,
     severity_basis: str,
     axes: Mapping[str, object] | None,
     victim_sector: str,
+    title: str = "",
+    summary: str = "",
+    article_type: str = "",
+    category: str = "",
 ) -> str:
     """vuln に足す根拠 (``EXTRA_BASES`` のどれか) を返す。当たらなければ空 (純粋関数)。"""
     if not severity or severity_basis in VULN_RULE_BASES:
         return ""
+    if is_roundup_article(title, category=category) or is_roundup(
+        title, llm_article_type=article_type, category=category
+    ):
+        return ""
+    axes_map: Mapping[str, object] = axes if isinstance(axes, Mapping) else {}
     if severity_basis == BASIS_DISTRIBUTION:
-        return BASIS_DISTRIBUTION
-    if isinstance(axes, Mapping) and axes and _is_state_campaign_wide(axes, victim_sector or ""):
+        no_victim = _text(axes_map.get("impact")) in _NO_VICTIM_IMPACTS
+        return "" if no_victim else BASIS_DISTRIBUTION
+    if not axes_map or has_law_enforcement_keyword(title, summary):
+        return ""
+    if _is_state_campaign_wide(axes_map, victim_sector or ""):
         return BASIS_STATE_CAMPAIGN
+    if severity_basis == _STATE_CRITICAL_SEVERITY_BASIS and _is_state_critical_harm(axes_map):
+        return BASIS_STATE_CRITICAL
     return ""
 
 
 __all__ = [
     "BASIS_DISTRIBUTION",
     "BASIS_STATE_CAMPAIGN",
+    "BASIS_STATE_CRITICAL",
     "EXTRA_BASES",
     "SHADOW_EVENT",
     "VULN_EXTRA_BASIS_ENV",

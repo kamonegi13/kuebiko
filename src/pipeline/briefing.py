@@ -1485,7 +1485,9 @@ def decide_channel(
         article_id=article_id,
     )
     decision = route(signals)
-    _log_vuln_extra_shadow(signals, decision, severity_axes=severity_axes, article_id=article_id)
+    _log_vuln_extra_shadow(
+        signals, decision, severity_axes=severity_axes, article_id=article_id, msg=msg
+    )
     return decision
 
 
@@ -1495,6 +1497,9 @@ def _vuln_extra_for(
     severity_basis: str,
     severity_axes: Mapping[str, str] | None,
     victim_sector: str,
+    msg: BriefingMessage,
+    article_type: str = "",
+    category: str = "",
 ) -> str:
     from src.cti.vuln_extra_basis import extra_vuln_basis
 
@@ -1503,6 +1508,10 @@ def _vuln_extra_for(
         severity_basis=severity_basis,
         axes=severity_axes,
         victim_sector=victim_sector,
+        title=msg.title or "",
+        summary=msg.summary or "",
+        article_type=article_type,
+        category=category,
     )
 
 
@@ -1512,6 +1521,7 @@ def _log_vuln_extra_shadow(
     *,
     severity_axes: Mapping[str, str] | None,
     article_id: str,
+    msg: BriefingMessage,
 ) -> None:
     """``VULN_EXTRA_BASIS=shadow``: 規則 V2.vuln_extra が入った場合の channel をログに出す。
 
@@ -1527,6 +1537,9 @@ def _log_vuln_extra_shadow(
             severity_basis=signals.severity_basis,
             severity_axes=severity_axes,
             victim_sector=signals.victim_sector,
+            msg=msg,
+            article_type=str(signals.article_type),
+            category=signals.category,
         )
         if not basis:
             return
@@ -1583,14 +1596,14 @@ def _enrich_signals_v2(
             jp=v2.jp,
             relevant=v2.relevant,
         )
-        return _with_vuln_extra(enriched, severity_axes=severity_axes)
+        return _with_vuln_extra(enriched, severity_axes=severity_axes, msg=msg)
     except Exception as exc:  # noqa: BLE001 — 配信を止めない
         _log.warning("routing_signals_v2_enrich_failed", article_id=article_id, error=str(exc))
         return signals
 
 
 def _with_vuln_extra(
-    signals: RoutingSignals, *, severity_axes: Mapping[str, str] | None
+    signals: RoutingSignals, *, severity_axes: Mapping[str, str] | None, msg: BriefingMessage
 ) -> RoutingSignals:
     """``VULN_EXTRA_BASIS=1`` のときだけ ``vuln_extra_basis`` を入れる (0 / shadow は不変)。"""
     from src.cti.vuln_extra_basis import mode
@@ -1604,6 +1617,9 @@ def _with_vuln_extra(
         severity_basis=signals.severity_basis,
         severity_axes=severity_axes,
         victim_sector=signals.victim_sector,
+        msg=msg,
+        article_type=str(signals.article_type),
+        category=signals.category,
     )
     return replace(signals, vuln_extra_basis=basis) if basis else signals
 
@@ -1643,6 +1659,7 @@ def _build_routing_v2_shadow_metadata(
                 relevant=v2.relevant,
             ),
             severity_axes=severity_axes,
+            msg=msg,
         )
         v2_decision = evaluate_routing_rules(signals_v2, get_source_quality(), {}, rules=M3B_RULES)
         return {
