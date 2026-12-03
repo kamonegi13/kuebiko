@@ -101,6 +101,17 @@ def _fallback(data: Path) -> dict[str, dict[str, str]]:
     return rows
 
 
+#: s27 の範囲の教師 (article_scope) に使った記事 id。評価の標本に入れない (教師と評価を分ける)。
+TEACHER_USED_IDS = "mlx/s27_teacher/scope/used_article_ids.json"
+
+
+def _teacher_used(data: Path) -> set[str]:
+    path = data / TEACHER_USED_IDS
+    if not path.exists():
+        return set()
+    return set(json.loads(path.read_text())["ids"])
+
+
 def _write(path: Path, rows: list[dict[str, object]]) -> None:
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     print(path.name, len(rows), hashlib.sha256(path.read_bytes()).hexdigest())
@@ -125,7 +136,9 @@ def main() -> None:
         "a.created_at >= '2026-11-25T00:00:00Z' AND a.created_at < '2026-11-28T00:00:00Z'"
         " AND a.summary IS NOT NULL AND a.summary <> ''"
     )
-    _write(out / "scope_pop.jsonl", list(pop))
+    used = _teacher_used(a.data)
+    pop = [r for r in pop if r["article_id"] not in used]
+    _write(out / "scope_pop.jsonl", [dict(r) for r in pop])
     hyps = _quote(sorted(DIRECTIONAL_HYPOTHESES))
     drows = _copy(
         "SELECT situation_id, rev, leading_hypothesis, claim, created_at FROM situation_revisions"
