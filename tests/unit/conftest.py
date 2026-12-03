@@ -28,3 +28,20 @@ def _no_real_ollama(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
     monkeypatch.setattr(socket.socket, "connect", guarded)
     yield
+
+
+def _no_network(*_args: object, **_kwargs: object) -> None:
+    raise ConnectionError("単体テストから外部 (CISA KEV / NVD) へは取りに行かない")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_kev_nvd(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """app の起動 (lifespan) が KEV 一覧・NVD を取りに行かないようにする (2026-12-04)。
+
+    起動のたびに CISA へ繋ぎ、外が遅いと画面のテスト 1 件が数十秒待った
+    (7 ファイルが 150 秒で終わらなかった)。取得の失敗は起動側が握るので、
+    失敗として振る舞わせる。取得そのもののテストは各自 monkeypatch で差し替える。
+    """
+    monkeypatch.setattr("src.tools.kev_client._fetch_kev_entries", _no_network)
+    monkeypatch.setattr("src.tools.nvd_client._fetch_one", _no_network)
+    yield
