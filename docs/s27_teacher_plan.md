@@ -248,6 +248,11 @@ assistant = `{"answer": "A|B|C"}` (A = supported / B = contradicted / C = not_st
 - 後段 `finalize_topup.sh`: `rows_topup.jsonl` を組み (guard 遮断つき)、基本の `rows.jsonl` と合わせて `rows_all.jsonl` → check_eval_disjoint (0 件になるまで drop_overlaps)・gate_s27 (確認用データセット) → `final_report.json`。
   **結果 (層 × ラベルの行数・Opus の使用数・食い違い率・関門) は 00:00 JST 後の実行が終わってから追記する** (未実行のため、ここの数字はまだ無い)。claim_probe_v2 との重なり・P0-11 と評価の brief 範囲の遮断は選定の時点で効いている (collect の遮断を流用)。
 - 残り (本番側、今回は触っていない): `task_prefix.STEP_TRAINED_ONLY_FAMILIES` への claim_support の登録 (`Step.PIR_FOCUS_CLAIM_JUDGE` の s27 系統のみ)・`fa_question` / `article_block` の本番の部品への移設・確認。評価の前に `prefix_for` と学習の印を突き合わせる (11-17 の教訓)。
+- **結果 (12-04 実行済み)**: Opus **248 回** (上限 280)。125 文 × 2 のうち、boundary 24・verdict の食い違い 4・評価の guard 2・作り替えのあり得ない値 3 を外し、top-up の行は **95** (A 58・B 33・C 4)。
+  層: 日次の要点 76・台帳 18・事象ニュース 1。種別: 自然 62・数値の作り替え 12・日付 11・主体 10。
+  基本と合わせて **605 行** (A 218・B 60・C 327。層別: 日次の要点 A 95・B 38・C 155 / 事象ニュース A 97・B 14・C 69 / 台帳 A 26・B 8・C 103)。C は利用者判断どおり間引いていない。
+  遮断: `check_eval_disjoint` の hit を外した後 0 件。claim_probe_v2 の判定集 (文 637・見出し 1,137) との重なりは 605 行で 0。関門は PASS (確認用データセット)。
+
 
 ## 16. 状況 (12-03 夜、dataset_s27_rb8_det9 = 5,902 行 = train 5,666 / valid 236、`--max-seq 13200`、Opus 0 回)
 
@@ -297,3 +302,19 @@ det9 に triage の学習用の正解 (`triage_train_1128`、現行の文 `2026-
 - Opus 5.5: 独立 2 回 (束 4 件と 3 件、並び・識別子は別) + 割れた分だけ 3 回目 (理由を伏せた独立判定)。2 回の一致 245/256 (95.7%)、3 回目で 2 対 1 になったもの 10、三者割れで除外 1。
 - 教師にしなかった行: 割れて決めた行のうち境界の印あり 10、単一⇔なしの境目で 2 回とも境界の印 33、要約だけでは決まらない 8、目視で支えきれない 3、評価側の id との重なり 1。残り **200 行** (単一 89 / 一括 56 / 複数 33 / なし 22)。
 - 印 `[task: article_scope]` は提案 (本番は今は印なし)。切替時に登録簿へ足す。全行が probe_roundtrip の比較を通る。
+
+## 18. 状況 (12-04、dataset_s27_rb8_det11 = 6,871 行 = train 6,631 / valid 240、`--max-seq 13200`、Opus 0 回)
+
+det10 に claim_support 605 行 (全件、利用者判断) と記事の範囲 (article_scope) の行を足した。
+
+- **claim_support**: 605 行 (train 573 / valid 32)。A 218・B 60・C 327。
+- **article_scope**: 170 行 (train 164 / valid 6)。元の 200 行のうち 30 行は既存の関門の評価 guard (旧い評価集合の題・記事 id) に当たり外した。
+  答えは 単一・一括・複数・なし の 4 択の教師 (Opus の 2 回独立 + 割れの 3 回目は別の担当が実施済み、標本は境目を厚くした層化)。
+- **印**: `[task: article_scope]` を `ARTICLE_SCOPE_JUDGE` に、`kuebiko-sft:s27` 系統のみで登録 (`STEP_TRAINED_ONLY_FAMILIES`、claim_support と同じ仕組み、テスト追加)。
+  現行の本番のモデルと、s27 を登録簿へ足す前の s27 は印が空のまま。`prefix_for` (s27 登録の想定) の印と教師の行を、本番の `_json_biased_prompt` (Gemma 4) の形でバイト比較して
+  claim_support 605・article_scope 200 すべて一致 (`probe_roundtrip` の学習テンプレートとも一致)。
+- **評価側の除外**: 範囲の教師に使った記事 id (`scope/used_article_ids.json`) を意味の関門の評価の標本 (`scripts/semantic_gates_v1/build_items.py` の母集団) から除く。
+- **課題ごとの行数** (6,871 行): 要約 1,003 (14.6%)・triage 993 (14.5%、うち地政学の pir 判定 80)・claim_support 605 (8.8%)・対の問い 445 (6.5%)・pir 434・judgment 389・
+  org_identity 386・軸 316・地政学の 3 問 240・pir_focus 235・ioc_verify 217・ach 203・detect_claim 191・article_scope 170・ach_aux 103・system 始まり (重複判定・MITRE 等) 861 を含む残り。
+  **logprob で答える課題** (claim_support・対・地政学・範囲) は 1,460 行 = 21.2% (org_identity を含めると 1,846 行 = 26.9%)。前の上限 12% は利用者判断で超過を許容。干渉は s27 の評価で課題ごとに見る。
+- 確かめ: 関門の違反は 3_provenance の 73 だけ (det8 と同じ)・18 は情報のみ 63。評価との重なり (`check_eval_disjoint`) は det8 と同じ記録済みの行 (460 件) だけ。
