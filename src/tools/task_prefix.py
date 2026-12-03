@@ -136,6 +136,25 @@ MODEL_STEP_MARKERS: dict[str, dict[Step, str]] = {
     family: dict(_NEW_TASK_MARKERS) for family in S24_NEW_TASK_FAMILIES
 }
 
+#: 「塊 → claim 1 文」(detect の分けた形の書き手) を専用の印 ``[task: detect_claim]`` で学習した系統
+#: (s26 の学習データ ``dataset_s26_*`` に 181 行。s24・s25 は学習していない)。前方一致なので
+#: 補間・一時タグ (``kuebiko-sft:s26r2`` 等) にも効く。s27 は登録簿へ足されたとき同じ印で効く。
+#: 登録簿の ``_S24_UNTRAINED`` は DETECT_CLAIM_WRITE を含むため、この系統だけ
+#: ``untrained_steps_for`` から外す (外さないと ``with_task_prefix`` が印を付けず、
+#: 学習と違う「印なし」で書かせていた)。
+DETECT_CLAIM_MARKER = "[task: detect_claim]\n"
+DETECT_CLAIM_TRAINED_FAMILIES: tuple[str, ...] = ("kuebiko-sft:s26r", "kuebiko-sft:s27")
+MODEL_STEP_MARKERS = {
+    **MODEL_STEP_MARKERS,
+    **{
+        family: {
+            **MODEL_STEP_MARKERS.get(family, {}),
+            Step.DETECT_CLAIM_WRITE: DETECT_CLAIM_MARKER,
+        }
+        for family in DETECT_CLAIM_TRAINED_FAMILIES
+    },
+}
+
 #: 接頭辞つきで学習したモデルのうち、**その step は学習していない**もの。印を付けると、
 #: 学習していない step に見たことのない印が届く
 #: (n19 は深掘りの教師データが無いまま投入 — 2026-09-29)。
@@ -178,6 +197,8 @@ def untrained_steps_for(model: str) -> frozenset[Step]:
     if name in UNTRAINED_STEPS:
         return UNTRAINED_STEPS[name]
     if name.startswith(S24_NEW_TASK_FAMILIES):
+        if name.startswith(DETECT_CLAIM_TRAINED_FAMILIES):
+            return _S24_NEW_UNTRAINED - {Step.DETECT_CLAIM_WRITE}
         return _S24_NEW_UNTRAINED
     if name.startswith(_S24_FAMILY):
         return UNTRAINED_STEPS[_S24_FAMILY]
