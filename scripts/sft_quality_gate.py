@@ -30,6 +30,7 @@ from typing import Any
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from sft_gate_guard import guard_hit  # noqa: E402
 from sft_gate_schemas import INPUT_AWARE_CHECKS, SCHEMA_CHECKS, _summary_contract  # noqa: E402
 
 from src.pipeline.summary_runaway import _is_runaway_text  # noqa: E402
@@ -253,7 +254,14 @@ def _free_text_errors(out: str) -> list[str]:
     return []
 
 
+#: 多段 Spotlight の段 (meta.stage)。印は spotlight のままなので段ごとの検査へ回す
+SPOTLIGHT_STAGES = ("events", "notes", "outlook")
+
+
 def _structured_errors(r: Row, j: Any) -> list[str]:
+    stage = r.meta.get("stage")
+    if r.task == "spotlight" and stage in SPOTLIGHT_STAGES:
+        return INPUT_AWARE_CHECKS[f"spotlight_{stage}"](j, r.user)
     if r.task in INPUT_AWARE_CHECKS:
         return INPUT_AWARE_CHECKS[r.task](j, r.user)
     return SCHEMA_CHECKS[r.task](j)
@@ -336,7 +344,10 @@ def check_input_sha(rows: list[Row]) -> CheckResult:
             res.uninspectable[r.task] = res.uninspectable.get(r.task, 0) + 1
             continue
         actual = hashlib.sha256(r.body.encode()).hexdigest()
-        if not (claimed == teacher == actual or (claimed == teacher and r.task != "summary")):
+        # 教師の後に user を直した行は、教師の入力 (直す前) を meta に持つ
+        taught = {claimed, r.meta.get("input_sha_before_fix"), r.meta.get("orig_input_sha")}
+        ok = claimed == teacher == actual if r.task == "summary" else teacher in taught
+        if not ok:
             res.violations += 1
             res.add_example(
                 f"{r.label} {r.task}: 学習入力 {str(claimed)[:10]} / 教師 {str(teacher)[:10]}"
@@ -651,7 +662,10 @@ def _load_guard() -> tuple[set[str], set[str]]:
 
 
 def check_guard(
-    rows: list[Row], eval_oldest: str, guard: tuple[set[str], set[str]] | None = None
+    rows: list[Row],
+    eval_oldest: str,
+    guard: tuple[set[str], set[str]] | None = None,
+    guard_exact: bool = False,
 ) -> CheckResult:
     res = CheckResult("10_guard_and_dates")
     try:
@@ -667,7 +681,12 @@ def check_guard(
     for r in rows:
         if r.task == "none":
             continue
-        hit = next((n for n in needles if n in r.prompt), None)
+        if guard_exact:
+            # n20 の組み立て (D4) と同じ: article_id の完全一致 + 候補の見出し行の完全一致
+            aids = [str(a) for a in (r.meta.get("article_ids") or [])]
+            hit = guard_hit(r.user, aids, ids, titles)
+        else:
+            hit = next((n for n in needles if n in r.prompt), None)
         if hit:
             res.violations += 1
             hits[r.task] += 1
@@ -769,6 +788,7 @@ def run_gate(
     guard: tuple[set[str], set[str]] | None = None,
     length_rules: dict[str, dict[str, Any]] | None = None,
     baseline_row_filter: Any = None,
+    guard_exact: bool = False,
 ) -> dict[str, Any]:
     rows = load_rows(dataset_dir)
     manifest = (
@@ -803,7 +823,7 @@ def run_gate(
             output_baseline,
         ),
         check_duplicates(rows, manifest),
-        check_guard(rows, eval_oldest, guard),
+        check_guard(rows, eval_oldest, guard, guard_exact),
         distributions(rows),
         check_empty_input_fields(rows),
     ]
@@ -859,6 +879,11 @@ def main(argv: list[str] | None = None) -> int:
         "--limit", action="append", default=[], help="task=N (既定 *=12500、n 系は ach=18500 等)"
     )
     ap.add_argument("--eval-oldest", default=DEFAULT_EVAL_OLDEST)
+    ap.add_argument(
+        "--guard-exact",
+        action="store_true",
+        help="guard を完全一致 (article_id・見出し行) で当てる。既定は部分一致",
+    )
     ap.add_argument("--tokenizer-dir", type=Path)
     ap.add_argument(
         "--out", type=Path, help="JSON の出力先 (既定: <dataset_dir>/quality_gate.json)"
@@ -871,6 +896,7 @@ def main(argv: list[str] | None = None) -> int:
         _parse_limits(args.limit),
         args.eval_oldest,
         args.tokenizer_dir,
+        guard_exact=args.guard_exact,
     )
     out = args.out or args.dataset_dir / "quality_gate.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
