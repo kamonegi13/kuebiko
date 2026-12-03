@@ -207,30 +207,43 @@ relation_model・geo_rescue_model・pair_judge_v2。`recent_action` を特徴に
 - (det7) 材料の記事が見つからない org 68 行を外した (432 → 366 行、Yes/No 0.49/0.51)。層 XS (別の組織の No) は比率が前の 78% に下がった (判断待ち)
 - (det8) 層 XS の No を 20 行足した (同じ手順、Opus 11 回)。org_identity は 386 行、どの層も det6 の比率の 80% 以上
 
-## 15. claim_support (FA、NLI 3 択) の教師の行 (12-03、別 jsonl・s27 本体には未統合)
+## 15. claim_support (FA、NLI 3 択) の教師の行 (12-03、別 jsonl・s27 本体 (det8) には未統合)
 
 仕様は docs/claim_support_probe_v2_result.md §5 (ii)。印 `[task: claim_support]`、user = 印 + `_question_with_choices(fa_question(文, article_block(1, 記事)), (A,B,C))`、
 assistant = `{"answer": "A|B|C"}` (A = supported / B = contradicted / C = not_stated)。1 行 = (文, 記事 1 件)、全行が `probe_roundtrip` (Gemma 4 の書式) を通る。
 
-- 出力: `data/mlx/s27_teacher/claim_support/rows.jsonl` (411 行、本文を含むのでローカルのみ)。組み立て: `collect.py` (材料) → `select_items.py` → `label.py` (Opus) → `build_rows.py` → `drop_overlaps.py`。
+- 出力: `data/mlx/s27_teacher/claim_support/rows.jsonl` (基本、本文を含むのでローカルのみ)。組み立て: `collect.py` → `select_items.py` → `label.py` (Opus) → `fix_labels.py` → `build_rows.py` → `drop_overlaps.py`。
   行の型は `probe_rows.claim_support_rows()` (`build()` には入れていない)。`gate_s27.py` に課題 claim_support の出力の検査 (答え ∈ A/B/C) を足した。
-- Opus: **660 回** (計画 600 + 1 割、上限 700 以内。bridge への生成 1 回ごとに共有カウンタ budget.json を進めた。構造化出力の再試行の追加分は 0)。
-  1 呼び出し = (文, 記事 1〜3 件) の記事ごとの verdict、独立 2 回 (2 回目は記事の並びを逆に)。文 330 (自然 285 + 数値の作り替え 45)。
-- 食い違い: 記事ごとの判定 704 組のうち verdict の食い違い 116 (16.5%)・どちらかが boundary 139 (19.7%) = 255 組 (36.2%) を外した。
+- Opus (基本): **660 回** (計画 600 + 1 割、上限 700 以内。bridge への生成 1 回ごとに共有カウンタ budget.json を進めた。構造化出力の再試行の追加分は 0)。
+  1 呼び出し = (文, 記事 1〜3 件) の記事ごとの verdict、独立 2 回 (2 回目は記事の並びを逆に)。文 330 (自然 285 + 補充 50 を含む。数値の作り替え 35 を別に)。
+- ⚠ **label.py の不具合と直し (12-03)**: 2 回目の番号の戻しが、見出しが `[記事N]` で始まる記事 (日次の要点・台帳) で元の番号を使うべきところを提示の位置で戻していた
+  (article_block は `[記事` で始まる見出しの番号を保つため、並びを逆にすると Opus は元の番号で答える)。3 件の文で 2 件が入れ替わり、**偽の食い違い**が増えていた
+  (位置戻しで一致した行は正しいので、誤ったラベルは出ていない)。Opus は呼ばずに `fix_labels.py` で 149 項目の 2 回目を戻し直した (3 件の文は元の番号の対応で 400/411 一致)。
+  label.py は見出しを提示の位置で振り直すように直した (top-up から有効)。**食い違いの率は直す前 16.5% → 2.0%**。
+- 食い違い (直した後): 記事ごとの判定 704 組のうち verdict の食い違い 14 (2.0%)・どちらかが boundary 130 (18.5%) = 144 組 (20.5%) を外した。
 - 出どころ (遮断の後): 事象ニュース n20rd v7 の facts × 引用先 + 同じ事象の別の記事 / 日次の要点 × 記事 ≤3 (10-27〜11-12 の P0-11 の期間と 320〜338 を除く) / 台帳の改訂の文 × 根拠 ≤3 (評価に出る状況を除く、文との重なりの上位)。
 - 数値の作り替え (kind=perturb_number): 元の文の最初の 2 桁以上の数を 1.5 倍 + 端数 (年は ±1〜2) に変え、引用先 1 記事だけで Opus が全数を判定 (27 行 = B 18・C 9。作り替えが A になった行は無し)。
-- 行数 (最終、関門の後)
+  ⚠ この版は日付の一部の数 (「11月」→「21月」) も変えていた。Opus の判定は有効だが質は低い。top-up の作り替えは日付・年の直後の数を除く。
+- 行数 (基本、遮断・guard・関門の後、513 行)
 
   | 層 | A | B | C | 計 |
   |---|---|---|---|---|
   | 事象ニュース | 97 | 14 | 69 | 180 |
-  | 日次の要点 | 22 | 5 | 117 | 144 |
-  | 台帳 | 4 | 5 | 78 | 87 |
-  | 計 | 123 | 24 | 264 | 411 |
+  | 日次の要点 | 51 | 6 | 157 | 214 |
+  | 台帳 | 12 | 8 | 99 | 119 |
+  | 計 | 160 | 28 | 325 | 513 |
 
-  種別: 自然 345・自然 (A の補充、引用先 1 記事) 39・作り替え 27。
-- ⚠ **目標との差** (判断待ち): 目安 600 行・A:B:C ≈ 5:1:4 に対し、411 行・A:B:C ≈ 5.1:1:11。C が多いのは複数記事の文を記事ごとに行にする設計 (混在・部分的な支えは C) と、台帳・日次の要点の文が自然に C になる率が高いため。
-  B は自然な誤りが 6 しか無く作り替えの 18 が大半。比を目標に合わせるには C の間引き (台帳の C を落とすことになり、台帳を厚くする方針と逆向き) か、A・B の追加の材料と Opus (残り 40 回、上限 700) が要る。
-- 遮断: `check_eval_disjoint.py` は 0 件 (外した行 = 評価集合に出る題・既存の guard に当たる 38 行)。claim_probe_v2 の判定集 (文・記事の題) との重なり 0。
-- 関門 (`gate_s27.py`、確認用の `data/mlx/dataset_s27_claim_fa_only`、行 411): PASS (1〜13・18 すべて違反 0)。
-- 残り (本番側、今回は触っていない): `task_prefix.STEP_TRAINED_ONLY_FAMILIES` への claim_support の登録 (`Step.PIR_FOCUS_CLAIM_JUDGE` の s27 系統のみ)・`fa_question` / `article_block` の本番の部品への移設・`DECISION_PROBE_GEMMA4_FORMAT_STEPS` 側の確認。評価の前に `prefix_for` と学習の印を突き合わせる (11-17 の教訓)。
+  種別: 自然 434・自然 (A の補充、引用先 1 記事) 52・作り替え 27。A:B:C ≈ 5.7:1:11.6。
+- 遮断: `check_eval_disjoint.py` は 0 件 (外した行 = 評価集合に出る題・既存の guard に当たる 47 行)。claim_probe_v2 の判定集 (文・記事の題) との重なり 0 (12-03 の最初の 411 行で確認、最終の行集合で再確認する)。
+- 関門 (`gate_s27.py`、確認用の `data/mlx/dataset_s27_claim_fa_only`): PASS (1〜13・18 すべて違反 0)。
+
+### 15.1 top-up (A/B を足す、利用者判断 12-03: C は間引かず全行を保持)
+
+- 予算 ~250 回・上限 280・別の budget ファイル (`scratchpad/claim_fa/topup/budget.json`)。**開始は 2026-12-04 00:00 JST 以降** (Opus の当日の使用量が多いため)。
+  `run_topup.sh` (nohup、00:00 JST まで待ってから `label.py` → `finalize_topup.sh`) を 12-03 09:34 JST に起動済み。pid ロックは label.py 側、外側の再試行ループなし。
+- 選定 (`select2.py`、pool2.jsonl は collect.py と同じ遮断で別 seed・大きい N、基本の文を除く): A 狙いの自然な文 90 (台帳 45・日次 45、文との重なりの上位 + 最も重なる 1 記事) +
+  決定論の作り替え 35 (数値 12・日付 10 (+事象ニュース 1)・主体 12 (国名の入れ替え表または別の固有名詞)。元の文は重なりの上位、引用先の 1 記事だけで Opus が全数判定、2 回目は並びを逆 = 1 記事なので影響なし)。
+  呼び出し = 125 文 × 2 = 250。食い違い・boundary は外す。
+- 後段 `finalize_topup.sh`: `rows_topup.jsonl` を組み (guard 遮断つき)、基本の `rows.jsonl` と合わせて `rows_all.jsonl` → check_eval_disjoint (0 件になるまで drop_overlaps)・gate_s27 (確認用データセット) → `final_report.json`。
+  **結果 (層 × ラベルの行数・Opus の使用数・食い違い率・関門) は 00:00 JST 後の実行が終わってから追記する** (未実行のため、ここの数字はまだ無い)。claim_probe_v2 との重なり・P0-11 と評価の brief 範囲の遮断は選定の時点で効いている (collect の遮断を流用)。
+- 残り (本番側、今回は触っていない): `task_prefix.STEP_TRAINED_ONLY_FAMILIES` への claim_support の登録 (`Step.PIR_FOCUS_CLAIM_JUDGE` の s27 系統のみ)・`fa_question` / `article_block` の本番の部品への移設・確認。評価の前に `prefix_for` と学習の印を突き合わせる (11-17 の教訓)。
