@@ -127,3 +127,75 @@ class TestShouldPush:
     def test_mode_parsing(self, monkeypatch: pytest.MonkeyPatch, raw: str, want: str) -> None:
         monkeypatch.setenv(_ENV, raw)
         assert jwp.mode() == want
+
+
+class TestBundleExclusion:
+    """まとめ・日報・ニュースレターは確認済みの被害でも push しない (12-03)。"""
+
+    _AXES = _meta(confirmation="confirmed", impact="data_exposure")
+
+    def _push(self, **kw: object) -> bool:
+        metadata: dict[str, object] = {**self._AXES, **dict(kw.pop("extra", {}))}  # type: ignore[call-overload]
+        return jwp.should_push(
+            channel="japan_watch",
+            channel_pushes=False,
+            metadata=metadata,
+            article_id="a1",
+            title=str(kw.pop("title", "個別の事案の見出し")),
+            category=str(kw.pop("category", "breach")),
+        )
+
+    def test_periodical_title_is_not_pushed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert not self._push(title="週刊セキュリティブリーフィング: 脆弱性 19 件")
+
+    def test_llm_recap_without_single_incident_cue_is_not_pushed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert not self._push(category="vulnerability", extra={"article_type": "recap"})
+
+    def test_category_recap_is_not_pushed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert not self._push(category="recap")
+
+    def test_newsletter_body_is_not_pushed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert not self._push(extra={"_article_body": "Welcome back to World Brief, where we"})
+
+    def test_untrusted_llm_recap_on_breach_still_pushes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # breach カテゴリの LLM recap は単独事案の続報に多い (roundup_detector の方針)
+        monkeypatch.setenv(_ENV, "1")
+        assert self._push(category="breach", extra={"article_type": "recap"})
+
+    def test_single_incident_still_pushes(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert self._push(extra={"article_type": "breaking"})
+
+    def test_exclusion_is_logged_in_shadow_and_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for mode in ("shadow", "1"):
+            monkeypatch.setenv(_ENV, mode)
+            with structlog.testing.capture_logs() as logs:
+                assert not self._push(title="週刊まとめ")
+            events = [e for e in logs if e["event"] == jwp.BUNDLE_EXCLUDED_EVENT]
+            assert len(events) == 1
+            assert events[0]["article_id"] == "a1"
+            assert events[0]["reason"] == "roundup"
+            assert not [e for e in logs if e["event"] == jwp.SHADOW_EVENT]
+
+    def test_flag_0_stays_silent(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(_ENV, raising=False)
+        with structlog.testing.capture_logs() as logs:
+            assert not self._push(title="週刊まとめ")
+        assert logs == []
+
+    def test_push_candidate_matches_should_push_for_dedup_shadow(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert not jwp.is_push_candidate(
+            metadata=dict(self._AXES), title="週刊まとめ", category="breach"
+        )
+        assert jwp.is_push_candidate(metadata=dict(self._AXES), title="個別", category="breach")

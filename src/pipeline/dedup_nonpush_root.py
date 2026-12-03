@@ -56,7 +56,12 @@ def layer_of(failure_reason: str) -> str:
 
 
 def new_article_pushes(
-    *, channel: str, channel_push: Mapping[str, bool], metadata: Mapping[str, object]
+    *,
+    channel: str,
+    channel_push: Mapping[str, bool],
+    metadata: Mapping[str, object],
+    title: str = "",
+    category: str = "",
 ) -> bool:
     """抑止されなければこの記事は push されたか (japan_watch の例外は旗 1 のときだけ数える)。"""
     if channel_push.get(channel, True):
@@ -64,7 +69,7 @@ def new_article_pushes(
     return (
         channel == japan_watch_push.JAPAN_WATCH_CHANNEL
         and japan_watch_push.mode() == "1"
-        and bool(japan_watch_push.confirmed_damage_impact(metadata.get("_severity_axes")))
+        and japan_watch_push.is_push_candidate(metadata=metadata, title=title, category=category)
     )
 
 
@@ -105,12 +110,20 @@ def record_nonpush_root_shadow(
     channel_push: Mapping[str, bool],
     pushed_in_run: Collection[str],
     saved_only_in_run: Collection[str],
+    title: str = "",
+    category: str = "",
 ) -> None:
     """抑止 1 件の影の記録。旗 0 なら何もしない。例外は握り、判定には影響しない。"""
     if not enabled() or not prior_article_id:
         return
     try:
-        if not new_article_pushes(channel=channel, channel_push=channel_push, metadata=metadata):
+        if not new_article_pushes(
+            channel=channel,
+            channel_push=channel_push,
+            metadata=metadata,
+            title=title,
+            category=category,
+        ):
             return
         status = root_status(
             root_id=prior_article_id,

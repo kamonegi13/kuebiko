@@ -12,6 +12,14 @@ unauthorized_access / destructive) の記事だけを push する (約 19 件/�
   (記事 id・impact のみ) に出す
 - ``1``: その記事を japan_watch の webhook へ push する
 
+まとめ記事・日報・ニュースレター (複数の独立した事案の束) は、確認済みの被害の語を含んでも push
+しない (12-03。週次のまとめが 1 件 push された)。判定は既存の信号の再利用だけ:
+``roundup_detector.is_roundup`` (見出しの定期刊行の語 / LLM の recap + 単一事案の手がかり無し +
+breach・policy でない) ・``is_roundup_article`` (category=recap) ・
+``digest_form.is_newsletter_article``。
+article_kinds の kind は毎時の段で付くため配信の時点では無い。除外は push を減らす向きだけで、
+旗 shadow / 1 の両方で効き、ログ ``japan_watch_push_bundle_excluded`` (記事 id・理由) を出す。
+
 軸が無い記事 (inline の軸を取らなかった・失敗した) は決して push しない。値は文字列で比べる —
 inline の軸は ``model_dump()`` の値がそのまま入る (真偽値の欄は Python の True。d5120bfa の
 不具合と同じ型の取り違えを避けるため、比較の前に文字列へ正規化する)。
@@ -22,6 +30,8 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
+from src.cti.roundup_detector import is_roundup, is_roundup_article
+from src.eventnews.digest_form import is_newsletter_article
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
@@ -29,6 +39,7 @@ _log = get_logger(__name__)
 JAPAN_WATCH_PUSH_CONFIRMED_ENV = "JAPAN_WATCH_PUSH_CONFIRMED"
 JAPAN_WATCH_CHANNEL = "japan_watch"
 SHADOW_EVENT = "japan_watch_push_shadow"
+BUNDLE_EXCLUDED_EVENT = "japan_watch_push_bundle_excluded"
 
 #: 実際の被害を表す impact (``importance_v2._HARMED`` と同じ集合。attempted / none は含めない)
 CONFIRMED_DAMAGE_IMPACTS: frozenset[str] = frozenset(
@@ -61,12 +72,35 @@ def confirmed_damage_impact(axes: object) -> str:
     return impact if impact in CONFIRMED_DAMAGE_IMPACTS else ""
 
 
+def bundle_reason(*, title: str, category: str, metadata: Mapping[str, object]) -> str:
+    """まとめ・日報・ニュースレターなら理由 (newsletter / roundup)、そうでなければ空文字。"""
+    original_title = str(metadata.get("original_title") or "")
+    body = str(metadata.get("_article_body") or "")
+    if is_newsletter_article(title, original_title, "", body):
+        return "newsletter"
+    article_type = str(metadata.get("article_type") or "")
+    if is_roundup_article(title, category=category) or is_roundup(
+        title, llm_article_type=article_type, category=category
+    ):
+        return "roundup"
+    return ""
+
+
+def is_push_candidate(*, metadata: Mapping[str, object], title: str, category: str) -> bool:
+    """確認済みの被害で、かつまとめ・日報でない (ログを出さない純粋な判定)。"""
+    return bool(confirmed_damage_impact(metadata.get("_severity_axes"))) and not bundle_reason(
+        title=title, category=category, metadata=metadata
+    )
+
+
 def should_push(
     *,
     channel: str,
     channel_pushes: bool,
     metadata: Mapping[str, object],
     article_id: str,
+    title: str = "",
+    category: str = "",
 ) -> bool:
     """保存のみの japan_watch を例外として push するか。旗 0 なら何もせず False。
 
@@ -82,6 +116,10 @@ def should_push(
         return False
     if not impact:
         return False
+    reason = bundle_reason(title=title, category=category, metadata=metadata)
+    if reason:
+        _log.info(BUNDLE_EXCLUDED_EVENT, article_id=article_id, reason=reason, impact=impact)
+        return False
     if current == "shadow":
         _log.info(SHADOW_EVENT, article_id=article_id, impact=impact)
         return False
@@ -93,8 +131,11 @@ __all__ = [
     "CONFIRMED_DAMAGE_IMPACTS",
     "JAPAN_WATCH_CHANNEL",
     "JAPAN_WATCH_PUSH_CONFIRMED_ENV",
+    "BUNDLE_EXCLUDED_EVENT",
     "SHADOW_EVENT",
+    "bundle_reason",
     "confirmed_damage_impact",
+    "is_push_candidate",
     "mode",
     "should_push",
 ]

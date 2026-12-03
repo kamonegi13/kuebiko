@@ -85,6 +85,7 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     # 11-29: alert の線の利用者判断 (JAPAN_WATCH_PUSH_CONFIRMED / VULN_EXTRA_BASIS /
     # DEDUP_PUSH_ROOT_ONLY)
     "japan_watch_push_shadow",
+    "japan_watch_push_bundle_excluded",
     "vuln_extra_basis_shadow",
     "dedup_nonpush_root_shadow",
 )

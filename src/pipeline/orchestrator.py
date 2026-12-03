@@ -1380,6 +1380,8 @@ async def run_pipeline(
                 art_id=art_id,
                 channel=channel,
                 metadata=msg.metadata,
+                title=msg.title or "",
+                category=msg.category or "",
                 prior_article_id=gate_result.prior_article_id,
                 failure_reason=gate_result.failure_reason,
                 channel_push=channel_push,
@@ -1472,6 +1474,8 @@ async def run_pipeline(
                 channel_pushes=channel_push.get(channel, True),
                 metadata=msg.metadata,
                 article_id=art_id,
+                title=msg.title or "",
+                category=msg.category or "",
             )
         ):
             save_only = False
