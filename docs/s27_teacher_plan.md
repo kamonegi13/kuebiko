@@ -248,3 +248,29 @@ assistant = `{"answer": "A|B|C"}` (A = supported / B = contradicted / C = not_st
 - 後段 `finalize_topup.sh`: `rows_topup.jsonl` を組み (guard 遮断つき)、基本の `rows.jsonl` と合わせて `rows_all.jsonl` → check_eval_disjoint (0 件になるまで drop_overlaps)・gate_s27 (確認用データセット) → `final_report.json`。
   **結果 (層 × ラベルの行数・Opus の使用数・食い違い率・関門) は 00:00 JST 後の実行が終わってから追記する** (未実行のため、ここの数字はまだ無い)。claim_probe_v2 との重なり・P0-11 と評価の brief 範囲の遮断は選定の時点で効いている (collect の遮断を流用)。
 - 残り (本番側、今回は触っていない): `task_prefix.STEP_TRAINED_ONLY_FAMILIES` への claim_support の登録 (`Step.PIR_FOCUS_CLAIM_JUDGE` の s27 系統のみ)・`fa_question` / `article_block` の本番の部品への移設・確認。評価の前に `prefix_for` と学習の印を突き合わせる (11-17 の教訓)。
+
+## 16. 状況 (12-03 夜、dataset_s27_rb8_det9 = 5,902 行 = train 5,666 / valid 236、`--max-seq 13200`、Opus 0 回)
+
+det8 に決定論で足しただけ (既存のディレクトリは書き換えていない)。
+
+- **triage の教師を現行の文の正解に (利用者判断 12-03)**: 変更なし。det8 の平たい triage 772 行はすべて既に現行の文 (rubric `2026-10-08.8-flat`) の Opus 正解で、c2 の文・c2 の正解は 1 行も入っていない。
+  付け替える行は 0。ラベル (low / medium / high) は前後とも 470 / 165 / 137。pir 駆動の triage 80 行 (地政学の救済の判定) は別の課題で不変。
+  c1・c2 の評価用の標本と学習用の 318 件の正解 (確率の学習器の材料) は教師に足していない (足すなら現行の文の正解があるので Opus なしで可能。別の判断)。
+- **対の問い v3 の行 +110** (印 `[task: pair_probe]`、`eventnews/pair_probe_v3.definition_question_v3`、Gemma 4 の書式、新しい記事を記事 A に。公開時刻は DB の読み取りのみ):
+  既存の対の教師 (v2 の定義の問い、重複判定を除く 257 行) と同じ組・同じ正解から作り、v2 の行は残した。
+  選択肢ごとの行数: 同一 40・別 40・包含 17・系統 13 (包含・系統は全件、同一・別は上限 40 の無作為)。全行が `probe_roundtrip` の比較 (学習の prompt = 本番の raw、Gemma 4) を通る。
+  評価との重なり 0。対の問い (v2 + v3) は 445 行。
+- **記事の範囲・台帳 claim の向きの問いの行は作っていない (正解が無い)**:
+  - 範囲: 11-28 に選択肢を 4 つ (単一 / 一括 / 複数 / なし) へ決めたが、手元の正解 (まとめ記事の 2 択の U2・287 件) は旧い定義で、一括の勧告を単一とする。流用すると境目を逆に教える。
+    Opus の正解が要る: 約 120 件 × 2 回 + 割れの 3 回目で **約 260 回** (最小は 80 件 × 2 + 12 = 約 170 回)。
+  - 向き: 正解なし (手元の Opus 判定は 2 つの claim の比較で、一致 / 逆 / 不明の 3 択ではない)。約 100 改訂 × 2 回 + 3 回目で **約 220 回**。
+  - どちらも事前登録の判定 (12-03 以降) の標本と分けて抜く必要がある。**Opus を使うかは利用者の判断**。
+- **課題の印の確認** (教師の行の印 = `prefix_for(step, s27 系統)`、s27 を登録簿へ足した想定):
+  - 一致: summary・triage・pir・axes・pir_focus・ach・claim_support (今回登録、下の変更)
+  - 切替で足すべき (今は不一致): judgment・ioc_verify・ach_aux・dedup_judge (s27 を `new_task_markers` つきで登録)、org_identity (`STEP_TRAINED_ONLY_FAMILIES` は `kuebiko-sft:s26` のみ、s27 を足す)
+  - 本番に印が無い: pair_probe (今の `PAIR_JUDGE` は `[task: pair]`)・geo_judge・地政学の救済の pir の判定 (triage の印、80 行)
+  - ⚠ **detect_claim**: 教師の印は `[task: detect_claim]` だが本番の `DETECT_CLAIM_WRITE` は `[task: detect]` (s26r の学習も `detect_claim` の印で、既存の食い違い。直すなら s26r の本番にも効くので別の判断)
+- **コードの変更**: `task_prefix.STEP_TRAINED_ONLY_FAMILIES` に `Step.PIR_FOCUS_CLAIM_JUDGE` → `kuebiko-sft:s27` と印 `[task: claim_support]` を登録 (コミット f06c3359、テスト 8 件)。
+  現行の本番のモデルと s27 を登録簿へ足す前は印が空のまま (固定テスト)。
+- **claim_support**: 12-04 00:00 JST の top-up が未完了のため det9 には入れていない。基本 510 行 (A 160・B 27・C 323) は別 jsonl のまま。top-up の後に det10 として統合する。
+- 確かめ: 関門 (`gate_s27.py`) の違反は 3_provenance 73 (det8 と同じ出どころの項目) だけ。評価との重なりは det8 と同じ記録済みの行だけ (460 件の照合結果が同一)。情報のみの 18 は 63 (det8 と同じ)。
