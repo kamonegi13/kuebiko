@@ -158,3 +158,60 @@ def test_open_anchors_from_entities() -> None:
     assert "victim_org:X社" in anchors
     assert "cve:CVE-2026-1" in anchors
     assert "involved_country:JP" in anchors
+
+
+def test_origins_cluster_wins_over_expanded_and_hist() -> None:
+    o = sp.seed_origins(["c1"], ["c1", "e1"], ["e1", "h1"])
+    assert o == {"c1": "cluster", "e1": "expanded", "h1": "past_context"}
+
+
+@pytest.mark.parametrize(
+    ("origin", "p", "cos", "keep"),
+    [
+        ("cluster", 0.0, 0.0, True),  # 塊は常に残す
+        ("expanded", 0.15, 0.5, True),
+        ("expanded", 0.1499, 0.9, False),
+        ("past_context", 0.9, 0.4999, False),
+        ("past_context", 0.9, None, True),  # cos 欠測は通す
+    ],
+)
+def test_e2_rule(origin: str, p: float, cos: float | None, keep: bool) -> None:
+    assert sp.e2_would_keep(origin, p, cos) is keep
+
+
+def test_shadow_records_e2_counts_by_origin() -> None:
+    probe = _Probe({"題0": 0.0, "題1": 0.9, "題2": 0.9})
+    res = _run(
+        probe=probe,
+        origin_by_id={"a0": "cluster", "a1": "expanded", "a2": "past_context"},
+        cos_by_id={"a1": 0.9, "a2": 0.1},
+    )
+    assert res.e2_kept == ("a0", "a1")
+    assert res.e2_removed == ("a2",)
+    assert res.e2_counts() == {
+        "cluster": {"kept": 1, "removed": 0},
+        "expanded": {"kept": 1, "removed": 0},
+        "past_context": {"kept": 0, "removed": 1},
+    }
+
+
+def test_no_origin_means_no_e2() -> None:
+    res = _run(probe=_Probe({"題0": 0.5, "題1": 0.5, "題2": 0.5}))
+    assert res.e2_kept == () and res.e2_removed == ()
+
+
+def test_claim_cosines_with_injected_embed() -> None:
+    import asyncio
+
+    import numpy as np
+
+    class R:
+        def load_summary_embeddings(self, ids: Any) -> dict[str, Any]:
+            return {"a0": np.array([1.0, 0.0]), "a1": np.array([0.0, 1.0])}
+
+    async def embed(texts: Any) -> list[Any]:
+        return [np.array([1.0, 0.0], dtype=np.float32)]
+
+    got = asyncio.run(sp.claim_cosines("c", ["a0", "a1", "a2"], R(), embed))
+    assert got["a0"] == pytest.approx(1.0) and got["a1"] == pytest.approx(0.0)
+    assert "a2" not in got

@@ -183,6 +183,33 @@ class DecomposeResult:
         return tuple(o for o in self.outcomes if o.action == "merge")
 
 
+PRIORITY_ORDER_ENV = "DETECT_PRIORITY_ORDER"
+#: 開設の順位の階層 (小さいほど先): alert → high / vuln → それ以外
+PRIORITY_ALERT = 0
+PRIORITY_HIGH_OR_VULN = 1
+PRIORITY_OTHER = 2
+
+
+def priority_order_enabled() -> bool:
+    """``DETECT_PRIORITY_ORDER`` (コード既定 0)。1 だけが有効 (開設の順位に配信の階層を足す)。"""
+    return os.environ.get(PRIORITY_ORDER_ENV, "0").strip() == "1"
+
+
+def priority_tier(posted_channel: str | None, importance: str | None) -> int:
+    """記事 1 件の階層。alert 配信 > (vuln 配信 or importance=high) > それ以外。"""
+    channel = (posted_channel or "").strip().lower()
+    if channel == "alert":
+        return PRIORITY_ALERT
+    if channel == "vuln" or (importance or "").strip().lower() == "high":
+        return PRIORITY_HIGH_OR_VULN
+    return PRIORITY_OTHER
+
+
+def cluster_priority(cluster: Sequence[str], tier_by_aid: Mapping[str, int]) -> int:
+    """塊の階層 = 構成記事の最良 (最小) の階層。"""
+    return min((tier_by_aid.get(a, PRIORITY_OTHER) for a in cluster), default=PRIORITY_OTHER)
+
+
 MergeFn = Callable[[Sequence[str]], MergeVerdict | None]
 WriteFn = Callable[[Sequence[str]], Awaitable[WrittenClaim | None]]
 
@@ -199,6 +226,7 @@ async def decompose_candidates(
     max_claims: int = _DETECT_OPEN_MAX,
     grounding_text: Callable[[Sequence[str]], GroundingSources | str] | None = None,
     enforce_grounding: bool = False,
+    tier_by_aid: Mapping[str, int] | None = None,
 ) -> DecomposeResult:
     """候補を塊化 → 合流 → 残りの塊だけ claim を書く (本番の部品はすべて引数で受ける)。
 
@@ -207,6 +235,9 @@ async def decompose_candidates(
     ``grounding_text`` (塊の見出し・要約・本文冒頭と出典名) があれば、
     claim の固有名詞が載っているかを決定論で検査し、
     ``enforce_grounding`` なら違反の claim は開設しない (shadow は違反を記録するだけ)。
+    ``tier_by_aid`` (``DETECT_PRIORITY_ORDER=1`` のときだけ渡す) があれば塊を alert →
+    high / vuln → その他の階層で先に並べ、階層の中は従来の順
+    (ML 確率・件数・id)。None は従来と同一。
     """
     clusters = split_clusters(
         candidate_ids,
@@ -215,7 +246,7 @@ async def decompose_candidates(
         vec_by_aid=vec_by_aid,
         bare_as_singletons=True,
     )
-    ranked = sorted(clusters, key=lambda g: (-max(ml_scores.get(a, 0.0) for a in g), -len(g), g[0]))
+    ranked = rank_clusters(clusters, ml_scores, tier_by_aid)
     outcomes: list[ClusterOutcome] = []
     written = overflow = wasted = 0
     for cluster in ranked:
@@ -265,6 +296,20 @@ async def decompose_candidates(
     if overflow:
         _log.warning("detect_decompose_overflow", skipped=overflow, cap=max_claims)
     return DecomposeResult(outcomes=tuple(outcomes), overflow=overflow)
+
+
+def rank_clusters(
+    clusters: Sequence[Sequence[str]],
+    ml_scores: Mapping[str, float],
+    tier_by_aid: Mapping[str, int] | None = None,
+) -> list[Sequence[str]]:
+    """開設の処理順。``tier_by_aid`` が None なら従来の (ML 確率の降順・件数・先頭 id) と同一。"""
+
+    def key(g: Sequence[str]) -> tuple[int, float, int, str]:
+        tier = cluster_priority(g, tier_by_aid) if tier_by_aid is not None else 0
+        return (tier, -max(ml_scores.get(a, 0.0) for a in g), -len(g), g[0])
+
+    return sorted(clusters, key=key)
 
 
 def writer_call_limit(max_claims: int, wasted: int) -> int:
@@ -673,6 +718,18 @@ async def run_decompose(
         },
         items_by_aid=inp.repo.event_item_ids_by_article(ids),
         vec_by_aid=stateful._unit_vectors(inp.repo.load_summary_embeddings(ids)),  # noqa: SLF001
+        tier_by_aid=(
+            {
+                a: priority_tier(
+                    getattr(recs.get(a), "posted_channel", None),
+                    str(by_id[a].get("importance", "") or "")
+                    or getattr(recs.get(a), "importance", None),
+                )
+                for a in ids
+            }
+            if priority_order_enabled()
+            else None
+        ),
         merge_for=merge_for,
         write_claim=write,
         max_claims=max_claims,

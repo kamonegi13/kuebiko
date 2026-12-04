@@ -199,6 +199,7 @@ services:
       DETECT_WRITER_INPUT_V2: ${DETECT_WRITER_INPUT_V2:-0}
       DETECT_WRITER_CAP_REFILL: ${DETECT_WRITER_CAP_REFILL:-0}
       DETECT_MERGE_CONFLICT_GATE: ${DETECT_MERGE_CONFLICT_GATE:-0}
+      DETECT_PRIORITY_ORDER: ${DETECT_PRIORITY_ORDER:-1}
       # スリープ復帰の時計の飛びを timeout の持ち時間から除く。off=従来 / shadow=飛びの検知をログに出すだけ(打ち切りは従来どおり) / on=延長
       PIPELINE_TIMEOUT_SLEEP_AWARE: ${PIPELINE_TIMEOUT_SLEEP_AWARE:-shadow}
       # timeout で失敗した当日の日次ジョブの自動再実行。0=off / shadow=該当をログに出すだけ(再実行しない) / 1=再実行

@@ -855,3 +855,59 @@ class TestPurgeWiring:
 
         with sqlite3.connect(db) as conn:
             assert conn.execute("SELECT COUNT(*) FROM detect_bundles").fetchone() == (0,)
+
+
+class TestPriorityOrder:
+    """DETECT_PRIORITY_ORDER: alert → high / vuln → ML 確率の順 (旗 0 は従来の順とバイト一致)。"""
+
+    ML = {"a": 0.9, "b": 0.8, "c": 0.7, "d": 0.6}
+    CLUSTERS = [("a",), ("b",), ("c",), ("d",)]
+
+    def test_flag_default_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(detect_decompose.PRIORITY_ORDER_ENV, raising=False)
+        assert detect_decompose.priority_order_enabled() is False
+        monkeypatch.setenv(detect_decompose.PRIORITY_ORDER_ENV, "1")
+        assert detect_decompose.priority_order_enabled() is True
+        monkeypatch.setenv(detect_decompose.PRIORITY_ORDER_ENV, "shadow")
+        assert detect_decompose.priority_order_enabled() is False
+
+    def test_tier_of_article(self) -> None:
+        tier = detect_decompose.priority_tier
+        assert tier("alert", "high") == 0
+        assert tier("vuln", "medium") == 1
+        assert tier("watch", "high") == 1
+        assert tier(None, "medium") == 2
+        assert tier("japan_watch", None) == 2
+
+    def test_without_tiers_is_legacy_order(self) -> None:
+        legacy = sorted(
+            self.CLUSTERS, key=lambda g: (-max(self.ML.get(a, 0.0) for a in g), -len(g), g[0])
+        )
+        assert detect_decompose.rank_clusters(self.CLUSTERS, self.ML) == legacy
+        assert detect_decompose.rank_clusters(self.CLUSTERS, self.ML, None) == legacy
+
+    def test_tiers_put_alert_then_high_vuln_first(self) -> None:
+        tiers = {"a": 2, "b": 2, "c": 1, "d": 0}
+        got = detect_decompose.rank_clusters(self.CLUSTERS, self.ML, tiers)
+        assert [g[0] for g in got] == ["d", "c", "a", "b"]  # 階層の中は ML 確率の降順
+
+    def test_cluster_tier_is_best_member(self) -> None:
+        tiers = {"x": 2, "y": 0}
+        assert detect_decompose.cluster_priority(("x", "y"), tiers) == 0
+        assert detect_decompose.cluster_priority(("zz",), tiers) == 2
+
+    @pytest.mark.asyncio
+    async def test_priority_alert_survives_open_cap(self) -> None:
+        write = _writer({(a,): WrittenClaim(f"claim {a}", "cyber_incident", "") for a in "abc"})
+        res = await decompose_candidates(
+            candidate_ids=["a", "b", "c"],
+            ml_scores={"a": 0.9, "b": 0.8, "c": 0.1},
+            strong_by_aid={},
+            items_by_aid={},
+            vec_by_aid=None,
+            merge_for=lambda c: None,
+            write_claim=write,
+            max_claims=2,
+            tier_by_aid={"a": 2, "b": 2, "c": 0},
+        )
+        assert [o.cluster for o in res.opened()] == [("c",), ("a",)]

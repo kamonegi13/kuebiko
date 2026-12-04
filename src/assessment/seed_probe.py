@@ -51,6 +51,15 @@ SEED_PROBE_THRESHOLDS: Mapping[str, float] = MappingProxyType(
 SEED_PROBE_MAX_ROWS = 40
 SEED_PROBE_OPENING_BUDGET_SECONDS = 30.0
 SEED_PROBE_RUN_BUDGET_SECONDS = 90.0
+#: E2 (事前登録 docs/replay_prereg/seed_filter_combo_1204.md §3.3): 塊以外の行を残す条件
+#: (p2 = 塊の anchors だけで問うた P(Yes) ≥ 0.15 かつ 記事要約と claim の cos ≥ 0.5。cos 欠測は通す)。
+#: S2 を見た後に作った規則の値 (見込み) — shadow の新しい記録で確かめるまで適用しない
+E2_MIN_PROBABILITY = 0.15
+E2_MIN_COSINE = 0.5
+ORIGIN_CLUSTER = "cluster"
+ORIGIN_EXPANDED = "expanded"
+ORIGIN_PAST_CONTEXT = "past_context"
+_ORIGINS = (ORIGIN_CLUSTER, ORIGIN_EXPANDED, ORIGIN_PAST_CONTEXT)
 _PROB_DIGITS = 4
 _LOGGED_IDS_MAX = 60
 
@@ -81,6 +90,65 @@ def seed_probe_anchors(
     return frozenset(keys)
 
 
+def seed_origins(
+    cluster_ids: Sequence[str], expanded_ids: Sequence[str], hist_ids: Sequence[str]
+) -> dict[str, str]:
+    """seed 行の出どころ。塊 > 拡張 (塊以外の ``expanded``) > 過去文脈 (``hist_ids``、重複は先着)。"""
+    origin: dict[str, str] = dict.fromkeys(cluster_ids, ORIGIN_CLUSTER)
+    for aid in expanded_ids:
+        origin.setdefault(aid, ORIGIN_EXPANDED)
+    for aid in hist_ids:
+        origin.setdefault(aid, ORIGIN_PAST_CONTEXT)
+    return origin
+
+
+def e2_would_keep(origin: str, probability: float, cosine: float | None) -> bool:
+    """E2: 塊は常に残す。それ以外は p2 と cos の両方が線以上のときだけ (cos 欠測は通す)。"""
+    if origin == ORIGIN_CLUSTER:
+        return True
+    if probability < E2_MIN_PROBABILITY:
+        return False
+    return cosine is None or cosine >= E2_MIN_COSINE
+
+
+def e2_split(
+    probabilities: Mapping[str, float],
+    origin_by_id: Mapping[str, str],
+    cos_by_id: Mapping[str, float],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """問えた行を (残す, 外す) に分ける。出どころ不明の行は拡張として扱う。"""
+    kept: list[str] = []
+    removed: list[str] = []
+    for aid, p in probabilities.items():
+        origin = origin_by_id.get(aid, ORIGIN_EXPANDED)
+        (kept if e2_would_keep(origin, p, cos_by_id.get(aid)) else removed).append(aid)
+    return tuple(kept), tuple(removed)
+
+
+async def claim_cosines(
+    claim: str,
+    article_ids: Sequence[str],
+    repo: Any,
+    embed: Callable[[Sequence[str]], Any] | None = None,
+) -> dict[str, float]:
+    """記事の要約埋込と claim の埋込の cos。埋込が無い記事・作れない場合は欠ける (呼び手が通す)。"""
+    try:
+        if embed is None:
+            from src.assessment.stateful import _embed_texts  # noqa: PLC0415
+
+            embed = _embed_texts
+        from src.assessment.stateful import _unit_vectors  # noqa: PLC0415
+
+        vecs = _unit_vectors(repo.load_summary_embeddings(list(article_ids)))
+        claim_vec = (await embed([claim]))[0]
+        if claim_vec is None or not vecs:
+            return {}
+        return {aid: float(v @ claim_vec) for aid, v in vecs.items()}
+    except Exception as e:  # noqa: BLE001 — 影の記録の失敗で開設を止めない
+        _log.warning("ledger_seed_probe_failed", stage="cosine", error_type=type(e).__name__)
+        return {}
+
+
 @dataclass(frozen=True)
 class SeedProbeResult:
     """1 開設の記録。``probabilities`` は問えた行の P(Yes)。"""
@@ -91,6 +159,23 @@ class SeedProbeResult:
     would_drop: tuple[str, ...]
     n_failed: int
     n_skipped: int
+    #: E2 の影の記録 (出どころ別・``origin_by_id`` が空なら E2 は計算しない)
+    origin_by_id: Mapping[str, str] = MappingProxyType({})
+    e2_kept: tuple[str, ...] = ()
+    e2_removed: tuple[str, ...] = ()
+
+    def e2_counts(self) -> dict[str, dict[str, int]]:
+        """出どころ別の {kept, removed} 件数。"""
+        removed = set(self.e2_removed)
+        kept = set(self.e2_kept)
+        out: dict[str, dict[str, int]] = {}
+        for origin in _ORIGINS:
+            ids = [a for a, o in self.origin_by_id.items() if o == origin]
+            out[origin] = {
+                "kept": sum(1 for a in ids if a in kept),
+                "removed": sum(1 for a in ids if a in removed),
+            }
+        return out
 
     @property
     def n_probed(self) -> int:
@@ -109,6 +194,8 @@ async def run_seed_probe_shadow(
     probe: Any = probe_choice,
     run_deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
+    origin_by_id: Mapping[str, str] | None = None,
+    cos_by_id: Mapping[str, float] | None = None,
 ) -> SeedProbeResult:
     """各 seed 行に問いを 1 回当てて記録する。失敗は数えて握る (例外は上げない)。"""
     resolved = model or resolve_step_model(SEED_PROBE_STEP)
@@ -157,7 +244,11 @@ async def run_seed_probe_shadow(
             continue
         probs[aid] = float(p)
     drop = tuple(a for a, p in probs.items() if threshold is not None and p < threshold)
-    result = SeedProbeResult(resolved, threshold, probs, drop, failed, skipped)
+    origins = dict(origin_by_id or {})
+    kept, removed = e2_split(probs, origins, cos_by_id or {}) if origins else ((), ())
+    result = SeedProbeResult(
+        resolved, threshold, probs, drop, failed, skipped, origins, kept, removed
+    )
     _log_result(result, situation_ref, len(ids))
     return result
 
@@ -175,6 +266,9 @@ def _log_result(r: SeedProbeResult, situation_ref: str, rows: int) -> None:
         skipped=r.n_skipped,
         would_drop=len(r.would_drop),
         would_drop_ids=sorted(r.would_drop)[:_LOGGED_IDS_MAX],
+        e2_counts=r.e2_counts() if r.origin_by_id else None,
+        e2_removed_ids=sorted(r.e2_removed)[:_LOGGED_IDS_MAX],
+        e2_kept_ids=sorted(r.e2_kept)[:_LOGGED_IDS_MAX],
         probabilities={
             a: round(p, _PROB_DIGITS) for a, p in list(r.probabilities.items())[:_LOGGED_IDS_MAX]
         },
@@ -189,7 +283,11 @@ __all__ = [
     "SEED_PROBE_STEP",
     "SEED_PROBE_THRESHOLDS",
     "SeedProbeResult",
+    "claim_cosines",
+    "e2_split",
+    "e2_would_keep",
     "run_deadline",
+    "seed_origins",
     "run_seed_probe_shadow",
     "seed_probe_anchors",
     "seed_probe_mode",

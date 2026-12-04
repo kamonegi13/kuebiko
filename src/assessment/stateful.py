@@ -64,8 +64,10 @@ from src.assessment.revision_grounding import (
 )
 from src.assessment.seed_cluster_filter import apply_seed_cluster_filter
 from src.assessment.seed_probe import (
+    claim_cosines,
     run_deadline,
     run_seed_probe_shadow,
+    seed_origins,
     seed_probe_anchors,
     seed_probe_mode,
 )
@@ -1779,10 +1781,14 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         hist_ids = list(seeds.hist_ids)
         if seed_probe_on:  # 出力は変えない (例外は run_seed_probe_shadow が握る)
             probe_ids = [*expanded, *hist_ids]
+            origins = seed_origins(c.article_ids, expanded, hist_ids)
             await run_seed_probe_shadow(
                 claim=c.claim,
                 article_ids=probe_ids,
-                anchors=seed_probe_anchors(c.claim, probe_ids, entities_by_id),
+                # 塊の記事だけから anchors を作る (別事案の entity で Yes に寄らない)
+                anchors=seed_probe_anchors(c.claim, list(c.article_ids), entities_by_id),
+                origin_by_id=origins,
+                cos_by_id=await claim_cosines(c.claim, probe_ids, repo),
                 repo=repo,
                 situation_ref=cid,
                 run_deadline=seed_probe_deadline,

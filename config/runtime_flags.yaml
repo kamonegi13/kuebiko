@@ -548,6 +548,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-10)
+- name: DETECT_PRIORITY_ORDER
+  code_default: '0'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: '利用者承認 12-04 (D2c): 開設の処理順を alert → high / vuln → ML 確率にする。開設の上限 8 は不変。効果の再現は CLAUDE.md §7 (12-04) の行'
+  doc: CLAUDE.md §7 (12-04)
 - name: DETECT_ML_PREFILTER
   code_default: null
   compose_default: null
