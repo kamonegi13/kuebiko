@@ -278,6 +278,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: CLAUDECODE_USAGE_TAG
+  code_default: ''
+  compose_default: null
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み (中継の使用量の記録に付ける作業名。教師・評価のスクリプトが実行ごとに渡す、12-05)
+  doc: コード (docstring)
 - name: CONTENT_EXTRACTOR_USER_AGENT
   code_default: null
   compose_default: null

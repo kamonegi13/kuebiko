@@ -59,6 +59,9 @@ _REFUSAL_MARKER = '"stop_reason":"refusal"'
 #: 判定役のエフォート (CLI の --effort)。評価・監査のスクリプトだけが設定する (2026-10-02、
 #: 週の枠の節約)。未設定なら送らない = CLI の既定 (本番の呼び出しは変わらない)
 _EFFORT_ENV = "CLAUDECODE_EFFORT"
+#: 中継の使用量の記録に付ける作業名 (12-05)。未設定なら送らない (古い中継は未知の欄を拒否する)
+_USAGE_TAG_ENV = "CLAUDECODE_USAGE_TAG"
+_USAGE_TAG_RE = re.compile(r"^[A-Za-z0-9_.:/-]{1,80}$")
 _EFFORT_LEVELS = frozenset({"low", "medium", "high", "xhigh", "max"})
 
 
@@ -181,6 +184,9 @@ class ClaudeCodeClient(LLMClient):
         effort = os.environ.get(_EFFORT_ENV, "").strip()
         if effort in _EFFORT_LEVELS:
             body["effort"] = effort
+        tag = os.environ.get(_USAGE_TAG_ENV, "").strip()
+        if _USAGE_TAG_RE.match(tag):
+            body["tag"] = tag
         try:
             resp = await self._client.post(f"{self._bridge_url}/v1/generate", json=body)
         except httpx.TimeoutException as e:

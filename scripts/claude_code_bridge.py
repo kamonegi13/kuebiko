@@ -266,16 +266,22 @@ def _load_usage() -> None:
     )
 
 
-def _record_usage(model: str, parsed: dict[str, Any], duration: float) -> None:
-    rec = {
+def _record_usage(
+    model: str, parsed: dict[str, Any], duration: float, tag: str | None = None
+) -> None:
+    rec: dict[str, Any] = {
         "ts": round(time.time(), 1),
         "model": model,
         "in": parsed.get("input_tokens", 0),
         "out": parsed.get("output_tokens", 0),
         "cache_read": parsed.get("cache_read_tokens", 0),
+        # キャッシュを作った入力 (12-05)。従来は落としていて入力の量が測れなかった
+        "cache_creation": parsed.get("cache_creation_tokens", 0),
         "cost": parsed.get("cost_usd", 0.0),
         "sec": round(duration, 1),
     }
+    if tag:
+        rec["tag"] = tag
     _usage_records.append(rec)
     try:
         USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -298,6 +304,8 @@ class GenerateRequest(BaseModel):
     think: bool | None = None
     # CLI の --effort (2026-10-02)。評価・監査の判定役だけが指定する。None は CLI 既定
     effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
+    # 使用量の集計用の作業名 (12-05)。記録にだけ使い、CLI には渡さない
+    tag: str | None = Field(default=None, max_length=80, pattern=r"^[A-Za-z0-9_.:/-]+$")
 
 
 app = FastAPI(title="claude-code-bridge")
@@ -480,7 +488,7 @@ async def generate(req: GenerateRequest) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail=str(e)) from e
     if parsed["screen_notice_suspected"]:
         _log("bridge_screen_notice_suspected", model=model, text_chars=len(parsed["text"]))
-    _record_usage(model, parsed, duration)
+    _record_usage(model, parsed, duration, req.tag)
     return {**parsed, "duration_seconds": round(duration, 3), "model": model}
 
 

@@ -303,3 +303,54 @@ def test_parse_cli_output_marks_suspected_notice_without_dropping_text() -> None
     assert out["screen_notice_suspected"] is True
     assert "system-reminder" in out["text"]
     assert parse_cli_output(json.dumps({"result": "ok"}))["screen_notice_suspected"] is False
+
+
+def test_bridge_tag_is_validated_and_optional() -> None:
+    """使用量の作業名 (12-05) は任意で、CLI に渡らない安全な文字だけ受ける。"""
+    from claude_code_bridge import GenerateRequest
+    from pydantic import ValidationError
+
+    assert GenerateRequest(prompt="p").tag is None
+    assert GenerateRequest(prompt="p", tag="n21:dds_relabel").tag == "n21:dds_relabel"
+    with pytest.raises(ValidationError):
+        GenerateRequest(prompt="p", tag="bad tag; rm -rf")
+
+
+def test_bridge_usage_record_keeps_cache_creation_and_tag(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import claude_code_bridge as br
+
+    monkeypatch.setattr(br, "USAGE_FILE", tmp_path / "u.jsonl")
+    monkeypatch.setattr(br, "_usage_records", [])
+    parsed = {
+        "input_tokens": 2,
+        "output_tokens": 9,
+        "cache_read_tokens": 3,
+        "cache_creation_tokens": 7000,
+        "cost_usd": 0.5,
+    }
+    br._record_usage("claude-opus-5-5", parsed, 1.0, "audit2")
+    br._record_usage("claude-opus-5-5", parsed, 1.0)
+    recs = [json.loads(line) for line in (tmp_path / "u.jsonl").read_text().splitlines()]
+    assert recs[-2]["cache_creation"] == 7000 and recs[-2]["tag"] == "audit2"
+    assert "tag" not in recs[-1]
+
+
+@pytest.mark.asyncio
+async def test_client_sends_tag_only_when_env_valid(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json=_bridge_ok("x"))
+
+    monkeypatch.delenv("CLAUDECODE_USAGE_TAG", raising=False)
+    await _client(handler).generate("p")
+    monkeypatch.setenv("CLAUDECODE_USAGE_TAG", "seed:d1_gold")
+    await _client(handler).generate("p")
+    monkeypatch.setenv("CLAUDECODE_USAGE_TAG", "bad tag")
+    await _client(handler).generate("p")
+    assert "tag" not in seen[0]
+    assert seen[1]["tag"] == "seed:d1_gold"
+    assert "tag" not in seen[2]
