@@ -213,14 +213,24 @@ def is_read_only_allowed_post(path: str) -> bool:
     return path.startswith("/api/v1/articles/") and path.endswith("/translate")
 
 
+# ``/api/`` 以外で匿名に開く入口 (境界一致)。SPA は /app 配下、認証導線は /auth と /logout、
+# 静的資産は /static。ここに無い非 API 経路 (旧 HTMX の /runs・/history 等) は 403。
+PUBLIC_NON_API_PREFIXES: tuple[str, ...] = ("/app", "/auth", "/static")
+PUBLIC_NON_API_EXACT: frozenset[str] = frozenset({"/", "/logout"})
+
+
 def is_public_get(path: str) -> bool:
     """匿名 (Tier0) が読める GET か判定する (境界一致: prefix そのもの or prefix/)。
 
-    ``/api/`` 以外 (SPA の shell・assets・manifest・/auth/*) は公開のまま — ここで
-    弾くと公開サイトそのものが表示できなくなる。判定対象は API だけに閉じる。
+    ``/api/`` 以外も **default-deny** (2026-12-09)。以前は「SPA の shell を弾くと公開サイトが
+    出ない」ため ``/api/`` 以外を無条件に通していたが、旧 HTMX 時代の経路
+    (``/runs/{id}/log`` など、実行ログの全文 237KB) が匿名で読めていた。公開してよい入口
+    (SPA・認証導線・静的資産) だけを ``PUBLIC_NON_API_*`` で許可する。
     """
     if not path.startswith("/api/"):
-        return True
+        return path in PUBLIC_NON_API_EXACT or any(
+            path == p or path.startswith(f"{p}/") for p in PUBLIC_NON_API_PREFIXES
+        )
     return any(path == p or path.startswith(f"{p}/") for p in PUBLIC_GET_ALLOWLIST)
 
 

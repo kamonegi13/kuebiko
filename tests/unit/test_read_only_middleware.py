@@ -118,10 +118,54 @@ class TestBlockedGetJudgement:
     def test_allowlist_prefix_boundary_does_not_overmatch(self, path: str) -> None:
         assert is_read_only_blocked_get(path) is True
 
-    @pytest.mark.parametrize("path", ["/", "/app", "/app/news", "/assets/x.js", "/auth/login"])
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/",
+            "/logout",
+            "/app",
+            "/app/",
+            "/app/news",
+            "/app/assets/x.js",
+            "/app/pwa/manifest.webmanifest",
+            "/auth",
+            "/auth/login",
+            "/static/style.css",
+        ],
+    )
     def test_non_api_paths_stay_public(self, path: str) -> None:
         """SPA の shell・assets・認証導線は公開のまま (弾くと画面が出ない)。"""
         assert is_read_only_blocked_get(path) is False
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            # 旧 HTMX 時代の経路 (2026-12-09: /runs/{id}/log が匿名で 237KB 読めていた)
+            "/runs",
+            "/runs/11580",
+            "/runs/11580/log",
+            "/runs/11580/status",
+            "/runs/11580/stream",
+            "/config",
+            "/prompts",
+            "/subscriptions",
+            "/history",
+            "/schedule",
+            "/intel-graph",
+            "/intel-graph/actors",
+            "/health",
+            # 境界一致: allowlist の prefix に単なる前方一致で乗らない
+            "/application",
+            "/authx",
+            "/staticfiles",
+            "/appendix/runs",
+            # 未知の非 API 経路は既定で遮断 (default-deny)
+            "/anything-new",
+        ],
+    )
+    def test_legacy_and_unknown_non_api_paths_are_blocked(self, path: str) -> None:
+        """/api/ 以外も default-deny。公開してよい入口 (SPA・認証・静的) だけを許す。"""
+        assert is_read_only_blocked_get(path) is True
 
 
 class TestAllowedPostJudgement:
@@ -184,6 +228,52 @@ class TestReadOnlyMiddleware:
 
     def test_blocked_head_returns_403(self, read_only_client: TestClient) -> None:
         assert read_only_client.head("/api/v1/jobs").status_code == 403
+
+    @pytest.mark.parametrize(
+        "path",
+        ["/runs/1/log", "/runs/1/status", "/runs/1/stream", "/runs", "/history", "/config"],
+    )
+    def test_legacy_non_api_routes_return_403(
+        self, read_only_client: TestClient, path: str
+    ) -> None:
+        """旧 HTMX 経路は匿名で読めない (run ログの露出、2026-12-09)。"""
+        res = read_only_client.get(path, follow_redirects=False)
+        assert res.status_code == 403
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "//runs/1/log",
+            "/%72uns/1/log",  # %72 = 'r'
+            "/runs/1/log/",
+            "/runs;x/1/log",
+            "/./runs/1/log",
+            "/static/../runs/1/log",
+        ],
+    )
+    def test_path_variants_do_not_reach_runs(self, read_only_client: TestClient, path: str) -> None:
+        """正規化の差で旧経路に届かない (判定とルーティングは同じ scope path を見る)。"""
+        res = read_only_client.get(path, follow_redirects=False)
+        assert res.status_code in (403, 404)
+        assert "pipeline" not in res.text[:200]
+
+    def test_head_on_legacy_route_returns_403(self, read_only_client: TestClient) -> None:
+        assert read_only_client.head("/runs/1/log").status_code == 403
+
+    @pytest.mark.parametrize("method", ["post", "put", "delete"])
+    def test_write_on_legacy_route_returns_403(
+        self, read_only_client: TestClient, method: str
+    ) -> None:
+        res = getattr(read_only_client, method)("/runs/1/log")
+        assert res.status_code == 403
+
+    @pytest.mark.parametrize("path", ["/app", "/app/news", "/auth/login", "/static/style.css"])
+    def test_public_entrypoints_are_not_blocked(
+        self, read_only_client: TestClient, path: str
+    ) -> None:
+        """default-deny にしても、SPA・認証導線・静的資産は匿名で届く (公開サイトを壊さない)。"""
+        res = read_only_client.get(path, follow_redirects=False)
+        assert res.status_code != 403
 
     def test_public_get_passes_through(self, read_only_client: TestClient) -> None:
         res = read_only_client.get("/api/v1/runtime-flags")
@@ -259,6 +349,14 @@ class TestTier1Access:
 
     def test_blocked_get_stays_403_when_anonymous(self, access_client: TestClient) -> None:
         assert access_client.get("/api/v1/jobs").status_code == 403
+
+    def test_legacy_route_is_403_anonymous_but_open_to_authenticated(
+        self, access_client: TestClient
+    ) -> None:
+        """旧経路は匿名では 403。Access 認証済みの運用者 (Tier1) は従来どおり届く。"""
+        assert access_client.get("/runs/1/log", follow_redirects=False).status_code == 403
+        authed = access_client.get("/runs/1/log", headers=_auth(), follow_redirects=False)
+        assert authed.status_code != 403
 
     def test_blocked_get_stays_403_with_invalid_token(self, access_client: TestClient) -> None:
         res = access_client.get("/api/v1/jobs", headers=_auth("forged"))
