@@ -38,6 +38,7 @@ _HASH_LINE_RE = re.compile(r"^[0-9a-fA-F]{32,}$")
 _IP_LINE_RE = re.compile(r"^\d{1,3}(?:\[?\.\]?\d{1,3}){3}(?::\d+)?$")
 _IDENT_MARK_RE = re.compile(r"[0-9./_:]")
 _IDENT_MIN_CHARS = 6
+_SENTENCE_END_CHARS = ".,;:!?)]}\"'」』…"
 _INLINE_URL_RE = re.compile(r"(?:https?|hxxps?)://[^\s<>\"'「」）)\]]+", re.IGNORECASE)
 _TRAILING_PUNCT = ".,;:!?、。"
 _FENCE = "```"
@@ -63,7 +64,10 @@ def is_retainable_line(line: str) -> bool:
     if _HASH_LINE_RE.match(stripped) or _IP_LINE_RE.match(stripped):
         return True
     single = len(stripped.split()) == 1 and stripped.isascii()
-    return single and len(stripped) >= _IDENT_MIN_CHARS and bool(_IDENT_MARK_RE.search(stripped))
+    if not single or len(stripped) < _IDENT_MIN_CHARS:
+        return False
+    # 文末の句読点・閉じ括弧は識別子の印に数えない (折り返された文末の 1 語 "machine." は保持しない)
+    return bool(_IDENT_MARK_RE.search(stripped.rstrip(_SENTENCE_END_CHARS)))
 
 
 @dataclass(frozen=True)

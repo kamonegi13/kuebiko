@@ -41,8 +41,12 @@ class TestAnonymousSurface:
 
     def test_spa_and_assets_stay_public(self) -> None:
         """API 以外 (SPA shell / assets / 認証導線) は公開のまま — 弾くと画面が出ない。"""
-        for path in ("/", "/app", "/app/news", "/assets/index-abc.js", "/auth/login"):
+        for path in ("/", "/app", "/app/news", "/app/assets/index-abc.js", "/auth/login"):
             assert is_public_get(path)
+
+    def test_root_assets_path_is_default_deny(self) -> None:
+        """SPA の資産は /app/assets 配下。ルート直下の /assets は使われないので公開しない (default-deny)。"""
+        assert not is_public_get("/assets/index-abc.js")
 
     def test_allowlist_contains_no_operational_api(self) -> None:
         """allowlist に運用系を足していないか (増やすときの歯止め)。"""

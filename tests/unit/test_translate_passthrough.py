@@ -42,6 +42,8 @@ def test_passthrough_mode_defaults_and_values(monkeypatch: pytest.MonkeyPatch) -
         "d41d8cd98f00b204e9800998ecf8427e",
         "10.0.0.1:8080",
         "evil.example.test",
+        "CVE-2026-12345.",
+        "evil.example.test.",
         "![logo](https://example.test/a.png)",
     ],
 )
@@ -50,7 +52,19 @@ def test_is_retainable_line_true(line: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "line", ["Introduction", "The attackers used " + URL_A, "", "co-operation"]
+    "line",
+    [
+        "Introduction",
+        "The attackers used " + URL_A,
+        "",
+        "co-operation",
+        # 折り返された文の末尾 1 語は識別子ではない (述語がトークンに入って訳が文にならない)
+        "machine.",
+        "werden.",
+        "reads.",
+        "option).",
+        "Loading...",
+    ],
 )
 def test_is_retainable_line_false(line: str) -> None:
     assert not is_retainable_line(line)
