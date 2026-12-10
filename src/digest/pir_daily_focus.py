@@ -407,7 +407,9 @@ async def _generate_llm_summary(
     場合は空文字 (呼び出し側は既存の LLM 失敗時と同じ扱いで headline のみにする)。
     """
     use_v6 = focus_v6.is_enabled(str(getattr(llm, "model", "")))
-    v6_prompt = focus_v6.build_prompt(pir, matches) if use_v6 else None
+    v6_prompt = (
+        focus_v6.build_prompt(pir, matches, str(getattr(llm, "model", ""))) if use_v6 else None
+    )
     if use_v6 and v6_prompt is None:
         _log.warning("daily_focus_v6_prompt_unavailable_fallback", pir_id=pir.id)
     prompt = v6_prompt if v6_prompt is not None else _build_prompt(pir, matches)

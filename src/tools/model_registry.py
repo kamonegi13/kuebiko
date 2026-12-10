@@ -37,6 +37,9 @@ class ModelCapability:
     evidence_fields: bool = False
     #: v6.2 の SIR 別の要点の形を学習した
     focus_v6: bool = False
+    #: v6.3 (短い答え) の SIR 別の要点を学習した (2026-12-11 の教師 pir_focus_v63)。
+    #: focus_v6 と同時に立てる (v6.3 は v6 の経路の中で文面だけを替える)
+    focus_v63: bool = False
     #: 判断の分類器・IOC 検証・ACH 補助・重複判定を専用の印で学習した (s24b 以降)
     new_task_markers: bool = False
     #: 印を付けても学習していない step (``Step`` の値)。印を付けない
@@ -190,6 +193,8 @@ EVIDENCE_EXACT: Final[frozenset[str]] = frozenset(_names(match="exact", flag="ev
 EVIDENCE_PREFIXES: Final[tuple[str, ...]] = _names(match="prefix", flag="evidence_fields")
 #: v6 の要点の形を学習した系統 (前方一致)
 FOCUS_V6_PREFIXES: Final[tuple[str, ...]] = _names(match="prefix", flag="focus_v6")
+#: v6.3 (短い答え) の要点を学習した系統 (前方一致。2026-12-11 時点で登録なし = 全モデル v6.2)
+FOCUS_V63_PREFIXES: Final[tuple[str, ...]] = _names(match="prefix", flag="focus_v63")
 #: 専用の印で新しい課題を学習した系統 (前方一致)
 NEW_TASK_PREFIXES: Final[tuple[str, ...]] = _names(match="prefix", flag="new_task_markers")
 #: 名前 → 学習していない step の値 (完全一致 / 前方一致の登録名をそのまま鍵にする)

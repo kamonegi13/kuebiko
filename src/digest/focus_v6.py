@@ -23,7 +23,7 @@ import jinja2
 import yaml
 
 from src.logging_config import get_logger
-from src.tools.model_registry import FOCUS_V6_PREFIXES
+from src.tools.model_registry import FOCUS_V6_PREFIXES, FOCUS_V63_PREFIXES
 
 _log = get_logger(__name__)
 
@@ -33,6 +33,13 @@ FLAG_ENV = "PIR_FOCUS_PROMPT_V6"
 V6_MODEL_FAMILIES: tuple[str, ...] = FOCUS_V6_PREFIXES
 
 RUBRIC_PATH = Path("config/prompts/pir_daily_focus_rubric_v6_2.yaml")
+
+#: v6.3 (短い答え、2026-12-11)。v6.2 の 3 節を置き換えた文面で、学習したモデルにだけ使う
+#: (教師 data/mlx/teacher/pir_focus_v63.jsonl と同じ入力。文面だけ先に替えると崩れる = 12-10 の C)。
+RUBRIC_PATH_V63 = Path("config/prompts/pir_daily_focus_rubric_v6_3.yaml")
+
+#: v6.3 を学習した系統 (前方一致)。登録が無い間は全モデル v6.2 のまま
+V63_MODEL_FAMILIES: tuple[str, ...] = FOCUS_V63_PREFIXES
 
 #: v6.2 の出力は 470 字前後 (最大 600 字弱、c3 80 件の試験) で、従来の 256 トークンでは切れる。
 #: 暴走の上限も兼ねる (日本語 1 字 ≈ 1-1.5 トークン、600 字でも 900 を超えない)。
@@ -55,9 +62,14 @@ def is_enabled(model: str) -> bool:
     return str(model).strip().startswith(V6_MODEL_FAMILIES)
 
 
-@lru_cache(maxsize=1)
-def load_template() -> jinja2.Template | None:
-    """v6.2 の合成テンプレート (失敗したら None = 呼び出し側は従来の文面へ)。"""
+def uses_v63(model: str) -> bool:
+    """この呼び出しで v6.3 の文面を使うか (v6.3 を学習したモデルだけ。flag では強制しない)。"""
+    return bool(V63_MODEL_FAMILIES) and str(model).strip().startswith(V63_MODEL_FAMILIES)
+
+
+@lru_cache(maxsize=2)
+def load_template(rubric_path: Path = RUBRIC_PATH) -> jinja2.Template | None:
+    """v6.x の合成テンプレート (失敗したら None = 呼び出し側は従来の文面へ)。"""
     from src.prompts.prompt_store import build_prompt_environment, compose_prompt_source
     from src.prompts.registry import get_spec
     from src.prompts.rubric_model import SummarizerRubric
@@ -66,20 +78,24 @@ def load_template() -> jinja2.Template | None:
     if spec is None:
         return None
     try:
-        raw: Any = yaml.safe_load(RUBRIC_PATH.read_text(encoding="utf-8"))
+        raw: Any = yaml.safe_load(rubric_path.read_text(encoding="utf-8"))
         rubric = SummarizerRubric.model_validate(raw)
         source = compose_prompt_source(spec, rubric)
         if source is None:
             return None
         return build_prompt_environment(spec, spec.legacy_path).from_string(source)
     except Exception as e:  # noqa: BLE001  合成失敗でも朝ブリーフは従来の文面で走らせる
-        _log.warning("pir_focus_v6_template_failed", error_type=type(e).__name__)
+        _log.warning(
+            "pir_focus_v6_template_failed",
+            rubric=rubric_path.name,
+            error_type=type(e).__name__,
+        )
         return None
 
 
-def build_prompt(pir: Any, matches: list[Any]) -> str | None:
-    """v6.2 のプロンプト (テンプレートが作れなければ None)。"""
-    template = load_template()
+def build_prompt(pir: Any, matches: list[Any], model: str = "") -> str | None:
+    """v6.2 (v6.3 を学習したモデルなら v6.3) のプロンプト (テンプレートが作れなければ None)。"""
+    template = load_template(RUBRIC_PATH_V63 if uses_v63(model) else RUBRIC_PATH)
     if template is None:
         return None
     return template.render(pir=pir, matches=matches)

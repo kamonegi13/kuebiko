@@ -1,0 +1,48 @@
+# SIR 別の要点 v6.3 (短い答え、2026-12-11)。v6.2 の 3 節 (mission / 出力ルール / 横断パターン) を置き換えた版。
+# 使われ方: src/digest/focus_v6.py が focus_v63 を学習したモデル (model_registry の focus_v63) のときだけ読む。
+# 教師 = data/mlx/teacher/pir_focus_v63.jsonl の入力 (置き換えは data/eval/focus_teacher_trial_1210/trial_r2.py の to_v63 と同一。
+# 一致は tests/unit/test_pir_focus_v63.py が固定)。設計 docs/design/pir_focus_short_answer_teacher.md
+schema_version: 1
+intro: ''
+sections:
+- field_id: mission
+  kind: rubric
+  title: ミッション (分析指示)
+  body: '**ある特定の SIR (収集要求)** に直近 24h で match した article を分析し、
+
+    **本日この SIR 領域で押さえるべき要点** を書いてください。目的は SIR の問いに答えることです。match した article は照合済みなので、それらを根拠に、本日この SIR について何が言えるかを答えてください。'
+  note: ''
+- field_id: output_length_style
+  kind: rubric
+  title: '出力ルール (短い答え: 最初の文で SIR に答え・記事ごとに核心 1 文)'
+  body: '## 出力ルール
+
+    - SIR の問いへの本日の答えを平叙文で書く。最初の文で、本日この SIR 領域で最も重要な動き (誰が・何を・何に対して) を述べる (単独で読める 1 文)
+
+    - match した article は 1 件ずつ、SIR に効く核心の事実 (誰が・何を・何に対して・影響・留保) を 1 文で書く (細部・背景は書かない)。最初の文の根拠になった article は、最初の文で足りれば追加の文は不要
+
+    - 1 文は 1 つの article だけを根拠にし、その article が書く行為者を主語にする (報じた媒体・調査した組織・被害組織・攻撃者を入れ替えない)
+
+    - match した article が SIR に当たらないとは書かない。動きが無いとも書かない'
+  note: ''
+- field_id: proper_noun_requirement
+  kind: rubric
+  title: 固有名詞優先・generic 表現禁止
+  body: '- actor 名 / TTP / 標的セクター・国 など **固有名詞優先**。「活動が活発化」「注意が必要」のような generic 表現は禁止'
+  note: ''
+- field_id: pattern_detection
+  kind: rubric
+  title: 横断パターンの指摘
+  body: '- **各事実は必ず 1 つの article のみに基づいて書く** (複数 article の数値・事例を 1 つの事実に混ぜない)。共通点の文は、複数 article に **同一のアクター名・同一の CVE** があり、その名前を明示するときだけ書く'
+  note: ''
+- field_id: no_speculation
+  kind: rubric
+  title: 推測禁止
+  body: '- 推測は禁止、article で言及されている事実のみ使用 (留保表現「とされる」「推定」はそのまま残す)。article に無い一般論・評価・注意喚起は書かない'
+  note: ''
+- field_id: output_format_only
+  kind: rubric
+  title: 出力形式 (本文のみ)
+  body: '- 出力は **要点本文のみ**、見出し / 前置き / 箇条書き禁止'
+  note: ''
+examples: []
