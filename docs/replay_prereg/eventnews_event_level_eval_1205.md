@@ -41,5 +41,15 @@ B25 は開発用)。1 経路の判定 (`EVENTNEWS_ONE_PATH`、ブランチ `feat
 
 ## 5. 凍結の記録 (抽出の後、正解の前に書く)
 
-- (未) 母集団の事象数・A / B / C の数・各ファイルの sha256:
+- **A・B (記録 2026-12-10 15:20 JST、抽出 = DB 2026-12-10T06:20:20Z、SELECT のみ)**: 母集団 189 事象 (吸収の木を辿って記事 2 件以上を数える。B25 との重なり 0)。
+  A 60 (うち B の条件に当たる 19 は A に数える)・B 38 (条件に当たる残りの全件、60 未満)・メンバーの延べ 399。
+  道具 `data/eval/event_level_1205/sample.py` 19c25a3a7a75e8506d40fd34b2493547e51ef51fe7bda3e01aa89d35cacc3700 /
+  `sample.jsonl` 11e14be8ad4df8613438a4f4060c61260934c5761f06f193d3e45baedd1823e2。
+  B の条件 (i) の照合鍵は `src/cti/dedup_v2.org_keys`、(iii) の日報の形は `src/eventnews/digest_form.is_digest_article` / `is_newsletter_article` (原題・URL・本文冒頭 600 字)。
+- **正解の道具** `label.py` 33feb4cc50d8778ddeee998e72dffb4fb9e7e75337e93388790102ce2f0cdc5d (Opus 5.5 high、事象 1 件 = 1 回、上限 260 回)。
+  指示の sha256 310fd73bc2f634292019c8e6b4a1cde8d318985ab359cafc4fcce7c5089dda56。
+  **逸脱 (正解の前に記録)**: 指示の定義は §1〜§1.2 でなく、いまの「## 1. 定義」節の全文 (§1〜§1.4。§1.3 範囲・§1.4 論評は 11-28 の登録の後に定義の文書へ入った)。
+  無作為の回収 1205 と同じ版の定義で正解を付けるため。包含 (別々の事案を並べた記事) は `multi_incident_members` で別に受け、純度は
+  厳しい数え方 (包含の記事が 1 つでもあれば純でない) と緩い数え方 (包含の記事を除いて 1 事案なら純) の両方を出す。
+- **C**: 影の記録の窓 (12-05〜12-11) が閉じた後に抽出する (未)。
 - τ = 0.7495、モデルファイル `config/models/pair_judge_v3.json` (ブランチ `feat/grouping-one-path`、木は 6123c95a と同じで kinds_model の欄だけ足した版) の sha256 `08e1ca1d44b0d26383b7945a0af0fd19834bb821eece5261f1c99ecfaa7ddb49` (11-28 に固定。正解の後に学び直さない)
