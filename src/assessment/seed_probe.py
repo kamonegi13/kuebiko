@@ -65,10 +65,35 @@ _LOGGED_IDS_MAX = 60
 
 SeedProbeMode = Literal["off", "shadow"]
 
+SEED_E2_ENV = "LEDGER_SEED_E2"
+
 
 def seed_probe_mode() -> SeedProbeMode:
     """``LEDGER_SEED_PROBE``。``shadow`` だけが有効 (``1`` は未実装 = off)。"""
     return "shadow" if os.environ.get(SEED_PROBE_ENV, "0").strip().lower() == "shadow" else "off"
+
+
+def seed_e2_apply_enabled() -> bool:
+    """``LEDGER_SEED_E2=1`` のとき、E2 が外すと判定した行を開設の根拠から実際に外す (既定 0 = 記録のみ)。"""
+    return os.environ.get(SEED_E2_ENV, "0").strip() == "1"
+
+
+@dataclass(frozen=True)
+class E2Applied:
+    """E2 を適用した後の開設の根拠 (入力は変えず新しい tuple を返す)。"""
+
+    expanded: tuple[str, ...]
+    hist_ids: tuple[str, ...]
+    removed_count: int
+
+
+def apply_e2(expanded: Sequence[str], hist_ids: Sequence[str], removed: Sequence[str]) -> E2Applied:
+    """E2 が外す行 (``removed``) を拡張と過去文脈から除く。塊の行は ``removed`` に入らない (e2_would_keep)。"""
+    gone = frozenset(removed)
+    kept_expanded = tuple(a for a in expanded if a not in gone)
+    kept_hist = tuple(a for a in hist_ids if a not in gone)
+    count = (len(expanded) - len(kept_expanded)) + (len(hist_ids) - len(kept_hist))
+    return E2Applied(kept_expanded, kept_hist, count)
 
 
 def run_deadline(clock: Callable[[], float] = time.monotonic) -> float:
@@ -284,8 +309,12 @@ __all__ = [
     "SEED_PROBE_THRESHOLDS",
     "SeedProbeResult",
     "claim_cosines",
+    "SEED_E2_ENV",
+    "E2Applied",
+    "apply_e2",
     "e2_split",
     "e2_would_keep",
+    "seed_e2_apply_enabled",
     "run_deadline",
     "seed_origins",
     "run_seed_probe_shadow",

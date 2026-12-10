@@ -395,6 +395,15 @@ flags:
   decide_by: '2026-12-12'
   decision: '事前登録 docs/replay_prereg/evidence_link_probe.md §9: seed の層で問い + しきい値が線 1 合格 (別事案の残り 0.122・関連の行を失う 0.045)。shadow の新しい記録から Opus で確かめ、しきい値を決め直してから適用 (適用は未実装)'
   doc: CLAUDE.md §7 (11-29)
+- name: LEDGER_SEED_E2
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: judging
+  decide_by: '2026-12-19'
+  decision: '事前登録 docs/replay_prereg/seed_filter_combo_1204.md §8: E2 (塊は常に残す・塊以外は p2 ≥ 0.15 かつ cos ≥ 0.5) は確認用で別事案の残り 0.053 (上限 0.14)・関係ありを外す 0/54 で合格。1 = 外すと判定した拡張・過去文脈の行を開設の根拠から実際に外す (probe が走る)。適用後 1 週間の開設を D1 の基準で再確認してから開設の上限 8→12 (§7.4)'
+  doc: docs/replay_prereg/seed_filter_combo_1204.md
 - name: SPOTLIGHT_TAIL_V2
   code_default: '0'
   compose_default: 'shadow'

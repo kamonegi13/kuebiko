@@ -215,3 +215,30 @@ def test_claim_cosines_with_injected_embed() -> None:
     got = asyncio.run(sp.claim_cosines("c", ["a0", "a1", "a2"], R(), embed))
     assert got["a0"] == pytest.approx(1.0) and got["a1"] == pytest.approx(0.0)
     assert "a2" not in got
+
+
+@pytest.mark.parametrize(
+    ("raw", "on"),
+    [(None, False), ("", False), ("0", False), ("shadow", False), ("1", True), (" 1 ", True)],
+)
+def test_e2_apply_flag(monkeypatch: pytest.MonkeyPatch, raw: str | None, on: bool) -> None:
+    if raw is None:
+        monkeypatch.delenv("LEDGER_SEED_E2", raising=False)
+    else:
+        monkeypatch.setenv("LEDGER_SEED_E2", raw)
+    assert sp.seed_e2_apply_enabled() is on
+
+
+def test_apply_e2_removes_only_removed_ids_and_keeps_order() -> None:
+    expanded = ["c1", "e1", "e2", "e3"]
+    hist = ["h1", "h2"]
+    out = sp.apply_e2(expanded, hist, removed=("e2", "h1", "zzz"))
+    assert out.expanded == ("c1", "e1", "e3")
+    assert out.hist_ids == ("h2",)
+    assert out.removed_count == 2  # 実在した 2 件 (zzz は数えない)
+    assert expanded == ["c1", "e1", "e2", "e3"]  # 入力は変えない
+
+
+def test_apply_e2_without_removed_is_identity() -> None:
+    out = sp.apply_e2(["a", "b"], ["h"], removed=())
+    assert (out.expanded, out.hist_ids, out.removed_count) == (("a", "b"), ("h",), 0)

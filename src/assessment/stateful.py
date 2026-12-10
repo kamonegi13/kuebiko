@@ -64,9 +64,11 @@ from src.assessment.revision_grounding import (
 )
 from src.assessment.seed_cluster_filter import apply_seed_cluster_filter
 from src.assessment.seed_probe import (
+    apply_e2,
     claim_cosines,
     run_deadline,
     run_seed_probe_shadow,
+    seed_e2_apply_enabled,
     seed_origins,
     seed_probe_anchors,
     seed_probe_mode,
@@ -1674,7 +1676,9 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     # LEDGER_SEED_STRICT: まとめ記事 (article_kinds) の判定に使う種別 (旗が off なら引かない)
     seed_kinds = _load_seed_kinds(repo, pool_ids)
     # LEDGER_SEED_PROBE (shadow): 開設の seed に問いを当てて確率を記録するだけ。run 全体の時間の期限
-    seed_probe_on = seed_probe_mode() == "shadow"
+    # LEDGER_SEED_E2=1: 問いの結果 (E2) で拡張・過去文脈の行を実際に外す (probe も走る)
+    seed_e2_apply = seed_e2_apply_enabled()
+    seed_probe_on = seed_probe_mode() == "shadow" or seed_e2_apply
     seed_probe_deadline = run_deadline() if seed_probe_on else 0.0
     for c in detected.open:
         cid = _safe_claim_id(now_iso, bundle_variant, c.article_ids, c.claim)
@@ -1779,10 +1783,11 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             situation_ref=cid,
         )
         hist_ids = list(seeds.hist_ids)
-        if seed_probe_on:  # 出力は変えない (例外は run_seed_probe_shadow が握る)
+        e2_removed_count = 0
+        if seed_probe_on:  # 旗が shadow のとき出力は変えない (例外は run_seed_probe_shadow が握る)
             probe_ids = [*expanded, *hist_ids]
             origins = seed_origins(c.article_ids, expanded, hist_ids)
-            await run_seed_probe_shadow(
+            probe_result = await run_seed_probe_shadow(
                 claim=c.claim,
                 article_ids=probe_ids,
                 # 塊の記事だけから anchors を作る (別事案の entity で Yes に寄らない)
@@ -1793,6 +1798,11 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 situation_ref=cid,
                 run_deadline=seed_probe_deadline,
             )
+            if seed_e2_apply:  # 問えなかった行・塊の行は外さない (e2_removed に入らない)
+                applied = apply_e2(expanded, hist_ids, probe_result.e2_removed)
+                expanded = list(applied.expanded)
+                hist_ids = list(applied.hist_ids)
+                e2_removed_count = applied.removed_count
         sources = []
         tier_by_id = {}
         for aid in expanded:
@@ -1832,7 +1842,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 "scope_expanded": False,
                 "was_dormant": False,
                 "bundle_cid": cid,
-                "seed_dropped": len(seeds.dropped),
+                "seed_dropped": len(seeds.dropped) + e2_removed_count,
             }
         )
         opened_count += 1
