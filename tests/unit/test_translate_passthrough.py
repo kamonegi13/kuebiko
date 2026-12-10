@@ -51,6 +51,20 @@ def test_is_retainable_line_true(line: str) -> None:
     assert is_retainable_line(line)
 
 
+@pytest.mark.parametrize("line", ["HOROWITZ:", "LINDSAY:", "JOHN SMITH:", "O'BRIEN:"])
+def test_speaker_label_is_retained(line: str) -> None:
+    # 話者名 (大文字の名前 + コロン) は固有名詞なので訳さず原文のまま残す
+    assert is_retainable_line(line)
+
+
+@pytest.mark.parametrize(
+    "line", ["Description:", "Resolution:", "References:", "Pressekontakt:", "endpoint:", "NOTE"]
+)
+def test_field_label_is_not_retained(line: str) -> None:
+    # 項目ラベルは訳す (大文字の名前でない)
+    assert not is_retainable_line(line)
+
+
 @pytest.mark.parametrize(
     "line",
     [

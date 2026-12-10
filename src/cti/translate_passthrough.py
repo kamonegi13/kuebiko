@@ -36,6 +36,8 @@ _URL_LINE_RE = re.compile(r"^(?:(?:https?|hxxps?)://|www\.)\S+$", re.IGNORECASE)
 _IMAGE_LINE_RE = re.compile(r"^!\[[^\]]*\]\([^)]*\)$")
 _HASH_LINE_RE = re.compile(r"^[0-9a-fA-F]{32,}$")
 _IP_LINE_RE = re.compile(r"^\d{1,3}(?:\[?\.\]?\d{1,3}){3}(?::\d+)?$")
+# 話者名のラベル (大文字の名前 + コロン、"HOROWITZ:" / "JOHN SMITH:")。固有名詞なので訳さず保持する
+_SPEAKER_LABEL_RE = re.compile(r"^[A-Z][A-Z .'-]{1,38}:$")
 _IDENT_MARK_RE = re.compile(r"[0-9./_:]")
 _IDENT_MIN_CHARS = 6
 _SENTENCE_END_CHARS = ".,;:!?)]}\"'」』…"
@@ -62,6 +64,8 @@ def is_retainable_line(line: str) -> bool:
     if _URL_LINE_RE.match(stripped) or _IMAGE_LINE_RE.match(stripped):
         return True
     if _HASH_LINE_RE.match(stripped) or _IP_LINE_RE.match(stripped):
+        return True
+    if _SPEAKER_LABEL_RE.match(stripped):
         return True
     single = len(stripped.split()) == 1 and stripped.isascii()
     if not single or len(stripped) < _IDENT_MIN_CHARS:
