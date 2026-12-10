@@ -65,3 +65,8 @@
 ## 8. 凍結の記録 (抽出の後、正解と v2 の確率の前に書く)
 
 - 抽出の道具 (抽出の前に記録): `data/eval/scope_v2_1210/build.py` e30e8b29e26f8dc011f2dc67affc0779c783bc2593a02118f8f87a09bf3be795
+- 抽出 (2026-12-10 22:0x、DB の読み取りのみ): 層の母数 dev 単一 756・一括 46・複数 82・なし 122 / test 単一 650・一括 63・複数 87・なし 124 (§3 の計数と一致)。標本 240 (各層 dev 20・test 40)、うち R が外す 19、本文の無い記事 0。
+  `items.json` 7a91d5713c5890356779b13823262c3db6567ece551dcc408b80e7aaf39cd5a0 / `pop.json` e74b39b82c101c38841b418ce62d458ffc696a83061228815bd7cc2c6b08b916
+- v2 の確率 `probe.py` cf8bb70d96ead46f937acfa9763516ee63ef15f8aa852b0aba1f4bd1a6a2ac3a / `gpu_job.sh` f9ce845cb8639836246ec1f30162d3a6e37c4af4f0c315315d129ee80ee42751 (v1 の文面に版 9d60d03a2d72 を確かめてから 2 か所を置き換える。文面は §4 のとおり)
+- 正解 `label.py` d04814af1971bf340e751e6f521b0acc46633af106168f5903ffc08288e2a250。定義はコンテナに docs が無いため写し `definition.md` (d5d67006…、docs/event_identity_definition.md の 12-10 の版と同一) から §1.3〜§1.4 を切り出す。並行 3・上限 560 回
+- 集計 `analyze.py` 2ad73c36982926f376bdff203064ca240cae93a814814b9da93e0b3fc9b3536e (正解 = 2 回以上一致したラベル、層の重みで母集団に直す、τ は dev で §4 の規則)
