@@ -141,6 +141,53 @@ def test_provenance_missing_counts_every_row_and_multiple_versions_fail(tmp_path
     assert gate.check_provenance(rows, {}).violations == 1  # 版が 2 種類
 
 
+_AUDIT = {"judge": "j", "rubric": "a1", "verdict": "問題なし", "source": "s"}
+
+
+def test_multiple_versions_pass_when_every_row_has_same_audit(tmp_path: Path) -> None:
+    meta = {"teacher": "t", "effort": "medium", "rubric": "v1", "input_sha": "x"}
+    rows = _rows(
+        tmp_path,
+        [
+            _row(_summary_user(), _summary_out(), meta={**meta, "audit": _AUDIT}),
+            _row(
+                _summary_user("b"),
+                _summary_out(),
+                meta={**meta, "rubric": "v2", "audit": {**_AUDIT, "verdict": "軽微のみ"}},
+            ),
+        ],
+    )
+    res = gate.check_provenance(rows, {})
+    assert res.violations == 0
+    assert res.detail["tasks_versions_unified_by_audit"] == {"summary": ["j/a1"]}
+
+
+@pytest.mark.parametrize(
+    "second_audit",
+    [
+        None,  # 監査の無い行がある
+        {**_AUDIT, "rubric": "a2"},  # 監査の基準が違う
+        {**_AUDIT, "judge": "k"},  # 判定者が違う
+        {**_AUDIT, "verdict": "重い問題あり"},  # 重い問題の行が残っている
+    ],
+)
+def test_multiple_versions_still_fail_without_uniform_clean_audit(
+    tmp_path: Path, second_audit: dict[str, str] | None
+) -> None:
+    meta = {"teacher": "t", "effort": "medium", "rubric": "v1", "input_sha": "x"}
+    second = {**meta, "rubric": "v2"}
+    if second_audit is not None:
+        second["audit"] = second_audit
+    rows = _rows(
+        tmp_path,
+        [
+            _row(_summary_user(), _summary_out(), meta={**meta, "audit": _AUDIT}),
+            _row(_summary_user("b"), _summary_out(), meta=second),
+        ],
+    )
+    assert gate.check_provenance(rows, {}).violations == 1
+
+
 def test_provenance_can_come_from_manifest(tmp_path: Path) -> None:
     rows = _rows(tmp_path, [_row(_summary_user(), _summary_out(), meta={"input_sha": "x"})])
     manifest = {"provenance": {"summary": {"teacher": "t", "effort": "m", "rubric": "r"}}}

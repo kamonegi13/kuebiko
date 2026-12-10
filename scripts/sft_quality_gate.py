@@ -310,10 +310,31 @@ def _provenance(r: Row, manifest: dict[str, Any]) -> dict[str, Any]:
     return {k: merged.get(k) for k in PROVENANCE_FIELDS if merged.get(k) not in (None, "")}
 
 
+AUDIT_CLEAN_VERDICTS = frozenset({"問題なし", "軽微のみ"})
+
+
+def _audit_key(meta: dict[str, Any]) -> str | None:
+    """行の監査の証跡 (判定者/基準)。重い問題の判定・欠けた欄なら None。"""
+    audit = meta.get("audit")
+    if not isinstance(audit, dict):
+        return None
+    judge, rubric = audit.get("judge"), audit.get("rubric")
+    if not judge or not rubric or audit.get("verdict") not in AUDIT_CLEAN_VERDICTS:
+        return None
+    return f"{judge}/{rubric}"
+
+
 def check_provenance(rows: list[Row], manifest: dict[str, Any]) -> CheckResult:
+    """生成の版 (rubric) は課題ごとに 1 つ。
+
+    例外: 版が複数でも、その課題の全行が同じ監査 (同じ判定者・同じ基準) を通り
+    重い問題の判定が 1 行も無いなら、基準は監査で揃っているとみなす (12-10 利用者承認)。
+    生成の版のラベルは書き換えない (出どころの記録として残す)。
+    """
     res = CheckResult("3_provenance")
     missing: Counter[str] = Counter()
     versions: dict[str, set[str]] = defaultdict(set)
+    audits: dict[str, set[str | None]] = defaultdict(set)
     for r in rows:
         if r.task == "none":
             continue  # 知識 QA は教師の出どころを持たない型 (別課題で扱う)
@@ -324,11 +345,19 @@ def check_provenance(rows: list[Row], manifest: dict[str, Any]) -> CheckResult:
             missing[r.task] += 1
         if "rubric" in prov:
             versions[r.task].add(str(prov["rubric"]))
+        audits[r.task].add(_audit_key(r.meta))
     multi = {t: sorted(v) for t, v in versions.items() if len(v) > 1}
-    res.violations += len(multi)
+    unified = {
+        t: sorted(str(k) for k in audits[t])
+        for t in multi
+        if len(audits[t]) == 1 and None not in audits[t]
+    }
+    failing = {t: v for t, v in multi.items() if t not in unified}
+    res.violations += len(failing)
     res.detail = {
         "rows_missing_fields_by_task": dict(missing),
-        "tasks_with_multiple_versions": multi,
+        "tasks_with_multiple_versions": failing,
+        "tasks_versions_unified_by_audit": unified,
     }
     res.add_example(
         "行に meta {teacher, effort, rubric, input_sha} か manifest.provenance[task] が必要"
