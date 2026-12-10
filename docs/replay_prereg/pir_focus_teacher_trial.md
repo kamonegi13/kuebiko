@@ -37,9 +37,12 @@ Opus がこの形 (2〜4 文・1 文 1 記事・主語は根拠の記事の行�
 
 Opus 上限 **400 回** (生成 + 検査 平均 1.5 巡 × 80 × 2 + 判定 80 + 予備)。約 $25〜35。
 
-## 7. 凍結の記録 (生成の前に書く)
+## 7. 凍結の記録 (生成の前に書く、2026-12-11 00:0x)
 
-(未)
+- 道具 `data/eval/focus_teacher_trial_1210/trial.py` f3f44d0ed60d6acabb2fb1c0615bc7decd0de1d224cd5a32c2711b1dbc1f47e6 (render / gates-selftest / generate / judge / report。§8 の改訂を反映)。
+- `rendered.jsonl` (v6.3 で描き直した 80 単位) 5a4ee57c421042540eb3854e776d31f8bd780246a6df26347d5ca3e24f647dee。記事数 1・2・3。
+- 生成と検査は合計 300 回で止める (判定 80 と合わせ §6 の上限 400 以内)。生成 rubric `pir_focus_teacher_v63_trial`・検査 `pir_focus_check_v63_trial`。
+- 自己テスト: 合成の例で G1〜G9 が発火し正常例は無発火。12-10 の A で G2 30/80 (既存の判定と同数)。
 
 ## 8. 改訂 (2026-12-10 23:5x、生成の前、利用者の指摘を受けて)
 
