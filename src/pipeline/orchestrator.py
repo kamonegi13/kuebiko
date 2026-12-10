@@ -33,7 +33,7 @@ from src.pipeline.briefing import (
     DegenerateBodyError,
     _process_article,
 )
-from src.pipeline.dedup_nonpush_root import record_nonpush_root_shadow
+from src.pipeline.dedup_nonpush_root import record_nonpush_root_shadow, should_release
 from src.pipeline.dedup_rule_shadow import record_dedup_rule_shadow
 from src.pipeline.dedup_strict_shadow import record_dedup_strict_shadow
 from src.pipeline.filters import (
@@ -1357,6 +1357,20 @@ async def run_pipeline(
             config=config,
         ):
             # 群化の定義 v2 の問いで別の事象と出た抑止は外す (DEDUP_PAIR_PROBE=1、2026-11-27)
+            gate_result = None
+        if gate_result is not None and should_release(
+            dedup_repo,
+            art_id=art_id,
+            channel=channel,
+            metadata=msg.metadata,
+            title=msg.title or "",
+            category=msg.category or "",
+            prior_article_id=gate_result.prior_article_id,
+            channel_push=channel_push,
+            pushed_in_run=posted_ids,
+            saved_only_in_run=web_only_ids,
+        ):
+            # 根が保存のみ・未配信の抑止は外して配信する (DEDUP_PUSH_ROOT_ONLY=1、既定 0)
             gate_result = None
         if gate_result is not None:
             suppressed_in_run.add(art_id)

@@ -9,7 +9,10 @@ docs/alert_miss_analysis.md §6 E1: 配信直前の重複判定は、根 (一致
 
 - ``0``: 何もしない
 - ``shadow``: その型の抑止をログ ``dedup_nonpush_root_shadow`` (記事 id・根の id・層・
-  新旧の channel のみ) に出す。**抑止の判定は一切変えない**。適用 (``1``) は未実装
+  新旧の channel のみ) に出す。**抑止の判定は一切変えない**
+- ``1``: その型の抑止を外して配信する (``should_release``、ログ ``dedup_nonpush_root_released``)。
+  **「保存のみの channel の記事を読者に届いたと数えない」という方針が前提** (利用者判断。
+  事前登録の追記 docs/replay_prereg/delivery_audit_fixes_1128.md の 12-09 の標本は定義で結果が動く)
 
 根が push されたかの判定:
 
@@ -38,6 +41,7 @@ _log = get_logger(__name__)
 
 DEDUP_PUSH_ROOT_ONLY_ENV = "DEDUP_PUSH_ROOT_ONLY"
 SHADOW_EVENT = "dedup_nonpush_root_shadow"
+RELEASE_EVENT = "dedup_nonpush_root_released"
 
 #: 根が push されなかった理由
 ROOT_NOT_DELIVERED = "not_delivered"
@@ -47,6 +51,11 @@ ROOT_SAVE_ONLY = "save_only"
 def enabled() -> bool:
     """``shadow`` のときだけ True (適用の ``1`` は未実装 = 0 と同じ)。"""
     return os.environ.get(DEDUP_PUSH_ROOT_ONLY_ENV, "0").strip().lower() == "shadow"
+
+
+def release_enabled() -> bool:
+    """``1`` のとき、根が push されていない抑止を外す。"""
+    return os.environ.get(DEDUP_PUSH_ROOT_ONLY_ENV, "0").strip() == "1"
 
 
 def layer_of(failure_reason: str) -> str:
@@ -148,14 +157,68 @@ def record_nonpush_root_shadow(
         _log.warning("dedup_nonpush_root_shadow_failed", error_type=type(e).__name__)
 
 
+def should_release(
+    repo: Any,
+    *,
+    art_id: str,
+    channel: str,
+    metadata: Mapping[str, object],
+    prior_article_id: str | None,
+    channel_push: Mapping[str, bool],
+    pushed_in_run: Collection[str],
+    saved_only_in_run: Collection[str],
+    title: str = "",
+    category: str = "",
+) -> bool:
+    """抑止を外して配信するか。旗が 1 かつ push 行きの記事の根が未 push のときだけ True。
+
+    根の照会に失敗したら False (抑止のまま)。例外は握る。
+    """
+    if not release_enabled() or not prior_article_id:
+        return False
+    try:
+        if not new_article_pushes(
+            channel=channel,
+            channel_push=channel_push,
+            metadata=metadata,
+            title=title,
+            category=category,
+        ):
+            return False
+        status = root_status(
+            root_id=prior_article_id,
+            pushed_in_run=pushed_in_run,
+            saved_only_in_run=saved_only_in_run,
+            channel_push=channel_push,
+            repo=repo,
+        )
+    except Exception as e:  # noqa: BLE001 — 失敗は抑止のまま (配信を増やす向きに倒さない)
+        _log.warning("dedup_nonpush_root_release_failed", error_type=type(e).__name__)
+        return False
+    if status is None:
+        return False
+    _log.info(
+        RELEASE_EVENT,
+        article_id=art_id,
+        prior_article_id=prior_article_id,
+        channel=channel,
+        root_channel=status[0],
+        root_reason=status[1],
+    )
+    return True
+
+
 __all__ = [
     "DEDUP_PUSH_ROOT_ONLY_ENV",
     "ROOT_NOT_DELIVERED",
     "ROOT_SAVE_ONLY",
+    "RELEASE_EVENT",
     "SHADOW_EVENT",
     "enabled",
     "layer_of",
     "new_article_pushes",
     "record_nonpush_root_shadow",
+    "release_enabled",
     "root_status",
+    "should_release",
 ]

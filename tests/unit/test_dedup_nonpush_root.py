@@ -126,3 +126,64 @@ class TestShadow:
                 raise RuntimeError("db")
 
         assert _record(_Boom()) == []
+
+
+class TestRelease:
+    """``DEDUP_PUSH_ROOT_ONLY=1``: 根が push されていない抑止を外して配信する (判定の適用)。"""
+
+    def _release(self, repo: Any, **kw: Any) -> bool:
+        base: dict[str, Any] = {
+            "art_id": "new1",
+            "channel": "alert",
+            "metadata": {},
+            "prior_article_id": "root1",
+            "channel_push": _PUSH,
+            "pushed_in_run": [],
+            "saved_only_in_run": [],
+        }
+        base.update(kw)
+        return dnr.should_release(repo, **base)
+
+    @pytest.mark.parametrize("raw", [None, "0", "shadow", "x"])
+    def test_only_mode_1_releases(self, monkeypatch: pytest.MonkeyPatch, raw: str | None) -> None:
+        if raw is None:
+            monkeypatch.delenv(_ENV, raising=False)
+        else:
+            monkeypatch.setenv(_ENV, raw)
+        assert self._release(_Repo({"root1": "watch"})) is False
+
+    def test_releases_when_root_saved_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert self._release(_Repo({"root1": "watch"})) is True
+
+    def test_releases_when_root_not_delivered(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert self._release(_Repo({"root1": None})) is True
+
+    def test_keeps_suppression_when_root_was_pushed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert self._release(_Repo({"root1": "alert"})) is False
+
+    def test_keeps_suppression_when_article_would_not_push(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert self._release(_Repo({"root1": "watch"}), channel="watch") is False
+
+    def test_run_local_roots(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert self._release(None, saved_only_in_run=["root1"]) is True
+        assert self._release(None, pushed_in_run=["root1"]) is False
+
+    def test_lookup_failure_keeps_suppression(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+
+        class _Broken:
+            def get_articles_by_ids(self, *a: Any, **k: Any) -> dict[str, Any]:
+                raise RuntimeError("db")
+
+        assert self._release(_Broken()) is False
+
+    def test_no_prior_keeps_suppression(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_ENV, "1")
+        assert self._release(_Repo({}), prior_article_id=None) is False

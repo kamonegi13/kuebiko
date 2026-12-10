@@ -489,10 +489,10 @@ flags:
   code_default: '0'
   compose_default: shadow
   prod_expected: null
-  values: 0|shadow
+  values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-12'
-  decision: '根が push されない channel (watch / japan_watch / 未配信) で抑止した push 行きの記事の記録を週 10 組ほど裁定し、抑止を外す適用 (未実装) を作るか決める'
+  decision: '根が push されない channel (watch / japan_watch / 未配信) で抑止した push 行きの記事の記録を週 10 組ほど裁定し、抑止を外す適用 (=1、12-10 に実装済み・本番は shadow のまま) に切り替えるか決める。前提は「保存のみの channel の記事を読者に届いたと数えない」方針 (delivery_audit_fixes_1128.md 12-09 追記)'
   doc: 'docs/alert_miss_analysis.md §6 E1、src/pipeline/dedup_nonpush_root.py'
 - name: DEDUP_RULE_SHADOW
   code_default: '0'
