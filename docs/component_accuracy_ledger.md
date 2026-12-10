@@ -25,8 +25,10 @@ Opus の費用の上限は $1,000 (12-10 に引き上げ)。
 6. **期日を過ぎた旗が多い。** registry の decide_by 超過は 12 本以上 (DEDUP_PAIR_PROBE・PAIR_JUDGE_V2・ORG_IDENTITY・MERGE_CLOSURE_RECHECK・
    MERGE_HUB_RESCUE_BLOCK・VICTIM_ORG_V2・CVE_SET・STALE_REGEN・AXES_LOW_JP_BREACH・ZH_TERMS・SYNTHESIS_CLAUSE_CHUNK・
    TRIAGE_BLOCKED_MATERIAL ほか)、判定結果の記載もほぼ無い。12-12 期日が 9 本。shadow が判定されないまま溜まっている。
-7. **資料の食い違い**: `VICTIM_COUNTRY_FILL` は CLAUDE.md が shadow、registry が本番 1。`VICTIM_COUNT_SCOPED` は registry が本番 1、監査が shadow と記述。
-   `EVENTNEWS_MERGE_HUB_SPLIT` は本番 on だが事前登録の確かめは判定不能のまま。台帳の最初の作業は、本番の実値との突き合わせ。
+7. **資料の食い違い (12-10 に本番で確認済み)**: `VICTIM_COUNTRY_FILL`・`VICTIM_COUNT_SCOPED`・`EVENTNEWS_MERGE_HUB_SPLIT` は
+   本番・`.env`・registry がそろって `1`。古いのは CLAUDE.md §7 の変更ログの記述だけ (現在値の正本は registry)。
+   未決 1 件: `VICTIM_COUNT_SCOPED=1` の後も `importance_v2.RULE_VERSION` は `2026-10-24.12` のままで、過去の記録の深刻さは付け直されていない
+   (上げるかは利用者判断)。`EVENTNEWS_MERGE_HUB_SPLIT` の事前登録の確かめは判定不能のまま (registry の code_default も空)。
 
 ## 2. 目標未達の部品 (差の大きい順、accuracy_targets の値)
 
@@ -49,14 +51,16 @@ Opus の費用の上限は $1,000 (12-10 に引き上げ)。
 
 | # | 欠陥 | 状態 | 直し |
 |---|---|---|---|
-| T1 | n21 の関門に `13_teacher_defects` が無い (s27 には有り・違反 0) | **確認済み** (a6 の関門に項目なし) | 関門へ追加し a8 で通す |
-| T2 | 翻訳の rubric 2 版の混在で `3_provenance` が落ちる | 旧 Sonnet 825 行を Opus で監査 (重い 7・監査不能 7 を除外、残りに証跡)。Opus 生成 133 行の監査中 | 関門の判定を「版が単一」から「全行が同じ監査を通過」へ直すかは利用者判断 (緩めず、証跡で判定) |
+| T1 | n21 の関門に `13_teacher_defects` が無い (s27 には有り・違反 0) | **済 (12-10)**: `gate_n21.py` に 13 / 18 を追加、a9 で違反 0 | — |
+| T2 | 翻訳の rubric 2 版の混在で `3_provenance` が落ちる | **済 (12-10、利用者承認)**: 全 1,023 行を同じ Opus 監査 (`n21-tr-v1`) で判定し証跡 `meta.audit` を付けた (重い問題 9・監査不能 7 を除外)。関門は「版が複数でも全行が同じ監査を通り重い判定が無い」ときだけ通す形に (46c6dcc7)。生成の版のラベルは書き換えていない | — |
 | T3 | 「3 回露出」は同一の入出力の複製。実効の量は一意数 (事象ニュース 724・Spotlight 271・総括 89・深掘り 90) | 事実 | 一意数で量を見る。必要なら新規の教師を足す |
-| T4 | valid が train と記事単位で重なる (Spotlight 321/321・深掘り 123/141・選定 265/292) | 事実 | 評価の独立性のため記事単位で分離 |
+| T4 | valid が train と記事単位で重なる (Spotlight 321/321・深掘り 123/141・選定 265/292) | **済 (12-10)**: 窓の課題は日付で区切り (Spotlight 11-05・深掘り 10-08・選定 10-25 以降を valid)、valid と記事 / src_key を共有する train を外した (一意で深掘り 4・選定 12・翻訳 1)。a9 で記事・src_key・入力の重なり 0 | — |
 | T5 | 被覆の穴: 事象ニュースの 4 記事以上は 5.8%・15 記事以上 0 件 (12-09 監査の巨大事象の混成が教師に無い) / 深掘りの窓は 5〜10 月で 11〜12 月が無い / 状況総括の教師は旧版 (本番はパターン版) | 事実 (総括は推定) | 巨大事象・直近月・パターン版・総括の教師を新規に作る |
 | T6 | 出どころ不明の行: s27 の pair 70・知識 QA 198・summary 390 (meta なし) | 事実 | 出どころを復元するか外す |
 | T7 | 深掘り本文は全件点検の記録なし (標本 6 件中 4 件に重い指摘)。Spotlight の「単一 source」系の語が 108/813 行に残る | 事実 | 全件点検・語の機械除去 |
-| T8 | manifest の `created` が全版で固定文字列 | 事実 | assembler を直す |
+| T8 | manifest の `created` が全版で固定文字列 | **済 (12-10)**: 組み立て時刻 (日本時間) を記録 | — |
+
+現行の最新: `data/mlx/dataset_n21_a9` (train 5,280 / valid 117、関門 全項目 PASS、12-10)。
 
 ## 4. 改修計画 (波ごと)
 
