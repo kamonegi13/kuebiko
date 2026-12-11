@@ -202,6 +202,22 @@ country_iso, country_raw, sector, size, model, prompt_version, created_at)。本
   判定は async (probe) で `decide_channel` は同期なので、inline の軸と同じく `_build_briefing` の async の段で先に問いを当て、
   結果を signals に渡す (`jp_urgent_routing.with_jp_urgent` の隣)
 
+
+### 6.1.1 問いの第 1 版の測定 (12-11 夜、D1 の 42 件、Opus なし)
+
+D1 の試験 180 件のうち jp_urgent の足が立つ 42 件 (正解 alert 37・境界 3・japan_watch 2) に、本番と同じ s26r・Gemma 4 の書式で第 1 版の問いを当てた
+(DB に記録を書かない、道具は scratchpad の gate_d1.py)。
+
+- argmax で「いいえ」は 7 件: 正解 alert 5・境界 1・japan_watch 1。**線 1 (失う alert ≤ 1) を満たさない**。
+- 落とした alert 5 件はすべて同じ型: **委託先 (提供元) への不正アクセスで、主題の組織の顧客の情報が漏えい**した記事。
+  正解 (Opus) と本書 §4・事前登録 subject_definition_check §2 の定義では主題の組織の data_exposure。モデルは「主題の組織自身」を
+  「主題の組織自身のシステム」と読んでいる。P(いいえ) は 0.93〜0.99 で、しきい値を上げても分けられない。
+- 12-11 の誤報 (主題の組織の情報は漏えいしていない) と、この型 (主題の組織の情報が委託先で漏えいした) を、第 1 版の問いは分けていない。
+
+判断: 第 1 版はデプロイしない (shadow も記録の材料として誤った問いになる)。問いの第 2 版は「主題の組織が持つ情報 (顧客・従業員の情報を含む) が、
+委託先経由を含めて漏えいした、または主題の組織の業務が止まったことが確認されているか」の向きに直す。**D1 は採点に使った標本なので第 2 版の
+調整には使わない**。第 2 版は §8.1 の新しい標本 S-H (Opus の正解) の開発側で文面を選び、試験側と D1 で線を測る。
+
 ### 6.2 (b) 本対処: 記録の課題と次の S モデル
 
 1. **b0 仕様の凍結**: §4 の形・課題の文面・印 `[task: victim_record]` を固定する。`task_prefix.STEP_TRAINED_ONLY_FAMILIES` に次の S 系統だけで登録する
