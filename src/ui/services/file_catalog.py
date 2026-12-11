@@ -443,6 +443,12 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "s24c のときだけ使う SIR 別の要点の文面 (DB は介さない。モデルが s24c 系、または "
         "PIR_FOCUS_PROMPT_V6=1。2026-10-22)",
     ),
+    "config/prompts/pir_daily_focus_rubric_v6_3.yaml": FileInfo(
+        "プロンプト",
+        "SIR 別の要点 v6.3 (短い答え、学習したモデル用)",
+        "model_registry の focus_v63 を立てたモデルにだけ使う文面 "
+        "(DB は介さない。v6.2 の 3 節の置き換え、2026-12-11)",
+    ),
     "config/prompts/summarizer_rubric_v8r4.yaml": FileInfo(
         "プロンプト",
         "記事要約の判定基準 v8r4 (s24c 用)",

@@ -1488,6 +1488,16 @@ def decide_channel(
     _log_vuln_extra_shadow(
         signals, decision, severity_axes=severity_axes, article_id=article_id, msg=msg
     )
+    from src.pipeline.jp_urgent_routing import log_jp_urgent_shadow
+
+    log_jp_urgent_shadow(
+        signals,
+        decision,
+        severity_axes=severity_axes,
+        article_id=article_id,
+        msg=msg,
+        body_text=body_text,
+    )
     return decision
 
 
@@ -1596,7 +1606,10 @@ def _enrich_signals_v2(
             jp=v2.jp,
             relevant=v2.relevant,
         )
-        return _with_vuln_extra(enriched, severity_axes=severity_axes, msg=msg)
+        enriched = _with_vuln_extra(enriched, severity_axes=severity_axes, msg=msg)
+        from src.pipeline.jp_urgent_routing import with_jp_urgent
+
+        return with_jp_urgent(enriched, severity_axes=severity_axes, msg=msg, body_text=body_text)
     except Exception as exc:  # noqa: BLE001 — 配信を止めない
         _log.warning("routing_signals_v2_enrich_failed", article_id=article_id, error=str(exc))
         return signals

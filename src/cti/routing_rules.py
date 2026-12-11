@@ -298,6 +298,13 @@ def _build_property_catalog() -> list[PropertySpec]:
             lambda s, _sq: s.vuln_extra_basis,
         ),
         PropertySpec(
+            "jp_urgent_basis",
+            "str",
+            "日本関連",
+            "日本の緊急 (確認済みの被害で停止・1 万件以上・大規模組織、ALERT_JP_URGENT)",
+            lambda s, _sq: s.jp_urgent_basis,
+        ),
+        PropertySpec(
             "jp",
             "str",
             "日本関連",

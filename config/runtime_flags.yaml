@@ -2339,6 +2339,15 @@ flags:
   decide_by: '2026-12-12'
   decision: 'shadow の vuln_extra_basis_shadow (changed=true) の記事を読み 1 にするか決める。1 の前に DB のルールセットへ V2.vuln_extra を足す (scripts/apply_m3b_routing_rules.py --apply)。12-03: 法執行・まとめ・被害なしの配布経路を除外し、重要インフラへの国家系の確認済み被害 (state_on_critical_harm) を足した (規則の値リストが変わったので DB へは足した後のルールで投入)'
   doc: '利用者判断 11-29 (4)、src/cti/vuln_extra_basis.py'
+- name: ALERT_JP_URGENT
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-18'
+  decision: 'D1 (docs/replay_prereg/alert_japan_urgent_d1.md §10) は回収 0.26→0.58・適合 0.95、量 13.6 件/日で線 4 に届かず。利用者判断 12-11「alert にすべきなら alert で通知するのが正しい」で量より回収を取る。1 の前に DB のルールセットへ V2.alert_jp_urgent を足す (scripts/apply_m3b_routing_rules.py --apply)'
+  doc: 'src/cti/jp_urgent_alert.py'
 - name: VICTIM_COUNTRY_FILL
   code_default: shadow
   compose_default: shadow

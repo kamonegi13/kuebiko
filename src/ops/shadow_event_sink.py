@@ -88,6 +88,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "japan_watch_push_bundle_excluded",
     "vuln_extra_basis_shadow",
     "dedup_nonpush_root_shadow",
+    # 12-11: 日本の緊急の alert (ALERT_JP_URGENT、D1)
+    "jp_urgent_alert_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

@@ -45,6 +45,19 @@ M3B_RULES: list[dict[str, Any]] = [
         },
     },
     {
+        # 利用者判断 (2026-12-11、D1): 日本の組織の確認済みの被害で緊急 (停止・件数 1 万以上・
+        # 大規模組織) のものは S3 でなくても alert。property は ALERT_JP_URGENT=1 のときだけ入る
+        # (src/cti/jp_urgent_alert.py)。旗 0 / shadow では空なので一致しない。
+        "id": "V2.alert_jp_urgent",
+        "label": "日本の確認済みの被害で緊急 (停止・1 万件以上・大規模組織)",
+        "channel": "alert",
+        "when": {
+            "property": "jp_urgent_basis",
+            "op": "in",
+            "value": ["jp_urgent_disruption", "jp_urgent_count", "jp_urgent_size"],
+        },
+    },
+    {
         "id": "V2.vuln",
         "label": "深刻 (S3) の悪用中の脆弱性 (関連性なし)",
         "channel": "vuln",

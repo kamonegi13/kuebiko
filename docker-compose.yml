@@ -466,6 +466,7 @@ services:
       # 配布経路の汚染・国家系の広域キャンペーンを vuln へ / 根が push されない抑止の記録 (0 / shadow / 1)
       JAPAN_WATCH_PUSH_CONFIRMED: ${JAPAN_WATCH_PUSH_CONFIRMED:-shadow}
       VULN_EXTRA_BASIS: ${VULN_EXTRA_BASIS:-shadow}
+      ALERT_JP_URGENT: ${ALERT_JP_URGENT:-shadow}
       DEDUP_PUSH_ROOT_ONLY: ${DEDUP_PUSH_ROOT_ONLY:-shadow}
       # 11-28 P7・P9・P8: 朝夕ブリーフの「速報で配信」節 / 前夜の夕の既報を朝に再掲しない /
       # PIR Daily Focus の該当しない要点を落とし 🔴 を high 3 件以上に (0 / shadow / 1)
