@@ -57,6 +57,9 @@ B25 は開発用)。1 経路の判定 (`EVENTNEWS_ONE_PATH`、ブランチ `feat
   `label_c.py` c8e70e1867569af6fbbc3068b5d6c652f55f6bc2bc0d6ee28ce357477e3c82bc (Opus 5.5 high、組 1 件 = 1 回、2 回目は左右を入れ替え、
   割れたら 3 回目の多数決、上限 200 回。語彙は週次裁定と同じ same / lineage / contains / different / boundary、指示は A・B と同じ版の定義 + 読み方 v2)。
   **適合の数え方**: same のみ正。boundary・unclear は分母から外し件数を別に出す。窓の途中 (10:3x) の母数は both_join 41・only_one_path 139・本番 149。
+  **抽出 (2026-12-12 00:37 JST)**: strata both_join 49・only_one_path 144、production_pop 193、picked 80、pairs_with_empty_side 0、
+  道具 sha256 2cd16627c05044a8f7e415c22e19df7fe28866c60abb4b80dd5e4eb61ef1f4c3 (固定のまま)、
+  `sample_c.jsonl` sha256 5cb7d04d23c15eba019645df89559d6d0264e3f25c993ad5522c9b9be34c5ff9。
 - **1 経路の判定の純度 (A) の道具** (記録 2026-12-10 17:20 JST、計算の前): `data/eval/onepath_1205/run.py` 7bed3fe2d535900e5dbf10e1185612cb3b8bf922b66c79f9a06a48f0abc0cfd3 /
   `gpu_job.sh` 48b73bf3c5885bdb9549e252fa9691707bddeba803c1766d3e94a2ad01342fd6 (無作為の回収 1205 の指標 4 も同じ道具。
   初版 8cc950f6… はコンテナで `src` を読めず、何も計算せずに落ちた → `PYTHONPATH=/app` だけを足した)。
