@@ -168,7 +168,18 @@ def _direction_items(
     return items
 
 
-_COLLECTORS = {"article_scope": _scope_items, "claim_direction": _direction_items}
+def _inline_only_items(
+    repo: Any, store: DecisionStore, config: AppConfig
+) -> list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]]:
+    """配信の経路の中で問う関門 (主題の被害、``src/pipeline/subject_harm_routing.py``)。毎時の段では何もしない。"""
+    return []
+
+
+_COLLECTORS = {
+    "article_scope": _scope_items,
+    "claim_direction": _direction_items,
+    "subject_harm": _inline_only_items,
+}
 
 
 async def run_gates(

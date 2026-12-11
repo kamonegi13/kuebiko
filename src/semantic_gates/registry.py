@@ -1,6 +1,7 @@
 """意味の関門の一覧 (SSoT) と、モデルの切替のときの検査 (2026-11-28)。
 
-関門を足したらここへ 1 行足す。切替の検査 (``missing_thresholds``) は旗が ``1`` の関門だけを見る
+関門を足したらここへ 1 行足す (配信の経路の中で問う関門 = 主題の被害も載せる。
+毎時の段は候補を集めない)。切替の検査 (``missing_thresholds``) は旗が ``1`` の関門だけを見る
 (shadow の関門はしきい値が無くても切替を止めない。記録が未較正の印になるだけ)。
 """
 
@@ -9,10 +10,11 @@ from __future__ import annotations
 from src.semantic_gates.article_scope import ARTICLE_SCOPE
 from src.semantic_gates.claim_direction import CLAIM_DIRECTION
 from src.semantic_gates.spec import THRESHOLD_QUESTION, GateSpec
+from src.semantic_gates.subject_harm import SUBJECT_HARM
 from src.tools.probe_format import probe_format_for
 from src.tools.probe_thresholds import probe_threshold
 
-GATES: tuple[GateSpec, ...] = (ARTICLE_SCOPE, CLAIM_DIRECTION)
+GATES: tuple[GateSpec, ...] = (ARTICLE_SCOPE, CLAIM_DIRECTION, SUBJECT_HARM)
 
 
 def active_gates() -> tuple[GateSpec, ...]:

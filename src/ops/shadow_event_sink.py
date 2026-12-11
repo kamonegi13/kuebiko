@@ -90,6 +90,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "dedup_nonpush_root_shadow",
     # 12-11: 日本の緊急の alert (ALERT_JP_URGENT、D1)
     "jp_urgent_alert_shadow",
+    # 12-11: 主題の組織自身の被害のつなぎの関門 (SUBJECT_HARM_GATE)
+    "subject_harm_gate_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

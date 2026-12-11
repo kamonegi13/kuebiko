@@ -463,7 +463,7 @@ async def _summarize_and_build(
 
     # d. BriefingMessage に整形 (マージ後の IOC / techniques を反映、検出アクターも metadata 保存)
     # Phase 5K: body_text を渡して router の signal 抽出に使う
-    return _build_briefing(
+    built = _build_briefing(
         article,
         summary,
         merged_iocs=merged_iocs,
@@ -482,6 +482,19 @@ async def _summarize_and_build(
         severity_axes=inline_axes,
         severity_axes_model=inline_axes_model,
         linked_context=linked_context,
+    )
+    # e. つなぎの関門 (SUBJECT_HARM_GATE、既定 0 = 何もしない): jp_urgent の足が立った記事に
+    # 「主題の組織自身の被害が確認されているか」を問う。問いは async なので、同期の
+    # decide_channel の後でここから当て、否なら同じ signals から jp_urgent を外して配信先を当て直す
+    from src.pipeline.subject_harm_routing import apply_subject_harm_gate
+
+    return await apply_subject_harm_gate(
+        built,
+        body_text=body,
+        feed_title=article.feed_title or "",
+        severity_axes=inline_axes,
+        article_id=article.id,
+        brief_count_24h=brief_count_24h,
     )
 
 
@@ -1468,21 +1481,14 @@ def decide_channel(
     (v13 切替直後に alert が 0 件になった不具合の原因)。
     """
     from src.cti.router import route
-    from src.cti.routing_signals import extract_signals_from_briefing
 
-    signals = extract_signals_from_briefing(
+    signals = routing_signals_for(
         msg,
-        body_text=body_text,
-        feed_title=feed_title,
-        brief_count_24h_snapshot=brief_count_24h,
-    )
-    signals = _enrich_signals_v2(
-        signals,
-        msg=msg,
         body_text=body_text,
         feed_title=feed_title,
         severity_axes=severity_axes,
         article_id=article_id,
+        brief_count_24h=brief_count_24h,
     )
     decision = route(signals)
     _log_vuln_extra_shadow(
@@ -1499,6 +1505,38 @@ def decide_channel(
         body_text=body_text,
     )
     return decision
+
+
+def routing_signals_for(
+    msg: BriefingMessage,
+    *,
+    body_text: str,
+    feed_title: str,
+    severity_axes: Mapping[str, str] | None,
+    article_id: str,
+    brief_count_24h: int = 0,
+) -> RoutingSignals:
+    """``decide_channel`` が ``route`` に渡す signals (抽出 → v2 の enrich)。
+
+    つなぎの関門 (``subject_harm_routing``) が同じ signals で配信先を当て直すために分けた。
+    影の記録のログは出さない (``decide_channel`` だけが出す)。
+    """
+    from src.cti.routing_signals import extract_signals_from_briefing
+
+    signals = extract_signals_from_briefing(
+        msg,
+        body_text=body_text,
+        feed_title=feed_title,
+        brief_count_24h_snapshot=brief_count_24h,
+    )
+    return _enrich_signals_v2(
+        signals,
+        msg=msg,
+        body_text=body_text,
+        feed_title=feed_title,
+        severity_axes=severity_axes,
+        article_id=article_id,
+    )
 
 
 def _vuln_extra_for(

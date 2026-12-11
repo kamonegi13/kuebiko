@@ -229,6 +229,7 @@ def test_allowlist_is_the_recalibrated_production_steps() -> None:
         # 意味の関門 (11-28 新設、最初から Gemma 4 の確率で較正する)
         Step.ARTICLE_SCOPE_JUDGE.value,
         Step.CLAIM_DIRECTION_JUDGE.value,
+        Step.SUBJECT_HARM_JUDGE.value,
     } == GEMMA4_FORMAT_STEPS
 
 

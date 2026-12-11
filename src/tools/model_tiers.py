@@ -193,6 +193,10 @@ class Step(StrEnum):
     ARTICLE_SCOPE_JUDGE = "article_scope_judge"
     # 台帳 claim と見立ての向き (一致 / 逆 / 向きなし): claim_guard の向きの語表の置き換え
     CLAIM_DIRECTION_JUDGE = "claim_direction_judge"
+    # 主題の組織自身の被害が記事で確認されているか (はい / いいえ / 分からない、2026-12-11):
+    # 日本の緊急の alert のつなぎの関門 (SUBJECT_HARM_GATE、docs/design/per_org_record.md §6.1)。
+    # 未学習の問いなので課題の印は付けない (task_prefix に登録しない)
+    SUBJECT_HARM_JUDGE = "subject_harm_judge"
     # 記事本文の日本語全訳 (UI オンデマンド + 毎時バックログ)。2026-07-25 の haiku vs 26B
     # 品質比較でローカル 26B が同等以上と確定 → 翻訳系既存 step と同じ fast に置く
     # (dialog に置くと外部モデル割当時にバッチ翻訳が外部消費になるため)。
@@ -281,6 +285,7 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # 意味の関門 (logprob を 1 回読むだけ。他の小さな判定と同じ 120s)
     Step.ARTICLE_SCOPE_JUDGE: StepSpec(Tier.FAST, 120.0),
     Step.CLAIM_DIRECTION_JUDGE: StepSpec(Tier.FAST, 120.0),
+    Step.SUBJECT_HARM_JUDGE: StepSpec(Tier.FAST, 120.0),
     # 対話系 (dialog): user-facing・低頻度。外部 LLM を割り当てても収集系バッチ (fast) の
     # コストに波及しない。timeout は従来 (fast 時代) の値を踏襲。
     Step.PIR_COMPILE: StepSpec(Tier.DIALOG, 180.0),

@@ -467,6 +467,9 @@ services:
       JAPAN_WATCH_PUSH_CONFIRMED: ${JAPAN_WATCH_PUSH_CONFIRMED:-shadow}
       VULN_EXTRA_BASIS: ${VULN_EXTRA_BASIS:-shadow}
       ALERT_JP_URGENT: ${ALERT_JP_URGENT:-shadow}
+      # 12-11 つなぎの関門: jp_urgent の足が立った記事に主題の組織自身の被害を問う
+      # (0 / shadow = ログ subject_harm_gate_shadow のみ / 1 = 否なら jp_urgent を外す)。docs/design/per_org_record.md §6.1
+      SUBJECT_HARM_GATE: ${SUBJECT_HARM_GATE:-shadow}
       DEDUP_PUSH_ROOT_ONLY: ${DEDUP_PUSH_ROOT_ONLY:-shadow}
       # 11-28 P7・P9・P8: 朝夕ブリーフの「速報で配信」節 / 前夜の夕の既報を朝に再掲しない /
       # PIR Daily Focus の該当しない要点を落とし 🔴 を high 3 件以上に (0 / shadow / 1)

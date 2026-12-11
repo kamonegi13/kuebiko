@@ -2348,6 +2348,15 @@ flags:
   decide_by: '2026-12-18'
   decision: 'D1 (docs/replay_prereg/alert_japan_urgent_d1.md §10) は回収 0.26→0.58・適合 0.95、量 13.6 件/日で線 4 に届かず。利用者判断 12-11「alert にすべきなら alert で通知するのが正しい」で量より回収を取る。12-11 13:43 に本番 .env で 1、routing_rules 版 16 (V2.alert_jp_urgent)。戻しは .env の行を消して再作成 + 版 15 へ revert'
   doc: 'src/cti/jp_urgent_alert.py'
+- name: SUBJECT_HARM_GATE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: null
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-25'
+  decision: 'つなぎの関門 (jp_urgent の足が立った記事に「主題の組織自身の被害が確認されているか」を問い、1 で否なら jp_urgent を外して japan_watch へ)。事前登録の線は docs/design/per_org_record.md §8.1 (失う alert・否の適合・効き)。しきい値の項が無い間は argmax の未較正。戻しは SUBJECT_HARM_GATE=0'
+  doc: 'docs/design/per_org_record.md'
 - name: VICTIM_COUNTRY_FILL
   code_default: shadow
   compose_default: shadow
