@@ -53,3 +53,7 @@ disruption / destructive) で confirmation = confirmed の行がある」なら�
 - 道具の sha256: `draw.py` ad258de4233cc3340de5f86b18eb34f894cb50bf676fd0ec618c723232d03042・`label_gold.py` 1439ea357dcb95f0d62d2b6a71ce903c951c8d22cab237cdab26dd50d62be59f。
   指示は `data/eval/subject_def_1211/instruction_v2.txt` (sha256 7665c8714dc27604302dabd95e35656dbbd3e2cdb2ee618248acded2a9d1ebb9) を読み、sha が違えば止まる。
 - 集計 `aggregate.py` の sha256 (結果を見る前): e0f7d58e4e93b51785ab905eb6105c012e3b08890a0c02350048e9f8e80387f2。名前の照合は subject_definition_check §7.2 と同じ (全体または括弧の前の部分の包含)。
+- 12-12 集計 (`aggregate.py`、sha は上と同じ = 結果を見る前のまま):
+  - H 100: 主題が決まる 100 (未決・不明 0)。関門の正解 はい 82・いいえ 17・境界 1。
+  - E 150: 決まる 144・不明 5・未決 1 (評価の分母 144、境界 6)。
+  - T 400: 採用 385・不明 7・未決 7・名前の確かめで落ちた 1 (教師は 385 行)。
