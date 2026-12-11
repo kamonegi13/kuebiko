@@ -2342,11 +2342,11 @@ flags:
 - name: ALERT_JP_URGENT
   code_default: '0'
   compose_default: shadow
-  prod_expected: null
+  prod_expected: '1'
   values: 0|shadow|1
-  state: shadow
+  state: final
   decide_by: '2026-12-18'
-  decision: 'D1 (docs/replay_prereg/alert_japan_urgent_d1.md §10) は回収 0.26→0.58・適合 0.95、量 13.6 件/日で線 4 に届かず。利用者判断 12-11「alert にすべきなら alert で通知するのが正しい」で量より回収を取る。1 の前に DB のルールセットへ V2.alert_jp_urgent を足す (scripts/apply_m3b_routing_rules.py --apply)'
+  decision: 'D1 (docs/replay_prereg/alert_japan_urgent_d1.md §10) は回収 0.26→0.58・適合 0.95、量 13.6 件/日で線 4 に届かず。利用者判断 12-11「alert にすべきなら alert で通知するのが正しい」で量より回収を取る。12-11 13:43 に本番 .env で 1、routing_rules 版 16 (V2.alert_jp_urgent)。戻しは .env の行を消して再作成 + 版 15 へ revert'
   doc: 'src/cti/jp_urgent_alert.py'
 - name: VICTIM_COUNTRY_FILL
   code_default: shadow
