@@ -205,6 +205,10 @@ async def apply_subject_harm_gate(
     mode = sh.SUBJECT_HARM.mode()
     if mode == "0":
         return msg
+    # 関門が配信を変えうるのは alert の記事だけ (jp_urgent・S3 の足はどちらも alert)。
+    # それ以外の記事では signals を作り直さない (shadow の追加の計算を alert に限る)。
+    if str(msg.metadata.get("target_channel") or "") != "alert":
+        return msg
     try:
         from src.pipeline.briefing import routing_signals_for
 

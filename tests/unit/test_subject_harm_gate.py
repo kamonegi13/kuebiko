@@ -192,6 +192,37 @@ async def test_flag_zero_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("mode", ["shadow", "1"])
+async def test_non_alert_message_skips_signal_rebuild(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    # 関門が働くのは alert の記事だけ。それ以外は signals を作り直さずそのまま返す。
+    monkeypatch.setenv(sh.MODE_ENV, mode)
+    msg = _msg(_signals())
+    msg.metadata["target_channel"] = "watch"
+
+    rebuilt: list[int] = []
+
+    def _count(*_a: Any, **_k: Any) -> RoutingSignals:
+        rebuilt.append(1)
+        return _signals()
+
+    monkeypatch.setattr("src.pipeline.briefing.routing_signals_for", _count)
+    judge = _Judge(_decision(sh.NO, 0.9))
+    out = await shr.apply_subject_harm_gate(
+        msg,
+        body_text="本文",
+        feed_title="",
+        severity_axes=_DISRUPTION,
+        article_id="a1",
+        judge=judge,
+        route_fn=_route,
+    )
+    assert out is msg
+    assert judge.calls == []
+    assert rebuilt == []
+
+
+@pytest.mark.parametrize("mode", ["shadow", "1"])
 async def test_yes_keeps_alert(mode: str) -> None:
     out = await _gate(
         _signals(jp_urgent=ju.BASIS_DISRUPTION), mode=mode, judge=_Judge(_decision(sh.YES, 0.1))
