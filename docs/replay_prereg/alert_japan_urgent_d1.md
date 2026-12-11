@@ -185,4 +185,9 @@ alert の今の規則 (`routing_v2.M3B_RULES` の `V2.alert_defense_targeted` �
 
 (結果を見る前の変更はここに日時・項目・理由を書く。結果を見た後の変更は探索的扱い)
 
-- (なし)
+- 2026-12-11 (抽出の前、道具の実装で補った解釈。詳細は `data/eval/alert_d1_gold/` の各 docstring):
+  配信の時点の jp は `routing_v2_shadow.jp`、無ければ `article_importance_v2.jp` (出どころを `jp_source` に残す) /
+  A・V の層は記事自身の `posted_channel` で決め、重複の抑止の行は jp の有無で J か N / 閉包の母集合は窓全体 (除外の前) /
+  主腕 D1 の件数は §1 のとおり `VICTIM_COUNT_SCOPED=0` に固定 (本番は 11-29 の後に 1。11-29 時点の main に合わせる) /
+  再生の entity・SIR・KEV は抽出時点の値 (軸だけ付け直す) / 裁定の温度は既存の呼び出し経路に指定が無く未設定 (§4.1 の「温度 0」と違う) /
+  Q1 の分析の 9 件は入れない (alert_victim_count_q1.md §7)。
