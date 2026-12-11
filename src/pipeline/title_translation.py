@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 
 from src.logging_config import get_logger
 from src.pipeline.summary import TITLE_JA_MAX, SummaryOutput, _has_japanese_kana
@@ -35,9 +37,34 @@ def _mode() -> str:
     return "1" if raw in ("1", "on", "true") else "0"
 
 
+_BARE_JSON_STRING = re.compile(r'\{\s*"([^"{}]+)"\s*\}')
+
+
+def _unwrap_single_value_json(text: str) -> str:
+    """値が 1 つの文字列だけの JSON (``{"title": "…"}`` / ``{"…"}``) なら中身を返す。
+
+    本番の S モデルは JSON の出力だけを学習しているため、自由文の依頼でも見出しを値 1 つの
+    JSON で包み、鍵の名前は回ごとに違う (2026-12-11 実測: 21 件すべて)。複数の欄を持つ JSON
+    (要約そのもの)・配列・壊れた JSON は包みとみなさず、そのまま返す (後段の検査で捨てる)。
+    """
+    stripped = text.strip()
+    if not stripped.startswith("{"):
+        return text
+    try:
+        obj = json.loads(stripped)
+    except ValueError:
+        bare = _BARE_JSON_STRING.fullmatch(stripped)
+        return bare.group(1) if bare else text
+    if isinstance(obj, dict) and len(obj) == 1:
+        (value,) = obj.values()
+        if isinstance(value, str):
+            return value
+    return text
+
+
 def _clean_line(text: str | None) -> str:
     """応答の先頭の 1 行から前後の引用符・「見出し:」の前置きを除く (長さは見出しの上限まで)。"""
-    lines = (text or "").strip().splitlines()
+    lines = _unwrap_single_value_json(text or "").strip().splitlines()
     line = lines[0].strip() if lines else ""
     line = line.removeprefix("見出し:").removeprefix("見出し：").strip().strip("「」\"'")
     return line[:TITLE_JA_MAX]

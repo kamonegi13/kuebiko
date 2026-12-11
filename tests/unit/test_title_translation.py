@@ -102,10 +102,35 @@ class TestEnsureJapaneseTitle:
         llm = _FakeLLM("日本JAXA網站遭駭，用戶帳密外洩")
         assert await _run(self.ZH, llm) == self.ZH
 
-    async def test_json_shaped_result_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            '{"title": "JAXA のサイトが侵害された"}',
+            '{"answer": "JAXA のサイトが侵害された"}',
+            '{"JAXA のサイトが侵害された"}',
+        ],
+    )
+    async def test_single_value_json_is_unwrapped(
+        self, monkeypatch: pytest.MonkeyPatch, raw: str
+    ) -> None:
+        # 本番の S モデル (s26r) は自由文の依頼でも値 1 つの JSON で包んで返す (12-11 実測 21/21)。
         monkeypatch.setenv("TITLE_ZH_RETRY", "1")
-        llm = _FakeLLM('{"title_ja": "JAXA のサイトが侵害された"}')
-        assert await _run(self.ZH, llm) == self.ZH
+        assert await _run(self.ZH, _FakeLLM(raw)) == "JAXA のサイトが侵害された"
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            '{"title_ja": "JAXA のサイトが侵害された", "summary": "要約"}',
+            '{"title": ["JAXA のサイトが侵害された"]}',
+            '[{"title": "JAXA のサイトが侵害された"}]',
+            '{"title": "JAXA',
+        ],
+    )
+    async def test_other_json_shapes_are_rejected(
+        self, monkeypatch: pytest.MonkeyPatch, raw: str
+    ) -> None:
+        monkeypatch.setenv("TITLE_ZH_RETRY", "1")
+        assert await _run(self.ZH, _FakeLLM(raw)) == self.ZH
 
     async def test_llm_failure_keeps_title(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TITLE_ZH_RETRY", "1")
