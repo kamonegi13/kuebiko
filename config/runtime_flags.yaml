@@ -452,9 +452,9 @@ flags:
 - name: TITLE_ZH_RETRY
   code_default: '0'
   compose_default: shadow
-  prod_expected: shadow
+  prod_expected: '1'
   values: 0|shadow|1
-  state: shadow
+  state: final
   decide_by: '2026-12-05'
   decision: shadow の検出件数と作り直し見出しの目視 (かなを含み誤訳なしなら 1)
   doc: CLAUDE.md §7 (11-28)
@@ -1100,9 +1100,9 @@ flags:
 - name: GEO_RESCUE_DECISION_REUSE
   code_default: '0'
   compose_default: shadow
-  prod_expected: shadow
+  prod_expected: '1'
   values: 0|shadow|1
-  state: judging
+  state: final
   decide_by: '2026-12-05'
   decision: shadow の一致率 (線 9 割) を 7 日読んでから 1
   doc: CLAUDE.md §7 (11-28)
