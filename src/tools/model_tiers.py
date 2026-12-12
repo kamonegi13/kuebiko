@@ -197,6 +197,9 @@ class Step(StrEnum):
     # 日本の緊急の alert のつなぎの関門 (SUBJECT_HARM_GATE、docs/design/per_org_record.md §6.1)。
     # 未学習の問いなので課題の印は付けない (task_prefix に登録しない)
     SUBJECT_HARM_JUDGE = "subject_harm_judge"
+    # 被害組織ごとの記録 (1 記事 1 記録、2026-12-12、docs/design/per_org_record.md §4・§6.2)。
+    # 指示は src/cti/victim_record.py。s27 系統だけが課題の印つきで学習する。まだ呼び手は無い
+    VICTIM_RECORD = "victim_record"
     # 記事本文の日本語全訳 (UI オンデマンド + 毎時バックログ)。2026-07-25 の haiku vs 26B
     # 品質比較でローカル 26B が同等以上と確定 → 翻訳系既存 step と同じ fast に置く
     # (dialog に置くと外部モデル割当時にバッチ翻訳が外部消費になるため)。
@@ -286,6 +289,8 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     Step.ARTICLE_SCOPE_JUDGE: StepSpec(Tier.FAST, 120.0),
     Step.CLAIM_DIRECTION_JUDGE: StepSpec(Tier.FAST, 120.0),
     Step.SUBJECT_HARM_JUDGE: StepSpec(Tier.FAST, 120.0),
+    # 本文 12,000 字を読み JSON の記録 (行 6 つまで) を書く。要約と同じ fast ティア
+    Step.VICTIM_RECORD: StepSpec(Tier.FAST, 180.0),
     # 対話系 (dialog): user-facing・低頻度。外部 LLM を割り当てても収集系バッチ (fast) の
     # コストに波及しない。timeout は従来 (fast 時代) の値を踏襲。
     Step.PIR_COMPILE: StepSpec(Tier.DIALOG, 180.0),
