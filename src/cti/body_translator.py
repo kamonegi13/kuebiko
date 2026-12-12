@@ -44,6 +44,15 @@ from src.cti.translate_passthrough import (
     restore_chunk,
 )
 from src.cti.translate_retain_rules import classify_lines, retain_lines_v2_mode
+from src.cti.translate_slots import (
+    IDENTIFIER_SYSTEM_SUFFIX,
+    QUANTITY_SYSTEM_SUFFIX,
+    SlottedChunk,
+    apply_slots,
+    identifier_slots_mode,
+    quantity_slots_mode,
+    restore_slots,
+)
 from src.cti.translation_fidelity import GarbleReport, detect_garbling
 from src.logging_config import get_logger
 from src.tools.llm_client import LLMClient, LLMError
@@ -364,7 +373,97 @@ async def _generate_translation(
 
 
 async def _translate_chunk(llm: LLMClient, chunk: str, index: int, total: int) -> str:
-    """1 チャンクを翻訳する。``TRANSLATE_RETAIN_PASSTHROUGH`` で経路を選ぶ。"""
+    """1 チャンクを翻訳する。枠の旗 (識別子・数量) が 0 なら従来の経路そのまま。"""
+    ident, qty = identifier_slots_mode(), quantity_slots_mode()
+    if ident == "0" and qty == "0":
+        return await _translate_chunk_passthrough(llm, chunk, index, total)
+    if "1" in (ident, qty):
+        return await _translate_slotted(llm, chunk, index, total, ident == "1", qty == "1")
+    _log_slots_shadow(chunk, ident, qty)
+    return await _translate_chunk_passthrough(llm, chunk, index, total)
+
+
+def _slot_input(chunk: str) -> str:
+    """枠の検出の入力。素通しが有効ならその保護後の文面、無ければ原文。"""
+    return protect_chunk(chunk).text if passthrough_mode() != "0" else chunk
+
+
+def _log_slots_shadow(chunk: str, ident: str, qty: str) -> None:
+    """shadow: 枠にした場合の件数だけ (LLM の入力は不変、本文は出さない)。"""
+    slotted = apply_slots(_slot_input(chunk), identifiers=True, quantities=True)
+    _log.info(
+        "translate_identifier_slots",
+        identifier_mode=ident,
+        quantity_mode=qty,
+        identifiers=slotted.count("I"),
+        quantities=slotted.count("Q"),
+    )
+
+
+async def _translate_slotted(
+    llm: LLMClient, chunk: str, index: int, total: int, identifiers: bool, quantities: bool
+) -> str:
+    """識別子・数量を枠にして訳し、コードが原文 (数量は換算値) を戻す。"""
+    use_pass = passthrough_mode() == "1"
+    letters = sum(c.isalpha() for c in chunk)
+    protected = protect_chunk(chunk) if use_pass else ProtectedChunk(chunk, (), (), letters, 0)
+    if protected.should_skip_llm:
+        _log_passthrough("1", protected, None, RestoreResult(chunk, 0, 0))
+        return chunk
+    slotted = apply_slots(protected.text, identifiers=identifiers, quantities=quantities)
+    if not slotted.slots:
+        return await _translate_chunk_passthrough(llm, chunk, index, total)
+    system = BODY_TRANSLATE_SYSTEM_PROMPT
+    if protected.has_tokens:
+        system += PASSTHROUGH_SYSTEM_SUFFIX
+    if slotted.count("I"):
+        system += IDENTIFIER_SYSTEM_SUFFIX
+    if slotted.count("Q"):
+        system += QUANTITY_SYSTEM_SUFFIX
+    out = await _generate_translation(llm, slotted.text, _TRANSLATE_TEMPERATURE, system)
+    if not out:
+        raise TranslationBrokenError(f"翻訳結果が空です (chunk {index + 1}/{total})")
+    why = broken_translation_reason(slotted.text, out)
+    if why == ECHO_REASON:
+        _raise_echo(slotted.text, out, index, total, llm.model)
+    if why:
+        raise TranslationBrokenError(
+            f"翻訳結果が壊れている: {why} (chunk {index + 1}/{total}, model={llm.model})"
+        )
+    return _restore_slotted(chunk, protected, slotted, out, (index, total), llm.model)
+
+
+def _restore_slotted(
+    chunk: str,
+    protected: ProtectedChunk,
+    slotted: SlottedChunk,
+    out: str,
+    position: tuple[int, int],
+    model: str,
+) -> str:
+    restored = restore_slots(slotted, out)
+    text = restored.text
+    if protected.has_tokens:
+        text = restore_chunk(protected, text).text
+    _log.info(
+        "translate_identifier_slots",
+        identifier_mode=identifier_slots_mode(),
+        quantity_mode=quantity_slots_mode(),
+        identifiers=slotted.count("I"),
+        quantities=slotted.count("Q"),
+    )
+    if restored.lost_identifiers or restored.lost_quantities:
+        _log.warning(
+            "translate_identifier_slots_lost",
+            identifiers=restored.lost_identifiers,
+            quantities=restored.lost_quantities,
+        )
+    _check_fidelity(chunk, text, position[0], position[1], model)
+    return text
+
+
+async def _translate_chunk_passthrough(llm: LLMClient, chunk: str, index: int, total: int) -> str:
+    """素通し (``TRANSLATE_RETAIN_PASSTHROUGH``) の旗で経路を選ぶ従来の経路。"""
     mode = passthrough_mode()
     if mode == "0":
         return await _translate_chunk_plain(llm, chunk, index, total)
