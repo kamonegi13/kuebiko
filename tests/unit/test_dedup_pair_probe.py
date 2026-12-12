@@ -100,3 +100,49 @@ async def test_probe_exception_keeps_suppression(monkeypatch: pytest.MonkeyPatch
 def test_question_puts_new_article_first() -> None:
     q = definition_question(("新の題", "新の要約"), ("根の題", "根の要約"))
     assert q.index("新の題") < q.index("根の題")
+
+
+@pytest.mark.asyncio
+async def test_question_v3_uses_v3_probe_and_default_stays_v2(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(dp.MODE_ENV, "1")
+    monkeypatch.delenv(dp.QUESTION_ENV, raising=False)
+    assert dp.question_version() == "v2"
+    v2 = AsyncMock(return_value={"同一": 0.9, "別": 0.1})
+    v3 = AsyncMock(return_value={"同一": 0.1, "系統": 0.6, "包含": 0.1, "別": 0.2})
+    with patch.object(dp, "probe_choice", v2), patch.object(dp, "probe_pair_v3", v3):
+        assert not await dp.should_release(
+            _REPO,
+            art_id="n",
+            title="新",
+            summary="s",
+            prior_article_id="root",
+            failure_reason="content_dedup: x",
+            config=object(),  # type: ignore[arg-type]
+        )
+    v2.assert_awaited_once()
+    v3.assert_not_awaited()
+    monkeypatch.setenv(dp.QUESTION_ENV, "v3")
+    assert dp.question_version() == "v3"
+    v2.reset_mock()
+    with patch.object(dp, "probe_choice", v2), patch.object(dp, "probe_pair_v3", v3):
+        assert await dp.should_release(
+            _REPO,
+            art_id="n",
+            title="新",
+            summary="s",
+            prior_article_id="root",
+            failure_reason="content_dedup: x",
+            config=object(),  # type: ignore[arg-type]
+        )
+    v2.assert_not_awaited()
+    v3.assert_awaited_once()
+    assert v3.await_args is not None
+    args = v3.await_args.args
+    assert args[0].title == "新" and args[1].title == "根の題"
+
+
+def test_question_version_unknown_value_falls_back_to_v2(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(dp.QUESTION_ENV, "bogus")
+    assert dp.question_version() == "v2"

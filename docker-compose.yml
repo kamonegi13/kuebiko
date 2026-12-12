@@ -456,6 +456,7 @@ services:
       EVENTNEWS_ONE_PATH_SCOPE: ${EVENTNEWS_ONE_PATH_SCOPE:-merge}
       # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (0 / shadow = ログのみ / 1 = P(同一) < 0.5 の抑止を外す)
       DEDUP_PAIR_PROBE: ${DEDUP_PAIR_PROBE:-shadow}
+      DEDUP_PAIR_PROBE_QUESTION: ${DEDUP_PAIR_PROBE_QUESTION:-v2}
       # 11-28: 意味の関門 (手作りの辞書の置き換え、docs/dictionary_replacement_design.md)。
       # 記事の範囲・台帳 claim の向きの問いを毎時保守の最後の段で記録だけ (0 / shadow / 1 = 未実装、shadow 扱い)
       ARTICLE_SCOPE_GATE: ${ARTICLE_SCOPE_GATE:-shadow}

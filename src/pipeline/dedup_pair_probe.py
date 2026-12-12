@@ -11,6 +11,9 @@
 - ``1``: P(同一) < ``RELEASE_BELOW`` の抑止を外す (ログ ``dedup_pair_probe_release``)
 
 根の記事が DB に無い (同じ run の中の一致で未保存)・問いが失敗・時間切れは、抑止のまま (従来どおり)。
+
+問いの版 ``DEDUP_PAIR_PROBE_QUESTION`` = ``v2`` (既定、従来) / ``v3`` (4 択の問い v3、Gemma 4 の書式、新しい記事を先頭)。
+12-12 の追補 (docs/replay_prereg/dedup_suppression_1212.md §5): 同じ 117 組で v3 は 外す側の別 97.2%・抑止のまま側の同一 86.4%・AUC 0.975 (v2 は 98.2%・66.1%・0.914)。
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from typing import Any
 from src.config_loader import AppConfig
 from src.eventnews.judge_v2 import DEF_CHOICES
 from src.eventnews.pair_probe import definition_question
+from src.eventnews.pair_probe_v3 import ArticleText, probe_pair_v3
 from src.logging_config import get_logger
 from src.tools.decision_probe import probe_choice
 from src.tools.model_tiers import Step
@@ -29,6 +33,7 @@ from src.tools.model_tiers import Step
 _log = get_logger(__name__)
 
 MODE_ENV = "DEDUP_PAIR_PROBE"
+QUESTION_ENV = "DEDUP_PAIR_PROBE_QUESTION"
 #: P(同一) がこれ未満なら抑止を外す (11-27 の 70 組で 誤った抑止 29/34 を外し 正しい抑止 2/36 を外す。
 #: 同じ標本で見たしきい値なので、shadow の新しい記録で確かめてから 1 にする)
 RELEASE_BELOW = 0.5
@@ -39,6 +44,12 @@ SAME = DEF_CHOICES[0]
 def mode() -> str:
     v = os.environ.get(MODE_ENV, "0").strip().lower()
     return v if v in ("shadow", "1") else "0"
+
+
+def question_version() -> str:
+    """``v2`` (既定) / ``v3``。読めない値は v2 (従来どおり)。"""
+    v = os.environ.get(QUESTION_ENV, "v2").strip().lower()
+    return "v3" if v == "v3" else "v2"
 
 
 def _root_text(repo: Any, prior_article_id: str) -> tuple[str, str] | None:
@@ -55,6 +66,14 @@ async def p_same(
     root = _root_text(repo, prior_article_id)
     if root is None:
         return None
+    if question_version() == "v3":
+        probs = await asyncio.wait_for(
+            probe_pair_v3(
+                ArticleText(title, summary), ArticleText(root[0], root[1]), config=config
+            ),
+            timeout=TIMEOUT_SECONDS,
+        )
+        return None if probs is None else float(probs.get(SAME, 0.0))
     probs = await asyncio.wait_for(
         probe_choice(
             Step.PAIR_JUDGE,
@@ -100,6 +119,7 @@ async def should_release(
         would_release=release,
         layer=layer,
         mode=m,
+        question=question_version(),
     )
     if m == "1" and release:
         _log.info("dedup_pair_probe_release", article_id=art_id, prior_article_id=prior_article_id)
@@ -107,4 +127,12 @@ async def should_release(
     return False
 
 
-__all__ = ["MODE_ENV", "RELEASE_BELOW", "mode", "p_same", "should_release"]
+__all__ = [
+    "MODE_ENV",
+    "QUESTION_ENV",
+    "RELEASE_BELOW",
+    "mode",
+    "p_same",
+    "question_version",
+    "should_release",
+]

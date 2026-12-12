@@ -350,6 +350,15 @@ flags:
   decide_by: null
   decision: '12-12 本番で 1 (利用者承認)。117 組の Opus 判定 (dedup_suppression_1212): 外す側 56/57 = 98.2% が別の事象 (線 85% 合格)、抑止のまま側 39/59 = 66.1% が同じ (線 85% 不合格、残る誤りは lineage/contains)。事前登録の 2 条件のうち 1 つが届かないが、本番より良くどの指標も悪化しない (悪化は本当の重複 1.8%) ため利用者方針で適用'
   doc: docs/replay_prereg/dedup_suppression_1212.md
+- name: DEDUP_PAIR_PROBE_QUESTION
+  code_default: v2
+  compose_default: v2
+  prod_expected: v2
+  values: v2|v3
+  state: judging
+  decide_by: '2026-12-19'
+  decision: 'DEDUP_PAIR_PROBE=1 の問いを 4 択の問い v3 (Gemma 4 の書式) に替える。12-12 の追補 (dedup_suppression_1212 §5): 同じ 117 組で v3 は 外す側の別 97.2%・抑止のまま側の同一 86.4% (v2 は 98.2%・66.1%)・AUC 0.975 (v2 は 0.914)・残る抑止の誤り (重み付き) 8.9% (v2 22.9%)。事前登録の 2 条件を満たす。適用は利用者判断'
+  doc: docs/replay_prereg/dedup_suppression_1212.md §5
 - name: DEDUP_PERIODIC_EXEMPT
   code_default: '0'
   compose_default: shadow
