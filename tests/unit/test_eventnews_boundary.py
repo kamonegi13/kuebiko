@@ -54,6 +54,7 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 11-28: 群化の 1 経路の判定の影の記録 (EVENTNEWS_ONE_PATH)
         "src/ui/services/one_path_shadow.py",
         "src/ui/services/one_path_common.py",
+        "src/ui/services/one_path_live.py",
         "src/ui/services/eventnews_merge_flags.py",
         "src/ui/services/eventnews_merge_frequent.py",
         # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (問いの文面を共有するだけ)

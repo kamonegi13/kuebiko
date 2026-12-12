@@ -27,8 +27,11 @@ class _Explode:
 async def test_flag_off_touches_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ops.MODE_ENV, raising=False)
     assert await ops.run_one_path_shadow(_Explode(), _Explode()) == {"skipped": "flag_off"}  # type: ignore[arg-type]
-    monkeypatch.setenv(ops.MODE_ENV, "1")  # 未知の値も 0
+    monkeypatch.setenv(ops.MODE_ENV, "on")  # 未知の値も 0
     assert ops.mode() == "0"
+    monkeypatch.setenv(ops.MODE_ENV, "1")
+    assert ops.mode() == "1"
+    assert await ops.run_one_path_shadow(_Explode(), _Explode()) == {"skipped": "applied"}  # type: ignore[arg-type]
 
 
 async def test_model_missing_skips(monkeypatch: pytest.MonkeyPatch) -> None:

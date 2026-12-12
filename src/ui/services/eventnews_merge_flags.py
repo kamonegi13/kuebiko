@@ -179,10 +179,10 @@ def embed_fill_cap() -> int:
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_EMBED_FILL_CAP
 
 
-def merge_flag_snapshot() -> dict[str, object]:
+def merge_flag_snapshot(*, one_path_applied: bool = False) -> dict[str, object]:
     """この回の統合の判定を左右した設定 (判断記録の ``flags_json`` に残す)。"""
     gap = max_gap()
-    return {
+    snapshot: dict[str, object] = {
         "cve_gate": cve_gate_enabled(),
         "bulletin_bridge_gate": bulletin_bridge_gate_enabled(),
         "hub_gate": hub_gate_enabled(),
@@ -196,3 +196,6 @@ def merge_flag_snapshot() -> dict[str, object]:
         "hub_split": hub_split_mode(),
         "frequent_recent": frequent_recent_mode(),
     }
+    if one_path_applied:  # 旗 1 で 1 経路の計画を使った回だけ (0・shadow は鍵を足さない)
+        snapshot["one_path"] = "1"
+    return snapshot

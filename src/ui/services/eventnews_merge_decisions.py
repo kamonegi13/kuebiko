@@ -17,6 +17,8 @@ from src.storage.repo_merge_decisions import MergeDecisionRow
 #: 辺の出どころの SSoT。通常の共有名の辺 / 頻出の名前の共有で足した辺
 SOURCE_ML = "ml"
 SOURCE_FREQUENT = "frequent"
+#: 1 経路の判定 (``EVENTNEWS_ONE_PATH=1``) が結んだ辺。確率は問い v3 + RF の値
+SOURCE_ONE_PATH = "one_path"
 #: 1 行に残す辺の上限 (ハブでは数百本になる)。本数そのものは ``edge_count`` に真値で残す
 MAX_RECORDED_EDGES = 30
 #: 実行の種別 (集計の軸)
@@ -34,6 +36,7 @@ def _edge_record(
     probas: Mapping[tuple[str, str], float],
     frequent: Collection[tuple[str, str]],
     cos_of: Callable[[str, str], float],
+    source_default: str = SOURCE_ML,
 ) -> dict[str, object]:
     a, b = pair
     key = _key(a, b)
@@ -43,7 +46,7 @@ def _edge_record(
         "b": b,
         "cos": round(cos_of(a, b), _COS_DIGITS),
         "proba": None if proba is None else round(float(proba), _COS_DIGITS),
-        "source": SOURCE_FREQUENT if key in frequent else SOURCE_ML,
+        "source": SOURCE_FREQUENT if key in frequent else source_default,
     }
 
 
@@ -59,6 +62,7 @@ def build_decision_rows(
     cos_of: Callable[[str, str], float],
     flags: Mapping[str, object],
     run_kind: str,
+    source_default: str = SOURCE_ML,
 ) -> list[MergeDecisionRow]:
     """吸収された事象ごとに 1 行。辺はその事象に触れる組の記事対 (cos 降順で上限まで)。"""
     rows: list[MergeDecisionRow] = []
@@ -67,7 +71,9 @@ def build_decision_rows(
         for absorbed in group.absorbed:
             links = _links_touching(group.links, absorbed)
             pairs = sorted({p for lk in links for p in lk.edges})
-            records = [_edge_record(p, probas, frequent_pairs, cos_of) for p in pairs]
+            records = [
+                _edge_record(p, probas, frequent_pairs, cos_of, source_default) for p in pairs
+            ]
             records.sort(key=lambda r: float(r["cos"]), reverse=True)  # type: ignore[arg-type]
             rows.append(
                 MergeDecisionRow(

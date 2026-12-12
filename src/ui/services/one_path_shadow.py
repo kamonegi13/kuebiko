@@ -62,9 +62,9 @@ Pair = tuple[str, str]
 
 
 def mode() -> str:
-    """``0`` (既定) / ``shadow``。読めない値は 0。"""
+    """``0`` (既定) / ``shadow`` / ``1`` (統合の本番の判断に使う、``one_path_live``)。読めない値は 0。"""
     raw = os.environ.get(MODE_ENV, "0").strip().lower()
-    return "shadow" if raw == "shadow" else "0"
+    return raw if raw in ("shadow", "1") else "0"
 
 
 _ordered = ordered
@@ -78,6 +78,9 @@ def _production_merges(groups: Iterable[Any]) -> set[Pair]:
         items = [g.target, *g.absorbed]
         out |= {_ordered((x, y)) for i, x in enumerate(items) for y in items[i + 1 :]}
     return out
+
+
+production_merges = _production_merges
 
 
 def plan_decisions(
@@ -158,7 +161,7 @@ async def run_one_path_shadow(
 ) -> dict[str, object]:
     """影の記録の本体。旗 0 は何もしない。失敗は呼び手が握る (統合の段を止めない)。"""
     if mode() != "shadow":
-        return {"skipped": "flag_off"}
+        return {"skipped": "applied" if mode() == "1" else "flag_off"}
     model_v3 = judge_v3.load_model()
     if model_v3 is None or inputs is None:
         _log.warning("eventnews_one_path_shadow_unavailable", model=model_v3 is not None)

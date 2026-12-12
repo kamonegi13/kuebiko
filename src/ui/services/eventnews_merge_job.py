@@ -10,10 +10,10 @@
 ``llm_available=False`` の閾値を持つので、そちらで判定する。検証 (2026-09-21) は
 この条件で 154 群 / 389 事象 / 最大 47 記事 (ハブなし)。記事種別 (event_kind) も
 検証と同じく ``other`` 固定 — 記事の 88% が未分類で、種別による除外は当てにならない。
-⚠ 10-22: 種別は今は 91% に付いており、学習時の入力 (種別・要約埋込が実値) と食い違う。
-``EVENTNEWS_MERGE_REAL_KIND=1`` で種別を DB から読み、要約埋込の欠けを毎時少しずつ埋める
-(既定 OFF)。適用した統合は ``event_merge_decisions`` に記録し、戻す操作は
-``eventnews_merge_undo.undo_merge`` 1 か所。
+⚠ 10-22: 種別は今は 91% に付いており学習時の入力と食い違う。``EVENTNEWS_MERGE_REAL_KIND=1`` で
+種別を DB から読み要約埋込の欠けを埋める (既定 OFF)。統合は ``event_merge_decisions`` に記録し、
+戻す操作は ``eventnews_merge_undo.undo_merge`` 1 か所。12-12: ``EVENTNEWS_ONE_PATH=1`` は計画を
+``one_path_live`` の 1 経路の判定に替える (適用・再生成はここのまま)。
 
 ⚠ **ML が使えないときは統合しない**。決定論だけで統合すると一括勧告が 82 事象・
 277 記事を吸い込む (実測)。
@@ -60,6 +60,7 @@ from src.logging_config import get_logger
 from src.storage.repo_eventnews import EventItemRecord
 from src.storage.repo_merge_decisions import MergeDecisionRow
 from src.storage.run_history import RunHistoryRepository
+from src.ui.services import one_path_live
 from src.ui.services.eventnews_focus_job import (
     GATE_OFF,
     GATE_ON,
@@ -77,6 +78,8 @@ from src.ui.services.eventnews_hourly_job import (
 )
 from src.ui.services.eventnews_merge_decisions import (
     RUN_KIND_HOURLY,
+    SOURCE_ML,
+    SOURCE_ONE_PATH,
     build_decision_rows,
     mark_hub_split,
 )
@@ -115,11 +118,11 @@ from src.ui.services.eventnews_merge_flags import (  # noqa: F401 — 再輸出 
     report_periods_of,
     singleton_rescue_enabled,
 )
-from src.ui.services.eventnews_merge_frequent import (
-    apply_recent_floor as _apply_recent_floor,  # noqa: F401 — テストが参照
+from src.ui.services.eventnews_merge_frequent import (  # noqa: F401 — テスト・影の記録が参照
+    apply_recent_floor as _apply_recent_floor,
 )
 from src.ui.services.eventnews_merge_frequent import (
-    digest_articles as _digest_articles,  # noqa: F401 — pair_judge_v2_shadow が参照
+    digest_articles as _digest_articles,
 )
 from src.ui.services.eventnews_merge_frequent import (
     frequent_entity_edges as _frequent_entity_edges,
@@ -136,12 +139,10 @@ _BUDGET_ENV = "EVENTNEWS_MERGE_REGEN_BUDGET_SECONDS"
 #: 事象 (識別子カタログ 84k 字、2026-09-21) で段の timeout (20 分) に当たった。
 #: 予算 7 分 + 走行中の 1 件 (最長 ≈ 13 分) ≤ 20 分。
 DEFAULT_REGEN_BUDGET_SECONDS = 420
-#: 1 時間あたりの本文再生成の上限。実測で 1 件 25-55 秒 (2026-09-22、カタログ上限と
-#: 書き直しの退行抑止を入れた後)。⚠ 09-21 に 40-600 秒だったのは欠陥の症状で、
-#: 直した今は時間予算 (420 秒) が先に効く。段の所要は 322-507 秒 / 上限 1,200 秒。
+#: 1 時間あたりの本文再生成の上限。実測で 1 件 25-55 秒 (2026-09-22)。時間予算 (420 秒) が
+#: 先に効く。段の所要は 322-507 秒 / 上限 1,200 秒。
 DEFAULT_REGEN_CAP = 10
-#: 全事象を読む上限。実測 11,395 件 (2026-09-21)、増分 ≈ 100 件/日。
-_ALL_ITEMS_LIMIT = 50_000
+_ALL_ITEMS_LIMIT = 50_000  # 全事象を読む上限 (実測 11,395 件、2026-09-21)
 #: 統合のメンバー行に残す参加信号 (旧 retro_merge_events と同じ値 — 集計の連続性)。
 JOIN_SIGNAL = "retro_merge"
 
@@ -249,6 +250,8 @@ class MergePlan:
     org_alias: Mapping[str, str] = field(default_factory=dict)
     #: 勧告のハブの関門が止める対象とした組 (shadow は結んだうえで判断記録に印、1 は結ばない)
     hub_splits: tuple[VetoedLink, ...] = ()
+    #: 辺の出どころの既定 (判断記録)。1 経路の判定が立てた計画だけ ``one_path``
+    edge_source: str = SOURCE_ML
 
 
 @dataclass(frozen=True)
@@ -648,8 +651,9 @@ def decision_rows(plan: MergePlan, *, run_kind: str) -> list[MergeDecisionRow]:
         probas=plan.probas,
         frequent_pairs=plan.frequent_pairs,
         cos_of=cos_of,
-        flags=merge_flag_snapshot(),
+        flags=merge_flag_snapshot(one_path_applied=plan.edge_source == SOURCE_ONE_PATH),
         run_kind=run_kind,
+        source_default=plan.edge_source,
     )
     rows = mark_hub_split(rows, [v for v in plan.hub_splits if not v.enforced])
     return enrich_decision_rows(rows, _members_of(inputs), plan.org_alias)
@@ -690,6 +694,10 @@ async def merge_and_regenerate(
     started = time.monotonic()
     prepared, filled = await _prepare_inputs(repo, apply=apply)
     plan = plan_for(repo, prepared)
+    if (
+        apply and one_path_live.mode() == "1"
+    ):  # 12-12: 1 経路の判定で統合の計画を立てる (失敗は今の計画)
+        plan = await one_path_live.plan_or_legacy(repo, plan)
     if not apply:
         return MergeOutcome(plan=plan, elapsed_seconds=round(time.monotonic() - started, 1))
 

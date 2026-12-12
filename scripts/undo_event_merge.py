@@ -7,6 +7,7 @@
 
 使い方:
     python scripts/undo_event_merge.py --list [--target ev-xxx | --absorbed ev-yyy]
+    python scripts/undo_event_merge.py --list --one-path --since 2026-12-12   # 1 経路の統合
     python scripts/undo_event_merge.py --absorbed ev-yyy [--absorbed ev-zzz ...]    # dry-run
     python scripts/undo_event_merge.py --target ev-xxx --apply --reason "ハブへの吸収"
     python scripts/undo_event_merge.py --absorbed ev-yyy --apply [--no-generate]
@@ -44,8 +45,20 @@ def _print_decision(d: MergeDecisionRow) -> None:
     )
 
 
+def _is_one_path(d: MergeDecisionRow) -> bool:
+    """``EVENTNEWS_ONE_PATH=1`` の計画で結んだ行 (flags_json の ``one_path``)。"""
+    return bool(json.loads(d.flags_json or "{}").get("one_path") == "1")
+
+
+def _one_path_since(repo: RunHistoryRepository, since: datetime) -> list[MergeDecisionRow]:
+    rows = repo.list_merge_decisions(active_only=True, limit=LIST_LIMIT * 10)
+    return [d for d in rows if _is_one_path(d) and d.decided_at and d.decided_at >= since]
+
+
 def _absorbed_targets(repo: RunHistoryRepository, args: argparse.Namespace) -> list[str]:
     ids = list(args.absorbed)
+    if args.one_path:
+        ids.extend(d.absorbed_id for d in _one_path_since(repo, _since(args)))
     for target in args.target:
         ids.extend(
             d.absorbed_id for d in repo.list_merge_decisions(target_id=target, active_only=True)
@@ -63,10 +76,20 @@ def _legacy_absorbed(repo: RunHistoryRepository, target: str) -> list[str]:
     return [str(r["id"]) for r in rows]
 
 
+def _since(args: argparse.Namespace) -> datetime:
+    return (
+        datetime.fromisoformat(args.since).replace(tzinfo=UTC)
+        if args.since
+        else datetime.min.replace(tzinfo=UTC)
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--absorbed", action="append", default=[], help="戻す吸収側の事象 id")
     ap.add_argument("--target", action="append", default=[], help="この統合先に吸収された全て")
+    ap.add_argument("--one-path", action="store_true", help="EVENTNEWS_ONE_PATH=1 で結んだ統合だけ")
+    ap.add_argument("--since", default="", help="--one-path の起点 (YYYY-MM-DD、UTC)")
     ap.add_argument("--list", action="store_true", help="判断記録を表示して終わる")
     ap.add_argument("--apply", action="store_true", help="書き込む (既定 dry-run)")
     ap.add_argument("--reason", default=DEFAULT_REASON)
@@ -76,8 +99,10 @@ def main() -> None:
 
     repo = RunHistoryRepository()
     if args.list:
-        found = []
-        for t in args.target or [None]:
+        found: list[MergeDecisionRow] = []
+        if args.one_path:
+            found = _one_path_since(repo, _since(args))
+        for t in (args.target or [None]) if not args.one_path else []:
             for a in args.absorbed or [None]:
                 found.extend(
                     repo.list_merge_decisions(target_id=t, absorbed_id=a, limit=LIST_LIMIT)
