@@ -287,3 +287,133 @@ def test_cannot_link_record_does_not_overwrite_existing_veto_row(tmp_path: Any) 
     )
     rows = {(r.item_a, r.item_b): r.action for r in repo.list_merge_vetoes(since=since)}
     assert rows[("ev-c", "ev-d")] == "blocked"
+
+
+def _items(repo: Any, ids: list[str]) -> None:
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+    for i in ids:
+        repo.create_event_item(
+            item_id=i,
+            origin="live",
+            first_reported_at=now,
+            last_reported_at=now,
+            importance="low",
+            when=now,
+        )
+
+
+def _undone_repo(tmp_path: Any, ids: list[str], target: str, absorbed: str) -> Any:
+    from src.storage.repo_merge_decisions import MergeDecisionRow
+    from src.storage.run_history import RunHistoryRepository
+
+    repo = RunHistoryRepository(db_path=tmp_path / "chain.db")
+    _items(repo, ids)
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+    row = MergeDecisionRow(target, absorbed, "hourly", "[]", 1, False, "{}")
+    repo.record_merge_decisions([row], decided_at=now)
+    repo.mark_merge_decisions_undone(absorbed, reason="x", undone_at=now)
+    return repo
+
+
+def test_undone_pair_is_mapped_to_current_roots_through_merged_into(tmp_path: Any) -> None:
+    repo = _undone_repo(tmp_path, ["T", "A", "R", "Q"], "T", "A")
+    assert repo.list_undone_merge_pairs() == {("A", "T")}
+
+    repo.update_event_item("T", {"merged_into": "R"})  # 戻した後に統合先が吸収された
+    assert repo.list_undone_merge_pairs() == {("A", "R")}
+
+    repo.update_event_item("A", {"merged_into": "Q"})  # 吸収側も別の事象へ吸収された
+    assert repo.list_undone_merge_pairs() == {("Q", "R")}
+
+    repo.update_event_item("Q", {"merged_into": "R"})  # 両端が同じ根になれば捨てる
+    assert repo.list_undone_merge_pairs() == set()
+
+
+def test_unreadable_undone_pairs_skip_a_write_run_but_not_a_dry_run(
+    ml: pytest.MonkeyPatch,
+) -> None:
+    class _Broken:
+        def list_undone_merge_pairs(self) -> set[tuple[str, str]]:
+            raise RuntimeError("db down")
+
+    strict = job.plan_for(cast(Any, _Broken()), _inputs(), strict_cannot_link=True)
+    lenient = job.plan_for(cast(Any, _Broken()), _inputs())
+
+    assert strict.skipped == "cannot_link_unavailable" and strict.groups == ()
+    assert len(lenient.groups) == 1 and lenient.cannot_link == frozenset()
+
+
+async def test_write_run_does_not_merge_when_undone_pairs_unreadable(
+    ml: pytest.MonkeyPatch,
+) -> None:
+    class _Broken:
+        def list_undone_merge_pairs(self) -> set[tuple[str, str]]:
+            raise RuntimeError("db down")
+
+    async def no_prepare(*_a: object, **_k: object) -> tuple[None, int]:
+        return None, 0
+
+    async def regen(*_a: object, **_k: object) -> tuple[Any, int]:
+        return SimpleNamespace(generated=0, failed=0, skipped=0, attempted=0), 0
+
+    async def stale(*_a: object, **_k: object) -> dict[str, object]:
+        return {}
+
+    def boom(*_a: object, **_k: object) -> Any:
+        raise AssertionError("統合してはいけない")
+
+    ml.setattr(job, "_prepare_inputs", no_prepare)
+    ml.setattr(job, "load_merge_inputs", lambda r: _inputs())
+    ml.setattr(job, "regenerate_pending", regen)
+    ml.setattr(job, "run_stale_regen", stale)
+    ml.setattr(job, "apply_group_atomically", boom)
+
+    outcome = await job.merge_and_regenerate(cast(Any, _Broken()), apply=True, regen_limit=0)
+
+    assert outcome.plan.skipped == "cannot_link_unavailable" and outcome.applied_groups == 0
+
+
+def test_unrelated_undone_pairs_leave_groups_and_rows_identical(ml: pytest.MonkeyPatch) -> None:
+    plain = job.plan_for(cast(Any, _Repo(set())), _inputs())
+    other = job.plan_for(cast(Any, _Repo({("X1", "X2")})), _inputs())
+
+    assert other.groups == plain.groups and other.cannot_link_blocked == ()
+    assert other.vetoes == plain.vetoes and other.probas == plain.probas
+    rows_plain = job.decision_rows(plain, run_kind="hourly")
+    rows_other = job.decision_rows(other, run_kind="hourly")
+    assert rows_other == rows_plain
+
+
+def test_cannot_link_record_only_touches_own_rows(tmp_path: Any) -> None:
+    from src.storage.run_history import RunHistoryRepository
+
+    repo = RunHistoryRepository(db_path=tmp_path / "cl3.db")
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+    later = datetime(2026, 12, 13, tzinfo=UTC)
+    since = datetime(2026, 12, 1, tzinfo=UTC)
+    own = VetoedLink("ev-a", "ev-b", "cannot_link", "d", 1, True)
+    repo.record_merge_vetoes([own], seen_at=now, mode="undone")
+    repo.record_merge_vetoes([own], seen_at=later, mode="undone")
+    other = VetoedLink("ev-c", "ev-d", "conflict", "x", 1, True)
+    repo.record_merge_vetoes([other], seen_at=now, mode="on")
+    repo.record_merge_vetoes(
+        [VetoedLink("ev-c", "ev-d", "cannot_link", "d", 1, True)], seen_at=later, mode="undone"
+    )
+
+    rows = {(r.item_a, r.item_b): r for r in repo.list_merge_vetoes(since=since)}
+
+    assert rows[("ev-a", "ev-b")].times_seen == 2
+    assert rows[("ev-c", "ev-d")].times_seen == 1 and rows[("ev-c", "ev-d")].action == "blocked"
+
+
+async def test_cannot_link_log_carries_route_and_skips_empty(
+    ml: pytest.MonkeyPatch,
+) -> None:
+    from src.ui.services import eventnews_merge_cannot_link as cl
+
+    calls: list[tuple[str, dict[str, Any]]] = []
+    ml.setattr(cl, "_log", SimpleNamespace(info=lambda ev, **kw: calls.append((ev, kw))))
+    cl.log_cannot_link([VetoedLink("A", "B", "cannot_link", "d", 1, True)], 1, route="current")
+    cl.log_cannot_link([], 1, route="one_path")  # 止めたリンクが無ければ出さない
+
+    assert [(e, kw["route"]) for e, kw in calls] == [("eventnews_merge_cannot_link", "current")]

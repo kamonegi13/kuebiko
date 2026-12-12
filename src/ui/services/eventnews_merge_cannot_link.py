@@ -23,11 +23,20 @@ if TYPE_CHECKING:
 _log = get_logger(__name__)
 
 
-def load_cannot_link(repo: RunHistoryRepository) -> frozenset[tuple[str, str]]:
-    """戻し済みの組。読めないとき (古いスキーマ・DB の不調) は空 (従来どおり) にして警告する。"""
+def load_cannot_link(
+    repo: RunHistoryRepository, *, strict: bool = False
+) -> frozenset[tuple[str, str]] | None:
+    """戻し済みの組 (今の根に写した順序なしの組)。
+
+    読めないときは、既定 (dry-run) は警告して空で続ける。``strict`` (書き込みの回) は
+    戻した判断を破りかねないので error を出して None を返し、呼び手がその回の統合を見送る。
+    """
     try:
         return frozenset(repo.list_undone_merge_pairs())
-    except Exception as e:  # noqa: BLE001 — 補助の制約。読めなくても統合の段は止めない
+    except Exception as e:  # noqa: BLE001 — 補助の制約。読めなくても段は止めない
+        if strict:
+            _log.error("eventnews_merge_cannot_link_unavailable", error_type=type(e).__name__)
+            return None
         _log.warning("eventnews_merge_cannot_link_load_failed", error_type=type(e).__name__)
         return frozenset()
 
@@ -58,10 +67,11 @@ def record_cannot_link_blocks(repo: RunHistoryRepository, plan: MergePlan, now: 
         return 0
 
 
-def log_cannot_link(blocked: list[VetoedLink], total: int) -> None:
+def log_cannot_link(blocked: list[VetoedLink], total: int, *, route: str) -> None:
     if blocked:
         _log.info(
             "eventnews_merge_cannot_link",
+            route=route,  # current (今の計画) / one_path (1 経路の計画)
             blocked=len(blocked),
             cannot_link_pairs=total,
             pairs=[f"{v.item_a}<>{v.item_b}" for v in blocked[:20]],

@@ -174,9 +174,12 @@ class MergeDecisionsMixin(RunHistoryRepositoryBase):
             for v in vetoes:
                 a, b = (v.item_a, v.item_b) if v.item_a <= v.item_b else (v.item_b, v.item_a)
                 # 戻した統合の結び直しを止めた記録は既存の行 (焦点の照合・ハブ分割等) を書き換えない
-                # (週次の抜き出しがその action を見るため)。同じ組の行が無いときだけ入れる
+                # (週次の抜き出しがその action を見るため)。同じ組の行が無いときだけ入れ、既存の行が
+                # cannot_link_undone のときだけ last_seen_at・times_seen を進める
                 on_conflict = (
-                    "DO NOTHING"
+                    "DO UPDATE SET last_seen_at=excluded.last_seen_at,"
+                    " times_seen=event_merge_vetoes.times_seen + 1"
+                    " WHERE event_merge_vetoes.action = 'cannot_link_undone'"
                     if _veto_action(v) == ACTION_CANNOT_LINK_UNDONE
                     else "DO UPDATE SET klass=excluded.klass,"
                     " detail=excluded.detail, edge_count=excluded.edge_count,"
@@ -265,19 +268,20 @@ class MergeDecisionsMixin(RunHistoryRepositoryBase):
         return [_row_to_decision(r) for r in rows]
 
     def list_undone_merge_pairs(self: Any) -> set[tuple[str, str]]:
-        """人が戻した統合の組 (順序なし、小さい id を先)。同じ組が複数行でも 1 つ。"""
+        """人が戻した統合の組を、**今の根** (``merged_into`` をたどった先) に写して返す。
+
+        戻した後に統合先や吸収側がさらに別の事象へ吸収されても、根どうしの組として効く。
+        順序なし (小さい id を先)。同じ組は 1 つ。両端が同じ根になった組は捨てる。
+        """
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT DISTINCT target_id, absorbed_id FROM event_merge_decisions"
                 " WHERE undone_at IS NOT NULL"
             ).fetchall()
-        return {
-            (
-                min(str(r["target_id"]), str(r["absorbed_id"])),
-                max(str(r["target_id"]), str(r["absorbed_id"])),
-            )
-            for r in rows
-        }
+            pairs = [(str(r["target_id"]), str(r["absorbed_id"])) for r in rows]
+            parent = _merged_into_map(conn, {i for p in pairs for i in p})
+        roots = {(_follow(parent, x), _follow(parent, y)) for x, y in pairs}
+        return {(min(x, y), max(x, y)) for x, y in roots if x != y}
 
     def mark_merge_decisions_undone(
         self: Any, absorbed_id: str, *, reason: str, undone_at: datetime

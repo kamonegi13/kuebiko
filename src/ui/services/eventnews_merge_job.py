@@ -12,16 +12,13 @@
 検証と同じく ``other`` 固定 — 記事の 88% が未分類で、種別による除外は当てにならない。
 ⚠ 10-22: 種別は今は 91% に付いており学習時の入力と食い違う。``EVENTNEWS_MERGE_REAL_KIND=1`` で
 種別を DB から読み要約埋込の欠けを埋める (既定 OFF)。統合は ``event_merge_decisions`` に記録し、
-戻す操作は ``eventnews_merge_undo.undo_merge`` 1 か所。12-12: ``EVENTNEWS_ONE_PATH=1`` は計画を
-``one_path_live`` の 1 経路の判定に替える (適用・再生成はここのまま)。
+戻す操作は ``eventnews_merge_undo.undo_merge`` 1 か所。``EVENTNEWS_ONE_PATH=1`` は計画を替える。
 
-⚠ **ML が使えないときは統合しない**。決定論だけで統合すると一括勧告が 82 事象・
-277 記事を吸い込む (実測)。
+⚠ **ML が使えないときは統合しない** (決定論だけだと一括勧告が 82 事象・277 記事を吸い込む)。
 
 ⚠ 統合先は ``current_version`` を 0 に戻す = **本文が消える**。毎時の群化は新着が
 入った事象しか生成しないので、統合しただけでは二度と本文が付かない。この段は
-統合の直後に ``pending_items`` を上限つきで再生成する (2026-09-02 に統合だけ適用して
-45 件を本文なしにした実例。統合前より悪い状態を作って「実施した」と報告しかけた)。
+統合の直後に ``pending_items`` を上限つきで再生成する (2026-09-02 に 45 件が本文なしになった)。
 
 停止: ``EVENTNEWS_MERGE=0``。再生成の上限: ``EVENTNEWS_MERGE_REGEN_CAP`` (既定 10 件) と
 ``EVENTNEWS_MERGE_REGEN_BUDGET_SECONDS`` (既定 420 秒、次の件を始める前に見る)。
@@ -450,15 +447,19 @@ def plan_for(
     inputs: MergeInputs | None = None,
     *,
     real_kind: bool | None = None,
+    strict_cannot_link: bool = False,
 ) -> MergePlan:
     """統合の計画を立てる (書き込みなし)。ML が使えなければ空の計画を返す。
 
-    ``inputs`` を渡すとそれを使う (要約埋込を埋めた入力など)。``real_kind`` は評価用の上書き。
+    ``strict_cannot_link``: 戻し済みの組が読めなければ見送る (書き込みの回)。
     """
     model = pair_model.load_model() if pair_shadow.is_ml_ready() else None
     if model is None:
         _log.warning("eventnews_merge_ml_not_ready")
         return MergePlan(skipped="ml_not_ready")
+    cannot_link = load_cannot_link(repo, strict=strict_cannot_link)  # 戻した統合は結び直さない
+    if cannot_link is None:
+        return MergePlan(skipped="cannot_link_unavailable")
     inputs = inputs or load_merge_inputs(repo)
     scored = 0
     probas: dict[tuple[str, str], float] = {}
@@ -483,7 +484,6 @@ def plan_for(
     closure_vetoes: list[VetoedLink] = []
     split_mode = hub_split_mode()
     splits: list[VetoedLink] = []
-    cannot_link = load_cannot_link(repo)  # 人が戻した統合は結び直さない
     blocked: list[VetoedLink] = []
     groups = plan_merges(
         item_of=inputs.item_of,
@@ -520,7 +520,7 @@ def plan_for(
         cannot_link_out=blocked,
     )
     log_closure_gates(rescue_blocked, closure_vetoes)
-    log_cannot_link(blocked, len(cannot_link))
+    log_cannot_link(blocked, len(cannot_link), route="current")
     vetoed.extend(v for v in closure_vetoes if v.enforced)
     return MergePlan(
         groups=tuple(groups),
@@ -695,7 +695,7 @@ async def merge_and_regenerate(
     """
     started = time.monotonic()
     prepared, filled = await _prepare_inputs(repo, apply=apply)
-    plan = plan_for(repo, prepared)
+    plan = plan_for(repo, prepared, strict_cannot_link=apply)
     if one_path_live.mode() == "1":  # 1 経路の判定 (dry-run も。失敗は今の計画)
         plan = await one_path_live.plan_or_legacy(repo, plan)
     if not apply:
