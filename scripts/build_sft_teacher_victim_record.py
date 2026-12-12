@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # ruff: noqa: E501
-"""被害組織ごとの記録 (VICTIM_RECORD) の SFT 教師の行を組み立てる (docs/design/per_org_record.md §6.2 b1)。
+"""[廃止: 第 5 版 (build_sft_teacher_victim_record_v5.py) へ移行。src の Victim が access_confirmed 必須になったため、
+このスクリプトは第 4 版の判定出力を読めない。第 4 版の教師は再生成しない]
+被害組織ごとの記録 (VICTIM_RECORD) の SFT 教師の行を組み立てる (docs/design/per_org_record.md §6.2 b1)。
 
 入力: 判定の結果ディレクトリ (Opus 3 回独立の判定 pass1〜3.jsonl) と標本 (sample_T.jsonl)。
 Opus は呼ばない (読み取りと整形だけ)。DB にも触れない。

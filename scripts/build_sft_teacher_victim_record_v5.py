@@ -4,7 +4,7 @@
 
 docs/replay_prereg/per_org_record_v5_teacher.md。第 4 版 ``build_sft_teacher_victim_record.py`` の写しで、差分は
 (1) 各行に ``access_confirmed`` (多数決の対象にも入れる)、(2) 指示は ``instruction_v5.txt`` (sha 固定)、
-(3) 入力・結果・出力の既定。``src/`` は変更せず、``Victim`` の拡張はこのファイル内のサブクラスで行う。
+(3) 入力・結果・出力の既定。``Victim`` (access_confirmed つき) は ``src/cti/victim_record.py`` の第 5 版をそのまま使う。
 
 (第 4 版の docstring) 被害組織ごとの記録 (VICTIM_RECORD) の SFT 教師の行を組み立てる (docs/design/per_org_record.md §6.2 b1)。
 
@@ -39,10 +39,7 @@ from typing import Any
 _ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_ROOT))
 
-from pydantic import Field  # noqa: E402
-
 from src.cti.victim_record import (  # noqa: E402
-    MAX_VICTIM_ROWS,
     SUBJECT_ROLE,
     Victim,
     VictimRecord,
@@ -61,16 +58,6 @@ PASSES = (1, 2, 3)
 #: 主題の行の多数決の対象 (aggregate.py の FIELDS)
 VOTE_FIELDS = ("impact", "confirmation", "count_scope", "access_confirmed")
 KEY_PREFIX = "victim_record:"
-
-
-class Victim5(Victim, frozen=True):
-    """第 5 版の行: 第 4 版の行 + その組織自身への侵入・不正アクセス・侵害が本文で確認されているか。"""
-
-    access_confirmed: bool
-
-
-class VictimRecord5(VictimRecord, frozen=True):
-    victims: list[Victim5] = Field(max_length=MAX_VICTIM_ROWS)
 
 
 def instruction_v5() -> str:
@@ -149,12 +136,12 @@ def build_row(article: dict[str, Any], outs: list[dict[str, Any]]) -> Built:
         return Built(aid, None, status)
     title, body = article["title"], article.get("body") or ""
     notes: list[str] = []
-    record = VictimRecord5.model_validate(rep)
+    record = VictimRecord.model_validate(rep)
     violations = check_record(record, title, body)
     if any(v.kind == "name_missing" and _is_subject(record, v.name) for v in violations):
         return Built(aid, None, "name_check_failed")
     # 主題でない行の名前が本文に無ければ行を捨てる (§4.2)。逐語でない件数は null に (aggregate と同じ)
-    victims: list[Victim5] = []
+    victims: list[Victim] = []
     for v in record.victims:
         if any(x.kind == "name_missing" and x.name == v.name for x in violations):
             notes.append("dropped_row_name_missing")
@@ -165,9 +152,7 @@ def build_row(article: dict[str, Any], outs: list[dict[str, Any]]) -> Built:
         victims.append(v)
     final = record.model_copy(update={"victims": victims})
     notes.extend(f"violation:{v.kind}" for v in check_record(final, title, body))
-    prompt = build_prompt_v5(
-        title, article["feed_title"], str(article["created_at"]), body
-    )
+    prompt = build_prompt_v5(title, article["feed_title"], str(article["created_at"]), body)
     row = {
         "key": f"{KEY_PREFIX}{aid}",
         "prompt": TASK_MARKERS[Step.VICTIM_RECORD] + prompt,
@@ -177,11 +162,11 @@ def build_row(article: dict[str, Any], outs: list[dict[str, Any]]) -> Built:
     return Built(aid, row, None, tuple(notes))
 
 
-def _is_subject(record: VictimRecord5, name: str) -> bool:
+def _is_subject(record: VictimRecord, name: str) -> bool:
     return any(v.role == SUBJECT_ROLE and v.name == name for v in record.victims)
 
 
-def render_completion(record: VictimRecord5) -> str:
+def render_completion(record: VictimRecord) -> str:
     """教師の出力 (キー順固定・ensure_ascii=False)。"""
     return json.dumps(record.model_dump(), ensure_ascii=False)
 

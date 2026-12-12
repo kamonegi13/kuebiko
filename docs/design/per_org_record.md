@@ -320,4 +320,4 @@ C1 の再現 (data/eval/consumer_replay_1212) で、記録の形が 1 行に imp
   従来の欄との併用で扱う。`access_confirmed` の意味 (自組織への侵入) は保つ。
 - **教師**: 第 4 版の教師 377 行は v5 で付け直す (v5 は侵入が確認で流出が可能性の型で confirmation を possible に寄せるため互換がない)。
   付け直し後に C1 を再測定する (教師の付け直しだけでは合格としない)。
-- src/ の `Victim` / 指示 / `INSTRUCTION_SHA256` の更新は、付け直しの教師の確認の後 (旗も消費者もまだ無いので出力は不変)。
+- src/ の `Victim` (`access_confirmed`) / 指示 / `INSTRUCTION_SHA256` / 併用式 `is_harm_confirmed` は更新済み (2026-12-13、旗も消費者もまだ無いので出力は不変)。

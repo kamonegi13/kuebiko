@@ -10,10 +10,14 @@ from typing import Any
 
 import pytest
 
-from src.cti.victim_record import VictimRecord, build_victim_record_prompt
+from src.cti.victim_record import (
+    VictimRecord,
+    build_victim_record_prompt,
+    victim_record_instruction,
+)
 
-_PATH = Path(__file__).resolve().parents[2] / "scripts" / "build_sft_teacher_victim_record.py"
-_spec = importlib.util.spec_from_file_location("build_sft_teacher_victim_record", _PATH)
+_PATH = Path(__file__).resolve().parents[2] / "scripts" / "build_sft_teacher_victim_record_v5.py"
+_spec = importlib.util.spec_from_file_location("build_sft_teacher_victim_record_v5", _PATH)
 assert _spec and _spec.loader
 b = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = b
@@ -33,6 +37,7 @@ def _v(name: str, role: str = "subject", **kw: Any) -> dict[str, Any]:
         "country": "JP",
         "sector": None,
         "size": "unknown",
+        "access_confirmed": False,
     }
     base.update(kw)
     return base
@@ -148,16 +153,17 @@ def test_check_eval_disjoint_detects_overlap(tmp_path: Path) -> None:
     assert hit == {"sample_E.jsonl": ["y"], "dev_sample.jsonl": ["z"]}
 
 
-@pytest.mark.skipif(
-    not (b.GOLD_DIR / "aggregate.py").exists(), reason="評価データ (gitignore) が無い"
+_TEACHER = (
+    Path(__file__).resolve().parents[2] / "data" / "mlx" / "teacher" / "victim_record_v5.jsonl"
 )
-def test_resolve_matches_aggregate_on_real_results() -> None:
-    sys.path.insert(0, str(b.GOLD_DIR))
-    import aggregate as ag  # type: ignore[import-not-found]
 
-    passes = b.load_passes(b.GOLD_DIR / "results_T_v4")
-    for aid in passes[0]:
-        if all(aid in p for p in passes):
-            outs = [p[aid] for p in passes]
-            status, rec, _ = ag.resolve(outs)
-            assert (status, rec) == b.resolve(outs)
+
+@pytest.mark.skipif(not _TEACHER.exists(), reason="教師データ (gitignore) が無い")
+def test_teacher_jsonl_roundtrips_byte_identical_through_src_schema() -> None:
+    """教師の全行の completion を src のスキーマで読み直して書き出すと、バイト一致する。"""
+    rows = [json.loads(x) for x in _TEACHER.read_text("utf-8").split("\n") if x.strip()]
+    assert rows
+    for r in rows:
+        record = VictimRecord.model_validate_json(r["completion"])
+        assert b.render_completion(record) == r["completion"]
+        assert r["prompt"].startswith(MARKER + victim_record_instruction())

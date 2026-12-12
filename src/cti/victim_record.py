@@ -1,7 +1,7 @@
 """被害組織ごとの記録 (課題 ``Step.VICTIM_RECORD``、docs/design/per_org_record.md §4・§6.2 b0)。
 
 1 記事 1 記録。記事に出る被害組織を行として列挙し、主題 (subject) を role で示す。
-定義は凍結した第 4 版の指示 (``victim_record_instruction.txt``、sha256 は
+定義は凍結した第 5 版の指示 (``victim_record_instruction.txt``、sha256 は
 ``INSTRUCTION_SHA256``) をそのまま使う。
 
 このモジュールは**課題の定義だけ**を持つ (指示・入力の描画・出力のスキーマ・決定論の確かめ)。
@@ -22,7 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 INSTRUCTION_PATH = Path(__file__).with_name("victim_record_instruction.txt")
-INSTRUCTION_SHA256 = "aeb731a5f600c20a339e96eae9ae3bbf229f33a7eb37584e82c49925aea184ea"
+INSTRUCTION_SHA256 = "6c50d8f3e69541275c726ece6a382aeb32a2cb2233106ed866798ad15c95e08d"
 
 #: 入力の本文の上限 (字)
 BODY_MAX_CHARS = 12_000
@@ -58,6 +58,9 @@ class Victim(BaseModel, frozen=True):
     country: str | None = None
     sector: str | None = None
     size: Size
+    #: その組織自身への侵入・不正アクセス・侵害が本文で確認されているか (第 5 版)。
+    #: 出力の鍵順は教師 (victim_record_v5.jsonl) とバイト一致させるため末尾に置く。
+    access_confirmed: bool
 
 
 class VictimRecord(BaseModel, frozen=True):
@@ -155,3 +158,15 @@ def check_record(record: VictimRecord, title: str, body: str) -> list[Violation]
 
 def subject_rows(record: VictimRecord) -> list[Victim]:
     return [v for v in record.victims if v.role == SUBJECT_ROLE]
+
+
+def is_harm_confirmed(victim: Victim) -> bool:
+    """確認済みの被害の見方 (併用式、docs/design/per_org_record.md §12)。
+
+    ``access_confirmed ∨ (confirmation == confirmed ∧ impact == data_exposure)``。
+    委託先・提供元が侵害され主題の組織自身への侵入が書かれていない型 (顧客情報の漏えいは確認済み)
+    は access_confirmed が false になるため、従来の欄との併用で拾う。呼び手はまだ無い。
+    """
+    return victim.access_confirmed or (
+        victim.confirmation == "confirmed" and victim.impact == "data_exposure"
+    )

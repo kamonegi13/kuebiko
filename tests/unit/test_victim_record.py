@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
+from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from src.cti.victim_record import (
     INSTRUCTION_PATH,
@@ -13,6 +16,7 @@ from src.cti.victim_record import (
     VictimRecord,
     build_victim_record_prompt,
     check_record,
+    is_harm_confirmed,
     render_victim_record_input,
     same_name,
     victim_record_instruction,
@@ -40,6 +44,7 @@ def _victim(name: str, **kw: object) -> Victim:
         "count_expr": None,
         "count_scope": "none",
         "size": "unknown",
+        "access_confirmed": False,
     }
     base.update(kw)
     return Victim.model_validate(base)
@@ -120,3 +125,58 @@ def test_marker_only_for_registered_s27(monkeypatch: pytest.MonkeyPatch) -> None
     assert prefix_for(Step.VICTIM_RECORD, S27) == MARKER
     assert with_task_prefix("Q", Step.VICTIM_RECORD, S27) == MARKER + "Q"
     assert prefix_for(Step.VICTIM_RECORD, "kuebiko-sft:s26r") == ""
+
+
+def test_instruction_sha_is_v5() -> None:
+    assert INSTRUCTION_SHA256 == "6c50d8f3e69541275c726ece6a382aeb32a2cb2233106ed866798ad15c95e08d"
+
+
+def test_access_confirmed_is_required() -> None:
+    with pytest.raises(ValidationError):
+        Victim.model_validate(
+            {
+                "name": "A",
+                "role": "subject",
+                "impact": "none",
+                "confirmation": "no_impact_stated",
+                "count_scope": "none",
+                "size": "unknown",
+            }
+        )
+
+
+def test_access_confirmed_is_last_key_of_output() -> None:
+    assert list(_victim("A").model_dump())[-1] == "access_confirmed"
+
+
+@pytest.mark.parametrize(
+    ("kw", "expected"),
+    [
+        ({"access_confirmed": True, "confirmation": "possible", "impact": "disruption"}, True),
+        ({"access_confirmed": False, "confirmation": "confirmed", "impact": "data_exposure"}, True),
+        ({"access_confirmed": False, "confirmation": "confirmed", "impact": "disruption"}, False),
+        ({"access_confirmed": False, "confirmation": "possible", "impact": "data_exposure"}, False),
+        (
+            {"access_confirmed": False, "confirmation": "claimed_only", "impact": "data_exposure"},
+            False,
+        ),
+    ],
+)
+def test_is_harm_confirmed_combined_rule(kw: dict[str, object], expected: bool) -> None:
+    assert is_harm_confirmed(_victim("A", **kw)) is expected
+
+
+_TEACHER = (
+    Path(__file__).resolve().parents[2] / "data" / "mlx" / "teacher" / "victim_record_v5.jsonl"
+)
+
+
+@pytest.mark.skipif(not _TEACHER.exists(), reason="教師データ (gitignore) が無い")
+def test_teacher_prompts_use_src_instruction_and_completions_validate() -> None:
+    for line in _TEACHER.read_text("utf-8").split("\n"):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        assert row["prompt"].startswith(MARKER + victim_record_instruction())
+        record = VictimRecord.model_validate_json(row["completion"])
+        assert json.dumps(record.model_dump(), ensure_ascii=False) == row["completion"]
