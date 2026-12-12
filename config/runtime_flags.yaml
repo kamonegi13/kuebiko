@@ -2231,6 +2231,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-12)
+- name: TRANSLATE_IDENTIFIER_SLOTS
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-19'
+  decision: 本番の翻訳 200 チャンクの再翻訳 (腕 base と ident) を同じチャンクで対にして Opus 盲検 2 回判定し、重い問題の件数と McNemar・verify_restored の違反件数で判定 (data/eval/translate_prod_1212/)
+  doc: docs/replay_prereg/translate_prod_1212.md §7
 - name: TRANSLATE_JSON_SOURCE_EXEMPT
   code_default: '0'
   compose_default: shadow
@@ -2240,6 +2249,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-19)
+- name: TRANSLATE_QUANTITY_SLOTS
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2026-12-19'
+  decision: 識別子の枠と独立に測る (腕 ident と ident_qty の対比較、数量の重い誤りの件数)。換算は固定の数学
+  doc: docs/replay_prereg/translate_prod_1212.md §7
 - name: TRANSLATE_QUEUE_BACKOFF
   code_default: '1'
   compose_default: '1'

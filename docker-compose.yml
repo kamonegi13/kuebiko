@@ -316,6 +316,9 @@ services:
       TRANSLATE_ECHO_EXEMPT_RETAINABLE: ${TRANSLATE_ECHO_EXEMPT_RETAINABLE:-0}
       # 翻訳で URL・コード・識別子の行と散文中の URL を LLM に渡さず原文のまま戻す (2026-11-16): 0 / shadow (件数のログのみ) / 1
       TRANSLATE_RETAIN_PASSTHROUGH: ${TRANSLATE_RETAIN_PASSTHROUGH:-shadow}
+      # 翻訳で識別子 (CVE・版・属性名・パス等) と数量 (数 + 桁の語) を枠にし、訳の後にコードが戻す (2026-12-12): 0 / shadow (件数のログのみ) / 1。2 旗は独立
+      TRANSLATE_IDENTIFIER_SLOTS: ${TRANSLATE_IDENTIFIER_SLOTS:-0}
+      TRANSLATE_QUANTITY_SLOTS: ${TRANSLATE_QUANTITY_SLOTS:-0}
       # 翻訳の写し判定・素通しで、タグ行 (カンマ区切りの小文字の語) とコード行を保持行に足す (2026-11-18): 0 / shadow (ログのみ) / 1
       TRANSLATE_RETAIN_LINES_V2: ${TRANSLATE_RETAIN_LINES_V2:-shadow}
       # 2026-11-19: 原文の JSON をそのまま残した正しい訳を「JSON の形」の判定から外す
