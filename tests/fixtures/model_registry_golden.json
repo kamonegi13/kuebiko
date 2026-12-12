@@ -39,7 +39,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -80,7 +81,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  " kuebiko-sft:n19 ": {
@@ -123,7 +125,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -169,7 +172,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  " kuebiko-sft:s24ci65 ": {
@@ -212,7 +216,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -261,7 +266,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "KUEBIKO-SFT:S24": {
@@ -304,7 +310,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -345,7 +352,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "__constants__": {
@@ -479,7 +487,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -520,7 +529,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "claudecode:haiku": {
@@ -563,7 +573,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -604,7 +615,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "claudecode:sonnet": {
@@ -647,7 +659,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -688,7 +701,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "gemma4:26b": {
@@ -731,7 +745,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -772,7 +787,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "gemma4:31b": {
@@ -815,7 +831,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -856,7 +873,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "gpt-oss:120b": {
@@ -899,7 +917,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -940,7 +959,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "gpt-oss:20b": {
@@ -983,7 +1003,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -1024,7 +1045,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "granite-embedding:278m": {
@@ -1067,7 +1089,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -1108,7 +1131,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "hf.co/neody/Llama-3.1-Swallow-8B-Instruct-v0.5-gguf:bf16": {
@@ -1151,7 +1175,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -1192,7 +1217,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:26b": {
@@ -1235,7 +1261,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -1276,7 +1303,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:i58": {
@@ -1319,7 +1347,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [],
@@ -1360,7 +1389,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:n17c": {
@@ -1403,7 +1433,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -1444,7 +1475,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:n17m30": {
@@ -1487,7 +1519,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -1528,7 +1561,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:n19": {
@@ -1571,7 +1605,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -1617,7 +1652,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:n20": {
@@ -1660,7 +1696,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -1704,7 +1741,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:n20rd": {
@@ -1747,7 +1785,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -1791,7 +1830,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s19": {
@@ -1834,7 +1874,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -1878,7 +1919,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s2": {
@@ -1921,7 +1963,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -1962,7 +2005,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s21": {
@@ -2005,7 +2049,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2049,7 +2094,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s22": {
@@ -2092,7 +2138,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -2133,7 +2180,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s23": {
@@ -2176,7 +2224,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -2217,7 +2266,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s23i": {
@@ -2260,7 +2310,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [],
@@ -2301,7 +2352,8 @@
    "synthesis_narrative": "[task: synthesis]\nX",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24": {
@@ -2344,7 +2396,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2395,7 +2448,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s240": {
@@ -2438,7 +2492,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2489,7 +2544,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24b": {
@@ -2532,7 +2588,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2581,7 +2638,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24bi25": {
@@ -2624,7 +2682,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2673,7 +2732,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24bi50": {
@@ -2716,7 +2776,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2765,7 +2826,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24bi65": {
@@ -2808,7 +2870,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2857,7 +2920,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24c": {
@@ -2900,7 +2964,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -2949,7 +3014,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24ci50": {
@@ -2992,7 +3058,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -3041,7 +3108,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24ci65": {
@@ -3084,7 +3152,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -3133,7 +3202,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24ci80": {
@@ -3176,7 +3246,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -3225,7 +3296,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s24i25": {
@@ -3268,7 +3340,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -3319,7 +3392,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s25": {
@@ -3362,7 +3436,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -3411,7 +3486,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s25i65": {
@@ -3454,7 +3530,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": true,
   "untrained": [
@@ -3503,7 +3580,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "[task: triage]\nX",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "kuebiko-sft:s26": {
@@ -3546,7 +3624,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -3587,7 +3666,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "snowflake-arctic-embed2": {
@@ -3630,7 +3710,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -3671,7 +3752,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  },
  "snowflake-arctic-embed2:latest": {
@@ -3714,7 +3796,8 @@
    "synthesis_narrative": "[task: synthesis]\n",
    "thin_body_judge": "",
    "triage": "[task: triage]\n",
-   "triage_geo_rescue": ""
+   "triage_geo_rescue": "",
+   "victim_record": ""
   },
   "task_prefix_enabled": false,
   "untrained": [],
@@ -3755,7 +3838,8 @@
    "synthesis_narrative": "X",
    "thin_body_judge": "X",
    "triage": "X",
-   "triage_geo_rescue": "X"
+   "triage_geo_rescue": "X",
+   "victim_record": "X"
   }
  }
 }
