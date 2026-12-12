@@ -57,6 +57,7 @@ _ALLOWLIST: frozenset[str] = frozenset(
         "src/ui/services/one_path_live.py",
         "src/ui/services/eventnews_merge_flags.py",
         "src/ui/services/eventnews_merge_frequent.py",
+        "src/ui/services/eventnews_merge_cannot_link.py",
         # 11-27: 配信直前の重複の抑止を群化の定義 v2 の問いで確かめる (問いの文面を共有するだけ)
         "src/pipeline/dedup_pair_probe.py",
         # 2026-11-20: 重複の抑止の規則変更の影の記録 (DEDUP_RULE_SHADOW)。参照するのは記事種別・

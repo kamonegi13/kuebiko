@@ -77,6 +77,13 @@ from src.ui.services.eventnews_hourly_job import (
     _load_vectors,
     regenerate_pending,
 )
+from src.ui.services.eventnews_merge_cannot_link import (
+    load_cannot_link,
+    log_cannot_link,
+    log_closure_gates,
+    proba_priority,
+    record_cannot_link_blocks,
+)
 from src.ui.services.eventnews_merge_decisions import (
     RUN_KIND_HOURLY,
     SOURCE_ML,
@@ -251,6 +258,9 @@ class MergePlan:
     edge_source: str = SOURCE_ML
     #: 旗 1 の回の結果 (``applied`` / ``fallback:<理由>`` / ``failed``)。旗 0・shadow は空
     one_path_status: str = ""
+    #: 人が戻した統合の組 (結び直さない) と、それで止めたリンク
+    cannot_link: frozenset[tuple[str, str]] = frozenset()
+    cannot_link_blocked: tuple[VetoedLink, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -473,6 +483,8 @@ def plan_for(
     closure_vetoes: list[VetoedLink] = []
     split_mode = hub_split_mode()
     splits: list[VetoedLink] = []
+    cannot_link = load_cannot_link(repo)  # 人が戻した統合は結び直さない
+    blocked: list[VetoedLink] = []
     groups = plan_merges(
         item_of=inputs.item_of,
         first_seen=inputs.first_seen,
@@ -503,8 +515,12 @@ def plan_for(
         closure_recheck=closure_mode != "0",
         closure_enforce=closure_mode == "1",
         closure_out=closure_vetoes,
+        cannot_link=cannot_link,
+        link_priority=proba_priority(probas) if cannot_link else None,
+        cannot_link_out=blocked,
     )
-    _log_closure_gates(rescue_blocked, closure_vetoes)
+    log_closure_gates(rescue_blocked, closure_vetoes)
+    log_cannot_link(blocked, len(cannot_link))
     vetoed.extend(v for v in closure_vetoes if v.enforced)
     return MergePlan(
         groups=tuple(groups),
@@ -516,26 +532,9 @@ def plan_for(
         vetoes=tuple(vetoed),
         org_alias=org_alias,
         hub_splits=tuple(splits),
+        cannot_link=cannot_link,
+        cannot_link_blocked=tuple(blocked),
     )
-
-
-def _log_closure_gates(
-    rescue_blocked: list[tuple[str, str]], closure_vetoes: list[VetoedLink]
-) -> None:
-    if rescue_blocked:
-        _log.info(
-            "eventnews_merge_hub_rescue_block",
-            mode=hub_rescue_block_mode(),
-            pairs=[f"{a}->{b}" for a, b in rescue_blocked[:20]],
-            count=len(rescue_blocked),
-        )
-    if closure_vetoes:
-        _log.info(
-            "eventnews_merge_closure_recheck",
-            mode=closure_recheck_mode(),
-            pairs=[f"{v.item_a}<>{v.item_b}" for v in closure_vetoes[:20]],
-            count=len(closure_vetoes),
-        )
 
 
 def _members_of(inputs: MergeInputs) -> Callable[[str], list[MemberArticle]]:
@@ -612,7 +611,9 @@ async def _prepare_inputs(
 
 def record_vetoes(repo: RunHistoryRepository, plan: MergePlan, now: datetime) -> int:
     """焦点の照合で止めた組を記録する。記録の失敗は大きく残すが統合は止めない。"""
-    recorded = _record_hub_split_blocks(repo, plan, now)
+    recorded = _record_hub_split_blocks(repo, plan, now) + record_cannot_link_blocks(
+        repo, plan, now
+    )
     if not plan.vetoes:
         return recorded
     try:

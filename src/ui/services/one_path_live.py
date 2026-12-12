@@ -42,6 +42,7 @@ from src.eventnews.pair_probe_v3 import probe_pair_v3
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 from src.ui.services.eventnews_focus_job import GATE_OFF, GATE_ON, build_link_veto, focus_gate_mode
+from src.ui.services.eventnews_merge_cannot_link import log_cannot_link, log_closure_gates
 from src.ui.services.eventnews_merge_decisions import SOURCE_ONE_PATH
 from src.ui.services.eventnews_merge_flags import (
     HUB_SPLIT_OFF,
@@ -212,7 +213,7 @@ def _build_plan(
     started: float,
 ) -> Any:
     """承認した組に統合の関門を当て、群にして計画へ (今の ``plan_for`` と同じ設定を読む)。"""
-    from src.ui.services.eventnews_merge_job import _log_closure_gates, _members_of
+    from src.ui.services.eventnews_merge_job import _members_of
 
     inputs = legacy.inputs
     gate_mode, split_mode, closure_mode = (
@@ -225,6 +226,7 @@ def _build_plan(
     vetoed: list[VetoedLink] = []
     splits: list[VetoedLink] = []
     closure_vetoes: list[VetoedLink] = []
+    blocked: list[VetoedLink] = []
     links = merge_links(
         decisions,
         edge_ok=edge_gate(
@@ -255,9 +257,13 @@ def _build_plan(
         closure_recheck=closure_mode != "0",
         closure_enforce=closure_mode == "1",
         closure_out=closure_vetoes,
+        cannot_link=legacy.cannot_link,
+        link_priority=lambda lk: max((scores.get(ordered(e), 0.0) for e in lk.edges), default=0.0),
+        cannot_link_out=blocked,
     )
     vetoed.extend(v for v in closure_vetoes if v.enforced)
-    _log_closure_gates([], closure_vetoes)
+    log_closure_gates([], closure_vetoes)
+    log_cannot_link(blocked, len(legacy.cannot_link))
     plan = replace(
         legacy,
         groups=tuple(groups),
@@ -267,6 +273,7 @@ def _build_plan(
         frequent_pairs=frozenset(),
         vetoes=tuple(vetoed),
         hub_splits=tuple(splits),
+        cannot_link_blocked=tuple(blocked),
         edge_source=SOURCE_ONE_PATH,
         one_path_status="applied",
     )

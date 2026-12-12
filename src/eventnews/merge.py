@@ -43,7 +43,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -410,6 +410,9 @@ def plan_merges(
     closure_recheck: bool = False,
     closure_enforce: bool = False,
     closure_out: list[VetoedLink] | None = None,
+    cannot_link: Collection[tuple[str, str]] = (),
+    link_priority: Callable[[MergeLink], float] | None = None,
+    cannot_link_out: list[VetoedLink] | None = None,
 ) -> list[MergeGroup]:
     """統合する群を決める (純粋関数)。
 
@@ -521,6 +524,9 @@ def plan_merges(
         closure_recheck=closure_recheck,
         closure_enforce=closure_enforce,
         closure_out=closure_out,
+        cannot_link=cannot_link,
+        link_priority=link_priority,
+        cannot_link_out=cannot_link_out,
     )
 
 
@@ -533,18 +539,29 @@ def groups_from_links(
     closure_recheck: bool = False,
     closure_enforce: bool = False,
     closure_out: list[VetoedLink] | None = None,
+    cannot_link: Collection[tuple[str, str]] = (),
+    link_priority: Callable[[MergeLink], float] | None = None,
+    cannot_link_out: list[VetoedLink] | None = None,
 ) -> list[MergeGroup]:
     """結ばれた事象の組 (``links``) から群 (union-find) を作る (純粋関数)。
 
     ``plan_merges`` の後半を切り出したもの (2026-12-12)。1 経路の判定が承認した組もここを通す。
     統合先は群の中で最初に立った事象。
+
+    ``cannot_link`` は人が戻した統合の組 (順序なし)。結ぶと同じ成分に両端が入るリンクは結ばない
+    (推移で入るのも防ぐ)。この制約があるときだけ、リンクを ``link_priority`` の高い順
+    (同点は元の順) に結ぶので、確率の高い方が残る。止めたリンクは ``cannot_link_out`` に残す。
+    制約が空なら従来と同じ。
     """
     used = list(links)
     parent: dict[str, str] = {iid: iid for iid in set(item_of.values())}
-    for link in used:
-        ra, rb = _root(parent, link.item_a), _root(parent, link.item_b)
-        if ra != rb:
-            parent[ra] = rb
+    if cannot_link:
+        used = _union_with_cannot_link(parent, used, cannot_link, link_priority, cannot_link_out)
+    else:
+        for link in used:
+            ra, rb = _root(parent, link.item_a), _root(parent, link.item_b)
+            if ra != rb:
+                parent[ra] = rb
     groups: dict[str, list[str]] = {}
     for iid in parent:
         groups.setdefault(_root(parent, iid), []).append(iid)
@@ -572,6 +589,47 @@ def groups_from_links(
             )
         )
     return out
+
+
+CANNOT_LINK_CLASS = "cannot_link"
+
+
+def _union_with_cannot_link(
+    parent: dict[str, str],
+    links: list[MergeLink],
+    cannot_link: Collection[tuple[str, str]],
+    priority: Callable[[MergeLink], float] | None,
+    out: list[VetoedLink] | None,
+) -> list[MergeLink]:
+    """優先順にリンクを結ぶ。成分どうしに cannot-link の組があれば結ばない。残したリンクを返す。"""
+    forbidden: dict[str, set[str]] = {}
+    for x, y in cannot_link:
+        forbidden.setdefault(x, set()).add(y)
+        forbidden.setdefault(y, set()).add(x)
+    order = sorted(links, key=lambda lk: -priority(lk)) if priority else list(links)
+    members: dict[str, set[str]] = {i: {i} for i in parent}
+    kept: set[int] = set()
+    for link in order:
+        ra, rb = _root(parent, link.item_a), _root(parent, link.item_b)
+        if ra == rb:
+            kept.add(id(link))
+            continue
+        hit = next(
+            ((x, y) for x in members[ra] for y in members[rb] if y in forbidden.get(x, ())), None
+        )
+        if hit is not None:
+            if out is not None:
+                detail = f"人が戻した統合 {hit[0]} / {hit[1]} を結び直さない"
+                out.append(
+                    VetoedLink(
+                        link.item_a, link.item_b, CANNOT_LINK_CLASS, detail, len(link.edges), True
+                    )
+                )
+            continue
+        parent[ra] = rb
+        members[rb] |= members.pop(ra)
+        kept.add(id(link))
+    return [lk for lk in links if id(lk) in kept]
 
 
 def _drop_rescues_into_hub(

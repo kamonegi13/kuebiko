@@ -46,6 +46,8 @@ ACTION_RELATION_CANDIDATE = "relation_candidate"
 #: 関係 (系統) の候補でもある。shadow の判断は event_merge_decisions の flags_json
 #: (``hub_split_flag``) に残す (同じ組の焦点の行を上書きしないため、この表に書かない)
 ACTION_HUB_SPLIT_BLOCKED = "hub_split_blocked"
+#: 人が戻した統合の組を自動の統合が結び直そうとして止めた組 (2026-12-12)
+ACTION_CANNOT_LINK_UNDONE = "cannot_link_undone"
 #: 吸収の連鎖 (A→B→C…) をたどる上限。循環の保険でもある
 MAX_ROOT_HOPS = 8
 
@@ -90,6 +92,8 @@ class MergeVetoRow:
 def _veto_action(veto: _VetoLike) -> str:
     if veto.klass == "hub_split":
         return ACTION_HUB_SPLIT_BLOCKED
+    if veto.klass == "cannot_link":
+        return ACTION_CANNOT_LINK_UNDONE
     if veto.enforced:
         return ACTION_BLOCKED
     return ACTION_SHADOW if veto.klass == "conflict" else ACTION_RELATION_CANDIDATE
@@ -252,6 +256,21 @@ class MergeDecisionsMixin(RunHistoryRepositoryBase):
                 (*params, int(limit)),
             ).fetchall()
         return [_row_to_decision(r) for r in rows]
+
+    def list_undone_merge_pairs(self: Any) -> set[tuple[str, str]]:
+        """人が戻した統合の組 (順序なし、小さい id を先)。同じ組が複数行でも 1 つ。"""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT target_id, absorbed_id FROM event_merge_decisions"
+                " WHERE undone_at IS NOT NULL"
+            ).fetchall()
+        return {
+            (
+                min(str(r["target_id"]), str(r["absorbed_id"])),
+                max(str(r["target_id"]), str(r["absorbed_id"])),
+            )
+            for r in rows
+        }
 
     def mark_merge_decisions_undone(
         self: Any, absorbed_id: str, *, reason: str, undone_at: datetime
