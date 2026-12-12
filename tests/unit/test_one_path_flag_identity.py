@@ -120,3 +120,28 @@ async def test_apply_with_flag_one_uses_the_one_path_plan(monkeypatch: pytest.Mo
     outcome = await job.merge_and_regenerate(object(), apply=True, regen_limit=1)  # type: ignore[arg-type]
 
     assert seen == [legacy] and applied == [replaced] and outcome.plan is replaced
+
+
+async def test_dry_run_with_flag_one_returns_one_path_plan_and_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(one_path_live.MODE_ENV, "1")
+    legacy, replaced = _plan(), _plan()
+
+    async def fake_prepare(*_a: object, **_k: object) -> tuple[None, int]:
+        return None, 0
+
+    async def fake_one_path(repo: Any, plan: Any) -> Any:
+        return replaced
+
+    monkeypatch.setattr(job, "_prepare_inputs", fake_prepare)
+    monkeypatch.setattr(job, "plan_for", lambda *_a, **_k: legacy)
+    monkeypatch.setattr(one_path_live, "plan_or_legacy", fake_one_path)
+    monkeypatch.setattr(job, "apply_group_atomically", _explode)
+    monkeypatch.setattr(job, "regenerate_pending", _explode)
+    monkeypatch.setattr(job, "record_vetoes", _explode)
+
+    outcome = await job.merge_and_regenerate(object(), apply=False, regen_limit=1)  # type: ignore[arg-type]
+
+    assert outcome.plan is replaced
+    assert outcome.applied_groups == 0 and outcome.regenerated == 0

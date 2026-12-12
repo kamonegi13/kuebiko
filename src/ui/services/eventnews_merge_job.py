@@ -694,9 +694,7 @@ async def merge_and_regenerate(
     started = time.monotonic()
     prepared, filled = await _prepare_inputs(repo, apply=apply)
     plan = plan_for(repo, prepared)
-    if (
-        apply and one_path_live.mode() == "1"
-    ):  # 12-12: 1 経路の判定で統合の計画を立てる (失敗は今の計画)
+    if one_path_live.mode() == "1":  # 1 経路の判定 (dry-run も。失敗は今の計画)
         plan = await one_path_live.plan_or_legacy(repo, plan)
     if not apply:
         return MergeOutcome(plan=plan, elapsed_seconds=round(time.monotonic() - started, 1))
