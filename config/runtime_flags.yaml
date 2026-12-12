@@ -344,12 +344,12 @@ flags:
 - name: DEDUP_PAIR_PROBE
   code_default: '0'
   compose_default: shadow
-  prod_expected: shadow
+  prod_expected: '1'
   values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-01'
-  decision: 3 日分の記録を Opus 判定 (外す組の 85% 以上が別・外さない組の 85% 以上が同じ)
-  doc: docs/replay_prereg/dedup_v2_check.md
+  state: final
+  decide_by: null
+  decision: '12-12 本番で 1 (利用者承認)。117 組の Opus 判定 (dedup_suppression_1212): 外す側 56/57 = 98.2% が別の事象 (線 85% 合格)、抑止のまま側 39/59 = 66.1% が同じ (線 85% 不合格、残る誤りは lineage/contains)。事前登録の 2 条件のうち 1 つが届かないが、本番より良くどの指標も悪化しない (悪化は本当の重複 1.8%) ため利用者方針で適用'
+  doc: docs/replay_prereg/dedup_suppression_1212.md
 - name: DEDUP_PERIODIC_EXEMPT
   code_default: '0'
   compose_default: shadow
