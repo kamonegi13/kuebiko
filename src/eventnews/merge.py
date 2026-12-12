@@ -496,9 +496,6 @@ def plan_merges(
 
     rescue_ok = (single_edge_ok or set()) | {tuple(sorted(p)) for p in extra_edges or ()}
     rescued = _singleton_rescues(item_of, edge_articles, rescue_ok)  # type: ignore[arg-type]
-    parent: dict[str, str] = {}
-    for iid in set(item_of.values()):
-        parent[iid] = iid
     used: list[MergeLink] = []
     for (ia, ib), n in edge_count.items():
         is_rescued = (ia, ib) in rescued and n < min_edges
@@ -516,6 +513,34 @@ def plan_merges(
     used = _drop_rescues_into_hub(
         used, item_of, hub_rescue_block_size, hub_rescue_enforce, rescue_blocked_out
     )
+    return groups_from_links(
+        item_of=item_of,
+        first_seen=first_seen,
+        links=used,
+        link_veto=link_veto,
+        closure_recheck=closure_recheck,
+        closure_enforce=closure_enforce,
+        closure_out=closure_out,
+    )
+
+
+def groups_from_links(
+    *,
+    item_of: Mapping[str, str],
+    first_seen: Mapping[str, object],
+    links: Sequence[MergeLink],
+    link_veto: LinkVeto | None = None,
+    closure_recheck: bool = False,
+    closure_enforce: bool = False,
+    closure_out: list[VetoedLink] | None = None,
+) -> list[MergeGroup]:
+    """結ばれた事象の組 (``links``) から群 (union-find) を作る (純粋関数)。
+
+    ``plan_merges`` の後半を切り出したもの (2026-12-12)。1 経路の判定が承認した組もここを通す。
+    統合先は群の中で最初に立った事象。
+    """
+    used = list(links)
+    parent: dict[str, str] = {iid: iid for iid in set(item_of.values())}
     for link in used:
         ra, rb = _root(parent, link.item_a), _root(parent, link.item_b)
         if ra != rb:

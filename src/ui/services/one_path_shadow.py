@@ -33,21 +33,26 @@ from src.eventnews.cos_window import cos_window_pairs
 from src.eventnews.identity_decide import Decision, decide, select_pairs
 from src.eventnews.judge_v2 import ArticleSide
 from src.eventnews.judge_v3 import ProbeV3
-from src.eventnews.pair_probe_v3 import (
-    QUESTION_VERSION_V3,
-    ArticleText,
-    probe_pair_v3,
-)
+from src.eventnews.pair_probe_v3 import probe_pair_v3
 from src.logging_config import get_logger
-from src.storage.repo_pair_judge_v2 import PairProbeRow, pair_key
 from src.storage.run_history import RunHistoryRepository
+from src.ui.services.one_path_common import (
+    PROBE_BUDGET_SECONDS as PROBE_BUDGET_SECONDS,
+)
+from src.ui.services.one_path_common import (
+    PROBE_PAIRS_PER_RUN as PROBE_PAIRS_PER_RUN,
+)
+from src.ui.services.one_path_common import (
+    members_by_item,
+    new_first,
+    ordered,
+    probe_pairs,
+)
 
 _log = get_logger(__name__)
 
 MODE_ENV = "EVENTNEWS_ONE_PATH"
 RECENT_HOURS = 24
-PROBE_PAIRS_PER_RUN = 120
-PROBE_BUDGET_SECONDS = 90.0
 #: 1 回に判定する事象の組 (統合の経路) の上限
 MERGE_EVENT_PAIRS_MAX = 300
 PATH_HOURLY = "hourly"
@@ -62,24 +67,9 @@ def mode() -> str:
     return "shadow" if raw == "shadow" else "0"
 
 
-def _ordered(p: Pair) -> Pair:
-    return (p[0], p[1]) if p[0] < p[1] else (p[1], p[0])
-
-
-def _new_first(sides: Mapping[str, ArticleSide], a: str, b: str) -> Pair:
-    """問いの記事A (新しい記事) を先に。同時刻は記事 id の大きい側 (学習の取り直しと同じ規則)。"""
-    ka, kb = (sides[a].member.anchor_ts, a), (sides[b].member.anchor_ts, b)
-    return (a, b) if ka >= kb else (b, a)
-
-
-def _members_by_item(
-    sides: Mapping[str, ArticleSide], item_of: Mapping[str, str]
-) -> dict[str, list[str]]:
-    out: dict[str, list[str]] = {}
-    for a in sorted(sides):
-        if a in item_of:
-            out.setdefault(item_of[a], []).append(a)
-    return out
+_ordered = ordered
+_new_first = new_first
+_members_by_item = members_by_item
 
 
 def _production_merges(groups: Iterable[Any]) -> set[Pair]:
@@ -136,35 +126,16 @@ async def _probe(
     config: Any,
     started: float,
 ) -> dict[Pair, ProbeV3]:
-    keys = [pair_key(*_ordered(p)) for p in needed]
-    cached = repo.get_pair_probes(keys, question_version=QUESTION_VERSION_V3, model=model)
-    out: dict[Pair, ProbeV3] = {}
-    new_rows: list[PairProbeRow] = []
-    for p in needed:
-        o = _ordered(p)
-        k = pair_key(*o)
-        if k in cached:
-            out[o] = ProbeV3(cached[k].p_def)
-            continue
-        if (
-            len(new_rows) >= PROBE_PAIRS_PER_RUN
-            or time.monotonic() - started > PROBE_BUDGET_SECONDS
-        ):
-            continue
-        n, other = _new_first(sides, *o)
-        mn, mo = sides[n].member, sides[other].member
-        p_def = await probe_pair_v3(
-            ArticleText(mn.title, mn.summary),
-            ArticleText(mo.title, mo.summary),
-            config=config,
-            model=model,
-        )
-        out[o] = ProbeV3(p_def)
-        new_rows.append(
-            PairProbeRow(k, QUESTION_VERSION_V3, model, dict(p_def) if p_def else None, None)
-        )
-    repo.put_pair_probes(new_rows)
-    return out
+    result = await probe_pairs(
+        repo,
+        sides,
+        needed,
+        model=model,
+        config=config,
+        started=started,
+        probe_fn=probe_pair_v3,  # テストが ``ops.probe_pair_v3`` を差し替えられるよう、ここで引く
+    )
+    return result.probes
 
 
 def _log_decision(path: str, left: str, right: str, prod: bool, d: Decision) -> None:
