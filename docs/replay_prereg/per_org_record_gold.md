@@ -79,3 +79,4 @@ disruption / destructive) で confirmation = confirmed の行がある」なら�
   - F2 主題が一致した記事の主題の行の impact・confirmation・count_scope の一致率 (参考、線なし)。
 - 食い違った記事から 10〜15 件 (主題の集合の食い違いを優先、種 20261215) を利用者が読み、定義の曖昧さか読み誤りかを決める。
 - Fable の答えは正解に混ぜない (正解は §2 の Opus のまま)。食い違いの読みで Opus が誤りと決まった記事は、E・H では「境界」に、T は同じ型を点検する。
+- 比べる道具 `compare_fable.py` sha256 2732d0db3f6b31ef554da81e14e3fab44ff937c357d49a23ee07858b258c38e1 (Fable の結果を見る前に固定)。
