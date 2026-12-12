@@ -867,11 +867,20 @@ flags:
   code_default: '0'
   compose_default: 'shadow'
   prod_expected: 'shadow'
-  values: 0|shadow
+  values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-19'
-  decision: '群化の 1 経路の判定 (問い v3 + RF・承認を要する形・範囲の除外) を本番と並べて記録するだけ。適用 (=1) は未実装。段 4 の判定 (新しい 60 群の純度 ≥ 90%・統合の適合 ≥ 95%・回収が今を下回らない、Opus は 12-03 以降) の後'
+  decision: '群化の 1 経路の判定 (問い v3 + RF・承認を要する形・範囲の除外)。shadow = 本番と並べて記録するだけ。1 (12-12 実装、段 1 = 統合のみ) = 統合の計画を 1 経路の判定に置き換える (関門は今の設定のまま後段で掛ける)。1 にするのは段 4 の判定 (新しい 60 群の純度 ≥ 90%・統合の適合 ≥ 95%・回収が今を下回らない、Opus は 12-03 以降) の後'
   doc: 'docs/eventnews_grouping_redesign.md §4 段 4 / CLAUDE.md §7 (11-28)'
+- name: EVENTNEWS_ONE_PATH_SCOPE
+  code_default: 'merge'
+  compose_default: 'merge'
+  prod_expected: 'merge'
+  values: merge|all
+  state: shadow
+  decide_by: '2026-12-19'
+  decision: 'EVENTNEWS_ONE_PATH=1 の適用範囲。merge = 統合のみ (段 1)。all = 毎時の参加も (段 2、未実装で今は merge と同じ)'
+  doc: 'docs/eventnews_grouping_redesign.md §4'
 - name: EVENTNEWS_ORG_IDENTITY
   code_default: '0'
   compose_default: 'shadow'
