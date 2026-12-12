@@ -1568,11 +1568,11 @@ flags:
 - name: PAIR_JUDGE_V2
   code_default: '0'
   compose_default: shadow
-  prod_expected: shadow
+  prod_expected: '0'
   values: 0|shadow
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: 新だけの承認を Opus で確かめ、適用 (=1) を実装
+  state: 'off'
+  decide_by: null
+  decision: '12-12 本番で 0 (利用者承認、記録を止めた)。11-28 の事前登録 (pair_judge_v2_apply §5) で不合格・適用は実装しない、4 択の問い v3 に統一する方針 (structure_redesign_1212)。コードは one_path_live・one_path_shadow が補助関数 (_candidates・_sides) を借りるため残す。撤去は設計 P5'
   doc: docs/eventnews_grouping_plan_v2.md §15
 - name: PAIR_MODEL_CHECK
   code_default: warn
