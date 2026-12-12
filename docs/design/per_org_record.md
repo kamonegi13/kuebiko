@@ -307,3 +307,17 @@ Opus の見込み: つなぎ 130 + 教師 220 + 評価 180 = **約 530 回**。
   src/cti/severity_axes.py・src/semantic_gates/ (spec・runner・article_scope)・src/tools/decision_probe.py・src/tools/task_prefix.py・
   src/tools/model_registry.py・src/synthesis/grounded/clustering.py・src/cti/dedup_strict.py
 - 教師: docs/s27_teacher_plan.md (§11 のバイト比較、§17〜18 の印の登録の型)
+
+## 12. 第 5 版の決定 (2026-12-12、利用者承認)
+
+C1 の再現 (data/eval/consumer_replay_1212) で、記録の形が 1 行に impact・confirmation を 1 つずつしか持てないことが alert の取りこぼしの主因と分かった
+(失った 7 件のうち 5 件が「不正アクセスは確認、流出は可能性」の型)。新しい標本 60 件のパイロット
+([docs/replay_prereg/per_org_record_v5_pilot.md](../replay_prereg/per_org_record_v5_pilot.md)) で、各行に `access_confirmed`
+(その組織自身への侵入・不正アクセス・侵害が本文で確認されているか) を足した第 5 版が 4 線すべて合格した。
+
+- **確認済みの被害の見方 (併用式)**: `access_confirmed ∨ (confirmation == confirmed ∧ impact == data_exposure)`。
+  委託先・提供元が侵害され主題の組織自身への侵入が書かれていない型 (顧客情報の漏えいは確認済み) は `access_confirmed` が false になるため、
+  従来の欄との併用で扱う。`access_confirmed` の意味 (自組織への侵入) は保つ。
+- **教師**: 第 4 版の教師 377 行は v5 で付け直す (v5 は侵入が確認で流出が可能性の型で confirmation を possible に寄せるため互換がない)。
+  付け直し後に C1 を再測定する (教師の付け直しだけでは合格としない)。
+- src/ の `Victim` / 指示 / `INSTRUCTION_SHA256` の更新は、付け直しの教師の確認の後 (旗も消費者もまだ無いので出力は不変)。
