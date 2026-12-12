@@ -173,15 +173,22 @@ class MergeDecisionsMixin(RunHistoryRepositoryBase):
         with self._connect() as conn:
             for v in vetoes:
                 a, b = (v.item_a, v.item_b) if v.item_a <= v.item_b else (v.item_b, v.item_a)
+                # 戻した統合の結び直しを止めた記録は既存の行 (焦点の照合・ハブ分割等) を書き換えない
+                # (週次の抜き出しがその action を見るため)。同じ組の行が無いときだけ入れる
+                on_conflict = (
+                    "DO NOTHING"
+                    if _veto_action(v) == ACTION_CANNOT_LINK_UNDONE
+                    else "DO UPDATE SET klass=excluded.klass,"
+                    " detail=excluded.detail, edge_count=excluded.edge_count,"
+                    " action=excluded.action, mode=excluded.mode,"
+                    " last_seen_at=excluded.last_seen_at,"
+                    " times_seen=event_merge_vetoes.times_seen + 1"
+                )
                 conn.execute(
                     "INSERT INTO event_merge_vetoes (item_a, item_b, klass, detail, edge_count,"
                     " action, mode, first_seen_at, last_seen_at, times_seen)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)"
-                    " ON CONFLICT(item_a, item_b) DO UPDATE SET klass=excluded.klass,"
-                    " detail=excluded.detail, edge_count=excluded.edge_count,"
-                    " action=excluded.action, mode=excluded.mode,"
-                    " last_seen_at=excluded.last_seen_at,"
-                    " times_seen=event_merge_vetoes.times_seen + 1",
+                    f" ON CONFLICT(item_a, item_b) {on_conflict}",
                     (a, b, v.klass, v.detail, int(v.edge_count), _veto_action(v), mode, now, now),
                 )
         return len(vetoes)

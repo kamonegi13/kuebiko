@@ -261,3 +261,29 @@ def test_repo_lists_undone_pairs_once_and_records_cannot_link_action(tmp_path: A
     assert repo.record_merge_vetoes([blocked], seen_at=now, mode="undone") == 1
     rows = repo.list_merge_vetoes(since=datetime(2026, 12, 1, tzinfo=UTC))
     assert [r.action for r in rows] == [ACTION_CANNOT_LINK_UNDONE]
+
+
+def test_cannot_link_record_does_not_overwrite_existing_veto_row(tmp_path: Any) -> None:
+    from src.storage.run_history import RunHistoryRepository
+
+    repo = RunHistoryRepository(db_path=tmp_path / "cl2.db")
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+    since = datetime(2026, 12, 1, tzinfo=UTC)
+    focus = VetoedLink("ev-a", "ev-b", "conflict", "別の主体", 2, True)
+    repo.record_merge_vetoes([focus], seen_at=now, mode="on")
+
+    repo.record_merge_vetoes(
+        [VetoedLink("ev-b", "ev-a", "cannot_link", "戻した", 1, True)], seen_at=now, mode="undone"
+    )
+
+    (row,) = repo.list_merge_vetoes(since=since)
+    assert row.action == "blocked" and row.klass == "conflict" and row.detail == "別の主体"
+    # 逆向き: cannot_link が先でも、後から来た焦点の照合は従来どおり上書きする
+    repo.record_merge_vetoes(
+        [VetoedLink("ev-c", "ev-d", "cannot_link", "戻した", 1, True)], seen_at=now, mode="undone"
+    )
+    repo.record_merge_vetoes(
+        [VetoedLink("ev-c", "ev-d", "conflict", "x", 1, True)], seen_at=now, mode="on"
+    )
+    rows = {(r.item_a, r.item_b): r.action for r in repo.list_merge_vetoes(since=since)}
+    assert rows[("ev-c", "ev-d")] == "blocked"
