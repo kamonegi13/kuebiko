@@ -30,6 +30,7 @@ from src.ui.services.eventnews_merge_undo import STATUS_RESTORED, undo_merge
 
 DEFAULT_REASON = "manual undo"
 LIST_LIMIT = 200
+ONE_PATH_FETCH_LIMIT = 2000
 
 
 def _print_decision(d: MergeDecisionRow) -> None:
@@ -51,7 +52,17 @@ def _is_one_path(d: MergeDecisionRow) -> bool:
 
 
 def _one_path_since(repo: RunHistoryRepository, since: datetime) -> list[MergeDecisionRow]:
-    rows = repo.list_merge_decisions(active_only=True, limit=LIST_LIMIT * 10)
+    """since 以降の 1 経路の統合。取得が上限に達し since まで届かないときは止める。"""
+    rows = repo.list_merge_decisions(active_only=True, limit=ONE_PATH_FETCH_LIMIT)
+    oldest = rows[-1].decided_at if rows else None
+    if len(rows) >= ONE_PATH_FETCH_LIMIT and (oldest is None or oldest > since):
+        print(
+            f"警告: 取得の上限 {ONE_PATH_FETCH_LIMIT} 件に達し、--since まで届きません。"
+            " --since を新しくしてください",
+            file=sys.stderr,
+            flush=True,
+        )
+        sys.exit(2)
     return [d for d in rows if _is_one_path(d) and d.decided_at and d.decided_at >= since]
 
 
@@ -77,11 +88,9 @@ def _legacy_absorbed(repo: RunHistoryRepository, target: str) -> list[str]:
 
 
 def _since(args: argparse.Namespace) -> datetime:
-    return (
-        datetime.fromisoformat(args.since).replace(tzinfo=UTC)
-        if args.since
-        else datetime.min.replace(tzinfo=UTC)
-    )
+    """--since (時差つきならその時差、無ければ UTC)。"""
+    parsed = datetime.fromisoformat(args.since)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def main() -> None:
@@ -89,13 +98,19 @@ def main() -> None:
     ap.add_argument("--absorbed", action="append", default=[], help="戻す吸収側の事象 id")
     ap.add_argument("--target", action="append", default=[], help="この統合先に吸収された全て")
     ap.add_argument("--one-path", action="store_true", help="EVENTNEWS_ONE_PATH=1 で結んだ統合だけ")
-    ap.add_argument("--since", default="", help="--one-path の起点 (YYYY-MM-DD、UTC)")
+    ap.add_argument(
+        "--since",
+        default="",
+        help="--one-path の起点 (ISO 日時。時差が無ければ UTC。--one-path で必須)",
+    )
     ap.add_argument("--list", action="store_true", help="判断記録を表示して終わる")
     ap.add_argument("--apply", action="store_true", help="書き込む (既定 dry-run)")
     ap.add_argument("--reason", default=DEFAULT_REASON)
     ap.add_argument("--no-generate", action="store_true")
     ap.add_argument("--sleep", type=float, default=3.0)
     args = ap.parse_args()
+    if args.one_path and not args.since:
+        ap.error("--one-path には --since が必要です")
 
     repo = RunHistoryRepository()
     if args.list:

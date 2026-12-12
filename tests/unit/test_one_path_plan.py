@@ -66,6 +66,58 @@ def test_gate_links_hub_split_blocks_enforced_pair() -> None:
     assert splits[0].klass == HUB_SPLIT_CLASS and splits[0].enforced
 
 
+def test_focus_veto_blocks_link_and_closure_recheck_splits_group() -> None:
+    from src.eventnews.merge import LinkVerdict
+
+    def veto(a: str, b: str) -> LinkVerdict | None:
+        return LinkVerdict("conflict", "別の主体") if {a, b} == {"E1", "E3"} else None
+
+    links = [MergeLink("E1", "E2", (("a", "b"),)), MergeLink("E1", "E3", (("a", "c"),))]
+    vetoed: list[VetoedLink] = []
+    kept = gate_links(
+        links,
+        hub_split=None,
+        hub_split_enforce=False,
+        hub_split_out=None,
+        link_veto=veto,
+        veto_enforce=True,
+        vetoed_out=vetoed,
+    )
+    assert [lk.item_b for lk in kept] == ["E2"] and vetoed[0].enforced
+
+    # 推移で結んだ群 (E1-E2・E2-E3) は、統合先 × 吸収側の照合し直しで E3 が外れる
+    chain = [MergeLink("E1", "E2", (("a", "b"),)), MergeLink("E2", "E3", (("b", "c"),))]
+    closure: list[VetoedLink] = []
+    groups = groups_from_links(
+        item_of={"a": "E1", "b": "E2", "c": "E3"},
+        first_seen={"E1": "1", "E2": "2", "E3": "3"},
+        links=chain,
+        link_veto=veto,
+        closure_recheck=True,
+        closure_enforce=True,
+        closure_out=closure,
+    )
+    assert [(g.target, g.absorbed) for g in groups] == [("E1", ("E2",))]
+    assert closure and closure[0].enforced
+
+
+def test_edge_gate_cve_disjoint_bulletin_and_hub_minor() -> None:
+    item_of = {"a": "E1", "b": "E2"}
+    ents = {
+        "a": frozenset({("cve", "CVE-1")}),
+        "b": frozenset({("cve", "CVE-2")}),
+    }
+    assert edge_gate(None, None, None, item_of=item_of, entities=ents)("a", "b")
+    assert not edge_gate(None, None, None, item_of=item_of, entities=ents, cve_disjoint=True)(
+        "a", "b"
+    )
+    many = frozenset({("cve", f"CVE-{i}") for i in range(10)} | {("cve", "CVE-1")})
+    bul = {"a": many, "b": frozenset({("cve", "CVE-1")})}
+    assert not edge_gate(None, None, None, item_of=item_of, entities=bul, bulletin_bridge=True)(
+        "a", "b"
+    )
+
+
 def test_groups_target_is_first_seen_and_closure_gap_counted() -> None:
     item_of = {"a": "E1", "b": "E2", "c": "E3"}
     first_seen = {"E1": "2026-12-01", "E2": "2026-12-02", "E3": "2026-12-03"}

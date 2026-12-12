@@ -22,7 +22,12 @@ from src.eventnews.merge import (
     VetoedLink,
     _hub_split,
     _vetoed,
+    cve_sets_disjoint,
     exceeds_time_gap,
+    focal_cves_by_item,
+    hub_core_cves,
+    is_bulletin_cve_bridge,
+    is_hub_minor_cve_edge,
     reports_of_different_periods,
 )
 
@@ -80,10 +85,34 @@ def edge_gate(
     article_ts: Mapping[str, datetime] | None,
     max_gap: timedelta | None,
     report_periods: Mapping[str, str] | None,
+    *,
+    item_of: Mapping[str, str] | None = None,
+    entities: Mapping[str, frozenset[tuple[str, str]]] | None = None,
+    cve_disjoint: bool = False,
+    bulletin_bridge: bool = False,
+    hub_gate: bool = False,
 ) -> Callable[[str, str], bool]:
-    """記事対の時間差の上限と月次レポートの期間の関門 (``plan_merges`` と同じ関数)。"""
+    """根拠の記事対に掛ける関門 (``plan_merges`` と同じ関数・同じ旗の意味、結ぶ組を減らす向きだけ)。
+
+    時間差の上限・月次レポートの期間・主題の CVE の食い違い・一括の勧告の橋・ハブの主題でない CVE。
+    CVE 系の 3 つは ``item_of`` と ``entities`` が要る (無ければ掛けない)。
+    """
+    ents = entities or {}
+    items = item_of or {}
+    focal = focal_cves_by_item(items, ents) if cve_disjoint and items else {}
+    cores = hub_core_cves(items, ents) if hub_gate and items else {}
+    empty: frozenset[tuple[str, str]] = frozenset()
 
     def ok(a: str, b: str) -> bool:
+        ia, ib = items.get(a), items.get(b)
+        if focal and ia and ib and cve_sets_disjoint(focal, ia, ib):
+            return False
+        ea, eb = ents.get(a, empty), ents.get(b, empty)
+        shared = tuple(sorted(ea & eb))
+        if bulletin_bridge and is_bulletin_cve_bridge(ea, eb, shared):
+            return False
+        if cores and is_hub_minor_cve_edge(shared, (cores.get(ia or ""), cores.get(ib or ""))):
+            return False
         if report_periods and reports_of_different_periods(report_periods, a, b):
             return False
         return not (article_ts and exceeds_time_gap(article_ts, a, b, max_gap))

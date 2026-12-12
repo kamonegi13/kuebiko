@@ -46,7 +46,10 @@ from src.ui.services.eventnews_merge_decisions import SOURCE_ONE_PATH
 from src.ui.services.eventnews_merge_flags import (
     HUB_SPLIT_OFF,
     HUB_SPLIT_ON,
+    bulletin_bridge_gate_enabled,
     closure_recheck_mode,
+    cve_gate_enabled,
+    hub_gate_enabled,
     hub_split_mode,
     max_gap,
     report_periods_of,
@@ -54,6 +57,7 @@ from src.ui.services.eventnews_merge_flags import (
 from src.ui.services.one_path_common import (
     Pair,
     members_by_item,
+    new_first,
     ordered,
     probe_pairs,
 )
@@ -88,8 +92,9 @@ def failure_rate_exceeded(asked: int, failed: int) -> bool:
 
 
 def _fallback(legacy: Any, reason: str) -> Any:
+    """今の計画に戻す。理由はログと計画の ``one_path_status`` (段の要約) に残す。"""
     _log.warning("eventnews_one_path_fallback", reason=reason)
-    return legacy
+    return replace(legacy, one_path_status=f"fallback:{reason}")
 
 
 def _legacy_counts(legacy: Any, one_path_pairs: set[Pair]) -> dict[str, int]:
@@ -108,8 +113,10 @@ async def plan_one_path_merge(repo: RunHistoryRepository, legacy: Any) -> Any:
     ``legacy`` は ``eventnews_merge_job.plan_for`` の結果 (適用しない)。例外は呼び手が握る。
     """
     inputs = legacy.inputs
-    if inputs is None or legacy.skipped:
-        return legacy
+    if legacy.skipped:
+        return _fallback(legacy, f"legacy_skipped:{legacy.skipped}")
+    if inputs is None:
+        return _fallback(legacy, "no_inputs")
     model = judge_v3.load_model()
     if model is None:
         return _fallback(legacy, "model_missing")
@@ -146,7 +153,9 @@ async def plan_one_path_merge(repo: RunHistoryRepository, legacy: Any) -> Any:
         e: select_pairs(members[e[0]], members[e[1]], cos_of=cos_of, scopes=scopes)
         for e in event_pairs
     }
-    needed = list(dict.fromkeys(ordered(p) for e in event_pairs for p in selected[e]))
+    needed = _grouped_by_new_article(
+        sides, list(dict.fromkeys(ordered(p) for e in event_pairs for p in selected[e]))
+    )
     result = await probe_pairs(
         repo,
         sides,
@@ -186,6 +195,14 @@ async def plan_one_path_merge(repo: RunHistoryRepository, legacy: Any) -> Any:
     return _build_plan(legacy, decisions, scores, result.asked, result.failed, started)
 
 
+def _grouped_by_new_article(sides: Mapping[str, Any], needed: list[Pair]) -> list[Pair]:
+    """同じ新しい記事の問いを続けて当てる (先頭の KV を使い回せる)。群の順は先に出た順 (優先度)。"""
+    groups: dict[str, list[Pair]] = {}
+    for p in needed:
+        groups.setdefault(new_first(sides, *p)[0], []).append(p)
+    return [p for g in groups.values() for p in g]
+
+
 def _build_plan(
     legacy: Any,
     decisions: list[EventDecision],
@@ -195,7 +212,7 @@ def _build_plan(
     started: float,
 ) -> Any:
     """承認した組に統合の関門を当て、群にして計画へ (今の ``plan_for`` と同じ設定を読む)。"""
-    from src.ui.services.eventnews_merge_job import _members_of
+    from src.ui.services.eventnews_merge_job import _log_closure_gates, _members_of
 
     inputs = legacy.inputs
     gate_mode, split_mode, closure_mode = (
@@ -214,6 +231,11 @@ def _build_plan(
             {aid: m.anchor_ts for aid, m in inputs.members.items()},
             max_gap(),
             report_periods_of(inputs),
+            item_of=inputs.item_of,
+            entities=inputs.entities,
+            cve_disjoint=cve_gate_enabled(),
+            bulletin_bridge=bulletin_bridge_gate_enabled(),
+            hub_gate=hub_gate_enabled(),
         ),
     )
     links = gate_links(
@@ -235,6 +257,7 @@ def _build_plan(
         closure_out=closure_vetoes,
     )
     vetoed.extend(v for v in closure_vetoes if v.enforced)
+    _log_closure_gates([], closure_vetoes)
     plan = replace(
         legacy,
         groups=tuple(groups),
@@ -245,6 +268,7 @@ def _build_plan(
         vetoes=tuple(vetoed),
         hub_splits=tuple(splits),
         edge_source=SOURCE_ONE_PATH,
+        one_path_status="applied",
     )
     _log.info(
         "eventnews_one_path_applied",
@@ -268,7 +292,7 @@ async def plan_or_legacy(repo: RunHistoryRepository, legacy: Any) -> Any:
         return await plan_one_path_merge(repo, legacy)
     except Exception as e:  # noqa: BLE001 — 補助の経路。今の計画に戻す
         _log.error("eventnews_one_path_failed", error_type=type(e).__name__)
-        return legacy
+        return replace(legacy, one_path_status="failed")
 
 
 def _incomplete(d: Decision) -> bool:

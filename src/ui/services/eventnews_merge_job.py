@@ -60,6 +60,7 @@ from src.logging_config import get_logger
 from src.storage.repo_eventnews import EventItemRecord
 from src.storage.repo_merge_decisions import MergeDecisionRow
 from src.storage.run_history import RunHistoryRepository
+from src.ui.services import eventnews_merge_frequent as _freq
 from src.ui.services import one_path_live
 from src.ui.services.eventnews_focus_job import (
     GATE_OFF,
@@ -83,7 +84,7 @@ from src.ui.services.eventnews_merge_decisions import (
     build_decision_rows,
     mark_hub_split,
 )
-from src.ui.services.eventnews_merge_flags import (  # noqa: F401 — 再輸出 (既存の呼び出し・テスト)
+from src.ui.services.eventnews_merge_flags import (
     CLOSURE_RECHECK_ENV,
     DEFAULT_EMBED_FILL_CAP,
     DEFAULT_MAX_GAP_DAYS,
@@ -118,19 +119,14 @@ from src.ui.services.eventnews_merge_flags import (  # noqa: F401 — 再輸出 
     report_periods_of,
     singleton_rescue_enabled,
 )
-from src.ui.services.eventnews_merge_frequent import (  # noqa: F401 — テスト・影の記録が参照
-    apply_recent_floor as _apply_recent_floor,
-)
-from src.ui.services.eventnews_merge_frequent import (
-    digest_articles as _digest_articles,
-)
-from src.ui.services.eventnews_merge_frequent import (
-    frequent_entity_edges as _frequent_entity_edges,
-)
 from src.ui.services.eventnews_org_alias import load_org_alias
 from src.ui.services.eventnews_stale_regen import run_stale_regen
 
 _log = get_logger(__name__)
+_apply_recent_floor = _freq.apply_recent_floor
+_digest_articles = _freq.digest_articles
+_frequent_entity_edges = _freq.frequent_entity_edges
+_report_periods = report_periods_of
 
 _FLAG = "EVENTNEWS_MERGE"
 _CAP_ENV = "EVENTNEWS_MERGE_REGEN_CAP"
@@ -175,6 +171,7 @@ __all__ = [
     "kind_of",
     "report_period_gate_enabled",
     "report_periods_of",
+    "_report_periods",
     "_apply_recent_floor",
     "_digest_articles",
     "_frequent_entity_edges",
@@ -252,6 +249,8 @@ class MergePlan:
     hub_splits: tuple[VetoedLink, ...] = ()
     #: 辺の出どころの既定 (判断記録)。1 経路の判定が立てた計画だけ ``one_path``
     edge_source: str = SOURCE_ML
+    #: 旗 1 の回の結果 (``applied`` / ``fallback:<理由>`` / ``failed``)。旗 0・shadow は空
+    one_path_status: str = ""
 
 
 @dataclass(frozen=True)
@@ -280,6 +279,8 @@ class MergeOutcome:
         }
         if self.plan.skipped:
             out["skipped"] = self.plan.skipped
+        if self.plan.one_path_status:
+            out["one_path"] = self.plan.one_path_status
         return {**out, **self.extra}
 
 

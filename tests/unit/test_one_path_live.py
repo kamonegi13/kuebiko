@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ import pytest
 
 from src.eventnews.judge_v2 import ArticleSide
 from src.eventnews.models import MemberArticle
+from src.storage.repo_pair_judge_v2 import pair_key
 from src.ui.services import eventnews_merge_job as job
 from src.ui.services import one_path_common, one_path_live
 from src.ui.services import pair_judge_v2_shadow as v2s
@@ -61,9 +63,15 @@ def _spread(n: int) -> dict[str, ArticleSide]:
 @dataclass
 class _Repo:
     probes: list[Any] = field(default_factory=list)
+    cached: dict[str, Any] = field(default_factory=dict)
+    filled: list[Any] = field(default_factory=list)
 
     def get_pair_probes(self, keys: Any, *, question_version: str, model: str) -> dict[str, Any]:
-        return {}
+        return self.cached
+
+    def fill_failed_pair_probes(self, rows: Any) -> int:
+        self.filled.extend(rows)
+        return len(rows)
 
     def put_pair_probes(self, rows: Any) -> int:
         self.probes.extend(rows)
@@ -78,7 +86,11 @@ class _Model:
         return float(f[-4])  # p_v3_同一
 
 
-def _inputs(sides: dict[str, ArticleSide], item_of: dict[str, str]) -> job.MergeInputs:
+def _inputs(
+    sides: dict[str, ArticleSide],
+    item_of: dict[str, str],
+    entities: dict[str, frozenset[tuple[str, str]]] | None = None,
+) -> job.MergeInputs:
     items: dict[str, list[str]] = {}
     for a, i in item_of.items():
         items.setdefault(i, []).append(a)
@@ -90,7 +102,7 @@ def _inputs(sides: dict[str, ArticleSide], item_of: dict[str, str]) -> job.Merge
         item_of=item_of,
         first_seen={i: f"2026-12-0{n + 1}" for n, i in enumerate(sorted(items))},
         members={a: s.member for a, s in sides.items()},
-        entities={},
+        entities=entities or {},
         vectors={a: s.vector for a, s in sides.items()},
         summary_vectors={},
         records=records,  # type: ignore[arg-type]
@@ -184,15 +196,21 @@ async def test_high_failure_rate_falls_back_to_legacy(env: pytest.MonkeyPatch) -
 
     plan = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
 
-    assert plan is legacy and plan.edge_source == "ml"
+    assert plan.groups == legacy.groups and plan.edge_source == "ml"
+    assert plan.one_path_status.startswith("fallback:probe_failure_rate")
 
 
 async def test_model_mismatch_and_missing_model_fall_back(env: pytest.MonkeyPatch) -> None:
     _, legacy = _two_events()
     env.setattr("src.tools.model_tiers.resolve_step_model", lambda *a, **k: "other-model")
-    assert await one_path_live.plan_one_path_merge(_Repo(), legacy) is legacy  # type: ignore[arg-type]
+    got = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
+    assert got.one_path_status == "fallback:probe_model_mismatch"
     env.setattr("src.eventnews.judge_v3.load_model", lambda *a, **k: None)
-    assert await one_path_live.plan_one_path_merge(_Repo(), legacy) is legacy  # type: ignore[arg-type]
+    got = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
+    assert got.one_path_status == "fallback:model_missing"
+    skipped = job.MergePlan(skipped="ml_not_ready")
+    got = await one_path_live.plan_one_path_merge(_Repo(), skipped)  # type: ignore[arg-type]
+    assert got.one_path_status == "fallback:legacy_skipped:ml_not_ready"
 
 
 async def test_probe_budget_is_respected(env: pytest.MonkeyPatch) -> None:
@@ -222,4 +240,96 @@ async def test_plan_or_legacy_swallows_errors(env: pytest.MonkeyPatch) -> None:
 
     env.setattr(v2s, "_sides", boom)
 
-    assert await one_path_live.plan_or_legacy(_Repo(), legacy) is legacy  # type: ignore[arg-type]
+    got = await one_path_live.plan_or_legacy(_Repo(), legacy)  # type: ignore[arg-type]
+    assert got.groups == legacy.groups and got.one_path_status == "failed"
+    assert job.MergeOutcome(plan=got).as_dict()["one_path"] == "failed"
+
+
+async def test_applied_status_in_summary_and_flags_mark_not_applied(
+    env: pytest.MonkeyPatch,
+) -> None:
+    sides, legacy = _two_events()
+    _wire(env, sides, {("c", "m"): "entity"})
+
+    async def fake_v3(new: Any, other: Any, **_k: Any) -> dict[str, float]:
+        return {"同一": 0.9, "系統": 0.05, "包含": 0.03, "別": 0.02}
+
+    env.setattr(one_path_live, "probe_pair_v3", fake_v3)
+
+    plan = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
+
+    assert job.MergeOutcome(plan=plan).as_dict()["one_path"] == "applied"
+    flags = json.loads(job.decision_rows(plan, run_kind="hourly")[0].flags_json)
+    assert "frequent" in flags["one_path_not_applied"]
+    assert "min_edges" in flags["one_path_not_applied"]
+
+
+async def test_cve_gate_blocks_one_path_link_only_when_on(env: pytest.MonkeyPatch) -> None:
+    sides, _ = _two_events()
+    ents = {"c": frozenset({("cve", "CVE-2026-1")}), "m": frozenset({("cve", "CVE-2026-2")})}
+    legacy = job.MergePlan(
+        inputs=_inputs(sides, {"c": "E2", "m": "E1", "x": "E3"}, ents), org_alias={}
+    )
+    _wire(env, sides, {("c", "m"): "entity"})
+
+    async def fake_v3(new: Any, other: Any, **_k: Any) -> dict[str, float]:
+        return {"同一": 0.9, "系統": 0.05, "包含": 0.03, "別": 0.02}
+
+    env.setattr(one_path_live, "probe_pair_v3", fake_v3)
+    off = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
+    env.setenv("EVENTNEWS_MERGE_CVE_GATE", "1")
+    on = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
+
+    assert len(off.groups) == 1 and on.groups == ()
+
+
+async def test_failed_cached_probe_is_asked_again_for_one_path_only() -> None:
+    sides = {"c": _side("c", 1), "m": _side("m", 5)}
+    key = pair_key("c", "m")
+    asked: list[str] = []
+
+    async def fake_v3(new: Any, other: Any, **_k: Any) -> dict[str, float] | None:
+        asked.append(new.title)
+        return {"同一": 0.9, "系統": 0, "包含": 0, "別": 0}
+
+    async def run(score_failures: bool) -> Any:
+        repo = _Repo(cached={key: SimpleNamespace(p_def=None)})
+        res = await one_path_common.probe_pairs(
+            repo,  # type: ignore[arg-type]
+            sides,
+            [("c", "m")],
+            model=MODEL_NAME,
+            config=object(),
+            started=time.monotonic(),
+            probe_fn=fake_v3,
+            score_failures=score_failures,
+        )
+        return repo, res
+
+    repo, res = await run(False)
+    assert res.asked == 1 and res.failed == 0 and len(repo.filled) == 1 and repo.probes == []
+    assert res.probes[("c", "m")].p_def
+    repo, res = await run(True)  # 影は今のまま (空の記録をそのまま使う)
+    assert res.asked == 0 and res.probes[("c", "m")].p_def is None and repo.filled == []
+
+
+async def test_failed_cached_probe_failing_again_counts_as_failed() -> None:
+    sides = {"c": _side("c", 1), "m": _side("m", 5)}
+    key = pair_key("c", "m")
+
+    async def fail(new: Any, other: Any, **_k: Any) -> None:
+        return None
+
+    repo = _Repo(cached={key: SimpleNamespace(p_def=None)})
+    res = await one_path_common.probe_pairs(
+        repo,  # type: ignore[arg-type]
+        sides,
+        [("c", "m")],
+        model=MODEL_NAME,
+        config=object(),
+        started=time.monotonic(),
+        probe_fn=fail,
+        score_failures=False,
+    )
+
+    assert (res.asked, res.failed) == (1, 1) and res.probes == {} and repo.filled == []

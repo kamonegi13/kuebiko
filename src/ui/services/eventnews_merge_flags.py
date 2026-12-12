@@ -179,6 +179,18 @@ def embed_fill_cap() -> int:
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_EMBED_FILL_CAP
 
 
+#: 1 経路の計画では意味を持たない設定 (flags_json の値は今の設定のままで、適用していない)。
+#: 頻出の名前・単独事象の救済・辺の本数・時刻の近さの経路・種別の実値は今の ML の経路の仕組み。
+ONE_PATH_NOT_APPLIED = (
+    "frequent",
+    "singleton_rescue",
+    "min_edges",
+    "frequent_recent",
+    "real_kind",
+    "hub_rescue_block",
+)
+
+
 def merge_flag_snapshot(*, one_path_applied: bool = False) -> dict[str, object]:
     """この回の統合の判定を左右した設定 (判断記録の ``flags_json`` に残す)。"""
     gap = max_gap()
@@ -198,4 +210,5 @@ def merge_flag_snapshot(*, one_path_applied: bool = False) -> dict[str, object]:
     }
     if one_path_applied:  # 旗 1 で 1 経路の計画を使った回だけ (0・shadow は鍵を足さない)
         snapshot["one_path"] = "1"
+        snapshot["one_path_not_applied"] = list(ONE_PATH_NOT_APPLIED)
     return snapshot

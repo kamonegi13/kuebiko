@@ -69,23 +69,25 @@ async def probe_pairs(
     """問いの確率を取る。記録があれば使い回し、無ければ ``probe_fn`` で 1 回問う。
 
     1 回に新しく問うのは ``PROBE_PAIRS_PER_RUN`` 組・``PROBE_BUDGET_SECONDS`` 秒まで。
-    ``score_failures`` が偽なら、問いが失敗した組 (確率なし) は結果に入れず記録もしない。
-    記録済みで確率が空の組は ``score_failures`` に関わらず従来どおり (影) / 入れない (本番)。
+    ``score_failures`` が偽 (本番) なら、問いが失敗した組 (確率なし) は結果に入れず記録もしない。
+    記録済みでも確率が空の組は問い直す (``asked`` に数え、また失敗すれば ``failed`` に数える。
+    取れたら空の行を埋める)。影 (``score_failures`` が真) は従来どおり空の記録をそのまま使う。
     """
     keys = [pair_key(*ordered(p)) for p in needed]
     cached = repo.get_pair_probes(keys, question_version=QUESTION_VERSION_V3, model=model)
     out: dict[Pair, ProbeV3] = {}
     new_rows: list[PairProbeRow] = []
+    fill_rows: list[PairProbeRow] = []
     asked = failed = 0
     for p in needed:
         o = ordered(p)
         k = pair_key(*o)
-        if k in cached:
-            if score_failures or cached[k].p_def:
-                out[o] = ProbeV3(cached[k].p_def)
+        retry = k in cached and not score_failures and not cached[k].p_def
+        if k in cached and not retry:
+            out[o] = ProbeV3(cached[k].p_def)
             continue
         if (
-            len(new_rows) + failed >= PROBE_PAIRS_PER_RUN
+            len(new_rows) + len(fill_rows) + failed >= PROBE_PAIRS_PER_RUN
             or time.monotonic() - started > PROBE_BUDGET_SECONDS
         ):
             continue
@@ -102,8 +104,9 @@ async def probe_pairs(
             failed += 1
             continue
         out[o] = ProbeV3(p_def)
-        new_rows.append(
-            PairProbeRow(k, QUESTION_VERSION_V3, model, dict(p_def) if p_def else None, None)
-        )
+        row = PairProbeRow(k, QUESTION_VERSION_V3, model, dict(p_def) if p_def else None, None)
+        (fill_rows if retry else new_rows).append(row)
     repo.put_pair_probes(new_rows)
+    if fill_rows:
+        repo.fill_failed_pair_probes(fill_rows)
     return ProbeResult(out, asked, failed)

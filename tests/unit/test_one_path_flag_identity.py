@@ -125,6 +125,11 @@ async def test_apply_with_flag_one_uses_the_one_path_plan(monkeypatch: pytest.Mo
 async def test_dry_run_with_flag_one_returns_one_path_plan_and_writes_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """旗 1 の dry-run は 1 経路の計画を返す (確かめ用)。統合・判断記録・本文の再生成は書かない。
+
+    問いの確率のキャッシュ (event_pair_probe) への書き込みは意図したもの (影の記録と同じで、
+    計画の計算に含まれる。コーディネータの決定 12-12)。このテストは計画の計算を差し替えている。
+    """
     monkeypatch.setenv(one_path_live.MODE_ENV, "1")
     legacy, replaced = _plan(), _plan()
 

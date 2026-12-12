@@ -92,6 +92,27 @@ class PairJudgeV2Mixin(RunHistoryRepositoryBase):
                 )
         return len(rows)
 
+    def fill_failed_pair_probes(self: Any, rows: Sequence[PairProbeRow]) -> int:
+        """確率が空 (問いの失敗) で残っている行を、問い直して取れた確率で埋める (空の行だけ)。"""
+        if not rows:
+            return 0
+        ts = _to_iso(datetime.now(UTC))
+        with self._connect() as conn:
+            for r in rows:
+                conn.execute(
+                    "UPDATE event_pair_probe SET p_def_json = ?, created_at = ?"
+                    " WHERE pair_key = ? AND question_version = ? AND model = ?"
+                    " AND p_def_json IS NULL",
+                    (
+                        json.dumps(r.p_def, ensure_ascii=False) if r.p_def is not None else None,
+                        ts,
+                        r.pair_key,
+                        r.question_version,
+                        r.model,
+                    ),
+                )
+        return len(rows)
+
     def record_pair_judge_v2_shadow(self: Any, rows: Sequence[PairJudgeV2ShadowRow]) -> int:
         if not rows:
             return 0
