@@ -7,7 +7,7 @@
 ## 1. 標本
 - 対象 = 本番の現行の版 (`event_items.current_version`、新たな生成はしない)。生きた事象 (`merged_into IS NULL`)・構成記事 2 件以上・
   **版の生成が 2026-11-27T15:36Z 以降** (= 対策のデプロイの後)。層: 構成記事 2〜3 件 (候補 322)・4〜8 件 (110)・9 件以上 (66)。各層から seed 20261212 で 10 件 = 30 件。
-- 凍結: `data/eval/eventnews_1212/items.jsonl` sha256 `` (各構成記事の本文は 4,000 字まで)、作り方 `build.py` 先頭 16 桁 `7af5a89bec4a9ab3`。
+- 凍結: `data/eval/eventnews_1212/items.jsonl` sha256 `c2295e353be839dc52dc535a0f4e82479c6cdb4a4606c075f807a3a237585607` (各構成記事の本文は 4,000 字まで)、作り方 `build.py` 先頭 16 桁 `7af5a89bec4a9ab3`。
 
 ## 2. 判定
 - `judge.py` 先頭 16 桁 `ef083287a0fcf409` (11-28 の `judge.py` と同じ指示・問い・効果量、ITEM 名と上限だけ変更)。Opus 5.5 high、ホスト bridge、草稿 (anchor 欄を除く) と構成記事の全件の本文を渡し、
