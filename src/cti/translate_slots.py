@@ -6,7 +6,7 @@
 広げる: LLM は文だけを書き、識別子・版・数量はコードが決める。
 
 - ``⟦I{n}⟧`` 識別子 (``TRANSLATE_IDENTIFIER_SLOTS``)。検出は ``tools.identifier_match`` の
-  抽出 (CVE・IP・ハッシュ・版・CVSS ベクトル・アクター ID) + 形で決まる少数の追加規則
+  抽出 (CVE・IP・ハッシュ・版・アクター ID。CVSS は枠にしない) + 形で決まる少数の追加規則
   (ハイフン混じりの版・KB・ATT&CK ID・小文字始まりのキャメルケース・パス)。辞書は持たない
 - ``⟦Q{n}⟧`` 数量 (``TRANSLATE_QUANTITY_SLOTS``、``translate_quantity``)。復元は換算後の文字列
 - 既存の ``⟦K⟧`` ``⟦U⟧`` のトークンの中は触らない。番号は種別ごとに独立
@@ -21,7 +21,11 @@ from bisect import bisect_right
 from dataclasses import dataclass
 
 from src.cti.translate_quantity import find_quantity_spans
-from src.tools.identifier_match import extract_identifiers
+from src.tools.identifier_match import (
+    _VERSION_CONTEXT_RE,
+    _VERSION_WINDOW,
+    extract_identifiers,
+)
 
 IDENTIFIER_ENV = "TRANSLATE_IDENTIFIER_SLOTS"
 QUANTITY_ENV = "TRANSLATE_QUANTITY_SLOTS"
@@ -117,22 +121,60 @@ class SlotRestore:
     lost_quantities: int
 
 
-def find_identifier_spans(text: str) -> list[Span]:
-    """識別子の位置を返す (重なりは長い方・先に始まる方)。トークン内かの判定はしない。"""
+# 数量・割合の語が直後に続く数は版ではない (2.5 million / 2.5 times / 2.5%)
+_QUANTITY_FOLLOW_RE = re.compile(
+    r"\s*(?:thousand|million|billion|trillion|percent|times|x\b|×|%)", re.IGNORECASE
+)
+# 欧州式の日付 (12.11.2026) は版ではない
+_DATE_RE = re.compile(r"\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}")
+_URL_RE = re.compile(r"(?:https?|hxxps?)://[^\s<>\"'「」）)\]]+", re.IGNORECASE)
+
+
+def _keep_extracted(text: str, kind: str, raw: str, start: int, end: int) -> bool:
+    """抽出器が見つけた値の 1 出現を枠にしてよいか (位置ごとに判断する)。"""
+    if kind != "version":
+        return True
+    if _DATE_RE.fullmatch(raw) or _QUANTITY_FOLLOW_RE.match(text, end):
+        return False
+    if raw.count(".") >= 2:
+        return True
+    window = text[max(0, start - _VERSION_WINDOW) : end + _VERSION_WINDOW]
+    return bool(_VERSION_CONTEXT_RE.search(window))
+
+
+def _raw_spans(text: str) -> list[tuple[int, int]]:
     raw: list[tuple[int, int]] = []
     for ident in extract_identifiers(text):
         if ident.kind not in _EXTRACTED_KINDS:
             continue
         pattern = re.compile(
-            rf"(?<![A-Za-z0-9_])(?<!\d\.){re.escape(ident.raw)}(?![A-Za-z0-9_]|\.\d)"
+            rf"(?<![A-Za-z0-9_])(?<!\d\.){re.escape(ident.raw)}(?![A-Za-z0-9_]|\.\d)",
+            re.IGNORECASE,
         )
-        raw.extend((m.start(), m.end()) for m in pattern.finditer(text))
+        raw.extend(
+            (m.start(), m.end())
+            for m in pattern.finditer(text)
+            if _keep_extracted(text, ident.kind, ident.raw, m.start(), m.end())
+        )
     for pattern in _EXTRA_RES:
         for m in pattern.finditer(text):
             end = m.end()
             while end > m.start() + 1 and text[end - 1] in _TRAILING_STRIP:
                 end -= 1
+            if _DATE_RE.fullmatch(text[m.start() : end]) or _QUANTITY_FOLLOW_RE.match(text, end):
+                continue
             raw.append((m.start(), end))
+    return raw
+
+
+def find_identifier_spans(text: str) -> list[Span]:
+    """識別子の位置を返す (重なりは長い方・先に始まる方)。トークン内かの判定はしない。
+
+    版・IP などは出現ごとに位置で判断する (同じ文字列の別の出現は巻き込まない)。
+    URL の中は素通しの担当なので枠にしない。
+    """
+    urls = [(m.start(), m.end()) for m in _URL_RE.finditer(text)]
+    raw = [(b, e) for b, e in _raw_spans(text) if not any(b < ue and e > ub for ub, ue in urls)]
     raw.sort(key=lambda p: (p[0], -(p[1] - p[0])))
     spans: list[Span] = []
     for start, end in raw:
@@ -186,18 +228,43 @@ def apply_slots(text: str, *, identifiers: bool, quantities: bool) -> SlottedChu
     return SlottedChunk("".join(pieces), tuple(slots))
 
 
-def normalize_mangled_slot_tokens(text: str, identifiers: int, quantities: int) -> str:
-    """崩れた ``[I1]`` ``【Q2】`` 等を正しい形へ。番号が実在の範囲のものだけ直す。"""
+def normalize_mangled_slot_tokens(
+    text: str, identifiers: int, quantities: int, source: str = ""
+) -> str:
+    """崩れた ``[I1]`` ``【Q2】`` 等を正しい形へ。
+
+    直すのは番号が実在の範囲で、出力に正しい ``⟦…⟧`` がまだ無い番号だけ。
+    原文 (``source``) に元からある同じ形 (``(Q1)`` 等) は直さない。
+    """
 
     def repl(m: re.Match[str]) -> str:
         kind = "I" if m.group(1) in "IＩ" else "Q"
         n = int(m.group(2).translate(_FULLWIDTH_DIGITS))
         limit = identifiers if kind == "I" else quantities
-        if m.group(0) == f"⟦{kind}{n}⟧" or not 1 <= n <= limit:
+        proper = f"⟦{kind}{n}⟧"
+        if m.group(0) == proper or not 1 <= n <= limit:
             return m.group(0)
-        return f"⟦{kind}{n}⟧"
+        if proper in text or (source and m.group(0) in source):
+            return m.group(0)
+        return proper
 
     return _MANGLED_RE.sub(repl, text)
+
+
+def _restore_bare_tokens(text: str, slots: tuple[Slot, ...], source: str) -> str:
+    """括弧を落とした裸の ``I1`` / ``Q1`` を、本物の枠が無い番号だけ枠へ戻す。
+
+    原文に元からある同じ綴り (``Q1 revenue`` 等) は触らない。
+    """
+    plain_source = SLOT_TOKEN_RE.sub("", source)
+    for slot in slots:
+        if slot.token in text:
+            continue
+        bare = f"{slot.kind}{slot.index}"
+        if re.search(rf"(?<![A-Za-z0-9]){bare}(?![A-Za-z0-9])", plain_source):
+            continue
+        text = re.sub(rf"(?<![A-Za-z0-9⟦]){bare}(?![A-Za-z0-9⟧])", slot.token, text, count=1)
+    return text
 
 
 def _append_missing(text: str, missing: list[Slot]) -> str:
@@ -220,7 +287,10 @@ def _swap(text: str, token: str, replacement: str) -> str:
 
 def restore_slots(slotted: SlottedChunk, translated: str) -> SlotRestore:
     """訳文の枠を戻す。落ちた枠は元の段落の末尾へ足し、その件数を返す。"""
-    text = normalize_mangled_slot_tokens(translated, slotted.count("I"), slotted.count("Q"))
+    text = normalize_mangled_slot_tokens(
+        translated, slotted.count("I"), slotted.count("Q"), slotted.text
+    )
+    text = _restore_bare_tokens(text, slotted.slots, slotted.text)
     missing = [s for s in slotted.slots if s.token not in text]
     if missing:
         text = _append_missing(text, missing)

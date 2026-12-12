@@ -21,6 +21,22 @@ _WORDS_RE = re.compile(
     rf"{_BEFORE}(?P<cur>[$€£])?(?P<num>{_NUM})\s+(?P<scale>thousand|million|billion|trillion)\b",
     re.IGNORECASE,
 )
+_SEP = r"\s*(?:-|–|—|to|and|or)\s*"
+# 範囲 (3 and 7 million / 2-3 billion / $1-2 billion): 前の数も同じ桁。1 つの枠で両側を換算する
+_RANGE_RE = re.compile(
+    rf"{_BEFORE}(?P<cur>[$€£])?(?P<num>{_NUM}){_SEP}[$€£]?(?P<num2>{_NUM})\s*"
+    r"(?P<scale>thousand|million|billion|trillion)\b",
+    re.IGNORECASE,
+)
+_RANGE_ABBR_RE = re.compile(
+    rf"{_BEFORE}(?P<cur>[$€£])(?P<num>{_NUM}){_SEP}[$€£]?(?P<num2>{_NUM})"
+    r"(?P<scale>bn|mn|k|m|b)(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+# 直後に通貨の語があれば記号の通貨名は付けない (``$5 million USD`` → 二重にしない)
+_CURRENCY_WORD_RE = re.compile(
+    r"\s*(?:USD|EUR|GBP|JPY|CAD|AUD|dollars?|euros?|pounds?|yen)\b", re.IGNORECASE
+)
 _ABBR_RE = re.compile(
     rf"{_BEFORE}(?P<cur>[$€£])(?P<num>{_NUM})(?P<scale>bn|mn|k|m|b)(?![A-Za-z0-9])",
     re.IGNORECASE,
@@ -73,12 +89,25 @@ def to_japanese_quantity(num: str, scale: str, currency: str = "") -> str | None
     return body + _CURRENCY_JA.get(currency, "")
 
 
+def _restored(m: re.Match[str], text: str) -> str | None:
+    """1 件の一致を日本語の位取りへ。範囲は ``300万〜700万`` の形 (通貨名は後ろの数にだけ)。"""
+    cur = m["cur"] or ""
+    if _CURRENCY_WORD_RE.match(text, m.end()):
+        cur = ""
+    num2 = m.groupdict().get("num2")
+    if num2 is None:
+        return to_japanese_quantity(m["num"], m["scale"], cur)
+    first = to_japanese_quantity(m["num"], m["scale"])
+    second = to_japanese_quantity(num2, m["scale"], cur)
+    return f"{first}〜{second}" if first and second else None
+
+
 def find_quantity_spans(text: str) -> list[QuantitySpan]:
-    """``text`` の中の換算できる数量を位置順に返す (重なりは先に始まる方)。"""
+    """``text`` の中の換算できる数量を位置順に返す (重なりは先に始まる方・長い方)。"""
     spans: list[QuantitySpan] = []
-    for pattern in (_WORDS_RE, _ABBR_RE):
+    for pattern in (_RANGE_RE, _RANGE_ABBR_RE, _WORDS_RE, _ABBR_RE):
         for m in pattern.finditer(text):
-            restored = to_japanese_quantity(m["num"], m["scale"], m["cur"] or "")
+            restored = _restored(m, text)
             if restored is not None:
                 spans.append(QuantitySpan(m.start(), m.end(), m.group(0), restored))
     spans.sort(key=lambda s: (s.start, -(s.end - s.start)))
