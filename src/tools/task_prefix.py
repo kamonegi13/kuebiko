@@ -97,6 +97,8 @@ TASK_MARKERS: dict[Step, str] = {
     Step.PIR_FOCUS_CLAIM_JUDGE: "[task: claim_support]\n",
     # s27 から学習 (記事の範囲の 4 択、意味の関門 ARTICLE_SCOPE_GATE)。s27 系統のみ
     Step.ARTICLE_SCOPE_JUDGE: "[task: article_scope]\n",
+    # s27 から学習 (被害組織ごとの記録、docs/design/per_org_record.md §6.2 b0)。s27 系統のみ
+    Step.VICTIM_RECORD: "[task: victim_record]\n",
 }
 
 #: その step の印を付けてよいモデル (指定の無い step は PREFIX_TRAINED_MODELS のどれでもよい)。
@@ -117,6 +119,7 @@ STEP_TRAINED_ONLY_FAMILIES: dict[Step, tuple[str, ...]] = {
     Step.ORG_IDENTITY_JUDGE: ("kuebiko-sft:s26",),
     Step.PIR_FOCUS_CLAIM_JUDGE: ("kuebiko-sft:s27",),
     Step.ARTICLE_SCOPE_JUDGE: ("kuebiko-sft:s27",),
+    Step.VICTIM_RECORD: ("kuebiko-sft:s27",),
 }
 
 #: s24b 以降の新しい課題 (判断の分類器・IOC 検証・ACH 補助・重複判定) を専用の印で学習した系統。
