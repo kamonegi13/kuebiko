@@ -12,8 +12,6 @@ import pytest
 
 from src.cti.victim_record import (
     VictimRecord,
-    build_victim_record_prompt,
-    victim_record_instruction,
 )
 
 _PATH = Path(__file__).resolve().parents[2] / "scripts" / "build_sft_teacher_victim_record_v5.py"
@@ -88,7 +86,8 @@ def test_adopt_builds_row_with_marker_and_exact_prompt() -> None:
     outs = [_out(_v("Acme", count_expr="約 1 万件", count_scope="own"))] * 3
     built = b.build_row(ARTICLE, outs)
     assert built.excluded is None and built.row is not None
-    expected = MARKER + build_victim_record_prompt(
+    # 第 5 版の教師は第 5 版の指示 (instruction_v5.txt) で作る。src の指示は第 5.1 版
+    expected = MARKER + b.build_prompt_v5(
         ARTICLE["title"], ARTICLE["feed_title"], ARTICLE["created_at"], ARTICLE["body"]
     )
     assert built.row["prompt"] == expected
@@ -166,4 +165,4 @@ def test_teacher_jsonl_roundtrips_byte_identical_through_src_schema() -> None:
     for r in rows:
         record = VictimRecord.model_validate_json(r["completion"])
         assert b.render_completion(record) == r["completion"]
-        assert r["prompt"].startswith(MARKER + victim_record_instruction())
+        assert r["prompt"].startswith(MARKER + b.instruction_v5())

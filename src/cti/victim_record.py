@@ -1,8 +1,9 @@
 """被害組織ごとの記録 (課題 ``Step.VICTIM_RECORD``、docs/design/per_org_record.md §4・§6.2 b0)。
 
 1 記事 1 記録。記事に出る被害組織を行として列挙し、主題 (subject) を role で示す。
-定義は凍結した第 5 版の指示 (``victim_record_instruction.txt``、sha256 は
-``INSTRUCTION_SHA256``) をそのまま使う。
+定義は凍結した第 5.1 版の指示 (``victim_record_instruction.txt``、sha256 は
+``INSTRUCTION_SHA256``) をそのまま使う。第 5.1 版は第 5 版から size の 1 行だけを
+「記事に書かれた規模の根拠だけを読む」に変えたもの。
 
 このモジュールは**課題の定義だけ**を持つ (指示・入力の描画・出力のスキーマ・決定論の確かめ)。
 呼び手はまだ無い (消費者の切替は b3)。教師の組み立てと本番の呼び出しは、
@@ -22,7 +23,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 INSTRUCTION_PATH = Path(__file__).with_name("victim_record_instruction.txt")
-INSTRUCTION_SHA256 = "6c50d8f3e69541275c726ece6a382aeb32a2cb2233106ed866798ad15c95e08d"
+INSTRUCTION_SHA256 = "c301095ec95f65135f5f13f094bf83136f6bd169580cc0c03c03a8cb8b70c097"
 
 #: 入力の本文の上限 (字)
 BODY_MAX_CHARS = 12_000

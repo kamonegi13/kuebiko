@@ -321,3 +321,9 @@ C1 の再現 (data/eval/consumer_replay_1212) で、記録の形が 1 行に imp
 - **教師**: 第 4 版の教師 377 行は v5 で付け直す (v5 は侵入が確認で流出が可能性の型で confirmation を possible に寄せるため互換がない)。
   付け直し後に C1 を再測定する (教師の付け直しだけでは合格としない)。
 - src/ の `Victim` (`access_confirmed`) / 指示 / `INSTRUCTION_SHA256` / 併用式 `is_harm_confirmed` は更新済み (2026-12-13、旗も消費者もまだ無いので出力は不変)。
+
+## 13. 第 5.1 版 (2026-12-13、利用者承認): size は記事に書かれた規模の根拠だけ
+
+第 5 版の size は「書かれていない = unknown」が曖昧で、本文に根拠がないのに世界知識で large が付いていた (det15 の主題の行 146 行中約 75 行)。
+指示の size の 1 行だけを「記事に規模の根拠が書かれているときだけ large/medium/small、無ければ unknown」に変えた (`INSTRUCTION_SHA256` c301095e…、教師・det16・C1 の再測定は [docs/replay_prereg/victim_record_size_text_only.md](../replay_prereg/victim_record_size_text_only.md))。
+組織の実際の規模は後段 (RAG/台帳) で引く別作業。country・sector の同種の曖昧さは今回触らない。

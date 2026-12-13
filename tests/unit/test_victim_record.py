@@ -127,8 +127,8 @@ def test_marker_only_for_registered_s27(monkeypatch: pytest.MonkeyPatch) -> None
     assert prefix_for(Step.VICTIM_RECORD, "kuebiko-sft:s26r") == ""
 
 
-def test_instruction_sha_is_v5() -> None:
-    assert INSTRUCTION_SHA256 == "6c50d8f3e69541275c726ece6a382aeb32a2cb2233106ed866798ad15c95e08d"
+def test_instruction_sha_is_v51() -> None:
+    assert INSTRUCTION_SHA256 == "c301095ec95f65135f5f13f094bf83136f6bd169580cc0c03c03a8cb8b70c097"
 
 
 def test_access_confirmed_is_required() -> None:
@@ -167,7 +167,7 @@ def test_is_harm_confirmed_combined_rule(kw: dict[str, object], expected: bool) 
 
 
 _TEACHER = (
-    Path(__file__).resolve().parents[2] / "data" / "mlx" / "teacher" / "victim_record_v5.jsonl"
+    Path(__file__).resolve().parents[2] / "data" / "mlx" / "teacher" / "victim_record_v51.jsonl"
 )
 
 
