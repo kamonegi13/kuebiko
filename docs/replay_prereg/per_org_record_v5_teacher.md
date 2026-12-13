@@ -44,3 +44,40 @@
   confirmed ∧ data_exposure ∧ access_confirmed=false (委託先型) の主題の行 26。
   confirmed ∧ 被害ありの主題の行は 234 → 194。
 - 指示・集約の規則は結果を見て変更していない。
+
+## 追補 T2 (2026-12-13、Opus の実行の前に記す)
+
+動機: 教師 367 行のうち 91 行が評価・確認の標本と重なって外れ 276 行になる (BUILD_PLAN.md §19)。s27 の学習の後に足すと次の版が要るので、
+**評価と重ならない新しい記事**で教師を足す。規則は T と同じ (第 5 版の指示・3 回独立・集約・採用条件)。結果を見て規則を変えない。
+
+標本 `data/eval/per_org_gold_1212/sample_T2.jsonl` (`draw_T2.py`、seed 20261215、DB 不使用、凍結)。
+母集団 `data/eval/subject_def_1211/population.jsonl` (4,392) から、(1) `draw.py` の EXCLUDE_FILES と sample_H/E/T/R/REP/V5 の記事・事象の根の重なり
+(2,734 が残る)、(2) `check_eval_disjoint.EVAL_FILES` の全評価集合の記事 id と題 (本番の入力プロンプトへの部分一致)、(3) 関門 10 の guard
+(`sft_quality_gate._load_guard`、build_s27_det12.py と同じ判定)、に当たる記事を除き (残り 1,833)、層 (`draw.py` の layer() の A〜F) を
+sample_T の層の比率 (A140:B80:C60:D30:E40:F50) に最大剰余法で合わせて計 130。**D 層は除外後の候補が 6 件 (独立な根は 5) しか無く 5 件で頭打ち**。
+足りない 5 件は他の層へ T の比率で配り直した (A47・B27・C20・D5・E14・F17 = 130)。配り直しの規則は結果を見る前に決めた。
+
+判定: `label_v5_T2.py` (label_v5_T.py の写し、差分は標本・sha・結果ディレクトリ `results_T2_v5`・lock・progress・呼び出し上限 450 のみ)。
+Opus 5.5 `claude-opus-5-5` high・130 × 3 回 = 390 回 (上限 450)・adjudication_cache・pid 排他・nohup・外側の再実行ループなし・並列 2 (T と同じ)。
+集約・組み立ては `scripts/build_sft_teacher_victim_record_v5.py --sample sample_T2.jsonl --results results_T2_v5 --out data/mlx/teacher/victim_record_v5_t2.jsonl` (規則は T と同じ)。
+
+| ファイル | sha256 |
+|---|---|
+| data/eval/per_org_gold_1212/sample_T2.jsonl | 28bd5901184e5b3067cd9e9da9756a24c4204787a2c187b263180abfca67c33a |
+| data/eval/per_org_gold_1212/draw_T2.py | 887cb78c8bca05c9f852766a2c671398624f4899679ce0eacfa56ab9ed6b5924 |
+| data/eval/per_org_gold_1212/label_v5_T2.py | c1931b9df5615f8f73ada76eb678c0328de9be55c5e43802d5ba23ee6cb71335 |
+| data/eval/per_org_gold_1212/instruction_v5.txt | 6c50d8f3e69541275c726ece6a382aeb32a2cb2233106ed866798ad15c95e08d |
+| scripts/build_sft_teacher_victim_record_v5.py | d12f919c771e0fb148eb672837a6287ece7416f6fec795e01901dea8f51c6564 |
+
+### T2 の結果
+
+実行: Opus 5.5 high、キャッシュ外 387 回 + 試し 3 回 = 390 回 (上限 450)、失敗・停止なし。`label_v5_T2.py` (結果 `results_T2_v5/`、ログ `label_v5_T2.log`)。
+組み立て: `scripts/build_sft_teacher_victim_record_v5.py --sample … --results … --out data/mlx/teacher/victim_record_v5_t2.jsonl` (変更なし。評価標本との重なり検査も通過)。指示・集約の規則は結果を見て変更していない。
+
+- 採用 120 / 130 (92%、T は 367/400 = 92%)。うち主題なし (被害組織なし) の例 22。除外 10: unresolved 6・name_check_failed 2・unclear 2。
+- 層 (採用): A 40・B 26・C 20・D 4・E 14・F 16 (標本の配分 A47・B27・C20・D5・E14・F17。A の除外が多い)。
+- access_confirmed (主題の行 116): true 56・false 60。confirmation: confirmed 71・possible 28・claimed_only 17。
+  impact: data_exposure 70・unauthorized_access 19・disruption 17・attempted 5・destructive 5。
+  confirmed ∧ data_exposure ∧ access_confirmed=false (委託先型) の主題の行 11。
+- 評価との重なり: 標本の段階で 0 (除外済み)。det13 の組み立てでも評価集合・関門 10 の guard で外れた行 0 (T2 の 120 行すべて残る)。
+
