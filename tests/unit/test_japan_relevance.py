@@ -100,7 +100,6 @@ class TestActionableCount:
                 con,
                 datetime.now(UTC) - timedelta(days=1),
                 datetime.now(UTC) + timedelta(days=1),
-                frozenset(),
             )
         finally:
             con.close()

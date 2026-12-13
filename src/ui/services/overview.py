@@ -15,7 +15,6 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter
 from collections.abc import Callable
-from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -224,46 +223,50 @@ def _actor_nation_counts(
     return dict(out)
 
 
-def _vulnerabilities(
-    con: Any, since: datetime, until: datetime, *, limit: int = 6
-) -> list[dict[str, Any]]:
-    """窓内 CVE を KEV(実悪用) / 高CVSS で重要度付けし上位を返す。"""
-    from src.tools.kev_client import get_kev_cve_set
-    from src.tools.nvd_client import get_cvss
+# 注目すべき脆弱性で API が返す件数。画面に出す件数 (デスクトップ 6・モバイル 4) より多く返し、
+# 溢れた分は「ほか N 件」と件数だけ示す (上位の押し出しに気付けるように)。
+VULN_LIST_LIMIT = 12
 
-    sql = (
-        "SELECT ae.value AS cve, a.article_id AS article_id, a.title AS title, a.url AS url, "
-        "a.created_at AS created_at FROM article_entities ae "
-        "JOIN articles a ON a.article_id = ae.article_id "
-        "WHERE ae.entity_type='cve' AND a.status='posted' "
-        "AND datetime(a.created_at) >= datetime(?) AND datetime(a.created_at) < datetime(?) "
-        "ORDER BY datetime(a.created_at) DESC"
+
+def _vuln_cards(
+    con: Any, now: datetime, prior_at: datetime
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """現在と前期の注目すべき脆弱性の事象を全件 (階層順、記事の読み込みは 1 回)。"""
+    from src.ui.services.vuln_notability_query import notable_cards_at
+
+    cur, prior = notable_cards_at(con, [now, prior_at], limit=None)
+    return cur, prior
+
+
+_EXPLOITED_TIERS = frozenset({"T0", "T1", "T2"})
+_NEW_REASON = "新規"
+
+
+def _vuln_kpi(cur: list[dict[str, Any]], prior: list[dict[str, Any]]) -> dict[str, Any]:
+    """「悪用中の脆弱性」KPI: 悪用が確認され主題記事が 14 日以内にある事象の数。
+
+    従来は窓内の記事に出てきた KEV の CVE の数 (古い CVE の言及・まとめ記事も数えた)。
+    新規 = 状態が 7 日以内に変わった事象 (KEV 入り・悪用の最初の根拠)。
+    """
+    now_n = sum(1 for c in cur if c["tier"] in _EXPLOITED_TIERS)
+    prior_n = sum(1 for c in prior if c["tier"] in _EXPLOITED_TIERS)
+    new = [c for c in cur if c["tier"] in _EXPLOITED_TIERS and _NEW_REASON in c["reasons"]]
+    return {
+        "current": now_n,
+        "prior": prior_n,
+        "delta": now_n - prior_n,
+        "new_count": len(new),
+        "new_cves": [cve for c in new for cve in c["cves"]][:8],
+    }
+
+
+def _actionable_event_count(cards: list[dict[str, Any]]) -> int:
+    """要対応に足す脆弱性の事象: 日本関連の悪用 (T0) と、新規の悪用。記事が何本あっても 1 件。"""
+    return sum(
+        1
+        for c in cards
+        if c["tier"] == "T0" or (c["tier"] in _EXPLOITED_TIERS and _NEW_REASON in c["reasons"])
     )
-    rows = con.execute(sql, (since.isoformat(), until.isoformat())).fetchall()
-    kev = get_kev_cve_set()
-    seen: dict[str, dict[str, Any]] = {}
-    for r in rows:
-        cve = str(r["cve"]).upper()
-        if cve in seen:
-            continue  # CVE 単位で dedup (最新記事を保持)
-        cvss_pair = get_cvss(cve)
-        title = str(r["title"] or "")
-        seen[cve] = {
-            "cve": cve,
-            "cvss": round(cvss_pair[0], 1) if cvss_pair else None,
-            "kev": cve in kev,
-            "title": title,
-            "url": str(r["url"] or ""),
-            "article_id": str(r["article_id"] or ""),
-            "created_at": str(r["created_at"] or ""),
-            # 発見4: まとめ記事由来は title が無意味 → frontend が CVE 主体表示に切替。
-            "is_roundup": _is_roundup(title),
-            "nvd_url": _NVD_DETAIL.format(cve=cve),
-        }
-    items = list(seen.values())
-    # KEV(実悪用) を最優先、次に CVSS 降順。「実際に効く脅威」を上に。
-    items.sort(key=lambda v: (v["kev"], v["cvss"] or 0.0), reverse=True)
-    return items[:limit]
 
 
 # 防衛 CTI ミッション中核の配信チャンネル (日本標的判定に使用)。
@@ -287,22 +290,20 @@ def _japan_targeted_count(con: Any, since: datetime, until: datetime) -> int:
     return int(row["n"]) if row else 0
 
 
-def _actionable_count(con: Any, since: datetime, until: datetime, kev_set: AbstractSet[str]) -> int:
-    """「要対応」の distinct 記事数 (発見2 + 有機的結合監査 H5 で拡張)。
+def _actionable_count(con: Any, since: datetime, until: datetime) -> int:
+    """「要対応」のうち**記事で数える部分**の distinct 記事数 (発見2 + H5 で拡張)。
 
-    定義 = high∩(日本標的 or KEV) + 日本標的の ransomware 被害 + 日本標的の
-    prepositioning (確定のみ)。生 high は triage バケツのサイズで警報数ではない —
-    「実際に効く/我々に近い」signal で絞った decision-bearing な部分集合を主 KPI にする。
-    H5: 生成物/ransomware 取込は importance=medium 固定のため、旧定義 (high 限定) では
-    JP ランサム被害・OT 段階事案が構造的に漏れていた。importance でなく述語側で拾う。
+    定義 = high ∩ 日本標的 + 日本標的の ransomware 被害 + 日本標的の prepositioning (確定のみ)。
+    KEV 絡みは記事数でなく**事象**で数える (``_actionable_event_count``): 1 つの大きな事象で
+    記事が 100 本出ても 1 件。従来は「high ∧ 記事に KEV の CVE が出てくる」を記事数で数え、
+    古い KEV の CVE の言及・まとめ記事も入って、1 事象で前期比 3 倍に跳ねた (2026-12-13)。
+    H5: 生成物/ransomware 取込は importance=medium 固定のため、importance でなく述語側で拾う。
     """
     sql = (
         "SELECT a.id AS aid, a.victim_country_iso AS vc, a.posted_channel AS ch, "
         "a.importance AS imp, a.is_ransomware AS ransom, "
-        "a.socio_political_intent AS intent, a.intent_confidence AS iconf, "
-        "ae.value AS cve FROM articles a "
-        "LEFT JOIN article_entities ae "
-        "ON ae.article_id = a.article_id AND ae.entity_type='cve' "
+        "a.socio_political_intent AS intent, a.intent_confidence AS iconf "
+        "FROM articles a "
         "WHERE a.status='posted' AND a.analysis_only IS NULL "
         "AND datetime(a.created_at) >= datetime(?) AND datetime(a.created_at) < datetime(?)"
     )
@@ -310,12 +311,10 @@ def _actionable_count(con: Any, since: datetime, until: datetime, kev_set: Abstr
     actionable: set[Any] = set()
     for r in rows:
         jp = is_japan_targeted_row(str(r["vc"] or ""), str(r["ch"] or ""))
-        if str(r["imp"] or "") == "high":
-            cve = str(r["cve"] or "").upper()
-            if jp or (cve and cve in kev_set):
-                actionable.add(r["aid"])
-                continue
         if not jp:
+            continue
+        if str(r["imp"] or "") == "high":
+            actionable.add(r["aid"])
             continue
         # JP ランサム被害 (medium 固定でも要対応)
         if bool(r["ransom"]):
@@ -325,20 +324,6 @@ def _actionable_count(con: Any, since: datetime, until: datetime, kev_set: Abstr
         if str(r["intent"] or "") == "prepositioning" and str(r["iconf"] or "") != "low":
             actionable.add(r["aid"])
     return len(actionable)
-
-
-def _kev_cves_in_window(
-    con: Any, since: datetime, until: datetime, kev_set: AbstractSet[str]
-) -> set[str]:
-    """窓内で観測された KEV(実悪用) CVE の集合 (新規判定 / 件数に使用)。"""
-    sql = (
-        "SELECT DISTINCT ae.value AS cve FROM article_entities ae "
-        "JOIN articles a ON a.article_id = ae.article_id "
-        "WHERE ae.entity_type='cve' AND a.status='posted' "
-        "AND datetime(a.created_at) >= datetime(?) AND datetime(a.created_at) < datetime(?)"
-    )
-    rows = con.execute(sql, (since.isoformat(), until.isoformat())).fetchall()
-    return {str(r["cve"]).upper() for r in rows if str(r["cve"]).upper() in kev_set}
 
 
 def _adversary_actors_in_window(
@@ -456,23 +441,25 @@ def build_overview(*, window_days: int = 7, db_path: Path = DEFAULT_DB_PATH) -> 
         # 敵対国籍 (中露朝イ) を前面、その他は後ろ
         nations.sort(key=lambda m: (m["key"] in _ADVERSARY_NATIONS, m["current"]), reverse=True)
 
-        vulns = _vulnerabilities(con, cur_since, now)
+        cards_cur, cards_prior = _vuln_cards(con, now, cur_since)
+        vulns = cards_cur[:VULN_LIST_LIMIT]
         confidence = _source_confidence(con, cur_since, now)
 
-        # ── ミッション KPI (発見2/5): KEV 集合を 1 回取得し各集計で共有 ──
-        from src.tools.kev_client import get_kev_cve_set
-
-        kev_set = get_kev_cve_set()
-
-        actionable_cur = _actionable_count(con, cur_since, now, kev_set)
-        actionable_prior = _actionable_count(con, prior_since, cur_since, kev_set)
+        # ── ミッション KPI: 悪用の状態は注目すべき脆弱性の定義 (cti/vuln_notability) から数える ──
+        actionable_cur = _actionable_count(con, cur_since, now) + _actionable_event_count(cards_cur)
+        actionable_prior = _actionable_count(con, prior_since, cur_since) + _actionable_event_count(
+            cards_prior
+        )
 
         jp_cur = _japan_targeted_count(con, cur_since, now)
         jp_prior = _japan_targeted_count(con, prior_since, cur_since)
 
-        kev_cur = _kev_cves_in_window(con, cur_since, now, kev_set)
-        kev_prior = _kev_cves_in_window(con, prior_since, cur_since, kev_set)
-        kev_new = sorted(kev_cur - kev_prior)
+        kpi_vuln = _vuln_kpi(cards_cur, cards_prior)
+        attention_cards = [
+            c
+            for c in cards_cur
+            if c["tier"] == "T0" or (c["tier"] in _EXPLOITED_TIERS and _NEW_REASON in c["reasons"])
+        ]
 
         apt_cur = _adversary_actors_in_window(con, cur_since, now, nation_map)
         apt_prior = _adversary_actors_in_window(con, prior_since, cur_since, nation_map)
@@ -505,12 +492,9 @@ def build_overview(*, window_days: int = 7, db_path: Path = DEFAULT_DB_PATH) -> 
             "prior": jp_prior,
             "delta": jp_cur - jp_prior,
         },
+        # キー名 kev は API 互換のため維持。中身は「悪用が確認された事象」の数 (KEV 掲載に限らない)
         "kev": {
-            "current": len(kev_cur),
-            "prior": len(kev_prior),
-            "delta": len(kev_cur) - len(kev_prior),
-            "new_count": len(kev_new),
-            "new_cves": kev_new[:8],
+            **kpi_vuln,
         },
         "active_apt": {
             "current": len(apt_cur),
@@ -524,27 +508,29 @@ def build_overview(*, window_days: int = 7, db_path: Path = DEFAULT_DB_PATH) -> 
         "vulnerabilities": vulns,
         "notable_actors": notable,
         "source_confidence": confidence,
-        "attention": _build_attention(kev_new, notable, jp_cur - jp_prior),
+        "attention": _build_attention(attention_cards, notable, jp_cur - jp_prior),
     }
 
 
 def _build_attention(
-    kev_new: list[str],
+    kev_cards: list[dict[str, Any]],
     notable: list[dict[str, Any]],
     jp_delta: int,
 ) -> list[dict[str, Any]]:
     """「今日の要注意」triage 行 (発見7)。briefing と差別化する dashboard の存在理由。
 
-    既存集計を再利用し ≤5 件にマージ。優先度: 新規KEV悪用 > 新規アクター >
+    既存集計を再利用し ≤5 件にマージ。優先度: 悪用の事象 (日本関連・新規) > 新規アクター >
     敵対アクター spike > 日本標的の急増。href は drill-in 先。
+    悪用の行は「新規 KEV 悪用」と一括りにせず、理由 (KEV 12/9 追加・日本で被害報告 等) を出す。
     """
     items: list[dict[str, Any]] = []
-    for cve in kev_new[:3]:
+    for card in kev_cards[:3]:
+        cve = card["cves"][0]
         items.append(
             {
                 "kind": "kev",
                 "label": cve,
-                "detail": "新規 KEV 悪用",
+                "detail": " · ".join(card["reasons"][:3]) or "悪用確認",
                 "href": _NVD_DETAIL.format(cve=cve),
             }
         )

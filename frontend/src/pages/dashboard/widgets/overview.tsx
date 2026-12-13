@@ -17,7 +17,14 @@ import {
   Clock,
 } from "lucide-react";
 import { dashboardApi } from "../../../api/runs";
-import { overviewApi, type Mover, type AttentionItem, type OverviewData } from "../../../api/overview";
+import {
+  overviewApi,
+  type Mover,
+  type AttentionItem,
+  type OverviewData,
+  type VulnItem,
+  type VulnTier,
+} from "../../../api/overview";
 import { KpiTile, RankBars, type RankRow } from "../../../components/charts";
 import { TILE_CHROME, INTEL, WidgetCard, WidgetShell, WidgetError, Loading, Empty, type WidgetProps } from "../shared";
 import { useOverviewWindow, useWidgetWindow } from "../overviewWindow";
@@ -194,9 +201,9 @@ export function KpiRowWidget({ mobile }: WidgetProps = {}) {
   type Tile = Parameters<typeof KpiTile>[0];
   const tiles: Tile[] = [
     { label: "今日の観測", value: today, delta: today - yesterday, deltaTitle: "前日比", trend, href: "/app", note: "報道/観測 件数 (攻撃件数ではない)", icon: <Newspaper className="h-3.5 w-3.5" /> },
-    { label: "要対応", value: d.actionable.current, delta: d.actionable.delta, deltaTitle: "前期比", tone: "critical", note: "重要度高でKEVまたは日本関連 + 日本のランサム被害 + 日本の事前配置", href: `${INTEL}/threats`, icon: <ShieldAlert className="h-3.5 w-3.5" /> },
+    { label: "要対応", value: d.actionable.current, delta: d.actionable.delta, deltaTitle: "前期比", tone: "critical", note: "日本関連の高重要度・ランサム被害・事前配置 + 日本関連/新規の悪用中の脆弱性 (事象)", href: `${INTEL}/threats`, icon: <ShieldAlert className="h-3.5 w-3.5" /> },
     { label: "日本標的", value: d.japan_targeted.current, delta: d.japan_targeted.delta, deltaTitle: "前期比", tone: "warning", note: "日本の被害・日本監視対象・重要度 高+中", href: `${INTEL}/threats`, icon: <Flag className="h-3.5 w-3.5" /> },
-    { label: "KEV 悪用", value: d.kev.current, delta: d.kev.delta, deltaTitle: "前期比", note: `実悪用CVE・新規 +${d.kev.new_count}`, icon: <Bug className="h-3.5 w-3.5" /> },
+    { label: "悪用中の脆弱性", value: d.kev.current, delta: d.kev.delta, deltaTitle: "前期比", note: `悪用確認の事象 (14日内の主題記事)・新規 +${d.kev.new_count}`, icon: <Bug className="h-3.5 w-3.5" /> },
     { label: "稼働 敵対APT", value: d.active_apt.current, delta: d.active_apt.delta, deltaTitle: "前期比", note: `中露朝イ・急増 ${d.active_apt.spiking}`, href: `${INTEL}/threats`, icon: <Crosshair className="h-3.5 w-3.5" /> },
   ];
 
@@ -327,46 +334,67 @@ export function NotableActorsWidget({ config, mobile }: WidgetProps = {}) {
   );
 }
 
-// ── 重要脆弱性: KEV (実悪用) / 高CVSS を上に。まとめ記事由来は CVE 主体表示 (発見4) ──
+// ── 注目すべき脆弱性: 階層 (日本関連の悪用 > 新規の悪用 > 悪用継続 > 備える) と理由タグ ──
+// 判定は backend (cti/vuln_notability) が SSoT。ここは並びと理由の表示だけ。
+const VULN_TIER_LABEL: Record<VulnTier, { label: string; cls: string }> = {
+  T0: { label: "日本関連の悪用", cls: "bg-critical-soft text-critical" },
+  T1: { label: "新規の悪用", cls: "bg-warning-soft text-warning" },
+  T2: { label: "悪用継続", cls: "bg-accent-soft text-accent-hover" },
+  T3: { label: "備える", cls: "bg-surface-muted text-fg-muted" },
+};
+const MAX_CVES_SHOWN = 2;
+
+function VulnRow({ v }: { v: VulnItem }) {
+  const tier = VULN_TIER_LABEL[v.tier] ?? VULN_TIER_LABEL.T3;
+  const shown = v.cves.slice(0, MAX_CVES_SHOWN);
+  const rest = v.cves.length - shown.length;
+  return (
+    <li className="border-l-2 border-border-emphasized pl-2.5 py-0.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13.5px]">
+        <span className={`px-1 rounded text-[12px] font-semibold ${tier.cls}`}>{tier.label}</span>
+        {shown.map((c) => (
+          <a key={c} href={`https://nvd.nist.gov/vuln/detail/${c}`} target="_blank" rel="noopener noreferrer"
+            className="font-mono text-accent hover:underline">{c}</a>
+        ))}
+        {rest > 0 && <span className="text-fg-subtle">ほか {rest} 件</span>}
+        {v.cvss != null && <span className="tnum text-fg-muted">CVSS {v.cvss}</span>}
+      </div>
+      <a href={`/app/article/${encodeURIComponent(v.article_id)}`}
+        className="block text-[13px] text-fg hover:text-accent line-clamp-1">
+        {v.headline ?? v.title}
+      </a>
+      {v.reasons.length > 0 && (
+        <div className="text-[12px] text-fg-subtle">{v.reasons.join(" · ")}</div>
+      )}
+    </li>
+  );
+}
+
 export function VulnerabilitiesWidget({ config, mobile }: WidgetProps = {}) {
   const { data, isError } = useOverview(config);
   if (isError) {
     return (
-      <WidgetCard title="重要脆弱性">
+      <WidgetCard title="注目すべき脆弱性">
         <WidgetError />
       </WidgetCard>
     );
   }
-  const list = (data?.vulnerabilities ?? []).slice(0, mobile ? 4 : 6);
+  const all = data?.vulnerabilities ?? [];
+  const shownCount = mobile ? 4 : 6;
+  const list = all.slice(0, shownCount);
+  const overflow = all.length - list.length;
   return (
-    <WidgetCard title="重要脆弱性 (KEV / 高CVSS)">
+    <WidgetCard title="注目すべき脆弱性">
       {list.length === 0 ? (
-        <Empty>直近で該当する脆弱性報告はありません。</Empty>
+        <Empty>直近 14 日で、悪用が確認された (または備えるべき) 脆弱性の主題記事はありません。</Empty>
       ) : (
         <ul className="space-y-1.5">
           {list.map((v) => (
-            <li key={v.cve} className="border-l-2 border-border-emphasized pl-2.5 py-0.5">
-              <div className="flex items-center gap-2 text-[13.5px]">
-                <a href={v.is_roundup ? v.nvd_url : v.url} target="_blank" rel="noopener noreferrer" className="font-mono text-accent hover:underline">
-                  {v.cve}
-                </a>
-                {v.kev && (
-                  <span className="px-1 rounded bg-critical-soft text-critical text-[12px] font-semibold">KEV 悪用中</span>
-                )}
-                {v.cvss != null && <span className="tnum text-fg-muted">CVSS {v.cvss}</span>}
-              </div>
-              {v.is_roundup ? (
-                // まとめ記事 title は情報ゼロ → NVD 詳細へ誘導し、出典はまとめとして控えめに
-                <a href={v.nvd_url} target="_blank" rel="noopener noreferrer" className="block text-[13.5px] text-fg-muted hover:text-accent">
-                  NVD 詳細を見る <span className="text-fg-subtle">(検出元: まとめ記事)</span>
-                </a>
-              ) : (
-                <a href={`/app/article/${encodeURIComponent(v.article_id)}`} className="block text-[13px] text-fg hover:text-accent line-clamp-1">
-                  {v.title}
-                </a>
-              )}
-            </li>
+            <VulnRow key={v.cves.join(",")} v={v} />
           ))}
+          {overflow > 0 && (
+            <li className="pl-2.5 text-[12px] text-fg-subtle">ほか {overflow} 件の注目 (表示上限)</li>
+          )}
         </ul>
       )}
     </WidgetCard>

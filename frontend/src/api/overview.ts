@@ -13,16 +13,25 @@ export interface Mover {
   share_delta_pp: number;
 }
 
+// 注目すべき脆弱性 (判定は backend の cti/vuln_notability が SSoT)。
+// tier: T0 日本関連の悪用 / T1 悪用 ∧ 7 日以内に状態が変わった / T2 悪用 (継続) / T3 備える (PoC・CVSS critical)。
+export type VulnTier = "T0" | "T1" | "T2" | "T3";
+
 export interface VulnItem {
-  cve: string;
+  cve: string; // 代表 CVE (cves[0])
+  cves: string[]; // 同じ事象に束ねた CVE
+  headline: string | null; // 事象ニュースの見出し (無ければ null)
+  tier: VulnTier;
+  reasons: string[]; // 「KEV 12/9 追加」「悪用確認」「日本で被害報告」等の理由タグ
+  jp: string;
+  severity: string | null;
   cvss: number | null;
   kev: boolean;
   title: string;
   url: string;
   article_id: string; // in-app 記事詳細 (/app/article/<id>) 用
-  created_at: string;
-  // 発見4: まとめ記事由来の CVE は title が無意味 → CVE 主体表示に切替。
-  is_roundup: boolean;
+  created_at: string; // 最新の主題記事の事象時刻
+  is_roundup: boolean; // 常に false (主題記事だけを根拠にする)。旧 frontend との互換
   nvd_url: string;
 }
 
