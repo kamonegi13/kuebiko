@@ -364,6 +364,8 @@ async def run_daily_heartbeat() -> None:
         from src.ui.services.brief_silence import build_brief_silence_line
         from src.ui.services.collection_gap_watch import build_collection_gap_line
         from src.ui.services.fill_rate_audit import build_heartbeat_fill_line
+        from src.ui.services.kev_detection_watch import build_kev_detection_line
+        from src.ui.services.kev_rederive_watch import build_kev_rederive_line
         from src.ui.services.ledger_unread_watch import build_ledger_unread_line
         from src.ui.services.output_drift_watch import build_output_drift_line
         from src.ui.services.site_freshness_watch import build_site_freshness_line
@@ -386,6 +388,8 @@ async def run_daily_heartbeat() -> None:
                 build_runtime_change_line(repo),
                 build_ledger_unread_line(repo),
                 build_collection_gap_line(repo),
+                build_kev_detection_line(repo),
+                build_kev_rederive_line(repo),
                 build_veto_sample_line(),
                 build_token_cap_line(repo),
                 build_output_drift_line(repo),

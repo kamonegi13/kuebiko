@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -78,6 +78,22 @@ def _set_mem(dates: dict[str, date | None]) -> None:
     global _mem_set, _mem_dates  # noqa: PLW0603
     _mem_dates = dates
     _mem_set = frozenset(dates)
+
+
+def read_kev_snapshot() -> dict[str, date | None] | None:
+    """disk cache の今のスナップショット (CVE → 掲載日)。無い・壊れていれば None。
+
+    更新の前後で比べて「新しく KEV に入った CVE」を知るための読み取り口 (fetch しない)。
+    """
+    return _read_disk_cache()
+
+
+def last_refresh_at() -> datetime | None:
+    """KEV cache を最後に更新した時刻 (UTC)。cache が無ければ None。"""
+    try:
+        return datetime.fromtimestamp(_CACHE_PATH.stat().st_mtime, tz=UTC)
+    except OSError:
+        return None
 
 
 def get_kev_cve_set() -> frozenset[str]:

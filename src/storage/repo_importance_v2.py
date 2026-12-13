@@ -42,6 +42,21 @@ SELECT article_id, title, category, article_type, victim_country_iso, summary, b
 LIMIT ?
 """
 
+#: 指定した記事の材料 (記録済みかは問わない)。列は _PENDING_SQL と同じ。
+#: {marks} は IN 用の ?,?,… を埋める
+_BY_IDS_SQL = """
+SELECT article_id, title, category, article_type, victim_country_iso, summary, body, event_kind,
+       victim_sector_canonical FROM (
+    SELECT a.article_id, a.title, a.category, a.article_type, a.victim_country_iso,
+           a.summary, a.body, a.victim_sector_canonical,
+           COALESCE(k.kind, '') AS event_kind,
+           ROW_NUMBER() OVER (PARTITION BY a.article_id ORDER BY a.created_at DESC) AS rn
+    FROM articles a
+    LEFT JOIN article_kinds k ON k.article_id = a.article_id
+    WHERE a.status = 'posted' AND a.article_id IN ({marks})
+) t WHERE rn = 1
+"""
+
 
 class ImportanceV2Mixin:
     """``RunHistoryRepository`` に混ぜる読み書き。"""
@@ -50,11 +65,37 @@ class ImportanceV2Mixin:
         self: Any, *, since: str, rule_version: str, limit: int
     ) -> dict[str, ImportanceInputs]:
         """記録すべき記事の材料を集める (記事 id → 材料)。"""
+        with self._connect() as conn:
+            rows = conn.execute(_PENDING_SQL, (since, rule_version, limit)).fetchall()
+        result: dict[str, ImportanceInputs] = self._inputs_from_rows(rows)
+        return result
+
+    def importance_inputs_for_ids(
+        self: Any, article_ids: Sequence[str]
+    ) -> dict[str, ImportanceInputs]:
+        """指定した投稿済み記事の材料を、本番と同じ組み立てで集める (記録済みかは問わない)。
+
+        KEV 入り後の再導出 (shadow) が使う。今の KEV の集合で組むので、記事を書いた後に
+        KEV 入りした CVE も ``on_kev`` に反映される。
+        """
+        rows: list[Any] = []
+        with self._connect() as conn:
+            for i in range(0, len(article_ids), _CHUNK):
+                chunk = list(article_ids[i : i + _CHUNK])
+                marks = ",".join("?" * len(chunk))
+                rows.extend(
+                    conn.execute(
+                        _BY_IDS_SQL.format(marks=marks),
+                        tuple(chunk),
+                    ).fetchall()
+                )
+        result: dict[str, ImportanceInputs] = self._inputs_from_rows(rows)
+        return result
+
+    def _inputs_from_rows(self: Any, rows: Sequence[Any]) -> dict[str, ImportanceInputs]:
         from src.tools.kev_client import get_kev_cve_set
         from src.tools.nvd_client import max_cvss
 
-        with self._connect() as conn:
-            rows = conn.execute(_PENDING_SQL, (since, rule_version, limit)).fetchall()
         if not rows:
             return {}
         ids = [str(r["article_id"]) for r in rows]

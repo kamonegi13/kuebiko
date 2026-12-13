@@ -355,6 +355,49 @@ def default_jobs() -> list[JobDef]:
             upkeep=True,
         ),
         JobDef(
+            id="kev-refresh-hourly",
+            enabled=False,  # 毎時保守チェーンの先頭の段として実行 (単独発火は既定 OFF)
+            kind="bespoke",
+            title="KEV catalog の更新と検知時刻の記録 (毎時)",
+            description=(
+                "CISA の KEV catalog を毎時更新し (従来は 1 日 1 回)、前回との差で新しく入った "
+                "CVE を kev_observations に記録する。掲載日との差が検知の遅れ "
+                "(日次ハートビートに出す)。"
+                "LLM なし・CISA の公開カタログの取得のみ (2026-12-13)。"
+            ),
+            disable_impact=(
+                "KEV 入りの検知が最大 24 時間遅れ、検知の遅れの記録が止まる "
+                "(pipeline 開始時の TTL 更新には degrade する)。"
+            ),
+            protection="optional",
+            schedule_type="interval",
+            interval_minutes=60,
+            # 単独発火の時刻 — 毎時チェーンの段なので、チェーンを無効にした rollback 時だけ使う
+            offset_minutes=29,
+            max_runtime_minutes=1,
+            upkeep=True,
+        ),
+        JobDef(
+            id="kev-rederive-shadow",
+            enabled=False,  # 毎時保守チェーンの最後の段として実行 (単独発火は既定 OFF)
+            kind="bespoke",
+            title="KEV 入り後の深刻度の再導出 (shadow、毎時)",
+            description=(
+                "記事を書いた後に KEV 入りした CVE の記事を、今の KEV で再導出し、"
+                "本番の深刻度との差を kev_rederive_shadow に記録する。"
+                "本番の article_importance_v2 は書き換えない。"
+                "LLM なし (決まりごとだけ、2026-12-13)。"
+            ),
+            disable_impact="再導出の記録が止まる (本番の深刻度は不変)。",
+            protection="optional",
+            schedule_type="interval",
+            interval_minutes=60,
+            # 単独発火の時刻 — 毎時チェーンの段なので、チェーンを無効にした rollback 時だけ使う
+            offset_minutes=58,
+            max_runtime_minutes=2,
+            upkeep=True,
+        ),
+        JobDef(
             id="semantic-gates-hourly",
             respects_analysis_window=True,  # pir-spotlight 帯の間は止める
             enabled=False,  # 毎時保守チェーンの最後の段として実行 (単独発火は既定 OFF)
@@ -843,6 +886,8 @@ def default_jobs() -> list[JobDef]:
             # 最後の影の判定 (最大 4 分) + 意味の関門 (最大 3 分) を足した値
             max_runtime_minutes=32,
             steps=(
+                # KEV の状態を最初に更新する (後続の段・次の収集が新しい状態を見る、2026-12-13)
+                "kev-refresh-hourly",
                 "body-translate-backlog",
                 "body-refetch-backlog",
                 "severity-axes-hourly",
@@ -853,6 +898,8 @@ def default_jobs() -> list[JobDef]:
                 "geo-rescue-shadow-hourly",
                 # 意味の関門の影の判定 (予算 120 秒、2026-11-28)
                 "semantic-gates-hourly",
+                # KEV 入り後の深刻度の再導出の影の記録 (決まりごとだけ・軽い、2026-12-13)
+                "kev-rederive-shadow",
             ),
         ),
     ]

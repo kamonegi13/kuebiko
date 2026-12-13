@@ -397,7 +397,9 @@ class TestHourlyChains:
         members = [s for cid in ("hourly-collect", "hourly-upkeep") for s in by_id[cid].steps]
         # +severity-axes-hourly (2026-09-25、深刻度の軸) +geo-rescue-shadow-hourly (2026-10-31)
         # +semantic-gates-hourly (2026-11-28、意味の関門)
-        assert len(members) == 15 and len(set(members)) == 15
+        # +kev-refresh-hourly (2026-12-13、KEV の毎時更新と検知時刻の記録)
+        # +kev-rederive-shadow (2026-12-13、KEV 入り後の深刻度の再導出の影の記録)
+        assert len(members) == 17 and len(set(members)) == 17
         for sid in members:
             assert by_id[sid].enabled is False, f"{sid} は段として実行されるので単独は OFF"
 

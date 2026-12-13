@@ -1285,6 +1285,33 @@ CREATE INDEX IF NOT EXISTS idx_semantic_gate_decisions_decided
 CREATE INDEX IF NOT EXISTS idx_semantic_gate_decisions_subject
     ON semantic_gate_decisions(gate, subject_id);
 
+-- KEV 入り後の深刻度の再導出の結果 (shadow、2026-12-13、P1。vuln_notability_1213.md §8.3)。
+-- 本番の article_importance_v2 は書き換えない。(記事, KEV 状態の署名) ごとに 1 行、本文なし
+CREATE TABLE IF NOT EXISTS kev_rederive_shadow (
+    article_id     TEXT NOT NULL,
+    state_sig      TEXT NOT NULL,
+    old_severity   TEXT,
+    old_basis      TEXT,
+    new_severity   TEXT,
+    new_basis      TEXT,
+    new_relevant   INTEGER NOT NULL,
+    posted_channel TEXT,
+    rederived_at   TEXT NOT NULL,
+    PRIMARY KEY (article_id, state_sig)
+);
+CREATE INDEX IF NOT EXISTS idx_kev_rederive_shadow_at
+    ON kev_rederive_shadow(rederived_at);
+
+-- KEV 入りを自分たちがいつ知ったか (2026-12-13、P0。vuln_notability_1213.md §8)。
+-- 掲載日 (dateAdded) との差が検知の遅れ。最初に知った時刻だけを残す (再記録は無視)。本文なし
+CREATE TABLE IF NOT EXISTS kev_observations (
+    cve         TEXT PRIMARY KEY,
+    kev_added   TEXT,
+    observed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kev_observations_observed
+    ON kev_observations(observed_at);
+
 -- 地政学の救済の判定の記録 (2026-11-28、GEO_RESCUE_DECISION_REUSE)。
 -- 鍵 = 判定を変えうる入力の sha256。
 -- 本文は持たない。48h より古い行は書き込みのついでに消す
