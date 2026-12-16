@@ -330,6 +330,9 @@ def check_provenance(rows: list[Row], manifest: dict[str, Any]) -> CheckResult:
     例外: 版が複数でも、その課題の全行が同じ監査 (同じ判定者・同じ基準) を通り
     重い問題の判定が 1 行も無いなら、基準は監査で揃っているとみなす (12-10 利用者承認)。
     生成の版のラベルは書き換えない (出どころの記録として残す)。
+    もう 1 つの例外: manifest.provenance_allowed_multi[task] (許可する rubric の一覧) と
+    実際の版の集合が一致する課題は、意図した複数の版として許す。一致しなければ (許可の外の版が
+    混ざる・許可した版が無い) 従来どおり違反。
     """
     res = CheckResult("3_provenance")
     missing: Counter[str] = Counter()
@@ -346,7 +349,11 @@ def check_provenance(rows: list[Row], manifest: dict[str, Any]) -> CheckResult:
         if "rubric" in prov:
             versions[r.task].add(str(prov["rubric"]))
         audits[r.task].add(_audit_key(r.meta))
-    multi = {t: sorted(v) for t, v in versions.items() if len(v) > 1}
+    allowed = {t: set(v) for t, v in (manifest.get("provenance_allowed_multi") or {}).items()}
+    allowed_multi = {
+        t: sorted(v) for t, v in versions.items() if len(v) > 1 and v == allowed.get(t)
+    }
+    multi = {t: sorted(v) for t, v in versions.items() if len(v) > 1 and t not in allowed_multi}
     unified = {
         t: sorted(str(k) for k in audits[t])
         for t in multi
@@ -356,6 +363,7 @@ def check_provenance(rows: list[Row], manifest: dict[str, Any]) -> CheckResult:
     res.violations += len(failing)
     res.detail = {
         "rows_missing_fields_by_task": dict(missing),
+        "multi_versions_allowed": allowed_multi,
         "tasks_with_multiple_versions": failing,
         "tasks_versions_unified_by_audit": unified,
     }

@@ -175,7 +175,7 @@ def test_multiple_versions_still_fail_without_uniform_clean_audit(
     tmp_path: Path, second_audit: dict[str, str] | None
 ) -> None:
     meta = {"teacher": "t", "effort": "medium", "rubric": "v1", "input_sha": "x"}
-    second = {**meta, "rubric": "v2"}
+    second: dict[str, Any] = {**meta, "rubric": "v2"}
     if second_audit is not None:
         second["audit"] = second_audit
     rows = _rows(
@@ -186,6 +186,38 @@ def test_multiple_versions_still_fail_without_uniform_clean_audit(
         ],
     )
     assert gate.check_provenance(rows, {}).violations == 1
+
+
+def _rubric_rows(tmp_path: Path, rubrics: list[str]) -> list[gate.Row]:
+    base = {"teacher": "t", "effort": "medium", "input_sha": "x"}
+    return _rows(
+        tmp_path,
+        [
+            _row(_summary_user(f"b{i}"), _summary_out(), meta={**base, "rubric": rb})
+            for i, rb in enumerate(rubrics)
+        ],
+    )
+
+
+def test_two_versions_fail_without_allow_list(tmp_path: Path) -> None:
+    assert gate.check_provenance(_rubric_rows(tmp_path, ["a", "b"]), {}).violations == 1
+
+
+def test_two_versions_pass_when_exactly_allowed_by_manifest(tmp_path: Path) -> None:
+    manifest = {"provenance_allowed_multi": {"summary": ["a", "b"]}}
+    res = gate.check_provenance(_rubric_rows(tmp_path, ["a", "b"]), manifest)
+    assert res.violations == 0
+    assert res.detail["multi_versions_allowed"] == {"summary": ["a", "b"]}
+
+
+def test_third_version_outside_allow_list_still_fails(tmp_path: Path) -> None:
+    manifest = {"provenance_allowed_multi": {"summary": ["a", "b"]}}
+    assert gate.check_provenance(_rubric_rows(tmp_path, ["a", "b", "c"]), manifest).violations == 1
+
+
+def test_allowed_version_missing_from_rows_still_fails(tmp_path: Path) -> None:
+    manifest = {"provenance_allowed_multi": {"summary": ["a", "b", "c"]}}
+    assert gate.check_provenance(_rubric_rows(tmp_path, ["a", "b"]), manifest).violations == 1
 
 
 def test_provenance_can_come_from_manifest(tmp_path: Path) -> None:
