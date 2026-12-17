@@ -233,6 +233,8 @@ SCREEN_ENDPOINTS: tuple[str, ...] = (
     *(f"/api/v1/dashboard/overview?days={d}" for d in _DASHBOARD_DAYS),
     *(f"/api/v1/dashboard/summary?days={d}" for d in _DASHBOARD_DAYS),
     "/api/v1/intel-graph/pmesii?time=30",
+    # 注目すべき脆弱性 (専用ページ。記事の題・URL・id のみで本文なし)
+    "/api/v1/vulnerabilities/notable",
     "/api/v1/pir/dashboard/overview",
     # 週次深掘り (読み取り専用。本文を伴わない記事選定の根拠 + narrative)
     *(f"/api/v1/deep-dives?weeks={w}" for w in _DEEPDIVE_WEEKS),

@@ -14,6 +14,7 @@ import { EventNewsPage } from "./pages/EventNewsPage";
 import { NotesPage } from "./pages/NotesPage";
 import { DailyBriefPage } from "./pages/DailyBriefPage";
 import { DeepDivePage } from "./pages/DeepDivePage";
+import { VulnerabilitiesPage } from "./pages/VulnerabilitiesPage";
 import { AssistantPage } from "./pages/AssistantPage";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage";
 import { ActorsPage } from "./pages/ActorsPage";
@@ -46,6 +47,7 @@ type Route =
   | { kind: "notes" }
   | { kind: "daily-brief" }
   | { kind: "deep-dive" }
+  | { kind: "vulnerabilities" }
   | { kind: "eventnews" }
   | { kind: "assistant" }
   | { kind: "subscriptions" }
@@ -112,6 +114,7 @@ function parseRoute(): Route {
   }
   if (p === "/app/daily-brief") return { kind: "daily-brief" };
   if (p === "/app/deep-dive") return { kind: "deep-dive" };
+  if (p === "/app/vulnerabilities") return { kind: "vulnerabilities" };
   if (p === "/app/eventnews") return { kind: "eventnews" };
   if (p === "/app/assistant") return { kind: "assistant" };
   const articleMatch = p.match(/^\/app\/article\/(.+)$/);
@@ -217,6 +220,7 @@ export default function App() {
       {effectiveRoute.kind === "notes" && <NotesPage />}
       {effectiveRoute.kind === "daily-brief" && <DailyBriefPage />}
       {effectiveRoute.kind === "deep-dive" && <DeepDivePage />}
+      {effectiveRoute.kind === "vulnerabilities" && <VulnerabilitiesPage />}
       {effectiveRoute.kind === "assistant" && <AssistantPage />}
       {effectiveRoute.kind === "subscriptions" && <SubscriptionsPage />}
       {effectiveRoute.kind === "actors" && <ActorsPage />}

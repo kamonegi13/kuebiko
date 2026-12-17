@@ -19,6 +19,13 @@ import { JpCiThreatWidget } from "./widgets/jpci";
 import { SeparatorWidget } from "./widgets/separator";
 
 // ── 共通 config option 定義 ──
+// 注目すべき脆弱性の表示件数。API の返す上限 (overview.VULN_LIST_LIMIT = 12) を超えない。
+// 未設定ならデスクトップ 6・モバイル 4 (widget 側の既定)。
+const VULN_COUNT_OPTION: ConfigOption = {
+  key: "per",
+  label: "表示件数",
+  choices: ["4", "6", "8", "12"].map((n) => ({ value: n, label: `${n}件` })),
+};
 const PER_OPTION: ConfigOption = { key: "per", label: "件数", choices: COUNT_CHOICES };
 const HEADLINE_AXES: ConfigOption = {
   key: "axis", label: "分類軸",
@@ -160,7 +167,7 @@ export const WIDGET_REGISTRY: Record<string, WidgetDef> = {
   geo_trend: { title: "日次推移 (被害報道)", Component: GeoTrendWidget, defaultSpan: 2, defaultHeight: 210, thumb: "trend", blurb: "脅威マップと同じ日次件数推移 (国別/セクター別・折れ線/積み上げ)", configOptions: [WINDOW_OPTION, GEO_TREND_GROUP, GEO_TREND_MODE] },
   mini_map: { title: "脅威マップ (地図)", Component: MiniMapWidget, defaultSpan: 2, defaultHeight: 480, fill: true, thumb: "grid", blurb: "実 Leaflet 地図を小型埋め込み (やや重い)", configOptions: [WINDOW_OPTION] },
   notable_actors: { title: "今動いているアクター", Component: NotableActorsWidget, defaultSpan: 2, defaultHeight: 360, thumb: "sparkline", blurb: "急増・新規アクターを実際の名前で表示", configOptions: [WINDOW_OPTION] },
-  vulnerabilities_kev: { title: "注目すべき脆弱性", Component: VulnerabilitiesWidget, defaultSpan: 2, defaultHeight: 360, thumb: "list", blurb: "日本関連の悪用・新規の悪用 (KEV 入り等)・悪用継続・備える脆弱性を階層順に表示", configOptions: [WINDOW_OPTION] },
+  vulnerabilities_kev: { title: "注目すべき脆弱性", Component: VulnerabilitiesWidget, defaultSpan: 2, defaultHeight: 360, thumb: "list", blurb: "日本関連の悪用・新規の悪用 (KEV 入り等)・悪用継続・備える脆弱性を階層順に表示。溢れは専用ページへ", configOptions: [WINDOW_OPTION, VULN_COUNT_OPTION] },
   jp_ci_threat: { title: "重要インフラ脅威", Component: JpCiThreatWidget, defaultSpan: 2, defaultHeight: 480, thumb: "grid", blurb: "重要インフラ脅威の要約 (3つの視点): 事前配置の常設評価 + 横断キャンペーン + 16分野の状況 (日本の観測段階×世界の国家アクター行動)", configOptions: [JPCI_DAYS_OPTION], defaultConfig: { days: "auto" } },
   status_strip: { title: "システム状態", Component: StatusStripWidget, defaultSpan: 4, defaultHeight: 48, thumb: "status", blurb: "pipeline 稼働 + 失敗 + 次回実行", liveState: true },
   standing_assessment: { title: "現況評価 (synthesis)", Component: StandingAssessmentWidget, defaultSpan: 4, defaultHeight: 140, thumb: "text", blurb: "全体期間に連動した状況総括の見出し (24h=日次/7日=週次/30・90日=月次)", configOptions: [WINDOW_OPTION] },
