@@ -95,6 +95,9 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "jp_urgent_alert_shadow",
     # 12-11: 主題の組織自身の被害のつなぎの関門 (SUBJECT_HARM_GATE)
     "subject_harm_gate_shadow",
+    # 12-17: モデルの誤りを独立に見つける本番側の検査 (C5 ACH の集計・C6 要約の識別子)
+    "ach_count_invariant_shadow",
+    "summary_identifier_ungrounded",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

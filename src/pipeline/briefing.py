@@ -27,6 +27,7 @@ from src.pipeline.summary import (
     event_date_month_form_enabled,
     event_date_precision,
 )
+from src.pipeline.summary_identifier_check import record_summary_identifier_shadow
 from src.storage.event_time import report_date_jst
 from src.tools.article_model import PUBLISHED_SOURCE_PAGE, Article
 from src.tools.block_page import (
@@ -243,6 +244,19 @@ async def _summarize_and_build(
     summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
     summary = await _guard_repetition(summary, llm, prompt, think=think, article_id=article.id)
     summary = _guard_meta_sentences(summary, article_id=article.id)
+    # 要約の識別子が本文に在るかの影の記録 (SUMMARY_IDENTIFIER_CHECK、出力不変)
+    record_summary_identifier_shadow(
+        article_id=article.id,
+        fields={
+            "title_ja": summary.title_ja,
+            "summary": summary.summary,
+            "bluf": summary.bluf,
+            "analyst_note": summary.analyst_note,
+        },
+        body=body,
+        title=article.title or "",
+        extra_material=link_text,
+    )
     # 台湾の媒体の見出しが中国語のまま素通しされたとき見出しだけを訳し直す (TITLE_ZH_RETRY)
     from src.pipeline.title_translation import ensure_japanese_title
 

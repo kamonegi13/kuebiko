@@ -511,6 +511,9 @@ services:
       SYNTHESIS_CLAUSE_CHUNK: ${SYNTHESIS_CLAUSE_CHUNK:-shadow}
       # 要約・BLUF の重要度の理由づけ (メタ文) を除く (0 / shadow / 1)
       SUMMARY_META_GUARD: ${SUMMARY_META_GUARD:-shadow}
+      # モデルの誤りを独立に見つける影の記録 (0 / shadow、2026-12-17、出力不変)
+      ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
+      SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}
       MODEL_REGISTRY_ENFORCE: ${MODEL_REGISTRY_ENFORCE:-0}
       # Discord ブリーフの「📊 状況総括」1 行 (0 = 出さない、横断のパターンへ作り直すまでの暫定)
       BRIEF_SYNTHESIS_LINE: ${BRIEF_SYNTHESIS_LINE:-0}
