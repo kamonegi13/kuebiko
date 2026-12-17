@@ -36,7 +36,11 @@ from src.tools.local_usage import record_probe_usage
 from src.tools.model_tiers import STEP_REGISTRY, Step, is_external_model, resolve_step_model
 from src.tools.ollama_timing import extract_timing
 from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, probe_format_for
-from src.tools.task_prefix import PREFIX_TRAINED_MODELS, is_prefix_trained, prefix_for
+from src.tools.task_prefix import (
+    PREFIX_TRAINED_MODELS,
+    is_prefix_trained,
+    probe_prefix_for,
+)
 
 if TYPE_CHECKING:
     from src.config_loader import AppConfig
@@ -235,7 +239,7 @@ async def probe_choice(
                 prompt=_json_biased_prompt(
                     question,
                     choices,
-                    prefix_for(step, model),
+                    probe_prefix_for(step, model),
                     gemma4=(probe_format or probe_format_for(step)) == PROBE_FORMAT_GEMMA4,
                 ),
                 raw=True,

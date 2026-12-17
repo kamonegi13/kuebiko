@@ -1349,6 +1349,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-12)
+- name: IOC_CONTEXT_DEFANG
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: null
+  values: 0|1
+  state: judging
+  decide_by: '2027-01-31'
+  decision: 's27 の切替と同時に 1 (教師は defang 表記の出現位置で空文脈を補って学習した。単独で 1 にしない)。切替の確認 #10'
+  doc: 'CLAUDE.md §7 (12-17)'
 - name: IOC_CVE_VERIFY_CAP
   code_default: ''
   compose_default: null

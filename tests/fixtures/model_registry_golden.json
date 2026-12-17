@@ -360,7 +360,8 @@
   "EVIDENCE_FAMILIES": [
    "kuebiko-sft:s24",
    "kuebiko-sft:s25",
-   "kuebiko-sft:s26r"
+   "kuebiko-sft:s26r",
+   "kuebiko-sft:s27"
   ],
   "EVIDENCE_MODELS": [
    "kuebiko-sft:i58",
@@ -389,7 +390,8 @@
   "PREFIX_TRAINED_FAMILIES": [
    "kuebiko-sft:s24",
    "kuebiko-sft:s25",
-   "kuebiko-sft:s26r"
+   "kuebiko-sft:s26r",
+   "kuebiko-sft:s27"
   ],
   "PREFIX_TRAINED_MODELS": [
    "kuebiko-sft:i58",
@@ -404,7 +406,8 @@
    "kuebiko-sft:s24b",
    "kuebiko-sft:s24c",
    "kuebiko-sft:s25",
-   "kuebiko-sft:s26r"
+   "kuebiko-sft:s26r",
+   "kuebiko-sft:s27"
   ],
   "UNTRAINED_STEPS": {
    "kuebiko-sft:n19": [
@@ -444,7 +447,8 @@
   "V6_MODEL_FAMILIES": [
    "kuebiko-sft:s24c",
    "kuebiko-sft:s25",
-   "kuebiko-sft:s26r"
+   "kuebiko-sft:s26r",
+   "kuebiko-sft:s27"
   ]
  },
  "anthropic:claude-x": {

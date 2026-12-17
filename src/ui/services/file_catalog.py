@@ -521,6 +521,12 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "UI 編集はプロンプトタブ。Python コードが構造を所有する動的プロンプト "
         "= group 4 の 1 本目、2026-08-21)",
     ),
+    "config/prompts/ioc_llm_verifier_rubric_v2.yaml": FileInfo(
+        "プロンプト",
+        "IoC LLM 検証の編集層 版 2 (s27 用の写し)",
+        "s27 の教師と同文 (DROP に CVE ID の羅列を 1 行足す)。DB へは切替時に API で保存する "
+        "(seed ではない。2026-12-17)",
+    ),
     "config/prompts/judgment_rubric.yaml": FileInfo(
         "プロンプト",
         "統合判断分類器の編集層 (blocks)",

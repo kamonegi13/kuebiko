@@ -116,7 +116,7 @@ STEP_TRAINED_ONLY: dict[Step, frozenset[str]] = {
 #: s26 を本番へ入れるとき (SW-S26) は model_registry の登録 (task_prefix=True、前方一致) も足す。
 #: 登録するまで ``prefix_for(Step.ORG_IDENTITY_JUDGE)`` は空 = 今と同一。
 STEP_TRAINED_ONLY_FAMILIES: dict[Step, tuple[str, ...]] = {
-    Step.ORG_IDENTITY_JUDGE: ("kuebiko-sft:s26",),
+    Step.ORG_IDENTITY_JUDGE: ("kuebiko-sft:s26", "kuebiko-sft:s27"),
     Step.PIR_FOCUS_CLAIM_JUDGE: ("kuebiko-sft:s27",),
     Step.ARTICLE_SCOPE_JUDGE: ("kuebiko-sft:s27",),
     Step.VICTIM_RECORD: ("kuebiko-sft:s27",),
@@ -160,6 +160,28 @@ MODEL_STEP_MARKERS = {
         for family in DETECT_CLAIM_TRAINED_FAMILIES
     },
 }
+
+#: logprob の問い (``decision_probe``) だけで使う、モデル系統ごとの印。s27 の教師は対の同一性の問い
+#: (``pair_judge`` の 4 択・現行の 2 択) を ``[task: pair_probe]``、地政学の救済の問いを
+#: ``[task: geo_judge]`` で学習した。生成の経路 (``prefix_for``) の印は変えない (対を生成で
+#: 判定する経路は ``[task: pair]`` のまま)。s26r 以前の系統は表に無く、``prefix_for`` と同一。
+PROBE_STEP_MARKERS: dict[str, dict[Step, str]] = {
+    "kuebiko-sft:s27": {
+        Step.PAIR_JUDGE: "[task: pair_probe]\n",
+        Step.GEO_RESCUE_JUDGE: "[task: geo_judge]\n",
+    },
+}
+
+
+def probe_prefix_for(step: Step, model: str) -> str:
+    """logprob の問いに付ける印 (系統の表 → 無ければ ``prefix_for`` と同じ)。"""
+    name = str(model.strip())
+    if is_prefix_trained(name):
+        for family, markers in PROBE_STEP_MARKERS.items():
+            if name.startswith(family) and step in markers:
+                return markers[step]
+    return prefix_for(step, name)
+
 
 #: 接頭辞つきで学習したモデルのうち、**その step は学習していない**もの。印を付けると、
 #: 学習していない step に見たことのない印が届く
