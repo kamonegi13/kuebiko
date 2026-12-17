@@ -26,7 +26,7 @@ import {
   type VulnTier,
 } from "../../../api/overview";
 import { KpiTile, RankBars, type RankRow } from "../../../components/charts";
-import { TILE_CHROME, INTEL, WidgetCard, WidgetShell, WidgetError, Loading, Empty, type WidgetProps } from "../shared";
+import { cfgNum, TILE_CHROME, INTEL, WidgetCard, WidgetShell, WidgetError, Loading, Empty, type WidgetProps } from "../shared";
 import { useOverviewWindow, useWidgetWindow } from "../overviewWindow";
 import { actorHref } from "../../../utils/intelNav";
 
@@ -336,13 +336,21 @@ export function NotableActorsWidget({ config, mobile }: WidgetProps = {}) {
 
 // ── 注目すべき脆弱性: 階層 (日本関連の悪用 > 新規の悪用 > 悪用継続 > 備える) と理由タグ ──
 // 判定は backend (cti/vuln_notability) が SSoT。ここは並びと理由の表示だけ。
-const VULN_TIER_LABEL: Record<VulnTier, { label: string; cls: string }> = {
+export const VULN_TIER_LABEL: Record<VulnTier, { label: string; cls: string }> = {
   T0: { label: "日本関連の悪用", cls: "bg-critical-soft text-critical" },
   T1: { label: "新規の悪用", cls: "bg-warning-soft text-warning" },
   T2: { label: "悪用継続", cls: "bg-accent-soft text-accent-hover" },
   T3: { label: "備える", cls: "bg-surface-muted text-fg-muted" },
 };
+export const VULN_TIER_HINT: Record<VulnTier, string> = {
+  T0: "日本で被害が報告された、または日本が標的の、悪用が確認された脆弱性。",
+  T1: "悪用が確認され、7 日以内に状態が変わった (KEV 入り・悪用の最初の根拠)。",
+  T2: "悪用が確認され、主題記事が 14 日以内にある。",
+  T3: "悪用は未確認だが、PoC の公開や CVSS critical で備えが要る。",
+};
 const MAX_CVES_SHOWN = 2;
+/** 件数の既定 (デスクトップ / モバイル)。API が返す上限 (overview.VULN_LIST_LIMIT = 12) を超える選択肢は出さない。 */
+const VULN_DEFAULT_COUNT = { desktop: 6, mobile: 4 } as const;
 
 function VulnRow({ v }: { v: VulnItem }) {
   const tier = VULN_TIER_LABEL[v.tier] ?? VULN_TIER_LABEL.T3;
@@ -380,7 +388,7 @@ export function VulnerabilitiesWidget({ config, mobile }: WidgetProps = {}) {
     );
   }
   const all = data?.vulnerabilities ?? [];
-  const shownCount = mobile ? 4 : 6;
+  const shownCount = cfgNum(config, "per", mobile ? VULN_DEFAULT_COUNT.mobile : VULN_DEFAULT_COUNT.desktop);
   const list = all.slice(0, shownCount);
   const overflow = all.length - list.length;
   return (
@@ -393,7 +401,10 @@ export function VulnerabilitiesWidget({ config, mobile }: WidgetProps = {}) {
             <VulnRow key={v.cves.join(",")} v={v} />
           ))}
           {overflow > 0 && (
-            <li className="pl-2.5 text-[12px] text-fg-subtle">ほか {overflow} 件の注目 (表示上限)</li>
+            <li className="pl-2.5 text-[12px] text-fg-subtle">
+              ほか {overflow} 件{" "}
+              <a href="/app/vulnerabilities" className="text-accent hover:underline">すべて見る →</a>
+            </li>
           )}
         </ul>
       )}

@@ -2,7 +2,7 @@
 // IA: 概観 / インテリジェンス / コンテンツ / 運用 / 設定 の 5 グループ。
 // Intel Graph の 4 タブ (synthesis/pmesii/threats/operations) は第一級項目へ昇格。
 
-import { BookOpen, BookOpenText, Bookmark, CalendarClock, ClipboardCheck, Crosshair, FileText, Flag, HelpCircle, History, LayoutDashboard, Map, MessageSquareText, Newspaper, Rss, Scale, Settings, ShieldAlert, TrendingUp, Users, Workflow } from "lucide-react";
+import { BookOpen, BookOpenText, Bookmark, Bug, CalendarClock, ClipboardCheck, Crosshair, FileText, Flag, HelpCircle, History, LayoutDashboard, Map, MessageSquareText, Newspaper, Rss, Scale, Settings, ShieldAlert, TrendingUp, Users, Workflow } from "lucide-react";
 
 // lucide の LucideIcon 型は公開 export されていないため icon 値から型を取り出す
 // (全 icon が同一の ForwardRefExoticComponent 型)。
@@ -47,6 +47,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/app/intel/threats", mirror: true, label: "脅威アクター", Icon: Crosshair, prefixes: ["/app/intel/threats"] },
       { href: "/app/map", mirror: true, label: "脅威マップ", Icon: Map, prefixes: ["/app/map"] },
       { href: "/app/jpci", mirror: true, label: "重要インフラ脅威", Icon: ShieldAlert, prefixes: ["/app/jpci"] },
+      { href: "/app/vulnerabilities", mirror: true, label: "注目すべき脆弱性", Icon: Bug, prefixes: ["/app/vulnerabilities"] },
       { href: "/app/intel/forecast", mirror: true, label: "将来予測", Icon: TrendingUp, prefixes: ["/app/intel/forecast"] },
       // 振り返り (過去参照) はブリーフページの週次ビューに統合 (2026-07-25 時間軸統合)
       { href: "/app/pir", mirror: true, label: "SIR / Spotlight", Icon: Flag, prefixes: ["/app/pir"] },

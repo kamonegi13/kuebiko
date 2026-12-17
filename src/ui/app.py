@@ -833,6 +833,9 @@ def create_app() -> FastAPI:
     app.include_router(eventnews_api)
     app.include_router(sources_api)
     app.include_router(dashboard_layout_api)
+    from src.ui.api.vulnerabilities import vulnerabilities_api
+
+    app.include_router(vulnerabilities_api)  # 閲覧系 (Tier0)
     # article_ops は articles_feed より先に登録する:
     # articles_feed の GET /articles/{article_id:path} が貪欲 match するため、
     # 後に登録すると /articles/{id}/stix が detail 扱いで 404 になる。
