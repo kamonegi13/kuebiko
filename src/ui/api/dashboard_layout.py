@@ -176,9 +176,7 @@ def put_layout(layout: DashboardLayout) -> DashboardLayout:
     return layout
 
 
-# ── 概観 (overview) 集計: 変化 + 内訳。 既存 PIR dashboard に倣い 60s in-process cache。 ──
-_OVERVIEW_TTL_SECONDS = 60.0
-_overview_cache: dict[int, tuple[float, dict[str, Any]]] = {}
+# ── 概観 (overview) 集計: 変化 + 内訳 ──
 
 
 @dashboard_layout_api.get("/overview")
@@ -186,16 +184,8 @@ def get_overview(days: int = 7) -> dict[str, Any]:
     """二眼概観の集計 (セクター/地域/敵対国籍の前期比 + KEV脆弱 + notable + 信頼度構成)。
 
     返す count は「報道/観測 件数」(攻撃件数ではない)。read-only・counts のみ (secret 非露出)。
+    計算時刻は応答の ``as_of``。stale-while-revalidate (overview_cache)。
     """
-    import time
+    from src.ui.services.overview_cache import overview_cache
 
-    from src.ui.services.overview import build_overview
-
-    window = max(1, min(90, days))
-    now = time.monotonic()
-    cached = _overview_cache.get(window)
-    if cached is not None and now - cached[0] < _OVERVIEW_TTL_SECONDS:
-        return cached[1]
-    data = build_overview(window_days=window)
-    _overview_cache[window] = (now, data)
-    return data
+    return overview_cache.get(max(1, min(90, days)))
