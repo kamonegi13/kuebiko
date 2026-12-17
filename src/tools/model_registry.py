@@ -77,6 +77,8 @@ _TWO_SLOT_DEADLINE: Final = date(2026, 12, 30)
 #: 翻訳・MITRE 同期の和訳・triage_geo_rescue が使う kuebiko-sft:26b は
 #: 終着 (END-STATE、約束の日 2027-02-01) の 14 日後 = 2027-02-15 まで
 _TRANSLATION_DEADLINE: Final = date(2027, 2, 15)
+#: s26r を s27 切替後の戻し先として残す期限 (切替の目標 1 月中旬 + 猶予)。S 枠にいる間は効かない
+_S26R_FALLBACK_DEADLINE: Final = date(2027, 2, 28)
 
 #: 登録簿。**新しいモデルはここに 1 行足すだけ** (n20 / s26 は学習が済んでから)。
 _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
@@ -119,6 +121,20 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
     # 評価は §28 で印をそろえて測り直す。常駐の枠はまだ (SW-S26)
     ModelCapability(
         "kuebiko-sft:s26r",
+        match="prefix",
+        slot="S",
+        task_prefix=True,
+        evidence_fields=True,
+        focus_v6=True,
+        new_task_markers=True,
+        # s27 の切替で S 枠を外れた後も、戻し先として保存できるようにする (切替の確認 #19)
+        exception_until=_S26R_FALLBACK_DEADLINE,
+    ),
+    # s27 (切替前の登録。割当が無ければ挙動不変、``RESIDENT_SLOTS`` は切替の日に替える)。
+    # s26r と同じ課題・印に加え、claim の裏付け・記事の範囲・被害組織の記録・logprob の問い
+    # (pair_probe / geo_judge) を学習。前方一致 (補間・一時タグも含む)。
+    ModelCapability(
+        "kuebiko-sft:s27",
         match="prefix",
         slot="S",
         task_prefix=True,

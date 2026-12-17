@@ -205,19 +205,43 @@ def _flatten_with_context(extracted: ExtractedIocs, body: str) -> list[dict[str,
     return out
 
 
+#: 文脈抽出の defang 許容 (0|1、既定 0 = 従来)。s27 の教師は空文脈の候補に defang 表記
+#: (``evil[.]com``) の出現位置で文脈を補って学習したため、切替時に 1 にして入力を揃える
+_DEFANG_ENV = "IOC_CONTEXT_DEFANG"
+#: defang の許容表記 (教師 build_det17_ioc.SEP と同一。値の 1 文字ずつに当てる)
+_DEFANG_SEP = {
+    ".": r"(?:\.|\[\.\]|\(\.\)|\[dot\]|\{\.\})",
+    ":": r"(?:\:|\[:\]|\[://\])",
+    "@": r"(?:@|\[@\]|\[at\])",
+}
+
+
+def _defang_span(body: str, needle: str) -> tuple[int, int] | None:
+    """needle の defang 表記も含めた最初の出現位置 (見つからなければ None)。"""
+    pattern = "".join(_DEFANG_SEP.get(c, re.escape(c)) for c in needle)
+    m = re.search(pattern, body, re.IGNORECASE)
+    return m.span() if m else None
+
+
 def _find_context(body: str, needle: str, window: int) -> str:
-    """body 中の最初の needle 出現位置の前後 window 文字を返す。"""
+    """body 中の最初の needle 出現位置の前後 window 文字を返す。
+
+    ``IOC_CONTEXT_DEFANG=1`` のときだけ、そのままの出現が無ければ defang 表記を探す。
+    """
     if not body or not needle:
         return ""
     try:
         idx = body.find(needle)
     except (TypeError, ValueError):
         return ""
-    if idx < 0:
-        return ""
-    s = max(0, idx - window)
-    e = min(len(body), idx + len(needle) + window)
-    return body[s:e].replace("\n", " ").strip()
+    if idx >= 0:
+        start, end = idx, idx + len(needle)
+    else:
+        span = _defang_span(body, needle) if os.environ.get(_DEFANG_ENV, "0") == "1" else None
+        if span is None:
+            return ""
+        start, end = span
+    return body[max(0, start - window) : min(len(body), end + window)].replace("\n", " ").strip()
 
 
 # ---------- プロンプトの層分け (python_block kind、2026-08-21) ----------

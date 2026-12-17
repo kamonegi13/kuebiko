@@ -18,7 +18,7 @@ _N = reg.RESIDENT_SLOTS["N"]
 _BEFORE = date(2026, 11, 1)
 _TWO_SLOT = reg.RESIDENT_EXCEPTIONS["kuebiko-sft:s23i"]
 _TRANSLATION = reg.RESIDENT_EXCEPTIONS["kuebiko-sft:26b"]
-_AFTER = _TRANSLATION + timedelta(days=1)
+_AFTER = max(reg.RESIDENT_EXCEPTIONS.values()) + timedelta(days=1)
 _TIERS = {"fast": _S, "reasoning": _S, "narrative": _N, "dialog": "claudecode:haiku"}
 
 

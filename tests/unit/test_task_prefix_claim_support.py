@@ -28,21 +28,16 @@ def test_s27_family_is_registered_for_claim_support() -> None:
     assert STEP_TRAINED_ONLY_FAMILIES[STEP] == (S27,)
 
 
-@pytest.mark.parametrize("model", [None, *PRODUCTION_MODELS])
-def test_production_models_get_no_marker(model: str | None) -> None:
+@pytest.mark.parametrize("model", PRODUCTION_MODELS)
+def test_production_models_get_no_marker(model: str) -> None:
     assert prefix_for(STEP, model) == ""
-    if model:
-        assert with_task_prefix("Q", STEP, model) == "Q"
+    assert with_task_prefix("Q", STEP, model) == "Q"
 
 
-def test_s27_gets_marker_only_after_it_is_trained_prefix_registered(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # 登録簿へ足すまでは印なし (今と同一)
-    assert prefix_for(STEP, S27) == ""
-    monkeypatch.setenv("SFT_TASK_PREFIX_MODELS", S27)
+def test_s27_gets_marker_since_it_is_registered() -> None:
+    # 登録簿 (前方一致) に s27 があるので、補間・一時タグにも効く
     assert prefix_for(STEP, S27) == MARKER
-    assert prefix_for(STEP, "kuebiko-sft:s27i65") == ""  # 一時タグは登録簿の完全一致が無い
+    assert prefix_for(STEP, "kuebiko-sft:s27i65") == MARKER
     assert with_task_prefix("Q", STEP, S27) == MARKER + "Q"
     assert prefix_for(STEP, "kuebiko-sft:s26r") == ""
 
@@ -55,13 +50,11 @@ def test_article_scope_family_is_registered() -> None:
     assert STEP_TRAINED_ONLY_FAMILIES[SCOPE_STEP] == (S27,)
 
 
-@pytest.mark.parametrize("model", [None, *PRODUCTION_MODELS])
-def test_article_scope_production_models_get_no_marker(model: str | None) -> None:
+@pytest.mark.parametrize("model", PRODUCTION_MODELS)
+def test_article_scope_production_models_get_no_marker(model: str) -> None:
     assert prefix_for(SCOPE_STEP, model) == ""
 
 
-def test_article_scope_marker_only_for_registered_s27(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert prefix_for(SCOPE_STEP, S27) == ""
-    monkeypatch.setenv("SFT_TASK_PREFIX_MODELS", S27)
+def test_article_scope_marker_only_for_registered_s27() -> None:
     assert prefix_for(SCOPE_STEP, S27) == SCOPE_MARKER
     assert prefix_for(SCOPE_STEP, "kuebiko-sft:s26r") == ""

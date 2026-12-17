@@ -110,18 +110,15 @@ def test_check_flags_inconsistent_subject_only() -> None:
     assert check_record(_record(other), "Acme", "") == []
 
 
-@pytest.mark.parametrize("model", [None, *PRODUCTION_MODELS])
-def test_production_models_get_no_marker(model: str | None) -> None:
+@pytest.mark.parametrize("model", PRODUCTION_MODELS)
+def test_production_models_get_no_marker(model: str) -> None:
     assert prefix_for(Step.VICTIM_RECORD, model) == ""
-    if model:
-        assert with_task_prefix("Q", Step.VICTIM_RECORD, model) == "Q"
+    assert with_task_prefix("Q", Step.VICTIM_RECORD, model) == "Q"
 
 
 def test_marker_only_for_registered_s27(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SFT_TASK_PREFIX_MODELS", raising=False)
     assert STEP_TRAINED_ONLY_FAMILIES[Step.VICTIM_RECORD] == (S27,)
-    assert prefix_for(Step.VICTIM_RECORD, S27) == ""  # 登録簿へ足すまで今と同一
-    monkeypatch.setenv("SFT_TASK_PREFIX_MODELS", S27)
     assert prefix_for(Step.VICTIM_RECORD, S27) == MARKER
     assert with_task_prefix("Q", Step.VICTIM_RECORD, S27) == MARKER + "Q"
     assert prefix_for(Step.VICTIM_RECORD, "kuebiko-sft:s26r") == ""
