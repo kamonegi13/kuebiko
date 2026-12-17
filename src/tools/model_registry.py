@@ -133,6 +133,8 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
     # s27 (切替前の登録。割当が無ければ挙動不変、``RESIDENT_SLOTS`` は切替の日に替える)。
     # s26r と同じ課題・印に加え、claim の裏付け・記事の範囲・被害組織の記録・logprob の問い
     # (pair_probe / geo_judge) を学習。前方一致 (補間・一時タグも含む)。
+    # SIR 別の要点は v6.3 (短い答え) で学習した (教師 det17 の pir_focus 置換)。
+    # focus_v63 を立てないと本番が v6.2 の文面で s27 を呼び、学習時の入力とずれる (12-17 確認)。
     ModelCapability(
         "kuebiko-sft:s27",
         match="prefix",
@@ -140,6 +142,7 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
         task_prefix=True,
         evidence_fields=True,
         focus_v6=True,
+        focus_v63=True,
         new_task_markers=True,
     ),
     # n20 系 (11-14 に n20r = 教師の全件点検の後の学び直しを kuebiko-sft:n20 の名で取り込み)。

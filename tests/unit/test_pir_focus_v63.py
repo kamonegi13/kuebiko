@@ -122,9 +122,10 @@ class TestV63Wording:
 
 
 class TestV63Switch:
-    def test_no_registered_model_uses_v63_yet(self) -> None:
-        # 2026-12-11: v6.3 を学習したモデルはまだ無い = 本番は全モデル v6.2 のまま
-        assert model_registry.FOCUS_V63_PREFIXES == ()
+    def test_only_s27_family_uses_v63(self) -> None:
+        # 2026-12-17: v6.3 を学習したのは s27 (教師 det17 の pir_focus 置換) だけ。
+        # 本番の s26r は v6.2 のまま (s27 は割当が無いので本番は不変)
+        assert model_registry.FOCUS_V63_PREFIXES == ("kuebiko-sft:s27",)
         assert not focus_v6.uses_v63("kuebiko-sft:s26r")
 
     def test_production_model_still_gets_v62(self) -> None:

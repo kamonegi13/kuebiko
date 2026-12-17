@@ -153,3 +153,12 @@ async def test_probe_choice_sends_s27_marker(step: Step, marker: str) -> None:
 
     assert len(sent) == 1
     assert marker + "質問" in sent[0]
+
+
+def test_s27_uses_pir_focus_v63_and_s26r_stays_v62() -> None:
+    """s27 の教師の SIR 別の要点は v6.3。本番が v6.2 の文面で s27 を呼ぶと学習時の入力とずれる。"""
+    from src.digest import focus_v6
+
+    assert focus_v6.uses_v63("kuebiko-sft:s27") is True
+    assert focus_v6.uses_v63("kuebiko-sft:s27-tmp") is True
+    assert focus_v6.uses_v63("kuebiko-sft:s26r") is False
