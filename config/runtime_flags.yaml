@@ -1655,6 +1655,24 @@ flags:
   decide_by: '2027-01-15'
   decision: 11-28 判定 = on にしない (日次の要点は裏付けなしの文がほぼ無く誤発火 0/57、未学習の形はどれも線を満たさない)。s27 で FA (NLI 3 択) を学習してから測り直す。Gemma 4 のしきい値 0.9466 を台帳の文に流用しない
   doc: docs/claim_support_probe_v2_result.md
+- name: PIR_FOCUS_CLAIM_FORM
+  code_default: yesno
+  compose_default: yesno
+  prod_expected: yesno
+  values: yesno|nli3
+  state: 'off'
+  decide_by: null
+  decision: s27 の切替と同時にだけ nli3 (教師の claim_support と同じ NLI 3 択を記事ごとに問い、文の点 = P(A) の最大)。しきい値は probe_thresholds.json の PIR_FOCUS_CLAIM_JUDGE の nli3_a の項 (無ければ未較正で通す)。印は task_prefix の登録を使う
+  doc: docs/claim_support_probe_v2_result.md
+- name: EVENT_KIND_SYSTEM_V2
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 記事種別の system を s26r・s27 の教師と同じ 10-29 の roundup 版にする。s27 の切替と同時にだけ 1 (旧文面で学習したモデルには立てない。種別の分布が変わるので群化の pair_model・焦点の種別の再確認が要る)
+  doc: docs/design/s27_upstream_first_plan_1217.md
 - name: PIR_FOCUS_FIDELITY_GATE
   code_default: '1'
   compose_default: '1'

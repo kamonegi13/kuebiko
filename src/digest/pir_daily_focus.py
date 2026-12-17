@@ -21,6 +21,14 @@ import jinja2
 
 from src.config_loader import AppConfig, DiscordChannel, PipelineConfig
 from src.digest import focus_v6
+from src.digest.claim_support_form import (
+    NLI3_CHOICES,
+    NLI3_QUESTION,
+    NLI3_SUPPORTED,
+    article_block,
+    claim_form,
+    fa_question,
+)
 from src.logging_config import get_logger
 from src.ops.generation_inputs import record_generation_input
 from src.pir.evaluator import PirMatch, evaluate_pir_matches
@@ -38,7 +46,7 @@ from src.tools.discord_publisher import (
 )
 from src.tools.llm_client import LLMClient
 from src.tools.model_tiers import Step
-from src.tools.probe_thresholds import effective_threshold
+from src.tools.probe_thresholds import effective_threshold, table_enabled
 
 _log = get_logger(__name__)
 
@@ -137,26 +145,48 @@ def _claim_question(sentence: str, article: str) -> str:
     )
 
 
+async def _claim_article_score(
+    sentence: str, idx: int, match: PirMatch, *, config: AppConfig
+) -> float | None:
+    """文 × 1 記事の裏付け確率。yesno は P(Yes)、nli3 は P(A)。
+
+    nli3 は教師と同じく記事を常に ``[記事1]`` で出す。
+    """
+    if claim_form() == "nli3":
+        head = f"[記事1] [{match.importance}] {match.title} ({match.feed_title})"
+        question = fa_question(sentence, article_block(1, head, match.summary or ""))
+        choices: tuple[str, ...] = NLI3_CHOICES
+        key = NLI3_SUPPORTED
+    else:
+        question = _claim_question(sentence, _claim_article_block(idx, match))
+        choices = ("Yes", "No")
+        key = "Yes"
+    probabilities = await probe_choice(Step.PIR_FOCUS_CLAIM_JUDGE, question, choices, config=config)
+    return None if probabilities is None else probabilities.get(key)
+
+
+def _claim_threshold() -> float | None:
+    """文の裏付けのしきい値。yesno は従来 (表 → 定数)。nli3 は表の ``nli3_a`` の項だけ
+    (項が無い・表が off なら ``None`` = 未較正で、裏付け判定を使わず通す。
+    Yes/No の 0.22 は流用しない)。"""
+    if claim_form() == "yesno":
+        return effective_threshold(Step.PIR_FOCUS_CLAIM_JUDGE, fallback=PIR_FOCUS_CLAIM_THRESHOLD)
+    if not table_enabled():
+        return None
+    return effective_threshold(Step.PIR_FOCUS_CLAIM_JUDGE, NLI3_QUESTION, fallback=0.0)
+
+
 async def _claim_max_score(
     sentence: str, matches: list[PirMatch], *, config: AppConfig
 ) -> float | None:
-    """文 × 全入力記事の max_k P(yes)。全記事で ``probe_choice`` が None (通信失敗・外部 LLM
+    """文 × 全入力記事の max_k 裏付け確率。全記事で ``probe_choice`` が None (通信失敗・外部 LLM
     割当時等) ならこの文も None (呼び出し側は fail-open — 判定不能な文は落とさない)。
     """
     scores: list[float] = []
     for idx, match in enumerate(matches, start=1):
-        article = _claim_article_block(idx, match)
-        probabilities = await probe_choice(
-            Step.PIR_FOCUS_CLAIM_JUDGE,
-            _claim_question(sentence, article),
-            ("Yes", "No"),
-            config=config,
-        )
-        if probabilities is None:
-            continue
-        p_yes = probabilities.get("Yes")
-        if p_yes is not None:
-            scores.append(p_yes)
+        score = await _claim_article_score(sentence, idx, match, config=config)
+        if score is not None:
+            scores.append(score)
     return max(scores) if scores else None
 
 
@@ -169,7 +199,7 @@ async def _score_claim_sentences(
     """
     passed: list[str] = []
     failed: list[str] = []
-    threshold = effective_threshold(Step.PIR_FOCUS_CLAIM_JUDGE, fallback=PIR_FOCUS_CLAIM_THRESHOLD)
+    threshold = _claim_threshold()
     for sentence in split_claim_sentences(text):
         if focus_v6.is_not_applicable(sentence):
             # v6.2 の「本 SIR には該当しない」は記事の事実の主張ではない (裏付けの判定対象外)
@@ -257,9 +287,7 @@ async def _shadow_claim_gate(
         _log.info("daily_focus_claim_gate_shadow_skipped", pir_id=pir.id, reason="budget")
         return
     try:
-        threshold = effective_threshold(
-            Step.PIR_FOCUS_CLAIM_JUDGE, fallback=PIR_FOCUS_CLAIM_THRESHOLD
-        )
+        threshold = _claim_threshold()
         scores: list[float | None] = []
         for sentence in split_claim_sentences(text):
             if focus_v6.is_not_applicable(sentence):
@@ -280,6 +308,7 @@ async def _shadow_claim_gate(
         "daily_focus_claim_gate_shadow",
         pir_id=pir.id,
         threshold=threshold,
+        form=claim_form(),
         sentence_count=len(scores),
         failed_count=len(failed),
         failed_index=failed,

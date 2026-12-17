@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+import os
+
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
@@ -83,6 +85,38 @@ SYSTEM = "\n".join(
     )
 )
 
+#: 10-29 の roundup 版の system (s26r・s27 の教師の文面、dataset_s26* / dataset_s27_rb8_det18 の
+#: ``[task: kind]`` の行と同一)。旧文面 (``SYSTEM``) との差は advisory / roundup の定義と
+#: 「roundup にしない」型の 1 行。``EVENT_KIND_SYSTEM_V2=1`` で使う (既定 0 = 旧文面)。
+SYSTEM_V2 = "\n".join(
+    (
+        "あなたは日本の CTI アナリストです。記事を 1 つの種別に分類します。",
+        "- advisory: ベンダ/当局の勧告・修正の告知 (1 社の 1 回の告知に CVE が複数載るもの、"
+        "1 社の製品だけの KEV 追加を含む)",
+        "- exploitation: 特定の脆弱性が悪用されている・攻撃が進行しているという報告",
+        "- breach: 特定組織の被害・侵害・流出の公表や掲載",
+        "- stats: 露出台数・集計・調査統計の報告",
+        "- roundup: 別々の事案・別々の製品やベンダーを並べた記事 "
+        "(週報・日報・ダイジェスト・ニュースレター、複数ベンダーの KEV 追加、"
+        "月例の更新の一覧)",
+        "- 1 社の 1 回の告知・リリースに CVE が数件載るだけの記事、"
+        "1 つの事案に複数の脆弱性が絡む記事、同じ事案の続報は roundup にしない "
+        "(1 社の月例の更新でも別々の製品の修正を多数並べたものは roundup)",
+        "- other: 上のどれでもない",
+    )
+)
+
+#: 旗。``1`` で ``classify`` が ``SYSTEM_V2`` を使う (コード・compose の既定 0)。
+EVENT_KIND_SYSTEM_V2_ENV = "EVENT_KIND_SYSTEM_V2"
+
+
+def system_prompt() -> str:
+    """分類の system。旗 ``EVENT_KIND_SYSTEM_V2=1`` なら教師と同じ roundup 版、それ以外は旧文面。"""
+    if os.environ.get(EVENT_KIND_SYSTEM_V2_ENV, "0").strip() == "1":
+        return SYSTEM_V2
+    return SYSTEM
+
+
 #: 種別対から作る特徴の名前 (pair_features が FEATURE_NAMES へ連結する)。
 KIND_FEATURE_NAMES: tuple[str, ...] = (
     "kind_same",
@@ -117,7 +151,7 @@ async def classify(llm: LLMClient, title: str, summary: str) -> str:
     )
     try:
         v = await llm.generate_structured(
-            prompt, KindVerdict, system=SYSTEM, max_attempts=2, think=False
+            prompt, KindVerdict, system=system_prompt(), max_attempts=2, think=False
         )
         return v.kind if v.kind in KINDS else FALLBACK_KIND
     except Exception as e:  # noqa: BLE001 — 分類の失敗で群化を止めない
