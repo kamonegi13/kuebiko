@@ -670,6 +670,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             target=_warmup_threat_caches, name="threat-snapshot-warmup", daemon=True
         ).start()
 
+    # ダッシュボード overview の温め (既定の窓 7 日)。起動を遅らせず、失敗しても起動は続く。
+    # READ_ONLY でも読み取りだけの計算なので行う (scheduler には依存しない)。
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        from src.ui.services.overview_cache import overview_cache
+
+        threading.Thread(
+            target=overview_cache.warm, args=(7,), name="overview-warmup", daemon=True
+        ).start()
+
     _log.info("ui_app_started", project_root=str(project_root))
     try:
         yield

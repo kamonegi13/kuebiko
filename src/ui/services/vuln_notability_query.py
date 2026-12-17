@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -127,14 +127,16 @@ def _headlines(con: Any, roots: Sequence[str]) -> dict[str, str]:
     return out
 
 
-def _event_jp(con: Any, roots: Sequence[str], since: datetime, until: datetime) -> dict[str, str]:
-    """事象の根 → 保持期間内の記事が示す最も強い日本関連 (affected / targeted のみ)。"""
+def _event_jp_rows(
+    con: Any, roots: Sequence[str], since: datetime, until: datetime
+) -> list[tuple[str, str, datetime]]:
+    """事象の根 × 日本関連 (affected / targeted) 記事の (根, jp, 事象時刻)。窓は広く 1 回で取る。"""
     ts = event_ts_dt_sql("a.")
-    out: dict[str, str] = {}
+    out: list[tuple[str, str, datetime]] = []
     for chunk in _chunks(list(roots)):
         marks = ",".join("?" for _ in chunk)
         sql = (
-            "SELECT COALESCE(i.merged_into, i.id) AS root, v.jp AS jp "
+            f"SELECT COALESCE(i.merged_into, i.id) AS root, v.jp AS jp, {ts} AS ts "
             "FROM event_item_members m JOIN event_items i ON i.id = m.item_id "
             "JOIN articles a ON a.article_id = m.article_id "
             "JOIN article_importance_v2 v ON v.article_id = m.article_id "
@@ -146,7 +148,25 @@ def _event_jp(con: Any, roots: Sequence[str], since: datetime, until: datetime) 
         )
         params = (since.isoformat(), until.isoformat(), *chunk)
         for r in con.execute(sql, params).fetchall():
-            out[str(r["root"])] = str(r["jp"])
+            when = _parse_ts(r["ts"])
+            if when is not None:
+                out.append((str(r["root"]), str(r["jp"]), when))
+    return out
+
+
+def _jp_in_window(
+    rows: Sequence[tuple[str, str, datetime]],
+    roots: frozenset[str],
+    since: datetime,
+    until: datetime,
+) -> dict[str, str]:
+    """共有した行から窓 [since, until) の根 → jp を求める (SQL の datetime() と同じ秒で切る)。"""
+    lo = as_utc(since).replace(microsecond=0)
+    hi = as_utc(until).replace(microsecond=0)
+    out: dict[str, str] = {}
+    for root, jp, when in rows:
+        if root in roots and lo <= when < hi:
+            out[root] = jp
     return out
 
 
@@ -194,39 +214,68 @@ def _visible_at(ev: CveEvidence, t: datetime) -> CveEvidence:
     return replace(ev, kev_added=added, articles=tuple(a for a in ev.articles if lo <= a.ts < t))
 
 
-def _cards_at(
-    con: Any, base: Sequence[CveEvidence], t: datetime, limit: int | None
-) -> list[dict[str, Any]]:
-    from src.tools.kev_client import get_kev_cve_set
+@dataclass(frozen=True)
+class _Prepared:
+    """時点ごとの下準備 (DB 問い合わせの前まで)。"""
+
+    t: datetime
+    cutoff: datetime
+    evidences: list[CveEvidence]
+    cvss: dict[str, float]
+    live_ids: frozenset[str]
+
+
+def _prepare(base: Sequence[CveEvidence], t: datetime) -> _Prepared:
     from src.tools.nvd_client import get_cvss
 
     evidences = [v for e in base if (v := _visible_at(e, t)).articles]
     cvss = {ev.cve.upper(): pair[0] for ev in evidences if (pair := get_cvss(ev.cve)) is not None}
     cutoff = t - timedelta(days=RETENTION_DAYS)
-    live_ids = sorted({a.article_id for ev in evidences for a in ev.articles if a.ts >= cutoff})
-    root_of_article = _event_roots(con, live_ids)
-    root_by_cve = _root_by_cve(evidences, root_of_article)
-    jp_by_root = _event_jp(con, sorted(set(root_by_cve.values())), cutoff, t)
-    evidences = [
-        replace(ev, context_jp=jp_by_root.get(root_by_cve.get(ev.cve.upper(), ""), "none"))
-        for ev in evidences
-    ]
-    ranked = rank(evidences, t, cvss=cvss)
-    headlines = _headlines(con, sorted(set(root_by_cve.values())))
-    cards = bundle_by_event(ranked, root_by_cve=root_by_cve, headline_by_root=headlines)
-    shown = cards if limit is None else cards[:limit]
-    return [_card_dict(c, get_kev_cve_set(), cvss) for c in shown]
+    live = frozenset(a.article_id for ev in evidences for a in ev.articles if a.ts >= cutoff)
+    return _Prepared(t, cutoff, evidences, cvss, live)
 
 
 def notable_cards_at(
     con: Any, times: Sequence[datetime], *, limit: int | None = None
 ) -> list[list[dict[str, Any]]]:
-    """複数の時点の注目すべき脆弱性を、記事の読み込み 1 回で求める (現在と前期の KPI 用)。"""
-    from src.tools.kev_client import get_kev_added_dates
+    """複数の時点の注目すべき脆弱性を求める (現在と前期の KPI 用)。
 
+    記事・事象の根・日本関連・見出しの問い合わせは時点をまたいで 1 回ずつにまとめ、
+    時点ごとの窓の絞り込みは Python で行う (結果は時点ごとに問い合わせた場合と同じ)。
+    """
+    from src.tools.kev_client import get_kev_added_dates, get_kev_cve_set
+
+    if not times:
+        return []
     since = min(times) - timedelta(days=LOOKBACK_DAYS)
     base = build_evidences(_load_rows(con, since, max(times)), get_kev_added_dates())
-    return [_cards_at(con, base, t, limit) for t in times]
+    prepared = [_prepare(base, t) for t in times]
+    roots_all = _event_roots(con, sorted(set().union(*(p.live_ids for p in prepared))))
+    per_time: list[tuple[_Prepared, dict[str, str]]] = []
+    for p in prepared:
+        root_of_article = {a: roots_all[a] for a in p.live_ids if a in roots_all}
+        per_time.append((p, _root_by_cve(p.evidences, root_of_article)))
+    all_roots = sorted({r for _, rbc in per_time for r in rbc.values()})
+    jp_rows = (
+        _event_jp_rows(con, all_roots, min(p.cutoff for p in prepared), max(times))
+        if all_roots
+        else []
+    )
+    headlines = _headlines(con, all_roots)
+    kev = get_kev_cve_set()
+    out: list[list[dict[str, Any]]] = []
+    for p, root_by_cve in per_time:
+        roots = frozenset(root_by_cve.values())
+        jp_by_root = _jp_in_window(jp_rows, roots, p.cutoff, p.t)
+        evidences = [
+            replace(ev, context_jp=jp_by_root.get(root_by_cve.get(ev.cve.upper(), ""), "none"))
+            for ev in p.evidences
+        ]
+        ranked = rank(evidences, p.t, cvss=p.cvss)
+        cards = bundle_by_event(ranked, root_by_cve=root_by_cve, headline_by_root=headlines)
+        shown = cards if limit is None else cards[:limit]
+        out.append([_card_dict(c, kev, p.cvss) for c in shown])
+    return out
 
 
 def notable_vulnerabilities(

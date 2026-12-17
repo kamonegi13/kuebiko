@@ -168,3 +168,21 @@ def test_kev_listed_after_the_reference_time_is_not_counted(con: sqlite3.Connect
     earlier = NOW - timedelta(days=7)
     assert notable_vulnerabilities(con, earlier)[0]["tier"] == "T3"  # KEV 掲載 (4 日前) は未来
     assert notable_vulnerabilities(con, NOW)[0]["tier"] == "T1"
+
+
+def test_multi_time_matches_per_time_queries(con: sqlite3.Connection) -> None:
+    """時点をまたいで問い合わせをまとめても、時点ごとに求めた結果と同じ。"""
+    from src.ui.services.vuln_notability_query import notable_cards_at
+
+    _article(con, "b1", "Old exploit", ["CVE-2026-1"], days_ago=40, jp="targeted")
+    _article(con, "b2", "Fresh exploit", ["CVE-2026-2"], days_ago=2, jp="affected")
+    _article(con, "b3", "Other", ["CVE-2026-3"], days_ago=9, jp="none")
+    for item, aid in (("e1", "b1"), ("e2", "b2"), ("e3", "b3")):
+        con.execute("INSERT INTO event_items VALUES (?, NULL, 1)", (item,))
+        con.execute("INSERT INTO event_item_members VALUES (?, ?)", (item, aid))
+        con.execute("INSERT INTO event_item_versions VALUES (?, 1, ?)", (item, f"H {item}"))
+    times = [NOW, NOW - timedelta(days=7), NOW - timedelta(days=30)]
+    together = notable_cards_at(con, times)
+    separate = [notable_cards_at(con, [t])[0] for t in times]
+    assert together == separate
+    assert any(together)
