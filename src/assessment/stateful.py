@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
+from src.assessment.ach_count_shadow import record_ach_count_shadow
 from src.assessment.assign_strong_anchor import StrongAnchorRun, strong_anchor_blocks
 from src.assessment.assignment import (
     ArticleKeys,
@@ -1649,6 +1650,8 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         except Exception as e:  # noqa: BLE001 — 1 Situation の失敗で run を止めない
             _log.warning("stateful_incremental_failed", situation=sid, error=str(e))
             continue
+        # 累計集計の整合の影の記録 (ACH_COUNT_INVARIANT、出力不変)
+        record_ach_count_shadow(situation_id=sid, prior=prior_view, inc=inc)
         if inc.claim == CLAIM_RESET_PLACEHOLDER:  # 書き直さず写された → 前回を保持
             inc = replace(inc, claim=prev.claim)
         # 提示できた指標だけに印を付ける (cap で載らなかった分は未照会のまま = 外れにしない)
