@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowDown, RefreshCw } from "lucide-react";
 import { Sidebar } from "./Sidebar";
+import { TabGroupStrip } from "./TabGroupStrip";
 import { TopBar } from "./TopBar";
 import { MirrorSwitchBar } from "./MirrorBanner";
 import { BottomTabBar } from "./BottomTabBar";
@@ -162,6 +163,7 @@ export function AppShell({ pathname, children }: AppShellProps) {
         {/* 下部 padding: モバイルの BottomTabBar (h-14=56px) + safe-area ぶんを確保し
             コンテンツが隠れないようにする。md+ は bar 非表示なので 0。 */}
         <main className="md:pb-0 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+          <TabGroupStrip pathname={pathname} />
           {children}
         </main>
       </div>

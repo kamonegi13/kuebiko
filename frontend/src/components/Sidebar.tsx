@@ -2,7 +2,7 @@
 // 折りたたみ時はアイコンのみ + tooltip。href は plain anchor (既存どおり full reload)。
 
 import { ChevronsLeft, ChevronsRight, LogIn, LogOut } from "lucide-react";
-import { isActive, visibleNavGroups } from "./nav";
+import { isActive, visibleSidebarGroups } from "./nav";
 import { useRuntimeFlags, shouldHideFullOnly, loginUrl } from "../hooks/useRuntimeFlags";
 
 interface SidebarProps {
@@ -57,7 +57,7 @@ export function Sidebar({ collapsed, mobileOpen, pathname, onToggleCollapse, onC
 
         {/* ナビ本体 (スクロール) */}
         <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-3">
-          {visibleNavGroups(hideFullOnly).map((group) => (
+          {visibleSidebarGroups(hideFullOnly).map((group) => (
             <div key={group.title}>
               {!collapsed && (
                 <div className="px-2 mb-1 text-[12px] font-semibold uppercase tracking-wider text-fg-subtle">{group.title}</div>

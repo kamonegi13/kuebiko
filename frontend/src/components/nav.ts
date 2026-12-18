@@ -24,6 +24,9 @@ export interface NavLink {
    *  固まる (2026-08-29 実測: 着地先のダッシュボードがこれで固まっていた)。
    *  写しへ画面を足すときは export_mirror.py の書き出しと必ず同時に印を付ける。 */
   mirror?: boolean;
+  /** 同じ値を持つ隣り合う項目は、サイドバーでは 1 項目 (ラベル = この値) に束ね、
+   *  ページ上部のタブ (TabGroupStrip) で切り替える。ルート (URL) は変えない。 */
+  tabGroup?: string;
 }
 
 export interface NavGroup {
@@ -41,15 +44,16 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "インテリジェンス",
     items: [
-      { href: "/app/questions", mirror: true, label: "PIR (問い)", Icon: HelpCircle, prefixes: ["/app/questions"] },
-      { href: "/app/intel/synthesis", mirror: true, label: "現況", Icon: FileText, exact: ["/app/intel", "/app/intel/"], prefixes: ["/app/intel/synthesis"] },
-      { href: "/app/intel/pmesii", mirror: true, label: "国家情勢", Icon: Scale, prefixes: ["/app/intel/pmesii"] },
-      { href: "/app/intel/threats", mirror: true, label: "脅威アクター", Icon: Crosshair, prefixes: ["/app/intel/threats"] },
-      { href: "/app/map", mirror: true, label: "脅威マップ", Icon: Map, prefixes: ["/app/map"] },
+      { href: "/app/questions", mirror: true, tabGroup: "問い", label: "PIR (問い)", Icon: HelpCircle, prefixes: ["/app/questions"] },
+      { href: "/app/pir", mirror: true, tabGroup: "問い", label: "SIR / Spotlight", Icon: Flag, prefixes: ["/app/pir"] },
+      { href: "/app/intel/synthesis", mirror: true, tabGroup: "状況分析", label: "現況", Icon: FileText, exact: ["/app/intel", "/app/intel/"], prefixes: ["/app/intel/synthesis"] },
+      { href: "/app/intel/pmesii", mirror: true, tabGroup: "状況分析", label: "国家情勢", Icon: Scale, prefixes: ["/app/intel/pmesii"] },
+      { href: "/app/intel/threats", mirror: true, tabGroup: "脅威", label: "脅威アクター", Icon: Crosshair, prefixes: ["/app/intel/threats"] },
+      { href: "/app/map", mirror: true, tabGroup: "脅威", label: "脅威マップ", Icon: Map, prefixes: ["/app/map"] },
+      { href: "/app/actors", mirror: true, tabGroup: "脅威", label: "アクター辞書", Icon: Users, prefixes: ["/app/actors"] },
       { href: "/app/jpci", mirror: true, label: "重要インフラ脅威", Icon: ShieldAlert, prefixes: ["/app/jpci"] },
       { href: "/app/vulnerabilities", mirror: true, label: "注目すべき脆弱性", Icon: Bug, prefixes: ["/app/vulnerabilities"] },
       // 振り返り (過去参照) はブリーフページの週次ビューに統合 (2026-07-25 時間軸統合)
-      { href: "/app/pir", mirror: true, label: "SIR / Spotlight", Icon: Flag, prefixes: ["/app/pir"] },
       // 事象ニュース (2026-08-24 交代 → 2026-08-24 インテリジェンスへ移動)。
       // 同一事象の複数報道を束ね、**ツールが生成した**読み物。収集物そのものではなく
       // 生成された分析なので コンテンツ ではなく インテリジェンス に置く
@@ -67,16 +71,14 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       // 日次ブリーフ = 完成した配信物 (朝刊/夕刊) を読むページ。分析サーフェスではなく
       // コンテンツ (2026-07-12 ユーザー指摘で インテリジェンス → コンテンツ へ移動)。
-      { href: "/app/daily-brief", mirror: true, label: "ブリーフ・振り返り", Icon: BookOpen, prefixes: ["/app/daily-brief", "/app/retrospect"] },
-      { href: "/app/deep-dive", mirror: true, label: "週次深掘り", Icon: BookOpenText, prefixes: ["/app/deep-dive"] },
+      { href: "/app/daily-brief", mirror: true, tabGroup: "レポート", label: "ブリーフ・振り返り", Icon: BookOpen, prefixes: ["/app/daily-brief", "/app/retrospect"] },
+      { href: "/app/deep-dive", mirror: true, tabGroup: "レポート", label: "週次深掘り", Icon: BookOpenText, prefixes: ["/app/deep-dive"] },
       // 収集した個々の記事を探す画面。生成物ではないので コンテンツ に残す
       // (事象ニュースは生成物なので インテリジェンス へ移動した)。
-      { href: "/app/news", mirror: true, label: "ニュース検索", Icon: Newspaper, prefixes: ["/app/news", "/app/search", "/app/pivot"] },
+      { href: "/app/news", mirror: true, tabGroup: "ニュース検索", label: "ニュース検索", Icon: Newspaper, prefixes: ["/app/news", "/app/search", "/app/pivot"] },
       // ブックマーク・メモ / 購読ソース / Grok 関連は写しでは書き出さない
       // (個人の読書メモ・運用者の購読設定・取込経路は匿名公開の対象外)。
-      { href: "/app/notes", label: "ブックマーク・メモ", Icon: Bookmark, prefixes: ["/app/notes"] },
-      { href: "/app/subscriptions", label: "購読ソース", Icon: Rss, prefixes: ["/app/subscriptions"] },
-      { href: "/app/actors", mirror: true, label: "アクター辞書", Icon: Users, prefixes: ["/app/actors"] },
+      { href: "/app/notes", tabGroup: "ニュース検索", label: "ブックマーク・メモ", Icon: Bookmark, prefixes: ["/app/notes"] },
     ],
   },
   {
@@ -84,11 +86,11 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       // 死活監視ページは廃止 (設定・死活の画面統合 P4) — ダッシュボード widget と
       // 各対象画面 (情報フロー/購読ソース/モデルタブ) に統合。
-      { href: "/app/schedule", fullOnly: true, label: "ジョブ管理", Icon: CalendarClock, prefixes: ["/app/schedule", "/app/runs"] },
+      { href: "/app/schedule", fullOnly: true, tabGroup: "運用", label: "ジョブ管理", Icon: CalendarClock, prefixes: ["/app/schedule", "/app/runs"] },
       // 旧「履歴・インシデント」(2026-07-25 改名+移動): 実体はパイプライン処理ログ
       // (失敗/重複含む全記事 + run 監査導線) = 運用サーフェス。読む用途はニュース・検索へ。
-      { href: "/app/history", label: "取込・処理履歴", Icon: History, prefixes: ["/app/history", "/app/run/"] },
-      { href: "/app/intel/operations", fullOnly: true, label: "運用レビュー", Icon: ClipboardCheck, prefixes: ["/app/intel/operations"] },
+      { href: "/app/history", tabGroup: "運用", label: "取込・処理履歴", Icon: History, prefixes: ["/app/history", "/app/run/"] },
+      { href: "/app/intel/operations", fullOnly: true, tabGroup: "運用", label: "運用レビュー", Icon: ClipboardCheck, prefixes: ["/app/intel/operations"] },
     ],
   },
   {
@@ -101,6 +103,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/app/config", fullOnly: true, label: "設定", Icon: Settings, exact: ["/app/config"], prefixes: ["/app/prompts", "/app/config-history"] },
       // 配信ルール / チャンネルの編集・プレビューは情報フローに完全内蔵 (専用ページ廃止)。
       { href: "/app/flow", fullOnly: true, label: "情報フロー", Icon: Workflow, prefixes: ["/app/flow", "/app/match-lists"] },
+      { href: "/app/subscriptions", label: "購読ソース", Icon: Rss, prefixes: ["/app/subscriptions"] },
     ],
   },
 ];
@@ -120,6 +123,51 @@ export function visibleNavGroups(hideFullOnly: boolean): NavGroup[] {
   return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((it) => !it.fullOnly) })).filter(
     (g) => g.items.length > 0,
   );
+}
+
+/** 同じ tabGroup の隣り合う項目を 1 項目に束ねる (サイドバー用)。
+ *  束ねた項目は先頭の href・Icon を使い、ラベルは tabGroup、active 判定は全メンバーの和集合。
+ *  束ねる相手が 1 つしか残らないとき (readonly で fullOnly が隠れた等) は元の項目のまま。
+ *  ルートは変えない — 兄弟への切り替えはページ上部の TabGroupStrip が受け持つ。 */
+export function collapseTabGroups(items: NavLink[]): NavLink[] {
+  const out: NavLink[] = [];
+  let i = 0;
+  while (i < items.length) {
+    const head = items[i];
+    let j = i + 1;
+    while (head.tabGroup && j < items.length && items[j].tabGroup === head.tabGroup) j += 1;
+    const run = items.slice(i, j);
+    i = j;
+    if (run.length === 1) {
+      out.push(head);
+      continue;
+    }
+    out.push({
+      href: head.href,
+      label: head.tabGroup ?? head.label,
+      Icon: head.Icon,
+      tabGroup: head.tabGroup,
+      mirror: run.some((it) => it.mirror),
+      fullOnly: run.every((it) => it.fullOnly),
+      exact: run.flatMap((it) => it.exact ?? []),
+      prefixes: run.flatMap((it) => it.prefixes ?? []),
+    });
+  }
+  return out;
+}
+
+/** サイドバー用: 見える項目を tabGroup で束ねる。コマンドパレットは束ねない (全ページを探せる)。 */
+export function visibleSidebarGroups(hideFullOnly: boolean): NavGroup[] {
+  return visibleNavGroups(hideFullOnly).map((g) => ({ ...g, items: collapseTabGroups(g.items) }));
+}
+
+/** 現在のページと同じ tabGroup の、見える兄弟 (自分を含む)。2 つ未満なら空 (タブを出さない)。 */
+export function tabSiblings(pathname: string, hideFullOnly: boolean): NavLink[] {
+  const here = NAV_FLAT.find((it) => it.tabGroup && isActive(it, pathname));
+  if (!here?.tabGroup) return [];
+  const visible = new Set(visibleNavFlat(hideFullOnly).map((it) => it.href));
+  const sibs = NAV_FLAT.filter((it) => it.tabGroup === here.tabGroup && visible.has(it.href));
+  return sibs.length >= 2 ? sibs : [];
 }
 
 // 写し用: mirror 印のある項目だけを残す。fullOnly の絞り込みと同じ形。
