@@ -44,6 +44,7 @@ from src.tools.rss_unseen_breakdown import compute_unseen_breakdown
 from src.tools.source_fetch_outcome import SourceFetchOutcome
 from src.tools.url_normalizer import url_hash
 from src.tools.user_agent import bot_user_agent
+from src.tools.wp_json_feed import looks_like_json, wp_json_entries
 
 _log = get_logger(__name__)
 
@@ -297,21 +298,26 @@ async def _fetch_one_feed(
         _log.warning("rss_feed_http_error", feed=feed.name, url=feed.url, error=str(e))
         return FetchResult(feed=feed, articles=[], error=f"http: {e}", stage=stage)
 
-    # feedparser は sync なので to_thread で wrap
-    try:
-        parsed = await asyncio.to_thread(feedparser.parse, r.content)
-    except Exception as e:  # noqa: BLE001
-        _log.warning("rss_feed_parse_error", feed=feed.name, error=str(e))
-        return FetchResult(feed=feed, articles=[], error=f"parse: {e}", stage=stage)
+    # RSS が Cloudflare 等で取れず REST API だけ開いているサイト (WordPress) は、購読 URL に
+    # /wp-json/wp/v2/posts を指定できる。応答が JSON のときだけ変換し、それ以外は従来どおり。
+    entries: list[Any] | None = wp_json_entries(r.content) if looks_like_json(r.content) else None
+    if entries is None:
+        # feedparser は sync なので to_thread で wrap
+        try:
+            parsed = await asyncio.to_thread(feedparser.parse, r.content)
+        except Exception as e:  # noqa: BLE001
+            _log.warning("rss_feed_parse_error", feed=feed.name, error=str(e))
+            return FetchResult(feed=feed, articles=[], error=f"parse: {e}", stage=stage)
 
-    # feedparser bozo flag: 構造的に不正な feed
-    if parsed.get("bozo") and not parsed.entries:
-        bozo_exc = parsed.get("bozo_exception", "")
-        _log.warning("rss_feed_bozo_no_entries", feed=feed.name, error=str(bozo_exc))
-        return FetchResult(feed=feed, articles=[], error=f"bozo: {bozo_exc}", stage=stage)
+        # feedparser bozo flag: 構造的に不正な feed
+        if parsed.get("bozo") and not parsed.entries:
+            bozo_exc = parsed.get("bozo_exception", "")
+            _log.warning("rss_feed_bozo_no_entries", feed=feed.name, error=str(bozo_exc))
+            return FetchResult(feed=feed, articles=[], error=f"bozo: {bozo_exc}", stage=stage)
+        entries = list(parsed.entries)
 
     articles: list[Article] = []
-    for entry in parsed.entries[:per_feed_limit]:
+    for entry in entries[:per_feed_limit]:
         article = _entry_to_article(entry, feed)
         if article is not None:
             articles.append(article)
@@ -325,7 +331,7 @@ async def _fetch_one_feed(
         "rss_feed_fetched",
         feed=feed.name,
         url=feed.url,
-        entry_count=len(parsed.entries),
+        entry_count=len(entries),
         article_count=len(articles),
         stage=stage,
     )

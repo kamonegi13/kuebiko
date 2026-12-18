@@ -6,6 +6,7 @@ export type GroupKey =
   | "fetch_error"
   | "body_error"
   | "warn"
+  | "triaged_out"
   | "high_value"
   | "normal"
   | "quiet"

@@ -5,7 +5,7 @@ import { useState, useMemo } from "react";
 import { AlertTriangle, Check, Flame, Info, Moon, Trash2, type LucideIcon } from "lucide-react";
 import { pageContainer } from "../components/Page";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { pagesApi, type Subscription, type FeedStats, type ReliabilityTier } from "../api/pages";
+import { pagesApi, type ReliabilityTier } from "../api/pages";
 import { sourcesV2Api } from "../api/sources_v2";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
@@ -18,37 +18,11 @@ import { GrokHubCard } from "../components/GrokHubCard";
 import { FeedDetailView } from "./subscriptions/FeedDetailView";
 import { FolderSelect } from "../components/FolderSelect";
 import { QualityBadge, type EnrichedFeed, type GroupKey } from "./subscriptions/shared";
+import { classifyFeed } from "./subscriptions/classify";
 import { Spinner } from "../components/Spinner";
 import { formatJstDate } from "../utils/date";
 import { vocabLabel } from "../hooks/useVocab";
 import { THEAD } from "../components/tableChrome";
-
-// 実値は src/ui/services/subscription_analytics.py:low_contrib_labels に対応。
-// 連続取得失敗がこの回数以上 = 取得系の異常 (要対処)。毎時 fetch なので 3 ≈ 3 時間分
-const FETCH_ERROR_THRESHOLD = 3;
-
-function classify(s: FeedStats | undefined, health?: Subscription["health"]): GroupKey {
-  // 層別に壊れた場所を名指しする (2026-08-01): 「記事が出ない」を 1 ラベルに潰さない。
-  // ① feed 取得層: 連続失敗中は stats の有無に関係なく「取得エラー」
-  if (health && health.consecutive_failures >= FETCH_ERROR_THRESHOLD) return "fetch_error";
-  if (!s) {
-    // stats なし ≠ 異常とは限らない: 取得 OK なら「30日 記事化なし」(低頻度/全落ち) として
-    // 静観側に出す (2026-07-12: 「stats なし」が 5 実態の混合で誤解を生んだ根治)
-    return health?.last_ok_at ? "quiet" : "no_data";
-  }
-  const total = s.posted_count + s.dup_skipped;
-  // ② 本文取得層: feed は取れて記事レコードは届くが、本文抽出が全滅している
-  // (JS チャレンジ導入等)。取得エラーとも「記事なし」とも別の対処が要る
-  if (total === 0 && (s.extract_failed_count ?? 0) > 0) return "body_error";
-  // ③ 取得も本文も問題ないのに 30 日間 記事化ゼロ: 要対処 (feed 側が枯れた等)
-  if (total === 0) return "warn";
-  // high-importance 5+ 件: 高貢献
-  if (s.high_count >= 5) return "high_value";
-  // 投稿 10+ 件: 正常
-  if (s.posted_count >= 10) return "normal";
-  // それ以外: 静観 (低 volume)
-  return "quiet";
-}
 
 // ⚠ 既定で開くのは **対処が要る群だけ**。高貢献 (うまく回っている群) を開いて
 // おくと、実測でページの 66% (1,934px) を占め、対処の要る取得エラーが下に押し
@@ -57,6 +31,7 @@ const GROUP_META: Record<GroupKey, { label: string; Icon: LucideIcon; tone: stri
   fetch_error: { label: "取得エラー (feed 取得が連続失敗中)", Icon: AlertTriangle, tone: "border-l-critical", defaultOpen: true },
   body_error: { label: "本文取得エラー (feed は取れるが本文抽出が失敗)", Icon: AlertTriangle, tone: "border-l-critical", defaultOpen: true },
   warn: { label: "要対処 (取得は成功・30日 記事化なし)", Icon: AlertTriangle, tone: "border-l-critical", defaultOpen: true },
+  triaged_out: { label: "triage で落選 (取得・本文は正常。30日の新着はすべて重要度判定で除外)", Icon: Info, tone: "border-l-fg-subtle", defaultOpen: false },
   high_value: { label: "高貢献 (重要度: 高 が多い)", Icon: Flame, tone: "border-l-success", defaultOpen: false },
   normal: { label: "正常稼働", Icon: Check, tone: "border-l-accent", defaultOpen: false },
   quiet: { label: "静観 (低頻度 / 新規)", Icon: Moon, tone: "border-l-fg-subtle", defaultOpen: false },
@@ -153,7 +128,7 @@ export function SubscriptionsPage() {
       // Source Identity Decoupling: 統計は安定キー (s.url = feed_url) で結合する。
       // 旧記事 (feed_url 未充足) 用に表示名 (s.title) へ fallback。
       const stats = data.stats[s.url] ?? data.stats[s.title];
-      return { ...s, stats, group: classify(stats, s.health) };
+      return { ...s, stats, group: classifyFeed(stats, s.health) };
     });
   }, [data]);
 
@@ -186,6 +161,7 @@ export function SubscriptionsPage() {
     fetch_error: filtered.filter((f) => f.group === "fetch_error"),
     body_error: filtered.filter((f) => f.group === "body_error"),
     warn: filtered.filter((f) => f.group === "warn"),
+    triaged_out: filtered.filter((f) => f.group === "triaged_out"),
     high_value: filtered.filter((f) => f.group === "high_value"),
     normal: filtered.filter((f) => f.group === "normal"),
     quiet: filtered.filter((f) => f.group === "quiet"),
@@ -311,7 +287,7 @@ export function SubscriptionsPage() {
           className="bg-surface-2 border border-border-subtle rounded px-2 py-1 text-sm min-w-[200px] flex-1 max-w-[320px]"
         />
         <div className="flex gap-1.5 flex-wrap">
-          {(["fetch_error", "body_error", "warn", "high_value", "normal", "quiet", "no_data"] as GroupKey[]).map((k) => (
+          {(["fetch_error", "body_error", "warn", "triaged_out", "high_value", "normal", "quiet", "no_data"] as GroupKey[]).map((k) => (
             <span key={k} className={`px-2 py-0.5 rounded text-xs flex items-center gap-1 border ${
               k === "warn" ? "border-critical/40 text-critical bg-critical-soft" :
               k === "high_value" ? "border-success/40 text-success bg-success-soft" :
@@ -349,7 +325,7 @@ export function SubscriptionsPage() {
 
       {/* Status groups */}
       <div className="space-y-2">
-        {(["fetch_error", "body_error", "warn", "high_value", "normal", "quiet", "no_data"] as GroupKey[]).map((k) => {
+        {(["fetch_error", "body_error", "warn", "triaged_out", "high_value", "normal", "quiet", "no_data"] as GroupKey[]).map((k) => {
           const items = groups[k];
           const meta = GROUP_META[k];
           if (items.length === 0) return null;
