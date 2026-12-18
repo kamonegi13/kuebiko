@@ -896,8 +896,8 @@ flags:
   prod_expected: 'shadow'
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-04'
-  decision: 'shadow でも判定を org_identity_pairs に書き、その「同一」の写像 (eventnews_org_alias.load_org_alias) は本番の統合の焦点の関門 (match_focus の org_alias) と detect の合流の関門 (DETECT_MERGE_CONFLICT_GATE) が読む = **止めると本番が変わる** (11-28 確認)。保留中なのは 1 (群化の entity キーの置き換え) だけ。1 は統合の適合率の再測定の後'
+  decide_by: '2027-01-31'
+  decision: "s27 の切替後に決める。止めると本番が変わる (焦点の関門と detect の合流の関門が shadow の判定を読む)。延長 (12-18 台帳 D)"
   doc: 'CLAUDE.md §7 (10-12)'
 - name: EVENTNEWS_ORG_NORM
   code_default: '0'
@@ -1031,8 +1031,8 @@ flags:
   prod_expected: null
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-12'
-  decision: shadow のログ event_date_source_rule の件数 (30 日の再現で 76 行 = 0.84%) を読んで 1 を判断
+  decide_by: '2027-01-31'
+  decision: "s27 の教師・切替と同時に決める。延長 (12-18 台帳 D)"
   doc: CLAUDE.md §7 (11-28) / docs/article_time_contract.md T8
 - name: HOSTILE_PROMPT_FRAMING
   code_default: 'shadow'
@@ -1058,8 +1058,8 @@ flags:
   prod_expected: null
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-12'
-  decision: shadow のログ recap_event_date_null を読んで 1 を判断 (s27 の教師と同時)
+  decide_by: '2027-01-31'
+  decision: "s27 の教師・切替と同時に決める。延長 (12-18 台帳 D)"
   doc: docs/article_time_contract.md T6
 - name: EVENT_EDGES_RECORD
   code_default: '0'
@@ -1382,8 +1382,8 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
+  decide_by: '2027-01-15'
+  decision: "条件を決める: pipeline_clock_jump 等の記録 (12-18 時点 4 件) で、スリープ復帰の timeout の誤検知が再発しない (連続 30 日 0 件) なら 1。延長 (12-18 台帳 docs/design/flag_ledger_1218.md D)"
   doc: コード (docstring)
 - name: JAPAN_WATCH_PUSH_CONFIRMED
   code_default: '0'
@@ -1625,8 +1625,8 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
+  decide_by: '2027-01-15'
+  decision: "条件を決める: 時計の飛びを伴う timeout の記録 (pipeline_timeout_with_clock_jump) が、実際の暴走と区別できているかを 30 日読んで 1 か撤去。延長 (12-18 台帳 D)"
   doc: コード (docstring)
 - name: PIPELINE_TIME_BUDGET_SECONDS
   code_default: ''
@@ -2318,8 +2318,8 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-04'
-  decision: 記録を読んで判定 (条件の記載なし)
+  decide_by: '2027-01-15'
+  decision: "条件を決める: translate_retain_lines_v2 の記録 (12-18 時点 248 件) のうち免除される行の正しさを 40 件 Opus で裁定 (90% 以上で 1)。n20 の翻訳の評価と同時。延長 (12-18 台帳 D)"
   doc: CLAUDE.md §7 (11-18)
 - name: TRANSLATE_RETAIN_PASSTHROUGH
   code_default: '0'
@@ -2489,6 +2489,6 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: judging
-  decide_by: '2026-12-12'
-  decision: shadow の new_confidence と old_confidence の差 (状況数・下がる向き) を見て 1 にするか決める
+  decide_by: '2026-12-26'
+  decision: "shadow 2,077 件の new/old の確度の差を読んで 1 か決める (519 状況中 14 件が動く見込み)。期日を再設定 (12-18 台帳 D)"
   doc: docs/replay_prereg/ledger_assign_polarity_1128.md
