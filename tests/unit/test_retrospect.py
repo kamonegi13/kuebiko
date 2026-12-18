@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from src.forecast.models import ForecastIndicatorRecord
 from src.storage.run_history import (
     ArticleRecord,
     RunHistoryRepository,
@@ -65,27 +64,12 @@ class TestBuildRetrospect:
             )
         )
         repo.add_article_entities("r1", [("actor", "lazarus")], when=mid)
-        # その週に立てた forecast 指標 (検証済 hit)
-        iid = repo.upsert_forecast_indicator(
-            ForecastIndicatorRecord(
-                period_type="weekly",
-                period_start=start,
-                scope="actor",
-                target_value="lazarus",
-                direction="rising",
-            )
-        )
-        repo.mark_forecast_indicator_verified(iid, hit=True, observed_count=3)
-
         snap = build_retrospect(repo, weeks_ago=1, now=now)
         assert snap["has_data"] is True
         assert snap["synthesis"]["headline"] == "先週の総括"
         assert any(a["article_id"] == "r1" for a in snap["top_articles"])
         assert any(a["value"] == "lazarus" for a in snap["top_actors"])
-        outcome = snap["forecast_outcomes"][0]
-        assert outcome["target_value"] == "lazarus"
-        assert outcome["hit"] is True
-        assert outcome["verified"] is True
+        assert "forecast_outcomes" not in snap  # 2026-12-18: 週次 spike の予測の的中は廃止
 
     def test_empty_week_no_data(self, repo: RunHistoryRepository) -> None:
         snap = build_retrospect(repo, weeks_ago=5)
@@ -165,7 +149,7 @@ class TestWeeklyRecapPersistence:
 class TestBuildBriefContext:
     """ブリーフ閲覧時の補足コンテキスト (時間軸統合 P2/P3)。"""
 
-    def test_assembles_24h_actors_and_week_forecasts(self, repo: RunHistoryRepository) -> None:
+    def test_assembles_24h_actors(self, repo: RunHistoryRepository) -> None:
         from src.ui.services.retrospect import build_brief_context
 
         until = datetime(2026, 6, 10, 21, 30, tzinfo=UTC)  # 水曜 06:30 JST 相当
@@ -198,23 +182,9 @@ class TestBuildBriefContext:
         )
         repo.add_article_entities("c2", [("actor", "turla")], when=outside)
 
-        # until が属する週の weekly 予測 (未検証 = 観測中)
-        wk_start, _, _ = _week_window(0, until)
-        repo.upsert_forecast_indicator(
-            ForecastIndicatorRecord(
-                period_type="weekly",
-                period_start=wk_start,
-                scope="actor",
-                target_value="qilin",
-                direction="rising",
-            )
-        )
-
         ctx = build_brief_context(repo, until=until)
         actor_values = [a["value"] for a in ctx["top_actors"]]
         assert "qilin" in actor_values
         assert "turla" not in actor_values  # 24h 窓の外は含めない
-        fc = ctx["forecast_indicators"][0]
-        assert fc["target_value"] == "qilin"
-        assert fc["verified"] is False  # 観測中
+        assert "forecast_indicators" not in ctx  # 2026-12-18: 週次 spike の「今週の予測」は廃止
         assert "JST" in ctx["window_label"]

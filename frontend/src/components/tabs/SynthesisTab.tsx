@@ -10,7 +10,6 @@ import { spotlightApi, type SpotlightSummary, type SourceBasis, SPOTLIGHT_DEFAUL
 import { LedgerView } from "./LedgerView";
 import type {
   Tradecraft,
-  ForecastAccuracy,
   GroundedEstimate,
   GroundedJudgment,
 } from "../../api/types";
@@ -219,27 +218,17 @@ function BasisView() {
   );
 }
 
-/** 点検の面: 当たっているか。予測スコアカードと情勢台帳。
+/** 点検の面: 情勢台帳 (見立ての現状)。
  *
  *  ⭐ 根拠 (なぜ言えるか) とは別。定期的に振り返る材料で、読む流れには挟まない。 */
 function ReviewView() {
-  const f = useFilters();
-  const { data, isLoading } = useQuery({
-    queryKey: ["synthesis", f.period_type],
-    queryFn: () => api.synthesis(f.period_type),
-  });
   return (
     <div className="space-y-6">
       <div>
         <h3 className="m-0 mb-1 text-lg font-bold text-fg tracking-tight">点検</h3>
         <p className="mt-0 mb-4 text-[13px] text-fg-subtle">
-          出した予測が当たったか、情勢の見立てが今どうなっているか。
+          情勢の見立てが今どうなっているか。
         </p>
-        {isLoading && <SkeletonRows />}
-        {data?.tradecraft &&
-          (data.tradecraft.forecast_scorecard?.length || data.tradecraft.forecasts?.length) && (
-            <ForecastScorecard tc={data.tradecraft} acc={data.forecast_accuracy} />
-          )}
       </div>
       <LedgerView />
     </div>
@@ -316,19 +305,13 @@ function TradecraftSection({ tc }: { tc: Tradecraft }) {
           ) : null,
         )}
       </div>
-      {/* 構造的矯正: 注入信号 (出典信頼度/FC2予測/鮮度) への明示応答 */}
-      {(tc.source_caveat || tc.forecast_alignment || tc.freshness_note) && (
+      {/* 構造的矯正: 注入信号 (出典信頼度/鮮度) への明示応答 */}
+      {(tc.source_caveat || tc.freshness_note) && (
         <div className="mt-3 pt-3 border-t border-border-subtle space-y-1.5">
           {tc.source_caveat && (
             <div className="text-[13px]">
               <span className="text-[12px] text-warning uppercase tracking-wider font-semibold mr-1.5">出典の割引</span>
               <span className="text-fg-muted">{tc.source_caveat}</span>
-            </div>
-          )}
-          {tc.forecast_alignment && (
-            <div className="text-[13px]">
-              <span className="text-[12px] text-accent-hover uppercase tracking-wider font-semibold mr-1.5">予測整合</span>
-              <span className="text-fg-muted">{tc.forecast_alignment}</span>
             </div>
           )}
           {tc.freshness_note && (
@@ -500,93 +483,6 @@ function GroundedJudgmentCard({ j }: { j: GroundedJudgment }) {
         )}
       </div>
     </details>
-  );
-}
-
-// B(2): 予測スコアカード — 前期予測の採点 (realized/partial/missed) + 的中率 + 今期の予測。
-// spillover の予測を説明責任化し、的中率を累積して calibration を可視化する。
-// label は vocab "forecast_verdict" (vocabLabel) を SSoT に。ここは色 (tone) のみ保持。
-const _VERDICT_TONE: Record<string, string> = {
-  realized: "text-accent",
-  partial: "text-warning",
-  missed: "text-critical",
-  // 未照会は「外れ」ではないので critical にしない (的中率の分母からも外れている)
-  unevaluated: "text-fg-subtle",
-};
-
-function ForecastScorecard({ tc, acc }: { tc: Tradecraft; acc?: ForecastAccuracy }) {
-  // ⚠ 過去の採点は既定で畳む。全件描くと 241 件で 35,848px (33 画面) になり、
-  //   先頭にあるはずの的中率と今期の予測が埋もれる (2026-08-29 実測)。
-  //   **件数は畳んでいても常に出す** — 説明責任の面なので、隠していること自体は
-  //   見えていなければならない。
-  const [showPast, setShowPast] = useState(false);
-  const past = tc.forecast_scorecard ?? [];
-  return (
-    <div id="syn-forecast" className="bg-surface-1 border border-border-subtle rounded-lg p-4 mb-5 scroll-mt-24">
-      <h4 className="m-0 mb-3 text-md text-fg font-semibold tracking-tight flex items-center gap-2">
-        予測スコアカード
-        <span className="text-[12px] text-fg-subtle font-normal">— 予測の説明責任と的中率</span>
-        {acc && acc.scored > 0 && acc.hit_rate_pct != null && (
-          <span className="ml-auto text-xs tnum text-fg-muted">
-            直近的中率{" "}
-            <span className="font-bold text-fg">{acc.hit_rate_pct}%</span>
-            <span className="text-fg-subtle">
-              {" "}
-              (現{acc.realized}/部{acc.partial}/外{acc.missed})
-            </span>
-            {/* 未照会は分母外。件数を出さないと「測っていない分」が的中率から黙って消える */}
-            {acc.unevaluated > 0 && (
-              <span
-                className="text-fg-subtle"
-                title="情勢が再評価されず、指標を一度も照会できなかった予測。外れではないため的中率の分母から除外している。"
-              >
-                {" "}
-                ＋未照会{acc.unevaluated}(分母外)
-              </span>
-            )}
-          </span>
-        )}
-      </h4>
-      {tc.forecasts && tc.forecasts.length > 0 && (
-        <div>
-          <div className="text-[13px] font-semibold mb-1.5 text-accent-hover">今期の予測 (次期に採点)</div>
-          <ul className="m-0 p-0 list-none space-y-1">
-            {tc.forecasts.map((f, i) => (
-              <li key={i} className="text-sm text-fg leading-snug pl-3 -indent-3">
-                ・{f.claim}
-                <span className="text-fg-subtle text-[13px]"> [{vocabLabel("confidence", f.confidence)}]</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {past.length > 0 && (
-        <div className="mb-3">
-          <button
-            type="button"
-            onClick={() => setShowPast((v) => !v)}
-            className="text-[13px] font-semibold mb-1.5 text-fg-muted hover:text-fg bg-transparent border-0 p-0 cursor-pointer"
-          >
-            過去の採点 {past.length} 件 {showPast ? "を閉じる" : "の内訳を見る"}
-          </button>
-          {showPast && (
-            <ul className="m-0 p-0 list-none space-y-1.5">
-              {past.map((s, i) => (
-                <li key={i} className="text-sm text-fg leading-snug">
-                  <span
-                    className={`text-[12px] font-bold mr-1.5 ${_VERDICT_TONE[s.verdict] ?? "text-fg-muted"}`}
-                  >
-                    {vocabLabel("forecast_verdict", s.verdict)}
-                  </span>
-                  {s.claim}
-                  {s.reason && <span className="text-fg-subtle text-xs">（{s.reason}）</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
   );
 }
 

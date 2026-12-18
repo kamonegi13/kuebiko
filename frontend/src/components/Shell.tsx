@@ -12,7 +12,6 @@ import { SynthesisTab } from "./tabs/SynthesisTab";
 import { PMESIITab } from "./tabs/PMESIITab";
 import { ThreatsTab } from "./tabs/ThreatsTab";
 import { OperationsTab } from "./tabs/OperationsTab";
-import { ForecastTab } from "./tabs/ForecastTab";
 import { DiscoveryPanel } from "./DiscoveryPanel";
 
 // 各ページの「実際に効く」コントロールだけを並べる定義 (旧・全ページ共通ツールバーを廃止)。
@@ -59,7 +58,6 @@ export function Shell({ snapshot, tab }: { snapshot?: SnapshotResponse; tab: Tab
           {tab === "synthesis" && <SynthesisTab />}
           {tab === "pmesii" && <PMESIITab />}
           {tab === "threats" && <ThreatsTab actorLookup={snapshot?.actor_lookup || {}} />}
-          {tab === "forecast" && <ForecastTab />}
           {tab === "operations" && <OperationsTab />}
         </div>
 
@@ -70,7 +68,7 @@ export function Shell({ snapshot, tab }: { snapshot?: SnapshotResponse; tab: Tab
   );
 }
 
-// ページごとのコントロール集合。何も無いページ (forecast) は null → バー自体を出さない。
+// ページごとのコントロール集合。何も無いページは null → バー自体を出さない。
 function renderTabControls(
   tab: Tab,
   f: FilterState,
@@ -118,7 +116,7 @@ function renderTabControls(
       // 運用レビュー: サブビュー切替 (Taxonomy / Editorial) が本質。
       return <Seg items={OPS} value={f.op} onChange={f.setOp} />;
     default:
-      return null; // forecast: コントロール無し
+      return null;
   }
 }
 

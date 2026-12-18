@@ -35,7 +35,7 @@ import { isFullOnlyPath } from "./components/nav";
 import { ArticlePeekHost } from "./components/ArticlePeek";
 import { OpsLoginLanding } from "./components/OpsLoginLanding";
 
-type IntelTab = "synthesis" | "pmesii" | "threats" | "forecast" | "operations";
+type IntelTab = "synthesis" | "pmesii" | "threats" | "operations";
 
 type Route =
   | { kind: "dashboard" }
@@ -63,7 +63,7 @@ type Route =
   | { kind: "pir-edit"; pirId: string | null }
   | { kind: "unknown" };
 
-const INTEL_TABS: IntelTab[] = ["synthesis", "pmesii", "threats", "forecast", "operations"];
+const INTEL_TABS: IntelTab[] = ["synthesis", "pmesii", "threats", "operations"];
 
 function parseRoute(): Route {
   const p = window.location.pathname.replace(/\/$/, "");
@@ -73,6 +73,11 @@ function parseRoute(): Route {
   if (p === "/app/news") return { kind: "news" };
   // Intel Graph: 4 タブを第一級ルート化。/app/intel は synthesis 既定
   if (p === "/app/intel") return { kind: "intel", tab: "synthesis" };
+  // 将来予測 (/app/intel/forecast) は 2026-12-18 に廃止 (週次の言及数の傾き・相関で、予測として使われていなかった)。旧 URL は現況へ
+  if (p === "/app/intel/forecast") {
+    window.location.replace("/app/intel/synthesis");
+    return { kind: "intel", tab: "synthesis" };
+  }
   const intelMatch = p.match(/^\/app\/intel\/([a-z]+)$/);
   if (intelMatch && (INTEL_TABS as string[]).includes(intelMatch[1])) {
     return { kind: "intel", tab: intelMatch[1] as IntelTab };
@@ -292,7 +297,6 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
         if (e.key === "s") { e.preventDefault(); goToIntel("synthesis"); }
         if (e.key === "p") { e.preventDefault(); goToIntel("pmesii"); }
         if (e.key === "t") { e.preventDefault(); goToIntel("threats"); }
-        if (e.key === "f") { e.preventDefault(); goToIntel("forecast"); }
         if (e.key === "o") { e.preventDefault(); goToIntel("operations"); }
       }
     };

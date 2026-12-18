@@ -317,35 +317,6 @@ class SynthesisMixin(RunHistoryRepositoryBase):
             out = dict(top)
         return out
 
-    def intent_event_times(self, *, since: datetime) -> dict[str, list[datetime]]:
-        """socio_political_intent ごとに article の created_at 群を返す (FC3/FC4)。
-
-        ``unknown`` / NULL は除外。``since`` 以降のみ。
-        H3 (intent_confidence 配線): confidence=low の仮説 tag は時系列予測の母数に
-        入れない (intent_confidence IS NULL = 旧レジーム確定 tag は残す)。
-        """
-        since_iso = _to_iso(since)
-        out: dict[str, list[datetime]] = {}
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT intent, ts FROM ("
-                "  SELECT a.article_id AS aid,"
-                "         MIN(a.socio_political_intent) AS intent,"
-                f"        {_EVENT_TS_EXPR.format(a='a')} AS ts"
-                "   FROM articles a"
-                "   WHERE a.socio_political_intent IS NOT NULL "
-                "   AND a.socio_political_intent != 'unknown' "
-                "   AND (a.intent_confidence IS NULL OR a.intent_confidence != 'low') "
-                f"  GROUP BY a.article_id, {_EVENT_TS_EXPR.format(a='a')}"
-                ") q WHERE ts >= ?",
-                (since_iso,),
-            ).fetchall()
-        for r in rows:
-            ts = _from_iso(r["ts"])
-            if ts is not None:
-                out.setdefault(str(r["intent"]), []).append(ts)
-        return out
-
     def victim_sector_event_times(self, *, since: datetime) -> dict[str, list[datetime]]:
         """victim_sector_canonical ごとに cyber-attack 記事の created_at 群を返す。
 
@@ -662,22 +633,3 @@ class SynthesisMixin(RunHistoryRepositoryBase):
                 (ts, 1 if hit else 0, observed_count, indicator_id),
             )
             return int(cur.rowcount or 0)
-
-    def forecast_indicator_hit_stats(
-        self,
-        *,
-        period_type: str,
-        since: datetime,
-    ) -> tuple[int, int]:
-        """``since`` 以降に検証された indicator の (検証数, 的中数) を返す (FC2)。"""
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) AS verified, "
-                "SUM(CASE WHEN hit=1 THEN 1 ELSE 0 END) AS hits "
-                "FROM forecast_indicators "
-                "WHERE period_type=? AND verified_at IS NOT NULL AND verified_at >= ?",
-                (period_type, _to_iso(since)),
-            ).fetchone()
-        verified = int(row["verified"] or 0)
-        hits = int(row["hits"] or 0)
-        return verified, hits

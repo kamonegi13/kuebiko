@@ -672,38 +672,6 @@ def test_article_detail_endpoint(
     assert client.get("/api/v1/articles/tag:nope").status_code == 404
 
 
-def test_forecast_endpoint(client: TestClient) -> None:
-    """Phase 4: /forecast が spike (FC3) / トレンド (FC4) を返す。"""
-    from datetime import UTC, datetime
-
-    from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
-
-    repo = RunHistoryRepository(db_path=Path.cwd() / "data" / "run_history.db")
-    now = datetime.now(UTC)
-    # lazarus が直近週に集中 (baseline 0) → spike になる
-    for i in range(4):
-        rid = repo.start_run(RunRecord(started_at=now, pipeline="x", dry_run=False))
-        repo.add_article(
-            ArticleRecord(
-                run_id=rid,
-                article_id=f"fa{i}",
-                title="t",
-                url=f"https://e/fa{i}",
-                status="posted",
-                created_at=now,
-            )
-        )
-        repo.add_article_entities(f"fa{i}", [("actor", "lazarus")], when=now)
-
-    resp = client.get("/api/v1/intel-graph/forecast", params={"weeks": "8"})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["has_data"] is True
-    assert any(t["value"] == "lazarus" for t in data["actor_trends"])
-    assert any(s["value"] == "lazarus" for s in data["spike_alerts"])
-    assert "indicator_stats" in data
-
-
 def test_export_articles_csv(client: TestClient) -> None:
     """Phase 2.5 A1: 記事 CSV export (header + enrichment 列 + filter)。"""
     from datetime import UTC, datetime

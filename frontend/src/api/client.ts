@@ -6,7 +6,6 @@ import type {
   DailyBriefDetailResponse,
   DailyBriefMetasResponse,
   DailyBriefsResponse,
-  ForecastResponse,
   NationsResponse,
   PMESIIResponse,
   RetrospectResponse,
@@ -90,9 +89,6 @@ export const api = {
   },
   synthesis(periodType: "daily" | "weekly" | "monthly" = "weekly") {
     return get<SynthesisResponse>(`${BASE}/synthesis${qs({ period_type: periodType })}`);
-  },
-  forecast(weeks: number = 8) {
-    return get<ForecastResponse>(`${BASE}/forecast${qs({ weeks })}`);
   },
   retrospect(weeksAgo: number = 1) {
     return get<RetrospectResponse>(`${BASE}/retrospect${qs({ weeks_ago: weeksAgo })}`);

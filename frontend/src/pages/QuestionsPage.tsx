@@ -94,6 +94,22 @@ function Indicators({ items }: { items: QuestionIndicator[] }) {
   );
 }
 
+/** 次に見る兆候 (未発火だけ・同じ文は畳む・上位 3 件)。全件は「根拠と監視指標」を開いて見る。 */
+const WATCH_INDICATOR_LIMIT = 3;
+function nextWatchIndicators(items: QuestionIndicator[]): QuestionIndicator[] {
+  const seen = new Set<string>();
+  const out: QuestionIndicator[] = [];
+  for (const i of items) {
+    if (i.status !== "open") continue;
+    const key = i.indicator.replace(/\s+/g, "");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(i);
+    if (out.length >= WATCH_INDICATOR_LIMIT) break;
+  }
+  return out;
+}
+
 function QuestionCard({ q, moved }: { q: PostureCard; moved: boolean }) {
   // 既定は「答え + 前回から」まで。根拠・指標・推移は畳む — 4 問が一望できることを優先し、
   // 深掘りは開いた 1 問に絞る (全部開いていると、どの問いが動いたかが埋もれる)。
@@ -176,6 +192,18 @@ function QuestionCard({ q, moved }: { q: PostureCard; moved: boolean }) {
                   ))}
                 </ul>
               )}
+            </Section>
+          )}
+
+          {nextWatchIndicators(q.indicators).length > 0 && (
+            <Section title="次に見る兆候">
+              <ul className="m-0 p-0 list-none space-y-0.5">
+                {nextWatchIndicators(q.indicators).map((i) => (
+                  <li key={`${i.indicator}-${i.opened_at}`} className="text-[13px] text-fg leading-relaxed">
+                    {i.indicator}
+                  </li>
+                ))}
+              </ul>
             </Section>
           )}
 

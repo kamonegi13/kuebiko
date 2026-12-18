@@ -265,7 +265,6 @@ def test_longtail_vocabs_cover_backend_literals() -> None:
     """
     from src.assessment.situation_store import AssignedBy, DeltaType, SituationStatus
     from src.cti.diamond_model import SocioPoliticalIntent
-    from src.forecast.analytics import TrendDirection
     from src.forecast.models import ForecastScope
     from src.scheduler.job_registry import JobKind, Protection
     from src.synthesis.grounded.estimate import Polarity
@@ -278,7 +277,6 @@ def test_longtail_vocabs_cover_backend_literals() -> None:
         "assigned_by": AssignedBy,
         "polarity": Polarity,
         "forecast_scope": ForecastScope,
-        "forecast_direction": TrendDirection,
         "activity_state": ActivityState,
         "threat_tier": Tier,
         "job_kind": JobKind,

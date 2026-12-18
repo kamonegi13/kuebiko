@@ -410,6 +410,26 @@ export function DailyBriefPage() {
               </ul>
             </div>
 
+            {/* 兆候が発火した情勢 (台帳の「何が見えれば答えが変わるか」の答え合わせ)。無い日は出さない */}
+            {ctx?.fired_indicators && ctx.fired_indicators.length > 0 && (
+              <div>
+                <SectionHeading title="兆候が発火した情勢 (24h)" />
+                <ul className="m-0 p-0 list-none divide-y divide-border-subtle">
+                  {ctx.fired_indicators.map((f) => (
+                    <li key={`${f.situation_id}-${f.indicator}`} className="px-3 py-2 text-sm leading-snug">
+                      <a href="/app/questions" className="text-fg-muted hover:text-fg no-underline">
+                        {f.title}
+                      </a>
+                      <div className="mt-0.5">
+                        <span className="text-[11px] text-warning font-semibold tracking-wide mr-2">発火</span>
+                        <span className="text-fg">{f.indicator}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* P2: この 24h の活動アクター (閲覧時計算、配信物には焼き込まない) */}
             <div>
               <SectionHeading title="活動したアクター (24h)" note={ctx?.window_label} />
@@ -425,31 +445,6 @@ export function DailyBriefPage() {
                     </a>
                   ))}
                 </div>
-              )}
-            </div>
-
-            {/* P3: 今週の予測 (的中判定は週次 — 未検証は観測中として表示) */}
-            <div>
-              <SectionHeading title="今週の予測" />
-              {!ctx || ctx.forecast_indicators.length === 0 ? (
-                <div className="px-3 py-4 text-fg-subtle text-sm text-center">
-                  {ctx ? "予測指標なし" : "読み込み中…"}
-                </div>
-              ) : (
-                <ul className="divide-y divide-border-subtle">
-                  {ctx.forecast_indicators.map((o) => (
-                    <li key={`${o.scope}-${o.target_value}`} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-                      <span className="font-mono text-fg-muted truncate flex-1">{o.target_value}</span>
-                      {!o.verified ? (
-                        <span className="text-xs text-fg-subtle">観測中</span>
-                      ) : o.hit ? (
-                        <span className="text-xs text-accent font-semibold">的中</span>
-                      ) : (
-                        <span className="text-xs text-fg-subtle">外れ</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
               )}
             </div>
           </div>

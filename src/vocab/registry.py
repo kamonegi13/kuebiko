@@ -416,11 +416,6 @@ _REGISTRY: dict[str, Vocabulary] = {
         },
         canonical=frozenset({"actor", "intent", "cve", "malware_family", "sector", "country"}),
     ),
-    "forecast_direction": _vocab(
-        "forecast_direction",
-        {"increasing": "増加", "decreasing": "減少", "stable": "横ばい"},
-        canonical=frozenset({"increasing", "decreasing", "stable"}),
-    ),
     # unevaluated = 情勢が再評価されず指標を一度も照会できなかった (外れではない)。
     # 的中率の分母から外す — 判定規則の SSoT は assessment/forecast.py `_terminal_status`。
     "forecast_verdict": _vocab(

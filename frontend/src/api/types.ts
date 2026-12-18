@@ -324,90 +324,12 @@ export interface GroundedEstimate {
   considered_count?: number; // ノミネート時に考慮した記事プール総数 (接地数とは別)
 }
 
-export interface ForecastAccuracy {
-  realized: number;
-  partial: number;
-  missed: number;
-  /** 情勢が再評価されず指標を一度も照会できなかった件数。scored (分母) には含まれない。 */
-  unevaluated: number;
-  scored: number;
-  hit_rate_pct: number | null;
-}
-
 export interface SynthesisResponse {
   period_type: "daily" | "weekly" | "monthly";
   has_data: boolean;
   latest?: SynthesisLatest;
   axes_evidence?: Record<string, SynthesisEvent[]>;
   tradecraft?: Tradecraft;
-  forecast_accuracy?: ForecastAccuracy; // B(2): 予測の的中率
-}
-
-// Phase 4 将来予測 (Forecast)。backend src/forecast/models.py と同期。
-export interface EntityTrend {
-  scope: string;
-  value: string;
-  label: string;
-  weekly: number[];
-  total: number;
-  direction: "increasing" | "stable" | "decreasing";
-  slope: number;
-  z_score: number;
-  is_spike: boolean;
-  // ④ SIR 連携: この trend (actor) が該当する enabled SIR の id 群
-  matched_pir_ids: string[];
-}
-
-export interface CorrelationPair {
-  scope: string;
-  a: string;
-  b: string;
-  correlation: number;
-}
-
-export interface IndicatorHitStats {
-  verified: number;
-  hits: number;
-  hit_rate: number;
-}
-
-// FC2 v2: 較正済み判定 (Poisson 2σ・週次正規化・hit/partial/miss)。v1 は参考表示に格下げ
-export interface IndicatorVerdictStatsV2 {
-  verified: number;
-  hits: number;
-  partials: number;
-  misses: number;
-  hit_rate: number;
-}
-
-export interface ForecastIndicator {
-  id: number | null;
-  period_type: string;
-  period_start: string;
-  scope: string;
-  target_value: string;
-  direction: string;
-  z_score: number;
-  baseline_avg: number;
-  latest_count: number;
-  rationale: string;
-  created_at: string;
-  verified_at: string | null;
-  hit: boolean | null;
-  observed_count: number;
-}
-
-export interface ForecastResponse {
-  generated_at: string;
-  weeks: number;
-  has_data: boolean;
-  spike_alerts: EntityTrend[];
-  actor_trends: EntityTrend[];
-  intent_trends: EntityTrend[];
-  correlations: CorrelationPair[];
-  indicator_stats: IndicatorHitStats;
-  indicator_stats_v2?: IndicatorVerdictStatsV2;
-  open_indicators: ForecastIndicator[];
 }
 
 // Phase 6 過去参照 (Retrospect / time-machine)。
@@ -435,16 +357,6 @@ export interface RetrospectArticle {
   created_at: string | null;
 }
 
-export interface RetrospectForecastOutcome {
-  scope: string;
-  target_value: string;
-  direction: string;
-  z_score: number;
-  verified: boolean;
-  hit: boolean | null;
-  observed_count: number;
-}
-
 // その週の週次深掘りダイジェスト本文 (weekly_recaps 永続化、job id: weekly-recap)
 export interface RetrospectRecap {
   period_label: string;
@@ -460,7 +372,6 @@ export interface RetrospectResponse {
   recap: RetrospectRecap | null;
   top_articles: RetrospectArticle[];
   top_actors: { value: string; count: number }[];
-  forecast_outcomes: RetrospectForecastOutcome[];
   has_data: boolean;
 }
 
@@ -468,13 +379,8 @@ export interface RetrospectResponse {
 export interface BriefContextResponse {
   window_label: string;
   top_actors: { value: string; count: number }[];
-  forecast_indicators: {
-    scope: string;
-    target_value: string;
-    direction: string;
-    verified: boolean;
-    hit: boolean | null;
-  }[];
+  // 同じ 24h に発火した情勢の兆候 (台帳の I&W)。古い写しには無い
+  fired_indicators?: { situation_id: string; title: string; indicator: string; note: string; scored_at: string }[];
 }
 
 export interface WsEvent {

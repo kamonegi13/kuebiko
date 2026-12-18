@@ -8,7 +8,7 @@
 
 import type { Tab } from "../state/filters";
 
-// ── Intel ビュー (synthesis / pmesii / threats / forecast / operations) ──
+// ── Intel ビュー (synthesis / pmesii / threats / operations) ──
 export function intelHref(tab: Tab): string {
   return `/app/intel/${tab}`;
 }

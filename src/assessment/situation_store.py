@@ -1044,6 +1044,45 @@ class SituationStore(SituationMarksMixin):
                 (status, note[:300], scored_at, forecast_id),
             )
 
+    def fired_indicators_between(
+        self, start_iso: str, end_iso: str, *, limit: int = 8
+    ) -> list[dict[str, str]]:
+        """期間内に発火 (status='hit') した兆候を、情勢の題と問いの種類つきで新しい順に返す。
+
+        朝ブリーフの「兆候が発火した情勢」用。統合で吸収された情勢と閉じた情勢は除く。
+        同じ情勢・同じ文の兆候は 1 件に畳む (指標の言い換えの重複ではなく完全一致のみ)。
+        """
+        with self._repo._connect() as conn:  # noqa: SLF001
+            rows = conn.execute(
+                "SELECT f.situation_id AS situation_id, s.title AS title, f.indicator AS indicator,"
+                " f.note AS note, f.scored_at AS scored_at"
+                " FROM situation_forecasts f JOIN situations s ON s.situation_id = f.situation_id"
+                " WHERE f.status = 'hit' AND f.scored_at >= ? AND f.scored_at < ?"
+                " AND (s.merged_into IS NULL OR s.merged_into = '')"
+                " AND s.status IN ('active', 'dormant')"
+                " ORDER BY f.scored_at DESC, f.id DESC",
+                (start_iso, end_iso),
+            ).fetchall()
+        out: list[dict[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for r in rows:
+            key = (str(r["situation_id"]), str(r["indicator"]).strip())
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(
+                {
+                    "situation_id": str(r["situation_id"]),
+                    "title": str(r["title"]),
+                    "indicator": str(r["indicator"]),
+                    "note": str(r["note"] or ""),
+                    "scored_at": str(r["scored_at"] or ""),
+                }
+            )
+            if len(out) >= limit:
+                break
+        return out
+
     def forecasts_scored_between(self, start_iso: str, end_iso: str) -> list[dict[str, str]]:
         """期間内に採点された forecast (report の scorecard 射影用)。"""
         with self._repo._connect() as conn:  # noqa: SLF001

@@ -90,22 +90,6 @@ def build_retrospect(
     actor_counts.sort(key=lambda kv: kv[1], reverse=True)
     top_actors = [{"value": v, "count": n} for v, n in actor_counts[:_MAX_TOP_ACTORS]]
 
-    # 4. その週に立てた forecast 指標の的中結果 (Phase 4 FC2 retrospection)
-    forecast_outcomes: list[dict[str, Any]] = []
-    for ind in repo.list_forecast_indicators(period_type="weekly", limit=300):
-        if start <= ind.period_start < end:
-            forecast_outcomes.append(
-                {
-                    "scope": ind.scope,
-                    "target_value": ind.target_value,
-                    "direction": ind.direction,
-                    "z_score": ind.z_score,
-                    "verified": ind.verified_at is not None,
-                    "hit": ind.hit,
-                    "observed_count": ind.observed_count,
-                }
-            )
-
     # 5. その週の weekly recap 本文 (段5: 永続化した F1 deep dive narrative)
     recap = repo.get_weekly_recap_in_window(start=start, end=end)
 
@@ -116,9 +100,20 @@ def build_retrospect(
         "recap": recap,
         "top_articles": top_articles,
         "top_actors": top_actors,
-        "forecast_outcomes": forecast_outcomes,
         "has_data": bool(synthesis or recap or top_articles or top_actors),
     }
+
+
+def _fired_indicators(start: datetime, until: datetime) -> list[dict[str, str]]:
+    """24h に発火した情勢の兆候 (失敗しても閲覧を止めない)。"""
+    try:
+        from src.assessment.situation_store import SituationStore
+
+        return SituationStore().fired_indicators_between(
+            start.astimezone(UTC).isoformat(), until.astimezone(UTC).isoformat()
+        )
+    except Exception:  # noqa: BLE001 — 補足の表示で日次ブリーフの閲覧を壊さない
+        return []
 
 
 def build_brief_context(
@@ -129,11 +124,11 @@ def build_brief_context(
     """ブリーフ閲覧時の補足コンテキスト (時間軸統合 P2/P3、read-only)。
 
     日次ブリーフの本文 (配信物 = 不変の記録) には焼き込まず、閲覧時に計算する —
-    振り返り (週次) と同じ「本文 + 活動アクター + 予測との照合」の文法を日次にも与える。
+    振り返り (週次) と同じ「本文 + 活動アクター」の文法を日次にも与える。
 
     - top_actors: ``until`` 直前 24h に活動した actor (週次集計と同じクエリの窓替え)
-    - forecast_indicators: ``until`` が属する JST 週の weekly 予測指標。的中検証は
-      週次のまま — 未検証は UI 側で「観測中」として表示する
+    - fired_indicators: 同じ 24h に発火した情勢の兆候 (台帳の I&W、情勢の題つき)。
+      「何が見えれば答えが変わるか」の答え合わせを、読む流れの中で見せる
     """
     start = until - timedelta(hours=24)
     actor_times = repo.entity_event_times("actor", since=start)
@@ -145,24 +140,12 @@ def build_brief_context(
     actor_counts.sort(key=lambda kv: kv[1], reverse=True)
     top_actors = [{"value": v, "count": n} for v, n in actor_counts[:_MAX_TOP_ACTORS]]
 
-    wk_start, wk_end, _wk_label = _week_window(0, until)
-    forecast_indicators: list[dict[str, Any]] = []
-    for ind in repo.list_forecast_indicators(period_type="weekly", limit=300):
-        if wk_start <= ind.period_start < wk_end:
-            forecast_indicators.append(
-                {
-                    "scope": ind.scope,
-                    "target_value": ind.target_value,
-                    "direction": ind.direction,
-                    "verified": ind.verified_at is not None,
-                    "hit": ind.hit,
-                }
-            )
+    fired_indicators = _fired_indicators(start, until)
 
     jst_start = start.astimezone(_JST)
     jst_until = until.astimezone(_JST)
     return {
         "window_label": f"{jst_start:%m/%d %H:%M} 〜 {jst_until:%m/%d %H:%M} JST",
         "top_actors": top_actors,
-        "forecast_indicators": forecast_indicators,
+        "fired_indicators": fired_indicators,
     }

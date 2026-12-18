@@ -191,16 +191,6 @@ async def _run_status_synthesis_default(
     # Phase 2 K6: 生成済 synthesis を brief に配信 (dry-run は永続化しないので対象外)。
     if not dry_run and repo is not None:
         await _deliver_synthesis_discord(config, repo, result.generated)
-        # Phase 4 FC2: 週次 synthesis 時に forecast indicator を snapshot + 前期検証
-        # (spike から導いた監視指標の的中率 accountability ループ)。
-        if result.generated.get("weekly"):
-            try:
-                from src.forecast.service import snapshot_and_verify_indicators
-
-                snap, ver = snapshot_and_verify_indicators(repo, period_type="weekly")
-                _log.info("forecast_indicators_updated", snapshotted=snap, verified=ver)
-            except Exception as e:  # noqa: BLE001
-                _log.error("forecast_indicator_snapshot_failed", error=str(e))
     generated_count = sum(1 for v in result.generated.values() if v)
     return PipelineRunResult(
         total_fetched=0,

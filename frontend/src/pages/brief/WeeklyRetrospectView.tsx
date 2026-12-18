@@ -4,7 +4,6 @@
 // 活動アクター + 予測の的中検証。当時のスナップショット性は保持 (記録は改変しない)。
 
 import { useState } from "react";
-import { Check, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { formatJst } from "../../utils/date";
@@ -111,7 +110,7 @@ export function WeeklyRetrospectView() {
             </div>
           </div>
 
-          {/* 右: actor + forecast 的中 */}
+          {/* 右: actor */}
           <div className="space-y-4">
             <div className="bg-surface-1 border border-border-subtle rounded-lg overflow-hidden">
               <div className="px-3 py-2 bg-surface-2 text-fg-muted text-xs uppercase border-b border-border-subtle">活動したアクター</div>
@@ -127,30 +126,6 @@ export function WeeklyRetrospectView() {
                     </a>
                   ))}
                 </div>
-              )}
-            </div>
-
-            <div className="bg-surface-1 border border-border-subtle rounded-lg overflow-hidden">
-              <div className="px-3 py-2 bg-surface-2 text-fg-muted text-xs uppercase border-b border-border-subtle">
-                この週の予測の的中
-              </div>
-              {data.forecast_outcomes.length === 0 ? (
-                <div className="px-3 py-4 text-fg-subtle text-sm text-center">予測指標なし</div>
-              ) : (
-                <ul className="divide-y divide-border-subtle">
-                  {data.forecast_outcomes.map((o) => (
-                    <li key={`${o.scope}-${o.target_value}`} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-                      <span className="font-mono text-fg-muted truncate flex-1">{o.target_value}</span>
-                      {!o.verified ? (
-                        <span className="text-xs text-fg-subtle">未検証</span>
-                      ) : o.hit ? (
-                        <span className="text-xs text-accent font-semibold inline-flex items-center gap-1">的中 <Check className="h-3.5 w-3.5" /></span>
-                      ) : (
-                        <span className="text-xs text-fg-subtle inline-flex items-center gap-1">外れ <X className="h-3.5 w-3.5" /></span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
               )}
             </div>
           </div>

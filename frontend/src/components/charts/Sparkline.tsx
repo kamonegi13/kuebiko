@@ -1,4 +1,4 @@
-// 汎用 sparkline (ミニ棒グラフ)。ForecastTab / ThreatsTab の手書き SVG を統合・再利用。
+// 汎用 sparkline (ミニ棒グラフ)。ThreatsTab の手書き SVG を統合・再利用。
 // 色は currentColor 駆動 (親が text-accent 等で制御)。最終バーは強調。
 
 interface SparklineProps {

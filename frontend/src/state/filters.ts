@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type Tab = "synthesis" | "pmesii" | "threats" | "operations" | "forecast";
+export type Tab = "synthesis" | "pmesii" | "threats" | "operations";
 export type PeriodType = "daily" | "weekly" | "monthly";
 export type OperationsView = "taxonomy" | "editorial";
 // 現況の 3 面 (2026-08-29 に再編)。**役割で分ける** — 利用者が何をしているかで切る。

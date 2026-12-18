@@ -173,8 +173,6 @@ SCREEN_ENDPOINTS: tuple[str, ...] = (
     # 国家情勢 (国家情勢タブは _TIMES、ダッシュボード widget は共有窓の "1" も要る)
     *(f"/api/v1/intel-graph/situation?time={t}" for t in _TIMES),
     *(f"/api/v1/intel-graph/situation/nations?time={t}" for t in _DASHBOARD_TIMES),
-    # 将来予測
-    *(f"/api/v1/intel-graph/forecast?weeks={w}" for w in ("4", "8", "12")),
     # 重要インフラ脅威 ("0"=JPCI_DAYS_OPTION の全期間、"1"=共有窓の 24h 固定)
     *(f"/api/v1/jp-ci-board?days={d}" for d in (*_DASHBOARD_TIMES, "0")),
     # 脅威マップ (facet は既定のみ。ダッシュボードの mini_map/geo_ranking widget が

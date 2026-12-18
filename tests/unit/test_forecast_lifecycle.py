@@ -488,3 +488,41 @@ class TestBuildForecastContext:
         )
         assert [s["verdict"] for s in ctx["forecast_scorecard"]] == ["unevaluated"]
         assert "未照会" in ctx["forecast_alignment"]
+
+
+class TestFiredIndicatorsBetween:
+    """朝ブリーフの「兆候が発火した情勢」(2026-12-18 予測の混ぜ込み)。"""
+
+    def _fire(self, store: SituationStore, sid: str, indicator: str, when: datetime) -> None:
+        store.open_forecast(
+            situation_id=sid,
+            indicator=indicator,
+            opened_at=(when - timedelta(days=2)).isoformat(),
+            horizon_days=30,
+        )
+        row = next(r for r in store.open_forecast_rows() if r["indicator"] == indicator)
+        store.score_forecast(int(row["id"]), status="hit", note="観測", scored_at=when.isoformat())
+
+    def test_returns_only_hits_in_window_with_title(self, store: SituationStore) -> None:
+        # Arrange
+        _seed_situation(store, "s-1")
+        self._fire(store, "s-1", "窓内の兆候", _NOW)
+        self._fire(store, "s-1", "窓外の兆候", _NOW - timedelta(days=3))
+        store.open_forecast(
+            situation_id="s-1", indicator="未発火", opened_at=_NOW.isoformat(), horizon_days=30
+        )
+        # Act
+        got = store.fired_indicators_between(
+            (_NOW - timedelta(hours=24)).isoformat(), (_NOW + timedelta(hours=1)).isoformat()
+        )
+        # Assert
+        assert [g["indicator"] for g in got] == ["窓内の兆候"]
+        assert got[0]["title"] == "t"
+
+    def test_excludes_closed_and_merged_situations(self, store: SituationStore) -> None:
+        _seed_situation(store, "s-closed", status="closed")
+        self._fire(store, "s-closed", "閉じた情勢の兆候", _NOW)
+        got = store.fired_indicators_between(
+            (_NOW - timedelta(hours=24)).isoformat(), (_NOW + timedelta(hours=1)).isoformat()
+        )
+        assert got == []
