@@ -138,3 +138,5 @@
   - **MITRE 同期レビューを設定へ移設**: `ActorSyncPanel` を `ConfigPage` の【定義 → アクター辞書】(`ActorDictionaryView.tsx`, `/app/config#actors`) へ移設。閲覧面 (`ActorsPage` 全件表) には `MITRE 未レビュー N 件 → 設定で確認` リンクバッジのみ表示 (`read_only` 時は非表示)。
   - **統合ワークスペース (`ThreatsPage.tsx`)**: 上部 `ControlBar` + `Seg` で **`アクター` (`トリアージ` / `全件表`) | `マップ`** を統合。`ThreatsTab` から `マップで表示` 導線を追加、`MapPage` は `?actor=` / `?days=` 連動 + アクター詳細の右ドロワー (`アクター画面で詳細・タイムラインを開く →` 導線) を追加 (`embedded` 時は `md:h-[calc(100vh-5.75rem)]`)。
   - **ナビ簡素化・旧 URL 転送**: `nav.ts` の `脅威` 3 タブを 1 項目 (`TabGroupStrip` なし、サイドバー 13 項目のまま) へ統合。`/app/map` → `/app/intel/threats?view=map` (`/app/map?days=&actor=` 引継ぎ)、`/app/actors` → `/app/intel/threats?mode=table` (`?actor=` 引継ぎ) へ転送。
+- **12-19 実データ計測に基づき「脅威マップ」を独立ページへ戻す**:
+  - 過去 30 日の実測で地図の被害 3,488 件のうちアクター帰属ありは 1,006 件 (28.8%)、その 98.5% (991 件) が犯罪・ランサム集団で国家 APT は **7 体 / 15 件 (0.4%)** のみ。一方 `アクター` 側 (349 体) は国家 APT 中心のため、内容融合ではなく **`アクター` (トリアージ + 全件表) と `脅威マップ` (独立ページ `/app/map`)** に分離 (サイドバー 14 項目、相互リンクは維持)。

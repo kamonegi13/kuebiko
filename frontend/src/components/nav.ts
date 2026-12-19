@@ -60,15 +60,16 @@ export const NAV_GROUPS: NavGroup[] = [
           "/app/intel/pmesii",
         ],
       },
-      // 脅威: 旧 3 画面 (脅威アクター / 脅威マップ / アクター辞書) を 1 項目に統合。
-      // 旧 URL は転送するが、アクティブ判定と写し判定に含めて保護する。
+      // アクター: 脅威アクターとアクター辞書 (同一の actor_id 349 体) を 1 項目に統合。
+      // 旧 /app/actors URL は転送で保護する。脅威マップは別軸のため独立ページとして残置。
       {
         href: "/app/intel/threats",
         mirror: true,
-        label: "脅威",
+        label: "アクター",
         Icon: Crosshair,
-        prefixes: ["/app/intel/threats", "/app/map", "/app/actors"],
+        prefixes: ["/app/intel/threats", "/app/actors"],
       },
+      { href: "/app/map", mirror: true, label: "脅威マップ", Icon: Map, prefixes: ["/app/map"] },
       { href: "/app/jpci", mirror: true, label: "重要インフラ脅威", Icon: ShieldAlert, prefixes: ["/app/jpci"] },
       { href: "/app/vulnerabilities", mirror: true, label: "注目すべき脆弱性", Icon: Bug, prefixes: ["/app/vulnerabilities"] },
       // 振り返り (過去参照) はブリーフページの週次ビューに統合 (2026-07-25 時間軸統合)

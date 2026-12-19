@@ -21,6 +21,7 @@ import { ConfigPage } from "./pages/ConfigPage";
 import { JobsConsolePage } from "./pages/JobsConsolePage";
 import { PirEditPage } from "./pages/PirEditPage";
 import { FlowPage } from "./pages/FlowPage";
+import { MapPage } from "./pages/MapPage";
 import { JpCiBoardPage } from "./pages/JpCiBoardPage";
 import { ThreatSituationPage } from "./pages/ThreatSituationPage";
 import { ThreatsPage } from "./pages/ThreatsPage";
@@ -50,6 +51,7 @@ type Route =
   | { kind: "subscriptions" }
   | { kind: "config" }
   | { kind: "flow" }
+  | { kind: "map" }
   | { kind: "threat-situation" }
   | { kind: "jpci" }
   | { kind: "schedule" }
@@ -158,16 +160,7 @@ function parseRoute(): Route {
     return { kind: "flow" };
   }
   if (p === "/app/flow") return { kind: "flow" };
-  if (p === "/app/map") {
-    const src = new URLSearchParams(window.location.search);
-    const out = new URLSearchParams({ view: "map" });
-    const days = src.get("days");
-    const actor = src.get("actor");
-    if (days !== null) out.set("days", days);
-    if (actor) out.set("actor", actor);
-    window.location.replace(`/app/intel/threats?${out.toString()}`);
-    return { kind: "intel", tab: "threats" };
-  }
+  if (p === "/app/map") return { kind: "map" };
   // S3 (2026-09-16): 指定事業者名簿は設定の【定義】タブへ移設。旧 URL は転送する
   // (ブックマークを壊さない)。旧入口は残さない — 二重の入口は「片方だけ直す」事故の温床。
   if (p === "/app/jpci/operators") {
@@ -261,6 +254,7 @@ export default function App() {
       {effectiveRoute.kind === "subscriptions" && <SubscriptionsPage />}
       {effectiveRoute.kind === "config" && <ConfigPage />}
       {effectiveRoute.kind === "flow" && <FlowPage />}
+      {effectiveRoute.kind === "map" && <MapPage />}
       {effectiveRoute.kind === "threat-situation" && <ThreatSituationPage />}
       {effectiveRoute.kind === "jpci" && <JpCiBoardPage />}
       {effectiveRoute.kind === "schedule" && <JobsConsolePage />}

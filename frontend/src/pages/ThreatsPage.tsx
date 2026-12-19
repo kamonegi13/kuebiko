@@ -1,7 +1,9 @@
-// 「脅威」統合ワークスペース (/app/intel/threats)。
-// 旧 3 画面 (脅威アクター / 脅威マップ / アクター辞書) を 1 画面へ統合:
-//   - アクター (既定): 「トリアージ (左レール+詳細)」と「全件表 (棚卸し表/カード)」を切替
-//   - マップ: ビューポート固定の地理可視化 (?actor= / ?days= で相互連動)
+// 「アクター」統合ワークスペース (/app/intel/threats)。
+// 同一の actor_id 母集団 (349 体、休眠含む) を 2 モードで扱う:
+//   - トリアージ (既定): 左レール (脅威度/変化) + 観測・Diamond・TTP・IOC・行動史
+//   - 全件表: 旧アクター辞書の棚卸し表 / カード一覧 (MITRE 未レビューは設定へ案内)
+// 脅威マップは別軸 (ランサム台帳・地政学中心) のため独立ページ (/app/map) とし、
+// 相互リンク (threatMapHref ↔ アクター詳細ドロワー) で往復する。
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
@@ -18,50 +20,34 @@ import {
 } from "../components/Shell";
 import { DiscoveryPanel } from "../components/DiscoveryPanel";
 import { ThreatsTab } from "../components/tabs/ThreatsTab";
+import { threatMapHref } from "../utils/intelNav";
 import { ActorsPage } from "./ActorsPage";
-import { MapPage } from "./MapPage";
 
-type ThreatView = "actors" | "map";
 type ActorListMode = "rail" | "table";
-
-const VIEW_ITEMS: { v: ThreatView; label: string }[] = [
-  { v: "actors", label: "アクター" },
-  { v: "map", label: "マップ" },
-];
 
 const LIST_MODE_ITEMS: { v: ActorListMode; label: string }[] = [
   { v: "rail", label: "トリアージ" },
   { v: "table", label: "全件表" },
 ];
 
-function parseInitialParams(): {
-  view: ThreatView;
-  mode: ActorListMode;
-  actorId: string | null;
-} {
+function parseInitialParams(): { mode: ActorListMode; actorId: string | null } {
   if (typeof window === "undefined") {
-    return { view: "actors", mode: "rail", actorId: null };
+    return { mode: "rail", actorId: null };
   }
   const sp = new URLSearchParams(window.location.search);
-  const view: ThreatView = sp.get("view") === "map" ? "map" : "actors";
   const mode: ActorListMode = sp.get("mode") === "table" ? "table" : "rail";
   const actorId = sp.get("actor") || null;
-  return { view, mode, actorId };
+  return { mode, actorId };
 }
 
 export function ThreatsPage() {
   const f = useFilters();
   const qc = useQueryClient();
   const initial = parseInitialParams();
-  const [view, setView] = useState<ThreatView>(initial.view);
   const [mode, setMode] = useState<ActorListMode>(initial.mode);
-  const [mapActorId, setMapActorId] = useState<string | undefined>(() =>
-    initial.view === "map" && initial.actorId ? initial.actorId : undefined,
-  );
 
-  // ?actor=<id> (旧 /app/actors?actor=<id> や他画面からの転送) を初回に選択へ反映
   useEffect(() => {
-    if (initial.view === "actors" && initial.actorId) {
+    if (initial.actorId) {
       f.selectActor(initial.actorId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -70,12 +56,10 @@ export function ThreatsPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
-    if (view === "actors") sp.delete("view");
-    else sp.set("view", view);
-    if (view === "actors" && mode === "table") sp.set("mode", "table");
+    if (mode === "table") sp.set("mode", "table");
     else sp.delete("mode");
-    if (view === "map" && mapActorId) sp.set("actor", mapActorId);
-    else if (view === "actors") sp.delete("actor");
+    sp.delete("actor");
+    sp.delete("view");
     const qs = sp.toString();
     const nextUrl = qs
       ? `${window.location.pathname}?${qs}${window.location.hash}`
@@ -83,7 +67,7 @@ export function ThreatsPage() {
     if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [view, mode, mapActorId]);
+  }, [mode]);
 
   const { data: snapshot } = useQuery({
     queryKey: ["snapshot", f.time, f.nation, f.family, f.japan_only, f.high_only, f.search],
@@ -96,7 +80,7 @@ export function ThreatsPage() {
         high_only: f.high_only,
         search: f.search,
       }),
-    enabled: view === "actors" && mode === "rail",
+    enabled: mode === "rail",
   });
 
   useWebSocket((ev) => {
@@ -109,25 +93,16 @@ export function ThreatsPage() {
   const families = snapshot?.families || {};
   const nations = snapshot?.nations || [];
 
-  const handleOpenMap = (actorId: string) => {
-    setMapActorId(actorId);
-    setView("map");
-  };
-
   const handleOpenActor = (actorId: string) => {
     f.selectActor(actorId);
     setMode("rail");
-    setView("actors");
   };
 
   return (
     <div className="flex flex-col">
       <ControlBar>
-        <Seg items={VIEW_ITEMS} value={view} onChange={setView} />
-        {view === "actors" && (
-          <Seg items={LIST_MODE_ITEMS} value={mode} onChange={setMode} />
-        )}
-        {view === "actors" && mode === "rail" && (
+        <Seg items={LIST_MODE_ITEMS} value={mode} onChange={setMode} />
+        {mode === "rail" && (
           <>
             <Seg items={TIMES} value={f.time} onChange={(v) => f.setFilter("time", v)} />
             <NationSelect f={f} nations={nations} />
@@ -141,30 +116,24 @@ export function ThreatsPage() {
         )}
       </ControlBar>
 
-      {view === "map" ? (
-        <MapPage
-          embedded
-          initialActorId={mapActorId}
-          onOpenActor={handleOpenActor}
-        />
-      ) : (
-        <div className={`${pageContainer("wide")} space-y-2`}>
-          <div className="animate-fade-in pt-1 min-h-[480px]">
-            {mode === "rail" ? (
-              <ThreatsTab
-                actorLookup={snapshot?.actor_lookup || {}}
-                onOpenMap={handleOpenMap}
-              />
-            ) : (
-              <ActorsPage
-                embedded
-                onSelectActor={(actor) => handleOpenActor(actor.id)}
-              />
-            )}
-          </div>
-          {mode === "rail" && snapshot && <DiscoveryPanel snapshot={snapshot} />}
+      <div className={`${pageContainer("wide")} space-y-2`}>
+        <div className="animate-fade-in pt-1 min-h-[480px]">
+          {mode === "rail" ? (
+            <ThreatsTab
+              actorLookup={snapshot?.actor_lookup || {}}
+              onOpenMap={(actorId, timeDays) => {
+                window.location.href = threatMapHref(actorId, timeDays);
+              }}
+            />
+          ) : (
+            <ActorsPage
+              embedded
+              onSelectActor={(actor) => handleOpenActor(actor.id)}
+            />
+          )}
         </div>
-      )}
+        {mode === "rail" && snapshot && <DiscoveryPanel snapshot={snapshot} />}
+      </div>
     </div>
   );
 }

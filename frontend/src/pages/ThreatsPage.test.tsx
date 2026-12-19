@@ -99,14 +99,14 @@ function renderPage() {
   );
 }
 
-describe("ThreatsPage (統合ワークスペース)", () => {
-  it("既定でアクター/トリアージを表示し、全件表へ切り替えて MITRE 未レビューリンクを出せる", async () => {
+describe("ThreatsPage (アクター統合ワークスペース)", () => {
+  it("既定でトリアージを表示し、全件表へ切り替えて MITRE 未レビューリンクを出せる", async () => {
     mockResponses();
     renderPage();
 
     expect(await screen.findByText("Volt Typhoon")).toBeTruthy();
-    expect(screen.getByText("アクター")).toBeTruthy();
-    expect(screen.getByText("マップ")).toBeTruthy();
+    expect(screen.getByText("トリアージ")).toBeTruthy();
+    expect(screen.getByText("全件表")).toBeTruthy();
 
     fireEvent.click(screen.getByText("全件表"));
     expect(await screen.findByText("G1017")).toBeTruthy();

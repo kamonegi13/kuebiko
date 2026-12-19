@@ -30,12 +30,13 @@ export function actorDictHref(actorId: string): string {
   return `/app/intel/threats?mode=table&actor=${encodeURIComponent(actorId)}`;
 }
 
-// 脅威マップビュー (指定アクターの被害国強調 + 期間引継ぎ)。
+// 脅威マップビュー (独立ページ /app/map、指定アクターの被害国強調 + 期間引継ぎ)。
 export function threatMapHref(actorId?: string, days?: number | string): string {
-  const sp = new URLSearchParams({ view: "map" });
+  const sp = new URLSearchParams();
   if (actorId) sp.set("actor", actorId);
   if (days != null && String(days) !== "") sp.set("days", String(days));
-  return `/app/intel/threats?${sp.toString()}`;
+  const qs = sp.toString();
+  return qs ? `/app/map?${qs}` : "/app/map";
 }
 
 // ── 状況台帳 (situation) ──

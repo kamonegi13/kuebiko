@@ -9,11 +9,11 @@ import {
 } from "./nav";
 
 describe("サイドバーの束ね (tabGroup)", () => {
-  it("全項目が見える状態でサイドバーは 13 項目になる", () => {
+  it("全項目が見える状態でサイドバーは 14 項目になる", () => {
     const items = visibleSidebarGroups(false).flatMap((g) => g.items);
-    expect(items).toHaveLength(13);
+    expect(items).toHaveLength(14);
     expect(items.map((it) => it.label)).toEqual(
-      expect.arrayContaining(["脅威状況", "脅威", "レポート", "ニュース検索", "運用"]),
+      expect.arrayContaining(["脅威状況", "アクター", "脅威マップ", "レポート", "ニュース検索", "運用"]),
     );
   });
 
@@ -28,17 +28,21 @@ describe("サイドバーの束ね (tabGroup)", () => {
     }
   });
 
-  it("脅威は旧 3 画面の URL でも active・写し内になり、タブ帯を出さない", () => {
-    const threats = visibleSidebarGroups(false)
-      .flatMap((g) => g.items)
-      .find((it) => it.label === "脅威");
-    expect(threats).toBeDefined();
-    for (const path of ["/app/intel/threats", "/app/map", "/app/actors"]) {
-      expect(isActive(threats!, path)).toBe(true);
+  it("アクターは旧辞書 URL も active・写し内になり、脅威マップは独立項目になる", () => {
+    const items = visibleSidebarGroups(false).flatMap((g) => g.items);
+    const actors = items.find((it) => it.label === "アクター");
+    const map = items.find((it) => it.label === "脅威マップ");
+    expect(actors).toBeDefined();
+    expect(map).toBeDefined();
+    for (const path of ["/app/intel/threats", "/app/actors"]) {
+      expect(isActive(actors!, path)).toBe(true);
       expect(isOutsideMirror(path)).toBe(false);
     }
-    expect(isActive(threats!, "/app/eventnews")).toBe(false);
+    expect(isActive(actors!, "/app/map")).toBe(false);
+    expect(isActive(map!, "/app/map")).toBe(true);
+    expect(isOutsideMirror("/app/map")).toBe(false);
     expect(tabSiblings("/app/intel/threats", false)).toEqual([]);
+    expect(tabSiblings("/app/map", false)).toEqual([]);
   });
 
   it("束ねる相手が 1 つしか見えないときは元の項目のまま (readonly の運用)", () => {
