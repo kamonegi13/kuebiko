@@ -44,6 +44,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "インテリジェンス",
     items: [
+      { href: "/app/threat-situation", mirror: true, tabGroup: "問いと状況", label: "脅威状況", Icon: HelpCircle, prefixes: ["/app/threat-situation"] },
       { href: "/app/questions", mirror: true, tabGroup: "問いと状況", label: "PIR (問い)", Icon: HelpCircle, prefixes: ["/app/questions"] },
       { href: "/app/pir", mirror: true, tabGroup: "問いと状況", label: "SIR / Spotlight", Icon: Flag, prefixes: ["/app/pir"] },
       { href: "/app/intel/synthesis", mirror: true, tabGroup: "問いと状況", label: "現況", Icon: FileText, exact: ["/app/intel", "/app/intel/"], prefixes: ["/app/intel/synthesis"] },

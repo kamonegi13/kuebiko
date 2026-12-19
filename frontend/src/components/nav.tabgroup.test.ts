@@ -36,8 +36,9 @@ describe("サイドバーの束ね (tabGroup)", () => {
 });
 
 describe("兄弟タブ (tabSiblings)", () => {
-  it("現況のページでは 問い・SIR・現況・国家情勢 が出る", () => {
+  it("現況のページでは 脅威状況・問い・SIR・現況・国家情勢 が出る", () => {
     expect(tabSiblings("/app/intel/synthesis", false).map((it) => it.label)).toEqual([
+      "脅威状況",
       "PIR (問い)",
       "SIR / Spotlight",
       "現況",

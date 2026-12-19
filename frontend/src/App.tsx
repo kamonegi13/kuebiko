@@ -27,6 +27,7 @@ import { FlowPage } from "./pages/FlowPage";
 import { MapPage } from "./pages/MapPage";
 import { JpCiBoardPage } from "./pages/JpCiBoardPage";
 import { QuestionsPage } from "./pages/QuestionsPage";
+import { ThreatSituationPage } from "./pages/ThreatSituationPage";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { useRuntimeFlags, shouldHideFullOnly } from "./hooks/useRuntimeFlags";
 import { isOutsideMirror } from "./components/nav";
@@ -56,6 +57,7 @@ type Route =
   | { kind: "flow" }
   | { kind: "map" }
   | { kind: "questions" }
+  | { kind: "threat-situation" }
   | { kind: "jpci" }
   | { kind: "schedule" }
   | { kind: "pir-list" }
@@ -155,6 +157,7 @@ function parseRoute(): Route {
     return { kind: "config" };
   }
   if (p === "/app/questions") return { kind: "questions" };
+  if (p === "/app/threat-situation") return { kind: "threat-situation" };
   if (p === "/app/jpci") return { kind: "jpci" };
   if (p === "/app/schedule") return { kind: "schedule" };
   // SIR: 閲覧は /app/pir、**定義の編集は設定配下** (S4、CLAUDE.md §11)。
@@ -233,6 +236,7 @@ export default function App() {
       {effectiveRoute.kind === "flow" && <FlowPage />}
       {effectiveRoute.kind === "map" && <MapPage />}
       {effectiveRoute.kind === "questions" && <QuestionsPage />}
+      {effectiveRoute.kind === "threat-situation" && <ThreatSituationPage />}
       {effectiveRoute.kind === "jpci" && <JpCiBoardPage />}
       {effectiveRoute.kind === "schedule" && <JobsConsolePage />}
       {effectiveRoute.kind === "pir-list" && <PirListPage />}
