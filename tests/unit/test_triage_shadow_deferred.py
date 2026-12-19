@@ -70,7 +70,7 @@ async def test_filter_defers_shadow_without_calling_llm_and_keeps_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Arrange
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+    monkeypatch.setattr("src.tools.triage_shadow.shadow_sample_size", lambda: 20)
     monkeypatch.setenv("INGEST_RULE_V2", "0")
     llm: Any = AsyncMock()
     llm.generate_structured.return_value = TriageDecision(importance="medium", reason="実害")
@@ -101,7 +101,7 @@ async def test_filter_defers_shadow_without_calling_llm_and_keeps_output(
 
 @pytest.mark.asyncio
 async def test_skipped_when_remaining_budget_is_low(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+    monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
     repo = MagicMock()
     low = SHADOW_SAFETY_MARGIN_SECONDS + SHADOW_MIN_USABLE_SECONDS - 1.0
 
@@ -113,7 +113,7 @@ async def test_skipped_when_remaining_budget_is_low(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.asyncio
 async def test_records_rows_when_budget_is_ample(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+    monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
     repo = MagicMock()
     fake = AsyncMock(return_value=[_row(1)])
     monkeypatch.setattr("src.pipeline.triage_shadow_deferred.run_triage_shadow", fake)
@@ -131,7 +131,7 @@ async def test_records_rows_when_budget_is_ample(monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.asyncio
 async def test_unbounded_budget_runs_with_default_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+    monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
     repo = MagicMock()
     fake = AsyncMock(return_value=[_row(1)])
     monkeypatch.setattr("src.pipeline.triage_shadow_deferred.run_triage_shadow", fake)
@@ -145,7 +145,7 @@ async def test_unbounded_budget_runs_with_default_cap(monkeypatch: pytest.Monkey
 
 @pytest.mark.asyncio
 async def test_timeout_and_errors_do_not_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+    monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
     repo = MagicMock()
 
     async def _slow(*_a: Any, **_k: Any) -> list[TriageShadowRow]:
@@ -167,9 +167,8 @@ async def test_timeout_and_errors_do_not_propagate(monkeypatch: pytest.MonkeyPat
 
 @pytest.mark.asyncio
 async def test_disabled_or_no_repo_is_noop(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "0")
     assert await _run(_AMPLE, MagicMock()) == 0
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+    monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
     assert await _run(_AMPLE, None) == 0
 
 

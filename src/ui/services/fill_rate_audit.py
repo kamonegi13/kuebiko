@@ -388,7 +388,7 @@ METRICS: tuple[FillMetric, ...] = (
         None,
     ),
     # triage 影子記録 (2026-10-08、M4、docs/importance_relevance_redesign.md §6)。
-    # 既定で全 posted 記事の一部 (TRIAGE_SHADOW_PER_RUN 件/run) にしか付かないため
+    # 既定で全 posted 記事の一部 (停止前の影子記録) にしか付かないため
     # 被覆率そのものは低くて正常 — 監視対象は**完全な沈黙** (供給が止まったこと)。
     # rejected (非 posted) の影子記録はこの母集団 (articles.status='posted') に出ないため、
     # この指標は「記録が生きているか」の生存証明に限る (件数の目安は API 側で見る)。

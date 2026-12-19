@@ -687,7 +687,7 @@ CREATE TABLE IF NOT EXISTS org_alias_dict (
 -- triage 影子記録 (2026-10-08、M4、docs/importance_relevance_redesign.md §6)。s23 投入前に
 -- 「平たい triage (TRIAGE_FLAT) + 取り込み時ヒント (src.cti.ingest_relevance)」の新しい
 -- 取り込み判定を、本番 (現行 triage) の判定と並べて記録する安全網。本番の判定は変えない
--- (記録のみ)。1 run あたり TRIAGE_SHADOW_PER_RUN 件まで。retention 60 日。
+-- (記録のみ)。1 run あたりの件数上限あり (停止・旗撤去済)。retention 60 日。
 -- title/feed_title は articles 行に依存しない (落選記事は articles 行が無い、
 -- triage_rejections と同じ理由で直接保存する)。
 CREATE TABLE IF NOT EXISTS triage_shadow (

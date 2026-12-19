@@ -1,7 +1,7 @@
 """M4 の triage 影子記録オーケストレーション (2026-10-08)。
 
-``src.pipeline.filters._filter_by_triage`` が本番の triage 判定を終えたあとに呼ぶ。
-最大 ``TRIAGE_SHADOW_PER_RUN`` 件 (既定 20、0 で無効) を対象に、平たい triage
+``src.pipeline.filters._filter_by_triage`` が呼ぶ補助経路。11-28 に旗撤去済 (既定 0 = 無効)。
+``limit`` を明示した呼び出しのみ平たい triage
 (``ArticleTriage.triage_flat``) + 取り込み時ヒント (``src.cti.ingest_relevance``) で
 判定し直し、現行判定と並べて ``triage_shadow`` に記録する。**本番の取り込み判定・
 配信は一切変えない** (記録のみ)。
@@ -36,10 +36,7 @@ from src.tools.text_utils import strip_html as _strip_html
 
 _log = get_logger(__name__)
 
-_PER_RUN_ENV = "TRIAGE_SHADOW_PER_RUN"
 _BUDGET_ENV = "TRIAGE_SHADOW_BUDGET_SECONDS"
-#: 既定 20 件/run・常時 ON (M4 の安全網、2026-10-08)。0 で無効化。
-_DEFAULT_PER_RUN = 20
 _DEFAULT_BUDGET_SECONDS = 180.0
 #: triage 本体の既定同時実行数 (5) より絞る — 影子記録は本処理の余力で回す補助経路
 _CONCURRENCY = 3
@@ -49,15 +46,8 @@ _MEDIUM_PLUS = frozenset({"medium", "high"})
 
 
 def shadow_sample_size() -> int:
-    """1 run あたりの影子記録対象件数 (env override → 既定 20、0 以下は無効)。"""
-    raw = os.environ.get(_PER_RUN_ENV, "").strip()
-    if not raw:
-        return _DEFAULT_PER_RUN
-    try:
-        n = int(raw)
-    except ValueError:
-        return _DEFAULT_PER_RUN
-    return max(0, n)
+    """1 run あたりの影子記録対象件数 (11-28 停止・旗撤去済のため常に 0)。"""
+    return 0
 
 
 def _budget_seconds() -> float:
@@ -132,6 +122,7 @@ async def run_triage_shadow(
     relevance_embedder: EmbeddingClient | None = None,
     relevance_cascade_llm: LLMClient | None = None,
     budget_seconds: float | None = None,
+    limit: int | None = None,
 ) -> list[TriageShadowRow]:
     """最大 N 件を平たい triage + 取り込みヒントで判定し直し、影子記録を組み立てる。
 
@@ -145,8 +136,9 @@ async def run_triage_shadow(
 
     ``budget_seconds`` (2026-10-31): 時間予算の上書き (未指定は環境変数 → 既定 180 秒)。
     run 末尾へ後ろ倒しした呼び出し側が、親の timeout までの残り時間で絞るために使う。
+    ``limit``: 件数上限 (未指定は ``shadow_sample_size()`` = 0 で無効)。
     """
-    n = shadow_sample_size()
+    n = shadow_sample_size() if limit is None else max(0, limit)
     if n <= 0 or not decisions:
         return []
 

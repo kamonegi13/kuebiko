@@ -72,7 +72,6 @@ def _article() -> Article:
 async def _run_twice(monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository) -> AsyncMock:
     monkeypatch.setattr(reuse_mod, "RunHistoryRepository", lambda: repo)
     monkeypatch.setenv("TRIAGE_GEO_RESCUE", "0")
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "0")  # M4 の影の判定は数に入れない
     llm = AsyncMock()
     llm.model = "m1"
     llm.generate_structured = AsyncMock(

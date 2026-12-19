@@ -28,26 +28,12 @@ def _article(i: int, title: str = "記事") -> Article:
     )
 
 
-def test_shadow_sample_size_defaults_to_20(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("TRIAGE_SHADOW_PER_RUN", raising=False)
-    assert shadow_sample_size() == 20
-
-
-def test_shadow_sample_size_zero_disables(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "0")
+def test_shadow_sample_size_is_always_zero() -> None:
     assert shadow_sample_size() == 0
 
 
-def test_shadow_sample_size_invalid_falls_back_to_default(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "not-a-number")
-    assert shadow_sample_size() == 20
-
-
 @pytest.mark.asyncio
-async def test_disabled_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "0")
+async def test_disabled_by_default_returns_empty() -> None:
     llm = AsyncMock()
     rows = await run_triage_shadow(
         [(_article(1), "low", False)], llm=llm, keep_importance={"high", "medium"}
@@ -57,10 +43,7 @@ async def test_disabled_returns_empty(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_builds_row_with_new_kept_from_flat_importance(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "5")
+async def test_builds_row_with_new_kept_from_flat_importance() -> None:
     llm = AsyncMock()
     llm.generate_structured = AsyncMock(
         return_value=TriageDecision(importance="medium", reason="平たい判定で medium")
@@ -69,6 +52,7 @@ async def test_builds_row_with_new_kept_from_flat_importance(
         [(_article(1, "無関係な記事"), "low", False)],
         llm=llm,
         keep_importance={"high", "medium"},
+        limit=5,
     )
     assert len(rows) == 1
     row = rows[0]
@@ -80,10 +64,7 @@ async def test_builds_row_with_new_kept_from_flat_importance(
 
 
 @pytest.mark.asyncio
-async def test_new_kept_true_when_hint_fires_even_if_flat_low(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "5")
+async def test_new_kept_true_when_hint_fires_even_if_flat_low() -> None:
     llm = AsyncMock()
     llm.generate_structured = AsyncMock(
         return_value=TriageDecision(importance="low", reason="平たい判定は low")
@@ -92,6 +73,7 @@ async def test_new_kept_true_when_hint_fires_even_if_flat_low(
         [(_article(1, "日本の重要インフラ企業への攻撃"), "low", False)],
         llm=llm,
         keep_importance={"high", "medium"},
+        limit=5,
     )
     assert len(rows) == 1
     row = rows[0]
@@ -102,22 +84,20 @@ async def test_new_kept_true_when_hint_fires_even_if_flat_low(
 
 
 @pytest.mark.asyncio
-async def test_sample_capped_at_per_run_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "2")
+async def test_sample_capped_at_per_run_limit() -> None:
     llm = AsyncMock()
     llm.generate_structured = AsyncMock(return_value=TriageDecision(importance="low", reason=""))
     decisions = [(_article(i), "low", False) for i in range(5)]
-    rows = await run_triage_shadow(decisions, llm=llm, keep_importance={"high", "medium"})
+    rows = await run_triage_shadow(decisions, llm=llm, keep_importance={"high", "medium"}, limit=2)
     assert len(rows) == 2
 
 
 @pytest.mark.asyncio
-async def test_single_article_failure_is_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "5")
+async def test_single_article_failure_is_swallowed() -> None:
     llm = AsyncMock()
     llm.generate_structured = AsyncMock(side_effect=RuntimeError("llm down"))
     rows = await run_triage_shadow(
-        [(_article(1), "low", False)], llm=llm, keep_importance={"high", "medium"}
+        [(_article(1), "low", False)], llm=llm, keep_importance={"high", "medium"}, limit=5
     )
     # triage_flat 自体が fail-open で medium を返すため、ここでは例外は飲まれて行は作られる
     assert len(rows) == 1
@@ -174,14 +154,14 @@ def _sigmoid_inv_above(threshold: float) -> float:
 
 
 @pytest.mark.asyncio
-async def test_no_embedder_leaves_jp_fields_none(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "5")
+async def test_no_embedder_leaves_jp_fields_none(tmp_path: Path) -> None:
     llm = AsyncMock()
     llm.generate_structured = AsyncMock(return_value=TriageDecision(importance="low", reason=""))
     rows = await run_triage_shadow(
-        [(_article(1, "無関係"), "low", False)], llm=llm, keep_importance={"high", "medium"}
+        [(_article(1, "無関係"), "low", False)],
+        llm=llm,
+        keep_importance={"high", "medium"},
+        limit=5,
     )
     assert len(rows) == 1
     row = rows[0]
@@ -196,7 +176,6 @@ async def test_no_embedder_leaves_jp_fields_none(
 async def test_cascade_fires_above_band_without_llm_call(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "5")
     load_relevance_jp_model.cache_clear()
     model_path = _write_jp_model(tmp_path)
     monkeypatch.setattr(
@@ -218,6 +197,7 @@ async def test_cascade_fires_above_band_without_llm_call(
         keep_importance={"high", "medium"},
         relevance_embedder=embedder,  # type: ignore[arg-type]
         relevance_cascade_llm=cascade_llm,
+        limit=5,
     )
     assert len(rows) == 1
     row = rows[0]
@@ -232,7 +212,6 @@ async def test_cascade_fires_above_band_without_llm_call(
 async def test_cascade_asks_llm_inside_band(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "5")
     load_relevance_jp_model.cache_clear()
     model_path = _write_jp_model(tmp_path)
     monkeypatch.setattr(
@@ -255,6 +234,7 @@ async def test_cascade_asks_llm_inside_band(
         keep_importance={"high", "medium"},
         relevance_embedder=embedder,  # type: ignore[arg-type]
         relevance_cascade_llm=cascade_llm,
+        limit=5,
     )
     assert len(rows) == 1
     row = rows[0]
@@ -269,7 +249,6 @@ async def test_cascade_asks_llm_inside_band(
 async def test_cascade_not_fired_below_band_without_llm_call(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "5")
     load_relevance_jp_model.cache_clear()
     model_path = _write_jp_model(tmp_path)
     monkeypatch.setattr(
@@ -291,6 +270,7 @@ async def test_cascade_not_fired_below_band_without_llm_call(
         keep_importance={"high", "medium"},
         relevance_embedder=embedder,  # type: ignore[arg-type]
         relevance_cascade_llm=cascade_llm,
+        limit=5,
     )
     assert len(rows) == 1
     row = rows[0]

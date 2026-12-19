@@ -3688,7 +3688,7 @@ class TestTriageShadowDeferred:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # Arrange: 影の記録の呼び出し時点で DB に何があるかを捕まえる
-        monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+        monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
         seen_at_call: dict[str, Any] = {}
 
         async def _spy(decisions: Any, **kw: Any) -> int:
@@ -3713,12 +3713,14 @@ class TestTriageShadowDeferred:
         tmp_path: Any,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        # Arrange / Act: 影の記録あり (既定 20) と無し (0) で同じ入力を流す
-        monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "0")
+        # Arrange / Act: 影の記録あり (20) と無し (既定 0) で同じ入力を流す
+        monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 0)
+        monkeypatch.setattr("src.tools.triage_shadow.shadow_sample_size", lambda: 0)
         _r0, total_off, out_off = await self._run(
             template=template, app_cfg=app_cfg, tmp_path=tmp_path, name="off"
         )
-        monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+        monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
+        monkeypatch.setattr("src.tools.triage_shadow.shadow_sample_size", lambda: 20)
         _r1, total_on, out_on = await self._run(
             template=template, app_cfg=app_cfg, tmp_path=tmp_path, name="on"
         )
@@ -3737,7 +3739,7 @@ class TestTriageShadowDeferred:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # Arrange: 親の timeout までの残りが余白 (60 秒) + 下限 (30 秒) に満たない
-        monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "20")
+        monkeypatch.setattr("src.pipeline.triage_shadow_deferred.shadow_sample_size", lambda: 20)
 
         # Act
         _repo, total, outputs = await self._run(

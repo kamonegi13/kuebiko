@@ -393,7 +393,7 @@ async def _filter_by_triage(
 
     # M4 影子記録 (2026-10-08): 現行判定 (importance in keep_importance、max_keep の
     # 枠あふれは数えない) と平たい triage + 取り込みヒントを並べて記録する安全網。
-    # TRIAGE_SHADOW_PER_RUN=0 または対象無しなら no-op (shadow_rows=[])。
+    # 旗撤去済 (既定 0 = no-op)。
     # ``shadow_defer_out`` を渡されたら (2026-10-31) 判定の入力だけ渡して**ここでは回さない**:
     # 影の LLM 呼び出し (約 28 秒/run) は出力に効かないので、記事処理と永続化の後ろへ
     # 呼び出し側が回す (``pipeline.triage_shadow_deferred``)。

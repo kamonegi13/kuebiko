@@ -255,9 +255,6 @@ services:
       PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS: ${PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS:-150}
       # 着手済み記事の timeout を持ち時間の残り − 90 秒で頭打ちにする (1=有効 / 0=従来の 600 秒固定)。切れた記事は errors でなく繰越
       ARTICLE_TIMEOUT_BUDGET_CAP: ${ARTICLE_TIMEOUT_BUDGET_CAP:-1}
-      # triage の影の記録の 1 回あたりの件数 (0 で止める、10-31 から run の最後で回す)。
-      # 11-28: 0 (M4 の安全網。本番が平たい triage になり同じ判定の二重呼び出しになっていた。約 370 回/日)
-      TRIAGE_SHADOW_PER_RUN: ${TRIAGE_SHADOW_PER_RUN:-0}
       # 記事本文 (body / body_ja / linked_context) を N 日で NULL 化する日次 purge。0 = 消さない
       # (2026-10-29 の既定、本文はローカルに全て残す)。90 = 従来の GC-root つき 90 日 purge に戻す。
       BODY_PURGE_DAYS: ${BODY_PURGE_DAYS:-0}
