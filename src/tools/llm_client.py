@@ -16,6 +16,7 @@ Phase 1 着手時の暫定: Gemma 4 31B が Ollama に未公開の間は
 from __future__ import annotations
 
 import json
+import os
 import time
 from abc import ABC, abstractmethod
 from typing import Any, Protocol, TypeVar
@@ -302,6 +303,7 @@ class OllamaClient(LLMClient):
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         client: ollama.AsyncClient | None = None,
         num_ctx: int | None = None,
+        keep_alive: str | int | None = None,
         step: str | None = None,
         usage_recorder: LocalUsageRecorder | None = None,
         is_fallback: bool = False,
@@ -317,6 +319,13 @@ class OllamaClient(LLMClient):
         self._timeout_seconds = timeout_seconds
         # num_ctx は None の間 Ollama 既定に委譲 (現挙動)。明示時のみ options に載せる。
         self._num_ctx = num_ctx
+        # Ollama keep_alive (既定 5m では pair_judge 中に n20rd が落ちて 131 回/週の再ロード)。
+        # 未指定時は OLLAMA_KEEP_ALIVE 環境変数を参照し、空なら Ollama 既定に委譲する。
+        if keep_alive is not None:
+            self._keep_alive: str | int | None = keep_alive
+        else:
+            env_ka = os.environ.get("OLLAMA_KEEP_ALIVE", "").strip()
+            self._keep_alive = env_ka or None
         if client is None:
             self._client = ollama.AsyncClient(host=base_url, timeout=timeout_seconds)
         else:
@@ -511,6 +520,8 @@ class OllamaClient(LLMClient):
             kwargs["format"] = format_schema
         if think is not None:
             kwargs["think"] = think
+        if self._keep_alive is not None:
+            kwargs["keep_alive"] = self._keep_alive
 
         start = time.monotonic()
         try:

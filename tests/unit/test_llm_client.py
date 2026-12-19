@@ -419,6 +419,34 @@ class TestErrorMapping:
             await client.generate("hi")
 
 
+class TestKeepAlive:
+    @pytest.mark.asyncio
+    async def test_sends_keep_alive_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        captured: dict[str, object] = {}
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            captured.update(json.loads(req.content.decode("utf-8")))
+            return httpx.Response(200, json=_ok_chat_response("ok"))
+
+        monkeypatch.setenv("OLLAMA_KEEP_ALIVE", "30m")
+        client = _build_ollama_client(handler)
+        await client.generate("hi")
+        assert captured.get("keep_alive") == "30m"
+
+    @pytest.mark.asyncio
+    async def test_omits_keep_alive_when_unset(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        captured: dict[str, object] = {}
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            captured.update(json.loads(req.content.decode("utf-8")))
+            return httpx.Response(200, json=_ok_chat_response("ok"))
+
+        monkeypatch.delenv("OLLAMA_KEEP_ALIVE", raising=False)
+        client = _build_ollama_client(handler)
+        await client.generate("hi")
+        assert "keep_alive" not in captured
+
+
 class TestRepairTruncatedJson:
     """Phase B: Ollama structured output の末尾切断 JSON 救済。"""
 

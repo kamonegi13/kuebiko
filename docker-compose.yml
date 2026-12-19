@@ -97,6 +97,8 @@ services:
       # コンテナから host の Ollama に届く既定。UI (モデルタブ) の編集が .env に保存され、
       # コンテナ再作成時にここへ補間される (設定・死活の画面統合 P3 — .env が SSoT)。
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      # 2 枠常駐 (S/N) の再ロード防止 (既定 5m では pair_judge 中に n20rd が落ちて 131 回/週再ロード)
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       # PostgreSQL 接続先 (Phase Y 移行済・本番の SSoT。未設定時のみ SQLite fallback)
       DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:-cti_local_dev}@postgres:5432/kuebiko
       # 案 B: Discord 投稿先を config 駆動 rule engine (DB の routing ルール) で決定。
@@ -558,6 +560,8 @@ services:
       LC_ALL: ja_JP.UTF-8
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      # 2 枠常駐 (S/N) の再ロード防止 (既定 5m では pair_judge 中に n20rd が落ちて 131 回/週再ロード)
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       READ_ONLY: "1"
       DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:-cti_local_dev}@postgres:5432/kuebiko
       # 閲覧専用インスタンスでも PIR 表示を full と一致させる (signal-first / LLM 判定同期)。
