@@ -123,7 +123,7 @@ function renderTabControls(
 // 全幅フラット border-b の sticky バー (シームレス)。border/bg は全幅のままだが、
 // 内側のコントロールは pageContainer と同じ max-w-[1680px] + 中央寄せ + 同一 padding に
 // 制約し、下のコンテンツと左右端を揃える (ワイド画面でのズレ解消)。
-function ControlBar({ children }: { children: React.ReactNode }) {
+export function ControlBar({ children }: { children: React.ReactNode }) {
   return (
     <div className="md:sticky md:top-12 z-20 backdrop-blur-md bg-bg/95 border-b border-border-subtle">
       <div className="mx-auto w-full max-w-[1680px] px-4 md:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-1.5 md:gap-2.5">

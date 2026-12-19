@@ -1,10 +1,13 @@
-// ④ 国別の状況パネル (焦点 4 カ国 + 「他国…」で選んだ任意の ISO 国コードを表示)。
-// ページ遷移リンクは置かず、問い・Spotlight・判定の詳細は右ドロワーで開く。
+// ④ 国別の相関パネル (重点 4 カ国 + 「他国…」で選んだ任意の ISO 国コード)。
+// 折りたたみを開かず相関できるよう:
+//   上段: 常設の問い (答え + 指標) × Spotlight 要旨 (7日 + 主要事象)
+//   中段: テンポ折れ線 + 4 面 FacePanel (アクター / 標的分野 / 動機 / 最新記事) — 常時展開
+//   下段: 現況の判定 (主張 + 確度 + 根拠件数 + 次に見る指標) — 詳細は右ドロワー
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import type { PostureCard } from "../../api/jpci";
 import type { SpotlightSummary } from "../../api/spotlight";
 import type { SynthesisByNationBucket, SynthesisByNationJudgment } from "../../api/types";
+import { Seg } from "../../components/Shell";
 import { POSTURE_CONF_TONE } from "../../components/jpci/Badges";
 import { vocabLabel } from "../../hooks/useVocab";
 import {
@@ -13,13 +16,16 @@ import {
   questionsForNation,
   resolveCountrySpotlight,
   sortJudgmentsByPriority,
-  splitLeadSentence,
   type FocusNation,
 } from "./model";
 import { NationSituationInline } from "./NationSituationInline";
-import { CONF_LEFT_BAR, TOGGLE_BTN_CLS } from "./styles";
 
-const DEFAULT_JUDGMENTS_SHOWN = 5;
+const DEFAULT_JUDGMENTS_SHOWN = 6;
+
+const FILTER_ITEMS: { v: "all" | "priority"; label: string }[] = [
+  { v: "all", label: "すべて" },
+  { v: "priority", label: "高・中のみ" },
+];
 
 interface NationDetailPanelProps {
   readonly iso: string;
@@ -33,7 +39,7 @@ interface NationDetailPanelProps {
   readonly onOpenJudgment: (judgment: SynthesisByNationJudgment) => void;
 }
 
-function QuestionSummaryCard({
+function QuestionCard({
   q,
   moved,
   onOpen,
@@ -42,98 +48,110 @@ function QuestionSummaryCard({
   moved: boolean;
   onOpen: () => void;
 }) {
-  const bar = q.assessed
-    ? (CONF_LEFT_BAR[q.confidence] ?? "border-l-border-strong")
-    : "border-l-border-default";
-  const parts = splitLeadSentence(q.claim || "");
-
+  const openInds = q.indicators.filter((i) => i.status === "open").slice(0, 2);
   return (
-    <article
-      className={`rounded-lg border border-border-default border-l-4 ${bar} bg-bg/40 p-3.5 space-y-2.5`}
-    >
-      <div className="space-y-1.5">
-        <div className="text-[12px] text-fg-muted leading-snug">{q.question}</div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span
-            className={`px-1.5 py-px rounded border font-semibold ${
-              q.assessed
-                ? (POSTURE_CONF_TONE[q.confidence] ?? "border-border-default text-fg-subtle")
-                : "border-border-default text-fg-subtle bg-surface-3/40"
-            }`}
-          >
-            {q.assessed ? vocabLabel("confidence", q.confidence) : "未評価"}
-          </span>
-          {moved && (
-            <span className="px-1.5 py-px rounded border border-warning/40 bg-warning-soft text-warning font-semibold">
-              24h 以内に変化
-            </span>
-          )}
-          <span className="text-fg-subtle">評価根拠 {q.evidence_counted_30d} 件 (30 日)</span>
-        </div>
-      </div>
-
-      {!q.assessed ? (
-        <p className="m-0 text-[12.5px] text-fg-subtle">帰属済みの証拠が無く未評価</p>
-      ) : (
-        <div className="rounded bg-surface-2 px-3 py-2 space-y-1">
-          <div className="text-[10.5px] font-semibold tracking-wider text-accent uppercase">
-            答えの要点
-          </div>
-          <div className="text-[14px] font-bold leading-snug text-fg">
-            {q.leading_label || parts.lead}
-          </div>
-          {q.leading_label && parts.lead && (
-            <p className="m-0 text-[12.5px] leading-relaxed text-fg-muted">{parts.lead}</p>
-          )}
-        </div>
-      )}
-
-      <div>
-        <button type="button" onClick={onOpen} className={TOGGLE_BTN_CLS}>
-          <ChevronRight className="size-3.5" />
-          問いの詳細・推移・根拠を見る
+    <div className="bg-surface-1 border border-border-subtle rounded-lg p-3.5 space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="text-[12px] text-fg-subtle leading-snug flex-1 min-w-0">{q.question}</div>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="text-[12px] text-accent hover:text-accent-hover shrink-0 cursor-pointer"
+        >
+          詳細・推移 →
         </button>
       </div>
-    </article>
+      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+        <span
+          className={`px-1.5 py-px rounded border font-semibold ${
+            q.assessed
+              ? (POSTURE_CONF_TONE[q.confidence] ?? "border-border-subtle text-fg-subtle")
+              : "border-border-subtle text-fg-subtle bg-surface-2"
+          }`}
+        >
+          {q.assessed ? vocabLabel("confidence", q.confidence) : "未評価"}
+        </span>
+        {moved && (
+          <span className="px-1.5 py-px rounded bg-warning-soft text-warning font-semibold">
+            24h 変化
+          </span>
+        )}
+        <span className="text-fg-subtle tnum">評価根拠 {q.evidence_counted_30d} 件 (30日)</span>
+      </div>
+      <div className="text-[14px] font-bold text-fg leading-snug">
+        {q.assessed ? (q.leading_label || q.claim) : "帰属済みの証拠が無く未評価"}
+      </div>
+      {q.assessed && q.claim && (
+        <p className="m-0 text-[12.5px] leading-relaxed text-fg-muted line-clamp-2">{q.claim}</p>
+      )}
+      {(q.fired_indicators.length > 0 || openInds.length > 0) && (
+        <div className="pt-1.5 border-t border-border-subtle space-y-1 text-[12px]">
+          {q.fired_indicators.slice(0, 2).map((f) => (
+            <div key={f} className="flex items-baseline gap-1.5 text-fg">
+              <span className="px-1 rounded bg-warning-soft text-warning text-[10.5px] font-semibold shrink-0">
+                発火
+              </span>
+              <span className="truncate">{f}</span>
+            </div>
+          ))}
+          {openInds.map((ind) => (
+            <div key={ind.indicator} className="flex items-baseline gap-1.5 text-fg-muted">
+              <span className="px-1 rounded border border-border-subtle text-fg-subtle text-[10.5px] shrink-0">
+                監視
+              </span>
+              <span className="truncate">{ind.indicator}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
-function JudgmentRow({
+function JudgmentItem({
   j,
   onOpen,
 }: {
   j: SynthesisByNationJudgment;
   onOpen: () => void;
 }) {
-  const parts = splitLeadSentence(j.claim);
-  const bar = CONF_LEFT_BAR[j.confidence] ?? "border-l-border-strong";
-
   return (
-    <li
-      className={`rounded-md border border-border-subtle border-l-2 ${bar} bg-bg/30 px-3 py-2.5 space-y-1.5`}
-    >
-      <div className="flex flex-wrap items-center gap-2 text-[11px]">
-        <span
-          className={`px-1.5 py-px rounded border font-semibold ${
-            POSTURE_CONF_TONE[j.confidence] ?? "border-border-default text-fg-subtle"
-          }`}
-        >
-          {vocabLabel("confidence", j.confidence)}
-        </span>
-        <span className="text-fg-subtle">根拠 {j.evidence_count} 件</span>
-        {j.ledger_now?.differs && (
-          <span className="px-1.5 py-px rounded border border-warning/40 bg-warning-soft text-warning font-semibold">
-            台帳で更新あり
+    <li className="bg-surface-1 border border-border-subtle rounded-lg px-3.5 py-2.5 space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`px-1.5 py-px rounded border font-semibold ${
+              POSTURE_CONF_TONE[j.confidence] ?? "border-border-subtle text-fg-subtle"
+            }`}
+          >
+            {vocabLabel("confidence", j.confidence)}
           </span>
-        )}
-      </div>
-      <div className="text-[13px] font-medium leading-relaxed text-fg">{parts.lead}</div>
-      <div>
-        <button type="button" onClick={onOpen} className={TOGGLE_BTN_CLS}>
-          <ChevronRight className="size-3" />
-          判定の詳細・指標を見る
+          <span className="text-fg-subtle tnum">根拠 {j.evidence_count} 件</span>
+          {j.ledger_now?.differs && (
+            <span className="px-1.5 py-px rounded bg-warning-soft text-warning font-semibold">
+              台帳で更新あり
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="text-[12px] text-accent hover:text-accent-hover cursor-pointer"
+        >
+          詳細 →
         </button>
       </div>
+      <p className="m-0 text-[13px] leading-relaxed text-fg">{j.claim}</p>
+      {j.indicators.length > 0 && (
+        <div className="text-[12px] text-fg-subtle flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1 border-t border-border-subtle">
+          <span className="font-semibold text-fg-muted">次に見る指標:</span>
+          {j.indicators.slice(0, 2).map((ind) => (
+            <span key={ind} className="text-fg-muted">
+              ・{ind}
+            </span>
+          ))}
+        </div>
+      )}
     </li>
   );
 }
@@ -156,207 +174,163 @@ export function NationDetailPanel({
   const confCounts = countJudgmentsByConfidence(sortedJudgments);
   const related = bucket?.events ?? [];
 
-  const [onlyPriority, setOnlyPriority] = useState(false);
+  const [filterMode, setFilterMode] = useState<"all" | "priority">("all");
   const [showAllJudgments, setShowAllJudgments] = useState(false);
 
   useEffect(() => {
-    setOnlyPriority(false);
+    setFilterMode("all");
     setShowAllJudgments(false);
   }, [iso]);
 
-  const filteredJudgments = onlyPriority
-    ? sortedJudgments.filter((j) => j.confidence === "high" || j.confidence === "moderate")
-    : sortedJudgments;
+  const filteredJudgments =
+    filterMode === "priority"
+      ? sortedJudgments.filter((j) => j.confidence === "high" || j.confidence === "moderate")
+      : sortedJudgments;
   const visibleJudgments = showAllJudgments
     ? filteredJudgments
     : filteredJudgments.slice(0, DEFAULT_JUDGMENTS_SHOWN);
   const hiddenCount = Math.max(0, filteredJudgments.length - visibleJudgments.length);
 
   return (
-    <div className="bg-surface-1 border border-border-default rounded-lg overflow-hidden">
-      <div className="bg-surface-2 border-b border-border-default px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h3 className="m-0 text-[16px] font-bold text-fg">{label}</h3>
-          <span className="text-[11.5px] text-fg-muted">
-            {focusNation
-              ? `常設の問い ${nationQs.length} 問 / 判定 ${sortedJudgments.length} 件`
-              : `ISO: ${iso} · 国家情勢データ`}
-          </span>
+    <div className="space-y-4">
+      {!focusNation && (
+        <div className="rounded-lg border border-border-subtle bg-surface-1 px-3.5 py-2.5 text-[12.5px] text-fg-muted">
+          {label} ({iso}) は重点 4 カ国 (中国・北朝鮮・ロシア・イラン) 外のため、国家情勢データのみ表示しています。
         </div>
-      </div>
+      )}
 
-      <div className="p-4 space-y-5">
-        {!focusNation && (
-          <p className="m-0 rounded border border-border-default bg-surface-2/60 px-3 py-2 text-[12.5px] text-fg-muted">
-            {label} ({iso}) は常設の問い・国別現況の重点 4 カ国 (中国・北朝鮮・ロシア・イラン) 外のため、国家情勢データのみ表示しています。
-          </p>
-        )}
+      {/* 上段: 姿勢の結論 × Spotlight 要旨 (並べて相関) */}
+      {focusNation && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {nationQs.length === 0 ? (
+              <div className="md:col-span-2 bg-surface-1 border border-border-subtle rounded-lg p-4 text-[13px] text-fg-subtle">
+                この国に紐づく常設の問いはありません。
+              </div>
+            ) : (
+              nationQs.map((q) => (
+                <QuestionCard
+                  key={q.situation_id}
+                  q={q}
+                  moved={movedIds.has(q.situation_id)}
+                  onOpen={() => onOpenQuestion(q, movedIds.has(q.situation_id))}
+                />
+              ))
+            )}
+          </div>
 
-        {focusNation && (
-          <>
-            <div className="space-y-2.5">
-              <h4 className="m-0 text-[12.5px] font-semibold tracking-wide text-fg-muted">
-                問いの答え
-              </h4>
-              {nationQs.length === 0 ? (
-                <p className="m-0 text-[13px] text-fg-subtle">
-                  この国に紐づく常設の問いはありません。
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                  {nationQs.map((q) => (
-                    <QuestionSummaryCard
-                      key={q.situation_id}
-                      q={q}
-                      moved={movedIds.has(q.situation_id)}
-                      onOpen={() => onOpenQuestion(q, movedIds.has(q.situation_id))}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {spotlight && (
-              <div className="border-t border-border-subtle pt-4 space-y-2">
-                <h4 className="m-0 text-[12.5px] font-semibold tracking-wide text-fg-muted">
-                  Spotlight の要旨 (直近 7 日)
-                </h4>
-                {spotlight.note && (
-                  <p className="m-0 rounded border border-warning/30 bg-warning-soft px-3 py-1.5 text-[12px] text-warning">
-                    {spotlight.note}
-                  </p>
-                )}
-                {spotlight.item ? (
+          {spotlight && (
+            <div className="bg-surface-1 border border-border-subtle rounded-lg p-3.5 space-y-2 flex flex-col">
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                <span className="font-semibold text-fg-muted">Spotlight 要旨 (直近 7 日)</span>
+                {spotlight.item && (
                   <button
                     type="button"
                     onClick={() => onOpenSpotlight(spotlight.item!, spotlight.note)}
-                    className="w-full text-left rounded-r-md border-l-2 border-l-accent bg-surface-2/70 hover:bg-surface-2 px-3.5 py-2.5 space-y-1 transition-colors cursor-pointer"
+                    className="text-accent hover:text-accent-hover cursor-pointer shrink-0"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-fg-muted">
-                      <span>
-                        {spotlight.item.pir_title} · 記事 {spotlight.item.article_count} 件
-                      </span>
-                      <span className="text-accent font-semibold">詳細を開く →</span>
-                    </div>
-                    <p className="m-0 text-[13.5px] font-medium text-fg leading-relaxed">
-                      {spotlight.item.headline}
-                    </p>
+                    詳細 →
                   </button>
-                ) : (
-                  <p className="m-0 text-[13px] text-fg-subtle">
-                    表示できる Spotlight はありません。
-                  </p>
                 )}
               </div>
-            )}
-          </>
-        )}
-
-        <div className={focusNation ? "border-t border-border-subtle pt-4" : ""}>
-          <NationSituationInline iso={iso} />
-        </div>
-
-        {focusNation && (
-          <>
-            <div className="border-t border-border-subtle pt-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="m-0 text-[12.5px] font-semibold tracking-wide text-fg-muted">
-                    現況の判定 (確度順)
-                  </h4>
-                  {sortedJudgments.length > 0 && (
-                    <div className="flex items-center gap-1.5 text-[11px]">
-                      <span className={`px-1.5 py-px rounded border font-semibold ${POSTURE_CONF_TONE.high}`}>
-                        高 {confCounts.high}
-                      </span>
-                      <span className={`px-1.5 py-px rounded border font-semibold ${POSTURE_CONF_TONE.moderate}`}>
-                        中 {confCounts.moderate}
-                      </span>
-                      <span className={`px-1.5 py-px rounded border font-semibold ${POSTURE_CONF_TONE.low}`}>
-                        低 {confCounts.low}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                {sortedJudgments.length > 0 && (
-                  <div className="inline-flex rounded-md border border-border-default overflow-hidden text-[11.5px]">
-                    <button
-                      type="button"
-                      onClick={() => setOnlyPriority(false)}
-                      className={`px-2.5 py-1 cursor-pointer ${
-                        !onlyPriority
-                          ? "bg-accent-soft text-accent-hover font-semibold"
-                          : "bg-surface-2 text-fg-muted hover:text-fg"
-                      }`}
-                    >
-                      すべて
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOnlyPriority(true)}
-                      className={`px-2.5 py-1 border-l border-border-default cursor-pointer ${
-                        onlyPriority
-                          ? "bg-accent-soft text-accent-hover font-semibold"
-                          : "bg-surface-2 text-fg-muted hover:text-fg"
-                      }`}
-                    >
-                      高・中のみ
-                    </button>
+              {spotlight.note && (
+                <p className="m-0 text-[11.5px] text-warning">{spotlight.note}</p>
+              )}
+              {spotlight.item ? (
+                <>
+                  <div className="text-[11.5px] text-fg-subtle">
+                    {spotlight.item.pir_title} · 記事 {spotlight.item.article_count} 件
                   </div>
-                )}
-              </div>
-
-              {filteredJudgments.length === 0 ? (
-                <p className="m-0 text-[12.5px] text-fg-subtle">該当する判定はありません。</p>
+                  <p className="m-0 text-[13px] font-medium text-fg leading-relaxed">
+                    {spotlight.item.headline}
+                  </p>
+                  {spotlight.item.key_events.length > 0 && (
+                    <ul className="m-0 p-0 list-none space-y-1 pt-1.5 border-t border-border-subtle text-[12px] text-fg-muted">
+                      {spotlight.item.key_events.slice(0, 2).map((ke, idx) => (
+                        <li key={idx} className="truncate">
+                          ・{ke.title}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
               ) : (
-                <div className="space-y-2">
-                  <ul className="m-0 p-0 list-none space-y-2">
-                    {visibleJudgments.map((j) => (
-                      <JudgmentRow key={j.id} j={j} onOpen={() => onOpenJudgment(j)} />
-                    ))}
-                  </ul>
-                  {hiddenCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllJudgments(true)}
-                      className={TOGGLE_BTN_CLS}
-                    >
-                      <ChevronDown className="size-3.5" />
-                      他 {hiddenCount} 件を表示
-                    </button>
-                  )}
-                  {showAllJudgments && filteredJudgments.length > DEFAULT_JUDGMENTS_SHOWN && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllJudgments(false)}
-                      className={TOGGLE_BTN_CLS}
-                    >
-                      <ChevronRight className="size-3.5 rotate-[-90deg]" />
-                      上位 {DEFAULT_JUDGMENTS_SHOWN} 件だけ表示
-                    </button>
-                  )}
-                </div>
+                <p className="m-0 text-[13px] text-fg-subtle">表示できる Spotlight はありません。</p>
               )}
             </div>
+          )}
+        </div>
+      )}
 
-            {related.length > 0 && (
-              <div className="border-t border-border-subtle pt-4 space-y-1.5">
-                <h4 className="m-0 text-[12.5px] font-semibold tracking-wide text-fg-muted">
-                  現況の関連事案
-                </h4>
-                <ul className="m-0 p-0 list-none space-y-1.5">
-                  {related.map((ev, i) => (
-                    <li key={`${ev.label}-${i}`} className="text-[13px] leading-relaxed">
-                      <span className="font-semibold text-fg mr-2">{ev.label}</span>
-                      <span className="text-fg-muted">{ev.summary}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+      {/* 中段: 国家情勢相関 (テンポ推移 + 4 面 FacePanel を常時展開) */}
+      <NationSituationInline iso={iso} />
+
+      {/* 下段: 現況の判定 (主帰属修正済み・指標を最初から表示) */}
+      {focusNation && (
+        <div className="space-y-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="m-0 text-[13px] font-semibold text-fg-muted">
+                現況の判定 (確度順)
+              </h4>
+              {sortedJudgments.length > 0 && (
+                <span className="text-[12px] text-fg-subtle tnum">
+                  高 {confCounts.high} / 中 {confCounts.moderate} / 低 {confCounts.low}
+                </span>
+              )}
+            </div>
+            {sortedJudgments.length > 0 && (
+              <Seg items={FILTER_ITEMS} value={filterMode} onChange={setFilterMode} />
             )}
-          </>
-        )}
-      </div>
+          </div>
+
+          {filteredJudgments.length === 0 ? (
+            <div className="bg-surface-1 border border-border-subtle rounded-lg px-3.5 py-4 text-[13px] text-fg-subtle">
+              該当する判定はありません。
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <ul className="m-0 p-0 list-none grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                {visibleJudgments.map((j) => (
+                  <JudgmentItem key={j.id} j={j} onOpen={() => onOpenJudgment(j)} />
+                ))}
+              </ul>
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllJudgments(true)}
+                  className="text-[12.5px] text-accent hover:text-accent-hover cursor-pointer"
+                >
+                  他 {hiddenCount} 件を表示
+                </button>
+              )}
+              {showAllJudgments && filteredJudgments.length > DEFAULT_JUDGMENTS_SHOWN && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllJudgments(false)}
+                  className="text-[12.5px] text-accent hover:text-accent-hover cursor-pointer"
+                >
+                  上位 {DEFAULT_JUDGMENTS_SHOWN} 件に戻す
+                </button>
+              )}
+            </div>
+          )}
+
+          {related.length > 0 && (
+            <div className="bg-surface-1 border border-border-subtle rounded-lg p-3.5 space-y-1.5">
+              <h4 className="m-0 text-[12.5px] font-semibold text-fg-muted">現況の関連事案</h4>
+              <ul className="m-0 p-0 list-none space-y-1 text-[13px] leading-relaxed">
+                {related.map((ev, i) => (
+                  <li key={`${ev.label}-${i}`}>
+                    <span className="font-semibold text-fg mr-2">{ev.label}</span>
+                    <span className="text-fg-muted">{ev.summary}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

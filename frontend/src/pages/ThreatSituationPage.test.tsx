@@ -45,10 +45,94 @@ function mockResponses() {
               evidence_proximity_counted_30d: null,
               trajectory: [],
             },
+            {
+              situation_id: "s-standing-q-fin",
+              nation: "",
+              nation_label: "",
+              question: "日本の組織に対する金銭目的は悪化しているか",
+              assessed: true,
+              claim: "ランサム被害が続いている。",
+              leading_hypothesis: "worsening",
+              leading_label: "悪化している",
+              confidence: "moderate",
+              confidence_basis: "",
+              delta_type: "no_change",
+              delta_note: "",
+              fired_indicators: [],
+              missing_evidence: [],
+              assessed_at: "2026-12-19T00:00:00Z",
+              last_evidence_at: "2026-12-18T00:00:00Z",
+              indicators: [],
+              evidence_related_30d: 5,
+              evidence_direct_30d: 3,
+              evidence_proximity_30d: null,
+              evidence_counted_30d: 5,
+              evidence_counted_direct_30d: 3,
+              evidence_assigned_30d: 5,
+              evidence_assigned_direct_30d: 3,
+              evidence_proximity_counted_30d: null,
+              trajectory: [],
+            },
+            {
+              situation_id: "s-standing-q-dis",
+              nation: "",
+              nation_label: "",
+              question: "日本の重要インフラに対する破壊・妨害は悪化しているか",
+              assessed: true,
+              claim: "報道量に偏り。",
+              leading_hypothesis: "artifact",
+              leading_label: "報道アーティファクト",
+              confidence: "low",
+              confidence_basis: "",
+              delta_type: "no_change",
+              delta_note: "",
+              fired_indicators: [],
+              missing_evidence: [],
+              assessed_at: "2026-12-19T00:00:00Z",
+              last_evidence_at: "2026-12-18T00:00:00Z",
+              indicators: [],
+              evidence_related_30d: 1,
+              evidence_direct_30d: 0,
+              evidence_proximity_30d: null,
+              evidence_counted_30d: 1,
+              evidence_counted_direct_30d: 0,
+              evidence_assigned_30d: 1,
+              evidence_assigned_direct_30d: 0,
+              evidence_proximity_counted_30d: null,
+              trajectory: [],
+            },
+            {
+              situation_id: "s-standing-q-esp",
+              nation: "",
+              nation_label: "",
+              question: "日本の重要インフラに対する諜報・情報窃取は悪化しているか",
+              assessed: true,
+              claim: "諜報活動が継続。",
+              leading_hypothesis: "worsening",
+              leading_label: "悪化している",
+              confidence: "low",
+              confidence_basis: "",
+              delta_type: "no_change",
+              delta_note: "",
+              fired_indicators: [],
+              missing_evidence: [],
+              assessed_at: "2026-12-19T00:00:00Z",
+              last_evidence_at: "2026-12-18T00:00:00Z",
+              indicators: [],
+              evidence_related_30d: 3,
+              evidence_direct_30d: 1,
+              evidence_proximity_30d: null,
+              evidence_counted_30d: 3,
+              evidence_counted_direct_30d: 1,
+              evidence_assigned_30d: 3,
+              evidence_assigned_direct_30d: 1,
+              evidence_proximity_counted_30d: null,
+              trajectory: [],
+            },
           ],
           summary: {
-            total: 1,
-            assessed: 1,
+            total: 4,
+            assessed: 4,
             moved: 1,
             unassessed: 0,
             window_hours: 24,
@@ -117,7 +201,7 @@ function mockResponses() {
               judgments: [
                 {
                   id: "s-cn-1",
-                  claim: "中国系の通信網偵察が継続している。詳細テキスト。",
+                  claim: "中国系の通信網偵察が継続している。",
                   domain: "cyber_incident",
                   leading_hypothesis: "h1",
                   confidence: "moderate",
@@ -128,15 +212,7 @@ function mockResponses() {
                   matched_via: "anchor",
                 },
               ],
-              events: [
-                {
-                  axis: "weight",
-                  label: "中国系の侵入",
-                  summary: "通信事業者へのアクセス",
-                  article_ids: ["a1"],
-                  matched_via: "evidence",
-                },
-              ],
+              events: [],
             },
             kp: { iso: "KP", label: "北朝鮮", judgments: [], events: [] },
             ru: { iso: "RU", label: "ロシア", judgments: [], events: [] },
@@ -185,9 +261,21 @@ function mockResponses() {
           nation: isJp ? "JP" : "CN",
           label: isJp ? "日本" : "中国",
           window_days: 30,
-          cyber: { total: isJp ? 0 : 7, intents: [], domains: [], recent: [] },
+          cyber: {
+            total: isJp ? 0 : 7,
+            actors: isJp ? [] : [{ actor_id: "salt_typhoon", label: "Salt Typhoon", count: 5 }],
+            intents: [],
+            domains: [],
+            recent: [],
+          },
           cyber_mention: { total: 3, intents: [], domains: [], recent: [] },
-          cyber_target: { total: isJp ? 6 : 2, intents: [], domains: [], recent: [] },
+          cyber_target: {
+            total: isJp ? 6 : 2,
+            sectors: [{ sector: "energy", label: "エネルギー", count: 2 }],
+            intents: [],
+            domains: [],
+            recent: [],
+          },
           geopolitical: { total: 4, intents: [], domains: [], recent: [] },
           tempo: {
             buckets: [],
@@ -245,84 +333,70 @@ function renderPage() {
   );
 }
 
-describe("ThreatSituationPage (1画面融合)", () => {
-  it("概観の 5 節・末尾リンク撤去・日次切替・イラン注記・他国選択を動作させる", async () => {
+describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => {
+  it("姿勢ボードから横断 3 問を分離し、折りたたまずにアクター・分野・指標・連鎖/波及を表示する", async () => {
     mockResponses();
     renderPage();
 
     expect(await screen.findByText("今週は重要インフラへの探りが続いた。")).toBeTruthy();
     expect(screen.getByText("姿勢ボード")).toBeTruthy();
-    expect(screen.getByText("今週見る兆候")).toBeTruthy();
-    expect(screen.getByText("国内通信機器への侵入")).toBeTruthy();
-    expect(screen.getByText("VPN 悪用の再発")).toBeTruthy();
-    expect(await screen.findByText("中国系の活動が続いている。")).toBeTruthy();
-    expect(await screen.findByText("中国系の通信網偵察が継続している。")).toBeTruthy();
+    // 横断 3 問が独立セクションとして種別ラベル付きで出ること
+    expect(screen.getByText("日本に対する脅威タイプ別 (横断)")).toBeTruthy();
+    expect(screen.getByText("金銭目的")).toBeTruthy();
+    expect(screen.getByText("破壊・妨害")).toBeTruthy();
+    expect(screen.getByText("諜報・情報窃取")).toBeTruthy();
+
+    // 折りたたみを開かなくても相関情報が最初から見えていること
+    expect(await screen.findByText("Salt Typhoon")).toBeTruthy();
+    expect(screen.getByText("エネルギー")).toBeTruthy();
+    expect(screen.getByText("・ルータ設定変更の観測")).toBeTruthy();
     expect(screen.getByText("連鎖の要約。")).toBeTruthy();
     expect(screen.getByText("波及の要約。")).toBeTruthy();
 
-    // 旧 4 ページへの末尾リンクが存在しないこと
+    // 旧 4 ページへのリンクが無いこと
     const links = screen.queryAllByRole("link").map((el) => el.getAttribute("href") || "");
     for (const forbidden of ["/app/questions", "/app/pir", "/app/intel/synthesis", "/app/intel/pmesii"]) {
       expect(links.some((h) => h === forbidden || h.startsWith(`${forbidden}/`))).toBe(false);
     }
 
     // 日次 / 週次切替
-    fireEvent.click(screen.getByRole("button", { name: "日次" }));
+    fireEvent.click(screen.getByText("日次"));
     expect(await screen.findByText("本日は国内 VPN 機器への探索が増えた。")).toBeTruthy();
-
-    // 国家情勢インライン展開
-    fireEvent.click(
-      await screen.findByRole("button", { name: "テンポ推移・アクター/分野の内訳を展開" }),
-    );
-    expect(await screen.findByRole("button", { name: "テンポ・内訳を閉じる" })).toBeTruthy();
 
     // イラン選択時の注記
     fireEvent.click(screen.getByRole("tab", { name: "イラン" }));
     expect(await screen.findByText(/イラン専用の SIR は未定義のため/)).toBeTruthy();
 
-    // 他国…セレクタで日本を選択
+    // 他国…セレクタ
     const otherSelect = await screen.findByLabelText("他国を選択");
     fireEvent.change(otherSelect, { target: { value: "JP" } });
     expect(await screen.findByText(/重点 4 カ国.*外のため、国家情勢データのみ表示/)).toBeTruthy();
   });
 
-  it("問い・Spotlight・判定の右ドロワーを開き、Escape で閉じられる", async () => {
+  it("問い・Spotlight・判定の詳細ドロワーを開閉でき、上部モード切替が動作する", async () => {
     mockResponses();
     renderPage();
 
     expect(await screen.findByText("中国系の活動が続いている。")).toBeTruthy();
 
     // 問い詳細ドロワー
-    fireEvent.click(screen.getByRole("button", { name: "問いの詳細・推移・根拠を見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "詳細・推移 →" }));
     expect(await screen.findByRole("dialog", { name: "問いの詳細" })).toBeTruthy();
     expect(screen.getByText("前日比で確度上昇。")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    // Spotlight 詳細ドロワー
-    fireEvent.click(screen.getByRole("button", { name: /中国系 APT 動向/ }));
-    expect(await screen.findByRole("dialog", { name: "中国系 APT 動向" })).toBeTruthy();
-    expect(screen.getByText("今後も継続する見通し。")).toBeTruthy();
+    // 横断 3 カードからも詳細ドロワーを開けること
+    fireEvent.click(screen.getByText("金銭目的"));
+    expect(await screen.findByRole("dialog", { name: "問いの詳細" })).toBeTruthy();
+    expect(screen.getByText("ランサム被害が続いている。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "詳細を閉じる" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
 
-    // 判定詳細ドロワー
-    fireEvent.click(screen.getByRole("button", { name: "判定の詳細・指標を見る" }));
-    expect(await screen.findByRole("dialog", { name: "現況の判定詳細" })).toBeTruthy();
-    expect(screen.getByText("ルータ設定変更の観測")).toBeTruthy();
-  });
-
-  it("上部 3 モード切替で 根拠・点検 と SIR 一覧を表示できる", async () => {
-    mockResponses();
-    renderPage();
-
-    expect(await screen.findByText("姿勢ボード")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: "根拠・点検" }));
+    // モード切替: 根拠・点検 / SIR 一覧
+    fireEvent.click(screen.getByText("根拠・点検"));
     expect(await screen.findByText("根拠")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "点検 (情勢台帳)" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: "SIR 一覧" }));
+    fireEvent.click(screen.getByText("SIR 一覧"));
     expect(await screen.findByText("SIR (収集要求)")).toBeTruthy();
     expect(await screen.findByText("中国系 APT 動向")).toBeTruthy();
   });

@@ -263,7 +263,7 @@ function NationChip({
   );
 }
 
-function FacePanel({
+export function FacePanel({
   title,
   tone,
   face,

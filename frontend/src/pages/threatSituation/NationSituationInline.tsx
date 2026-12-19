@@ -1,100 +1,21 @@
-// 国家情勢ボードのインライン統合部品 (4 KPI + 展開式のテンポ折れ線・アクター・分野・最新記事)。
+// 国家情勢相関ビュー (折りたたみなし・常時表示)。
+// 他の画面 (PMESIITab) と全く同じ TrendChart + FacePanel を再利用してデザインと情報を統一。
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { api } from "../../api/client";
 import type { TrendResponse } from "../../api/geo";
-import type { SituationFace } from "../../api/types";
+import { Seg } from "../../components/Shell";
 import { TrendChart } from "../../components/geo/TrendChart";
-import { formatJstDate } from "../../utils/date";
+import { FacePanel } from "../../components/tabs/PMESIITab";
 import { goToActor } from "../../utils/intelNav";
-import { intentLabel } from "../../utils/diamond";
-import { TOGGLE_BTN_CLS } from "./styles";
+import { OCCURRED_MODE_LABEL, TIME_VOCAB, formatTimeCoverage } from "../../utils/timeVocab";
 
-const WINDOWS = [
-  { value: "7", label: "7日" },
-  { value: "30", label: "30日" },
-  { value: "90", label: "90日" },
-  { value: "365", label: "1年" },
-] as const;
-
-function FaceSummary({
-  title,
-  face,
-  actorsLabel,
-}: {
-  title: string;
-  face: SituationFace | null;
-  actorsLabel: string;
-}) {
-  if (!face || face.total === 0) return null;
-  return (
-    <div className="rounded-md border border-border-subtle bg-bg/40 p-3 space-y-2">
-      <div className="flex items-baseline justify-between">
-        <span className="text-[12.5px] font-semibold text-fg">{title}</span>
-        <span className="text-[12px] text-fg-muted tnum">{face.total} 件</span>
-      </div>
-      {face.actors && face.actors.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-fg-subtle">{actorsLabel}</span>
-          {face.actors.slice(0, 6).map((a) => (
-            <button
-              key={a.actor_id}
-              type="button"
-              onClick={() => goToActor(a.actor_id)}
-              className="rounded border border-accent/30 bg-accent-soft px-1.5 py-0.5 text-[11.5px] text-accent-hover hover:bg-accent/25 cursor-pointer"
-            >
-              {a.label} <span className="text-fg-subtle tnum">{a.count}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {face.sectors && face.sectors.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-fg-subtle">標的分野</span>
-          {face.sectors.slice(0, 6).map((s) => (
-            <span
-              key={s.sector}
-              className="rounded border border-border-default bg-surface-2 px-1.5 py-0.5 text-[11.5px] text-fg-muted"
-            >
-              {s.label} <span className="text-fg-subtle tnum">{s.count}</span>
-            </span>
-          ))}
-        </div>
-      )}
-      {face.intents.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-fg-subtle">動機</span>
-          {face.intents.slice(0, 5).map((it) => (
-            <span
-              key={it.intent}
-              className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-fg-muted"
-            >
-              {intentLabel(it.intent) || it.intent} {it.count}
-            </span>
-          ))}
-        </div>
-      )}
-      {face.recent.length > 0 && (
-        <ul className="m-0 p-0 list-none space-y-1 border-t border-border-subtle pt-2">
-          {face.recent.slice(0, 4).map((r) => (
-            <li key={r.article_id} className="text-[12px] flex items-baseline gap-2">
-              <span className="text-[11px] font-mono text-fg-subtle shrink-0">
-                {r.date ? formatJstDate(r.date) : "—"}
-              </span>
-              <a
-                href={`/app/article/${encodeURIComponent(r.article_id)}`}
-                className="text-fg hover:text-accent no-underline truncate"
-              >
-                {r.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+const WINDOWS: { v: string; label: string }[] = [
+  { v: "7", label: "7d" },
+  { v: "30", label: "30d" },
+  { v: "90", label: "90d" },
+  { v: "365", label: "1y" },
+];
 
 interface NationSituationInlineProps {
   readonly iso: string;
@@ -102,150 +23,141 @@ interface NationSituationInlineProps {
 
 export function NationSituationInline({ iso }: NationSituationInlineProps) {
   const [days, setDays] = useState<string>("30");
-  const [expanded, setExpanded] = useState(false);
   const [basis, setBasis] = useState<"report" | "event">("report");
 
-  const { data: sitData, isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["situation", iso, days],
     queryFn: () => api.situation(iso, days),
   });
 
   const isEvent = basis === "event";
-  const tempo: TrendResponse | null = sitData
+  const tempo: TrendResponse | null = data
     ? {
         group_by: "country",
-        buckets: sitData.tempo.buckets,
+        buckets: data.tempo.buckets,
         series: [
           {
             key: "cyber",
             label: "サイバー(攻撃者)",
-            counts: isEvent ? sitData.tempo.cyber_event : sitData.tempo.cyber,
+            counts: isEvent ? data.tempo.cyber_event : data.tempo.cyber,
           },
           {
             key: "geopol",
             label: "地政学(当事国)",
-            counts: isEvent ? sitData.tempo.geopol_event : sitData.tempo.geopol,
+            counts: isEvent ? data.tempo.geopol_event : data.tempo.geopol,
           },
         ],
       }
     : null;
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="m-0 text-[12.5px] font-semibold tracking-wide text-fg-muted">
-          国家情勢 (過去 {days} 日)
-        </h4>
-        <div className="inline-flex rounded-md border border-border-default overflow-hidden text-[11px]">
-          {WINDOWS.map((w, idx) => (
-            <button
-              key={w.value}
-              type="button"
-              onClick={() => setDays(w.value)}
-              className={`px-2 py-0.5 cursor-pointer ${idx > 0 ? "border-l border-border-default" : ""} ${
-                days === w.value
-                  ? "bg-accent-soft text-accent-hover font-semibold"
-                  : "bg-surface-2 text-fg-muted hover:text-fg"
-              }`}
-            >
-              {w.label}
-            </button>
-          ))}
+        <div className="text-[13px] font-semibold text-fg-muted">
+          国家情勢の相関 — テンポ推移・アクター・標的分野・動機 (過去 {days} 日)
         </div>
+        <Seg items={WINDOWS} value={days} onChange={setDays} />
       </div>
 
       {isLoading ? (
-        <p className="m-0 text-[12px] text-fg-subtle">読み込み中…</p>
-      ) : sitData ? (
+        <div className="text-fg-muted text-sm py-8 text-center">読み込み中…</div>
+      ) : !data ? (
+        <div className="text-fg-subtle text-sm py-6 text-center">国家情勢データがありません。</div>
+      ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-[12px]">
-            <div className="rounded-md border border-critical/25 bg-critical-soft px-3 py-2">
-              <div className="text-critical/90 text-[11px] font-medium">攻撃者 (帰属)</div>
-              <div className="text-[18px] font-bold text-fg tnum">{sitData.cyber?.total ?? 0}</div>
-            </div>
-            <div className="rounded-md border border-warning/25 bg-warning-soft px-3 py-2">
-              <div className="text-warning/90 text-[11px] font-medium">標的 (被害)</div>
-              <div className="text-[18px] font-bold text-fg tnum">
-                {sitData.cyber_target?.total ?? 0}
+          {tempo && (
+            <div className="bg-surface-1 border border-border-subtle rounded-lg px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
+                <div className="text-[13px] font-medium text-fg-muted">
+                  テンポ — {data.label} の日次活動 ({isEvent ? OCCURRED_MODE_LABEL : TIME_VOCAB.reported})
+                </div>
+                <div className="inline-flex rounded border border-border-subtle overflow-hidden text-[12px]">
+                  <button
+                    type="button"
+                    onClick={() => setBasis("report")}
+                    className={`px-2 py-0.5 transition-colors cursor-pointer ${
+                      !isEvent ? "bg-accent-soft text-accent-hover" : "text-fg-subtle hover:text-fg"
+                    }`}
+                  >
+                    {TIME_VOCAB.reported}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBasis("event")}
+                    className={`px-2 py-0.5 transition-colors cursor-pointer ${
+                      isEvent ? "bg-accent-soft text-accent-hover" : "text-fg-subtle hover:text-fg"
+                    }`}
+                  >
+                    {OCCURRED_MODE_LABEL}
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="rounded-md border border-accent/25 bg-accent-subtle px-3 py-2">
-              <div className="text-accent-hover text-[11px] font-medium">言及 (政策・態勢)</div>
-              <div className="text-[18px] font-bold text-fg tnum">
-                {sitData.cyber_mention?.total ?? 0}
-              </div>
-            </div>
-            <div className="rounded-md border border-border-default bg-surface-2 px-3 py-2">
-              <div className="text-fg-muted text-[11px] font-medium">地政学 (当事国)</div>
-              <div className="text-[18px] font-bold text-fg tnum">
-                {sitData.geopolitical?.total ?? 0}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className={TOGGLE_BTN_CLS}
-          >
-            {expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-            {expanded ? "テンポ・内訳を閉じる" : "テンポ推移・アクター/分野の内訳を展開"}
-          </button>
-
-          {expanded && (
-            <div className="space-y-3 pt-1">
-              {tempo && tempo.buckets.length > 0 && (
-                <div className="rounded-md border border-border-subtle bg-bg/40 p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-semibold text-fg-muted">テンポ推移</span>
-                    <div className="inline-flex rounded border border-border-default overflow-hidden text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setBasis("report")}
-                        className={`px-2 py-0.5 cursor-pointer ${
-                          !isEvent
-                            ? "bg-accent-soft text-accent-hover font-semibold"
-                            : "bg-surface-2 text-fg-muted"
-                        }`}
-                      >
-                        報道日
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBasis("event")}
-                        className={`px-2 py-0.5 border-l border-border-default cursor-pointer ${
-                          isEvent
-                            ? "bg-accent-soft text-accent-hover font-semibold"
-                            : "bg-surface-2 text-fg-muted"
-                        }`}
-                      >
-                        発生日
-                      </button>
-                    </div>
-                  </div>
-                  <TrendChart data={tempo} />
+              <TrendChart data={tempo} mode="line" />
+              {isEvent && data.tempo.coverage && (
+                <div className="mt-1 text-[12px] leading-snug text-fg-subtle">
+                  {formatTimeCoverage(data.tempo.coverage)} 件 (期間内{" "}
+                  {data.tempo.coverage.event_in_window})。不明は非表示 ={" "}
+                  <span className="text-warning">不明 (≠無し)</span>。
                 </div>
               )}
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-                <FaceSummary title="攻撃者面 (帰属)" face={sitData.cyber} actorsLabel="攻撃主体" />
-                <FaceSummary title="標的面 (被害)" face={sitData.cyber_target} actorsLabel="攻撃元" />
-                <FaceSummary
-                  title="言及面 (政策・態勢)"
-                  face={sitData.cyber_mention}
-                  actorsLabel="関連主体"
-                />
-                <FaceSummary
-                  title="地政学面 (当事国)"
-                  face={sitData.geopolitical}
-                  actorsLabel="関連主体"
-                />
-              </div>
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-3 px-1 text-[12px] text-fg-subtle">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-accent" />
+              攻撃者=帰属済み攻勢
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-violet-400" />
+              言及=帰属なし政策/態勢
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-cyan-400" />
+              標的=被弾/標的
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-warning" />
+              地政学=当事国事象
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <FacePanel
+              title="サイバー攻撃者面"
+              tone="accent"
+              face={data.cyber}
+              actorsLabel="攻撃主体"
+              emptyHint={
+                (data.cyber?.tracked_actor_count ?? 0) > 0
+                  ? "この期間に攻撃主体として帰属された攻勢記事なし"
+                  : "追跡対象アクターが辞書に無い"
+              }
+              onActor={goToActor}
+            />
+            <FacePanel
+              title="サイバー言及面 (帰属なし)"
+              tone="muted"
+              face={data.cyber_mention}
+              note="政策・態勢中心"
+              emptyHint="この期間のサイバー言及なし"
+            />
+            <FacePanel
+              title="サイバー標的面 (被害)"
+              tone="info"
+              face={data.cyber_target}
+              actorsLabel="攻撃元"
+              emptyHint="この期間の被害事案なし"
+              onActor={goToActor}
+            />
+            <FacePanel
+              title="地政学面 (当事国)"
+              tone="warning"
+              face={data.geopolitical}
+              emptyHint="この期間の地政学事象なし"
+            />
+          </div>
         </>
-      ) : (
-        <p className="m-0 text-[12px] text-fg-subtle">国家情勢データがありません。</p>
       )}
     </div>
   );

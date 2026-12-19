@@ -59,37 +59,60 @@ function classifyColKey(card: PostureCard): MatrixColKey {
   return "baseline";
 }
 
-/** 姿勢ボード: 4 カ国 + 横断 × (事前配置 / 平時の水準超え)。どの問いも取りこぼさない。 */
+export interface CrossThreatItem {
+  readonly card: PostureCard;
+  readonly categoryLabel: string;
+}
+
+function classifyThreatLabel(q: PostureCard): string {
+  const text = q.question;
+  if (text.includes("金銭")) return "金銭目的";
+  if (text.includes("破壊") || text.includes("妨害")) return "破壊・妨害";
+  if (text.includes("諜報") || text.includes("情報窃取")) return "諜報・情報窃取";
+  return q.nation_label || "横断";
+}
+
+/** 姿勢ボード: 重点 4 カ国 × (事前配置 / 平時の水準超え)。横断 3 問は別枠で表示する。 */
 export function buildPostureMatrix(questions: readonly PostureCard[]): PostureMatrixRow[] {
-  const buckets: Record<MatrixRowKey, { prepos: PostureCard[]; baseline: PostureCard[] }> = {
+  const buckets: Record<FocusNation["code"], { prepos: PostureCard[]; baseline: PostureCard[] }> = {
     cn: { prepos: [], baseline: [] },
     kp: { prepos: [], baseline: [] },
     ru: { prepos: [], baseline: [] },
     ir: { prepos: [], baseline: [] },
-    cross: { prepos: [], baseline: [] },
   };
   for (const q of questions) {
     const rk = classifyRowKey(q);
+    if (rk === "cross") continue;
     const ck = classifyColKey(q);
     buckets[rk][ck].push(q);
   }
-  const rows: PostureMatrixRow[] = [
-    ...FOCUS_NATIONS.map((n) => ({
-      key: n.code as MatrixRowKey,
-      label: n.label,
-      isNation: true,
-      prepos: buckets[n.code].prepos,
-      baseline: buckets[n.code].baseline,
-    })),
-    {
-      key: "cross",
-      label: "横断 (金銭目的・破壊妨害・諜報)",
-      isNation: false,
-      prepos: buckets.cross.prepos,
-      baseline: buckets.cross.baseline,
-    },
-  ];
-  return rows.filter((r) => r.isNation || r.prepos.length > 0 || r.baseline.length > 0);
+  return FOCUS_NATIONS.map((n) => ({
+    key: n.code as MatrixRowKey,
+    label: n.label,
+    isNation: true,
+    prepos: buckets[n.code].prepos,
+    baseline: buckets[n.code].baseline,
+  }));
+}
+
+/** 横断の脅威タイプ別 (日本に対する 金銭目的 / 破壊・妨害 / 諜報・情報窃取)。 */
+export function extractCrossCuttingThreats(
+  questions: readonly PostureCard[],
+): CrossThreatItem[] {
+  const ORDER: Record<string, number> = {
+    "金銭目的": 0,
+    "破壊・妨害": 1,
+    "諜報・情報窃取": 2,
+  };
+  return questions
+    .filter((q) => classifyRowKey(q) === "cross")
+    .map((card) => ({ card, categoryLabel: classifyThreatLabel(card) }))
+    .sort((a, b) => {
+      const oa = ORDER[a.categoryLabel] ?? 9;
+      const ob = ORDER[b.categoryLabel] ?? 9;
+      if (oa !== ob) return oa - ob;
+      return a.card.situation_id.localeCompare(b.card.situation_id);
+    });
 }
 
 /** 今週見る兆候: 全問を横断して発火を先に、次に未発火を重複なく上位 limit 件抽出。 */

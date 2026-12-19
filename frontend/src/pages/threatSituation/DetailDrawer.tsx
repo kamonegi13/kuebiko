@@ -184,7 +184,7 @@ function SpotlightDrawerBody({ item: s, note }: { item: SpotlightSummary; note: 
           {note}
         </p>
       )}
-      <div className="rounded-lg border border-border-default border-l-4 border-l-accent bg-surface-2 p-3.5 space-y-1.5">
+      <div className="rounded-lg border border-border-subtle bg-surface-1 p-3.5 space-y-1.5">
         <div className="text-[11.5px] text-fg-muted">
           直近 7 日 · 該当 {s.article_count} 件 · {formatJst(s.generated_at)}
         </div>

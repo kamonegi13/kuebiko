@@ -4,6 +4,7 @@ import type { SpotlightSummary } from "../../api/spotlight";
 import {
   buildPostureMatrix,
   countJudgmentsByConfidence,
+  extractCrossCuttingThreats,
   pickTopIndicators,
   questionsForNation,
   resolveCountrySpotlight,
@@ -59,21 +60,29 @@ function spot(pir_id: string, pir_title: string): SpotlightSummary {
   };
 }
 
-describe("buildPostureMatrix", () => {
-  it("4 カ国 + 横断を 事前配置 / 平時の水準超え に振り分ける", () => {
+describe("buildPostureMatrix / extractCrossCuttingThreats", () => {
+  it("国別マトリクスは 4 カ国のみ、横断 3 問は種別ラベル付きで分離する", () => {
     const qs = [
       card({ situation_id: "s-standing-prepos-cn", nation: "cn" }),
       card({ situation_id: "s-standing-elevated-cn", nation: "cn", question: "中国は平時の水準を超えているか" }),
       card({ situation_id: "s-standing-prepos-ir", nation: "ir", nation_label: "イラン" }),
-      card({ situation_id: "s-standing-fin", nation: "", nation_label: "", question: "金銭目的の攻撃は平時の水準を超えているか" }),
+      card({ situation_id: "s-fin", nation: "", nation_label: "", question: "日本の組織に対する金銭目的は悪化しているか" }),
+      card({ situation_id: "s-esp", nation: "", nation_label: "", question: "日本の重要インフラに対する諜報・情報窃取は悪化しているか" }),
+      card({ situation_id: "s-dis", nation: "", nation_label: "", question: "日本の重要インフラに対する破壊・妨害は悪化しているか" }),
     ];
 
     const rows = buildPostureMatrix(qs);
-    expect(rows.map((r) => r.key)).toEqual(["cn", "kp", "ru", "ir", "cross"]);
+    expect(rows.map((r) => r.key)).toEqual(["cn", "kp", "ru", "ir"]);
     expect(rows[0].prepos).toHaveLength(1);
     expect(rows[0].baseline).toHaveLength(1);
     expect(rows[3].prepos).toHaveLength(1);
-    expect(rows[4].baseline).toHaveLength(1);
+
+    const threats = extractCrossCuttingThreats(qs);
+    expect(threats.map((t) => t.categoryLabel)).toEqual([
+      "金銭目的",
+      "破壊・妨害",
+      "諜報・情報窃取",
+    ]);
   });
 });
 

@@ -215,6 +215,52 @@ def _empty_buckets() -> dict[str, dict[str, Any]]:
     }
 
 
+_MIN_EVIDENCE_SHARE = 0.4
+
+
+def _count_evidence_nations(
+    evidence: Sequence[Any],
+    entity_map: Mapping[str, set[str]],
+    actor_nation: Mapping[str, str],
+) -> tuple[dict[str, int], dict[str, int]]:
+    """根拠記事ごとに ``actor`` 帰属と ``involved_country`` 言及を別集計する。"""
+    actor_counts: dict[str, int] = {}
+    country_counts: dict[str, int] = {}
+    for ev in evidence:
+        if not isinstance(ev, dict) or not ev.get("article_id"):
+            continue
+        keys = entity_map.get(str(ev["article_id"]), set())
+        seen_actor: set[str] = set()
+        seen_country: set[str] = set()
+        for k in keys:
+            etype, sep, val = k.partition(":")
+            if not sep:
+                continue
+            if etype == "actor":
+                nat = actor_nation.get(val.strip().lower())
+                if nat in STATE_NATIONS:
+                    seen_actor.add(nat)
+            elif etype == "involved_country":
+                low = val.strip().lower()
+                if low in STATE_NATIONS:
+                    seen_country.add(low)
+        for nat in seen_actor:
+            actor_counts[nat] = actor_counts.get(nat, 0) + 1
+        for nat in seen_country:
+            country_counts[nat] = country_counts.get(nat, 0) + 1
+    return actor_counts, country_counts
+
+
+def _dominant_nations(
+    counts: Mapping[str, int], *, min_share: float = _MIN_EVIDENCE_SHARE
+) -> list[str]:
+    """出現割合が閾値以上の主帰属国だけ返す (多国言及のばらまきを防止)。"""
+    total = sum(counts.values())
+    if total <= 0:
+        return []
+    return sorted(nat for nat, cnt in counts.items() if cnt / total >= min_share)
+
+
 def _classify_judgment(
     j: dict[str, Any],
     *,
@@ -228,14 +274,13 @@ def _classify_judgment(
         hits.add(_SEED_NATION[sid])
     if hits:
         return sorted(hits), "anchor"
-    ev_hits: set[str] = set()
-    for ev in j.get("evidence") or []:
-        if isinstance(ev, dict) and ev.get("article_id"):
-            ev_hits |= _nations_from_entity_keys(
-                entity_map.get(str(ev["article_id"]), set()), actor_nation
-            )
-    if ev_hits:
-        return sorted(ev_hits), "evidence"
+    raw_ev = j.get("evidence")
+    evidence: Sequence[Any] = raw_ev if isinstance(raw_ev, list) else ()
+    actor_counts, country_counts = _count_evidence_nations(evidence, entity_map, actor_nation)
+    # actor 帰属を優先 (記事内で他国に言及しただけの誤混入を避ける)
+    primary = _dominant_nations(actor_counts) if actor_counts else _dominant_nations(country_counts)
+    if primary:
+        return primary, "evidence"
     return ["cross"], "none"
 
 

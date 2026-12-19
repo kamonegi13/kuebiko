@@ -1,18 +1,34 @@
-// ② 姿勢ボード: 4 カ国 + 横断 × (事前配置 / 平時の水準超え)。
-// 行クリックで下の国パネル切替、セル内の問いをクリックで右ドロワーを開く。
+// ② 姿勢ボード (重点 4 カ国 × 事前配置/平時超え) と、
+// ③ 日本に対する脅威タイプ別 (横断 3 問: 金銭目的 / 破壊・妨害 / 諜報・情報窃取)。
+// 他のページと同じ静かな表様式 (THEAD + bg-surface-1 + border-border-subtle) に統一。
 import type { PostureCard } from "../../api/jpci";
 import { SectionHeading } from "../../components/SectionHeading";
+import { THEAD } from "../../components/tableChrome";
 import { POSTURE_CONF_TONE } from "../../components/jpci/Badges";
 import { vocabLabel } from "../../hooks/useVocab";
-import type { FocusNation, PostureMatrixRow } from "./model";
-import { CONF_LEFT_BAR } from "./styles";
+import type { CrossThreatItem, FocusNation, PostureMatrixRow } from "./model";
 
 interface PostureMatrixSectionProps {
   readonly matrix: readonly PostureMatrixRow[];
+  readonly crossThreats: readonly CrossThreatItem[];
   readonly selected: string;
   readonly movedIds: ReadonlySet<string>;
   readonly onSelectNation: (code: FocusNation["code"]) => void;
   readonly onOpenQuestion: (card: PostureCard, moved: boolean) => void;
+}
+
+function ConfPill({ card }: { card: PostureCard }) {
+  return (
+    <span
+      className={`px-1.5 py-px rounded border text-[11px] font-semibold whitespace-nowrap ${
+        card.assessed
+          ? (POSTURE_CONF_TONE[card.confidence] ?? "border-border-subtle text-fg-subtle")
+          : "border-border-subtle text-fg-subtle bg-surface-2"
+      }`}
+    >
+      {card.assessed ? vocabLabel("confidence", card.confidence) : "未評価"}
+    </span>
+  );
 }
 
 function MatrixCell({
@@ -31,9 +47,6 @@ function MatrixCell({
     <div className="space-y-2">
       {cards.map((q) => {
         const moved = movedIds.has(q.situation_id);
-        const bar = q.assessed
-          ? (CONF_LEFT_BAR[q.confidence] ?? "border-l-border-strong")
-          : "border-l-border-default";
         return (
           <button
             key={q.situation_id}
@@ -42,26 +55,21 @@ function MatrixCell({
               e.stopPropagation();
               onOpenQuestion(q, moved);
             }}
-            className={`w-full text-left border-l-2 pl-2.5 py-0.5 space-y-1 rounded-r hover:bg-surface-2/80 transition-colors cursor-pointer ${bar}`}
+            className="w-full text-left space-y-1 rounded px-1.5 py-1 -mx-1.5 hover:bg-surface-2 transition-colors cursor-pointer"
           >
             <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`px-1.5 py-px rounded border text-[11px] font-semibold ${
-                  q.assessed
-                    ? (POSTURE_CONF_TONE[q.confidence] ?? "border-border-default text-fg-subtle")
-                    : "border-border-default text-fg-subtle bg-surface-3/40"
-                }`}
-              >
-                {q.assessed ? vocabLabel("confidence", q.confidence) : "未評価"}
-              </span>
+              <ConfPill card={q} />
               {moved && (
-                <span className="px-1.5 py-px rounded border border-warning/40 bg-warning-soft text-[11px] text-warning font-semibold">
+                <span className="px-1.5 py-px rounded bg-warning-soft text-warning text-[11px] font-semibold">
                   変化あり
                 </span>
               )}
+              <span className="text-[11px] text-fg-subtle tnum">
+                根拠 {q.evidence_counted_30d} 件
+              </span>
             </div>
             <div
-              className={`text-[12.5px] leading-snug line-clamp-2 ${
+              className={`text-[13px] leading-snug ${
                 q.assessed ? "text-fg font-medium" : "text-fg-subtle"
               }`}
             >
@@ -76,92 +84,127 @@ function MatrixCell({
 
 export function PostureMatrixSection({
   matrix,
+  crossThreats,
   selected,
   movedIds,
   onSelectNation,
   onOpenQuestion,
 }: PostureMatrixSectionProps) {
   return (
-    <section>
-      <SectionHeading
-        title="姿勢ボード"
-        note="行クリックで国パネル切替 · 各セルクリックで詳細ドロワー"
-        sticky
-      />
-      <div className="overflow-x-auto border border-border-default rounded-lg bg-surface-1">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-border-default bg-surface-2 text-[12px] text-fg-muted">
-              <th className="py-2.5 px-3 w-[190px]">対象</th>
-              <th className="py-2.5 px-3">
-                事前配置
-                <span className="block text-[10.5px] font-normal text-fg-subtle">
-                  日本の重要インフラへの準備
-                </span>
-              </th>
-              <th className="py-2.5 px-3">
-                平時の水準超え
-                <span className="block text-[10.5px] font-normal text-fg-subtle">
-                  活動量の高まり
-                </span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {matrix.map((row) => {
-              const isSelected = row.isNation && selected === row.key;
-              return (
-                <tr
-                  key={row.key}
-                  onClick={() => {
-                    if (row.isNation) onSelectNation(row.key as FocusNation["code"]);
-                  }}
-                  className={`border-b border-border-subtle last:border-b-0 transition-colors ${
-                    row.isNation ? "cursor-pointer hover:bg-surface-2/60" : ""
-                  } ${isSelected ? "bg-accent-subtle" : ""}`}
-                >
-                  <td
-                    className={`py-3 px-3 align-top text-[13px] font-semibold border-l-4 ${
-                      isSelected
-                        ? "border-l-accent text-accent-hover"
-                        : "border-l-transparent text-fg"
+    <div className="space-y-6">
+      <section>
+        <SectionHeading
+          title="姿勢ボード"
+          note="重点 4 カ国 · 行で下の相関パネル切替 · 各セルで詳細ドロワー"
+          sticky
+        />
+        <div className="overflow-x-auto border border-border-subtle rounded-lg bg-surface-1">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className={THEAD}>
+              <tr>
+                <th className="py-2.5 px-3 font-semibold w-[140px]">対象国</th>
+                <th className="py-2.5 px-3 font-semibold">
+                  事前配置
+                  <span className="block text-[11px] font-normal normal-case tracking-normal text-fg-subtle">
+                    日本の重要インフラへの準備
+                  </span>
+                </th>
+                <th className="py-2.5 px-3 font-semibold">
+                  平時の水準超え
+                  <span className="block text-[11px] font-normal normal-case tracking-normal text-fg-subtle">
+                    活動量の高まり
+                  </span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {matrix.map((row) => {
+                const isSelected = selected === row.key;
+                return (
+                  <tr
+                    key={row.key}
+                    onClick={() => onSelectNation(row.key as FocusNation["code"])}
+                    className={`border-t border-border-subtle cursor-pointer transition-colors ${
+                      isSelected ? "bg-accent-subtle" : "hover:bg-surface-2/60"
                     }`}
                   >
-                    {row.isNation ? (
+                    <td className="py-3 px-3 align-top">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectNation(row.key as FocusNation["code"]);
                         }}
-                        className="text-left cursor-pointer"
+                        className={`text-left text-[13.5px] font-semibold cursor-pointer ${
+                          isSelected ? "text-accent-hover" : "text-fg"
+                        }`}
                       >
                         {row.label}
                       </button>
-                    ) : (
-                      <span className="text-fg-muted font-medium">{row.label}</span>
-                    )}
-                  </td>
-                  <td className="py-3 px-3 align-top">
-                    <MatrixCell
-                      cards={row.prepos}
-                      movedIds={movedIds}
-                      onOpenQuestion={onOpenQuestion}
-                    />
-                  </td>
-                  <td className="py-3 px-3 align-top">
-                    <MatrixCell
-                      cards={row.baseline}
-                      movedIds={movedIds}
-                      onOpenQuestion={onOpenQuestion}
-                    />
-                  </td>
-                </tr>
+                    </td>
+                    <td className="py-2.5 px-3 align-top">
+                      <MatrixCell
+                        cards={row.prepos}
+                        movedIds={movedIds}
+                        onOpenQuestion={onOpenQuestion}
+                      />
+                    </td>
+                    <td className="py-2.5 px-3 align-top">
+                      <MatrixCell
+                        cards={row.baseline}
+                        movedIds={movedIds}
+                        onOpenQuestion={onOpenQuestion}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {crossThreats.length > 0 && (
+        <section>
+          <SectionHeading
+            title="日本に対する脅威タイプ別 (横断)"
+            note="国を問わない 3 軸 · カードクリックで詳細ドロワー"
+          />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {crossThreats.map(({ card: q, categoryLabel }) => {
+              const moved = movedIds.has(q.situation_id);
+              return (
+                <button
+                  key={q.situation_id}
+                  type="button"
+                  onClick={() => onOpenQuestion(q, moved)}
+                  className="text-left bg-surface-1 border border-border-subtle hover:border-border-default rounded-lg p-3.5 space-y-2 transition-colors cursor-pointer"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[13px] font-bold text-fg">{categoryLabel}</span>
+                    <div className="flex items-center gap-1.5">
+                      <ConfPill card={q} />
+                      {moved && (
+                        <span className="px-1.5 py-px rounded bg-warning-soft text-warning text-[11px] font-semibold">
+                          変化
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-[14px] font-semibold text-fg leading-snug">
+                    {q.assessed ? (q.leading_label || "評価済み") : "未評価"}
+                  </div>
+                  <p className="m-0 text-[12px] text-fg-subtle leading-snug">{q.question}</p>
+                  <div className="flex items-center justify-between text-[11.5px] text-fg-subtle tnum pt-1 border-t border-border-subtle">
+                    <span>評価根拠 {q.evidence_counted_30d} 件 (30日)</span>
+                    <span className="text-accent">詳細 →</span>
+                  </div>
+                </button>
               );
             })}
-          </tbody>
-        </table>
-      </div>
-    </section>
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

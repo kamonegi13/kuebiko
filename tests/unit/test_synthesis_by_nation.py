@@ -198,3 +198,76 @@ def test_classifies_events_by_entities_with_text_fallback_and_dedup() -> None:
     assert out["nations"]["cn"]["events"][0]["matched_via"] == "evidence"
     assert out["nations"]["kp"]["events"][0]["matched_via"] == "text"
     assert out["nations"]["cross"]["events"][0]["label"] == "一般的な脆弱性"
+
+
+def test_evidence_classification_prefers_actor_and_drops_stray_multi_mentions() -> None:
+    tradecraft = {
+        "grounded_estimate": {
+            "judgments": [
+                {
+                    "id": "s-spread",
+                    "claim": "4カ国に散らばった言及",
+                    "evidence": [
+                        {"article_id": "a1"},
+                        {"article_id": "a2"},
+                        {"article_id": "a3"},
+                        {"article_id": "a4"},
+                    ],
+                },
+                {
+                    "id": "s-actor-win",
+                    "claim": "APT41 帰属が主、他国言及は従",
+                    "evidence": [
+                        {"article_id": "b1"},
+                        {"article_id": "b2"},
+                    ],
+                },
+                {
+                    "id": "s-two-way",
+                    "claim": "露イランの2カ国事案",
+                    "evidence": [
+                        {"article_id": "c1"},
+                        {"article_id": "c2"},
+                    ],
+                },
+            ]
+        }
+    }
+    latest = _FakeSynthesis(
+        headline="h",
+        chain_section="c",
+        spillover_section="s",
+        period_start=_T0,
+        period_end=_T1,
+        generated_at=_T1,
+        article_count=8,
+        llm_model="m",
+        axes_evidence=json.dumps({}),
+        tradecraft=json.dumps(tradecraft),
+    )
+    repo = _FakeRepo(
+        latest=latest,
+        entities={
+            "a1": {"involved_country:CN"},
+            "a2": {"involved_country:KP"},
+            "a3": {"involved_country:RU"},
+            "a4": {"involved_country:IR"},
+            "b1": {"actor:Volt Typhoon", "involved_country:KP"},
+            "b2": {"involved_country:KP"},
+            "c1": {"involved_country:RU"},
+            "c2": {"involved_country:IR"},
+        },
+    )
+
+    out = structure_synthesis_by_nation(
+        latest, period_type="weekly", repo=repo, store=None, maps=_MAPS
+    )
+
+    # 4カ国 25% ずつ均等 → cross へ
+    assert [j["id"] for j in out["nations"]["cross"]["judgments"]] == ["s-spread"]
+    # actor 帰属 (CN) が country 言及 (KP) より優先
+    assert [j["id"] for j in out["nations"]["cn"]["judgments"]] == ["s-actor-win"]
+    assert out["nations"]["kp"]["judgments"] == []
+    # 50/50 の 2 カ国共起は両国に残る
+    assert [j["id"] for j in out["nations"]["ru"]["judgments"]] == ["s-two-way"]
+    assert [j["id"] for j in out["nations"]["ir"]["judgments"]] == ["s-two-way"]
