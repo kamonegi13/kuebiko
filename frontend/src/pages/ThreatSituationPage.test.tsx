@@ -87,26 +87,53 @@ function mockResponses() {
         }),
       );
     }
-    if (url.startsWith("/api/v1/intel-graph/synthesis")) {
+    if (url.startsWith("/api/v1/intel-graph/synthesis/by-nation")) {
       return new Response(
         JSON.stringify({
           period_type: "weekly",
           has_data: true,
           latest: {
             headline: "今週は重要インフラへの探りが続いた。",
-            weight_section: "",
             chain_section: "連鎖の要約。",
-            cog_section: "",
             spillover_section: "波及の要約。",
-            pir_section: "",
             period_start: "2026-12-12",
             period_end: "2026-12-19",
             generated_at: "2026-12-19T00:00:00Z",
             article_count: 10,
             llm_model: "m",
           },
-          axes_evidence: {
-            weight: [{ label: "中国系の侵入", summary: "通信事業者へのアクセス" }],
+          nations: {
+            cn: {
+              iso: "CN",
+              label: "中国",
+              judgments: [
+                {
+                  id: "s-cn-1",
+                  claim: "中国系の通信網偵察が継続している。",
+                  domain: "cyber_incident",
+                  leading_hypothesis: "h1",
+                  confidence: "moderate",
+                  confidence_basis: "",
+                  evidence_count: 3,
+                  indicators: [],
+                  missing_evidence: [],
+                  matched_via: "anchor",
+                },
+              ],
+              events: [
+                {
+                  axis: "weight",
+                  label: "中国系の侵入",
+                  summary: "通信事業者へのアクセス",
+                  article_ids: ["a1"],
+                  matched_via: "evidence",
+                },
+              ],
+            },
+            kp: { iso: "KP", label: "北朝鮮", judgments: [], events: [] },
+            ru: { iso: "RU", label: "ロシア", judgments: [], events: [] },
+            ir: { iso: "IR", label: "イラン", judgments: [], events: [] },
+            cross: { iso: "", label: "横断", judgments: [], events: [] },
           },
         }),
       );
@@ -161,6 +188,7 @@ describe("ThreatSituationPage", () => {
     expect(screen.getByText("国内通信機器への侵入")).toBeTruthy();
     expect(screen.getByText("VPN 悪用の再発")).toBeTruthy();
     expect(await screen.findByText("中国系の活動が続いている。")).toBeTruthy();
+    expect(await screen.findByText("中国系の通信網偵察が継続している。")).toBeTruthy();
     expect(screen.getByText("連鎖の要約。")).toBeTruthy();
     expect(screen.getByText("波及の要約。")).toBeTruthy();
 

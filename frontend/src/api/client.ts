@@ -11,6 +11,7 @@ import type {
   RetrospectResponse,
   SituationResponse,
   SnapshotResponse,
+  SynthesisByNationResponse,
   SynthesisResponse,
   ThreatsResponse,
 } from "./types";
@@ -89,6 +90,9 @@ export const api = {
   },
   synthesis(periodType: "daily" | "weekly" | "monthly" = "weekly") {
     return get<SynthesisResponse>(`${BASE}/synthesis${qs({ period_type: periodType })}`);
+  },
+  synthesisByNation(periodType: "daily" | "weekly" | "monthly" = "weekly") {
+    return get<SynthesisByNationResponse>(`${BASE}/synthesis/by-nation${qs({ period_type: periodType })}`);
   },
   retrospect(weeksAgo: number = 1) {
     return get<RetrospectResponse>(`${BASE}/retrospect${qs({ weeks_ago: weeksAgo })}`);

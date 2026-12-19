@@ -6,6 +6,7 @@
     GET  /api/v1/intel-graph/threats/actor/{id}— actor detail (timeline 含む)
     GET  /api/v1/intel-graph/pmesii            — pmesii tab (cards + synthesis context)
     GET  /api/v1/intel-graph/synthesis         — synthesis tab (period_type 別)
+    GET  /api/v1/intel-graph/synthesis/by-nation — 脅威状況画面向け: 国別に構造化した現況 (段 2)
     GET  /api/v1/intel-graph/daily-briefs      — 日次ブリーフ (朝刊/夕刊) の Web 通読 (W1)
     WS   /ws/v1/events                          — real-time push (新 article / synthesis 完了 等)
 """
@@ -328,6 +329,14 @@ def get_situation(nation: str = "", time: str = "90") -> dict[str, Any]:
             return {"nation": "", "label": "", "cyber": None, "geopolitical": None}
         nat = str(nations[0]["iso"])
     return situation_by_nation(nat, window_days=days or None)
+
+
+@api.get("/synthesis/by-nation")
+def get_synthesis_by_nation(period_type: str = "weekly") -> dict[str, Any]:
+    """脅威状況画面 (段 2): 現況の判定と関連事案を注視 4 カ国 + 横断に構造化して返す。"""
+    from src.ui.services.synthesis_by_nation import build_synthesis_by_nation
+
+    return build_synthesis_by_nation(RunHistoryRepository(), period_type=period_type)
 
 
 @api.get("/synthesis")

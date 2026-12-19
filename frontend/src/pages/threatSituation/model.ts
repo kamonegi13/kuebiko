@@ -1,7 +1,6 @@
 // 「脅威状況」画面の純粋な変換ロジック (既存 API の結果から 5 節のビューモデルを組む)。
 import type { PostureCard } from "../../api/jpci";
 import type { SpotlightSummary } from "../../api/spotlight";
-import type { SynthesisEvent, SynthesisResponse } from "../../api/types";
 
 export interface FocusNation {
   readonly code: "cn" | "kp" | "ru" | "ir";
@@ -205,33 +204,6 @@ export function resolveCountrySpotlight(
     isFallback: false,
     note: `${nation.label}に対応する Spotlight はまだありません`,
   };
-}
-
-/** 現況の axes_evidence から国名に言及する関連事案を抽出 (段 1: 既存構造化フィールドの簡易照合)。 */
-export function extractRelatedSynthesisEvents(
-  nationCode: FocusNation["code"],
-  synthesis: SynthesisResponse | undefined,
-  limit = 6,
-): SynthesisEvent[] {
-  const nation = FOCUS_NATIONS.find((n) => n.code === nationCode);
-  if (!nation || !synthesis?.axes_evidence) return [];
-  const seen = new Set<string>();
-  const out: SynthesisEvent[] = [];
-  for (const entries of Object.values(synthesis.axes_evidence)) {
-    for (const ev of entries) {
-      const hay = `${ev.label ?? ""} ${ev.summary ?? ""}`;
-      const hit = nation.aliases.some((alias) =>
-        alias.length <= 1 ? false : hay.includes(alias),
-      );
-      if (!hit) continue;
-      const key = `${ev.label}|${ev.summary}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(ev);
-      if (out.length >= limit) return out;
-    }
-  }
-  return out;
 }
 
 /** 国の問い (2 問を基本とする) を取り出す。 */

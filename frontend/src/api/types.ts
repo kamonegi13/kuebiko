@@ -332,6 +332,57 @@ export interface SynthesisResponse {
   tradecraft?: Tradecraft;
 }
 
+export interface SynthesisByNationJudgment {
+  id: string;
+  claim: string;
+  domain: string;
+  leading_hypothesis: string;
+  confidence: string;
+  confidence_basis: string;
+  evidence_count: number;
+  indicators: string[];
+  missing_evidence: string[];
+  matched_via: "anchor" | "evidence" | "none";
+  ledger_now?: {
+    rev: number;
+    leading_hypothesis: string;
+    confidence: string;
+    updated_at: string;
+    differs: boolean;
+  };
+}
+
+export interface SynthesisByNationEvent {
+  axis: string;
+  label: string;
+  summary: string;
+  article_ids: string[];
+  matched_via: "evidence" | "text" | "none";
+}
+
+export interface SynthesisByNationBucket {
+  iso: string;
+  label: string;
+  judgments: SynthesisByNationJudgment[];
+  events: SynthesisByNationEvent[];
+}
+
+export interface SynthesisByNationResponse {
+  period_type: "daily" | "weekly" | "monthly";
+  has_data: boolean;
+  latest?: {
+    headline: string;
+    chain_section: string;
+    spillover_section: string;
+    period_start: string;
+    period_end: string;
+    generated_at: string;
+    article_count: number;
+    llm_model: string;
+  };
+  nations: Record<"cn" | "kp" | "ru" | "ir" | "cross", SynthesisByNationBucket>;
+}
+
 // Phase 6 過去参照 (Retrospect / time-machine)。
 export interface RetrospectSynthesis {
   headline: string;

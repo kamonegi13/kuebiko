@@ -1,13 +1,13 @@
-// 「脅威状況」統合画面 (段 1: 既存の 5 API を国軸の 1 画面へ束ねる)。
+// 「脅威状況」統合画面 (段 2: 国別に構造化した現況 API を利用 / 段 3: 旧 4 タブを 1 項目に統合)。
 //
 // 構成:
 //   ① 総括 (週次の全般の判断 + 前回からの変化)
 //   ② 姿勢ボード (中国・北朝鮮・ロシア・イラン・横断 × 事前配置 / 平時の水準超え)
 //   ③ 今週見る兆候 (全問横断の上位 5 件: 発火 + 次に見る)
-//   ④ 国を選ぶ → その国のパネル (問いの答え・推移 / Spotlight の要旨 / 国家情勢 / 現況の関連事案)
+//   ④ 国を選ぶ → その国のパネル (問いの答え / Spotlight 要旨 / 国家情勢 / 現況の判定・関連事案)
 //   ⑤ 全体の動き (現況の連鎖・波及) と点検への導線
 //
-// 旧画面 (PIR / SIR / 現況 / 国家情勢) は詳細として TabGroupStrip のタブに残す。
+// 旧画面 (PIR / SIR / 現況 / 国家情勢) は詳細ページとして残置 (各 URL は維持し戻り導線付き)。
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
@@ -18,10 +18,11 @@ import { SectionHeading } from "../components/SectionHeading";
 import { SynthesisProse } from "../components/SynthesisProse";
 import { POSTURE_CONF_TONE } from "../components/jpci/Badges";
 import { vocabLabel } from "../hooks/useVocab";
+import type { SpotlightSummary } from "../api/spotlight";
+import type { SynthesisByNationBucket } from "../api/types";
 import {
   FOCUS_NATIONS,
   buildPostureMatrix,
-  extractRelatedSynthesisEvents,
   pickTopIndicators,
   questionsForNation,
   resolveCountrySpotlight,
@@ -69,18 +70,19 @@ function NationDetailPanel({
   questions,
   movedIds,
   spotlightItems,
-  synthesis,
+  bucket,
 }: {
   code: FocusNation["code"];
   questions: readonly PostureCard[];
   movedIds: ReadonlySet<string>;
-  spotlightItems: readonly import("../api/spotlight").SpotlightSummary[];
-  synthesis: import("../api/types").SynthesisResponse | undefined;
+  spotlightItems: readonly SpotlightSummary[];
+  bucket: SynthesisByNationBucket | undefined;
 }) {
   const nation = FOCUS_NATIONS.find((n) => n.code === code) ?? FOCUS_NATIONS[0];
   const nationQs = questionsForNation(questions, nation.code);
   const spotlight = resolveCountrySpotlight(nation.code, spotlightItems);
-  const related = extractRelatedSynthesisEvents(nation.code, synthesis);
+  const judgments = bucket?.judgments ?? [];
+  const related = bucket?.events ?? [];
 
   const { data: sitData, isLoading: sitLoading } = useQuery({
     queryKey: ["situation", nation.iso, NATION_WINDOW_DAYS],
@@ -184,12 +186,43 @@ function NationDetailPanel({
         )}
       </div>
 
+      {/* 現況の判定 (国別に構造化、段 2) */}
+      <div className="border-t border-border-subtle pt-3 space-y-2">
+        <h4 className="m-0 text-[13px] font-semibold text-fg-muted">現況の判定</h4>
+        {judgments.length === 0 ? (
+          <p className="m-0 text-[12px] text-fg-subtle">
+            今週の現況で {nation.label} に紐づく判定はありません。
+          </p>
+        ) : (
+          <ul className="m-0 p-0 list-none space-y-2">
+            {judgments.map((j) => (
+              <li key={j.id} className="text-[13px] leading-relaxed space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-fg-subtle">
+                  <span
+                    className={`px-1.5 rounded border ${
+                      POSTURE_CONF_TONE[j.confidence] ?? "border-border-default text-fg-subtle"
+                    }`}
+                  >
+                    {vocabLabel("confidence", j.confidence)}
+                  </span>
+                  <span>根拠 {j.evidence_count} 件</span>
+                  {j.ledger_now?.differs && (
+                    <span className="text-warning font-semibold">台帳で更新あり</span>
+                  )}
+                </div>
+                <div className="text-fg">{j.claim}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {/* 現況の関連事案 */}
       <div className="border-t border-border-subtle pt-3 space-y-1.5">
         <h4 className="m-0 text-[13px] font-semibold text-fg-muted">現況の関連事案</h4>
         {related.length === 0 ? (
           <p className="m-0 text-[12px] text-fg-subtle">
-            現況の根拠に {nation.label} への明示的な言及はありません。
+            現況の根拠に {nation.label} に紐づく事案はありません。
           </p>
         ) : (
           <ul className="m-0 p-0 list-none space-y-1.5">
@@ -218,9 +251,9 @@ export function ThreatSituationPage() {
     queryKey: ["spotlight", SPOTLIGHT_DEFAULT_PERIOD],
     queryFn: () => spotlightApi.list(SPOTLIGHT_DEFAULT_PERIOD),
   });
-  const { data: synData } = useQuery({
-    queryKey: ["synthesis", "weekly"],
-    queryFn: () => api.synthesis("weekly"),
+  const { data: byNationData } = useQuery({
+    queryKey: ["synthesis-by-nation", "weekly"],
+    queryFn: () => api.synthesisByNation("weekly"),
   });
 
   if (qLoading) return <div className={pageContainer("wide")}>読み込み中…</div>;
@@ -232,7 +265,7 @@ export function ThreatSituationPage() {
   const matrix = buildPostureMatrix(questions);
   const topIndicators = pickTopIndicators(questions, movedIds, 5);
   const spotlightItems = spotData?.items ?? [];
-  const latestSyn = synData?.has_data ? synData.latest : undefined;
+  const latestSyn = byNationData?.has_data ? byNationData.latest : undefined;
 
   return (
     <div className={`${pageContainer("wide")} space-y-6`}>
@@ -359,7 +392,7 @@ export function ThreatSituationPage() {
           questions={questions}
           movedIds={movedIds}
           spotlightItems={spotlightItems}
-          synthesis={synData}
+          bucket={byNationData?.nations?.[selected]}
         />
       </section>
 

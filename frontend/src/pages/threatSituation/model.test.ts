@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PostureCard } from "../../api/jpci";
 import type { SpotlightSummary } from "../../api/spotlight";
-import type { SynthesisResponse } from "../../api/types";
 import {
   buildPostureMatrix,
-  extractRelatedSynthesisEvents,
   pickTopIndicators,
   questionsForNation,
   resolveCountrySpotlight,
@@ -123,25 +121,6 @@ describe("resolveCountrySpotlight", () => {
     expect(ir.isFallback).toBe(true);
     expect(ir.item?.pir_id).toBe("pir_critical_infra");
     expect(ir.note).toContain("未定義");
-  });
-});
-
-describe("extractRelatedSynthesisEvents", () => {
-  it("国名に一致する関連事案を重複なく抽出する", () => {
-    const syn: SynthesisResponse = {
-      period_type: "weekly",
-      has_data: true,
-      axes_evidence: {
-        weight: [
-          { label: "中国系による侵入", summary: "通信網を標的" },
-          { label: "中国系による侵入", summary: "通信網を標的" },
-          { label: "ロシア系の偽情報", summary: "影響力工作" },
-        ],
-      },
-    };
-    expect(extractRelatedSynthesisEvents("cn", syn)).toHaveLength(1);
-    expect(extractRelatedSynthesisEvents("ru", syn)).toHaveLength(1);
-    expect(extractRelatedSynthesisEvents("kp", syn)).toHaveLength(0);
   });
 });
 
