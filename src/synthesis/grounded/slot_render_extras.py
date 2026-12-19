@@ -2,29 +2,20 @@
 
 - ``is_near_duplicate``: 含意が世界側の文の言い換えかを字 2-gram で判定
   (旗 ``SLOT_RENDER_DEDUP``)
-- ``compact_pir_section``: SIR ごとに salience 上位 3 件の claim 第 1 文だけを載せる
-  (旗 ``SLOT_PIR_COMPACT``)
 """
 
 from __future__ import annotations
 
 import re
-from collections import defaultdict
 from collections.abc import Sequence
-
-from src.assessment.salience import rank_judgments
-from src.synthesis.grounded.estimate import KeyJudgment
 
 #: 短い方の 2-gram のうち、もう一方に含まれる割合がこれ以上なら言い換えとみなす。
 #: 言い換え対 0.50-0.69 / 別内容の含意との対 0.00-0.26 の間 (tests/unit/test_slot_render_extras.py)
 DUPLICATE_CONTAINMENT_THRESHOLD = 0.5
-#: SIR 1 つあたりに載せる判定の上限
-PIR_COMPACT_MAX_ENTRIES = 3
 #: claim の第 1 文の上限字数
 FIRST_SENTENCE_MAX_CHARS = 120
 
 _STRIP = re.compile(r"[\s。、，．,.!！?？「」『』()（）\[\]・:：;；-]")
-_CONF_JA = {"high": "高確度", "moderate": "中確度", "low": "低確度"}
 
 
 def _bigrams(text: str) -> set[str]:
@@ -50,30 +41,6 @@ def first_sentence(text: str, max_chars: int = FIRST_SENTENCE_MAX_CHARS) -> str:
     head = s[:max_chars]
     comma = head.rfind("、")
     return head[:comma] + "…" if comma > 0 else head + "…"
-
-
-def compact_pir_section(
-    judgments: Sequence[KeyJudgment],
-    titles: dict[str, str],
-    *,
-    empty: str,
-) -> str:
-    by_pir: dict[str, list[KeyJudgment]] = defaultdict(list)
-    for j in judgments:
-        for pid in j.pir_ids:
-            by_pir[pid].append(j)
-    lines: list[str] = []
-    for pid, js in sorted(by_pir.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        ranked = rank_judgments(tuple(js))
-        shown = ranked[:PIR_COMPACT_MAX_ENTRIES]
-        body = "、".join(
-            f"{first_sentence(j.claim) or j.id} ({_CONF_JA.get(j.confidence, j.confidence)})"
-            for j in shown
-        )
-        rest = len(ranked) - len(shown)
-        more = f"、ほか {rest} 件" if rest > 0 else ""
-        lines.append(f"- {titles.get(pid, pid)}: {body}{more}")
-    return "\n".join(lines) or empty
 
 
 #: 監視指標の行に付ける判定の短い題の上限字数

@@ -1898,15 +1898,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-20)
-- name: SLOT_PIR_COMPACT
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: コード (docstring)
 - name: SLOT_RENDER
   code_default: '0'
   compose_default: '0'

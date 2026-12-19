@@ -45,12 +45,10 @@ from src.synthesis.grounded.render import (
     _counter,
     _hyp_label,
     _pir_rollup,
-    _pir_titles,
     _WireSections,
     build_render_plan,
 )
 from src.synthesis.grounded.slot_render_extras import (
-    compact_pir_section,
     first_sentence,
     indicator_line,
     is_near_duplicate,
@@ -59,7 +57,6 @@ from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
 from src.tools.llm_truncation import TruncationProbe, watch_truncation
 from src.tools.n20_flags import (
-    slot_pir_compact_on,
     slot_render_dedup_on,
 )
 
@@ -296,8 +293,6 @@ def _chain_section(plan: RenderPlan, shown: list[KeyJudgment]) -> str:
 
 
 def _pir_section(est: Estimate) -> str:
-    if slot_pir_compact_on():
-        return compact_pir_section(est.judgments, _pir_titles(), empty=NO_PIR)
     lines = [
         f"- {p['pir_title']}: "
         + "、".join(

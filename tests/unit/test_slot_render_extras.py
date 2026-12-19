@@ -1,4 +1,4 @@
-"""SLOT_RENDER の補助 (言い換えの除去・SIR 節の圧縮・連鎖節)。旗 off は従来と同一。"""
+"""SLOT_RENDER の補助 (言い換えの除去・監視指標の束ね)。"""
 
 from __future__ import annotations
 
@@ -7,11 +7,7 @@ from dataclasses import replace
 import pytest
 
 from src.synthesis.grounded import slot_render
-from src.synthesis.grounded.estimate import KeyJudgment
-from src.synthesis.grounded.render import build_render_plan
-from src.synthesis.grounded.slot_render import ClauseItem, WireJudgmentClauses
 from src.synthesis.grounded.slot_render_extras import (
-    compact_pir_section,
     first_sentence,
     is_near_duplicate,
 )
@@ -75,42 +71,6 @@ def test_dedup_flag_headline(monkeypatch: pytest.MonkeyPatch) -> None:
     on = slot_render._headline(clause, head, {"banned_replaced": 0})
     assert head.implication in off and head.implication not in on
     assert "可能性" in on
-
-
-def _pir_judgments() -> tuple[KeyJudgment, ...]:
-    return tuple(
-        replace(
-            judgment(f"s-{i}", confidence="high"),
-            claim=f"主張{i}の一文目、" + "あ" * 200 + "。二文目は載せない。",
-            pir_ids=("pir_a",),
-        )
-        for i in range(5)
-    )
-
-
-def test_compact_pir_limits_and_cuts() -> None:
-    text = compact_pir_section(_pir_judgments(), {"pir_a": "SIR-A"}, empty="なし")
-    assert text.count("(高確度)") == 3 and "ほか 2 件" in text
-    assert "二文目" not in text and len(text) < 600
-
-
-def test_compact_pir_empty() -> None:
-    assert compact_pir_section((), {}, empty="なし") == "なし"
-
-
-def test_assemble_flags(monkeypatch: pytest.MonkeyPatch) -> None:
-    est = estimate()
-    est = replace(est, judgments=tuple(replace(j, pir_ids=("pir_a",)) for j in est.judgments))
-    plan = build_render_plan(est=est, period_label="p", template=slot_render.TEMPLATE_V9)
-    clauses = WireJudgmentClauses(
-        headline_clause="h",
-        items=[ClauseItem(judgment_id="s-aaa", world_clause="w", implication_clause="i")],
-    )
-    base, _ = slot_render.assemble_sections(clauses, est=est, plan=plan)
-    assert base.chain_section == slot_render.RELATIONS_NOT_USED
-    monkeypatch.setenv("SLOT_PIR_COMPACT", "1")
-    on, _ = slot_render.assemble_sections(clauses, est=est, plan=plan)
-    assert on.pir_section.startswith("- ")
 
 
 def test_indicator_line_groups_by_judgment_and_dedupes() -> None:
