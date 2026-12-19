@@ -16,6 +16,7 @@ import { BasisView, ReviewView } from "../components/tabs/SynthesisTab";
 import { PirListPage } from "./PirListPage";
 import { DetailDrawer, type DrawerContent } from "./threatSituation/DetailDrawer";
 import { NationDetailPanel } from "./threatSituation/NationDetailPanel";
+import { NationPicker } from "./threatSituation/NationPicker";
 import { PostureMatrixSection } from "./threatSituation/PostureMatrixSection";
 import {
   FOCUS_NATIONS,
@@ -129,15 +130,6 @@ export function ThreatSituationPage() {
   const otherMatch = otherOptions.find((n) => n.iso === selectedIso);
   const selectedLabel = focusMatch?.label ?? otherMatch?.label ?? selectedIso;
   const selectedBucket = focusMatch ? byNationData?.nations?.[focusMatch.code] : undefined;
-
-  const roleGroups: readonly { readonly label: string; readonly items: NationOption[] }[] = [
-    { label: "自国", items: otherOptions.filter((n) => n.role === "home") },
-    { label: "同盟・同志国", items: otherOptions.filter((n) => n.role === "allied") },
-    {
-      label: "その他",
-      items: otherOptions.filter((n) => n.role !== "home" && n.role !== "allied"),
-    },
-  ].filter((g) => g.items.length > 0);
 
   return (
     <div className="flex flex-col">
@@ -262,29 +254,12 @@ export function ThreatSituationPage() {
                   );
                 })}
                 {otherOptions.length > 0 && (
-                  <select
-                    aria-label="他国を選択"
-                    value={otherMatch ? otherMatch.iso : ""}
-                    onChange={(e) => {
-                      if (e.target.value) setSelectedIso(e.target.value);
-                    }}
-                    className={`h-7 pl-2.5 pr-6 text-[13px] rounded border bg-surface-2 cursor-pointer ${
-                      otherMatch
-                        ? "border-accent text-accent-hover font-semibold"
-                        : "border-border-subtle text-fg-muted"
-                    }`}
-                  >
-                    <option value="">他国…</option>
-                    {roleGroups.map((g) => (
-                      <optgroup key={g.label} label={g.label}>
-                        {g.items.map((n) => (
-                          <option key={n.iso} value={n.iso}>
-                            {n.label} ({n.total})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
+                  <NationPicker
+                    options={otherOptions}
+                    selectedIso={selectedIso}
+                    activeOther={otherMatch}
+                    onSelect={setSelectedIso}
+                  />
                 )}
               </div>
 

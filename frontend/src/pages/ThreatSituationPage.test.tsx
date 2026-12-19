@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreatSituationPage } from "./ThreatSituationPage";
 
@@ -367,9 +367,12 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     fireEvent.click(screen.getByRole("tab", { name: "イラン" }));
     expect(await screen.findByText(/イラン専用の SIR は未定義のため/)).toBeTruthy();
 
-    // 他国…セレクタ
-    const otherSelect = await screen.findByLabelText("他国を選択");
-    fireEvent.change(otherSelect, { target: { value: "JP" } });
+    // 他国ピッカー (検索 + 役割別チップ)
+    fireEvent.click(await screen.findByRole("button", { name: "他国を選択" }));
+    const picker = await screen.findByRole("region", { name: "他国ピッカー" });
+    const searchInput = within(picker).getByLabelText("国名で絞り込み");
+    fireEvent.change(searchInput, { target: { value: "日本" } });
+    fireEvent.click(within(picker).getByRole("button", { name: /日本/ }));
     expect(await screen.findByText(/重点 4 カ国.*外のため、国家情勢データのみ表示/)).toBeTruthy();
   });
 
