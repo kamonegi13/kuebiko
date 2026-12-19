@@ -131,8 +131,13 @@ def _checks() -> list[Prohibition]:
             forbids="文章セクションに A1 / B2 のような記号を書かない",
             gate="—",
             since="2026-08-15",
+            # C2 (Command & Control)・S3 (kuebiko 深刻度)・F5 (ベンダ名)・
+            # S7 (Siemens S7 PLC) は実測 139 件中 132 件 (95%) を占めた正常な
+            # CTI/製品用語なので、内部記号誤検知を抑えるため除外する。
             sql=(
-                f"SELECT count(*) n, count(*) FILTER (WHERE {_PROSE} ~ '\\m[A-Z][0-9]\\M') v"
+                "SELECT count(*) n, count(*) FILTER ("
+                f"WHERE regexp_replace({_PROSE}, '\\m(C2|S3|F5|S7)\\M', '', 'g')"
+                " ~ '\\m[A-Z][0-9]\\M') v"
                 " FROM status_synthesis WHERE generated_at >= '2026-08-15'"
             ),
             min_sample=20,

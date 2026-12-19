@@ -159,7 +159,7 @@ feeds:
   enabled: true
   folder: thinktank
 - name: Jamestown China Brief
-  url: https://jamestown.org/feed/
+  url: https://jamestown.org/wp-json/wp/v2/posts?per_page=20&_fields=id,link,date_gmt,guid,title,excerpt,content
   enabled: true
   folder: thinktank
 - name: EU vs Disinfo
@@ -264,7 +264,7 @@ feeds:
   folder: vendor_research
 - name: Team T5
   url: https://teamt5.org/jp/posts/rss.xml
-  enabled: true
+  enabled: false
   folder: vendor_research
 - name: ESTsecurity ESRC (Korea, DPRK)
   url: https://blog.alyac.co.kr/rss
