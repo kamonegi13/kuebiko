@@ -233,3 +233,25 @@ class TestExpandedThemes:
         # K 相乗り (2026-08-15): 後日談・深掘りは背景知識 → alert でなく watch
         r = get_routing("K")
         assert r is not None and (r.importance, r.channel) == ("medium", "watch")
+
+
+class TestMakeDedupKeyShorteners:
+    """短縮リダイレクト URL を dedup_key から除外 (2026-12-19)。"""
+
+    def test_skips_shortener_and_uses_canonical_external_url(self) -> None:
+        from src.grok.jsonl_to_briefings import _make_dedup_key
+
+        rec = _make_record(
+            tweet_id="100",
+            external_urls=["https://t.co/O5fslMgfuw", "https://example.org/advisory/123"],
+        )
+        assert _make_dedup_key(rec) == "https://example.org/advisory/123"
+
+    def test_falls_back_to_tweet_url_when_only_shorteners(self) -> None:
+        from src.grok.jsonl_to_briefings import _make_dedup_key
+
+        rec = _make_record(
+            tweet_id="200",
+            external_urls=["https://go.dhs.gov/Z3Q", "https://t.co/abc123"],
+        )
+        assert _make_dedup_key(rec) == rec.url

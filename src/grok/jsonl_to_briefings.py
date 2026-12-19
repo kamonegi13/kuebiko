@@ -165,15 +165,47 @@ def get_routing(theme: str) -> ThemeRouting | None:
     return _ALL_ROUTING.get(theme)
 
 
+# ポータル共通・短縮リダイレクト URL は別事案でも同じ URL になるため dedup_key に使わない。
+_SHORTENER_HOSTS: frozenset[str] = frozenset(
+    {
+        "t.co",
+        "go.dhs.gov",
+        "bit.ly",
+        "tinyurl.com",
+        "ow.ly",
+        "goo.gl",
+        "lnkd.in",
+        "buff.ly",
+        "is.gd",
+        "rb.gy",
+        "shorturl.at",
+        "aka.ms",
+        "dlvr.it",
+        "ift.tt",
+        "fb.me",
+        "x.co",
+        "j.mp",
+    }
+)
+
+
+def _is_shortener_url(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+    return host in _SHORTENER_HOSTS
+
+
 def _make_dedup_key(record: TweetRecord) -> str:
     """dedup_seen_urls 用の key を生成。
 
     優先:
-    1. tweet 内に含まれる external_url (canonical URL)
+    1. tweet 内に含まれる非短縮 external_url (canonical URL)
     2. tweet URL 自体
     """
-    if record.external_urls:
-        return record.external_urls[0]
+    for ext in record.external_urls:
+        if ext and not _is_shortener_url(ext):
+            return ext
     return record.url
 
 
