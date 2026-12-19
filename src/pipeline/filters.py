@@ -37,7 +37,6 @@ from src.pipeline.loop_priority import (
     priority_mode,
     url_key,
 )
-from src.pipeline.policy_rescue import policy_rescue_mode, rescue_cyber_policy
 from src.pipeline.triage_material import (
     blocked_material_mode,
     mark_no_material,
@@ -333,14 +332,6 @@ async def _filter_by_triage(
         )
         geo_rescued = set(rescued)
     rescue_seconds = time.monotonic() - rescue_started
-
-    # サイバー政策の救済 (2026-10-10)。CYBER_POLICY_RESCUE=1 で適用 / shadow で記録のみ
-    policy_mode = policy_rescue_mode()
-    if rescue_llm is not None and policy_mode != "off":
-        decisions, policy_rescued = await rescue_cyber_policy(
-            decisions, rescue_llm, shadow=policy_mode == "shadow"
-        )
-        rescued = rescued | policy_rescued
 
     # importance ランクで並び替え。救済した記事は同じ重要度の中で後ろ (枠あふれで先に押し出す)
     importance_rank = {"high": 0, "medium": 1, "low": 2}

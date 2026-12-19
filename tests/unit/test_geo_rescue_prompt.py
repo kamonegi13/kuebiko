@@ -203,7 +203,6 @@ async def test_theatre_hint_admitted_items_are_analysis_only_in_analysis_mode(
     monkeypatch.setenv("GEO_RESCUE_MODE", "analysis")
     monkeypatch.setenv("INGEST_GEO_THEATRE_HINT", "1")
     monkeypatch.setenv("INGEST_RULE_V2", "0")
-    monkeypatch.setenv("CYBER_POLICY_RESCUE", "0")
     monkeypatch.setenv("TRIAGE_SHADOW_PER_RUN", "0")
     llm: Any = AsyncMock()
     llm.generate_structured.return_value = TriageDecision(importance="low", reason="地政学")

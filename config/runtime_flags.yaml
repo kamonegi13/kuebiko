@@ -287,15 +287,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: CYBER_POLICY_RESCUE
-  code_default: '0'
-  compose_default: 'off'
-  prod_expected: 'off'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: コード (docstring)
 - name: DECISION_PROBE_GEMMA4_FORMAT
   code_default: '0'
   compose_default: '0'
