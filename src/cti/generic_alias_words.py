@@ -47,6 +47,12 @@ _ELEMENT_NAMES: frozenset[str] = frozenset(
         "sodium",
         "thallium",
         "zinc",
+        # 2026-12-19 監査: 鉱物・半導体・衛星通信の非サイバー記事への誤爆を確認した旧元素名系
+        "europium",
+        "iridium",
+        "rubidium",
+        "tantalum",
+        "yttrium",
     }
 )
 
@@ -66,6 +72,12 @@ _COMMON_WORDS: frozenset[str] = frozenset(
         "karma",
         # 同日の横断調査: 別名「Armageddon」で地政学記事に誤帰属 (gamaredon)
         "armageddon",
+        # 2026-12-19 監査: 地政学・防衛記事への誤爆を確認した一般語・略称・兵器名
+        "agenda",    # qilin の旧名 (650 行誤爆 + 非サイバー is_ransomware=1 の主因)
+        "carr",      # cyber_army_russia_reborn (人名/略称と衝突)
+        "fireant",   # mustang_panda (米陸軍 UGV / MetaKit と衝突)
+        "patchwork", # ambiguous=true 必須 (一般語 patchwork と衝突)
+        "snake",     # turla (一般語 snake と衝突)
     }
 )
 
@@ -97,6 +109,8 @@ _CYBERCRIME_GROUP_WORDS: frozenset[str] = frozenset(
         "akira",
         # 2026-09-27: 正式名が兵器名と衝突し地政学記事に誤帰属 (ambiguous で同一性の証拠を要求)
         "sidewinder",
+        # 2026-12-19 監査: 別製品 RCE 等と衝突 (ambiguous で同一性の証拠を要求)
+        "dragonfly",
     }
 )
 

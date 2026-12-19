@@ -43,6 +43,22 @@ def _registry() -> ActorAliasRegistry:
             ),
             ActorAlias(id="apt28", canonical="APT28", nation="ru", sponsor_org="russia_gru"),
             ActorAlias(id="anonymous", canonical="Anonymous", ambiguous=True),
+            ActorAlias(
+                id="us_nsa",
+                canonical="US NSA",
+                aliases=("NSA",),
+                kind="organization",
+                family="state_organ",
+                nation="us",
+            ),
+            ActorAlias(
+                id="us_cyber_command",
+                canonical="US Cyber Command",
+                aliases=("USCYBERCOM",),
+                kind="organization",
+                family="state_organ",
+                nation="us",
+            ),
         )
     )
 
@@ -99,6 +115,21 @@ class TestTitleTier:
         # 曖昧アクター (Anonymous) はタイトルに文脈 cue が無ければ主題にしない
         got = _determine(titles=("Anonymous officials confirm the incident",))
         assert got.ids == ()
+
+    def test_allied_reporter_organ_excluded_from_subject_actors(self) -> None:
+        # 勧告発信元 (NSA) や被害機関 (USCYBERCOM) を攻撃者主題にしない (2026-12-19)
+        adv = _determine(
+            titles=("NSA、耐量子暗号への即時移行を促す",),
+            category="advisory",
+        )
+        assert adv.ids == ()
+        assert adv.source == SOURCE_NONE
+
+        vic = _determine(
+            titles=("USCYBERCOM 侵害、Salt Typhoon が有力か",),
+            category="incident",
+        )
+        assert vic.ids == ("salt_typhoon",)
 
 
 class TestLlmTier:

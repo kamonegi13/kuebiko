@@ -441,7 +441,17 @@ async def _summarize_and_build(
     ]
     # ランサム識別: 関連アクターに ransom_group family があれば true (category 直交、地図分割用)。
     # ※ ransom_group は ActorAlias.family の値 (kind=group/contractor/organization とは別軸)。
-    is_ransomware = any(getattr(a, "family", "") == "ransom_group" for a in matched_actors)
+    # 再発防止 (2026-12-19): 過去の qilin:Agenda 誤爆で地政学記事 161 件が is_ransomware=1 に
+    # 汚染された。非サイバー記事 (geopolitical/policy/other 等) では見出し/本文に明示的な
+    # ランサム文脈が無い限りアクター由来でフラグを立てない。
+    from src.cti.category_scopes import CYBER_ATTACK_EVENTS
+
+    _has_ransom_actor = any(getattr(a, "family", "") == "ransom_group" for a in matched_actors)
+    _cat_lower = (summary.category or "").strip().lower()
+    _has_ransom_cue = bool(
+        re.search(r"ransom|ランサム|身代金", f"{article.title}\n{summary.summary or ''}", re.I)
+    )
+    is_ransomware = _has_ransom_actor and (_cat_lower in CYBER_ATTACK_EVENTS or _has_ransom_cue)
     # 語彙拡張 ①-c: 検出アクターの sponsoring nation (cn/ru/kp/ir 等) を辞書から回収。
     # 新検出ロジックではなく ActorAlias.nation の lookup (Intel Graph で実績あり)。
     # routing/PIR から「中露朝の脅威活動」を条件化できるようにするため metadata に保持。

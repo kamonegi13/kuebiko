@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.cti.actor_normalizer import ActorAlias, ActorAliasRegistry
+from src.cti.actor_roles import _ADVERSARY_NATIONS
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
@@ -101,6 +102,23 @@ def _suppress_sponsor_orgs(actors: list[ActorAlias]) -> list[ActorAlias]:
     return [a for a in actors if a.id not in org_ids]
 
 
+def _exclude_reporter_organs(actors: list[ActorAlias]) -> list[ActorAlias]:
+    """同盟国の報告・防御機関 (family='state_organ' かつ非敵性国家) を攻撃者主題から外す。
+
+    ``src/cti/actor_roles.py`` と同じ規則を書込口 (subject_actor) にも適用し、
+    「NSA、耐量子暗号への移行を推奨」(勧告発信元) や「USCYBERCOM 侵害」(被害者) が
+    ``articles.subject_actor_ids`` に入るのを上流で防ぐ。敵性国家 (GRU/FSB/MSS/RGB 等) は維持。
+    """
+    return [
+        a
+        for a in actors
+        if not (
+            getattr(a, "family", "") == "state_organ"
+            and (a.nation or "").strip().lower() not in _ADVERSARY_NATIONS
+        )
+    ]
+
+
 def resolve_actor_by_name(name_text: str, registry: ActorAliasRegistry) -> ActorAlias | None:
     """アクター名文字列 (LLM slug 等) を辞書エントリに解決する。
 
@@ -159,7 +177,7 @@ def determine_subject_actors(
             if actor.id not in seen:
                 seen.add(actor.id)
                 hits.append(actor)
-    hits = _suppress_sponsor_orgs(_relevant_actors(hits, category))
+    hits = _exclude_reporter_organs(_suppress_sponsor_orgs(_relevant_actors(hits, category)))
     if hits:
         return SubjectActors(
             ids=tuple(sorted(a.id for a in hits)),
