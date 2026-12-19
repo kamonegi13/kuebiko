@@ -89,15 +89,6 @@ flags:
   decide_by: '2026-12-04'
   decision: 'adversary_official の host (政府・軍の公式 12 host) の購読が 0 件で発火しえない (180 日で 0)。購読を足した日から 14 日の一致を読んで 1 を判断。購読を足さないなら撤去 (利用者判断)'
   doc: 'CLAUDE.md §7 (10-30)'
-- name: ALERT_DEDUP_EVENT
-  code_default: '0'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: CLAUDE.md §7 (10-11)
 - name: ALERT_EXCLUDE_LAW_ENFORCEMENT
   code_default: '0'
   compose_default: '1'

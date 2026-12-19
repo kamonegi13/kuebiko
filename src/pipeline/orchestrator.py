@@ -23,8 +23,7 @@ from src.config_loader import (
     StixAttachPolicy,
 )
 from src.cti import dedup_strict
-from src.cti.alert_dedup_gate import ALERT_CHANNEL
-from src.cti.alert_demotion import DEMOTED_CHANNEL, maybe_demote_alert
+from src.cti.alert_demotion import ALERT_CHANNEL, DEMOTED_CHANNEL, maybe_demote_alert
 from src.cti.identity_dedup import DedupGateResult, check_pre_post_dedup
 from src.grok.report_url import is_grok_report_url
 from src.logging_config import get_logger
@@ -1413,13 +1412,8 @@ async def run_pipeline(
                 skipped_for_mark_read.append(art_id)
             continue
 
-        # R1b (2026-10-11、利用者決定 10-11): alert 候補への 2 関門 (既定どちらも off)。
-        #   1. 当局の法執行発表 (摘発/無力化/起訴/押収/逮捕/制裁指定) は alert にしない
-        #   2. 同じ事象への重複 alert を止める (新事実の続報は残す、設計の限界は
-        #      src/cti/alert_dedup_gate.py の docstring 参照)
-        # 一般投稿直前 dedup (check_pre_post_dedup、channel 不問) を通過した後、
-        # web-only/STIX/投稿より前に判定する。降格時は channel・publisher・
-        # msg.metadata の routing 系フィールドをすべて揃えて以降の処理に流す。
+        # R1b (2026-10-11、利用者決定 10-11): 当局の法執行発表 (摘発/無力化/起訴/押収/逮捕/制裁指定)
+        # は alert にしない。一般投稿直前 dedup を通過した後、web-only/STIX/投稿より前に判定する。
         if channel == ALERT_CHANNEL:
             _demotion_article = articles_by_id.get(art_id)
             demotion = await maybe_demote_alert(
