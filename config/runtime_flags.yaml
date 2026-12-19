@@ -1925,15 +1925,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
-- name: SPOTLIGHT_GRAPH_CONTEXT
-  code_default: '0'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: コード (docstring)
 - name: SPOTLIGHT_IDENTIFIER_GATE
   code_default: '1'
   compose_default: null

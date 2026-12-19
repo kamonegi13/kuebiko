@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.spotlight.graph_context import (
-    graph_context_enabled,
     insert_after_candidates,
     render_graph_context,
 )
@@ -108,10 +107,3 @@ class TestInsert:
 
     def test_empty_block_leaves_prompt_unchanged(self) -> None:
         assert insert_after_candidates("p", "") == "p"
-
-
-def test_flag_defaults_off(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.delenv("SPOTLIGHT_GRAPH_CONTEXT", raising=False)
-    assert graph_context_enabled() is False
-    monkeypatch.setenv("SPOTLIGHT_GRAPH_CONTEXT", "1")
-    assert graph_context_enabled() is True

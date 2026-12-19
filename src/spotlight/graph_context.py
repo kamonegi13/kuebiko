@@ -13,25 +13,16 @@
 ``insert_after_candidates`` は呼び手を変えずに使える)。線 1 本の中身を厚くする設計
 (相手事象の種別・被害業種/国・時間差・要点 1 文・共有指標の珍しさ・ハブ抑制) は
 :mod:`src.graph.render` 側の実装を参照。
-
-既定は off (``SPOTLIGHT_GRAPH_CONTEXT=1`` で on)。ローカルモデルが線を扱えるか確かめてから開く。
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
 from src.graph.render import MAX_LINES, render_relation_section
 from src.graph.render import insert_after_candidates as insert_after_candidates
-
-_FLAG_ENV = "SPOTLIGHT_GRAPH_CONTEXT"
-
-
-def graph_context_enabled() -> bool:
-    return os.environ.get(_FLAG_ENV, "0") == "1"
 
 
 def render_graph_context(
@@ -75,7 +66,6 @@ def build_graph_context(repo: Any, article_ids: Sequence[str], window_end: datet
 __all__ = [
     "MAX_LINES",
     "build_graph_context",
-    "graph_context_enabled",
     "insert_after_candidates",
     "render_graph_context",
 ]
