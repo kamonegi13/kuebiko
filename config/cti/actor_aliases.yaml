@@ -744,12 +744,10 @@ actors:
   - RedDelta
   - TA416
   - STATELY TAURUS
-  - FIREANT
   - CAMARO DRAGON
   - EARTH PRETA
   - HIVE0154
   - TWILL TYPHOON
-  - TANTALUM
   - LUMINOUS MOTH
   - UNC6384
   - TEMP.Hex
@@ -1439,7 +1437,6 @@ actors:
   - ELECTRUM
   - BlackEnergy (Group)
   - Quedagh
-  - IRIDIUM
   - Seashell Blizzard
   - FROZENBARENTS
   mitre_group: G0034
@@ -1752,7 +1749,6 @@ actors:
   - IRON HEMLOCK
   - Dark Halo
   - UNC2452
-  - YTTRIUM
   - CozyDuke
   - SolarStorm
   - Blue Kitsune
@@ -1898,7 +1894,6 @@ actors:
 - id: turla
   canonical: Turla
   aliases:
-  - Snake
   - Venomous Bear
   - Waterbug
   - Uroburos
@@ -2143,7 +2138,6 @@ actors:
   - Cobalt Gypsy
   - IRN2
   - Evasive Serpens
-  - EUROPIUM
   - ITG13
   - Earth Simnavaz
   - Crambus
@@ -2746,8 +2740,9 @@ actors:
   mitre_summary_sha1: 156c66d142ae5a86acb60fbab92e0735b2556b7a
 - id: qilin
   canonical: Qilin
-  aliases:
-  - Agenda
+  aliases: []
+  source_slugs:
+  - agenda
   nation: ru
   description: 急成長 RaaS (2022-)、医療・製造を多数標的。corpus 被害最多級
   family: ransom_group
@@ -3567,6 +3562,7 @@ actors:
   kind: group
 - id: dragonfly
   canonical: Dragonfly
+  ambiguous: true
   aliases:
   - TEMP.Isotope
   - DYMALLOY
@@ -3666,7 +3662,6 @@ actors:
   - UNC757
   - Parisite
   - Pioneer Kitten
-  - RUBIDIUM
   - Lemon Sandstorm
   mitre_group: G0117
   summary: Fox Kittenは、イラン政府との関連が疑われる脅威アクターであり、少なくとも2017年以降、中東、北アフリカ、欧州、オーストラリア、および北米の組織に対して活動しています。Fox
@@ -6380,7 +6375,6 @@ actors:
   canonical: Cyber Army of Russia Reborn
   aliases:
   - Cyber Army of Russia
-  - CARR
   nation: ru
   description: 親ロシアのハクティビスト。OT/ICS への攻撃を主張 (Sandworm 連携と評価される)
   family: hacktivist
@@ -8443,6 +8437,7 @@ actors:
   description: Cisco SD-WAN の脆弱性を悪用して KeyDrift を設置したアクター (Talos 命名)
 - id: patchwork
   canonical: Patchwork
+  ambiguous: true
   aliases: []
   kind: group
   family: ''
