@@ -31,6 +31,20 @@ _TRAILING_GENERIC = re.compile(r"(?:holdings?|group|hd|ホールディングス|
 _DOMAIN_SUFFIX = re.compile(r"\.(?:com|net|org|io|co|jp|ch|br|de|uk|fr|it|es|nl)(?:\.[a-z]{2})?$")
 _PAREN = re.compile(r"\([^)]*\)")
 _MIN_KEY_LEN = 2
+_MULTI_SPACE = re.compile(r"\s+")
+_QUOTE_TRANSLATE = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"'})
+
+
+def normalize_victim_org_display(name: str) -> str:
+    """被害組織名の表示用ライト正規化 (書込口 SSoT、2026-12-19)。
+
+    NFKC 正規化・カーリークォート (`’` → `'`)・連続空白畳みのみ行う。
+    法人格や正式名称 (`株式会社...`, `J.P. Morgan Chase`) は geocode 精度と可読性のため保持する。
+    """
+    if not name:
+        return ""
+    s = unicodedata.normalize("NFKC", name).translate(_QUOTE_TRANSLATE)
+    return _MULTI_SPACE.sub(" ", s).strip()
 
 
 def _squash(text: str) -> str:

@@ -78,3 +78,16 @@ class TestOrgLooseCompatible:
     )
     def test_incompatible(self, a: str, b: str) -> None:
         assert not org_names_compatible(a, b)
+
+
+class TestNormalizeVictimOrgDisplay:
+    """書込口の victim_org ライト正規化 (2026-12-19)。"""
+
+    def test_normalizes_curly_quotes_fullwidth_and_spaces(self) -> None:
+        from src.cti.org_normalizer import normalize_victim_org_display
+
+        assert normalize_victim_org_display("Sainsbury’s") == "Sainsbury's"
+        assert normalize_victim_org_display("ＮＶＩＤＩＡ　Japan") == "NVIDIA Japan"
+        assert normalize_victim_org_display("  BIG   W  ") == "BIG W"
+        assert normalize_victim_org_display("株式会社サンプル") == "株式会社サンプル"
+        assert normalize_victim_org_display("") == ""

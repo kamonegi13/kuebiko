@@ -43,6 +43,26 @@ _DETECT_CANDIDATES_RETENTION_DAYS = 180
 # 公開面 (標準・アドバンスド) が本文を持たない関門は不変 (CLAUDE.md §9)。旗
 # BODY_PURGE_DAYS: 0 = purge しない / N>0 = N 日より古い本文を GC-root つきで NULL 化。
 BODY_PURGE_DAYS_ENV = "BODY_PURGE_DAYS"
+# run_logs の保持日数。既定 30 日 (180 日だと 511 MB / 110 万行超へ肥大化するため、
+# access_audit 180 日と分離して日次で 30 日ローテーションする、2026-12-19)。
+RUN_LOGS_RETENTION_DAYS_ENV = "RUN_LOGS_RETENTION_DAYS"
+_DEFAULT_RUN_LOGS_RETENTION_DAYS = 30
+
+
+def run_logs_retention_days() -> int:
+    """旗 RUN_LOGS_RETENTION_DAYS を読む。未設定・不正値 (<=0・非数) は既定 30 日。"""
+    raw = os.environ.get(RUN_LOGS_RETENTION_DAYS_ENV, "").strip()
+    if not raw:
+        return _DEFAULT_RUN_LOGS_RETENTION_DAYS
+    try:
+        days = int(raw)
+    except ValueError:
+        _log.warning("run_logs_retention_days_invalid", value_type="non_integer")
+        return _DEFAULT_RUN_LOGS_RETENTION_DAYS
+    if days <= 0:
+        _log.warning("run_logs_retention_days_invalid", value_type="non_positive")
+        return _DEFAULT_RUN_LOGS_RETENTION_DAYS
+    return days
 # 認証の監査証跡 (2026-08-02)。run_logs より長い 180 日 — 不正アクセスの発覚は
 # 遅れる前提で、遡って調べられる期間を確保する。
 _ACCESS_AUDIT_RETENTION_DAYS = 180
@@ -86,7 +106,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
         from src.storage.run_history import RunHistoryRepository
 
         repo = repo or RunHistoryRepository()
-        purged_logs = repo.purge_old_logs()
+        purged_logs = repo.purge_old_logs(days=run_logs_retention_days())
         purged_dedup = repo.purge_old_dedup_entries(days=DEDUP_RETENTION_DAYS)
         detection_purged = _purge_detection_log(repo)
         purged_bodies = _purge_bodies(repo)

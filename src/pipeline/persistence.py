@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from src.cti.ioc_source_filter import is_source_reference
 from src.cti.ioc_victim_filter import is_victim_own_host, victim_filter_mode
+from src.cti.org_normalizer import normalize_victim_org_display
 from src.cti.subject_actor import (  # noqa: PLC0414 — `as` 形式 = mypy 明示 re-export
     _CYBER_CATEGORIES as _CYBER_CATEGORIES,  # facade re-export (main.py / 既存テスト互換)
 )
@@ -730,7 +731,7 @@ def _persist_article_entities(
     # Phase 2 (geo-map): victim_org (実際に攻撃された組織のみ)。地図 geocode の対象。
     seen_vorg: set[str] = set()
     for org in msg.metadata.get("victim_orgs", []) or []:
-        v = str(org).strip()
+        v = normalize_victim_org_display(str(org))
         if not v or v.lower() in seen_vorg:
             continue
         # 判定基準は「ベンダ / ソフトメーカーを含めない」と明記しているが、30 日実測で

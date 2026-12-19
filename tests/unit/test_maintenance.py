@@ -204,3 +204,16 @@ def test_body_purge_days_reads_positive(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_compose_defaults_body_purge_off() -> None:
     assert "BODY_PURGE_DAYS: ${BODY_PURGE_DAYS:-0}" in _COMPOSE.read_text(encoding="utf-8")
+
+
+def test_run_logs_retention_days_defaults_to_30_and_reads_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.ui.services import maintenance
+
+    monkeypatch.delenv("RUN_LOGS_RETENTION_DAYS", raising=False)
+    assert maintenance.run_logs_retention_days() == 30
+    monkeypatch.setenv("RUN_LOGS_RETENTION_DAYS", "14")
+    assert maintenance.run_logs_retention_days() == 14
+    monkeypatch.setenv("RUN_LOGS_RETENTION_DAYS", "-1")
+    assert maintenance.run_logs_retention_days() == 30
