@@ -400,8 +400,6 @@ services:
       # 1=triage の時点で候補を写し (LLM なし)、毎時保守チェーンの最後の段で pir・QW/QC/QD を判定して
       # geo_rescue_shadow に記録 / 0=止める (コードの既定 0)。件数・予算は判定の段の 1 回あたり
       GEO_RESCUE_JUDGED_SHADOW: ${GEO_RESCUE_JUDGED_SHADOW:-1}
-      # 11-28: 判定の段は 0 (学習版の採用 11-27 で比較は済み。写し = 入力の保存は続ける)
-      GEO_RESCUE_SHADOW_PER_RUN: ${GEO_RESCUE_SHADOW_PER_RUN:-0}
       GEO_RESCUE_SHADOW_BUDGET_SECONDS: ${GEO_RESCUE_SHADOW_BUDGET_SECONDS:-150}
       # 地政学の救済の学習版 (2026-11-17、CLAUDE.md §7 の 11-17 の行)。shadow = 判定の段で埋め込み + 問い 3 問 +
       # LR (config/models/geo_rescue_model.json) の判定を geo_rescue_learned_shadow に記録だけ。本番の救済は変えない。

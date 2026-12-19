@@ -50,9 +50,7 @@ if TYPE_CHECKING:
 _log = get_logger(__name__)
 
 SHADOW_ENV = "GEO_RESCUE_JUDGED_SHADOW"
-PER_RUN_ENV = "GEO_RESCUE_SHADOW_PER_RUN"
 BUDGET_ENV = "GEO_RESCUE_SHADOW_BUDGET_SECONDS"
-DEFAULT_PER_RUN = 30
 DEFAULT_BUDGET_SECONDS = 150.0
 #: ``pending`` のまま この時間を過ぎた行は判定しない (``expired``)。積み残しが際限なく増えないように
 EXPIRE_HOURS = 72.0
@@ -72,13 +70,6 @@ class GeoRescueCandidate:
 
 def is_geo_rescue_shadow_enabled() -> bool:
     return os.environ.get(SHADOW_ENV, "0").strip() == "1"
-
-
-def _env_int(name: str, default: int) -> int:
-    try:
-        return max(0, int(os.environ.get(name, "").strip() or default))
-    except ValueError:
-        return default
 
 
 def _env_float(name: str, default: float) -> float:
@@ -336,15 +327,15 @@ async def _learned_within_budget(
         counts["learned"] = counts.get("learned", 0) + 1
 
 
-async def judge_pending(repo: Any, ctx: JudgeContext) -> dict[str, int]:
+async def judge_pending(repo: Any, ctx: JudgeContext, *, per_run: int = 0) -> dict[str, int]:
     """``pending`` を古い順に上限の件数・時間の予算まで判定する。残りは次の回へ持ち越す。
 
+    毎時の判定の段は停止・旗撤去済のため既定 ``per_run=0`` (期限切れだけ進める)。
     先に 72 時間を過ぎた ``pending`` を ``expired`` にする。1 行の失敗は ``error`` (例外は外へ出さない)。
     """
     expired = repo.expire_geo_rescue_shadow(older_than_hours=EXPIRE_HOURS)
-    per_run = _env_int(PER_RUN_ENV, DEFAULT_PER_RUN)
     deadline = time.monotonic() + _env_float(BUDGET_ENV, DEFAULT_BUDGET_SECONDS)
-    todo = repo.list_pending_geo_rescue_shadow(limit=per_run)
+    todo = repo.list_pending_geo_rescue_shadow(limit=max(0, per_run))
     counts = {"pending": len(todo), "ok": 0, "error": 0, "left": 0, "expired": expired}
     for row in todo:
         remaining = deadline - time.monotonic()

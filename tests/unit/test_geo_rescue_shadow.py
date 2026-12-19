@@ -105,7 +105,6 @@ def _spy_judge(monkeypatch: pytest.MonkeyPatch, by_id: dict[str, GeoJudgeResult]
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRIAGE_FLAT", "1")
     monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "1")
-    monkeypatch.delenv("GEO_RESCUE_SHADOW_PER_RUN", raising=False)
     monkeypatch.delenv("GEO_RESCUE_SHADOW_BUDGET_SECONDS", raising=False)
 
 
@@ -311,9 +310,8 @@ async def test_judge_pending_oldest_first_with_cap_budget_and_expiry(
         )
     _spy_triage(monkeypatch, {})
     _spy_judge(monkeypatch, {})
-    monkeypatch.setenv("GEO_RESCUE_SHADOW_PER_RUN", "2")
 
-    counts = await judge_pending(repo, _ctx())
+    counts = await judge_pending(repo, _ctx(), per_run=2)
 
     assert counts == {"pending": 2, "ok": 2, "error": 0, "left": 0, "expired": 1}
     by = {r.article_id: r.status for r in repo.list_geo_rescue_shadow(days=7)}
@@ -326,15 +324,15 @@ async def test_judge_pending_oldest_first_with_cap_budget_and_expiry(
     }
 
     monkeypatch.setenv("GEO_RESCUE_SHADOW_BUDGET_SECONDS", "0")
-    counts = await judge_pending(repo, _ctx())
+    counts = await judge_pending(repo, _ctx(), per_run=2)
     assert counts["left"] == 2 and counts["ok"] == 0  # 予算切れは pending のまま持ち越す
 
 
 @pytest.mark.asyncio
-async def test_judge_pending_per_run_zero_keeps_inputs_and_only_expires(
+async def test_judge_pending_default_keeps_inputs_and_only_expires(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """11-28: 判定の段を止める (PER_RUN=0)。写した入力は残り、LLM を呼ばず期限切れだけ進む。"""
+    """11-28 / 旗撤去後: 既定 per_run=0。写した入力は残り、LLM を呼ばず期限切れだけ進む。"""
     repo = RunHistoryRepository(db_path=tmp_path / "t.db")
     repo.record_geo_rescue_shadow([_pending(str(i)) for i in range(2)])
     with repo._connect() as conn:  # noqa: SLF001 — 古い行を作る
@@ -344,7 +342,6 @@ async def test_judge_pending_per_run_zero_keeps_inputs_and_only_expires(
         )
     triage_calls = _spy_triage(monkeypatch, {})
     _spy_judge(monkeypatch, {})
-    monkeypatch.setenv("GEO_RESCUE_SHADOW_PER_RUN", "0")
 
     counts = await judge_pending(repo, _ctx())
 
@@ -366,14 +363,14 @@ async def test_judge_pending_timeout_and_exception_never_raise(
 
     monkeypatch.setattr(gs, "judge_row", _slow)
     monkeypatch.setenv("GEO_RESCUE_SHADOW_BUDGET_SECONDS", "0.05")
-    assert (await judge_pending(repo, _ctx()))["left"] == 1
+    assert (await judge_pending(repo, _ctx(), per_run=1))["left"] == 1
 
     async def _boom(*a: Any, **k: Any) -> Any:
         raise RuntimeError("x")
 
     monkeypatch.setattr(gs, "judge_row", _boom)
     monkeypatch.setenv("GEO_RESCUE_SHADOW_BUDGET_SECONDS", "10")
-    assert (await judge_pending(repo, _ctx()))["error"] == 1
+    assert (await judge_pending(repo, _ctx(), per_run=1))["error"] == 1
     (row,) = repo.list_geo_rescue_shadow(days=7)
     assert row.status == STATUS_ERROR
 
@@ -400,7 +397,7 @@ async def test_logs_never_contain_the_judge_input(
         warning = debug = info
 
     monkeypatch.setattr(gs, "_log", _Rec())
-    await judge_pending(repo, _ctx())
+    await judge_pending(repo, _ctx(), per_run=1)
     assert logged and not any("UNIQUE-BODY-MARKER" in x or "title y" in x for x in logged)
 
 

@@ -426,7 +426,7 @@ METRICS: tuple[FillMetric, ...] = (
     ),
     # 同じ影の記録の行に判定の入力 (本文プレビュー) が保存されているか
     # (正解付けの入力の断線の検知)。日の代理は上と同じ。上より低ければ入力の保存が欠けている。
-    # 11-28 に判定の段を止めた (GEO_RESCUE_SHADOW_PER_RUN=0 → 行は pending → expired) ため
+    # 11-28 に判定の段を止めた (旗撤去済 → 行は pending → expired) ため
     # status は問わない
     FillMetric(
         "geo_rescue_shadow_input",

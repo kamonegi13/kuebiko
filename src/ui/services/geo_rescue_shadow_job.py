@@ -1,9 +1,7 @@
 """地政学の救済の判定 v2 の影の記録の判定の段 (毎時保守チェーンの最後、2026-10-31)。
 
-triage の時点で写した ``pending`` の行を、古い順に上限の件数
-(``GEO_RESCUE_SHADOW_PER_RUN``、既定 30) と時間の予算 (``GEO_RESCUE_SHADOW_BUDGET_SECONDS``、
-既定 150 秒) まで判定する。残りは次の回へ持ち越し、
-72 時間を過ぎた行は ``expired`` にする (``pipeline/geo_rescue_shadow.judge_pending``)。
+triage の時点で写した ``pending`` の行のうち 72 時間を過ぎた行を ``expired`` にする
+(``pipeline/geo_rescue_shadow.judge_pending``)。毎時の判定の段は停止・旗撤去済 (``per_run=0``)。
 
 - pir の判定のモデル = ``Step.TRIAGE_GEO_RESCUE`` (本番の救済と同じ割当、いま 26b)、問いのモデル =
   ``Step.GEO_RESCUE_JUDGE`` の解決先 (救済の割当を継承)。どちらも名前と digest を行に記録する
