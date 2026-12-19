@@ -4788,6 +4788,7 @@ actors:
   canonical: INC Ransom
   aliases:
   - GOLD IONIC
+  - incransom
   family: ransom_group
   mitre_group: G1032
   summary: INC Ransomは、少なくとも2023年7月から活動しているINC Ransomwareの展開に関連する、ランサムウェアおよびデータ窃取（extortion）を目的とした脅威グループです。INC

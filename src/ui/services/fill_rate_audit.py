@@ -57,6 +57,17 @@ _DRIFT_BASELINE_MAX_WEEKS = 8
 _DRIFT_MIN_DROP_PCT = 15.0
 
 
+# 撤去済み・恒久停止した shadow 旗の指標 (登録は残すが、週次の急落/劣化 WARN 対象から外す)。
+_RETIRED_SHADOW_METRIC_KEYS: frozenset[str] = frozenset(
+    {
+        "triage_shadow",
+        "geo_rescue_learned_shadow",
+        "severity_c_shadow",
+        "pair_judge_v2_shadow",
+    }
+)
+
+
 @dataclass(frozen=True)
 class FillMetric:
     """監視する抽出指標 1 つ (列 or entity)。"""
@@ -1069,7 +1080,8 @@ async def run_weekly_fill_rate_audit() -> None:
         warns = [
             w
             for key, cells in by_metric.items()
-            if (w := detect_fill_collapse(cells, eval_week=eval_week, label=labels[key]))
+            if key not in _RETIRED_SHADOW_METRIC_KEYS
+            and (w := detect_fill_collapse(cells, eval_week=eval_week, label=labels[key]))
         ]
         # 緩慢劣化 (トレンド)。collapse で既に警告した指標は二重報告しない
         # (collapse の方が重い信号)。
@@ -1077,7 +1089,8 @@ async def run_weekly_fill_rate_audit() -> None:
         drifts = [
             d
             for key, cells in by_metric.items()
-            if key not in collapsed_keys
+            if key not in _RETIRED_SHADOW_METRIC_KEYS
+            and key not in collapsed_keys
             and (d := detect_fill_drift(cells, eval_week=eval_week, label=labels[key]))
         ]
         drift_lines = build_drift_lines(drifts)

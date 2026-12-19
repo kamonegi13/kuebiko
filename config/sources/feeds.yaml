@@ -67,7 +67,7 @@ feeds:
   enabled: true
   folder: news_jp
 - name: arXiv cs.CR (Cryptography and Security)
-  url: https://arxiv.org/rss/cs.CR
+  url: https://rss.arxiv.org/rss/cs.CR
   enabled: true
   folder: research
 - name: JVN (English)
@@ -203,7 +203,7 @@ feeds:
   enabled: true
   folder: advisory
 - name: Zero Day Initiative (ZDI) Blog
-  url: https://www.zerodayinitiative.com/blog?format=rss
+  url: https://www.zerodayinitiative.com/rss/published/
   enabled: true
   folder: research
 - name: Snyk
@@ -431,7 +431,7 @@ feeds:
   enabled: true
   folder: osint
 - name: JVN iPedia (English) - New entries
-  url: https://jvndb.jvn.jp/rss/en/jvndb_new.rdf
+  url: https://jvndb.jvn.jp/en/rss/jvndb_new.rdf
   enabled: true
   folder: advisory
 - name: The DFIR Report
@@ -439,7 +439,7 @@ feeds:
   enabled: true
   folder: research
 - name: FortiGuard Labs Threat Research
-  url: https://feeds.fortinet.com/fortinet/blog/threat-research
+  url: https://feeds.feedblitz.com/fortinet/blog/threat-research
   enabled: true
   folder: vendor_research
 - name: watchTowr Labs
