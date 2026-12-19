@@ -128,6 +128,8 @@ config/cti/actor_aliases.translated.yaml
 
 # 運用者ローカルの私的コンテキスト (公開リポに含めない)
 CLAUDE.local.md
+# Antigravity が読む端末ローカルの共有物 (scripts/sync_agent_config.sh が作る。絶対パスのリンクと私的な記録を含む)
+.agents/
 prompts/_persona_local.j2*
 # 運用者ローカルの上書き層 (収集先・敵対的と分類する登録ドメイン・per-source の信頼度上書き。
 # 公開版は汎用の規則と placeholder の例だけ — docs/local_overlay.md)
