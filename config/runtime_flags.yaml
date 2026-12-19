@@ -143,15 +143,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: ASSIGN_PROBE_FEATURE
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: CLAUDE.md §7 (10-11)
 - name: AXES_FROM_BODY
   code_default: '0'
   compose_default: '0'

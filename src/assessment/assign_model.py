@@ -128,8 +128,8 @@ def load_assign_model_probe(path: str | None = None) -> AssignModel | None:
     """probe 特徴量 (gemma4:26b の P(yes)) ありのモデルを読む (F2b、2026-10-11)。
 
     無い・壊れている・並びが違う・特徴量を作った判定器が割当と違う → None — 呼び出し側は
-    base モデル (``load_assign_model``) にそのまま退避する (`ASSIGN_PROBE_FEATURE=1` でも
-    base の挙動を壊さない)。判定器の照合は呼び出しごとに行う (割当の変更に追随する)。
+    base モデル (``load_assign_model``) にそのまま退避する。
+    判定器の照合は呼び出しごとに行う (割当の変更に追随する)。
     """
     model = _load_probe_file(path)
     if model is None or not _probe_model_matches(model):

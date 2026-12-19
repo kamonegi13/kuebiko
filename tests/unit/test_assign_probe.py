@@ -13,8 +13,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.assessment.assign_probe import (
-    ASSIGN_PROBE_FEATURE_ENV,
-    assign_probe_feature_enabled,
     assign_probe_question,
     probe_assign_p_yes,
     probe_logit,
@@ -27,23 +25,6 @@ def _cfg() -> Any:
         ollama_base_url = "http://localhost:11434"
 
     return _Cfg()
-
-
-class TestFlag:
-    def test_default_is_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(ASSIGN_PROBE_FEATURE_ENV, raising=False)
-
-        assert assign_probe_feature_enabled() is False
-
-    def test_zero_disables(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(ASSIGN_PROBE_FEATURE_ENV, "0")
-
-        assert assign_probe_feature_enabled() is False
-
-    def test_one_enables(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(ASSIGN_PROBE_FEATURE_ENV, "1")
-
-        assert assign_probe_feature_enabled() is True
 
 
 class TestProbeLogit:

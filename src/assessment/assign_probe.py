@@ -15,7 +15,6 @@ base モデル (特徴量追加なし) にそのまま退避する。
 from __future__ import annotations
 
 import math
-import os
 from typing import TYPE_CHECKING
 
 from src.assessment.assignment import STRONG_ANCHOR_TYPES
@@ -28,9 +27,6 @@ if TYPE_CHECKING:
     import ollama
 
     from src.config_loader import AppConfig
-
-#: この特徴量を使うか (既定 off)。"0" 以外を明示したときだけ有効化する。
-ASSIGN_PROBE_FEATURE_ENV = "ASSIGN_PROBE_FEATURE"
 
 #: 問いに載せる固有名詞の種別。data/mlx/assign_probe_export.py の ``STRONG`` と同じ集合
 #: (順序は固定 — frozenset 由来の順不定を避けるための表示順であって、学習データの
@@ -55,12 +51,6 @@ _SUMMARY_CHAR_LIMIT = 600
 
 #: logit 変換時の clip (data/mlx/assign_probe_cv.py と同じ。p=0/1 が多いため ±inf を避ける)
 _LOGIT_EPS = 1e-4
-
-
-def assign_probe_feature_enabled() -> bool:
-    """``ASSIGN_PROBE_FEATURE`` (既定 off)。"0" 以外を明示したときだけ有効化する。"""
-    value = os.environ.get(ASSIGN_PROBE_FEATURE_ENV, "0").strip()
-    return value not in ("", "0")
 
 
 def probe_logit(p_yes: float) -> float:

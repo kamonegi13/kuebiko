@@ -546,8 +546,6 @@ async def _apply_assign_gate(
     """規則による割当に確認を課す (`assign_gate`)。**入力は書き換えず新しい組を返す**。
 
     判定は ``ASSIGN_ML=1`` かつモデルがあれば ML (`assign_model`)、なければ埋込の類似度 0.6。
-    ``ASSIGN_ML=1`` かつ ``ASSIGN_PROBE_FEATURE=1`` なら gemma4:26b の P(yes) を ML の
-    特徴量にもう 1 列足す (F2b、既定 off、data/eval/f2_report.md)。
     shadow: 落ちるはずの割当を記録するだけ / on: 落ちた記事を未割当へ戻す (detect の候補になる)。
     ⚠ 埋込が作れなければ割当を残す — 関門の失敗で台帳の挙動を変えない。
     """
@@ -561,9 +559,6 @@ async def _apply_assign_gate(
         return kept, by, rest
     try:
         sit_vecs, art_vecs = await _gate_vectors(kept, situation_titles, repo)
-        probe_p_yes = await _probe_assign_evidence(
-            kept, art_keys=art_keys, sit_keys=sit_keys, repo=repo
-        )
         decide, judge = _gate_decider(
             kept,
             sit_vecs,
@@ -572,7 +567,6 @@ async def _apply_assign_gate(
             art_keys=art_keys,
             sit_keys=sit_keys,
             store=store,
-            probe_p_yes=probe_p_yes,
         )
     except Exception as e:  # noqa: BLE001 — 確認できなくても台帳の割当は続ける
         _log.warning("assign_gate_embed_failed", error=str(e)[:160], mode=mode)
@@ -676,61 +670,6 @@ def _gate_decider(
         return p >= model.threshold, p
 
     return by_ml, "ml"
-
-
-async def _probe_assign_evidence(
-    kept: Mapping[str, list[str]],
-    *,
-    art_keys: Mapping[str, ArticleKeys] | None,
-    sit_keys: Mapping[str, SituationKeys] | None,
-    repo: RunHistoryRepository,
-) -> dict[tuple[str, str], float | None]:
-    """``ASSIGN_PROBE_FEATURE=1`` のときだけ、各組の P(yes) (gemma4:26b) を読む (F2b)。
-
-    既定 off。material (art_keys/sit_keys) が無い・flag off・ASSIGN_ML off・probe モデルが
-    無いときは空で返す — 呼び出し側 (``_gate_decider``) はそのまま base モデルへ退避する。
-    1 件の probe 失敗で台帳の割当は止めない (None を記録して続ける)。
-    """
-    from src.assessment.assign_model import assign_ml_enabled, load_assign_model_probe
-    from src.assessment.assign_probe import assign_probe_feature_enabled, probe_assign_p_yes
-
-    out: dict[tuple[str, str], float | None] = {}
-    if (
-        not assign_probe_feature_enabled()
-        or not assign_ml_enabled()
-        or art_keys is None
-        or sit_keys is None
-        or load_assign_model_probe() is None
-    ):
-        return out
-    from src.config_loader import load_app_config
-
-    config = load_app_config()
-    aids = sorted({a for v in kept.values() for a in v})
-    arts = repo.get_articles_by_ids(aids)
-    for sid in sorted(kept):
-        sk = sit_keys.get(sid)
-        if sk is None:
-            continue
-        for aid in kept[sid]:
-            ak = art_keys.get(aid)
-            art = arts.get(aid)
-            if ak is None or art is None:
-                continue
-            try:
-                out[(sid, aid)] = await probe_assign_p_yes(
-                    situation_title=sk.row.title,
-                    anchors=sk.row.anchors,
-                    article_title=ak.title,
-                    article_summary=art.summary or "",
-                    config=config,
-                )
-            except Exception as e:  # noqa: BLE001 — 1 件の失敗で台帳の割当を止めない
-                _log.warning(
-                    "assign_probe_failed", situation_id=sid, article_id=aid, error=str(e)[:160]
-                )
-                out[(sid, aid)] = None
-    return out
 
 
 def _seed_centroids(
