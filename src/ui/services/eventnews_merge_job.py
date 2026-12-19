@@ -103,7 +103,6 @@ from src.ui.services.eventnews_merge_flags import (
     HUB_SPLIT_ON,
     HUB_SPLIT_SHADOW,
     MAX_GAP_ENV,
-    REAL_KIND_ENV,
     bulletin_bridge_gate_enabled,
     closure_recheck_mode,
     cve_gate_enabled,
@@ -117,7 +116,6 @@ from src.ui.services.eventnews_merge_flags import (
     kind_of,
     max_gap,
     merge_flag_snapshot,
-    real_kind_enabled,
     report_period_gate_enabled,
     report_periods_of,
     singleton_rescue_enabled,
@@ -160,7 +158,6 @@ __all__ = [
     "HUB_SPLIT_ON",
     "HUB_SPLIT_SHADOW",
     "MAX_GAP_ENV",
-    "REAL_KIND_ENV",
     "bulletin_bridge_gate_enabled",
     "closure_recheck_mode",
     "cve_gate_enabled",
@@ -190,7 +187,6 @@ __all__ = [
     "load_merge_inputs",
     "max_gap",
     "merge_flag_snapshot",
-    "real_kind_enabled",
     "decision_rows",
     "record_vetoes",
     "merge_and_regenerate",
@@ -347,11 +343,11 @@ def approve_pairs(
     ``single_edge_ok`` を渡すと、承認した対のうち **まとめ系の特徴が立たない** ものを集める
     (記事 1 件の事象の救済に使う。盲検の誤り 3/3 がまとめ・日次ダイジェストだった、2026-09-27)。
 
-    ``real_kind`` が真なら記事の種別を DB の値で渡す (未分類は "other")。偽 (既定) は全件 "other"
-    (09-21 の検証時の形)。None なら ``EVENTNEWS_MERGE_REAL_KIND`` に従う。``probas_out`` を渡すと
+    ``real_kind`` が真なら記事の種別を DB の値で渡す (未分類は "other")。偽または None (既定) は
+    全件 "other" (09-21 の検証時の形)。``probas_out`` を渡すと
     採点した全対の ML 確率を (小, 大) のキーで書き込む (判断記録用)。
     """
-    use_real_kind = real_kind_enabled() if real_kind is None else real_kind
+    use_real_kind = bool(real_kind)
     if pairs is None:
         pairs = sorted(candidate_pairs_by_entity(inputs.entities, vectors=inputs.vectors))
     approved: list[tuple[str, str]] = []
@@ -594,17 +590,8 @@ def apply_merge_group(
 async def _prepare_inputs(
     repo: RunHistoryRepository, *, apply: bool
 ) -> tuple[MergeInputs | None, int]:
-    """``EVENTNEWS_MERGE_REAL_KIND`` が ON のとき、要約埋込の欠けを埋めた入力を用意する。
-
-    OFF・dry-run・ML 不在のときは何もしない (None = ``plan_for`` が自分で読む)。
-    dry-run は埋込を作らない (Ollama を呼ぶ書き込みなので)。
-    """
-    if not (apply and real_kind_enabled() and pair_shadow.is_ml_ready()):
-        return None, 0
-    from src.config_loader import load_app_config
-
-    inputs = load_merge_inputs(repo)
-    return await fill_summary_embeddings(repo, load_app_config(), inputs, cap=embed_fill_cap())
+    """事前埋込は停止・旗撤去済 (常に None を返し ``plan_for`` が自分で読む)。"""
+    return None, 0
 
 
 def record_vetoes(repo: RunHistoryRepository, plan: MergePlan, now: datetime) -> int:

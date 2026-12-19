@@ -158,9 +158,6 @@ services:
       EVENTNEWS_MERGE_BULLETIN_BRIDGE_GATE: ${EVENTNEWS_MERGE_BULLETIN_BRIDGE_GATE:-1}
       # 統合の辺に許す記事対の時間差の上限 (日、2026-10-22)。0 で無制限。判定が緩む方向 (ML のずれ・ハブ) の歯止め
       EVENTNEWS_MERGE_MAX_GAP_DAYS: ${EVENTNEWS_MERGE_MAX_GAP_DAYS:-60}
-      # 統合の ML に種別を DB の実値で渡し、要約埋込の欠けを毎時 500 件まで埋める (2026-10-22、既定 off)。
-      # 80 組の再現では効果が出なかったため off。docs/event_identity_definition.md
-      EVENTNEWS_MERGE_REAL_KIND: ${EVENTNEWS_MERGE_REAL_KIND:-0}
       # 月だけが違う月次レポートどうしを統合しない (2026-10-22)。正解 80 組で誤り 1 止め・正しい 0 止め
       EVENTNEWS_MERGE_REPORT_PERIOD_GATE: ${EVENTNEWS_MERGE_REPORT_PERIOD_GATE:-1}
       # 事象の焦点を毎時の群化・統合の後に記録する (2026-10-24 F0、記録だけで判断には使わない)。0 で止まる

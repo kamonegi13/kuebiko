@@ -32,7 +32,6 @@ MAX_GAP_ENV = "EVENTNEWS_MERGE_MAX_GAP_DAYS"
 #: 数時間かけて埋まる。上限を超えた分は翌時間以降に持ち越す。
 DEFAULT_EMBED_FILL_CAP = 500
 EMBED_FILL_CAP_ENV = "EVENTNEWS_MERGE_EMBED_FILL_CAP"
-REAL_KIND_ENV = "EVENTNEWS_MERGE_REAL_KIND"
 
 
 def singleton_rescue_enabled() -> bool:
@@ -146,15 +145,6 @@ def frequent_recent_min_proba() -> float:
     return _float_env(f"{FREQUENT_RECENT_ENV}_MIN_P", FREQUENT_RECENT_DEFAULT_MIN_PROBA)
 
 
-def real_kind_enabled() -> bool:
-    """統合の ML 特徴に種別を実値で渡し、要約埋込の欠けを埋める (EVENTNEWS_MERGE_REAL_KIND=1)。
-
-    既定 OFF = 09-21 の検証時の形 (種別は全件 "other"・欠けた要約埋込は本文 cos で代用)。
-    pair ML の学習時は種別も要約埋込も実値だったので、戻すと学習時の分布に近づく。
-    """
-    return os.environ.get(REAL_KIND_ENV, "0") == "1"
-
-
 def kind_of(member: MemberArticle, use_real_kind: bool) -> str:
     """ML に渡す種別。未分類・無効は学習時の退避先 "other"。"""
     if not use_real_kind:
@@ -196,7 +186,7 @@ def merge_flag_snapshot(*, one_path_applied: bool = False) -> dict[str, object]:
         "report_period_gate": report_period_gate_enabled(),
         "frequent": frequent_merge_enabled(),
         "singleton_rescue": singleton_rescue_enabled(),
-        "real_kind": real_kind_enabled(),
+        "real_kind": False,
         "max_gap_days": None if gap is None else gap.days,
         "min_edges": MIN_EDGES_BETWEEN_ITEMS,
         "focus_gate": focus_gate_mode(),

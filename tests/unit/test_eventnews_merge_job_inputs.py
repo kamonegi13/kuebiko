@@ -58,35 +58,19 @@ def _inputs_with_kinds() -> job.MergeInputs:
 
 
 class TestRealKind:
-    def test_default_is_off_and_kinds_are_fixed_to_other(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("EVENTNEWS_MERGE_REAL_KIND", raising=False)
+    def test_default_fixes_kinds_to_other(self, monkeypatch: pytest.MonkeyPatch) -> None:
         seen = _capture_kinds(monkeypatch)
 
-        assert job.real_kind_enabled() is False
         job.approve_pairs(_inputs_with_kinds(), cast(job.PairModel, _Model()))
 
         assert seen and set(seen) == {("other", "other")}
 
-    def test_on_reads_the_stored_kinds_and_falls_back_to_other(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("EVENTNEWS_MERGE_REAL_KIND", "1")
+    def test_explicit_argument_reads_stored_kinds(self, monkeypatch: pytest.MonkeyPatch) -> None:
         seen = _capture_kinds(monkeypatch)
 
-        assert job.real_kind_enabled() is True
-        job.approve_pairs(_inputs_with_kinds(), cast(job.PairModel, _Model()))
+        job.approve_pairs(_inputs_with_kinds(), cast(job.PairModel, _Model()), real_kind=True)
 
         assert set(seen) == {("advisory", "exploitation"), ("other", "exploitation")}
-
-    def test_explicit_argument_overrides_the_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("EVENTNEWS_MERGE_REAL_KIND", "1")
-        seen = _capture_kinds(monkeypatch)
-
-        job.approve_pairs(_inputs_with_kinds(), cast(job.PairModel, _Model()), real_kind=False)
-
-        assert set(seen) == {("other", "other")}
 
 
 class TestProbaCollection:
@@ -115,15 +99,11 @@ class TestMaxGap:
 
 
 class TestFlagSnapshot:
-    def test_snapshot_records_every_input_that_changes_the_decision(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("EVENTNEWS_MERGE_REAL_KIND", "1")
-
+    def test_snapshot_records_every_input_that_changes_the_decision(self) -> None:
         snap = job.merge_flag_snapshot()
 
         assert snap["hub_gate"] is False
-        assert snap["real_kind"] is True
+        assert snap["real_kind"] is False
         assert {
             "cve_gate",
             "bulletin_bridge_gate",
