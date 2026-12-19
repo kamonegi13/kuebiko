@@ -52,7 +52,6 @@ from src.synthesis.grounded.render import (
 from src.synthesis.grounded.slot_render_extras import (
     compact_pir_section,
     first_sentence,
-    grouped_chain_text,
     indicator_line,
     is_near_duplicate,
 )
@@ -60,7 +59,6 @@ from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
 from src.tools.llm_truncation import TruncationProbe, watch_truncation
 from src.tools.n20_flags import (
-    slot_chain_grouping_on,
     slot_pir_compact_on,
     slot_render_dedup_on,
 )
@@ -294,10 +292,6 @@ def _spillover(watch: str, shown: list[KeyJudgment]) -> str:
 def _chain_section(plan: RenderPlan, shown: list[KeyJudgment]) -> str:
     if plan.relation_lines:
         return "\n".join(f"- {r}" for r in plan.relation_lines)
-    if slot_chain_grouping_on():
-        grouped = grouped_chain_text(shown, _pir_titles())
-        if grouped:
-            return grouped
     return _no_relations_text()
 
 

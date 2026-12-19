@@ -13,7 +13,6 @@ from src.synthesis.grounded.slot_render import ClauseItem, WireJudgmentClauses
 from src.synthesis.grounded.slot_render_extras import (
     compact_pir_section,
     first_sentence,
-    grouped_chain_text,
     is_near_duplicate,
 )
 from tests.unit.n20_t5_fixtures import estimate, judgment
@@ -99,13 +98,6 @@ def test_compact_pir_empty() -> None:
     assert compact_pir_section((), {}, empty="なし") == "なし"
 
 
-def test_grouped_chain_counts_only() -> None:
-    text = grouped_chain_text(_pir_judgments(), {"pir_a": "SIR-A"})
-    assert "SIR-A」に紐づく判定: 5 件" in text
-    assert "同じ記事を根拠に持つ判定の組: 10 組" in text  # fixture は全判定が a1 を引用
-    assert grouped_chain_text((), {}) == ""
-
-
 def test_assemble_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     est = estimate()
     est = replace(est, judgments=tuple(replace(j, pir_ids=("pir_a",)) for j in est.judgments))
@@ -116,10 +108,8 @@ def test_assemble_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     base, _ = slot_render.assemble_sections(clauses, est=est, plan=plan)
     assert base.chain_section == slot_render.RELATIONS_NOT_USED
-    monkeypatch.setenv("SLOT_CHAIN_GROUPING", "1")
     monkeypatch.setenv("SLOT_PIR_COMPACT", "1")
     on, _ = slot_render.assemble_sections(clauses, est=est, plan=plan)
-    assert "に紐づく判定: 3 件" in on.chain_section
     assert on.pir_section.startswith("- ")
 
 

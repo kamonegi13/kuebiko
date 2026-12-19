@@ -4,8 +4,6 @@
   (旗 ``SLOT_RENDER_DEDUP``)
 - ``compact_pir_section``: SIR ごとに salience 上位 3 件の claim 第 1 文だけを載せる
   (旗 ``SLOT_PIR_COMPACT``)
-- ``grouped_chain_text``: 関係データが無いときの連鎖節。共有 SIR・共有根拠記事の件数だけを述べ、
-  因果や関係を創作しない (旗 ``SLOT_CHAIN_GROUPING``)
 """
 
 from __future__ import annotations
@@ -13,7 +11,6 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Sequence
-from itertools import combinations
 
 from src.assessment.salience import rank_judgments
 from src.synthesis.grounded.estimate import KeyJudgment
@@ -25,7 +22,6 @@ DUPLICATE_CONTAINMENT_THRESHOLD = 0.5
 PIR_COMPACT_MAX_ENTRIES = 3
 #: claim の第 1 文の上限字数
 FIRST_SENTENCE_MAX_CHARS = 120
-CHAIN_PIR_GROUPS_MAX = 5
 
 _STRIP = re.compile(r"[\s。、，．,.!！?？「」『』()（）\[\]・:：;；-]")
 _CONF_JA = {"high": "高確度", "moderate": "中確度", "low": "低確度"}
@@ -78,32 +74,6 @@ def compact_pir_section(
         more = f"、ほか {rest} 件" if rest > 0 else ""
         lines.append(f"- {titles.get(pid, pid)}: {body}{more}")
     return "\n".join(lines) or empty
-
-
-def grouped_chain_text(judgments: Sequence[KeyJudgment], titles: dict[str, str]) -> str:
-    """共有 SIR・共有根拠記事の件数だけの連鎖節。何も共有が無ければ空文字。"""
-    by_pir: dict[str, set[str]] = defaultdict(set)
-    for j in judgments:
-        for pid in j.pir_ids:
-            by_pir[pid].add(j.id)
-    groups = sorted(
-        ((pid, ids) for pid, ids in by_pir.items() if len(ids) >= 2),
-        key=lambda kv: (-len(kv[1]), kv[0]),
-    )[:CHAIN_PIR_GROUPS_MAX]
-    lines = [
-        f"同じ SIR「{titles.get(pid, pid)}」に紐づく判定: {len(ids)} 件" for pid, ids in groups
-    ]
-    shared_pairs = sum(
-        1
-        for a, b in combinations(judgments, 2)
-        if {e.article_id for e in a.evidence} & {e.article_id for e in b.evidence}
-    )
-    if shared_pairs:
-        lines.append(f"同じ記事を根拠に持つ判定の組: {shared_pairs} 組")
-    if not lines:
-        return ""
-    note = "(共有の件数のみ。判定どうしの因果・関係はこの総括では扱っていない)"
-    return "\n".join(f"- {line}" for line in lines) + "\n" + note
 
 
 #: 監視指標の行に付ける判定の短い題の上限字数

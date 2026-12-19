@@ -1889,15 +1889,6 @@ flags:
   decide_by: null
   decision: 確定済み (shadow のイベントを DB に残す)
   doc: CLAUDE.md §7 (11-27)
-- name: SLOT_CHAIN_GROUPING
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: コード (docstring)
 - name: SLOT_CLAIM_DISPLAY_FIRST_SENTENCE
   code_default: '0'
   compose_default: '1'
