@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowDown, RefreshCw } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { TabGroupStrip } from "./TabGroupStrip";
+import { isThreatSituationDetail } from "./nav";
 import { TopBar } from "./TopBar";
 import { MirrorSwitchBar } from "./MirrorBanner";
 import { BottomTabBar } from "./BottomTabBar";
@@ -164,6 +165,13 @@ export function AppShell({ pathname, children }: AppShellProps) {
             コンテンツが隠れないようにする。md+ は bar 非表示なので 0。 */}
         <main className="md:pb-0 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
           <TabGroupStrip pathname={pathname} />
+          {isThreatSituationDetail(pathname) && (
+            <div className="border-b border-border-subtle bg-surface-1 px-4 py-1.5 text-[12px]">
+              <a href="/app/threat-situation" className="text-accent hover:underline no-underline">
+                ← 脅威状況へ戻る
+              </a>
+            </div>
+          )}
           {children}
         </main>
       </div>

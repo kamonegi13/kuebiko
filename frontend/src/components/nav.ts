@@ -2,7 +2,7 @@
 // IA: 概観 / インテリジェンス / コンテンツ / 運用 / 設定 の 5 グループ。
 // Intel Graph の 4 タブ (synthesis/pmesii/threats/operations) は第一級項目へ昇格。
 
-import { BookOpen, BookOpenText, Bookmark, Bug, CalendarClock, ClipboardCheck, Crosshair, FileText, Flag, HelpCircle, History, LayoutDashboard, Map, MessageSquareText, Newspaper, Rss, Scale, Settings, ShieldAlert, Users, Workflow } from "lucide-react";
+import { BookOpen, BookOpenText, Bookmark, Bug, CalendarClock, ClipboardCheck, Crosshair, HelpCircle, History, LayoutDashboard, Map, MessageSquareText, Newspaper, Rss, Scale, Settings, ShieldAlert, Users, Workflow } from "lucide-react";
 
 // lucide の LucideIcon 型は公開 export されていないため icon 値から型を取り出す
 // (全 icon が同一の ForwardRefExoticComponent 型)。
@@ -44,11 +44,22 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "インテリジェンス",
     items: [
-      { href: "/app/threat-situation", mirror: true, tabGroup: "問いと状況", label: "脅威状況", Icon: HelpCircle, prefixes: ["/app/threat-situation"] },
-      { href: "/app/questions", mirror: true, tabGroup: "問いと状況", label: "PIR (問い)", Icon: HelpCircle, prefixes: ["/app/questions"] },
-      { href: "/app/pir", mirror: true, tabGroup: "問いと状況", label: "SIR / Spotlight", Icon: Flag, prefixes: ["/app/pir"] },
-      { href: "/app/intel/synthesis", mirror: true, tabGroup: "問いと状況", label: "現況", Icon: FileText, exact: ["/app/intel", "/app/intel/"], prefixes: ["/app/intel/synthesis"] },
-      { href: "/app/intel/pmesii", mirror: true, tabGroup: "問いと状況", label: "国家情勢", Icon: Scale, prefixes: ["/app/intel/pmesii"] },
+      // 脅威状況 (段 3): 旧 4 画面 (PIR / SIR / 現況 / 国家情勢) を 1 項目に統合。
+      // 各ルートは詳細ページとして残し、アクティブ判定と写し判定に含める (Discord リンク・ブックマーク保護)。
+      {
+        href: "/app/threat-situation",
+        mirror: true,
+        label: "脅威状況",
+        Icon: HelpCircle,
+        exact: ["/app/intel", "/app/intel/"],
+        prefixes: [
+          "/app/threat-situation",
+          "/app/questions",
+          "/app/pir",
+          "/app/intel/synthesis",
+          "/app/intel/pmesii",
+        ],
+      },
       { href: "/app/intel/threats", mirror: true, tabGroup: "脅威", label: "脅威アクター", Icon: Crosshair, prefixes: ["/app/intel/threats"] },
       { href: "/app/map", mirror: true, tabGroup: "脅威", label: "脅威マップ", Icon: Map, prefixes: ["/app/map"] },
       { href: "/app/actors", mirror: true, tabGroup: "脅威", label: "アクター辞書", Icon: Users, prefixes: ["/app/actors"] },
@@ -183,6 +194,20 @@ export function isOutsideMirror(pathname: string): boolean {
   return !NAV_FLAT.some((it) => it.mirror && isActive(it, pathname));
 }
 
+const FOLDED_THREAT_DETAIL_PREFIXES = [
+  "/app/questions",
+  "/app/pir",
+  "/app/intel/synthesis",
+  "/app/intel/pmesii",
+];
+
+/** 脅威状況へ畳んだ旧 4 画面 (詳細ページ) か。戻り導線の表示に使う。 */
+export function isThreatSituationDetail(pathname: string): boolean {
+  const p = normalize(pathname);
+  if (p === "/app/intel") return true;
+  return FOLDED_THREAT_DETAIL_PREFIXES.some((pre) => p === pre || p.startsWith(`${pre}/`));
+}
+
 /** 写しの着地先。ダッシュボードは写しに含める (ライブ widget を除いた固定レイアウト)。 */
 export const MIRROR_HOME = "/app";
 
@@ -204,7 +229,7 @@ export const BOTTOM_NAV: NavLink[] = [
   { href: "/app", mirror: true, label: "ホーム", Icon: LayoutDashboard, exact: ["/app", "/app/"], prefixes: ["/app/dashboard"] },
   // モバイルの主導線も事象ニュース (読む画面)。記事一覧はメニューから辿る。
   { href: "/app/eventnews", mirror: true, label: "事象ニュース", Icon: Newspaper, prefixes: ["/app/eventnews"] },
-  { href: "/app/intel/pmesii", mirror: true, label: "情勢", Icon: Scale, prefixes: ["/app/intel"] },
+  { href: "/app/threat-situation", mirror: true, label: "情勢", Icon: Scale, prefixes: ["/app/threat-situation", "/app/intel", "/app/questions", "/app/pir"] },
   { href: "/app/map", mirror: true, label: "マップ", Icon: Map, prefixes: ["/app/map"] },
 ];
 

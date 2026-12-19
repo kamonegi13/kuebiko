@@ -1,13 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { collapseTabGroups, isActive, NAV_FLAT, tabSiblings, visibleSidebarGroups } from "./nav";
+import {
+  collapseTabGroups,
+  isActive,
+  isOutsideMirror,
+  isThreatSituationDetail,
+  NAV_FLAT,
+  tabSiblings,
+  visibleSidebarGroups,
+} from "./nav";
 
 describe("サイドバーの束ね (tabGroup)", () => {
   it("全項目が見える状態でサイドバーは 13 項目になる", () => {
     const items = visibleSidebarGroups(false).flatMap((g) => g.items);
     expect(items).toHaveLength(13);
     expect(items.map((it) => it.label)).toEqual(
-      expect.arrayContaining(["問いと状況", "脅威", "レポート", "ニュース検索", "運用"]),
+      expect.arrayContaining(["脅威状況", "脅威", "レポート", "ニュース検索", "運用"]),
     );
+  });
+
+  it("脅威状況は旧 4 画面の詳細 URL でも active・写し内・戻り導線対象になる", () => {
+    const ts = visibleSidebarGroups(false)
+      .flatMap((g) => g.items)
+      .find((it) => it.label === "脅威状況");
+    expect(ts).toBeDefined();
+    for (const path of ["/app/threat-situation", "/app/questions", "/app/pir", "/app/intel/synthesis", "/app/intel/pmesii"]) {
+      expect(isActive(ts!, path)).toBe(true);
+      expect(isOutsideMirror(path)).toBe(false);
+    }
+    expect(isThreatSituationDetail("/app/threat-situation")).toBe(false);
+    expect(isThreatSituationDetail("/app/questions")).toBe(true);
+    expect(isThreatSituationDetail("/app/intel/synthesis")).toBe(true);
   });
 
   it("束ねた項目は全メンバーのページで active になる", () => {
@@ -36,14 +58,9 @@ describe("サイドバーの束ね (tabGroup)", () => {
 });
 
 describe("兄弟タブ (tabSiblings)", () => {
-  it("現況のページでは 脅威状況・問い・SIR・現況・国家情勢 が出る", () => {
-    expect(tabSiblings("/app/intel/synthesis", false).map((it) => it.label)).toEqual([
-      "脅威状況",
-      "PIR (問い)",
-      "SIR / Spotlight",
-      "現況",
-      "国家情勢",
-    ]);
+  it("旧 4 画面を畳んだため脅威状況・現況ではタブ帯を出さない", () => {
+    expect(tabSiblings("/app/threat-situation", false)).toEqual([]);
+    expect(tabSiblings("/app/intel/synthesis", false)).toEqual([]);
   });
 
   it("束ねていないページでは出ない", () => {

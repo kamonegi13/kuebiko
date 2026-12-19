@@ -119,4 +119,10 @@
   既存の書き出し済み 5 API だけで 5 節 (①総括・②姿勢ボード・③今週見る兆候・④国別のパネル・⑤全体の動きと点検) を構成し、
   `問いと状況` グループの先頭に `mirror: true` で追加 (サイドバーは 13 項目のまま、旧 4 画面は詳細タブとして残置)。
   イラン専用の SIR は `config/delivery/pir.yaml` に未定義のため、重要インフラ SIR (`pir_critical_infra`) を注記つきで表示。
-  段 2 (国別に構造化した現況 API)・段 3 (旧画面の畳み込み) とデプロイは未実施。
+- **12-19 「脅威状況」画面 (段 2・段 3 完了)**:
+  - 段 2: `GET /api/v1/intel-graph/synthesis/by-nation` (`src/ui/services/synthesis_by_nation.py`) を追加。
+    判定 (`grounded_estimate.judgments`) を台帳 `anchors` / `STANDING_SEEDS` / 根拠記事の `article_entities` (`involved_country`・辞書ゲート済み `actor`) で、
+    関連事案 (`axes_evidence`) を根拠記事の `article_entities` (未確定時のみ国名別名) で `cn` / `kp` / `ru` / `ir` / `cross` へ構造化。
+    写し (`scripts/export_mirror.py`) にも登録し、画面から文字列一致フォールバックを削除して「現況の判定」と「現況の関連事案」を表示。
+  - 段 3: サイドバーの「問いと状況」5 タブを「脅威状況」1 項目 (`/app/threat-situation`) に統合。
+    旧 4 画面 (`/app/questions`・`/app/pir`・`/app/intel/synthesis`・`/app/intel/pmesii`) は詳細ページとしてルート・写し判定を維持し、`← 脅威状況へ戻る` 導線を追加。
