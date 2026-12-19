@@ -1,4 +1,4 @@
-"""改訂の含意・指標・欠けている証拠の関門 (LEDGER_IMPL_GROUNDING / LEDGER_JP_IMPLICATION)。"""
+"""改訂の含意・指標・欠けている証拠の関門 (LEDGER_IMPL_GROUNDING)。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import pytest
 from src.assessment import revision_grounding as rg
 from src.assessment.revision_grounding import (
     IMPL_FLAG_ENV,
-    JP_FLAG_ENV,
     GateContext,
     apply_revision_gates,
     find_violations,
@@ -97,16 +96,13 @@ def _prev(**kw: str) -> RevisionRow:
 
 def test_flag_defaults_to_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(IMPL_FLAG_ENV, raising=False)
-    monkeypatch.delenv(JP_FLAG_ENV, raising=False)
     assert rg.impl_grounding_mode() == "0"
-    assert rg.jp_implication_mode() == "0"
     monkeypatch.setenv(IMPL_FLAG_ENV, "bogus")
     assert rg.impl_grounding_mode() == "0"
 
 
 def test_flag_zero_returns_same_object(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(IMPL_FLAG_ENV, raising=False)
-    monkeypatch.delenv(JP_FLAG_ENV, raising=False)
     a = _analysis(implication="CVE-9999-0001 が悪用された。", indicators=("A", "A"))
     assert apply_revision_gates(a, _ctx(), _prev()) is a
 
@@ -142,7 +138,6 @@ def test_internal_wording_is_violation() -> None:
 
 def test_shadow_logs_but_keeps_output(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(IMPL_FLAG_ENV, "shadow")
-    monkeypatch.delenv(JP_FLAG_ENV, raising=False)
     a = _analysis(implication="CVE-2026-9999 が悪用された。", indicators=("A", "A"))
     out = apply_revision_gates(a, _ctx(), _prev())
     assert out.implication == a.implication
@@ -168,24 +163,6 @@ def test_on_keeps_previous_when_everything_dropped(monkeypatch: pytest.MonkeyPat
     out = apply_revision_gates(a, _ctx(owners=_FOREIGN), _prev())
     assert out.implication == "前回の含意。"
     assert out.indicators == ("前回の指標",)
-
-
-def test_jp_implication_detected_only_without_japan_link(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv(IMPL_FLAG_ENV, raising=False)
-    monkeypatch.setenv(JP_FLAG_ENV, "1")
-    a = _analysis(implication="ShadowCrew は窃取した。日本を含む同地域への影響を監視すべき。")
-    assert apply_revision_gates(a, _ctx(jp=True), _prev()).implication == a.implication
-    out = apply_revision_gates(a, _ctx(jp=False), _prev())
-    assert out.implication == "ShadowCrew は窃取した。"
-
-
-def test_jp_shadow_keeps_output(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(IMPL_FLAG_ENV, raising=False)
-    monkeypatch.setenv(JP_FLAG_ENV, "shadow")
-    a = _analysis(implication="国内の組織も注意が必要。")
-    assert apply_revision_gates(a, _ctx(jp=False), _prev()).implication == a.implication
 
 
 def test_has_japan_link() -> None:
@@ -299,15 +276,6 @@ def test_gate_analysis_context_failure_returns_original(monkeypatch: pytest.Monk
         article_cache={},
     )
     assert out is a
-
-
-def test_no_japan_link_false_unless_flag_one(monkeypatch: pytest.MonkeyPatch) -> None:
-    kw = {"claim": "x", "anchors": [], "entity_keys": [], "evidence_text": ""}
-    for mode in ("0", "shadow"):
-        monkeypatch.setenv(JP_FLAG_ENV, mode)
-        assert rg.no_japan_link(**kw) is False  # type: ignore[arg-type]
-    monkeypatch.setenv(JP_FLAG_ENV, "1")
-    assert rg.no_japan_link(**kw) is True  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio

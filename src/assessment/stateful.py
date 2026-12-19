@@ -60,7 +60,6 @@ from src.assessment.question_store import hypotheses_for_standing
 from src.assessment.revision_grounding import (
     build_gate_owners,
     gate_analysis,
-    no_japan_link,
 )
 from src.assessment.seed_cluster_filter import apply_seed_cluster_filter
 from src.assessment.seed_probe import (
@@ -1577,12 +1576,6 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 hypotheses_override=hyp_override,
                 question=_standing_question(sid, row.title),
                 aggregate_signal=agg_signal,
-                no_japan_link=no_japan_link(
-                    claim=prev.claim,
-                    anchors=row.anchors,
-                    entity_keys={k for a in new_aids for k in entities_by_id.get(a, set())},
-                    evidence_text="\n".join(s["text"][:600] for s in sources),
-                ),
             )
         except Exception as e:  # noqa: BLE001 — 1 Situation の失敗で run を止めない
             _log.warning("stateful_incremental_failed", situation=sid, error=str(e))

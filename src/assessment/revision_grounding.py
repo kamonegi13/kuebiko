@@ -4,7 +4,7 @@
 無関門だった。指標は前回の全件がプロンプトへ戻るので誤りが持ち越される。誤りの型は数値の捏造
 ではなく (a) 別事象・過去事案の文脈の混入、(b) 日本への含意の過剰な拡張、(c) 因果の誇張。
 
-2 旗 (``0|shadow|1``、コードの既定 0 = 出力は従来と同一、compose の既定 shadow):
+1 旗 (``LEDGER_IMPL_GROUNDING``、``0|shadow|1``、コード既定 0 = 従来と同一、compose 既定 shadow):
 
 - ``LEDGER_IMPL_GROUNDING``: (a) 台帳内部の文 (新着・今回・ソース)、(b) 別の状況の主題
   (actor・malware・CVE・campaign の anchor) は含意・指標・欠けている証拠のすべてで見る。
@@ -12,9 +12,6 @@
   anchor に在るかも見る (カタカナ・漢字の一般語の照合はしない)。指標・欠けている証拠は
   正規化して重複を除く。shadow = ログ ``ledger_impl_ungrounded`` のみ、1 = 違反の文・項目を落とし、
   全部落ちたら前回の値を保つ。
-- ``LEDGER_JP_IMPLICATION``: 根拠に日本との接点が無い状況の含意に「日本を含む」「国内」等の
-  日本への影響の断定があれば shadow = ログ ``ledger_jp_implication_shadow`` のみ、1 = その文を落とす
-  (プロンプト側の注意は ``incremental.with_no_japan_notice``)。
 """
 
 from __future__ import annotations
@@ -37,7 +34,6 @@ if TYPE_CHECKING:
 _log = get_logger(__name__)
 
 IMPL_FLAG_ENV = "LEDGER_IMPL_GROUNDING"
-JP_FLAG_ENV = "LEDGER_JP_IMPLICATION"
 Mode = Literal["0", "shadow", "1"]
 
 #: 別の状況の主題として照合する anchor の型 (人名・組織名は偶然一致が多いので含めない)
@@ -91,11 +87,6 @@ def _mode(env: str) -> Mode:
 def impl_grounding_mode() -> Mode:
     """``LEDGER_IMPL_GROUNDING`` (既定 0)。未知の値は 0。"""
     return _mode(IMPL_FLAG_ENV)
-
-
-def jp_implication_mode() -> Mode:
-    """``LEDGER_JP_IMPLICATION`` (既定 0)。未知の値は 0。"""
-    return _mode(JP_FLAG_ENV)
 
 
 def _norm(text: str) -> str:
@@ -266,10 +257,8 @@ def _gate_implication(
     implication: str,
     ctx: GateContext,
     impl: Mode,
-    jp: Mode,
     prev: str,
     records: list[Record],
-    jp_records: list[Record],
 ) -> str:
     sentences = split_sentences(implication)
     kept: list[str] = []
@@ -279,11 +268,6 @@ def _gate_implication(
             violations = find_violations(sentence, ctx, check_terms=True)
             records.extend(("implication", v.kind, _short(v.token)) for v in violations)
             dropped = bool(violations) and impl == "1"
-        if jp != "0" and not ctx.has_japan_link:
-            m = JP_IMPLICATION_RE.search(sentence)
-            if m:
-                jp_records.append(("implication", "jp_implication", _short(m.group(0))))
-                dropped = dropped or jp == "1"
         if not dropped:
             kept.append(sentence)
     if len(kept) == len(sentences):
@@ -324,11 +308,11 @@ def apply_revision_gates(
     失敗しても台帳の run は止めない: 例外は ``ledger_revision_gate_failed`` (型名のみ) を
     残して元の analysis を返す (shadow・1 とも)。
     """
-    impl, jp = impl_grounding_mode(), jp_implication_mode()
-    if impl == "0" and jp == "0":
+    impl = impl_grounding_mode()
+    if impl == "0":
         return analysis
     try:
-        return _apply(analysis, ctx, prev, impl, jp)
+        return _apply(analysis, ctx, prev, impl)
     except Exception as e:  # noqa: BLE001 — 関門の不具合で台帳の更新を落とさない
         _log.warning(
             "ledger_revision_gate_failed", situation=ctx.situation_id, error=type(e).__name__
@@ -337,44 +321,27 @@ def apply_revision_gates(
 
 
 def _apply(
-    analysis: ClaimAnalysis, ctx: GateContext, prev: RevisionRow | None, impl: Mode, jp: Mode
+    analysis: ClaimAnalysis, ctx: GateContext, prev: RevisionRow | None, impl: Mode
 ) -> ClaimAnalysis:
     records: list[Record] = []
-    jp_records: list[Record] = []
     implication = _gate_implication(
-        analysis.implication, ctx, impl, jp, prev.implication if prev else "", records, jp_records
+        analysis.implication, ctx, impl, prev.implication if prev else "", records
     )
-    indicators, missing = analysis.indicators, analysis.missing_evidence
-    if impl != "0":
-        indicators = _filter_items(
-            indicators, "indicators", ctx, impl, _prev_list(prev, "indicators_json"), records
-        )
-        missing = _filter_items(
-            missing, "missing_evidence", ctx, impl, _prev_list(prev, "missing_json"), records
-        )
+    indicators = _filter_items(
+        analysis.indicators, "indicators", ctx, impl, _prev_list(prev, "indicators_json"), records
+    )
+    missing = _filter_items(
+        analysis.missing_evidence,
+        "missing_evidence",
+        ctx,
+        impl,
+        _prev_list(prev, "missing_json"),
+        records,
+    )
     _log_records("ledger_impl_ungrounded", ctx.situation_id, impl, records)
-    _log_records("ledger_jp_implication_shadow", ctx.situation_id, jp, jp_records)
     return replace(
         analysis, implication=implication, indicators=indicators, missing_evidence=missing
     )
-
-
-def no_japan_link(
-    *, claim: str, anchors: Iterable[str], entity_keys: Iterable[str], evidence_text: str
-) -> bool:
-    """プロンプトに日本接点なしの注意を足すか (``LEDGER_JP_IMPLICATION=1`` のときだけ)。
-
-    判定に失敗したら False (注意を足さない = 従来どおり) で、増分更新は止めない。
-    """
-    if jp_implication_mode() != "1":
-        return False
-    try:
-        return not has_japan_link(
-            claim=claim, anchors=anchors, entity_keys=entity_keys, evidence_text=evidence_text
-        )
-    except Exception as e:  # noqa: BLE001
-        _log.warning("ledger_revision_gate_failed", step="no_japan_link", error=type(e).__name__)
-        return False
 
 
 _BODY_CHARS = 6000
@@ -458,7 +425,7 @@ def gate_analysis(
     article_cache: dict[str, dict[str, Any] | None],
 ) -> ClaimAnalysis:
     """旗に従い文脈の組み立てから関門までを 1 回で行う。どこで失敗しても元の analysis を返す。"""
-    if impl_grounding_mode() == "0" and jp_implication_mode() == "0":
+    if impl_grounding_mode() == "0":
         return analysis
     try:
         ctx = build_gate_context(

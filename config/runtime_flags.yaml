@@ -1412,15 +1412,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-17)
-- name: LEDGER_JP_IMPLICATION
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: CLAUDE.md §7 (11-17)
 - name: LEDGER_OCCURRENCE_FLOOR
   code_default: '0'
   compose_default: shadow
