@@ -49,8 +49,8 @@ _ALLOWLIST: frozenset[str] = frozenset(
         "src/ui/services/veto_sample_job.py",
         # 11-21: 近さの経路で統合した組の週次の抜き出し (週の札だけ使う)
         "src/ui/services/recent_merge_sample.py",
-        # 11-27: 群化の対の判定 v2 の影の記録 (統合の入力を読み、新旧の判定を記録するだけ)
-        "src/ui/services/pair_judge_v2_shadow.py",
+        # 2026-12-19: pair_judge_v2_shadow から切り出した対の候補・記事側の入力の共通部品
+        "src/ui/services/pair_candidates.py",
         # 11-28: 群化の 1 経路の判定の影の記録 (EVENTNEWS_ONE_PATH)
         "src/ui/services/one_path_shadow.py",
         "src/ui/services/one_path_common.py",

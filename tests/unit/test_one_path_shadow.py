@@ -14,7 +14,7 @@ from src.eventnews.models import MemberArticle
 from src.eventnews.pair_probe_v3 import QUESTION_VERSION_V3
 from src.storage.repo_pair_judge_v2 import PairProbeRow
 from src.ui.services import one_path_shadow as ops
-from src.ui.services import pair_judge_v2_shadow as v2s
+from src.ui.services import pair_candidates as v2s
 
 NOW = datetime.now(UTC)
 

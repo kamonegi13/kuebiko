@@ -9,14 +9,12 @@ docs/eventnews_grouping_plan_v2.md §13〜15。新しい標本 199 組の最終�
 別の列を読む (``pair_model`` の 09-03 と同じ型の無音故障) — ``load_model`` が名前を照合する。
 段落の対応 (``cover_min`` / ``cover_max``) は本番で段落の埋め込みを持つまで外した版 (学習の交差検証で
 適合 0.95 の点の回収 0.676 → 0.634)。
-
-本番の判断は変えない。旗 ``PAIR_JUDGE_V2`` = ``0`` (既定) / ``shadow`` (新旧の判定を記録するだけ)。
+影の記録 (``PAIR_JUDGE_V2``) は 2026-12-12 に停止、2026-12-19 に撤去。
 """
 
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
@@ -33,7 +31,6 @@ from src.tools.tree_forest import forest_probability
 
 _log = get_logger(__name__)
 
-MODE_ENV = "PAIR_JUDGE_V2"
 DEFAULT_MODEL_PATH = Path("config/models/pair_judge_v2.json")
 #: 問いの確率が無いときの値 (学習時の欠けの扱いと同じ)
 NEUTRAL = 0.5
@@ -51,12 +48,6 @@ EXTRA_NAMES: tuple[str, ...] = (
 )
 PROBE_NAMES: tuple[str, ...] = tuple(f"p_def_{c}" for c in DEF_CHOICES) + ("p_cur",)
 FEATURE_NAMES_V2: tuple[str, ...] = tuple(FEATURE_NAMES) + EXTRA_NAMES + PROBE_NAMES
-
-
-def mode() -> str:
-    """``0`` (既定) / ``shadow``。読めない値は 0。"""
-    raw = os.environ.get(MODE_ENV, "0").strip().lower()
-    return "shadow" if raw == "shadow" else "0"
 
 
 @dataclass(frozen=True)

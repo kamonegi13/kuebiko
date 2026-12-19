@@ -122,7 +122,7 @@ async def plan_one_path_merge(repo: RunHistoryRepository, legacy: Any) -> Any:
         return _fallback(legacy, "model_missing")
     from src.config_loader import load_app_config
     from src.tools.model_tiers import Step, resolve_step_model
-    from src.ui.services.pair_judge_v2_shadow import _candidates, _sides
+    from src.ui.services.pair_candidates import _candidates, _sides
 
     probe_model = resolve_step_model(Step.PAIR_JUDGE)
     if probe_model != model.probe_model:

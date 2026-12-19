@@ -17,7 +17,7 @@ from src.eventnews.models import MemberArticle
 from src.storage.repo_pair_judge_v2 import pair_key
 from src.ui.services import eventnews_merge_job as job
 from src.ui.services import one_path_common, one_path_live
-from src.ui.services import pair_judge_v2_shadow as v2s
+from src.ui.services import pair_candidates as v2s
 from src.ui.services.eventnews_merge_decisions import SOURCE_ONE_PATH
 
 NOW = datetime(2026, 12, 12, 3, 0, tzinfo=UTC)

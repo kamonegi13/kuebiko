@@ -43,7 +43,7 @@ def features(out: Path) -> None:
     from src.eventnews.judge_v2 import PairProbe, feature_vector
     from src.storage.run_history import RunHistoryRepository
     from src.ui.services import eventnews_merge_job as merge_job
-    from src.ui.services.pair_judge_v2_shadow import _sides
+    from src.ui.services.pair_candidates import _sides
 
     probes = {x["key"]: x for x in _rj(PROBES)}
     repo = RunHistoryRepository()

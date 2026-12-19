@@ -15,7 +15,7 @@ from src.eventnews.models import MemberArticle
 from src.storage.repo_merge_decisions import ACTION_CANNOT_LINK_UNDONE, _veto_action
 from src.ui.services import eventnews_merge_job as job
 from src.ui.services import one_path_live
-from src.ui.services import pair_judge_v2_shadow as v2s
+from src.ui.services import pair_candidates as v2s
 
 _ITEM_OF = {"a": "A", "b": "B", "c": "C"}
 _FIRST = {"A": "1", "B": "2", "C": "3"}

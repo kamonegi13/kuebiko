@@ -168,7 +168,7 @@ async def run_one_path_shadow(
         return {"skipped": "model_missing"}
     from src.config_loader import load_app_config
     from src.tools.model_tiers import Step, resolve_step_model
-    from src.ui.services.pair_judge_v2_shadow import _candidates, _sides
+    from src.ui.services.pair_candidates import _candidates, _sides
 
     started = time.monotonic()
     probe_model = resolve_step_model(Step.PAIR_JUDGE)

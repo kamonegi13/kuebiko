@@ -761,16 +761,6 @@ async def run_eventnews_merge_hourly() -> dict[str, object]:
     )
     # ⚠ 統合数と再生成数を **同じ行に** 出す。桁で食い違っていたら本文なしが溜まっている。
     _log.info("eventnews_merge_summary", **outcome.as_dict())
-    # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。判断は変えない・失敗は握る
-    from src.eventnews import judge_v2
-
-    if judge_v2.mode() == "shadow":
-        from src.ui.services.pair_judge_v2_shadow import run_pair_judge_v2_shadow
-
-        try:
-            await run_pair_judge_v2_shadow(RunHistoryRepository(), outcome.plan.inputs)
-        except Exception as e:  # noqa: BLE001 — 影の記録の失敗で統合の段を止めない
-            _log.warning("pair_judge_v2_shadow_failed", error_type=type(e).__name__)
     # 群化の 1 経路の判定の影の記録 (11-28、EVENTNEWS_ONE_PATH)。判断は変えない・失敗は握る
     from src.ui.services import one_path_shadow
 
