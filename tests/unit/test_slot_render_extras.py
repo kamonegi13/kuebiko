@@ -115,7 +115,7 @@ def test_assemble_flags(monkeypatch: pytest.MonkeyPatch) -> None:
         items=[ClauseItem(judgment_id="s-aaa", world_clause="w", implication_clause="i")],
     )
     base, _ = slot_render.assemble_sections(clauses, est=est, plan=plan)
-    assert base.chain_section in (slot_render.NO_RELATIONS, slot_render.RELATIONS_NOT_USED)
+    assert base.chain_section == slot_render.RELATIONS_NOT_USED
     monkeypatch.setenv("SLOT_CHAIN_GROUPING", "1")
     monkeypatch.setenv("SLOT_PIR_COMPACT", "1")
     on, _ = slot_render.assemble_sections(clauses, est=est, plan=plan)

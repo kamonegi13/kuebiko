@@ -78,13 +78,7 @@ class TestAssemble:
         assert sections.chain_section == slot_render.RELATIONS_NOT_USED  # 既定は関係を渡さない
         assert stats == slot_render.SlotStats()
 
-    def test_no_relations_text_follows_relations_flag(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("SYNTHESIS_ANCHOR_RELATIONS", "1")
-        sections, _ = slot_render.assemble_sections(_clauses(), est=estimate(), plan=_plan())
-        assert sections.chain_section == slot_render.NO_RELATIONS
-        monkeypatch.setenv("SYNTHESIS_ANCHOR_RELATIONS", "0")
+    def test_no_relations_text_says_not_used(self) -> None:
         sections, _ = slot_render.assemble_sections(_clauses(), est=estimate(), plan=_plan())
         assert sections.chain_section == slot_render.RELATIONS_NOT_USED
 
