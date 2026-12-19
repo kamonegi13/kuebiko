@@ -46,7 +46,6 @@ from src.assessment.claim_guard import (
 from src.assessment.detect_bundle_log import Outcome, make_claim_id, resolve_outcomes
 from src.assessment.detect_scope import relevant_titles_by_embedding
 from src.assessment.detect_step import DetectContext, decide_detect, shadow_records
-from src.assessment.dup_rescue import try_rescue
 from src.assessment.ledger import (
     _judgment_pir_ids,
     _pir_ids_for_articles,
@@ -75,7 +74,6 @@ from src.assessment.seed_probe import (
     seed_probe_mode,
 )
 from src.assessment.situation_store import (
-    AssignedBy,
     DeltaType,
     RevisionRow,
     SituationRow,
@@ -1650,23 +1648,11 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         dup_target: tuple[str, str] | None = (
             (dup[0].row.situation_id, dup[1]) if dup is not None else None
         )
-        if dup_target is None:  # LEDGER_DUP_RESCUE: 同じ事案の既存情勢へ (旗 on のときだけ返る)
-            rescued = try_rescue(
-                store=store,
-                sit_keys=sit_keys,
-                entities_by_id=entities_by_id,
-                titles_by_id=title_by_id,
-                article_ids=c.article_ids,
-                claim=c.claim,
-                run_at=now_iso,
-            )
-            dup_target = (rescued.situation_id, "dup_rescue") if rescued else None
         if dup_target is not None:
             sid = dup_target[0]
-            dup_by: AssignedBy = "dup_rescue" if dup_target[1] == "dup_rescue" else "token"
             for aid in c.article_ids:
                 store.record_assignment(
-                    situation_id=sid, article_id=aid, added_at=now_iso, assigned_by=dup_by
+                    situation_id=sid, article_id=aid, added_at=now_iso, assigned_by="token"
                 )
             store.touch_situation(sid, last_evidence_at=now_iso, status="active")
             store.log_detection(

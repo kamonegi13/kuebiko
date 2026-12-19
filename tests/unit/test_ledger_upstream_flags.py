@@ -1,4 +1,4 @@
-"""台帳の上流の修正 3 旗 (LEDGER_SEED_STRICT / DUP_RESCUE / ASSIGN_STRONG_ANCHOR) のテスト。"""
+"""台帳の上流の修正 2 旗 (LEDGER_SEED_STRICT / ASSIGN_STRONG_ANCHOR) のテスト。"""
 
 from __future__ import annotations
 
@@ -6,10 +6,8 @@ import pytest
 
 from src.assessment.assign_strong_anchor import should_drop_assignment, strong_anchor_blocks
 from src.assessment.assignment import ArticleKeys, SituationKeys
-from src.assessment.dup_rescue import RescueCandidate, decide_dup_rescue
 from src.assessment.ledger_flags import (
     assign_strong_anchor_mode,
-    dup_rescue_mode,
     seed_strict_mode,
 )
 from src.assessment.name_relevance import article_names, is_relevant, matched_names, normalize_name
@@ -29,7 +27,6 @@ from src.synthesis.grounded.clustering import (
 def test_flag_modes(monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str) -> None:
     for env, fn in (
         ("LEDGER_SEED_STRICT", seed_strict_mode),
-        ("LEDGER_DUP_RESCUE", dup_rescue_mode),
         ("LEDGER_ASSIGN_STRONG_ANCHOR", assign_strong_anchor_mode),
     ):
         if raw is None:
@@ -102,46 +99,6 @@ def test_seed_strict_excludes_many_victim_orgs(monkeypatch: pytest.MonkeyPatch) 
         claim_text="x", seed_ids=("s",), pool=pool, entities_by_id=ents, max_sources=5
     )
     assert out == ["s"]
-
-
-class TestDupRescue:
-    def test_needs_two_names_and_shared_root(self) -> None:
-        cands = [RescueCandidate("s1", "アララ社 不正アクセス cve20261", frozenset({"r1"}))]
-        names = {"アララ社", "cve20261"}
-        assert decide_dup_rescue(names, {"r1"}, cands) is not None
-        assert decide_dup_rescue(names, {"r2"}, cands) is None  # 根が違う
-        assert decide_dup_rescue({"アララ社"}, {"r1"}, cands) is None  # 名前 1 つ
-        assert decide_dup_rescue({"zzz999", "yyy888"}, {"r1"}, cands) is None  # 題に出ない
-
-    def test_best_candidate_and_tiebreak(self) -> None:
-        names = {"aaa", "bbb", "ccc"}
-        cands = [
-            RescueCandidate("s2", "aaa bbb", frozenset({"r"})),
-            RescueCandidate("s3", "aaa bbb ccc", frozenset({"r"})),
-            RescueCandidate("s1", "aaa bbb", frozenset({"r"})),
-        ]
-        v = decide_dup_rescue(names, {"r"}, cands)
-        assert v is not None and v.situation_id == "s3"
-        v2 = decide_dup_rescue(names, {"r"}, [cands[0], cands[2]])
-        assert v2 is not None and v2.situation_id == "s1"
-
-    def test_try_rescue_off_returns_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from typing import Any, cast
-
-        from src.assessment.dup_rescue import try_rescue
-
-        monkeypatch.setenv("LEDGER_DUP_RESCUE", "0")
-        assert (
-            try_rescue(
-                store=cast(Any, None),
-                sit_keys=[],
-                entities_by_id={},
-                titles_by_id={},
-                article_ids=["a"],
-                claim="",
-            )
-            is None
-        )
 
 
 class TestNameRelevance:
