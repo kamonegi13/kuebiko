@@ -3527,6 +3527,8 @@ actors:
   - TA446
   - COLDRIVER
   - Callisto
+  - COLD RELIC
+  - UNC4057
   mitre_group: G1033
   summary: Star Blizzardは、少なくとも2019年から活動しているロシアを拠点とするサイバースパイおよび影響力工作グループです。Star Blizzardのキャンペーンはロシアの国家利益と密接に一致しており、NATO加盟国、特に米国や英国の学術機関、防衛関連、政府、NGO、シンクタンクを対象とした、継続的なフィッシングや資格情報の窃取を行っています。
   associated_malware:
@@ -7198,6 +7200,8 @@ actors:
   aliases:
   - UNC5691
   - APT Iran
+  - Storm-0784
+  - TGR-STA-1128
   kind: group
   family: ''
   nation: ir
@@ -8443,6 +8447,207 @@ actors:
   family: ''
 - id: 2027_dataleaks
   canonical: 2027 Dataleaks
+  aliases: []
+  kind: group
+  family: ''
+- id: silentair
+  canonical: Silentair
+  aliases: []
+  kind: group
+  family: ''
+- id: krimco
+  canonical: Krimco
+  aliases: []
+  kind: group
+  family: ''
+- id: azur_group
+  canonical: Azur Group
+  aliases: []
+  source_slugs:
+  - azur
+  kind: group
+  family: ''
+- id: storm_2453
+  canonical: Storm-2453
+  aliases: []
+  kind: group
+  family: ''
+- id: caspian_raven
+  canonical: Caspian Raven
+  aliases:
+  - TAG-110
+  kind: group
+  family: ''
+- id: alduin
+  canonical: Alduin
+  aliases: []
+  kind: group
+  family: ''
+- id: plume_castle
+  canonical: Plume Castle
+  aliases:
+  - UNC6851
+  - Storm-2562
+  kind: group
+  family: ''
+- id: gorgona
+  canonical: Gorgona
+  aliases: []
+  kind: group
+  family: ''
+- id: struvite
+  canonical: Struvite
+  aliases: []
+  kind: group
+  family: ''
+- id: shard
+  canonical: Shard
+  aliases: []
+  kind: group
+  family: ''
+  ambiguous: true
+- id: ven0m
+  canonical: Ven0m
+  aliases: []
+  kind: group
+  family: ''
+- id: weavelotus
+  canonical: Weavelotus
+  aliases: []
+  kind: group
+  family: ''
+- id: bronze_sandcastle
+  canonical: Bronze Sandcastle
+  aliases: []
+  kind: group
+  family: ''
+- id: tag_217
+  canonical: TAG-217
+  aliases: []
+  kind: group
+  family: ''
+- id: diencracked
+  canonical: Diencracked
+  aliases: []
+  kind: group
+  family: ''
+- id: the_cabal
+  canonical: The Cabal
+  aliases: []
+  kind: group
+  family: ''
+- id: takahashi
+  canonical: Takahashi
+  aliases: []
+  kind: group
+  family: ''
+  ambiguous: true
+- id: kotik
+  canonical: Kotik
+  aliases: []
+  kind: group
+  family: ''
+  ambiguous: true
+- id: h4x0r_laab
+  canonical: H4x0r Laab
+  aliases: []
+  kind: group
+  family: ''
+- id: redwire
+  canonical: Redwire
+  aliases: []
+  kind: group
+  family: ''
+- id: zerocrypt
+  canonical: Zerocrypt
+  aliases: []
+  kind: group
+  family: ''
+- id: team1914_official
+  canonical: Team1914_official
+  aliases: []
+  kind: group
+  family: ''
+- id: puppeteer
+  canonical: Puppeteer
+  aliases: []
+  kind: group
+  family: ''
+  ambiguous: true
+- id: volant_manticore
+  canonical: Volant Manticore
+  aliases: []
+  kind: group
+  family: ''
+- id: silentvault
+  canonical: Silentvault
+  aliases: []
+  kind: group
+  family: ''
+- id: cl_sta_1238
+  canonical: CL-STA-1238
+  aliases: []
+  kind: group
+  family: ''
+- id: cyber_squad_313
+  canonical: Cyber Squad 313
+  aliases: []
+  kind: group
+  family: ''
+- id: handsome_boy_hacking_club
+  canonical: Handsome Boy Hacking Club
+  aliases: []
+  kind: group
+  family: ''
+- id: unc4841
+  canonical: UNC4841
+  aliases: []
+  kind: group
+  family: ''
+- id: zron
+  canonical: Zron
+  aliases: []
+  kind: group
+  family: ''
+- id: tgr_sta_0049
+  canonical: Tgr-sta-0049
+  aliases: []
+  kind: group
+  family: ''
+- id: babidighost
+  canonical: Babidighost
+  aliases: []
+  kind: group
+  family: ''
+- id: 8_digits_team
+  canonical: 8-digits Team
+  aliases: []
+  kind: group
+  family: ''
+- id: 1ucifer
+  canonical: 1ucifer
+  aliases: []
+  kind: group
+  family: ''
+- id: osiris
+  canonical: Osiris
+  aliases: []
+  kind: group
+  family: ''
+  ambiguous: true
+- id: uat_12643
+  canonical: UAT-12643
+  aliases: []
+  kind: group
+  family: ''
+- id: inception
+  canonical: Inception
+  aliases: []
+  kind: group
+  family: ''
+  ambiguous: true
+- id: soulgroup
+  canonical: Soulgroup
   aliases: []
   kind: group
   family: ''

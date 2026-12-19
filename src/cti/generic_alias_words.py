@@ -111,6 +111,12 @@ _CYBERCRIME_GROUP_WORDS: frozenset[str] = frozenset(
         "sidewinder",
         # 2026-12-19 監査: 別製品 RCE 等と衝突 (ambiguous で同一性の証拠を要求)
         "dragonfly",
+        # 2026-12-19 提案レビュー承認分: 一般英単語・OSS 名・人名衝突 (ambiguous=true 必須)
+        "inception",
+        "osiris",
+        "puppeteer",
+        "shard",
+        "takahashi",
     }
 )
 
