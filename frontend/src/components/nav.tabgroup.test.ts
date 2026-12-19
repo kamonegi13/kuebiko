@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { collapseTabGroups, isActive, NAV_FLAT, tabSiblings, visibleSidebarGroups } from "./nav";
 
 describe("サイドバーの束ね (tabGroup)", () => {
-  it("全項目が見える状態でサイドバーは 14 項目になる", () => {
+  it("全項目が見える状態でサイドバーは 13 項目になる", () => {
     const items = visibleSidebarGroups(false).flatMap((g) => g.items);
-    expect(items).toHaveLength(14);
+    expect(items).toHaveLength(13);
     expect(items.map((it) => it.label)).toEqual(
-      expect.arrayContaining(["問い", "状況分析", "脅威", "レポート", "ニュース検索", "運用"]),
+      expect.arrayContaining(["問いと状況", "脅威", "レポート", "ニュース検索", "運用"]),
     );
   });
 
@@ -36,8 +36,13 @@ describe("サイドバーの束ね (tabGroup)", () => {
 });
 
 describe("兄弟タブ (tabSiblings)", () => {
-  it("現況のページでは現況と国家情勢が出る", () => {
-    expect(tabSiblings("/app/intel/synthesis", false).map((it) => it.label)).toEqual(["現況", "国家情勢"]);
+  it("現況のページでは 問い・SIR・現況・国家情勢 が出る", () => {
+    expect(tabSiblings("/app/intel/synthesis", false).map((it) => it.label)).toEqual([
+      "PIR (問い)",
+      "SIR / Spotlight",
+      "現況",
+      "国家情勢",
+    ]);
   });
 
   it("束ねていないページでは出ない", () => {

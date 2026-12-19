@@ -44,10 +44,10 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "インテリジェンス",
     items: [
-      { href: "/app/questions", mirror: true, tabGroup: "問い", label: "PIR (問い)", Icon: HelpCircle, prefixes: ["/app/questions"] },
-      { href: "/app/pir", mirror: true, tabGroup: "問い", label: "SIR / Spotlight", Icon: Flag, prefixes: ["/app/pir"] },
-      { href: "/app/intel/synthesis", mirror: true, tabGroup: "状況分析", label: "現況", Icon: FileText, exact: ["/app/intel", "/app/intel/"], prefixes: ["/app/intel/synthesis"] },
-      { href: "/app/intel/pmesii", mirror: true, tabGroup: "状況分析", label: "国家情勢", Icon: Scale, prefixes: ["/app/intel/pmesii"] },
+      { href: "/app/questions", mirror: true, tabGroup: "問いと状況", label: "PIR (問い)", Icon: HelpCircle, prefixes: ["/app/questions"] },
+      { href: "/app/pir", mirror: true, tabGroup: "問いと状況", label: "SIR / Spotlight", Icon: Flag, prefixes: ["/app/pir"] },
+      { href: "/app/intel/synthesis", mirror: true, tabGroup: "問いと状況", label: "現況", Icon: FileText, exact: ["/app/intel", "/app/intel/"], prefixes: ["/app/intel/synthesis"] },
+      { href: "/app/intel/pmesii", mirror: true, tabGroup: "問いと状況", label: "国家情勢", Icon: Scale, prefixes: ["/app/intel/pmesii"] },
       { href: "/app/intel/threats", mirror: true, tabGroup: "脅威", label: "脅威アクター", Icon: Crosshair, prefixes: ["/app/intel/threats"] },
       { href: "/app/map", mirror: true, tabGroup: "脅威", label: "脅威マップ", Icon: Map, prefixes: ["/app/map"] },
       { href: "/app/actors", mirror: true, tabGroup: "脅威", label: "アクター辞書", Icon: Users, prefixes: ["/app/actors"] },
