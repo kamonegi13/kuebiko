@@ -45,6 +45,9 @@ HUB_SEED_KIND = "advisory"
 #: 止める理由の接頭辞
 REASON_KIND_PREFIX = "kind:"
 REASON_RESCUED = "rescued"
+#: 焦点から逸脱済みのハブ (outsiders > supporters かつ outsiders >= HUB_SPLIT_MIN_ARTICLES)
+#: への個別侵害 (breach) の吸収を止める理由 (2026-12-19: ARTEX ハブへの過吸収の再発防止)。
+REASON_DRIFTED_HUB_BREACH = "drifted_hub:breach"
 
 
 @dataclass(frozen=True)
@@ -53,14 +56,11 @@ class ItemProfile:
 
     article_count: int
     seed_kind: str  # focus_kind_of 済み。未分類は ""
+    supporters: int = 0
+    outsiders: int = 0
 
 
-def seed_kind(members: Sequence[MemberArticle]) -> str:
-    """事象の seed の種別。焦点の錨の記事 (無ければ最初のまとめ以外の記事) の種別。
-
-    未分類 (種別が空) は "" を返す (``focus_kind_of`` は空を other にするが、ここでは
-    「材料が無い」と「その他」を分ける)。
-    """
+def _compute_focus_and_seed_kind(members: Sequence[MemberArticle]) -> tuple[str, int, int]:
     focus = compute_focus(
         [
             FocusArticle(
@@ -73,17 +73,41 @@ def seed_kind(members: Sequence[MemberArticle]) -> str:
     seed = by_id.get(focus.anchor_article)
     if seed is None:
         seed = next((m for m in members if not m.is_roundup), None)
-    if seed is None or not seed.kind.strip():
-        return ""
-    return focus_kind_of(seed.kind)
+    sk = "" if (seed is None or not seed.kind.strip()) else focus_kind_of(seed.kind)
+    return sk, focus.supporters, focus.outsiders
+
+
+def seed_kind(members: Sequence[MemberArticle]) -> str:
+    """事象の seed の種別。焦点の錨の記事 (無ければ最初のまとめ以外の記事) の種別。
+
+    未分類 (種別が空) は "" を返す (``focus_kind_of`` は空を other にするが、ここでは
+    「材料が無い」と「その他」を分ける)。
+    """
+    sk, _, _ = _compute_focus_and_seed_kind(members)
+    return sk
 
 
 def profile_of(members: Sequence[MemberArticle]) -> ItemProfile:
-    return ItemProfile(article_count=len(members), seed_kind=seed_kind(members))
+    sk, supporters, outsiders = _compute_focus_and_seed_kind(members)
+    return ItemProfile(
+        article_count=len(members),
+        seed_kind=sk,
+        supporters=supporters,
+        outsiders=outsiders,
+    )
 
 
 def _is_hub(p: ItemProfile) -> bool:
     return p.article_count >= HUB_SPLIT_MIN_ARTICLES and p.seed_kind == HUB_SEED_KIND
+
+
+def _is_drifted_hub(p: ItemProfile) -> bool:
+    """構成記事の過半数が焦点の錨から外れた雪だるまハブか。"""
+    return (
+        p.article_count >= HUB_SPLIT_MIN_ARTICLES
+        and p.outsiders >= HUB_SPLIT_MIN_ARTICLES
+        and p.outsiders > p.supporters
+    )
 
 
 def _reason_against_hub(other: ItemProfile, rescued: bool) -> str:
@@ -97,11 +121,12 @@ def _reason_against_hub(other: ItemProfile, rescued: bool) -> str:
 def hub_split_reason(a: ItemProfile, b: ItemProfile, *, rescued: bool) -> str:
     """組を止める理由 (止めないなら "")。両側がハブなら両方向を見る。"""
     for hub, other in ((a, b), (b, a)):
-        if not _is_hub(hub):
-            continue
-        reason = _reason_against_hub(other, rescued)
-        if reason:
-            return reason
+        if _is_hub(hub):
+            reason = _reason_against_hub(other, rescued)
+            if reason:
+                return reason
+        if _is_drifted_hub(hub) and other.seed_kind == "breach":
+            return REASON_DRIFTED_HUB_BREACH
     return ""
 
 

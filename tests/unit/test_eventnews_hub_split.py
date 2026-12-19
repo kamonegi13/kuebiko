@@ -102,6 +102,22 @@ class TestHubSplitReason:
     def test_threshold_matches_the_merge_hub_definition(self) -> None:
         assert HUB_SPLIT_MIN_ARTICLES == HUB_MIN_ARTICLES
 
+    def test_drifted_hub_blocks_breach_absorption(self) -> None:
+        # 2026-12-19: ARTEX ハブ (seed_kind=""・sup=21・out=184) が Trend Micro 等の breach を
+        # 吸収する雪だるま現象を止める
+        drifted = ItemProfile(article_count=205, seed_kind="", supporters=21, outsiders=184)
+        breach = ItemProfile(article_count=11, seed_kind="breach", supporters=11, outsiders=0)
+
+        assert hub_split_reason(drifted, breach, rescued=False) == "drifted_hub:breach"
+        assert hub_split_reason(breach, drifted, rescued=False) == "drifted_hub:breach"
+
+    def test_focused_non_advisory_hub_allows_breach(self) -> None:
+        # outsiders <= supporters の健全な事象は止めない
+        focused = ItemProfile(article_count=30, seed_kind="", supporters=25, outsiders=5)
+        breach = ItemProfile(article_count=2, seed_kind="breach", supporters=2, outsiders=0)
+
+        assert hub_split_reason(focused, breach, rescued=False) == ""
+
 
 class TestSeedKind:
     def test_seed_is_the_focus_anchor(self) -> None:
@@ -118,7 +134,7 @@ class TestSeedKind:
         # 混ざった後に悪用の記事が多数になっても、ハブの種別は seed のまま
         members = [_member("a1", "advisory")] + [_member(f"x{i}", "exploitation") for i in range(9)]
 
-        assert profile_of(members) == ItemProfile(10, "advisory")
+        assert profile_of(members) == ItemProfile(10, "advisory", supporters=10, outsiders=0)
 
     def test_unclassified_seed_is_empty(self) -> None:
         assert seed_kind([_member("a1", "")]) == ""
