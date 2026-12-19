@@ -194,20 +194,6 @@ export function isOutsideMirror(pathname: string): boolean {
   return !NAV_FLAT.some((it) => it.mirror && isActive(it, pathname));
 }
 
-const FOLDED_THREAT_DETAIL_PREFIXES = [
-  "/app/questions",
-  "/app/pir",
-  "/app/intel/synthesis",
-  "/app/intel/pmesii",
-];
-
-/** 脅威状況へ畳んだ旧 4 画面 (詳細ページ) か。戻り導線の表示に使う。 */
-export function isThreatSituationDetail(pathname: string): boolean {
-  const p = normalize(pathname);
-  if (p === "/app/intel") return true;
-  return FOLDED_THREAT_DETAIL_PREFIXES.some((pre) => p === pre || p.startsWith(`${pre}/`));
-}
-
 /** 写しの着地先。ダッシュボードは写しに含める (ライブ widget を除いた固定レイアウト)。 */
 export const MIRROR_HOME = "/app";
 

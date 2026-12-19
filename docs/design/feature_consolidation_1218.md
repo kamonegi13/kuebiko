@@ -126,3 +126,7 @@
     写し (`scripts/export_mirror.py`) にも登録し、画面から文字列一致フォールバックを削除して「現況の判定」と「現況の関連事案」を表示。
   - 段 3: サイドバーの「問いと状況」5 タブを「脅威状況」1 項目 (`/app/threat-situation`) に統合。
     旧 4 画面 (`/app/questions`・`/app/pir`・`/app/intel/synthesis`・`/app/intel/pmesii`) は詳細ページとしてルート・写し判定を維持し、`← 脅威状況へ戻る` 導線を追加。
+- **12-19 「脅威状況」1 画面融合 (Stage A–C 完了)**:
+  - **Stage A (部品分割・右ドロワー・国家情勢インライン化)**: `ThreatSituationPage.tsx` を `styles.ts` / `DetailDrawer.tsx` / `NationSituationInline.tsx` / `PostureMatrixSection.tsx` / `NationDetailPanel.tsx` へ分割。問い・Spotlight・現況判定・SIR の詳細はページ遷移せず右ドロワーで開く。国家情勢は 4 KPI + 7/30/90/365 日切替 + 展開式テンポ推移・アクター・分野・動機・最新記事をインライン化。`① 総括` に日次/週次トグルを内蔵し、`scripts/export_mirror.py` へ `synthesis/by-nation?period_type=daily` を追加。
+  - **Stage B (上部 3 モード切替・末尾リンク撤去)**: `概観 (読む)` / `根拠・点検` (`BasisView`・`ReviewView` サブ切替) / `SIR 一覧` (`PirListPage` の `onSelectPir` で右ドロワー `PirDetailPage embedded` 表示) の 3 モードへ統合し、`?view=` / `?period=` / `?nation=` / `?pir=` を URL クエリと同期。「他国…」セレクタを追加し、末尾 4 リンクと国パネル内遷移リンクを撤去。
+  - **Stage C (旧 URL 転送・戻り帯撤去)**: `/app/questions`・`/app/intel` → `/app/threat-situation`、`/app/intel/synthesis`・`/app/intel/forecast` → `?view=basis`、`/app/intel/pmesii` → `?nation=` 維持で転送、`/app/pir` → `?view=sir`、`/app/pir/:id` → `?view=sir&pir=:id` へ転送 (`/app/config/sir/edit*` は設定配下のまま維持)。`AppShell.tsx` の `← 脅威状況へ戻る` 帯と `nav.ts` の `isThreatSituationDetail` を削除。

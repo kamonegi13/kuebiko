@@ -20,13 +20,10 @@ import { SubscriptionsPage } from "./pages/SubscriptionsPage";
 import { ActorsPage } from "./pages/ActorsPage";
 import { ConfigPage } from "./pages/ConfigPage";
 import { JobsConsolePage } from "./pages/JobsConsolePage";
-import { PirListPage } from "./pages/PirListPage";
-import { PirDetailPage } from "./pages/PirDetailPage";
 import { PirEditPage } from "./pages/PirEditPage";
 import { FlowPage } from "./pages/FlowPage";
 import { MapPage } from "./pages/MapPage";
 import { JpCiBoardPage } from "./pages/JpCiBoardPage";
-import { QuestionsPage } from "./pages/QuestionsPage";
 import { ThreatSituationPage } from "./pages/ThreatSituationPage";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { useRuntimeFlags, shouldHideFullOnly } from "./hooks/useRuntimeFlags";
@@ -56,16 +53,13 @@ type Route =
   | { kind: "config" }
   | { kind: "flow" }
   | { kind: "map" }
-  | { kind: "questions" }
   | { kind: "threat-situation" }
   | { kind: "jpci" }
   | { kind: "schedule" }
-  | { kind: "pir-list" }
-  | { kind: "pir-detail"; pirId: string }
   | { kind: "pir-edit"; pirId: string | null }
   | { kind: "unknown" };
 
-const INTEL_TABS: IntelTab[] = ["synthesis", "pmesii", "threats", "operations"];
+const INTEL_TABS: IntelTab[] = ["threats", "operations"];
 
 function parseRoute(): Route {
   const p = window.location.pathname.replace(/\/$/, "");
@@ -73,12 +67,22 @@ function parseRoute(): Route {
   if (p === "/app" || p === "") return { kind: "dashboard" };
   if (p === "/app/dashboard") return { kind: "dashboard" };
   if (p === "/app/news") return { kind: "news" };
-  // Intel Graph: 4 タブを第一級ルート化。/app/intel は synthesis 既定
-  if (p === "/app/intel") return { kind: "intel", tab: "synthesis" };
-  // 将来予測 (/app/intel/forecast) は 2026-12-18 に廃止 (週次の言及数の傾き・相関で、予測として使われていなかった)。旧 URL は現況へ
-  if (p === "/app/intel/forecast") {
-    window.location.replace("/app/intel/synthesis");
-    return { kind: "intel", tab: "synthesis" };
+  // 脅威状況 1 画面融合 (Stage C): 旧 4 画面 URL はすべて /app/threat-situation へ転送。
+  if (p === "/app/intel") {
+    window.location.replace("/app/threat-situation");
+    return { kind: "threat-situation" };
+  }
+  if (p === "/app/intel/synthesis" || p === "/app/intel/forecast") {
+    window.location.replace("/app/threat-situation?view=basis");
+    return { kind: "threat-situation" };
+  }
+  if (p === "/app/intel/pmesii") {
+    const src = new URLSearchParams(window.location.search);
+    const nation = src.get("nation");
+    window.location.replace(
+      nation ? `/app/threat-situation?nation=${encodeURIComponent(nation)}` : "/app/threat-situation",
+    );
+    return { kind: "threat-situation" };
   }
   const intelMatch = p.match(/^\/app\/intel\/([a-z]+)$/);
   if (intelMatch && (INTEL_TABS as string[]).includes(intelMatch[1])) {
@@ -156,12 +160,18 @@ function parseRoute(): Route {
     window.location.replace("/app/config#operators");
     return { kind: "config" };
   }
-  if (p === "/app/questions") return { kind: "questions" };
+  if (p === "/app/questions") {
+    window.location.replace("/app/threat-situation");
+    return { kind: "threat-situation" };
+  }
   if (p === "/app/threat-situation") return { kind: "threat-situation" };
   if (p === "/app/jpci") return { kind: "jpci" };
   if (p === "/app/schedule") return { kind: "schedule" };
-  // SIR: 閲覧は /app/pir、**定義の編集は設定配下** (S4、CLAUDE.md §11)。
-  if (p === "/app/pir") return { kind: "pir-list" };
+  // SIR: 閲覧は脅威状況 (?view=sir) へ統合、**定義の編集は設定配下** (S4、CLAUDE.md §11)。
+  if (p === "/app/pir") {
+    window.location.replace("/app/threat-situation?view=sir");
+    return { kind: "threat-situation" };
+  }
   if (p === "/app/config/sir/edit") return { kind: "pir-edit", pirId: null };
   const editMatch = p.match(/^\/app\/config\/sir\/edit\/(.+)$/);
   if (editMatch) return { kind: "pir-edit", pirId: decodeURIComponent(editMatch[1]) };
@@ -173,7 +183,11 @@ function parseRoute(): Route {
     return { kind: "config" };
   }
   const detailMatch = p.match(/^\/app\/pir\/(.+)$/);
-  if (detailMatch) return { kind: "pir-detail", pirId: decodeURIComponent(detailMatch[1]) };
+  if (detailMatch) {
+    const id = decodeURIComponent(detailMatch[1]);
+    window.location.replace(`/app/threat-situation?view=sir&pir=${encodeURIComponent(id)}`);
+    return { kind: "threat-situation" };
+  }
   return { kind: "unknown" };
 }
 
@@ -235,12 +249,9 @@ export default function App() {
       {effectiveRoute.kind === "config" && <ConfigPage />}
       {effectiveRoute.kind === "flow" && <FlowPage />}
       {effectiveRoute.kind === "map" && <MapPage />}
-      {effectiveRoute.kind === "questions" && <QuestionsPage />}
       {effectiveRoute.kind === "threat-situation" && <ThreatSituationPage />}
       {effectiveRoute.kind === "jpci" && <JpCiBoardPage />}
       {effectiveRoute.kind === "schedule" && <JobsConsolePage />}
-      {effectiveRoute.kind === "pir-list" && <PirListPage />}
-      {effectiveRoute.kind === "pir-detail" && <PirDetailPage pirId={effectiveRoute.pirId} />}
       {effectiveRoute.kind === "pir-edit" && <PirEditPage pirId={effectiveRoute.pirId} />}
       {effectiveRoute.kind === "unknown" && (
         <div className="max-w-[800px] mx-auto p-10 text-center">

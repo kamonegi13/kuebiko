@@ -20,7 +20,7 @@ function importanceOrAuto(v: string): string {
   return v === "auto" ? "自動" : vocabLabel("importance", v);
 }
 
-export function PirDetailPage({ pirId }: { pirId: string }) {
+export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embedded?: boolean }) {
   const qc = useQueryClient();
   const { read_only } = useRuntimeFlags();
   const chMeta = useChannelMeta();
@@ -55,19 +55,26 @@ export function PirDetailPage({ pirId }: { pirId: string }) {
     },
   });
 
-  if (isLoading) return <div className={`${pageContainer("wide")} text-fg-muted`}>読み込み中...</div>;
-  if (!pir) return <div className={`${pageContainer("wide")} text-fg-muted`}>SIR が見つかりません: {pirId}</div>;
+  const wrapCls = embedded ? "space-y-4" : `${pageContainer("wide")} space-y-4`;
+
+  if (isLoading) return <div className={embedded ? "text-fg-muted" : `${pageContainer("wide")} text-fg-muted`}>読み込み中...</div>;
+  if (!pir) return <div className={embedded ? "text-fg-muted" : `${pageContainer("wide")} text-fg-muted`}>SIR が見つかりません: {pirId}</div>;
 
   return (
-    <div className={`${pageContainer("wide")} space-y-4`}>
+    <div className={wrapCls}>
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div className="flex-1 min-w-0">
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <a href="/app/pir" className="text-fg-muted text-sm no-underline hover:text-fg">← SIR 一覧</a>
-            <span className="text-fg-subtle">/</span>
-            <code className="text-[13.5px] text-fg-subtle font-mono">{pir.id}</code>
-          </div>
+          {!embedded && (
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <a href="/app/pir" className="text-fg-muted text-sm no-underline hover:text-fg">← SIR 一覧</a>
+              <span className="text-fg-subtle">/</span>
+              <code className="text-[13.5px] text-fg-subtle font-mono">{pir.id}</code>
+            </div>
+          )}
+          {embedded && (
+            <code className="text-[12.5px] text-fg-subtle font-mono">{pir.id}</code>
+          )}
           <h2 className="m-0 mt-1 text-xl font-bold text-fg tracking-tight">{pir.title}</h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
             {pir.enabled ? (

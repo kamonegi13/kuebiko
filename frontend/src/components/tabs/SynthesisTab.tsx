@@ -175,11 +175,16 @@ function BasisLink({ tc }: { tc?: Tradecraft }) {
 /** 根拠の面: なぜそう言えるか。ACH (競合仮説と証拠) / 分析トレードクラフト / 軸別の証拠。
  *
  *  ⭐ 読み物とは **別の行為**。ここは照合しに来る場所で、通読する場所ではない。 */
-function BasisView() {
+export function BasisView({
+  periodTypeOverride,
+}: {
+  periodTypeOverride?: PeriodType;
+} = {}) {
   const f = useFilters();
+  const periodType = periodTypeOverride ?? f.period_type;
   const { data, isLoading } = useQuery({
-    queryKey: ["synthesis", f.period_type],
-    queryFn: () => api.synthesis(f.period_type),
+    queryKey: ["synthesis", periodType],
+    queryFn: () => api.synthesis(periodType),
   });
   if (isLoading) return <SkeletonRows />;
   if (!data?.has_data || !data.latest) return <EmptyBasis />;
@@ -221,7 +226,7 @@ function BasisView() {
 /** 点検の面: 情勢台帳 (見立ての現状)。
  *
  *  ⭐ 根拠 (なぜ言えるか) とは別。定期的に振り返る材料で、読む流れには挟まない。 */
-function ReviewView() {
+export function ReviewView() {
   return (
     <div className="space-y-6">
       <div>

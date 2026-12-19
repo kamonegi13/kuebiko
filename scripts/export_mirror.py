@@ -167,6 +167,7 @@ _DEEPDIVE_WEEKS = ("8", "16", "26", "52")
 SCREEN_ENDPOINTS: tuple[str, ...] = (
     # 現況 (総括)
     *(f"/api/v1/intel-graph/synthesis?period_type={p}" for p in ("daily", "weekly", "monthly")),
+    "/api/v1/intel-graph/synthesis/by-nation?period_type=daily",
     "/api/v1/intel-graph/synthesis/by-nation?period_type=weekly",
     *(f"/api/v1/intel-graph/snapshot?time={t}" for t in _TIMES),
     # 脅威アクター

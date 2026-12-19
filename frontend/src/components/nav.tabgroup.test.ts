@@ -3,7 +3,6 @@ import {
   collapseTabGroups,
   isActive,
   isOutsideMirror,
-  isThreatSituationDetail,
   NAV_FLAT,
   tabSiblings,
   visibleSidebarGroups,
@@ -18,7 +17,7 @@ describe("サイドバーの束ね (tabGroup)", () => {
     );
   });
 
-  it("脅威状況は旧 4 画面の詳細 URL でも active・写し内・戻り導線対象になる", () => {
+  it("脅威状況は旧 4 画面の URL でも active・写し内になる (転送保護)", () => {
     const ts = visibleSidebarGroups(false)
       .flatMap((g) => g.items)
       .find((it) => it.label === "脅威状況");
@@ -27,9 +26,6 @@ describe("サイドバーの束ね (tabGroup)", () => {
       expect(isActive(ts!, path)).toBe(true);
       expect(isOutsideMirror(path)).toBe(false);
     }
-    expect(isThreatSituationDetail("/app/threat-situation")).toBe(false);
-    expect(isThreatSituationDetail("/app/questions")).toBe(true);
-    expect(isThreatSituationDetail("/app/intel/synthesis")).toBe(true);
   });
 
   it("束ねた項目は全メンバーのページで active になる", () => {

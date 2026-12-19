@@ -18,7 +18,7 @@ function importanceOrAuto(v: string): string {
   return v === "auto" ? "自動" : vocabLabel("importance", v);
 }
 
-export function PirListPage() {
+export function PirListPage({ onSelectPir }: { onSelectPir?: (pirId: string) => void } = {}) {
   const { read_only } = useRuntimeFlags();
   const { data, isLoading } = useQuery({
     queryKey: ["pir-list"],
@@ -86,7 +86,7 @@ export function PirListPage() {
             </thead>
             <tbody>
               {items.map((p) => (
-                <PirRow key={p.id} pir={p} />
+                <PirRow key={p.id} pir={p} onSelectPir={onSelectPir} />
               ))}
             </tbody>
           </table>
@@ -98,15 +98,23 @@ export function PirListPage() {
 
 function PirRow({
   pir,
+  onSelectPir,
 }: {
   pir: PirListItem;
+  onSelectPir?: (pirId: string) => void;
 }) {
   const detailUrl = `/app/pir/${encodeURIComponent(pir.id)}`;
+  const handleOpen = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (onSelectPir && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      e.preventDefault();
+      onSelectPir(pir.id);
+    }
+  };
   return (
     <tr className="border-t border-border-subtle hover:bg-surface-2">
       <td className="px-3 py-2.5">
         <div>
-          <a href={detailUrl} className="text-fg font-semibold no-underline hover:text-accent-hover">
+          <a href={detailUrl} onClick={handleOpen} className="text-fg font-semibold no-underline hover:text-accent-hover">
             {pir.title}
           </a>
           {!pir.approved_by_user && (
@@ -140,6 +148,7 @@ function PirRow({
         <div className="inline-flex items-center gap-1">
           <a
             href={detailUrl}
+            onClick={handleOpen}
             className="text-fg bg-surface-2 border border-border-subtle hover:bg-surface-3 rounded px-2 py-1 text-xs no-underline inline-flex items-center"
           ><Eye className="h-3.5 w-3.5" /></a>
         </div>
