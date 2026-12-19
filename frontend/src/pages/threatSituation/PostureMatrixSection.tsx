@@ -95,7 +95,6 @@ export function PostureMatrixSection({
       <section>
         <SectionHeading
           title="姿勢ボード"
-          note="重点 4 カ国 · 行で下の相関パネル切替 · 各セルで詳細ドロワー"
           sticky
         />
         <div className="overflow-x-auto border border-border-subtle rounded-lg bg-surface-1">
@@ -168,7 +167,6 @@ export function PostureMatrixSection({
         <section>
           <SectionHeading
             title="日本に対する脅威タイプ別 (横断)"
-            note="国を問わない 3 軸 · カードクリックで詳細ドロワー"
           />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {crossThreats.map(({ card: q, categoryLabel }) => {

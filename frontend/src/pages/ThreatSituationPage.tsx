@@ -199,7 +199,7 @@ export function ThreatSituationPage() {
 
             {/* ④ 今週見る兆候 */}
             <section>
-              <SectionHeading title="今週見る兆候" note="全問横断の上位 5 件 (発火優先)" />
+              <SectionHeading title="今週見る兆候" />
               {topIndicators.length === 0 ? (
                 <p className="m-0 text-[13px] text-fg-subtle">
                   現在、表示できる監視指標はありません。
@@ -239,7 +239,6 @@ export function ThreatSituationPage() {
             <section>
               <SectionHeading
                 title={`国別の相関 (${selectedLabel})`}
-                note="姿勢・Spotlight・テンポ・4 面・判定を折りたたまずに一覧"
                 sticky
               />
               <div className="flex flex-wrap items-center gap-1.5 mb-3" role="tablist" aria-label="対象国">
@@ -304,7 +303,7 @@ export function ThreatSituationPage() {
 
             {/* ⑥ 全体の動き (連鎖・波及をそのまま表示) */}
             <section className="space-y-3">
-              <SectionHeading title="全体の動き (連鎖・波及)" note="現況の横断相関" />
+              <SectionHeading title="全体の動き (連鎖・波及)" />
               {latestSyn ? (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   <div className="bg-surface-1 border border-border-subtle rounded-lg p-4 space-y-2">
