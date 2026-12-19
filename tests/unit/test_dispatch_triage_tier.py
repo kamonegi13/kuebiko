@@ -96,26 +96,8 @@ async def test_triage_client_is_built_from_triage_step(captured: dict[str, Any])
 
 
 @pytest.mark.asyncio
-async def test_relevance_cascade_llm_built_by_default(
-    captured: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("RELEVANCE_JP_CASCADE_LLM", raising=False)
-
-    await dispatch.run_default(dry_run=True)
-
-    assert Step.RELEVANCE_JP_CASCADE in captured["steps"]
-    cascade = captured["kwargs"]["relevance_jp_cascade_llm"]
-    assert isinstance(cascade, _StubLLM)
-    assert cascade.step is Step.RELEVANCE_JP_CASCADE
-
-
-@pytest.mark.asyncio
-async def test_relevance_cascade_llm_not_built_when_flag_off(
-    captured: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """P0-21: 旗 0 では run_default の経路で Step.RELEVANCE_JP_CASCADE の client を組まない。"""
-    monkeypatch.setenv("RELEVANCE_JP_CASCADE_LLM", "0")
-
+async def test_relevance_cascade_llm_not_built(captured: dict[str, Any]) -> None:
+    """日本関連性カスケードの LLM の段は停止・撤去済のため client を組まない。"""
     await dispatch.run_default(dry_run=True)
 
     assert Step.RELEVANCE_JP_CASCADE not in captured["steps"]
