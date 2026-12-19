@@ -131,12 +131,13 @@ export function ThreatsTab({
   // 活動タイムラインの棒クリックで最近の記事をその日に絞る (アクター・期間が変われば解除)。
   const [dayPick, setDayPick] = useState<DayPick | null>(null);
   useEffect(() => { setDayPick(null); }, [f.actor, f.time]);
-  const { data: detail } = useQuery({
+  const { data: detail, isFetching: detailFetching } = useQuery({
     queryKey: ["actorDetail", f.actor, f.time, dayPick?.day ?? "", dayPick?.basis ?? ""],
     queryFn: () => api.actorDetail(f.actor, f.time, dayPick?.day ?? "", dayPick?.basis ?? ""),
     enabled: !!f.actor,
     placeholderData: keepPreviousData,
   });
+  const detailSwitching = detailFetching && !!f.actor && detail?.actor_id !== f.actor;
 
   // Mobile (< md): actor 未選択時は list 表示、選択時は detail に切替
   const mobileShowList = !f.actor;
@@ -238,7 +239,11 @@ export function ThreatsTab({
       </div>
 
       {/* CENTER: actor detail — mobile では actor 選択時のみ */}
-      <div className={`${mobileShowList ? "hidden md:block" : "block"} bg-surface-1 border border-border-subtle rounded-lg overflow-hidden`}>
+      <div
+        className={`${mobileShowList ? "hidden md:block" : "block"} bg-surface-1 border border-border-subtle rounded-lg overflow-hidden transition-opacity ${
+          detailSwitching ? "opacity-65" : ""
+        }`}
+      >
         {/* Mobile back button: actor 選択中で md 未満 のとき */}
         {f.actor && (
           <button

@@ -631,18 +631,28 @@ class _SnapshotCore:
     unknown_bucket_count: int
 
 
+@dataclass(frozen=True)
+class _DetailIndex:
+    """actor_id ごとの該当記事・共起 index (TTL cache 単位)。"""
+
+    rows_by_actor: dict[str, list[sqlite3.Row]]
+    cooccur_by_actor: dict[str, Counter[str]]
+
+
 # 記事全走査 + actor 抽出は 30-90d 窓で数秒かかるため、production (既定 DB) では
 # TTL cache する。収集は毎時 interval なので 10 分は十分新しい (actor_threat.py の
 # 評価 cache と同じ根拠)。tests は tmp db_path / now 指定で cache を素通りする。
 _SNAPSHOT_CACHE_TTL_SECONDS = 600
 _snapshot_core_cache: dict[tuple[int, bool, bool], tuple[float, _SnapshotCore]] = {}
+_detail_index_cache: dict[int, tuple[float, _DetailIndex]] = {}
 _snapshot_cache_lock = threading.Lock()
 
 
 def invalidate_threat_snapshot_cache() -> None:
-    """アクター辞書の編集直後などに TTL を待たず snapshot cache を破棄する。"""
+    """アクター辞書の編集直後などに TTL を待たず snapshot / detail cache を破棄する。"""
     with _snapshot_cache_lock:
         _snapshot_core_cache.clear()
+        _detail_index_cache.clear()
 
 
 def _compute_snapshot_core(
@@ -1073,30 +1083,14 @@ def fetch_threat_operations_snapshot(
     )
 
 
-def fetch_actor_detail(
-    actor_id: str,
+def _build_detail_index(
     *,
-    lookback_days: int = 30,
-    now: datetime | None = None,
-    db_path: Path = DEFAULT_DB_PATH,
-    day: str | None = None,
-    day_basis: str = "report",
-) -> ActorDetail | None:
-    """1 actor の詳細 view (timeline + 関連 + 記事 list)。
-
-    day (YYYY-MM-DD) を渡すと最近の記事をその日に絞る (日次の絞り込み)。day_basis は
-    report (報道日) / event (発生日) / undated (発生日を置けない行の報道日)。
-    """
-    base = now or datetime.now(UTC)
+    lookback_days: int,
+    base: datetime,
+    lookup: _ActorMatcher,
+    db_path: Path,
+) -> _DetailIndex:
     earliest = base - timedelta(days=lookback_days)
-
-    registry = load_actor_aliases()
-    actor_by_id = {a.id: a for a in registry.actors}
-    meta = actor_by_id.get(actor_id)
-    if meta is None:
-        return None
-    lookup = _build_actor_lookup(registry.actors)
-
     with _connect(db_path) as con:
         rows = con.execute(
             f"""
@@ -1115,18 +1109,81 @@ def fetch_actor_detail(
             (earliest.isoformat(),),
         ).fetchall()
 
-    matched_rows: list[sqlite3.Row] = []
-    cooccur_c: Counter[str] = Counter()
+    rows_by_actor: dict[str, list[sqlite3.Row]] = {}
+    cooccur_by_actor: dict[str, Counter[str]] = {}
     for r in rows:
         # snapshot と同一の subject-gate を適用 (詳細の記事 list / 共起も主題ベースで揃える)
         found = _gated_actor_ids(r, lookup)
-        if actor_id not in found:
+        if not found:
             continue
-        matched_rows.append(r)
-        # 共起 actor (自分以外)
-        for other in found:
-            if other != actor_id:
-                cooccur_c[other] += 1
+        for aid in found:
+            rows_by_actor.setdefault(aid, []).append(r)
+            if len(found) > 1:
+                cc = cooccur_by_actor.setdefault(aid, Counter())
+                for other in found:
+                    if other != aid:
+                        cc[other] += 1
+    return _DetailIndex(rows_by_actor=rows_by_actor, cooccur_by_actor=cooccur_by_actor)
+
+
+def _get_detail_index(
+    *,
+    lookback_days: int,
+    now: datetime | None,
+    base: datetime,
+    lookup: _ActorMatcher,
+    db_path: Path,
+) -> _DetailIndex:
+    use_cache = now is None and db_path == DEFAULT_DB_PATH
+    if use_cache:
+        with _snapshot_cache_lock:
+            cached = _detail_index_cache.get(lookback_days)
+            if cached is not None and (time.monotonic() - cached[0]) < _SNAPSHOT_CACHE_TTL_SECONDS:
+                return cached[1]
+    idx = _build_detail_index(
+        lookback_days=lookback_days,
+        base=base,
+        lookup=lookup,
+        db_path=db_path,
+    )
+    if use_cache:
+        with _snapshot_cache_lock:
+            _detail_index_cache[lookback_days] = (time.monotonic(), idx)
+    return idx
+
+
+def fetch_actor_detail(
+    actor_id: str,
+    *,
+    lookback_days: int = 30,
+    now: datetime | None = None,
+    db_path: Path = DEFAULT_DB_PATH,
+    day: str | None = None,
+    day_basis: str = "report",
+) -> ActorDetail | None:
+    """1 actor の詳細 view (timeline + 関連 + 記事 list)。
+
+    day (YYYY-MM-DD) を渡すと最近の記事をその日に絞る (日次の絞り込み)。day_basis は
+    report (報道日) / event (発生日) / undated (発生日を置けない行の報道日)。
+    """
+    base = now or datetime.now(UTC)
+
+    registry = load_actor_aliases()
+    actor_by_id = {a.id: a for a in registry.actors}
+    meta = actor_by_id.get(actor_id)
+    if meta is None:
+        return None
+    lookup = _build_actor_lookup(registry.actors)
+
+    index = _get_detail_index(
+        lookback_days=lookback_days,
+        now=now,
+        base=base,
+        lookup=lookup,
+        db_path=db_path,
+    )
+    matched_rows = index.rows_by_actor.get(actor_id, [])
+    cooccur_c = index.cooccur_by_actor.get(actor_id, Counter())
 
     # snapshot 共有: activity 計算 (filter なしで全 activity に該当行)。
     # now は呼び出し元の値をそのまま渡す — production (now=None) では TTL cache に
@@ -1235,23 +1292,17 @@ def fetch_actor_detail(
     child_groups: tuple[tuple[str, str, int, str], ...] = ()
     if meta.kind == "organization":
         children = [a for a in registry.actors if a.sponsor_org == actor_id]
-        child_ids = {c.id for c in children}
-        child_counts: dict[str, int] = {c.id: 0 for c in children}
-        child_rows: dict[str, list[sqlite3.Row]] = {c.id: [] for c in children}
-        for r in rows:
-            for cid in _gated_actor_ids(r, lookup) & child_ids:
-                child_counts[cid] += 1
-                child_rows[cid].append(r)
+        child_rows = {c.id: index.rows_by_actor.get(c.id, []) for c in children}
         child_groups = tuple(
             (
                 c.id,
                 c.canonical,
-                child_counts[c.id],
+                len(child_rows[c.id]),
                 _make_sparkline(
                     _bucketize_daily(child_rows[c.id], lookback_days=lookback_days, now=base)
                 ),
             )
-            for c in sorted(children, key=lambda x: -child_counts[x.id])
+            for c in sorted(children, key=lambda x: -len(child_rows[x.id]))
         )
 
     timeline_event, timeline_coverage = _event_daily_series(
