@@ -107,3 +107,16 @@
 - **12-18 ナビを 22 → 14 項目に束ね (デプロイ済み 23:22、戻し先 kuebiko:pre-nav-tabs-1218)**: `tabGroup` で隣り合う項目を束ね (問い / 状況分析 / 脅威 / レポート / ニュース検索 / 運用)、
   ページ上部の `TabGroupStrip` で兄弟へ切り替える。**ルートは変えていない** (旧 URL はそのまま動く)。アクター辞書をインテリジェンスへ、購読ソースを設定へ移動。
   コマンドパレットとパンくずは束ねない。実機の目視確認は未 (サイドバーの 14 項目は単体テストで固定)。
+- **12-19 B-2 撤去候補 17 個の off 旗を 1 旗 1 コミットで削除**:
+  `BRIEF_SYNTHESIS_LINE` / `SYNTHESIS_ANCHOR_RELATIONS` / `SLOT_CHAIN_GROUPING` / `SLOT_PIR_COMPACT` /
+  `RELEVANCE_JP_CASCADE_LLM` / `ALERT_DEDUP_EVENT` / `SPOTLIGHT_GRAPH_CONTEXT` / `EVENTNEWS_MERGE_HUB_GATE` /
+  `EVENTNEWS_MERGE_REAL_KIND` / `CYBER_POLICY_RESCUE` / `ASSIGN_PROBE_FEATURE` / `LEDGER_DUP_RESCUE` /
+  `LEDGER_JP_IMPLICATION` / `GEO_RESCUE_SHADOW_PER_RUN` / `SEVERITY_C_SHADOW` / `TRIAGE_SHADOW_PER_RUN` /
+  `PAIR_JUDGE_V2` (`_candidates`・`_sides` は `src/ui/services/pair_candidates.py` へ切り出し)。
+  DB 表・読取 API・保持期間ジョブは履歴維持のため残し、停止済みの旗・呼出分岐・registry・compose を撤去。
+  `.env` の残骸 4 件 (`ASSIGN_PROBE_FEATURE=0` 等) はリポジトリ外のため未変更。
+- **12-19 「脅威状況」画面 (段 1、`/app/threat-situation`) を追加**:
+  既存の書き出し済み 5 API だけで 5 節 (①総括・②姿勢ボード・③今週見る兆候・④国別のパネル・⑤全体の動きと点検) を構成し、
+  `問いと状況` グループの先頭に `mirror: true` で追加 (サイドバーは 13 項目のまま、旧 4 画面は詳細タブとして残置)。
+  イラン専用の SIR は `config/delivery/pir.yaml` に未定義のため、重要インフラ SIR (`pir_critical_infra`) を注記つきで表示。
+  段 2 (国別に構造化した現況 API)・段 3 (旧画面の畳み込み) とデプロイは未実施。
