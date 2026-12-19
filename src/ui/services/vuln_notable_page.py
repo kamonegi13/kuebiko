@@ -28,12 +28,13 @@ def summarize(cards: list[dict[str, Any]]) -> dict[str, Any]:
 
 def build_notable_vulnerabilities(*, db_path: Path | None = None) -> dict[str, Any]:
     from src.ui.services.overview import DEFAULT_DB_PATH, _connect
+    from src.ui.services.vuln_actor_links import attach_actor_links
     from src.ui.services.vuln_notability_query import notable_cards_at
 
     now = datetime.now(UTC)
     con = _connect(db_path or DEFAULT_DB_PATH)
     try:
-        cards = notable_cards_at(con, [now], limit=None)[0]
+        cards = attach_actor_links(con, notable_cards_at(con, [now], limit=None)[0])
     finally:
         con.close()
     return {"as_of": now.isoformat(), "summary": summarize(cards), "cards": cards}

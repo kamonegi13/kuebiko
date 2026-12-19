@@ -200,9 +200,13 @@ def get_actor_detail(  # sync def = threadpool 実行 (同上)
     detail = fetch_actor_detail(actor_id, lookback_days=lookback, day=day, day_basis=day_basis)
     if detail is None:
         return {"actor_id": actor_id, "found": False}
+    from src.ui.services.vuln_actor_links import build_cve_meta, map_jpci_sectors
+
     return {
         "actor_id": actor_id,
         "found": True,
+        "cve_meta": build_cve_meta(detail.activity.top_cves),
+        "jpci_sectors": map_jpci_sectors(detail.activity.top_sectors),
         "activity": _actor_brief(detail.activity)
         | {"threat": _threat_dict(_safe_assessments().get(actor_id))}
         | {

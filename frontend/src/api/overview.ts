@@ -17,6 +17,14 @@ export interface Mover {
 // tier: T0 日本関連の悪用 / T1 悪用 ∧ 7 日以内に状態が変わった / T2 悪用 (継続) / T3 備える (PoC・CVSS critical)。
 export type VulnTier = "T0" | "T1" | "T2" | "T3";
 
+export interface VulnActorLink {
+  actor_id: string;
+  canonical: string;
+  nation: string | null;
+  basis: "subject" | "mention";
+  count: number;
+}
+
 export interface VulnItem {
   cve: string; // 代表 CVE (cves[0])
   cves: string[]; // 同じ事象に束ねた CVE
@@ -33,6 +41,7 @@ export interface VulnItem {
   created_at: string; // 最新の主題記事の事象時刻
   is_roundup: boolean; // 常に false (主題記事だけを根拠にする)。旧 frontend との互換
   nvd_url: string;
+  actors?: VulnActorLink[];
 }
 
 // 前期比つきカウント KPI (要対応 / 日本標的 等)。

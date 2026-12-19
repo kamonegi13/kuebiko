@@ -6,11 +6,19 @@ import { SectionHeading } from "../../components/SectionHeading";
 import { THEAD } from "../../components/tableChrome";
 import { POSTURE_CONF_TONE } from "../../components/jpci/Badges";
 import { vocabLabel } from "../../hooks/useVocab";
+import { actorHref, threatMapHref } from "../../utils/intelNav";
 import type { CrossThreatItem, FocusNation, PostureMatrixRow } from "./model";
+
+export interface JpRansomActor {
+  readonly actorId: string;
+  readonly label: string;
+  readonly count: number;
+}
 
 interface PostureMatrixSectionProps {
   readonly matrix: readonly PostureMatrixRow[];
   readonly crossThreats: readonly CrossThreatItem[];
+  readonly jpRansomActors?: readonly JpRansomActor[];
   readonly selected: string;
   readonly movedIds: ReadonlySet<string>;
   readonly onSelectNation: (code: FocusNation["code"]) => void;
@@ -85,6 +93,7 @@ function MatrixCell({
 export function PostureMatrixSection({
   matrix,
   crossThreats,
+  jpRansomActors = [],
   selected,
   movedIds,
   onSelectNation,
@@ -171,11 +180,19 @@ export function PostureMatrixSection({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {crossThreats.map(({ card: q, categoryLabel }) => {
               const moved = movedIds.has(q.situation_id);
+              const showJpRansom = categoryLabel === "金銭目的" && jpRansomActors.length > 0;
               return (
-                <button
+                <div
                   key={q.situation_id}
-                  type="button"
                   onClick={() => onOpenQuestion(q, moved)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpenQuestion(q, moved);
+                    }
+                  }}
                   className="text-left bg-surface-1 border border-border-subtle hover:border-border-default rounded-lg p-3.5 space-y-2 transition-colors cursor-pointer"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -193,11 +210,34 @@ export function PostureMatrixSection({
                     {q.assessed ? (q.leading_label || "評価済み") : "未評価"}
                   </div>
                   <p className="m-0 text-[12px] text-fg-subtle leading-snug">{q.question}</p>
+                  {showJpRansom && (
+                    <div
+                      className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-border-subtle text-[11.5px]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="text-fg-subtle shrink-0">JP 被害上位:</span>
+                      {jpRansomActors.map((a) => (
+                        <a
+                          key={a.actorId}
+                          href={actorHref(a.actorId)}
+                          className="rounded border border-border-subtle bg-surface-2 px-1.5 py-px text-fg-muted hover:text-accent hover:border-accent/40 no-underline tnum"
+                        >
+                          {a.label} {a.count}
+                        </a>
+                      ))}
+                      <a
+                        href={threatMapHref(undefined, 30)}
+                        className="ml-auto text-accent hover:text-accent-hover no-underline shrink-0"
+                      >
+                        マップ →
+                      </a>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-[11.5px] text-fg-subtle tnum pt-1 border-t border-border-subtle">
                     <span>評価根拠 {q.evidence_counted_30d} 件 (30日)</span>
                     <span className="text-accent">詳細 →</span>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

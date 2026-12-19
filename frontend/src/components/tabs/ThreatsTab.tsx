@@ -265,6 +265,8 @@ export function ThreatsTab({
               relations: detail.relations,
               known_ttps: detail.known_ttps,
               child_groups: detail.child_groups,
+              cve_meta: detail.cve_meta,
+              jpci_sectors: detail.jpci_sectors,
             }} dayPick={dayPick} onPickDay={setDayPick} onOpenMap={onOpenMap ? (id) => onOpenMap(id, f.time) : undefined} />
             {/* < xl では右 rail が無いので relations を detail 末尾に折りたたみ表示 */}
             {detail.relations && (
@@ -428,7 +430,7 @@ function MonthlyHistoryStrip({ actorId, onOpenDict }: { actorId: string; onOpenD
 /** 活動タイムラインで選んだ日 (basis: report=報道日 / event=発生日 / undated=発生日不明の報道日)。 */
 interface DayPick { day: string; basis: "report" | "event" | "undated" }
 
-function ActorDetail({ detail, dayPick, onPickDay, onOpenMap }: { dayPick: DayPick | null; onPickDay: (p: DayPick | null) => void; onOpenMap?: (actorId: string) => void; detail: { activity: NonNullable<import("../../api/types").ActorDetail["activity"]>; recent_articles?: import("../../api/types").ActorArticle[]; timeline_daily?: [string, number][]; timeline_event?: [string, number][]; timeline_coverage?: TimeCoverage; timeline_event_undated?: [string, number][]; relations?: import("../../api/types").ActorRelations; known_ttps?: string[]; child_groups?: [string, string, number, string][] } }) {
+function ActorDetail({ detail, dayPick, onPickDay, onOpenMap }: { dayPick: DayPick | null; onPickDay: (p: DayPick | null) => void; onOpenMap?: (actorId: string) => void; detail: { activity: NonNullable<import("../../api/types").ActorDetail["activity"]>; recent_articles?: import("../../api/types").ActorArticle[]; timeline_daily?: [string, number][]; timeline_event?: [string, number][]; timeline_coverage?: TimeCoverage; timeline_event_undated?: [string, number][]; relations?: import("../../api/types").ActorRelations; known_ttps?: string[]; child_groups?: [string, string, number, string][]; cve_meta?: import("../../api/types").ActorDetail["cve_meta"]; jpci_sectors?: import("../../api/types").ActorDetail["jpci_sectors"] } }) {
   const a = detail.activity;
   const chMeta = useChannelMeta();
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -687,7 +689,39 @@ function ActorDetail({ detail, dayPick, onPickDay, onOpenMap }: { dayPick: DayPi
         )}
         {a.top_cves.length > 0 && (
           <Subsection label={`CVEs · ${a.top_cves.length}`}>
-            <Pills items={a.top_cves} />
+            <div className="flex flex-wrap gap-1.5">
+              {a.top_cves.map((c) => {
+                const meta = detail.cve_meta?.[c.toUpperCase()];
+                const urgent = !!(meta?.kev || meta?.tier);
+                return urgent ? (
+                  <a
+                    key={c}
+                    href="/app/vulnerabilities"
+                    title="注目すべき脆弱性ページで確認"
+                    className="inline-flex items-center gap-1 bg-surface-2 border border-warning/50 text-fg px-2 py-0.5 rounded-full text-xs font-mono no-underline hover:border-warning"
+                  >
+                    <span>{c}</span>
+                    {meta?.tier && (
+                      <span className="px-1 rounded bg-warning-soft text-warning text-[10.5px] font-bold">
+                        {meta.tier}
+                      </span>
+                    )}
+                    {meta?.kev && (
+                      <span className="px-1 rounded bg-critical-soft text-critical text-[10.5px] font-bold">
+                        KEV
+                      </span>
+                    )}
+                  </a>
+                ) : (
+                  <span
+                    key={c}
+                    className="bg-surface-2 border border-border-default text-fg px-2.5 py-0.5 rounded-full text-xs font-mono"
+                  >
+                    {c}
+                  </span>
+                );
+              })}
+            </div>
           </Subsection>
         )}
       </DiamondGroup>
@@ -742,6 +776,21 @@ function ActorDetail({ detail, dayPick, onPickDay, onOpenMap }: { dayPick: DayPi
             <span className="inline-flex items-center gap-1.5 bg-warning-soft text-warning px-2.5 py-1 rounded-md text-xs font-semibold">
               {a.japan_targeted_count} 件
             </span>
+          </Subsection>
+        )}
+        {(detail.jpci_sectors?.length ?? 0) > 0 && (
+          <Subsection label="重要インフラ関連分野 (JPCI)">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {detail.jpci_sectors!.map((s) => (
+                <a
+                  key={s.id}
+                  href="/app/jpci"
+                  className="inline-flex items-center rounded bg-surface-2 border border-accent/30 px-2 py-0.5 text-xs text-accent-hover no-underline hover:bg-accent/15"
+                >
+                  {s.label}
+                </a>
+              ))}
+            </div>
           </Subsection>
         )}
       </DiamondGroup>

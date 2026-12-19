@@ -9,6 +9,7 @@ import { VULN_TIER_LABEL, VULN_TIER_HINT } from "./dashboard/widgets/overview";
 import { fetchNotableVulnerabilities, filterVulns, isJapanRelated, VULN_TIERS } from "../api/vulnerabilities";
 import type { VulnItem, VulnTier } from "../api/overview";
 import { formatJst } from "../utils/date";
+import { actorHref } from "../utils/intelNav";
 
 function VulnCard({ v }: { v: VulnItem }) {
   return (
@@ -30,6 +31,31 @@ function VulnCard({ v }: { v: VulnItem }) {
         <div className="mt-1 flex flex-wrap gap-1">
           {v.reasons.map((r) => (
             <span key={r} className="px-1.5 rounded bg-surface-muted text-fg-muted text-[12px]">{r}</span>
+          ))}
+        </div>
+      )}
+      {v.actors && v.actors.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[12px]">
+          <span className="text-fg-subtle">関連アクター:</span>
+          {v.actors.map((a) => (
+            <a
+              key={a.actor_id}
+              href={actorHref(a.actor_id)}
+              title={
+                a.basis === "subject"
+                  ? `主体帰属 (${a.count}件)`
+                  : `関連言及 (${a.count}件・非まとめ記事)`
+              }
+              className={`px-1.5 py-px rounded border no-underline transition-colors ${
+                a.basis === "subject"
+                  ? "bg-accent-soft border-accent/30 text-accent-hover font-medium hover:bg-accent/25"
+                  : "border-border-subtle text-fg-muted hover:text-fg hover:border-border-default"
+              }`}
+            >
+              {a.canonical}
+              {a.nation ? ` (${a.nation.toUpperCase()})` : ""}
+              {a.basis === "mention" ? " *" : ""}
+            </a>
           ))}
         </div>
       )}

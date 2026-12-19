@@ -309,6 +309,20 @@ function mockResponses() {
         }),
       );
     }
+    if (url.startsWith("/api/v1/geo/cyber-map")) {
+      return new Response(
+        JSON.stringify({
+          actors: [
+            { actor_id: "qilin", label: "Qilin", nation: null, total: 10, victims: [{ iso: "JP", count: 8 }] },
+            { actor_id: "inc_ransom", label: "INC Ransom", nation: null, total: 7, victims: [{ iso: "JP", count: 5 }] },
+          ],
+          nodes: [],
+          geo_events: [],
+          totals: { placed_events: 0, countries: 0 },
+          excluded: { non_cyber: 0, accidental: 0, unplaced: 0 },
+        }),
+      );
+    }
     if (url.startsWith("/api/v1/config/runtime-flags")) {
       return new Response(JSON.stringify({ read_only: false, authenticated: true }));
     }
@@ -388,6 +402,10 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     expect(screen.getByText("前日比で確度上昇。")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+
+    // 金銭目的カードに脅威マップ由来の日本被害上位アクターが表示されること
+    expect(await screen.findByText("Qilin 8")).toBeTruthy();
+    expect(screen.getByText("INC Ransom 5")).toBeTruthy();
 
     // 横断 3 カードからも詳細ドロワーを開けること
     fireEvent.click(screen.getByText("金銭目的"));

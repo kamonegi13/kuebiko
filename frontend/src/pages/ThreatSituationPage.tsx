@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { fetchCyberMap } from "../api/geo";
 import { questionsApi } from "../api/jpci";
 import { SPOTLIGHT_DEFAULT_PERIOD, spotlightApi } from "../api/spotlight";
 import type { NationOption } from "../api/types";
@@ -17,7 +18,7 @@ import { PirListPage } from "./PirListPage";
 import { DetailDrawer, type DrawerContent } from "./threatSituation/DetailDrawer";
 import { NationDetailPanel } from "./threatSituation/NationDetailPanel";
 import { NationPicker } from "./threatSituation/NationPicker";
-import { PostureMatrixSection } from "./threatSituation/PostureMatrixSection";
+import { PostureMatrixSection, type JpRansomActor } from "./threatSituation/PostureMatrixSection";
 import {
   FOCUS_NATIONS,
   buildPostureMatrix,
@@ -112,6 +113,21 @@ export function ThreatSituationPage() {
     queryKey: ["situation-nations", "30"],
     queryFn: () => api.situationNations("30"),
   });
+  const { data: mapData } = useQuery({
+    queryKey: ["cyber-map", 30, "all", "all", "all", "all", "report"],
+    queryFn: () => fetchCyberMap(30, "all", "all", "all", "all", "report"),
+  });
+
+  const jpRansomActors: JpRansomActor[] = (mapData?.actors ?? [])
+    .map((a) => {
+      const jp = a.victims.find((v) => v.iso === "JP");
+      return jp && jp.count > 0
+        ? { actorId: a.actor_id, label: a.label, count: jp.count }
+        : null;
+    })
+    .filter((x): x is JpRansomActor => x !== null)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3);
 
   const questions = qData?.questions ?? [];
   const summary = qData?.summary;
@@ -180,6 +196,7 @@ export function ThreatSituationPage() {
             <PostureMatrixSection
               matrix={matrix}
               crossThreats={crossThreats}
+              jpRansomActors={jpRansomActors}
               selected={focusMatch?.code ?? ""}
               movedIds={movedIds}
               onSelectNation={(code) => {

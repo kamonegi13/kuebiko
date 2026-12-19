@@ -85,9 +85,22 @@ export interface ActorRelations {
   related_campaigns: string[];
 }
 
+export interface ActorCveMeta {
+  kev: boolean;
+  tier: string | null;
+  jp: string;
+}
+
+export interface ActorJpciSector {
+  id: string;
+  label: string;
+}
+
 export interface ActorDetail {
   actor_id: string;
   found: boolean;
+  cve_meta?: Record<string, ActorCveMeta>;
+  jpci_sectors?: ActorJpciSector[];
   activity?: ActorActivity;
   relations?: ActorRelations;
   recent_articles?: ActorArticle[];
