@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from src.tools.text_sanitizer import (
     cut_json_tail,
+    cut_repetition_tail,
     dominant_script,
     has_html_residue,
     has_json_tail,
@@ -180,3 +181,46 @@ class TestDominantScript:
         assert dominant_script("2026-08-19 #1") is None
         assert dominant_script("") is None
         assert dominant_script(None) is None
+
+
+class TestCutRepetitionTail:
+    """LLM の反復暴走ループ切断 (2026-12-19)。"""
+
+    def test_cuts_numbered_ip_loop_including_digit_jitter(self) -> None:
+        body = (
+            "Zscaler は中国語話者による攻撃活動を特定した。"
+            "Zscaler は IoC として、以下の 4 件を公表している。"
+            "1. 192.168.1.1 (C2 ドメイン/IP) "
+            "2. 192.168.1.2 (C2 ドメイン/IP) "
+            "3. 192.168.1.3 (C2 ド2メイン/IP) "
+            "4. 192.168.1.4 (C2 ドメイン/IP) "
+            "5. 192.168.1.5 (C2 ドメイン/IP) "
+            "6. 192.168.1.6 (C2 ドメイン/IP)"
+        )
+        out = cut_repetition_tail(body)
+        assert "192.168.1.5" not in out
+        assert "Zscaler は中国語話者による攻撃活動を特定した。" in out
+
+    def test_cuts_consecutive_repeated_phrase_loop(self) -> None:
+        repeated = "パスポート番号の有効機関の国籍・パスポート番号の有効機関の有効期限・"
+        head = "攻撃者は以下の情報を窃取したと主張している。"
+        body = head + repeated * 6
+        out = cut_repetition_tail(body)
+        # 本文が短い場合は 1 回目を残し、2 回目以降の暴走だけ切る
+        assert out == head + repeated
+        assert len(out) < len(body)
+
+    def test_leaves_normal_numbered_steps_untouched(self) -> None:
+        body = (
+            "推奨される緩和策は以下の通り。"
+            "1. 暗号利用箇所の棚卸しを実施する "
+            "2. TLS 1.3 へ段階的に移行する "
+            "3. 認証トークンを即時ローテーションする "
+            "4. 外部公開エンドポイントを監査する "
+            "5. 監視ルールを更新して異常通信を検知する"
+        )
+        assert cut_repetition_tail(body) == body
+
+    def test_empty_and_none(self) -> None:
+        assert cut_repetition_tail(None) == ""
+        assert cut_repetition_tail("") == ""

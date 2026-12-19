@@ -92,6 +92,8 @@ class FeedDef(BaseModel):
     # 時間帯の無い pubDate をこの時間帯で読む (任意、IANA 名)。iThome は台湾時間を時間帯なしで
     # 出し、UTC とみなされて約 8 時間未来になっていた (2026-11-20、11-19 監査 D2 P1-8b)
     published_tz: str | None = None
+    # 除外する記事 URL の正規表現 (任意)。FDD /in_the_news/ のような外部転載リンク等を弾く。
+    url_exclude_pattern: str | None = None
 
     @field_validator("published_tz")
     @classmethod
@@ -102,6 +104,17 @@ class FeedDef(BaseModel):
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as e:
             raise ValueError(f"不明な時間帯: {value}") from e
+        return value
+
+    @field_validator("url_exclude_pattern")
+    @classmethod
+    def _valid_exclude_pattern(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        try:
+            re.compile(value)
+        except re.error as e:
+            raise ValueError(f"不正な url_exclude_pattern: {value}") from e
         return value
 
 
@@ -316,15 +329,29 @@ async def _fetch_one_feed(
             return FetchResult(feed=feed, articles=[], error=f"bozo: {bozo_exc}", stage=stage)
         entries = list(parsed.entries)
 
+    exclude_re = re.compile(feed.url_exclude_pattern) if feed.url_exclude_pattern else None
+    excluded_count = 0
     articles: list[Article] = []
     for entry in entries[:per_feed_limit]:
         article = _entry_to_article(entry, feed)
-        if article is not None:
-            articles.append(article)
-            if feed.fetch_profile == "hostile":
-                register_tagged_url(
-                    article.url, anchor_url=feed.url
-                )  # 記事 URL の本文取得に印を引き継ぐ
+        if article is None:
+            continue
+        if exclude_re is not None and exclude_re.search(article.url):
+            excluded_count += 1
+            continue
+        articles.append(article)
+        if feed.fetch_profile == "hostile":
+            register_tagged_url(
+                article.url, anchor_url=feed.url
+            )  # 記事 URL の本文取得に印を引き継ぐ
+
+    if excluded_count:
+        _log.info(
+            "rss_feed_url_excluded",
+            feed=feed.name,
+            excluded_count=excluded_count,
+            pattern=feed.url_exclude_pattern,
+        )
 
     log_future_published(feed, articles)
     _log.info(

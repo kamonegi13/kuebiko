@@ -570,3 +570,41 @@ class TestFeedPublishedTimezone:
 
         with pytest.raises(pydantic.ValidationError):
             FeedDef(name="x", url="https://x/rss", published_tz="Not/AZone")
+
+
+class TestUrlExcludePattern:
+    """RSS フィードの url_exclude_pattern 検証と除外動作 (2026-12-19)。"""
+
+    def test_invalid_regex_is_rejected(self) -> None:
+        import pydantic
+
+        with pytest.raises(pydantic.ValidationError):
+            FeedDef(name="fdd", url="https://www.fdd.org/feed/", url_exclude_pattern="[unclosed")
+
+    def test_blank_pattern_normalizes_to_none(self) -> None:
+        feed = FeedDef(name="fdd", url="https://www.fdd.org/feed/", url_exclude_pattern="   ")
+        assert feed.url_exclude_pattern is None
+
+    @pytest.mark.asyncio
+    async def test_fetch_one_feed_skips_excluded_urls(self) -> None:
+        from src.tools.direct_rss_source import _fetch_one_feed
+
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>FDD</title>
+  <item><title>Skip</title><link>https://www.fdd.org/in_the_news/foo/</link></item>
+  <item><title>Keep</title><link>https://www.fdd.org/analysis/2026/12/bar/</link></item>
+</channel></rss>"""
+        feed = FeedDef(
+            name="FDD",
+            url="https://www.fdd.org/feed/",
+            url_exclude_pattern="/in_the_news/",
+        )
+        fake_resp = httpx.Response(200, content=xml, request=httpx.Request("GET", feed.url))
+        with patch(
+            "src.tools.direct_rss_source.staged_get",
+            AsyncMock(return_value=(fake_resp, "bot")),
+        ):
+            res = await _fetch_one_feed(
+                httpx.AsyncClient(), feed, per_feed_limit=10, user_agent="ua"
+            )
+        assert [a.url for a in res.articles] == ["https://www.fdd.org/analysis/2026/12/bar/"]

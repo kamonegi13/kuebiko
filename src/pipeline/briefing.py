@@ -44,6 +44,7 @@ from src.tools.model_tiers import Step
 from src.tools.probe_thresholds import effective_threshold
 from src.tools.text_sanitizer import (
     cut_json_tail,
+    cut_repetition_tail,
     has_html_residue,
     has_json_tail,
     sanitize_for_display,
@@ -1311,7 +1312,15 @@ def _build_briefing(
     display_title = sanitize_for_display(display_title, max_length=120, collapse_whitespace=True)
     # summary / analyst_note も自由記述なので JSON 流入の対象 (metadata 経由ではないため
     # 上の一括処理に載らない — ここで同じ順序 (切る → sanitize) を通す)。
-    summary_clean = sanitize_for_display(cut_json_tail(summary.summary))
+    summary_sanitized = sanitize_for_display(cut_json_tail(summary.summary))
+    summary_clean = cut_repetition_tail(summary_sanitized)
+    if len(summary_clean) < len(summary_sanitized):
+        _log.warning(
+            "summary_repetition_tail_cut",
+            article_id=article.id,
+            before_len=len(summary_sanitized),
+            after_len=len(summary_clean),
+        )
     analyst_note_clean = (
         sanitize_for_display(cut_json_tail(summary.analyst_note)) if summary.analyst_note else None
     )

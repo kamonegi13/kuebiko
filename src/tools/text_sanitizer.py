@@ -97,6 +97,63 @@ def has_json_tail(text: str | None) -> bool:
     return bool(text) and bool(_JSON_TAIL.search(text or ""))
 
 
+# ---- LLM の反復暴走ループ切断 (2026-12-19) ----
+#
+# 本番要約 (30 日) で以下の 2 型の暴走ループを確認:
+#   1. 番号リスト骨格の反復 (`1. 192.168.1.1 (C2 ドメイン/IP) 2. 192.168.1.2 ... 54. ...`)
+#   2. 同一句の連続反復 (`パスポート番号の有効機関の国籍・...` ×63 等)
+# 正常な長文要約は切らず、末尾の暴走ループ部分だけを切り落とす。
+_PHRASE_LOOP = re.compile(r"(.{12,160}?)\1{3,}", re.DOTALL)
+_NUMBERED_ITEM = re.compile(r"(?:^|[\s。])(\d{1,3})\.\s+")
+_LOOP_CUT_DEBRIS = re.compile(r"[\s・、,;:：。]+$")
+_LOOP_MIN_ITEMS = 5
+_LOOP_SKELETON_MIN_LEN = 6
+
+
+def _cut_numbered_loop(text: str) -> str:
+    """連番項目のうち数字以外が同じ骨格で 5 回以上連続する箇所を切る。"""
+    markers = list(_NUMBERED_ITEM.finditer(text))
+    if len(markers) < _LOOP_MIN_ITEMS:
+        return text
+    skeletons = [
+        re.sub(
+            r"\d+",
+            "",
+            text[m.end() : markers[i + 1].start() if i + 1 < len(markers) else len(text)],
+        ).strip()
+        for i, m in enumerate(markers)
+    ]
+    run_start = 0
+    for i in range(1, len(skeletons)):
+        if len(skeletons[i]) >= _LOOP_SKELETON_MIN_LEN and skeletons[i] == skeletons[run_start]:
+            if i - run_start + 1 >= _LOOP_MIN_ITEMS:
+                cut_at = markers[run_start].start(1)
+                return _LOOP_CUT_DEBRIS.sub("", text[:cut_at])
+        else:
+            run_start = i
+    return text
+
+
+def _cut_phrase_loop(text: str) -> str:
+    """12〜160 文字の同一句が 4 回以上連続する反復暴走を 1 回目以降で切る。"""
+    match = _PHRASE_LOOP.search(text)
+    if not match:
+        return text
+    # 1 回目の末尾だけ残すと中途半端な句で切れやすいため、ループ開始直前で切る
+    # (ただし本文全体がループの場合は 1 回目を残す)。
+    cut_at = match.start()
+    head = _LOOP_CUT_DEBRIS.sub("", text[:cut_at])
+    return head if len(head) >= 40 else text[: match.start() + len(match.group(1))]
+
+
+def cut_repetition_tail(text: str | None) -> str:
+    """要約末尾の LLM 反復ループ (番号リスト骨格反復・同一句連続反復) を切り落とす。"""
+    if not text:
+        return ""
+    out = _cut_numbered_loop(text)
+    return _cut_phrase_loop(out)
+
+
 def has_html_residue(text: str | None) -> bool:
     """入力に HTML タグや HTML エンティティが残存しているかを判定する。
 

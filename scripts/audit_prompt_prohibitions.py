@@ -114,14 +114,18 @@ def _checks() -> list[Prohibition]:
         ),
         Prohibition(
             key="synthesis.absolute_count",
-            source="status_synthesis.j2 §件数記述の制限",
+            source="status_synthesis.j2 §件数記述の制限 (pre-grounded)",
             forbids="文章セクションで「N 件」等の絶対数を書かない (相対表現は可)",
-            gate="—",
+            gate="grounded 移行で対象外 (header・被害件数引用は仕様)",
             since="2026-08-15",
+            # 2026-08-15 以降の 145 件はすべて grounded パイプライン製 (axes_evidence='{}') で、
+            # 見出しの「N 件 (うち S3 n)」「収束した情勢 N 件」と国内漏えい記事の被害件数引用を
+            # 仕様として含む。旧 status_synthesis.j2 由来の行だけを対象にして誤報を防ぐ。
             sql=(
                 f"SELECT count(*) n, count(*) FILTER (WHERE {_PROSE} ~ "
                 r"'[0-9][0-9,]*\s*件') v"
                 " FROM status_synthesis WHERE generated_at >= '2026-08-15'"
+                " AND axes_evidence::text <> '{}'"
             ),
             min_sample=20,
         ),

@@ -230,6 +230,7 @@ feeds:
   url: https://www.fdd.org/feed/
   enabled: true
   folder: thinktank
+  url_exclude_pattern: /in_the_news/
 - name: NCSC UK All Advisories
   url: https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml
   enabled: true
