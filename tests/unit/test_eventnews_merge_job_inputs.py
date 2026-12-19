@@ -118,12 +118,11 @@ class TestFlagSnapshot:
     def test_snapshot_records_every_input_that_changes_the_decision(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("EVENTNEWS_MERGE_HUB_GATE", "1")
         monkeypatch.setenv("EVENTNEWS_MERGE_REAL_KIND", "1")
 
         snap = job.merge_flag_snapshot()
 
-        assert snap["hub_gate"] is True
+        assert snap["hub_gate"] is False
         assert snap["real_kind"] is True
         assert {
             "cve_gate",

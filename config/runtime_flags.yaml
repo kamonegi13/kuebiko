@@ -773,15 +773,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-21)
-- name: EVENTNEWS_MERGE_HUB_GATE
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: CLAUDE.md §7 (10-22)
 - name: EVENTNEWS_MERGE_HUB_RESCUE_BLOCK
   code_default: '0'
   compose_default: 'shadow'

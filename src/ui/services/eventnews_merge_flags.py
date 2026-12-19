@@ -98,11 +98,6 @@ def hub_rescue_block_mode() -> str:
     return _tri_flag(HUB_RESCUE_BLOCK_ENV)
 
 
-def hub_gate_enabled() -> bool:
-    """ハブ事象の主題でない CVE を橋にしない (EVENTNEWS_MERGE_HUB_GATE=1)。"""
-    return os.environ.get("EVENTNEWS_MERGE_HUB_GATE", "0") == "1"
-
-
 def report_period_gate_enabled() -> bool:
     """月だけが違う月次レポートどうしを統合しない (EVENTNEWS_MERGE_REPORT_PERIOD_GATE=1)。"""
     return os.environ.get("EVENTNEWS_MERGE_REPORT_PERIOD_GATE", "0") == "1"
@@ -197,7 +192,7 @@ def merge_flag_snapshot(*, one_path_applied: bool = False) -> dict[str, object]:
     snapshot: dict[str, object] = {
         "cve_gate": cve_gate_enabled(),
         "bulletin_bridge_gate": bulletin_bridge_gate_enabled(),
-        "hub_gate": hub_gate_enabled(),
+        "hub_gate": False,
         "report_period_gate": report_period_gate_enabled(),
         "frequent": frequent_merge_enabled(),
         "singleton_rescue": singleton_rescue_enabled(),

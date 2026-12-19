@@ -50,7 +50,6 @@ from src.ui.services.eventnews_merge_flags import (
     bulletin_bridge_gate_enabled,
     closure_recheck_mode,
     cve_gate_enabled,
-    hub_gate_enabled,
     hub_split_mode,
     max_gap,
     report_periods_of,
@@ -237,7 +236,7 @@ def _build_plan(
             entities=inputs.entities,
             cve_disjoint=cve_gate_enabled(),
             bulletin_bridge=bulletin_bridge_gate_enabled(),
-            hub_gate=hub_gate_enabled(),
+            hub_gate=False,
         ),
     )
     links = gate_links(

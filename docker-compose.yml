@@ -156,9 +156,6 @@ services:
       EVENTNEWS_MASKED_VICTIM_GATE: ${EVENTNEWS_MASKED_VICTIM_GATE:-1}
       # 片方だけが一括の勧告 (CVE が多い記事) で根拠が CVE だけの統合の辺を張らない (2026-10-15)。14 日で 5 件止め誤り 0/5
       EVENTNEWS_MERGE_BULLETIN_BRIDGE_GATE: ${EVENTNEWS_MERGE_BULLETIN_BRIDGE_GATE:-1}
-      # ハブ (複数 CVE を並記する大きな事象) の主題でない CVE を橋にした吸収を止める (2026-10-22)。既定 off:
-      # 正解 80 組で誤り 3 止め/正しい 1 止め、14 日の本番で 3 件止まるが効果が小さく新しい Opus 正解で確認するまで保留
-      EVENTNEWS_MERGE_HUB_GATE: ${EVENTNEWS_MERGE_HUB_GATE:-0}
       # 統合の辺に許す記事対の時間差の上限 (日、2026-10-22)。0 で無制限。判定が緩む方向 (ML のずれ・ハブ) の歯止め
       EVENTNEWS_MERGE_MAX_GAP_DAYS: ${EVENTNEWS_MERGE_MAX_GAP_DAYS:-60}
       # 統合の ML に種別を DB の実値で渡し、要約埋込の欠けを毎時 500 件まで埋める (2026-10-22、既定 off)。
