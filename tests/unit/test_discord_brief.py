@@ -72,8 +72,8 @@ class TestMorning:
     def test_summary_line_and_order(self) -> None:
         out = db.compose_morning(_payload(), bursts=[_burst("APT1", 5, 2.0)], base_url=BASE).text
         assert out.startswith("📌 高脅威 2 件 / PIR 1/9 問が動いた / 急増 1 件")
-        assert out.index("高脅威 (要確認") < out.index("**PIR**") < out.index("状況総括")
-        assert out.index("状況総括") < out.index("📈")
+        assert out.index("高脅威 (要確認") < out.index("**PIR**") < out.index("📈")
+        assert "状況総括" not in out
         assert out.endswith(f"{BASE}/app/daily-brief")
 
     def test_no_operation_records_or_analysis_sections(self) -> None:
@@ -82,9 +82,10 @@ class TestMorning:
         assert "比重" not in out and "重心" not in out
         assert "・問い A\n　→ 答え。 (中確度)" in out
 
-    def test_synthesis_is_one_sentence(self) -> None:
+    def test_synthesis_line_is_omitted(self) -> None:
         out = db.compose_morning(_payload(), base_url=BASE).text
-        assert "見出しの一文目。" in out and "二文目。" not in out.split("状況総括")[1]
+        assert "状況総括" not in out
+        assert "見出しの一文目。" not in out
 
     def test_zero_moved_pir_is_headline_only(self) -> None:
         pb = {"total": 9, "moved": [], "unassessed": 0}
@@ -178,7 +179,7 @@ class TestEvening:
         out = db.compose_evening(
             _payload(pir_brief=None), prior_headline="別の見出し", base_url=BASE
         ).text
-        assert "朝以降の高脅威" in out and "状況総括" in out and "/app/daily-brief" in out
+        assert "朝以降の高脅威" in out and "状況総括" not in out and "/app/daily-brief" in out
         assert "PIR" not in out
 
     def test_short_line_when_nothing_changed(self) -> None:

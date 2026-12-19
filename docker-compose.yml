@@ -520,8 +520,6 @@ services:
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
       SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}
       MODEL_REGISTRY_ENFORCE: ${MODEL_REGISTRY_ENFORCE:-0}
-      # Discord ブリーフの「📊 状況総括」1 行 (0 = 出さない、横断のパターンへ作り直すまでの暫定)
-      BRIEF_SYNTHESIS_LINE: ${BRIEF_SYNTHESIS_LINE:-0}
       # 状況総括 slot render の読みやすさ補助 (SLOT_RENDER=1 のときだけ効く)。0 / 1
       # DEDUP=見出し・含意が世界側の文の言い換えなら含意を落とす / PIR_COMPACT=SIR 節を上位 3 件の第 1 文に /
       # CHAIN_GROUPING=関係が無いとき共有 SIR・共有根拠の件数だけの連鎖節 (関係は創作しない)

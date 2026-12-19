@@ -7,7 +7,7 @@ z 値つきの急増を流していた。Discord は「何が起きたか・ど�
 入力は ``build_brief_payload`` の形 (daily_briefs.payload と同じ) の dict なので、
 保存済みのブリーフからも同じ要点版を組み直せる (比較・検証用)。純粋関数・LLM 呼出なし。
 
-構成 (朝): 冒頭 1 行 → 高脅威 → PIR ブリーフ (動いた問いだけ) → 状況総括 1 文 → 急増 → PIR Focus。
+構成 (朝): 冒頭 1 行 → 高脅威 → PIR ブリーフ (動いた問いだけ) → 急増 → PIR Focus。
 収まらないときは後ろの節から件数とリンクに畳む。
 """
 
@@ -74,16 +74,6 @@ class BurstLike(Protocol):
 
 def is_enabled() -> bool:
     return os.environ.get(ENV_FLAG, "1").strip() != "0"
-
-
-#: 「📊 状況総括」1 行の表示 (2026-11-17 暫定)。状況総括の見出しは台帳の事案 1 件になりやすく、
-#: 「状況総括: <単独の事案>」と誤読される。横断のパターンへ作り直すまで 0 で出さない
-#: (朝は PIR ブリーフの節が動いた問いを出す)。コードの既定 1 = 従来どおり。
-SYNTHESIS_LINE_FLAG = "BRIEF_SYNTHESIS_LINE"
-
-
-def synthesis_line_enabled() -> bool:
-    return os.environ.get(SYNTHESIS_LINE_FLAG, "1").strip() != "0"
 
 
 def first_sentence(text: str, max_chars: int = SENTENCE_SOFT_MAX) -> str:
@@ -280,14 +270,6 @@ def _pir_brief_block(pb: dict[str, Any] | None, *, collapsed: bool = False) -> s
 
 
 _CONF_JA: dict[str, str] = {"high": "高確度", "moderate": "中確度", "low": "低確度"}
-
-
-def _synthesis_line(syn: dict[str, Any] | None) -> str:
-    if not synthesis_line_enabled():
-        return ""
-    headline = str((syn or {}).get("headline") or "")
-    sentence = first_sentence(headline, SENTENCE_SOFT_MAX * 2)
-    return f"📊 **状況総括** {sentence}" if sentence else ""
 
 
 def _burst_ratio_label(e: BurstLike) -> str:
@@ -510,7 +492,6 @@ def compose_morning(
         _Block("high_threats", (high_full, high_short)),
         *_other_or_alert_blocks(payload),
         _Block("pir_brief", (_pir_brief_block(pb), _pir_brief_block(pb, collapsed=True))),
-        _Block("synthesis", (_synthesis_line(payload.get("synthesis")),)),
         _Block("burst", (_burst_block(bursts), "")),
         _Block("pir_focus", tuple(focus_variants)),
     ]
@@ -531,8 +512,7 @@ def compose_evening(
     headline = str((syn or {}).get("headline") or "").strip()
     link = _link_line(base_url)
     if ht_total == 0 and headline and headline == prior_headline.strip():
-        quiet = "、状況総括も朝から変化なし" if synthesis_line_enabled() else ""
-        return CompactBrief(text=f"🌆 夕の更新: 朝以降の高脅威 0 件{quiet}\n{link}", collapsed=())
+        return CompactBrief(text=f"🌆 夕の更新: 朝以降の高脅威 0 件\n{link}", collapsed=())
     high_full = _high_threat_block(
         ht, limit=HIGH_THREAT_MAX_ITEMS, base_url=base_url, since_morning=True
     )
@@ -543,6 +523,5 @@ def compose_evening(
         _Block("summary", (_summary_line(payload, (), since_morning=True),)),
         _Block("high_threats", (high_full, high_short)),
         *_other_or_alert_blocks(payload),
-        _Block("synthesis", (_synthesis_line(syn),)),
     ]
     return _fit(blocks, link, budget)
