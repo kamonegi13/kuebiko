@@ -11,15 +11,13 @@
   モデルごとの確率で学習する**ので、JSON に学習時のモデル名 (``probe_model``) を持つ。割当が変わって
   別のモデルで当てたときは記録に不一致の印を付ける (その確率は較正が合わない)。
 - 非サイバー・派生記事・まとめ記事は A の決まりごとで先に外し、問いを当てない (GPU 節約・
-  ML が非サイバーを稀に S3 にする弱点を塞ぐ)。
-停止: ``SEVERITY_C_SHADOW=0``。
+  ML が非サイバーを稀に S3 にする弱点を塞ぐ)。毎時の影の記録は 11-28 に停止・旗撤去済。
 """
 
 from __future__ import annotations
 
 import json
 import math
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -32,7 +30,6 @@ from src.tools.tree_forest import forest_probability
 
 _log = get_logger(__name__)
 
-SHADOW_ENV = "SEVERITY_C_SHADOW"
 DEFAULT_MODEL_PATH = Path("config/models/severity_s3_model.json")
 #: 本文の上限 (深刻度の軸の本文入力 ``severity_axes.BODY_MAX_CHARS`` と同じ)
 BODY_MAX_CHARS = 12000
@@ -101,11 +98,6 @@ QUESTIONS: tuple[tuple[str, str], ...] = (
 QUESTION_IDS: tuple[str, ...] = tuple(qid for qid, _ in QUESTIONS)
 #: 「S3 か」の確率の列名 (記録の probs_json の並びにも使う)
 SKIP_ROUNDUP = "roundup"
-
-
-def shadow_enabled() -> bool:
-    """``SEVERITY_C_SHADOW=0`` で停止 (既定 on)。"""
-    return os.environ.get(SHADOW_ENV, "1") != "0"
 
 
 def build_question(title: str, published: str | None, body: str, question: str) -> str:

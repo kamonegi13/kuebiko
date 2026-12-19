@@ -1763,15 +1763,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: SEVERITY_C_SHADOW
-  code_default: '1'
-  compose_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: '11-28 に 0。深刻さ C (9 問の logprob + RF) は本番の使い道が無い (閾値 0.5 の適合 0.69 は A の S3 の適合 0.79 に届かない)。約 1,350 回・約 6 分/日の GPU と S の切替ごとの学び直しが維持費。再開する条件: A の S3 を ML で置き換える計画を立てたとき (2 週間記録してから比較)'
-  doc: 'CLAUDE.md §7 (10-22・11-28)'
 - name: SEVERITY_C_SHADOW_BUDGET_S
   code_default: ''
   compose_default: null

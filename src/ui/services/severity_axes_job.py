@@ -73,7 +73,7 @@ def pending_articles(
 async def run_severity_axes_hourly() -> dict[str, Any]:
     """毎時ジョブの入口。戻り値は run_history に載せる要約。
 
-    軸の後に深刻さ C の影の記録も付ける (``severity_c_shadow_job``、停止 ``SEVERITY_C_SHADOW=0``)。
+    軸の後に深刻さ C の入口を呼ぶ (11-28 停止・旗撤去済のため常に skipped)。
     """
     from src.storage.run_history import RunHistoryRepository
     from src.ui.services.severity_c_shadow_job import run_severity_c_shadow

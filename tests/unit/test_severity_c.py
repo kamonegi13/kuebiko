@@ -178,12 +178,6 @@ class TestScope:
     def test_skip_reason(self, basis: str, kind: str, expected: str | None) -> None:
         assert sc.scope_skip_reason(basis, kind) == expected
 
-    def test_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(sc.SHADOW_ENV, raising=False)
-        assert sc.shadow_enabled() is True
-        monkeypatch.setenv(sc.SHADOW_ENV, "0")
-        assert sc.shadow_enabled() is False
-
 
 class TestGoldMarks:
     def test_roundup_kind_and_listed_ids_are_excluded(self) -> None:
@@ -342,14 +336,8 @@ class TestRunShadow:
 
         assert summary["pending"] == 0 and probe.calls == []
 
-    async def test_entry_respects_flag_and_missing_model(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(sc.SHADOW_ENV, "0")
-        assert await job.run_severity_c_shadow(repo) == {"skipped": "flag_off"}
-        monkeypatch.delenv(sc.SHADOW_ENV)
-        monkeypatch.setattr(job, "load_severity_c_model", lambda: None)
-        assert await job.run_severity_c_shadow(repo) == {"skipped": "no_model"}
+    async def test_entry_always_returns_skipped(self, repo: RunHistoryRepository) -> None:
+        assert await job.run_severity_c_shadow(repo) == {"skipped": "removed"}
 
     def test_budget_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(job.BUDGET_ENV, raising=False)

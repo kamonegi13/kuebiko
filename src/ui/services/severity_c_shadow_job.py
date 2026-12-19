@@ -10,7 +10,7 @@
 (``SEVERITY_C_SHADOW_BUDGET_S``、既定 150 秒) を置き、超えた分は次の時間へ持ち越す
 (新しい記事から処理する)。外す記事は GPU を使わないので予算に数えない。
 
-停止: ``SEVERITY_C_SHADOW=0``。モデル (``config/models/severity_s3_model.json``) が無ければ何もしない。
+毎時の影の記録は 11-28 に停止・旗撤去済 (過去の記録と ``run_shadow`` は維持)。
 """
 
 from __future__ import annotations
@@ -29,10 +29,7 @@ from src.cti.severity_c import (
     QUESTION_IDS,
     ArticleMeta,
     SeverityCModel,
-    load_severity_c_model,
-    probe_questions,
     scope_skip_reason,
-    shadow_enabled,
 )
 from src.storage.event_time import llm_report_date
 from src.storage.repo_severity_c_shadow import SeverityCShadowRow
@@ -205,42 +202,5 @@ async def run_shadow(
 
 
 async def run_severity_c_shadow(repo: Any) -> dict[str, Any]:
-    """毎時の段の入口 (軸の段の後に呼ぶ)。失敗しても軸の段は成功のまま。"""
-    if not shadow_enabled():
-        return {"skipped": "flag_off"}
-    model = load_severity_c_model()
-    if model is None:
-        return {"skipped": "no_model"}
-    import ollama
-
-    from src.config_loader import load_app_config
-    from src.tools.model_tiers import STEP_REGISTRY, Step, is_external_model, resolve_step_model
-
-    config = load_app_config()
-    probe_model = resolve_step_model(Step.SEVERITY_AXES)
-    if is_external_model(probe_model):
-        return {"skipped": "external_model"}  # logprob を読めない
-    client = ollama.AsyncClient(
-        host=config.ollama_base_url, timeout=STEP_REGISTRY[Step.SEVERITY_AXES].timeout_seconds
-    )
-
-    async def _probe(title: str, published: str | None, body: str) -> dict[str, float | None]:
-        return await probe_questions(
-            title=title, published=published, body=body, config=config, client=client
-        )
-
-    try:
-        summary = await run_shadow(
-            repo,
-            probe=_probe,
-            probe_model=probe_model,
-            model=model,
-            budget_s=shadow_budget_s(),
-        )
-    except Exception as e:  # noqa: BLE001 — 記録のみの段。本処理を止めない
-        _log.warning("severity_c_shadow_failed", error=type(e).__name__, detail=str(e)[:200])
-        return {"error": type(e).__name__}
-    finally:
-        await client.close()  # type: ignore[no-untyped-call]
-    _log.info("severity_c_shadow_done", **summary)
-    return summary
+    """毎時の段の入口 (11-28 停止・旗撤去済のため常に skipped を返す)。"""
+    return {"skipped": "removed"}
