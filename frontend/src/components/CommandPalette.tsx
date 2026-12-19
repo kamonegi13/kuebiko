@@ -42,9 +42,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     enabled: open,
     staleTime: 5 * 60_000,
   });
-  const { data: pirList } = useQuery({
+  const { data: pirOptions } = useQuery({
     queryKey: ["palette-pir"],
-    queryFn: () => pirApi.list(),
+    queryFn: () => pirApi.options(),
     enabled: open,
     staleTime: 5 * 60_000,
   });
@@ -70,7 +70,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       href: actorHref(a.id),
       group: "アクター",
     }));
-    const pirItems: CmdItem[] = (pirList?.priorities ?? []).map((p) => ({
+    const pirItems: CmdItem[] = (pirOptions ?? []).map((p) => ({
       key: `pir:${p.id}`, label: p.title, sub: p.id, href: `/app/pir/${encodeURIComponent(p.id)}`, group: "SIR",
     }));
 
@@ -82,7 +82,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       ...cap(actorItems),
       ...cap(pirItems),
     ];
-  }, [query, actorsDict, pirList, hideFullOnly]);
+  }, [query, actorsDict, pirOptions, hideFullOnly]);
 
   // active を範囲内にクランプ
   useEffect(() => { setActive((a) => Math.max(0, Math.min(a, items.length - 1))); }, [items.length]);

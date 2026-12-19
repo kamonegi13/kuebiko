@@ -670,6 +670,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             target=_warmup_threat_caches, name="threat-snapshot-warmup", daemon=True
         ).start()
 
+        def _warmup_pir_caches() -> None:
+            try:
+                from src.ui.api.pir import warm_pir_caches
+
+                warm_pir_caches()
+                _log.info("pir_list_warmup_done")
+            except Exception as e:  # noqa: BLE001
+                _log.warning("pir_list_warmup_failed", error=str(e))
+
+        threading.Thread(target=_warmup_pir_caches, name="pir-list-warmup", daemon=True).start()
+
     # ダッシュボード overview の温め (既定の窓 7 日)。起動を遅らせず、失敗しても起動は続く。
     # READ_ONLY でも読み取りだけの計算なので行う (scheduler には依存しない)。
     if not os.environ.get("PYTEST_CURRENT_TEST"):

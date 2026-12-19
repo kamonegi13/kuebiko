@@ -50,3 +50,43 @@ class TestListStampedeGuard:
         # lock 取得後に必ず再チェックする (先行スレッドの結果を捨てない)
         after_lock = src.split("_LIST_LOCK")[1]
         assert "_LIST_CACHE.get" in after_lock
+
+    def test_list_stale_while_revalidate_returns_immediately(self, monkeypatch) -> None:
+        """期限切れキャッシュは即座に返却し、裏スレッドで 1 本だけ更新する。"""
+        import threading
+        import time
+
+        from src.ui.api import pir as pir_mod
+
+        pir_mod._invalidate_pir_caches()
+        stale = pir_mod.PirListResponse(version=1, priorities=[], pending_draft_count=0)
+        fresh = pir_mod.PirListResponse(version=2, priorities=[], pending_draft_count=0)
+
+        done = threading.Event()
+        calls = 0
+
+        def fake_compute() -> pir_mod.PirListResponse:
+            nonlocal calls
+            calls += 1
+            time.sleep(0.05)
+            done.set()
+            return fresh
+
+        monkeypatch.setattr(pir_mod, "_compute_pir_list", fake_compute)
+        pir_mod._LIST_CACHE["list"] = (time.monotonic() - pir_mod._LIST_TTL_SEC - 10.0, stale)
+
+        t0 = time.monotonic()
+        resp = pir_mod.list_pirs()
+        elapsed = time.monotonic() - t0
+        assert resp.version == 1
+        assert elapsed < 0.04
+
+        assert done.wait(timeout=2.0)
+        # 裏スレッドが _LIST_CACHE へ書き戻すまで少し待つ
+        for _ in range(50):
+            if pir_mod._LIST_CACHE.get("list", (0.0, stale))[1].version == 2:
+                break
+            time.sleep(0.01)
+        assert pir_mod.list_pirs().version == 2
+        assert calls == 1
+        pir_mod._invalidate_pir_caches()

@@ -166,23 +166,73 @@ def _match_to_sample(match: Any) -> PreviewMatchSample:
 # ---------- list / detail ----------
 
 
-# 一覧は PIR 全件の 30 日マッチ件数を出すため、素朴に組むと重い。1 回の読込で全 PIR を
-# 評価したうえで短 TTL キャッシュを重ね、連続表示を即時にする (件数は集計値なので
-# 数十秒の遅れは許容)。dashboard/overview と同じ考え方。
+# 一覧は PIR 全件の 30 日マッチ件数を出すため、素朴に組むと重い (約 2.1s)。
+# 10 分 TTL + stale-while-revalidate (期限切れでも古い値を即返却しつつ裏スレッドで
+# 1 本だけ更新) + 起動時ウォームアップにより、画面表示を数 ms に保つ。
+# 編集経路では _invalidate_pir_caches() で即時破棄して世代を進める。
 _LIST_CACHE: dict[str, tuple[float, PirListResponse]] = {}
-_LIST_TTL_SEC = 45.0
+_LIST_TTL_SEC = 600.0
 # cache miss の同時多発 (stampede) を 1 本に畳む。threadpool 実行なので threading.Lock。
 _LIST_LOCK = threading.Lock()
+_LIST_REFRESHING = threading.Event()
+_CACHE_GEN = 0
 
 
 def _invalidate_pir_caches() -> None:
     """PIR 保存/削除の直後に一覧・ダッシュボードのキャッシュを捨てる。
 
     TTL 待ちにすると「保存したのに一覧が変わらない」ように見えるため、
-    編集経路では明示的に落とす。
+    編集経路では明示的に落とす。世代を進めて進行中の裏更新による書き戻しも防ぐ。
     """
+    global _CACHE_GEN
+    _CACHE_GEN += 1
     _LIST_CACHE.clear()
     _OVERVIEW_CACHE.clear()
+
+
+def _compute_pir_list() -> PirListResponse:
+    cfg = load_current_pir_config()
+    matches = evaluate_pirs_batch(cfg.priorities, lookback_hours=24 * 30, limit=15000)
+    items = [_to_list_item(p, matches.get(p.id, [])) for p in cfg.priorities]
+    # 参照関係 (S4): 常設情報要求がどの SIR を参照しているか。
+    # ⚠ 配信ルールは SIR を参照しない (R0 撤去済) — 参照元は問いの側。
+    usage = _sir_usage_safe([p.id for p in cfg.priorities])
+    items = [i.model_copy(update={"used_by_questions": usage.get(i.id, [])}) for i in items]
+    pending = sum(1 for p in cfg.priorities if not p.metadata.approved_by_user)
+    return PirListResponse(
+        version=cfg.version,
+        priorities=items,
+        pending_draft_count=pending,
+    )
+
+
+def _trigger_list_refresh() -> None:
+    """期限切れキャッシュの裏更新を 1 本だけ起動する (stale-while-revalidate)。"""
+    if _LIST_REFRESHING.is_set():
+        return
+    _LIST_REFRESHING.set()
+
+    def _run() -> None:
+        try:
+            with _LIST_LOCK:
+                cached = _LIST_CACHE.get("list")
+                if cached is not None and (time.monotonic() - cached[0]) < _LIST_TTL_SEC:
+                    return
+                gen = _CACHE_GEN
+                resp = _compute_pir_list()
+                if gen == _CACHE_GEN:
+                    _LIST_CACHE["list"] = (time.monotonic(), resp)
+        except Exception as e:  # noqa: BLE001 — 裏更新失敗時は次回再試行
+            _log.warning("pir_list_bg_refresh_failed", error=str(e))
+        finally:
+            _LIST_REFRESHING.clear()
+
+    threading.Thread(target=_run, name="pir-list-refresh", daemon=True).start()
+
+
+def warm_pir_caches() -> None:
+    """起動時ウォームアップ用。初回画面表示の 2s 待ちを吸収する。"""
+    list_pirs()
 
 
 class PirOption(BaseModel):
@@ -214,29 +264,21 @@ def list_pir_options() -> list[PirOption]:
 @pir_api.get("", response_model=PirListResponse)
 def list_pirs() -> PirListResponse:
     cached = _LIST_CACHE.get("list")
-    if cached is not None and (time.monotonic() - cached[0]) < _LIST_TTL_SEC:
+    if cached is not None:
+        if (time.monotonic() - cached[0]) >= _LIST_TTL_SEC:
+            _trigger_list_refresh()
         return cached[1]
-    # TTL 切れの瞬間に N 本同時に来ると、N 本とも 15,000 記事の走査を始めて DB 接続を
-    # N 本掴む (max 10 で枯渇 → アプリ全体が停止する)。先頭の 1 本だけ計算させ、
-    # 残りはその結果を待って共有する。
+    # 初回 (cold) または編集直後の invalidation 時に N 本同時に来ると、N 本とも
+    # 15,000 記事の走査を始めて DB 接続を N 本掴む (max 10 で枯渇 → アプリ全体が
+    # 停止する)。先頭の 1 本だけ計算させ、残りはその結果を待って共有する。
     with _LIST_LOCK:
         cached = _LIST_CACHE.get("list")
         if cached is not None and (time.monotonic() - cached[0]) < _LIST_TTL_SEC:
             return cached[1]
-        cfg = load_current_pir_config()
-        matches = evaluate_pirs_batch(cfg.priorities, lookback_hours=24 * 30, limit=15000)
-        items = [_to_list_item(p, matches.get(p.id, [])) for p in cfg.priorities]
-        # 参照関係 (S4): 常設情報要求がどの SIR を参照しているか。
-        # ⚠ 配信ルールは SIR を参照しない (R0 撤去済) — 参照元は問いの側。
-        usage = _sir_usage_safe([p.id for p in cfg.priorities])
-        items = [i.model_copy(update={"used_by_questions": usage.get(i.id, [])}) for i in items]
-        pending = sum(1 for p in cfg.priorities if not p.metadata.approved_by_user)
-        resp = PirListResponse(
-            version=cfg.version,
-            priorities=items,
-            pending_draft_count=pending,
-        )
-        _LIST_CACHE["list"] = (time.monotonic(), resp)
+        gen = _CACHE_GEN
+        resp = _compute_pir_list()
+        if gen == _CACHE_GEN:
+            _LIST_CACHE["list"] = (time.monotonic(), resp)
         return resp
 
 
@@ -468,19 +510,15 @@ class DashboardOverviewResponse(BaseModel):
     items: list[DashboardOverviewItem]
 
 
-# dashboard widget は 60s 毎に再取得するため、短 TTL の process-level キャッシュで
+# dashboard widget は 60s 毎に再取得するため、10 分 TTL + stale-while-revalidate で
 # 反復コストを排除する。PIR 編集後は _invalidate_pir_caches() で即時反映する。
 _OVERVIEW_CACHE: dict[str, tuple[float, DashboardOverviewResponse]] = {}
-_OVERVIEW_TTL_SEC = 45.0
+_OVERVIEW_TTL_SEC = 600.0
+_OVERVIEW_LOCK = threading.Lock()
+_OVERVIEW_REFRESHING = threading.Event()
 
 
-# 一覧と同じく同期関数 (async だと走査中に event loop を占有し UI 全体が固まる)。
-@pir_api.get("/dashboard/overview", response_model=DashboardOverviewResponse)
-def dashboard_overview() -> DashboardOverviewResponse:
-    """Dashboard PIR widget 用の compact summary (短 TTL キャッシュ付き)。"""
-    cached = _OVERVIEW_CACHE.get("overview")
-    if cached is not None and (time.monotonic() - cached[0]) < _OVERVIEW_TTL_SEC:
-        return cached[1]
+def _compute_dashboard_overview() -> DashboardOverviewResponse:
     cfg = load_current_pir_config()
     enabled = [p for p in cfg.priorities if p.enabled]
     # 一覧と同様、PIR ごとの全走査ではなく 1 回の読込でまとめて評価する。
@@ -505,9 +543,50 @@ def dashboard_overview() -> DashboardOverviewResponse:
                 headlines=[_match_to_sample(m) for m in found[:3]],
             )
         )
-    resp = DashboardOverviewResponse(items=items)
-    _OVERVIEW_CACHE["overview"] = (time.monotonic(), resp)
-    return resp
+    return DashboardOverviewResponse(items=items)
+
+
+def _trigger_overview_refresh() -> None:
+    if _OVERVIEW_REFRESHING.is_set():
+        return
+    _OVERVIEW_REFRESHING.set()
+
+    def _run() -> None:
+        try:
+            with _OVERVIEW_LOCK:
+                cached = _OVERVIEW_CACHE.get("overview")
+                if cached is not None and (time.monotonic() - cached[0]) < _OVERVIEW_TTL_SEC:
+                    return
+                gen = _CACHE_GEN
+                resp = _compute_dashboard_overview()
+                if gen == _CACHE_GEN:
+                    _OVERVIEW_CACHE["overview"] = (time.monotonic(), resp)
+        except Exception as e:  # noqa: BLE001
+            _log.warning("pir_overview_bg_refresh_failed", error=str(e))
+        finally:
+            _OVERVIEW_REFRESHING.clear()
+
+    threading.Thread(target=_run, name="pir-overview-refresh", daemon=True).start()
+
+
+# 一覧と同じく同期関数 (async だと走査中に event loop を占有し UI 全体が固まる)。
+@pir_api.get("/dashboard/overview", response_model=DashboardOverviewResponse)
+def dashboard_overview() -> DashboardOverviewResponse:
+    """Dashboard PIR widget 用の compact summary (TTL + SWR キャッシュ付き)。"""
+    cached = _OVERVIEW_CACHE.get("overview")
+    if cached is not None:
+        if (time.monotonic() - cached[0]) >= _OVERVIEW_TTL_SEC:
+            _trigger_overview_refresh()
+        return cached[1]
+    with _OVERVIEW_LOCK:
+        cached = _OVERVIEW_CACHE.get("overview")
+        if cached is not None and (time.monotonic() - cached[0]) < _OVERVIEW_TTL_SEC:
+            return cached[1]
+        gen = _CACHE_GEN
+        resp = _compute_dashboard_overview()
+        if gen == _CACHE_GEN:
+            _OVERVIEW_CACHE["overview"] = (time.monotonic(), resp)
+        return resp
 
 
 # ---------- 自動 PIR 提案 (Shadow F5) ----------

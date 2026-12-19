@@ -393,6 +393,7 @@ def pir_match_signals(
     derived_signals: dict[str, bool] | None = None,
     *,
     text: str | None = None,
+    facts: ArticleFacts | None = None,
     llm_confirmed: frozenset[str] | None = None,
     require_llm: bool = True,
 ) -> tuple[str, ...]:
@@ -411,8 +412,12 @@ def pir_match_signals(
     """
     match_tree = getattr(pir, "match", None)
     if match_tree and _signal_first_enabled():
-        facts = ArticleFacts.from_db_row(row, text=text, actor_values=actor_values)
-        ok, fired = evaluate_match(match_tree, facts)
+        row_facts = (
+            facts
+            if facts is not None
+            else ArticleFacts.from_db_row(row, text=text, actor_values=actor_values)
+        )
+        ok, fired = evaluate_match(match_tree, row_facts)
         if not ok:
             return ()
         via = tuple(f"signal:{p}" for p in sorted(fired)) or ("signal",)
@@ -625,7 +630,19 @@ def evaluate_pirs_batch(
         lookback_hours=lookback_hours,
         limit=limit,
     )
-    prepared = [(r, actor_map.get(r["article_id"], set()), _row_search_text(r)) for r in rows]
+    use_signal_first = _signal_first_enabled() and any(
+        getattr(p, "match", None) is not None for p in targets
+    )
+    prepared: list[tuple[sqlite3.Row, set[str], str, ArticleFacts | None]] = []
+    for r in rows:
+        actor_values = actor_map.get(r["article_id"], set())
+        text = _row_search_text(r)
+        row_facts = (
+            ArticleFacts.from_db_row(r, text=text, actor_values=actor_values)
+            if use_signal_first
+            else None
+        )
+        prepared.append((r, actor_values, text, row_facts))
     confirmed_map = (
         _fetch_llm_confirmed_map(repo, db_path)
         if any(_llm_judge_required(p) for p in targets)
@@ -634,12 +651,13 @@ def evaluate_pirs_batch(
 
     for pir in targets:
         matches: list[PirMatch] = []
-        for r, actor_values, text in prepared:
+        for r, actor_values, text, row_facts in prepared:
             matched_via = pir_match_signals(
                 pir,
                 r,
                 actor_values,
                 text=text,
+                facts=row_facts,
                 llm_confirmed=confirmed_map.get(str(r["article_id"])),
             )
             if matched_via:
