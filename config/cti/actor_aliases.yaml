@@ -8441,3 +8441,13 @@ actors:
   kind: group
   family: ''
   description: Cisco SD-WAN の脆弱性を悪用して KeyDrift を設置したアクター (Talos 命名)
+- id: patchwork
+  canonical: Patchwork
+  aliases: []
+  kind: group
+  family: ''
+- id: 2027_dataleaks
+  canonical: 2027 Dataleaks
+  aliases: []
+  kind: group
+  family: ''
