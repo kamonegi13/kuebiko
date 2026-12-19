@@ -7,7 +7,6 @@ import { pagesApi, type ActorRecord, type ActorObservedSummary } from "../api/pa
 import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
 import { vocabLabel } from "../hooks/useVocab";
 import { ActorDetail, NationBadge } from "./actors/ActorDetail";
-import { ActorSyncPanel } from "./actors/ActorSyncPanel";
 import { TABLE_SCROLL, THEAD_STICKY } from "../components/tableChrome";
 
 type ViewMode = "table" | "cards";
@@ -20,7 +19,12 @@ const NATION_NONE = "__none__";
 
 // Actor 辞書: 一覧 (テーブル/カード切替 + nation/family フィルタ) + 詳細ドロワー +
 // MITRE 同期レビュー。alias の重複 (= 誤帰属) は保存時に API が検証し 400 で拒否する。
-export function ActorsPage() {
+export interface ActorsPageProps {
+  readonly embedded?: boolean;
+  readonly onSelectActor?: (actor: ActorRecord) => void;
+}
+
+export function ActorsPage({ embedded = false, onSelectActor }: ActorsPageProps = {}) {
   const qc = useQueryClient();
   const { read_only } = useRuntimeFlags();
   const { data, isLoading } = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
@@ -39,7 +43,11 @@ export function ActorsPage() {
     () => (localStorage.getItem(VIEW_STORAGE_KEY) === "cards" ? "cards" : "table"),
   );
   const [editing, setEditing] = useState<ActorRecord | null>(null);
-  const [syncOpen, setSyncOpen] = useState(false);
+
+  const handleSelect = (actor: ActorRecord) => {
+    if (onSelectActor) onSelectActor(actor);
+    else setEditing(actor);
+  };
 
   // 脅威アクターページからの deep link (?actor=<id>) で詳細ドロワーを直接開く。
   // 一度消費したら再オープンしない (閉じる操作を妨げないため)。
@@ -106,28 +114,32 @@ export function ActorsPage() {
         : "bg-surface-2 text-fg-muted border-border-subtle hover:bg-surface-3"
     }`;
 
+  const wrapCls = embedded ? "space-y-4" : `${pageContainer("wide")} space-y-4`;
+
   return (
-    <div className={`${pageContainer("wide")} space-y-4`}>
+    <div className={wrapCls}>
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h2 className="m-0 text-xl font-bold text-fg tracking-tight">アクター辞書</h2>
-        <div className="flex items-center gap-3 flex-wrap">
-          {sync && sync.pending_count > 0 && (
-            <button
-              onClick={() => setSyncOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-accent-subtle text-accent border border-accent hover:bg-accent hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> レビュー待ち提案 {sync.pending_count} 件
-            </button>
-          )}
-          {sync && sync.pending_count === 0 && (
-            <button
-              onClick={() => setSyncOpen(true)}
-              className="inline-flex items-center gap-1 text-fg-subtle text-xs hover:text-fg-muted"
-              title="MITRE 同期の状態を表示"
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> MITRE 同期済 {sync.synced_actors}/{sync.total_actors}
-            </button>
-          )}
+        {!embedded && <h2 className="m-0 text-xl font-bold text-fg tracking-tight">アクター辞書</h2>}
+        <div className={`flex items-center gap-3 flex-wrap ${embedded ? "w-full justify-between" : ""}`}>
+          <div className="flex items-center gap-2 flex-wrap">
+            {!read_only && sync && sync.pending_count > 0 && (
+              <a
+                href="/app/config#actors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-accent-subtle text-accent border border-accent hover:bg-accent hover:text-white no-underline"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> MITRE 未レビュー {sync.pending_count} 件 → 設定で確認
+              </a>
+            )}
+            {!read_only && sync && sync.pending_count === 0 && (
+              <a
+                href="/app/config#actors"
+                className="inline-flex items-center gap-1 text-fg-subtle text-xs hover:text-fg-muted no-underline"
+                title="設定で MITRE 同期の状態を確認"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> MITRE 同期済 {sync.synced_actors}/{sync.total_actors}
+              </a>
+            )}
+          </div>
           <span className="text-fg-subtle text-xs tnum">{filtered.length}/{data?.actors.length ?? 0} 件</span>
         </div>
       </div>
@@ -207,29 +219,27 @@ export function ActorsPage() {
       {isLoading && <div className="text-fg-muted text-sm">読み込み中…</div>}
 
       {view === "table" ? (
-        <ActorTable actors={filtered} summaries={summaries} onSelect={setEditing} />
+        <ActorTable actors={filtered} summaries={summaries} onSelect={handleSelect} />
       ) : (
-        <ActorCardGrid actors={filtered} onSelect={setEditing} />
+        <ActorCardGrid actors={filtered} onSelect={handleSelect} />
       )}
 
-      <Drawer isOpen={editing !== null} onClose={() => setEditing(null)} title={editing?.canonical ?? ""}>
-        {editing && (
-          <ActorDetail
-            key={editing.id}
-            actor={editing}
-            families={data?.families ?? []}
-            readOnly={read_only}
-            onSaved={() => {
-              qc.invalidateQueries({ queryKey: ["actors"] });
-              setEditing(null);
-            }}
-          />
-        )}
-      </Drawer>
-
-      <Drawer isOpen={syncOpen} onClose={() => setSyncOpen(false)} title="MITRE 同期レビュー">
-        {syncOpen && <ActorSyncPanel readOnly={read_only} />}
-      </Drawer>
+      {!onSelectActor && (
+        <Drawer isOpen={editing !== null} onClose={() => setEditing(null)} title={editing?.canonical ?? ""}>
+          {editing && (
+            <ActorDetail
+              key={editing.id}
+              actor={editing}
+              families={data?.families ?? []}
+              readOnly={read_only}
+              onSaved={() => {
+                qc.invalidateQueries({ queryKey: ["actors"] });
+                setEditing(null);
+              }}
+            />
+          )}
+        </Drawer>
+      )}
     </div>
   );
 }

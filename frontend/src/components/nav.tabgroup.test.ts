@@ -28,15 +28,17 @@ describe("サイドバーの束ね (tabGroup)", () => {
     }
   });
 
-  it("束ねた項目は全メンバーのページで active になる", () => {
+  it("脅威は旧 3 画面の URL でも active・写し内になり、タブ帯を出さない", () => {
     const threats = visibleSidebarGroups(false)
       .flatMap((g) => g.items)
       .find((it) => it.label === "脅威");
     expect(threats).toBeDefined();
     for (const path of ["/app/intel/threats", "/app/map", "/app/actors"]) {
       expect(isActive(threats!, path)).toBe(true);
+      expect(isOutsideMirror(path)).toBe(false);
     }
     expect(isActive(threats!, "/app/eventnews")).toBe(false);
+    expect(tabSiblings("/app/intel/threats", false)).toEqual([]);
   });
 
   it("束ねる相手が 1 つしか見えないときは元の項目のまま (readonly の運用)", () => {
@@ -47,7 +49,7 @@ describe("サイドバーの束ね (tabGroup)", () => {
   });
 
   it("隣り合わない同名の tabGroup は束ねない", () => {
-    const a = NAV_FLAT.find((it) => it.tabGroup === "脅威")!;
+    const a = NAV_FLAT.find((it) => it.tabGroup === "レポート")!;
     const other = NAV_FLAT.find((it) => !it.tabGroup)!;
     expect(collapseTabGroups([a, other, a]).map((it) => it.label)).toHaveLength(3);
   });

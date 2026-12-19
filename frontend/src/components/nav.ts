@@ -2,7 +2,7 @@
 // IA: 概観 / インテリジェンス / コンテンツ / 運用 / 設定 の 5 グループ。
 // Intel Graph の 4 タブ (synthesis/pmesii/threats/operations) は第一級項目へ昇格。
 
-import { BookOpen, BookOpenText, Bookmark, Bug, CalendarClock, ClipboardCheck, Crosshair, HelpCircle, History, LayoutDashboard, Map, MessageSquareText, Newspaper, Rss, Scale, Settings, ShieldAlert, Users, Workflow } from "lucide-react";
+import { BookOpen, BookOpenText, Bookmark, Bug, CalendarClock, ClipboardCheck, Crosshair, HelpCircle, History, LayoutDashboard, Map, MessageSquareText, Newspaper, Rss, Scale, Settings, ShieldAlert, Workflow } from "lucide-react";
 
 // lucide の LucideIcon 型は公開 export されていないため icon 値から型を取り出す
 // (全 icon が同一の ForwardRefExoticComponent 型)。
@@ -60,9 +60,15 @@ export const NAV_GROUPS: NavGroup[] = [
           "/app/intel/pmesii",
         ],
       },
-      { href: "/app/intel/threats", mirror: true, tabGroup: "脅威", label: "脅威アクター", Icon: Crosshair, prefixes: ["/app/intel/threats"] },
-      { href: "/app/map", mirror: true, tabGroup: "脅威", label: "脅威マップ", Icon: Map, prefixes: ["/app/map"] },
-      { href: "/app/actors", mirror: true, tabGroup: "脅威", label: "アクター辞書", Icon: Users, prefixes: ["/app/actors"] },
+      // 脅威: 旧 3 画面 (脅威アクター / 脅威マップ / アクター辞書) を 1 項目に統合。
+      // 旧 URL は転送するが、アクティブ判定と写し判定に含めて保護する。
+      {
+        href: "/app/intel/threats",
+        mirror: true,
+        label: "脅威",
+        Icon: Crosshair,
+        prefixes: ["/app/intel/threats", "/app/map", "/app/actors"],
+      },
       { href: "/app/jpci", mirror: true, label: "重要インフラ脅威", Icon: ShieldAlert, prefixes: ["/app/jpci"] },
       { href: "/app/vulnerabilities", mirror: true, label: "注目すべき脆弱性", Icon: Bug, prefixes: ["/app/vulnerabilities"] },
       // 振り返り (過去参照) はブリーフページの週次ビューに統合 (2026-07-25 時間軸統合)

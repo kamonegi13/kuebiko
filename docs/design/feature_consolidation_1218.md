@@ -134,3 +134,7 @@
   - **横断 3 問の分離**: 姿勢ボード (`PostureMatrixSection.tsx`) を重点 4 カ国のみに整理し、`金銭目的` / `破壊・妨害` / `諜報・情報窃取` を独立セクションの 3 カード (種別名・確度・結論・根拠件数・変化を明示) に分離 (`model.ts` の `extractCrossCuttingThreats`)。
   - **デザイン統一 & 相関情報の常時表示**: `Shell.tsx` の `ControlBar` + `Seg`、`PMESIITab.tsx` の `FacePanel`、`tableChrome.ts` の `THEAD`、`SectionHeading` を直接再利用し、他画面と異なる太い左色バー・塗りつぶし KPI ボックス・不要な `styles.ts` を撤去。テンポ推移・4 面 (アクター/標的分野/動機/最新記事)・次に見る指標・連鎖/波及を折りたたまずに常時表示。
   - **`synthesis_by_nation.py` 多国混入の是正**: 根拠記事由来の国帰属を `actor` 優先 + 出現割合 `>= 0.4` の主帰属国に絞り、4 カ国均等言及 (ポーランド MyDr 等) を `cross` へ戻した (`tests/unit/test_synthesis_by_nation.py` に回帰テスト追加)。
+- **12-19 「脅威」統合ワークスペース (`/app/intel/threats`)**:
+  - **MITRE 同期レビューを設定へ移設**: `ActorSyncPanel` を `ConfigPage` の【定義 → アクター辞書】(`ActorDictionaryView.tsx`, `/app/config#actors`) へ移設。閲覧面 (`ActorsPage` 全件表) には `MITRE 未レビュー N 件 → 設定で確認` リンクバッジのみ表示 (`read_only` 時は非表示)。
+  - **統合ワークスペース (`ThreatsPage.tsx`)**: 上部 `ControlBar` + `Seg` で **`アクター` (`トリアージ` / `全件表`) | `マップ`** を統合。`ThreatsTab` から `マップで表示` 導線を追加、`MapPage` は `?actor=` / `?days=` 連動 + アクター詳細の右ドロワー (`アクター画面で詳細・タイムラインを開く →` 導線) を追加 (`embedded` 時は `md:h-[calc(100vh-5.75rem)]`)。
+  - **ナビ簡素化・旧 URL 転送**: `nav.ts` の `脅威` 3 タブを 1 項目 (`TabGroupStrip` なし、サイドバー 13 項目のまま) へ統合。`/app/map` → `/app/intel/threats?view=map` (`/app/map?days=&actor=` 引継ぎ)、`/app/actors` → `/app/intel/threats?mode=table` (`?actor=` 引継ぎ) へ転送。

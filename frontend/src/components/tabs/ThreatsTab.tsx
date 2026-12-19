@@ -11,7 +11,7 @@ import { EditorialView } from "./operations/EditorialView";
 import { intentLabel, intentMeta, isHypothesisIntent } from "../../utils/diamond";
 import { DiamondDiagram } from "../DiamondDiagram";
 import { sectorLabel } from "../geo/sectorColors";
-import { actorHref } from "../../utils/intelNav";
+import { actorHref, threatMapHref } from "../../utils/intelNav";
 import { useChannelMeta } from "../channel";
 import { vocabLabel } from "../../hooks/useVocab";
 import { Sparkline } from "../charts";
@@ -54,7 +54,13 @@ function tierRank(t: ActorThreat | null | undefined): number {
   return t?.tier ? TIER_RANK[t.tier] ?? 0 : 0;
 }
 
-export function ThreatsTab({ actorLookup }: { actorLookup: Record<string, string> }) {
+export function ThreatsTab({
+  actorLookup,
+  onOpenMap,
+}: {
+  actorLookup: Record<string, string>;
+  onOpenMap?: (actorId: string, timeDays: string) => void;
+}) {
   const f = useFilters();
   // list 並び: activity=観測件数順 (従来) / threat=ミッション脅威度順
   const [sortBy, setSortBy] = useState<"activity" | "threat">("threat");
@@ -259,7 +265,7 @@ export function ThreatsTab({ actorLookup }: { actorLookup: Record<string, string
               relations: detail.relations,
               known_ttps: detail.known_ttps,
               child_groups: detail.child_groups,
-            }} dayPick={dayPick} onPickDay={setDayPick} />
+            }} dayPick={dayPick} onPickDay={setDayPick} onOpenMap={onOpenMap ? (id) => onOpenMap(id, f.time) : undefined} />
             {/* < xl では右 rail が無いので relations を detail 末尾に折りたたみ表示 */}
             {detail.relations && (
               <details className="xl:hidden border-t border-border-subtle">
@@ -422,7 +428,7 @@ function MonthlyHistoryStrip({ actorId, onOpenDict }: { actorId: string; onOpenD
 /** 活動タイムラインで選んだ日 (basis: report=報道日 / event=発生日 / undated=発生日不明の報道日)。 */
 interface DayPick { day: string; basis: "report" | "event" | "undated" }
 
-function ActorDetail({ detail, dayPick, onPickDay }: { dayPick: DayPick | null; onPickDay: (p: DayPick | null) => void; detail: { activity: NonNullable<import("../../api/types").ActorDetail["activity"]>; recent_articles?: import("../../api/types").ActorArticle[]; timeline_daily?: [string, number][]; timeline_event?: [string, number][]; timeline_coverage?: TimeCoverage; timeline_event_undated?: [string, number][]; relations?: import("../../api/types").ActorRelations; known_ttps?: string[]; child_groups?: [string, string, number, string][] } }) {
+function ActorDetail({ detail, dayPick, onPickDay, onOpenMap }: { dayPick: DayPick | null; onPickDay: (p: DayPick | null) => void; onOpenMap?: (actorId: string) => void; detail: { activity: NonNullable<import("../../api/types").ActorDetail["activity"]>; recent_articles?: import("../../api/types").ActorArticle[]; timeline_daily?: [string, number][]; timeline_event?: [string, number][]; timeline_coverage?: TimeCoverage; timeline_event_undated?: [string, number][]; relations?: import("../../api/types").ActorRelations; known_ttps?: string[]; child_groups?: [string, string, number, string][] } }) {
   const a = detail.activity;
   const chMeta = useChannelMeta();
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -460,6 +466,23 @@ function ActorDetail({ detail, dayPick, onPickDay }: { dayPick: DayPick | null; 
             </span>
           </h1>
           <span className="shrink-0 inline-flex gap-1.5">
+            {onOpenMap ? (
+              <button
+                type="button"
+                onClick={() => onOpenMap(a.actor_id)}
+                title="このアクターの被害国を脅威マップで強調表示"
+                className="bg-surface-2 border border-border-default text-fg-muted hover:text-fg hover:border-accent-soft text-xs px-2.5 py-1 rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                マップで表示
+              </button>
+            ) : (
+              <a
+                href={threatMapHref(a.actor_id)}
+                className="bg-surface-2 border border-border-default text-fg-muted hover:text-fg hover:border-accent-soft text-xs px-2.5 py-1 rounded-md inline-flex items-center gap-1 transition-colors no-underline"
+              >
+                マップで表示
+              </a>
+            )}
             <button
               onClick={() => setDictOpen(true)}
               title="アクター辞書の参照カード (帰属・背景・既知 TTP・出典) をその場で開く"

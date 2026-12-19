@@ -17,14 +17,13 @@ import { DeepDivePage } from "./pages/DeepDivePage";
 import { VulnerabilitiesPage } from "./pages/VulnerabilitiesPage";
 import { AssistantPage } from "./pages/AssistantPage";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage";
-import { ActorsPage } from "./pages/ActorsPage";
 import { ConfigPage } from "./pages/ConfigPage";
 import { JobsConsolePage } from "./pages/JobsConsolePage";
 import { PirEditPage } from "./pages/PirEditPage";
 import { FlowPage } from "./pages/FlowPage";
-import { MapPage } from "./pages/MapPage";
 import { JpCiBoardPage } from "./pages/JpCiBoardPage";
 import { ThreatSituationPage } from "./pages/ThreatSituationPage";
+import { ThreatsPage } from "./pages/ThreatsPage";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { useRuntimeFlags, shouldHideFullOnly } from "./hooks/useRuntimeFlags";
 import { isOutsideMirror } from "./components/nav";
@@ -49,10 +48,8 @@ type Route =
   | { kind: "eventnews" }
   | { kind: "assistant" }
   | { kind: "subscriptions" }
-  | { kind: "actors" }
   | { kind: "config" }
   | { kind: "flow" }
-  | { kind: "map" }
   | { kind: "threat-situation" }
   | { kind: "jpci" }
   | { kind: "schedule" }
@@ -117,7 +114,15 @@ function parseRoute(): Route {
     return { kind: "news" };
   }
   if (p === "/app/notes") return { kind: "notes" };
-  if (p === "/app/actors") return { kind: "actors" };
+  if (p === "/app/actors") {
+    const src = new URLSearchParams(window.location.search);
+    const actor = src.get("actor");
+    const target = actor
+      ? `/app/intel/threats?actor=${encodeURIComponent(actor)}`
+      : "/app/intel/threats?mode=table";
+    window.location.replace(target);
+    return { kind: "intel", tab: "threats" };
+  }
   // 週次振り返りはブリーフページに統合 (2026-07-25 時間軸統合)。旧 URL は週次ビューへ。
   if (p === "/app/retrospect") {
     window.location.replace("/app/daily-brief#weekly");
@@ -153,7 +158,16 @@ function parseRoute(): Route {
     return { kind: "flow" };
   }
   if (p === "/app/flow") return { kind: "flow" };
-  if (p === "/app/map") return { kind: "map" };
+  if (p === "/app/map") {
+    const src = new URLSearchParams(window.location.search);
+    const out = new URLSearchParams({ view: "map" });
+    const days = src.get("days");
+    const actor = src.get("actor");
+    if (days !== null) out.set("days", days);
+    if (actor) out.set("actor", actor);
+    window.location.replace(`/app/intel/threats?${out.toString()}`);
+    return { kind: "intel", tab: "threats" };
+  }
   // S3 (2026-09-16): 指定事業者名簿は設定の【定義】タブへ移設。旧 URL は転送する
   // (ブックマークを壊さない)。旧入口は残さない — 二重の入口は「片方だけ直す」事故の温床。
   if (p === "/app/jpci/operators") {
@@ -245,10 +259,8 @@ export default function App() {
       {effectiveRoute.kind === "vulnerabilities" && <VulnerabilitiesPage />}
       {effectiveRoute.kind === "assistant" && <AssistantPage />}
       {effectiveRoute.kind === "subscriptions" && <SubscriptionsPage />}
-      {effectiveRoute.kind === "actors" && <ActorsPage />}
       {effectiveRoute.kind === "config" && <ConfigPage />}
       {effectiveRoute.kind === "flow" && <FlowPage />}
-      {effectiveRoute.kind === "map" && <MapPage />}
       {effectiveRoute.kind === "threat-situation" && <ThreatSituationPage />}
       {effectiveRoute.kind === "jpci" && <JpCiBoardPage />}
       {effectiveRoute.kind === "schedule" && <JobsConsolePage />}
@@ -268,7 +280,6 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
   const f = useFilters();
   const qc = useQueryClient();
 
-  // ルートのタブを Intel Graph の表示タブへ反映 (sidebar からの遷移を受ける)
   useEffect(() => {
     f.setTab(tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,6 +291,7 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
       time: f.time, nation: f.nation, family: f.family,
       japan_only: f.japan_only, high_only: f.high_only, search: f.search,
     }),
+    enabled: tab !== "threats",
   });
 
   useWebSocket((ev) => {
@@ -319,5 +331,6 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
+  if (tab === "threats") return <ThreatsPage />;
   return <Shell snapshot={snapshot} tab={tab} />;
 }

@@ -167,7 +167,7 @@ export function Seg<T extends string>({
 const SELECT_CLASS =
   "h-7 pl-2.5 pr-7 bg-surface-2 border rounded-md text-sm font-medium cursor-pointer appearance-none bg-[url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2210%22%20height%3D%226%22%20viewBox%3D%220%200%2010%206%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M1%201l4%204%204-4%22%20stroke%3D%22%239aa3b2%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_8px_center] transition-colors";
 
-function NationSelect({ f, nations }: { f: FilterState; nations: string[] }) {
+export function NationSelect({ f, nations }: { f: FilterState; nations: string[] }) {
   return (
     <select
       value={f.nation}
@@ -186,7 +186,7 @@ function NationSelect({ f, nations }: { f: FilterState; nations: string[] }) {
   );
 }
 
-function FamilySelect({ f, families }: { f: FilterState; families: SnapshotResponse["families"] }) {
+export function FamilySelect({ f, families }: { f: FilterState; families: SnapshotResponse["families"] }) {
   return (
     <select
       value={f.family}
@@ -205,7 +205,7 @@ function FamilySelect({ f, families }: { f: FilterState; families: SnapshotRespo
   );
 }
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+export function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <span
       onClick={onClick}

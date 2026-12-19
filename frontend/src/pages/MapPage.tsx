@@ -33,6 +33,11 @@ import { formatJst } from "../utils/date";
 import { intentHex, intentLabel } from "../utils/diamond";
 import { usePersistedState } from "../utils/usePersistedState";
 import { useVocab, vocabLabel } from "../hooks/useVocab";
+import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { pagesApi } from "../api/pages";
+import { Drawer } from "../components/Drawer";
+import { ActorDetail as MapActorDictCard } from "./actors/ActorDetail";
+import { actorHref } from "../utils/intelNav";
 import { OCCURRED_MODE_LABEL, TIME_VOCAB, formatTimeCoverage } from "../utils/timeVocab";
 
 const WINDOWS: { label: string; days: number }[] = [
@@ -159,7 +164,67 @@ function deriveLens(
   return { focus: { countries }, highlightIso: a.nation };
 }
 
-export function MapPage() {
+function MapActorDrawerBody({
+  actorId,
+  onOpenActor,
+  onClose,
+}: {
+  actorId: string;
+  onOpenActor?: (actorId: string) => void;
+  onClose: () => void;
+}) {
+  const { read_only } = useRuntimeFlags();
+  const { data, isLoading } = useQuery({
+    queryKey: ["actors"],
+    queryFn: () => pagesApi.getActors(),
+  });
+  const record = data?.actors.find((a) => a.id === actorId);
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-end border-b border-border-subtle pb-2">
+        {onOpenActor ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenActor(actorId);
+            }}
+            className="text-xs text-accent hover:text-accent-hover cursor-pointer"
+          >
+            アクター画面で詳細・タイムラインを開く →
+          </button>
+        ) : (
+          <a
+            href={actorHref(actorId)}
+            className="text-xs text-accent hover:text-accent-hover no-underline"
+          >
+            アクター画面で詳細・タイムラインを開く →
+          </a>
+        )}
+      </div>
+      {isLoading ? (
+        <div className="text-sm text-fg-muted">読み込み中…</div>
+      ) : record ? (
+        <MapActorDictCard
+          actor={record}
+          families={data?.families ?? []}
+          readOnly={read_only}
+          onSaved={onClose}
+        />
+      ) : (
+        <div className="text-sm text-fg-muted">このアクターは辞書に未収載です。</div>
+      )}
+    </div>
+  );
+}
+
+export interface MapPageProps {
+  readonly embedded?: boolean;
+  readonly initialActorId?: string;
+  readonly onOpenActor?: (actorId: string) => void;
+}
+
+export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPageProps = {}) {
   // 都市・地域ピンの精度ラベル (生 enum 直接表示禁止 — UI 表示文言の規約)。
   const geoPrecisionLabel = useVocab("geo_precision");
   // フィルタ選択は localStorage 永続 (画面更新後も保持)。リセットボタンで既定に戻す。
@@ -167,8 +232,11 @@ export function MapPage() {
   // ダッシュボードの geo widget からのドリルは ?days=N で窓を引き継ぐ
   // (widget で見ていた窓とページの窓を一致させ、「クリックしたら見え方が変わる」を防ぐ)。
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("days");
+    const sp = new URLSearchParams(window.location.search);
+    const q = sp.get("days");
     if (q !== null && ["0", "1", "7", "30", "90"].includes(q)) setDays(Number(q));
+    const qActor = initialActorId || sp.get("actor");
+    if (qActor) setLens({ kind: "actor", actorId: qActor });
     // 初回マウント時のみ (setDays は usePersistedState の安定 setter)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -204,7 +272,10 @@ export function MapPage() {
   // 地域フィルタ (永続): どのプリセットで絞っているか。null=全体 (絞らない)。
   const [regionLabel, setRegionLabel] = usePersistedState<string | null>("cti.map.region", null);
   // 一過性 (永続しない): drill/lens/flyTo トリガ。
-  const [lens, setLens] = useState<Lens>({ kind: "none" });
+  const [lens, setLens] = useState<Lens>(() =>
+    initialActorId ? { kind: "actor", actorId: initialActorId } : { kind: "none" },
+  );
+  const [actorDrawerId, setActorDrawerId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>({ mode: "idle" });
   const [region, setRegion] = useState<Bounds | null>(null);
 
@@ -350,7 +421,11 @@ export function MapPage() {
 
   return (
     // mobile=通常スクロール (地図は固定 60vh で潰れない) / md+=ビューポート固定 (1画面に収める)
-    <div className="flex flex-col bg-bg md:h-[calc(100vh-3rem)]">
+    <div
+      className={`flex flex-col bg-bg ${
+        embedded ? "md:h-[calc(100vh-5.75rem)]" : "md:h-[calc(100vh-3rem)]"
+      }`}
+    >
       {/* 操作バー (コンパクト 1 段) */}
       <div className="shrink-0 flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2">
         <Seg
@@ -498,13 +573,23 @@ export function MapPage() {
             ))}
           </select>
         )}
-        {lensActive && (
-          <button
-            onClick={() => setLens({ kind: "none" })}
-            className="px-2 py-1.5 text-xs rounded-md border border-border-subtle text-fg-subtle hover:text-fg"
-          >
-            レンズ解除
-          </button>
+        {lensActive && lens.kind === "actor" && (
+          <>
+            <button
+              type="button"
+              onClick={() => setActorDrawerId(lens.actorId)}
+              className="px-2 py-1.5 text-xs rounded-md border border-accent/40 text-accent hover:bg-accent/10 cursor-pointer"
+              title="地図の位置を保ったままアクターの背景・脅威度・行動史を表示"
+            >
+              アクター詳細
+            </button>
+            <button
+              onClick={() => setLens({ kind: "none" })}
+              className="px-2 py-1.5 text-xs rounded-md border border-border-subtle text-fg-subtle hover:text-fg"
+            >
+              レンズ解除
+            </button>
+          </>
         )}
         {/* 地域フィルタ: flyTo に加え bounds で全体を絞る (全体=解除)。地域選択で地図減光・
             右パネル・推移・セクターが連動。 */}
@@ -704,6 +789,22 @@ export function MapPage() {
           <div style={{ height: 84 }} />
         )}
       </div>
+
+      <Drawer
+        isOpen={actorDrawerId !== null}
+        onClose={() => setActorDrawerId(null)}
+        title={
+          data?.actors.find((x) => x.actor_id === actorDrawerId)?.label ?? actorDrawerId ?? ""
+        }
+      >
+        {actorDrawerId && (
+          <MapActorDrawerBody
+            actorId={actorDrawerId}
+            onOpenActor={onOpenActor}
+            onClose={() => setActorDrawerId(null)}
+          />
+        )}
+      </Drawer>
     </div>
   );
 }

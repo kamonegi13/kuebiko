@@ -14,15 +14,19 @@
 //   ③成績  … 言及記事数は閲覧面 (脅威アクター) が持つ
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Pencil } from "lucide-react";
+import { ExternalLink, Pencil, RefreshCw } from "lucide-react";
 
 import { pagesApi, type ActorRecord } from "../../api/pages";
+import { Drawer } from "../../components/Drawer";
 import { ActorEditForm } from "../actors/ActorDetail";
+import { ActorSyncPanel } from "../actors/ActorSyncPanel";
 
 export function ActorDictionaryView() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
+  const { data: sync } = useQuery({ queryKey: ["actor-sync"], queryFn: () => pagesApi.getActorSync() });
   const [editing, setEditing] = useState<ActorRecord | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [filter, setFilter] = useState("");
 
   const actors = useMemo(() => {
@@ -69,12 +73,29 @@ export function ActorDictionaryView() {
           <h3 className="m-0 text-lg font-bold text-fg tracking-tight">アクター辞書</h3>
           <span className="text-xs text-fg-subtle">{actors.length} 件</span>
           <a
-            href="/app/actors"
+            href="/app/intel/threats?mode=table"
             className="inline-flex items-center gap-1 text-xs text-fg-muted hover:text-accent"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             脅威評価・活動を見る
           </a>
+          {sync && (
+            <button
+              type="button"
+              onClick={() => setSyncOpen(true)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs cursor-pointer ${
+                sync.pending_count > 0
+                  ? "font-medium bg-accent-subtle text-accent border border-accent hover:bg-accent hover:text-white"
+                  : "text-fg-subtle border border-border-subtle hover:text-fg-muted"
+              }`}
+              title="MITRE 同期の状態・承認待ち提案を確認"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {sync.pending_count > 0
+                ? `MITRE 同期レビュー待ち ${sync.pending_count} 件`
+                : `MITRE 同期済 ${sync.synced_actors}/${sync.total_actors}`}
+            </button>
+          )}
         </div>
         <input
           type="search"
@@ -124,6 +145,10 @@ export function ActorDictionaryView() {
           </div>
         ))}
       </div>
+
+      <Drawer isOpen={syncOpen} onClose={() => setSyncOpen(false)} title="MITRE 同期レビュー">
+        {syncOpen && <ActorSyncPanel readOnly={false} />}
+      </Drawer>
     </div>
   );
 }

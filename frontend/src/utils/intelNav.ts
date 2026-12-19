@@ -25,10 +25,17 @@ export function actorHref(actorId: string): string {
 export function goToActor(actorId: string): void {
   window.location.href = actorHref(actorId);
 }
-// 辞書ビュー (alias / MITRE / 編集)。明示的な「辞書を開く」用。ActorsPage が ?actor= で
-// 詳細ドロワーを直接開く。観測ビューとは役割が異なる (observation vs knowledge)。
+// 辞書ビュー (全件表)。旧 /app/actors は /app/intel/threats?mode=table へ転送される。
 export function actorDictHref(actorId: string): string {
-  return `/app/actors?actor=${encodeURIComponent(actorId)}`;
+  return `/app/intel/threats?mode=table&actor=${encodeURIComponent(actorId)}`;
+}
+
+// 脅威マップビュー (指定アクターの被害国強調 + 期間引継ぎ)。
+export function threatMapHref(actorId?: string, days?: number | string): string {
+  const sp = new URLSearchParams({ view: "map" });
+  if (actorId) sp.set("actor", actorId);
+  if (days != null && String(days) !== "") sp.set("days", String(days));
+  return `/app/intel/threats?${sp.toString()}`;
 }
 
 // ── 状況台帳 (situation) ──
