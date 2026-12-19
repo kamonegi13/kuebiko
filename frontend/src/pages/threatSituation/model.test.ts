@@ -3,9 +3,12 @@ import type { PostureCard } from "../../api/jpci";
 import type { SpotlightSummary } from "../../api/spotlight";
 import {
   buildPostureMatrix,
+  countJudgmentsByConfidence,
   pickTopIndicators,
   questionsForNation,
   resolveCountrySpotlight,
+  sortJudgmentsByPriority,
+  splitLeadSentence,
 } from "./model";
 
 function card(overrides: Partial<PostureCard> = {}): PostureCard {
@@ -132,5 +135,31 @@ describe("questionsForNation", () => {
       card({ situation_id: "s-3", nation: "ru" }),
     ];
     expect(questionsForNation(qs, "cn").map((q) => q.situation_id)).toEqual(["s-1", "s-2"]);
+  });
+});
+
+describe("visual hierarchy helpers", () => {
+  it("判定を確度 → 根拠件数降順で並べ、確度別件数を集計する", () => {
+    const js = [
+      { id: "j-low", claim: "", domain: "", leading_hypothesis: "", confidence: "low", confidence_basis: "", evidence_count: 10, indicators: [], missing_evidence: [], matched_via: "evidence" as const },
+      { id: "j-mod-1", claim: "", domain: "", leading_hypothesis: "", confidence: "moderate", confidence_basis: "", evidence_count: 2, indicators: [], missing_evidence: [], matched_via: "evidence" as const },
+      { id: "j-mod-2", claim: "", domain: "", leading_hypothesis: "", confidence: "moderate", confidence_basis: "", evidence_count: 6, indicators: [], missing_evidence: [], matched_via: "evidence" as const },
+      { id: "j-high", claim: "", domain: "", leading_hypothesis: "", confidence: "high", confidence_basis: "", evidence_count: 3, indicators: [], missing_evidence: [], matched_via: "anchor" as const },
+    ];
+    expect(sortJudgmentsByPriority(js).map((j) => j.id)).toEqual([
+      "j-high",
+      "j-mod-2",
+      "j-mod-1",
+      "j-low",
+    ]);
+    expect(countJudgmentsByConfidence(js)).toEqual({ high: 1, moderate: 2, low: 1 });
+  });
+
+  it("先頭 1 文を要点リードとして分離する", () => {
+    expect(splitLeadSentence("一文目。二文目。三文目。")).toEqual({
+      lead: "一文目。",
+      rest: "二文目。三文目。",
+    });
+    expect(splitLeadSentence("句点なし")).toEqual({ lead: "句点なし", rest: "" });
   });
 });

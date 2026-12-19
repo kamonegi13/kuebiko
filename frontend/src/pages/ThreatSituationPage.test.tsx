@@ -192,6 +192,9 @@ describe("ThreatSituationPage", () => {
     expect(screen.getByText("連鎖の要約。")).toBeTruthy();
     expect(screen.getByText("波及の要約。")).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "高・中のみ" }));
+    expect(screen.getByText("中国系の通信網偵察が継続している。")).toBeTruthy();
+
     fireEvent.click(screen.getByRole("tab", { name: "イラン" }));
     expect(
       await screen.findByText(/イラン専用の SIR は未定義のため/),

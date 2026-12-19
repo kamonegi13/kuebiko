@@ -188,7 +188,7 @@ export function ConfidencePill({ confidence }: { confidence: "high" | "medium" |
 // 常設情報要求の確度 tone (high/moderate/low)。ラベルは backend 配信 vocab "confidence" を
 // SSoT に、ここは色のみ保持。board の posture カードと問いの面が共有する (複製を増やさない)。
 export const POSTURE_CONF_TONE: Record<string, string> = {
-  high: "border-critical/40 text-critical bg-critical/10",
-  moderate: "border-warn-border text-warn-fg bg-warn-bg",
-  low: "border-border-default text-fg-subtle",
+  high: "border-critical/40 text-critical bg-critical-soft",
+  moderate: "border-warning/40 text-warning bg-warning-soft",
+  low: "border-border-emphasized text-fg-subtle bg-surface-3/60",
 };

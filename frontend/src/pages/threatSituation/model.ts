@@ -1,6 +1,7 @@
 // 「脅威状況」画面の純粋な変換ロジック (既存 API の結果から 5 節のビューモデルを組む)。
 import type { PostureCard } from "../../api/jpci";
 import type { SpotlightSummary } from "../../api/spotlight";
+import type { SynthesisByNationJudgment } from "../../api/types";
 
 export interface FocusNation {
   readonly code: "cn" | "kp" | "ru" | "ir";
@@ -214,4 +215,52 @@ export function questionsForNation(
   return questions
     .filter((q) => q.nation.trim().toLowerCase() === nationCode)
     .sort((a, b) => a.situation_id.localeCompare(b.situation_id));
+}
+
+const CONF_RANK: Record<string, number> = { high: 0, moderate: 1, low: 2 };
+
+export interface ConfidenceCounts {
+  readonly high: number;
+  readonly moderate: number;
+  readonly low: number;
+}
+
+/** 判定を確度 (high → moderate → low) → 根拠件数の降順で並べる (元の配列は変更しない)。 */
+export function sortJudgmentsByPriority(
+  judgments: readonly SynthesisByNationJudgment[],
+): SynthesisByNationJudgment[] {
+  return [...judgments].sort((a, b) => {
+    const ra = CONF_RANK[a.confidence] ?? 3;
+    const rb = CONF_RANK[b.confidence] ?? 3;
+    if (ra !== rb) return ra - rb;
+    if (b.evidence_count !== a.evidence_count) return b.evidence_count - a.evidence_count;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+/** 確度別の判定件数を数える。 */
+export function countJudgmentsByConfidence(
+  judgments: readonly SynthesisByNationJudgment[],
+): ConfidenceCounts {
+  let high = 0;
+  let moderate = 0;
+  let low = 0;
+  for (const j of judgments) {
+    if (j.confidence === "high") high += 1;
+    else if (j.confidence === "moderate") moderate += 1;
+    else low += 1;
+  }
+  return { high, moderate, low };
+}
+
+/** 先頭 1 文 (要点リード) と残りの本文に分ける。句点が無い場合は全文を lead とする。 */
+export function splitLeadSentence(text: string): { readonly lead: string; readonly rest: string } {
+  const flat = text.trim();
+  if (!flat) return { lead: "", rest: "" };
+  const idx = flat.indexOf("。");
+  if (idx < 0 || idx === flat.length - 1) return { lead: flat, rest: "" };
+  return {
+    lead: flat.slice(0, idx + 1).trim(),
+    rest: flat.slice(idx + 1).trim(),
+  };
 }
