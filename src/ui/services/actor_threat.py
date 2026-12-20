@@ -20,6 +20,7 @@ docs/actor_mission_threat_design.md の実装。「脅威をそのまま捉え�
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -374,32 +375,34 @@ def assess_actor(
     )
 
 
-# 90 日評価 snapshot は重い (article 走査 ×2) ため短期 TTL cache。収集は毎時 interval
-# なので 10 分は十分新しい。now 指定時 (tests) は cache を使わない。
+# 90 日評価 snapshot は重い (article 走査 ×2) ため 10 分 TTL + stale-while-revalidate。
+# 期限切れでも古い値を即返却しつつ裏スレッド 1 本で差し替える。
+# 収集は毎時 interval なので 10 分は十分新しい。use_cache=False (tests) は素通り。
 _ASSESS_CACHE_TTL_SECONDS = 600
 _assess_cache: tuple[float, dict[str, ActorThreatAssessment]] | None = None
+_assess_lock = threading.Lock()
+_assess_refreshing = threading.Event()
+_assess_cache_gen = 0
 
 
 def invalidate_assessment_cache() -> None:
     """アクター辞書の編集直後などに TTL を待たず評価 cache を破棄する。"""
-    global _assess_cache  # noqa: PLW0603
-    _assess_cache = None
+    global _assess_cache, _assess_cache_gen  # noqa: PLW0603
+    with _assess_lock:
+        _assess_cache_gen += 1
+        _assess_cache = None
 
 
-def fetch_mission_threat_assessments(
+def _compute_mission_threat_assessments(
     *,
     db_path: Path = DEFAULT_DB_PATH,
-    use_cache: bool = True,
+    force_fresh_snapshot: bool = False,
 ) -> dict[str, ActorThreatAssessment]:
-    """全 group actor の評価 map (actor_id → assessment)。90 日固定窓で計算する。"""
-    global _assess_cache  # noqa: PLW0603
-    if use_cache and _assess_cache is not None:
-        ts, cached = _assess_cache
-        if time.monotonic() - ts < _ASSESS_CACHE_TTL_SECONDS:
-            return cached
-
     from src.cti.actor_normalizer import load_actor_aliases
-    from src.ui.services.threat_operations import fetch_threat_operations_snapshot
+    from src.ui.services.threat_operations import (
+        fetch_threat_operations_snapshot,
+        refresh_threat_operations_snapshot,
+    )
 
     try:
         from src.tools.kev_client import get_kev_cve_set
@@ -409,11 +412,18 @@ def fetch_mission_threat_assessments(
         _log.warning("actor_threat_kev_unavailable", error=str(e))
         kev = frozenset()
 
-    snap = fetch_threat_operations_snapshot(
-        lookback_days=ASSESSMENT_WINDOW_DAYS,
-        include_dormant=True,
-        db_path=db_path,
-    )
+    if force_fresh_snapshot:
+        snap = refresh_threat_operations_snapshot(
+            lookback_days=ASSESSMENT_WINDOW_DAYS,
+            include_dormant=True,
+            db_path=db_path,
+        )
+    else:
+        snap = fetch_threat_operations_snapshot(
+            lookback_days=ASSESSMENT_WINDOW_DAYS,
+            include_dormant=True,
+            db_path=db_path,
+        )
     activity_by_id = {a.actor_id: a for a in snap.actors}
     registry = load_actor_aliases()
     out: dict[str, ActorThreatAssessment] = {}
@@ -421,6 +431,54 @@ def fetch_mission_threat_assessments(
         assessment = assess_actor(alias, activity_by_id.get(alias.id), kev)
         if assessment is not None:
             out[alias.id] = assessment
-    if use_cache:
-        _assess_cache = (time.monotonic(), out)
     return out
+
+
+def _trigger_assess_refresh(db_path: Path) -> None:
+    """期限切れ評価 cache の裏更新を 1 本だけ起動する (SWR)。"""
+    if _assess_refreshing.is_set():
+        return
+    _assess_refreshing.set()
+    with _assess_lock:
+        gen = _assess_cache_gen
+
+    def _run() -> None:
+        global _assess_cache  # noqa: PLW0603
+        try:
+            out = _compute_mission_threat_assessments(db_path=db_path, force_fresh_snapshot=True)
+            with _assess_lock:
+                if gen == _assess_cache_gen:
+                    _assess_cache = (time.monotonic(), out)
+        except Exception as e:  # noqa: BLE001 — 裏更新失敗時は次回再試行
+            _log.warning("actor_threat_bg_refresh_failed", error=str(e))
+        finally:
+            _assess_refreshing.clear()
+
+    threading.Thread(target=_run, name="actor-threat-refresh", daemon=True).start()
+
+
+def fetch_mission_threat_assessments(
+    *,
+    db_path: Path = DEFAULT_DB_PATH,
+    use_cache: bool = True,
+) -> dict[str, ActorThreatAssessment]:
+    """全 group actor の評価 map (actor_id → assessment)。90 日固定窓で計算する。"""
+    global _assess_cache  # noqa: PLW0603
+    if use_cache:
+        with _assess_lock:
+            cached_entry = _assess_cache
+        if cached_entry is not None:
+            ts, cached = cached_entry
+            if time.monotonic() - ts >= _ASSESS_CACHE_TTL_SECONDS:
+                _trigger_assess_refresh(db_path)
+            return cached
+        with _assess_lock:
+            if _assess_cache is not None:
+                return _assess_cache[1]
+            gen = _assess_cache_gen
+            out = _compute_mission_threat_assessments(db_path=db_path)
+            if gen == _assess_cache_gen:
+                _assess_cache = (time.monotonic(), out)
+            return out
+
+    return _compute_mission_threat_assessments(db_path=db_path)

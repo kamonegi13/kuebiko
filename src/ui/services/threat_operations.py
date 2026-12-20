@@ -640,19 +640,123 @@ class _DetailIndex:
 
 
 # 記事全走査 + actor 抽出は 30-90d 窓で数秒かかるため、production (既定 DB) では
-# TTL cache する。収集は毎時 interval なので 10 分は十分新しい (actor_threat.py の
-# 評価 cache と同じ根拠)。tests は tmp db_path / now 指定で cache を素通りする。
+# 10 分 TTL + stale-while-revalidate (期限切れでも古い値を即返却しつつ裏スレッドで
+# 1 本だけ更新) でキャッシュする。収集は毎時 interval なので 10 分は十分新しい。
+# tests は tmp db_path / now 指定で cache を素通りする。
 _SNAPSHOT_CACHE_TTL_SECONDS = 600
 _snapshot_core_cache: dict[tuple[int, bool, bool], tuple[float, _SnapshotCore]] = {}
 _detail_index_cache: dict[int, tuple[float, _DetailIndex]] = {}
 _snapshot_cache_lock = threading.Lock()
+_snapshot_cache_gen = 0
+_snapshot_refreshing_keys: set[tuple[int, bool, bool]] = set()
+_detail_refreshing_keys: set[int] = set()
 
 
 def invalidate_threat_snapshot_cache() -> None:
     """アクター辞書の編集直後などに TTL を待たず snapshot / detail cache を破棄する。"""
+    global _snapshot_cache_gen  # noqa: PLW0603
     with _snapshot_cache_lock:
+        _snapshot_cache_gen += 1
         _snapshot_core_cache.clear()
         _detail_index_cache.clear()
+
+
+def _trigger_snapshot_refresh(
+    cache_key: tuple[int, bool, bool],
+    *,
+    lookback_days: int,
+    japan_targeted_only: bool,
+    high_importance_only: bool,
+    db_path: Path,
+) -> None:
+    """期限切れ snapshot の裏更新を cache_key ごとに 1 本だけ起動する (SWR)。"""
+    with _snapshot_cache_lock:
+        if cache_key in _snapshot_refreshing_keys:
+            return
+        _snapshot_refreshing_keys.add(cache_key)
+        gen = _snapshot_cache_gen
+
+    def _run() -> None:
+        try:
+            core = _compute_snapshot_core(
+                lookback_days=lookback_days,
+                japan_targeted_only=japan_targeted_only,
+                high_importance_only=high_importance_only,
+                now=datetime.now(UTC),
+                db_path=db_path,
+            )
+            with _snapshot_cache_lock:
+                if gen == _snapshot_cache_gen:
+                    _snapshot_core_cache[cache_key] = (time.monotonic(), core)
+        except Exception as e:  # noqa: BLE001 — 裏更新失敗時は次回再試行
+            _log.warning("threat_snapshot_bg_refresh_failed", key=cache_key, error=str(e))
+        finally:
+            with _snapshot_cache_lock:
+                _snapshot_refreshing_keys.discard(cache_key)
+
+    threading.Thread(target=_run, name=f"threat-snap-refresh-{lookback_days}d", daemon=True).start()
+
+
+def refresh_threat_operations_snapshot(
+    *,
+    lookback_days: int = 30,
+    include_dormant: bool = False,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> ThreatOperationsSnapshot:
+    """既定フィルタの snapshot cache を同期的に再計算して差し替える (裏更新用)。"""
+    cache_key = (lookback_days, False, False)
+    gen = _snapshot_cache_gen
+    core = _compute_snapshot_core(
+        lookback_days=lookback_days,
+        japan_targeted_only=False,
+        high_importance_only=False,
+        now=datetime.now(UTC),
+        db_path=db_path,
+    )
+    if db_path == DEFAULT_DB_PATH:
+        with _snapshot_cache_lock:
+            if gen == _snapshot_cache_gen:
+                _snapshot_core_cache[cache_key] = (time.monotonic(), core)
+    return fetch_threat_operations_snapshot(
+        lookback_days=lookback_days,
+        include_dormant=include_dormant,
+        db_path=db_path,
+    )
+
+
+def _trigger_detail_index_refresh(
+    lookback_days: int,
+    *,
+    lookup: _ActorMatcher,
+    db_path: Path,
+) -> None:
+    """期限切れ detail index の裏更新を 1 本だけ起動する (SWR)。"""
+    with _snapshot_cache_lock:
+        if lookback_days in _detail_refreshing_keys:
+            return
+        _detail_refreshing_keys.add(lookback_days)
+        gen = _snapshot_cache_gen
+
+    def _run() -> None:
+        try:
+            idx = _build_detail_index(
+                lookback_days=lookback_days,
+                base=datetime.now(UTC),
+                lookup=lookup,
+                db_path=db_path,
+            )
+            with _snapshot_cache_lock:
+                if gen == _snapshot_cache_gen:
+                    _detail_index_cache[lookback_days] = (time.monotonic(), idx)
+        except Exception as e:  # noqa: BLE001
+            _log.warning(
+                "detail_index_bg_refresh_failed", lookback_days=lookback_days, error=str(e)
+            )
+        finally:
+            with _snapshot_cache_lock:
+                _detail_refreshing_keys.discard(lookback_days)
+
+    threading.Thread(target=_run, name=f"detail-idx-refresh-{lookback_days}d", daemon=True).start()
 
 
 def _compute_snapshot_core(
@@ -723,22 +827,6 @@ def _compute_snapshot_core(
             (baseline_since.isoformat(), baseline_until.isoformat()),
         ).fetchall()
 
-    # waking 判定用 (lookback の直前 30 日に活動があるか)
-    silent_until = earliest
-    silent_since = silent_until - timedelta(days=WAKING_SILENT_DAYS)
-    with _connect(db_path) as con:
-        silent_period_rows = con.execute(
-            f"""
-            SELECT article_id, title, summary,
-                   subject_actor_ids, subject_actor_source
-              FROM articles
-             WHERE status='posted' AND {ONE_POSTED_ROW_PER_ARTICLE}
-               AND {_ANCHOR_SQL} >= datetime(?)
-               AND {_ANCHOR_SQL} < datetime(?)
-            """,  # noqa: S608
-            (silent_since.isoformat(), silent_until.isoformat()),
-        ).fetchall()
-
     # actor_id ごとに rows 集計 (共起は fetch_actor_detail が自前計算するためここでは不要)
     actor_rows: dict[str, list[sqlite3.Row]] = defaultdict(list)
     unknown_count = 0
@@ -756,10 +844,29 @@ def _compute_snapshot_core(
         for aid in _gated_actor_ids(r, lookup):
             baseline_seen[aid] += 1
 
-    # silent period actor 出現
-    silent_period_seen: set[str] = set()
-    for r in silent_period_rows:
-        silent_period_seen.update(_gated_actor_ids(r, lookup))
+    # waking 判定用 (lookback の直前 30 日に活動があるか)。
+    # 既定の lookback_days == 30 では baseline と完全に同一の 30 日窓のため、
+    # 二重 SQL + 二重 regex 走査 (~1.3s) を省いて baseline_seen を再利用する。
+    if lookback_days == WAKING_SILENT_DAYS:
+        silent_period_seen: set[str] = set(baseline_seen.keys())
+    else:
+        silent_until = earliest
+        silent_since = silent_until - timedelta(days=WAKING_SILENT_DAYS)
+        with _connect(db_path) as con:
+            silent_period_rows = con.execute(
+                f"""
+                SELECT article_id, title, summary,
+                       subject_actor_ids, subject_actor_source
+                  FROM articles
+                 WHERE status='posted' AND {ONE_POSTED_ROW_PER_ARTICLE}
+                   AND {_ANCHOR_SQL} >= datetime(?)
+                   AND {_ANCHOR_SQL} < datetime(?)
+                """,  # noqa: S608
+                (silent_since.isoformat(), silent_until.isoformat()),
+            ).fetchall()
+        silent_period_seen = set()
+        for r in silent_period_rows:
+            silent_period_seen.update(_gated_actor_ids(r, lookup))
 
     # actor activities
     activities: list[ActorActivity] = []
@@ -772,11 +879,8 @@ def _compute_snapshot_core(
         from src.storage.run_history import RunHistoryRepository
 
         _repo = RunHistoryRepository()
-        # 1 article ごとの entities ではなく、全 article まとめて取得して memory で振り分け
+        # 軽量化: article ごとの entity を 1 度 fetch (N+1 を避けるため 1 query で)
         if all_article_ids:
-            agg = _repo.count_entities_for_articles(all_article_ids)
-            # agg: {entity_type: {value: count}} — でも actor 別に集計したいので個別に取り直す
-            # 軽量化: article ごとの entity を 1 度 fetch (N+1 を避けるため 1 query で)
             with _repo._connect() as _conn:  # noqa: SLF001
                 ph = ",".join("?" * len(all_article_ids))
                 rows_e = _conn.execute(
@@ -791,7 +895,6 @@ def _compute_snapshot_core(
                 entity_counts_by_article.setdefault(aid_e, {}).setdefault(et, {})[val] = (
                     entity_counts_by_article.get(aid_e, {}).get(et, {}).get(val, 0) + 1
                 )
-            _ = agg  # silence linter
     except Exception:  # noqa: BLE001
         pass  # 失敗時は regex のみで動く
 
@@ -978,17 +1081,32 @@ def fetch_threat_operations_snapshot(
     if use_cache:
         with _snapshot_cache_lock:
             hit = _snapshot_core_cache.get(cache_key)
-            if hit is not None and time.monotonic() - hit[0] < _SNAPSHOT_CACHE_TTL_SECONDS:
-                core = hit[1]
-            else:
-                core = _compute_snapshot_core(
+        if hit is not None:
+            if time.monotonic() - hit[0] >= _SNAPSHOT_CACHE_TTL_SECONDS:
+                _trigger_snapshot_refresh(
+                    cache_key,
                     lookback_days=lookback_days,
                     japan_targeted_only=japan_targeted_only,
                     high_importance_only=high_importance_only,
-                    now=base,
                     db_path=db_path,
                 )
-                _snapshot_core_cache[cache_key] = (time.monotonic(), core)
+            core = hit[1]
+        else:
+            with _snapshot_cache_lock:
+                hit = _snapshot_core_cache.get(cache_key)
+                if hit is not None:
+                    core = hit[1]
+                else:
+                    gen = _snapshot_cache_gen
+                    core = _compute_snapshot_core(
+                        lookback_days=lookback_days,
+                        japan_targeted_only=japan_targeted_only,
+                        high_importance_only=high_importance_only,
+                        now=base,
+                        db_path=db_path,
+                    )
+                    if gen == _snapshot_cache_gen:
+                        _snapshot_core_cache[cache_key] = (time.monotonic(), core)
     else:
         core = _compute_snapshot_core(
             lookback_days=lookback_days,
@@ -1138,8 +1256,15 @@ def _get_detail_index(
     if use_cache:
         with _snapshot_cache_lock:
             cached = _detail_index_cache.get(lookback_days)
-            if cached is not None and (time.monotonic() - cached[0]) < _SNAPSHOT_CACHE_TTL_SECONDS:
-                return cached[1]
+        if cached is not None:
+            if (time.monotonic() - cached[0]) >= _SNAPSHOT_CACHE_TTL_SECONDS:
+                _trigger_detail_index_refresh(
+                    lookback_days,
+                    lookup=lookup,
+                    db_path=db_path,
+                )
+            return cached[1]
+    gen = _snapshot_cache_gen
     idx = _build_detail_index(
         lookback_days=lookback_days,
         base=base,
@@ -1148,7 +1273,8 @@ def _get_detail_index(
     )
     if use_cache:
         with _snapshot_cache_lock:
-            _detail_index_cache[lookback_days] = (time.monotonic(), idx)
+            if gen == _snapshot_cache_gen:
+                _detail_index_cache[lookback_days] = (time.monotonic(), idx)
     return idx
 
 

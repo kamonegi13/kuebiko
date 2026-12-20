@@ -322,3 +322,47 @@ class TestNonStateFamilies:
         got = assess_actor(alias, activity, _NO_KEV)
         assert got is not None
         assert got.relevance_band == 0
+
+
+class TestAssessmentSwrCache:
+    def test_expired_cache_returns_stale_immediately_and_refreshes_in_background(
+        self, monkeypatch
+    ) -> None:
+        import threading
+        import time
+
+        from src.ui.services import actor_threat as at
+
+        at.invalidate_assessment_cache()
+        stale_val = {"a": assess_actor(_alias(), _activity(total_articles=1), _NO_KEV)}
+        fresh_val = {"a": assess_actor(_alias(), _activity(total_articles=5), _NO_KEV)}
+        stale = {k: v for k, v in stale_val.items() if v is not None}
+        fresh = {k: v for k, v in fresh_val.items() if v is not None}
+
+        done = threading.Event()
+        calls = 0
+
+        def fake_compute(*, db_path=at.DEFAULT_DB_PATH, force_fresh_snapshot=False):
+            nonlocal calls
+            calls += 1
+            time.sleep(0.05)
+            done.set()
+            return fresh
+
+        monkeypatch.setattr(at, "_compute_mission_threat_assessments", fake_compute)
+        at._assess_cache = (time.monotonic() - at._ASSESS_CACHE_TTL_SECONDS - 10.0, stale)
+
+        t0 = time.monotonic()
+        got = at.fetch_mission_threat_assessments(use_cache=True)
+        elapsed = time.monotonic() - t0
+        assert got is stale
+        assert elapsed < 0.04
+
+        assert done.wait(timeout=2.0)
+        for _ in range(50):
+            if at._assess_cache is not None and at._assess_cache[1] is fresh:
+                break
+            time.sleep(0.01)
+        assert at.fetch_mission_threat_assessments(use_cache=True) is fresh
+        assert calls == 1
+        at.invalidate_assessment_cache()
