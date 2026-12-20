@@ -90,7 +90,7 @@ S1 → S2 → S3 → S4 の順。直すのは段 1 で当たった行と、定�
 
 > **2026-12-20 監査追記 (切替前ゲートへの追加＆機械クリーニング完了・Opus 費用ゼロ)**
 > - 現行 `s26r` の本番 7 日実測で、`article_summary` 23 件・`pair_judge` 6 件の `hit_token_cap=1` (連番 IP 捏造ループ等) を確認した。s27 切替前の評価ゲート (`switch_checklist`) に、**`article_summary` / `pair_judge` の `hit_token_cap` 率と連番ループ件数が `s26r` より悪化していないこと (目標 0 件)** を追加する。
-> - 機械クリーニング版 `data/mlx/dataset_s27_rb8_det19c/` を作成済（親 `det19` は非破壊保全）: `detect_claim` 全 186 行 (train 176 + valid 10) から実験タグ `(YYYYMMDDTHHMMZ GPU-B)` を除去し、`ach` の `excerpt` に中略 `...` を含む 31 行 (train 30 + valid 1) を `ach_ellipsis_report.json` に一覧化。`src/tools/task_prefix.py` は `detect_claim` / `geo_judge` / `pair_probe` とも s27 系統へ登録済であることを確認済。
+> - クリーン版 `data/mlx/dataset_s27_rb8_det19c/` を作成・検証完了（親 `det19` は非破壊保全）: `detect_claim` 全 186 行 (train 176 + valid 10) から実験タグ `(YYYYMMDDTHHMMZ GPU-B)` を除去し、`ach` の `excerpt` 中略 `...` 35 箇所を決定論で全件完全逐語化（未解決 0 件）。`src/tools/task_prefix.py` は `detect_claim` / `geo_judge` / `pair_probe` とも s27 系統へ登録済であることを確認済。
 > - なお、2026-12-20 に先行実施した永続化・下流ゲート修正 (`victim_org` の `recap`/`opinion`/`advisory` 抑止、未来日 `published_at` クランプ、識別子カタログの欧州日付除外、`pair_judge` の `max_tokens=512` 制限) はいずれもコード側の責務であり s27 の入力プロンプトを変えないため、**det19 教師データの再作成は不要**。
 
 ## 5. 費用と止める線
