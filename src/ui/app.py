@@ -704,7 +704,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 ("situation_nations", lambda: get_situation_nations(time="90")),
                 ("situation", lambda: get_situation(nation="", time="90")),
                 ("jp_ci_board", lambda: get_jp_ci_board(days=30)),
-                ("geo_cyber_map", lambda: get_cyber_map(days=30)),
+                (
+                    "geo_cyber_map",
+                    lambda: get_cyber_map(
+                        days=30,
+                        threat_class="all",
+                        source_status="all",
+                        min_importance="all",
+                        pmesii="all",
+                        time_basis="report",
+                    ),
+                ),
                 ("pmesii", lambda: get_pmesii(time="30", axis="")),
                 ("flow", lambda: get_flow(days=7)),
             ):
