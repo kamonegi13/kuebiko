@@ -176,7 +176,7 @@ feeds:
   folder: state_media
 - name: GBHackers On Security
   url: https://gbhackers.com/feed/
-  enabled: true
+  enabled: false
   folder: news_sec
 - name: iHLS
   url: https://i-hls.com/feed
@@ -407,6 +407,7 @@ feeds:
   url: https://www.scmp.com/rss/feed/
   enabled: true
   folder: defense_media
+  url_exclude_pattern: "/(?:magazines|lifestyle|sport|news/people-culture|opinion/letters)/"
 - name: The Insider (Russia, 英)
   url: https://theins.ru/en/feed
   enabled: true

@@ -220,6 +220,30 @@ def _cvss_scores(text: str) -> list[str]:
     return out
 
 
+def _is_dot_date(tok: str) -> bool:
+    """ドット区切りの日付表記 (DD.MM.YYYY / YYYY.MM.DD) か判定する。
+
+    欧州表記の日付 (`01.12.2026` / `29.11.2026`) が 3 部 version と誤抽出され、
+    事象ニュースの識別子カバレッジ関門で偽却下を起こしていた (2026-12-20 監査)。
+    """
+    parts = tok.split(".")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return False
+    a, b, c = int(parts[0]), int(parts[1]), int(parts[2])
+    # DD.MM.YYYY (欧州日付 — ソフトウェア版数には使われない)
+    if len(parts[2]) == 4 and 1990 <= c <= 2100 and 1 <= b <= 12 and 1 <= a <= 31:
+        return True
+    # YYYY.MM.DD (ゼロ埋め日付表記)
+    return (
+        len(parts[0]) == 4
+        and 1990 <= a <= 2100
+        and len(parts[1]) == 2
+        and len(parts[2]) == 2
+        and 1 <= b <= 12
+        and 1 <= c <= 31
+    )
+
+
 def extract_identifiers(text: str, *, version_v2: bool = False) -> tuple[Identifier, ...]:
     """テキストから識別子を全種別抽出する (defang 対応込み)。
 
@@ -259,6 +283,8 @@ def extract_identifiers(text: str, *, version_v2: bool = False) -> tuple[Identif
         tok = m.group(0)
         if (m.start(), m.end()) in ip_spans:
             continue  # IP として既に採ったトークンを version として二重計上しない
+        if _is_dot_date(tok):
+            continue  # 欧州日付 (01.12.2026 等) を version と誤認しない
         after = refanged[m.end() : m.end() + 2]
         if _QUANTITY_SUFFIX_RE.match(after):
             continue  # 数量表現 (1.9万件 等) — 識別子ではない

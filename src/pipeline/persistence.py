@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from src.cti.ioc_source_filter import is_source_reference
 from src.cti.ioc_victim_filter import is_victim_own_host, victim_filter_mode
@@ -50,13 +50,12 @@ def _extraction_failure_state(failure_reason: str) -> tuple[str, str] | None:
     return None
 
 
-def resolve_persisted_published(article: Article, msg: BriefingMessage | None) -> datetime:
-    """DB の published_at に保存する公開時刻 (docs/article_time_contract.md §2、T1)。
+#: 未来日 pubDate の許容スキュー (タイムゾーン差吸収のため +1 日まで許容、それを超えたらクランプ)。
+_FUTURE_PUBLISHED_MAX_SKEW = timedelta(days=1)
+PUBLISHED_SOURCE_CLAMPED_FUTURE = "clamped_future"
 
-    取得時の公開時刻が取込時刻の代用 (``published_is_placeholder``) の記事は、briefing が
-    ページから抽出した公開日で置き換えて ``msg.metadata["published"]`` に載せている。
-    その値が読めるときだけそれを保存する。それ以外は従来どおり取得時の値。
-    """
+
+def _raw_persisted_published(article: Article, msg: BriefingMessage | None) -> datetime:
     if not article.published_is_placeholder or msg is None:
         return article.published
     raw = msg.metadata.get("published")
@@ -69,16 +68,45 @@ def resolve_persisted_published(article: Article, msg: BriefingMessage | None) -
     return resolved if resolved.tzinfo else resolved.replace(tzinfo=UTC)
 
 
-def resolve_persisted_published_source(article: Article, msg: BriefingMessage | None) -> str | None:
+def resolve_persisted_published(
+    article: Article,
+    msg: BriefingMessage | None,
+    *,
+    now: datetime | None = None,
+) -> datetime:
+    """DB の published_at に保存する公開時刻 (docs/article_time_contract.md §2、T1)。
+
+    取得時の公開時刻が取込時刻の代用 (``published_is_placeholder``) の記事は、briefing が
+    ページから抽出した公開日で置き換えて ``msg.metadata["published"]`` に載せている。
+    さらに現在時刻 + 1 日を超える未来日 pubDate (例: 2026-12-31 の誤設定) は現在時刻へ
+    クランプし、DB と全表示画面の時刻契約を一致させる (2026-12-20 監査)。
+    """
+    candidate = _raw_persisted_published(article, msg)
+    ref = now or datetime.now(UTC)
+    cand_utc = candidate if candidate.tzinfo else candidate.replace(tzinfo=UTC)
+    if cand_utc > ref + _FUTURE_PUBLISHED_MAX_SKEW:
+        return ref
+    return candidate
+
+
+def resolve_persisted_published_source(
+    article: Article,
+    msg: BriefingMessage | None,
+    *,
+    now: datetime | None = None,
+) -> str | None:
     """``resolve_persisted_published`` が返す公開時刻の出どころ (T4)。
 
-    代用値をページ公開日で置き換えて保存したときは page、それ以外は取得時の出どころ。
-    経路が付けていなければ None (= 不明、DB は NULL)。
+    未来日クランプ時は ``clamped_future``、代用値をページ公開日で置き換えたときは ``page``、
+    それ以外は取得時の出どころ。経路が付けていなければ None (= 不明、DB は NULL)。
     """
-    if article.published_is_placeholder and msg is not None:
-        resolved = resolve_persisted_published(article, msg)
-        if resolved != article.published:
-            return PUBLISHED_SOURCE_PAGE
+    candidate = _raw_persisted_published(article, msg)
+    ref = now or datetime.now(UTC)
+    cand_utc = candidate if candidate.tzinfo else candidate.replace(tzinfo=UTC)
+    if cand_utc > ref + _FUTURE_PUBLISHED_MAX_SKEW:
+        return PUBLISHED_SOURCE_CLAMPED_FUTURE
+    if article.published_is_placeholder and msg is not None and candidate != article.published:
+        return PUBLISHED_SOURCE_PAGE
     return article.published_source or None
 
 
@@ -729,21 +757,34 @@ def _persist_article_entities(
         _log.debug("affected_lookup_failed", error=str(e))
 
     # Phase 2 (geo-map): victim_org (実際に攻撃された組織のみ)。地図 geocode の対象。
-    seen_vorg: set[str] = set()
-    for org in msg.metadata.get("victim_orgs", []) or []:
-        v = normalize_victim_org_display(str(org))
-        if not v or v.lower() in seen_vorg:
-            continue
-        # 判定基準は「ベンダ / ソフトメーカーを含めない」と明記しているが、30 日実測で
-        # Google 19 / Microsoft 17 / Cisco 6 等 49 件が混入し、地図と被害国 KPI に
-        # 偽の点を出していた (バグバウンティの報奨金記事・製品対応記事)。
-        # ⭐ 指示では止まらないので決定論で遮断する。
-        # ⚠ category が breach/incident なら遮断しない = ベンダ自身の侵害記事は残す。
-        if is_vendor_noise(v, msg.category):
-            _log.info("victim_org_vendor_filtered", value=v, category=msg.category)
-            continue
-        seen_vorg.add(v.lower())
-        entities.append(("victim_org", v))
+    # 2026-12-20 監査: recap (週報)・opinion (論説)・advisory (勧告) は単一事案の
+    # 侵害報告ではないため、subject_actor / event_date と同様に単一事案の被害組織を
+    # 永続化しない (直近 7 日の全 victim_org の 29.1% を占めていた誤共起・二重計上の根絶)。
+    _art_type = str(msg.metadata.get("article_type") or "").strip().lower()
+    _raw_vorgs = msg.metadata.get("victim_orgs", []) or []
+    if _art_type in ("recap", "opinion", "advisory"):
+        if _raw_vorgs:
+            _log.info(
+                "victim_org_article_type_filtered",
+                article_type=_art_type,
+                count=len(_raw_vorgs),
+            )
+    else:
+        seen_vorg: set[str] = set()
+        for org in _raw_vorgs:
+            v = normalize_victim_org_display(str(org))
+            if not v or v.lower() in seen_vorg:
+                continue
+            # 判定基準は「ベンダ / ソフトメーカーを含めない」と明記しているが、30 日実測で
+            # Google 19 / Microsoft 17 / Cisco 6 等 49 件が混入し、地図と被害国 KPI に
+            # 偽の点を出していた (バグバウンティの報奨金記事・製品対応記事)。
+            # ⭐ 指示では止まらないので決定論で遮断する。
+            # ⚠ category が breach/incident なら遮断しない = ベンダ自身の侵害記事は残す。
+            if is_vendor_noise(v, msg.category):
+                _log.info("victim_org_vendor_filtered", value=v, category=msg.category)
+                continue
+            seen_vorg.add(v.lower())
+            entities.append(("victim_org", v))
 
     # #7 (geo-map 精密化): victim_city (被害組織の所在都市、明示時のみ)。都市レベル geocode の対象。
     _vcity = str(msg.metadata.get("victim_city", "") or "").strip()

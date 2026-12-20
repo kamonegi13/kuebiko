@@ -68,6 +68,11 @@ def build_prompt(
     )
 
 
+#: 2 値 JSON 判定 (same_event + 短文 reason) の出力トークン上限。
+#: 既定 4096 のままだと暴走ループ時に 50〜80 秒 GPU を占有する (2026-12-20 監査)。
+_PAIR_JUDGE_MAX_TOKENS = 512
+
+
 async def judge_pair(llm: LLMClient, prompt: str) -> bool | None:
     """同じ出来事なら True。**失敗は None** (呼び手が「判定なし」として扱う)。
 
@@ -76,7 +81,12 @@ async def judge_pair(llm: LLMClient, prompt: str) -> bool | None:
     """
     try:
         verdict = await llm.generate_structured(
-            prompt, PairVerdict, system=SYSTEM, max_attempts=2, think=False
+            prompt,
+            PairVerdict,
+            system=SYSTEM,
+            max_tokens=_PAIR_JUDGE_MAX_TOKENS,
+            max_attempts=2,
+            think=False,
         )
     except Exception as e:  # noqa: BLE001 — 判定不能で群化を止めない
         _log.warning("pair_judge_failed", error=str(e)[:200])

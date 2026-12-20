@@ -89,6 +89,11 @@ def render_allowed_identifiers(
 IMPORTANT_KINDS: frozenset[str] = frozenset({"cve", "version", "cvss"})
 
 
+#: 1 カタログ内の version 識別子がこの件数を超える場合はビルド番号表の列挙とみなし、
+#: 1 件でも版に言及していれば残りの細かなビルド番号を必須要求しない (2026-12-20 監査)。
+_BULK_VERSION_THRESHOLD = 6
+
+
 def missing_important_identifiers(
     draft: EventNewsDraft, catalog: IdentifierCatalog
 ) -> tuple[tuple[str, str, str], ...]:
@@ -105,10 +110,17 @@ def missing_important_identifiers(
         + " ".join(c.text for c in draft.caveats)
         + " ".join(draft.unknowns)
     )
-    used = {i.normalized for i in extract_identifiers(text, version_v2=catalog.version_v2)}
+    used_idents = extract_identifiers(text, version_v2=catalog.version_v2)
+    used = {i.normalized for i in used_idents}
+    version_entries = [e for e in catalog.entries if e.token and e.identifier.kind == "version"]
+    skip_bulk_versions = len(version_entries) > _BULK_VERSION_THRESHOLD and any(
+        e.identifier.normalized in used for e in version_entries
+    )
     found: list[tuple[str, str, str]] = []
     for entry in catalog.entries:
         if not entry.token or entry.identifier.kind not in IMPORTANT_KINDS:
+            continue
+        if skip_bulk_versions and entry.identifier.kind == "version":
             continue
         if entry.identifier.normalized not in used:
             found.append((entry.token, entry.identifier.raw, entry.identifier.kind))
