@@ -681,13 +681,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         threading.Thread(target=_warmup_pir_caches, name="pir-list-warmup", daemon=True).start()
 
-    # ダッシュボード overview の温め (既定の窓 7 日)。起動を遅らせず、失敗しても起動は続く。
-    # READ_ONLY でも読み取りだけの計算なので行う (scheduler には依存しない)。
+    # ダッシュボード overview と注目すべき脆弱性の温め (既定の窓 7 日)。
+    # 起動を遅らせず、失敗しても起動は続く。READ_ONLY でも読み取りだけの計算なので行う。
     if not os.environ.get("PYTEST_CURRENT_TEST"):
+        from src.ui.api.vulnerabilities import warm_notable_vulnerabilities
         from src.ui.services.overview_cache import overview_cache
 
         threading.Thread(
             target=overview_cache.warm, args=(7,), name="overview-warmup", daemon=True
+        ).start()
+        threading.Thread(
+            target=warm_notable_vulnerabilities, name="notable-vuln-warmup", daemon=True
         ).start()
 
     _log.info("ui_app_started", project_root=str(project_root))

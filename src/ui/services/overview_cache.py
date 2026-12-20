@@ -102,4 +102,10 @@ def _build(window: int) -> dict[str, Any]:
     return build_overview(window_days=window)
 
 
-overview_cache = OverviewCache(_build)
+# 本番の singleton は 5 分で裏更新し、24 時間以内は同期ブロックせず即返却 (SWR) する。
+# (クラス既定の FRESH_SECONDS / MAX_STALE_SECONDS は既存契約テスト互換のため維持)
+overview_cache = OverviewCache(
+    _build,
+    fresh_seconds=300.0,
+    max_stale_seconds=86400.0,
+)
