@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Response
 from src.assessment.salience import salience
 from src.assessment.situation_store import RevisionRow, SituationStore
 from src.assessment.stateful import _revision_to_judgment
+from src.ui.services.swr_cache import SwrCache
 
 situations_api = APIRouter(prefix="/api/v1/situations", tags=["situations"])
 
@@ -38,41 +39,50 @@ def _rev_dict(r: RevisionRow) -> dict[str, Any]:
     }
 
 
+_situations_list_cache: SwrCache[tuple[str, ...], dict[str, Any]] = SwrCache(
+    name="situations-list", fresh_seconds=300.0, max_entries=16
+)
+
+
 @situations_api.get("")
 def list_situations(status: str = "active,dormant") -> dict[str, Any]:
-    """追跡中の情勢一覧 (salience 降順)。status は CSV (active/dormant/closed)。"""
-    statuses = tuple(s.strip() for s in status.split(",") if s.strip())
-    store = SituationStore()
-    rows = store.load_situations(statuses or ("active", "dormant"))  # type: ignore[arg-type]
-    # 観測と判断は別状態: 総件数 (割当) と評価済み件数を分けて返す (UI が正直に表示する)。
-    state_counts = store.evidence_state_counts([r.situation_id for r in rows])
-    items: list[dict[str, Any]] = []
-    for r in rows:
-        latest = store.latest_revision(r.situation_id)
-        sal = 0.0
-        if latest is not None:
-            j = _revision_to_judgment(r.situation_id, latest, domain=r.domain)
-            sal = salience(j)
-        counts = state_counts.get(r.situation_id, {})
-        items.append(
-            {
-                "situation_id": r.situation_id,
-                "title": r.title,
-                "domain": r.domain,
-                "status": r.status,
-                "kind": r.kind,
-                "track": r.track,
-                "pir_ids": list(r.pir_ids),
-                "opened_at": r.opened_at,
-                "last_evidence_at": r.last_evidence_at,
-                "evidence_count": counts.get("total", 0),
-                "assessed_count": counts.get("assessed", 0),
-                "salience": round(sal, 2),
-                "latest": _rev_dict(latest) if latest else None,
-            }
-        )
-    items.sort(key=lambda x: (-x["salience"], x["situation_id"]))
-    return {"situations": items, "total": len(items)}
+    """追跡中の情勢一覧 (salience 降順、SWR キャッシュ付き)。"""
+    statuses = tuple(s.strip() for s in status.split(",") if s.strip()) or ("active", "dormant")
+
+    def _compute() -> dict[str, Any]:
+        store = SituationStore()
+        rows = store.load_situations(statuses)  # type: ignore[arg-type]
+        # 観測と判断は別状態: 総件数 (割当) と評価済み件数を分けて返す (UI が正直に表示する)。
+        state_counts = store.evidence_state_counts([r.situation_id for r in rows])
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            latest = store.latest_revision(r.situation_id)
+            sal = 0.0
+            if latest is not None:
+                j = _revision_to_judgment(r.situation_id, latest, domain=r.domain)
+                sal = salience(j)
+            counts = state_counts.get(r.situation_id, {})
+            items.append(
+                {
+                    "situation_id": r.situation_id,
+                    "title": r.title,
+                    "domain": r.domain,
+                    "status": r.status,
+                    "kind": r.kind,
+                    "track": r.track,
+                    "pir_ids": list(r.pir_ids),
+                    "opened_at": r.opened_at,
+                    "last_evidence_at": r.last_evidence_at,
+                    "evidence_count": counts.get("total", 0),
+                    "assessed_count": counts.get("assessed", 0),
+                    "salience": round(sal, 2),
+                    "latest": _rev_dict(latest) if latest else None,
+                }
+            )
+        items.sort(key=lambda x: (-x["salience"], x["situation_id"]))
+        return {"situations": items, "total": len(items)}
+
+    return _situations_list_cache.get_or_compute(statuses, _compute)
 
 
 @situations_api.get("/by-article/{article_id:path}")

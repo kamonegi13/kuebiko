@@ -17,7 +17,8 @@ NOW = datetime.now(UTC)
 
 _SCHEMA = """
 CREATE TABLE articles (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id TEXT, title TEXT,
-  url TEXT, category TEXT, status TEXT, analysis_only TEXT, created_at TEXT, published_at TEXT);
+  url TEXT, category TEXT, status TEXT, analysis_only TEXT, created_at TEXT, published_at TEXT,
+  subject_actor_ids TEXT, article_type TEXT);
 CREATE TABLE article_entities (article_id TEXT, entity_type TEXT, value TEXT);
 CREATE TABLE article_importance_v2 (article_id TEXT, severity TEXT, severity_basis TEXT, jp TEXT);
 CREATE TABLE article_kinds (article_id TEXT, kind TEXT);

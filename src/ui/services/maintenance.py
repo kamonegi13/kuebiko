@@ -63,6 +63,8 @@ def run_logs_retention_days() -> int:
         _log.warning("run_logs_retention_days_invalid", value_type="non_positive")
         return _DEFAULT_RUN_LOGS_RETENTION_DAYS
     return days
+
+
 # 認証の監査証跡 (2026-08-02)。run_logs より長い 180 日 — 不正アクセスの発覚は
 # 遅れる前提で、遡って調べられる期間を確保する。
 _ACCESS_AUDIT_RETENTION_DAYS = 180
@@ -147,6 +149,8 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
         # 主体の決定論補完の安全網 (主経路は ransomware_ingest 直後)。
         # 週次収穫ジョブ撤収 (2026-08-22) に伴い日次衛生へ移設した
         backfill = _run_subject_backfill_safety_net(repo)
+        # 2026-12-20 監査: 連続 520 / feed_summary フォールバック媒体の自動検知 → ops_notices
+        degraded_feeds = _check_feed_extraction_degradation(repo)
         _log.info(
             "daily_maintenance_done",
             purged_logs=purged_logs,
@@ -167,9 +171,66 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
             purged_grok_attempts=purged_grok_attempts,
             purged_llm_usage=purged_llm_usage,
             subject_backfilled=backfill,
+            degraded_feeds=degraded_feeds,
         )
     except Exception as e:  # noqa: BLE001 — 衛生バッチの失敗で scheduler を汚さない
         _log.error("daily_maintenance_failed", error=str(e))
+
+
+_FEED_DEGRADATION_MIN_ARTICLES = 15
+_FEED_DEGRADATION_RATIO = 0.80
+
+
+def _check_feed_extraction_degradation(repo: RunHistoryRepository) -> list[str]:
+    """直近 7 日で本文抽出失敗 / feed_summary フォールバックが 80% 以上の媒体を ops_notices へ記録。
+
+    Cloudflare 520 やペイウォール化で本文が読めなくなった媒体を静かに放置せず、
+    日次メンテナンスで自動可視化する (2026-12-20 監査)。失敗しても衛生バッチは止めない。
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from src.ui.services.ops_notify import record_ops_notice
+
+    since = (datetime.now(UTC) - timedelta(days=7)).isoformat()
+    degraded: list[str] = []
+    try:
+        with repo._connect() as con:  # noqa: SLF001
+            rows = con.execute(
+                """
+                SELECT feed_title,
+                       COUNT(*) AS total,
+                       SUM(CASE WHEN status = 'extract_failed'
+                                  OR body_source = 'feed_summary'
+                                  OR extraction_failure_reason = 'http_error_520'
+                                THEN 1 ELSE 0 END) AS bad
+                  FROM articles
+                 WHERE datetime(created_at) >= datetime(?)
+                   AND feed_title IS NOT NULL AND feed_title <> ''
+                 GROUP BY feed_title
+                HAVING COUNT(*) >= ?
+                """,
+                (since, _FEED_DEGRADATION_MIN_ARTICLES),
+            ).fetchall()
+        for r in rows:
+            total = int(r["total"] or 0)
+            bad = int(r["bad"] or 0)
+            if total > 0 and (bad / total) >= _FEED_DEGRADATION_RATIO:
+                title = str(r["feed_title"])
+                degraded.append(title)
+                record_ops_notice(
+                    kind="feed_extraction_degraded",
+                    severity="warning",
+                    title=f"本文抽出劣化を検知: {title}",
+                    body=(
+                        f"直近 7 日間で {bad}/{total} 件 ({bad / total * 100:.0f}%) が "
+                        "extract_failed / feed_summary / http_error_520 になっています。"
+                        "Playwright 化またはソース見直しを検討してください。"
+                    ),
+                    repo=repo,
+                )
+    except Exception as e:  # noqa: BLE001
+        _log.warning("feed_extraction_degradation_check_failed", error=str(e))
+    return degraded
 
 
 def _run_subject_backfill_safety_net(repo: RunHistoryRepository) -> int:

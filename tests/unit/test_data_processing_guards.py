@@ -165,3 +165,42 @@ class TestPairJudgeMaxTokens:
         assert res is True
         assert captured["max_tokens"] == _PAIR_JUDGE_MAX_TOKENS
         assert _PAIR_JUDGE_MAX_TOKENS <= 512
+
+
+class TestFeedSummarySourceBreakdownGate:
+    def _member(self, aid: str, feed: str, body_source: str) -> Any:
+        from src.eventnews.models import MemberArticle
+
+        return MemberArticle(
+            article_id=aid,
+            title="t",
+            url=f"https://{feed}.example/1",
+            feed_title=feed,
+            feed_url=f"https://{feed}.example/rss",
+            host=f"{feed}.example",
+            importance="high",
+            category="breach",
+            status="posted",
+            anchor_ts=datetime(2026, 12, 20, tzinfo=UTC),
+            summary="s",
+            body="b",
+            entities=frozenset(),
+            body_source=body_source,
+        )
+
+    def test_feed_summary_does_not_inflate_multi_source_independent_count(self) -> None:
+        from src.eventnews.state import compute_source_breakdown
+
+        members = [
+            self._member("a1", "bleeping", "article"),
+            self._member("a2", "gbhackers", "feed_summary"),
+        ]
+        bd = compute_source_breakdown(members)
+        assert bd.independent == 1
+
+    def test_solo_feed_summary_still_counts_as_one(self) -> None:
+        from src.eventnews.state import compute_source_breakdown
+
+        members = [self._member("a1", "scmp", "feed_summary")]
+        bd = compute_source_breakdown(members)
+        assert bd.independent == 1

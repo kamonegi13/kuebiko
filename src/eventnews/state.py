@@ -70,8 +70,15 @@ def compute_source_breakdown(members: Sequence[MemberArticle]) -> SourceBreakdow
     未分類を 0 と見せない (NOT NULL DEFAULT 0 で型として保証、§8) — メンバーが無ければ
     independent=0 / state_media=0 / unclassified=0 / best_tier='unknown' を返す。
     """
+    # 2026-12-20 監査: 本文抽出失敗で RSS 断片にフォールバックした記事 (body_source='feed_summary')
+    # が複数媒体事象の independent_sources を水増しするのを防ぐ。全文取得済みメンバーが 1 件でも
+    # ある場合は feed_summary のみメンバーを独立媒体カウントから除外する (全件 feed_summary の
+    # 単独事象では 0 に落とさず従来どおり数える)。
+    full_body_members = [m for m in members if m.body_source != "feed_summary"]
+    effective_members = full_body_members if full_body_members else members
+
     tier_by_key: dict[str, SourceTier] = {}
-    for m in members:
+    for m in effective_members:
         key = _source_key(m)
         if not key:
             continue

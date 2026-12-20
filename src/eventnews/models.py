@@ -158,6 +158,9 @@ class MemberArticle:
     # 記事の種別 (event_kind、article_kinds のキャッシュ。空 = 未分類)。2026-10-02 から
     # まとめ記事を群化に参加させない判定に使う
     kind: str = ""
+    # 本文の取得元 ('article' / 'feed_summary' 等)。feed_summary のみのフォールバック記事が
+    # 複数媒体事象の independent_sources を水増しするのを防ぐ (2026-12-20 監査)。
+    body_source: str = ""
 
     @property
     def is_roundup(self) -> bool:

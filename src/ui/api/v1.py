@@ -272,6 +272,12 @@ _situation_cache: SwrCache[tuple[str, int], dict[str, Any]] = SwrCache(
 _retrospect_cache: SwrCache[int, dict[str, Any]] = SwrCache(
     name="retrospect", fresh_seconds=300.0, max_entries=32
 )
+_synthesis_by_nation_cache: SwrCache[str, dict[str, Any]] = SwrCache(
+    name="synthesis-by-nation", fresh_seconds=300.0, max_entries=8
+)
+_synthesis_cache: SwrCache[str, dict[str, Any]] = SwrCache(
+    name="synthesis", fresh_seconds=300.0, max_entries=8
+)
 
 
 @api.get("/pmesii")
@@ -361,17 +367,16 @@ def get_situation(nation: str = "", time: str = "90") -> dict[str, Any]:
 
 @api.get("/synthesis/by-nation")
 def get_synthesis_by_nation(period_type: str = "weekly") -> dict[str, Any]:
-    """脅威状況画面 (段 2): 現況の判定と関連事案を注視 4 カ国 + 横断に構造化して返す。"""
+    """脅威状況画面 (段 2): 現況の判定と関連事案を注視 4 カ国 + 横断に構造化して返す (SWR)。"""
     from src.ui.services.synthesis_by_nation import build_synthesis_by_nation
 
-    return build_synthesis_by_nation(RunHistoryRepository(), period_type=period_type)
+    return _synthesis_by_nation_cache.get_or_compute(
+        period_type,
+        lambda: build_synthesis_by_nation(RunHistoryRepository(), period_type=period_type),
+    )
 
 
-@api.get("/synthesis")
-def get_synthesis(period_type: str = "weekly") -> dict[str, Any]:
-    """Synthesis tab data。"""
-    if period_type not in ("daily", "weekly", "monthly"):
-        period_type = "weekly"
+def _compute_synthesis(period_type: str) -> dict[str, Any]:
     repo = RunHistoryRepository()
     latest = repo.get_latest_synthesis(period_type=period_type)
     if latest is None:
@@ -467,6 +472,14 @@ def get_synthesis(period_type: str = "weekly") -> dict[str, Any]:
         "axes_evidence": axes_evidence,
         "tradecraft": tradecraft,
     }
+
+
+@api.get("/synthesis")
+def get_synthesis(period_type: str = "weekly") -> dict[str, Any]:
+    """Synthesis tab data (SWR キャッシュ付き、情報欠損なし)。"""
+    if period_type not in ("daily", "weekly", "monthly"):
+        period_type = "weekly"
+    return _synthesis_cache.get_or_compute(period_type, lambda: _compute_synthesis(period_type))
 
 
 @api.get("/retrospect")
