@@ -245,6 +245,13 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
         "n20 T5。facts・caveats・discrepancies に出典の原文の逐語 anchor を足した版。"
         "旗 FACT_ANCHOR=on / shadow のときだけ使う (既定 off、src/eventnews/fact_anchor.py)",
     ),
+    "prompts/eventnews/refine_v8.j2": FileInfo(
+        "事象ニュース",
+        "事象ニュース精製 v8 (anchor + subject)",
+        "帰属の関門 step 2。v7 + 行ごとの subject (言う・する主体の原文の表記)。"
+        "旗 EVENTNEWS_SUBJECT_SCHEMA=1 かつ FACT_ANCHOR=on のときだけ使う (既定 0、"
+        "src/eventnews/subject_gate.py)",
+    ),
     "prompts/synthesis/render_v9.j2": FileInfo(
         "状況総括 (synthesis)",
         "narrative 射影 v9 (節の部品)",

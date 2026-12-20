@@ -6,6 +6,14 @@
   (runner が「版を書かない」に倒す — 空の本文は出せない)。
 - shadow: 本番 (v6) の版を書いた後に v7 を別に生成し、関門の件数だけを log に残す
   (``eventnews_fact_anchor_shadow``。本文・anchor は log に出さない)。配信は変わらない。
+
+帰属の関門 (旗 ``EVENTNEWS_ENTITY_GATE``、``entity_grounding``) は上の 2 つの経路の中で効く:
+on = 違反の行も落とす (number_unsupported と同じく作り直しはしない) / shadow = 落とさず件数だけ
+``eventnews_entity_gate_shadow`` に残す / off = 従来と同一。
+
+eventnews-v8 (旗 ``EVENTNEWS_SUBJECT_SCHEMA=1``、FACT_ANCHOR=on のときだけ): on の経路で
+refine_v8.j2 と ``SubjectEventNewsDraft`` を使い、主体の関門 (``subject_gate``) の違反の行も落とす
+(作り直しはしない)。shadow の経路 (FACT_ANCHOR=shadow) は v7 のまま。
 """
 
 from __future__ import annotations
@@ -14,9 +22,12 @@ from collections.abc import Sequence
 
 import structlog
 
+from src.cti.actor_normalizer import load_actor_aliases
 from src.eventnews import fact_anchor
+from src.eventnews.entity_grounding import EntityGate
 from src.eventnews.generator import (
     _PROMPT_TEMPLATE_V7,
+    _PROMPT_TEMPLATE_V8,
     EVENT_NEWS_MAX_TOKENS,
     build_prompt,
     prompt_member_texts,
@@ -25,21 +36,89 @@ from src.eventnews.generator import (
 from src.eventnews.list_dedup import dedup_draft
 from src.eventnews.models import EventNewsDraft, MemberArticle
 from src.tools.llm_client import LLMClient, LLMError
+from src.tools.n20_flags import (
+    FlagMode,
+    eventnews_entity_gate_mode,
+    eventnews_subject_schema_on,
+)
 
 _log = structlog.get_logger(__name__)
 
 PROMPT_VERSION_V7 = "eventnews-v7"
+PROMPT_VERSION_V8 = "eventnews-v8"
 
 
-async def _call(llm: LLMClient, prompt: str) -> fact_anchor.AnchoredEventNewsDraft:
+async def _call(
+    llm: LLMClient,
+    prompt: str,
+    schema: type[fact_anchor.AnchoredEventNewsDraft] = fact_anchor.AnchoredEventNewsDraft,
+) -> fact_anchor.AnchoredEventNewsDraft:
     out: fact_anchor.AnchoredEventNewsDraft = await llm.generate_structured(
         prompt=prompt,
-        schema=fact_anchor.AnchoredEventNewsDraft,
+        schema=schema,
         temperature=0.2,
         max_tokens=EVENT_NEWS_MAX_TOKENS,
         think=False,
     )
     return out
+
+
+def _entity_gate(selected: Sequence[MemberArticle], mode: FlagMode) -> EntityGate | None:
+    """旗が off なら None (従来と同一)。媒体名は出典欄として違反に数えない。"""
+    if mode == "off":
+        return None
+    return EntityGate(
+        actors=load_actor_aliases(),
+        attribution="\n".join(m.feed_title for m in selected),
+    )
+
+
+def _log_entity_shadow(
+    raw: fact_anchor.AnchoredEventNewsDraft,
+    texts: dict[int, str],
+    gate: EntityGate,
+    kept: fact_anchor.AnchorGateResult,
+    *,
+    path: str,
+    item_id: str = "",
+) -> None:
+    """shadow: 帰属の違反の件数と、従来の関門を通った行のうち追加で落ちる行の数 (本文なし)。"""
+    probe = fact_anchor.apply_anchor_gate(raw, texts, drop=False, entity_gate=gate)
+    flagged = {(i.section, i.position) for i in probe.issues if i.kind in fact_anchor.ENTITY_KINDS}
+    others = {
+        (i.section, i.position) for i in kept.issues if i.kind not in fact_anchor.ENTITY_KINDS
+    }
+    _log.info(
+        "eventnews_entity_gate_shadow",
+        path=path,
+        item_id=item_id,
+        entity=fact_anchor.entity_issue_counts(probe.issues),
+        lines_flagged=len(flagged),
+        would_drop_extra=len(flagged - others),
+    )
+
+
+async def _generate_with_hedge_retry(
+    llm: LLMClient,
+    prompt: str,
+    schema: type[fact_anchor.AnchoredEventNewsDraft],
+    texts: dict[int, str],
+    *,
+    entity_gate: EntityGate | None,
+    subject_gate: EntityGate | None,
+) -> tuple[fact_anchor.AnchoredEventNewsDraft, bool]:
+    """生成し、留保語の脱落があれば 1 回だけ作り直す (違反が減った方を採る)。"""
+    raw = await _call(llm, prompt, schema)
+    probe = fact_anchor.apply_anchor_gate(
+        raw, texts, drop=False, entity_gate=entity_gate, subject_gate=subject_gate
+    )
+    if not probe.hedge_issues:
+        return raw, False
+    again = await _call(llm, prompt + "\n\n" + fact_anchor.hedge_rewrite_hint(probe), schema)
+    again_issues = fact_anchor.apply_anchor_gate(
+        again, texts, drop=False, entity_gate=entity_gate, subject_gate=subject_gate
+    ).issues
+    return (again if len(again_issues) < len(probe.issues) else raw), True
 
 
 async def generate_anchored_draft(
@@ -49,28 +128,35 @@ async def generate_anchored_draft(
     *,
     rewrite_hint: str = "",
 ) -> EventNewsDraft:
-    """v7 で生成し、anchor の関門を通した本番の形 (anchor なし) を返す。"""
+    """v7 (旗で v8) で生成し、anchor の関門を通した本番の形 (anchor・subject なし) を返す。"""
     selected, _ = select_members(members)
     texts = prompt_member_texts(selected)
+    v8 = eventnews_subject_schema_on()
+    template = _PROMPT_TEMPLATE_V8 if v8 else _PROMPT_TEMPLATE_V7
+    schema = fact_anchor.SubjectEventNewsDraft if v8 else fact_anchor.AnchoredEventNewsDraft
     prompt = build_prompt(
-        members, allowed_identifiers_text, rewrite_hint=rewrite_hint, template=_PROMPT_TEMPLATE_V7
+        members, allowed_identifiers_text, rewrite_hint=rewrite_hint, template=template
     )
-    raw = await _call(llm, prompt)
-    probe = fact_anchor.apply_anchor_gate(raw, texts, drop=False)
-    retried = False
-    if probe.hedge_issues:
-        retried = True
-        again = await _call(llm, prompt + "\n\n" + fact_anchor.hedge_rewrite_hint(probe))
-        if len(fact_anchor.apply_anchor_gate(again, texts, drop=False).issues) < len(probe.issues):
-            raw = again
-    result = fact_anchor.apply_anchor_gate(raw, texts, drop=True)
+    mode = eventnews_entity_gate_mode()
+    gate = _entity_gate(selected, mode)
+    applied = gate if mode == "on" else None
+    subject = _entity_gate(selected, "on") if v8 else None
+    raw, retried = await _generate_with_hedge_retry(
+        llm, prompt, schema, texts, entity_gate=applied, subject_gate=subject
+    )
+    result = fact_anchor.apply_anchor_gate(
+        raw, texts, drop=True, entity_gate=applied, subject_gate=subject
+    )
     _log.info(
         "eventnews_fact_anchor_gate",
+        prompt_version=PROMPT_VERSION_V8 if v8 else PROMPT_VERSION_V7,
         dropped=result.dropped,
         retried=retried,
         issues=fact_anchor.issue_counts(result.issues),
         facts=len(result.draft.facts),
     )
+    if mode == "shadow" and gate is not None:
+        _log_entity_shadow(raw, texts, gate, result, path="on")
     if not result.draft.facts:
         raise LLMError("fact_anchor: all facts dropped by the anchor gate")
     draft, removed = dedup_draft(result.draft)
@@ -88,7 +174,8 @@ async def shadow_measure(
 ) -> None:
     """shadow: v7 を別に生成して関門の件数だけ記録する。失敗は log のみ (本番を止めない)。"""
     try:
-        texts = prompt_member_texts(select_members(selected)[0])
+        chosen = select_members(selected)[0]
+        texts = prompt_member_texts(chosen)
         prompt = build_prompt(selected, allowed_identifiers_text, template=_PROMPT_TEMPLATE_V7)
         raw = await _call(llm, prompt)
         result = fact_anchor.apply_anchor_gate(raw, texts, drop=True)
@@ -104,3 +191,6 @@ async def shadow_measure(
         issues=fact_anchor.issue_counts(result.issues),
         facts_after=len(result.draft.facts),
     )
+    gate = _entity_gate(chosen, eventnews_entity_gate_mode())
+    if gate is not None:
+        _log_entity_shadow(raw, texts, gate, result, path="shadow", item_id=item_id)

@@ -9,7 +9,9 @@
 行を学習が正例として教える / 本番が通す行を学習が捨てる)。共有するもの:
 - event_news: anchor の照合 (``fact_anchor.line_issues`` = ``normalize_for_match``・その行の
   ``source_index`` の記事だけ・strip 後の長さ・留保語・数値)。記事の本文はプロンプトから
-  ``generator.parse_prompt_member_texts`` で読み戻す
+  ``generator.parse_prompt_member_texts`` で読み戻す。eventnews-v8 のプロンプト (出力例に
+  ``"subject":`` がある) の行は ``subject`` を必須とし、主体の関門 (``subject_gate``、辞書の
+  アクター + プロンプトの媒体名) も本番と同じ ``line_issues(subject_gate=…)`` で当てる
 - synthesis: ``slot_render.BANNED_IN_CLAUSE`` / ``causal_unsupported`` / wanted (変化した判定 +
   継続中の判定、``prompt_wanted_ids``) の全件の網羅
 - spotlight: ``staged`` の anchor 照合・index の範囲・件数 (候補 < 5 件は候補の件数まで)・
@@ -23,6 +25,7 @@ Spotlight は利用者判断 U-A: 観点は a|b だけを LLM が書き、(c) �
 
 from __future__ import annotations
 
+import functools
 import re
 import sys
 from collections.abc import Callable
@@ -33,6 +36,7 @@ from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.cti.actor_normalizer import ActorAliasRegistry, load_actor_aliases  # noqa: E402
 from src.digest.recap_points import (  # noqa: E402
     HEADING_MAX_CHARS,
     RecapPointsOutput,
@@ -41,7 +45,10 @@ from src.digest.recap_points import (  # noqa: E402
 )
 from src.digest.recap_render import thin_sections, uncited_articles  # noqa: E402
 from src.eventnews import fact_anchor  # noqa: E402
+from src.eventnews.entity_grounding import EntityGate  # noqa: E402
 from src.eventnews.generator import parse_prompt_member_texts  # noqa: E402
+from src.eventnews.v8_gate import is_hard, prompt_members, v8_issues  # noqa: E402
+from src.eventnews.v8_rows import V8_PROMPT_MARKER, EventNewsDraftV8  # noqa: E402
 from src.spotlight import staged  # noqa: E402
 from src.synthesis.grounded.slot_render import (  # noqa: E402
     BANNED_IN_CLAUSE,
@@ -100,36 +107,126 @@ def _keys(j: dict[str, Any], keys: frozenset[str]) -> list[str]:
 # --- event_news ------------------------------------------------------------
 
 
-def _event_row_errors(item: Any, section: str, i: int, texts: dict[int, str]) -> list[str]:
+#: eventnews-v8 のプロンプトの印 (出力例の行に subject 欄がある)
+_V8_MARKER = '"subject":'
+_MEMBER_FEED = re.compile(r"^\[\d+\] \*\*.*\*\* \((.*), [^,()]*\)$", re.M)
+
+
+@functools.lru_cache(maxsize=1)
+def _actors() -> ActorAliasRegistry:
+    return load_actor_aliases()
+
+
+def _subject_gate(user: str) -> EntityGate | None:
+    """v8 のプロンプトなら本番と同じ主体の関門の設定 (媒体名はプロンプトの記事の見出しから)。"""
+    if _V8_MARKER not in user:
+        return None
+    feeds = _MEMBER_FEED.findall(user.split("\n## 識別子カタログ", 1)[0])
+    return EntityGate(actors=_actors(), attribution="\n".join(feeds))
+
+
+def _event_row_errors(
+    item: Any, section: str, i: int, texts: dict[int, str], subject_gate: EntityGate | None = None
+) -> list[str]:
     label = f"{section}[{i}]"
     if not isinstance(item, dict) or "anchor" not in item:
         return [f"anchor_missing:{label}"]
+    if subject_gate is not None and "subject" not in item:
+        return [f"subject_missing:{label}"]
+    model = (
+        fact_anchor.SubjectFactItem if subject_gate is not None else fact_anchor.AnchoredFactItem
+    )
     try:
-        row = fact_anchor.AnchoredFactItem.model_validate(item)
+        row = model.model_validate(item)
     except ValidationError:
         return [f"row_fields:{label}"]
-    errs = [f"{k}:{label}" for k in fact_anchor.line_issues(row, texts, section=section)]
+    kinds = fact_anchor.line_issues(row, texts, section=section, subject_gate=subject_gate)
+    errs = [f"{k}:{label}" for k in kinds]
     if section == "facts" and not 1 <= row.source_index <= len(texts):
         errs.append(f"source_index_out_of_range:{label}")
     return errs
+
+
+_V8_BLUF_MAX_SENTENCES = 4
+_OUTLET_COUNT = re.compile(
+    r"媒体のみ|単一の(?:媒体|情報源)|複数の媒体が報じ|\d+\s*媒体(?:が|のみ|で)"
+)
+_CATALOG_ENTRY = re.compile(r"^I(\d+) = (.+?)  \((\w+), 記事", re.M)
+_BARE_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _v8_visible_texts(draft: EventNewsDraftV8) -> list[tuple[str, str]]:
+    """表示される欄 (anchor・subject・date は除く)。"""
+    out = [("headline", draft.headline), ("bluf", draft.bluf)]
+    out += [(f"key_points[{i}]", t) for i, t in enumerate(draft.key_points)]
+    for sec in ("facts", "caveats", "discrepancies"):
+        out += [(f"{sec}[{i}]", row.text) for i, row in enumerate(getattr(draft, sec))]
+    out += [(f"unknowns[{i}]", t) for i, t in enumerate(draft.unknowns)]
+    return out
+
+
+def _v8_format_errors(draft: EventNewsDraftV8, user: str) -> list[str]:
+    """n21 の v8 の形の約束: 識別子の値の直書き・媒体の数の文・BLUF の文の数。
+    短い数だけの値 (CVSS の版 3.0 / 4.0 などの誤登録) は識別子として扱わない。"""
+    entries = [
+        v.strip()
+        for _, v, _ in _CATALOG_ENTRY.findall(user)
+        if not _BARE_NUMBER.fullmatch(v.strip()) and len(v.strip()) >= 5
+    ]
+    errs: list[str] = []
+    for label, text in _v8_visible_texts(draft):
+        low = text.lower()
+        if any(v.lower() in low for v in entries):
+            errs.append(f"identifier_written_directly:{label}")
+        if _OUTLET_COUNT.search(text):
+            errs.append(f"outlet_count_sentence:{label}")
+    sentences = [x for x in re.split(r"(?<=[。．!?！？])", draft.bluf) if x.strip()]
+    if len(sentences) > _V8_BLUF_MAX_SENTENCES:
+        errs.append("bluf_too_long")
+    return errs
+
+
+def _event_news_v8_errors(j: dict[str, Any], user: str) -> list[str]:
+    """n21 の v8 (date / date_role・相違の両側): 本番と同じ ``v8_gate.v8_issues`` の硬い違反。"""
+    try:
+        draft = EventNewsDraftV8.model_validate(j)
+    except ValidationError:
+        return ["v8_row_fields"]
+    members = prompt_members(user)
+    gate = EntityGate(actors=_actors(), attribution=members.attribution)
+    hard = [
+        f"{i.kind}:{i.section}[{i.position}]" for i in v8_issues(draft, members, gate) if is_hard(i)
+    ]
+    return hard + _v8_format_errors(draft, user)
 
 
 def schema_errors_event_news(j: Any, user: str) -> list[str]:
     if not isinstance(j, dict):
         return ["not_object"]
     errs = _keys(j, EVENT_NEWS_KEYS)
+    if V8_PROMPT_MARKER in user:
+        if not str(j.get("bluf") or "").strip():
+            errs.append("empty_bluf")
+        if not parse_prompt_member_texts(user):
+            return errs + ["no_members_in_prompt"]
+        errs += _event_news_v8_errors(j, user)
+        catalog = {int(x) for x in _CATALOG_LINE.findall(user)}
+        if {int(x) for x in _ID_TOKEN.findall("\n".join(_texts(j)))} - catalog:
+            errs.append("identifier_token_not_in_catalog")
+        return errs
     if not str(j.get("bluf") or "").strip():
         errs.append("empty_bluf")
     texts = parse_prompt_member_texts(user)
     if not texts:
         return errs + ["no_members_in_prompt"]
+    subject_gate = _subject_gate(user)
     for section in ANCHORED_SECTIONS:
         items = j.get(section) or []
         if not isinstance(items, list):
             errs.append(f"not_list:{section}")
             continue
         for i, item in enumerate(items):
-            errs += _event_row_errors(item, section, i, texts)
+            errs += _event_row_errors(item, section, i, texts, subject_gate)
     catalog = {int(x) for x in _CATALOG_LINE.findall(user)}
     if {int(x) for x in _ID_TOKEN.findall("\n".join(_texts(j)))} - catalog:
         errs.append("identifier_token_not_in_catalog")
