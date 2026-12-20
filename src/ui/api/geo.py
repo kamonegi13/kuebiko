@@ -8,19 +8,21 @@ READ_ONLY instance でも安全。
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from src.ui.services.swr_cache import SwrCache
+
 geo_api = APIRouter(prefix="/api/v1/geo", tags=["geo"])
 
-# 集計はやや重い (全 posted 記事スキャン) ので overview と同じ in-process cache。
-_TTL_SECONDS = 60.0
-# key = (window_days, threat_class, source_status, min_importance, pmesii), value = (ts, payload)
-_cache: dict[tuple[int, str, str, str, str, str], tuple[float, dict[str, Any]]] = {}
-# key = (window_days, threat_class, source_status, min_importance, time_basis), value = (ts, data)
-_sub_country_cache: dict[tuple[int, str, str, str, str], tuple[float, dict[str, Any]]] = {}
+# 集計はやや重い (全 posted 記事スキャン) ので 5 分 TTL + SWR キャッシュ。
+_cyber_map_cache: SwrCache[tuple[int, str, str, str, str, str], dict[str, Any]] = SwrCache(
+    name="geo-cyber-map", fresh_seconds=300.0, max_entries=64
+)
+_sub_country_cache: SwrCache[tuple[int, str, str, str, str], dict[str, Any]] = SwrCache(
+    name="geo-sub-country", fresh_seconds=300.0, max_entries=64
+)
 
 _THREAT_CLASSES = ("all", "ransomware", "other")
 
@@ -109,21 +111,18 @@ def get_cyber_map(
     imp = _norm_importance(min_importance)
     pm = _norm_pmesii(pmesii)
     tb = "event" if time_basis == "event" else "report"
-    now = time.monotonic()
     key = (window, cls, src, imp, pm, tb)
-    cached = _cache.get(key)
-    if cached is not None and now - cached[0] < _TTL_SECONDS:
-        return cached[1]
-    data = build_cyber_map(
-        window_days=window or None,
-        threat_class=cls,
-        source_status=src,
-        min_importance=imp,
-        pmesii=pm,
-        time_basis=tb,
+    return _cyber_map_cache.get_or_compute(
+        key,
+        lambda: build_cyber_map(
+            window_days=window or None,
+            threat_class=cls,
+            source_status=src,
+            min_importance=imp,
+            pmesii=pm,
+            time_basis=tb,
+        ),
     )
-    _cache[key] = (now, data)
-    return data
 
 
 @geo_api.get("/sub-country-points")
@@ -148,20 +147,17 @@ def get_sub_country_points(
     src = _norm_source_status(source_status)
     imp = _norm_importance(min_importance)
     tb = "event" if time_basis == "event" else "report"
-    now = time.monotonic()
     key = (window, cls, src, imp, tb)
-    cached = _sub_country_cache.get(key)
-    if cached is not None and now - cached[0] < _TTL_SECONDS:
-        return cached[1]
-    data = sub_country_points(
-        window_days=window or None,
-        threat_class=cls,
-        source_status=src,
-        min_importance=imp,
-        time_basis=tb,
+    return _sub_country_cache.get_or_compute(
+        key,
+        lambda: sub_country_points(
+            window_days=window or None,
+            threat_class=cls,
+            source_status=src,
+            min_importance=imp,
+            time_basis=tb,
+        ),
     )
-    _sub_country_cache[key] = (now, data)
-    return data
 
 
 @geo_api.get("/trend")

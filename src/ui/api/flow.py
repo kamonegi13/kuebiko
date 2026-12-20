@@ -16,15 +16,21 @@ from typing import Any
 from fastapi import APIRouter, Query
 
 from src.logging_config import get_logger
+from src.ui.services.swr_cache import SwrCache
 
 flow_api = APIRouter(prefix="/api/v1/flow", tags=["flow"])
 
 _log = get_logger(__name__)
+_flow_cache: SwrCache[int, dict[str, Any]] = SwrCache(
+    name="flow", fresh_seconds=300.0, max_entries=16
+)
 
 
-@flow_api.get("")
-def get_flow(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
-    """情報フロー snapshot (期間内 posted articles が母集合)。"""
+def invalidate_flow_cache() -> None:
+    _flow_cache.invalidate()
+
+
+def _compute_flow(days: int) -> dict[str, Any]:
     from src.cti.router import is_rules_engine_enabled
     from src.cti.routing_rules import load_routing_rules
     from src.pir.evaluator import compute_flow_snapshot
@@ -75,6 +81,12 @@ def get_flow(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
             for ch in channels
         ],
     }
+
+
+@flow_api.get("")
+def get_flow(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+    """情報フロー snapshot (期間内 posted articles が母集合、SWR キャッシュ付き)。"""
+    return _flow_cache.get_or_compute(days, lambda: _compute_flow(days))
 
 
 @flow_api.get("/importance-v2")

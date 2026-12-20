@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
+from src.ui.services.swr_cache import AsyncSwrCache
 
 channels_api = APIRouter(prefix="/api/v1/channels", tags=["channels"])
 
@@ -102,33 +103,41 @@ def get_channels(request: Request) -> dict[str, Any]:
     }
 
 
+_channels_health_cache: AsyncSwrCache[str, dict[str, Any]] = AsyncSwrCache(
+    name="channels-health", fresh_seconds=120.0, max_entries=4
+)
+
+
 @channels_api.get("/health")
 async def channels_health() -> dict[str, Any]:
-    """有効チャンネルの webhook 疎通 (GET 検証・実投稿なし)。URL は返さない。"""
+    """有効チャンネルの webhook 疎通 (GET 検証・実投稿なし、SWR キャッシュ付き)。URL は返さない。"""
     import asyncio
 
     from src.config_loader import load_app_config
     from src.tools.channel_registry import resolve_webhooks
     from src.ui.services.health import check_discord_webhook
 
-    try:
-        config = load_app_config()
-        resolved = resolve_webhooks(config.discord_webhooks)
-    except Exception as e:  # noqa: BLE001 — 疎通表示の失敗で画面を壊さない
-        _log.warning("channels_health_resolve_failed", error=str(e))
-        return {"checks": {}, "error": str(e)}
+    async def _compute() -> dict[str, Any]:
+        try:
+            config = load_app_config()
+            resolved = resolve_webhooks(config.discord_webhooks)
+        except Exception as e:  # noqa: BLE001 — 疎通表示の失敗で画面を壊さない
+            _log.warning("channels_health_resolve_failed", error=str(e))
+            return {"checks": {}, "error": str(e)}
 
-    results = await asyncio.gather(
-        *(check_discord_webhook(ch_id, url) for ch_id, url in resolved.items()),
-        return_exceptions=True,
-    )
-    checks: dict[str, dict[str, str]] = {}
-    for (ch_id, _), result in zip(resolved.items(), results, strict=True):
-        if isinstance(result, BaseException):
-            checks[ch_id] = {"status": "error", "detail": str(result)}
-        else:
-            checks[ch_id] = {"status": result.status, "detail": result.detail}
-    return {"checks": checks, "error": None}
+        results = await asyncio.gather(
+            *(check_discord_webhook(ch_id, url) for ch_id, url in resolved.items()),
+            return_exceptions=True,
+        )
+        checks: dict[str, dict[str, str]] = {}
+        for (ch_id, _), result in zip(resolved.items(), results, strict=True):
+            if isinstance(result, BaseException):
+                checks[ch_id] = {"status": "error", "detail": str(result)}
+            else:
+                checks[ch_id] = {"status": result.status, "detail": result.detail}
+        return {"checks": checks, "error": None}
+
+    return await _channels_health_cache.get_or_compute("health", _compute)
 
 
 # Discord webhook URL として受け付ける prefix (canary/ptb ドメイン含む)。
@@ -178,6 +187,7 @@ def save_channel_webhook(
         update_env(editor.env_path(), {channel.webhook_env_key: url})
     except EnvEditError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    _channels_health_cache.invalidate()
     _log.info("channel_webhook_saved", channel=channel_id, set=bool(url))
     return {
         "saved": True,
@@ -202,5 +212,6 @@ def save_channels(req: SaveChannelsRequest) -> dict[str, Any]:
 
     version = save_config(CHANNELS_CONFIG_KEY, req.channels, note="UI 保存 (チャンネル管理)")
     invalidate_channels_cache()
+    _channels_health_cache.invalidate()
     _log.info("channels_saved", count=len(req.channels), version=version)
     return {"saved": True, "count": len(req.channels), "version": version}

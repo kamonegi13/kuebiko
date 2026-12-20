@@ -26,6 +26,7 @@ from src.ui.services.actor_threat import (
     ActorThreatAssessment,
     fetch_mission_threat_assessments,
 )
+from src.ui.services.swr_cache import SwrCache
 from src.ui.services.threat_operations import (
     ActorActivity,
     actor_canonical_lookup,
@@ -259,80 +260,103 @@ def get_actor_detail(  # sync def = threadpool 実行 (同上)
     }
 
 
+_pmesii_cache: SwrCache[tuple[int, str], dict[str, Any]] = SwrCache(
+    name="pmesii", fresh_seconds=300.0, max_entries=32
+)
+_situation_nations_cache: SwrCache[int, dict[str, Any]] = SwrCache(
+    name="situation-nations", fresh_seconds=300.0, max_entries=16
+)
+_situation_cache: SwrCache[tuple[str, int], dict[str, Any]] = SwrCache(
+    name="situation", fresh_seconds=300.0, max_entries=64
+)
+_retrospect_cache: SwrCache[int, dict[str, Any]] = SwrCache(
+    name="retrospect", fresh_seconds=300.0, max_entries=32
+)
+
+
 @api.get("/pmesii")
 def get_pmesii(
     time: str = "30",
     axis: str = "",
 ) -> dict[str, Any]:
-    """PMESII axes cards + synthesis context bar 用 data。"""
+    """PMESII axes cards + synthesis context bar 用 data (SWR キャッシュ付き)。"""
     from src.ui.routers.intel_graph import _build_pmesii_cards
 
     lookback = _parse_lookback(time)
-    lookback_hours = lookback * 24
-    baseline_weeks = max(1, min(8, lookback // 7))
-    cards, non_empty = _build_pmesii_cards(
-        lookback_hours=lookback_hours,
-        baseline_weeks=baseline_weeks,
-        focused_axis=axis,
-    )
-    # synthesis context
-    repo = RunHistoryRepository()
-    daily = repo.get_latest_synthesis(period_type="daily")
-    weekly = repo.get_latest_synthesis(period_type="weekly")
-    latest: StatusSynthesisRecord | None
-    if daily is not None and (weekly is None or daily.generated_at >= weekly.generated_at):
-        latest = daily
-        kind = "daily"
-    else:
-        latest = weekly
-        kind = "weekly"
-    synth_ctx: dict[str, Any] | None = None
-    if latest is not None:
-        synth_ctx = {
-            "kind": kind,
-            "headline": latest.headline,
-            "weight_section": latest.weight_section,
-            # Phase Diamond fix: ISO 形式 (UTC tz info 込み) で返し、frontend で formatJst 経由表示
-            # 旧 strftime は timezone 変換を行わず UTC を local 表記していたため 9 時間ずれていた
-            "period_start": latest.period_start.isoformat(),
-            "period_end": latest.period_end.isoformat(),
-            "generated_at": latest.generated_at.isoformat(),
-            "article_count": latest.article_count,
-            **truncation_fields(latest),
+
+    def _compute() -> dict[str, Any]:
+        lookback_hours = lookback * 24
+        baseline_weeks = max(1, min(8, lookback // 7))
+        cards, non_empty = _build_pmesii_cards(
+            lookback_hours=lookback_hours,
+            baseline_weeks=baseline_weeks,
+            focused_axis=axis,
+        )
+        # synthesis context
+        repo = RunHistoryRepository()
+        daily = repo.get_latest_synthesis(period_type="daily")
+        weekly = repo.get_latest_synthesis(period_type="weekly")
+        latest: StatusSynthesisRecord | None
+        if daily is not None and (weekly is None or daily.generated_at >= weekly.generated_at):
+            latest = daily
+            kind = "daily"
+        else:
+            latest = weekly
+            kind = "weekly"
+        synth_ctx: dict[str, Any] | None = None
+        if latest is not None:
+            synth_ctx = {
+                "kind": kind,
+                "headline": latest.headline,
+                "weight_section": latest.weight_section,
+                # ISO 形式 (UTC tz 込み) で返し frontend で formatJst 経由表示
+                "period_start": latest.period_start.isoformat(),
+                "period_end": latest.period_end.isoformat(),
+                "generated_at": latest.generated_at.isoformat(),
+                "article_count": latest.article_count,
+                **truncation_fields(latest),
+            }
+        return {
+            "cards": cards,
+            "lookback_hours": lookback_hours,
+            "baseline_weeks": baseline_weeks,
+            "non_empty_count": non_empty,
+            "focused_axis": axis,
+            "synthesis": synth_ctx,
         }
-    return {
-        "cards": cards,
-        "lookback_hours": lookback_hours,
-        "baseline_weeks": baseline_weeks,
-        "non_empty_count": non_empty,
-        "focused_axis": axis,
-        "synthesis": synth_ctx,
-    }
+
+    return _pmesii_cache.get_or_compute((lookback, axis), _compute)
 
 
 @api.get("/situation/nations")
 def get_situation_nations(time: str = "90") -> dict[str, Any]:
-    """国家中心 情勢ボードのセレクタ: サイバー/地政学を持つ国の件数一覧。"""
+    """国家中心 情勢ボードのセレクタ: サイバー/地政学を持つ国の件数一覧 (SWR キャッシュ付き)。"""
     from src.ui.services.situation import list_nations
 
     days = _parse_lookback(time)
-    return {"nations": list_nations(window_days=days or None)}
+    return _situation_nations_cache.get_or_compute(
+        days, lambda: {"nations": list_nations(window_days=days or None)}
+    )
 
 
 @api.get("/situation")
 def get_situation(nation: str = "", time: str = "90") -> dict[str, Any]:
-    """国家中心 情勢: サイバー面(APT) + 地政学面(当事国) + テンポ(日次)を相関して返す。"""
+    """国家中心 情勢: サイバー面(APT) + 地政学面(当事国) + テンポ(日次)を相関して返す (SWR)。"""
     from src.ui.services.situation import list_nations, situation_by_nation
 
     days = _parse_lookback(time)
     nat = nation.strip().upper()
     if not (len(nat) == 2 and nat.isalpha()):
         # 国未指定: セレクタ先頭の国を既定にする (空ボードを避ける)。
-        nations = list_nations(window_days=days or None)
+        nations = _situation_nations_cache.get_or_compute(
+            days, lambda: {"nations": list_nations(window_days=days or None)}
+        )["nations"]
         if not nations:
             return {"nation": "", "label": "", "cyber": None, "geopolitical": None}
         nat = str(nations[0]["iso"])
-    return situation_by_nation(nat, window_days=days or None)
+    return _situation_cache.get_or_compute(
+        (nat, days), lambda: situation_by_nation(nat, window_days=days or None)
+    )
 
 
 @api.get("/synthesis/by-nation")
@@ -447,14 +471,16 @@ def get_synthesis(period_type: str = "weekly") -> dict[str, Any]:
 
 @api.get("/retrospect")
 def get_retrospect(weeks_ago: int = Query(default=1, ge=0, le=52)) -> dict[str, Any]:
-    """Phase 6 過去参照: ``weeks_ago`` 週前の振り返りスナップショット。
+    """Phase 6 過去参照: ``weeks_ago`` 週前の振り返りスナップショット (SWR キャッシュ付き)。
 
     その週の synthesis (状況総括) + 主要記事 + 活動 actor + forecast 指標の的中結果を
     既存データから再構成する time-machine。read-only。
     """
     from src.ui.services.retrospect import build_retrospect
 
-    return build_retrospect(RunHistoryRepository(), weeks_ago=weeks_ago)
+    return _retrospect_cache.get_or_compute(
+        weeks_ago, lambda: build_retrospect(RunHistoryRepository(), weeks_ago=weeks_ago)
+    )
 
 
 @api.get("/brief-context")

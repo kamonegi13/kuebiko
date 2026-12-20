@@ -42,6 +42,7 @@ from src.ui.services.file_editor import EditError, FileEditor
 from src.ui.services.health import run_all_checks
 from src.ui.services.pipelines_editor import PipelinesEditError, get_pipelines_editor
 from src.ui.services.subscription_analytics import fetch_all_feed_stats
+from src.ui.services.swr_cache import AsyncSwrCache, SwrCache
 
 _log = get_logger(__name__)
 
@@ -406,31 +407,46 @@ def _model_end_state() -> dict[str, Any]:
     }
 
 
+_health_status_cache: AsyncSwrCache[str, dict[str, Any]] = AsyncSwrCache(
+    name="health-status", fresh_seconds=60.0, max_entries=4
+)
+_llm_usage_cache: SwrCache[int, dict[str, Any]] = SwrCache(
+    name="llm-usage", fresh_seconds=120.0, max_entries=16
+)
+_actors_list_cache: SwrCache[str, dict[str, Any]] = SwrCache(
+    name="actors-list", fresh_seconds=300.0, max_entries=4
+)
+
+
 @pages_api.get("/health-status")
 async def health_status() -> dict[str, Any]:
-    """run_all_checks の結果を JSON で返す。
+    """run_all_checks の結果を JSON で返す (SWR キャッシュ付き)。
 
     ``write_failures`` は観測用の記録の失敗の計数 (プロセス内、``src.ops.write_failures``)。
     匿名では読めない (read_only_policy の allowlist 外 = default-deny)。
     """
-    failures = dict(write_failures.snapshot())
-    end_state = _model_end_state()
-    try:
-        config = load_app_config()
-        checks = await run_all_checks(config)
-    except Exception as e:  # noqa: BLE001
+
+    async def _compute() -> dict[str, Any]:
+        failures = dict(write_failures.snapshot())
+        end_state = _model_end_state()
+        try:
+            config = load_app_config()
+            checks = await run_all_checks(config)
+        except Exception as e:  # noqa: BLE001
+            return {
+                "load_error": str(e),
+                "checks": [],
+                "write_failures": failures,
+                "model_end_state": end_state,
+            }
         return {
-            "load_error": str(e),
-            "checks": [],
+            "checks": [c.model_dump() for c in checks],
+            "load_error": None,
             "write_failures": failures,
             "model_end_state": end_state,
         }
-    return {
-        "checks": [c.model_dump() for c in checks],
-        "load_error": None,
-        "write_failures": failures,
-        "model_end_state": end_state,
-    }
+
+    return await _health_status_cache.get_or_compute("status", _compute)
 
 
 # ---------- /export (Phase 2.5 A1: CSV export) ----------
@@ -803,13 +819,17 @@ def local_llm_usage_summary(request: Request, days: int = 7) -> dict[str, Any]:
 
     days = max(1, min(int(days), _LOCAL_LLM_USAGE_MAX_DAYS))
     repo: RunHistoryRepository = request.app.state.repo
-    return {
-        "days": days,
-        "by_step": summarize_local_usage(repo.list_local_llm_usage(days=days), days=days),
-        "write_failures": dict(snapshot()),
-        # 生成物の入力 (P0-18) の product_kind 別の件数。本文は返さない
-        "generation_inputs": repo.generation_inputs_counts(days=days),
-    }
+
+    def _compute() -> dict[str, Any]:
+        return {
+            "days": days,
+            "by_step": summarize_local_usage(repo.list_local_llm_usage(days=days), days=days),
+            "write_failures": dict(snapshot()),
+            # 生成物の入力 (P0-18) の product_kind 別の件数。本文は返さない
+            "generation_inputs": repo.generation_inputs_counts(days=days),
+        }
+
+    return _llm_usage_cache.get_or_compute(days, _compute)
 
 
 #: geo-rescue-shadow summary の窓幅の上限 (retention と同じ 180 日)
@@ -1210,17 +1230,20 @@ class ActorEditRequest(BaseModel):
 
 @pages_api.get("/actors")
 def actors_list(request: Request) -> dict[str, Any]:
-    """Actor 辞書の一覧 (raw YAML でなく構造化表示・編集用)。"""
+    """Actor 辞書の一覧 (raw YAML でなく構造化表示・編集用、SWR キャッシュ付き)。"""
     from src.cti.actor_editor import list_actors, list_families
 
-    actors = list_actors()
-    usage = _actor_usage_safe(actors)
-    # 参照関係 (S7): この別名を変えると、名指ししている SIR が静かに該当しなくなる。
-    # 実データ (2026-09-16) では 20 SIR のうち 3 件が actors を列挙している。
-    return {
-        "actors": [{**a, "used_by_pirs": usage.get(str(a.get("id")), [])} for a in actors],
-        "families": list_families(),
-    }
+    def _compute() -> dict[str, Any]:
+        actors = list_actors()
+        usage = _actor_usage_safe(actors)
+        # 参照関係 (S7): この別名を変えると、名指ししている SIR が静かに該当しなくなる。
+        # 実データ (2026-09-16) では 20 SIR のうち 3 件が actors を列挙している。
+        return {
+            "actors": [{**a, "used_by_pirs": usage.get(str(a.get("id")), [])} for a in actors],
+            "families": list_families(),
+        }
+
+    return _actors_list_cache.get_or_compute("all", _compute)
 
 
 @lru_cache(maxsize=1)
@@ -1328,10 +1351,11 @@ def actors_update(request: Request, actor_id: str, body: ActorEditRequest) -> di
 
 
 def _invalidate_actor_caches() -> None:
-    """辞書編集の反映を TTL (10 分) 待ちにしない — snapshot / 脅威評価 cache を即破棄。"""
+    """辞書編集の反映を TTL (10 分) 待ちにしない — snapshot / 脅威評価 / 一覧 cache を即破棄。"""
     from src.ui.services.actor_threat import invalidate_assessment_cache
     from src.ui.services.threat_operations import invalidate_threat_snapshot_cache
 
+    _actors_list_cache.invalidate()
     invalidate_threat_snapshot_cache()
     invalidate_assessment_cache()
 

@@ -32,6 +32,7 @@ from src.pir.models import (
     Pir,
 )
 from src.tools.model_tiers import Step, build_llm_for
+from src.ui.services.swr_cache import SwrCache
 
 _log = get_logger(__name__)
 
@@ -177,9 +178,13 @@ _LIST_LOCK = threading.Lock()
 _LIST_REFRESHING = threading.Event()
 _CACHE_GEN = 0
 
+_KPI_CACHE: SwrCache[str, KpiResponse] = SwrCache(
+    name="pir-kpi", fresh_seconds=600.0, max_entries=64
+)
+
 
 def _invalidate_pir_caches() -> None:
-    """PIR 保存/削除の直後に一覧・ダッシュボードのキャッシュを捨てる。
+    """PIR 保存/削除の直後に一覧・詳細 KPI・ダッシュボードのキャッシュを捨てる。
 
     TTL 待ちにすると「保存したのに一覧が変わらない」ように見えるため、
     編集経路では明示的に落とす。世代を進めて進行中の裏更新による書き戻しも防ぐ。
@@ -188,6 +193,7 @@ def _invalidate_pir_caches() -> None:
     _CACHE_GEN += 1
     _LIST_CACHE.clear()
     _OVERVIEW_CACHE.clear()
+    _KPI_CACHE.invalidate()
 
 
 def _compute_pir_list() -> PirListResponse:
@@ -316,17 +322,23 @@ def get_pir_kpi(pir_id: str) -> KpiResponse:
     pir = cfg.find(pir_id)
     if pir is None:
         raise HTTPException(status_code=404, detail=f"PIR が見つかりません: {pir_id}")
-    kpi = compute_pir_kpi(pir, sample_limit=10)
-    return KpiResponse(
-        pir_id=kpi.pir_id,
-        match_count_7d=kpi.match_count_7d,
-        match_count_30d=kpi.match_count_30d,
-        last_match_at=kpi.last_match_at,
-        top_feeds=kpi.top_feeds,
-        top_actors=kpi.top_actors,
-        channel_distribution=kpi.channel_distribution,
-        samples=[_match_to_sample(m) for m in kpi.samples],
-    )
+
+    def _compute() -> KpiResponse:
+        latest_cfg = load_current_pir_config()
+        target = latest_cfg.find(pir_id) or pir
+        kpi = compute_pir_kpi(target, sample_limit=10)
+        return KpiResponse(
+            pir_id=kpi.pir_id,
+            match_count_7d=kpi.match_count_7d,
+            match_count_30d=kpi.match_count_30d,
+            last_match_at=kpi.last_match_at,
+            top_feeds=kpi.top_feeds,
+            top_actors=kpi.top_actors,
+            channel_distribution=kpi.channel_distribution,
+            samples=[_match_to_sample(m) for m in kpi.samples],
+        )
+
+    return _KPI_CACHE.get_or_compute(pir_id, _compute)
 
 
 # ---------- compile + preview ----------

@@ -14,10 +14,14 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
+from src.ui.services.swr_cache import AsyncSwrCache
 
 grok_mail_api = APIRouter(prefix="/api/v1/grok-mail", tags=["grok-mail"])
 
 _log = get_logger(__name__)
+_health_cache: AsyncSwrCache[str, dict[str, Any]] = AsyncSwrCache(
+    name="grok-mail-health", fresh_seconds=120.0, max_entries=4
+)
 
 _PORT_MIN = 1
 _PORT_MAX = 65535
@@ -46,13 +50,16 @@ def get_grok_mail() -> dict[str, Any]:
 
 @grok_mail_api.get("/health")
 async def grok_mail_health() -> dict[str, Any]:
-    """IMAP ログイン試行による死活確認 (旧 /health ページの check_imap を流用)。"""
+    """IMAP ログイン試行による死活確認 (SWR キャッシュ付き)。"""
     from src.config_loader import load_app_config
     from src.ui.services.health import check_imap
 
-    cfg = load_app_config()
-    check = await check_imap(cfg.imap_host, cfg.imap_port, cfg.imap_user, cfg.imap_password)
-    return {"status": check.status, "detail": check.detail}
+    async def _compute() -> dict[str, Any]:
+        cfg = load_app_config()
+        check = await check_imap(cfg.imap_host, cfg.imap_port, cfg.imap_user, cfg.imap_password)
+        return {"status": check.status, "detail": check.detail}
+
+    return await _health_cache.get_or_compute("health", _compute)
 
 
 class SaveGrokMailRequest(BaseModel):
@@ -100,5 +107,6 @@ def save_grok_mail(request: Request, req: SaveGrokMailRequest) -> dict[str, Any]
         update_env(editor.env_path(), updates)
     except EnvEditError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    _health_cache.invalidate()
     _log.info("grok_mail_settings_saved", keys=sorted(updates.keys()))
     return {"saved": True, **_current_state()}

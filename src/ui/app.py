@@ -694,6 +694,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             target=warm_notable_vulnerabilities, name="notable-vuln-warmup", daemon=True
         ).start()
 
+        def _warmup_secondary_pages() -> None:
+            from src.ui.api.flow import get_flow
+            from src.ui.api.geo import get_cyber_map
+            from src.ui.api.jp_ci_board import get_jp_ci_board
+            from src.ui.api.v1 import get_pmesii, get_situation, get_situation_nations
+
+            for label, fn in (
+                ("situation_nations", lambda: get_situation_nations(time="90")),
+                ("situation", lambda: get_situation(nation="", time="90")),
+                ("jp_ci_board", lambda: get_jp_ci_board(days=30)),
+                ("geo_cyber_map", lambda: get_cyber_map(days=30)),
+                ("pmesii", lambda: get_pmesii(time="30", axis="")),
+                ("flow", lambda: get_flow(days=7)),
+            ):
+                try:
+                    fn()
+                except Exception as e:  # noqa: BLE001
+                    _log.warning("ui_swr_warmup_failed", target=label, error=str(e))
+            _log.info("ui_swr_warmup_done")
+
+        threading.Thread(target=_warmup_secondary_pages, name="ui-swr-warmup", daemon=True).start()
+
     _log.info("ui_app_started", project_root=str(project_root))
     try:
         yield
