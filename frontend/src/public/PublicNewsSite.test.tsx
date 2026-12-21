@@ -106,10 +106,10 @@ beforeEach(() => {
                   : [ITEM],
                 note: "kuebiko が生成した要約であり、原記事そのものではない",
                 categories: [
+                  "japan",
                   "vuln",
                   "incident_breach",
                   "threat",
-                  "geopolitical",
                 ],
               },
     };
@@ -211,8 +211,8 @@ describe("カテゴリ", () => {
     const tabs = Array.from(document.querySelectorAll("nav a")).map((a) =>
       a.getAttribute("href"),
     );
+    expect(tabs).toContain("/app/news/c/japan");
     expect(tabs).toContain("/app/news/c/vuln");
-    expect(tabs).toContain("/app/news/c/geopolitical");
   });
 
   it("カテゴリページでは category を付けて取得する", async () => {

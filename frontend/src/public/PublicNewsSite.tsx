@@ -409,7 +409,7 @@ function Portal({ openedId }: { openedId?: string }) {
             />
             <h2 className="text-[15px] font-bold tracking-wide text-fg">注目</h2>
             <span className="text-[13px] text-fg-subtle">
-              直近 72 時間で多くの媒体が報じた事案
+              直近 72 時間で影響度・緊急度の高い事案
             </span>
             <span className="flex-1 border-b border-border-subtle" />
           </div>
@@ -439,7 +439,7 @@ function Portal({ openedId }: { openedId?: string }) {
       {/* カテゴリごとの入口。PC は 2 列に並べて幅を使う */}
       <div className="grid gap-x-10 gap-y-12 lg:grid-cols-2">
         {categories.map((key) => (
-          <CategoryTeaser key={key} categoryKey={key} openedId={openedId} />
+          <CategoryTeaser key={key} categoryKey={key} openedId={openedId} excludeIds={seen} />
         ))}
       </div>
     </div>
@@ -499,14 +499,30 @@ function PortalSection({
 }
 
 /** 1 カテゴリの入口: 先頭 1 本を大きく + 残りを見出しだけ。 */
-function CategoryTeaser({ categoryKey, openedId }: { categoryKey: string; openedId?: string }) {
+function CategoryTeaser({
+  categoryKey,
+  openedId,
+  excludeIds,
+}: {
+  categoryKey: string;
+  openedId?: string;
+  excludeIds?: Set<string>;
+}) {
   const { data } = useQuery({
     queryKey: ["public-news-teaser", categoryKey],
-    queryFn: () => fetchPublicNews({ limit: PORTAL_CATEGORY_COUNT, category: categoryKey }),
+    queryFn: () => fetchPublicNews({ limit: PORTAL_CATEGORY_COUNT + 4, category: categoryKey }),
     staleTime: 5 * 60 * 1000,
     refetchInterval: REFETCH_MS,
   });
-  const items = data?.items ?? [];
+  const raw = data?.items ?? [];
+  // 注目枠と重複する事案を除き、内容カテゴリ棚では代表カテゴリが一致する記事を優先して
+  // 異なるカテゴリ棚どうしの重複表示 (例: incident_breach と threat 両方に同じ記事) を防ぐ。
+  const notFeatured = excludeIds ? raw.filter((i) => !excludeIds.has(i.id)) : raw;
+  const primaryOnly =
+    categoryKey === "japan"
+      ? notFeatured
+      : notFeatured.filter((i) => !i.category || i.category === categoryKey);
+  const items = (primaryOnly.length > 0 ? primaryOnly : notFeatured).slice(0, PORTAL_CATEGORY_COUNT);
   if (items.length === 0) return null;
   const [head, ...rest] = items;
   return (

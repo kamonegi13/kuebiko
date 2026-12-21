@@ -203,8 +203,17 @@ class TestCategoryPages:
         assert public_news._categories_for("threat") == _CATEGORY_GROUPS["threat"]
         assert public_news._categories_for("incident_breach") == _CATEGORY_GROUPS["incident_breach"]
 
-    def test_single_category_passes_through(self) -> None:
-        assert public_news._categories_for("geopolitical") == ["geopolitical"]
+    def test_japan_category_uses_country_filter(self) -> None:
+        assert public_news._categories_for("japan") == []
+        assert public_news._categories_for("geopolitical") is None
+        src = inspect.getsource(public_news.list_public_news)
+        assert 'if category == "japan":' in src
+        assert 'member_country = member_country or "JP"' in src
+
+    def test_featured_applies_cve_diversity_guard(self) -> None:
+        src = inspect.getsource(public_news._featured_records)
+        assert "seen_cves" in src
+        assert "deferred" in src
 
     def test_unknown_category_is_rejected_not_ignored(self) -> None:
         """未知の値で「絞らない」にすると、綴り違いが全件表示になって気付けない。

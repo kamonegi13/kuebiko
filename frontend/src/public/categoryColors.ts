@@ -11,10 +11,11 @@
 // 暗い面で読める明るい色は白い紙の上では 1.4〜2.2:1 にしかならず、
 // カテゴリ名を色で描いている以上そのままでは読めない (2026-08-28 実測)。
 const CATEGORY_COLORS: Record<string, string> = {
+  japan: "var(--cat-japan)", // 国内: 青緑
   vuln: "var(--cat-vuln)", // 脆弱性: 青
   incident_breach: "var(--cat-incident_breach)", // 侵害・インシデント: 桃
   threat: "var(--cat-threat)", // マルウェア・APT: 橙
-  geopolitical: "var(--cat-geopolitical)", // 地政学: 黄緑
+  geopolitical: "var(--cat-geopolitical)", // 地政学 (互換維持): 黄緑
 };
 
 /** 分類外を表す中立色。 */

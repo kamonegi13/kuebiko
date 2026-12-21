@@ -223,15 +223,16 @@ _REGISTRY: dict[str, Vocabulary] = {
         },
         canonical=frozenset(KNOWN_ARTICLE_CATEGORIES) | {"recap"},
     ),
-    # category_group: UI 合成カテゴリ (backend _CATEGORY_GROUPS)。個別カテゴリと範囲差を明示。
+    # category_group: UI 合成カテゴリ (backend _CATEGORY_GROUPS + 公開面の国内タブ)。
     "category_group": _vocab(
         "category_group",
         {
+            "japan": "国内",
             "vuln": "脆弱性・アドバイザリ",
             "threat": "マルウェア・APT 等",
             "incident_breach": "侵害・インシデント",
         },
-        canonical=frozenset({"vuln", "threat", "incident_breach"}),
+        canonical=frozenset({"japan", "vuln", "threat", "incident_breach"}),
     ),
     # confidence: CTI 重大度と同じく **英語維持** (High/Moderate/Low、ICD 203)。backend に 2 scale
     # (ICD-203 grounded=high/moderate/low、diamond intent=high/medium/low) が実在するため

@@ -89,10 +89,10 @@ def _is_public(record: EventItemRecord) -> bool:
 
 _LIST_LIMIT_MAX = 60
 
-# 公開サイトのカテゴリ。実データの分布 (2026-08-25、公開候補 high) に合わせて 4 つ。
-#   地政学 212 / マルウェア・APT 247 / 侵害 290 / 脆弱性 132
-# policy(1) や recap/other は件数が僅少なので独立ページを持たない (新着には出る)。
-PUBLIC_CATEGORIES: tuple[str, ...] = ("vuln", "incident_breach", "threat", "geopolitical")
+# 公開サイトのカテゴリ (2026-12-21 実データ分布に基づき再編)。
+# 旧 geopolitical は公開対象の 2% かつ非サイバー軍事記事が混ざるため独立枠から外し、
+# 実務者の優先度が高く全体の 31% を占める「国内 (japan)」を先頭枠へ昇格。
+PUBLIC_CATEGORIES: tuple[str, ...] = ("japan", "vuln", "incident_breach", "threat")
 
 # 「注目」= **読み手が今いちばん知る必要がある事案**。
 #
@@ -110,18 +110,25 @@ FEATURED_COUNT = 3
 _FEATURED_POOL_MAX = 200
 
 
-# 記事 category → 公開カテゴリ key の逆引き (グループ定義から機械的に作る)
+# 記事 category → 公開カテゴリ key の逆引き (グループ定義から機械的に作る)。
+# policy / geopolitical / other は空バッジ防止のため threat へ寄せる (タブ抽出は _CATEGORY_GROUPS のまま)。
+_CONTENT_CATEGORIES: tuple[str, ...] = ("vuln", "incident_breach", "threat")
 _CATEGORY_OF: dict[str, str] = {
-    article_category: public_key
-    for public_key in PUBLIC_CATEGORIES
-    for article_category in _CATEGORY_GROUPS.get(public_key, [public_key])
+    **{
+        article_category: public_key
+        for public_key in _CONTENT_CATEGORIES
+        for article_category in _CATEGORY_GROUPS.get(public_key, [public_key])
+    },
+    "geopolitical": "threat",
+    "policy": "threat",
+    "other": "threat",
 }
 
 
 def _dominant_category(articles: dict[str, Any], member_ids: tuple[str, ...]) -> str:
     """事象の代表カテゴリ (構成記事の多数決)。該当が無ければ空文字。
 
-    一覧のバッジに使う。同数のときは ``PUBLIC_CATEGORIES`` の並び順で決める
+    一覧のバッジに使う。同数のときは ``_CONTENT_CATEGORIES`` の並び順で決める
     (実行ごとに変わらないように)。
     """
     counts: dict[str, int] = {}
@@ -132,13 +139,18 @@ def _dominant_category(articles: dict[str, Any], member_ids: tuple[str, ...]) ->
             counts[key] = counts.get(key, 0) + 1
     if not counts:
         return ""
-    return max(counts, key=lambda k: (counts[k], -PUBLIC_CATEGORIES.index(k)))
+    return max(counts, key=lambda k: (counts[k], -_CONTENT_CATEGORIES.index(k)))
 
 
 def _categories_for(key: str) -> list[str] | None:
-    """公開カテゴリ key → 記事 category の集合。未知の値は「絞らない」ではなく None。"""
+    """公開カテゴリ key → 記事 category の集合。未知の値は「絞らない」ではなく None。
+
+    ``japan`` は記事カテゴリではなく被害国 ``JP`` で絞るため空リストを返す。
+    """
     if key not in PUBLIC_CATEGORIES:
         return None
+    if key == "japan":
+        return []
     return list(_CATEGORY_GROUPS.get(key, [key]))
 
 
@@ -228,7 +240,7 @@ def _featured_records(repo: RunHistoryRepository, common: dict[str, Any]) -> lis
         return cached[1]
 
     now = datetime.now(UTC)
-    scored: list[tuple[int, Any]] = []
+    scored: list[tuple[int, Any, frozenset[str]]] = []
     for hours in (FEATURED_WINDOW_HOURS, FEATURED_FALLBACK_HOURS):
         pool = repo.list_event_items(
             **common,
@@ -236,17 +248,32 @@ def _featured_records(repo: RunHistoryRepository, common: dict[str, Any]) -> lis
             since=now - timedelta(hours=hours),
             limit=_FEATURED_POOL_MAX,
         )
-        scored = _score_pool(repo, pool)
+        scored = _score_pool(repo, pool, now=now)
         if len(scored) >= FEATURED_COUNT:
             break
     # 同点は新しい順 (順位に媒体数を混ぜない — 混ぜれば結局は量が決める)
-    scored.sort(key=lambda pair: (pair[0], pair[1].state.last_reported_at), reverse=True)
-    picked = [record for _, record in scored[:FEATURED_COUNT]]
+    scored.sort(key=lambda t: (t[0], t[1].state.last_reported_at), reverse=True)
+    # 同一 CVE で注目 3 枠が埋まらないよう多様性ガードを掛ける (1 CVE につき最大 1 枠)
+    picked: list[Any] = []
+    seen_cves: set[str] = set()
+    deferred: list[Any] = []
+    for _, record, cves in scored:
+        if len(picked) >= FEATURED_COUNT:
+            break
+        if cves and (cves & seen_cves):
+            deferred.append(record)
+            continue
+        picked.append(record)
+        seen_cves |= cves
+    if len(picked) < FEATURED_COUNT:
+        picked.extend(deferred[: FEATURED_COUNT - len(picked)])
     _featured_cache[cache_key] = (time.monotonic(), picked)
     return picked
 
 
-def _score_pool(repo: RunHistoryRepository, pool: list[Any]) -> list[tuple[int, Any]]:
+def _score_pool(
+    repo: RunHistoryRepository, pool: list[Any], *, now: datetime | None = None
+) -> list[tuple[int, Any, frozenset[str]]]:
     """候補を行動要度で採点する (まとめ記事は落とす)。"""
     from src.eventnews.urgency import is_excluded_category, urgency_score
     from src.tools.nvd_client import get_cvss
@@ -256,7 +283,8 @@ def _score_pool(repo: RunHistoryRepository, pool: list[Any]) -> list[tuple[int, 
         return []
     articles = _articles_by_ids(repo, ids)
     bodies = repo.get_article_bodies(ids)
-    out: list[tuple[int, Any]] = []
+    fresh_cutoff = (now or datetime.now(UTC)) - timedelta(hours=24)
+    out: list[tuple[int, Any, frozenset[str]]] = []
     for record in pool:
         members = [articles[a] for a in record.state.member_ids if a in articles]
         if is_excluded_category(members):
@@ -268,22 +296,24 @@ def _score_pool(repo: RunHistoryRepository, pool: list[Any]) -> list[tuple[int, 
         per_article = repo.count_entities_for_articles(list(record.state.member_ids))
         cves = list((per_article.get("cve") or {}).keys())
         scores = [hit[0] for c in cves if (hit := get_cvss(c))]
-        out.append(
-            (
-                urgency_score(
-                    text=text,
-                    max_cvss=max(scores) if scores else 0.0,
-                    japan_related=any(
-                        (getattr(m, "victim_country_iso", "") or "") == "JP"
-                        or (getattr(m, "posted_channel", "") or "") == "japan_watch"
-                        for m in members
-                    ),
-                    ransomware=any(getattr(m, "is_ransomware", 0) for m in members),
-                    pir_count=len(per_article.get("pir") or {}),
-                ),
-                record,
-            )
+        score = urgency_score(
+            text=text,
+            max_cvss=max(scores) if scores else 0.0,
+            japan_related=any(
+                (getattr(m, "victim_country_iso", "") or "") == "JP"
+                or (getattr(m, "posted_channel", "") or "") == "japan_watch"
+                for m in members
+            ),
+            ransomware=any(getattr(m, "is_ransomware", 0) for m in members),
+            pir_count=len(per_article.get("pir") or {}),
         )
+        # 24h 以内の新着に +1 の鮮度加点 (同程度の行動要度なら当日の重要事案を優先)
+        last_at = record.state.last_reported_at
+        if last_at.tzinfo is None:
+            last_at = last_at.replace(tzinfo=UTC)
+        if last_at >= fresh_cutoff:
+            score += 1
+        out.append((score, record, frozenset(c.upper() for c in cves)))
     return out
 
 
@@ -394,6 +424,10 @@ def list_public_news(
     categories = _categories_for(category) if category else None
     if category and categories is None:
         raise HTTPException(status_code=404, detail="unknown category")
+    member_country = (country or "").strip().upper() or None
+    if category == "japan":
+        categories = None
+        member_country = member_country or "JP"
 
     repo = _repo()
     term = (search or "").strip()
@@ -406,8 +440,8 @@ def list_public_news(
         # **LIMIT より前**に効かせる (取得後の間引きはページングを壊す)
         "exclude_duplicate_only": True,
         "member_categories": categories,
-        # 地図から国を選んだときの絞り込み (被害国 ISO)
-        "member_country": (country or "").strip().upper() or None,
+        # 地図から国を選んだときの絞り込み (被害国 ISO) または国内タブ (JP)
+        "member_country": member_country,
         "search_item_ids": search_item_ids,
     }
     if featured:
