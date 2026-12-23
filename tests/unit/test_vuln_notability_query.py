@@ -186,3 +186,31 @@ def test_multi_time_matches_per_time_queries(con: sqlite3.Connection) -> None:
     separate = [notable_cards_at(con, [t])[0] for t in times]
     assert together == separate
     assert any(together)
+
+
+def test_primary_cve_prefers_headline_cve() -> None:
+    from src.ui.services.vuln_notability_query import _order_cves_by_headline
+
+    ordered = _order_cves_by_headline(
+        ("CVE-2026-105519", "CVE-2026-142748"),
+        "NemesIIS（CVE-2026-142748）を悪用した侵害",
+        "title",
+    )
+    assert ordered == ["CVE-2026-142748", "CVE-2026-105519"]
+
+
+def test_cvss_fallback_extracts_explicit_score() -> None:
+    from src.ui.services.vuln_notability_query import _extract_cvss_fallback
+
+    assert _extract_cvss_fallback("Trellix HX Console のゼロデイ CVE-2026-13403 (CVSS 9.8)") == 9.8
+    assert _extract_cvss_fallback("CVSS v3.1: 10.0 の重大脆弱性") == 10.0
+    assert _extract_cvss_fallback("スコア記載なし") is None
+
+
+def test_infer_jp_signal_marks_jvn_and_domestic_products_as_mentioned() -> None:
+    from src.ui.services.vuln_notability_query import _infer_jp_signal
+
+    assert _infer_jp_signal("none", "日立「JP1/ITDM2」にCVSS 10.0の脆弱性", "https://example.invalid/1") == "mentioned"
+    assert _infer_jp_signal("none", "Apache vulnerability", "https://jvn.jp/jp/JVN123456/") == "mentioned"
+    assert _infer_jp_signal("affected", "日立「JP1/ITDM2」", "https://example.invalid/1") == "affected"
+    assert _infer_jp_signal("none", "Generic product flaw", "https://example.invalid/2") == "none"
