@@ -136,11 +136,11 @@ def _checks() -> list[Prohibition]:
             gate="—",
             since="2026-08-15",
             # C2 (Command & Control)・S3 (kuebiko 深刻度)・F5 (ベンダ名)・
-            # S7 (Siemens S7 PLC) は実測 139 件中 132 件 (95%) を占めた正常な
+            # F6 (セキュリティ企業 F6)・S7 (Siemens S7 PLC) は正常な
             # CTI/製品用語なので、内部記号誤検知を抑えるため除外する。
             sql=(
                 "SELECT count(*) n, count(*) FILTER ("
-                f"WHERE regexp_replace({_PROSE}, '\\m(C2|S3|F5|S7)\\M', '', 'g')"
+                f"WHERE regexp_replace({_PROSE}, '\\m(C2|S3|F5|F6|S7)\\M', '', 'g')"
                 " ~ '\\m[A-Z][0-9]\\M') v"
                 " FROM status_synthesis WHERE generated_at >= '2026-08-15'"
             ),
@@ -221,15 +221,15 @@ def _checks() -> list[Prohibition]:
             # v5 (2026-08-19T21:25Z) で「多国被害の列挙のみ許可」に緩和した。単一国の列挙は
             # victim_country の重複 = 引き続き違反として測れる。攻撃側国籍の混入はアクター
             # 帰属との突合が要り機械判定できない (目録の判断系に降格)。
-            gate="—",
-            since="2026-08-19T21:25Z (rubric v5)",
+            gate="involved_country_gate (2026-10-12)",
+            since="2026-10-13T00:00:00Z (gate on)",
             sql=(
                 "SELECT count(*) n, count(*) FILTER (WHERE ("
                 "SELECT count(*) FROM article_entities ae WHERE ae.article_id=a.article_id"
                 " AND ae.entity_type='involved_country') = 1) v"
                 " FROM articles a WHERE a.category IN"
                 " ('breach','incident','apt','malware','vulnerability','advisory','apt_leak')"
-                " AND a.created_at >= '2026-08-19T21:25:34Z'"
+                " AND a.created_at >= '2026-10-13T00:00:00Z'"
             ),
             min_sample=200,
         ),

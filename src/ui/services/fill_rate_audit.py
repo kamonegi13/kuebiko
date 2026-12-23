@@ -162,11 +162,13 @@ METRICS: tuple[FillMetric, ...] = (
     ),
     FillMetric(
         # 深刻度の軸 (2026-09-25)。detect ML の特徴量。配信済み high/medium にだけ毎時付ける
-        # (low は対象外) ので posted 全件の母集団では high/medium の割合が上限 — 見るのは急落だけ
+        # (low / geo_rescue / duplicate_of は対象外。2026-12-23 に分母を実対象へ正規化)
         "severity_axes",
         "深刻度の軸",
         "EXISTS (SELECT 1 FROM article_severity_axes s WHERE s.article_id = a.article_id)",
-        None,
+        "a.importance IN ('high', 'medium')"
+        " AND (a.analysis_only IS NULL OR a.analysis_only = '')"
+        " AND (a.duplicate_of IS NULL OR a.duplicate_of = '')",
     ),
     FillMetric(
         # s23 本文由来の 5 欄 (2026-10-08、``AXES_FROM_BODY=1`` のときだけ埋まる)。消費者は
@@ -305,7 +307,9 @@ METRICS: tuple[FillMetric, ...] = (
         "editorial_stance",
         "editorial_stance",
         "a.editorial_stance IS NOT NULL AND a.editorial_stance <> 'unknown'",
-        None,
+        # geo_rescue / duplicate_of には stance を付けないため分母から除外 (2026-12-23)
+        "(a.analysis_only IS NULL OR a.analysis_only = '')"
+        " AND (a.duplicate_of IS NULL OR a.duplicate_of = '')",
     ),
     FillMetric(
         "victim_sector",

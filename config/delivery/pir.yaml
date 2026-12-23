@@ -258,7 +258,11 @@ priorities:
   strong_signals:
     keywords:
     - 内部漏洩
-    - leak
+    - 内部文書流出
+    - APT leak
+    - chat leak
+    - source code leak
+    - internal leak
     - i-Soon
     - Vulkan
     - Conti chat

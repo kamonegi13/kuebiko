@@ -7275,6 +7275,8 @@ actors:
   aliases:
   - Silver Fox
   - Yinhu
+  - Void Arachne
+  - SwimSnake
   kind: group
   family: ''
   nation: cn
@@ -8259,6 +8261,7 @@ actors:
   - Orange Yali
   - T-APT-17
   - TA397
+  - TA393
   kind: group
   family: ''
   ambiguous: true
@@ -8442,9 +8445,79 @@ actors:
 - id: patchwork
   canonical: Patchwork
   ambiguous: true
-  aliases: []
+  aliases:
+  - Hangover Group
+  - Dropping Elephant
+  - Chinastrats
+  - MONSOON
+  - Operation Hangover
   kind: group
   family: ''
+  associated_malware:
+  - AutoIt backdoor
+  - BADNEWS
+  - BackConfig
+  - NDiskMonitor
+  - PowerSploit
+  - QuasarRAT
+  - TINYTYPHON
+  - Unknown Logger
+  references:
+  - http://www.symantec.com/connect/blogs/patchwork-cyberespionage-group-expands-targets-governments-wide-range-industries
+  - https://documents.trendmicro.com/assets/tech-brief-untangling-the-patchwork-cyberespionage-group.pdf
+  - https://researchcenter.paloaltonetworks.com/2018/03/unit42-patchwork-continues-deliver-badnews-indian-subcontinent/
+  - https://securelist.com/the-dropping-elephant-actor/75328/
+  - https://unit42.paloaltonetworks.com/updated-backconfig-malware-targeting-government-and-military-organizations/
+  - https://web.archive.org/web/20140424084220/http://enterprise-manage.norman.c.bitbit.net/resources/files/Unveiling_an_Indian_Cyberattack_Infrastructure.pdf
+  - https://web.archive.org/web/20180825085952/https:/s3-us-west-2.amazonaws.com/cymmetria-blog/public/Unveiling_Patchwork.pdf
+  - https://www.forcepoint.com/sites/default/files/resources/files/forcepoint-security-labs-monsoon-analysis-report.pdf
+  mitre_ttps:
+  - T1005 Data from Local System
+  - T1021.001 Remote Desktop Protocol
+  - T1027.001 Binary Padding
+  - T1027.002 Software Packing
+  - T1027.005 Indicator Removal from Tools
+  - T1027.010 Command Obfuscation
+  - T1033 System Owner/User Discovery
+  - T1036.005 Match Legitimate Resource Name or Location
+  - T1053.005 Scheduled Task
+  - T1055.012 Process Hollowing
+  - T1059.001 PowerShell
+  - T1059.003 Windows Command Shell
+  - T1059.005 Visual Basic
+  - T1070.004 File Deletion
+  - T1074.001 Local Data Staging
+  - T1082 System Information Discovery
+  - T1083 File and Directory Discovery
+  - T1102.001 Dead Drop Resolver
+  - T1105 Ingress Tool Transfer
+  - T1112 Modify Registry
+  - T1119 Automated Collection
+  - T1132.001 Standard Encoding
+  - T1189 Drive-by Compromise
+  - T1197 BITS Jobs
+  - T1203 Exploitation for Client Execution
+  - T1204.001 Malicious Link
+  - T1204.002 Malicious File
+  - T1518.001 Security Software Discovery
+  - T1547.001 Registry Run Keys / Startup Folder
+  - T1548.002 Bypass User Account Control
+  - T1553.002 Code Signing
+  - T1555.003 Credentials from Web Browsers
+  - T1559.002 Dynamic Data Exchange
+  - T1560 Archive Collected Data
+  - T1566.001 Spearphishing Attachment
+  - T1566.002 Spearphishing Link
+  - T1574.001 DLL
+  - T1587.002 Code Signing Certificates
+  - T1588.002 Tool
+  - T1598.003 Spearphishing Link
+  - T1680 Local Storage Discovery
+  mitre_group: G0040
+  summary: Patchwork は 2015 年 12 月に初めて確認されたサイバー諜報グループである。このグループの背後にいる主体は明確には特定されていないが、状況証拠から、親インド系またはインドの組織である可能性が示唆されている。Patchwork
+    は、外交機関や政府機関に関連する業界を標的としているのが確認されている。このグループが使用するコードの多くは、オンラインフォーラムからコピー&ペーストされたものであった。また
+    Patchwork は、2018 年 3 月から 4 月にかけて、米国のシンクタンクを標的としたスピアフィッシングキャンペーンを実施しているのも確認された。
+  mitre_summary_sha1: e0fb0aaca867f58bf879bf5922d9a41a3e9f2a84
 - id: 2027_dataleaks
   canonical: 2027 Dataleaks
   aliases: []
@@ -8642,12 +8715,88 @@ actors:
   family: ''
 - id: inception
   canonical: Inception
-  aliases: []
+  aliases:
+  - Inception Framework
+  - Cloud Atlas
   kind: group
   family: ''
   ambiguous: true
+  associated_malware:
+  - LaZagne
+  - PowerShower
+  - VBShower
+  references:
+  - https://securelist.com/cloud-atlas-redoctober-apt-is-back-in-style/68083/
+  - https://symantec-enterprise-blogs.security.com/blogs/threat-intelligence/inception-framework-hiding-behind-proxies
+  - https://unit42.paloaltonetworks.com/unit42-inception-attackers-target-europe-year-old-office-vulnerability/
+  mitre_ttps:
+  - T1005 Data from Local System
+  - T1027.013 Encrypted/Encoded File
+  - T1057 Process Discovery
+  - T1059.001 PowerShell
+  - T1059.005 Visual Basic
+  - T1069.002 Domain Groups
+  - T1071.001 Web Protocols
+  - T1082 System Information Discovery
+  - T1083 File and Directory Discovery
+  - T1090.003 Multi-hop Proxy
+  - T1102 Web Service
+  - T1203 Exploitation for Client Execution
+  - T1204.002 Malicious File
+  - T1218.005 Mshta
+  - T1218.010 Regsvr32
+  - T1221 Template Injection
+  - T1518 Software Discovery
+  - T1547.001 Registry Run Keys / Startup Folder
+  - T1555.003 Credentials from Web Browsers
+  - T1566.001 Spearphishing Attachment
+  - T1573.001 Symmetric Cryptography
+  - T1588.002 Tool
+  mitre_group: G0100
+  summary: Inception は、少なくとも 2014 年から活動しているサイバー諜報グループである。同グループは主にロシアの複数の業界および政府機関を標的としてきたが、米国のほか、欧州、アジア、アフリカ、中東の各地でも活動が確認されている。
+  mitre_summary_sha1: 0c73595dd7ce212f9ead7a138aa7b445a07e9b7b
 - id: soulgroup
   canonical: Soulgroup
+  aliases: []
+  kind: group
+  family: ''
+- id: stormbamboo
+  canonical: Stormbamboo
+  aliases: []
+  kind: group
+  family: ''
+- id: cl_cri_1274
+  canonical: CL-CRI-1274
+  aliases: []
+  kind: group
+  family: ''
+- id: cl_cri_1264
+  canonical: CL-CRI-1264
+  aliases: []
+  kind: group
+  family: ''
+- id: cl_cri_1192
+  canonical: CL-CRI-1192
+  aliases: []
+  kind: group
+  family: ''
+- id: cl_cri_1182
+  canonical: CL-CRI-1182
+  aliases: []
+  kind: group
+  family: ''
+- id: candiru
+  canonical: Candiru
+  aliases: []
+  kind: group
+  family: ''
+- id: sector16
+  canonical: Sector16
+  aliases: []
+  kind: group
+  family: ''
+- id: sanguis
+  canonical: Sanguis
   aliases: []
   kind: group
   family: ''
