@@ -35,21 +35,11 @@ LOOKBACK_DAYS = 60
 _IN_CHUNK = 400
 _NVD_DETAIL = "https://nvd.nist.gov/vuln/detail/{cve}"
 _CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
-_CVSS_RE = re.compile(
-    r"(?:CVSS(?:\s*v?[34](?:\.[01])?)?[:\s：]*(?:スコア|score)?[:\s：]*)(10(?:\.0)?|[0-9]\.[0-9])",
-    re.IGNORECASE,
-)
 _JP_ADVISORY_HOSTS = ("jvn.jp", "jpcert.or.jp", "ipa.go.jp")
-_JP_VENDOR_PRODUCT_RE = re.compile(
-    r"(?:日立|JP1/|Movable\s*Type|シックス・アパート|サイボウズ|Garoon|kintone|SKYSEA|"
-    r"富士通|Fujitsu|NEC\b|ヤマハ|バッファロー|アイ・オー・データ|エレコム|"
-    r"トレンドマイクロ|三菱電機|オムロン|横河電機|キヤノン|リコー|シャープ|東芝)",
-    re.IGNORECASE,
-)
 
 
-def _infer_jp_signal(raw_jp: str, title: str, url: str) -> str:
-    """v.jp が none のとき、JVN/JPCERT 掲載や国内主要製品なら 'mentioned' を補う。
+def _infer_jp_signal(raw_jp: str, url: str) -> str:
+    """v.jp が none のとき、国内公式注意喚起 (JVN/JPCERT/IPA) なら 'mentioned' を補う。
 
     実被害報告 ('affected'/'targeted') には格上げしない (T0 判定の厳密さを保つため)。
     """
@@ -58,19 +48,7 @@ def _infer_jp_signal(raw_jp: str, title: str, url: str) -> str:
     host = (urlparse(url).hostname or "").lower()
     if any(host == h or host.endswith("." + h) for h in _JP_ADVISORY_HOSTS):
         return "mentioned"
-    if _JP_VENDOR_PRODUCT_RE.search(title):
-        return "mentioned"
     return "none"
-
-
-def _extract_cvss_fallback(text: str) -> float | None:
-    """NVD 未採点 CVE 向け: 見出し/タイトル明示の CVSS スコアを抽出する。"""
-    scores: list[float] = []
-    for m in _CVSS_RE.finditer(text or ""):
-        val = float(m.group(1))
-        if 0.0 <= val <= 10.0:
-            scores.append(val)
-    return max(scores) if scores else None
 
 
 def _order_cves_by_headline(cves: tuple[str, ...], headline: str | None, title: str) -> list[str]:
@@ -138,7 +116,7 @@ def build_evidences(rows: Iterable[Any], kev_dates: dict[str, date | None]) -> l
             ts=ts,
             severity=str(r["severity"]) if r["severity"] else None,
             basis=str(r["basis"] or "no_axes"),
-            jp=_infer_jp_signal(str(r["jp"] or "none"), title, url),
+            jp=_infer_jp_signal(str(r["jp"] or "none"), url),
         )
     return [
         CveEvidence(cve=cve, kev_added=kev_dates.get(cve), articles=tuple(arts.values()))
@@ -242,11 +220,6 @@ def _card_dict(card: NotableCard, kev: frozenset[str], cvss: dict[str, float]) -
     ordered = _order_cves_by_headline(card.cves, card.headline, card.title)
     first = ordered[0]
     scores = [cvss[c] for c in ordered if c in cvss]
-    score = round(max(scores), 1) if scores else None
-    if score is None:
-        fb = _extract_cvss_fallback(f"{card.headline or ''} {card.title or ''}")
-        if fb is not None:
-            score = round(fb, 1)
     return {
         "cve": first,
         "cves": ordered,
@@ -256,7 +229,7 @@ def _card_dict(card: NotableCard, kev: frozenset[str], cvss: dict[str, float]) -
         "jp": card.jp,
         "severity": card.severity,
         "kev": any(c in kev for c in ordered),
-        "cvss": score,
+        "cvss": round(max(scores), 1) if scores else None,
         "title": card.title,
         "url": card.url,
         "article_id": card.article_id,

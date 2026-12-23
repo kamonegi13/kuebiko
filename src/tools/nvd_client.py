@@ -27,8 +27,10 @@ from src.logging_config import get_logger
 _log = get_logger(__name__)
 
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+CVEORG_API_URL = "https://cveawg.mitre.org/api/cve/{cve_id}"
 _CACHE_PATH = Path("data/nvd_cache.json")
-_CACHE_TTL_SECONDS = 30 * 24 * 3600  # CVSS は安定するので 30 日
+_CACHE_TTL_SECONDS = 30 * 24 * 3600  # 採点済み CVSS は安定するので 30 日
+_UNSCORED_TTL_SECONDS = 24 * 3600  # 未採点 CVE は NVD/CNA の採点反映を拾うため 24h で再取得
 _FETCH_TIMEOUT_SECONDS = 20.0
 # API key 無しの NVD レート制限 (~5 req/30s) を尊重する最小間隔。
 _MIN_FETCH_INTERVAL_SECONDS = 6.5
@@ -138,7 +140,7 @@ def all_affected() -> list[str]:
 
 
 def _parse_cvss(payload: dict[str, Any]) -> tuple[float, str] | None:
-    """NVD API レスポンスから CVSS base score/severity を抽出 (v3.1>v3.0>v2)。"""
+    """NVD API レスポンスから CVSS base score/severity を抽出 (v3.1>v4.0>v3.0>v2)。"""
     vulns = payload.get("vulnerabilities") if isinstance(payload, dict) else None
     if not isinstance(vulns, list) or not vulns:
         return None
@@ -146,7 +148,7 @@ def _parse_cvss(payload: dict[str, Any]) -> tuple[float, str] | None:
     metrics = cve.get("metrics") if isinstance(cve, dict) else None
     if not isinstance(metrics, dict):
         return None
-    for key in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+    for key in ("cvssMetricV31", "cvssMetricV40", "cvssMetricV30", "cvssMetricV2"):
         arr = metrics.get(key)
         if isinstance(arr, list) and arr and isinstance(arr[0], dict):
             data = arr[0].get("cvssData", {})
@@ -155,6 +157,66 @@ def _parse_cvss(payload: dict[str, Any]) -> tuple[float, str] | None:
                 sev = data.get("baseSeverity") or arr[0].get("baseSeverity") or ""
                 return float(score), str(sev)
     return None
+
+
+def _parse_cveorg_cvss(payload: dict[str, Any]) -> tuple[float, str] | None:
+    """CVE.org (CNA/ADP 公式 JSON 5.0) から CVSS base score/severity を抽出。"""
+    containers = payload.get("containers") if isinstance(payload, dict) else None
+    if not isinstance(containers, dict):
+        return None
+    blocks: list[dict[str, Any]] = []
+    cna = containers.get("cna")
+    if isinstance(cna, dict):
+        blocks.append(cna)
+    adp = containers.get("adp")
+    if isinstance(adp, list):
+        blocks.extend(b for b in adp if isinstance(b, dict))
+    for key in ("cvssV3_1", "cvssV4_0", "cvssV3_0", "cvssV2_0"):
+        for blk in blocks:
+            metrics = blk.get("metrics")
+            if not isinstance(metrics, list):
+                continue
+            for m in metrics:
+                data = m.get(key) if isinstance(m, dict) else None
+                if isinstance(data, dict):
+                    score = data.get("baseScore")
+                    if isinstance(score, (int, float)):
+                        return float(score), str(data.get("baseSeverity") or "")
+    return None
+
+
+def _parse_cveorg_affected(payload: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """CVE.org の containers.cna.affected から vendor / product 名を抽出する。"""
+    containers = payload.get("containers") if isinstance(payload, dict) else None
+    cna = containers.get("cna") if isinstance(containers, dict) else None
+    affected = cna.get("affected") if isinstance(cna, dict) else None
+    vendors: set[str] = set()
+    products: set[str] = set()
+    if isinstance(affected, list):
+        for item in affected:
+            if not isinstance(item, dict):
+                continue
+            v = str(item.get("vendor") or "").strip()
+            p = str(item.get("product") or "").strip()
+            if v and v.lower() not in ("n/a", "unknown", "*"):
+                vendors.add(v.lower())
+            if p and p.lower() not in ("n/a", "unknown", "*"):
+                products.add(p.lower())
+    return sorted(vendors), sorted(products)
+
+
+def _fetch_cveorg(cve_id: str) -> dict[str, Any] | None:
+    """CVE.org 公式 API から 1 CVE の JSON 5.0 を取得 (NVD 未採点時の公式 CNA フォールバック)。"""
+    resp = httpx.get(
+        CVEORG_API_URL.format(cve_id=cve_id),
+        timeout=_FETCH_TIMEOUT_SECONDS,
+        follow_redirects=True,
+    )
+    if resp.status_code == 404:
+        return None
+    resp.raise_for_status()
+    payload = resp.json()
+    return payload if isinstance(payload, dict) else None
 
 
 def _parse_cpe(payload: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -229,7 +291,9 @@ def refresh_cvss(
         entry = cache.get(c)
         if entry is not None:
             fetched = entry.get("fetched_at", 0)
-            fresh = isinstance(fetched, (int, float)) and (now - fetched) < max_age_seconds
+            has_score = isinstance(entry.get("base_score"), (int, float))
+            ttl = max_age_seconds if has_score else min(max_age_seconds, _UNSCORED_TTL_SECONDS)
+            fresh = isinstance(fetched, (int, float)) and (now - fetched) < ttl
             # CPE (vendors) を後付けした移行期: fresh でも vendors 未取得なら再 fetch して補完。
             if fresh and "vendors" in entry:
                 continue
@@ -253,6 +317,20 @@ def refresh_cvss(
         if payload is not None:
             cvss = _parse_cvss(payload)
             vendors, products = _parse_cpe(payload)
+            source = "nvd"
+            # NVD は新規 CVE の採点が数週遅れるため、未採点時は CVE.org (CNA/ADP 公式) へフォールバック。
+            if cvss is None:
+                try:
+                    cveorg_payload = _fetch_cveorg(cve)
+                except Exception as e:  # noqa: BLE001
+                    _log.warning("cveorg_fetch_failed", cve=cve, error=str(e))
+                    cveorg_payload = None
+                if cveorg_payload is not None:
+                    cvss = _parse_cveorg_cvss(cveorg_payload)
+                    if cvss is not None:
+                        source = "cveorg"
+                    if not vendors and not products:
+                        vendors, products = _parse_cveorg_affected(cveorg_payload)
             new_entry: dict[str, Any] = {
                 "fetched_at": now,
                 "vendors": vendors,
@@ -261,6 +339,7 @@ def refresh_cvss(
             if cvss is not None:
                 new_entry["base_score"] = cvss[0]
                 new_entry["severity"] = cvss[1]
+                new_entry["source"] = source
             cache[cve] = new_entry
             fetched_count += 1
     if fetched_count > 0:

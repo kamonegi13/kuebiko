@@ -180,3 +180,55 @@ def test_recent_cve_values(tmp_path: Path) -> None:
     assert vals[0] == "CVE-2026-1"  # 2 回出現 → 先頭
     assert "CVE-2026-2" in vals
     assert "CVE-2000-9" not in vals
+
+
+def test_parse_cveorg_cvss_and_affected() -> None:
+    from src.tools import nvd_client
+
+    payload = {
+        "containers": {
+            "cna": {
+                "metrics": [{"cvssV3_1": {"baseScore": 9.8, "baseSeverity": "CRITICAL"}}],
+                "affected": [{"vendor": "Barracuda", "product": "Email Security Gateway"}],
+            }
+        }
+    }
+    assert nvd_client._parse_cveorg_cvss(payload) == (9.8, "CRITICAL")
+    assert nvd_client._parse_cveorg_affected(payload) == (["barracuda"], ["email security gateway"])
+
+
+def test_refresh_cvss_falls_back_to_cveorg_and_retries_unscored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import time
+
+    from src.tools import nvd_client
+
+    cache_path = tmp_path / "nvd_cache.json"
+    # 25 時間前に未採点でキャッシュされた CVE は 24h TTL 切れで再取得される
+    cache_path.write_text(
+        json.dumps({"CVE-2026-99999": {"fetched_at": time.time() - 90000, "vendors": [], "products": []}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(nvd_client, "_CACHE_PATH", cache_path)
+    monkeypatch.setattr(nvd_client, "_mem_cache", None)
+    monkeypatch.setattr(nvd_client, "_MIN_FETCH_INTERVAL_SECONDS", 0.0)
+    monkeypatch.setattr(nvd_client, "_fetch_one", lambda _cve: {"vulnerabilities": [{"cve": {"metrics": {}}}]})
+    monkeypatch.setattr(
+        nvd_client,
+        "_fetch_cveorg",
+        lambda _cve: {
+            "containers": {
+                "cna": {
+                    "metrics": [{"cvssV4_0": {"baseScore": 9.3, "baseSeverity": "CRITICAL"}}],
+                    "affected": [{"vendor": "Acme", "product": "Gateway"}],
+                }
+            }
+        },
+    )
+
+    fetched = nvd_client.refresh_cvss(["CVE-2026-99999"], max_fetch=5)
+    assert fetched == 1
+    assert nvd_client.get_cvss("CVE-2026-99999") == (9.3, "CRITICAL")
+    assert nvd_client.get_affected("CVE-2026-99999") == (["acme"], ["gateway"])
