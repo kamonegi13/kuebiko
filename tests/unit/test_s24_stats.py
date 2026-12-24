@@ -1,11 +1,12 @@
 """s24 評価の判定の規則 (data/mlx/s24_stats.py) の単体テスト。"""
 
-import importlib
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "data" / "mlx"))
-st = importlib.import_module("s24_stats")  # data/mlx は型検査の対象外 (動的に読む)
+st = pytest.importorskip("s24_stats")  # data/mlx は git 管理外 (無ければ飛ばす)
 
 
 def test_wilson_brackets_point_estimate() -> None:

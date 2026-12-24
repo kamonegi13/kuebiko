@@ -1,6 +1,5 @@
 """s24_verdict の暴走・triage 部品の判定 (合成データ)。"""
 
-import importlib
 import json
 import sys
 from collections.abc import Sequence
@@ -24,7 +23,7 @@ def verdict(tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
     monkeypatch.setenv("S24_EVAL_ROOT", str(tmp_path))
     monkeypatch.syspath_prepend(str(MLX))
     sys.modules.pop("s24_verdict", None)
-    mod = importlib.import_module("s24_verdict")
+    mod = pytest.importorskip("s24_verdict")
     yield mod, tmp_path
     sys.modules.pop("s24_verdict", None)
 

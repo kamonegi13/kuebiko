@@ -16,6 +16,8 @@ _PATH = Path(__file__).resolve().parents[2] / "data/mlx/s26_teacher/summary_fix_
 
 
 def _module() -> Any:
+    if not _PATH.exists():
+        pytest.skip("data/mlx が無い (git 管理外)")
     spec = importlib.util.spec_from_file_location("summary_fix_overlay", _PATH)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
