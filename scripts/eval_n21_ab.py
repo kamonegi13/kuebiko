@@ -1,51 +1,58 @@
-"""n21 vs n20rd ローカル A/B 評価スクリプト (docs/design/n21_quality_targets_1220.md §3)。
+"""n21 vs n20rd 本番忠実 A/B 評価スクリプト (OllamaClient + TaskPrefixClient + JSON schema)。
 
-本番未学習期間 (例: data/eval/n21_eval_1224/) のプロンプト・記事に対し、
-2 モデルを同一条件で Ollama 実行し、以下の品質・効率指標を定量比較する:
-  - eventnews: verbatim 候補率 / hard anchor 違反率 / hit_token_cap / 反復切断文字数 / JSON 妥当率
-  - synthesis_overall_assessment: JSON 妥当率 / gate_overall 差し替え率 / hit_token_cap
-  - synthesis_pattern_render: JSON 妥当率 / hit_token_cap / 反復切断文字数
-  - pir_spotlight / digest_deep_dive: hit_token_cap / 反復切断文字数
-  - article_translate: hit_token_cap / 反復切断文字数 / broken_translation_reason / 出力長比 > 2.5
-
-使い方:
-    uv run python scripts/eval_n21_ab.py --dry-run
-    uv run python scripts/eval_n21_ab.py --models kuebiko-sft:n20rd kuebiko-sft:n21a11
+docs/design/n21_quality_targets_1220.md §3 に沿い、本番と同じ /api/chat + format=<schema> +
+think=False + [task: ...] 接頭辞で比較する。
+- eventnews: 同一 30 事案で n20rd は v7、n21a11 は v8 を使用 (アップグレード全体の比較)。
+  verbatim・dropped_lines・identifier_gate (resolved_ids / substituted_ids / unknown_refs) を計測。
+- pir_spotlight: staged 3 段 (events -> notes -> outlook) を通して実行。
+- synthesis_overall_assessment: WireOverall + gate_overall。
+- synthesis_pattern_render: WirePatterns + pattern_ids 網羅。
+- article_translate: 平文 + passthrough (⟦K1⟧ 保持検査)。
+- deep_dive / deep_dive_select / actor_sync: valid_heldout として別集計。
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
+import os
 import sys
 import time
-import urllib.request
-from collections import Counter, defaultdict
+from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.cti.actor_normalizer import load_actor_aliases  # noqa: E402
 from src.cti.body_translator import (  # noqa: E402
     BODY_TRANSLATE_SYSTEM_PROMPT,
     broken_translation_reason,
 )
-from src.eventnews.fact_anchor import (  # noqa: E402
-    AnchoredEventNewsDraft,
-    apply_anchor_gate,
-    to_plain_draft,
+from src.cti.mitre_sync import TRANSLATE_SYSTEM_PROMPT as ACTOR_SYNC_SYSTEM_PROMPT  # noqa: E402
+from src.cti.translate_passthrough import (  # noqa: E402
+    PASSTHROUGH_SYSTEM_SUFFIX,
+    count_lost_in_output,
+    protect_chunk,
 )
-from src.eventnews.v8_gate import is_hard, prompt_members, v8_issues  # noqa: E402
-from src.eventnews.v8_rows import (  # noqa: E402
-    V8_PROMPT_MARKER,
-    EventNewsDraftV8,
-)
-from src.eventnews.v8_rows import (  # noqa: E402
-    to_plain_draft as v8_to_plain_draft,
-)
+from src.digest.deep_dive_selector import _WireRubricOutput  # noqa: E402
+from src.digest.recap_points import RecapPointsOutput  # noqa: E402
+from src.eventnews import fact_anchor, identifier_gate, v8_gate, v8_rows  # noqa: E402
+from src.eventnews.entity_grounding import EntityGate  # noqa: E402
+from src.eventnews.models import MemberArticle  # noqa: E402
 from src.eventnews.verbatim import needs_rewrite, transcribed_lines  # noqa: E402
+from src.spotlight.staged import (  # noqa: E402
+    _StageEvents,
+    _StageNotes,
+    _StageOutlook,
+    build_stage_prompt,
+)
 from src.synthesis.grounded.overall_gates import gate_overall  # noqa: E402
 from src.synthesis.grounded.overall_inputs import (  # noqa: E402
     EntityChange,
@@ -54,63 +61,18 @@ from src.synthesis.grounded.overall_inputs import (  # noqa: E402
     StandingMove,
     classify,
 )
+from src.synthesis.grounded.overall_render import WireOverall  # noqa: E402
+from src.synthesis.grounded.pattern_render import WirePatterns  # noqa: E402
+from src.tools.llm_client import OllamaClient  # noqa: E402
+from src.tools.model_tiers import Step  # noqa: E402
+from src.tools.task_prefix import TaskPrefixClient, prefix_for  # noqa: E402
 from src.tools.text_sanitizer import cut_repetition_tail  # noqa: E402
 
-MAX_TOKENS_BY_TASK: dict[str, int] = {
-    "eventnews": 4096,
-    "synthesis_overall_assessment": 2048,
-    "synthesis_pattern_render": 4096,
-    "pir_spotlight": 4096,
-    "digest_deep_dive": 6144,
-    "article_translate": 6144,
-}
 
-
-def _strip_fence(text: str) -> str:
-    t = text.strip()
-    if t.startswith("```"):
-        lines = t.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        return "\n".join(lines).strip()
-    return t
-
-
-def _ollama_generate(
-    base_url: str,
-    model: str,
-    prompt: str,
-    *,
-    system: str = "",
-    num_predict: int = 4096,
-    timeout: int = 240,
-) -> tuple[str, bool, float]:
-    """Ollama /api/generate を同期呼出しし (text, hit_token_cap, elapsed_s) を返す。"""
-    payload: dict[str, Any] = {
-        "model": model,
-        "prompt": prompt,
-        "stream": False,
-        "think": False,
-        "options": {"num_predict": num_predict, "temperature": 0.2, "top_p": 0.95},
-    }
-    if system:
-        payload["system"] = system
-    req = urllib.request.Request(
-        f"{base_url.rstrip('/')}/api/generate",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    t0 = time.monotonic()
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        body = json.loads(resp.read().decode("utf-8"))
-    elapsed = time.monotonic() - t0
-    done_reason = str(body.get("done_reason") or "")
-    eval_count = int(body.get("eval_count") or 0)
-    hit_cap = done_reason == "length" or eval_count >= num_predict
-    return str(body.get("response") or ""), hit_cap, elapsed
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(ln) for ln in path.read_text("utf-8").splitlines() if ln.strip()]
 
 
 def _parse_overall_inputs(raw_json: str | None) -> OverallInputs | None:
@@ -147,179 +109,401 @@ def _parse_overall_inputs(raw_json: str | None) -> OverallInputs | None:
         return None
 
 
-def _score_row(
-    task: str,
-    row: dict[str, Any],
-    text: str,
-    hit_cap: bool,
-    elapsed: float,
-) -> dict[str, Any]:
-    cut = cut_repetition_tail(text)
-    rep_cut = max(0, len(text) - len(cut))
-    rec: dict[str, Any] = {
-        "task": task,
-        "hit_cap": hit_cap,
-        "rep_cut_chars": rep_cut,
-        "elapsed_s": round(elapsed, 2),
-        "out_chars": len(text),
-    }
-    if task == "article_translate":
-        src = str(row.get("body") or "")
-        br = broken_translation_reason(src, text)
-        rec["broken"] = bool(br)
-        rec["broken_reason"] = br or ""
-        rec["ratio"] = round(len(text) / max(len(src), 1), 3)
-        rec["ratio_over_2_5"] = rec["ratio"] > 2.5
-        return rec
-
-    cleaned = _strip_fence(text)
-    try:
-        parsed = json.loads(cleaned)
-        rec["json_ok"] = isinstance(parsed, dict)
-    except ValueError:
-        parsed = None
-        rec["json_ok"] = False
-
-    if task == "eventnews" and isinstance(parsed, dict):
-        prompt = str(row.get("prompt") or "")
-        members = prompt_members(prompt)
-        is_v8 = V8_PROMPT_MARKER in prompt
-        rec["eventnews_schema"] = "v8" if is_v8 else "v7"
-        try:
-            if is_v8:
-                draft_v8 = EventNewsDraftV8.model_validate(parsed)
-                issues = v8_issues(draft_v8, members, None)
-                plain = v8_to_plain_draft(draft_v8)
-            else:
-                draft_v7 = AnchoredEventNewsDraft.model_validate(parsed)
-                gate_res = apply_anchor_gate(draft_v7, members.texts, drop=False)
-                issues = gate_res.issues
-                plain = to_plain_draft(draft_v7)
-            rec["schema_ok"] = True
-            rec["hard_issues"] = sum(1 for iss in issues if is_hard(iss))
-            rec["soft_issues"] = sum(1 for iss in issues if not is_hard(iss))
-            rec["needs_verbatim_rewrite"] = needs_rewrite(plain.facts, members.texts)
-            rec["transcribed_lines"] = len(transcribed_lines(plain.facts, members.texts))
-        except Exception as exc:  # noqa: BLE001
-            rec["schema_ok"] = False
-            rec["schema_error"] = type(exc).__name__
-    elif task == "synthesis_overall_assessment" and isinstance(parsed, dict):
-        inp = _parse_overall_inputs(row.get("input_json"))
-        if inp is not None:
-            res = gate_overall(
-                str(parsed.get("overall") or ""),
-                str(parsed.get("change") or ""),
-                str(parsed.get("japan") or ""),
-                inp,
+def _rehydrate_members(raw_mems: list[dict[str, Any]]) -> list[MemberArticle]:
+    out: list[MemberArticle] = []
+    for m in raw_mems:
+        out.append(
+            MemberArticle(
+                article_id=str(m["article_id"]),
+                title=str(m["title"]),
+                url=str(m["url"]),
+                feed_title=str(m["feed_title"]),
+                feed_url="",
+                host=str(m.get("host") or ""),
+                importance=str(m.get("importance") or "medium"),
+                category=str(m.get("category") or ""),
+                status="posted",
+                anchor_ts=datetime.fromisoformat(str(m["anchor_ts"])),
+                summary=str(m.get("summary") or ""),
+                body=str(m.get("body") or ""),
+                entities=frozenset(),
+                account_class=str(m.get("account_class") or ""),
+                kind=str(m.get("kind") or ""),
             )
-            rec["gate_checked"] = True
-            rec["replaced_count"] = len(res.replaced)
-            rec["replaced_fields"] = list(res.replaced.keys())
-        else:
-            rec["gate_checked"] = False
-    return rec
-
-
-def _summarize(records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    by_t: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for r in records:
-        by_t[str(r["task"])].append(r)
-    out: dict[str, dict[str, Any]] = {}
-    for t, rs in sorted(by_t.items()):
-        n = len(rs)
-        s: dict[str, Any] = {
-            "n": n,
-            "hit_cap": sum(1 for r in rs if r["hit_cap"]),
-            "rep_cut_rows": sum(1 for r in rs if r["rep_cut_chars"] > 0),
-            "avg_elapsed_s": round(sum(r["elapsed_s"] for r in rs) / max(n, 1), 2),
-        }
-        if t == "article_translate":
-            s["broken"] = sum(1 for r in rs if r.get("broken"))
-            s["ratio_over_2_5"] = sum(1 for r in rs if r.get("ratio_over_2_5"))
-        else:
-            s["json_ok"] = sum(1 for r in rs if r.get("json_ok"))
-        if t == "eventnews":
-            s["schema_ok"] = sum(1 for r in rs if r.get("schema_ok"))
-            s["hard_issue_rows"] = sum(1 for r in rs if r.get("hard_issues", 0) > 0)
-            s["soft_issue_rows"] = sum(1 for r in rs if r.get("soft_issues", 0) > 0)
-            s["verbatim_rewrite_rows"] = sum(1 for r in rs if r.get("needs_verbatim_rewrite"))
-            s["transcribed_line_rows"] = sum(1 for r in rs if r.get("transcribed_lines", 0) > 0)
-        if t == "synthesis_overall_assessment":
-            chk = [r for r in rs if r.get("gate_checked")]
-            s["gate_checked"] = len(chk)
-            s["replaced_rows"] = sum(1 for r in chk if r.get("replaced_count", 0) > 0)
-        out[t] = s
+        )
     return out
 
 
-def _load_dataset(eval_dir: Path) -> list[tuple[str, dict[str, Any], str, str]]:
-    items: list[tuple[str, dict[str, Any], str, str]] = []
-    prompts_p = eval_dir / "prompts.jsonl"
-    if prompts_p.exists():
-        for line in prompts_p.read_text("utf-8").splitlines():
-            if not line.strip():
-                continue
-            r = json.loads(line)
-            items.append((str(r["task"]), r, str(r["prompt"]), ""))
-    trans_p = eval_dir / "translate.jsonl"
-    if trans_p.exists():
-        for line in trans_p.read_text("utf-8").splitlines():
-            if not line.strip():
-                continue
-            r = json.loads(line)
-            items.append(("article_translate", r, str(r["body"]), BODY_TRANSLATE_SYSTEM_PROMPT))
-    return items
+def _client_for(base_url: str, model: str, step: Step) -> TaskPrefixClient:
+    raw = OllamaClient(model=model, base_url=base_url, timeout_seconds=300.0)
+    return TaskPrefixClient(raw, step)
+
+
+async def _call_struct(
+    client: TaskPrefixClient,
+    prompt: str,
+    schema: type[BaseModel],
+    *,
+    max_tokens: int,
+    temperature: float = 0.2,
+) -> tuple[BaseModel | None, bool, float, str]:
+    t0 = time.monotonic()
+    try:
+        obj = await client.generate_structured(
+            prompt=prompt,
+            schema=schema,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            think=False,
+            max_attempts=1,
+        )
+        return obj, False, time.monotonic() - t0, ""
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc)
+        hit_cap = "length" in msg or "truncat" in msg.lower()
+        return None, hit_cap, time.monotonic() - t0, type(exc).__name__
+
+
+async def _eval_eventnews(
+    base_url: str, model: str, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    os.environ["EVENTNEWS_VERSION_EXTRACT_V2"] = "1"
+    use_v8 = model.startswith("kuebiko-sft:n21")
+    client = _client_for(base_url, model, Step.EVENT_NEWS)
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        prompt = str(r["prompt_v8"] if use_v8 else r["prompt_v7"])
+        schema: type[BaseModel] = (
+            v8_rows.EventNewsDraftV8 if use_v8 else fact_anchor.AnchoredEventNewsDraft
+        )
+        obj, hit_cap, elapsed, err = await _call_struct(client, prompt, schema, max_tokens=4096)
+        rec: dict[str, Any] = {
+            "split": r["split"],
+            "task": "eventnews",
+            "schema": "v8" if use_v8 else "v7",
+            "schema_ok": obj is not None,
+            "hit_cap": hit_cap,
+            "elapsed_s": round(elapsed, 2),
+            "error": err,
+        }
+        if obj is not None:
+            raw_json = obj.model_dump_json()
+            rec["rep_cut_chars"] = max(0, len(raw_json) - len(cut_repetition_tail(raw_json)))
+            members = _rehydrate_members(r["members"])
+            pm = v8_gate.prompt_members(prompt)
+            if use_v8:
+                assert isinstance(obj, v8_rows.EventNewsDraftV8)
+                sg = EntityGate(actors=load_actor_aliases(), attribution=pm.attribution)
+                gres = v8_gate.apply_v8_gate(obj, pm, sg, drop=True)
+                plain = gres.draft
+                rec["dropped_lines"] = gres.dropped
+                rec["hard_issues"] = sum(1 for i in gres.issues if v8_gate.is_hard(i))
+                rec["soft_issues"] = sum(1 for i in gres.issues if not v8_gate.is_hard(i))
+            else:
+                assert isinstance(obj, fact_anchor.AnchoredEventNewsDraft)
+                ares = fact_anchor.apply_anchor_gate(obj, pm.texts, drop=True)
+                plain = ares.draft
+                rec["dropped_lines"] = ares.dropped
+                rec["hard_issues"] = len(ares.issues)
+                rec["soft_issues"] = 0
+            rec["needs_verbatim_rewrite"] = needs_rewrite(plain.facts, pm.texts)
+            rec["transcribed_lines"] = len(transcribed_lines(plain.facts, pm.texts))
+            id_res = identifier_gate.verify_draft(plain, members)
+            rec["resolved_ids"] = id_res.stats.resolved
+            rec["literal_flagged"] = id_res.stats.literal_flagged
+            rec["literal_substituted"] = id_res.stats.literal_substituted
+            rec["unknown_refs"] = id_res.stats.unknown_refs
+            rec["substituted_ids"] = id_res.substituted_ids
+        out.append(rec)
+    return out
+
+
+async def _eval_spotlight(
+    base_url: str, model: str, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    client = _client_for(base_url, model, Step.PIR_SPOTLIGHT)
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        ctx = {
+            "pir": r["pir"],
+            "period_label": r["period_label"],
+            "candidate_articles": r["candidate_articles"],
+            "ledger_situations": r["ledger_situations"],
+            "previous_spotlight": r.get("previous_spotlight"),
+            "freshness": r.get("freshness"),
+        }
+        p_ev = build_stage_prompt("events", **ctx)
+        ev, hc1, e1, err1 = await _call_struct(client, p_ev, _StageEvents, max_tokens=2048)
+        chosen: list[dict[str, Any]] = []
+        if isinstance(ev, _StageEvents):
+            cands = r["candidate_articles"]
+            for k in ev.key_events:
+                if 1 <= k.index <= len(cands):
+                    chosen.append(
+                        {
+                            "index": k.index,
+                            "title": cands[k.index - 1].get("title", ""),
+                            "rationale": k.rationale,
+                        }
+                    )
+        p_nt = build_stage_prompt("notes", chosen=chosen, **ctx)
+        nt, hc2, e2, err2 = await _call_struct(client, p_nt, _StageNotes, max_tokens=2048)
+        p_ol = build_stage_prompt("outlook", chosen=chosen, **ctx)
+        ol, hc3, e3, err3 = await _call_struct(client, p_ol, _StageOutlook, max_tokens=2048)
+        rep = 0
+        for obj in (ev, nt, ol):
+            if obj is not None:
+                txt = obj.model_dump_json()
+                rep += max(0, len(txt) - len(cut_repetition_tail(txt)))
+        out.append(
+            {
+                "split": r["split"],
+                "task": "pir_spotlight_staged",
+                "schema_ok": (ev is not None and nt is not None and ol is not None),
+                "stage_ok": f"{int(ev is not None)}{int(nt is not None)}{int(ol is not None)}",
+                "hit_cap": hc1 or hc2 or hc3,
+                "rep_cut_chars": rep,
+                "elapsed_s": round(e1 + e2 + e3, 2),
+                "error": ",".join(x for x in (err1, err2, err3) if x),
+            }
+        )
+    return out
+
+
+async def _eval_simple_struct(
+    base_url: str,
+    model: str,
+    step: Step,
+    task: str,
+    rows: list[dict[str, Any]],
+    schema: type[BaseModel],
+    max_tokens: int,
+) -> list[dict[str, Any]]:
+    client = _client_for(base_url, model, step)
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        obj, hit_cap, elapsed, err = await _call_struct(
+            client, str(r["prompt"]), schema, max_tokens=max_tokens
+        )
+        rec: dict[str, Any] = {
+            "split": r["split"],
+            "task": task,
+            "schema_ok": obj is not None,
+            "hit_cap": hit_cap,
+            "elapsed_s": round(elapsed, 2),
+            "error": err,
+        }
+        if obj is not None:
+            txt = obj.model_dump_json()
+            rec["rep_cut_chars"] = max(0, len(txt) - len(cut_repetition_tail(txt)))
+            if task == "synthesis_overall_assessment" and isinstance(obj, WireOverall):
+                inp = _parse_overall_inputs(r.get("input_json"))
+                if inp is not None:
+                    gres = gate_overall(obj.overall, obj.change, obj.japan, inp)
+                    rec["gate_checked"] = True
+                    rec["replaced_count"] = len(gres.replaced)
+            elif task == "synthesis_pattern_render" and isinstance(obj, WirePatterns):
+                ij = json.loads(r["input_json"]) if r.get("input_json") else {}
+                want = set(ij.get("pattern_ids") or [])
+                got = {p.pattern_id for p in obj.patterns if p.text.strip()}
+                rec["patterns_covered"] = bool(want) and want.issubset(got)
+                rec["nonempty_headline_watch"] = bool(obj.headline.strip() and obj.watch.strip())
+        out.append(rec)
+    return out
+
+
+async def _eval_text_task(
+    base_url: str, model: str, step: Step, task: str, rows: list[dict[str, Any]], max_tokens: int
+) -> list[dict[str, Any]]:
+    client = _client_for(base_url, model, step)
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        if task == "article_translate":
+            add_pt = bool(r.get("passthrough")) and int(r.get("expected_tokens") or 0) > 0
+            sys_p = BODY_TRANSLATE_SYSTEM_PROMPT + (
+                "\n" + PASSTHROUGH_SYSTEM_SUFFIX if add_pt else ""
+            )
+            prompt = str(r["body"])
+        else:
+            sys_p = str(r.get("system") or ACTOR_SYNC_SYSTEM_PROMPT)
+            prompt = str(r["prompt"])
+        t0 = time.monotonic()
+        try:
+            resp = await client.generate(
+                prompt=prompt,
+                system=sys_p,
+                temperature=0.2,
+                max_tokens=max_tokens,
+                think=False,
+            )
+            text = resp.text
+            hit_cap = bool(resp.hit_token_cap)
+            err = ""
+        except Exception as exc:  # noqa: BLE001
+            text, hit_cap, err = "", False, type(exc).__name__
+        elapsed = time.monotonic() - t0
+        rep = max(0, len(text) - len(cut_repetition_tail(text)))
+        rec: dict[str, Any] = {
+            "split": r["split"],
+            "task": task,
+            "hit_cap": hit_cap,
+            "rep_cut_chars": rep,
+            "elapsed_s": round(elapsed, 2),
+            "error": err,
+        }
+        if task == "article_translate" and text:
+            src = str(r["body"])
+            br = broken_translation_reason(src, text)
+            rec["broken"] = bool(br)
+            rec["ratio_over_2_5"] = (len(text) / max(len(src), 1)) > 2.5
+            rec["passthrough"] = bool(r.get("passthrough"))
+            if r.get("passthrough"):
+                pc = protect_chunk(str(r["raw_body"]))
+                lost_k, lost_u = count_lost_in_output(pc, text)
+                rec["lost_tokens"] = lost_k + lost_u
+            else:
+                rec["lost_tokens"] = 0
+        out.append(rec)
+    return out
+
+
+def _summarize(recs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    by_key: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for r in recs:
+        by_key[(str(r["split"]), str(r["task"]))].append(r)
+    out: dict[str, dict[str, Any]] = {}
+    for (sp, t), rs in sorted(by_key.items()):
+        n = len(rs)
+        s: dict[str, Any] = {
+            "n": n,
+            "hit_cap": sum(1 for r in rs if r.get("hit_cap")),
+            "rep_cut_rows": sum(1 for r in rs if r.get("rep_cut_chars", 0) > 0),
+            "avg_elapsed_s": round(sum(r["elapsed_s"] for r in rs) / max(n, 1), 2),
+            "errors": sum(1 for r in rs if r.get("error")),
+        }
+        if "schema_ok" in rs[0]:
+            s["schema_ok"] = sum(1 for r in rs if r.get("schema_ok"))
+        if t == "eventnews":
+            s["verbatim_rewrite_rows"] = sum(1 for r in rs if r.get("needs_verbatim_rewrite"))
+            s["transcribed_line_rows"] = sum(1 for r in rs if r.get("transcribed_lines", 0) > 0)
+            s["dropped_line_rows"] = sum(1 for r in rs if r.get("dropped_lines", 0) > 0)
+            s["total_dropped_lines"] = sum(r.get("dropped_lines", 0) for r in rs)
+            s["substituted_id_rows"] = sum(1 for r in rs if r.get("substituted_ids", 0) > 0)
+            s["unknown_refs"] = sum(r.get("unknown_refs", 0) for r in rs)
+            s["resolved_ids"] = sum(r.get("resolved_ids", 0) for r in rs)
+        elif t == "synthesis_overall_assessment":
+            chk = [r for r in rs if r.get("gate_checked")]
+            s["gate_checked"] = len(chk)
+            s["replaced_rows"] = sum(1 for r in chk if r.get("replaced_count", 0) > 0)
+        elif t == "synthesis_pattern_render":
+            s["patterns_covered"] = sum(1 for r in rs if r.get("patterns_covered"))
+            s["nonempty_hw"] = sum(1 for r in rs if r.get("nonempty_headline_watch"))
+        elif t == "article_translate":
+            s["broken"] = sum(1 for r in rs if r.get("broken"))
+            s["ratio_over_2_5"] = sum(1 for r in rs if r.get("ratio_over_2_5"))
+            s["lost_token_rows"] = sum(1 for r in rs if r.get("lost_tokens", 0) > 0)
+        out[f"{sp}:{t}"] = s
+    return out
+
+
+async def _run_model(base_url: str, eval_dir: Path, model: str) -> dict[str, Any]:
+    ev = _read_jsonl(eval_dir / "eventnews.jsonl")
+    oa = _read_jsonl(eval_dir / "synthesis_overall.jsonl")
+    pt = _read_jsonl(eval_dir / "synthesis_pattern.jsonl")
+    sp = _read_jsonl(eval_dir / "spotlight.jsonl")
+    dd = _read_jsonl(eval_dir / "deep_dive.jsonl")
+    dds = _read_jsonl(eval_dir / "deep_dive_select.jsonl")
+    tr = _read_jsonl(eval_dir / "translate.jsonl")
+    ac = _read_jsonl(eval_dir / "actor_sync.jsonl")
+    print(f"\n=== evaluating {model} ===", flush=True)
+    recs: list[dict[str, Any]] = []
+    recs += await _eval_eventnews(base_url, model, ev)
+    print(f"  [{model}] eventnews done ({len(ev)})", flush=True)
+    recs += await _eval_simple_struct(
+        base_url,
+        model,
+        Step.SYNTHESIS_NARRATIVE,
+        "synthesis_overall_assessment",
+        oa,
+        WireOverall,
+        1200,
+    )
+    recs += await _eval_simple_struct(
+        base_url,
+        model,
+        Step.SYNTHESIS_NARRATIVE,
+        "synthesis_pattern_render",
+        pt,
+        WirePatterns,
+        4096,
+    )
+    recs += await _eval_spotlight(base_url, model, sp)
+    print(f"  [{model}] synthesis + spotlight done", flush=True)
+    recs += await _eval_simple_struct(
+        base_url, model, Step.DIGEST_DEEP_DIVE, "digest_deep_dive", dd, RecapPointsOutput, 6144
+    )
+    recs += await _eval_simple_struct(
+        base_url,
+        model,
+        Step.DIGEST_DEEP_DIVE_SELECT,
+        "digest_deep_dive_select",
+        dds,
+        _WireRubricOutput,
+        4096,
+    )
+    recs += await _eval_text_task(
+        base_url, model, Step.ARTICLE_TRANSLATE, "article_translate", tr, 6144
+    )
+    recs += await _eval_text_task(base_url, model, Step.ACTOR_SYNC, "actor_sync", ac, 2048)
+    summary = _summarize(recs)
+    print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
+    return {"summary": summary, "records": recs}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--eval-dir", type=Path, default=ROOT / "data/eval/n21_eval_1224")
+    ap.add_argument("--eval-dir", type=Path, default=ROOT / "data/eval/n21_eval_1224_v2")
     ap.add_argument("--models", nargs="+", default=["kuebiko-sft:n20rd", "kuebiko-sft:n21a11"])
     ap.add_argument("--ollama-url", default="http://127.0.0.1:11434")
-    ap.add_argument("--out", type=Path, default=ROOT / "data/eval/n21_eval_1224/ab_report.json")
+    ap.add_argument("--out", type=Path, default=ROOT / "data/eval/n21_eval_1224_v2/ab_report.json")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
-    items = _load_dataset(args.eval_dir)
-    cnt = Counter(t for t, _, _, _ in items)
-    print(f"loaded {len(items)} items from {args.eval_dir}: {dict(sorted(cnt.items()))}")
+    files = [
+        "eventnews.jsonl",
+        "synthesis_overall.jsonl",
+        "synthesis_pattern.jsonl",
+        "spotlight.jsonl",
+        "deep_dive.jsonl",
+        "deep_dive_select.jsonl",
+        "translate.jsonl",
+        "actor_sync.jsonl",
+    ]
+    counts = {fn.removesuffix(".jsonl"): len(_read_jsonl(args.eval_dir / fn)) for fn in files}
+    print(f"loaded {args.eval_dir}: {counts}")
     if args.dry_run:
-        oa_ok = sum(
-            1
-            for t, r, _, _ in items
-            if t == "synthesis_overall_assessment"
-            and _parse_overall_inputs(r.get("input_json")) is not None
-        )
-        ev_v8 = sum(1 for t, _, pr, _ in items if t == "eventnews" and V8_PROMPT_MARKER in pr)
-        ev_n = cnt.get("eventnews", 0)
-        print(
-            f"dry-run: overall_inputs_valid={oa_ok}/{cnt.get('synthesis_overall_assessment', 0)}, "
-            f"eventnews_v8={ev_v8}/{ev_n} (v7={ev_n - ev_v8})"
-        )
+        steps = [
+            Step.EVENT_NEWS,
+            Step.PIR_SPOTLIGHT,
+            Step.SYNTHESIS_NARRATIVE,
+            Step.DIGEST_DEEP_DIVE,
+            Step.DIGEST_DEEP_DIVE_SELECT,
+            Step.ARTICLE_TRANSLATE,
+            Step.ACTOR_SYNC,
+        ]
+        for m in args.models:
+            print(f"  prefixes[{m}]:", {s.value: prefix_for(s, m).strip() for s in steps})
+        oa = _read_jsonl(args.eval_dir / "synthesis_overall.jsonl")
+        oa_ok = sum(1 for r in oa if _parse_overall_inputs(r.get("input_json")) is not None)
+        print(f"  overall_inputs_valid={oa_ok}/{len(oa)}")
         return 0
 
     report: dict[str, Any] = {"eval_dir": str(args.eval_dir), "models": {}}
-    for model in args.models:
-        print(f"\n=== evaluating {model} ({len(items)} items) ===", flush=True)
-        recs: list[dict[str, Any]] = []
-        for idx, (task, row, prompt, system) in enumerate(items, 1):
-            text, hit_cap, elapsed = _ollama_generate(
-                args.ollama_url,
-                model,
-                prompt,
-                system=system,
-                num_predict=MAX_TOKENS_BY_TASK.get(task, 4096),
-            )
-            recs.append(_score_row(task, row, text, hit_cap, elapsed))
-            if idx % 10 == 0 or idx == len(items):
-                print(f"  [{model}] {idx}/{len(items)}", flush=True)
-        summary = _summarize(recs)
-        report["models"][model] = {"summary": summary, "records": recs}
-        print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
-
+    for m in args.models:
+        report["models"][m] = asyncio.run(_run_model(args.ollama_url, args.eval_dir, m))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", "utf-8")
-    print(f"\nwrote report -> {args.out}")
+    print(f"wrote report -> {args.out}")
     return 0
 
 
