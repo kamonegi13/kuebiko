@@ -187,3 +187,24 @@ def test_fallback_change_names_only_new_actors() -> None:
     )
     out = fallback_texts(inp)
     assert "Fox Kitten" in out.change and "T1190" not in out.change
+
+
+def test_generic_katakana_in_titles_and_summary_do_not_trigger_grounding_or_listing() -> None:
+    from dataclasses import replace
+
+    inp = replace(
+        _inp(),
+        japan_cases=(
+            "アルファ社のメール配信でメールアドレスが漏えい",
+            "ベータ社でメールアドレスが漏えい",
+            "ガンマ社が管理するインフラへ不正アクセス",
+        ),
+    )
+    ok_overall, reason_overall = gate_one(
+        "overall", "今期はオンラインサービスへの不正アクセスが中心だった。", inp
+    )
+    ok_japan, reason_japan = gate_one(
+        "japan", "日本ではインフラやメールアドレスの管理状況を確認すべきである。", inp
+    )
+    assert ok_overall is not None and reason_overall == ""
+    assert ok_japan is not None and reason_japan == ""

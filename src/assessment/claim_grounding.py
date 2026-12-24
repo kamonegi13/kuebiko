@@ -40,6 +40,7 @@ _GENERIC_KATAKANA: tuple[str, ...] = (
     "ユーザー", "ユーザ", "プラットフォーム", "リスク", "インシデント", "ブラウザ",
     "サプライチェーン", "ハッカー", "ソース", "ツール", "プログラム", "ファイル",
     "ソフト", "ハードウェア", "ログ", "レポート", "ニュース", "アップデート", "ダウンロード",
+    "オンライン", "インフラ", "アドレス",
 )  # fmt: skip
 _GENERIC_KATAKANA_RE = re.compile("|".join(_GENERIC_KATAKANA))
 _GENERIC_LATIN: frozenset[str] = frozenset(

@@ -54,7 +54,10 @@ class TestNoLongerFlagsGrounded:
         assert got.violations == ()
 
     def test_generic_words_are_not_proper_nouns(self) -> None:
-        claim = "フィッシングとサーバへのアクセスや API ・ SNS 経由のスキャンでゼロデイを悪用"
+        claim = (
+            "フィッシングとサーバへのアクセスや API ・ SNS 経由のスキャンでゼロデイを悪用し、"
+            "オンラインのインフラとメールアドレスへ波及"
+        )
 
         assert check_grounding(claim, _src("ある障害")).violations == ()
 
