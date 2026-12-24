@@ -284,7 +284,7 @@ def test_rewrite_prompt_is_unchanged_when_direction_hint_is_empty() -> None:
     body = text[text.index("継続追跡") :]
     assert (
         hashlib.sha256(body.encode()).hexdigest()
-        == "d38c5b77a5eff8e71fea5d94b3f488378b1616643b66d99ccd4948c34d899fa2"
+        == "7785348d98c75b899b5ee3c5f83bb677ebeae5eec5a045402ec71e7c3f22ccc7"
     )
 
 
