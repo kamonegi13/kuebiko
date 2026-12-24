@@ -40,6 +40,14 @@ V8_PROMPT_MARKER = '"date_role":'
 #: 相違の行の印 (出力例の行に source_b 欄がある)
 V8_DISCREPANCY_MARKER = '"source_b":'
 
+#: eventnews-v9-slim (n21b): 本体生成をスリム化し discrepancies を別ステップへ分離。
+#: 既存 v6/v7/v8 の定数・挙動は変えない (旗 EVENTNEWS_SPLIT_DISCREPANCY=1 のみ使用)。
+SLIM_FACTS_MAX = 25
+SLIM_UNKNOWNS_MAX = 10
+SLIM_ANCHOR_MIN_CHARS = 12
+SLIM_ANCHOR_MAX_CHARS = 160
+SLIM_EVENT_NEWS_MAX_TOKENS = 8192
+
 
 class FactRowV8(SubjectFactItem):
     """facts・caveats の行。``date`` = text が述べる日付 (``YYYY-MM-DD`` / ``YYYY-MM`` / ``""``)、
@@ -131,6 +139,46 @@ def to_plain_draft(draft: EventNewsDraftV8) -> EventNewsDraft:
         key_points=list(draft.key_points),
         facts=[f.to_plain() for f in draft.facts],
         discrepancies=[d.to_plain() for d in draft.discrepancies],
+        caveats=[f.to_plain() for f in draft.caveats],
+        unknowns=list(draft.unknowns),
+    )
+
+
+class EventNewsDraftV9Slim(BaseModel):
+    """eventnews-v9-slim (n21b) の本体構造化出力 (discrepancies を分離済み)。"""
+
+    model_config = ConfigDict(frozen=True)
+
+    headline: str
+    bluf: str
+    key_points: list[str] = Field(
+        default_factory=list, json_schema_extra={"maxItems": KEY_POINTS_MAX}
+    )
+    facts: list[FactRowV8] = Field(
+        default_factory=list, json_schema_extra={"maxItems": SLIM_FACTS_MAX}
+    )
+    caveats: list[FactRowV8] = Field(
+        default_factory=list, json_schema_extra={"maxItems": CAVEATS_MAX}
+    )
+    unknowns: list[str] = Field(
+        default_factory=list, json_schema_extra={"maxItems": SLIM_UNKNOWNS_MAX}
+    )
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return require_all_properties(dict(handler(core_schema)))
+
+
+def to_plain_slim_draft(draft: EventNewsDraftV9Slim) -> EventNewsDraft:
+    """スリム本体の保存形へ変換 (discrepancies は別ステップ discrepancy_check が埋める)。"""
+    return EventNewsDraft(
+        headline=draft.headline,
+        bluf=draft.bluf,
+        key_points=list(draft.key_points),
+        facts=[f.to_plain() for f in draft.facts],
+        discrepancies=[],
         caveats=[f.to_plain() for f in draft.caveats],
         unknowns=list(draft.unknowns),
     )

@@ -39,6 +39,9 @@ SPOTLIGHT_STAGED_ENV = "SPOTLIGHT_STAGED"
 DEEP_DIVE_SLOT_RENDER_ENV = "DEEP_DIVE_SLOT_RENDER"
 EVENTNEWS_ENTITY_GATE_ENV = "EVENTNEWS_ENTITY_GATE"
 EVENTNEWS_SUBJECT_SCHEMA_ENV = "EVENTNEWS_SUBJECT_SCHEMA"
+#: eventnews-v9-slim (discrepancies を本体から外し、2+ 記事専用の discrepancy_check へ分離)。
+#: FACT_ANCHOR=on かつ EVENTNEWS_SUBJECT_SCHEMA=1 のときだけ効く。既定 0 = v8 維持。
+EVENTNEWS_SPLIT_DISCREPANCY_ENV = "EVENTNEWS_SPLIT_DISCREPANCY"
 #: 深掘りの要点ごとの裏付け関門 (DEEP_DIVE_SLOT_RENDER=on のときだけ効く)。既定 on (= 1)
 DEEP_DIVE_POINT_GROUNDING_ENV = "DEEP_DIVE_POINT_GROUNDING"
 #: 多段 Spotlight の全体の上限 (秒)。未設定なら本番の step の上限 (STEP_REGISTRY の
@@ -80,6 +83,15 @@ def eventnews_subject_schema_on() -> bool:
     shadow の値は off と同じ (この旗に shadow は無い)。FACT_ANCHOR が off / shadow なら常に False。
     """
     return _mode(EVENTNEWS_SUBJECT_SCHEMA_ENV) == "on" and fact_anchor_mode() == "on"
+
+
+def eventnews_split_discrepancy_on() -> bool:
+    """eventnews-v9-slim (本体スリム化 + discrepancy_check 分離) を使うか。
+
+    ``EVENTNEWS_SPLIT_DISCREPANCY`` / ``EVENTNEWS_SUBJECT_SCHEMA`` / ``FACT_ANCHOR`` が
+    すべて on のときだけ True (shadow なし、既定 False)。
+    """
+    return _mode(EVENTNEWS_SPLIT_DISCREPANCY_ENV) == "on" and eventnews_subject_schema_on()
 
 
 def slot_render_mode() -> FlagMode:

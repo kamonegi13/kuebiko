@@ -22,6 +22,7 @@ import numpy as np
 from src.eventnews import (
     anchored_generator,
     coverage,
+    discrepancy_check,
     grouping,
     identifier_gate,
     quantities,
@@ -45,7 +46,13 @@ from src.ops.generation_inputs import record_generation_input
 from src.storage.repo_eventnews import EventNewsMixin
 from src.tools.identifier_catalog import IdentifierCatalog
 from src.tools.llm_client import LLMClient, LLMError
-from src.tools.n20_flags import eventnews_subject_schema_on, fact_anchor_mode
+from src.tools.model_tiers import Step
+from src.tools.n20_flags import (
+    eventnews_split_discrepancy_on,
+    eventnews_subject_schema_on,
+    fact_anchor_mode,
+)
+from src.tools.task_prefix import client_for_step
 
 _log = get_logger(__name__)
 
@@ -61,10 +68,12 @@ _PROMPT_VERSION = "eventnews-v6"
 
 
 def _prompt_version() -> str:
-    """版に記録するプロンプトの版。旗 ``FACT_ANCHOR=on`` のときだけ eventnews-v7、
-    さらに ``EVENTNEWS_SUBJECT_SCHEMA=1`` なら eventnews-v8。"""
+    """版に記録するプロンプトの版。旗 ``FACT_ANCHOR=on`` で v7、
+    ``EVENTNEWS_SUBJECT_SCHEMA=1`` で v8、``EVENTNEWS_SPLIT_DISCREPANCY=1`` で v9-slim。"""
     if fact_anchor_mode() != "on":
         return _PROMPT_VERSION
+    if eventnews_split_discrepancy_on():
+        return anchored_generator.PROMPT_VERSION_V9_SLIM
     if eventnews_subject_schema_on():
         return anchored_generator.PROMPT_VERSION_V8
     return anchored_generator.PROMPT_VERSION_V7
@@ -451,6 +460,16 @@ async def _generate_version(
     except LLMError as exc:
         _log.warning("eventnews_generation_failed", item_id=item.snapshot.item_id, error=str(exc))
         return None, None
+    if eventnews_split_discrepancy_on() and discrepancy_check.has_distinct_outlets(selected):
+        disc_llm = client_for_step(llm, Step.DISCREPANCY_CHECK)
+        disc_items = await discrepancy_check.check_discrepancies(
+            selected,
+            disc_llm,
+            subject_gate=anchored_generator._entity_gate(selected, "on"),  # noqa: SLF001
+            item_id=item.snapshot.item_id,
+        )
+        if disc_items:
+            gate = replace(gate, draft=gate.draft.model_copy(update={"discrepancies": disc_items}))
     version = item.snapshot.current_version + 1
     body_json = gate.draft.model_dump_json()
     # 節が 1 種類だけ = 割り当てが効いていない疑い。実測 (2026-08-25): JSON 例が

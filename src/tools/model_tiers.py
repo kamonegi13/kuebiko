@@ -222,6 +222,9 @@ class Step(StrEnum):
     # の混入、「2,300 件」→「2,30 封」)、31B は 0 件。内容精度も 31B が上 (被害社の件数内訳、
     # 帰属の言語証拠まで拾う)。頻度は 0.25 回/時なので 65 秒/回でも毎時運用に収まる。
     EVENT_NEWS = "event_news"
+    # 2+ 記事事象の媒体間相違チェック (eventnews-v9-slim で本体から分離、n21b で学習)。
+    # 記事本文を読むため local_only=True (外部割当時も N 枠のローカル受け皿で実行)。
+    DISCREPANCY_CHECK = "discrepancy_check"
     PIR_SPOTLIGHT = "pir_spotlight"  # PIR 縦断 narrative (本番 31b 踏襲)
     # --- embedding tier ---
     EMBED = "embed"  # 意味的重複排除・検索埋込
@@ -308,6 +311,7 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     Step.SYNTHESIS_NARRATIVE: StepSpec(Tier.NARRATIVE, 900.0),
     # 事象ニュース精製 (§14b)。実測 65 秒/回 (31B)。毎時 0.25 回なので timeout は 600s で足りる。
     Step.EVENT_NEWS: StepSpec(Tier.NARRATIVE, 600.0),
+    Step.DISCREPANCY_CHECK: StepSpec(Tier.NARRATIVE, 180.0, local_only=True),
     # 夜間精査は「think を使う ACH」= narrative ティア経由でモデルと think 設定を継承する
     # (reasoning のモデルを factory 外で wrap すると UI の think 1:1 原則が壊れる)。
     # 台帳 ACH (増分評価は 1 呼出数百秒級) — narrative から分離 (2026-07-24 think ティア分離)。

@@ -21,9 +21,18 @@ from src.eventnews.discrepancy_gate import discrepancy_findings
 from src.eventnews.entity_grounding import EntityGate
 from src.eventnews.fact_anchor import AnchorIssue, _line_findings
 from src.eventnews.generator import parse_prompt_member_texts
+from src.eventnews.list_dedup import dedup_items
 from src.eventnews.models import EventNewsDraft
 from src.eventnews.subject_gate import subject_findings
-from src.eventnews.v8_rows import EventNewsDraftV8, to_plain_draft
+from src.eventnews.v8_rows import (
+    SLIM_ANCHOR_MAX_CHARS,
+    SLIM_ANCHOR_MIN_CHARS,
+    SLIM_UNKNOWNS_MAX,
+    EventNewsDraftV8,
+    EventNewsDraftV9Slim,
+    to_plain_draft,
+    to_plain_slim_draft,
+)
 from src.tools.script_leak import find_cjk_residue, find_hangul_leaks
 
 _MEMBER_HEAD = re.compile(r"^\[(\d+)\] \*\*.*\*\* \((.*), ([^,()]*)\)$", re.M)
@@ -122,3 +131,57 @@ def apply_v8_gate(
     dropped = sum(len(v) for v in hard_pos.values())
     cleaned = draft.model_copy(update=kept)
     return V8GateResult(draft=to_plain_draft(cleaned), issues=issues, dropped=dropped)
+
+
+def v9_slim_issues(
+    draft: EventNewsDraftV9Slim, members: PromptMembers, subject_gate: EntityGate | None
+) -> tuple[AnchorIssue, ...]:
+    """eventnews-v9-slim 本体の違反 (discrepancies なし、anchor 12〜160 字)。"""
+    issues: list[AnchorIssue] = []
+    texts = members.texts
+    for section in ("facts", "caveats"):
+        for pos, row in enumerate(getattr(draft, section)):
+            kinds = _line_findings(
+                row,
+                texts,
+                section,
+                None,
+                subject_gate,
+                min_anchor=SLIM_ANCHOR_MIN_CHARS,
+                max_anchor=SLIM_ANCHOR_MAX_CHARS,
+            )
+            if section == "facts" and not 1 <= row.source_index <= len(texts):
+                kinds.append(("source_index_out_of_range", ""))
+            kinds += date_findings(
+                row.text, row.date, row.date_role, row.source_index, texts, members.report_ts
+            )
+            if find_hangul_leaks(row.text) or find_cjk_residue(row.text):
+                kinds.append(("soft:foreign_script_leak", ""))
+            issues.extend(AnchorIssue(section, pos, k, d) for k, d in kinds)
+    return tuple(issues)
+
+
+def apply_v9_slim_gate(
+    draft: EventNewsDraftV9Slim,
+    members: PromptMembers,
+    subject_gate: EntityGate | None,
+    *,
+    drop: bool,
+) -> V8GateResult:
+    """v9-slim の facts/caveats を検査し、unknowns は重複排除後に SLIM_UNKNOWNS_MAX へ収める。"""
+    issues = v9_slim_issues(draft, members, subject_gate)
+    deduped_unknowns = dedup_items(draft.unknowns)[:SLIM_UNKNOWNS_MAX]
+    if not drop:
+        plain = to_plain_slim_draft(draft.model_copy(update={"unknowns": deduped_unknowns}))
+        return V8GateResult(draft=plain, issues=issues, dropped=0)
+    hard_pos: dict[str, set[int]] = {"facts": set(), "caveats": set()}
+    for issue in issues:
+        if is_hard(issue) and issue.section in hard_pos:
+            hard_pos[issue.section].add(issue.position)
+    kept = {
+        sec: [row for pos, row in enumerate(getattr(draft, sec)) if pos not in hard_pos[sec]]
+        for sec in ("facts", "caveats")
+    }
+    dropped = sum(len(v) for v in hard_pos.values())
+    cleaned = draft.model_copy(update={**kept, "unknowns": deduped_unknowns})
+    return V8GateResult(draft=to_plain_slim_draft(cleaned), issues=issues, dropped=dropped)

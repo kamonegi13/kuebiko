@@ -446,9 +446,22 @@ def line_issues(
     section: str = "facts",
     entity_gate: EntityGate | None = None,
     subject_gate: EntityGate | None = None,
+    min_anchor: int = ANCHOR_MIN_CHARS,
+    max_anchor: int = ANCHOR_MAX_CHARS,
 ) -> list[str]:
     """1 行の違反の種類 (空 = 通過)。anchor が不正なら他の検査はしない。"""
-    return [kind for kind, _ in _line_findings(item, texts, section, entity_gate, subject_gate)]
+    return [
+        kind
+        for kind, _ in _line_findings(
+            item,
+            texts,
+            section,
+            entity_gate,
+            subject_gate,
+            min_anchor=min_anchor,
+            max_anchor=max_anchor,
+        )
+    ]
 
 
 def _line_findings(
@@ -457,11 +470,14 @@ def _line_findings(
     section: str,
     entity_gate: EntityGate | None,
     subject_gate: EntityGate | None = None,
+    *,
+    min_anchor: int = ANCHOR_MIN_CHARS,
+    max_anchor: int = ANCHOR_MAX_CHARS,
 ) -> list[tuple[str, str]]:
     """(kind, detail) の並び。帰属の検査は ``entity_gate``、主体の検査は ``subject_gate``
     (かつ行が ``SubjectFactItem``) を渡したときだけ。"""
     anchor = item.anchor.strip()
-    if not ANCHOR_MIN_CHARS <= len(anchor) <= ANCHOR_MAX_CHARS:
+    if not min_anchor <= len(anchor) <= max_anchor:
         return [("anchor_length", "")]
     if not _anchor_found(anchor, item.source_index, texts):
         return [("anchor_not_found", "")]

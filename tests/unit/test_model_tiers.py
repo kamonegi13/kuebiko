@@ -83,6 +83,8 @@ class TestRegistry:
             # 事象ニュース (2026-08-23): fast(26B) では日本語破損が出たため narrative へ
             # (同一入力の A/B で 26B 3件/5事象 → 31B 0件。docs/event_news_design.md §14b)
             Step.EVENT_NEWS,
+            # 2026-12-25: 2+ 記事事象の媒体間相違チェック (eventnews-v9-slim で分離、local_only)
+            Step.DISCREPANCY_CHECK,
             # 2026-11-16: 深掘り (長い散文、週 1 回) は N 枠の仕事として fast → narrative
             Step.DIGEST_DEEP_DIVE_SELECT,
             Step.DIGEST_DEEP_DIVE,

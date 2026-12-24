@@ -18,7 +18,7 @@ from src.tools.model_tiers import (
     resolve_step_model,
 )
 
-_LOCAL_ONLY = (Step.ARTICLE_TRANSLATE, Step.ACTOR_SYNC)
+_LOCAL_ONLY = (Step.ARTICLE_TRANSLATE, Step.ACTOR_SYNC, Step.DISCREPANCY_CHECK)
 
 
 @pytest.fixture()

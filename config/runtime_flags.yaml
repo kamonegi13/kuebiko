@@ -458,6 +458,15 @@ flags:
   decide_by: '2026-12-05'
   decision: 本番投入後の出力で誤置換 0 を確認 (語形が日本語に現れない対応表)
   doc: CLAUDE.md §7 (11-28)
+- name: EVENTNEWS_SPLIT_DISCREPANCY
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 12-25 全体設計 (eventnews-v9-slim + 2+ 記事専用 discrepancy_check へ分離)。n21b 学習・層化評価後に有効化判断 (別承認)
+  doc: docs/design/kuebiko_holistic_pipeline_redesign_1225.md
 - name: DEDUP_ROOT_DELIVERED
   code_default: '0'
   compose_default: shadow

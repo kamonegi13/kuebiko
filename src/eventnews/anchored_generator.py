@@ -29,6 +29,7 @@ from src.eventnews.entity_grounding import EntityGate
 from src.eventnews.generator import (
     _PROMPT_TEMPLATE_V7,
     _PROMPT_TEMPLATE_V8,
+    _PROMPT_TEMPLATE_V9_SLIM,
     EVENT_NEWS_MAX_TOKENS,
     build_prompt,
     prompt_member_texts,
@@ -40,6 +41,7 @@ from src.tools.llm_client import LLMClient, LLMError
 from src.tools.n20_flags import (
     FlagMode,
     eventnews_entity_gate_mode,
+    eventnews_split_discrepancy_on,
     eventnews_subject_schema_on,
 )
 
@@ -47,6 +49,7 @@ _log = structlog.get_logger(__name__)
 
 PROMPT_VERSION_V7 = "eventnews-v7"
 PROMPT_VERSION_V8 = "eventnews-v8"
+PROMPT_VERSION_V9_SLIM = "eventnews-v9-slim"
 
 
 async def _call(
@@ -176,6 +179,60 @@ async def _generate_v8_draft(
     return draft
 
 
+async def _generate_v9_slim_draft(
+    llm: LLMClient,
+    prompt: str,
+    subject_gate: EntityGate | None,
+) -> EventNewsDraft:
+    """eventnews-v9-slim (discrepancies 分離 + max_tokens=8192 + anchor 12〜160 字)。"""
+    members = v8_gate.prompt_members(prompt)
+    raw: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
+        prompt=prompt,
+        schema=v8_rows.EventNewsDraftV9Slim,
+        temperature=0.2,
+        max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
+        think=False,
+    )
+    issues = v8_gate.v9_slim_issues(raw, members, subject_gate)
+    hedge_where = [f"{i.section}[{i.position}]" for i in issues if i.kind == "hedge_dropped"]
+    retried = False
+    if hedge_where:
+        hint = (
+            "次の行は、anchor (原文) が留保・伝聞の語"
+            " (allegedly / reportedly / とされる / 可能性 等) を含むのに、"
+            "text が断定になっています。"
+            "text に留保・帰属の語を残してください: " + ", ".join(hedge_where)
+        )
+        again: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
+            prompt=prompt + "\n\n" + hint,
+            schema=v8_rows.EventNewsDraftV9Slim,
+            temperature=0.2,
+            max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
+            think=False,
+        )
+        again_issues = v8_gate.v9_slim_issues(again, members, subject_gate)
+        if sum(1 for i in again_issues if v8_gate.is_hard(i)) < sum(
+            1 for i in issues if v8_gate.is_hard(i)
+        ):
+            raw = again
+        retried = True
+    result = v8_gate.apply_v9_slim_gate(raw, members, subject_gate, drop=True)
+    _log.info(
+        "eventnews_fact_anchor_gate",
+        prompt_version=PROMPT_VERSION_V9_SLIM,
+        dropped=result.dropped,
+        retried=retried,
+        issues=fact_anchor.issue_counts(result.issues),
+        facts=len(result.draft.facts),
+    )
+    if not result.draft.facts:
+        raise LLMError("fact_anchor: all facts dropped by the v9-slim gate")
+    draft, removed = dedup_draft(result.draft)
+    if removed:
+        _log.warning("eventnews_list_dedup", removed=removed)
+    return draft
+
+
 async def generate_anchored_draft(
     members: Sequence[MemberArticle],
     allowed_identifiers_text: str,
@@ -183,9 +240,17 @@ async def generate_anchored_draft(
     *,
     rewrite_hint: str = "",
 ) -> EventNewsDraft:
-    """v7 (旗で v8) で生成し、anchor / v8 の関門を通した本番の形を返す。"""
+    """v7 (旗で v8 / v9-slim) で生成し、anchor / v8 / v9-slim の関門を通した本番の形を返す。"""
     selected, _ = select_members(members)
     texts = prompt_member_texts(selected)
+    if eventnews_split_discrepancy_on():
+        prompt = build_prompt(
+            members,
+            allowed_identifiers_text,
+            rewrite_hint=rewrite_hint,
+            template=_PROMPT_TEMPLATE_V9_SLIM,
+        )
+        return await _generate_v9_slim_draft(llm, prompt, _entity_gate(selected, "on"))
     v8 = eventnews_subject_schema_on()
     if v8:
         prompt = build_prompt(

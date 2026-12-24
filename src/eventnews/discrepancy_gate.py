@@ -38,17 +38,28 @@ def normalize_outlet(name: str) -> str:
     return _OUTLET_NOISE.sub("", unicodedata.normalize("NFKC", name or "").lower())
 
 
-def _anchor_len_ok(anchor: str) -> bool:
-    return ANCHOR_MIN_CHARS <= len(anchor.strip()) <= ANCHOR_MAX_CHARS
+def _anchor_len_ok(
+    anchor: str,
+    *,
+    min_anchor: int = ANCHOR_MIN_CHARS,
+    max_anchor: int = ANCHOR_MAX_CHARS,
+) -> bool:
+    return min_anchor <= len(anchor.strip()) <= max_anchor
 
 
-def _absence_findings(row: DiscrepancyV8, texts: Mapping[int, str]) -> list[tuple[str, str]]:
+def _absence_findings(
+    row: DiscrepancyV8,
+    texts: Mapping[int, str],
+    *,
+    min_anchor: int = ANCHOR_MIN_CHARS,
+    max_anchor: int = ANCHOR_MAX_CHARS,
+) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if row.source_a != 0 or row.source_b != 0:
         out.append(("absence_sources", ""))
     if row.anchor_b.strip():
         out.append(("absence_anchor_b", ""))
-    if not _anchor_len_ok(row.anchor_a):
+    if not _anchor_len_ok(row.anchor_a, min_anchor=min_anchor, max_anchor=max_anchor):
         out.append(("anchor_length", "a"))
     elif not _anchor_found(row.anchor_a.strip(), 0, texts):
         out.append(("anchor_a_not_found", ""))
@@ -56,11 +67,16 @@ def _absence_findings(row: DiscrepancyV8, texts: Mapping[int, str]) -> list[tupl
 
 
 def discrepancy_findings(
-    row: DiscrepancyV8, texts: Mapping[int, str], outlets: Mapping[int, str]
+    row: DiscrepancyV8,
+    texts: Mapping[int, str],
+    outlets: Mapping[int, str],
+    *,
+    min_anchor: int = ANCHOR_MIN_CHARS,
+    max_anchor: int = ANCHOR_MAX_CHARS,
 ) -> list[tuple[str, str]]:
     """1 行の相違の違反 (kind, detail)。``outlets`` = [N] → 媒体名 (見出しの括弧の中)。"""
     if row.kind == "absence":
-        return _absence_findings(row, texts)
+        return _absence_findings(row, texts, min_anchor=min_anchor, max_anchor=max_anchor)
     a, b = row.source_a, row.source_b
     if a == b or a not in texts or b not in texts:
         return [("same_index", "")]
@@ -68,7 +84,7 @@ def discrepancy_findings(
     if normalize_outlet(outlets.get(a, "")) == normalize_outlet(outlets.get(b, "")):
         out.append(("same_outlet", ""))
     for side, anchor, idx in (("a", row.anchor_a, a), ("b", row.anchor_b, b)):
-        if not _anchor_len_ok(anchor):
+        if not _anchor_len_ok(anchor, min_anchor=min_anchor, max_anchor=max_anchor):
             out.append(("anchor_length", side))
         elif not _anchor_found(anchor.strip(), idx, texts):
             out.append((f"anchor_{side}_not_found", ""))

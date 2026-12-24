@@ -71,6 +71,7 @@ TASK_MARKERS: dict[Step, str] = {
     Step.SYNTHESIS_DETECT: "[task: detect]\n",
     Step.SYNTHESIS_ANALYSIS: "[task: ach]\n",
     Step.EVENT_NEWS: "[task: event_news]\n",
+    Step.DISCREPANCY_CHECK: "[task: discrepancy_check]\n",
     Step.PIR_SPOTLIGHT: "[task: spotlight]\n",
     Step.SYNTHESIS_NARRATIVE: "[task: synthesis]\n",
     # 借用を解消した step (2026-10-16)。**印は借り元と同じまま** — 外すかは s24 の評価で決める。
@@ -122,6 +123,7 @@ STEP_TRAINED_ONLY_FAMILIES: dict[Step, tuple[str, ...]] = {
     Step.PIR_FOCUS_CLAIM_JUDGE: ("kuebiko-sft:s27",),
     Step.ARTICLE_SCOPE_JUDGE: ("kuebiko-sft:s27",),
     Step.VICTIM_RECORD: ("kuebiko-sft:s27",),
+    Step.DISCREPANCY_CHECK: ("kuebiko-sft:n21b",),
 }
 
 #: s24b 以降の新しい課題 (判断の分類器・IOC 検証・ACH 補助・重複判定) を専用の印で学習した系統。
