@@ -143,3 +143,39 @@
 
 ### 7.6 前のモデルとの ΔW 補間について
 `s26r`/`s27det28c`（`r=32`）・`n20r`/`n21a11`（`r=64`）は同一ベースでローカルにアダプタが残っているが、入力定義・スキーマ（`axes`・`v8r4/v8r8`・`judgment`・`focus_v62/v63`・`eventnews v7/v8`）が非互換のため、ΔW 補間は推奨しない（別週切替による `s27 + n20rd` の混在運用評価が本筋）。
+
+---
+
+## 8. 追加実測結果（2026-12-25 07:28 JST）
+
+### 8.1 `dedup_judge` 実記事 80 ペア・独立正解（「あるべき姿」）評価（`task-2396` + `task-2406`）
+`s26r` を基準にせず、PG の直近 30 日 `cluster` 帯から無作為抽出した 80 ペア（両記事本文あり 50＋実 `cluster` skip 30）に、ホスト bridge の Opus で独立正解付け（`ok: 80` / 拒否 `0`）し、両モデルを採点した。
+
+- **独立正解の実態**:
+  - 本文あり 50 ペア: `followup`（独自情報・新段階あり）**34 (68%)** / `reprint`（転載）**15 (30%)** / `distinct` **1 (2%)**。題名上 `unclear` の 34 件中 **27 件（79.4%）が `followup`**。
+  - 全 80 ペア `title_should`: `unclear` **40 (50.0%)** / `duplicate` **36 (45.0%)** / `different` **4 (5.0%)**。
+  - 実 skip 30 ペア: `content_hint = likely_same` **30/30**（題名上 `duplicate` 24 / `unclear` 6）。
+
+| 指標（独立正解基準） | 理想 | `s26r` | `s27det28c` |
+|---|---:|---:|---:|
+| `title_should` 一致（80） | 100% | **57/80 (71.2%)** | **47/80 (58.8%)** |
+| 予測分布（`dup`/`diff`/`unclear`） | 36 / 4 / 40 | 32 / 1 / 47 | **58 / 14 / 8** |
+| **`followup` 誤スキップ（34）** | 4（題名上 dup のみ） | **6/34 (17.6%)** | **18/34 (52.9%)** |
+| `distinct` 誤スキップ（1） | 0 | 0/1 | 0/1 |
+| `reprint` スキップ（15） | 8 | 3/15 (20.0%) | **10/15 (66.7%)** |
+| `gold=duplicate` 正答（36） | 36 | 24/36 | **36/36 (100%)** |
+| `gold=different` 誤スキップ（4） | 0 | 0/4 | **1/4**（イラン関与否定） |
+| **`gold=unclear` 誤スキップ（40）** | **0** | **8/40 (20.0%)** | **21/40 (52.5%)** |
+
+- **具体例**: `s27det28c` は「イランが関与否定」vs「死亡第一報」（`surv:23`）・「CVE-2026-130196/136562 2 件＋対処詳細」vs「130196 修正版」（`surv:26`）・「1Password」（`surv:15`）・「Linux Dirty Wrap」（`surv:17`）をすべて `duplicate` で落とした。なお `s26r` 自体も `followup` を 6/34（17.6%）落としている。
+- **⚠ 注意**: [filters.py](file:///path/to/kuebiko/src/pipeline/filters.py#L824-L836) の構造上、**`DEDUP_CLUSTER_JUDGE=0` にすると救済ゲートが無効化され `cluster` 帯が全件 skip される**（逆効果）。短期回避するなら「常に `None`（取込）を返す」等の変更が別途必要。本命は `s27b` でのクラス比率修正（`unclear ~50%`・`duplicate ~40%`・`different ~10%`）と、中長期的には題名のみ判定からの脱却。
+
+### 8.2 非競合 `article_summary` 30 件 ＋ `TITLE_ZH_RETRY=1` 動作確認（`task-2354`）
+- `s26r`: 平均 **`12.47s`** / エラー `0` / `rep_cut` `0` / `over_40s` `0` / `zh_translated` `4/6` / **`zh_retry_applied` `0/2`**
+- `s27det28c`: 平均 **`14.13s`**（+1.66s）/ エラー **`1`**（`idx=21` `thecyberexpress.com/?p=116258`、再現性あり `35.09s`）/ `rep_cut` `0` / `over_40s` `0` / `zh_translated` `4/6` / **`zh_retry_applied` `0/2`**
+- **新発見**: 本番と同じ `ensure_japanese_title`（`Step.ARTICLE_SUMMARY`）経路でも、**両モデルとも `181562`・`181510` を `title_zh_retry_rejected` で落とす**。構造対策として `Step.ARTICLE_TRANSLATE`（N 枠翻訳）への経路変更が有力。
+
+### 8.3 `n21a11` `eventnews` 5 件 @ `max_tokens=8192` ＋ `dpos3` 確認（`task-2341`, `task-2354`）
+- `schema_ok = 5/5`（エラー 0、`hit_cap = 0`）だが、`FACTS_MAX=60`（教師にも `max_facts=47`, `facts>20` が `110/710 = 15.5%`）のため大クラスタで **`facts=32〜53` 件**に膨張（`ev-75457877` は `drop=35` [`anchor_not_found=24`, `subject_far_from_anchor=10`]、`ev-2d6ba919:v1` は `UNKNOWNS_MAX=20` まで反復ループ）。
+- **`discrepancies` は 32/32 出力すべて `0` 件**（教師でも `47/710 = 6.6%` のみ）。
+- RunPod S3 上に `runs/dpos3/` と `backup/dpos3/` の残存を確認（`n20r` 初期値由来のため `n21` への流用は要別評価、基本は `n21b` 上で翻訳 DPO）。
