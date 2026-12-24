@@ -357,8 +357,8 @@ def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("--model", default="claudecode:claude-opus-5-5")
-    p.add_argument("--judge-model", default="claudecode:claude-opus-5-5")
+    p.add_argument("--model", default="claudecode:claude-opus-5-6")
+    p.add_argument("--judge-model", default="claudecode:claude-opus-5-6")
     p.add_argument("--n", type=int, default=15)
     p.add_argument("--pool", type=int, default=120, help="候補として走査するアイテム数")
     p.add_argument("--min-lines", type=int, default=2, help="線がこれ未満の窓は比べない")

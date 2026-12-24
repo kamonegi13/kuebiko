@@ -453,8 +453,8 @@ def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("--model", default="claudecode:claude-opus-5-5")
-    p.add_argument("--judge-model", default="claudecode:claude-opus-5-5")
+    p.add_argument("--model", default="claudecode:claude-opus-5-6")
+    p.add_argument("--judge-model", default="claudecode:claude-opus-5-6")
     p.add_argument("--period", default="daily")
     p.add_argument("--n", type=int, default=15)
     p.add_argument("--scan", type=int, default=200, help="走査する保存記録の数")

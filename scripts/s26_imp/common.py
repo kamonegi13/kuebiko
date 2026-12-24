@@ -23,7 +23,7 @@ DATA_ROOT = Path(os.environ.get("KUEBIKO_DATA_ROOT") or ROOT)
 
 PREREG = "s26_importance_relabel"
 RUBRIC_ID = "s26-imp-v8r7"
-JUDGE = "claude-opus-5-5"
+JUDGE = "claude-opus-5-6"
 EFFORT_GOLD = "high"
 EFFORT_TEACHER = "medium"
 BATCH_N = 4

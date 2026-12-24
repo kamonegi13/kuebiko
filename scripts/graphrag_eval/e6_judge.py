@@ -221,7 +221,7 @@ def main() -> int:
         {
             **gate,
             "item": "GRAPH-E6",
-            "judge": "claude-opus-5-5",
+            "judge": "claude-opus-5-6",
             "sample_sha256": manifest["sample_sha256"],
             "gold_path": str(gold_path.relative_to(ROOT)),
             "gold_sha256": sha256(gold_path),

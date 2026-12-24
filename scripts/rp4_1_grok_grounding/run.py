@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from scripts.replay._closure import R18_VERSION
 from scripts.rp4_1_grok_grounding import logic
 
-DATA_ROOT = Path("/Users/juzo1192/git/auto-post")
+DATA_ROOT = Path("/path/to/kuebiko")
 PREREG = "grok_summary_grounding"
 ITEM = "RP-4-1"
 ESTIMATE = 30
@@ -292,7 +292,7 @@ def phase_judge(out: Path, gate: dict[str, str]) -> int:
     manifest = {
         **gate,
         "item": ITEM,
-        "judge": "claude-opus-5-5",
+        "judge": "claude-opus-5-6",
         "sample": {"path": str(out / "sample.jsonl"), "sha256": sha256(out / "sample.jsonl")},
         "gold": {"path": str(jpath), "sha256": sha256(jpath)},
         "opus_calls_bridge": budget.used,
@@ -304,7 +304,7 @@ def phase_judge(out: Path, gate: dict[str, str]) -> int:
     write_json(out / "manifest.json", manifest)
     ledger = DATA_ROOT / "data/eval/adjudication_ledger.jsonl"
     row = {
-        "time": now_iso(), "item": ITEM, "judge": "claude-opus-5-5",
+        "time": now_iso(), "item": ITEM, "judge": "claude-opus-5-6",
         "rubric": "grok-grounding-v1", "opus_calls_charged": budget.used,
         "budget_limit": ESTIMATE, "call_cap": budget.limit,
         "n_done": len(summary_rows(jpath)), "n_failed": len(failed),

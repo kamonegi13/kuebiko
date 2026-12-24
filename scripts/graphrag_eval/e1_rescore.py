@@ -254,7 +254,7 @@ def main() -> int:
     manifest = {
         **gate,
         "item": "GRAPHRAG-E1",
-        "judge": "claude-opus-5-5",
+        "judge": "claude-opus-5-6",
         "effort": "high",
         "inputs": {t: {"path": p, "sha256": s} for t, (p, s) in INPUTS.items()},
         "teacher_build_refs": teacher_build_refs(),

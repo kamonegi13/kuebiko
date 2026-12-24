@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-JUDGE = "claude-opus-5-5"
+JUDGE = "claude-opus-5-6"
 EFFORT = "high"
 
 # ---------------------------------------------------------------- E1 対読

@@ -25,7 +25,7 @@ LEAK_ROOTS_V2 = N20_TEACHER / "leak_roots_v2.json"
 TR_RAW = N20_TEACHER / "work" / "tr_raw.jsonl"
 ACTOR_HOLDOUT = N20_TEACHER / "work" / "actor_sync_holdout.json"
 
-JUDGE = "claude-opus-5-5"
+JUDGE = "claude-opus-5-6"
 EFFORT = "medium"
 
 #: 標本の seed (契約の pilot の tuning・heldout・heldout2 と重ならない新しい seed、D §4.2)

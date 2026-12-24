@@ -35,7 +35,7 @@ from scripts.s26_ml_gold import core, db  # noqa: E402
 from scripts.s26_ml_gold.paths import DATA_ROOT, out_dir  # noqa: E402
 
 PREREG = "s26_ml_gold"
-JUDGE = "claude-opus-5-5"
+JUDGE = "claude-opus-5-6"
 EFFORT = "medium"
 OPUS_LIMIT = 312  # 見積もり 240 の 1.3 倍 (prereg §6)、4 本の合計
 CONCURRENCY = 3

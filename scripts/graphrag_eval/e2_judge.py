@@ -164,7 +164,7 @@ def main() -> int:
     manifest = {
         **gate,
         "item": "GRAPHRAG-E2",
-        "judge": "claude-opus-5-5",
+        "judge": "claude-opus-5-6",
         "effort": "high",
         "passes": 1,
         "sample": {"path": str(sample.relative_to(ROOT)), "sha256": sha256(sample)},

@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import detect_judge_core as jc  # noqa: E402
 
-MAIN_ROOT = Path("/Users/juzo1192/git/auto-post")
+MAIN_ROOT = Path("/path/to/kuebiko")
 IS_REJUDGE = jc.PROFILE_NAME in ("rejudge", "rejudge2")  # 閉包は closure_plan.json で読む
 IS_V2 = jc.PROFILE_NAME == "rejudge2"
 LEDGER = MAIN_ROOT / "data" / "eval" / "adjudication_ledger.jsonl"
@@ -284,7 +284,7 @@ async def judge_all(
         u = units[uid]
         inputs = build_inputs(windows[u.window_id], u)
         key = ac.make_key(
-            QUESTION, inputs, DetectVerdict, rubric=rubric, judge="claude-opus-5-5", effort="medium"
+            QUESTION, inputs, DetectVerdict, rubric=rubric, judge="claude-opus-5-6", effort="medium"
         )
         async with sem:
             if _cached(key):
@@ -325,7 +325,7 @@ def append_ledger(budget: CallBudget, n_done: int) -> None:
     row = {
         "time": datetime.now(UTC).isoformat(),
         "item": ITEM,
-        "judge": "claude-opus-5-5",
+        "judge": "claude-opus-5-6",
         "rubric": RUBRIC,
         "opus_calls_charged": budget.charged,
         "budget_limit": BUDGET_ESTIMATE,
@@ -492,7 +492,7 @@ def cmd_score(_: argparse.Namespace) -> int:
         "verdicts_sha256": sha256_file(JUDGE_DIR / "verdicts.jsonl") if p1 else None,
         "verdicts_pass2_sha256": sha256_file(JUDGE_DIR / "verdicts_pass2.jsonl") if p2 else None,
         "summary_sha256": sha256_file(JUDGE_DIR / "summary.json"),
-        "judge": "claude-opus-5-5",
+        "judge": "claude-opus-5-6",
         "rubric": [RUBRIC, RUBRIC_P2],
         "seed": jc.SEED,
         "scored_at": datetime.now(UTC).isoformat(),
