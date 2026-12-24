@@ -1,6 +1,7 @@
 # 引き継ぎ: Antigravity への開発移行 (2026-12-19)
 
 日常の開発を **Antigravity** へ移し、**Claude Code** は複雑な設計とセカンドオピニオンに使う。
+**2026-12-24 改訂: 計画・教師の作成・学習・評価も Antigravity に移し、Claude は bridge 経由で呼ぶ** (§7、AGENTS.md §14)。
 この文書は、Antigravity のエージェントが**ゼロから作業を始められる**ための引き継ぎ。最上位の規則は [AGENTS.md](../../AGENTS.md)。
 
 > 公開リポジトリの文書なので、運用者に固有の情報 (所属・実ドメイン・資格情報・実インシデント) は書かない。そうした文脈は git 管理外の `CLAUDE.local.md` / `.env` / `data/` にある。
@@ -121,10 +122,29 @@ docker exec postgres psql -U kuebiko -d kuebiko -At -c "SET statement_timeout='2
 - 学習済みモデルの**入力の形** (プロンプト・印・書式) を変えるときは、教師・しきい値・ML も同時に変える。**片方だけ戻さない**。
 - 公開面 (`/news`・`/app`) は本文を持たない。関門 (`_FORBIDDEN_KEYS`・`_final_gate`) を緩めない。
 
-## 7. Claude Code をいつ呼ぶか
+## 7. Claude をいつ・どう呼ぶか (2026-12-24 改訂: bridge 経由だけ)
+
+Antigravity のモデル選択にある Claude は枠が少ないので使わない。ホストの bridge (LaunchAgent `com.cti.claude-code-bridge`、`127.0.0.1:8010`) を通し、利用者の Claude の契約の枠を使う。
 
 - **向いている**: 複数の部品にまたがる設計 (例: 4.4 の段 2 のバックエンド)、学習・評価の枠組みの設計、方針の別視点での検討、大きな変更の差分レビュー、セキュリティ観点のレビュー。
-- **呼び方の例** (差分のセカンドオピニオン): `git diff main...HEAD | claude -p "この差分を、AGENTS.md の規約と §4 の制約に照らしてレビューしてください。重大な問題・見落とし・より単純な案を挙げてください"`
+- **呼び方の例**:
+
+  ```bash
+  uv run python scripts/ask_claude.py --health      # 疎通と使用量
+
+  # 差分のセカンドオピニオン (Claude はリポジトリを読めないので、規約も渡す)。
+  # main...HEAD はコミット済みの分だけ。未コミットの変更は git diff で渡す
+  git diff main...HEAD | uv run python scripts/ask_claude.py --stdin --tag review:<name> --file AGENTS.md \
+    "この差分を、AGENTS.md の規約と §4 の制約に照らしてレビューしてください。重大な問題・見落とし・より単純な案を挙げてください"
+
+  # 設計の相談 (関係するファイルを --file で並べ、回答を残す)
+  uv run python scripts/ask_claude.py --tag design:<name> --file docs/design/<計画>.md --file src/<関係するコード>.py \
+    --out data/eval/<作業名>_claude.md "<質問>"
+  ```
+
+- 終了コード: 0 = 成功 / 1 = 失敗 / 2 = 入力の誤り (差分が空、作業名に日本語など。送信前に止まる) / 3 = Claude が拒否。
+- **使わないもの**: `data/mlx/s27_teacher/det19/freeze/claude_1220/run_claude_freeze_1220.py` (Antigravity 内蔵の Claude を使う `run_workflow` 用)。盲検は bridge を使う `freeze/blind_det19.py` で行う。
+- bridge が落ちているとき: `launchctl kickstart -k gui/$(id -u)/com.cti.claude-code-bridge`。**実行中の生成も切れる**ので、先に `lsof -nP -iTCP:8010 -sTCP:ESTABLISHED` で使用中でないか見る。
 - Claude Code に作業させたら、結果は AGENTS.md・docs・コミットに残す (口頭の合意で済ませない)。逆に Antigravity で進めた作業の状態も、docs/handoff か進捗ファイルに書いてから替える。
 
 ## 8. 動作の確認 (この移行の)

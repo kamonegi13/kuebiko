@@ -120,6 +120,7 @@ module = [
     "backfill_axes",
     "build_public_downloads",
     "build_sft_teacher_synthesis",
+    "ask_claude",
     "claude_code_bridge",
     "eval_goldset",
     "export_mirror",

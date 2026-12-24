@@ -838,9 +838,14 @@ PIR each に section + 上位 3 article + LLM 1-2 文要点 で集約、brief ch
 
 ## 14. 複数のエージェント (Antigravity / Claude Code) で開発するときの決まり
 
-2026-12-19 から日常の開発は Antigravity、複雑な設計とセカンドオピニオンは Claude Code で行う。**どちらも同じ AGENTS.md・docs・テストを SSoT にする**。
+**2026-12-24 から、計画・開発・教師の作成・モデルの学習と評価まで、作業環境は Antigravity に一本化する** (12-19 の「設計とセカンドオピニオンは Claude Code の会話で」を改訂)。Claude は bridge 経由で呼び出す。Claude Code の会話を使うときも、**どちらも同じ AGENTS.md・docs・テストを SSoT にする**。
 
-- **役割**: 日常の開発・修正・テスト・調査は Antigravity。複雑な設計、方針の検討、別視点のレビュー (セカンドオピニオン) は Claude Code。どちらが書いたコードも §3 の規約とテストで同じ基準に通す。
+- **役割**: 計画・開発・テスト・調査・教師の作成・学習・評価の実行は Antigravity。Claude は**呼び出される側**で、教師の生成と判定、設計の相談、別視点のレビューを受け持つ。どちらが書いたコードも §3 の規約とテストで同じ基準に通す。
+- **Claude の呼び出しはホストの bridge (`http://127.0.0.1:8010`) だけを使う** (2026-12-24 利用者)。**Antigravity のモデル選択にある Claude は使わない** (枠が少なく作業が終わらない)。`run_workflow` などのサブエージェントに Claude を継承させるのも同じ枠なので不可。
+  - 相談・レビュー: `scripts/ask_claude.py` (例は [引き継ぎ書](docs/handoff/antigravity_migration_1219.md) §7)。bridge はツールなしの 1 往復なので、**Claude はリポジトリを読めない**。要るファイル・差分は `--file` か標準入力 (`--stdin`) で渡す。`.env` と `CLAUDE.local.md` は渡さない。
+  - 教師の生成・判定 (大量): `src/tools/claude_code_client.py` の `ClaudeCodeClient` に `bridge_url="http://127.0.0.1:8010"` を渡す (`.env` の値はコンテナ内の名前で、ホストからは届かない)。**作業名 (`CLAUDECODE_USAGE_TAG`、英数字と `_ . : / -` だけ)・費用の上限・途中再開**を必ず付ける。クライアントに上限の機能は無い。`usage_recorder` で費用を累計し、**呼び出し側のループで判定して止める** (`usage_recorder` の中の例外は握りつぶされる)。
+  - 開始前に `uv run python scripts/ask_claude.py --health` で疎通と使用量を見る。使用量は bridge の自己集計で、**契約の枠の残りは分からない**。大量の実行は利用者の承認の後に行う。
+  - 拒否されたら、同じ依頼を送り直し続けない。件数を記録して利用者に報告する。別のモデルに替えると判定の基準も変わるので、替えるときは同じ行で一致率を測ってから。
 - **指示ファイル**: **AGENTS.md が SSoT**。`CLAUDE.md` は `@AGENTS.md` を読み込むだけの薄いファイルで、Claude Code 固有の事項しか書かない。**ルールの追加・変更は AGENTS.md に書く** (CLAUDE.md には書かない)。
 - **私的な文脈**: 運用者に固有の情報 (所属・実ドメイン・資格情報・実インシデントの詳細) は git 管理外 (`CLAUDE.local.md`・`.env`・`data/`) に置く。**AGENTS.md・docs・コミットメッセージには書かない** (§1 の公開範囲)。
 - **設定・記録の共有**: `bash scripts/sync_agent_config.sh` が、利用者の共通ルールと Claude Code 側の記録 (memory) を、Antigravity が読む場所 (`.agents/`、git 管理外) へ同期する。冪等。新しい端末・設定を変えたときに実行する。詳細は [docs/handoff/antigravity_migration_1219.md](docs/handoff/antigravity_migration_1219.md)。
