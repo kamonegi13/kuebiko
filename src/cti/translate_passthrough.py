@@ -231,6 +231,39 @@ def normalize_mangled_tokens(text: str, runs: int, urls: int) -> str:
     return _MANGLED_TOKEN_RE.sub(repl, text)
 
 
+_EXEC_FILE_RE = re.compile(
+    r"\b[A-Za-z0-9][A-Za-z0-9_.-]*\."
+    r"(?:exe|dll|sys|ps1|sh|py|bat|cmd|msi|apk|jar|zip|tar|gz|pdf|json|yaml|yml|xml|conf|cfg)\b",
+    re.IGNORECASE,
+)
+
+
+def verify_token_integrity(protected: ProtectedChunk, raw_translated: str) -> tuple[str, ...]:
+    """復元前の訳文でトークン欠落・重複・順序入替と実行ファイル名欠落を検出する (純粋関数)。"""
+    normed = normalize_mangled_tokens(
+        raw_translated, len(protected.runs), len(protected.inline_urls)
+    )
+    expected = _TOKEN_RE.findall(protected.text)
+    actual = _TOKEN_RE.findall(normed)
+    issues: list[str] = []
+    for tok in dict.fromkeys(expected):
+        cnt = actual.count(tok)
+        if cnt == 0:
+            issues.append(f"token_missing:{tok}")
+        elif cnt > 1:
+            issues.append(f"token_duplicated:{tok}")
+    # 双方に 1 回ずつ現れるトークン同士の相対順序が変わっていれば入替とみなす
+    common_exp = [t for t in expected if expected.count(t) == 1 and actual.count(t) == 1]
+    common_act = [t for t in actual if expected.count(t) == 1 and actual.count(t) == 1]
+    if common_exp != common_act:
+        issues.append("token_order_changed")
+    # 散文中のファイル名 (例: WCMViewer.exe) が LLM によってトークンへ置換・削除されていないか
+    for fname in dict.fromkeys(_EXEC_FILE_RE.findall(protected.text)):
+        if fname not in raw_translated:
+            issues.append(f"filename_missing:{fname}")
+    return tuple(issues)
+
+
 def restore_chunk(protected: ProtectedChunk, translated: str) -> RestoreResult:
     """訳文のトークンを原文へ戻す。落ちた保持行は必ず戻し、落ちた URL は段落末尾へ足す。"""
     translated = normalize_mangled_tokens(

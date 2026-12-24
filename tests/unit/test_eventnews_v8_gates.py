@@ -242,3 +242,28 @@ def test_sft_gate_v8_format_errors() -> None:
     assert "outlet_count_sentence:facts[0]" in errs
     assert "bluf_too_long" in errs
     assert not [e for e in errs if e.startswith("identifier_written_directly:facts")]
+
+
+def test_soft_date_missing_relative_and_month_only() -> None:
+    assert date_findings("同社は先月、侵害を公表した。", "", "", 1, TEXTS, TS) == [
+        ("soft:date_missing_relative", "")
+    ]
+    assert date_findings("木曜日に声明を発表した。", "", "", 1, TEXTS, TS) == [
+        ("soft:date_missing_relative", "")
+    ]
+    # 習慣表現 (第 2・第 4 水曜日) は解決対象の日付ではない
+    assert date_findings("第 2・第 4 水曜日に定例更新を出す。", "", "", 1, TEXTS, TS) == []
+    assert date_findings("8 月に逮捕された。", "", "", 1, TEXTS, TS) == [
+        ("soft:date_missing_month", "")
+    ]
+
+
+def test_v8_gate_flags_foreign_script_leak_as_soft() -> None:
+    draft = EventNewsDraftV8(
+        headline="侵害の概要",
+        bluf="概要。",
+        facts=[_fact(text="課徴金 128억ウォンを科した。")],
+    )
+    prompt = "[1] **t** (Example News, 2026-05-10T01:00:00+00:00)\n  " + BODY_A
+    issues = v8_issues(draft, prompt_members(prompt), None)
+    assert any(i.kind == "soft:foreign_script_leak" and not is_hard(i) for i in issues)

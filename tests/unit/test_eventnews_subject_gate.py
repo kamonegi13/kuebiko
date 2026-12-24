@@ -482,3 +482,16 @@ async def test_generate_v7_when_flag_off(monkeypatch: pytest.MonkeyPatch) -> Non
     draft = await anchored_generator.generate_anchored_draft(members(), ALLOWED, llm)  # type: ignore[arg-type]
     assert llm.schemas == [fact_anchor.AnchoredEventNewsDraft]
     assert len(draft.facts) == 1
+
+
+def test_anaphor_as_subject_field_is_rejected() -> None:
+    from src.eventnews.subject_gate import SUBJECT_ANAPHOR
+
+    assert _kinds("同社は月曜に侵害を公表した。", ANCHOR_BREACH, "同社") == [
+        (SUBJECT_ANAPHOR, "")
+    ]
+    assert _kinds("同団体は該当ファイルを削除した。", ANCHOR_BREACH, "同団体") == [
+        (SUBJECT_ANAPHOR, "")
+    ]
+    # text 内の照応語は引き続き許可
+    assert _kinds("同社は月曜に侵害を公表した。", ANCHOR_BREACH, "Acme Corp") == []

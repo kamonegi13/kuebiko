@@ -18,11 +18,13 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from src.assessment.claim_grounding import extract_terms
+from src.assessment.name_relevance import is_usable_name, normalize_name
 from src.synthesis.grounded.overall_inputs import CONF_JA, OverallInputs
-from src.synthesis.grounded.pattern_case import case_names
 from src.synthesis.grounded.pattern_gates import grounding_violation, has_banned, split_sentences
 
 FIELDS = ("overall", "change", "japan")
@@ -207,13 +209,29 @@ def confidence_violation(text: str) -> bool:
     return any(c in text for c in CONF_JA.values())
 
 
+#: 複数事案の題に共通して出る語を名指しから外す出現題数上限 (point_grounding と同設計)
+_GENERIC_TITLE_DF = 3
+
+
+def _distinct_case_tokens(title: str) -> tuple[str, ...]:
+    """題から一般語・国名・複合一般語を除いた固有名詞候補 (重複なし、出現順)。"""
+    out: list[str] = []
+    for raw in extract_terms(title):
+        if len(raw) >= 2 and is_usable_name(normalize_name(raw)):
+            out.append(raw)
+    return tuple(dict.fromkeys(out))
+
+
 def named_case_count(text: str, inp: OverallInputs) -> int:
-    """文が名指しした事案の数 (S3・日本の事案の題の主語・固有名のどれかが出る題の数)。"""
+    """文が名指しした事案の数 (一般語と高頻度語を除いた固有語が出る題の数)。"""
+    titles = list(dict.fromkeys((*inp.s3_cases, *inp.japan_cases)))
+    per_title = [_distinct_case_tokens(t) for t in titles]
+    df = Counter(n for ns in per_title for n in ns)
     hit: set[str] = set()
-    for title in dict.fromkeys((*inp.s3_cases, *inp.japan_cases)):
-        names = [n for n in case_names(title, "") if len(n) >= 2]
-        if names and any(n in text for n in names):
-            hit.add(names[0])  # 同じ事案の別の題 (S3 と日本の両方に載る) を 1 件に数える
+    for names in per_title:
+        specific = [n for n in names if df[n] < _GENERIC_TITLE_DF]
+        if specific and any(n in text for n in specific):
+            hit.add(specific[0])  # 同じ事案の別の題 (S3 と日本の両方に載る) を 1 件に数える
     return len(hit)
 
 

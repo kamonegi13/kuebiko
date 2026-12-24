@@ -208,3 +208,25 @@ def test_generic_katakana_in_titles_and_summary_do_not_trigger_grounding_or_list
     )
     assert ok_overall is not None and reason_overall == ""
     assert ok_japan is not None and reason_japan == ""
+
+
+def test_shared_high_frequency_terms_do_not_count_as_distinct_named_cases() -> None:
+    from dataclasses import replace
+
+    inp = replace(
+        _inp(),
+        japan_cases=(
+            "アルファ社でランサムウェア被害",
+            "ベータ社でランサムウェア感染",
+            "ガンマ社でランサムウェア確認",
+        ),
+    )
+    ok_japan, reason_japan = gate_one(
+        "japan", "日本ではランサムウェアによる被害の公表が続いている。", inp
+    )
+    assert ok_japan is not None and reason_japan == ""
+    # 固有の 3 社を名指しすれば従来どおり listing で落ちる
+    bad_japan, bad_reason = gate_one(
+        "japan", "日本ではアルファ、ベータ、ガンマが被害を公表した。", inp
+    )
+    assert bad_japan is None and bad_reason == "listing"

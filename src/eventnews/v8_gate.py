@@ -23,6 +23,7 @@ from src.eventnews.fact_anchor import AnchorIssue, _line_findings
 from src.eventnews.generator import parse_prompt_member_texts
 from src.eventnews.subject_gate import subject_findings
 from src.eventnews.v8_rows import EventNewsDraftV8
+from src.tools.script_leak import find_cjk_residue, find_hangul_leaks
 
 _MEMBER_HEAD = re.compile(r"^\[(\d+)\] \*\*.*\*\* \((.*), ([^,()]*)\)$", re.M)
 _MEMBERS_END = "\n## 識別子カタログ"
@@ -69,6 +70,8 @@ def v8_issues(
             kinds += date_findings(
                 row.text, row.date, row.date_role, row.source_index, texts, members.report_ts
             )
+            if find_hangul_leaks(row.text) or find_cjk_residue(row.text):
+                kinds.append(("soft:foreign_script_leak", ""))
             issues.extend(AnchorIssue(section, pos, k, d) for k, d in kinds)
     for pos, d in enumerate(draft.discrepancies):
         kinds = discrepancy_findings(d, texts, members.outlets)

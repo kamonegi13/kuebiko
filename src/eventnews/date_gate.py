@@ -56,6 +56,9 @@ _RELATIVE = re.compile(
     r"earlier this week)\b|昨日|今日|本日|一昨日|先週|今週|[月火水木金土日]曜",
     re.I,
 )
+#: text 内に解決すべき相対日付があるか (習慣表現「第 2・第 4 水曜日」・一般的な「今日」を除く)
+_TEXT_RELATIVE_DATE = re.compile(r"昨日|一昨日|本日|先週|今週|先月|今月|[月火水木金土日]曜")
+_HABITUAL_WEEKDAY = re.compile(r"第\s*\d+(?:\s*[・、,]\s*第\s*\d+)*\s*[月火水木金土日]曜")
 _REPORT_WORDS = re.compile(
     r"\b(report(?:ed|s)?|announc\w*|disclos\w*|publish\w*|reveal\w*|said|says|statement|"
     r"press release|advisory|blog post|notif\w*)\b|公表|発表|報告|明らかに|声明|公開",
@@ -220,7 +223,16 @@ def date_findings(
     if _format_issue(value, role):
         return [("date_format", "")]
     if not value:
-        return [("date_missing", "")] if len(text_md) == 1 else []
+        if len(text_md) == 1:
+            return [("date_missing", "")]
+        if text_md:
+            return []
+        scrubbed = _HABITUAL_WEEKDAY.sub("", _nfkc(text))
+        if _TEXT_RELATIVE_DATE.search(scrubbed):
+            return [("soft:date_missing_relative", "")]
+        if len(months(text)) == 1:
+            return [("soft:date_missing_month", "")]
+        return []
     body = texts.get(source_index, "") if source_index else "\n".join(texts.values())
     ts = _parse_ts(report_ts.get(source_index, "")) if source_index else None
     m = _DATE_VALUE.match(value)

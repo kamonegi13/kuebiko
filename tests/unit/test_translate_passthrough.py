@@ -193,3 +193,19 @@ def test_bracketed_text_outside_token_range_is_left_alone() -> None:
     protected = protect_chunk("Intro.\nhttps://example.com/a")
     result = restore_chunk(protected, "導入。[K9]\n⟦K1⟧")
     assert "[K9]" in result.text
+
+
+def test_verify_token_integrity_catches_order_swap_and_missing_filename() -> None:
+    from src.cti.translate_passthrough import verify_token_integrity
+
+    chunk = (
+        "Follow instructions at https://example.com/guide.\n"
+        "https://example.com/block\n"
+        "Run WCMViewer.exe --mode=w now."
+    )
+    protected = protect_chunk(chunk)
+    assert verify_token_integrity(protected, "手順 ⟦U1⟧\n⟦K1⟧\nWCMViewer.exe を実行") == ()
+    swapped = verify_token_integrity(protected, "手順 ⟦K1⟧\n⟦U1⟧\nWCMViewer.exe を実行")
+    assert "token_order_changed" in swapped
+    dropped_exe = verify_token_integrity(protected, "手順 ⟦U1⟧\n⟦K1⟧\n実行")
+    assert "filename_missing:WCMViewer.exe" in dropped_exe

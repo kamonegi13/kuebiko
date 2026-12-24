@@ -96,6 +96,11 @@ def _usable(name: str) -> bool:
     )
 
 
+def is_usable_name(name: str) -> bool:
+    """正規化済みの候補名が、一般語・国名・数字だけの語でない固有語として使えるか。"""
+    return _usable(name)
+
+
 def title_names(title: str) -> frozenset[str]:
     """題の固有語 (正規化済み)。ひらがなだけの語は拾わない。"""
     t = unicodedata.normalize("NFKC", title or "").casefold()

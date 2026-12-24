@@ -56,8 +56,9 @@ SUBJECT_ARTICLE = "[記事]"
 SUBJECT_UNSUPPORTED = "subject_unsupported"
 SUBJECT_FAR_FROM_ANCHOR = "subject_far_from_anchor"
 SUBJECT_MISMATCH = "subject_mismatch"
+SUBJECT_ANAPHOR = "subject_is_anaphor"
 SUBJECT_KINDS: frozenset[str] = frozenset(
-    {SUBJECT_UNSUPPORTED, SUBJECT_FAR_FROM_ANCHOR, SUBJECT_MISMATCH}
+    {SUBJECT_UNSUPPORTED, SUBJECT_FAR_FROM_ANCHOR, SUBJECT_MISMATCH, SUBJECT_ANAPHOR}
 )
 
 #: 括弧の添え書き (勤務先・所属・別名)。主名に数えない
@@ -707,6 +708,8 @@ def subject_findings(
         return []
     out: list[SubjectFinding] = []
     if subject != SUBJECT_ARTICLE:
+        if primary_name(subject) in _ANAPHORS:
+            return [SubjectFinding(SUBJECT_ANAPHOR, "")]
         out.extend(_grounding_findings(subject, text, anchor, source_index, texts, gate, section))
     skip = subject == SUBJECT_ARTICLE and section == "discrepancies"
     detail = "" if skip else mismatch_detail(text, subject, gate)

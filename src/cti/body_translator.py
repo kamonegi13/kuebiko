@@ -42,6 +42,7 @@ from src.cti.translate_passthrough import (
     passthrough_mode,
     protect_chunk,
     restore_chunk,
+    verify_token_integrity,
 )
 from src.cti.translate_retain_rules import classify_lines, retain_lines_v2_mode
 from src.cti.translate_slots import (
@@ -56,6 +57,11 @@ from src.cti.translate_slots import (
 from src.cti.translation_fidelity import GarbleReport, detect_garbling
 from src.logging_config import get_logger
 from src.tools.llm_client import LLMClient, LLMError
+from src.tools.script_leak import (
+    find_cjk_residue,
+    find_hangul_leaks,
+    has_invented_markdown_bold,
+)
 
 _log = get_logger(__name__)
 
@@ -85,6 +91,7 @@ BODY_TRANSLATE_SYSTEM_PROMPT = (
     "- MITRE ATT&CK ID (G/T/S 番号)・CVE 番号・IoC (IP/ドメイン/ハッシュ/URL) は"
     "そのまま維持する\n"
     "- 技術用語は定訳があれば日本語 (例: lateral movement → 横展開)、なければ原文のまま\n"
+    "- 原文に無い Markdown の強調記法 (**) を付けない\n"
     "- 出力は翻訳文のみとし、前置き・注釈・修飾を一切付けない"
 )
 
@@ -551,6 +558,18 @@ async def _translate_protected(
         raise TranslationBrokenError(
             f"翻訳結果が壊れている: {why} (chunk {index + 1}/{total}, model={llm.model})"
         )
+    integrity_issues = verify_token_integrity(protected, out)
+    if integrity_issues:
+        _log.warning(
+            "translate_passthrough_integrity_issue",
+            missing=sum(i.startswith("token_missing:") for i in integrity_issues),
+            duplicated=sum(i.startswith("token_duplicated:") for i in integrity_issues),
+            order_changed="token_order_changed" in integrity_issues,
+            filename_missing=sum(i.startswith("filename_missing:") for i in integrity_issues),
+            chunk_index=index,
+            chunk_total=total,
+            model=llm.model,
+        )
     restored = restore_chunk(protected, out)
     _log_passthrough("1", protected, None, restored)
     _check_fidelity(chunk, restored.text, index, total, llm.model)
@@ -603,6 +622,19 @@ def _check_fidelity(chunk: str, out: str, index: int, total: int, model: str) ->
     チャンク単位の判定 (毎時ジョブも記事詳細の翻訳も ``_translate_chunk`` を通る)。
     """
     mode = fidelity_gate_mode()
+    hangul = find_hangul_leaks(out, chunk)
+    cjk = find_cjk_residue(out, chunk)
+    invented_bold = has_invented_markdown_bold(out, chunk)
+    if hangul or cjk or invented_bold:
+        _log.warning(
+            "translate_script_or_format_leak",
+            hangul=len(hangul),
+            cjk_residue=len(cjk),
+            invented_bold=invented_bold,
+            chunk_index=index,
+            chunk_total=total,
+            model=model,
+        )
     if mode == "off":
         return
     report = detect_garbling(chunk, out)
