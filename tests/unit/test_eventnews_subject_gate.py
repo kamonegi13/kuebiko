@@ -434,30 +434,79 @@ class _FakeLLM:
 _ANCHOR_VENDOR = "The vendor confirmed that versions up to 9.1 are affected"
 
 
-def _gen_draft() -> SubjectEventNewsDraft:
-    return SubjectEventNewsDraft(
+def _gen_draft() -> Any:
+    from src.eventnews.v8_rows import DiscrepancyV8, EventNewsDraftV8, FactRowV8
+
+    return EventNewsDraftV8(
         headline="h",
         bluf="b",
         facts=[
-            _row("ベンダーは 9.1 までの版が影響を受けると確認した。", _ANCHOR_VENDOR, "The vendor"),
-            _row("Initech は 9.1 までの版の影響を確認した。", _ANCHOR_VENDOR, "Initech"),
+            FactRowV8(
+                text="ベンダーは 9.1 までの版が影響を受けると確認した。",
+                source_index=1,
+                paragraph=1,
+                section="what",
+                anchor=_ANCHOR_VENDOR,
+                subject="The vendor",
+                date="",
+                date_role="",
+            ),
+            FactRowV8(
+                text="Initech は 9.1 までの版の影響を確認した。",
+                source_index=1,
+                paragraph=2,
+                section="what",
+                anchor=_ANCHOR_VENDOR,
+                subject="Initech",
+                date="",
+                date_role="",
+            ),
+            FactRowV8(
+                text="2026-01-01 に影響が確認された。",
+                source_index=1,
+                paragraph=3,
+                section="what",
+                anchor=_ANCHOR_VENDOR,
+                subject="The vendor",
+                date="2026-01-01",
+                date_role="event",
+            ),
+        ],
+        discrepancies=[
+            DiscrepancyV8(
+                text="同じ記事での食い違い",
+                kind="conflict",
+                source_a=1,
+                anchor_a=_ANCHOR_VENDOR,
+                source_b=1,
+                anchor_b=_ANCHOR_VENDOR,
+                subject="The vendor",
+                paragraph=1,
+                section="what",
+            )
         ],
     )
 
 
 async def test_generate_v8_drops_subject_violations(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.eventnews.v8_rows import EventNewsDraftV8
+
     monkeypatch.setenv("FACT_ANCHOR", "1")
     monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "1")
     monkeypatch.setenv("EVENTNEWS_ENTITY_GATE", "0")
     llm = _FakeLLM([_gen_draft()])
     with structlog.testing.capture_logs() as logs:
         draft = await anchored_generator.generate_anchored_draft(members(), ALLOWED, llm)  # type: ignore[arg-type]
-    assert llm.schemas == [SubjectEventNewsDraft]
+    assert llm.schemas == [EventNewsDraftV8]
     assert '"subject":' in llm.prompts[0]
+    assert '"date_role":' in llm.prompts[0]
+    assert '"source_b":' in llm.prompts[0]
     assert len(draft.facts) == 1
+    assert len(draft.discrepancies) == 0
     gate_log = next(e for e in logs if e["event"] == "eventnews_fact_anchor_gate")
     assert gate_log["prompt_version"] == "eventnews-v8"
-    assert gate_log["issues"] == {"subject_unsupported": 1}
+    assert gate_log["issues"]["subject_unsupported"] == 1
+    assert gate_log["dropped"] == 3
     assert "Initech" not in json.dumps(gate_log, ensure_ascii=False)
 
 
@@ -487,9 +536,7 @@ async def test_generate_v7_when_flag_off(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_anaphor_as_subject_field_is_rejected() -> None:
     from src.eventnews.subject_gate import SUBJECT_ANAPHOR
 
-    assert _kinds("同社は月曜に侵害を公表した。", ANCHOR_BREACH, "同社") == [
-        (SUBJECT_ANAPHOR, "")
-    ]
+    assert _kinds("同社は月曜に侵害を公表した。", ANCHOR_BREACH, "同社") == [(SUBJECT_ANAPHOR, "")]
     assert _kinds("同団体は該当ファイルを削除した。", ANCHOR_BREACH, "同団体") == [
         (SUBJECT_ANAPHOR, "")
     ]

@@ -21,8 +21,9 @@ from src.eventnews.discrepancy_gate import discrepancy_findings
 from src.eventnews.entity_grounding import EntityGate
 from src.eventnews.fact_anchor import AnchorIssue, _line_findings
 from src.eventnews.generator import parse_prompt_member_texts
+from src.eventnews.models import EventNewsDraft
 from src.eventnews.subject_gate import subject_findings
-from src.eventnews.v8_rows import EventNewsDraftV8
+from src.eventnews.v8_rows import EventNewsDraftV8, to_plain_draft
 from src.tools.script_leak import find_cjk_residue, find_hangul_leaks
 
 _MEMBER_HEAD = re.compile(r"^\[(\d+)\] \*\*.*\*\* \((.*), ([^,()]*)\)$", re.M)
@@ -88,3 +89,36 @@ def v8_issues(
                 kinds.append((f.kind, f.detail))
         issues.extend(AnchorIssue("discrepancies", pos, k, det) for k, det in kinds)
     return tuple(issues)
+
+
+@dataclass(frozen=True)
+class V8GateResult:
+    """v8 関門の結果。``draft`` は保存の形 (date・subject・anchor・source_b なし)。"""
+
+    draft: EventNewsDraft
+    issues: tuple[AnchorIssue, ...]
+    dropped: int
+
+
+def apply_v8_gate(
+    draft: EventNewsDraftV8,
+    members: PromptMembers,
+    subject_gate: EntityGate | None,
+    *,
+    drop: bool,
+) -> V8GateResult:
+    """v8 の 3 欄を検査し、``drop`` なら硬い違反 (``is_hard``) の行だけを落とす。"""
+    issues = v8_issues(draft, members, subject_gate)
+    if not drop:
+        return V8GateResult(draft=to_plain_draft(draft), issues=issues, dropped=0)
+    hard_pos: dict[str, set[int]] = {"facts": set(), "caveats": set(), "discrepancies": set()}
+    for issue in issues:
+        if is_hard(issue) and issue.section in hard_pos:
+            hard_pos[issue.section].add(issue.position)
+    kept = {
+        sec: [row for pos, row in enumerate(getattr(draft, sec)) if pos not in hard_pos[sec]]
+        for sec in ("facts", "caveats", "discrepancies")
+    }
+    dropped = sum(len(v) for v in hard_pos.values())
+    cleaned = draft.model_copy(update=kept)
+    return V8GateResult(draft=to_plain_draft(cleaned), issues=issues, dropped=dropped)

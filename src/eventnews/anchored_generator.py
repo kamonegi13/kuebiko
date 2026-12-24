@@ -12,8 +12,9 @@ on = 違反の行も落とす (number_unsupported と同じく作り直しはし
 ``eventnews_entity_gate_shadow`` に残す / off = 従来と同一。
 
 eventnews-v8 (旗 ``EVENTNEWS_SUBJECT_SCHEMA=1``、FACT_ANCHOR=on のときだけ): on の経路で
-refine_v8.j2 と ``SubjectEventNewsDraft`` を使い、主体の関門 (``subject_gate``) の違反の行も落とす
-(作り直しはしない)。shadow の経路 (FACT_ANCHOR=shadow) は v7 のまま。
+refine_v8.j2 と ``EventNewsDraftV8`` を使い、``v8_gate.apply_v8_gate`` (anchor・subject・
+date / date_role・discrepancy の両側出典) の硬い違反の行を落とす (soft/note は記録のみ)。
+shadow の経路 (FACT_ANCHOR=shadow) は v7 のまま。
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from collections.abc import Sequence
 import structlog
 
 from src.cti.actor_normalizer import load_actor_aliases
-from src.eventnews import fact_anchor
+from src.eventnews import fact_anchor, v8_gate, v8_rows
 from src.eventnews.entity_grounding import EntityGate
 from src.eventnews.generator import (
     _PROMPT_TEMPLATE_V7,
@@ -121,6 +122,60 @@ async def _generate_with_hedge_retry(
     return (again if len(again_issues) < len(probe.issues) else raw), True
 
 
+async def _generate_v8_draft(
+    llm: LLMClient,
+    prompt: str,
+    subject_gate: EntityGate | None,
+) -> EventNewsDraft:
+    """eventnews-v8 (EventNewsDraftV8 + v8_gate) で生成し、硬い違反の行を落とす。"""
+    members = v8_gate.prompt_members(prompt)
+    raw: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
+        prompt=prompt,
+        schema=v8_rows.EventNewsDraftV8,
+        temperature=0.2,
+        max_tokens=EVENT_NEWS_MAX_TOKENS,
+        think=False,
+    )
+    issues = v8_gate.v8_issues(raw, members, subject_gate)
+    hedge_where = [f"{i.section}[{i.position}]" for i in issues if i.kind == "hedge_dropped"]
+    retried = False
+    if hedge_where:
+        hint = (
+            "次の行は、anchor (原文) が留保・伝聞の語"
+            " (allegedly / reportedly / とされる / 可能性 等) を含むのに、"
+            "text が断定になっています。"
+            "text に留保・帰属の語を残してください: " + ", ".join(hedge_where)
+        )
+        again: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
+            prompt=prompt + "\n\n" + hint,
+            schema=v8_rows.EventNewsDraftV8,
+            temperature=0.2,
+            max_tokens=EVENT_NEWS_MAX_TOKENS,
+            think=False,
+        )
+        again_issues = v8_gate.v8_issues(again, members, subject_gate)
+        if sum(1 for i in again_issues if v8_gate.is_hard(i)) < sum(
+            1 for i in issues if v8_gate.is_hard(i)
+        ):
+            raw = again
+        retried = True
+    result = v8_gate.apply_v8_gate(raw, members, subject_gate, drop=True)
+    _log.info(
+        "eventnews_fact_anchor_gate",
+        prompt_version=PROMPT_VERSION_V8,
+        dropped=result.dropped,
+        retried=retried,
+        issues=fact_anchor.issue_counts(result.issues),
+        facts=len(result.draft.facts),
+    )
+    if not result.draft.facts:
+        raise LLMError("fact_anchor: all facts dropped by the v8 gate")
+    draft, removed = dedup_draft(result.draft)
+    if removed:
+        _log.warning("eventnews_list_dedup", removed=removed)
+    return draft
+
+
 async def generate_anchored_draft(
     members: Sequence[MemberArticle],
     allowed_identifiers_text: str,
@@ -128,28 +183,38 @@ async def generate_anchored_draft(
     *,
     rewrite_hint: str = "",
 ) -> EventNewsDraft:
-    """v7 (旗で v8) で生成し、anchor の関門を通した本番の形 (anchor・subject なし) を返す。"""
+    """v7 (旗で v8) で生成し、anchor / v8 の関門を通した本番の形を返す。"""
     selected, _ = select_members(members)
     texts = prompt_member_texts(selected)
     v8 = eventnews_subject_schema_on()
-    template = _PROMPT_TEMPLATE_V8 if v8 else _PROMPT_TEMPLATE_V7
-    schema = fact_anchor.SubjectEventNewsDraft if v8 else fact_anchor.AnchoredEventNewsDraft
+    if v8:
+        prompt = build_prompt(
+            members,
+            allowed_identifiers_text,
+            rewrite_hint=rewrite_hint,
+            template=_PROMPT_TEMPLATE_V8,
+        )
+        return await _generate_v8_draft(llm, prompt, _entity_gate(selected, "on"))
     prompt = build_prompt(
-        members, allowed_identifiers_text, rewrite_hint=rewrite_hint, template=template
+        members, allowed_identifiers_text, rewrite_hint=rewrite_hint, template=_PROMPT_TEMPLATE_V7
     )
     mode = eventnews_entity_gate_mode()
     gate = _entity_gate(selected, mode)
     applied = gate if mode == "on" else None
-    subject = _entity_gate(selected, "on") if v8 else None
     raw, retried = await _generate_with_hedge_retry(
-        llm, prompt, schema, texts, entity_gate=applied, subject_gate=subject
+        llm,
+        prompt,
+        fact_anchor.AnchoredEventNewsDraft,
+        texts,
+        entity_gate=applied,
+        subject_gate=None,
     )
     result = fact_anchor.apply_anchor_gate(
-        raw, texts, drop=True, entity_gate=applied, subject_gate=subject
+        raw, texts, drop=True, entity_gate=applied, subject_gate=None
     )
     _log.info(
         "eventnews_fact_anchor_gate",
-        prompt_version=PROMPT_VERSION_V8 if v8 else PROMPT_VERSION_V7,
+        prompt_version=PROMPT_VERSION_V7,
         dropped=result.dropped,
         retried=retried,
         issues=fact_anchor.issue_counts(result.issues),

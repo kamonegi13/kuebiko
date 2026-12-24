@@ -107,8 +107,10 @@ TASK_MARKERS: dict[Step, str] = {
 #: PREFIX_TRAINED_MODELS に足しても、ここに名前を足さない限り翻訳には印が付かない**。
 #: n20 / n20rd の本番投入のとき、PREFIX_TRAINED_MODELS (登録簿) とここの両方へ足す。
 STEP_TRAINED_ONLY: dict[Step, frozenset[str]] = {
-    Step.ARTICLE_TRANSLATE: frozenset({"kuebiko-sft:n20", "kuebiko-sft:n20rd"}),
-    Step.ACTOR_SYNC: frozenset({"kuebiko-sft:n20", "kuebiko-sft:n20rd"}),
+    Step.ARTICLE_TRANSLATE: frozenset(
+        {"kuebiko-sft:n20", "kuebiko-sft:n20rd", "kuebiko-sft:n21a11"}
+    ),
+    Step.ACTOR_SYNC: frozenset({"kuebiko-sft:n20", "kuebiko-sft:n20rd", "kuebiko-sft:n21a11"}),
 }
 
 #: ``STEP_TRAINED_ONLY`` の前方一致版 (補間・一時タグ ``kuebiko-sft:s26i65`` 等にも効く系統)。
