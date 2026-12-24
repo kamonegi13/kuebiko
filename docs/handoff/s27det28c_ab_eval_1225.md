@@ -179,3 +179,20 @@
 - `schema_ok = 5/5`（エラー 0、`hit_cap = 0`）だが、`FACTS_MAX=60`（教師にも `max_facts=47`, `facts>20` が `110/710 = 15.5%`）のため大クラスタで **`facts=32〜53` 件**に膨張（`ev-75457877` は `drop=35` [`anchor_not_found=24`, `subject_far_from_anchor=10`]、`ev-2d6ba919:v1` は `UNKNOWNS_MAX=20` まで反復ループ）。
 - **`discrepancies` は 32/32 出力すべて `0` 件**（教師でも `47/710 = 6.6%` のみ）。
 - RunPod S3 上に `runs/dpos3/` と `backup/dpos3/` の残存を確認（`n20r` 初期値由来のため `n21` への流用は要別評価、基本は `n21b` 上で翻訳 DPO）。
+
+---
+
+## 9. 改善版 `_CTX_PROMPT`・`summary idx=21 @ 4096` 検証（`task-2522`, 2026-12-25 08:20 JST）
+
+### 9.1 `s27det28c` `article_summary idx=21` @ `DEFAULT_MAX_TOKENS=4096`
+- **合格**: `hit_token_cap=False`、所要 `24.44s`（うちモデルロード `4.01s`・純推論 `18.65s` / `78.4 tok/s`）、`output_tokens=1,463`、`chars=3,490`、`title_ja='欧州の物流企業が標的、多段階のスパイウェアとフィッシングキャンペーン'`。
+- これにより §8.2 の `idx=21` 失敗は `eval_s27_ab.py` の旧ハードコード `max_tokens=2048` 由来と確定（`986a90fd` で修正済）。非競合 `article_summary` はエラー `0`・`rep_cut 0`・`>40s 0`。
+
+### 9.2 改善版 `_CTX_PROMPT`（N 枠: `n20rd` / `n21a11`, ZH 6 + EN 12）
+- 速度: `0.23〜0.56s`/件（モデル切替 0.0s）、中国語 6 件は両モデルとも **`zh=False` 6/6（未翻訳 0）**。
+- 主要修正を維持: `ZH 4`（`FamilyMart`）・`EN 4`（`中国大使館`）・`EN 6`（`Newsletter`）・`EN 7`（`その後禁止される` [`n20rd`] / `禁止される` [`n21a11`]）。
+- **残る弱点（`n21b` の `title_translate` SFT+DPO で解消予定）**:
+  - `ZH 3`: 要約の直訳語に引かれ両モデルとも `米国司法部`（`米司法省` が自然）。
+  - `ZH 4`: 両モデルとも `(全家便利商店)` 括弧書きが残る。
+  - `n21a11` の `ZH 1`（`…設けるべきだ`）・`EN 10`（`…能力が非常に高い`）は散文調（`n20rd` は `EN 10` で `…生成に長ける` と比較的簡潔）。
+- **Track A 判定**: `s27det28c` 切替時は現行 `n20rd`＋`TITLE_TRANSLATE_VIA_N=all`（`986a90fd`）で S 枠の中国語未翻訳・英語誤訳リスクを大きく解消可能。体言止め・`ctx` 引きずられ耐性は Track B（`n21b`）で根治する。
