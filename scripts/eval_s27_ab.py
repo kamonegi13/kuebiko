@@ -60,13 +60,13 @@ def _client_for(base_url: str, model: str, step: Step, timeout: float = 180.0) -
 
 
 async def _eval_summary(
-    base_url: str, model: str, rows: list[dict[str, Any]]
+    base_url: str, model: str, rows: list[dict[str, Any]], outputs: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     use_v8r8 = model.startswith("kuebiko-sft:s27")
     schema = summary_schema_for(model)
     client = _client_for(base_url, model, Step.ARTICLE_SUMMARY)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         prompt = str(r["prompt_v8r8"] if use_v8r8 else r["prompt_v8r4"])
         t0 = time.monotonic()
         try:
@@ -81,6 +81,17 @@ async def _eval_summary(
             elapsed = time.monotonic() - t0
             txt = obj.model_dump_json()
             title_ja = str(getattr(obj, "title_ja", "") or "")
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": "article_summary",
+                    "item_key": f"summary:{r.get('article_id', idx)}",
+                    "prompt": prompt,
+                    "output_text": txt,
+                    "error": "",
+                }
+            )
             out.append(
                 {
                     "split": r["split"],
@@ -98,6 +109,17 @@ async def _eval_summary(
         except Exception as exc:  # noqa: BLE001
             elapsed = time.monotonic() - t0
             msg = str(exc)
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": "article_summary",
+                    "item_key": f"summary:{r.get('article_id', idx)}",
+                    "prompt": prompt,
+                    "output_text": "",
+                    "error": type(exc).__name__,
+                }
+            )
             out.append(
                 {
                     "split": r["split"],
@@ -116,12 +138,12 @@ async def _eval_summary(
 
 
 async def _eval_pir_focus(
-    base_url: str, model: str, rows: list[dict[str, Any]]
+    base_url: str, model: str, rows: list[dict[str, Any]], outputs: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     use_v63 = model.startswith("kuebiko-sft:s27")
     client = _client_for(base_url, model, Step.PIR_DAILY_FOCUS, timeout=120.0)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         prompt = str(r["prompt_v63"] if use_v63 else r["prompt_v62"])
         t0 = time.monotonic()
         try:
@@ -130,6 +152,17 @@ async def _eval_pir_focus(
             )
             elapsed = time.monotonic() - t0
             txt = resp.text
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": "pir_daily_focus",
+                    "item_key": f"pir_focus:{r.get('id', idx)}",
+                    "prompt": prompt,
+                    "output_text": txt,
+                    "error": "",
+                }
+            )
             out.append(
                 {
                     "split": r["split"],
@@ -142,6 +175,17 @@ async def _eval_pir_focus(
                 }
             )
         except Exception as exc:  # noqa: BLE001
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": "pir_daily_focus",
+                    "item_key": f"pir_focus:{r.get('id', idx)}",
+                    "prompt": prompt,
+                    "output_text": "",
+                    "error": type(exc).__name__,
+                }
+            )
             out.append(
                 {
                     "split": r["split"],
@@ -157,20 +201,31 @@ async def _eval_pir_focus(
 
 
 async def _eval_triage(
-    base_url: str, model: str, rows: list[dict[str, Any]]
+    base_url: str, model: str, rows: list[dict[str, Any]], outputs: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     client = _client_for(base_url, model, Step.TRIAGE, timeout=60.0)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         t0 = time.monotonic()
         try:
-            await client.generate_structured(
+            obj = await client.generate_structured(
                 prompt=str(r["prompt"]),
                 schema=TriageDecision,
                 temperature=0.0,
                 max_tokens=256,
                 think=False,
                 max_attempts=1,
+            )
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": "triage",
+                    "item_key": f"triage:{r.get('article_id', idx)}",
+                    "prompt": str(r["prompt"]),
+                    "output_text": obj.model_dump_json(),
+                    "error": "",
+                }
             )
             out.append(
                 {
@@ -184,6 +239,17 @@ async def _eval_triage(
                 }
             )
         except Exception as exc:  # noqa: BLE001
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": "triage",
+                    "item_key": f"triage:{r.get('article_id', idx)}",
+                    "prompt": str(r["prompt"]),
+                    "output_text": "",
+                    "error": type(exc).__name__,
+                }
+            )
             out.append(
                 {
                     "split": r["split"],
@@ -199,10 +265,10 @@ async def _eval_triage(
 
 
 async def _eval_heldout(
-    base_url: str, model: str, rows: list[dict[str, Any]]
+    base_url: str, model: str, rows: list[dict[str, Any]], outputs: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         task = str(r["task"])
         step = _HELDOUT_STEP.get(task)
         if step is None:
@@ -217,6 +283,17 @@ async def _eval_heldout(
             json_ok = False
             with contextlib.suppress(ValueError):
                 json_ok = isinstance(json.loads(txt), dict)
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": task,
+                    "item_key": f"{task}:{idx}",
+                    "prompt": str(r["prompt"]),
+                    "output_text": txt,
+                    "error": "",
+                }
+            )
             out.append(
                 {
                     "split": r["split"],
@@ -229,6 +306,17 @@ async def _eval_heldout(
                 }
             )
         except Exception as exc:  # noqa: BLE001
+            outputs.append(
+                {
+                    "model": model,
+                    "split": r["split"],
+                    "task": task,
+                    "item_key": f"{task}:{idx}",
+                    "prompt": str(r["prompt"]),
+                    "output_text": "",
+                    "error": type(exc).__name__,
+                }
+            )
             out.append(
                 {
                     "split": r["split"],
@@ -273,7 +361,12 @@ def _summarize(recs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 async def _run_model(
-    base_url: str, eval_dir: Path, model: str, *, include_heldout: bool
+    base_url: str,
+    eval_dir: Path,
+    model: str,
+    *,
+    include_heldout: bool,
+    outputs: list[dict[str, Any]],
 ) -> dict[str, Any]:
     s_sum = _read_jsonl(eval_dir / "summary.jsonl")
     s_pf = _read_jsonl(eval_dir / "pir_focus.jsonl")
@@ -281,12 +374,12 @@ async def _run_model(
     s_ho = _read_jsonl(eval_dir / "heldout_tasks.jsonl") if include_heldout else []
     print(f"\n=== evaluating {model} ===", flush=True)
     recs: list[dict[str, Any]] = []
-    recs += await _eval_summary(base_url, model, s_sum)
+    recs += await _eval_summary(base_url, model, s_sum, outputs)
     print(f"  [{model}] summary done ({len(s_sum)})", flush=True)
-    recs += await _eval_pir_focus(base_url, model, s_pf)
-    recs += await _eval_triage(base_url, model, s_tri)
+    recs += await _eval_pir_focus(base_url, model, s_pf, outputs)
+    recs += await _eval_triage(base_url, model, s_tri, outputs)
     if s_ho:
-        recs += await _eval_heldout(base_url, model, s_ho)
+        recs += await _eval_heldout(base_url, model, s_ho, outputs)
     summary = _summarize(recs)
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
     return {"summary": summary, "records": recs}
@@ -298,6 +391,9 @@ def main() -> int:
     ap.add_argument("--models", nargs="+", default=["kuebiko-sft:s26r", "kuebiko-sft:s27det28c"])
     ap.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     ap.add_argument("--out", type=Path, default=ROOT / "data/eval/s27_eval_1224/ab_report.json")
+    ap.add_argument(
+        "--out-outputs", type=Path, default=ROOT / "data/eval/s27_eval_1224/ab_outputs.jsonl"
+    )
     ap.add_argument("--skip-heldout", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -317,13 +413,25 @@ def main() -> int:
         return 0
 
     report: dict[str, Any] = {"eval_dir": str(args.eval_dir), "models": {}}
+    outputs: list[dict[str, Any]] = []
     for m in args.models:
         report["models"][m] = asyncio.run(
-            _run_model(args.ollama_url, args.eval_dir, m, include_heldout=not args.skip_heldout)
+            _run_model(
+                args.ollama_url,
+                args.eval_dir,
+                m,
+                include_heldout=not args.skip_heldout,
+                outputs=outputs,
+            )
         )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    args.out_outputs.parent.mkdir(parents=True, exist_ok=True)
+    with args.out_outputs.open("w", encoding="utf-8") as f:
+        for row in outputs:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(f"wrote report -> {args.out}")
+    print(f"wrote outputs -> {args.out_outputs} ({len(outputs)} rows)")
     return 0
 
 
