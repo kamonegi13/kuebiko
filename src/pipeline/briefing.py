@@ -1283,28 +1283,21 @@ def _build_briefing(
         # 同一幻覚見出しで 3 連投された事象の再発防止)。
         if title_translated:
             from src.pipeline.summary import ungrounded_title_tokens
+            from src.pipeline.title_translation import title_grounding_policy
 
-            # 接地材料に **媒体名 (投稿者)** も含める。X の投稿では組織名が本文でなく
-            # アカウント名にしか現れないことがあり、「CISA、ICS の advisory 2 件を発行」
-            # のような正しい見出しが 'cisa' 未接地として弾かれていた (2026-08-24 実測)。
-            # 媒体名は取り込み時に確定している既知の事実なので、幻覚判定の材料になる。
-            # ⚠ 入力の見出しを接地材料に含めると、**壊れた見出しをなぞっただけ**の
-            #    出力が必ず通る。実際、別記事の見出しが付いた記事を本文込みで
-            #    再処理しても同じ見出しが再生産され続けていた (2026-08-28)。
-            #    本文を取り直した場面では古い見出しに証拠能力が無いので材料から外す。
-            _grounding = (
-                f"{article.feed_title} {article.title} {body_text[:5000]}"
-                if trust_input_title
-                else f"{article.feed_title} {body_text[:5000]}"
-            )
-            _bad_tokens = ungrounded_title_tokens(title_translated, _grounding)
-            # 退避先が使えるのは「信用できる原題がある」ときだけ。
-            # 原題を持たない source (SNS 投稿) では空文字が見出しになり、原題が
-            # 壊れている記事では **別記事の見出しへ戻してしまう** (2026-08-28)。
-            # 退避先が無いなら、本文から作った見出しの方がまだ本文に近い。
-            _fallback_ok = bool(getattr(article, "has_title", True)) and bool(
+            _base_fallback_ok = bool(getattr(article, "has_title", True)) and bool(
                 (article.title or "").strip()
             )
+            _grounding, _fallback_ok = title_grounding_policy(
+                article_title=article.title or "",
+                title_translated=title_translated,
+                feed_title=article.feed_title or "",
+                body_head=body_text[:5000],
+                summary_text=summary.summary or "",
+                trust_input_title=trust_input_title,
+                base_fallback_ok=_base_fallback_ok,
+            )
+            _bad_tokens = ungrounded_title_tokens(title_translated, _grounding)
             if _bad_tokens:
                 _log.warning(
                     "title_grounding_failed",

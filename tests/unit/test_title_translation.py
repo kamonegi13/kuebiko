@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from src.pipeline.summary import SummaryOutput
-from src.pipeline.title_translation import ensure_japanese_title
+from src.pipeline.summary import SummaryOutput, ungrounded_title_tokens
+from src.pipeline.title_translation import ensure_japanese_title, title_grounding_policy
 from src.tools.chinese_text import looks_chinese
 from src.tools.llm_client import LLMResponse
 
@@ -21,6 +21,8 @@ class TestLooksChinese:
             "逾400名科學家要求建立國際AI監管機構",  # 印なし・漢字 12 字以上
             "这个漏洞已被积极利用",  # 簡体字
             "研究人員揭露PHP重大漏洞，問題源自修補不夠完整",
+            # 英字混在で漢字比率が 0.6 未満になる例
+            "美國CISA警告思科、Fortinet、Veeam、SAP等22個漏洞遭積極利用",
         ],
     )
     def test_chinese_titles_are_detected(self, title: str) -> None:
@@ -35,6 +37,7 @@ class TestLooksChinese:
             "",
             "ランサムウェア攻撃",
             "JAXA 侵害",  # 漢字 2 字
+            "xKP Research 2026年7月月次報告:新規脆弱性 10,214 件、新規悪用 26 件",
         ],
     )
     def test_japanese_and_other_titles_are_not_flagged(self, title: str) -> None:
@@ -135,3 +138,62 @@ class TestEnsureJapaneseTitle:
     async def test_llm_failure_keeps_title(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TITLE_ZH_RETRY", "1")
         assert await _run(self.ZH, _FakeLLM(raises=True)) == self.ZH
+
+
+class TestTitleGroundingPolicy:
+    def test_chinese_source_includes_summary_and_blocks_zh_fallback(self) -> None:
+        grounding, fallback_ok = title_grounding_policy(
+            article_title="微軟執行長Nadella籲AI資安防禦改按運算成本計價，降低企業防護支出",
+            title_translated="Microsoft CEO Nadella 氏、AI セキュリティ防御を演算コスト課金へ",
+            feed_title="iThome資安頻道",
+            body_head="微軟執行長Satya Nadella於20日呼籲...",
+            summary_text="Microsoft の Satya Nadella CEO は 12 月 20 日、...",
+            trust_input_title=True,
+            base_fallback_ok=True,
+        )
+        assert ungrounded_title_tokens(
+            "Microsoft CEO Nadella 氏、AI セキュリティ防御を演算コスト課金へ", grounding
+        ) == []
+        assert fallback_ok is False
+
+    def test_chinese_source_still_blocks_fallback_even_with_ungrounded_brand(self) -> None:
+        grounding, fallback_ok = title_grounding_policy(
+            article_title="日本全家便利商店網路列印服務遭駭，逾36萬筆列印資訊恐外洩",
+            title_translated="FamilyMart のネットプリントに不正アクセス、36 万件超流出の恐れ",
+            feed_title="iThome資安頻道",
+            body_head="日本全家便利商店網路列印服務遭駭...",
+            summary_text="ファミリーマートのネットプリントサービスに不正アクセス。",
+            trust_input_title=True,
+            base_fallback_ok=True,
+        )
+        assert "familymart" in ungrounded_title_tokens(
+            "FamilyMart のネットプリントに不正アクセス、36 万件超流出の恐れ", grounding
+        )
+        assert fallback_ok is False
+
+    def test_chinese_source_allows_fallback_when_translated_is_still_chinese(self) -> None:
+        _, fallback_ok = title_grounding_policy(
+            article_title="微軟緊急修補已遭利用的新IIS零時差漏洞",
+            title_translated="微軟緊急修補已遭利用的新IIS零時差漏洞",
+            feed_title="iThome資安頻道",
+            body_head="微軟緊急修補...",
+            summary_text="Microsoft は修正パッチを公開した。",
+            trust_input_title=True,
+            base_fallback_ok=True,
+        )
+        assert fallback_ok is True
+
+    def test_english_source_preserves_strict_hallucination_guard(self) -> None:
+        grounding, fallback_ok = title_grounding_policy(
+            article_title="BOFH: The PFY does something silly with printers again",
+            title_translated="ロシア、Signal 偽装フィッシングを展開",
+            feed_title="The Register",
+            body_head="Today the PFY unplugged the printer.",
+            summary_text="Signal を偽装したフィッシングの要約",
+            trust_input_title=True,
+            base_fallback_ok=True,
+        )
+        assert "signal" in ungrounded_title_tokens(
+            "ロシア、Signal 偽装フィッシングを展開", grounding
+        )
+        assert fallback_ok is True

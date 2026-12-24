@@ -101,4 +101,35 @@ async def ensure_japanese_title(
     return summary.model_copy(update={"title_ja": fixed})
 
 
-__all__ = ["TITLE_ZH_RETRY_ENV", "ensure_japanese_title"]
+def title_grounding_policy(
+    *,
+    article_title: str,
+    title_translated: str,
+    feed_title: str,
+    body_head: str,
+    summary_text: str,
+    trust_input_title: bool,
+    base_fallback_ok: bool,
+) -> tuple[str, bool]:
+    """和訳見出しの接地検証に使う材料文字列と、失敗時に原題へ戻してよいかを返す。
+
+    中国語記事 (原題が ``looks_chinese``、または原題にかなが無く本文冒頭が ``looks_chinese``)
+    では、``微軟``→``Microsoft`` / ``蘋果``→``Apple`` / ``台積電``→``TSMC`` のような正当な
+    和訳が中国語原文に無い英字トークンを含む。そのため翻訳済み要約も接地材料に加え、
+    和訳見出しがかなを含む日本語である限り中国語原題へは戻さない (英語記事の幻覚ガードは不変)。
+    """
+    src_is_zh = looks_chinese(article_title) or (
+        not _has_japanese_kana(article_title) and looks_chinese(body_head[:400])
+    )
+    parts = [feed_title]
+    if trust_input_title:
+        parts.append(article_title)
+    parts.append(body_head)
+    if src_is_zh and summary_text:
+        parts.append(summary_text)
+    ja_looks_ok = _has_japanese_kana(title_translated) and not looks_chinese(title_translated)
+    fallback_ok = base_fallback_ok and not (src_is_zh and ja_looks_ok)
+    return " ".join(parts), fallback_ok
+
+
+__all__ = ["TITLE_ZH_RETRY_ENV", "ensure_japanese_title", "title_grounding_policy"]

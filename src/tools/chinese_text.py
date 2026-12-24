@@ -19,6 +19,35 @@ import re
 _HAN_RE = re.compile(r"[一-鿿]")
 _KANA_RE = re.compile(r"[぀-ゟ゠-ヿｦ-ﾟ]")
 _CHINESE_MARK_CHARS = frozenset("與為將並於針藉們這從來會對")
+_CHINESE_MARK_BIGRAMS = frozenset(
+    {
+        "美國",
+        "臺灣",
+        "台灣",
+        "中國",
+        "歐盟",
+        "發布",
+        "資訊",
+        "資安",
+        "網路",
+        "駭客",
+        "漏洞",
+        "修補",
+        "外洩",
+        "使用者",
+        "憑證",
+        "帳號",
+        "密碼",
+        "軟體",
+        "硬體",
+        "雲端",
+        "防火牆",
+        "零時差",
+        "惡意",
+        "勒索",
+        "伺服器",
+    }
+)
 _CHINESE_PUNCT = ("，", "；")
 #: 印が無い場合の下限 (漢字の数・漢字の割合)
 _WEAK_MIN_HAN = 12
@@ -45,6 +74,8 @@ def looks_chinese(text: str) -> bool:
     if any(p in text for p in _CHINESE_PUNCT):
         return True
     if any(c in _CHINESE_MARK_CHARS or _is_outside_jis(c) for c in han):
+        return True
+    if any(bg in text for bg in _CHINESE_MARK_BIGRAMS):
         return True
     significant = [c for c in text if not c.isspace() and not c.isdigit()]
     return len(han) >= _WEAK_MIN_HAN and len(han) / max(len(significant), 1) >= _WEAK_MIN_RATIO
