@@ -5,7 +5,7 @@
 - **条件**: 本番経路（`OllamaClient` + `TaskPrefixClient` + `format=<schema>` + `think=False`）。`article_summary` は `s26r=v8r4` vs `s27=v8r8 rev3`、`pir_daily_focus` は `v6.2` vs `v6.3`。
 - **評価データ**: `data/eval/s27_eval_1224/`（`fresh_1220_24` 70 対 + `valid_heldout` 144 対 = **214 対**、全 17 課題）
 - **Opus 盲検審査**: [judge_ab_opus.py](file:///path/to/kuebiko/scripts/judge_ab_opus.py)（ホスト bridge `http://127.0.0.1:8010`、`claude-opus-5-6` / `high`、A/B ランダム入替、`ok: 214`, `refused: 0`、位置偏りなし: A 68 / B 72）
-- **総合判断**: **切替候補として有望だが、本番変更は承認待ち（停止中）**。全体では `s27det28c` **87 勝** / `s26r` 53 勝 / 引分 74（重大差 `major`: **`38 : 8`**）かつ大半の課題が約 **2 倍高速化**。一方で **`dedup_judge` の `unclear → duplicate` 過傾**・**`article_summary` の応答時間増と 1 エラー / 1 反復切断 / 中国語題名未翻訳 2/6 残存**・**`nli3_a` / 未カバー 4 probe の較正未了**を確認した。
+- **総合判断**: **再学習判断は `dedup_judge` の実害確認の結果を受けて更新済み（末尾 §7 参照）**。全体では `s27det28c` **87 勝** / `s26r` 53 勝 / 引分 74（重大差 `major`: **`38 : 8`**）。**§7 の訂正のとおり、速度差は GPU 競合由来・中国語題名 2 件は本番 `TITLE_ZH_RETRY=1` 対象・`@gemma4` `gate` 全滅は比較設計由来**だったが、**`dedup_judge` の `unclear` 0/4 崩壊は本番 Recall 直撃リスク（月 1,069 回呼出・救済 834 件/月）と判明**した。
 
 ---
 
@@ -20,7 +20,7 @@
 
 ## 2. 全 17 課題の結果一覧
 
-| 課題（区分 / 件数） | 機械指標 (`s26r` → `s27det28c`) | 平均秒 (`s26r` → `s27`) | Opus 盲検 (`s27` : `s26r` : tie) | `major` 差 (`s27` : `s26r`) |
+| 課題（区分 / 件数） | 機械指標 (`s26r` → `s27det28c`) | 平均秒 ※競合混入 (`s26r` → `s27`) | Opus 盲検 (`s27` : `s26r` : tie) | `major` 差 (`s27` : `s26r`) |
 |---|---|---:|---:|---:|
 | **`pir_daily_focus`** (`fresh` / 20) | `hit_cap` **3/20 → 0/20** / 平均文字 `1114 → 364` | 13.24 → **3.40** | **18 : 1 : 1** | **14 : 0** |
 | **`victim_record`** (`heldout` / 12) | `json_ok` 12→12 | 8.83 → **3.68** | **10 : 1 : 1** | **7 : 0** |
@@ -41,7 +41,8 @@
 | **`dedup_judge`** (`heldout` / 8) | `json_ok` 8→8 | 1.54 → **0.80** | 1 : **6** : 1 | 1 : **2** |
 | **合計**（214 対） | `refused: 0` | 大半 **~2 倍高速** | **87 : 53 : 74** | **38 : 8** |
 
-※ `axes` は `recent_action` を除いた `s27` 形式プロンプトを使用しているため、`s26r` 側は参考値。
+※ `axes` は `recent_action` を除いた `s27` 形式プロンプトを使用しているため、`s26r` 側は参考値。  
+※ **速度欄の訂正（§7-1）**: 初回実行時、`eval_s27_ab.py` が毎時 `:00–:19` の定期処理と競合し、`s26r` 残り 16 課題と `s27` `article_summary` `#0–13` が半速（`14–43 tok/s`）になった。非競合の速度比較は §7-1 および `06:45 JST` 以降の再計測で確認する。
 
 ---
 
@@ -104,3 +105,41 @@
 
 ## 6. 未実施（すべて別承認待ち）
 - `probe_thresholds.json --write`、`severity_axes.py` の `recent_action` 除去、`.env` 旗変更、DB rubric 更新、ML 9 本再学習/swap、`POST /api/v1/model-tiers` 切替、本番デプロイ、`runs/s27det28c`・`backup/s27det28c` の S3 削除、`git push`。
+
+---
+
+## 7. Phase 0 根源調査・訂正（2026-12-25 06:28 JST、`$0` 確認）
+
+### 7.1 【訂正】速度差は GPU 競合由来（モデル差ではない）
+`task-2188` ログの `eval_tok_s` と UTC 時刻の対応:
+- `16:52–16:59Z`（`s26r` `article_summary` 全 30 件）: `62.0–80.2 tok/s`（非競合）
+- `17:00–17:18Z`（`s26r` 残り 16 課題）: `14.3–43.5 tok/s`（**毎時 `:00` 処理と競合、半速**）
+- `17:18–17:24Z`（`s27` `article_summary` `#0–13`）: `26.4–34.4 tok/s`（**同競合の末尾**）
+- `17:25–17:38Z`（`s27` `#14–29`＋残り 16 課題）: `52.6–85.2 tok/s`（非競合）
+
+非競合区間（`#14–29`、出力平均 `1488` vs `1485` 字）は `s26r` `12.41s`（エラー除く `11.56s`）vs `s27` `16.24s`（エラー除く `14.91s`）。`over_40s` 2 件（`45.2s` / `70.4s`）は競合帯（`#1`, `#3`）で発生。真の高速化は出力短縮課題（`pir_daily_focus` 0.33×、`article_scope` 0.45×、`victim_record` 0.77×）のみ。再発防止として `scripts/eval_s27_ab.py` と `scripts/eval_n21_ab.py` に静穏窓待ち（`:00–:19` および朝夕ブリーフ `06:25–06:45` / `19:25–19:45 JST`）を追加済み。
+
+### 7.2 `dedup_judge` の根源と本番 Recall への実害（重要）
+- **正解突合**（`dataset_s27_rb8_det28c/valid.jsonl` 8 件: `unclear` 4 / `duplicate` 2 / `different` 2）: **`s26r` 7/8 vs `s27det28c` 4/8**（`unclear` 4 件すべてを `duplicate` へ誤判定）。
+- **根源（クラス比率激変）**: `s26r`（`dataset_s26_rb5_sirword`）は `unclear` **45 (48.9%)** / `duplicate` 39 (42.4%) / `different` 8 (8.7%)。`s27det28c` は `duplicate` **74 (48.1%)** / `different` 49 (31.8%) / `unclear` **31 (20.1%)**（`duplicate` が `unclear` の 2.4 倍、課題全体でも 154/6,202 = 2.5%）。`s27_dedup_relabel.md` の定義改訂自体は 95 行中 4 行変更（`unclear 19→21`）にとどまり、最終比率の偏りが主因。
+- **本番実害（コード・PG 30 日実績）**:
+  - [dedup_judge.py](file:///path/to/kuebiko/src/pipeline/dedup_judge.py) と [filters.py](file:///path/to/kuebiko/src/pipeline/filters.py#L824-L836) において **`cluster_judge` は `cluster` 帯スキップの単独ゲート**（`duplicate` なら即 skip・既読化、`different`/`unclear`/失敗のみ救済）。
+  - 直近 30 日: `dedup_cluster_judge` 呼出 **1,069 回**、実際の `cluster` skip **235 件（22.0%）**（＝残り **~834 件/月** を救済）。
+  - **含意**: `unclear` 0/4 崩壊のまま `s27det28c` を本番へ入れると、続報・別件が誤ってサイレント skip・既読化される実害が大きい。**`s27` は「`dedup_judge` 修正（`s27b` 再学習、約 4h・約 `$22`）」を優先検討すべき（または短期の安全停止策を別承認）**。
+
+### 7.3 中国語題名 `title_ja`（`4/6 → 4/6`）
+- `s27` 教師の `summary` 884 行は日本語（かな有）603 / 英その他 243 / 中国語（かな無 CJK）38（iThome 32、未翻訳 0）。中国語が 4.3% と少数派のため「漢字見出し＝コピー」の傾向が勝る。
+- **本番では `TITLE_ZH_RETRY=1` が既に稼働中**で、未翻訳 2 件（`181562`, `181510`）はいずれも `looks_chinese() == True`。`eval_s27_ab.py` に `--check-zh-retry`（本番と同じ `ensure_japanese_title` 経路）を追加済み。
+
+### 7.4 `n21a11` の構造原因（`eventnews` + `translate`）
+- **`max_tokens=6144` 打ち切り 3/30**: v8 プロンプト長が v7 比 +27%（平均 `15,382 → 19,481` 字）、教師 `event_news` 出力長は `p90=9,622 / p95=11,654 / max=17,046` 字（`>12k` 87 行）。打ち切り 3 件はいずれも入力長上位 7 件（21k–26k 字）。加えて `ev-2d6ba919a399bedc:v1` で `unknowns` 反復ループを確認。
+- **`dropped_lines` 71 行の硬違反内訳（73 件）**: **`anchor_length` 30（41%）**＋`anchor_not_found` 17（23%）＋日付系 16（22%）。`anchor_length` 30 件の実長は `[15, 16, 16, 18, 121..130 (19件), 135..176 (7件)]` と **77% が上限 120 / 下限 20 からの僅差（1〜10 字）**。教師側でも 8,987 個中 **929 個（10.3%）が 110–120 字に張り付いている**。
+- **`verbatim` 48.1%**: 教師ユニーク 200 行実測で `drop_rows=0%`・`hard_issues=0` だが、**既に `needs_verbatim_rewrite = 12.0%`（24/200、目標 `<10%` 超）**、日付 soft 違反も各 ~10%（`date_not_in_text=21`, `date_role_conflict=21`）。
+- **`article_translate` `major 1:3`**: `n20rd` は `n20r` に翻訳 DPO（`dpos3`）を重ねたモデル（[import_n20rd.sh](file:///path/to/kuebiko/data/cloud-runs/import_n20rd.sh)）だが、`n21a11` は SFT のみ・`translate` 露出 1 回（Sonnet 教師）。`dpos3` は元ワークツリー参照パスに現在不在。
+- `eval_n21_ab.py` の `lost_token_rows` バグ（`restore_chunk` 忘れ）を修正し、`verify_token_integrity` と `--eventnews-max-tokens` / `--only-event-ids` を追加済み。
+
+### 7.5 30 日間の本番呼出量（probe 較正優先度）
+`org_identity_judge` **53,364**（較正済）、`geo_rescue_judge` **14,605**（未較正・`train_geo_rescue_model.py` で対応）、`pir_focus_claim_judge` **11,827**（旧 `yesno` 較正済、`nli3_a` 未較正）、`article_summary` **10,552**、`article_scope_judge` **10,189**（未較正）、`assign_evidence_judge` **2,672**（基準 `@gemma4` 不在）、`thin_body_judge` **1,102**（較正済）、`dedup_cluster_judge` **1,069**、`claim_direction_judge` **230**（未較正）。
+
+### 7.6 前のモデルとの ΔW 補間について
+`s26r`/`s27det28c`（`r=32`）・`n20r`/`n21a11`（`r=64`）は同一ベースでローカルにアダプタが残っているが、入力定義・スキーマ（`axes`・`v8r4/v8r8`・`judgment`・`focus_v62/v63`・`eventnews v7/v8`）が非互換のため、ΔW 補間は推奨しない（別週切替による `s27 + n20rd` の混在運用評価が本筋）。

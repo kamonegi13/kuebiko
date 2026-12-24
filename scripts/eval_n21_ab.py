@@ -40,6 +40,8 @@ from src.cti.translate_passthrough import (  # noqa: E402
     PASSTHROUGH_SYSTEM_SUFFIX,
     count_lost_in_output,
     protect_chunk,
+    restore_chunk,
+    verify_token_integrity,
 )
 from src.digest.deep_dive_selector import _WireRubricOutput  # noqa: E402
 from src.digest.recap_points import RecapPointsOutput  # noqa: E402
@@ -165,23 +167,41 @@ async def _call_struct(
         return None, hit_cap, time.monotonic() - t0, type(exc).__name__
 
 
+async def _wait_quiet_window(enabled: bool) -> None:
+    """毎時 :00-:19 と朝夕ブリーフ帯 (06:25-06:45 / 19:25-19:45 JST) は GPU を避ける。"""
+    if not enabled:
+        return
+    while True:
+        now = datetime.now()
+        hm = now.hour * 60 + now.minute
+        in_hourly = now.minute < 20
+        in_brief = (6 * 60 + 25 <= hm < 6 * 60 + 45) or (19 * 60 + 25 <= hm < 19 * 60 + 45)
+        if not in_hourly and not in_brief:
+            return
+        await asyncio.sleep(30)
+
+
 async def _eval_eventnews(
     base_url: str,
     model: str,
     rows: list[dict[str, Any]],
     outputs: list[dict[str, Any]],
+    *,
+    max_tokens: int = EVENT_NEWS_MAX_TOKENS,
+    respect_quiet: bool = True,
 ) -> list[dict[str, Any]]:
     os.environ["EVENTNEWS_VERSION_EXTRACT_V2"] = "1"
     use_v8 = model.startswith("kuebiko-sft:n21")
     client = _client_for(base_url, model, Step.EVENT_NEWS)
     out: list[dict[str, Any]] = []
     for idx, r in enumerate(rows):
+        await _wait_quiet_window(respect_quiet)
         prompt = str(r["prompt_v8"] if use_v8 else r["prompt_v7"])
         schema: type[BaseModel] = (
             v8_rows.EventNewsDraftV8 if use_v8 else fact_anchor.AnchoredEventNewsDraft
         )
         obj, hit_cap, elapsed, err = await _call_struct(
-            client, prompt, schema, max_tokens=EVENT_NEWS_MAX_TOKENS
+            client, prompt, schema, max_tokens=max_tokens
         )
         raw_json = obj.model_dump_json() if obj is not None else ""
         outputs.append(
@@ -422,10 +442,13 @@ async def _eval_text_task(
             rec["passthrough"] = bool(r.get("passthrough"))
             if r.get("passthrough"):
                 pc = protect_chunk(str(r["raw_body"]))
-                lost_k, lost_u = count_lost_in_output(pc, text)
+                restored = restore_chunk(pc, text).text
+                lost_k, lost_u = count_lost_in_output(pc, restored)
                 rec["lost_tokens"] = lost_k + lost_u
+                rec["token_integrity_issues"] = list(verify_token_integrity(pc, text))
             else:
                 rec["lost_tokens"] = 0
+                rec["token_integrity_issues"] = []
         out.append(rec)
     return out
 
@@ -478,8 +501,21 @@ async def _run_model(
     max_spotlight: int = 0,
     max_dds: int = 0,
     use_pt_extra: bool = False,
+    only_tasks: set[str] | None = None,
+    only_event_ids: tuple[str, ...] = (),
+    eventnews_max_tokens: int = EVENT_NEWS_MAX_TOKENS,
+    respect_quiet: bool = True,
 ) -> dict[str, Any]:
+    def _want(name: str) -> bool:
+        return only_tasks is None or name in only_tasks
+
     ev = _read_jsonl(eval_dir / "eventnews.jsonl")
+    if only_event_ids:
+        ev = [
+            r
+            for r in ev
+            if any(tok in str(r.get("item_id", "")) for tok in only_event_ids)
+        ]
     oa = _read_jsonl(eval_dir / "synthesis_overall.jsonl")
     pt = _read_jsonl(eval_dir / "synthesis_pattern.jsonl")
     sp = _read_jsonl(eval_dir / "spotlight.jsonl")
@@ -497,54 +533,71 @@ async def _run_model(
     ac = _read_jsonl(eval_dir / "actor_sync.jsonl")
     print(f"\n=== evaluating {model} ===", flush=True)
     recs: list[dict[str, Any]] = []
-    recs += await _eval_eventnews(base_url, model, ev, outputs)
-    print(f"  [{model}] eventnews done ({len(ev)})", flush=True)
-    recs += await _eval_simple_struct(
-        base_url,
-        model,
-        Step.SYNTHESIS_NARRATIVE,
-        "synthesis_overall_assessment",
-        oa,
-        WireOverall,
-        1200,
-        outputs,
-    )
-    recs += await _eval_simple_struct(
-        base_url,
-        model,
-        Step.SYNTHESIS_NARRATIVE,
-        "synthesis_pattern_render",
-        pt,
-        WirePatterns,
-        4096,
-        outputs,
-    )
-    recs += await _eval_spotlight(base_url, model, sp, outputs)
-    print(f"  [{model}] synthesis + spotlight done ({len(sp)})", flush=True)
-    recs += await _eval_simple_struct(
-        base_url,
-        model,
-        Step.DIGEST_DEEP_DIVE,
-        "digest_deep_dive",
-        dd,
-        RecapPointsOutput,
-        6144,
-        outputs,
-    )
-    recs += await _eval_simple_struct(
-        base_url,
-        model,
-        Step.DIGEST_DEEP_DIVE_SELECT,
-        "digest_deep_dive_select",
-        dds,
-        _WireRubricOutput,
-        4096,
-        outputs,
-    )
-    recs += await _eval_text_task(
-        base_url, model, Step.ARTICLE_TRANSLATE, "article_translate", tr, 6144, outputs
-    )
-    recs += await _eval_text_task(base_url, model, Step.ACTOR_SYNC, "actor_sync", ac, 2048, outputs)
+    if _want("eventnews"):
+        recs += await _eval_eventnews(
+            base_url,
+            model,
+            ev,
+            outputs,
+            max_tokens=eventnews_max_tokens,
+            respect_quiet=respect_quiet,
+        )
+        print(f"  [{model}] eventnews done ({len(ev)})", flush=True)
+    if _want("synthesis_overall"):
+        recs += await _eval_simple_struct(
+            base_url,
+            model,
+            Step.SYNTHESIS_NARRATIVE,
+            "synthesis_overall_assessment",
+            oa,
+            WireOverall,
+            1200,
+            outputs,
+        )
+    if _want("synthesis_pattern"):
+        recs += await _eval_simple_struct(
+            base_url,
+            model,
+            Step.SYNTHESIS_NARRATIVE,
+            "synthesis_pattern_render",
+            pt,
+            WirePatterns,
+            4096,
+            outputs,
+        )
+    if _want("spotlight"):
+        recs += await _eval_spotlight(base_url, model, sp, outputs)
+        print(f"  [{model}] spotlight done ({len(sp)})", flush=True)
+    if _want("deep_dive"):
+        recs += await _eval_simple_struct(
+            base_url,
+            model,
+            Step.DIGEST_DEEP_DIVE,
+            "digest_deep_dive",
+            dd,
+            RecapPointsOutput,
+            6144,
+            outputs,
+        )
+    if _want("deep_dive_select"):
+        recs += await _eval_simple_struct(
+            base_url,
+            model,
+            Step.DIGEST_DEEP_DIVE_SELECT,
+            "digest_deep_dive_select",
+            dds,
+            _WireRubricOutput,
+            4096,
+            outputs,
+        )
+    if _want("translate"):
+        recs += await _eval_text_task(
+            base_url, model, Step.ARTICLE_TRANSLATE, "article_translate", tr, 6144, outputs
+        )
+    if _want("actor_sync"):
+        recs += await _eval_text_task(
+            base_url, model, Step.ACTOR_SYNC, "actor_sync", ac, 2048, outputs
+        )
     summary = _summarize(recs)
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
     return {"summary": summary, "records": recs}
@@ -562,8 +615,15 @@ def main() -> int:
     ap.add_argument("--max-spotlight", type=int, default=0)
     ap.add_argument("--max-dds", type=int, default=0)
     ap.add_argument("--use-pt-extra", action="store_true")
+    ap.add_argument("--only-tasks", default="", help="カンマ区切り (例: eventnews,translate)")
+    ap.add_argument("--only-event-ids", default="", help="item_id の部分一致カンマ区切り")
+    ap.add_argument("--eventnews-max-tokens", type=int, default=EVENT_NEWS_MAX_TOKENS)
+    ap.add_argument("--no-quiet-wait", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+
+    only_tasks = {t.strip() for t in args.only_tasks.split(",") if t.strip()} or None
+    only_event_ids = tuple(x.strip() for x in args.only_event_ids.split(",") if x.strip())
 
     files = [
         "eventnews.jsonl",
@@ -606,6 +666,10 @@ def main() -> int:
                 max_spotlight=args.max_spotlight,
                 max_dds=args.max_dds,
                 use_pt_extra=args.use_pt_extra,
+                only_tasks=only_tasks,
+                only_event_ids=only_event_ids,
+                eventnews_max_tokens=args.eventnews_max_tokens,
+                respect_quiet=not args.no_quiet_wait,
             )
         )
     args.out.parent.mkdir(parents=True, exist_ok=True)
