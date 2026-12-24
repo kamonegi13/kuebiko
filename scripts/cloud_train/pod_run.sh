@@ -27,7 +27,8 @@ terminate() {
     runpodctl remove pod "$RUNPOD_POD_ID" && return
   fi
   curl -s -X DELETE -H "Authorization: Bearer $RUNPOD_API_KEY" \
-    "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID" || true
+    -H "User-Agent: kuebiko-runpod-ctl/1.0" \
+    "https://api.runpod.io/v2/pods/$RUNPOD_POD_ID" || true
 }
 
 fail() {

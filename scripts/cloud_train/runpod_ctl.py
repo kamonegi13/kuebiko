@@ -24,6 +24,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -34,7 +35,7 @@ from out_manifest import FetchVerifyError, fetch_run  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 CODE = Path(__file__).resolve().parent
 LOCAL_RUNS = REPO / "data" / "cloud-runs"
-API = "https://rest.runpod.io/v1"
+API = "https://api.runpod.io/v2"
 DEFAULT_IMAGE = "runpod/pytorch:2.8.0-py3.11-cuda12.8.1-cudnn-devel-ubuntu22.04"
 _KEYS = (
     "RUNPOD_API_KEY",
@@ -153,10 +154,24 @@ MIN_FREE_GB = round(
 )  # = 14.1
 
 
+def _list_all(e: dict[str, str], path: str, items_key: str) -> list[dict[str, Any]]:
+    """RunPod API v2 の cursor pagination を最後までたどる。"""
+    items: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        query = f"?{urllib.parse.urlencode({'cursor': cursor})}" if cursor else ""
+        res = api(e, "GET", f"{path}{query}") or {}
+        items.extend(res.get(items_key) or [])
+        page = res.get("pagination") or {}
+        if not page.get("hasNextPage") or not page.get("nextCursor"):
+            return items
+        cursor = str(page["nextCursor"])
+
+
 def _volume_free_gb(e: dict[str, str]) -> tuple[float, float]:
     """保存領域の (容量, 空き) を GB で返す。容量は API、使用量は S3 の一覧の合計。"""
     size = 0.0
-    for v in api(e, "GET", "/networkvolumes") or []:
+    for v in _list_all(e, "/network-volumes", "networkVolumes"):
         if v.get("id") == e["RUNPOD_VOLUME_ID"]:
             size = float(v.get("size") or 0)
     c = s3(e)
@@ -180,15 +195,12 @@ def cmd_launch(a: argparse.Namespace) -> None:
     print(f"保存領域の空き {free:.1f}GB / 容量 {size:.0f}GB")
     body = {
         "name": f"kuebiko-train-{a.run_id}"[:60],
-        "imageName": a.image,
-        "gpuTypeIds": [a.gpu],
-        "gpuCount": a.gpu_count,
-        "cloudType": "SECURE",
-        "networkVolumeId": e["RUNPOD_VOLUME_ID"],
-        # dataCenterIds は指定しない: 保存領域のデータセンターに作られる。API の仕様書の列挙が古く、
-        # US-NE-1 等を 400 で弾く (2026-09-27 実測)
-        "volumeMountPath": "/workspace",
-        "containerDiskInGb": a.disk_gb,
+        "image": a.image,
+        "gpu": {"id": a.gpu, "count": a.gpu_count},
+        "cloud": "SECURE",
+        # dataCenterIds は指定しない: 保存領域のデータセンターに作られる (API v2 でも省略可)。
+        "mounts": {"network": [{"volumeId": e["RUNPOD_VOLUME_ID"], "path": "/workspace"}]},
+        "disk": a.disk_gb,
         "env": {
             "RUN_ID": a.run_id,
             "TRAIN_ARGS": a.train_args,
@@ -200,7 +212,7 @@ def cmd_launch(a: argparse.Namespace) -> None:
             "VOLUME_ID": e["RUNPOD_VOLUME_ID"],
             "DATACENTER": e["RUNPOD_DATACENTER"],
         },
-        "dockerStartCmd": ["bash", "-c", f"bash /workspace/runs/{a.run_id}/code/pod_run.sh"],
+        "cmd": ["bash", "-c", f"bash /workspace/runs/{a.run_id}/code/pod_run.sh"],
     }
     pod = api(e, "POST", "/pods", body)
     LOCAL_RUNS.joinpath(a.run_id).mkdir(parents=True, exist_ok=True)
@@ -249,29 +261,15 @@ def cmd_status(a: argparse.Namespace) -> str:
 
 
 def pod_runtime_seconds(e: dict[str, str], pod_id: str) -> int | None:
-    """コンテナが動いていれば稼働秒数、立ち上がっていなければ None (GraphQL の runtime)。
+    """コンテナが動いていれば稼働秒数、立ち上がっていなければ None (API v2 GET /pods/{id})。
 
     ⚠ 2026-10-02: 割り当てられたマシンでコンテナが立ち上がらず、7 時間半「起動中」の扱いで
     止まっていた (desiredStatus=RUNNING・runtime=null)。起動側がこれで見張る。
     """
-    import urllib.request
-
-    q = {
-        "query": f'query {{ pod(input:{{podId:"{pod_id}"}}) {{ runtime {{ uptimeInSeconds }} }} }}'
-    }
-    req = urllib.request.Request(
-        "https://api.runpod.io/graphql",
-        data=json.dumps(q).encode(),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {e['RUNPOD_API_KEY']}",
-            "User-Agent": "kuebiko-runpod-ctl/1.0",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=30) as r:
-        pod = json.load(r)["data"]["pod"] or {}
+    pod = api(e, "GET", f"/pods/{pod_id}") or {}
     rt = pod.get("runtime")
-    return int(rt["uptimeInSeconds"]) if rt else None
+    uptime = rt.get("uptime") if isinstance(rt, dict) else None
+    return int(uptime) if uptime is not None else None
 
 
 def cmd_runtime(a: argparse.Namespace) -> None:
@@ -309,19 +307,19 @@ def cmd_watch(a: argparse.Namespace) -> None:
 
 def cmd_volumes(_: argparse.Namespace) -> None:
     """保存領域の一覧 (ID・データセンター・容量)。.env には RUNPOD_API_KEY だけあればよい。"""
-    for v in api(env(("RUNPOD_API_KEY",)), "GET", "/networkvolumes") or []:
-        dc, size = v.get("dataCenterId"), v.get("size")
+    for v in _list_all(env(("RUNPOD_API_KEY",)), "/network-volumes", "networkVolumes"):
+        dc, size = v.get("dataCenter"), v.get("size")
         print(f"ID={v.get('id')}  データセンター={dc}  {size}GB  {v.get('name')}")
 
 
 def cmd_pods(_: argparse.Namespace) -> None:
-    for p in api(env(), "GET", "/pods") or []:
-        print(p.get("id"), p.get("name"), p.get("desiredStatus"), p.get("costPerHr"))
+    for p in _list_all(env(), "/pods", "pods"):
+        print(p.get("id"), p.get("name"), p.get("status"), p.get("cost"))
 
 
 def cmd_stop_all(_: argparse.Namespace) -> None:
     e = env()
-    for p in api(e, "GET", "/pods") or []:
+    for p in _list_all(e, "/pods", "pods"):
         if str(p.get("name", "")).startswith("kuebiko-train-"):
             _delete_pod(e, p.get("id"))
 
