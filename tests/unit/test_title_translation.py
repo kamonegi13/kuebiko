@@ -93,6 +93,27 @@ class TestEnsureJapaneseTitle:
         assert await _run(self.ZH, llm) == "JAXA のサイトが侵害され、2,000 件の認証情報が流出"
         assert llm.calls == 1
 
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            (
+                "「新たな侵害」として販売の記録920万件、実は20年前のデータ",
+                "「新たな侵害」として販売の記録920万件、実は20年前のデータ",
+            ),
+            (
+                "Google、Chrome 157を公開 うち7件は「Critical」",
+                "Google、Chrome 157を公開 うち7件は「Critical」",
+            ),
+            ("「前半」と「後半」の対立", "「前半」と「後半」の対立"),
+            ("「見出し全体が括弧で囲まれている」。", "見出し全体が括弧で囲まれている"),
+        ],
+    )
+    async def test_inner_paired_quotes_are_preserved(
+        self, monkeypatch: pytest.MonkeyPatch, raw: str, expected: str
+    ) -> None:
+        monkeypatch.setenv("TITLE_ZH_RETRY", "1")
+        assert await _run(self.ZH, _FakeLLM(raw)) == expected
+
     async def test_japanese_title_is_not_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TITLE_ZH_RETRY", "1")
         llm = _FakeLLM("x")

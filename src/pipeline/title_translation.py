@@ -106,12 +106,37 @@ def _unwrap_single_value_json(text: str) -> str:
     return text
 
 
+def _strip_outer_quotes(line: str) -> str:
+    """行全体を囲む対になった引用符だけを外す (見出し内の「…」「…」は壊さない)。"""
+    for lo, hi in (("「", "」"), ('"', '"'), ("'", "'")):
+        if len(line) < 2 or not (line.startswith(lo) and line.endswith(hi)):
+            continue
+        inner = line[1:-1]
+        if lo == hi:
+            if hi not in inner:
+                line = inner.strip()
+            continue
+        depth = 0
+        wraps_all = True
+        for idx, ch in enumerate(line[:-1]):
+            if ch == lo:
+                depth += 1
+            elif ch == hi:
+                depth -= 1
+            if depth == 0 and idx < len(line) - 1:
+                wraps_all = False
+                break
+        if wraps_all:
+            line = inner.strip()
+    return line
+
+
 def _clean_line(text: str | None) -> str:
-    """応答の先頭の 1 行から前後の引用符・「見出し:」の前置き・末尾句点を除く。"""
+    """応答の先頭の 1 行から前置き・「見出し:」・全体引用符・末尾句点を除く。"""
     lines = _unwrap_single_value_json(text or "").strip().splitlines()
     line = lines[0].strip() if lines else ""
-    line = line.removeprefix("見出し:").removeprefix("見出し：").strip().strip("「」\"'")
-    line = line.rstrip("。")
+    line = line.removeprefix("見出し:").removeprefix("見出し：").strip()
+    line = _strip_outer_quotes(line.rstrip("。")).rstrip("。")
     return line[:TITLE_JA_MAX]
 
 
