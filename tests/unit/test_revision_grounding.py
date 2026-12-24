@@ -203,9 +203,10 @@ def test_incremental_prompt_byte_identical_when_flag_off() -> None:
         indicators=("i1",),
         key_excerpts=({"polarity": "supports", "excerpt": "e"},),
     )
+    # Updated 2026-12-24 for K4 (old-but-unseen / no predictions), K6, and §9 claim contract.
     expected = {
-        "": "ee86ed169f93b0a588a43890e2730166f62a23bada3a8995284f75bbe12861f1",
-        "Q?": "c33e7f35f0b7854067f84f1a2cef8bd38df17bbf0c49b19ab2764a0df4ceb0cc",
+        "": "52acd6cae76d45302cf41ca8f5823a7f1396be6593de6c5fe4231950b92ba94d",
+        "Q?": "692d9a13ed29382aaa799734a42c1ab0718bda45cef07273246aacd899c50b08",
     }
     for question, digest in expected.items():
         prompt = _render(

@@ -555,7 +555,8 @@ class TestAnswerIsNotAnEcho:
         )
 
         assert "継続して追う問い" not in prompt
-        assert "変えないなら前回のまま返す" in prompt
+        assert "前回がこれらを満たし判定も" in prompt
+        assert "動かないなら一字も変えない" in prompt
 
     def test_standing_question_is_resolved_from_the_seed(self) -> None:
         from src.assessment.stateful import _standing_question
