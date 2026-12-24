@@ -45,6 +45,7 @@ from src.digest.deep_dive_selector import _WireRubricOutput  # noqa: E402
 from src.digest.recap_points import RecapPointsOutput  # noqa: E402
 from src.eventnews import fact_anchor, identifier_gate, v8_gate, v8_rows  # noqa: E402
 from src.eventnews.entity_grounding import EntityGate  # noqa: E402
+from src.eventnews.generator import EVENT_NEWS_MAX_TOKENS  # noqa: E402
 from src.eventnews.models import MemberArticle  # noqa: E402
 from src.eventnews.verbatim import needs_rewrite, transcribed_lines  # noqa: E402
 from src.spotlight.staged import (  # noqa: E402
@@ -165,18 +166,35 @@ async def _call_struct(
 
 
 async def _eval_eventnews(
-    base_url: str, model: str, rows: list[dict[str, Any]]
+    base_url: str,
+    model: str,
+    rows: list[dict[str, Any]],
+    outputs: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     os.environ["EVENTNEWS_VERSION_EXTRACT_V2"] = "1"
     use_v8 = model.startswith("kuebiko-sft:n21")
     client = _client_for(base_url, model, Step.EVENT_NEWS)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         prompt = str(r["prompt_v8"] if use_v8 else r["prompt_v7"])
         schema: type[BaseModel] = (
             v8_rows.EventNewsDraftV8 if use_v8 else fact_anchor.AnchoredEventNewsDraft
         )
-        obj, hit_cap, elapsed, err = await _call_struct(client, prompt, schema, max_tokens=4096)
+        obj, hit_cap, elapsed, err = await _call_struct(
+            client, prompt, schema, max_tokens=EVENT_NEWS_MAX_TOKENS
+        )
+        raw_json = obj.model_dump_json() if obj is not None else ""
+        outputs.append(
+            {
+                "model": model,
+                "split": r["split"],
+                "task": "eventnews",
+                "item_key": f"eventnews:{r.get('item_id', idx)}",
+                "prompt": str(r["prompt_v7"]),
+                "output_text": raw_json,
+                "error": err,
+            }
+        )
         rec: dict[str, Any] = {
             "split": r["split"],
             "task": "eventnews",
@@ -187,7 +205,6 @@ async def _eval_eventnews(
             "error": err,
         }
         if obj is not None:
-            raw_json = obj.model_dump_json()
             rec["rep_cut_chars"] = max(0, len(raw_json) - len(cut_repetition_tail(raw_json)))
             members = _rehydrate_members(r["members"])
             pm = v8_gate.prompt_members(prompt)
@@ -219,11 +236,14 @@ async def _eval_eventnews(
 
 
 async def _eval_spotlight(
-    base_url: str, model: str, rows: list[dict[str, Any]]
+    base_url: str,
+    model: str,
+    rows: list[dict[str, Any]],
+    outputs: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     client = _client_for(base_url, model, Step.PIR_SPOTLIGHT)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         ctx = {
             "pir": r["pir"],
             "period_label": r["period_label"],
@@ -251,10 +271,24 @@ async def _eval_spotlight(
         p_ol = build_stage_prompt("outlook", chosen=chosen, **ctx)
         ol, hc3, e3, err3 = await _call_struct(client, p_ol, _StageOutlook, max_tokens=2048)
         rep = 0
-        for obj in (ev, nt, ol):
+        merged_txt: dict[str, Any] = {}
+        for name, obj in (("events", ev), ("notes", nt), ("outlook", ol)):
             if obj is not None:
                 txt = obj.model_dump_json()
                 rep += max(0, len(txt) - len(cut_repetition_tail(txt)))
+                merged_txt[name] = json.loads(txt)
+        err_s = ",".join(x for x in (err1, err2, err3) if x)
+        outputs.append(
+            {
+                "model": model,
+                "split": r["split"],
+                "task": "pir_spotlight_staged",
+                "item_key": f"spotlight:{r.get('id', idx)}",
+                "prompt": p_ev,
+                "output_text": json.dumps(merged_txt, ensure_ascii=False) if merged_txt else "",
+                "error": err_s,
+            }
+        )
         out.append(
             {
                 "split": r["split"],
@@ -264,7 +298,7 @@ async def _eval_spotlight(
                 "hit_cap": hc1 or hc2 or hc3,
                 "rep_cut_chars": rep,
                 "elapsed_s": round(e1 + e2 + e3, 2),
-                "error": ",".join(x for x in (err1, err2, err3) if x),
+                "error": err_s,
             }
         )
     return out
@@ -278,12 +312,25 @@ async def _eval_simple_struct(
     rows: list[dict[str, Any]],
     schema: type[BaseModel],
     max_tokens: int,
+    outputs: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     client = _client_for(base_url, model, step)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         obj, hit_cap, elapsed, err = await _call_struct(
             client, str(r["prompt"]), schema, max_tokens=max_tokens
+        )
+        txt = obj.model_dump_json() if obj is not None else ""
+        outputs.append(
+            {
+                "model": model,
+                "split": r["split"],
+                "task": task,
+                "item_key": f"{task}:{r.get('id', idx)}",
+                "prompt": str(r["prompt"]),
+                "output_text": txt,
+                "error": err,
+            }
         )
         rec: dict[str, Any] = {
             "split": r["split"],
@@ -294,7 +341,6 @@ async def _eval_simple_struct(
             "error": err,
         }
         if obj is not None:
-            txt = obj.model_dump_json()
             rec["rep_cut_chars"] = max(0, len(txt) - len(cut_repetition_tail(txt)))
             if task == "synthesis_overall_assessment" and isinstance(obj, WireOverall):
                 inp = _parse_overall_inputs(r.get("input_json"))
@@ -313,11 +359,17 @@ async def _eval_simple_struct(
 
 
 async def _eval_text_task(
-    base_url: str, model: str, step: Step, task: str, rows: list[dict[str, Any]], max_tokens: int
+    base_url: str,
+    model: str,
+    step: Step,
+    task: str,
+    rows: list[dict[str, Any]],
+    max_tokens: int,
+    outputs: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     client = _client_for(base_url, model, step)
     out: list[dict[str, Any]] = []
-    for r in rows:
+    for idx, r in enumerate(rows):
         if task == "article_translate":
             add_pt = bool(r.get("passthrough")) and int(r.get("expected_tokens") or 0) > 0
             sys_p = BODY_TRANSLATE_SYSTEM_PROMPT + (
@@ -337,12 +389,23 @@ async def _eval_text_task(
                 think=False,
             )
             text = resp.text
-            hit_cap = bool(resp.hit_token_cap)
+            hit_cap = resp.output_tokens >= max_tokens
             err = ""
         except Exception as exc:  # noqa: BLE001
             text, hit_cap, err = "", False, type(exc).__name__
         elapsed = time.monotonic() - t0
         rep = max(0, len(text) - len(cut_repetition_tail(text)))
+        outputs.append(
+            {
+                "model": model,
+                "split": r["split"],
+                "task": task,
+                "item_key": f"{task}:{r.get('article_id', idx)}",
+                "prompt": prompt,
+                "output_text": text,
+                "error": err,
+            }
+        )
         rec: dict[str, Any] = {
             "split": r["split"],
             "task": task,
@@ -406,18 +469,35 @@ def _summarize(recs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return out
 
 
-async def _run_model(base_url: str, eval_dir: Path, model: str) -> dict[str, Any]:
+async def _run_model(
+    base_url: str,
+    eval_dir: Path,
+    model: str,
+    outputs: list[dict[str, Any]],
+    *,
+    max_spotlight: int = 0,
+    max_dds: int = 0,
+    use_pt_extra: bool = False,
+) -> dict[str, Any]:
     ev = _read_jsonl(eval_dir / "eventnews.jsonl")
     oa = _read_jsonl(eval_dir / "synthesis_overall.jsonl")
     pt = _read_jsonl(eval_dir / "synthesis_pattern.jsonl")
     sp = _read_jsonl(eval_dir / "spotlight.jsonl")
+    if max_spotlight > 0:
+        sp = sp[:max_spotlight]
     dd = _read_jsonl(eval_dir / "deep_dive.jsonl")
     dds = _read_jsonl(eval_dir / "deep_dive_select.jsonl")
+    if max_dds > 0:
+        dds = dds[:max_dds]
     tr = _read_jsonl(eval_dir / "translate.jsonl")
+    if use_pt_extra:
+        extra_tr = _read_jsonl(eval_dir / "translate_pt_extra.jsonl")
+        plain_tr = [r for r in tr if not r.get("passthrough")][:10]
+        tr = plain_tr + extra_tr
     ac = _read_jsonl(eval_dir / "actor_sync.jsonl")
     print(f"\n=== evaluating {model} ===", flush=True)
     recs: list[dict[str, Any]] = []
-    recs += await _eval_eventnews(base_url, model, ev)
+    recs += await _eval_eventnews(base_url, model, ev, outputs)
     print(f"  [{model}] eventnews done ({len(ev)})", flush=True)
     recs += await _eval_simple_struct(
         base_url,
@@ -427,6 +507,7 @@ async def _run_model(base_url: str, eval_dir: Path, model: str) -> dict[str, Any
         oa,
         WireOverall,
         1200,
+        outputs,
     )
     recs += await _eval_simple_struct(
         base_url,
@@ -436,11 +517,19 @@ async def _run_model(base_url: str, eval_dir: Path, model: str) -> dict[str, Any
         pt,
         WirePatterns,
         4096,
+        outputs,
     )
-    recs += await _eval_spotlight(base_url, model, sp)
-    print(f"  [{model}] synthesis + spotlight done", flush=True)
+    recs += await _eval_spotlight(base_url, model, sp, outputs)
+    print(f"  [{model}] synthesis + spotlight done ({len(sp)})", flush=True)
     recs += await _eval_simple_struct(
-        base_url, model, Step.DIGEST_DEEP_DIVE, "digest_deep_dive", dd, RecapPointsOutput, 6144
+        base_url,
+        model,
+        Step.DIGEST_DEEP_DIVE,
+        "digest_deep_dive",
+        dd,
+        RecapPointsOutput,
+        6144,
+        outputs,
     )
     recs += await _eval_simple_struct(
         base_url,
@@ -450,11 +539,12 @@ async def _run_model(base_url: str, eval_dir: Path, model: str) -> dict[str, Any
         dds,
         _WireRubricOutput,
         4096,
+        outputs,
     )
     recs += await _eval_text_task(
-        base_url, model, Step.ARTICLE_TRANSLATE, "article_translate", tr, 6144
+        base_url, model, Step.ARTICLE_TRANSLATE, "article_translate", tr, 6144, outputs
     )
-    recs += await _eval_text_task(base_url, model, Step.ACTOR_SYNC, "actor_sync", ac, 2048)
+    recs += await _eval_text_task(base_url, model, Step.ACTOR_SYNC, "actor_sync", ac, 2048, outputs)
     summary = _summarize(recs)
     print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
     return {"summary": summary, "records": recs}
@@ -466,6 +556,12 @@ def main() -> int:
     ap.add_argument("--models", nargs="+", default=["kuebiko-sft:n20rd", "kuebiko-sft:n21a11"])
     ap.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     ap.add_argument("--out", type=Path, default=ROOT / "data/eval/n21_eval_1224_v2/ab_report.json")
+    ap.add_argument(
+        "--out-outputs", type=Path, default=ROOT / "data/eval/n21_eval_1224_v2/ab_outputs.jsonl"
+    )
+    ap.add_argument("--max-spotlight", type=int, default=0)
+    ap.add_argument("--max-dds", type=int, default=0)
+    ap.add_argument("--use-pt-extra", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -480,7 +576,7 @@ def main() -> int:
         "actor_sync.jsonl",
     ]
     counts = {fn.removesuffix(".jsonl"): len(_read_jsonl(args.eval_dir / fn)) for fn in files}
-    print(f"loaded {args.eval_dir}: {counts}")
+    print(f"loaded {args.eval_dir}: {counts} (EVENT_NEWS_MAX_TOKENS={EVENT_NEWS_MAX_TOKENS})")
     if args.dry_run:
         steps = [
             Step.EVENT_NEWS,
@@ -499,11 +595,27 @@ def main() -> int:
         return 0
 
     report: dict[str, Any] = {"eval_dir": str(args.eval_dir), "models": {}}
+    outputs: list[dict[str, Any]] = []
     for m in args.models:
-        report["models"][m] = asyncio.run(_run_model(args.ollama_url, args.eval_dir, m))
+        report["models"][m] = asyncio.run(
+            _run_model(
+                args.ollama_url,
+                args.eval_dir,
+                m,
+                outputs,
+                max_spotlight=args.max_spotlight,
+                max_dds=args.max_dds,
+                use_pt_extra=args.use_pt_extra,
+            )
+        )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    args.out_outputs.parent.mkdir(parents=True, exist_ok=True)
+    with args.out_outputs.open("w", encoding="utf-8") as f:
+        for row in outputs:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(f"wrote report -> {args.out}")
+    print(f"wrote outputs -> {args.out_outputs} ({len(outputs)} rows)")
     return 0
 
 

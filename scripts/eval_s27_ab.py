@@ -172,7 +172,7 @@ async def _eval_pir_focus(
                 {
                     "split": r["split"],
                     "task": "pir_daily_focus",
-                    "hit_cap": bool(resp.hit_token_cap),
+                    "hit_cap": resp.output_tokens >= 1024,
                     "rep_cut_chars": max(0, len(txt) - len(cut_repetition_tail(txt))),
                     "out_chars": len(txt),
                     "elapsed_s": round(elapsed, 2),
@@ -310,7 +310,7 @@ async def _eval_heldout(
                     "split": r["split"],
                     "task": task,
                     "json_ok": json_ok,
-                    "hit_cap": bool(resp.hit_token_cap),
+                    "hit_cap": resp.output_tokens >= 2048,
                     "rep_cut_chars": max(0, len(txt) - len(cut_repetition_tail(txt))),
                     "elapsed_s": round(time.monotonic() - t0, 2),
                     "error": "",
