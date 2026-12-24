@@ -93,3 +93,69 @@ async def test_failure_is_logged_with_reason_and_falls_toward_ingestion() -> Non
     assert got is None
     failed = [e for e in logs if e["event"] == "dedup_cluster_judge_failed"]
     assert len(failed) == 1 and failed[0]["reason"] == "RuntimeError"
+
+
+@pytest.mark.asyncio
+async def test_cluster_skip_flag_off_keeps_hard_and_passes_cluster_and_intra_cluster(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DEDUP_CLUSTER_SKIP=0: 永続・intra_batch とも cluster 帯は流すが hard 帯は skip する。"""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from src.pipeline.filters import _filter_semantic_duplicates, cluster_skip_enabled
+    from src.tools.article_model import Article
+
+    monkeypatch.setenv("DEDUP_CLUSTER_SKIP", "0")
+    assert cluster_skip_enabled() is False
+
+    class _Embedder:
+        async def embed(self, text: str) -> SimpleNamespace:
+            if "hard" in text:
+                return SimpleNamespace(model="m", vector=[1.0, 0.0])
+            if "intra_dup" in text:
+                # cluster_one([0, 1]) と cos=0.85 (cluster 帯、hard 帯未満)
+                return SimpleNamespace(model="m", vector=[0.5267827, 0.85])
+            return SimpleNamespace(model="m", vector=[0.0, 1.0])
+
+    class _Repo:
+        def find_similar_embedding(
+            self, vec: list[float], *, model: str, threshold: float, window_hours: int
+        ) -> tuple[str, float] | None:
+            if threshold >= 0.92 and vec[0] >= 0.99:
+                return ("h_hard", 1.0)
+            if threshold < 0.92:
+                return ("h_cluster", 0.85)
+            return None
+
+    def _art(aid: str, title: str) -> Article:
+        return Article(
+            id=aid,
+            url=f"https://example.com/{aid}",
+            title=title,
+            summary_html="",
+            published=datetime.now(UTC),
+            feed_title="feed",
+            feed_url="https://example.com/feed",
+            source_type="rss",
+        )
+
+    arts = [
+        _art("a1", "cluster_one"),
+        _art("a2", "intra_dup_same_cluster_band"),
+        _art("a3", "hard_exact"),
+    ]
+    surv, skipped, _embs, skipped_ids, recs = await _filter_semantic_duplicates(
+        arts,
+        _Repo(),  # type: ignore[arg-type]
+        _Embedder(),  # type: ignore[arg-type]
+        threshold_hard=0.92,
+        threshold_cluster=0.78,
+        window_hours_hard=168,
+        window_hours_cluster=48,
+        cluster_judge=None,
+    )
+    assert [a.id for a in surv] == ["a1", "a2"]
+    assert skipped == 1
+    assert skipped_ids == ["a3"]
+    assert [r.tier for r in recs] == ["hard"]

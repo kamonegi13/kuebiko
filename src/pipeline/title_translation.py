@@ -22,11 +22,22 @@ from src.tools.llm_client import LLMClient
 _log = get_logger(__name__)
 
 TITLE_ZH_RETRY_ENV = "TITLE_ZH_RETRY"
+TITLE_TRANSLATE_VIA_N_ENV = "TITLE_TRANSLATE_VIA_N"
 _MAX_TOKENS = 200
+_CTX_MAX_CHARS = 180
 _PROMPT = (
-    "次のサイバーセキュリティ記事の見出しを、自然な日本語の見出し 1 行に翻訳してください。\n"
+    "次のサイバーセキュリティ記事の見出しを、体言止めや簡潔なニュース見出し調で"
+    "自然な日本語 1 行に翻訳してください (60 字目安、文末の句点は付けない)。\n"
     "固有名詞・製品名・CVE 番号・数字はそのまま残し、説明や引用符は付けず、"
     "見出しの文字列だけを出力してください。\n\n見出し: {title}"
+)
+_CTX_PROMPT = (
+    "次のサイバーセキュリティ記事の見出しを、体言止めや簡潔なニュース見出し調で"
+    "自然な日本語 1 行に翻訳してください (60 字目安、文末の句点は付けない)。\n"
+    "固有名詞・製品名・CVE 番号・数字はそのまま残し、参考要約は固有名詞・社名の補足・"
+    "多義語の特定にのみ参照してください (要約文中に不自然な直訳語があればそのまま写さず"
+    "自然な日本語に改める)。説明や引用符は付けず、見出しの文字列だけを出力してください。\n\n"
+    "見出し: {title}\n参考要約: {ctx}"
 )
 
 
@@ -35,6 +46,39 @@ def _mode() -> str:
     if raw == "shadow":
         return "shadow"
     return "1" if raw in ("1", "on", "true") else "0"
+
+
+def _via_n_mode() -> str:
+    """``TITLE_TRANSLATE_VIA_N``: ``0`` (従来) / ``retry`` / ``all``。"""
+    raw = os.environ.get(TITLE_TRANSLATE_VIA_N_ENV, "0").strip().lower()
+    if raw in ("all", "retry"):
+        return raw
+    return "0"
+
+
+def _first_sentence(text: str | None) -> str:
+    parts = re.split(r"(?<=。)", (text or "").strip(), maxsplit=1)
+    return parts[0].strip()[:_CTX_MAX_CHARS]
+
+
+def _resolve_n_translator() -> LLMClient:
+    from src.config_loader import AppConfig
+    from src.tools.model_tiers import Step, build_llm_for
+
+    return build_llm_for(Step.ARTICLE_TRANSLATE, AppConfig())
+
+
+def _needs_non_ja_retry(original_title: str, title_ja: str, *, has_title: bool) -> bool:
+    if looks_chinese(title_ja):
+        return True
+    orig = original_title.strip()
+    return (
+        has_title
+        and bool(orig)
+        and not _has_japanese_kana(orig)
+        and title_ja.strip() == orig
+        and any(ch.isalpha() for ch in orig)
+    )
 
 
 _BARE_JSON_STRING = re.compile(r'\{\s*"([^"{}]+)"\s*\}')
@@ -63,41 +107,81 @@ def _unwrap_single_value_json(text: str) -> str:
 
 
 def _clean_line(text: str | None) -> str:
-    """応答の先頭の 1 行から前後の引用符・「見出し:」の前置きを除く (長さは見出しの上限まで)。"""
+    """応答の先頭の 1 行から前後の引用符・「見出し:」の前置き・末尾句点を除く。"""
     lines = _unwrap_single_value_json(text or "").strip().splitlines()
     line = lines[0].strip() if lines else ""
     line = line.removeprefix("見出し:").removeprefix("見出し：").strip().strip("「」\"'")
+    line = line.rstrip("。")
     return line[:TITLE_JA_MAX]
 
 
+def _is_valid_ja_title(fixed: str) -> bool:
+    return (
+        bool(fixed)
+        and not fixed.startswith(("{", "["))
+        and _has_japanese_kana(fixed)
+        and not looks_chinese(fixed)
+    )
+
+
 async def ensure_japanese_title(
-    summary: SummaryOutput, llm: LLMClient, *, article_id: str
+    summary: SummaryOutput,
+    llm: LLMClient,
+    *,
+    article_id: str,
+    original_title: str = "",
+    has_title: bool = True,
+    title_llm: LLMClient | None = None,
 ) -> SummaryOutput:
-    """``summary.title_ja`` が中国語のままなら見出しだけを訳し直した要約を返す。"""
-    mode = _mode()
-    title = (summary.title_ja or "").strip()
-    if mode == "0" or not looks_chinese(title):
-        return summary
-    _log.info("title_zh_untranslated", article_id=article_id, mode=mode)
-    if mode != "1":
-        return summary
+    """見出しを日本語に整える。
+
+    ``TITLE_TRANSLATE_VIA_N``:
+    - ``0`` (既定): 従来の ``TITLE_ZH_RETRY`` 経路 (中国語素通し時のみ ``llm`` で 1 回作り直す)
+    - ``retry``: 未翻訳 (中国語・原題そのままの非日本語) 時のみ N 枠 (``ARTICLE_TRANSLATE``)
+      ＋参考要約 1 文目で訳し直す
+    - ``all``: 非日本語の原題 (``has_title=True``) は常に N 枠＋参考要約 1 文目で訳す
+      (翻訳経路を N 枠へ一本化。失敗・空・未翻訳時は ``summary.title_ja`` を維持)
+    """
+    via_n = _via_n_mode()
+    title_ja = (summary.title_ja or "").strip()
+    orig = original_title.strip()
+    if via_n == "0":
+        mode = _mode()
+        if mode == "0" or not looks_chinese(title_ja):
+            return summary
+        _log.info("title_zh_untranslated", article_id=article_id, mode=mode)
+        if mode != "1":
+            return summary
+        target_llm = llm
+        prompt = _PROMPT.format(title=title_ja)
+        event_prefix = "title_zh_retry"
+    elif via_n == "all" and has_title and orig and not _has_japanese_kana(orig):
+        source = orig
+        ctx = _first_sentence(getattr(summary, "summary", ""))
+        prompt = _CTX_PROMPT.format(title=source, ctx=ctx) if ctx else _PROMPT.format(title=source)
+        target_llm = title_llm if title_llm is not None else _resolve_n_translator()
+        event_prefix = "title_via_n"
+    else:
+        if not _needs_non_ja_retry(orig, title_ja, has_title=has_title):
+            return summary
+        source = orig if (has_title and orig and not _has_japanese_kana(orig)) else title_ja
+        ctx = _first_sentence(getattr(summary, "summary", ""))
+        prompt = _CTX_PROMPT.format(title=source, ctx=ctx) if ctx else _PROMPT.format(title=source)
+        target_llm = title_llm if title_llm is not None else _resolve_n_translator()
+        event_prefix = "title_via_n_retry"
+
     try:
-        resp = await llm.generate(
-            _PROMPT.format(title=title), temperature=0.0, max_tokens=_MAX_TOKENS, think=False
+        resp = await target_llm.generate(
+            prompt, temperature=0.0, max_tokens=_MAX_TOKENS, think=False
         )
     except Exception as e:  # noqa: BLE001 — 見出しの作り直しの失敗で要約全体は落とさない
-        _log.warning("title_zh_retry_failed", article_id=article_id, error=type(e).__name__)
+        _log.warning(f"{event_prefix}_failed", article_id=article_id, error=type(e).__name__)
         return summary
     fixed = _clean_line(resp.text)
-    if (
-        not fixed
-        or fixed.startswith(("{", "["))
-        or not _has_japanese_kana(fixed)
-        or looks_chinese(fixed)
-    ):
-        _log.info("title_zh_retry_rejected", article_id=article_id)
+    if not _is_valid_ja_title(fixed):
+        _log.info(f"{event_prefix}_rejected", article_id=article_id)
         return summary
-    _log.info("title_zh_retry_applied", article_id=article_id)
+    _log.info(f"{event_prefix}_applied", article_id=article_id)
     return summary.model_copy(update={"title_ja": fixed})
 
 
@@ -132,4 +216,9 @@ def title_grounding_policy(
     return " ".join(parts), fallback_ok
 
 
-__all__ = ["TITLE_ZH_RETRY_ENV", "ensure_japanese_title", "title_grounding_policy"]
+__all__ = [
+    "TITLE_TRANSLATE_VIA_N_ENV",
+    "TITLE_ZH_RETRY_ENV",
+    "ensure_japanese_title",
+    "title_grounding_policy",
+]

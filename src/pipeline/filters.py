@@ -688,6 +688,18 @@ async def _prefetch_thin_bodies(
     return enriched, prefetched
 
 
+DEDUP_CLUSTER_SKIP_ENV = "DEDUP_CLUSTER_SKIP"
+
+
+def cluster_skip_enabled() -> bool:
+    """入口の ``cluster`` 帯スキップを行うか (既定 1 = 従来、0 = 下流の本文ベース重複へ流す)。"""
+    return os.environ.get(DEDUP_CLUSTER_SKIP_ENV, "1").strip().lower() not in (
+        "0",
+        "off",
+        "false",
+    )
+
+
 async def _filter_semantic_duplicates(
     articles: list[Article],
     dedup_repo: RunHistoryRepository,
@@ -730,6 +742,7 @@ async def _filter_semantic_duplicates(
     batch_units: list[Any] = []
     batch_ids: list[str] = []
     periodic_mode = dedup_periodic.periodic_mode()
+    cluster_skip = cluster_skip_enabled()
 
     for article in articles:
         # Grok のレポート本体は意味の重複判定に掛けない (2026-10-29、run 8740)。毎回別の
@@ -803,6 +816,8 @@ async def _filter_semantic_duplicates(
         # incident 単位 dedup (案 C) は data 分析で追加価値が薄いと判定済。
         if periodic_exempted:
             pass  # 定期の発表の別の号は cluster 層でも落とさない (同じ類似度で捕まるため)
+        elif not cluster_skip:
+            pass  # 入口の題名のみ cluster skip をやめ、下流の本文ベース重複ゲートへ流す
         elif _is_grok_article(article):
             _log.info(
                 "dedup_skipped_semantic_cluster_bypass_grok",
@@ -864,7 +879,11 @@ async def _filter_semantic_duplicates(
             sims = np.stack(batch_units) @ unit
             bi = int(np.argmax(sims))
             bsim = float(sims[bi])
-            intra_threshold = threshold_hard if _is_grok_article(article) else threshold_cluster
+            intra_threshold = (
+                threshold_hard
+                if (_is_grok_article(article) or not cluster_skip)
+                else threshold_cluster
+            )
             if bsim >= intra_threshold:
                 skipped_ids.append(article.id)
                 skip_records.append(

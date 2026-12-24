@@ -41,6 +41,7 @@ from src.pipeline.filters import (
     _filter_duplicates,
     _filter_semantic_duplicates,
     _prefetch_thin_bodies,
+    cluster_skip_enabled,
 )
 from src.pipeline.geo_rescue_shadow import (
     GeoRescueCandidate,
@@ -624,7 +625,7 @@ async def run_pipeline(
         # ⭐ cluster 帯の救済網 (DEDUP_CLUSTER_JUDGE=1)。実測 10.2% の誤 dedup
         #    (同一ベンダの別製品) を、skip 確定前の一問で取込へ倒す。既定 off。
         cluster_judge = None
-        if os.environ.get("DEDUP_CLUSTER_JUDGE", "0") == "1":
+        if os.environ.get("DEDUP_CLUSTER_JUDGE", "0") == "1" and cluster_skip_enabled():
             from src.pipeline.dedup_judge import is_duplicate
             from src.tools.model_tiers import Step as _Step
             from src.tools.model_tiers import build_llm_for as _build_llm

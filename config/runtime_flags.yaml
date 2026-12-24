@@ -431,6 +431,24 @@ flags:
   decide_by: '2026-12-05'
   decision: shadow の検出件数と作り直し見出しの目視 (かなを含み誤訳なしなら 1)
   doc: CLAUDE.md §7 (11-28)
+- name: TITLE_TRANSLATE_VIA_N
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|retry|all
+  state: 'off'
+  decide_by: null
+  decision: 12-25 比較で N 枠 + 参考要約 1 文目が中国語未翻訳・英語重大誤訳を解消。本番有効化は別承認
+  doc: docs/handoff/s27det28c_ab_eval_1225.md
+- name: DEDUP_CLUSTER_SKIP
+  code_default: '1'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 12-25 dedup_real_80 実測で cluster 帯 68% が followup。0 で入口 skip をやめ下流の本文ベース重複へ流す (有効化は別承認)
+  doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: EVENTNEWS_ZH_TERMS
   code_default: '0'
   compose_default: '1'

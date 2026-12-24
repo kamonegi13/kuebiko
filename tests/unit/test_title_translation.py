@@ -49,17 +49,19 @@ class _FakeLLM:
         self._text = text
         self._raises = raises
         self.calls = 0
+        self.prompts: list[str] = []
         self.model = "fake"
 
     async def generate(self, prompt: str, **kwargs: Any) -> LLMResponse:
         self.calls += 1
+        self.prompts.append(prompt)
         if self._raises:
             raise RuntimeError("down")
         return LLMResponse(text=self._text, model="fake")
 
 
-def _summary(title_ja: str) -> SummaryOutput:
-    return SummaryOutput.model_construct(title_ja=title_ja)  # 見出し以外は使わない
+def _summary(title_ja: str, summary: str = "") -> SummaryOutput:
+    return SummaryOutput.model_construct(title_ja=title_ja, summary=summary)  # 見出しと要約のみ使用
 
 
 async def _run(title: str, llm: _FakeLLM) -> str:
@@ -138,6 +140,119 @@ class TestEnsureJapaneseTitle:
     async def test_llm_failure_keeps_title(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TITLE_ZH_RETRY", "1")
         assert await _run(self.ZH, _FakeLLM(raises=True)) == self.ZH
+
+
+@pytest.mark.asyncio
+class TestEnsureJapaneseTitleViaN:
+    ZH = "日本全家便利商店網路列印服務遭駭,逾36萬筆列印資訊恐外洩"
+    EN = "China strongly dissatisfied with Japan's ruling on GSDF officer"
+
+    async def test_retry_routes_chinese_to_n_with_context_and_strips_period(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "retry")
+        s_llm = _FakeLLM("should not be called")
+        n_llm = _FakeLLM("FamilyMart ネットプリント侵害、36万件超流出の可能性。")
+        got = await ensure_japanese_title(
+            _summary(self.ZH, "FamilyMart は 12 月 17 日にサービスを停止した。2 文目。"),
+            s_llm,  # type: ignore[arg-type]
+            article_id="a1",
+            original_title=self.ZH,
+            title_llm=n_llm,  # type: ignore[arg-type]
+        )
+        assert got.title_ja == "FamilyMart ネットプリント侵害、36万件超流出の可能性"
+        assert s_llm.calls == 0
+        assert n_llm.calls == 1
+        assert "参考要約: FamilyMart は 12 月 17 日にサービスを停止した。" in n_llm.prompts[0]
+        assert "2 文目" not in n_llm.prompts[0]
+        assert "不自然な直訳語" in n_llm.prompts[0]
+        assert "体言止め" in n_llm.prompts[0]
+
+    async def test_retry_also_catches_untranslated_english_and_skips_translated(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "retry")
+        n_llm = _FakeLLM("中国、陸自幹部判決に強い不満")
+        got = await ensure_japanese_title(
+            _summary(self.EN, "中国政府は判決に不満を示した。"),
+            _FakeLLM("x"),  # type: ignore[arg-type]
+            article_id="a2",
+            original_title=self.EN,
+            title_llm=n_llm,  # type: ignore[arg-type]
+        )
+        assert got.title_ja == "中国、陸自幹部判決に強い不満"
+        assert n_llm.calls == 1
+
+        n_llm2 = _FakeLLM("x")
+        got2 = await ensure_japanese_title(
+            _summary("すでに日本語の見出し", "要約。"),
+            _FakeLLM("x"),  # type: ignore[arg-type]
+            article_id="a3",
+            original_title=self.EN,
+            title_llm=n_llm2,  # type: ignore[arg-type]
+        )
+        assert got2.title_ja == "すでに日本語の見出し"
+        assert n_llm2.calls == 0
+
+    async def test_all_translates_non_ja_original_even_when_s_translated(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "all")
+        n_llm = _FakeLLM("中国、中国大使館侵入の陸自幹部判決に不満")
+        got = await ensure_japanese_title(
+            _summary("中国、日本大使館侵入に不満", "中国大使館に侵入した事件。"),
+            _FakeLLM("x"),  # type: ignore[arg-type]
+            article_id="a4",
+            original_title=self.EN,
+            title_llm=n_llm,  # type: ignore[arg-type]
+        )
+        assert got.title_ja == "中国、中国大使館侵入の陸自幹部判決に不満"
+        assert n_llm.calls == 1
+
+    async def test_all_skips_japanese_original_and_has_title_false(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "all")
+        n_llm = _FakeLLM("unused")
+        got_ja = await ensure_japanese_title(
+            _summary("元から日本語の見出し", "要約。"),
+            _FakeLLM("x"),  # type: ignore[arg-type]
+            article_id="a5",
+            original_title="元から日本語の見出し",
+            title_llm=n_llm,  # type: ignore[arg-type]
+        )
+        assert got_ja.title_ja == "元から日本語の見出し"
+        got_no_title = await ensure_japanese_title(
+            _summary("投稿から作った見出し", "要約。"),
+            _FakeLLM("x"),  # type: ignore[arg-type]
+            article_id="a6",
+            original_title="No title post",
+            has_title=False,
+            title_llm=n_llm,  # type: ignore[arg-type]
+        )
+        assert got_no_title.title_ja == "投稿から作った見出し"
+        assert n_llm.calls == 0
+
+    async def test_all_falls_back_to_summary_title_on_error_or_untranslated(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "all")
+        got_err = await ensure_japanese_title(
+            _summary("S 枠の日本語見出し", "要約。"),
+            _FakeLLM("x"),  # type: ignore[arg-type]
+            article_id="a7",
+            original_title=self.EN,
+            title_llm=_FakeLLM(raises=True),  # type: ignore[arg-type]
+        )
+        assert got_err.title_ja == "S 枠の日本語見出し"
+        got_raw = await ensure_japanese_title(
+            _summary("S 枠の日本語見出し", ""),
+            _FakeLLM("x"),  # type: ignore[arg-type]
+            article_id="a8",
+            original_title=self.EN,
+            title_llm=_FakeLLM(self.EN),  # type: ignore[arg-type]
+        )
+        assert got_raw.title_ja == "S 枠の日本語見出し"
 
 
 class TestTitleGroundingPolicy:

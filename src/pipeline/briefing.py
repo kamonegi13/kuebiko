@@ -258,10 +258,16 @@ async def _summarize_and_build(
         title=article.title or "",
         extra_material=link_text,
     )
-    # 台湾の媒体の見出しが中国語のまま素通しされたとき見出しだけを訳し直す (TITLE_ZH_RETRY)
+    # 見出しの日本語化 (TITLE_ZH_RETRY / TITLE_TRANSLATE_VIA_N=retry|all)
     from src.pipeline.title_translation import ensure_japanese_title
 
-    summary = await ensure_japanese_title(summary, llm, article_id=article.id)
+    summary = await ensure_japanese_title(
+        summary,
+        llm,
+        article_id=article.id,
+        original_title=article.title or "",
+        has_title=bool(getattr(article, "has_title", True)),
+    )
     # b2. 統合判断分類器 (2026-07-26 抜本策): 過負荷 summarizer で枯死する判断系
     # (editorial_stance / intent / diamond / event_date / i_infra / article_type /
     # subject_actor) を **1 つの focused 呼び出し**に集約して上書きする。個別 focused 分類器

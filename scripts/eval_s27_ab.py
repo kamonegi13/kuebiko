@@ -31,7 +31,7 @@ from src.pipeline.summary import summary_schema_for  # noqa: E402
 from src.pipeline.title_translation import ensure_japanese_title  # noqa: E402
 from src.tools.article_triage import TriageDecision  # noqa: E402
 from src.tools.chinese_text import _KANA_RE, looks_chinese  # noqa: E402
-from src.tools.llm_client import OllamaClient  # noqa: E402
+from src.tools.llm_client import DEFAULT_MAX_TOKENS, OllamaClient  # noqa: E402
 from src.tools.model_tiers import Step  # noqa: E402
 from src.tools.task_prefix import TaskPrefixClient, prefix_for  # noqa: E402
 from src.tools.text_sanitizer import cut_repetition_tail  # noqa: E402
@@ -104,7 +104,7 @@ async def _eval_summary(
                 prompt=prompt,
                 schema=schema,
                 temperature=0.2,
-                max_tokens=2048,
+                max_tokens=DEFAULT_MAX_TOKENS,
                 think=False,
                 max_attempts=1,
             )
@@ -332,7 +332,7 @@ async def _eval_heldout(
                 prompt=str(r["prompt"]),
                 system=sys_p or None,
                 temperature=0.1,
-                max_tokens=2048,
+                max_tokens=DEFAULT_MAX_TOKENS,
                 think=False,
             )
             txt = resp.text
