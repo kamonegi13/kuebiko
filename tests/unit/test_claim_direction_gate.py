@@ -373,3 +373,42 @@ def test_detects_worsening_denied_as_evidence_of_worsening() -> None:
     assert direction_conflict("trend_worsening", claim) != ""
     hedged = "脅威は強まっている可能性があるが、日本の組織を標的とする直接の証拠は乏しい。"
     assert direction_conflict("trend_worsening", hedged) == ""
+
+
+def test_supporting_excerpts_fall_back_to_contradicts_then_neutral() -> None:
+    """supports が 0 件のときは contradicts → neutral の順にフォールバックする。"""
+    from dataclasses import replace
+
+    from src.synthesis.grounded.estimate import EvidenceItem
+
+    only_contra = replace(
+        _j(GOOD),
+        evidence=(
+            EvidenceItem("a1", "unknown", "unattributed", "中立の抜粋", "neutral"),
+            EvidenceItem("a2", "unknown", "unattributed", "反証の抜粋", "contradicts"),
+        ),
+    )
+    assert claim_guard._supporting_excerpts(only_contra) == ["反証の抜粋"]  # noqa: SLF001
+
+    only_neutral = replace(
+        _j(GOOD),
+        evidence=(EvidenceItem("a1", "unknown", "unattributed", "中立の抜粋", "neutral"),),
+    )
+    assert claim_guard._supporting_excerpts(only_neutral) == ["中立の抜粋"]  # noqa: SLF001
+
+
+def test_rewrite_prompts_guard_empty_evidence() -> None:
+    """証拠の抜粋が本当に空のときは未記載の帰属・動機を足さない注記を出す。"""
+    on = claim_guard._render_prompt(_j(DENY), _prev(), "T", QUESTION, with_direction=True)  # noqa: SLF001
+    assert "証拠の抜粋なし" in on
+    stuck = _render(
+        "synthesis/claim_direction_rewrite.j2",
+        situation_title="T",
+        question=QUESTION,
+        label="b",
+        direction_hint="h",
+        confidence="low",
+        current_claim="c",
+        evidence=[],
+    )
+    assert "証拠の抜粋なし" in stuck

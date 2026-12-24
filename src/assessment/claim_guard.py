@@ -312,15 +312,21 @@ async def rewrite_claim_for_direction(
 
 
 def _supporting_excerpts(j: KeyJudgment) -> list[str]:
-    """見立てを支える証拠の抜粋 (反転の書き直しと同じ選び方: supports・抜粋あり・先頭 4 件)。
+    """見立てを支える証拠の抜粋 (supports・抜粋あり・先頭 4 件)。
 
+    supports が 0 件のときは contradicts (さらに無ければ全抜粋) にフォールバックし、
+    claim_rewrite が証拠ゼロで呼ばれて事実補完・留保衝突を起こすのを防ぐ。
     抜粋は ACH が本文から引いた引用なので、向きを渡す書き直し (固着・旗 on の反転) では字数で
     切らずに渡す (途中で切ると引用の意味が変わる)。旗 off の反転の書き直しはプロンプトを
     変えないため従来どおり ``_EXCERPT_CHARS`` で切る。
     """
-    return [e.excerpt for e in j.evidence if e.polarity == "supports" and e.excerpt][
-        :_MAX_EVIDENCE_SHOWN
-    ]
+    supports = [e.excerpt for e in j.evidence if e.polarity == "supports" and e.excerpt]
+    if supports:
+        return supports[:_MAX_EVIDENCE_SHOWN]
+    contras = [e.excerpt for e in j.evidence if e.polarity == "contradicts" and e.excerpt]
+    if contras:
+        return contras[:_MAX_EVIDENCE_SHOWN]
+    return [e.excerpt for e in j.evidence if e.excerpt][:_MAX_EVIDENCE_SHOWN]
 
 
 def _label(hypothesis_id: str) -> str:
@@ -347,9 +353,7 @@ def _render_prompt(
         # 旗 on (向きを渡す) は抜粋を切らない (固着の書き直しと同じ)。旗 off は従来どおり切る
         evidence=_supporting_excerpts(j)
         if with_direction
-        else [
-            e.excerpt[:_EXCERPT_CHARS] for e in j.evidence if e.polarity == "supports" and e.excerpt
-        ][:_MAX_EVIDENCE_SHOWN],
+        else [e[:_EXCERPT_CHARS] for e in _supporting_excerpts(j)],
     )
 
 

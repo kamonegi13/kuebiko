@@ -12,7 +12,8 @@
 - 前回の claim: {{ prev_claim }}
 {% if evidence %}- 新しい見立ての根拠となった証拠 (抜粋):
 {% for e in evidence %}  - 「{{ e }}」
-{% endfor %}{% endif %}
+{% endfor %}{% else %}- (証拠の抜粋なし: 新しい見立てと前回の claim に書かれた範囲だけで 1 文に整え、未記載の帰属・動機を足さない)
+{% endif %}
 
 {% if direction_hint %}新しい見立ての向き: {{ direction_hint }}。
 {% if question %}claim の形: 問いの主語・見立ての向き・確度の語だけの短い 1 文にする。事例を列挙しない。直接/間接の別
