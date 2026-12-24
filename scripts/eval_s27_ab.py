@@ -44,6 +44,11 @@ _HELDOUT_STEP: dict[str, Step] = {
     "org_identity": Step.ORG_IDENTITY_JUDGE,
     "article_scope": Step.ARTICLE_SCOPE_JUDGE,
     "claim_support": Step.PIR_FOCUS_CLAIM_JUDGE,
+    "pir": Step.PIR_LLM_JUDGE,
+    "detect_claim": Step.DETECT_CLAIM_WRITE,
+    "kind": Step.EVENT_KIND,
+    "pair": Step.PAIR_JUDGE,
+    "dedup_judge": Step.DEDUP_CLUSTER_JUDGE,
 }
 
 
@@ -273,11 +278,16 @@ async def _eval_heldout(
         step = _HELDOUT_STEP.get(task)
         if step is None:
             continue
+        sys_p = str(r.get("system") or "")
         client = _client_for(base_url, model, step, timeout=180.0)
         t0 = time.monotonic()
         try:
             resp = await client.generate(
-                prompt=str(r["prompt"]), temperature=0.1, max_tokens=2048, think=False
+                prompt=str(r["prompt"]),
+                system=sys_p or None,
+                temperature=0.1,
+                max_tokens=2048,
+                think=False,
             )
             txt = resp.text
             json_ok = False
@@ -289,6 +299,7 @@ async def _eval_heldout(
                     "split": r["split"],
                     "task": task,
                     "item_key": f"{task}:{idx}",
+                    "system": sys_p,
                     "prompt": str(r["prompt"]),
                     "output_text": txt,
                     "error": "",
