@@ -51,8 +51,34 @@
 
 ---
 
-## 4. 次の一手
+## 4. Phase B ローカル精査の確定結果 (2026-12-24 10:08 JST, $0)
 
-1. `train:289` (新規検出の `subject_is_anaphor`) を含め、新関門の検出行と `translate` フッターのフィード分布、`deep_dive_select` 全 361 行の rubric 混在状況、`deep_dive` 61 行の引用照合をローカルで確定する ($0)。
-2. `gate_n21.py` へ新関門一式 (`verify_token_integrity` / `script_leak` / `gate_overall` / `gate_patterns` / `system` 一致検査) を統合する。
-3. 統一後の上流契約の下で、**Claude 書き直し＋独立 2 名検証が必要な確定件数と費用見積もり**を出し、承認後に Stage 2 を実行する (`n21` 残枠 約 $150.51 / `$160`)。
+1. **`deep_dive_select` の stale 文書訂正**:
+   - `DECISIONS.md` (12-04 時点) に「中断」とあった `fix1204/run_dds_v2.py` は**実際には完了済** (`state_dds_v2.jsonl`: `ok=198, drop=23`)。`dataset_n21_a10` の全 361 行がすでに v2 rubric で統一済 (`(True, True, True, False): 361`)。
+   - 両方違反 43 行の精査: `pir 5` の SIR 列挙外 APT は少数 (`train:1098/1198/1270` 等)、`roi 2` で「見出しとリンクだけ」は **3 行のみ** (`train:73 #14, 157 #23, 738 #5` — すべて同一投稿)。残り約 30 行の大半は `pir 1 vs 2` の境界で rubric 上正当な `1` を含むため、原文照合後の実違反 **約 20〜25 行**だけ書き直す。
+2. **`deep_dive` (91 行) の `point_grounding` 実測**:
+   - 現行 `point_grounding.py` で違反あり (`pg_bad>0`) は **11/91 行**: 両方違反 6 / 割れ 3 / **両方問題なし 2**。残り 34/40 の両方違反は和集合チェックを通り抜ける横断総括の過大一般化。
+   - 改訂済み `weekly_recap_v3.j2` の下で **42 行** (両方違反 40 + `pg_bad>0` クリーン 2、必要なら割れ 21 中の実誤りを追加し最大 63 行) を書き直す。
+3. **`spotlight`**: `[:300]` 機械切断で文中が切れた候補が `notes` 96 行中に **1,542 箇所** (約 16 件/行)。`max_seq=18500` 圧迫を避けるため `[:300]` は維持し、プロンプトに「切断先を推測しない」を追記済。
+4. **`translate` 末尾フッター (53 行)**: 内訳は GBHackers の `Follow us on Google News...` 等 22+3 行、`関連記事:` 11 行、iThome `圖片來源:` 9 行、`Around the Cyber World` 4 行、`全文レポート:` 3 行ほか。
+   - [boilerplate_trim.py](file:///path/to/kuebiko/src/tools/boilerplate_trim.py) を新設し、[content_extractor.py](file:///path/to/kuebiko/src/tools/content_extractor.py) の httpx/Playwright 両経路で **末尾の明白な SNS CTA / 空の `圖片來源:` のみ**保守的に除去するよう恒久対応 (散文・`Related:` 見出しは誤削除防止のため除外)。
+5. **`event_news`**: `date_gate.py` の `_JA_M` から会計年度 (`2027年3月期` 等の `月期`) を除外。`train:289` の `'同社 (TENTIAL)'` ×3 も含め `subject_is_anaphor` 4 行・ハングル 1 行・単義日付を確定反映する。
+6. **統合関門**: 既存 `gate_n21.py` を触らず [gate_n21_v2.py](file:///path/to/kuebiko/data/mlx/n21_teacher/gate_n21_v2.py) を新設 (`14_translate_integrity` / `15_eventnews_upstream` / `15b_eventnews_dates_info` / `16_synthesis_overall` / `17_system_prompt_parity`、`[task: ...]\n` 接頭辞対応済)。
+
+---
+
+## 5. Stage 2 実行計画と費用見積もり (承認待ち、残枠約 **$150.51** / `$160`)
+
+| 課題 | ローカル/決定論 ($0) | Claude 書き直し (見積) | 独立 2 名再検証 (見積) | 小計 |
+| --- | --- | --- | --- | --- |
+| `synthesis_v10` | 6 行修正 (`gate_overall` 47/47) | 0 | 12 回 | ~$1.3 |
+| `actor_sync` | `train:1423` + `system` 同期 | 0 | 2 回 | ~$0.2 |
+| `translate` | プレースホルダ 2・CJK 4・創作 `**` 10・CTA/フッター両側除去・未訳語・`system` 同期 | 25〜35 行 | ~90 回 | ~$22 |
+| `event_news` | 照応語 `subject` 4・ハングル 1・`1054`・単義日付 | 10〜20 行 | ~70 回 | ~$17 |
+| `spotlight` | `notes` 96 行沈黙埋め除去 (正当 caveat/明示 unknown 保持) + `outlook` 5 行 | 10〜15 行 | ~60 回 | ~$15 |
+| `deep_dive_select` | `train:73/157/738` (`roi 2→1`) 確定 | 20〜25 行 | ~50 回 | ~$20 |
+| `deep_dive` | — | **42〜63 行** | 84〜126 回 | **~$41〜61** |
+| **合計** | | **約 107〜158 行** | **約 368〜410 回** | **約 $117〜137** |
+
+※ 実行時は `gate_n21_v2.py` の全硬い項目 PASS を確認し、元ファイルは無変更で `dataset_n21_a11` / `dataset_n21_a11_mix` を新規作成する。
+※ Claude 呼び出しは bridge (`http://127.0.0.1:8010`) 経由・タグ管理・上限停止つき。拒否された依頼は再送せず件数を報告する。

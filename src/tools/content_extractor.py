@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
 from src.tools import hostile_fetch
+from src.tools.boilerplate_trim import strip_trailing_boilerplate
 from src.tools.fetch_policy import BLOCK_ESCALATION_STATUSES, looks_like_js_challenge
 from src.tools.pdf_text import extract_pdf_text, looks_like_pdf
 from src.tools.text_sanitizer import dominant_script, title_similarity
@@ -373,6 +374,10 @@ class ContentExtractor:
         except Exception as e:  # noqa: BLE001  # trafilatura の例外型は不安定
             text = None
             _log.debug("trafilatura_extract_failed", url=url, error=str(e))
+        if text:
+            text, trimmed = strip_trailing_boilerplate(text)
+            if trimmed:
+                _log.debug("content_extract_boilerplate_trimmed", url=url, lines=trimmed)
 
         if not text or len(text) < self._min_content_length:
             # trafilatura で取れなかった / 短すぎる → Playwright fallback
@@ -609,6 +614,10 @@ class ContentExtractor:
         except Exception as e:  # noqa: BLE001
             _log.debug("playwright_trafilatura_failed", url=url, error=str(e))
             return None
+        if text:
+            text, trimmed = strip_trailing_boilerplate(text)
+            if trimmed:
+                _log.debug("playwright_extract_boilerplate_trimmed", url=url, lines=trimmed)
 
         if not text or len(text) < self._min_content_length:
             _log.info(

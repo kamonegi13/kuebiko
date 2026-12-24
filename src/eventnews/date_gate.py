@@ -37,7 +37,7 @@ MONTHS = {
 }
 _MON = r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
 _JA_MD = re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*日")
-_JA_M = re.compile(r"(?<!\d)(\d{1,2})\s*月(?!\s*\d{1,2}\s*日)")
+_JA_M = re.compile(r"(?<!\d)(\d{1,2})\s*月(?!\s*\d{1,2}\s*日|\s*期)")
 _EN_MD = re.compile(r"\b" + _MON + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b")
 _EN_DM = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?" + _MON + r"(?![a-z])")
 _EN_M = re.compile(

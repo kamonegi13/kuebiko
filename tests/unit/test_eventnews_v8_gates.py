@@ -256,6 +256,8 @@ def test_soft_date_missing_relative_and_month_only() -> None:
     assert date_findings("8 月に逮捕された。", "", "", 1, TEXTS, TS) == [
         ("soft:date_missing_month", "")
     ]
+    # 会計年度 (2027年3月期) は月の日付として拾わない
+    assert date_findings("2027年3月期の業績予想は変更していない。", "", "", 1, TEXTS, TS) == []
 
 
 def test_v8_gate_flags_foreign_script_leak_as_soft() -> None:
