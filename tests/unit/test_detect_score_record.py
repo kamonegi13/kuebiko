@@ -11,7 +11,6 @@ from src.assessment import stateful
 from src.assessment.detect_score_record import (
     CandidateScoreRecord,
     build_score_records,
-    score_record_enabled,
 )
 from src.assessment.situation_store import SituationStore
 from src.storage.run_history import RunHistoryRepository
@@ -39,13 +38,6 @@ def test_build_score_records_marks_prefilter_status_for_every_candidate() -> Non
     assert by_id["b"].is_rollup and not by_id["b"].in_llm_input
     assert by_id["c"].is_floor
     assert by_id["b"].kind == "other" and by_id["a"].kind == "breach"
-
-
-def test_flag_defaults_off_and_turns_on_with_one(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DETECT_SCORE_RECORD", raising=False)
-    assert score_record_enabled() is False
-    monkeypatch.setenv("DETECT_SCORE_RECORD", "1")
-    assert score_record_enabled() is True
 
 
 def _store(tmp_path: Path) -> SituationStore:
@@ -85,21 +77,17 @@ def _call(store: SituationStore) -> None:
     stateful._record_detect_scores(**args)  # noqa: SLF001
 
 
-def test_record_detect_scores_writes_nothing_when_flag_off(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("DETECT_SCORE_RECORD", raising=False)
+def test_record_detect_scores_writes_candidates(tmp_path: Path) -> None:
     store = _store(tmp_path)
 
     _call(store)
 
-    assert _count(store) == 0
+    assert _count(store) == 2
 
 
 def test_record_detect_scores_never_raises_when_store_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DETECT_SCORE_RECORD", "1")
     store = _store(tmp_path)
 
     def boom(_records: object) -> None:

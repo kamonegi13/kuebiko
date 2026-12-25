@@ -134,7 +134,6 @@ class TestProductionWiring:
     def test_only_situations_close_to_the_candidates_are_passed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.delenv("DETECT_SCOPE_NARROW", raising=False)
         self._patch_embed(monkeypatch, {"近い情勢": [1.0, 0.0], "遠い情勢": [0.0, 1.0]})
         repo = self._Repo({"a1": [1.0, 0.0]})
         rows = [self._row("近い情勢"), self._row("遠い情勢"), self._row("休眠", status="dormant")]
@@ -145,22 +144,11 @@ class TestProductionWiring:
 
         assert got == ["近い情勢"]
 
-    def test_flag_off_restores_all_active_titles(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DETECT_SCOPE_NARROW", "0")
-        rows = [self._row("A"), self._row("B")]
-
-        got = asyncio.run(
-            detect_active_titles(rows, [{"article_id": "a1", "title": "t"}], cast(Any, None))
-        )
-
-        assert got == ["A", "B"]
-
     def test_embedding_failure_falls_back_to_the_full_list(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """⚠ 絞りは prompt を縮める最適化。失敗したら **既知の挙動へ倒す** —
         情勢を落として二重開設を招く方が高くつく。"""
-        monkeypatch.delenv("DETECT_SCOPE_NARROW", raising=False)
 
         async def _boom(*_a: object, **_k: object) -> None:
             raise RuntimeError("embed down")

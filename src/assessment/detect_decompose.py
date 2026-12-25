@@ -34,13 +34,7 @@ from src.assessment.detect_bundle_log import (
     make_claim_id,
 )
 from src.assessment.detect_merge_gate import MergeConflictGate
-from src.assessment.detect_recall_flags import (
-    WRITER_CAP_REFILL_MAX,
-    claim_salvage_enabled,
-    merge_conflict_gate_enabled,
-    writer_cap_refill_enabled,
-    writer_input_v2_enabled,
-)
+from src.assessment.detect_recall_flags import WRITER_CAP_REFILL_MAX
 from src.logging_config import get_logger
 from src.synthesis.grounded.incremental import (
     _DETECT_OPEN_MAX,
@@ -59,8 +53,6 @@ if TYPE_CHECKING:
 _log = get_logger(__name__)
 
 DecomposeMode = Literal["0", "shadow", "1"]
-_MODE_ENV = "DETECT_DECOMPOSE"
-_WRITER_GATES_ENV = "DETECT_WRITER_GATES"
 _NONCLAIM_GATE_ENV = "DETECT_NONCLAIM_GATE"
 _NONCLAIM_REASON = "non_claim:article_scope_none"
 _TEMPLATE = "synthesis/detect_cluster_claim.j2"
@@ -93,31 +85,6 @@ _DOMAINS = frozenset(
         "tech",
     }
 )
-
-
-def decompose_mode() -> DecomposeMode:
-    """未知の値は ``0`` (何もしない側) に倒す。"""
-    raw = os.environ.get(_MODE_ENV, "0").strip().lower()
-    if raw == "shadow":
-        return "shadow"
-    if raw == "1":
-        return "1"
-    return "0"
-
-
-def writer_gates_mode() -> DecomposeMode:
-    """``DETECT_WRITER_GATES`` (DETECT-WRITER-FIX、既定 ``0``)。
-
-    ``shadow`` = claim の忠実さの違反と単発の事案の印を ``ClusterOutcome.fidelity`` に記録するだけ・
-    プロンプトは従来のまま。``1`` = 書き手のプロンプトに追加規則を足し、違反の claim と単発の事案の
-    塊は開設しない (``enforce_grounding`` のときだけ。分けた形の shadow では記録のみ)。
-    """
-    raw = os.environ.get(_WRITER_GATES_ENV, "0").strip().lower()
-    if raw == "shadow":
-        return "shadow"
-    if raw == "1":
-        return "1"
-    return "0"
 
 
 def nonclaim_gate_mode() -> DecomposeMode:
@@ -204,16 +171,10 @@ class DecomposeResult:
         return tuple(o for o in self.outcomes if o.action == "merge")
 
 
-PRIORITY_ORDER_ENV = "DETECT_PRIORITY_ORDER"
 #: 開設の順位の階層 (小さいほど先): alert → high / vuln → それ以外
 PRIORITY_ALERT = 0
 PRIORITY_HIGH_OR_VULN = 1
 PRIORITY_OTHER = 2
-
-
-def priority_order_enabled() -> bool:
-    """``DETECT_PRIORITY_ORDER`` (コード既定 0)。1 だけが有効 (開設の順位に配信の階層を足す)。"""
-    return os.environ.get(PRIORITY_ORDER_ENV, "0").strip() == "1"
 
 
 def priority_tier(posted_channel: str | None, importance: str | None) -> int:
@@ -290,11 +251,8 @@ async def decompose_candidates(
             outcomes.append(ClusterOutcome(cluster=ids, action="skip", reason="開設の上限"))
             continue
         text = grounding_text(ids) if grounding_text is not None else None
-        gates = writer_gates_mode()
-        one_off = (
-            one_off_reason(_as_sources(text).members) if gates != "0" and text is not None else None
-        )
-        if one_off and gates == "1" and enforce_grounding:
+        one_off = one_off_reason(_as_sources(text).members) if text is not None else None
+        if one_off and enforce_grounding:
             outcomes.append(
                 ClusterOutcome(
                     cluster=ids,
@@ -316,7 +274,7 @@ async def decompose_candidates(
             *((f"one_off:{one_off}",) if one_off else ()),
             *((nonclaim,) if nonclaim else ()),
         )
-        outcome = await _write_one(ids, write_claim, text, enforce_grounding, gates, preflags)
+        outcome = await _write_one(ids, write_claim, text, enforce_grounding, preflags)
         wasted += outcome.action != "open"
         outcomes.append(outcome)
     if overflow:
@@ -339,13 +297,7 @@ def rank_clusters(
 
 
 def writer_call_limit(max_claims: int, wasted: int) -> int:
-    """書き手を呼んでよい回数。``DETECT_WRITER_CAP_REFILL`` なら止まった・見送った回の分だけ増える。
-
-    開設の上限 (``max_claims``) は変わらない: 呼出が ``max_claims + min(wasted, 3)`` 回までで、
-    そのうち ``wasted`` 回は開設に至らないので、開設は多くても ``max_claims`` 件。
-    """
-    if not writer_cap_refill_enabled():
-        return max_claims
+    """書き手を呼んでよい回数 (止まった・見送った回の分だけ +3 回まで、開設の上限は不変)。"""
     return max_claims + min(wasted, WRITER_CAP_REFILL_MAX)
 
 
@@ -354,7 +306,6 @@ async def _write_one(
     write_claim: WriteFn,
     sources: GroundingSources | str | None,
     enforce_grounding: bool,
-    gates: DecomposeMode = "0",
     preflags: tuple[str, ...] = (),
 ) -> ClusterOutcome:
     try:
@@ -371,16 +322,16 @@ async def _write_one(
     violations = report.violations if report else ()
     attributions = report.attributions if report else ()
     fidelity = preflags
-    if gates != "0" and sources is not None:
+    if sources is not None:
         fidelity = (*check_fidelity(claim, _as_sources(sources)), *preflags)
     salvaged: tuple[str, ...] = ()
-    if gates == "1" and fidelity and sources is not None and claim_salvage_enabled():
+    if fidelity and sources is not None:
         fixed = salvage_claim(claim, _as_sources(sources))
         if fixed is not None:
             claim, salvaged = fixed.claim, fixed.removed
             report = check_grounding(claim, _as_sources(sources))
             violations, attributions = report.violations, report.attributions
-    if gates == "1" and enforce_grounding and fidelity and not violations and not salvaged:
+    if enforce_grounding and fidelity and not violations and not salvaged:
         return ClusterOutcome(
             cluster=ids,
             action="skip",
@@ -520,8 +471,8 @@ async def write_cluster_claim(
         active_titles=active_titles,
         pir_context=pir_context,
         period_label=period_label,
-        strict_rules=writer_gates_mode() == "1",
-        input_v2=writer_input_v2_enabled(),
+        strict_rules=True,
+        input_v2=True,
     )
     r = await llm.generate_structured(
         prompt, ClusterClaimWire, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
@@ -696,11 +647,7 @@ async def run_decompose(
             save_fresh=persist,
         )
 
-    gate = (
-        merge_conflict_gate(inp, _load_org_alias(inp.repo))
-        if merge_enabled and merge_conflict_gate_enabled()
-        else None
-    )
+    gate = merge_conflict_gate(inp, _load_org_alias(inp.repo)) if merge_enabled else None
     blocked_clusters: list[tuple[str, ...]] = []
 
     def merge_for(cluster: Sequence[str]) -> MergeVerdict | None:
@@ -717,9 +664,7 @@ async def run_decompose(
         return None
 
     async def write(cluster: Sequence[str]) -> WrittenClaim | None:
-        articles = [by_id[a] for a in cluster if a in by_id]
-        if writer_input_v2_enabled():
-            articles = writer_articles_v2(articles, summaries)
+        articles = writer_articles_v2([by_id[a] for a in cluster if a in by_id], summaries)
         return await write_cluster_claim(
             llm=inp.llm,
             articles=articles,
@@ -741,18 +686,14 @@ async def run_decompose(
         },
         items_by_aid=inp.repo.event_item_ids_by_article(ids),
         vec_by_aid=stateful._unit_vectors(inp.repo.load_summary_embeddings(ids)),  # noqa: SLF001
-        tier_by_aid=(
-            {
-                a: priority_tier(
-                    getattr(recs.get(a), "posted_channel", None),
-                    str(by_id[a].get("importance", "") or "")
-                    or getattr(recs.get(a), "importance", None),
-                )
-                for a in ids
-            }
-            if priority_order_enabled()
-            else None
-        ),
+        tier_by_aid={
+            a: priority_tier(
+                getattr(recs.get(a), "posted_channel", None),
+                str(by_id[a].get("importance", "") or "")
+                or getattr(recs.get(a), "importance", None),
+            )
+            for a in ids
+        },
         merge_for=merge_for,
         write_claim=write,
         max_claims=max_claims,

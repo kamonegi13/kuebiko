@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,7 +31,6 @@ from src.assessment.detect_decompose import (
     WrittenClaim,
     _grounding_sources,
     decompose_candidates,
-    decompose_mode,
     merged_assignments,
     pick_merge,
     run_decompose,
@@ -64,29 +62,6 @@ def _dr(*claims: tuple[str, tuple[str, ...]]) -> DetectResult:
         rejected=(),
         overflow=0,
     )
-
-
-class TestMode:
-    @pytest.mark.parametrize(
-        ("raw", "want"),
-        [
-            (None, "0"),
-            ("0", "0"),
-            ("shadow", "shadow"),
-            ("1", "1"),
-            ("SHADOW", "shadow"),
-            ("on", "0"),
-        ],
-    )
-    def test_defaults_to_off_and_unknown_values_fall_back_to_off(
-        self, monkeypatch: pytest.MonkeyPatch, raw: str | None, want: str
-    ) -> None:
-        if raw is None:
-            monkeypatch.delenv("DETECT_DECOMPOSE", raising=False)
-        else:
-            monkeypatch.setenv("DETECT_DECOMPOSE", raw)
-
-        assert decompose_mode() == want
 
 
 class TestShadowCaps:
@@ -407,7 +382,11 @@ class TestGrounding:
         assert "APT29" in rec.reason
 
     @pytest.mark.asyncio
-    async def test_attribution_only_names_are_recorded_but_not_counted_as_violations(self) -> None:
+    async def test_attribution_only_names_are_recorded_but_not_counted_as_violations(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(detect_decompose, "check_fidelity", lambda *_a: ())
+
         async def write(cluster: Any) -> WrittenClaim | None:
             return WrittenClaim("ある銀行で障害と VendorLabs が報告", "cyber_incident", "")
 
@@ -604,38 +583,6 @@ def _bundles(db: Path) -> list[tuple[Any, ...]]:
 
 class TestWiring:
     @pytest.mark.asyncio
-    async def test_default_off_records_the_current_bundle_and_opens_as_before(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        llm = _llm()
-
-        store, db = await _run(monkeypatch, tmp_path, None, llm)
-
-        assert [r.title for r in store.load_situations()] == [
-            "新種ワイパーによる欧州電力への破壊活動"
-        ]
-        assert _bundles(db) == [("current", "llm", "opened", '["a-new"]', '["a-new"]')]
-        assert ClusterClaimWire not in llm.schemas_seen
-
-    @pytest.mark.asyncio
-    async def test_shadow_keeps_production_result_and_only_records_the_decomposed_one(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        llm = _llm(_DecomposeLLM)
-
-        store, db = await _run(monkeypatch, tmp_path, "shadow", llm)
-
-        assert [r.title for r in store.load_situations()] == [
-            "新種ワイパーによる欧州電力への破壊活動"
-        ]
-        rows = _bundles(db)
-        assert [(r[0], r[2]) for r in rows] == [
-            ("current", "opened"),
-            ("decompose_shadow", "shadow_open"),
-        ]
-        assert rows[1][3] == '["a-new"]'
-
-    @pytest.mark.asyncio
     async def test_on_opens_the_decomposed_claim_and_skips_the_llm_detect(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -688,7 +635,7 @@ class TestWiring:
 
         monkeypatch.setattr(SituationStore, "record_detect_bundles", boom)
 
-        store, _ = await _run(monkeypatch, tmp_path, None, _llm())
+        store, _ = await _run(monkeypatch, tmp_path, None, _llm(_DecomposeLLM), with_scores=False)
 
         assert [r.title for r in store.load_situations()] == [
             "新種ワイパーによる欧州電力への破壊活動"
@@ -703,49 +650,9 @@ class TestWiring:
 
         monkeypatch.setattr(stateful, "make_claim_id", boom)
 
-        store, _ = await _run(monkeypatch, tmp_path, None, _llm())
+        store, _ = await _run(monkeypatch, tmp_path, None, _llm(_DecomposeLLM), with_scores=False)
 
         assert len(store.load_situations()) == 1
-
-    @pytest.mark.asyncio
-    async def test_shadow_timeout_is_logged_and_does_not_affect_the_run(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        async def slow(*a: Any, **k: Any) -> None:
-            await asyncio.sleep(5)
-
-        monkeypatch.setattr(detect_step, "run_decompose", slow)
-        monkeypatch.setattr(detect_step, "SHADOW_BUDGET_SECONDS", 0.05)
-
-        store, db = await _run(monkeypatch, tmp_path, "shadow", _llm(_DecomposeLLM))
-
-        assert len(store.load_situations()) == 1
-        assert [r[0] for r in _bundles(db)] == ["current"]
-
-
-class TestShadowCancellation:
-    @pytest.mark.asyncio
-    async def test_cancellation_is_propagated_not_swallowed(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        async def cancelled(*a: Any, **k: Any) -> None:
-            raise asyncio.CancelledError
-
-        monkeypatch.setenv("DETECT_DECOMPOSE", "shadow")
-        monkeypatch.setattr(detect_step, "run_decompose", cancelled)
-
-        class Ctx:
-            def decompose_inputs(self) -> None:
-                return None
-
-        with pytest.raises(asyncio.CancelledError):
-            await detect_step.shadow_records(Ctx())  # type: ignore[arg-type]
-
-    @pytest.mark.asyncio
-    async def test_off_mode_runs_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DETECT_DECOMPOSE", raising=False)
-
-        assert await detect_step.shadow_records(None) == []  # type: ignore[arg-type]
 
 
 class TestMergeJoinsTheSameRunEvaluation:
@@ -862,14 +769,6 @@ class TestPriorityOrder:
 
     ML = {"a": 0.9, "b": 0.8, "c": 0.7, "d": 0.6}
     CLUSTERS = [("a",), ("b",), ("c",), ("d",)]
-
-    def test_flag_default_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(detect_decompose.PRIORITY_ORDER_ENV, raising=False)
-        assert detect_decompose.priority_order_enabled() is False
-        monkeypatch.setenv(detect_decompose.PRIORITY_ORDER_ENV, "1")
-        assert detect_decompose.priority_order_enabled() is True
-        monkeypatch.setenv(detect_decompose.PRIORITY_ORDER_ENV, "shadow")
-        assert detect_decompose.priority_order_enabled() is False
 
     def test_tier_of_article(self) -> None:
         tier = detect_decompose.priority_tier

@@ -8,16 +8,8 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-
-_FLAG_ENV = "DETECT_SCORE_RECORD"
-
-
-def score_record_enabled() -> bool:
-    """既定 off。``DETECT_SCORE_RECORD=1`` で採点した全候補を記録する。"""
-    return os.environ.get(_FLAG_ENV, "0").strip() == "1"
 
 
 @dataclass(frozen=True)

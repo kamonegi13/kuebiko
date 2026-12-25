@@ -339,33 +339,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: DETECT_CLAIM_SALVAGE
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-10)
-- name: DETECT_DECOMPOSE
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-16)
-- name: DETECT_MERGE_CONFLICT_GATE
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-10)
 - name: DETECT_NONCLAIM_GATE
   code_default: '0'
   compose_default: null
@@ -375,15 +348,6 @@ flags:
   decide_by: null
   decision: '全記事 article_scope=none の塊を非主張としてスキップ。Phase 1 で被覆率・漏れ実測後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.D)'
   doc: 'docs/design/s27_structural_gates_design_1225.md'
-- name: DETECT_PRIORITY_ORDER
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: '利用者承認 12-04 (D2c): 開設の処理順を alert → high / vuln → ML 確率にする。開設の上限 8 は不変。効果の再現は CLAUDE.md §7 (12-04) の行'
-  doc: CLAUDE.md §7 (12-04)
 - name: DETECT_ML_PREFILTER
   code_default: null
   compose_default: null
@@ -402,51 +366,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: DETECT_SCOPE_NARROW
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: DETECT_SCORE_RECORD
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: '11-28 に 1 (LLM なし・DB に書くだけ。s27 の切替後の detect の ML の再較正に使う)'
-  doc: CLAUDE.md §7 (11-05)
-- name: DETECT_WRITER_CAP_REFILL
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-10)
-- name: DETECT_WRITER_GATES
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-10)
-- name: DETECT_WRITER_INPUT_V2
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-10)
 - name: DNS_ERROR_SPLIT
   code_default: '0'
   compose_default: '1'

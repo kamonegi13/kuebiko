@@ -12,7 +12,7 @@ import pytest
 
 from src.assessment.claim_fidelity import check_fidelity, one_off_reason
 from src.assessment.claim_grounding import GroundingSources
-from src.assessment.detect_decompose import WrittenClaim, decompose_candidates, writer_gates_mode
+from src.assessment.detect_decompose import WrittenClaim, decompose_candidates
 
 
 def _src(
@@ -106,53 +106,26 @@ def _run(
 
 
 class TestModeWiring:
-    def test_default_is_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DETECT_WRITER_GATES", raising=False)
-        assert writer_gates_mode() == "0"
-
-    def test_off_keeps_current_behaviour(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DETECT_WRITER_GATES", raising=False)
-        got, fidelity = _run(_src("G社が侵害された"), "G社が侵害された。再浮上した。", enforce=True)
-
-        assert got == ["open", "w"]
-        assert fidelity == ()
-
-    def test_shadow_records_but_opens(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DETECT_WRITER_GATES", "shadow")
-        got, fidelity = _run(_src("G社が侵害された"), "G社が侵害された。再浮上した。", enforce=True)
-
-        assert got[0] == "open"
-        assert "multi_sentence" in fidelity
-
-    def test_on_blocks_bad_claim_when_enforcing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DETECT_WRITER_GATES", "1")
+    def test_on_blocks_bad_claim_when_enforcing(self) -> None:
         got, fidelity = _run(_src("G社が侵害された"), "G社の侵害が再浮上した", enforce=True)
 
         assert got[0] == "skip"
         assert fidelity == ("unsupported:再浮上",)
 
-    def test_on_without_enforcement_only_records(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DETECT_WRITER_GATES", "1")
+    def test_on_without_enforcement_only_records(self) -> None:
         got, fidelity = _run(_src("G社が侵害された"), "G社の侵害が再浮上した", enforce=False)
 
         assert got[0] == "open"
         assert fidelity == ("unsupported:再浮上",)
 
-    def test_on_skips_one_off_before_calling_the_writer(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_GATES", "1")
+    def test_on_skips_one_off_before_calling_the_writer(self) -> None:
         src = _src("警察が基盤を阻止", title="ボットネットを摘発")
         got, fidelity = _run(src, "警察がボットネットを摘発した", enforce=True)
 
         assert got == ["skip"]  # 書き手は呼ばれない
         assert fidelity == ("one_off:law_enforcement",)
 
-    def test_on_does_not_block_without_enforcement_for_one_off(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # 旗 1 でも enforce_grounding=False (DETECT_DECOMPOSE=shadow) では止めず記録だけ
-        monkeypatch.setenv("DETECT_WRITER_GATES", "1")
+    def test_on_does_not_block_without_enforcement_for_one_off(self) -> None:
         src = _src("警察が基盤を阻止", title="ボットネットを摘発")
         got, fidelity = _run(src, "警察がボットネットを摘発した", enforce=False)
 

@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
@@ -21,11 +20,8 @@ from src.assessment.detect_bundle_log import (
     build_current_records,
 )
 from src.assessment.detect_decompose import (
-    SHADOW_BUDGET_SECONDS,
-    SHADOW_MAX_CLAIMS,
     DecomposeInputs,
     DecomposeResult,
-    decompose_mode,
     merged_assignments,
     run_decompose,
     to_detect_result,
@@ -91,8 +87,8 @@ class DetectDecision:
 
 
 async def decide_detect(ctx: DetectContext) -> DetectDecision:
-    """開設候補を決める。``DETECT_DECOMPOSE=1`` で分けた形が使えればそれ、無理なら従来の detect。"""
-    decomposed = await _decomposed_safe(ctx) if decompose_mode() == "1" else None
+    """開設候補を決める (分けた形が常時 ON、失敗・ML 採点なしは従来の detect へ倒す)。"""
+    decomposed = await _decomposed_safe(ctx)
     if decomposed is not None:
         return _from_decomposed(ctx, decomposed)
     return await _current(ctx)
@@ -199,51 +195,6 @@ async def _current(ctx: DetectContext) -> DetectDecision:
     return DetectDecision(
         detected=detected, bundle_records=tuple(records), bundle_variant="current", merges={}
     )
-
-
-async def shadow_records(ctx: DetectContext) -> list[BundleRecord]:
-    """``DETECT_DECOMPOSE=shadow``: 分けた形の結果を記録用の行にする (本番の開設は変えない)。
-
-    本番の開設ループの後ろで走らせる。追加の LLM 呼出は時間の予算 (``SHADOW_BUDGET_SECONDS``) と
-    書き手の件数 (``SHADOW_MAX_CLAIMS``) で縛り、要約埋込は保存しない。タイムアウト・失敗は log に
-    出して空を返す。外からのキャンセル (``CancelledError``) は握らず伝える。
-    """
-    if decompose_mode() != "shadow":
-        return []
-    try:
-        res = await asyncio.wait_for(
-            run_decompose(
-                ctx.decompose_inputs(),
-                merge_enabled=_gate_not_off(),
-                persist=False,
-                enforce_grounding=False,
-                max_claims=SHADOW_MAX_CLAIMS,
-            ),
-            timeout=SHADOW_BUDGET_SECONDS,
-        )
-    except TimeoutError:
-        _log.warning("detect_decompose_shadow_timeout", budget_seconds=SHADOW_BUDGET_SECONDS)
-        return []
-    except Exception as exc:  # noqa: BLE001 — shadow は本体の可用性に影響させない
-        _log.warning("detect_decompose_shadow_failed", error=type(exc).__name__)
-        return []
-    if res is None:
-        _log.info("detect_decompose_shadow_skipped", reason="no_ml_scores_or_candidates")
-        return []
-    _log.info(
-        "detect_decompose_shadow",
-        clusters=len(res.outcomes),
-        opened=len(res.opened()),
-        merged_clusters=len(res.merged()),
-        violations=sum(1 for o in res.opened() if o.violations),
-        overflow=res.overflow,
-    )
-    return to_records(res, run_at=ctx.now_iso, variant="decompose_shadow", model=ctx.model_label)
-
-
-def _gate_not_off() -> bool:
-    """shadow の合流の採点は割当の関門が off でなければ行う (本番の割当と同じ設定に従う)。"""
-    return gate_mode() != "off"
 
 
 def with_records(decision: DetectDecision, extra: Sequence[BundleRecord]) -> DetectDecision:

@@ -45,7 +45,7 @@ from src.assessment.claim_guard import (
 )
 from src.assessment.detect_bundle_log import Outcome, make_claim_id, resolve_outcomes
 from src.assessment.detect_scope import relevant_titles_by_embedding
-from src.assessment.detect_step import DetectContext, decide_detect, shadow_records
+from src.assessment.detect_step import DetectContext, decide_detect
 from src.assessment.ledger import (
     _judgment_pir_ids,
     _pir_ids_for_articles,
@@ -456,25 +456,19 @@ def _build_source(
     }
 
 
-_DETECT_SCOPE_FLAG = "DETECT_SCOPE_NARROW"
-
-
 async def detect_active_titles(
     situations: Sequence[SituationRow],
     detect_input: Sequence[Mapping[str, object]],
     repo: RunHistoryRepository,
 ) -> list[str]:
-    """detect へ渡す「既に追跡中の情勢」(候補記事と意味的に近いものだけ)。
+    """detect へ渡す「既に追跡中の情勢」(候補記事と意味的に近いものだけ、常時 ON)。
 
     判定は **埋込** (情勢の題名 × 記事の要約)。根拠と実測は :mod:`src.assessment.detect_scope`。
-    ``DETECT_SCOPE_NARROW=0`` で従来の「全 active」へ戻せる。
 
     ⚠ **埋込が作れなければ絞らない** (全 active を返す)。絞りは prompt を縮める最適化で、
     失敗時は既知の挙動へ倒す — 情勢を落として二重開設を招く方が高くつく。
     """
     active = [r for r in situations if r.status == "active"]
-    if os.environ.get(_DETECT_SCOPE_FLAG, "1").strip() in ("0", "false", "False"):
-        return [r.title for r in active]
     started = time.monotonic()
     try:
         sits, cands = await _detect_scope_vectors(active, detect_input, repo)
@@ -1984,8 +1978,6 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
 
     # detect の束ねの記録 (M2): 開設ループの結果で確定して残す。失敗しても本体を落とさない
     try:
-        # shadow: 本番の開設ループの後ろで分けた形を走らせる (追加の LLM 呼出は時間の予算つき)
-        bundle_records.extend(await shadow_records(detect_ctx))
         store.record_detect_bundles(resolve_outcomes(bundle_records, bundle_outcomes))
     except Exception as exc:  # noqa: BLE001 — 記録は本体の可用性に影響させない
         _log.warning("detect_bundles_record_failed", error=type(exc).__name__)
@@ -2588,10 +2580,10 @@ def _record_detect_scores(
 
     記録だけで開設・合流は変えない。失敗しても detect を止めない。
     """
-    from src.assessment.detect_score_record import build_score_records, score_record_enabled
+    from src.assessment.detect_score_record import build_score_records
     from src.synthesis.grounded import detect_ml
 
-    if not score_record_enabled() or not scores:
+    if not scores:
         return
     try:
         model = detect_ml.load_detect_model()

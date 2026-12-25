@@ -20,13 +20,6 @@ from src.assessment.detect_decompose import (
     writer_call_limit,
 )
 from src.assessment.detect_merge_gate import MergeConflictGate
-from src.assessment.detect_recall_flags import (
-    RECALL_FLAG_KEYS,
-    claim_salvage_enabled,
-    merge_conflict_gate_enabled,
-    writer_cap_refill_enabled,
-    writer_input_v2_enabled,
-)
 from src.synthesis.grounded.passes import _render
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -34,34 +27,6 @@ sys.path.insert(0, str(_ROOT / "scripts" / "gpu_window"))
 import detect_common as dc  # noqa: E402
 
 _TEMPLATE = "synthesis/detect_cluster_claim.j2"
-_ENABLED = (
-    claim_salvage_enabled,
-    writer_input_v2_enabled,
-    writer_cap_refill_enabled,
-    merge_conflict_gate_enabled,
-)
-
-
-class TestFlags:
-    @pytest.mark.parametrize("raw", [None, "0", "", "shadow", "on", "true", "bogus"])
-    def test_everything_but_one_is_off(
-        self, monkeypatch: pytest.MonkeyPatch, raw: str | None
-    ) -> None:
-        for key in RECALL_FLAG_KEYS:
-            if raw is None:
-                monkeypatch.delenv(key, raising=False)
-            else:
-                monkeypatch.setenv(key, raw)
-
-        assert [f() for f in _ENABLED] == [False] * 4
-
-    def test_one_turns_each_flag_on_independently(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for i, key in enumerate(RECALL_FLAG_KEYS):
-            for other in RECALL_FLAG_KEYS:
-                monkeypatch.delenv(other, raising=False)
-            monkeypatch.setenv(key, "1")
-
-            assert [f() for f in _ENABLED] == [j == i for j in range(4)]
 
 
 class TestWriterInput:
@@ -113,9 +78,7 @@ class TestWriterInput:
         assert arts[1]["summary"] == ""
 
     @pytest.mark.asyncio
-    async def test_writer_passes_the_flag_to_the_template(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_writer_always_uses_v2_input(self) -> None:
         seen: list[str] = []
 
         class _LLM:
@@ -126,20 +89,16 @@ class TestWriterInput:
                 return schema(claim="c", domain="tech")
 
         arts = writer_articles_v2(self._ARTS, {"a1": "要約X"})
-        for value in ("0", "1"):
-            monkeypatch.setenv("DETECT_WRITER_INPUT_V2", value)
-            await write_cluster_claim(
-                llm=_LLM(),  # type: ignore[arg-type]
-                articles=arts if value == "1" else list(self._ARTS),
-                active_titles=[],
-                pir_context=[],
-                period_label="P",
-            )
+        await write_cluster_claim(
+            llm=_LLM(),  # type: ignore[arg-type]
+            articles=arts,
+            active_titles=[],
+            pir_context=[],
+            period_label="P",
+        )
 
-        assert "SomeOutlet" in seen[0]
-        assert "要約:" not in seen[0]
-        assert "SomeOutlet" not in seen[1]
-        assert "要約: 要約X" in seen[1]
+        assert "SomeOutlet" not in seen[0]
+        assert "要約: 要約X" in seen[0]
 
 
 def _cluster_args(ids: list[str]) -> dict[str, Any]:
@@ -154,25 +113,12 @@ def _cluster_args(ids: list[str]) -> dict[str, Any]:
 
 
 class TestWriterCapRefill:
-    def test_limit_is_unchanged_when_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DETECT_WRITER_CAP_REFILL", raising=False)
-
-        assert writer_call_limit(8, 5) == 8
-
     @pytest.mark.parametrize(("wasted", "want"), [(0, 8), (1, 9), (3, 11), (7, 11)])
-    def test_limit_grows_by_the_wasted_calls_up_to_three(
-        self, monkeypatch: pytest.MonkeyPatch, wasted: int, want: int
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_CAP_REFILL", "1")
-
+    def test_limit_grows_by_the_wasted_calls_up_to_three(self, wasted: int, want: int) -> None:
         assert writer_call_limit(8, wasted) == want
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(("flag", "calls", "opened"), [("0", 2, 1), ("1", 3, 2)])
-    async def test_a_blocked_writer_call_is_refilled_by_the_next_cluster(
-        self, monkeypatch: pytest.MonkeyPatch, flag: str, calls: int, opened: int
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_CAP_REFILL", flag)
+    async def test_a_blocked_writer_call_is_refilled_by_the_next_cluster(self) -> None:
         called: list[str] = []
 
         async def write(cluster: Any) -> WrittenClaim | None:
@@ -185,16 +131,12 @@ class TestWriterCapRefill:
             **_cluster_args(["a", "b", "c", "d"]), write_claim=write, max_claims=2
         )
 
-        assert len(called) == calls
-        assert len(res.opened()) == opened
+        assert len(called) == 3
+        assert len(res.opened()) == 2
         assert len(res.opened()) <= 2  # 開設の上限は変えない
 
     @pytest.mark.asyncio
-    async def test_open_cap_holds_even_when_every_call_opens(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_CAP_REFILL", "1")
-
+    async def test_open_cap_holds_even_when_every_call_opens(self) -> None:
         async def write(cluster: Any) -> WrittenClaim | None:
             return WrittenClaim(f"claim {cluster[0]}", "cyber_incident", "")
 
@@ -206,10 +148,7 @@ class TestWriterCapRefill:
         assert res.overflow == 4
 
     @pytest.mark.asyncio
-    async def test_refill_is_capped_at_three_extra_calls(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_CAP_REFILL", "1")
+    async def test_refill_is_capped_at_three_extra_calls(self) -> None:
         called: list[str] = []
 
         async def write(cluster: Any) -> WrittenClaim | None:
@@ -247,25 +186,8 @@ async def _decompose_two_sentence_claim(*, enforce: bool) -> Any:
 
 class TestSalvageWiring:
     @pytest.mark.asyncio
-    async def test_flag_off_still_blocks_the_unfaithful_claim(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_GATES", "1")
-        monkeypatch.delenv("DETECT_CLAIM_SALVAGE", raising=False)
-
-        res = await _decompose_two_sentence_claim(enforce=True)
-
-        assert res.outcomes[0].action == "skip"
-        assert res.outcomes[0].reason.startswith("claim が根拠どおりでない")
-
-    @pytest.mark.asyncio
     @pytest.mark.parametrize("enforce", [True, False])
-    async def test_flag_on_opens_the_salvaged_claim_and_records_the_cut(
-        self, monkeypatch: pytest.MonkeyPatch, enforce: bool
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_GATES", "1")
-        monkeypatch.setenv("DETECT_CLAIM_SALVAGE", "1")
-
+    async def test_opens_the_salvaged_claim_and_records_the_cut(self, enforce: bool) -> None:
         res = await _decompose_two_sentence_claim(enforce=enforce)
 
         out = res.outcomes[0]
@@ -278,23 +200,7 @@ class TestSalvageWiring:
         assert "salvaged: second_sentence" in rec.reason
 
     @pytest.mark.asyncio
-    async def test_gate_off_or_shadow_never_salvages(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DETECT_CLAIM_SALVAGE", "1")
-        for gates in ("0", "shadow"):
-            monkeypatch.setenv("DETECT_WRITER_GATES", gates)
-
-            res = await _decompose_two_sentence_claim(enforce=True)
-
-            assert res.outcomes[0].salvaged == ()
-            assert res.outcomes[0].action == "open"
-            assert res.outcomes[0].claim == _TWO_SENTENCES
-
-    @pytest.mark.asyncio
-    async def test_unsalvageable_claim_is_still_blocked(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DETECT_WRITER_GATES", "1")
-        monkeypatch.setenv("DETECT_CLAIM_SALVAGE", "1")
+    async def test_unsalvageable_claim_is_still_blocked(self) -> None:
 
         async def write(cluster: Any) -> WrittenClaim | None:
             return WrittenClaim("決済に不正アクセスがあった事案が再浮上した。", "tech", "")
@@ -443,9 +349,6 @@ class TestArmFlags:
         assert by_arm["ship"]["DETECT_CLAIM_SALVAGE"] == "1"
         assert by_arm["ship"]["DETECT_MERGE_CONFLICT_GATE"] == "0"
         assert all(by_arm["current"][k] == "0" for k in dc.ARM_FLAG_KEYS)
-
-    def test_flag_names_match_the_source_of_truth(self) -> None:
-        assert set(dc.ARM_FLAG_KEYS) == set(RECALL_FLAG_KEYS)
 
     def test_the_recall_flags_are_exempt_from_the_prod_flag_comparison(self) -> None:
         prod = {"DETECT_CLAIM_SALVAGE": ""}
