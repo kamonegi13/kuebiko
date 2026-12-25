@@ -1,8 +1,6 @@
-"""組織名の別名の判定の s26 対応 (旗の既定 0 では本番の挙動が不変であることの固定)。"""
+"""組織名の別名の判定の s26 対応 (v2 文面・印つき SFT 判定は常時 ON)。"""
 
 from __future__ import annotations
-
-import hashlib
 
 import pytest
 
@@ -14,45 +12,22 @@ from src.tools.task_prefix import prefix_for
 
 S26 = "kuebiko-sft:s26"
 MARKER = "[task: org_identity]\n"
-#: 旗を足す前の main (8968701b) の same_org_question の sha256 (固定入力)
-GOLDEN_ORG_QUESTION = "19cfe68fdeb0858371bc87fe14da6ca3fea1770c8eaa2cd8d9f029fa122b228b"
-GOLDEN_EVENT_QUESTION = "0e51da59d70b0281daf7e94bbe2f55ad76a65e360416bd5a7d8b8c26ed078322"
 _ARGS = ("名A", "文A。", "名B", "文B。")
 
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in (oi.SFT_JUDGE_ENV, oi.ORG_QUESTION_V2_ENV, "SFT_TASK_PREFIX_MODELS"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("SFT_TASK_PREFIX_MODELS", raising=False)
 
 
-class TestOrgQuestionFlag:
-    @pytest.mark.parametrize("value", [None, "0", "off", "bogus"])
-    def test_default_wording_is_unchanged(
-        self, monkeypatch: pytest.MonkeyPatch, value: str | None
-    ) -> None:
-        if value is not None:
-            monkeypatch.setenv(oi.ORG_QUESTION_V2_ENV, value)
-        q = oi.same_org_question(*_ARGS)
-        assert hashlib.sha256(q.encode()).hexdigest() == GOLDEN_ORG_QUESTION
-
-    def test_v2_adds_parent_and_operator_criteria(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(oi.ORG_QUESTION_V2_ENV, "1")
+class TestOrgQuestionV2:
+    def test_v2_adds_parent_and_operator_criteria(self) -> None:
         q = oi.same_org_question(*_ARGS)
         assert oi.OPUS_SAME_ORG_CRITERIA in q
         assert "親会社と子会社" in q and "別の組織" in q
         assert q != oi.same_org_question(*_ARGS, v2=False)
 
-    def test_event_question_default_unchanged(self) -> None:
-        assert (
-            hashlib.sha256(oi.same_event_question(*_ARGS).encode()).hexdigest()
-            == GOLDEN_EVENT_QUESTION
-        )
-
-    def test_v2_caution_matches_opus_criteria_for_both_questions(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(oi.ORG_QUESTION_V2_ENV, "1")
+    def test_v2_caution_matches_opus_criteria_for_both_questions(self) -> None:
         for q in (oi.same_event_question(*_ARGS), oi.same_org_question(*_ARGS)):
             assert "名前そのものが同じ組織を指す" not in q
             assert "親会社・子会社・運営会社とそのサービス名" in q
@@ -100,17 +75,7 @@ class TestSftJudgeFlag:
         return questions
 
     @pytest.mark.asyncio
-    async def test_flag_off_refuses_s26(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SFT_TASK_PREFIX_MODELS", S26)
-        questions = self._wire(monkeypatch, S26)
-        assert await oi.judge_name_pair(*_ARGS[:2], *_ARGS[2:], config=AppConfig()) is None
-        assert questions == []
-
-    @pytest.mark.asyncio
-    async def test_flag_on_allows_s26_but_not_other_sft(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(oi.SFT_JUDGE_ENV, "1")
+    async def test_allows_s26_but_not_other_sft(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("SFT_TASK_PREFIX_MODELS", S26)
         questions = self._wire(monkeypatch, S26)
         margin = await oi.judge_name_pair(*_ARGS, config=AppConfig())

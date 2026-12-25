@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import pytest
-
 from src.eventnews import unit_swap as us
 from src.eventnews.models import EventNewsDraft, FactItem, MemberArticle
 
@@ -84,22 +82,7 @@ def _draft() -> EventNewsDraft:
     )
 
 
-@pytest.mark.parametrize("mode", ["0", "", "bogus"])
-def test_mode_off_does_nothing(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
-    monkeypatch.setenv(us.MODE_ENV, mode)
-    draft = _draft()
-    assert us.apply_unit_swap_fix(draft, [_member(_SRC)]) == (draft, 0)
-
-
-def test_mode_shadow_counts_without_changing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(us.MODE_ENV, "shadow")
-    draft = _draft()
-    out, n = us.apply_unit_swap_fix(draft, [_member(_SRC)])
-    assert out is draft and n == 3
-
-
-def test_mode_on_fixes_all_fields(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(us.MODE_ENV, "1")
+def test_apply_fixes_all_fields() -> None:
     out, n = us.apply_unit_swap_fix(_draft(), [_member(_SRC)])
     assert n == 3
     assert "2,766 万ドル相当の ETH" in out.bluf

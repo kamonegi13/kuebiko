@@ -14,7 +14,6 @@ docs/eventnews_error_reduction.md §2 の 1・2。生成の後 (行の重複を�
 
 from __future__ import annotations
 
-import os
 import re
 from typing import Any
 
@@ -24,7 +23,6 @@ from src.logging_config import get_logger
 
 _log = get_logger(__name__)
 
-MODE_ENV = "EVENTNEWS_DRAFT_FIXES"
 _ONE = r"(?:1|１|一)\s*(?:媒体|つの媒体|社)のみ(?:が報じている|が伝えている|の報道である|の報道)"
 _CLAUSE = re.compile(r"が、\s*(?:ただし)?\s*(?:この点は|これは|この情報は)?\s*" + _ONE)
 _SENTENCE = re.compile(
@@ -32,11 +30,6 @@ _SENTENCE = re.compile(
 )
 _DST = re.compile(r"(中央欧州|欧州中部|米国?東部|米国?中部|米国?山岳部|米国?太平洋|英国)夏時間")
 _WINTER_MONTH = re.compile(r"(?<!\d)(?:11|12|1|2)\s*月")
-
-
-def mode() -> str:
-    v = os.environ.get(MODE_ENV, "0").strip().lower()
-    return v if v in ("shadow", "1") else "0"
 
 
 def fix_text(text: str) -> tuple[str, dict[str, int]]:
@@ -64,10 +57,7 @@ def _fix_item(item: Any, total: dict[str, int]) -> Any:
 
 
 def apply_draft_fixes(draft: EventNewsDraft) -> tuple[EventNewsDraft, dict[str, int]]:
-    """旗に従って下書きを直す。shadow / 0 では draft を変えない (件数だけ数える)。"""
-    m = mode()
-    if m == "0":
-        return draft, {}
+    """下書きの決定論の直しを適用する (常時 ON)。"""
     total: dict[str, int] = {}
     update = {f: [_fix_item(i, total) for i in getattr(draft, f)] for f in LIST_FIELDS}
     heads: dict[str, str] = {}
@@ -76,11 +66,10 @@ def apply_draft_fixes(draft: EventNewsDraft) -> tuple[EventNewsDraft, dict[str, 
         heads[field] = fixed or getattr(draft, field)
         for key, value in counts.items():
             total[key] = total.get(key, 0) + value
-    if total:
-        _log.info("eventnews_draft_fixes", mode=m, **total)
-    if m != "1" or not total:
+    if not total:
         return draft, total
+    _log.info("eventnews_draft_fixes", **total)
     return draft.model_copy(update={**update, **heads}), total
 
 
-__all__ = ["MODE_ENV", "apply_draft_fixes", "fix_text", "mode"]
+__all__ = ["apply_draft_fixes", "fix_text"]

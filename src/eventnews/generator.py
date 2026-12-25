@@ -7,7 +7,6 @@ runner が ``generate_draft`` の戻り値に対して関門を適用し ``GateR
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -20,7 +19,6 @@ from src.eventnews.draft_fixes import apply_draft_fixes
 from src.eventnews.list_dedup import dedup_draft
 from src.eventnews.models import PROMPT_MEMBER_CAP, EventNewsDraft, MemberArticle
 from src.eventnews.tail_gate import MAX_RESAMPLES, looks_truncated, tail_all_empty, tail_score
-from src.eventnews.tail_gate import gate_enabled as tail_gate_enabled
 from src.eventnews.unit_swap import apply_unit_swap_fix
 from src.eventnews.zh_terms import apply_zh_terms
 from src.tools.llm_client import LLMClient
@@ -93,11 +91,7 @@ def _strip_boilerplate(text: str) -> str:
 # state_media/unknown) はすべて同格の「その他」— tier 内での序列は anchor_ts のみで決める。
 _SELECT_TIER_RANK: dict[str, int] = {"official": 0, "research": 1}
 _SELECT_TIER_OTHER = 2
-# 続報を入れる選抜 (2026-09-26、既定 OFF)。旧来の「tier → 古い順」は上限を超える事象で
-# **最新の続報を生成に渡さない** (統合で 12 件超の事象が 24 件・最大 51 記事)。
-# ON のとき、先頭 (tier 順の第一報) を _SELECT_FIRST 件残し、残り枠を新しい順で埋める。
-# 生成の入力が変わるので、凍結窓で比べてから ON にする (CLAUDE.md の運用規約)
-_SELECT_RECENT_ENV = "EVENTNEWS_SELECT_RECENT"
+# 上限を超える事象では、先頭 (tier 順の第一報) を _SELECT_FIRST 件残し、残り枠を新しい順で埋める。
 _SELECT_FIRST = 2
 
 
@@ -122,7 +116,7 @@ def select_members(
 
     textual = [m for m in members if (m.body or m.summary).strip()]
     ordered = sorted(textual, key=_sort_key)
-    if os.environ.get(_SELECT_RECENT_ENV, "0") == "1" and len(ordered) > PROMPT_MEMBER_CAP:
+    if len(ordered) > PROMPT_MEMBER_CAP:
         head = ordered[:_SELECT_FIRST]
         rest = sorted(ordered[_SELECT_FIRST:], key=lambda m: m.anchor_ts, reverse=True)
         chosen = {m.article_id for m in head + rest[: PROMPT_MEMBER_CAP - _SELECT_FIRST]}
@@ -267,9 +261,9 @@ async def generate_draft(
     # 再サンプルし、尾部が最も充足した候補を採る (教師 0/39・N1 0/39 に対し是正レシピは 3/39)。
     # ⚠ 切り詰めで尾部が空になったものは再サンプルしない — 同じ所で切れるだけで、
     #   1 事象の所要が 3 倍になる (2026-09-21 実測: 3 回とも上限到達、8 分/件)。
-    if tail_gate_enabled() and tail_all_empty(draft) and looks_truncated(draft):
+    if tail_all_empty(draft) and looks_truncated(draft):
         _log.warning("eventnews_tail_empty_truncated", facts=len(draft.facts))
-    elif tail_gate_enabled() and tail_all_empty(draft):
+    elif tail_all_empty(draft):
         best = draft
         for attempt in range(MAX_RESAMPLES):
             _log.warning("eventnews_tail_resample", attempt=attempt + 1)

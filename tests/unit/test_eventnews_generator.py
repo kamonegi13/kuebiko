@@ -9,8 +9,6 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
-import pytest
-
 from src.eventnews.generator import build_prompt, generate_draft, select_members
 from src.eventnews.models import PROMPT_MEMBER_CAP, EventNewsDraft, FactItem, MemberArticle
 from src.tools.llm_client import LLMClient
@@ -80,21 +78,8 @@ class TestSelectMembers:
 
         assert [m.article_id for m in selected] == ["a2", "a1"]
 
-    def test_members_over_cap_are_omitted_and_counted(self) -> None:
-        members = [_member(f"a{i}", anchor_offset_hours=i) for i in range(PROMPT_MEMBER_CAP + 3)]
-
-        selected, omitted = select_members(members)
-
-        assert len(selected) == PROMPT_MEMBER_CAP
-        assert omitted == 3
-        # 同格 tier なので anchor_ts 昇順で最も古い PROMPT_MEMBER_CAP 件が残る
-        assert [m.article_id for m in selected] == [f"a{i}" for i in range(PROMPT_MEMBER_CAP)]
-
-    def test_recent_selection_keeps_first_reports_and_newest(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """EVENTNEWS_SELECT_RECENT=1: 第一報 2 件 + 最新の続報で埋める (2026-09-26)。"""
-        monkeypatch.setenv("EVENTNEWS_SELECT_RECENT", "1")
+    def test_members_over_cap_keeps_first_reports_and_newest(self) -> None:
+        """第一報 2 件 + 最新の続報で埋める (常時 ON)。"""
         n = PROMPT_MEMBER_CAP + 5
         members = [_member(f"a{i}", anchor_offset_hours=i) for i in range(n)]
 
@@ -104,8 +89,7 @@ class TestSelectMembers:
         assert [m.article_id for m in selected] == ["a0", "a1", *newest]
         assert omitted == 5
 
-    def test_recent_selection_is_noop_under_cap(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("EVENTNEWS_SELECT_RECENT", "1")
+    def test_recent_selection_is_noop_under_cap(self) -> None:
         members = [_member(f"a{i}", anchor_offset_hours=i) for i in range(4)]
 
         selected, _ = select_members(members)
@@ -159,16 +143,13 @@ class _FakeLLM:
 
 
 class TestGenerateDraft:
-    def test_generate_draft_returns_llm_structured_output(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # 尾部全空関門 (2026-09-13) は本テストの関心外 (fake は facts しか返さない)
-        monkeypatch.setenv("EVENTNEWS_TAIL_GATE", "0")
+    def test_generate_draft_returns_llm_structured_output(self) -> None:
         members = [_member("a1", summary="Actor abused CVE-2024-1234")]
         draft = EventNewsDraft(
             headline="h",
             bluf="b",
             facts=[FactItem(text="f1", source_index=1)],
+            unknowns=["u1"],
         )
         fake = _FakeLLM(draft)
 

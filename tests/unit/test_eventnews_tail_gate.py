@@ -71,11 +71,6 @@ def _run(llm: _FakeLLM) -> EventNewsDraft:
     return asyncio.run(generate_draft([_member()], "", cast(LLMClient, llm)))
 
 
-@pytest.fixture(autouse=True)
-def _gate_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("EVENTNEWS_TAIL_GATE", raising=False)
-
-
 def test_non_empty_tail_is_not_resampled() -> None:
     llm = _FakeLLM([_draft(unk=1)])
     _run(llm)
@@ -94,13 +89,6 @@ def test_limit_reached_keeps_draft_and_passes_through() -> None:
     result = _run(llm)
     assert llm.calls == 1 + MAX_RESAMPLES
     assert tail_all_empty(result)  # 保存は止めない (記録のみ)
-
-
-def test_gate_disabled_by_flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("EVENTNEWS_TAIL_GATE", "0")
-    llm = _FakeLLM([_draft()])
-    _run(llm)
-    assert llm.calls == 1
 
 
 class TestTruncatedDraftIsNotResampled:

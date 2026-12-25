@@ -15,7 +15,6 @@ ETH 等を持たず、事実の逐語 anchor も BLUF・要点には掛からな
 
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -26,8 +25,6 @@ from src.eventnews.models import EventNewsDraft, FactItem, MemberArticle
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
-
-MODE_ENV = "EVENTNEWS_UNIT_SWAP_FIX"
 
 #: 取り違えを見る暗号資産の記号 (ドルと並べて報じられる主なもの)。
 CRYPTO_SYMBOLS: tuple[str, ...] = ("ETH", "BTC", "USDT", "USDC", "SOL", "XRP", "TRX", "BNB")
@@ -62,11 +59,6 @@ _SCALES = {
     "万": 1e4,
     "億": 1e8,
 }
-
-
-def mode() -> str:
-    v = os.environ.get(MODE_ENV, "0").strip().lower()
-    return v if v in ("shadow", "1") else "0"
 
 
 def _value(digits: str, scale: str | None) -> float | None:
@@ -138,10 +130,7 @@ def _member_texts(members: Sequence[MemberArticle]) -> tuple[str, ...]:
 def apply_unit_swap_fix(
     draft: EventNewsDraft, members: Sequence[MemberArticle]
 ) -> tuple[EventNewsDraft, int]:
-    """旗に従って下書きを直す。shadow / 0 では draft を変えない (件数だけ数える)。"""
-    m = mode()
-    if m == "0":
-        return draft, 0
+    """金額の単位の取り違えを原文で直す (常時 ON)。"""
     dollars, crypto = source_amounts(_member_texts(members))
     if not dollars and not crypto:
         return draft, 0
@@ -163,10 +152,8 @@ def apply_unit_swap_fix(
         update[field] = fixed
     if not total:
         return draft, 0
-    _log.info("eventnews_unit_swap", mode=m, fixed=total)
-    if m != "1":
-        return draft, total
+    _log.info("eventnews_unit_swap", fixed=total)
     return draft.model_copy(update=update), total
 
 
-__all__ = ["MODE_ENV", "apply_unit_swap_fix", "fix_text", "mode", "source_amounts"]
+__all__ = ["apply_unit_swap_fix", "fix_text", "source_amounts"]

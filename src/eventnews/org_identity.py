@@ -47,12 +47,6 @@ if TYPE_CHECKING:
 _log = get_logger(__name__)
 
 ORG_IDENTITY_ENV = "EVENTNEWS_ORG_IDENTITY"
-#: 1 のとき、org_identity を学習したモデル (s26 系統、``task_prefix.STEP_TRAINED_ONLY_FAMILIES``) に
-#: 限り判定役に使う (既定 0 = SFT は拒否)。切替 (SW-S26) で 1 にする。
-SFT_JUDGE_ENV = "ORG_IDENTITY_SFT_JUDGE"
-#: 1 のとき、org の問いを Opus の基準 (親会社と子会社・運営会社とサービス名も同じ組織) の文面にする
-#: (既定 0 = 文面不変)。教師 (org_identity_s26) のラベルの基準に問いを合わせる。SW-S26 で 1 にする。
-ORG_QUESTION_V2_ENV = "ORG_IDENTITY_ORG_QUESTION_V2"
 #: Opus の判定の rubric (org-alias-d-v1) の「同じ組織」の定義。org の問い v2 の文面の SSoT。
 OPUS_SAME_ORG_CRITERIA = (
     "表記違い・略称・翻訳・旧社名・運営会社とそのサービス名・親会社と子会社は同じ組織"
@@ -100,8 +94,8 @@ def _flag_on(name: str) -> bool:
 
 
 def sft_judge_allowed(model: str) -> bool:
-    """SFT の判定役を通すか: 旗が 1 で、そのモデルが org_identity の印つきで学習した系統のとき。"""
-    return _flag_on(SFT_JUDGE_ENV) and bool(prefix_for(Step.ORG_IDENTITY_JUDGE, model))
+    """SFT の判定役を通すか: そのモデルが org_identity の印つきで学習した系統のとき (常時 ON)。"""
+    return bool(prefix_for(Step.ORG_IDENTITY_JUDGE, model))
 
 
 def org_identity_mode() -> Mode:
@@ -261,39 +255,30 @@ def _caution(use_v2: bool) -> str:
 
 
 def same_event_question(
-    name_a: str, ctx_a: str, name_b: str, ctx_b: str, *, v2: bool | None = None
+    name_a: str, ctx_a: str, name_b: str, ctx_b: str, *, v2: bool = True
 ) -> str:
-    """問い 1: 同じ事案の同じ被害者か (親会社・子会社・運営会社・サービス名まで含める)。
-
-    ``v2`` (None = 旗) が真なら注意書きだけ ``_CAUTION_V2`` にする。
-    """
-    use_v2 = _flag_on(ORG_QUESTION_V2_ENV) if v2 is None else v2
+    """問い 1: 同じ事案の同じ被害者か (親会社・子会社・運営会社・サービス名まで含める)。"""
     return (
         "2つの記事が同じサイバー事案を報じているかを調べています。次の2つの名前が、その事案の"
         "同じ被害者(同一組織、またはその親会社・子会社・運営会社・サービス名)を指すか判定して"
         "ください。\n"
-        + _caution(use_v2)
+        + _caution(v2)
         + _NAMES_AND_CONTEXTS.format(name_a=name_a, ctx_a=ctx_a, name_b=name_b, ctx_b=ctx_b)
         + "同じ事案の同じ被害者を指していますか?"
     )
 
 
 def same_org_question(
-    name_a: str, ctx_a: str, name_b: str, ctx_b: str, *, v2: bool | None = None
+    name_a: str, ctx_a: str, name_b: str, ctx_b: str, *, v2: bool = True
 ) -> str:
-    """問い 2: 同じ組織か (表記違い・略称・翻訳・旧社名は同じ、似た名前の別法人は違う)。
-
-    ``v2`` (None = 旗 ``ORG_IDENTITY_ORG_QUESTION_V2``) が真なら、同じ組織の定義を Opus の基準
-    (``OPUS_SAME_ORG_CRITERIA``: 運営会社とサービス名・親会社と子会社を足す) にする。
-    """
-    use_v2 = _flag_on(ORG_QUESTION_V2_ENV) if v2 is None else v2
-    criteria = OPUS_SAME_ORG_CRITERIA if use_v2 else _LEGACY_SAME_ORG_CRITERIA
+    """問い 2: 同じ組織か (表記違い・略称・翻訳・旧社名・親子・運営会社とサービス名)。"""
+    criteria = OPUS_SAME_ORG_CRITERIA if v2 else _LEGACY_SAME_ORG_CRITERIA
     return (
         "次の2つの組織名が、同じ組織を指しているか判定してください。"
         + criteria
         + "、別の組織(似た名前の別法人・同業他社・同時期に似た被害に遭った別法人を"
         "含む)は違います。\n"
-        + _caution(use_v2)
+        + _caution(v2)
         + _NAMES_AND_CONTEXTS.format(name_a=name_a, ctx_a=ctx_a, name_b=name_b, ctx_b=ctx_b)
         + "名前1と名前2は同じ組織ですか?"
     )

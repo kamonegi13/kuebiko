@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.eventnews import draft_fixes as df
 from src.eventnews.models import EventNewsDraft, FactItem
 
@@ -49,12 +47,7 @@ def _draft() -> EventNewsDraft:
     )
 
 
-def test_apply_respects_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(df.MODE_ENV, "shadow")
+def test_apply_fixes_always_on() -> None:
     d, counts = df.apply_draft_fixes(_draft())
-    assert counts == {"single_source": 1} and d.facts[0].text.endswith("報じている。")
-    monkeypatch.setenv(df.MODE_ENV, "1")
-    d, _ = df.apply_draft_fixes(_draft())
+    assert counts == {"single_source": 1}
     assert d.facts[0].text == "停止されたとされる。" and d.facts[0].source_index == 1
-    monkeypatch.delenv(df.MODE_ENV)
-    assert df.apply_draft_fixes(_draft())[1] == {}

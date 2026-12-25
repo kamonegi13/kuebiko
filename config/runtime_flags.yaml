@@ -674,15 +674,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: EVENTNEWS_DRAFT_FIXES
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: 24 案の当て直しで直した 6 行のうち 5 行が判定で誤りとされた行 (11-27)
-  doc: docs/eventnews_error_reduction.md
 - name: EVENTNEWS_ENTITY_GATE
   code_default: '0'
   compose_default: shadow
@@ -935,15 +926,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: EVENTNEWS_SELECT_RECENT
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 本文つきの再判定で合格 (今の状態 11:1・誤り 8 対 7、11-27) → 1
-  doc: docs/replay_prereg/eventnews_select_recent.md
 - name: EVENTNEWS_SINGLETON_RESCUE
   code_default: '1'
   compose_default: null
@@ -980,24 +962,6 @@ flags:
   decide_by: null
   decision: 1 回 (毎時) に作り直す上限。統合の再生成と時間予算を共有
   doc: src/eventnews/stale_regen.py
-- name: EVENTNEWS_TAIL_GATE
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: EVENTNEWS_UNIT_SWAP_FIX
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: 30 日 1,616 版の当て直しで直るのは実例 1 版 2 行だけ・誤直しは関門の修正後 0 (11-28)
-  doc: CLAUDE.md §7 (11-28)
 - name: EVENTNEWS_VERSION_EXTRACT_V2
   code_default: '0'
   compose_default: '1'
@@ -1529,24 +1493,6 @@ flags:
   decide_by: null
   decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: CLAUDE.md §7 (11-28)
-- name: ORG_IDENTITY_ORG_QUESTION_V2
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-10)
-- name: ORG_IDENTITY_SFT_JUDGE
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-10)
 - name: PAIR_MODEL_CHECK
   code_default: warn
   compose_default: warn

@@ -9,18 +9,10 @@ spotlight の tail_gate と同じ思想: 指示でなく関門、同一プロン
 
 from __future__ import annotations
 
-import os
-
 from src.eventnews.models import EventNewsDraft
 
-GATE_FLAG_ENV = "EVENTNEWS_TAIL_GATE"
 TAIL_FIELDS: tuple[str, ...] = ("discrepancies", "caveats", "unknowns")
 MAX_RESAMPLES = 2
-
-
-def gate_enabled() -> bool:
-    """関門の有効判定 (既定 ON)。``EVENTNEWS_TAIL_GATE=0`` で無効。"""
-    return os.environ.get(GATE_FLAG_ENV, "1").strip() not in ("0", "false", "False")
 
 
 def tail_score(draft: EventNewsDraft) -> int:
