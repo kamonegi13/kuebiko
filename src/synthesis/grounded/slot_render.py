@@ -28,8 +28,6 @@ from src.synthesis.grounded.length_gate import (
     should_drop_last_item,
 )
 from src.synthesis.grounded.occurrence_display import (
-    log_shadow,
-    occurrence_display_mode,
     occurrence_label,
     split_certainty_sentence,
 )
@@ -186,12 +184,12 @@ def has_banned(text: str) -> bool:
 def certainty_sentence(j: KeyJudgment) -> str:
     """判定の確度の定型文 (確度語と見立ての名をコードが付ける)。
 
-    ``SYNTHESIS_OCCURRENCE_DISPLAY=1`` では発生の印のある判定を「発生は…で確認されている」+
-    帰属の見立ての文に分ける (出力監査 11-28 P2、``occurrence_display``)。
+    発生の印のある判定は「発生は…で確認されている」+ 帰属の見立ての文に分ける
+    (出力監査 11-28 P2、``occurrence_display``)。
     """
     label = f"「{_hyp_label(j.leading_hypothesis)}」"
     occ = occurrence_label(j.confidence_basis)
-    if occ and occurrence_display_mode() == "1":
+    if occ:
         return split_certainty_sentence(j.confidence, j.leading_hypothesis, label, occ)
     tmpl = CERTAINTY_SENTENCE.get(j.confidence, CERTAINTY_SENTENCE["low"])
     return tmpl.format(label=label)
@@ -308,7 +306,6 @@ def _judgment_section(
     fit: bool,
 ) -> tuple[str, int, int]:
     """判定の行を並べた節。``fit`` なら上限に収める (末尾から簡潔に)。返り値は (文, 簡潔, 省略)。"""
-    log_shadow("slot_render", (occurrence_label(j.confidence_basis) for j in judgments))
     full = [render_judgment(j, *worlds[j.id], with_delta=j.id in moved_ids) for j in judgments]
     if not full:
         return (f"{empty}\n{tail}" if tail else empty), 0, 0

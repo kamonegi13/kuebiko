@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from src.logging_config import get_logger
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment
-from src.synthesis.grounded.occurrence_display import case_confidence_text, log_shadow
+from src.synthesis.grounded.occurrence_display import case_confidence_text
 from src.synthesis.grounded.pattern_case import PatternCase
 from src.synthesis.grounded.pattern_fallback import NO_MOVE_HEADLINE
 from src.synthesis.grounded.pattern_gates import GatedTexts
@@ -44,8 +44,6 @@ def _pattern_block(p: Pattern, text: str) -> str:
 
 
 def weight_section(plan: PatternPlan, gated: GatedTexts) -> str:
-    cases = [*(c for p in plan.patterns for c in p.cases), *(n.case for n in plan.notable)]
-    log_shadow("pattern_weight", (c.occurrence for c in [*cases, *plan.rest]))
     blocks = [_pattern_block(p, gated.pattern_texts[p.pattern_id]) for p in plan.patterns]
     for n in plan.notable:
         blocks.append(f"【注目の単独事案】{gated.pattern_texts[n.item_id]}\n{_case_line(n.case)}")

@@ -123,7 +123,6 @@ services:
       EVENTNEWS_MERGE_MAX_GAP_DAYS: ${EVENTNEWS_MERGE_MAX_GAP_DAYS:-60}
       LEDGER_SEED_CLUSTER_FILTER: ${LEDGER_SEED_CLUSTER_FILTER:-shadow}
       LEDGER_SEED_PROBE: ${LEDGER_SEED_PROBE:-shadow}
-      SYNTHESIS_OCCURRENCE_DISPLAY: ${SYNTHESIS_OCCURRENCE_DISPLAY:-shadow}
       SYNTHESIS_OVERALL_ASSESSMENT: ${SYNTHESIS_OVERALL_ASSESSMENT:-shadow}  # 冒頭の総括 (docs/synthesis_overall_assessment.md)
       SPOTLIGHT_TAIL_V2: ${SPOTLIGHT_TAIL_V2:-shadow}
       # スリープ復帰の時計の飛びを timeout の持ち時間から除く。off=従来 / shadow=飛びの検知をログに出すだけ(打ち切りは従来どおり) / on=延長
@@ -281,8 +280,6 @@ services:
       JP_VICTIM_IMPORTANCE_FLOOR: ${JP_VICTIM_IMPORTANCE_FLOOR:-shadow}
       EVENTNEWS_MERGE_HUB_RESCUE_BLOCK: ${EVENTNEWS_MERGE_HUB_RESCUE_BLOCK:-shadow}
       # 長い台帳 claim を状況総括で第 1 文に描く (0 / 1。書き込みの長さの関門は 11-28 撤去)
-      # 出典基盤を厳格な行だけで数える (0 / shadow / 1、2026-11-28)
-      SOURCE_BASIS_COUNTED: ${SOURCE_BASIS_COUNTED:-shadow}
       # モデルの誤りを独立に見つける影の記録 (0 / shadow、2026-12-17、出力不変)
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
       SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}

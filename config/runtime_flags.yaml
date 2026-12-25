@@ -231,15 +231,6 @@ flags:
   decide_by: '2026-12-10'
   decision: '12-03 以降に shadow の 12 窓以上を現行のパターン版と Opus で盲検比較 (事前登録 docs/replay_prereg/synthesis_overall_assessment.md)。合格で 1 (見出しが総括に置き換わり件数は「内訳:」の行へ。SYNTHESIS_HEADLINE_PATTERN の件数を先頭に置く文はこれで置き換える)'
   doc: docs/synthesis_overall_assessment.md
-- name: SYNTHESIS_OCCURRENCE_DISPLAY
-  code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-12'
-  decision: '表示だけの変更 (台帳の値は不変)。shadow の件数と、1 で描いた総括 1 本の目視の後に 1'
-  doc: CLAUDE.md §7 (11-28)
 - name: TITLE_ZH_RETRY
   code_default: '0'
   compose_default: shadow
@@ -1239,12 +1230,3 @@ flags:
   decide_by: '2026-12-25'
   decision: 'つなぎの関門 (jp_urgent の足が立った記事に「主題の組織自身の被害が確認されているか」を問い、1 で否なら jp_urgent を外して japan_watch へ)。事前登録の線は docs/design/per_org_record.md §8.1 (失う alert・否の適合・効き)。しきい値の項が無い間は argmax の未較正。戻しは SUBJECT_HARM_GATE=0'
   doc: 'docs/design/per_org_record.md'
-- name: SOURCE_BASIS_COUNTED
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: judging
-  decide_by: '2026-12-26'
-  decision: "shadow 2,077 件の new/old の確度の差を読んで 1 か決める (519 状況中 14 件が動く見込み)。期日を再設定 (12-18 台帳 D)"
-  doc: docs/replay_prereg/ledger_assign_polarity_1128.md

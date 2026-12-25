@@ -29,7 +29,7 @@ _ON_VALUES = ("1", "true", "yes", "on")
 # 永続化する shadow イベント名 (SSoT)。新しい shadow 旗を足したらここへ 1 行足す。
 SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_merge_closure_recheck",
-    "source_basis_counted_shadow",
+    # 11-28: 出典基盤を厳格な行だけで数える (SOURCE_BASIS_COUNTED、焼き込み済)
     "jp_victim_importance_floor",
     "eventnews_merge_hub_rescue_block",
     "subject_kind_gate",
@@ -65,7 +65,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "ledger_seed_cluster_filter_shadow",
     # 11-29: 開設の seed の問い (LEDGER_SEED_PROBE、evidence_link_probe の seed の層)
     "ledger_seed_probe_shadow",
-    "synthesis_occurrence_display_shadow",
     # 11-28: 状況総括の冒頭の総括 (docs/synthesis_overall_assessment.md)
     "synthesis_overall_assessment_shadow",
     "spotlight_tail_v2_shadow",

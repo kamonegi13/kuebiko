@@ -1,10 +1,8 @@
-"""発生の確度と帰属の確度の表示の分離 (SYNTHESIS_OCCURRENCE_DISPLAY、出力監査 11-28 P2)。"""
+"""発生の確度と帰属の確度の表示の分離 (出力監査 11-28 P2、常時 ON)。"""
 
 from __future__ import annotations
 
 from dataclasses import replace
-
-import pytest
 
 from src.synthesis.grounded.occurrence_display import (
     case_confidence_text,
@@ -36,15 +34,7 @@ def test_occurrence_label_reads_basis() -> None:
     assert occurrence_label("ACH=low / source_basis=high") == ""
 
 
-def test_flag_off_keeps_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SYNTHESIS_OCCURRENCE_DISPLAY", raising=False)
-    assert _case_line(_case("被害組織の公表")) == "- 架空社が不正アクセスを公表 (新規・低確度)"
-    j = replace(judgment("j1", confidence="low"), confidence_basis=BASIS)
-    assert certainty_sentence(j).startswith("見立ては")
-
-
-def test_flag_on_splits_occurrence_and_attribution(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_OCCURRENCE_DISPLAY", "1")
+def test_splits_occurrence_and_attribution() -> None:
     assert (
         _case_line(_case("被害組織の公表"))
         == "- 架空社が不正アクセスを公表 (新規・発生: 被害組織の公表・帰属: 低確度)"
@@ -57,8 +47,7 @@ def test_flag_on_splits_occurrence_and_attribution(monkeypatch: pytest.MonkeyPat
     assert "否定できない" not in text
 
 
-def test_flag_on_hides_occurrence_doubting_hypothesis(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_OCCURRENCE_DISPLAY", "1")
+def test_hides_occurrence_doubting_hypothesis() -> None:
     j = replace(
         judgment("j1", confidence="low"),
         confidence_basis=BASIS,
@@ -67,8 +56,7 @@ def test_flag_on_hides_occurrence_doubting_hypothesis(monkeypatch: pytest.Monkey
     assert certainty_sentence(j) == "発生は被害組織の公表で確認されている。"
 
 
-def test_no_mark_is_unchanged_even_when_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_OCCURRENCE_DISPLAY", "1")
+def test_no_mark_is_unchanged() -> None:
     j = judgment("j1", confidence="moderate")
     assert certainty_sentence(j).startswith("見立ては")
     assert case_confidence_text("moderate", "") == "中確度"

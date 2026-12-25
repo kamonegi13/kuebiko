@@ -1,4 +1,4 @@
-"""SOURCE_BASIS_COUNTED: 出典基盤を厳格な行だけで数える旗 (0 / shadow / 1)。"""
+"""出典基盤を厳格な行だけで数える (常時 ON、失敗時のみ全行に倒す)。"""
 
 from __future__ import annotations
 
@@ -50,40 +50,7 @@ def _run(store: _Store) -> tuple[SourceBasis, Any, str]:
     )
 
 
-def test_mode_defaults_to_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SOURCE_BASIS_COUNTED", raising=False)
-    assert sbc.source_basis_counted_mode() == "0"
-    monkeypatch.setenv("SOURCE_BASIS_COUNTED", "bogus")
-    assert sbc.source_basis_counted_mode() == "0"
-
-
-def test_off_uses_all_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SOURCE_BASIS_COUNTED", "0")
-    sb, _, _ = _run(_Store({"a1"}))
-    assert sb.confidence == "high"
-
-
-def test_shadow_keeps_output_and_logs(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SOURCE_BASIS_COUNTED", "shadow")
-    events: list[dict[str, Any]] = []
-    monkeypatch.setattr(
-        sbc._log,
-        "info",
-        lambda ev, **kw: events.append({"event": ev, **kw}),  # noqa: SLF001
-    )
-    sb, conf, _ = _run(_Store({"a1"}))
-    assert sb.confidence == "high"
-    assert len(events) == 1
-    e = events[0]
-    assert e["event"] == "source_basis_counted_shadow"
-    assert (e["old_basis"], e["new_basis"]) == ("high", "medium")
-    assert (e["all_rows"], e["counted_rows"]) == (3, 1)
-    assert e["old_confidence"] == conf
-    assert e["old_confidence"] != e["new_confidence"] or e["old_basis"] != e["new_basis"]
-
-
-def test_on_uses_strict_rows_plus_new(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SOURCE_BASIS_COUNTED", "1")
+def test_uses_strict_rows_plus_new() -> None:
     sb, _, _ = sbc.resolve_source_basis_confidence(
         repo=None,
         store=_Store({"a1"}),
@@ -96,8 +63,7 @@ def test_on_uses_strict_rows_plus_new(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sb.source_count == 2
 
 
-def test_failure_falls_back_to_old(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SOURCE_BASIS_COUNTED", "1")
+def test_failure_falls_back_to_old() -> None:
     sb, _, _ = _run(_Store(set(), fail=True))
     assert sb.confidence == "high"
 
