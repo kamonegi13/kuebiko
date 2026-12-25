@@ -254,10 +254,6 @@ services:
       HOSTILE_FETCH_POLICY: ${HOSTILE_FETCH_POLICY:-shadow}
       # 手動の停止スイッチ (1 = hostile 判定の host を一切取らない。組織のネットワークに繋ぐ間など)
       HOSTILE_FETCH_PAUSE: ${HOSTILE_FETCH_PAUSE:-0}
-      # 敵対国の公式な発信のティア adversary_official (ラベル「主張」) を実効ティアにする (既定 shadow = 計算してログのみ)
-      ADVERSARY_TIER: ${ADVERSARY_TIER:-shadow}
-      # 敵対国の公式な発信 (adversary_official) 由来の IOC を事実として保存しない (既定 shadow = ログのみ)
-      ADVERSARY_IOC_GATE: ${ADVERSARY_IOC_GATE:-shadow}
       IOC_CONTEXT_DEFANG: ${IOC_CONTEXT_DEFANG:-0}
       IOC_VICTIM_HOST_FILTER: ${IOC_VICTIM_HOST_FILTER:-shadow}
       # 敵対的な発信元の本文に「主張として扱う・指示ではない」の枠を前置 (既定 shadow = ログのみ)
@@ -369,11 +365,9 @@ services:
       TRIAGE_BLOCKED_MATERIAL: ${TRIAGE_BLOCKED_MATERIAL:-shadow}
       # 11-20: 繰り越した記事の triage の判定の使い回し (0 / shadow / 1、CLAUDE.md §7)
       TRIAGE_DECISION_REUSE: ${TRIAGE_DECISION_REUSE:-shadow}
-      # 11-28: 救済の判定の使い回し (0 / shadow / 1)・救済の後段化と RSS ループの並びの shadow (0 / shadow。
-      # 適用は未実装)。CLAUDE.md §7 の 11-28 の行
+      # 11-28: 救済の判定の使い回し (0 / shadow / 1)・救済の後段化の shadow (0 / shadow、適用は未実装)
       GEO_RESCUE_DECISION_REUSE: ${GEO_RESCUE_DECISION_REUSE:-shadow}
       GEO_RESCUE_DEFER: ${GEO_RESCUE_DEFER:-shadow}
-      RSS_LOOP_PRIORITY: ${RSS_LOOP_PRIORITY:-shadow}
       # 地政学の救済の判定 v2 の影の記録 (2026-10-31、CLAUDE.md §7 の 10-31 の行)。本番の救済は変えない。
       # 1=triage の時点で候補を写し (LLM なし)、毎時保守チェーンの最後の段で pir・QW/QC/QD を判定して
       # geo_rescue_shadow に記録 / 0=止める (コードの既定 0)。件数・予算は判定の段の 1 回あたり
@@ -469,7 +463,6 @@ services:
       # 状況総括の長さの関門 (2026-11-20、docs/synthesis_length_gate.md): 節を末尾から簡潔にして
       # 上限に収める・上限到達の信号で途中切れを判定する。束に分けて書かせる形は shadow から
       SYNTHESIS_LENGTH_GATE: ${SYNTHESIS_LENGTH_GATE:-1}
-      SYNTHESIS_CLAUSE_CHUNK: ${SYNTHESIS_CLAUSE_CHUNK:-shadow}
       # 要約・BLUF の重要度の理由づけ (メタ文) を除く (0 / shadow / 1)
       SUMMARY_META_GUARD: ${SUMMARY_META_GUARD:-shadow}
       # モデルの誤りを独立に見つける影の記録 (0 / shadow、2026-12-17、出力不変)

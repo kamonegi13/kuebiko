@@ -392,16 +392,9 @@ def _headline(clause: str, head: KeyJudgment | None, counts: dict[str, int]) -> 
 async def generate_clauses(
     *, llm: LLMClient, est: Estimate, period_label: str
 ) -> tuple[WireJudgmentClauses, RenderPlan]:
-    from src.synthesis.grounded.slot_chunk import chunk_mode, needs_chunks, write_chunked_clauses
-
     plan = build_render_plan(
         est=est, period_label=period_label, cot_notes=False, template=TEMPLATE_V9
     )
-    if chunk_mode() == "on" and needs_chunks(plan):
-        clauses, _ = await write_chunked_clauses(
-            llm=llm, est=est, plan=plan, period_label=period_label, template=TEMPLATE_V9
-        )
-        return clauses, plan
     clauses = await write_clauses(llm=llm, prompt=plan.prompt, est=est, period_label=period_label)
     return clauses, plan
 
@@ -464,19 +457,8 @@ async def render_slot_sections(
     *, llm: LLMClient, est: Estimate, period_label: str
 ) -> _WireSections:
     """on: v9 で部品を書かせ、節はコードが組む。"""
-    from src.synthesis.grounded.slot_chunk import chunk_mode, shadow_chunked
-
     clauses, plan = await generate_clauses(llm=llm, est=est, period_label=period_label)
-    sections, stats = assemble_with_gate(clauses, est=est, plan=plan, period_label=period_label)
-    if chunk_mode() == "shadow":
-        await shadow_chunked(
-            llm=llm,
-            est=est,
-            plan=plan,
-            period_label=period_label,
-            template=TEMPLATE_V9,
-            delivered_stats=stats.__dict__,
-        )
+    sections, _stats = assemble_with_gate(clauses, est=est, plan=plan, period_label=period_label)
     return sections
 
 

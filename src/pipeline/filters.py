@@ -28,15 +28,7 @@ from src.pipeline.geo_rescue_shadow import GeoRescueCandidate
 from src.pipeline.geo_rescue_v2 import V2Outcome, decide_v2, geo_rescue_v2_mode
 from src.pipeline.geo_rescue_v2 import log_outcome as log_v2_outcome
 from src.pipeline.grok_convert import _is_grok_article
-from src.pipeline.loop_priority import (
-    Candidate,
-    CarryoverStore,
-    defer_mode,
-    log_defer_shadow,
-    log_priority_shadow,
-    priority_mode,
-    url_key,
-)
+from src.pipeline.loop_priority import defer_mode, log_defer_shadow
 from src.pipeline.triage_material import (
     blocked_material_mode,
     mark_no_material,
@@ -335,7 +327,6 @@ async def _filter_by_triage(
 
     # importance ランクで並び替え。救済した記事は同じ重要度の中で後ろ (枠あふれで先に押し出す)
     importance_rank = {"high": 0, "medium": 1, "low": 2}
-    _shadow_loop_priority(decisions, rescued, keep_importance, max_keep, importance_rank)
     decisions.sort(key=lambda x: (importance_rank.get(x[1], 3), x[0].id in rescued))
 
     ingest_rule_v2 = _ingest_rule_v2_enabled()
@@ -420,35 +411,6 @@ async def _filter_by_triage(
         _log.warning("triage_shadow_run_failed", error=str(e)[:200])
 
     return survivors, len(skipped_ids), skipped_ids, triage_error_count, rejected, shadow_rows
-
-
-def _shadow_loop_priority(
-    decisions: list[tuple[Article, str, bool, str]],
-    rescued: set[str],
-    keep_importance: set[str],
-    max_keep: int,
-    importance_rank: dict[str, int],
-) -> None:
-    """RSS_LOOP_PRIORITY=shadow: 新しい並び (エイジング) で選んだ集合との差をログに出すだけ。"""
-    if priority_mode() != "shadow":
-        return
-    try:
-        evaluated = [d for d in decisions if d[1] in keep_importance]
-        store = CarryoverStore(RunHistoryRepository())
-        carried = store.bump([d[0].url or d[0].id for d in decisions])
-        candidates = [
-            Candidate(
-                article_id=a.id,
-                importance_rank=importance_rank.get(imp, 3),
-                is_analysis_only=a.id in rescued,
-                carried=carried.get(url_key(a.url or a.id), 0),
-                published=a.published,
-            )
-            for a, imp, _err, _reason in evaluated
-        ]
-        log_priority_shadow(candidates, max_keep, store=store)
-    except Exception as e:  # noqa: BLE001 — 記録の失敗は本処理を止めない
-        _log.warning("rss_loop_priority_shadow_failed", error_type=type(e).__name__)
 
 
 #: 救済の対象 = triage が地政学・軍事・外交を理由に落とした記事 (理由の欄で判定する)

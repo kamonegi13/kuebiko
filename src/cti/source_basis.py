@@ -444,36 +444,14 @@ SOURCE_TIER_MARKER: dict[str, str] = {
 }
 
 
-ENV_ADVERSARY_TIER = "ADVERSARY_TIER"
-_adversary_shadow_logged: set[str] = set()
-
-
-def adversary_tier_mode() -> Literal["off", "shadow", "on"]:
-    """``ADVERSARY_TIER``: 1 = 実効ティアにする / shadow (既定) = ログのみ / 0 = 無効。"""
-    raw = (os.environ.get(ENV_ADVERSARY_TIER) or "shadow").strip().lower()
-    if raw in ("0", "off", "false"):
-        return "off"
-    if raw in ("1", "on", "true"):
-        return "on"
-    return "shadow"
-
-
 def _adversary_pattern_match(title: str, host: str, p: _ReliabilityPatterns) -> bool:
     return _title_match(title, p.adversary_official_titles) or _host_match(
         host, p.adversary_official_hosts
     )
 
 
-def _log_adversary_shadow(key: str) -> None:
-    """shadow: 一致した source を 1 プロセスにつき 1 回だけログに出す (呼出頻度が高いため)。"""
-    if key in _adversary_shadow_logged:
-        return
-    _adversary_shadow_logged.add(key)
-    _log.info("adversary_tier_shadow", source=key, effective_tier_unchanged=True)
-
-
 def adversary_official_matches(feed_title: str, feed_url: str) -> bool:
-    """ADVERSARY_TIER の旗に関わらず、config の hosts / titles に一致するか (IOC 関門の判定用)。"""
+    """config の adversary_official の hosts / titles に一致するか (HOSTILE_PROMPT_FRAMING 用)。"""
     p = load_reliability_patterns()
     try:
         host = (urlparse(feed_url or "").hostname or "").lower()
@@ -507,14 +485,7 @@ def classify_source_tier(feed_title: str, feed_url: str, *, account_class: str =
         host = (urlparse(feed_url).hostname or "").lower()
     except ValueError:
         host = ""
-    # 敵対国の公式な発信は「事実」でなく「主張」(D1)。official/research より先に判定する。
-    # ADVERSARY_TIER=1 のときだけ実効ティアにする (shadow = ログのみで従来の判定のまま)。
-    if _adversary_pattern_match(title, host, p):
-        mode = adversary_tier_mode()
-        if mode == "on":
-            return "adversary_official"
-        if mode == "shadow":
-            _log_adversary_shadow(host or title)
+    # 敵対的発信元の実効ティアは UI 上書きのみ (HOSTILE_PROMPT_FRAMING は別途)
     if _title_match(title, p.social_titles) or _host_match(host, p.social_hosts):
         return "social"
     if _title_match(title, p.official_titles) or _host_match(host, p.official_hosts):

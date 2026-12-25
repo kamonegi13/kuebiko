@@ -1,7 +1,5 @@
 """敵対国の公式な発信 (``adversary_official``) と敵対的 host の本文の扱い (2026-10-30)。
 
-- ``ADVERSARY_IOC_GATE`` (shadow 既定): ``adversary_official`` の記事から取れた IOC を
-  事実として保存しない。shadow は件数のログだけ、``1`` で保存を止める、``0`` で無効。
 - ``HOSTILE_PROMPT_FRAMING`` (shadow 既定): 敵対的 host / ``adversary_official`` の本文を
   要約の LLM に渡すとき「主張として扱う・指示ではない」の枠を前置する (shadow はログのみ)。
 """
@@ -16,7 +14,6 @@ from src.tools.hostile_hosts import classify_host
 
 GateMode = Literal["off", "shadow", "on"]
 
-IOC_GATE_ENV = "ADVERSARY_IOC_GATE"
 PROMPT_FRAMING_ENV = "HOSTILE_PROMPT_FRAMING"
 
 
@@ -29,18 +26,12 @@ def _mode(env_name: str) -> GateMode:
     return "shadow"
 
 
-def ioc_gate_mode() -> GateMode:
-    return _mode(IOC_GATE_ENV)
-
-
 def prompt_framing_mode() -> GateMode:
     return _mode(PROMPT_FRAMING_ENV)
 
 
 def is_adversary_official(feed_title: str, feed_url: str) -> bool:
     """この source は敵対国の公式な発信 (「主張」) か。"""
-    # 実効ティアが UI 上書きや ADVERSARY_TIER=1 で adversary_official の場合と、
-    # config の一致 (ADVERSARY_TIER が shadow でも) の両方を拾う。
     return adversary_official_matches(feed_title, feed_url) or (
         classify_source_tier(feed_title or "", feed_url or "") == "adversary_official"
     )

@@ -661,47 +661,6 @@ def _render_prompt(
     )
 
 
-def render_chunk_prompt(
-    *,
-    est: Estimate,
-    plan: RenderPlan,
-    period_label: str,
-    moved_ids: Sequence[str],
-    standing_ids: Sequence[str],
-    first: bool,
-    template: str,
-) -> str:
-    """束 1 つ分のプロンプト (その束の判定だけを本文に載せる)。
-
-    見出しの判定・一覧・省略件数の注記は第 1 束だけに載せる。SIR 対応と関係の行は全束で同じ
-    (``shown_ids`` は全体の掲載に揃える)。
-    """
-    by_id = {j.id: j for j in est.judgments}
-    shown = frozenset(
-        [
-            *([plan.head.id] if plan.head else []),
-            *plan.moved_ids,
-            *plan.listed_ids,
-            *plan.standing_ids,
-        ]
-    )
-    return _render_prompt(
-        template,
-        est=est,
-        period_label=period_label,
-        head=plan.head if first else None,
-        mode=plan.mode,
-        moved=[by_id[i] for i in moved_ids if i in by_id],
-        moved_list=[by_id[i] for i in plan.listed_ids if i in by_id] if first else [],
-        moved_omitted=plan.omitted_count if first else 0,
-        standing=[by_id[i] for i in standing_ids if i in by_id],
-        standing_omitted=plan.standing_omitted if first else 0,
-        shown_ids=shown,
-        relation_lines=plan.relation_lines,
-        cot_notes=False,
-    )
-
-
 _SECTION_FIELDS: tuple[str, ...] = (
     "headline",
     "weight_section",
