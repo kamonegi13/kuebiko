@@ -141,6 +141,28 @@ def test_event_headline_unrelated_to_the_claim_is_not_used_as_title() -> None:
     assert first.title == "アルファ証券で侵害" and not first.title_from_event
 
 
+def test_hypothesis_flip_prefers_claim_over_stale_event_headline() -> None:
+    js = [
+        j(
+            "s-1",
+            "アルファ証券は顧客情報 2,557 件が流出したと確認した。",
+            delta="hypothesis_flip",
+        ),
+        j("s-2", "ガンマ商事で侵害。"),
+    ]
+    stale = (
+        EventHeadline(
+            "ev-a", 5, "2026-12-21T00:00:00", "アルファ証券で最大約 231 万件流出のおそれ"
+        ),
+    )
+    at = {"s-1": attrs(kinds=BREACH, headlines=stale), "s-2": attrs(kinds=BREACH)}
+    cases = build_patterns(js, at).patterns[0].cases
+    first = next(c for c in cases if c.judgment_ids == ("s-1",))
+    assert first.title == "アルファ証券は顧客情報 2,557 件が流出したと確認した"
+    assert not first.title_from_event
+    assert first.stated_count == 2557
+
+
 def test_title_without_event_is_full_first_sentence_never_truncated() -> None:
     long_claim = "あ" * 200 + "、" + "い" * 50 + "。続き。"
     js = [j("s-1", long_claim), j("s-2", "短い。")]

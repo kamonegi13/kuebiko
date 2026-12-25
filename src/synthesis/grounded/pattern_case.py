@@ -146,7 +146,13 @@ def make_case(
     rep = members[0]  # ranked 順の先頭 = 最も重い判定
     merged = merged_attrs(members, attrs)
     claims = tuple(j.claim for j in members)
-    event_title = best_event_headline(relevant_headlines(merged.event_headlines, claims))
+    # 見立て転換 (hypothesis_flip) 時は、事象ニュース側の古い見出しが新 claim の数値等を
+    # 上書きする (2026-12-25 w17 コナミスタイル) ため、最新 claim を題・件数に優先する
+    event_title = (
+        ""
+        if rep.delta_type == "hypothesis_flip"
+        else best_event_headline(relevant_headlines(merged.event_headlines, claims))
+    )
     title = event_title or first_full_sentence(rep.claim)
     case = PatternCase(
         judgment_ids=tuple(j.id for j in members),
