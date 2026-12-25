@@ -146,10 +146,17 @@ def fallback_overall(inp: OverallInputs) -> str:
     if inp.total.current == 0:
         return "今期は動いた事案が無かった。"
     if inp.patterns:
-        top = inp.patterns[0]
+        max_count = max(p.count for p in inp.patterns)
+        tops = [p for p in inp.patterns if p.count == max_count]
+        if len(tops) == 1:
+            return (
+                f"今期は動いた事案 {inp.total.current} 件のうち、{tops[0].label}が {max_count} 件で"
+                "最も多かった。"
+            )
+        labels = "・".join(p.label for p in tops)
         return (
-            f"今期は動いた事案 {inp.total.current} 件のうち、{top.label}が {top.count} 件で"
-            "最も多かった。"
+            f"今期は動いた事案 {inp.total.current} 件のうち、"
+            f"{labels}が各 {max_count} 件で多かった。"
         )
     return (
         f"今期は {inp.total.current} 件の事案が動いたが、同じ地域・種別にまとまる動きは無かった。"
@@ -172,7 +179,8 @@ def fallback_change(inp: OverallInputs) -> str:
     # 7 期間の窓では偶然の出入りが多く (11-28 の見本)、受け皿の文には載せない (LLM の材料には渡す)
     new = [e.label for e in inp.entities if e.status == "new" and e.category == "actor"][:3]
     if new and inp.history_windows:
-        head += f"直近 {inp.history_windows} 期間に無かった {('・'.join(new))} が現れた。"
+        names = "・".join(new)
+        head += f"直近 {inp.history_windows} 期間の抽出記録に無かった {names} が挙がった。"
     return head
 
 
@@ -185,9 +193,9 @@ def fallback_japan(inp: OverallInputs) -> str:
         text = "日本の組織に直接関わる動きは今期の材料に無い"
     if jp_moves:
         m = jp_moves[0]
-        conf = f"・{m.confidence}" if m.confidence else ""
+        conf = f" ({m.confidence})" if m.confidence else ""
         ans = m.answer.strip().rstrip("。")
-        head = f"常設の問い「{m.question}」の判定を更新 ({m.move}{conf})"
+        head = f"常設の問い「{m.question}」の記録を更新{conf}"
         text += f"。{head}: {ans}" if ans else f"。{head}"
     return text + "。"
 

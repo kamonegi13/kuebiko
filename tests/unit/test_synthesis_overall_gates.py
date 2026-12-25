@@ -180,7 +180,7 @@ def test_fallback_uses_only_inputs() -> None:
         out.overall == "今期は動いた事案 8 件のうち、日本の侵害・情報漏えいが 5 件で最も多かった。"
     )
     assert "動いた事案の総数は 3 件から 8 件に増加した" in out.change
-    assert "直近 7 期間に無かった Fox Kitten が現れた" in out.change
+    assert "直近 7 期間の抽出記録に無かった Fox Kitten が挙がった" in out.change
     assert out.japan == "日本では 5 件の事案が動いた (うち S3 1 件)。"
     assert set(out.replaced) == {"overall", "change", "japan"}
 
@@ -194,15 +194,40 @@ def test_fallback_without_comparison_states_why() -> None:
 def test_fallback_mentions_japan_standing_move() -> None:
     move = StandingMove(
         "日本の組織に対する金銭目的は悪化しているか",
-        "強まった",
+        "拡大",
         "",
         "中確度",
         "直接証拠は依然として無い。",
     )
     out = fallback_texts(_inp(standing=(move,)))
     assert (
-        "常設の問い「日本の組織に対する金銭目的は悪化しているか」の判定を更新 (強まった・中確度): "
+        "常設の問い「日本の組織に対する金銭目的は悪化しているか」の記録を更新 (中確度): "
         "直接証拠は依然として無い。" in out.japan
+    )
+    assert "拡大" not in out.japan
+
+
+def test_fallback_overall_picks_max_count_and_handles_ties() -> None:
+    from dataclasses import replace
+
+    overseas_top = replace(
+        _inp(total=(13, None), comparable=False),
+        patterns=(
+            PatternLine("日本の侵害・情報漏えい", 2, 2),
+            PatternLine("海外の侵害・情報漏えい", 7, 1),
+        ),
+    )
+    assert "海外の侵害・情報漏えいが 7 件で最も多かった" in fallback_texts(overseas_top).overall
+    tied = replace(
+        _inp(total=(10, None), comparable=False),
+        patterns=(
+            PatternLine("日本の侵害・情報漏えい", 4, 1),
+            PatternLine("海外の侵害・情報漏えい", 4, 1),
+        ),
+    )
+    assert (
+        "日本の侵害・情報漏えい・海外の侵害・情報漏えいが各 4 件で多かった"
+        in fallback_texts(tied).overall
     )
 
 
