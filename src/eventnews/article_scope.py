@@ -14,7 +14,8 @@ docs/eventnews_sameness_cues.md §3.2) が、誤って single を multi には�
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from enum import StrEnum
 from typing import Any, Protocol
 
@@ -132,3 +133,21 @@ class ChainedScopeProvider:
 def roundup_only_provider(kinds: Mapping[str, str]) -> KindScopeProvider:
     """今の本番の規則 (まとめ記事 = 種別 roundup は群化に参加しない) だけを写した仮の provider。"""
     return KindScopeProvider({a: k for a, k in kinds.items() if k == "roundup"})
+
+
+class _BorrowedConnRepo:
+    """既存の開いた DB 接続を閉じずに ``DecisionStore`` へ渡す薄い受け口。"""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    @contextmanager
+    def _connect(self) -> Iterator[Any]:
+        yield self._conn
+
+
+def lookup_scopes_from_conn(conn: Any, article_ids: Sequence[str]) -> Mapping[str, ArticleScope]:
+    """開いた DB 接続から ``article_scope`` 記録をバッチ読取する (LLM 呼出 0、失敗は空)。"""
+    if not article_ids:
+        return {}
+    return SemanticGateScopeProvider(_BorrowedConnRepo(conn)).scopes(article_ids)

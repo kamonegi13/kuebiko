@@ -98,13 +98,31 @@ class NotableCard:
     url: str
 
 
-def is_subject(cve: str, title: str, *, n_cves: int, is_roundup: bool) -> bool:
-    """記事が ``cve`` を主題としているか。まとめ記事は除き、見出しに出る or 唯一の CVE なら主題。"""
-    if is_roundup:
+def is_subject(
+    cve: str,
+    title: str,
+    *,
+    n_cves: int,
+    is_roundup: bool,
+    scope: str | None = None,
+    summary: str = "",
+) -> bool:
+    """記事が ``cve`` を主題としているか。
+
+    ``scope`` (``article_scope`` 共有判定: ``single`` / ``bulletin`` / ``multi`` / ``none``) を
+    渡すと、``multi`` と ``none`` は主題外とし、``bulletin`` は複数 CVE でも見出し一致・単独
+    出現を維持する (``unknown`` / ``None`` は従来の ``is_roundup`` 判定へフォールバック)。
+    """
+    if scope in ("multi", "none"):
         return False
-    if cve.upper() in title.upper():
+    if scope in (None, "unknown") and is_roundup:
+        return False
+    cve_u = cve.upper()
+    if cve_u in title.upper():
         return True
-    return n_cves == 1
+    if n_cves == 1:
+        return True
+    return scope == "single" and bool(summary) and cve_u in summary.upper()
 
 
 def _kev_evidence(kev_added: date | None, article_ts: datetime) -> bool:

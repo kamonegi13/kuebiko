@@ -6,12 +6,13 @@ LLM は使わない。窓は事象時刻の錨 (``event_time``) で切り、arti
 
 from __future__ import annotations
 
+import os
+import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-import re
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from src.cti.roundup_detector import is_roundup_article
@@ -36,6 +37,33 @@ _IN_CHUNK = 400
 _NVD_DETAIL = "https://nvd.nist.gov/vuln/detail/{cve}"
 _CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
 _JP_ADVISORY_HOSTS = ("jvn.jp", "jpcert.or.jp", "ipa.go.jp")
+_SUBJECT_SCOPE_V2_ENV = "VULN_SUBJECT_SCOPE_V2"
+SubjectScopeMode = Literal["0", "shadow", "1"]
+
+
+def vuln_subject_scope_v2_mode() -> SubjectScopeMode:
+    """``VULN_SUBJECT_SCOPE_V2`` (既定 ``0``)。未知の値は ``0`` に倒す。"""
+    raw = os.environ.get(_SUBJECT_SCOPE_V2_ENV, "0").strip().lower()
+    if raw == "shadow":
+        return "shadow"
+    if raw == "1":
+        return "1"
+    return "0"
+
+
+def _load_summaries(con: Any, article_ids: Sequence[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for chunk in _chunks(list(dict.fromkeys(article_ids))):
+        ph = ",".join(["?"] * len(chunk))
+        try:
+            for r in con.execute(
+                f"SELECT article_id, summary FROM articles WHERE article_id IN ({ph})",  # noqa: S608
+                tuple(chunk),
+            ).fetchall():
+                out[str(r["article_id"])] = str(r["summary"] or "")
+        except Exception:  # noqa: BLE001 — 最小スキーマでは summary 無しでも継続
+            return {}
+    return out
 
 
 def _infer_jp_signal(raw_jp: str, url: str) -> str:
@@ -91,7 +119,14 @@ def _load_rows(con: Any, since: datetime, until: datetime) -> list[Any]:
     return list(con.execute(sql, (since.isoformat(), until.isoformat())).fetchall())
 
 
-def build_evidences(rows: Iterable[Any], kev_dates: dict[str, date | None]) -> list[CveEvidence]:
+def build_evidences(
+    rows: Iterable[Any],
+    kev_dates: dict[str, date | None],
+    *,
+    scopes: Mapping[str, str] | None = None,
+    summaries: Mapping[str, str] | None = None,
+    scope_mode: SubjectScopeMode = "0",
+) -> list[CveEvidence]:
     """行を CVE ごとの主題記事の証拠にする。まとめ記事・列挙の CVE は主題にしない。"""
     cves_of: dict[str, set[str]] = defaultdict(set)
     materialized = list(rows)
@@ -103,7 +138,30 @@ def build_evidences(rows: Iterable[Any], kev_dates: dict[str, date | None]) -> l
         aid = str(r["article_id"])
         title = str(r["title"] or "")
         roundup = is_roundup_article(title, kind=r["kind"], category=r["category"])
-        if not is_subject(cve, title, n_cves=len(cves_of[aid]), is_roundup=roundup):
+        legacy_ok = is_subject(cve, title, n_cves=len(cves_of[aid]), is_roundup=roundup)
+        if scope_mode == "0":
+            keep = legacy_ok
+        else:
+            sc = (scopes or {}).get(aid)
+            v2_ok = is_subject(
+                cve,
+                title,
+                n_cves=len(cves_of[aid]),
+                is_roundup=roundup,
+                scope=sc,
+                summary=(summaries or {}).get(aid, ""),
+            )
+            if legacy_ok != v2_ok:
+                _log.info(
+                    "vuln_subject_scope_v2_shadow",
+                    article_id=aid,
+                    cve=cve,
+                    scope=sc or "unknown",
+                    legacy=legacy_ok,
+                    v2=v2_ok,
+                )
+            keep = v2_ok if scope_mode == "1" else legacy_ok
+        if not keep:
             continue
         ts = _parse_ts(r["ts"])
         if ts is None:
@@ -281,7 +339,19 @@ def notable_cards_at(
     if not times:
         return []
     since = min(times) - timedelta(days=LOOKBACK_DAYS)
-    base = build_evidences(_load_rows(con, since, max(times)), get_kev_added_dates())
+    rows = _load_rows(con, since, max(times))
+    scope_mode = vuln_subject_scope_v2_mode()
+    scopes: dict[str, str] = {}
+    summaries: dict[str, str] = {}
+    if scope_mode != "0" and rows:
+        from src.eventnews.article_scope import lookup_scopes_from_conn
+
+        aids = [str(r["article_id"]) for r in rows]
+        scopes = {k: v.value for k, v in lookup_scopes_from_conn(con, aids).items()}
+        summaries = _load_summaries(con, aids)
+    base = build_evidences(
+        rows, get_kev_added_dates(), scopes=scopes, summaries=summaries, scope_mode=scope_mode
+    )
     prepared = [_prepare(base, t) for t in times]
     roots_all = _event_roots(con, sorted(set().union(*(p.live_ids for p in prepared))))
     per_time: list[tuple[_Prepared, dict[str, str]]] = []

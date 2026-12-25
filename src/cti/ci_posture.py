@@ -75,12 +75,31 @@ _NONTHREAT_PATTERN = re.compile(
 )
 
 
-def is_nonthreat_mishap(title: str) -> bool:
-    """title が非敵対事象 (事務事故) を示すか。敵対語が併記される場合は脅威扱いを維持する。"""
+_ADVERSARIAL_PATTERN = re.compile("不正アクセス|ランサム|マルウェア|攻撃|標的|フィッシング|侵入")
+_ADVERSARIAL_ACTORS: frozenset[str] = frozenset({"state", "criminal"})
+_ADVERSARIAL_CATEGORIES: frozenset[str] = frozenset({"ransomware", "malware"})
+_INTRUSION_IMPACTS: frozenset[str] = frozenset({"data_leak", "outage", "system_compromise"})
+
+
+def is_nonthreat_mishap(
+    title: str,
+    *,
+    summary: str = "",
+    actor: str = "",
+    category: str = "",
+) -> bool:
+    """title が非敵対事象 (事務事故) を示すか。敵対語が併記される場合は脅威扱いを維持する。
+
+    任意引数 (``summary`` / ``actor`` / ``category``) を渡すと、見出しに敵対語が無くても
+    要約や軸に敵対性の根拠があれば脅威扱いを維持する (既定値は従来の title のみ判定と同一)。
+    """
     if not _NONTHREAT_PATTERN.search(title):
         return False
+    if actor in _ADVERSARIAL_ACTORS or category in _ADVERSARIAL_CATEGORIES:
+        return False
+    text = f"{title}\n{summary}" if summary else title
     # 敵対の明示があれば脅威側に倒す (例: 「不正アクセス後に誤って公開」)
-    return not re.search("不正アクセス|ランサム|マルウェア|攻撃|標的|フィッシング|侵入", title)
+    return not _ADVERSARIAL_PATTERN.search(text)
 
 
 # 統計・調査・回顧記事 (事象でない)。「原因調査」等の実事案表現に誤爆しないよう複合語のみ。
@@ -88,11 +107,6 @@ _SURVEY_PATTERN = re.compile(
     "実態調査|意識調査|調査結果|調査レポート|アンケート|統計|白書|漏えい率|"
     r"\d+[%％]が|\d+割が|が語った|インタビュー"
 )
-
-
-def is_survey_or_statistics(title: str) -> bool:
-    """title が統計・調査・回顧記事 (個別の新規事象でない) を示すか。board の観測対象外。"""
-    return _SURVEY_PATTERN.search(title) is not None
 
 
 # ブランド詐称 (事業者を装う顧客標的の詐欺)。事業者システムへの侵入ではないため
@@ -104,11 +118,43 @@ _INTRUSION_EVIDENCE_PATTERN = re.compile(
 )
 
 
-def is_brand_impersonation(title: str) -> bool:
-    """title が事業者ブランド詐称 (顧客標的・侵入なし) を示すか。"""
+def is_survey_or_statistics(
+    title: str,
+    *,
+    scope: str | None = None,
+    event_kind: str = "",
+) -> bool:
+    """統計・調査・回顧記事 (個別の新規事象でない) か。board の観測対象外。
+
+    ``event_kind="stats"`` や ``scope="none"`` (article_scope 共有判定) があれば優先し、
+    未取得時は従来の ``title`` 正規表現へフォールバックする (``fail_open``)。
+    """
+    if event_kind == "stats":
+        return True
+    if scope == "none":
+        return _INTRUSION_EVIDENCE_PATTERN.search(title) is None
+    if scope in ("single", "bulletin"):
+        return False
+    return _SURVEY_PATTERN.search(title) is not None
+
+
+def is_brand_impersonation(
+    title: str,
+    *,
+    summary: str = "",
+    impact: str = "",
+    victim_harm: bool | None = None,
+) -> bool:
+    """title が事業者ブランド詐称 (顧客標的・侵入なし) を示すか。
+
+    任意引数を渡すと ``summary`` / ``impact`` / ``victim_harm`` から侵入実害を確認して維持する。
+    """
     if not _IMPERSONATION_PATTERN.search(title):
         return False
-    return not _INTRUSION_EVIDENCE_PATTERN.search(title)
+    if victim_harm is True or impact in _INTRUSION_IMPACTS:
+        return False
+    text = f"{title}\n{summary}" if summary else title
+    return not _INTRUSION_EVIDENCE_PATTERN.search(text)
 
 
 # ---------- 報道クラスタ集約 ----------

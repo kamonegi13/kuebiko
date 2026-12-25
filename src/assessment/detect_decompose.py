@@ -61,6 +61,8 @@ _log = get_logger(__name__)
 DecomposeMode = Literal["0", "shadow", "1"]
 _MODE_ENV = "DETECT_DECOMPOSE"
 _WRITER_GATES_ENV = "DETECT_WRITER_GATES"
+_NONCLAIM_GATE_ENV = "DETECT_NONCLAIM_GATE"
+_NONCLAIM_REASON = "non_claim:article_scope_none"
 _TEMPLATE = "synthesis/detect_cluster_claim.j2"
 #: claim の最大字数 (プロンプトの「最大 200 字」。超過は契約で落とさず後段で切り詰める)
 CLAIM_MAX_CHARS = 200
@@ -116,6 +118,25 @@ def writer_gates_mode() -> DecomposeMode:
     if raw == "1":
         return "1"
     return "0"
+
+
+def nonclaim_gate_mode() -> DecomposeMode:
+    """``DETECT_NONCLAIM_GATE`` (既定 ``0``)。全記事 ``article_scope=none`` の塊をスキップ。"""
+    raw = os.environ.get(_NONCLAIM_GATE_ENV, "0").strip().lower()
+    if raw == "shadow":
+        return "shadow"
+    if raw == "1":
+        return "1"
+    return "0"
+
+
+def _nonclaim_reason(
+    cluster: Sequence[str], scope_for: Callable[[Sequence[str]], Mapping[str, str]] | None
+) -> str | None:
+    if scope_for is None or not cluster:
+        return None
+    got = scope_for(cluster)
+    return _NONCLAIM_REASON if all(got.get(a) == "none" for a in cluster) else None
 
 
 class ClusterClaimWire(BaseModel):
@@ -227,6 +248,7 @@ async def decompose_candidates(
     grounding_text: Callable[[Sequence[str]], GroundingSources | str] | None = None,
     enforce_grounding: bool = False,
     tier_by_aid: Mapping[str, int] | None = None,
+    scope_for: Callable[[Sequence[str]], Mapping[str, str]] | None = None,
 ) -> DecomposeResult:
     """候補を塊化 → 合流 → 残りの塊だけ claim を書く (本番の部品はすべて引数で受ける)。
 
@@ -282,15 +304,19 @@ async def decompose_candidates(
                 )
             )
             continue
+        nc_mode = nonclaim_gate_mode()
+        nonclaim = _nonclaim_reason(ids, scope_for) if nc_mode != "0" else None
+        if nonclaim and nc_mode == "1" and enforce_grounding:
+            outcomes.append(
+                ClusterOutcome(cluster=ids, action="skip", reason=nonclaim, fidelity=(nonclaim,))
+            )
+            continue
         written += 1
-        outcome = await _write_one(
-            ids,
-            write_claim,
-            text,
-            enforce_grounding,
-            gates,
-            (f"one_off:{one_off}",) if one_off else (),
+        preflags = (
+            *((f"one_off:{one_off}",) if one_off else ()),
+            *((nonclaim,) if nonclaim else ()),
         )
+        outcome = await _write_one(ids, write_claim, text, enforce_grounding, gates, preflags)
         wasted += outcome.action != "open"
         outcomes.append(outcome)
     if overflow:
@@ -702,6 +728,11 @@ async def run_decompose(
             period_label=inp.period_label,
         )
 
+    scope_map: dict[str, str] = {}
+    if nonclaim_gate_mode() != "0":
+        from src.eventnews.article_scope import SemanticGateScopeProvider
+
+        scope_map = {k: v.value for k, v in SemanticGateScopeProvider(inp.repo).scopes(ids).items()}
     result = await decompose_candidates(
         candidate_ids=ids,
         ml_scores=inp.ml_scores,
@@ -729,6 +760,7 @@ async def run_decompose(
             by_id, summaries, bodies, feed_titles, cluster
         ),
         enforce_grounding=enforce_grounding,
+        scope_for=(lambda cluster: scope_map) if scope_map else None,
     )
     if blocked_clusters:
         _log.info("detect_merge_conflict_blocked", clusters=len(blocked_clusters))

@@ -233,6 +233,15 @@ flags:
   decide_by: null
   decision: '11-28 に 1 (前夜の既報の再掲 163→0、docs/replay_prereg/delivery_audit_fixes_1128.md)'
   doc: docs/replay_prereg/delivery_audit_fixes_1128.md §B
+- name: CI_POSTURE_SIGNAL_V2
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|shadow|1
+  state: 'off'
+  decide_by: null
+  decision: 'Phase 1 で層化標本較正後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.A)'
+  doc: 'docs/design/s27_structural_gates_design_1225.md'
 - name: CLAIM_DIRECTION_PROBE
   code_default: '0'
   compose_default: shadow
@@ -566,6 +575,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-10)
+- name: DETECT_NONCLAIM_GATE
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|shadow|1
+  state: 'off'
+  decide_by: null
+  decision: '全記事 article_scope=none の塊を非主張としてスキップ。Phase 1 で被覆率・漏れ実測後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.D)'
+  doc: 'docs/design/s27_structural_gates_design_1225.md'
 - name: DETECT_PRIORITY_ORDER
   code_default: '0'
   compose_default: '1'
@@ -1268,6 +1286,15 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-05)
+- name: IMPORTANCE_RECOVERY_SUMMARY_V2
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'Phase 1 で層化評価合格後に 1 化＋RULE_VERSION 更新 (docs/design/s27_structural_gates_design_1225.md §2.B)'
+  doc: 'docs/design/s27_structural_gates_design_1225.md'
 - name: IMPORTANCE_V2_RECORD
   code_default: '1'
   compose_default: null
@@ -2294,6 +2321,15 @@ flags:
   decide_by: '2026-12-12'
   decision: 'shadow の vuln_extra_basis_shadow (changed=true) の記事を読み 1 にするか決める。1 の前に DB のルールセットへ V2.vuln_extra を足す (scripts/apply_m3b_routing_rules.py --apply)。12-03: 法執行・まとめ・被害なしの配布経路を除外し、重要インフラへの国家系の確認済み被害 (state_on_critical_harm) を足した (規則の値リストが変わったので DB へは足した後のルールで投入)'
   doc: '利用者判断 11-29 (4)、src/cti/vuln_extra_basis.py'
+- name: VULN_SUBJECT_SCOPE_V2
+  code_default: '0'
+  compose_default: null
+  prod_expected: null
+  values: 0|shadow|1
+  state: 'off'
+  decide_by: null
+  decision: 'article_scope と summary を CVE 主題判定に併用。Phase 1 層化評価後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.C)'
+  doc: 'docs/design/s27_structural_gates_design_1225.md'
 - name: ALERT_JP_URGENT
   code_default: '0'
   compose_default: shadow

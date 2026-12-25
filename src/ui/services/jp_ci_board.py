@@ -22,12 +22,14 @@ DB access は geo_cyber_map と同じ bare-connection + SQLite dialect (translat
 
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from src.cti.attack_catalog import is_ics_technique
 from src.cti.ci_operator_roster import classify_org, designated_counts_by_sector
@@ -73,6 +75,64 @@ _ALLY_ISOS: frozenset[str] = frozenset({"US", "TW", "KR", "GB", "AU"})
 # 1 分野 1 段階あたりの表示上限 (bound)。counts は全数を保持。
 _PER_STAGE_CAP = 6
 _FETCH_CAP = 800
+_CI_SIGNAL_V2_ENV = "CI_POSTURE_SIGNAL_V2"
+_CI_SIGNAL_CHUNK = 400
+CiSignalMode = Literal["0", "shadow", "1"]
+
+
+def ci_posture_signal_v2_mode() -> CiSignalMode:
+    """``CI_POSTURE_SIGNAL_V2`` (既定 ``0``)。未知の値は ``0`` に倒す。"""
+    raw = os.environ.get(_CI_SIGNAL_V2_ENV, "0").strip().lower()
+    if raw == "shadow":
+        return "shadow"
+    if raw == "1":
+        return "1"
+    return "0"
+
+
+def _load_ci_signals(con: Any, article_ids: list[str]) -> dict[str, dict[str, str]]:
+    """``article_scope`` / ``article_kinds`` / ``article_severity_axes`` を fail-open 読取。"""
+    from src.eventnews.article_scope import lookup_scopes_from_conn
+
+    ids = list(dict.fromkeys(article_ids))
+    out: dict[str, dict[str, str]] = {}
+    if not ids:
+        return out
+    for aid, sc in lookup_scopes_from_conn(con, ids).items():
+        out.setdefault(aid, {})["scope"] = sc.value
+    for i in range(0, len(ids), _CI_SIGNAL_CHUNK):
+        chunk = ids[i : i + _CI_SIGNAL_CHUNK]
+        ph = ",".join(["?"] * len(chunk))
+        try:
+            for row in con.execute(
+                f"SELECT article_id, kind FROM article_kinds WHERE article_id IN ({ph})",  # noqa: S608
+                tuple(chunk),
+            ).fetchall():
+                out.setdefault(str(row["article_id"]), {})["event_kind"] = str(row["kind"] or "")
+        except Exception:  # noqa: BLE001 — 任意表が無くても現行挙動へ戻す
+            pass
+        try:
+            for row in con.execute(
+                "SELECT article_id, actor, impact FROM article_severity_axes"  # noqa: S608
+                f" WHERE article_id IN ({ph})",
+                tuple(chunk),
+            ).fetchall():
+                slot = out.setdefault(str(row["article_id"]), {})
+                slot["actor"] = str(row["actor"] or "")
+                slot["impact"] = str(row["impact"] or "")
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def _eval_ci_flag(
+    *, aid: str, gate: str, legacy: bool, v2: bool, mode: CiSignalMode
+) -> bool:
+    if mode == "0":
+        return legacy
+    if legacy != v2:
+        _log.info("ci_posture_signal_v2_shadow", article_id=aid, gate=gate, legacy=legacy, v2=v2)
+    return v2 if mode == "1" else legacy
 
 
 def _connect(db_path: Path) -> Any:
@@ -200,6 +260,9 @@ def _collect_article_buckets(
     potential_rows: list[Any],
     entmap: dict[str, dict[str, list[str]]],
     kev_set: frozenset[str],
+    *,
+    signals: Mapping[str, Mapping[str, str]] | None = None,
+    signal_mode: CiSignalMode = "0",
 ) -> tuple[
     dict[str, dict[str, list[dict[str, Any]]]],
     dict[str, int],
@@ -221,7 +284,21 @@ def _collect_article_buckets(
     for r in observed_rows:
         aid = str(r["article_id"])
         title = str(r["title"] or "")
-        if is_survey_or_statistics(title) or is_brand_impersonation(title):
+        summary = str(r["summary"] or "")
+        sig = (signals or {}).get(aid, {})
+        survey_legacy = is_survey_or_statistics(title)
+        survey_v2 = is_survey_or_statistics(
+            title, scope=sig.get("scope"), event_kind=sig.get("event_kind", "")
+        )
+        imp_legacy = is_brand_impersonation(title)
+        imp_v2 = is_brand_impersonation(title, summary=summary, impact=sig.get("impact", ""))
+        drop_survey = _eval_ci_flag(
+            aid=aid, gate="survey", legacy=survey_legacy, v2=survey_v2, mode=signal_mode
+        )
+        drop_imp = _eval_ci_flag(
+            aid=aid, gate="impersonation", legacy=imp_legacy, v2=imp_v2, mode=signal_mode
+        )
+        if drop_survey or drop_imp:
             continue  # 統計・調査・回顧記事 / ブランド詐称は事業者への事象ではない
         ents = entmap.get(aid, {})
         orgs = [o for o in ents.get("victim_org", []) if o]
@@ -248,7 +325,16 @@ def _collect_article_buckets(
             nisc = nisc_sector_for(r["sector"], title, str(r["summary"] or ""))
         if nisc is None or nisc not in buckets:
             continue
-        if is_nonthreat_mishap(title):
+        mishap_legacy = is_nonthreat_mishap(title)
+        mishap_v2 = is_nonthreat_mishap(
+            title,
+            summary=summary,
+            actor=sig.get("actor", ""),
+            category=str(r["category"] or ""),
+        )
+        if _eval_ci_flag(
+            aid=aid, gate="mishap", legacy=mishap_legacy, v2=mishap_v2, mode=signal_mode
+        ):
             if not is_peripheral:
                 if r["feed_title"]:
                     sources[nisc].append(str(r["feed_title"]))
@@ -533,6 +619,8 @@ def build_jp_ci_board(
     kev_set = get_kev_cve_set()
 
     jp_filter = "AND (victim_country_iso = 'JP' OR posted_channel = 'japan_watch')"
+    signal_mode = ci_posture_signal_v2_mode()
+    signals: dict[str, dict[str, str]] = {}
     con = _connect(db_path)
     try:
         observed_rows = _fetch_rows(con, _OBSERVED_CATEGORIES, jp_filter, since, None)
@@ -549,11 +637,18 @@ def build_jp_ci_board(
         entmap = _entities_for(
             con, all_ids, ("victim_org", "ttp", "affected_product", "cve", "actor")
         )
+        if signal_mode != "0":
+            signals = _load_ci_signals(con, all_ids)
     finally:
         con.close()
 
     buckets, nonthreat, sources, peripheral = _collect_article_buckets(
-        observed_rows, potential_rows, entmap, kev_set
+        observed_rows,
+        potential_rows,
+        entmap,
+        kev_set,
+        signals=signals,
+        signal_mode=signal_mode,
     )
     snap = _fetch_snapshot(window_days, db_path)  # actor レーン + 行動レーンで共有
     actor_items = _collect_actor_items(snap)
@@ -561,7 +656,12 @@ def build_jp_ci_board(
     prev_buckets: dict[str, dict[str, list[dict[str, Any]]]] | None = None
     if window_days:
         prev_buckets, _, _, _ = _collect_article_buckets(
-            prev_observed, prev_potential, entmap, kev_set
+            prev_observed,
+            prev_potential,
+            entmap,
+            kev_set,
+            signals=signals,
+            signal_mode=signal_mode,
         )
 
     designated_total = designated_counts_by_sector()  # カバレッジ分母 (暗域の定量化)
