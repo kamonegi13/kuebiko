@@ -14,9 +14,11 @@ over-merge を避けるため国 1 つだけの共有では割当てない (US �
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
+from src.assessment.name_relevance import is_relevant, normalize_name
 from src.assessment.situation_store import AssignedBy, SituationRow
 from src.cti.nation_gazetteer import nations_in_text
 from src.synthesis.grounded.clustering import _tokens
@@ -87,6 +89,68 @@ class Assignment:
     article_id: str
     situation_id: str
     assigned_by: AssignedBy
+
+
+_ACTOR_OR_MALWARE_TYPES: frozenset[str] = frozenset(
+    {"actor", "actor_provisional", "malware_family"}
+)
+_MULTI_ACTOR_ROUNDUP_THRESHOLD = 3
+
+
+def _key_matches_claim(key: str, claim: str) -> bool:
+    _, _, value = key.partition(":")
+    norm = normalize_name(value)
+    return bool(norm) and is_relevant((norm,), claim)
+
+
+def derive_claim_anchors(
+    claim: str,
+    article_ids: Sequence[str],
+    entities_by_id: Mapping[str, set[str]],
+    *,
+    title_by_id: Mapping[str, str] | None = None,
+) -> frozenset[str]:
+    """判定 claim の anchor キー (強 entity + 国) を導出する SSoT。
+
+    別被害組織の記事や一括記事から無関係な entity・国が和集合として焼き込まれる汚染
+    (s-b1a795d4efcc / s-801a61cb15be 型、2026-12-25) を防ぐ。
+    """
+    per_article: list[tuple[str, frozenset[str], frozenset[str], tuple[str, ...]]] = []
+    claim_has_victim_match = False
+    for aid in article_ids:
+        strong, ns = split_anchor_keys(frozenset(entities_by_id.get(aid, set())))
+        orgs = tuple(k for k in strong if k.startswith("victim_org:"))
+        if any(_key_matches_claim(k, claim) for k in orgs):
+            claim_has_victim_match = True
+        per_article.append((aid, strong, ns, orgs))
+
+    keys: set[str] = set()
+    nations: set[str] = set(nations_in_text(claim))
+    for aid, strong, ns, orgs in per_article:
+        matching_orgs = [k for k in orgs if _key_matches_claim(k, claim)]
+        if claim_has_victim_match and orgs and not matching_orgs:
+            continue
+        is_multi_victim = len(orgs) >= 2
+        actors = [k for k in strong if k.partition(":")[0] in _ACTOR_OR_MALWARE_TYPES]
+        is_multi_actor = len(actors) >= _MULTI_ACTOR_ROUNDUP_THRESHOLD
+        for k in strong:
+            kind = k.partition(":")[0]
+            if kind == "victim_org":
+                if not claim_has_victim_match or _key_matches_claim(k, claim):
+                    keys.add(k)
+            elif kind in _ACTOR_OR_MALWARE_TYPES and is_multi_actor:
+                if _key_matches_claim(k, claim):
+                    keys.add(k)
+            elif is_multi_victim and not _key_matches_claim(k, claim):
+                continue
+            else:
+                keys.add(k)
+        if not is_multi_victim or matching_orgs:
+            nations |= ns
+            if title_by_id is not None:
+                nations |= nations_in_text(title_by_id.get(aid, ""))
+    keys |= {f"involved_country:{n}" for n in nations}
+    return frozenset(keys)
 
 
 def split_anchor_keys(keys: frozenset[str]) -> tuple[frozenset[str], frozenset[str]]:

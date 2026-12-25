@@ -160,6 +160,23 @@ def test_open_anchors_from_entities() -> None:
     assert "involved_country:JP" in anchors
 
 
+def test_open_anchors_drops_mismatched_victim_and_roundup_actors() -> None:
+    ents = {
+        "a0": {"victim_org:Thermalex, Inc.", "involved_country:US"},
+        "a1": {
+            "victim_org:Bank of Baroda",
+            "actor:safepay",
+            "involved_country:IN",
+            "involved_country:BR",
+        },
+        "a2": {"actor:qilin", "actor:akira", "actor:anubis", "malware_family:Kairos"},
+    }
+    anchors = sp.seed_probe_anchors("Thermalex, Inc. が Kairos 被害", ["a0", "a1", "a2"], ents)
+    assert anchors == frozenset(
+        {"victim_org:Thermalex, Inc.", "involved_country:US", "malware_family:Kairos"}
+    )
+
+
 def test_origins_cluster_wins_over_expanded_and_hist() -> None:
     o = sp.seed_origins(["c1"], ["c1", "e1"], ["e1", "h1"])
     assert o == {"c1": "cluster", "e1": "expanded", "h1": "past_context"}

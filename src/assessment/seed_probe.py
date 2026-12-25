@@ -27,8 +27,6 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
 from src.assessment.assign_probe import assign_probe_question
-from src.assessment.assignment import split_anchor_keys
-from src.cti.nation_gazetteer import nations_in_text
 from src.logging_config import get_logger
 from src.tools.decision_probe import probe_choice
 from src.tools.model_tiers import Step, resolve_step_model
@@ -97,15 +95,10 @@ def run_deadline(clock: Callable[[], float] = time.monotonic) -> float:
 def seed_probe_anchors(
     claim: str, article_ids: Sequence[str], entities_by_id: Mapping[str, set[str]]
 ) -> frozenset[str]:
-    """開設の anchors と同じ導出 (``stateful._open_anchors``: 強い entity + 国 + claim の国)。"""
-    keys: set[str] = set()
-    nations: set[str] = set(nations_in_text(claim))
-    for aid in article_ids:
-        strong, ns = split_anchor_keys(frozenset(entities_by_id.get(aid, set())))
-        keys |= strong
-        nations |= ns
-    keys |= {f"involved_country:{n}" for n in nations}
-    return frozenset(keys)
+    """開設の anchors と同じ導出 (SSoT ``derive_claim_anchors``)。"""
+    from src.assessment.assignment import derive_claim_anchors
+
+    return derive_claim_anchors(claim, article_ids, entities_by_id)
 
 
 def seed_origins(

@@ -399,6 +399,32 @@ class TestFinalDelta:
         )
         assert got == "hypothesis_flip"
 
+    def test_standing_scope_expansion_is_not_escalated(self) -> None:
+        assert (
+            _final_delta(
+                prev=self._prev(),
+                was_dormant=False,
+                leading="organized_state_op",
+                confidence="moderate",
+                claim="c",
+                scope_expanded=True,
+                is_standing=True,
+            )
+            == "no_change"
+        )
+        assert (
+            _final_delta(
+                prev=self._prev(),
+                was_dormant=False,
+                leading="organized_state_op",
+                confidence="moderate",
+                claim="c (改訂)",
+                scope_expanded=True,
+                is_standing=True,
+            )
+            == "claim_revised"
+        )
+
 
 class TestBuildEstimateStateful:
     @pytest.mark.asyncio

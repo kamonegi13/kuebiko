@@ -39,7 +39,6 @@ from src.assessment.situation_store import (
     SituationStore,
 )
 from src.assessment.situation_track import TRACK_ACTOR
-from src.cti.nation_gazetteer import nations_in_text
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment, reconcile_hypotheses
@@ -161,16 +160,15 @@ def _judgment_anchor_keys(
     entities_by_id: dict[str, set[str]],
     title_by_id: dict[str, str],
 ) -> frozenset[str]:
-    """判定の anchor キー (強 entity + 国) を証拠記事 entity と gazetteer で導出。"""
-    keys: set[str] = set()
-    nations: set[str] = set(nations_in_text(j.claim))
-    for e in j.evidence:
-        strong, ns = split_anchor_keys(frozenset(entities_by_id.get(e.article_id, set())))
-        keys |= strong
-        nations |= ns
-        nations |= nations_in_text(title_by_id.get(e.article_id, ""))
-    keys |= {f"involved_country:{n}" for n in nations}
-    return frozenset(keys)
+    """判定の anchor キー (強 entity + 国) を SSoT (derive_claim_anchors) で導出。"""
+    from src.assessment.assignment import derive_claim_anchors
+
+    return derive_claim_anchors(
+        j.claim,
+        [e.article_id for e in j.evidence],
+        entities_by_id,
+        title_by_id=title_by_id,
+    )
 
 
 def _pir_ids_for_articles(

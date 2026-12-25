@@ -841,8 +841,14 @@ def _final_delta(
     confidence: str,
     claim: str,
     scope_expanded: bool,
+    is_standing: bool = False,
 ) -> DeltaType:
-    """delta 分類 (コード決定論)。基本分類の no_change を escalated/claim_revised で細分。"""
+    """delta 分類 (コード決定論)。基本分類の no_change を escalated/claim_revised で細分。
+
+    常設の問い (``is_standing=True``) では記事側の ``scope_expanded`` を「拡大」へ
+    昇格させない — 問いの見立て・確度が動いていないのに「拡大」と表示される矛盾を防ぐ
+    (2026-12-25)。
+    """
     base = compute_delta_type(
         prev_leading=prev.leading_hypothesis,
         prev_confidence=prev.confidence,
@@ -850,7 +856,7 @@ def _final_delta(
         confidence=confidence,
         was_dormant=was_dormant,
     )
-    if base == "no_change" and scope_expanded:
+    if base == "no_change" and scope_expanded and not is_standing:
         return "escalated"
     if base == "no_change" and claim.strip() != prev.claim.strip():
         return "claim_revised"
@@ -1892,6 +1898,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                     confidence=j.confidence,
                     claim=j.claim,
                     scope_expanded=bool(p["scope_expanded"]),
+                    is_standing=bool(p["standing"]),
                 )
                 note = _delta_note(prev, j, delta)
                 for extra in (hold_note, *guard.notes):
@@ -2292,15 +2299,10 @@ def _record_track(
 
 
 def _open_anchors(j: KeyJudgment, entities_by_id: dict[str, set[str]]) -> frozenset[str]:
-    """開設 Situation の anchors (強 entity + 国) を証拠記事 entity + claim gazetteer で導出。"""
-    keys: set[str] = set()
-    nations: set[str] = set(nations_in_text(j.claim))
-    for e in j.evidence:
-        strong, ns = split_anchor_keys(frozenset(entities_by_id.get(e.article_id, set())))
-        keys |= strong
-        nations |= ns
-    keys |= {f"involved_country:{n}" for n in nations}
-    return frozenset(keys)
+    """開設 Situation の anchors を SSoT (derive_claim_anchors) で導出。"""
+    from src.assessment.assignment import derive_claim_anchors
+
+    return derive_claim_anchors(j.claim, [e.article_id for e in j.evidence], entities_by_id)
 
 
 #: 低確度の反転を保留したときの印 (次の改訂で同じ見立てが首位なら確定する)
