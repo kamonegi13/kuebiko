@@ -36,6 +36,7 @@ from src.tools.block_page import (
 from src.tools.content_extractor import ContentExtractor, ExtractionResult, check_extracted_identity
 from src.tools.decision_probe import probe_choice
 from src.tools.discord_publisher import BriefingMessage, Source
+from src.tools.host_block import DENIED_REASONS
 from src.tools.llm_client import LLMClient
 from src.tools.model_tiers import Step
 from src.tools.probe_thresholds import effective_threshold
@@ -133,7 +134,12 @@ async def _process_article(
         check_extracted_identity(extraction, article.title, article_id=article.id)
         body, body_source, extraction_failure_reason = _resolve_body(article, extraction)
         article = _resolve_published(article, extraction)
-    degenerate = _degenerate_body_reason(body, title=article.title or "", article_id=article.id)
+    degenerate = _degenerate_body_reason(
+        body,
+        title=article.title or "",
+        article_id=article.id,
+        extraction_reason=extraction_failure_reason,
+    )
     if degenerate is None:
         # 決定的な関門 (THIN_BODY_GATE) をすり抜けた短い本文に、logprob 判定で 2 段目を
         # かける (S4、既定 off)。await が要るため sync な _degenerate_body_reason とは
@@ -533,7 +539,7 @@ _BLOCK_PAGE_SCAN_CHARS = BLOCK_PAGE_SCAN_CHARS
 # WordPress の配信が抜粋の代わりに付ける定型文 (2026-10-02)。全文取得に失敗して feed の抜粋に
 # 落ちると、本文がこの 1 文だけになる。題しか無いのに LLM は手口まで書いた (FDD の実例)
 _FEED_BOILERPLATE_RE = re.compile(
-    r"The post .{1,400}? appeared first on .{1,160}?$"
+    r"The post .{1,400}? (?:appeared first|first appeared) on .{1,160}?$"
     r"|投稿 .{1,400}? は .{1,160}? に最初に表示されました。?$",
     re.IGNORECASE | re.DOTALL,
 )
@@ -628,7 +634,9 @@ def _is_thin_body(body: str, title: str) -> bool:
     return _has_media_stub_keyword(body)
 
 
-def _degenerate_body_reason(body: str, *, title: str = "", article_id: str = "") -> str | None:
+def _degenerate_body_reason(
+    body: str, *, title: str = "", article_id: str = "", extraction_reason: str | None = None
+) -> str | None:
     """本文が「読めていない」なら理由文字列、健全なら None (決定論)。
 
     ``title`` / ``article_id`` は薄い本文の関門 (``THIN_BODY_GATE``、既定 off) にのみ使う —
@@ -642,6 +650,10 @@ def _degenerate_body_reason(body: str, *, title: str = "", article_id: str = "")
         return f"body_too_short:{len(text)}"
     if is_block_page(text):
         return "block_page"
+    # サイトに拒否されている間は feed の概要が唯一の材料なので、短さだけでは落とさない
+    # (定型文と極短は上で、中身の有無は 2 段目の THIN_BODY_PROBE が見る)
+    if extraction_reason in DENIED_REASONS:
+        return None
     if not _is_grok_article(article_id) and _is_thin_body(text, title):
         return "thin_body"
     return None
@@ -780,6 +792,8 @@ def _resolve_body(article: Article, extraction: ExtractionResult) -> tuple[str, 
     if extraction.success and extraction.text.strip():
         return extraction.text, body_source_for_extraction(extraction), None
     fallback = _strip_html(article.summary_html)
+    if extraction.failure_reason in DENIED_REASONS:
+        fallback = _FEED_BOILERPLATE_RE.sub("", fallback.strip()).strip()
     _log.info(
         "extraction_fallback_to_summary_html",
         article_id=article.id,

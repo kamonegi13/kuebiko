@@ -29,8 +29,15 @@ from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
 from src.tools import hostile_fetch
+from src.tools.block_page import is_block_page
 from src.tools.boilerplate_trim import strip_trailing_boilerplate
 from src.tools.fetch_policy import BLOCK_ESCALATION_STATUSES, looks_like_js_challenge
+from src.tools.host_block import (
+    ACCESS_DENIED_REASON,
+    HOST_BLOCKED_REASON,
+    HostBlockTracker,
+    is_access_denied_page,
+)
 from src.tools.pdf_text import extract_pdf_text, looks_like_pdf
 from src.tools.text_sanitizer import dominant_script, title_similarity
 from src.tools.url_guard import (
@@ -237,7 +244,9 @@ class ContentExtractor:
         playwright_navigation_timeout_ms: int = 30_000,
         playwright_post_load_wait_ms: int = 5_000,
         playwright_attempt_cap: int | None = None,
+        block_tracker: HostBlockTracker | None = None,
     ) -> None:
+        self._blocks = block_tracker or HostBlockTracker()
         self._timeout_seconds = timeout_seconds
         # UA は **構築時**に env から解決する (module load 時の 1 回束縛だと自己修復ジョブの
         # .env 更新が再起動まで効かないため、2026-07-27)。明示指定時はそれを優先 (テスト用)。
@@ -316,9 +325,18 @@ class ContentExtractor:
         except UnsafeUrlError as e:
             return self._fail(url, "unsafe_url", error=str(e))
 
+        # 0.5 サイトに明示的に拒否されている間は、時々 1 記事だけで解除を確かめる。ブラウザ取得を
+        #     持たない呼び出し側 (Grok のリンク先) は確かめない (ブラウザなら通る host を誤判定する)
+        admission = self._blocks.admit(url, can_probe=self._enable_playwright)
+        if admission == "skip":
+            return self._fail(url, HOST_BLOCKED_REASON)
+
         # 1. fetch (403/429/503 は代替 UA で再試行 = WAF の UA fingerprint ブロック救済)
         try:
-            resp = await self._get_with_ua_rotation(url)
+            if admission == "probe":
+                resp = await self._get(url)
+            else:
+                resp = await self._get_with_ua_rotation(url)
         except hostile_fetch.HostileFetchSkipped as e:
             # 敵対的 host へのポリシーによる見送り (ネットワーク失敗ではない)
             return self._fail(url, f"hostile_{e.reason}")
@@ -338,10 +356,19 @@ class ContentExtractor:
             # ipdefenseforum は 307 + チャレンジ本文で status ベースの条件をすり抜け、
             # Playwright 経路が一度も発火せず本文抽出が 1 か月無音全滅した。
             is_challenge = looks_like_js_challenge(resp.text)
+            is_denied = is_access_denied_page(resp.text)
+            used_browser = False
             if resp.status_code in _RETRIABLE_BLOCK_STATUSES or is_challenge:
+                used_browser = self._can_use_playwright(url, str(resp.url))
                 pw_result = await self._playwright_within_cap(url, str(resp.url))
                 if pw_result is not None:
+                    self._blocks.record_success(url)
                     return pw_result
+            if is_denied:
+                # ブラウザでも読めなかったときだけ host の拒否に数える
+                is_open = used_browser and self._blocks.record_block(url)
+                reason = HOST_BLOCKED_REASON if is_open else ACCESS_DENIED_REASON
+                return self._fail(url, reason, status=resp.status_code)
             if is_challenge:
                 # UA では直らない失敗として区別する (購読ソース画面の triage 材料)
                 return self._fail(url, "js_challenge", status=resp.status_code)
@@ -350,6 +377,8 @@ class ContentExtractor:
                 f"http_error_{resp.status_code}",
                 status=resp.status_code,
             )
+
+        self._blocks.record_success(url)
 
         # 1.5 PDF はここで分岐する。trafilatura は HTML 専用で、PDF を渡すと本文 0 文字
         #     → extract_failed で終端し、要約も重要度判定もされないまま配信されない
@@ -530,6 +559,19 @@ class ContentExtractor:
             _log.warning("playwright_browser_start_failed", error=str(e))
             return False
 
+    def _can_use_playwright(self, url: str, final_url: str | None) -> bool:
+        if not self._enable_playwright:
+            return False
+        # 敵対的 host (要求 URL と最終 URL のどちらでも) では JS を実行しない
+        # (stealth の初期化スクリプトを当てるのも含め、対象に能動的な指紋を返さない)。
+        for candidate in (url, final_url):
+            if candidate and hostile_fetch.should_skip_playwright(candidate):
+                return False
+        if self._playwright_cap > 0 and self._playwright_attempts >= self._playwright_cap:
+            _log.info("playwright_fallback_cap_reached", url=url, cap=self._playwright_cap)
+            return False
+        return True
+
     async def _playwright_within_cap(
         self, url: str, final_url: str | None = None
     ) -> ExtractionResult | None:
@@ -539,15 +581,7 @@ class ContentExtractor:
         試行で消費する — 1 記事 10-30 秒の重い段が時間予算を食い潰さないための上限で、
         溢れた分は refetch backlog が次周期で拾う。
         """
-        if not self._enable_playwright:
-            return None
-        # 敵対的 host (要求 URL と最終 URL のどちらでも) では JS を実行しない
-        # (stealth の初期化スクリプトを当てるのも含め、対象に能動的な指紋を返さない)。
-        for candidate in (url, final_url):
-            if candidate and hostile_fetch.should_skip_playwright(candidate):
-                return None
-        if self._playwright_cap > 0 and self._playwright_attempts >= self._playwright_cap:
-            _log.info("playwright_fallback_cap_reached", url=url, cap=self._playwright_cap)
+        if not self._can_use_playwright(url, final_url):
             return None
         self._playwright_attempts += 1
         return await self._extract_with_playwright(url)
@@ -626,6 +660,11 @@ class ContentExtractor:
                 length=len(text) if text else 0,
                 http_status=status,
             )
+            return None
+
+        # 拒否・確認の画面の文を本文として返さない (返すと feed の概要への代替が働かない)
+        if is_block_page(text):
+            _log.info("playwright_block_page", url=url, http_status=status)
             return None
 
         # paywall 判定

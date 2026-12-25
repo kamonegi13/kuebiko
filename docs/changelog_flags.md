@@ -6,6 +6,7 @@
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|
+  | (12-25) サイトに明示的に拒否された (「Sorry, you have been blocked」) 記事への対応 (`tools/host_block.py`): ① ブラウザ取得が拒否画面の文を「成功」で返して feed の概要への代替を塞いでいた不具合を修正 ② 3 回続けて拒否された host は遮断中とし、以後は触らず 3 時間ごとに 1 記事だけ (素の取得、だめならブラウザ取得) で確かめる (状態は `data/host_block_state.json`) ③ 理由 `host_blocked` (遮断中) / `access_denied` (その記事だけの拒否) の記事は feed の概要で要約する (定型文を除いて 80 字以上。薄い本文の字数の関門は当てず、`THIN_BODY_PROBE` は当てる) ④ `host_blocked` は再取得の試行回数を使わず、解除後に全文化する | コミットを revert。1 host だけ通常に戻すなら状態ファイルからその host を消す |
   | LLM の TTP は本文で裏付けられるものだけ (`cti/ttp_evidence`、Opus 盲検で精度 0.31→0.70) | `TTP_EVIDENCE_GATE=shadow` / `off` |
   | 関門より前の規則割当の弱い証拠を評価から外す (`weak_at`) | `UPDATE situation_evidence SET weak_at=NULL` |
   | 国家・地図・概況の集計から LLM medium の主題を外す (精度 61%)・LLM 経路で機関を主題にしない | `subject_gate.trusted_subject_clause` / `subject_actor.py` |

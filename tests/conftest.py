@@ -31,3 +31,14 @@ def _isolate_local_overlay(
     monkeypatch.setenv(
         "KUEBIKO_LOCAL_CONFIG_DIR", str(tmp_path_factory.mktemp("local_overlay") / "local")
     )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_host_block_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """サイトの遮断の状態を、開発機の data/ や他のテストと共有しない。"""
+    monkeypatch.setattr(
+        "src.tools.host_block.DEFAULT_STATE_PATH",
+        tmp_path_factory.mktemp("host_block") / "state.json",
+    )
