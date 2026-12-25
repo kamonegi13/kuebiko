@@ -88,6 +88,7 @@ def build_prompt(inp: OverallInputs) -> str:
         TEMPLATE,
         period_label=inp.period_label,
         confidence=inp.confidence,
+        comparable=inp.comparable,
         has_trend=inp.has_trend,
         small_sample=inp.small_sample,
         previous_note=inp.previous_note,

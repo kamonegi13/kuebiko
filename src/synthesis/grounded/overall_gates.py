@@ -47,17 +47,22 @@ TREND_DOWN: tuple[str, ...] = (
 )
 TREND_WORD = "傾向"
 NEGATION_CUES: tuple[str, ...] = ("言えない", "いえない", "ではない", "見られない", "認められない")
-HEDGE_WORDS: tuple[str, ...] = (
-    "差は小さ",
-    "同程度",
-    "同数",
-    "傾向とは言えない",
-    "傾向とはいえない",
+NON_COMPARABLE_HEDGE_WORDS: tuple[str, ...] = (
     "比べない",
     "比較できない",
-    "件数が少な",
+    "比較しない",
+    "長さが違",
+    "集計の長さ",
     "記録が無",
     "記録がな",
+)
+FLAT_COMPARE_WORDS: tuple[str, ...] = ("差は小さ", "同程度", "同数")
+HEDGE_WORDS: tuple[str, ...] = (
+    *FLAT_COMPARE_WORDS,
+    "傾向とは言えない",
+    "傾向とはいえない",
+    "件数が少な",
+    *NON_COMPARABLE_HEDGE_WORDS,
 )
 JAPAN_WORD = "日本"
 #: overall に書かせない前期間との比較の語 (比較は change の役目)
@@ -164,7 +169,10 @@ def fallback_japan(inp: OverallInputs) -> str:
         text = "日本の組織に直接関わる動きは今期の材料に無い"
     if jp_moves:
         m = jp_moves[0]
-        text += f"。常設の問い「{m.question}」の答えが動いた ({m.move})"
+        conf = f"・{m.confidence}" if m.confidence else ""
+        ans = m.answer.strip().rstrip("。")
+        head = f"常設の問い「{m.question}」の判定を更新 ({m.move}{conf})"
+        text += f"。{head}: {ans}" if ans else f"。{head}"
     return text + "。"
 
 
@@ -253,7 +261,12 @@ def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
         return None, "grounding"
     if trend_violation(text, inp):
         return None, "trend"
-    if name == "change" and not inp.has_trend and not any(h in text for h in HEDGE_WORDS):
+    if name == "change" and not inp.comparable:
+        if any(w in text for w in FLAT_COMPARE_WORDS) or not any(
+            h in text for h in NON_COMPARABLE_HEDGE_WORDS
+        ):
+            return None, "hedge"
+    elif name == "change" and not inp.has_trend and not any(h in text for h in HEDGE_WORDS):
         return None, "hedge"
     if confidence_violation(text):
         return None, "confidence"

@@ -239,6 +239,15 @@ def test_prompt_requires_hedge_when_nothing_is_a_trend() -> None:
     assert "change には「差は小さい」" not in build_prompt(inp)
 
 
+def test_prompt_branches_for_non_comparable_window() -> None:
+    from dataclasses import replace
+
+    non_comp = replace(_inputs(), comparable=False, previous_note="集計の長さが違うため比べない")
+    prompt = build_prompt(non_comp)
+    assert "「比べない」「比較できない」のどれかを必ず書き" in prompt
+    assert "「差は小さい」「同程度」「増加」「減少」は書かない" in prompt
+
+
 @pytest.mark.asyncio
 async def test_no_cases_skips_llm() -> None:
     from dataclasses import replace

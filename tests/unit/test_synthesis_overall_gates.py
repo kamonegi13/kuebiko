@@ -166,13 +166,30 @@ def test_fallback_without_comparison_states_why() -> None:
 
 def test_fallback_mentions_japan_standing_move() -> None:
     move = StandingMove(
-        "日本の組織に対する金銭目的は悪化しているか", "強まった", "", "中確度", "答え"
+        "日本の組織に対する金銭目的は悪化しているか",
+        "強まった",
+        "",
+        "中確度",
+        "直接証拠は依然として無い。",
     )
     out = fallback_texts(_inp(standing=(move,)))
     assert (
-        "常設の問い「日本の組織に対する金銭目的は悪化しているか」の答えが動いた (強まった)"
-        in out.japan
+        "常設の問い「日本の組織に対する金銭目的は悪化しているか」の判定を更新 (強まった・中確度): "
+        "直接証拠は依然として無い。" in out.japan
     )
+
+
+def test_non_comparable_change_rejects_flat_words_and_requires_non_comparable_hedge() -> None:
+    inp = _inp(total=(4, None), comparable=False)
+    for bad in (
+        "前期間との比較では差は小さい。",
+        "件数は比べないが同程度だった。",
+        "前期間と同数だった。",
+    ):
+        text, reason = gate_one("change", bad, inp)
+        assert text is None and reason == "hedge", bad
+    ok, reason = gate_one("change", "集計の長さが違うため比べない。", inp)
+    assert ok is not None and reason == ""
 
 
 def test_overall_must_not_carry_the_comparison() -> None:

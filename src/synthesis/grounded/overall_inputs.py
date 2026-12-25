@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from src.assessment.name_relevance import entity_names
+from src.assessment.name_relevance import entity_names, normalize_name
 from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded.estimate import KeyJudgment
 from src.synthesis.grounded.pattern_case import PatternCase, first_full_sentence
@@ -259,6 +259,11 @@ def _entity_label(key: str, technique_names: Mapping[str, str]) -> tuple[str, st
     return ("actor" if kind in ACTOR_TYPES else "vector"), value
 
 
+def _norm_entity_id(key: str) -> str:
+    kind, _, value = key.partition(":")
+    return f"{kind}:{normalize_name(value) or value.lower()}"
+
+
 def entity_changes(
     plan: PatternPlan,
     history: Sequence[WindowSnapshot],
@@ -267,20 +272,23 @@ def entity_changes(
     """今期の動いた事案の主体・手口のうち、直前の期間に無いもの (新規 / 再出現)。重い事案の順。"""
     if not history:
         return ()
-    earlier = frozenset().union(*(h.entities for h in history[1:]))
-    seen: set[str] = set()
+    prev_norm = {_norm_entity_id(k) for k in history[0].entities}
+    earlier_norm = {_norm_entity_id(k) for h in history[1:] for k in h.entities}
+    seen_norm: set[str] = set()
     out: list[EntityChange] = []
     per_cat: Counter[str] = Counter()
     for case in _ordered_cases(plan):
-        for key in sorted(case_entities(case)):
-            if key in seen or key in history[0].entities:
+        # 大文字を含む表記を先に採用する (bravox / BravoX の重複を統合しつつ可読表記を優先)
+        for key in sorted(case_entities(case), key=lambda k: (k == k.lower(), k)):
+            nid = _norm_entity_id(key)
+            if nid in seen_norm or nid in prev_norm:
                 continue
-            seen.add(key)
+            seen_norm.add(nid)
             cat, label = _entity_label(key, technique_names)
             if per_cat[cat] >= ENTITIES_MAX:
                 continue
             per_cat[cat] += 1
-            status: Literal["new", "returning"] = "returning" if key in earlier else "new"
+            status: Literal["new", "returning"] = "returning" if nid in earlier_norm else "new"
             out.append(EntityChange(cat, key, label, status))  # type: ignore[arg-type]
     # 主体 (アクター・マルウェア・キャンペーン) を先に、手口・製品を後に (各内は重い事案の順)
     return tuple(sorted(out, key=lambda e: e.category != "actor"))

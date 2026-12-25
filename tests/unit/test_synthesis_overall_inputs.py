@@ -143,6 +143,21 @@ def test_entity_changes_without_history_are_empty() -> None:
     assert entity_changes(plan, (), {}) == ()
 
 
+def test_entity_changes_deduplicates_case_insensitively_and_prefers_capitalized() -> None:
+    js = (j("a", "アルファで漏えい。"), j("b", "ベータで漏えい。"))
+    at = {
+        "a": attrs(links=frozenset({"actor:bravox", "actor:BravoX"})),
+        "b": attrs(links=frozenset({"actor:delta", "actor:echo"})),
+    }
+    plan = build_patterns(js, at)
+    history = (
+        _snap(DAY0, entities=frozenset({"actor:DELTA"})),
+        _snap(DAY0 - timedelta(days=1), entities=frozenset({"actor:Echo"})),
+    )
+    got = [(e.label, e.status) for e in entity_changes(plan, history, {})]
+    assert got == [("BravoX", "new"), ("echo", "returning")]
+
+
 # --- standing ---------------------------------------------------------------
 
 
