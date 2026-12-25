@@ -294,8 +294,8 @@ def _build_property_catalog() -> list[PropertySpec]:
             "vuln_extra_basis",
             "str",
             "深刻度",
-            "vuln に足す根拠 (配布経路の汚染・国家系の広域キャンペーン、VULN_EXTRA_BASIS)",
-            lambda s, _sq: s.vuln_extra_basis,
+            "DB routing_rules v16 後方互換スタブ (VULN_EXTRA_BASIS は 12-25 撤去・常に空)",
+            lambda _s, _sq: "",
         ),
         PropertySpec(
             "jp_urgent_basis",

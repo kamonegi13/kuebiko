@@ -256,9 +256,6 @@ services:
       # 11-28 配信面の監査 P1・P2: victim_org 層を主たる被害組織どうしに限る / 根を配信済みの記事に限る
       # (0 / shadow = ログ dedup_strict_shadow のみ / 1)。docs/replay_prereg/delivery_audit_fixes_1128.md §A
       # (DEDUP_VICTIM_PRIMARY / DEDUP_ROOT_DELIVERED / DEDUP_VICTIM_ORG_V2 は 12-25 一本化・常時 ON)
-      # 11-29 alert の線の利用者判断: 配布経路の汚染・国家系の広域キャンペーンを vuln へ /
-      # 根が push されない抑止の記録 (0 / shadow / 1)
-      VULN_EXTRA_BASIS: ${VULN_EXTRA_BASIS:-shadow}
       # 12-11 つなぎの関門: jp_urgent の足が立った記事に主題の組織自身の被害を問う
       # (0 / shadow = ログ subject_harm_gate_shadow のみ / 1 = 否なら jp_urgent を外す)。docs/design/per_org_record.md §6.1
       SUBJECT_HARM_GATE: ${SUBJECT_HARM_GATE:-0}

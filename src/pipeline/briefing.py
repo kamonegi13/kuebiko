@@ -1483,11 +1483,7 @@ def decide_channel(
         article_id=article_id,
         brief_count_24h=brief_count_24h,
     )
-    decision = route(signals)
-    _log_vuln_extra_shadow(
-        signals, decision, severity_axes=severity_axes, article_id=article_id, msg=msg
-    )
-    return decision
+    return route(signals)
 
 
 def routing_signals_for(
@@ -1522,80 +1518,6 @@ def routing_signals_for(
     )
 
 
-def _vuln_extra_for(
-    *,
-    severity: str | None,
-    severity_basis: str,
-    severity_axes: Mapping[str, str] | None,
-    victim_sector: str,
-    msg: BriefingMessage,
-    article_type: str = "",
-    category: str = "",
-) -> str:
-    from src.cti.vuln_extra_basis import extra_vuln_basis
-
-    return extra_vuln_basis(
-        severity=severity,
-        severity_basis=severity_basis,
-        axes=severity_axes,
-        victim_sector=victim_sector,
-        title=msg.title or "",
-        summary=msg.summary or "",
-        article_type=article_type,
-        category=category,
-    )
-
-
-def _log_vuln_extra_shadow(
-    signals: RoutingSignals,
-    decision: RoutingDecision,
-    *,
-    severity_axes: Mapping[str, str] | None,
-    article_id: str,
-    msg: BriefingMessage,
-) -> None:
-    """``VULN_EXTRA_BASIS=shadow``: 規則 V2.vuln_extra が入った場合の channel をログに出す。
-
-    配信は変えない。旗が shadow 以外なら何もしない。例外は握る (型名のみ)。
-    """
-    from src.cti import vuln_extra_basis as veb
-
-    if veb.mode() != "shadow":
-        return
-    try:
-        basis = _vuln_extra_for(
-            severity=signals.severity,
-            severity_basis=signals.severity_basis,
-            severity_axes=severity_axes,
-            victim_sector=signals.victim_sector,
-            msg=msg,
-            article_type=str(signals.article_type),
-            category=signals.category,
-        )
-        if not basis:
-            return
-        from dataclasses import replace
-
-        from src.cti.router import get_source_quality
-        from src.cti.routing_rules import evaluate_routing_rules
-        from src.cti.routing_v2 import M3B_RULES
-
-        would = evaluate_routing_rules(
-            replace(signals, vuln_extra_basis=basis), get_source_quality(), {}, rules=M3B_RULES
-        )
-        would_channel = would.channel if would is not None else ""
-        _log.info(
-            veb.SHADOW_EVENT,
-            article_id=article_id,
-            basis=basis,
-            channel=decision.channel,
-            would_channel=would_channel,
-            changed=would_channel != decision.channel,
-        )
-    except Exception as e:  # noqa: BLE001 — 影の記録で配信を止めない
-        _log.warning("vuln_extra_basis_shadow_failed", error_type=type(e).__name__)
-
-
 def _enrich_signals_v2(
     signals: RoutingSignals,
     *,
@@ -1627,35 +1549,12 @@ def _enrich_signals_v2(
             jp=v2.jp,
             relevant=v2.relevant,
         )
-        enriched = _with_vuln_extra(enriched, severity_axes=severity_axes, msg=msg)
         from src.pipeline.jp_urgent_routing import with_jp_urgent
 
         return with_jp_urgent(enriched, severity_axes=severity_axes, msg=msg, body_text=body_text)
     except Exception as exc:  # noqa: BLE001 — 配信を止めない
         _log.warning("routing_signals_v2_enrich_failed", article_id=article_id, error=str(exc))
         return signals
-
-
-def _with_vuln_extra(
-    signals: RoutingSignals, *, severity_axes: Mapping[str, str] | None, msg: BriefingMessage
-) -> RoutingSignals:
-    """``VULN_EXTRA_BASIS=1`` のときだけ ``vuln_extra_basis`` を入れる (0 / shadow は不変)。"""
-    from src.cti.vuln_extra_basis import mode
-
-    if mode() != "1":
-        return signals
-    from dataclasses import replace
-
-    basis = _vuln_extra_for(
-        severity=signals.severity,
-        severity_basis=signals.severity_basis,
-        severity_axes=severity_axes,
-        victim_sector=signals.victim_sector,
-        msg=msg,
-        article_type=str(signals.article_type),
-        category=signals.category,
-    )
-    return replace(signals, vuln_extra_basis=basis) if basis else signals
 
 
 def _build_routing_v2_shadow_metadata(
@@ -1684,16 +1583,12 @@ def _build_routing_v2_shadow_metadata(
             feed_title=feed_title,
             severity_axes=severity_axes,
         )
-        signals_v2 = _with_vuln_extra(
-            replace(
-                signals,
-                severity=v2.severity or "",
-                severity_basis=v2.severity_basis,
-                jp=v2.jp,
-                relevant=v2.relevant,
-            ),
-            severity_axes=severity_axes,
-            msg=msg,
+        signals_v2 = replace(
+            signals,
+            severity=v2.severity or "",
+            severity_basis=v2.severity_basis,
+            jp=v2.jp,
+            relevant=v2.relevant,
         )
         v2_decision = evaluate_routing_rules(signals_v2, get_source_quality(), {}, rules=M3B_RULES)
         return {
