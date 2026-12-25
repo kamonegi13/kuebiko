@@ -65,17 +65,10 @@ _LOGGED_IDS_MAX = 60
 
 SeedProbeMode = Literal["off", "shadow"]
 
-SEED_E2_ENV = "LEDGER_SEED_E2"
-
 
 def seed_probe_mode() -> SeedProbeMode:
     """``LEDGER_SEED_PROBE``。``shadow`` だけが有効 (``1`` は未実装 = off)。"""
     return "shadow" if os.environ.get(SEED_PROBE_ENV, "0").strip().lower() == "shadow" else "off"
-
-
-def seed_e2_apply_enabled() -> bool:
-    """``LEDGER_SEED_E2=1`` のとき、E2 が外すと判定した行を開設の根拠から実際に外す (既定 0 = 記録のみ)。"""
-    return os.environ.get(SEED_E2_ENV, "0").strip() == "1"
 
 
 @dataclass(frozen=True)
@@ -309,12 +302,10 @@ __all__ = [
     "SEED_PROBE_THRESHOLDS",
     "SeedProbeResult",
     "claim_cosines",
-    "SEED_E2_ENV",
     "E2Applied",
     "apply_e2",
     "e2_split",
     "e2_would_keep",
-    "seed_e2_apply_enabled",
     "run_deadline",
     "seed_origins",
     "run_seed_probe_shadow",

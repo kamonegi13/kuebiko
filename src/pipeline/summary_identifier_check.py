@@ -5,7 +5,7 @@
 (記事 id・型・件数のみ。値も本文も出さない) に残す。**出力は変えない**。
 
 識別子の抽出と境界つきの照合は事象ニュースの照合と同じ部品 (``tools.identifier_match``、
-版の抽出器 v2 の旗も ``EVENTNEWS_VERSION_EXTRACT_V2`` と共有) を再利用し、辞書は作らない。
+版の抽出器 v2) を再利用し、辞書は作らない。
 本文が空・保存上限に当たった (途中切れ) ときは照合しない。旗は ``0`` (既定) / ``shadow``。
 """
 
@@ -26,8 +26,6 @@ from src.tools.identifier_match import (
 
 SUMMARY_IDENTIFIER_CHECK_ENV = "SUMMARY_IDENTIFIER_CHECK"
 EVENT_NAME = "summary_identifier_ungrounded"
-#: ``eventnews.identifier_gate.VERSION_V2_ENV`` と同じ名前 (eventnews 境界のため複製、テストで固定)
-VERSION_V2_ENV = "EVENTNEWS_VERSION_EXTRACT_V2"
 
 #: 照合する種別 (固有名詞・アクター ID は表記ゆれが多く、要約が正規化して書くので見ない)
 CHECKED_KINDS = frozenset({"cve", "ip", "hash", "version", "domain", "cvss"})
@@ -48,11 +46,6 @@ class UngroundedCounts:
 
 def summary_identifier_check_enabled() -> bool:
     return os.environ.get(SUMMARY_IDENTIFIER_CHECK_ENV, "0").strip() == "shadow"
-
-
-def _version_v2() -> bool:
-    """事象ニュースのカタログと同じ旗 (eventnews を import せず env の名前だけ共有する)。"""
-    return os.environ.get(VERSION_V2_ENV, "0").strip() == "1"
 
 
 def is_body_checkable(body: str) -> bool:
@@ -91,7 +84,7 @@ def record_summary_identifier_shadow(
         return
     try:
         result = count_ungrounded_identifiers(
-            fields, f"{title}\n{body}\n{extra_material}", version_v2=_version_v2()
+            fields, f"{title}\n{body}\n{extra_material}", version_v2=True
         )
         if result.total:
             _log.info(

@@ -13,7 +13,6 @@ import numpy.typing as npt
 
 from src.config_loader import AppConfig
 from src.eventnews import org_identity as oi
-from src.eventnews.grouping import org_norm_enabled
 from src.eventnews.models import ItemState, MemberArticle
 from src.logging_config import get_logger
 from src.storage.repo_org_identity import current_form_version
@@ -97,9 +96,6 @@ async def resolve_org_identity(
     )
     mode = oi.org_identity_mode()
     if mode == "off":
-        return unchanged
-    if not org_norm_enabled():
-        _log.warning("org_identity_needs_org_norm")  # 照合キーの作り方がずれるので何もしない
         return unchanged
     if org_alias_source() == SOURCE_DICT and mode == "on":
         return _apply_dict_alias(repo, candidates, existing, unchanged)

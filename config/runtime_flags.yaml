@@ -277,15 +277,6 @@ flags:
   decide_by: '2026-12-12'
   decision: '事前登録 docs/replay_prereg/evidence_link_probe.md §9: seed の層で問い + しきい値が線 1 合格 (別事案の残り 0.122・関連の行を失う 0.045)。shadow の新しい記録から Opus で確かめ、しきい値を決め直してから適用 (適用は未実装)'
   doc: CLAUDE.md §7 (11-29)
-- name: LEDGER_SEED_E2
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: judging
-  decide_by: '2026-12-19'
-  decision: '(12-10 に本番 .env で 1) 事前登録 docs/replay_prereg/seed_filter_combo_1204.md §8: E2 (塊は常に残す・塊以外は p2 ≥ 0.15 かつ cos ≥ 0.5) は確認用で別事案の残り 0.053 (上限 0.14)・関係ありを外す 0/54 で合格。1 = 外すと判定した拡張・過去文脈の行を開設の根拠から実際に外す (probe が走る)。適用後 1 週間の開設を D1 の基準で再確認してから開設の上限 8→12 (§7.4)'
-  doc: docs/replay_prereg/seed_filter_combo_1204.md
 - name: SPOTLIGHT_TAIL_V2
   code_default: '0'
   compose_default: 'shadow'
@@ -349,15 +340,6 @@ flags:
   decide_by: null
   decision: 12-25 s27det28c 切替で 0 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: docs/handoff/s27det28c_ab_eval_1225.md
-- name: EVENTNEWS_ZH_TERMS
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: judging
-  decide_by: '2026-12-05'
-  decision: 本番投入後の出力で誤置換 0 を確認 (語形が日本語に現れない対応表)
-  doc: CLAUDE.md §7 (11-28)
 - name: EVENTNEWS_SPLIT_DISCREPANCY
   code_default: '0'
   compose_default: null
@@ -592,15 +574,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: EVENTNEWS_MASKED_VICTIM_GATE
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-15)
 - name: EVENTNEWS_MERGE
   code_default: '1'
   compose_default: null
@@ -664,15 +637,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-02)
-- name: EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE
-  code_default: '1'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-20)
 - name: EVENTNEWS_MERGE_FREQUENT_RECENT
   code_default: '0'
   compose_default: shadow
@@ -772,15 +736,6 @@ flags:
   decide_by: '2027-01-31'
   decision: "s27 の切替後に決める。止めると本番が変わる (焦点の関門と detect の合流の関門が shadow の判定を読む)。延長 (12-18 台帳 D)"
   doc: 'CLAUDE.md §7 (10-12)'
-- name: EVENTNEWS_ORG_NORM
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-12)
 - name: EVENTNEWS_PAIR_LLM
   code_default: '1'
   compose_default: '1'
@@ -844,15 +799,6 @@ flags:
   decide_by: null
   decision: 1 回 (毎時) に作り直す上限。統合の再生成と時間予算を共有
   doc: src/eventnews/stale_regen.py
-- name: EVENTNEWS_VERSION_EXTRACT_V2
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 30 日 1,616 版のうち 91 版 (5.6%) でカタログに版が増える (増えるのは原文に在る値だけ、11-28)
-  doc: CLAUDE.md §7 (11-28)
 - name: EVENT_DATE_PUBLICATION_AS_EVENT
   code_default: '1'
   compose_default: null
@@ -898,15 +844,6 @@ flags:
   decide_by: '2027-01-31'
   decision: "12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)"
   doc: docs/article_time_contract.md T6
-- name: EVENT_KIND_DIGEST_OVERRIDE
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-22)
 - name: FACT_ANCHOR
   code_default: '0'
   compose_default: '0'

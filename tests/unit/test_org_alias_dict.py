@@ -132,7 +132,6 @@ def _article(aid: str, key: str) -> MemberArticle:
 async def test_grouping_dict_source_remaps_without_judging(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 ) -> None:
-    monkeypatch.setenv("EVENTNEWS_ORG_NORM", "1")
     monkeypatch.setenv(oi.ORG_IDENTITY_ENV, "1")
     monkeypatch.setenv(ALIAS_SOURCE_ENV, "dict")
     _script().refresh(repo, apply=True)
@@ -186,7 +185,6 @@ def _grouping_inputs() -> tuple[MemberArticle, ItemState, MemberArticle]:
 async def test_shadow_with_dict_source_still_judges_and_records(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 ) -> None:
-    monkeypatch.setenv("EVENTNEWS_ORG_NORM", "1")
     monkeypatch.setenv(oi.ORG_IDENTITY_ENV, "shadow")
     monkeypatch.setenv(ALIAS_SOURCE_ENV, "dict")
     _script().refresh(repo, apply=True)
@@ -211,7 +209,6 @@ async def test_shadow_with_dict_source_still_judges_and_records(
 async def test_dict_source_with_empty_dictionary_warns_and_changes_nothing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("EVENTNEWS_ORG_NORM", "1")
     monkeypatch.setenv(oi.ORG_IDENTITY_ENV, "1")
     monkeypatch.setenv(ALIAS_SOURCE_ENV, "dict")
     empty = RunHistoryRepository(db_path=tmp_path / "e.db")

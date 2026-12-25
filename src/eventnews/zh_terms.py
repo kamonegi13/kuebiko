@@ -1,17 +1,13 @@
-"""事象ニュースの下書きに残った台湾の媒体の語を日本語に直す (``EVENTNEWS_ZH_TERMS``、2026-11-28)。
+"""事象ニュースの下書きに残った台湾の媒体の語を日本語に直す (2026-11-28 確定)。
 
 出力監査 P14: 台湾の媒体を含む事象で「蜜罐」「網銀」「無障礙」「偽冒短劇App」が訳されずに
 本文へ出た (11-26〜28 で 3 事象)。構成記事の要約に混じる中国語の語を LLM が写す。
 どれも日本語の文章には現れない語形なので、決定論の対応表で置き換える
 (固有名詞の訳は扱わない)。語の追加は ``ZH_TERMS`` の 1 行。
-
-``0`` (コードの既定): 何もしない / ``shadow``: 当たった語をログ ``eventnews_zh_terms`` に出すだけ /
-``1``: 置き換える。
 """
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from src.eventnews.list_dedup import LIST_FIELDS
@@ -19,8 +15,6 @@ from src.eventnews.models import EventNewsDraft, FactItem
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
-
-MODE_ENV = "EVENTNEWS_ZH_TERMS"
 
 #: 中国語 (台湾) の語 → 日本語。長い語を先に (置換の順序)
 ZH_TERMS: tuple[tuple[str, str], ...] = (
@@ -36,11 +30,6 @@ ZH_TERMS: tuple[tuple[str, str], ...] = (
     ("駭客", "ハッカー"),
     ("資安", "セキュリティ"),
 )
-
-
-def mode() -> str:
-    v = os.environ.get(MODE_ENV, "0").strip().lower()
-    return v if v in ("shadow", "1") else "0"
 
 
 def replace_zh_terms(text: str) -> tuple[str, dict[str, int]]:
@@ -66,10 +55,7 @@ def _fix_item(item: Any, total: dict[str, int]) -> Any:
 
 
 def apply_zh_terms(draft: EventNewsDraft) -> tuple[EventNewsDraft, dict[str, int]]:
-    """旗に従って下書きの中国語の語を直す。shadow / 0 では draft を変えない。"""
-    m = mode()
-    if m == "0":
-        return draft, {}
+    """下書きの中国語の語を決定論の対応表で日本語に置き換える。"""
     total: dict[str, int] = {}
     update: dict[str, Any] = {
         f: [_fix_item(i, total) for i in getattr(draft, f)] for f in LIST_FIELDS
@@ -79,11 +65,10 @@ def apply_zh_terms(draft: EventNewsDraft) -> tuple[EventNewsDraft, dict[str, int
         update[field] = fixed
         for key, value in counts.items():
             total[key] = total.get(key, 0) + value
-    if total:
-        _log.info("eventnews_zh_terms", mode=m, terms=sorted(total))
-    if m != "1" or not total:
+    if not total:
         return draft, total
+    _log.info("eventnews_zh_terms", terms=sorted(total))
     return draft.model_copy(update=update), total
 
 
-__all__ = ["MODE_ENV", "ZH_TERMS", "apply_zh_terms", "mode", "replace_zh_terms"]
+__all__ = ["ZH_TERMS", "apply_zh_terms", "replace_zh_terms"]

@@ -55,7 +55,7 @@ def is_digest_article(title: str, original_title: str, url: str, body: str = "")
     return bool(url and _DIGEST_URL.search(url))
 
 
-#: 種別の上書き (``EVENT_KIND_DIGEST_OVERRIDE``) 用の強い題の印。裸の「日報」(朝鮮日報など)・
+#: 種別の上書き (``_digest_override``) 用の強い題の印。裸の「日報」(朝鮮日報など)・
 #: まとめの題の判定 (``roundup_basis``: 「Weekly Downloads」「第8回」「this week」に
 #: 当たる) は使わない
 _NEWSLETTER_TITLE = re.compile(

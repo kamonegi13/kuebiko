@@ -92,9 +92,3 @@ def test_event_is_in_shadow_allowlist() -> None:
     from src.ops.shadow_event_sink import SHADOW_EVENT_ALLOWLIST
 
     assert m.EVENT_NAME in SHADOW_EVENT_ALLOWLIST
-
-
-def test_version_v2_env_name_matches_eventnews() -> None:
-    from src.eventnews.identifier_gate import VERSION_V2_ENV
-
-    assert m.VERSION_V2_ENV == VERSION_V2_ENV

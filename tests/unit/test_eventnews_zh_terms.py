@@ -1,8 +1,6 @@
-"""事象ニュースの台湾の語の置き換え (EVENTNEWS_ZH_TERMS、2026-11-28)。"""
+"""事象ニュースの台湾の語の置き換え (2026-11-28 確定)。"""
 
 from __future__ import annotations
-
-import pytest
 
 from src.eventnews.models import EventNewsDraft, FactItem
 from src.eventnews.zh_terms import apply_zh_terms, replace_zh_terms
@@ -28,24 +26,7 @@ def test_japanese_text_is_untouched() -> None:
     assert replace_zh_terms(text) == (text, {})
 
 
-def test_flag_off_leaves_draft(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("EVENTNEWS_ZH_TERMS", raising=False)
-    draft = _draft()
-    out, counts = apply_zh_terms(draft)
-    assert out is draft
-    assert counts == {}
-
-
-def test_shadow_counts_but_keeps_draft(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("EVENTNEWS_ZH_TERMS", "shadow")
-    draft = _draft()
-    out, counts = apply_zh_terms(draft)
-    assert out is draft
-    assert counts["蜜罐"] == 1
-
-
-def test_on_rewrites_all_fields(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("EVENTNEWS_ZH_TERMS", "1")
+def test_rewrites_all_fields() -> None:
     out, _ = apply_zh_terms(_draft())
     assert out.headline == "ハニーポットが観測した攻撃"
     assert out.bluf == "ネットバンキングの不正送金でアクセシビリティ権限が悪用された。"

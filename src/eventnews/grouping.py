@@ -6,13 +6,11 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 
 import numpy as np
 
-from src.assessment.evidence_verify import normalize_for_match
 from src.cti.org_normalizer import org_match_key
 from src.eventnews.models import (
     COS_THRESHOLD,
@@ -38,26 +36,11 @@ _MIN_SHARED_FOR_EDGE = 1
 _EdgeOutcome = tuple[float, tuple[tuple[str, str], ...]] | str | None
 
 
-#: victim_org の結合キーを法人格・総称まで畳む (``org_match_key``)。既定は off。
-#: 10-12 の測り直しで、群化から漏れた alert 重複の約半数が「株式会社X ⇔ X」等の
-#: 表記ゆれで共有が成立せず、さらに ``blocked_by_different_victims`` が別事象として塞いでいた。
-_ORG_NORM_ENV = "EVENTNEWS_ORG_NORM"
-
-
-def org_norm_enabled() -> bool:
-    return os.environ.get(_ORG_NORM_ENV, "0") == "1"
-
-
-#: 伏字 (``*`` 等) を含む victim_org を結合信号と組織名照合から外す。既定は off。
+#: 伏字 (``*`` 等) を含む victim_org を結合信号と組織名照合から外す (2026-10-15 確定)。
 #: 実例: 流出サイトの一覧が伏字ドメインを複数社ぶん並べ、別々の被害者が同じ伏字で
 #: 「同じ組織」に見えて統合された (10-15 の統合の再測定)。群化 (毎時) と統合は同じ
 #: ``build_join_entities`` を通るので、ここ 1 箇所で両方に効く。
-_MASKED_VICTIM_ENV = "EVENTNEWS_MASKED_VICTIM_GATE"
 _MASK_CHARS = ("*", "＊")
-
-
-def masked_victim_gate_enabled() -> bool:
-    return os.environ.get(_MASKED_VICTIM_ENV, "0") == "1"
 
 
 def is_masked_victim(value: str) -> bool:
@@ -67,16 +50,14 @@ def is_masked_victim(value: str) -> bool:
 def join_entity_key(entity_type: str, value: str) -> tuple[str, str]:
     """結合信号 entity のキー。**分母 (頻出ガードの counts) と参照側で必ず共有する**。
 
-    victim_org だけ自由記述なので ``normalize_for_match`` で表記揺れを畳む。
+    victim_org だけ自由記述なので ``org_match_key`` で法人格・総称まで畳む (2026-10-12 確定)。
     2026-08-25 まで counts 側は SQL の ``LOWER(TRIM(value))`` でキーを作っていたため
     victim_org のキーが**永久に一致せず、cap が一度も効いていなかった**
     (実測: shell / nasa 等 3 値が cap 超のまま結合信号として通っていた)。
     キーの作り方が 2 箇所にあると必ずずれるので、ここを唯一の口にする。
     """
     if entity_type == "victim_org":
-        if org_norm_enabled():
-            return (entity_type, org_match_key(value))
-        return (entity_type, normalize_for_match(value))
+        return (entity_type, org_match_key(value))
     return (entity_type, value)
 
 
@@ -88,16 +69,15 @@ def build_join_entities(
 
     - ``JOIN_ENTITY_TYPES`` (cve/victim_org/actor/malware_family) のみ採用
       (``actor_provisional`` は集合に含まれないため自動的に除外される)
-    - victim_org は free-form のため ``normalize_for_match`` で正規化
+    - victim_org は free-form のため ``org_match_key`` で正規化 (伏字は除外)
     - ``counts`` (正規化後の (entity_type, value) をキーとする窓内出現記事数) が
       ``ENTITY_FREQ_CAP`` を超える値は結合信号から除外する (頻出ガード)
     """
     grouped: dict[str, set[tuple[str, str]]] = {}
-    masked = masked_victim_gate_enabled()
     for article_id, entity_type, value in raw:
         if entity_type not in JOIN_ENTITY_TYPES:
             continue
-        if entity_type == "victim_org" and masked and is_masked_victim(value):
+        if entity_type == "victim_org" and is_masked_victim(value):
             continue
         key = join_entity_key(entity_type, value)
         if entity_type not in FREQ_CAP_EXEMPT_TYPES and counts.get(key, 0) > ENTITY_FREQ_CAP:

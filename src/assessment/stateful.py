@@ -67,10 +67,8 @@ from src.assessment.seed_probe import (
     claim_cosines,
     run_deadline,
     run_seed_probe_shadow,
-    seed_e2_apply_enabled,
     seed_origins,
     seed_probe_anchors,
-    seed_probe_mode,
 )
 from src.assessment.situation_store import (
     DeltaType,
@@ -1608,11 +1606,8 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     bundle_outcomes: dict[str, tuple[Outcome, str | None, str]] = {}
     # LEDGER_SEED_STRICT: まとめ記事 (article_kinds) の判定に使う種別 (旗が off なら引かない)
     seed_kinds = _load_seed_kinds(repo, pool_ids)
-    # LEDGER_SEED_PROBE (shadow): 開設の seed に問いを当てて確率を記録するだけ。run 全体の時間の期限
-    # LEDGER_SEED_E2=1: 問いの結果 (E2) で拡張・過去文脈の行を実際に外す (probe も走る)
-    seed_e2_apply = seed_e2_apply_enabled()
-    seed_probe_on = seed_probe_mode() == "shadow" or seed_e2_apply
-    seed_probe_deadline = run_deadline() if seed_probe_on else 0.0
+    # E2 (確定済み): 問いの結果で拡張・過去文脈の行を開設の根拠から外す (probe も常時走る)
+    seed_probe_deadline = run_deadline()
     for c in detected.open:
         cid = _safe_claim_id(now_iso, bundle_variant, c.article_ids, c.claim)
         # 重複ガード: 既存 Situation に照合したら開設せず割当扱い (NetNut 型重複の根治)
@@ -1705,25 +1700,24 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         )
         hist_ids = list(seeds.hist_ids)
         e2_removed_count = 0
-        if seed_probe_on:  # 旗が shadow のとき出力は変えない (例外は run_seed_probe_shadow が握る)
-            probe_ids = [*expanded, *hist_ids]
-            origins = seed_origins(c.article_ids, expanded, hist_ids)
-            probe_result = await run_seed_probe_shadow(
-                claim=c.claim,
-                article_ids=probe_ids,
-                # 塊の記事だけから anchors を作る (別事案の entity で Yes に寄らない)
-                anchors=seed_probe_anchors(c.claim, list(c.article_ids), entities_by_id),
-                origin_by_id=origins,
-                cos_by_id=await claim_cosines(c.claim, probe_ids, repo),
-                repo=repo,
-                situation_ref=cid,
-                run_deadline=seed_probe_deadline,
-            )
-            if seed_e2_apply:  # 問えなかった行・塊の行は外さない (e2_removed に入らない)
-                applied = apply_e2(expanded, hist_ids, probe_result.e2_removed)
-                expanded = list(applied.expanded)
-                hist_ids = list(applied.hist_ids)
-                e2_removed_count = applied.removed_count
+        probe_ids = [*expanded, *hist_ids]
+        origins = seed_origins(c.article_ids, expanded, hist_ids)
+        probe_result = await run_seed_probe_shadow(
+            claim=c.claim,
+            article_ids=probe_ids,
+            # 塊の記事だけから anchors を作る (別事案の entity で Yes に寄らない)
+            anchors=seed_probe_anchors(c.claim, list(c.article_ids), entities_by_id),
+            origin_by_id=origins,
+            cos_by_id=await claim_cosines(c.claim, probe_ids, repo),
+            repo=repo,
+            situation_ref=cid,
+            run_deadline=seed_probe_deadline,
+        )
+        # 問えなかった行・塊の行は外さない (e2_removed に入らない)
+        applied = apply_e2(expanded, hist_ids, probe_result.e2_removed)
+        expanded = list(applied.expanded)
+        hist_ids = list(applied.hist_ids)
+        e2_removed_count = applied.removed_count
         sources = []
         tier_by_id = {}
         for aid in expanded:

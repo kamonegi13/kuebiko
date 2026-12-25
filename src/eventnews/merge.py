@@ -42,7 +42,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -157,14 +156,6 @@ def candidate_pairs_by_entity(
     return pairs
 
 
-FREQUENT_LEAK_EXCLUDE_ENV = "EVENTNEWS_MERGE_FREQUENT_LEAK_EXCLUDE"
-
-
-def frequent_leak_exclude_enabled() -> bool:
-    """流出サイトの掲載どうしを頻出名の救済で結ばない (既定 on、0 で従来)。"""
-    return os.environ.get(FREQUENT_LEAK_EXCLUDE_ENV, "1").strip() != "0"
-
-
 def _both_leak_postings(a: str, b: str) -> bool:
     return a.startswith(LEAK_POSTING_ID_PREFIX) and b.startswith(LEAK_POSTING_ID_PREFIX)
 
@@ -200,7 +191,6 @@ def frequent_entity_pairs(
     cos が 1.0 近くになり、同じグループ名 (頻出) を共有するだけの別々の被害者が 1 つの事象に
     統合されていた (決定 359〜362)。頻出名の救済の辺 139 本のうち 12 本がこの型。
     """
-    skip_leak = frequent_leak_exclude_enabled()
     by_key: dict[tuple[str, str], list[str]] = {}
     for aid, keys in uncapped.items():
         if aid in roundups or aid not in item_of or aid not in vectors:
@@ -219,7 +209,7 @@ def frequent_entity_pairs(
                 a, b = sorted((aids[i], aids[j]))
                 if item_of[a] == item_of[b]:
                     continue
-                if skip_leak and _both_leak_postings(a, b):
+                if _both_leak_postings(a, b):
                     continue
                 if float(np.dot(vectors[a], vectors[b])) < threshold and not (
                     _within_recent(article_ts, a, b, recent_gap)

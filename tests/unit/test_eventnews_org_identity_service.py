@@ -39,7 +39,6 @@ def repo(tmp_path: Path) -> RunHistoryRepository:
 
 @pytest.fixture
 def wiring(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    monkeypatch.setenv("EVENTNEWS_ORG_NORM", "1")
     monkeypatch.setattr(
         svc,
         "_victim_names",
@@ -122,16 +121,6 @@ async def test_second_run_reads_the_cache_instead_of_judging(
     await _run(repo)
     await _run(repo)
     assert len(wiring) == 1
-
-
-@pytest.mark.asyncio
-async def test_requires_org_norm(
-    monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository, wiring: list[str]
-) -> None:
-    monkeypatch.setenv(oi.ORG_IDENTITY_ENV, "1")
-    monkeypatch.setenv("EVENTNEWS_ORG_NORM", "0")
-    await _run(repo)
-    assert wiring == []
 
 
 @pytest.mark.asyncio

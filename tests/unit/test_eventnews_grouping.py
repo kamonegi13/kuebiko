@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 import pytest
 
-from src.assessment.evidence_verify import normalize_for_match
+from src.cti.org_normalizer import org_match_key
 from src.eventnews.grouping import assign_article, build_join_entities
 from src.eventnews.models import ENTITY_FREQ_CAP, ItemState, MemberArticle
 
@@ -323,8 +323,8 @@ def test_dormant_item_accepts_strict_match() -> None:
 
 def test_build_join_entities_excludes_over_cap_values() -> None:
     """自由記述・再利用される名前 (victim_org / actor / malware_family) は cap で落とす。"""
-    common = normalize_for_match("Common Corp.")
-    rare = normalize_for_match("Rare Corp.")
+    common = org_match_key("Common Corp.")
+    rare = org_match_key("Rare Corp.")
     common_key = ("victim_org", common)
     rare_key = ("victim_org", rare)
     raw = [(f"a{i}", "victim_org", "Common Corp.") for i in range(ENTITY_FREQ_CAP + 1)]
@@ -356,7 +356,7 @@ def test_build_join_entities_keeps_frequent_cve() -> None:
 
 def test_build_join_entities_normalizes_victim_org() -> None:
     raw = [("a1", "victim_org", "Example Corp.")]
-    normalized = normalize_for_match("Example Corp.")
+    normalized = org_match_key("Example Corp.")
     counts = {("victim_org", normalized): 1}
 
     result = build_join_entities(raw, counts)
@@ -624,20 +624,12 @@ def test_roundup_kind_constant_matches_classifier_vocabulary() -> None:
     assert ROUNDUP_KIND in KINDS
 
 
-# ---------- victim_org の法人格ゆれ (EVENTNEWS_ORG_NORM) ----------
+# ---------- victim_org の法人格ゆれ・伏字除外 (確定済み) ----------
 
 
-def test_join_entity_key_folds_legal_form_only_when_flag_on(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_join_entity_key_folds_legal_form() -> None:
     from src.eventnews.grouping import join_entity_key
 
-    monkeypatch.delenv("EVENTNEWS_ORG_NORM", raising=False)
-    assert join_entity_key("victim_org", "株式会社サンプル商事") != join_entity_key(
-        "victim_org", "サンプル商事"
-    )
-
-    monkeypatch.setenv("EVENTNEWS_ORG_NORM", "1")
     assert join_entity_key("victim_org", "株式会社サンプル商事") == join_entity_key(
         "victim_org", "サンプル商事"
     )
@@ -645,28 +637,20 @@ def test_join_entity_key_folds_legal_form_only_when_flag_on(
     assert join_entity_key("actor", "Sample Inc.") == ("actor", "Sample Inc.")
 
 
-def test_org_norm_removes_false_different_victim_block(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_org_norm_removes_false_different_victim_block() -> None:
     """法人格の付け外しだけの差で『被害者が食い違う別事象』と塞がれない。"""
     from src.eventnews.grouping import blocked_by_different_victims
 
     raw = [("a", "victim_org", "株式会社サンプル商事"), ("b", "victim_org", "サンプル商事")]
-    monkeypatch.delenv("EVENTNEWS_ORG_NORM", raising=False)
-    off = build_join_entities(raw, {})
-    assert blocked_by_different_victims(off["a"], off["b"])
-
-    monkeypatch.setenv("EVENTNEWS_ORG_NORM", "1")
-    on = build_join_entities(raw, {})
-    assert not blocked_by_different_victims(on["a"], on["b"])
+    got = build_join_entities(raw, {})
+    assert not blocked_by_different_victims(got["a"], got["b"])
 
 
-def test_masked_victim_gate_drops_masked_names(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_masked_victim_gate_drops_masked_names() -> None:
     raw = [
         ("a", "victim_org", "ab***.com"),
         ("a", "victim_org", "Real Corp"),
         ("b", "victim_org", "ab***.com"),
     ]
-    monkeypatch.delenv("EVENTNEWS_MASKED_VICTIM_GATE", raising=False)
-    assert len(build_join_entities(raw, {})["a"]) == 2
-    monkeypatch.setenv("EVENTNEWS_MASKED_VICTIM_GATE", "1")
     got = build_join_entities(raw, {})
-    assert got["a"] == frozenset({("victim_org", "realcorp")}) and "b" not in got
+    assert got["a"] == frozenset({("victim_org", "real")}) and "b" not in got

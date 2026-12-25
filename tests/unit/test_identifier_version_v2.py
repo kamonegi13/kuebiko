@@ -90,14 +90,10 @@ def _member(body: str) -> MemberArticle:
     )
 
 
-@pytest.mark.parametrize(("flag", "expect"), [("0", False), ("", False), ("1", True)])
-def test_gate_flag_selects_extractor(
-    monkeypatch: pytest.MonkeyPatch, flag: str, expect: bool
-) -> None:
-    monkeypatch.setenv(ig.VERSION_V2_ENV, flag)
+def test_member_catalog_uses_v2_extractor() -> None:
     cat = ig.build_member_catalog([_member(_SRC)])
-    assert cat.version_v2 is expect
-    assert ("4.2" in ig.render_allowed_identifiers([_member(_SRC)])) is expect
+    assert cat.version_v2 is True
+    assert "4.2" in ig.render_allowed_identifiers([_member(_SRC)])
 
 
 def test_v2_sentence_final_ip_is_ip_not_version() -> None:
