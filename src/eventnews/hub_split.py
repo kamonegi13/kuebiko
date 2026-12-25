@@ -46,8 +46,9 @@ HUB_SEED_KIND = "advisory"
 REASON_KIND_PREFIX = "kind:"
 REASON_RESCUED = "rescued"
 #: 焦点から逸脱済みのハブ (outsiders > supporters かつ outsiders >= HUB_SPLIT_MIN_ARTICLES)
-#: への個別侵害 (breach) の吸収を止める理由 (2026-12-19: ARTEX ハブへの過吸収の再発防止)。
-REASON_DRIFTED_HUB_BREACH = "drifted_hub:breach"
+#: への新規吸収を止める理由接頭辞 (2026-12-19: breach のみ → 2026-12-25: 全種別へ拡張)。
+#: ev-e36cd2de80c5f227 (sup=24, out=193) が解説・advisory・ベンダー紹介等を吸収し続けたため。
+REASON_DRIFTED_HUB_PREFIX = "drifted_hub:"
 
 
 @dataclass(frozen=True)
@@ -125,8 +126,8 @@ def hub_split_reason(a: ItemProfile, b: ItemProfile, *, rescued: bool) -> str:
             reason = _reason_against_hub(other, rescued)
             if reason:
                 return reason
-        if _is_drifted_hub(hub) and other.seed_kind == "breach":
-            return REASON_DRIFTED_HUB_BREACH
+        if _is_drifted_hub(hub):
+            return REASON_DRIFTED_HUB_PREFIX + (other.seed_kind or "unknown")
     return ""
 
 

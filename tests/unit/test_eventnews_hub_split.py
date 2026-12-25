@@ -111,6 +111,16 @@ class TestHubSplitReason:
         assert hub_split_reason(drifted, breach, rescued=False) == "drifted_hub:breach"
         assert hub_split_reason(breach, drifted, rescued=False) == "drifted_hub:breach"
 
+    @pytest.mark.parametrize("kind", ["advisory", "exploitation", "stats", "other", ""])
+    def test_drifted_hub_blocks_all_kinds(self, kind: str) -> None:
+        # 2026-12-25: drifted hub (sup=24・out=193) は breach 以外の解説・advisory 等も止める
+        drifted = ItemProfile(article_count=217, seed_kind="", supporters=24, outsiders=193)
+        other = ItemProfile(article_count=3, seed_kind=kind, supporters=3, outsiders=0)
+        expected = f"drifted_hub:{kind or 'unknown'}"
+
+        assert hub_split_reason(drifted, other, rescued=False) == expected
+        assert hub_split_reason(other, drifted, rescued=False) == expected
+
     def test_focused_non_advisory_hub_allows_breach(self) -> None:
         # outsiders <= supporters の健全な事象は止めない
         focused = ItemProfile(article_count=30, seed_kind="", supporters=25, outsiders=5)
