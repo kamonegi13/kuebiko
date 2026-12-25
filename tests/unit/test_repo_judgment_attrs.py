@@ -25,12 +25,20 @@ def repo(tmp_path: Path) -> RunHistoryRepository:
 
 
 def _evidence(
-    conn: Any, sid: str, aid: str, *, added: str = NEW, assessed: bool = True, weak: bool = False
+    conn: Any,
+    sid: str,
+    aid: str,
+    *,
+    added: str = NEW,
+    assessed: bool = True,
+    weak: bool = False,
+    polarity: str = "neutral",
 ) -> None:
     conn.execute(
-        "INSERT INTO situation_evidence (situation_id, article_id, added_at, assessed_at, weak_at)"
-        " VALUES (?, ?, ?, ?, ?)",
-        (sid, aid, added, added if assessed else None, added if weak else None),
+        "INSERT INTO situation_evidence"
+        " (situation_id, article_id, polarity, added_at, assessed_at, weak_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (sid, aid, polarity, added, added if assessed else None, added if weak else None),
     )
 
 
@@ -82,8 +90,30 @@ def test_collects_attributes_from_assessed_recent_evidence(repo: RunHistoryRepos
             kinds=frozenset({"breach"}),
             severities=frozenset({"S3"}),
             event_roots=frozenset({"ev-root"}),
+            country_counts=(("JP", 1),),
         )
     }
+
+
+def test_country_counts_prefers_supports_and_deduplicates_articles(
+    repo: RunHistoryRepository,
+) -> None:
+    with repo._connect() as conn:
+        for aid, iso, pol in (
+            ("u1", "US", "supports"),
+            ("u2", "US", "supports"),
+            ("j1", "JP", "neutral"),
+            ("j2", "JP", "neutral"),
+            ("j3", "JP", "neutral"),
+        ):
+            _article(conn, aid, iso, "breach")
+            _evidence(conn, "s1", aid, polarity=pol)
+        # 1 記事が複数 event_item に属しても 1 回だけ数える
+        _event(conn, "ev-1", "u1")
+        _event(conn, "ev-2", "u1")
+    got = repo.get_judgment_attrs(["s1"], since=SINCE, until=UNTIL)["s1"]
+    assert got.countries == frozenset({"JP", "US"})
+    assert got.country_counts == (("US", 2),)
 
 
 def test_excludes_old_unassessed_weak_and_roundup_evidence(repo: RunHistoryRepository) -> None:

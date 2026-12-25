@@ -37,7 +37,7 @@ LINK_ENTITY_TYPES = ("victim_org", "malware_family", "campaign", "actor", "cve")
 
 _SQL = """
 SELECT se.situation_id, se.article_id, ar.victim_country_iso, k.kind, v.severity, v.severity_basis,
-       COALESCE(i.merged_into, m.item_id) AS root, i.origin
+       se.polarity, COALESCE(i.merged_into, m.item_id) AS root, i.origin
 FROM situation_evidence se
 LEFT JOIN articles ar ON ar.article_id = se.article_id
 LEFT JOIN article_kinds k ON k.article_id = se.article_id
@@ -92,6 +92,8 @@ class JudgmentAttrs:
     links: frozenset[str] = frozenset()
     event_headlines: tuple[EventHeadline, ...] = ()
     last_evidence_at: str = ""
+    #: 被害国ごとの根拠記事数 (``supports`` があれば ``supports`` のみ、無ければ全件。記事重複なし)
+    country_counts: tuple[tuple[str, int], ...] = ()
 
 
 def since_iso(ts: datetime) -> str:
@@ -108,25 +110,42 @@ class _Acc:
     sets: dict[str, set[str]]
     articles: set[str]
     root_articles: dict[str, set[str]]
+    all_country_articles: dict[str, set[str]]
+    support_country_articles: dict[str, set[str]]
     large_magnitude: bool = False
+
+
+def _new_acc() -> _Acc:
+    return _Acc(defaultdict(set), set(), defaultdict(set), defaultdict(set), defaultdict(set))
 
 
 def _fold_main(rows: Sequence[Any]) -> dict[str, _Acc]:
     acc: dict[str, _Acc] = {}
     for r in rows:
-        sid, article, country, kind, severity, basis, root, origin = tuple(r)
+        sid, article, country, kind, severity, basis, polarity, root, origin = tuple(r)
         if kind == EXCLUDED_KIND:
             continue
-        a = acc.setdefault(str(sid), _Acc(defaultdict(set), set(), defaultdict(set)))
-        a.articles.add(str(article))
+        art = str(article)
+        a = acc.setdefault(str(sid), _new_acc())
+        a.articles.add(art)
         for name, value in (("countries", country), ("kinds", kind), ("severities", severity)):
             if value:
                 a.sets[name].add(str(value))
+        if country:
+            iso = str(country)
+            a.all_country_articles[iso].add(art)
+            if str(polarity or "") == "supports":
+                a.support_country_articles[iso].add(art)
         a.large_magnitude = a.large_magnitude or basis == LARGE_MAGNITUDE_BASIS
         if root and origin == _LIVE_ORIGIN:
             a.sets["event_roots"].add(str(root))
-            a.root_articles[str(root)].add(str(article))
+            a.root_articles[str(root)].add(art)
     return acc
+
+
+def _country_counts(a: _Acc) -> tuple[tuple[str, int], ...]:
+    source = a.support_country_articles or a.all_country_articles
+    return tuple(sorted((iso, len(arts)) for iso, arts in source.items()))
 
 
 def _chunked(
@@ -180,6 +199,7 @@ def _attrs_of(
         links=frozenset(links),
         event_headlines=event_headlines,
         last_evidence_at=last_evidence,
+        country_counts=_country_counts(a),
     )
 
 
@@ -205,7 +225,7 @@ class JudgmentAttrsMixin:
                 str(sid): str(at or "")
                 for sid, at in (tuple(r) for r in _chunked(conn, _LAST_EVIDENCE_SQL, ids))
             }
-        empty = _Acc(defaultdict(set), set(), defaultdict(set))
+        empty = _new_acc()
         return {
             sid: attrs
             for sid in ids

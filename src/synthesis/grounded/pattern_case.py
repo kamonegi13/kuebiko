@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -98,6 +99,10 @@ def merged_attrs(
     members: Sequence[KeyJudgment], attrs: Mapping[str, JudgmentAttrs]
 ) -> JudgmentAttrs:
     parts = [attrs.get(j.id, JudgmentAttrs()) for j in members]
+    country_counts: Counter[str] = Counter()
+    for p in parts:
+        for iso, n in p.country_counts:
+            country_counts[iso] += n
     return JudgmentAttrs(
         countries=frozenset().union(*(p.countries for p in parts)),
         kinds=frozenset().union(*(p.kinds for p in parts)),
@@ -108,7 +113,18 @@ def merged_attrs(
         products=frozenset().union(*(p.products for p in parts)),
         links=frozenset().union(*(p.links for p in parts)),
         event_headlines=tuple(h for p in parts for h in p.event_headlines),
+        country_counts=tuple(sorted(country_counts.items())),
     )
+
+
+def _has_japan_country(merged: JudgmentAttrs) -> bool:
+    """被害国に日本を含めるか (分布があれば過半/同率で判定し誤混入 1 件を弾く)。"""
+    if not merged.country_counts:
+        return JAPAN_ISO in merged.countries
+    counts = dict(merged.country_counts)
+    total = sum(counts.values())
+    jp = counts.get(JAPAN_ISO, 0)
+    return jp > 0 and jp * 2 >= total
 
 
 def best_event_headline(headlines: Sequence[EventHeadline]) -> str:
@@ -161,7 +177,7 @@ def make_case(
         delta_type=rep.delta_type,
         confidence=rep.confidence,
         is_s3=SEVERITY_S3 in merged.severities,
-        is_japan=JAPAN_ISO in merged.countries or any(j.japan_related for j in members),
+        is_japan=_has_japan_country(merged) or any(j.japan_related for j in members),
         rank=rank,
         title_from_event=bool(event_title),
         large_magnitude=merged.large_magnitude,

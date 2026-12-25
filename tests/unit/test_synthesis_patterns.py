@@ -94,6 +94,26 @@ def test_japan_related_flag_makes_region_japan() -> None:
     assert build_patterns(js, at).patterns[0].region == "日本"
 
 
+def test_stray_jp_evidence_does_not_flip_majority_overseas_situation() -> None:
+    from dataclasses import replace
+
+    us_heavy = replace(
+        attrs(countries=frozenset({"JP", "US"}), kinds=BREACH),
+        country_counts=(("JP", 1), ("US", 4)),
+    )
+    js = [j("s-1", "Thermalex で被害。"), j("s-2", "Beta Corp で被害。")]
+    us_attr = {"s-1": us_heavy, "s-2": attrs(countries=frozenset({"US"}), kinds=BREACH)}
+    plan = build_patterns(js, us_attr)
+    assert plan.patterns[0].region == "海外"
+    # 同数なら JP を落とさない
+    tied = replace(
+        attrs(countries=frozenset({"JP", "US"}), kinds=BREACH),
+        country_counts=(("JP", 1), ("US", 1)),
+    )
+    plan_tied = build_patterns(js, {"s-1": tied, "s-2": attrs(countries=JP, kinds=BREACH)})
+    assert plan_tied.patterns[0].region == "日本"
+
+
 def test_no_change_judgments_are_standing_not_patterned() -> None:
     js = [j(f"s-{n}", f"継続{n}", delta="no_change") for n in range(6)]
     at = {f"s-{n}": attrs(kinds=BREACH) for n in range(6)}
