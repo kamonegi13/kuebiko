@@ -18,36 +18,20 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Final
 
 from src.cti.importance_v2 import NON_CYBER_CATEGORIES
 from src.tools.discord_publisher import Importance
 
-CAP_ENV: Final = "GEOPOLITICAL_HIGH_CAP"
-CAP_MODE_OFF: Final = "off"
-CAP_MODE_SHADOW: Final = "shadow"
-CAP_MODE_ON: Final = "on"
-
 #: 上限をかける category。``other`` は取りこぼし (まとめ記事 S3) が出たため除く。
 CAPPED_CATEGORIES: Final[frozenset[str]] = NON_CYBER_CATEGORIES - {"other"}
-
-
-def cap_mode() -> str:
-    """``GEOPOLITICAL_HIGH_CAP`` を解釈する (未設定・不明値は shadow = ログのみ)。"""
-    raw = os.environ.get(CAP_ENV, CAP_MODE_SHADOW).strip().lower()
-    if raw in ("0", CAP_MODE_OFF):
-        return CAP_MODE_OFF
-    if raw in ("1", CAP_MODE_ON):
-        return CAP_MODE_ON
-    return CAP_MODE_SHADOW
 
 
 @dataclass(frozen=True)
 class GeopoliticalCapResult:
     importance: Importance
-    would_cap: bool  # high → medium に該当したか (shadow でも True)
+    would_cap: bool  # high → medium に該当したか
     applied: bool  # 実際に importance を変えたか
 
 
@@ -56,13 +40,10 @@ def cap_geopolitical_importance(
     category: str | None,
     *,
     has_cyber_evidence: bool = False,
-    mode: str | None = None,
 ) -> GeopoliticalCapResult:
     """非サイバーの地政学・政策記事の high を medium に下げる (要約の後・保存の前)。"""
-    effective = cap_mode() if mode is None else mode
-    if effective == CAP_MODE_OFF or importance != "high" or has_cyber_evidence:
+    if importance != "high" or has_cyber_evidence:
         return GeopoliticalCapResult(importance, False, False)
     if (category or "").strip().lower() not in CAPPED_CATEGORIES:
         return GeopoliticalCapResult(importance, False, False)
-    applied = effective == CAP_MODE_ON
-    return GeopoliticalCapResult("medium" if applied else importance, True, applied)
+    return GeopoliticalCapResult("medium", True, True)

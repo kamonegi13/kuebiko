@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 import jinja2
 
 from src.cti.geopolitical_cap import cap_geopolitical_importance
-from src.cti.geopolitical_cap import cap_mode as geopolitical_cap_mode
 from src.cti.jp_victim_floor import floor_jp_victim_importance
 from src.cti.publication_event import apply_source_rule_event_date, resolve_publication_basis
 from src.cti.roundup_detector import cap_mode, cap_roundup_importance
@@ -1349,7 +1348,7 @@ def _build_briefing(
         )
     capped_importance = _roundup.importance
     # サイバーでない地政学・政策記事の high は medium まで (2026-10-24、重さは strategic_weight
-    # に残る)。IOC / ATT&CK 手法を伴う記事は対象外。GEOPOLITICAL_HIGH_CAP=on|shadow|off。
+    # に残る)。IOC / ATT&CK 手法を伴う記事は対象外。
     _geo = cap_geopolitical_importance(
         capped_importance,
         summary.category,
@@ -1363,7 +1362,6 @@ def _build_briefing(
             "geopolitical_importance_capped",
             article_id=article.id,
             category=summary.category,
-            mode=geopolitical_cap_mode(),
             applied=_geo.applied,
         )
     capped_importance = _geo.importance

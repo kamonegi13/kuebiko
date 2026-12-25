@@ -14,7 +14,6 @@ docs/research/event_knowledge_graph.md §19)。定番の技術を当て推量で
 
 from __future__ import annotations
 
-import os
 import re
 from collections import Counter
 from collections.abc import Collection, Mapping
@@ -91,24 +90,13 @@ def _technique_names() -> dict[str, str]:
     return {tid: info.name for tid, info in load_technique_catalog().items()}
 
 
-#: 関門の動作 (on = 裏付けの無い LLM の技術を落とす / shadow = 記録だけ / off = 無効)
-GATE_ENV = "TTP_EVIDENCE_GATE"
-
-
-def gate_mode() -> str:
-    """``TTP_EVIDENCE_GATE`` (既定 on)。未知の値は on として扱う。"""
-    mode = os.environ.get(GATE_ENV, "on").strip().lower()
-    return mode if mode in ("on", "shadow", "off") else "on"
-
-
 def filter_llm_techniques(techniques: list[str], text: str, *, article_id: str = "") -> list[str]:
     """LLM が付けた技術のうち、本文で裏付けられるものだけを返す (新しい一覧)。
 
     T 番号でない値 (CVE 等が混ざる) はそのまま通す。本文が空なら判定できないので全部通す
     (関門の失敗で抽出を変えない)。
     """
-    mode = gate_mode()
-    if mode == "off" or not text.strip():
+    if not text.strip():
         return list(techniques)
     kept: list[str] = []
     dropped: list[str] = []
@@ -122,12 +110,11 @@ def filter_llm_techniques(techniques: list[str], text: str, *, article_id: str =
     if dropped:
         _log.info(
             "ttp_evidence_gate_drop",
-            mode=mode,
             article_id=article_id,
             dropped=dropped[:10],
             kept=len(kept),
         )
-    return kept if mode == "on" else list(techniques)
+    return kept
 
 
 def _norm_quote(s: str) -> str:
@@ -148,8 +135,7 @@ def filter_by_quotes(
     決める。引用の無い技術・引用が本文に無い技術は落とす。T 番号でない値はそのまま通す。
     ``evidence`` は (技術 ID, 引用) の組。
     """
-    mode = gate_mode()
-    if mode == "off" or not text.strip():
+    if not text.strip():
         return list(techniques)
     body = _norm_quote(text)
     quoted = {
@@ -169,29 +155,20 @@ def filter_by_quotes(
     if dropped:
         _log.info(
             "ttp_quote_gate_drop",
-            mode=mode,
             article_id=article_id,
             dropped=dropped[:10],
             kept=len(kept),
         )
-    return kept if mode == "on" else list(techniques)
+    return kept
 
 
 #: 引用がこれより短いと一般語に当たりすぎる (例 "RDP" の 1 語で裏付けにしない)
 _MIN_QUOTE_CHARS = 12
 
-#: 件数の歯止めの動作 (on = 適用 / shadow = 記録だけ / off = 無効)
-LIMIT_ENV = "TTP_LIMIT"
 #: 1 記事の LLM 技術の上限 (正常な記事の 99% が収まる。s24c の暴走は 30 件で頭打ち)
 DEFAULT_MAX_TECHNIQUES = 12
 #: 同じ引用を根拠にしてよい技術の数 (使い回しは当て推量の列挙の典型)
 MAX_TECHNIQUES_PER_QUOTE = 2
-
-
-def limit_mode() -> str:
-    """``TTP_LIMIT`` (既定 shadow)。未知の値は shadow として扱う。"""
-    mode = os.environ.get(LIMIT_ENV, "shadow").strip().lower()
-    return mode if mode in ("on", "shadow", "off") else "shadow"
 
 
 def _is_technique_id(value: str) -> bool:
@@ -204,13 +181,12 @@ def limit_techniques(
     text: str,
     *,
     max_items: int = DEFAULT_MAX_TECHNIQUES,
-    mode: str | None = None,
     catalog: Collection[str] | None = None,
     patterns: Mapping[str, tuple[re.Pattern[str], ...]] | None = None,
     names: Mapping[str, str] | None = None,
     article_id: str = "",
 ) -> list[str]:
-    """引用の関門を通った技術に歯止めをかける (新しい一覧、2026-10-24)。
+    """引用の関門を通った技術に歯止めをかける (新しい一覧、2026-10-24 確定)。
 
     ``filter_by_quotes`` は引用が本文に在るかしか見ないため、同じ一節を 30 個の技術に使い回しても
     通る (s24c で TTP 20 件以上が 21 件)。次の順に落とす:
@@ -219,8 +195,7 @@ def limit_techniques(
     3. ``max_items`` を超える分 (語・名前・ID の裏付けがある技術を先に残す)
     T 番号でない値 (グループ ID 等) はそのまま通す。
     """
-    effective = mode if mode is not None else limit_mode()
-    if effective == "off" or not techniques:
+    if not techniques:
         return list(techniques)
     valid_ids = {c.upper() for c in catalog} if catalog is not None else set(_technique_names())
     quotes = {tid.strip().upper(): _norm_quote(q) for tid, q in evidence}
@@ -245,9 +220,8 @@ def limit_techniques(
     if len(kept) != len(techniques):
         _log.info(
             "ttp_limit",
-            mode=effective,
             article_id=article_id,
             before=len(techniques),
             after=len(kept),
         )
-    return kept if effective == "on" else list(techniques)
+    return kept

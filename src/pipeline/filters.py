@@ -13,7 +13,6 @@ from urllib.parse import urlparse
 
 from src.config_loader import AppConfig
 from src.cti.ingest_relevance import (
-    geo_theatre_hint_mode,
     geo_theatre_reasons,
     ingest_relevance_hint,
 )
@@ -145,15 +144,12 @@ def _ingest_rule_v2_enabled() -> bool:
 
 
 def _geo_theatre_hint_fires(article: Article, triage: ArticleTriage) -> bool:
-    """戦域ヒント (INGEST_GEO_THEATRE_HINT)。shadow は記録のみで False、1 だけ True を返す。"""
-    mode = geo_theatre_hint_mode()
-    if mode == "off":
-        return False
+    """戦域ヒント (2026-11-28 確定: 常時有効)。"""
     hit = geo_theatre_reasons(f"{article.title or ''}\n{triage._triage_content(article)}")
     if not hit:
         return False
-    _log.info("geo_theatre_hint", article_id=article.id, theatres=list(hit), mode=mode)
-    return mode == "on"
+    _log.info("geo_theatre_hint", article_id=article.id, theatres=list(hit))
+    return True
 
 
 def _filter_duplicates(

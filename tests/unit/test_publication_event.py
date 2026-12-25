@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.cti.publication_event import (
     publication_kind,
     resolve_publication_basis,
@@ -74,14 +72,6 @@ def test_other_basis_untouched() -> None:
 
 def test_non_publication_reported_untouched() -> None:
     assert resolve_publication_basis("reported", article_type="breaking") == "reported"
-
-
-def test_flag_off_restores_old_behavior(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("EVENT_DATE_PUBLICATION_AS_EVENT", "0")
-    got = resolve_publication_basis(
-        "reported", article_type="advisory", account_class="gov_official"
-    )
-    assert got == "reported"
 
 
 def test_advisory_on_x_requires_gov_official() -> None:

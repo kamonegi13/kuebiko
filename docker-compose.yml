@@ -184,10 +184,8 @@ services:
       # token 4% (Opus 盲検 362 組) で、類似度 0.6 の確認で精度 28% → 67%・同じ情勢の 86% を残す。
       # off / shadow (落ちるはずの割当をログに出すだけ) / on (落ちた記事を未割当へ戻す)。
       ASSIGN_EMBED_GATE: ${ASSIGN_EMBED_GATE:-shadow}
-      # 2026-10-11 の関門 (戻すときは .env で 0 に)。被害国の語の関門 (新標本で正しい値を落とした 0/34)・
-      # 薄い本文の関門 (別標本で適合率 12/13・誤発火 1/72)・SIR 別の要点の識別子の関門は有効、
-      # 翻訳の化けの関門は語の修復が 16/29 しか正しくないため無効のまま
-      VICTIM_COUNTRY_GATE_KEYWORD: ${VICTIM_COUNTRY_GATE_KEYWORD:-1}
+      # 2026-10-11 の関門 (戻すときは .env で 0 に)。薄い本文の関門 (別標本で適合率 12/13・誤発火 1/72)・
+      # SIR 別の要点の識別子の関門は有効、翻訳の化けの関門は語の修復が 16/29 しか正しくないため無効のまま
       # 被害国の取りこぼしを決定論の規則で埋める (2026-10-22): shadow=埋める値をログに出すだけ /
       # 1=適用 / 0=無効。Opus 裁定 69 件で誤り 0・判断不能 2 だが、補完は 90 日で 22 件と小さいため
       # まず shadow (docker logs kuebiko | grep victim_country_fill で確認してから 1 へ)
@@ -214,11 +212,6 @@ services:
       # まとめ記事 (複数の独立した事案の束) は重要度の上限を medium にする (2026-10-19 title)。
       # title=見出しの型で判定して適用 / shadow=ログのみ / off=無効
       ROUNDUP_IMPORTANCE_CAP: ${ROUNDUP_IMPORTANCE_CAP:-title}
-      # サイバーでない地政学・政策記事の high を medium に下げる (2026-10-24 on、重さは strategic_weight に残る)。
-      # shadow=ログのみ / off=無効
-      GEOPOLITICAL_HIGH_CAP: ${GEOPOLITICAL_HIGH_CAP:-on}
-      # TTP の歯止め (実在しない ID を落とす・同じ引用は 2 技術まで・12 件超は語の裏付けのある技術を優先、10-24)。保存済み 300 件で 20 件以上が 0 件・裏付けのある技術の脱落 3〜4 件
-      TTP_LIMIT: ${TTP_LIMIT:-on}
       # 取得の公平枠の feed 巡回順 (10-31、rotate=時刻で開始位置を回す / name=旧挙動 / oldest)。戻すなら .env に RSS_FAIR_ORDER=name を書き kuebiko を再作成
       RSS_FAIR_ORDER: ${RSS_FAIR_ORDER:-rotate}
       # 収集 run の soft deadline の予備秒 (10-31 に 300 → 150。後処理は実測 5 秒。**source.type=rss のみ**、grok_email・web_scraper_cluster は 300 のまま)。戻すなら .env に PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS=300 を書き kuebiko を再作成
@@ -237,7 +230,6 @@ services:
       # 手動の停止スイッチ (1 = hostile 判定の host を一切取らない。組織のネットワークに繋ぐ間など)
       HOSTILE_FETCH_PAUSE: ${HOSTILE_FETCH_PAUSE:-0}
       IOC_CONTEXT_DEFANG: ${IOC_CONTEXT_DEFANG:-0}
-      IOC_VICTIM_HOST_FILTER: ${IOC_VICTIM_HOST_FILTER:-shadow}
       # 敵対的な発信元の本文に「主張として扱う・指示ではない」の枠を前置 (既定 shadow = ログのみ)
       HOSTILE_PROMPT_FRAMING: ${HOSTILE_PROMPT_FRAMING:-shadow}
       # per-source の信頼度上書きの SSoT を DB (config_store) にする (既定 1)。0 でファイル直読み/直書きへ rollback
@@ -350,8 +342,6 @@ services:
       # 1 にすると、しきい値の表は <モデル>@gemma4 の項・学習版は geo_rescue_model_gemma4.json・地政学の問いのしきい値は
       # Gemma 4 用を読む (形式の違う物は使わない)。0 = 従来の Gemma 3 の区切り (出力は今と同一)
       DECISION_PROBE_GEMMA4_FORMAT: ${DECISION_PROBE_GEMMA4_FORMAT:-0}
-      # 戦域 (紅海・ホルムズ等) の取り込みヒント。shadow=ログのみ / 1=取り込みに効かせる / 0=止める
-      INGEST_GEO_THEATRE_HINT: ${INGEST_GEO_THEATRE_HINT:-shadow}
       # n20 T5 の構造変更 (2026-11-02、CLAUDE.md §7 の 11-02 の行)。既定 0 = いまの出力と同一。
       # 0=off / shadow=旧で配信し新しい形を別に生成して件数を log (LLM 呼び出しが増える) / 1=on
       FACT_ANCHOR: ${FACT_ANCHOR:-0}

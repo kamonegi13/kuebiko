@@ -49,7 +49,6 @@ rollback: 環境変数 ``VICTIM_COUNTRY_GATE_KEYWORD`` を ``"0"`` にすると
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Sequence
 
@@ -60,13 +59,6 @@ from src.cti.japan_relevance import is_japan_targeted_row
 NON_INCIDENT_ARTICLE_TYPES: frozenset[str] = frozenset(
     {"advisory", "press", "research", "opinion", "tutorial"}
 )
-
-#: 関門の有効/無効を切り替える環境変数名 (既定 on、"0" で無効化)。
-GATE_ENV = "VICTIM_COUNTRY_GATE"
-
-#: 案 A (侵害・攻撃の語彙関門) の有効/無効を切り替える環境変数名。
-#: 既定 on (2026-10-11、新標本での測り直し後)。"0" のときだけ無効化する。
-KEYWORD_GATE_ENV = "VICTIM_COUNTRY_GATE_KEYWORD"
 
 #: 英語の「侵害・攻撃の事実」語彙 (data/eval/c1_x_design.md §2.2 案 A の一覧 +
 #: 2026-10-11 事故由来の漏えいを示す語を追加、data/eval/p3_report.md §4)。
@@ -120,17 +112,6 @@ INCIDENT_EVIDENCE_WORDS_JA: tuple[str, ...] = (
 )
 
 
-def _gate_enabled() -> bool:
-    """``VICTIM_COUNTRY_GATE`` (既定 on)。"0" のときだけ無効化する。"""
-    return os.environ.get(GATE_ENV, "1").strip() != "0"
-
-
-def _keyword_gate_enabled() -> bool:
-    """``VICTIM_COUNTRY_GATE_KEYWORD`` (既定 on、2026-10-11)。"0" のときだけ無効化する
-    (旧挙動 = victim_org があれば保持、語の関門を掛けない)。"""
-    return os.environ.get(KEYWORD_GATE_ENV, "1").strip() != "0"
-
-
 def _has_incident_evidence(body_text: str) -> bool:
     """本文+要約に「侵害・攻撃の事実」を示す語彙が 1 つでもあるか。"""
     if not body_text:
@@ -160,15 +141,11 @@ def should_drop_victim_country(
     回収率を優先する — docs/accuracy_targets.md §2。判定は
     ``japan_relevance.is_japan_targeted_row`` の SSoT を使う、複製辞書は作らない)。
     """
-    if not _gate_enabled():
-        return False
     if article_type not in NON_INCIDENT_ARTICLE_TYPES:
         return False
     has_org = any(str(org).strip() for org in victim_orgs)
     if not has_org:
         return True
-    if not _keyword_gate_enabled():
-        return False
     if is_japan_targeted_row(victim_country_iso, None):
         return False
     return not _has_incident_evidence(body_text)

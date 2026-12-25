@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import re
 
-import pytest
-
-from src.cti.ttp_evidence import LIMIT_ENV, limit_mode, limit_techniques
+from src.cti.ttp_evidence import limit_techniques
 
 _CATALOG = frozenset({f"T1589.{i:03d}" for i in range(1, 15)} | {"T1190", "T1078", "T1566.001"})
 _NAMES = {"T1190": "Exploit Public-Facing Application"}
@@ -24,14 +22,12 @@ def _limit(
     text: str = "body",
     *,
     max_items: int = 12,
-    mode: str = "on",
 ) -> list[str]:
     return limit_techniques(
         techniques,
         evidence,
         text,
         max_items=max_items,
-        mode=mode,
         catalog=_CATALOG,
         patterns=_PATS,
         names=_NAMES,
@@ -90,12 +86,6 @@ def test_non_technique_values_pass_through() -> None:
     assert _limit(["G0016", "T1190"], [("T1190", "q")]) == ["G0016", "T1190"]
 
 
-def test_shadow_mode_returns_input_unchanged() -> None:
-    techs = ["T1589.001", "T1589.020"]
-
-    assert _limit(techs, [("T1589.001", "q"), ("T1589.020", "q")], mode="shadow") == techs
-
-
 def test_input_list_is_not_mutated() -> None:
     techs = ["T1190", "T1589.020"]
     snapshot = list(techs)
@@ -103,15 +93,3 @@ def test_input_list_is_not_mutated() -> None:
     _limit(techs, [])
 
     assert techs == snapshot
-
-
-class TestLimitMode:
-    def test_default_is_shadow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(LIMIT_ENV, raising=False)
-
-        assert limit_mode() == "shadow"
-
-    def test_known_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(LIMIT_ENV, "on")
-
-        assert limit_mode() == "on"

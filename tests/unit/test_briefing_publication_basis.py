@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-import pytest
-
 from src.pipeline.briefing import _build_briefing
 from src.pipeline.summary import SummaryOutput
 from src.tools.article_model import Article
@@ -38,11 +36,6 @@ def _advisory_summary() -> SummaryOutput:
         event_date="2026-10-09",
         event_date_basis="reported",
     )
-
-
-@pytest.fixture(autouse=True)
-def _enable_flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("EVENT_DATE_PUBLICATION_AS_EVENT", raising=False)
 
 
 def test_x_gov_official_advisory_becomes_disclosed() -> None:

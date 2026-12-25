@@ -47,10 +47,7 @@ def test_generic_advisory_is_not_evidence_for_exploitation() -> None:
     assert _find("T1190", "A vulnerability could allow remote attackers to execute code.") is None
 
 
-def test_filter_drops_unsupported_and_keeps_non_technique_values(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("TTP_EVIDENCE_GATE", "on")
+def test_filter_drops_unsupported_and_keeps_non_technique_values() -> None:
     text = "Attackers used PowerShell (T1059.001) to stage the payload."
 
     got = filter_llm_techniques(["T1059.001", "T1566.001", "CVE-2026-1"], text)
@@ -58,15 +55,7 @@ def test_filter_drops_unsupported_and_keeps_non_technique_values(
     assert got == ["T1059.001", "CVE-2026-1"]
 
 
-def test_filter_shadow_keeps_everything(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TTP_EVIDENCE_GATE", "shadow")
-
-    assert filter_llm_techniques(["T1566.001"], "no evidence here") == ["T1566.001"]
-
-
-def test_filter_passes_all_when_body_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TTP_EVIDENCE_GATE", "on")
-
+def test_filter_passes_all_when_body_is_empty() -> None:
     assert filter_llm_techniques(["T1566.001"], "   ") == ["T1566.001"]
 
 
@@ -112,12 +101,6 @@ class TestFilterByQuotes:
         from src.cti.ttp_evidence import filter_by_quotes
 
         assert filter_by_quotes(["CVE-2026-0001"], [], self.BODY) == ["CVE-2026-0001"]
-
-    def test_shadow_mode_keeps_everything(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from src.cti.ttp_evidence import filter_by_quotes
-
-        monkeypatch.setenv("TTP_EVIDENCE_GATE", "shadow")
-        assert filter_by_quotes(["T1041"], [], self.BODY) == ["T1041"]
 
 
 def test_summary_schema_for_uses_evidence_form_only_for_trained_models(

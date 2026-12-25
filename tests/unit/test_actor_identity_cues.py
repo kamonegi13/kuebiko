@@ -7,8 +7,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.cti.actor_normalizer import (
     ActorAlias,
     ActorAliasRegistry,
@@ -157,15 +155,6 @@ class TestNonAmbiguousUnaffected:
         lazarus = ActorAlias(id="lazarus", canonical="Lazarus")
         text = "Lazarus が暗号資産取引所を攻撃した。"
         assert [a.id for a in _registry(lazarus).find_all(text)] == ["lazarus"]
-
-
-class TestRollbackFlag:
-    """ACTOR_IDENTITY_CUES=0 で旧挙動 (ジャンル cue) に復帰できること。"""
-
-    def test_flag_off_restores_genre_cue_behavior(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("ACTOR_IDENTITY_CUES", "0")
-        # 旧挙動: ransomware ジャンル語の共起で play がマッチしてしまう
-        assert [a.id for a in _registry(_play()).find_all(_PLAY_VERB_TEXT)] == ["play"]
 
 
 class TestHasIdentityEvidenceUnit:

@@ -43,15 +43,6 @@ excluded:
 - TIMEZONE
 - VETO_SAMPLE_DIR
 flags:
-- name: ACTOR_IDENTITY_CUES
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: ARTICLE_CONCURRENCY
   code_default: ''
   compose_default: '1'
@@ -799,15 +790,6 @@ flags:
   decide_by: null
   decision: 1 回 (毎時) に作り直す上限。統合の再生成と時間予算を共有
   doc: src/eventnews/stale_regen.py
-- name: EVENT_DATE_PUBLICATION_AS_EVENT
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-19)
 - name: EVENT_DATE_SOURCE_RULE_ONLY
   code_default: '0'
   compose_default: shadow
@@ -862,15 +844,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-02)
-- name: GEOPOLITICAL_HIGH_CAP
-  code_default: null
-  compose_default: 'on'
-  prod_expected: 'on'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-24)
 - name: GEO_RESCUE_JUDGED_SHADOW
   code_default: '0'
   compose_default: '1'
@@ -1060,15 +1033,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: INGEST_GEO_THEATRE_HINT
-  code_default: shadow
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: '11-28 に 1 (45 日の当て直しで役立つ 54/58 = 93%、docs/replay_prereg/geo_theatre_hint.md。GEO_RESCUE_MODE=analysis の下で分析専用)'
-  doc: CLAUDE.md §7 (10-30)
 - name: INGEST_RULE_V2
   code_default: '0'
   compose_default: '1'
@@ -1092,15 +1056,6 @@ flags:
   compose_default: null
   prod_expected: null
   values: str
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: IOC_VICTIM_HOST_FILTER
-  code_default: null
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
   state: final
   decide_by: null
   decision: 確定済み
@@ -1879,24 +1834,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: TTP_EVIDENCE_GATE
-  code_default: 'on'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-24)
-- name: TTP_LIMIT
-  code_default: shadow
-  compose_default: 'on'
-  prod_expected: 'on'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-24)
 - name: VULN_EXTRA_BASIS
   code_default: '0'
   compose_default: shadow
@@ -1942,24 +1879,6 @@ flags:
   decide_by: null
   decision: '11-28 に 1 (V2: 46/47・Wilson 0.889、docs/replay_prereg/victim_country_fill_v2.md)'
   doc: CLAUDE.md §7 (10-22)
-- name: VICTIM_COUNTRY_GATE
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-10)
-- name: VICTIM_COUNTRY_GATE_KEYWORD
-  code_default: '1'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-11)
 - name: VICTIM_COUNT_SCOPED
   code_default: '0'
   compose_default: shadow

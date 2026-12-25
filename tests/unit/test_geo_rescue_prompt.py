@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.cti.ingest_relevance import geo_theatre_hint_mode, geo_theatre_reasons
+from src.cti.ingest_relevance import geo_theatre_reasons
 from src.pipeline.filters import _rescue_geopolitical, geo_rescue_prompt_mode
 from src.tools.article_model import Article
 from src.tools.article_triage import ArticleTriage, TriageDecision, resolve_prompt_path
@@ -91,15 +91,6 @@ def test_tehran_resolves_to_iran() -> None:
 
     assert "IR" in nations_in_text("Tehran denies involvement")
     assert "IR" in nations_in_text("テヘランが関与を否定")
-
-
-def test_theatre_hint_mode_default_is_shadow(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("INGEST_GEO_THEATRE_HINT", raising=False)
-    assert geo_theatre_hint_mode() == "shadow"
-    monkeypatch.setenv("INGEST_GEO_THEATRE_HINT", "1")
-    assert geo_theatre_hint_mode() == "on"
-    monkeypatch.setenv("INGEST_GEO_THEATRE_HINT", "0")
-    assert geo_theatre_hint_mode() == "off"
 
 
 def test_public_news_treats_analysis_only_members_as_not_delivered() -> None:
@@ -199,9 +190,8 @@ async def test_theatre_hint_admitted_items_are_analysis_only_in_analysis_mode(
 ) -> None:
     from src.pipeline.filters import _filter_by_triage
 
-    # Arrange: triage は low、救済なし、戦域ヒントが 1 (取り込みに効く)
+    # Arrange: triage は low、救済なし、戦域ヒントは常時有効
     monkeypatch.setenv("GEO_RESCUE_MODE", "analysis")
-    monkeypatch.setenv("INGEST_GEO_THEATRE_HINT", "1")
     monkeypatch.setenv("INGEST_RULE_V2", "0")
     llm: Any = AsyncMock()
     llm.generate_structured.return_value = TriageDecision(importance="low", reason="地政学")

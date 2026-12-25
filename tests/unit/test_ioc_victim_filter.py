@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.cti.ioc_victim_filter import (
     has_hosting_cue,
     is_victim_own_host,
     registrable_label,
-    victim_filter_mode,
 )
 
 
@@ -46,15 +43,3 @@ def test_keeps_host_when_context_shows_malware_hosting() -> None:
     assert is_victim_own_host("acme.com", victim_orgs=["Acme"], context_texts=ctx) is None
     assert has_hosting_cue("supply chain compromise")
     assert not has_hosting_cue("ransomware leak post", None)
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [(None, "shadow"), ("0", "off"), ("1", "on"), ("shadow", "shadow")],
-)
-def test_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str) -> None:
-    if raw is None:
-        monkeypatch.delenv("IOC_VICTIM_HOST_FILTER", raising=False)
-    else:
-        monkeypatch.setenv("IOC_VICTIM_HOST_FILTER", raw)
-    assert victim_filter_mode() == expected

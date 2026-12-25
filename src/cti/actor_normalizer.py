@@ -17,7 +17,6 @@ CTI 報道では同じアクターが複数の名前で呼ばれる:
 
 from __future__ import annotations
 
-import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -376,11 +375,6 @@ GENRE_CUE_WORDS: frozenset[str] = frozenset(
 )
 
 
-def _identity_cues_enabled() -> bool:
-    """同一性 cue ゲートの on/off (既定 on)。0 で旧ジャンル cue に fallback (rollback 用)。"""
-    return os.environ.get("ACTOR_IDENTITY_CUES", "1") != "0"
-
-
 # OS 標準のコマンド (MITRE の software に入るが、どのアクターの同一性の証拠にもならない)
 _OS_BUILTIN_SOFTWARE: frozenset[str] = frozenset(
     {
@@ -485,21 +479,14 @@ class ActorAliasRegistry(BaseModel):
         hit = next((name for name in actor.all_names if _name_in_text(name, text)), None)
         if hit is None:
             return None
-        if actor.ambiguous:
-            if _identity_cues_enabled():
-                # 同一性 cue (E0-E7): 「このアクターの話」の証拠を要求 (fail-closed)。
-                if not has_identity_evidence(actor, hit, text):
-                    _log.debug(
-                        "ambiguous_actor_no_identity_evidence",
-                        actor_id=actor.id,
-                        matched=hit,
-                    )
-                    return None
-            else:
-                # rollback 経路 (ACTOR_IDENTITY_CUES=0): 旧ジャンル cue 挙動
-                cues = resolve_ambiguous_cues(actor)
-                if not _text_has_cue(text_lower, cues):
-                    return None
+        if actor.ambiguous and not has_identity_evidence(actor, hit, text):
+            # 同一性 cue (E0-E7): 「このアクターの話」の証拠を要求 (fail-closed)。
+            _log.debug(
+                "ambiguous_actor_no_identity_evidence",
+                actor_id=actor.id,
+                matched=hit,
+            )
+            return None
         return hit
 
     def find(self, text: str) -> ActorAlias | None:
@@ -555,14 +542,8 @@ class ActorAliasRegistry(BaseModel):
         hits = tuple(name for name in actor.all_names if _name_in_text(name, text))
         if not hits:
             return ()
-        if actor.ambiguous:
-            if _identity_cues_enabled():
-                if not has_identity_evidence(actor, hits[0], text):
-                    return ()
-            else:
-                cues = resolve_ambiguous_cues(actor)
-                if not _text_has_cue(text.lower(), cues):
-                    return ()
+        if actor.ambiguous and not has_identity_evidence(actor, hits[0], text):
+            return ()
         return hits
 
     def knows_name(self, text: str) -> bool:

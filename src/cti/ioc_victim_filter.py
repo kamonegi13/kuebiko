@@ -9,20 +9,16 @@
 (水飲み場型) では、その host は攻撃インフラ。要約・見出しに配布/改ざんの語があれば
 落とさない (``_HOSTING_CUE``)。語の網羅は保証できないため既定は shadow。
 
-``IOC_VICTIM_HOST_FILTER``: ``0`` / ``shadow`` (既定、ログのみ) / ``1`` (保存しない)。
+#: 被害サイトが配布・リダイレクト・改ざんに使われたことを示す語 (見つかれば落とさない)
+#: (2026-11-15 確定: 常時適用)
 """
 
 from __future__ import annotations
 
-import os
 import re
-from typing import Literal
 
 from src.cti.ioc_source_filter import normalize_host
 from src.cti.org_normalizer import org_match_key, org_names_compatible
-
-GateMode = Literal["off", "shadow", "on"]
-ENV_FLAG = "IOC_VICTIM_HOST_FILTER"
 
 #: 登録ドメインの手前に 2 段目ラベル (co/com/…) が入る ccTLD の 2 段目
 _SECOND_LEVEL = frozenset(
@@ -40,15 +36,6 @@ _HOSTING_CUE = re.compile(
     r"マルウェア配布|不正なリダイレクト|ドライブバイ",
     re.IGNORECASE,
 )
-
-
-def victim_filter_mode() -> GateMode:
-    raw = (os.environ.get(ENV_FLAG) or "shadow").strip().lower()
-    if raw in ("0", "off", "false"):
-        return "off"
-    if raw in ("1", "on", "true"):
-        return "on"
-    return "shadow"
 
 
 def registrable_label(host: str) -> str:

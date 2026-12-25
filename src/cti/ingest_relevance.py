@@ -20,7 +20,6 @@ s23 (平たい triage、``TRIAGE_FLAT=1``) は日本・SIR・注視国で重要�
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -297,17 +296,6 @@ GEO_THEATRE_TERMS: dict[str, tuple[str, ...]] = {
     "korean_peninsula": ("korean peninsula", "朝鮮半島"),
 }
 
-_GEO_THEATRE_ENV = "INGEST_GEO_THEATRE_HINT"
-
-
-def geo_theatre_hint_mode() -> str:
-    """``off`` (0、既定外) / ``shadow`` (既定、記録のみ) / ``on`` (1、取り込みに効かせる)。"""
-    raw = os.environ.get(_GEO_THEATRE_ENV, "shadow").strip().lower()
-    if raw in ("1", "true", "yes", "on"):
-        return "on"
-    return "off" if raw in ("0", "false", "no", "off") else "shadow"
-
-
 def geo_theatre_reasons(text: str) -> tuple[str, ...]:
     """題+概要に当たる戦域名 (``theatre:<name>``) を返す。決定論・LLM 不使用。"""
     lower = text.lower()
@@ -344,7 +332,6 @@ def ingest_relevance_hint(*, feed: str, title: str, summary_preview: str) -> Rel
 
 __all__ = [
     "GEO_THEATRE_TERMS",
-    "geo_theatre_hint_mode",
     "geo_theatre_reasons",
     "JAPAN_ISO",
     "WATCHED_NATIONS",

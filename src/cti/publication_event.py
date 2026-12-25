@@ -10,8 +10,6 @@
 - authority  = 当局発の source (classify_source_tier が official かつ ベンダー/当事者でない)
                で、解説・論説・まとめでない記事
 
-env EVENT_DATE_PUBLICATION_AS_EVENT=0 で旧挙動 (reported のまま)。
-
 T8 (2026-11-28): 発表そのものが出来事かの判定は**この決定論の規則が唯一の出所**。本番の
 judgment LLM は reported を出さない (プロンプトは例外 3 種を disclosed で書く) ため、
 ``resolve_publication_basis`` は新しい行で何もしない。LLM が日付を出さなかった (null / relative)
@@ -31,7 +29,6 @@ _log = structlog.get_logger(__name__)
 
 PublicationKind = Literal["authority", "leak_site", "advisory"]
 
-FLAG_ENV = "EVENT_DATE_PUBLICATION_AS_EVENT"
 # 流出サイトの掲載を取り込む source (feed_title、小文字比較)
 LEAK_SITE_FEED_TITLES = frozenset({"ransomware.live", "distributed denial of secrets"})
 X_HOSTS = frozenset({"x.com", "twitter.com"})
@@ -39,10 +36,6 @@ ADVISORY_ARTICLE_TYPE = "advisory"
 # 当局発でも発表そのものとは言えない記事の型
 NON_PUBLICATION_ARTICLE_TYPES = frozenset({"opinion", "tutorial", "research", "recap"})
 NON_AUTHORITY_ACCOUNT_CLASSES = frozenset({"vendor_official", "affected_party"})
-
-
-def is_enabled() -> bool:
-    return os.environ.get(FLAG_ENV, "1").strip().lower() not in {"0", "false", "off", "no"}
 
 
 def _source_tier(feed_title: str, feed_url: str, account_class: str) -> str:
@@ -105,7 +98,7 @@ def resolve_publication_basis(
     account_class: str | None = None,
 ) -> str | None:
     """basis=reported かつ発表の種別なら disclosed、それ以外は basis をそのまま返す。"""
-    if basis != "reported" or not is_enabled():
+    if basis != "reported":
         return basis
     kind = publication_kind(
         article_type=article_type,
@@ -147,7 +140,7 @@ def apply_source_rule_event_date(
     if event_date or basis not in _UNDATED_BASES or not report_date:
         return event_date, basis, False
     mode = source_rule_mode()
-    if mode == "0" or not is_enabled():
+    if mode == "0":
         return event_date, basis, False
     kind = publication_kind(
         article_type=article_type,

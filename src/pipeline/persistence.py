@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 from src.cti.ioc_source_filter import is_source_reference
-from src.cti.ioc_victim_filter import is_victim_own_host, victim_filter_mode
+from src.cti.ioc_victim_filter import is_victim_own_host
 from src.cti.org_normalizer import normalize_victim_org_display
 from src.cti.subject_actor import (  # noqa: PLC0414 — `as` 形式 = mypy 明示 re-export
     _CYBER_CATEGORIES as _CYBER_CATEGORIES,  # facade re-export (main.py / 既存テスト互換)
@@ -582,19 +582,15 @@ def _append_pir_entities(
 
 
 def _is_victim_host_dropped(value: str, kind: str, article_id: str, msg: BriefingMessage) -> bool:
-    """被害組織自身の正規 host を IOC として保存しないか (``IOC_VICTIM_HOST_FILTER``)。
+    """被害組織自身の正規 host を IOC として保存しない (2026-11-15 確定)。
 
-    shadow (既定) は該当をログに残すだけ、``1`` で保存を止める。ログは値 (ドメイン) のみで
-    記事本文・組織名は出さない。
+    ログは値 (ドメイン) のみで記事本文・組織名は出さない。
     """
-    mode = victim_filter_mode()
-    if mode == "off":
-        return False
     orgs = [str(o).strip() for o in msg.metadata.get("victim_orgs", []) or []]
     if not is_victim_own_host(value, victim_orgs=orgs, context_texts=(msg.title, msg.summary)):
         return False
-    _log.info("ioc_victim_host_filtered", kind=kind, article_id=article_id, mode=mode, value=value)
-    return mode == "on"
+    _log.info("ioc_victim_host_filtered", kind=kind, article_id=article_id, value=value)
+    return True
 
 
 def _persist_article_entities(

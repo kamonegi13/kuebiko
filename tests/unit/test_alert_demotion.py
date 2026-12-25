@@ -12,7 +12,6 @@ from src.cti.alert_demotion import (
     AlertDemotionResult,
     maybe_demote_alert,
 )
-from src.cti.law_enforcement_gate import GATE_ENV as LAW_GATE_ENV
 from src.storage.run_history import RunHistoryRepository
 from src.tools.discord_publisher import BriefingMessage
 
@@ -58,20 +57,9 @@ async def _demote(
 
 class TestMaybeDemoteAlert:
     @pytest.mark.asyncio
-    async def test_returns_none_when_gate_disabled(
-        self, monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
-    ) -> None:
-        monkeypatch.delenv(LAW_GATE_ENV, raising=False)
-        msg = _make_msg(title="FBI、ハッキング基盤を無力化")
-        result = await _demote(msg, repo=repo)
-        assert result is None
-
-    @pytest.mark.asyncio
     async def test_law_enforcement_gate_demotes_on_keyword(
-        self, monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
+        self, repo: RunHistoryRepository
     ) -> None:
-        monkeypatch.setenv(LAW_GATE_ENV, "1")
-
         msg = _make_msg(title="FBI、中国系ハッキング基盤を無力化")
         result = await _demote(msg, repo=repo)
         assert result is not None
@@ -79,10 +67,8 @@ class TestMaybeDemoteAlert:
 
     @pytest.mark.asyncio
     async def test_law_enforcement_gate_skips_when_not_announcement(
-        self, monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
+        self, repo: RunHistoryRepository
     ) -> None:
-        monkeypatch.setenv(LAW_GATE_ENV, "1")
-
         msg = _make_msg(title="新しいゼロデイが広く悪用中")
         result = await _demote(msg, repo=repo)
         assert result is None
