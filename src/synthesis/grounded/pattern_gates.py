@@ -29,6 +29,7 @@ HEADLINE_MAX_SENTENCES = 2
 #: 経路の主張になる語。文に書いてよいのは、名指しした事案 (無ければ範囲の事案) の claim 自身が
 #: その語を持つときだけ。印 (``article_severity_axes.scope``) は「複数組織・提供者に被害」の意味で
 #: 委託先経由の根拠にならないため使わない (2026-11-17)
+#: 経路の主張になる語 (claim に在るときだけ許可)
 ROUTE_WORDS: tuple[str, ...] = (
     "委託先",
     "外部委託",
@@ -39,6 +40,10 @@ ROUTE_WORDS: tuple[str, ...] = (
     "サプライヤ",
     "取引先経由",
 )
+#: 頻度・規模の評価語 (detect_cluster_claim.j2 / overall_gates と整合 — 事案文に在るときだけ許可)
+FREQUENCY_WORDS: tuple[str, ...] = ("相次", "多発", "急増", "続出", "連日")
+SCALE_WORDS: tuple[str, ...] = ("大規模",)
+CLAIM_BACKED_WORDS: tuple[str, ...] = (*ROUTE_WORDS, *FREQUENCY_WORDS, *SCALE_WORDS)
 UNIVERSAL_WORDS: tuple[str, ...] = ("いずれも", "すべて", "全て", "どれも", "共通して", "いずれの")
 _SUBJECT = re.compile(r"^(.{2,16}?)(?:は|が|で|の|に|を|、)")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -110,7 +115,7 @@ def wording_violation(
     claim のどれかが持つこと。全称語 (いずれも等) があれば範囲のすべての事案が持つこと。
     """
     for sentence in split_sentences(text):
-        for word in (w for w in ROUTE_WORDS if w in sentence):
+        for word in (w for w in CLAIM_BACKED_WORDS if w in sentence):
             named = [c for c in cases if any(n in sentence for n in c.names)]
             if named:
                 if not all(_case_says(c, word) for c in named):

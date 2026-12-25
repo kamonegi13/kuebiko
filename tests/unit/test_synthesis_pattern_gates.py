@@ -116,7 +116,18 @@ def test_route_wording_with_no_claim_saying_it() -> None:
     plan = build_patterns(js, {k: attrs(kinds=BREACH) for k in ("s-1", "s-2")})
     assert wording_violation("提供者経由の動きが相次ぐ。", plan.patterns[0].cases)
     assert wording_violation("サードパーティ経由の動き。", plan.patterns[0].cases)
-    assert not wording_violation("動きが相次ぐ。", plan.patterns[0].cases)
+    assert wording_violation("動きが相次ぐ。", plan.patterns[0].cases)
+    assert wording_violation("大規模な個人情報流出。", plan.patterns[0].cases)
+
+
+def test_scale_and_frequency_words_pass_only_when_backed_by_claims() -> None:
+    js = [
+        j("s-1", "アルファ証券で大規模な漏えいが相次ぐ。"),
+        j("s-2", "ガンマ商事で侵害。"),
+    ]
+    plan = build_patterns(js, {k: attrs(kinds=BREACH) for k in ("s-1", "s-2")})
+    assert not wording_violation("アルファ証券で大規模な漏えいが相次ぐ。", plan.patterns[0].cases)
+    assert wording_violation("ガンマ商事で大規模な侵害。", plan.patterns[0].cases)
 
 
 def test_headline_naming_case_without_route_in_claim_is_rejected() -> None:
