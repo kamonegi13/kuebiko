@@ -42,3 +42,7 @@ def _isolate_host_block_state(
         "src.tools.host_block.DEFAULT_STATE_PATH",
         tmp_path_factory.mktemp("host_block") / "state.json",
     )
+    monkeypatch.setattr(
+        "src.tools.host_wait.DEFAULT_STATE_PATH",
+        tmp_path_factory.mktemp("host_wait") / "state.json",
+    )

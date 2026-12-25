@@ -37,15 +37,65 @@ async def test_daily_maintenance_purges_old_logs(
 
 
 @pytest.mark.asyncio
-async def test_daily_maintenance_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_daily_maintenance_failure_reaches_the_job_record() -> None:
+    """飲み込むと job_last_run が「成功」のまま残り、毎日落ちていても気付けない (2026-12-26)。"""
     from src.ui.services import maintenance
 
     class _BoomRepo:
-        def purge_old_logs(self) -> int:
+        def purge_old_logs(self, days: int) -> int:
             raise RuntimeError("db down")
 
-    # purge が例外を投げても run_daily_maintenance は飲む
-    await maintenance.run_daily_maintenance(repo=_BoomRepo())  # type: ignore[arg-type]
+    with pytest.raises(RuntimeError, match="db down"):
+        await maintenance.run_daily_maintenance(repo=_BoomRepo())  # type: ignore[arg-type]
+
+
+def _add_feed_articles(repo: RunHistoryRepository, feed: str, *, bad: int, good: int) -> None:
+    from src.storage.run_history import ArticleRecord
+
+    run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="x", dry_run=False))
+    for i in range(bad + good):
+        aid = f"{feed}-{run_id}-{i}"
+        repo.add_article(
+            ArticleRecord(
+                run_id=run_id,
+                article_id=aid,
+                title="t",
+                url=f"https://example.com/{aid}",
+                feed_title=feed,
+                status="posted",
+            )
+        )
+        source = "feed_summary" if i < bad else "full_extract"
+        repo.update_article_body(aid, "body", source=source)
+
+
+@pytest.mark.asyncio
+async def test_degraded_feed_is_reported_once_and_again_on_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.ui.services import maintenance, ops_notify
+
+    repo = RunHistoryRepository(db_path=tmp_path / "feed.db")
+    _add_feed_articles(repo, "Broken", bad=20, good=0)
+    _add_feed_articles(repo, "Fine", bad=2, good=18)
+
+    async def _post(*, title: str, body: str, **_kw: object) -> bool:
+        repo.record_ops_notice(title=title, body=body, sent=True)
+        return True
+
+    monkeypatch.setattr(ops_notify, "post_ops_message", _post)
+
+    assert await maintenance._check_feed_extraction_degradation(repo) == ["Broken"]
+    assert await maintenance._check_feed_extraction_degradation(repo) == ["Broken"]
+    assert [n["title"] for n in repo.list_ops_notices()] == ["本文が取れない媒体: Broken"]
+
+    _add_feed_articles(repo, "Broken", bad=0, good=30)
+    assert await maintenance._check_feed_extraction_degradation(repo) == []
+    assert await maintenance._check_feed_extraction_degradation(repo) == []
+    assert sorted(n["title"] for n in repo.list_ops_notices()) == [
+        "本文が取れない媒体: Broken",
+        "本文が取れるようになった媒体: Broken",
+    ]
 
 
 @pytest.mark.asyncio

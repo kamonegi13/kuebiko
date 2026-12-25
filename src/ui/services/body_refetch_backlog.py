@@ -29,6 +29,20 @@ _BATCH_LIMIT = 20
 _TIME_BUDGET_SECONDS = 12 * 60
 
 
+def release_recovered_sites(repo: RunHistoryRepository) -> None:
+    """障害から回復したサイトの最近の記事を、もう一度再取得の対象に戻す (``HOST_WAIT=1``)。"""
+    from src.tools.host_wait import HostWaitTracker, wait_mode
+
+    if wait_mode() != "1":
+        return
+    waits = HostWaitTracker()
+    hosts = waits.recovered_hosts()
+    for host in hosts:
+        _log.info("host_wait_released", host=host, articles=repo.reset_refetch_attempts(host))
+    if hosts:
+        waits.clear_recovered(hosts)
+
+
 async def run_body_refetch_backlog(
     repo: RunHistoryRepository | None = None,
     llm: LLMClient | None = None,
@@ -50,6 +64,7 @@ async def run_body_refetch_backlog(
     enrichment = load_llm_enrichment()
     template = _load_template()
 
+    release_recovered_sites(repo)
     targets = repo.list_articles_needing_refetch(limit=batch_limit)
     started = time.monotonic()
     refetched = 0

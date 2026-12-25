@@ -59,8 +59,19 @@ def is_access_denied_page(html: str) -> bool:
     return bool(_ACCESS_DENIED_RE.search(html))
 
 
-def _host(url: str) -> str:
+def host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").lower()
+
+
+def write_state_file(path: Path, payload: str) -> None:
+    """状態ファイルを差し替える。書けなくても収集は止めない。"""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(payload, encoding="utf-8")
+        tmp.replace(path)
+    except OSError as e:
+        _log.warning("host_state_unwritable", path=path.name, error=type(e).__name__)
 
 
 class HostBlockTracker:
@@ -78,20 +89,20 @@ class HostBlockTracker:
     def admit(self, url: str, *, can_probe: bool = True) -> Admission:
         """この URL を取りに行ってよいか。``probe`` を返した時点で次の確認時刻を進める。"""
         states = self._load()
-        state = states.get(_host(url))
+        state = states.get(host_of(url))
         if state is None or state.next_probe_at is None:
             return "normal"
         now = self._clock()
         if now < state.next_probe_at or not can_probe:
             return "skip"
         claimed = state.model_copy(update={"next_probe_at": now + PROBE_INTERVAL})
-        self._save({**states, _host(url): claimed})
-        _log.info("host_block_probe", host=_host(url))
+        self._save({**states, host_of(url): claimed})
+        _log.info("host_block_probe", host=host_of(url))
         return "probe"
 
     def record_block(self, url: str) -> bool:
         """拒否を 1 回数え、遮断中になった (または遮断中の) ときに True を返す。"""
-        host = _host(url)
+        host = host_of(url)
         states = self._load()
         previous = states.get(host)
         blocks = (previous.blocks if previous else 0) + 1
@@ -103,7 +114,7 @@ class HostBlockTracker:
         return is_open
 
     def record_success(self, url: str) -> None:
-        host = _host(url)
+        host = host_of(url)
         states = self._load()
         previous = states.get(host)
         if previous is None:
@@ -123,11 +134,5 @@ class HostBlockTracker:
             return {}
 
     def _save(self, states: dict[str, _HostState]) -> None:
-        tmp = self._path.with_name(f"{self._path.name}.{os.getpid()}.tmp")
         payload = {h: s.model_dump(mode="json") for h, s in states.items()}
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
-            tmp.replace(self._path)
-        except OSError as e:
-            _log.warning("host_block_state_unwritable", error=type(e).__name__)
+        write_state_file(self._path, json.dumps(payload, indent=1))

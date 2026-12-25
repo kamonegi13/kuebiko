@@ -35,8 +35,16 @@ from src.tools.fetch_policy import BLOCK_ESCALATION_STATUSES, looks_like_js_chal
 from src.tools.host_block import (
     ACCESS_DENIED_REASON,
     HOST_BLOCKED_REASON,
+    Admission,
     HostBlockTracker,
+    host_of,
     is_access_denied_page,
+)
+from src.tools.host_wait import (
+    HOST_WAIT_REASON,
+    HostWaitTracker,
+    is_site_failure,
+    wait_mode,
 )
 from src.tools.pdf_text import extract_pdf_text, looks_like_pdf
 from src.tools.text_sanitizer import dominant_script, title_similarity
@@ -250,8 +258,11 @@ class ContentExtractor:
         playwright_post_load_wait_ms: int = 5_000,
         playwright_attempt_cap: int | None = None,
         block_tracker: HostBlockTracker | None = None,
+        wait_tracker: HostWaitTracker | None = None,
     ) -> None:
         self._blocks = block_tracker or HostBlockTracker()
+        self._waits = wait_tracker or HostWaitTracker()
+        self._browser_tried: set[str] = set()
         self._timeout_seconds = timeout_seconds
         # UA は **構築時**に env から解決する (module load 時の 1 回束縛だと自己修復ジョブの
         # .env 更新が再起動まで効かないため、2026-07-27)。明示指定時はそれを優先 (テスト用)。
@@ -317,7 +328,50 @@ class ContentExtractor:
                 _log.debug("playwright_stop_failed", error=str(e))
 
     async def extract(self, url: str) -> ExtractionResult:
-        """URL から本文を取得・抽出する。例外は投げず ``ExtractionResult`` を返す。"""
+        """URL から本文を取得・抽出する。例外は投げず ``ExtractionResult`` を返す。
+
+        サイト側の障害が続いている間は待つ (``HOST_WAIT``、``host_wait`` 参照)。
+        """
+        mode = wait_mode()
+        if mode == "0":
+            return await self._extract(url)
+        admission = self._waits.admit(url, can_probe=self._enable_playwright)
+        if admission == "skip" and mode == "1":
+            return self._fail(url, HOST_WAIT_REASON)
+        result = await self._extract(url)
+        is_waiting = self._observe_site(url, admission, result, mode)
+        if is_waiting and mode == "1":
+            return result.model_copy(update={"failure_reason": HOST_WAIT_REASON})
+        return result
+
+    def _observe_site(
+        self, url: str, admission: Admission, result: ExtractionResult, mode: str
+    ) -> bool:
+        """取得の結果をサイトの状態に数える。この失敗でサイトが待機中なら True。"""
+        reason = result.failure_reason
+        is_failure = is_site_failure(reason, browser_tried=url in self._browser_tried)
+        outcome = "success" if result.success else "failure" if is_failure else "other"
+        decision: str = admission
+        is_waiting = False
+        # shadow の skip は「有効なら取りに行かなかった記事」なので、状態には数えない
+        if admission != "skip" and result.success:
+            decision = "cleared" if self._waits.record_success(url) else admission
+        # ブラウザを持たない呼び出し側 (Grok のリンク先) の失敗では待機に入れない
+        elif admission != "skip" and is_failure and self._enable_playwright:
+            is_waiting = self._waits.record_failure(url, probing=admission == "probe")
+            decision = "opened" if is_waiting and admission == "normal" else admission
+        if decision != "normal":
+            _log.info(
+                "host_wait",
+                host=host_of(url),
+                decision=decision,
+                outcome=outcome,
+                reason=reason,
+                mode=mode,
+            )
+        return is_waiting
+
+    async def _extract(self, url: str) -> ExtractionResult:
         _log.info("content_extract_start", url=url)
 
         # 0. SSRF 検証: 記事 URL は feed の <link> 由来 = 攻撃者制御可能。private/loopback/
@@ -589,6 +643,7 @@ class ContentExtractor:
         if not self._can_use_playwright(url, final_url):
             return None
         self._playwright_attempts += 1
+        self._browser_tried.add(url)
         return await self._extract_with_playwright(url)
 
     async def _extract_with_playwright(self, url: str) -> ExtractionResult | None:

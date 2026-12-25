@@ -85,7 +85,7 @@ def test_purge_must_exist_on_repo() -> None:
 def test_purge_must_be_called_from_maintenance() -> None:
     # repo に存在するが保守から呼ばれていない method は未登録として落ちる
     with pytest.raises(AssertionError, match="maintenance"):
-        assert_purge_registered("list_ops_notices")
+        assert_purge_registered("record_ops_notice")
 
 
 def test_public_api_path_is_detected(tmp_path: Path) -> None:

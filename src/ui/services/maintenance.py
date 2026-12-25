@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from src.logging_config import get_logger
+from src.ui.services import ops_notify
 
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
@@ -101,7 +102,7 @@ _LLM_USAGE_RETENTION_DAYS = 365
 
 
 async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> None:
-    """日次 DB 衛生: retention purge 一式。失敗しても例外は上げない (scheduler を守る)。"""
+    """日次 DB 衛生: retention purge 一式。"""
     from src.ui.app import DEDUP_RETENTION_DAYS  # 既存の retention 定数を単一 SSoT で流用
 
     try:
@@ -150,7 +151,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
         # 週次収穫ジョブ撤収 (2026-08-22) に伴い日次衛生へ移設した
         backfill = _run_subject_backfill_safety_net(repo)
         # 2026-12-20 監査: 連続 520 / feed_summary フォールバック媒体の自動検知 → ops_notices
-        degraded_feeds = _check_feed_extraction_degradation(repo)
+        degraded_feeds = await _check_feed_extraction_degradation(repo)
         _log.info(
             "daily_maintenance_done",
             purged_logs=purged_logs,
@@ -173,63 +174,58 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Non
             subject_backfilled=backfill,
             degraded_feeds=degraded_feeds,
         )
-    except Exception as e:  # noqa: BLE001 — 衛生バッチの失敗で scheduler を汚さない
+    except Exception as e:
+        # 飲み込まない: 記録と通知は呼び出し側 (app の _tracked) が行う (2026-12-26)
         _log.error("daily_maintenance_failed", error=str(e))
+        raise
 
 
 _FEED_DEGRADATION_MIN_ARTICLES = 15
 _FEED_DEGRADATION_RATIO = 0.80
+_NOTICE_LOOKBACK = 5000
 
 
-def _check_feed_extraction_degradation(repo: RunHistoryRepository) -> list[str]:
-    """直近 7 日で本文抽出失敗 / feed_summary フォールバックが 80% 以上の媒体を ops_notices へ記録。
+_DEGRADED_TITLE = "本文が取れない媒体: "
+_RECOVERED_TITLE = "本文が取れるようになった媒体: "
 
-    Cloudflare 520 やペイウォール化で本文が読めなくなった媒体を静かに放置せず、
-    日次メンテナンスで自動可視化する (2026-12-20 監査)。失敗しても衛生バッチは止めない。
+
+async def _check_feed_extraction_degradation(repo: RunHistoryRepository) -> list[str]:
+    """直近 7 日の 8 割以上で本文が取れていない媒体を返し、状態が変わったときだけ ops へ知らせる。
+
+    前回の状態は ops_notices の最後の通知から読む。記事が足りない媒体 (購読停止を含む) は
+    判定しない。
     """
-    from datetime import UTC, datetime, timedelta
-
-    from src.ui.services.ops_notify import record_ops_notice
-
     since = (datetime.now(UTC) - timedelta(days=7)).isoformat()
+    with repo._connect() as con:  # noqa: SLF001
+        rows = con.execute(
+            """
+            SELECT feed_title,
+                   COUNT(*) AS total,
+                   SUM(CASE WHEN status = 'extract_failed' OR body_source = 'feed_summary'
+                            THEN 1 ELSE 0 END) AS bad
+              FROM articles
+             WHERE datetime(created_at) >= datetime(?)
+               AND feed_title IS NOT NULL AND feed_title <> ''
+             GROUP BY feed_title
+            HAVING COUNT(*) >= ?
+            """,
+            (since, _FEED_DEGRADATION_MIN_ARTICLES),
+        ).fetchall()
+    # 新しい順なので、最初に見つかった通知がいまの状態
+    titles = [n["title"] for n in repo.list_ops_notices(limit=_NOTICE_LOOKBACK)]
     degraded: list[str] = []
-    try:
-        with repo._connect() as con:  # noqa: SLF001
-            rows = con.execute(
-                """
-                SELECT feed_title,
-                       COUNT(*) AS total,
-                       SUM(CASE WHEN status = 'extract_failed'
-                                  OR body_source = 'feed_summary'
-                                  OR extraction_failure_reason = 'http_error_520'
-                                THEN 1 ELSE 0 END) AS bad
-                  FROM articles
-                 WHERE datetime(created_at) >= datetime(?)
-                   AND feed_title IS NOT NULL AND feed_title <> ''
-                 GROUP BY feed_title
-                HAVING COUNT(*) >= ?
-                """,
-                (since, _FEED_DEGRADATION_MIN_ARTICLES),
-            ).fetchall()
-        for r in rows:
-            total = int(r["total"] or 0)
-            bad = int(r["bad"] or 0)
-            if total > 0 and (bad / total) >= _FEED_DEGRADATION_RATIO:
-                title = str(r["feed_title"])
-                degraded.append(title)
-                record_ops_notice(
-                    kind="feed_extraction_degraded",
-                    severity="warning",
-                    title=f"本文抽出劣化を検知: {title}",
-                    body=(
-                        f"直近 7 日間で {bad}/{total} 件 ({bad / total * 100:.0f}%) が "
-                        "extract_failed / feed_summary / http_error_520 になっています。"
-                        "Playwright 化またはソース見直しを検討してください。"
-                    ),
-                    repo=repo,
-                )
-    except Exception as e:  # noqa: BLE001
-        _log.warning("feed_extraction_degradation_check_failed", error=str(e))
+    for r in rows:
+        feed, total, bad = str(r["feed_title"]), int(r["total"]), int(r["bad"] or 0)
+        is_degraded = bad / total >= _FEED_DEGRADATION_RATIO
+        if is_degraded:
+            degraded.append(feed)
+        states = (_DEGRADED_TITLE + feed, _RECOVERED_TITLE + feed)
+        was_degraded = next((t for t in titles if t in states), None) == states[0]
+        if is_degraded != was_degraded:
+            await ops_notify.post_ops_message(
+                title=states[0] if is_degraded else states[1],
+                body=f"直近 7 日の {total} 件中 {bad} 件で本文が取れず、RSS の概要だけです。",
+            )
     return degraded
 
 

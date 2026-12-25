@@ -81,6 +81,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     # 12-17: モデルの誤りを独立に見つける本番側の検査 (C5 ACH の集計・C6 要約の識別子)
     "ach_count_invariant_shadow",
     "summary_identifier_ungrounded",
+    # 12-26: サイト側の障害が続く間の待機 (HOST_WAIT)。旗 1 の後も残す
+    "host_wait",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

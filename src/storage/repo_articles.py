@@ -28,6 +28,7 @@ from src.storage.records import (
 from src.storage.repo_base import RunHistoryRepositoryBase
 from src.storage.row_mappers import _row_to_article, _to_iso
 from src.tools.host_block import HOST_BLOCKED_REASON
+from src.tools.host_wait import HOST_WAIT_REASON
 
 # 表示行の選択順 (2026-08-06 幽霊アクター監査の併発是正): 同一 article_id の複数 run 行
 # から UI/翻訳/再エンリッチが読むべき 1 行を決める。毎時 dedup の再観測行
@@ -44,7 +45,26 @@ DELIVERED_CLAUSE = " AND posted_channel IS NOT NULL"
 # 方針による見送り (hostile_fetch) と名前解決の一時失敗 (dns_error、2026-11-20)。
 # 再取得の試行回数を消費しない失敗理由 (backlog の末尾に回り、一定日数で対象外)。
 DEFERRED_REFETCH_REASONS: frozenset[str | None] = frozenset(
-    {"hostile_throttle_deferred", "hostile_paused", "dns_error", HOST_BLOCKED_REASON}
+    {
+        "hostile_throttle_deferred",
+        "hostile_paused",
+        "dns_error",
+        HOST_BLOCKED_REASON,
+        HOST_WAIT_REASON,
+    }
+)
+# サイトの回復待ち。待ち行列の最後尾に置き、日数では外さない
+_SITE_WAIT_REASONS: tuple[str, ...] = (HOST_BLOCKED_REASON, HOST_WAIT_REASON)
+# 2 回目・3 回目の再取得は、取込からこの時間が過ぎてから (12-26 までは毎時で、数時間で使い切った)
+_SECOND_REFETCH_AFTER_HOURS = 6
+_THIRD_REFETCH_AFTER_HOURS = 24
+# サイトの回復で回数を戻す失敗理由 (LIKE)
+_SITE_FAILURE_LIKE: tuple[str, ...] = (
+    "js_challenge",
+    "http_error_403",
+    "http_error_429",
+    "http_error_5%",
+    HOST_WAIT_REASON,
 )
 
 
@@ -229,6 +249,26 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                    WHERE article_id = ?
                      AND (body IS NULL OR body_source = 'feed_summary')""",
                 (increment, reason, article_id),
+            )
+            return int(cur.rowcount or 0)
+
+    def reset_refetch_attempts(self, host: str, *, days: int = 30) -> int:
+        """回復したサイトの最近の記事を再取得の対象に戻し、件数を返す (重複記事は除く)。"""
+        reasons = " OR ".join("extraction_failure_reason LIKE ?" for _ in _SITE_FAILURE_LIKE)
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE articles SET refetch_attempts=0 "  # noqa: S608
+                "WHERE refetch_attempts > 0 AND duplicate_of IS NULL "
+                "AND (url LIKE ? OR url LIKE ?) "
+                "AND (body IS NULL OR body_source='feed_summary') "
+                "AND datetime(created_at) >= datetime('now', ?) "
+                f"AND ({reasons})",
+                (
+                    f"https://{host}/%",
+                    f"http://{host}/%",
+                    f"-{int(days)} days",
+                    *_SITE_FAILURE_LIKE,
+                ),
             )
             return int(cur.rowcount or 0)
 
@@ -803,16 +843,19 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         # 方針による見送り (hostile_*) は backlog の末尾に回し、一定日数を過ぎたら対象から外す
         # (見送りが LIMIT を占有して通常の再取得を飢えさせない)。理由は固定の定数のみ (注入なし)。
         deferred_in = ",".join(f"'{r}'" for r in sorted(r for r in DEFERRED_REFETCH_REASONS if r))
-        # サイトに拒否されている記事 (host_blocked) は最後尾に置くが、解除まで日数では外さない
+        # サイトの回復待ち (host_blocked / host_wait) は最後尾に置くが、日数では外さない
+        site_wait_in = ",".join(f"'{r}'" for r in _SITE_WAIT_REASONS)
         aged_in = ",".join(
             f"'{r}'"
-            for r in sorted(r for r in DEFERRED_REFETCH_REASONS if r and r != HOST_BLOCKED_REASON)
+            for r in sorted(
+                r for r in DEFERRED_REFETCH_REASONS if r and r not in _SITE_WAIT_REASONS
+            )
         )
         sql = (
             # MAX(CASE ...) で高 importance 優先 (PG は MAX(boolean) 不可のため CASE で整数化)。
             "SELECT article_id, MIN(url) AS url, "
             "MAX(CASE WHEN importance='high' THEN 1 ELSE 0 END) AS is_high, "
-            f"MAX(CASE WHEN extraction_failure_reason='{HOST_BLOCKED_REASON}' THEN 2 "
+            f"MAX(CASE WHEN extraction_failure_reason IN ({site_wait_in}) THEN 2 "
             "WHEN extraction_failure_reason IN "  # noqa: S608
             f"({deferred_in}) THEN 1 ELSE 0 END) AS is_deferred, "
             "MAX(created_at) AS latest FROM articles "
@@ -823,6 +866,12 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             "AND (feed_title IS NULL OR LOWER(feed_title) NOT IN ('grok','ransomware.live')) "
             # B3b: 試行回数上限に達した恒久失敗を除外 (WAF/timeout の無限 churn 停止)。
             "AND refetch_attempts < ? "
+            "AND (refetch_attempts = 0 "
+            "OR (refetch_attempts = 1 AND datetime(created_at) <= datetime('now', ?)) "
+            "OR (refetch_attempts > 1 AND datetime(created_at) <= datetime('now', ?))) "
+            # 取れたのに中身が薄いページは、取り直しても同じなので 1 回で止める
+            "AND (refetch_attempts = 0 OR extraction_failure_reason IS NULL "
+            "OR extraction_failure_reason NOT LIKE ?) "
             "AND (extraction_failure_reason IS NULL "  # noqa: S608
             f"OR extraction_failure_reason NOT IN ({aged_in}) "
             "OR datetime(created_at) >= datetime('now', ?)) "
@@ -844,6 +893,9 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                 sql,
                 (
                     int(max_attempts),
+                    f"-{_SECOND_REFETCH_AFTER_HOURS} hours",
+                    f"-{_THIRD_REFETCH_AFTER_HOURS} hours",
+                    "refetched_degenerate:%",
                     f"-{int(deferred_max_age_days)} days",
                     f"-{int(retention_days)} days",
                     *permanent_reasons,

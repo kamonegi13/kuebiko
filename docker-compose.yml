@@ -157,6 +157,8 @@ services:
       LLM_USAGE_LOCAL: ${LLM_USAGE_LOCAL:-1}
       # 許可リストの shadow イベントを shadow_events に永続化 (コンテナ再作成で stdout が消えるため。0 で止まる)
       SHADOW_EVENT_SINK: ${SHADOW_EVENT_SINK:-1}
+      # 12-26: サイト側の障害が続く間は記事の再取得回数を使わず待つ (0 / shadow = イベント host_wait の記録のみ / 1)
+      HOST_WAIT: ${HOST_WAIT:-shadow}
       # SIR 別の要点の文ごとの裏付け判定 (logprob、測定 131 文で裏付けなし検出 15/34・誤検出 2/97)
       PIR_FOCUS_CLAIM_GATE: ${PIR_FOCUS_CLAIM_GATE:-shadow}
       # 12-17: 文ごとの裏付け判定の問いの形 yesno (従来) / nli3 (s27 の教師と同じ NLI 3 択)。s27 の切替と同時にだけ nli3
