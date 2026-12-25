@@ -16,9 +16,7 @@ import structlog
 
 from src.cti.source_basis import classify_source_tier
 from src.eventnews.draft_fixes import apply_draft_fixes
-from src.eventnews.list_dedup import dedup_draft
 from src.eventnews.models import PROMPT_MEMBER_CAP, EventNewsDraft, MemberArticle
-from src.eventnews.tail_gate import MAX_RESAMPLES, looks_truncated, tail_all_empty, tail_score
 from src.eventnews.unit_swap import apply_unit_swap_fix
 from src.eventnews.zh_terms import apply_zh_terms
 from src.tools.llm_client import LLMClient
@@ -175,19 +173,16 @@ def parse_prompt_member_texts(prompt: str) -> dict[int, str]:
 
 
 def _template_name() -> str:
-    """旗 ``FACT_ANCHOR=on`` のときだけ eventnews-v7 (anchor つき)。既定は v6 (refine.j2)。
+    """eventnews-v7 (anchor つき、常時 ON)。
 
-    さらに ``EVENTNEWS_SUBJECT_SCHEMA=1`` なら eventnews-v8 (行ごとの subject)、
+    ``EVENTNEWS_SUBJECT_SCHEMA=1`` なら eventnews-v8 (行ごとの subject)、
     ``EVENTNEWS_SPLIT_DISCREPANCY=1`` も on なら eventnews-v9-slim。
     """
     from src.tools.n20_flags import (
         eventnews_split_discrepancy_on,
         eventnews_subject_schema_on,
-        fact_anchor_mode,
     )
 
-    if fact_anchor_mode() != "on":
-        return _PROMPT_TEMPLATE
     if eventnews_split_discrepancy_on():
         return _PROMPT_TEMPLATE_V9_SLIM
     return _PROMPT_TEMPLATE_V8 if eventnews_subject_schema_on() else _PROMPT_TEMPLATE_V7
@@ -234,54 +229,9 @@ async def generate_draft(
     ``llm`` は呼出側が ``model_tiers.build_llm_for(Step.EVENT_NEWS, config)`` 等で
     組み立てて渡す — モデル名をここでハードコードしない。
     """
-    from src.tools.n20_flags import fact_anchor_mode
+    from src.eventnews.anchored_generator import generate_anchored_draft
 
-    if fact_anchor_mode() == "on":
-        from src.eventnews.anchored_generator import generate_anchored_draft
-
-        anchored = await generate_anchored_draft(
-            members, allowed_identifiers_text, llm, rewrite_hint=rewrite_hint
-        )
-        return apply_zh_terms(apply_unit_swap_fix(apply_draft_fixes(anchored)[0], members)[0])[0]
-    prompt = build_prompt(members, allowed_identifiers_text, rewrite_hint=rewrite_hint)
-    draft: EventNewsDraft = await llm.generate_structured(
-        prompt=prompt,
-        schema=EventNewsDraft,
-        temperature=0.2,
-        max_tokens=EVENT_NEWS_MAX_TOKENS,
-        think=False,
+    anchored = await generate_anchored_draft(
+        members, allowed_identifiers_text, llm, rewrite_hint=rewrite_hint
     )
-    # 契約正規化 (2026-09-11): リスト欄の同文反復を畳む (SFT の反復ループ対策、教師に重複は無い)。
-    # 関門 (識別子・[N]) は runner が統合する方針のままだが、これは生成物の契約整形なので
-    # 通常生成と書き直しの両方に効くようここで行う。
-    draft, removed = dedup_draft(draft)
-    if removed:
-        _log.warning("eventnews_list_dedup", removed=removed)
-    # 尾部全空関門 (2026-09-13): 相違点・注意点・未解明点が 3 欄とも空なら同一プロンプトで
-    # 再サンプルし、尾部が最も充足した候補を採る (教師 0/39・N1 0/39 に対し是正レシピは 3/39)。
-    # ⚠ 切り詰めで尾部が空になったものは再サンプルしない — 同じ所で切れるだけで、
-    #   1 事象の所要が 3 倍になる (2026-09-21 実測: 3 回とも上限到達、8 分/件)。
-    if tail_all_empty(draft) and looks_truncated(draft):
-        _log.warning("eventnews_tail_empty_truncated", facts=len(draft.facts))
-    elif tail_all_empty(draft):
-        best = draft
-        for attempt in range(MAX_RESAMPLES):
-            _log.warning("eventnews_tail_resample", attempt=attempt + 1)
-            candidate: EventNewsDraft = await llm.generate_structured(
-                prompt=prompt,
-                schema=EventNewsDraft,
-                temperature=0.2,
-                max_tokens=EVENT_NEWS_MAX_TOKENS,
-                think=False,
-            )
-            candidate, _ = dedup_draft(candidate)
-            if tail_score(candidate) > tail_score(best):
-                best = candidate
-            if not tail_all_empty(best):
-                break
-        if tail_all_empty(best):
-            _log.warning("eventnews_tail_unmet")
-        draft = best
-    # 金額の単位の取り違え (「$27.66M in ETH」→「2,766 万 ETH」) を原文と照合して直す (11-28)
-    # 台湾の媒体の語 (蜜罐・網銀 等) を日本語に置き換える (11-28)
-    return apply_zh_terms(apply_unit_swap_fix(apply_draft_fixes(draft)[0], members)[0])[0]
+    return apply_zh_terms(apply_unit_swap_fix(apply_draft_fixes(anchored)[0], members)[0])[0]

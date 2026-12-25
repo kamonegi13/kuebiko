@@ -254,19 +254,8 @@ async def _run(llm: Any) -> Any:
 
 
 @pytest.mark.asyncio
-async def test_off_calls_legacy_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch(monkeypatch)
-    monkeypatch.delenv("SPOTLIGHT_STAGED", raising=False)
-    llm = _StagedLLM()
-    record = await _run(llm)
-    assert llm.schemas == ["_LLMSpotlightOutput"]
-    assert record.outlook == "旧の見通し"
-
-
-@pytest.mark.asyncio
 async def test_on_uses_three_stages(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch(monkeypatch)
-    monkeypatch.setenv("SPOTLIGHT_STAGED", "1")
     llm = _StagedLLM()
     record = await _run(llm)
     assert llm.schemas == ["_StageEvents", "_StageNotes", "_StageOutlook"]
@@ -277,26 +266,11 @@ async def test_on_uses_three_stages(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.asyncio
 async def test_on_timeout_falls_back_to_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch(monkeypatch)
-    monkeypatch.setenv("SPOTLIGHT_STAGED", "on")
     monkeypatch.setenv("SPOTLIGHT_STAGED_TIMEOUT_SECONDS", "0.01")
     llm = _StagedLLM(delay=0.05)
     record = await _run(llm)
     assert llm.schemas[-1] == "_LLMSpotlightOutput"
     assert record.outlook == "旧の見通し"
-
-
-@pytest.mark.asyncio
-async def test_shadow_keeps_legacy_and_logs_elapsed(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch(monkeypatch)
-    monkeypatch.setenv("SPOTLIGHT_STAGED", "shadow")
-    seen: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(staged._log, "info", lambda e, **kw: seen.append((e, kw)))
-    llm = _StagedLLM()
-    record = await _run(llm)
-    assert llm.schemas == ["_LLMSpotlightOutput", "_StageEvents", "_StageNotes", "_StageOutlook"]
-    assert record.outlook == "旧の見通し"
-    shadow = [kw for e, kw in seen if e == "spotlight_staged_shadow"]
-    assert shadow and "elapsed_s" in shadow[0] and shadow[0]["timeout_s"] == 3000.0
 
 
 def test_timeout_default_is_3000_seconds(monkeypatch: pytest.MonkeyPatch) -> None:

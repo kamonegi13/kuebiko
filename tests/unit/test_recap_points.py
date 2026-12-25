@@ -135,24 +135,7 @@ async def _run(llm: _LLM, template: str = "digest/weekly_recap.j2") -> str:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("flag", [None, "0", "off"])
-async def test_off_is_the_legacy_prose_path(
-    monkeypatch: pytest.MonkeyPatch, flag: str | None
-) -> None:
-    if flag is None:
-        monkeypatch.delenv("DEEP_DIVE_SLOT_RENDER", raising=False)
-    else:
-        monkeypatch.setenv("DEEP_DIVE_SLOT_RENDER", flag)
-    llm = _LLM()
-    md = await _run(llm)
-    assert [s for _, s in llm.calls] == [RecapOutput]
-    assert '"points"' not in llm.calls[0][0]
-    assert "## 📌 旧" in md
-
-
-@pytest.mark.asyncio
-async def test_on_uses_points_and_code_renders(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEEP_DIVE_SLOT_RENDER", "1")
+async def test_on_uses_points_and_code_renders() -> None:
     llm = _LLM()
     md = await _run(llm)
     assert [s for _, s in llm.calls] == [RecapPointsOutput]
@@ -161,25 +144,9 @@ async def test_on_uses_points_and_code_renders(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.asyncio
-async def test_shadow_keeps_prose_and_logs(monkeypatch: pytest.MonkeyPatch) -> None:
-    from src.digest import llm_digest
-
-    monkeypatch.setenv("DEEP_DIVE_SLOT_RENDER", "shadow")
-    seen: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(llm_digest._log, "info", lambda e, **kw: seen.append((e, kw)))
-    llm = _LLM()
-    md = await _run(llm)
-    assert [s for _, s in llm.calls] == [RecapOutput, RecapPointsOutput]
-    assert "## 📌 旧" in md
-    shadow = [kw for e, kw in seen if e == "digest_recap_points_shadow"]
-    assert shadow == [{"sections": 1, "uncited": 0, "thin_sections": 0, "selected": 2}]
-
-
-@pytest.mark.asyncio
 async def test_flag_ignored_for_other_templates(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.digest import llm_digest
 
-    monkeypatch.setenv("DEEP_DIVE_SLOT_RENDER", "1")
     monkeypatch.setattr(llm_digest, "_render_prompt", lambda *a, **k: "PROMPT")
     llm = _LLM()
     await _run(llm, template="digest/other.j2")

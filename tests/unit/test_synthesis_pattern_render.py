@@ -11,7 +11,8 @@ from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded import pattern_render
 from src.synthesis.grounded.estimate import Estimate
 from src.synthesis.grounded.pattern_render import PatternItem, WirePatterns
-from src.synthesis.grounded.render import _WireSections, _WireSectionsCoT, render_sections
+from src.synthesis.grounded.render import _WireSections, render_sections
+from src.synthesis.grounded.slot_render import WireJudgmentClauses
 from tests.unit.n20_t5_fixtures import BASE_TS
 from tests.unit.synthesis_pattern_fixtures import BREACH, JP, attrs, j
 
@@ -59,7 +60,7 @@ class _LLM:
             if self.fail:
                 raise RuntimeError("boom")
             return self.out
-        return _WireSections(headline="旧の見出し", weight_section="旧")
+        return WireJudgmentClauses(headline_clause="旧の見出し", items=[])
 
 
 async def _render(llm: _LLM, a: dict[str, JudgmentAttrs] | None = None) -> _WireSections:
@@ -87,7 +88,7 @@ def test_prompt_has_patterns_marks_and_json_contract() -> None:
 async def test_on_without_attrs_uses_current_path() -> None:
     llm = _LLM()
     out = await render_sections(llm=llm, est=_est(), period_label=LABEL)  # type: ignore[arg-type]
-    assert llm.schemas == [_WireSectionsCoT] and out.weight_section == "旧"
+    assert llm.schemas == [WireJudgmentClauses] and "アルファ証券" in out.weight_section
 
 
 @pytest.mark.asyncio
@@ -163,8 +164,8 @@ async def test_on_quiet_day_skips_llm() -> None:
 async def test_on_llm_failure_falls_back_to_current() -> None:
     llm = _LLM(fail=True)
     out = await _render(llm)
-    assert llm.schemas == [WirePatterns, _WireSectionsCoT]
-    assert out.weight_section == "旧"
+    assert llm.schemas == [WirePatterns, WireJudgmentClauses]
+    assert "アルファ証券" in out.weight_section
 
 
 @pytest.mark.asyncio

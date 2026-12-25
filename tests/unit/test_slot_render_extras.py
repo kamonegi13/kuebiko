@@ -51,25 +51,20 @@ def test_first_sentence_cuts() -> None:
     assert first_sentence("い" * 130) == "い" * 120 + "…"
 
 
-def test_dedup_flag_drops_duplicate_implication(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dedup_drops_duplicate_implication() -> None:
     j = judgment("s-x")
     world, imp = PARAPHRASES[0]
-    off = slot_render.render_judgment(j, world, imp, with_delta=False)
-    monkeypatch.setenv("SLOT_RENDER_DEDUP", "1")
     on = slot_render.render_judgment(j, world, imp, with_delta=False)
-    assert off.endswith(imp + "。")
     assert imp not in on and "可能性" in on  # 確度の文は残る
     kept = slot_render.render_judgment(j, world, DIFFERENT[0][1], with_delta=False)
     assert kept.endswith(DIFFERENT[0][1] + "。")
 
 
-def test_dedup_flag_headline(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dedup_headline() -> None:
     head = replace(estimate().judgments[0], implication="製造業を標的とした侵入の拡大が続いている")
     clause = "製造業を狙う侵入が拡大している"
-    off = slot_render._headline(clause, head, {"banned_replaced": 0})
-    monkeypatch.setenv("SLOT_RENDER_DEDUP", "1")
     on = slot_render._headline(clause, head, {"banned_replaced": 0})
-    assert head.implication in off and head.implication not in on
+    assert head.implication not in on
     assert "可能性" in on
 
 

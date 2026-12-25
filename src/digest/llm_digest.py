@@ -36,7 +36,6 @@ from src.digest.recap_render import (
 from src.logging_config import get_logger
 from src.ops.generation_inputs import record_generation_input
 from src.tools.llm_client import LLMClient
-from src.tools.n20_flags import deep_dive_point_grounding_mode, deep_dive_slot_render_mode
 
 _log = get_logger(__name__)
 
@@ -175,11 +174,10 @@ async def generate_digest(
     guild_id = cfg.discord_guild_id or ""
     sources = {c.article_id: (c.feed_title, _resolve_link_url(c, guild_id)) for c in candidates}
     selected_ids = [c.article_id for c in candidates]
-    # n20 T5 (旗 DEEP_DIVE_SLOT_RENDER): on = 要点の構造 (v3) → 文はコードが組む。既定 off は不変。
-    slot_mode = deep_dive_slot_render_mode() if template_name == TEMPLATE_V2 else "off"
-    points_ids = frozenset(selected_ids) if slot_mode == "on" else None
+    # n20 T5 (常時 ON): v2 指定時は要点の構造 (v3) → 文はコードが組む。
+    points_ids = frozenset(selected_ids) if template_name == TEMPLATE_V2 else None
     point_sources = _point_sources(candidates)
-    if slot_mode == "on":
+    if points_ids is not None:
         template_name = TEMPLATE_V3
     prompt = _render_prompt(template_name, candidates=candidates, period_label=period_label)
     max_tokens = _digest_max_tokens(len(candidates))
@@ -290,8 +288,6 @@ async def generate_digest(
                 for c in candidates
             ],
         )
-    if slot_mode == "shadow":
-        await _shadow_points(llm, candidates, period_label, max_tokens=max_tokens, think=think)
     _log.info(
         "digest_llm_response",
         template=template_name,
@@ -352,9 +348,7 @@ async def _generate_point_sections(
         _log.warning("digest_recap_points_dropped", dropped=dropped)
     # 要点ごとの裏付け関門。⚠ 出典の照合 (mismatched_citations) より前 — 取り違えた要点を先に
     # 落とさないと、本文が主語を誤った節で正しい記事の出典だけが黙って外れて誤りが隠れる。
-    grounding = deep_dive_point_grounding_mode()
-    if grounding != "off":
-        points = ground_points(points, sources=point_sources, apply=grounding == "on")
+    points = ground_points(points, sources=point_sources, apply=True)
     return to_recap(points, known_ids=known_ids)
 
 
@@ -377,38 +371,6 @@ def _point_sources(candidates: list[DigestCandidate]) -> dict[str, PointSource]:
     return {
         c.article_id: PointSource(f"{c.title}\n{c.summary or ''}", c.feed_title) for c in candidates
     }
-
-
-async def _shadow_points(
-    llm: LLMClient,
-    candidates: list[DigestCandidate],
-    period_label: str,
-    *,
-    max_tokens: int,
-    think: bool | None,
-) -> None:
-    """shadow: 散文で配信した後に要点の形 (v3) を別に生成し、網羅の件数だけ記録する。"""
-    ids = [c.article_id for c in candidates]
-    try:
-        prompt = _render_prompt(TEMPLATE_V3, candidates=candidates, period_label=period_label)
-        out = await _generate_point_sections(
-            llm,
-            prompt,
-            max_tokens=max_tokens,
-            think=think,
-            known_ids=frozenset(ids),
-            point_sources=_point_sources(candidates),
-        )
-    except Exception as e:  # noqa: BLE001 — shadow は配信に影響させない
-        _log.warning("digest_recap_points_shadow_failed", error=str(e)[:160])
-        return
-    _log.info(
-        "digest_recap_points_shadow",
-        sections=len(out.sections),
-        uncited=len(uncited_articles(out, selected_ids=ids)),
-        thin_sections=len(thin_sections(out)),
-        selected=len(ids),
-    )
 
 
 def _previous_output(out: RecapOutput) -> str:

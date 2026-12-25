@@ -287,15 +287,11 @@ services:
       # 1 にすると、しきい値の表は <モデル>@gemma4 の項・学習版は geo_rescue_model_gemma4.json・地政学の問いのしきい値は
       # Gemma 4 用を読む (形式の違う物は使わない)。0 = 従来の Gemma 3 の区切り (出力は今と同一)
       DECISION_PROBE_GEMMA4_FORMAT: ${DECISION_PROBE_GEMMA4_FORMAT:-0}
-      # n20 T5 の構造変更 (2026-11-02、CLAUDE.md §7 の 11-02 の行)。既定 0 = いまの出力と同一。
-      # 0=off / shadow=旧で配信し新しい形を別に生成して件数を log (LLM 呼び出しが増える) / 1=on
-      FACT_ANCHOR: ${FACT_ANCHOR:-0}
-      # 事象ニュースの帰属の関門 (FACT_ANCHOR が on/shadow のときだけ効く)。shadow=件数を log のみ / 1=違反の行を落とす / 0
+      # 事象ニュースの帰属の関門 (shadow=件数を log のみ / 1=違反の行を落とす / 0)
       EVENTNEWS_ENTITY_GATE: ${EVENTNEWS_ENTITY_GATE:-shadow}
-      # 事象ニュース eventnews-v8 (行ごとの subject + 主体の関門、FACT_ANCHOR=1 のときだけ効く)。
+      # 事象ニュース eventnews-v8 (行ごとの subject + 主体の関門)。
       # 0/1 のみ。n20rd は v8 を学習していない (n21 用) ので既定 0
       EVENTNEWS_SUBJECT_SCHEMA: ${EVENTNEWS_SUBJECT_SCHEMA:-0}
-      SLOT_RENDER: ${SLOT_RENDER:-0}
       # 2 枠 (S・N) の方針の外のモデル割当を保存時に拒否する (0 = 警告ログのみ)。
       # 割当の保存は full instance が行うので kuebiko にだけ渡す (src/tools/model_end_state.py)
       MODEL_RESIDENT_ENFORCE: ${MODEL_RESIDENT_ENFORCE:-0}
@@ -344,13 +340,6 @@ services:
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
       SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}
       MODEL_REGISTRY_ENFORCE: ${MODEL_REGISTRY_ENFORCE:-0}
-      # 状況総括 slot render の読みやすさ補助 (SLOT_RENDER=1 のときだけ効く)。0 / 1
-      # DEDUP=見出し・含意が世界側の文の言い換えなら含意を落とす
-      SLOT_RENDER_DEDUP: ${SLOT_RENDER_DEDUP:-1}
-      SPOTLIGHT_STAGED: ${SPOTLIGHT_STAGED:-0}
-      DEEP_DIVE_SLOT_RENDER: ${DEEP_DIVE_SLOT_RENDER:-0}
-      # 深掘りの要点ごとの裏付け関門 (DEEP_DIVE_SLOT_RENDER が on のときだけ効く)。0 / shadow / 1
-      DEEP_DIVE_POINT_GROUNDING: ${DEEP_DIVE_POINT_GROUNDING:-1}
       # 多段 Spotlight の全体の上限 (秒)。空 = 3,000 秒 (設計 D、11-05 利用者判断)
       SPOTLIGHT_STAGED_TIMEOUT_SECONDS: ${SPOTLIGHT_STAGED_TIMEOUT_SECONDS:-}
 

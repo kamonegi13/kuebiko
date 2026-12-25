@@ -68,17 +68,15 @@ def _member(
     )
 
 
-def test_split_flag_requires_anchor_and_subject(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("FACT_ANCHOR", raising=False)
+def test_split_flag_requires_subject(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("EVENTNEWS_SUBJECT_SCHEMA", raising=False)
     monkeypatch.delenv("EVENTNEWS_SPLIT_DISCREPANCY", raising=False)
     assert eventnews_split_discrepancy_on() is False
-    assert _template_name() == "eventnews/refine.j2"
+    assert _template_name() == "eventnews/refine_v7.j2"
 
     monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", "1")
     assert eventnews_split_discrepancy_on() is False
 
-    monkeypatch.setenv("FACT_ANCHOR", "on")
     monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "1")
     assert eventnews_split_discrepancy_on() is True
     assert _template_name() == "eventnews/refine_v9_slim.j2"

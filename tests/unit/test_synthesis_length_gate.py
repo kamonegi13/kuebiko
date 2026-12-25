@@ -199,15 +199,14 @@ class _LegacyCapLLM:
 
 
 @pytest.mark.asyncio
-async def test_legacy_truncation_falls_back_to_deterministic_sections(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("SLOT_RENDER", "0")
-
-    out = await render_mod.render_sections(
-        llm=_LegacyCapLLM(),  # type: ignore[arg-type]
-        est=estimate(),
-        period_label=LABEL,
+async def test_legacy_truncation_falls_back_to_deterministic_sections() -> None:
+    est = estimate()
+    plan = build_render_plan(est=est, period_label=LABEL)
+    out = await render_mod._llm_sections(
+        _LegacyCapLLM(),  # type: ignore[arg-type]
+        plan,
+        est,
+        cot=False,
     )
 
     for name in ("headline", "weight_section", "cog_section", "pir_section"):

@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
 from structlog.testing import capture_logs
 
 from src.digest.point_grounding import PointSource, ground_points, point_violations
 from src.digest.recap_points import RecapPoint, RecapPointSection, RecapPointsOutput
-from src.tools import n20_flags
 
 SRC = {
     "a1": PointSource("Acme Corp suffers data theft by ZetaGroup\nZetaGroup stole 19 databases."),
@@ -116,12 +114,3 @@ class TestGroundPoints:
     def test_unknown_source_ids_fail_open(self) -> None:
         src = _out(RecapPoint(text="OmegaGang が攻撃した", article_ids=["zz"]))
         assert ground_points(src, sources=SRC, apply=True) == src
-
-
-class TestFlag:
-    def test_default_on_and_values(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DEEP_DIVE_POINT_GROUNDING", raising=False)
-        assert n20_flags.deep_dive_point_grounding_mode() == "on"
-        for raw, want in (("0", "off"), ("shadow", "shadow"), ("1", "on"), ("x", "off")):
-            monkeypatch.setenv("DEEP_DIVE_POINT_GROUNDING", raw)
-            assert n20_flags.deep_dive_point_grounding_mode() == want

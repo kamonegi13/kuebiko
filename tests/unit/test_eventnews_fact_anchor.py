@@ -160,10 +160,9 @@ class _ScriptedLLM:
 
 
 @pytest.mark.asyncio
-async def test_on_mode_uses_v7_and_returns_plain_draft(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_on_mode_uses_v7_and_returns_plain_draft() -> None:
     from src.eventnews.generator import generate_draft
 
-    monkeypatch.setenv("FACT_ANCHOR", "1")
     llm = _ScriptedLLM([_draft()])
     draft = await generate_draft(members(), ALLOWED, llm)  # type: ignore[arg-type]
     assert llm.schemas == [AnchoredEventNewsDraft]
@@ -172,10 +171,9 @@ async def test_on_mode_uses_v7_and_returns_plain_draft(monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
-async def test_hedge_drop_retries_once_then_takes_better(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_hedge_drop_retries_once_then_takes_better() -> None:
     from src.eventnews.generator import generate_draft
 
-    monkeypatch.setenv("FACT_ANCHOR", "on")
     bad = _draft(caveats=[_row("攻撃者は悪用した。", ANCHOR_HEDGED)])
     good = _draft(caveats=[_row("攻撃者は悪用したとされる。", ANCHOR_HEDGED)])
     llm = _ScriptedLLM([bad, good])
@@ -185,44 +183,17 @@ async def test_hedge_drop_retries_once_then_takes_better(monkeypatch: pytest.Mon
 
 
 @pytest.mark.asyncio
-async def test_all_facts_dropped_raises_llm_error(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_all_facts_dropped_raises_llm_error() -> None:
     from src.eventnews.generator import generate_draft
 
-    monkeypatch.setenv("FACT_ANCHOR", "on")
     llm = _ScriptedLLM([_draft(facts=[_row("t", "not in any source text at all")])])
     with pytest.raises(LLMError):
         await generate_draft(members(), ALLOWED, llm)  # type: ignore[arg-type]
 
 
-@pytest.mark.asyncio
-async def test_shadow_measure_logs_counts_and_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    from src.eventnews import anchored_generator
-
-    seen: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(anchored_generator._log, "info", lambda e, **kw: seen.append((e, kw)))
-    monkeypatch.setattr(anchored_generator._log, "warning", lambda e, **kw: seen.append((e, kw)))
-    llm = _ScriptedLLM([_draft()])
-    await anchored_generator.shadow_measure(members(), ALLOWED, llm, item_id="ev1")  # type: ignore[arg-type]
-    assert seen[0][0] == "eventnews_fact_anchor_shadow" and seen[0][1]["rows"] == 1
-
-    class _Boom:
-        model = "x"
-
-        async def generate_structured(self, *a: Any, **k: Any) -> Any:
-            raise RuntimeError("down")
-
-    await anchored_generator.shadow_measure(members(), ALLOWED, _Boom(), item_id="ev2")  # type: ignore[arg-type]
-    assert seen[-1][0] == "eventnews_fact_anchor_shadow_failed"
-
-
-def test_runner_prompt_version_follows_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_runner_prompt_version_is_v7() -> None:
     from src.eventnews import runner
 
-    monkeypatch.delenv("FACT_ANCHOR", raising=False)
-    assert runner._prompt_version() == "eventnews-v6"
-    monkeypatch.setenv("FACT_ANCHOR", "shadow")
-    assert runner._prompt_version() == "eventnews-v6"
-    monkeypatch.setenv("FACT_ANCHOR", "1")
     assert runner._prompt_version() == "eventnews-v7"
 
 

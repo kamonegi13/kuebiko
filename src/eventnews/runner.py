@@ -50,7 +50,6 @@ from src.tools.model_tiers import Step
 from src.tools.n20_flags import (
     eventnews_split_discrepancy_on,
     eventnews_subject_schema_on,
-    fact_anchor_mode,
 )
 from src.tools.task_prefix import client_for_step
 
@@ -68,10 +67,7 @@ _PROMPT_VERSION = "eventnews-v6"
 
 
 def _prompt_version() -> str:
-    """版に記録するプロンプトの版。旗 ``FACT_ANCHOR=on`` で v7、
-    ``EVENTNEWS_SUBJECT_SCHEMA=1`` で v8、``EVENTNEWS_SPLIT_DISCREPANCY=1`` で v9-slim。"""
-    if fact_anchor_mode() != "on":
-        return _PROMPT_VERSION
+    """版に記録するプロンプトの版 (v7 常時 ON、v8/v9-slim は旗)。"""
     if eventnews_split_discrepancy_on():
         return anchored_generator.PROMPT_VERSION_V9_SLIM
     if eventnews_subject_schema_on():
@@ -533,10 +529,6 @@ async def _generate_version(
                 item.snapshot.item_id,
                 {"current_version": version, "updated_at": bump_current_version_at},
             )
-    if fact_anchor_mode() == "shadow":
-        await anchored_generator.shadow_measure(
-            selected, allowed, llm, item_id=item.snapshot.item_id
-        )
     record_generation_input(
         step="eventnews",
         model=llm.model,

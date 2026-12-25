@@ -54,9 +54,6 @@ from src.synthesis.grounded.slot_render_extras import (
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
 from src.tools.llm_truncation import TruncationProbe, watch_truncation
-from src.tools.n20_flags import (
-    slot_render_dedup_on,
-)
 
 _log = get_logger(__name__)
 
@@ -214,7 +211,7 @@ def render_judgment(j: KeyJudgment, world: str, implication: str, *, with_delta:
     counter = _counter(j)
     if counter:
         parts.append(f"対立仮説として{counter}も残る。")
-    if not (slot_render_dedup_on() and is_near_duplicate(world, implication)):
+    if not is_near_duplicate(world, implication):
         parts.append(_sentence(implication))
     return "".join(p for p in parts if p)
 
@@ -382,7 +379,7 @@ def _headline(clause: str, head: KeyJudgment | None, counts: dict[str, int]) -> 
     if not text or has_banned(text):
         counts["banned_replaced"] += bool(text)
         text = head.claim
-    dup = slot_render_dedup_on() and is_near_duplicate(text, head.implication)
+    dup = is_near_duplicate(text, head.implication)
     imp = "" if dup else head.implication
     return _sentence(text) + certainty_sentence(head) + _sentence(imp)
 
@@ -463,29 +460,6 @@ async def choose_sections(
     period_label: str,
     legacy: Callable[[], Awaitable[_WireSections]],
 ) -> _WireSections:
-    """旗 ``SLOT_RENDER`` で節の作り方を選ぶ。off は ``legacy`` (render.j2) だけを呼ぶ。"""
-    from src.tools.n20_flags import slot_render_mode
-
-    mode = slot_render_mode()
-    if mode == "on":
-        return await render_slot_sections(llm=llm, est=est, period_label=period_label)
-    sections = await legacy()
-    if mode == "shadow":
-        await shadow_measure(llm=llm, est=est, period_label=period_label)
-    return sections
-
-
-async def shadow_measure(*, llm: LLMClient, est: Estimate, period_label: str) -> None:
-    """shadow: 旧の出力で配信した後に v9 を別に生成し、関門の件数だけ記録する。"""
-    try:
-        clauses, plan = await generate_clauses(llm=llm, est=est, period_label=period_label)
-        _, stats = assemble_sections(clauses, est=est, plan=plan)
-    except Exception as e:  # noqa: BLE001 — shadow は配信に影響させない
-        _log.warning("synthesis_slot_render_shadow_failed", error=str(e)[:160])
-        return
-    _log.info(
-        "synthesis_slot_render_shadow",
-        period=period_label,
-        items=len(clauses.items),
-        **stats.__dict__,
-    )
+    """v9 で部品を書かせ、節はコードが組む (常時 ON)。"""
+    del legacy
+    return await render_slot_sections(llm=llm, est=est, period_label=period_label)

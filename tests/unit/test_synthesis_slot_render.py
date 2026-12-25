@@ -11,7 +11,6 @@ import pytest
 from src.synthesis.grounded import slot_render
 from src.synthesis.grounded.render import (
     _WireSections,
-    _WireSectionsCoT,
     build_render_plan,
     render_sections,
 )
@@ -159,24 +158,11 @@ class _LLM:
 
 
 @pytest.mark.asyncio
-async def test_on_mode_renders_slots(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SLOT_RENDER", "1")
+async def test_on_mode_renders_slots() -> None:
     llm = _LLM()
     out = await render_sections(llm=llm, est=estimate(), period_label=LABEL)  # type: ignore[arg-type]
     assert llm.schemas == [WireJudgmentClauses]
     assert "【拡大】" in out.weight_section
-
-
-@pytest.mark.asyncio
-async def test_shadow_mode_keeps_legacy_output(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SLOT_RENDER", "shadow")
-    seen: list[str] = []
-    monkeypatch.setattr(slot_render._log, "info", lambda e, **kw: seen.append(e))
-    llm = _LLM()
-    out = await render_sections(llm=llm, est=estimate(), period_label=LABEL)  # type: ignore[arg-type]
-    assert llm.schemas == [_WireSectionsCoT, WireJudgmentClauses]
-    assert out.weight_section == "旧"
-    assert "synthesis_slot_render_shadow" in seen
 
 
 # ---- 出力上限で途中まで書かれた最後の項目を使わない (2026-11-20、11-19 監査 P0-2) ----

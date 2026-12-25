@@ -392,7 +392,6 @@ def _sha(text: str) -> str:
 def test_flag_off_keeps_v7_prompt_byte_identical(
     value: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("FACT_ANCHOR", "1")
     if value == "unset":
         monkeypatch.delenv("EVENTNEWS_SUBJECT_SCHEMA", raising=False)
     else:
@@ -402,16 +401,7 @@ def test_flag_off_keeps_v7_prompt_byte_identical(
     assert runner._prompt_version() == "eventnews-v7"
 
 
-@pytest.mark.parametrize("anchor_mode", ["0", "shadow"])
-def test_flag_requires_fact_anchor_on(anchor_mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FACT_ANCHOR", anchor_mode)
-    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "1")
-    assert "subject" not in build_prompt(members(), ALLOWED).split("## 出力", 1)[1][:400]
-    assert runner._prompt_version() == "eventnews-v6"
-
-
 def test_flag_on_uses_v8(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FACT_ANCHOR", "1")
     monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "1")
     prompt = build_prompt(members(), ALLOWED)
     assert '"subject":' in prompt and "[記事]" in prompt
@@ -491,7 +481,6 @@ def _gen_draft() -> Any:
 async def test_generate_v8_drops_subject_violations(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.eventnews.v8_rows import EventNewsDraftV8
 
-    monkeypatch.setenv("FACT_ANCHOR", "1")
     monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "1")
     monkeypatch.setenv("EVENTNEWS_ENTITY_GATE", "0")
     llm = _FakeLLM([_gen_draft()])
@@ -511,7 +500,6 @@ async def test_generate_v8_drops_subject_violations(monkeypatch: pytest.MonkeyPa
 
 
 async def test_generate_v7_when_flag_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FACT_ANCHOR", "1")
     monkeypatch.delenv("EVENTNEWS_SUBJECT_SCHEMA", raising=False)
     monkeypatch.setenv("EVENTNEWS_ENTITY_GATE", "0")
     plain = fact_anchor.AnchoredEventNewsDraft(

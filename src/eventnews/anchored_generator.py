@@ -293,34 +293,3 @@ async def generate_anchored_draft(
     if removed:
         _log.warning("eventnews_list_dedup", removed=removed)
     return draft
-
-
-async def shadow_measure(
-    selected: Sequence[MemberArticle],
-    allowed_identifiers_text: str,
-    llm: LLMClient,
-    *,
-    item_id: str,
-) -> None:
-    """shadow: v7 を別に生成して関門の件数だけ記録する。失敗は log のみ (本番を止めない)。"""
-    try:
-        chosen = select_members(selected)[0]
-        texts = prompt_member_texts(chosen)
-        prompt = build_prompt(selected, allowed_identifiers_text, template=_PROMPT_TEMPLATE_V7)
-        raw = await _call(llm, prompt)
-        result = fact_anchor.apply_anchor_gate(raw, texts, drop=True)
-    except Exception as e:  # noqa: BLE001 — shadow は配信に影響させない
-        _log.warning("eventnews_fact_anchor_shadow_failed", item_id=item_id, error=str(e)[:160])
-        return
-    rows = sum(len(getattr(raw, s)) for s in fact_anchor.ANCHORED_SECTIONS)
-    _log.info(
-        "eventnews_fact_anchor_shadow",
-        item_id=item_id,
-        rows=rows,
-        dropped=result.dropped,
-        issues=fact_anchor.issue_counts(result.issues),
-        facts_after=len(result.draft.facts),
-    )
-    gate = _entity_gate(chosen, eventnews_entity_gate_mode())
-    if gate is not None:
-        _log_entity_shadow(raw, texts, gate, result, path="shadow", item_id=item_id)
