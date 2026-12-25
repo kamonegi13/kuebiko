@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -67,6 +68,18 @@ HEDGE_WORDS: tuple[str, ...] = (
 JAPAN_WORD = "日本"
 #: overall に書かせない前期間との比較の語 (比較は change の役目)
 COMPARISON_WORDS: tuple[str, ...] = ("前期間", "前週", "前日")
+#: LLM の定性メモに書かせない順位・件数の主張 (件数・順位・比較はコードが確定文で出す)
+QUANT_RANK_WORDS: tuple[str, ...] = ("最も多", "最多", "一番多")
+_COUNT_RE = re.compile(r"\d+\s*件")
+_NOTE_FORBIDDEN_WORDS: tuple[str, ...] = (
+    *QUANT_RANK_WORDS,
+    *COMPARISON_WORDS,
+    *NON_COMPARABLE_HEDGE_WORDS,
+    *FLAT_COMPARE_WORDS,
+    *TREND_UP,
+    *TREND_DOWN,
+    TREND_WORD,
+)
 
 
 @dataclass(frozen=True)
@@ -78,15 +91,18 @@ class OverallTexts:
     confidence: str = ""
     #: 決定論の文に置き換えた欄と理由 (log・評価用。本文は持たない)
     replaced: dict[str, str] = field(default_factory=dict)
+    #: overall の確定文 + 確度ラベルの後ろに添える定性メモ (空可)
+    overall_note: str = ""
 
     @property
     def overall_with_confidence(self) -> str:
         head = self.overall.strip().rstrip("。")
-        return (
+        base = (
             f"{head} (帰属・見立ての確度中央値: {self.confidence})。"
             if self.confidence
             else _end(head)
         )
+        return f"{base}{_end(self.overall_note)}" if self.overall_note.strip() else base
 
     @property
     def text(self) -> str:
@@ -279,20 +295,55 @@ def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
     return text, ""
 
 
+def gate_note(name: str, raw: str, inp: OverallInputs) -> tuple[str, str]:
+    """定性メモ (コード確定文の後ろに添える 0〜1 文) を通す。(通った文 or "", 落とした理由)。
+
+    件数・順位・前期間比較・増減語・確度語をすべてコード側へ分離することで、
+    5/6 件矛盾 (w3)・比較不能誤記 (w10/w11)・最多誤り (w13) を構造的に防ぐ (2026-12-25)。
+    空文字は「添える定性メモなし」として正常に受け入れる。
+    """
+    text = (raw or "").strip()
+    if not text:
+        return "", ""
+    if has_banned(text):
+        return "", "banned"
+    text = _trim(text, 1)
+    if len(text) > FIELD_MAX_CHARS:
+        return "", "length"
+    if grounding_violation(text, source_corpus(inp), {str(n) for n in allowed_numbers(inp)}):
+        return "", "grounding"
+    if _COUNT_RE.search(text) or any(w in text for w in _NOTE_FORBIDDEN_WORDS):
+        return "", "quant"
+    if confidence_violation(text):
+        return "", "confidence"
+    if named_case_count(text, inp) > MAX_NAMED_CASES:
+        return "", "listing"
+    if name == "japan" and JAPAN_WORD not in text:
+        return "", "japan"
+    return text, ""
+
+
+def _join_lead_and_note(lead: str, note: str) -> str:
+    return f"{_end(lead)}{_end(note)}" if note else lead
+
+
 def gate_overall(overall: str, change: str, japan: str, inp: OverallInputs) -> OverallTexts:
+    """コード確定文 (件数・順位・前期間比・日本の件数) + 検証済みの定性メモを組む。"""
     raw = {"overall": overall, "change": change, "japan": japan}
-    out: dict[str, str] = {}
+    notes: dict[str, str] = {}
     replaced: dict[str, str] = {}
     for name in FIELDS:
-        text, reason = gate_one(name, raw[name], inp)
-        if text is None:
+        note, reason = gate_note(name, raw[name], inp)
+        notes[name] = note
+        if reason:
             replaced[name] = reason
-            text = FALLBACKS[name](inp)
-        out[name] = text
     return OverallTexts(
-        **out,
+        overall=fallback_overall(inp),
+        change=_join_lead_and_note(fallback_change(inp), notes["change"]),
+        japan=_join_lead_and_note(fallback_japan(inp), notes["japan"]),
         confidence="" if inp.total.current == 0 else inp.confidence,
         replaced=replaced,
+        overall_note=notes["overall"],
     )
 
 
@@ -301,6 +352,7 @@ __all__ = [
     "OverallTexts",
     "allowed_numbers",
     "fallback_texts",
+    "gate_note",
     "gate_one",
     "gate_overall",
     "source_corpus",

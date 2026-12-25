@@ -69,15 +69,19 @@ class _Repo:
 
 
 GOOD = WireOverall(
-    overall="今期は日本の侵害・情報漏えいが中心だった。",
-    change="前期間と比べ件数の差は小さく、傾向とは言えない。",
-    japan="日本では 3 件の事案が動いた。",
+    overall="顧客情報の流出を伴う事案が中心だった。",
+    change="",
+    japan="日本では委託先や認証基盤の管理を確認すべきである。",
 )
 
 
 ON_TEXT = (
-    "今期は日本の侵害・情報漏えいが中心だった (帰属・見立ての確度中央値: 中確度)。"
-    + GOOD.change
+    "今期は動いた事案 3 件のうち、日本の侵害・情報漏えいが 3 件で最も多かった"
+    " (帰属・見立ての確度中央値: 中確度)。"
+    + GOOD.overall
+    + "前期間 (3 件) と比べ件数の差は小さく、傾向とは言えない。"
+    + "日本では 3 件の事案が動いた。"
+    + "常設の問い「日本の組織への攻撃は悪化しているか」の判定を更新 (強まった・中確度): 答え。"
     + GOOD.japan
 )
 
@@ -148,7 +152,7 @@ async def test_shadow_keeps_delivery_and_appends_jsonl(
     assert len(rows) == 1
     row = rows[0]
     assert row["delivered_headline"] == "現行の見出し。"
-    assert row["assessment"]["overall"] == GOOD.overall
+    assert row["assessment"]["overall"].startswith("今期は動いた事案 3 件のうち、")
     assert row["inputs"]["comparable"] is True
     assert row["replaced"] == {}
     assert row["on_headline"] == ON_TEXT
@@ -227,25 +231,9 @@ def test_prompt_lists_comparisons_with_verdict_words_and_json_contract() -> None
 
 
 def test_prompt_requires_hedge_when_nothing_is_a_trend() -> None:
-    inp = _inputs()
-    from dataclasses import replace
-
-    from src.synthesis.grounded.overall_inputs import classify
-
-    flat = replace(
-        inp, total=classify("動いた事案の総数", 3, 3), keys=(), japan=classify("日本の事案", 3, 3)
-    )
-    assert "change には「差は小さい」" in build_prompt(flat)
-    assert "change には「差は小さい」" not in build_prompt(inp)
-
-
-def test_prompt_branches_for_non_comparable_window() -> None:
-    from dataclasses import replace
-
-    non_comp = replace(_inputs(), comparable=False, previous_note="集計の長さが違うため比べない")
-    prompt = build_prompt(non_comp)
-    assert "「比べない」「比較できない」のどれかを必ず書き" in prompt
-    assert "「差は小さい」「同程度」「増加」「減少」は書かない" in prompt
+    prompt = build_prompt(_inputs())
+    assert "定性メモだけを各 0〜1 文で書く" in prompt
+    assert "件数 (「N件」)・順位 (「最も多い」「最多」)" in prompt
 
 
 @pytest.mark.asyncio

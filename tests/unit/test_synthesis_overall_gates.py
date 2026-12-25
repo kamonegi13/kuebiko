@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from src.synthesis.grounded.overall_gates import (
     fallback_texts,
+    gate_note,
     gate_one,
     gate_overall,
     trend_violation,
@@ -49,20 +50,46 @@ def _inp(
     )
 
 
-GOOD_OVERALL = "今期は日本の侵害・情報漏えいが中心で、5 件の事案が動いた。"
-GOOD_CHANGE = "前期間と比べ動いた事案の総数は 3 件から 8 件に増加し、Fox Kitten が新たに現れた。"
-GOOD_JAPAN = "日本ではアルファ証券の漏えいを含む 5 件が動き、同種の公表が続く可能性がある。"
+GOOD_OVERALL = "顧客情報の流出を伴う事案が中心で、公表が相次いでいる。"
+GOOD_CHANGE = "Fox Kitten のような新規主体への注意が要る。"
+GOOD_JAPAN = "日本ではアルファ証券の事案など、同種の公表に備える必要がある。"
 
 
 def test_good_fields_pass_unchanged() -> None:
     out = gate_overall(GOOD_OVERALL, GOOD_CHANGE, GOOD_JAPAN, _inp())
     assert out.replaced == {}
-    assert out.text == (
-        GOOD_OVERALL.rstrip("。")
-        + " (帰属・見立ての確度中央値: 中確度)。"
-        + GOOD_CHANGE
-        + GOOD_JAPAN
+    assert (
+        out.overall == "今期は動いた事案 8 件のうち、日本の侵害・情報漏えいが 5 件で最も多かった。"
     )
+    assert out.overall_note == GOOD_OVERALL
+    assert out.overall_with_confidence == (
+        out.overall.rstrip("。")
+        + " (帰属・見立ての確度中央値: 中確度)。"
+        + GOOD_OVERALL
+    )
+    assert "動いた事案の総数は 3 件から 8 件に増加した。" in out.change
+    assert out.change.endswith(GOOD_CHANGE)
+    assert out.japan == f"日本では 5 件の事案が動いた (うち S3 1 件)。{GOOD_JAPAN}"
+
+
+def test_gate_note_drops_counts_ranks_comparisons_and_trends() -> None:
+    inp = _inp()
+    for bad in (
+        "そのうち 5 件は深刻度 S3 とされる。",
+        "日本の侵害が最も多かった。",
+        "前期間より活発になった。",
+        "件数の差は小さい。",
+        "比べない判断とした。",
+        "攻撃が増加している。",
+        "継続的な傾向がある。",
+    ):
+        note, reason = gate_note("overall", bad, inp)
+        assert note == "" and reason == "quant", bad
+    assert gate_note("change", "", inp) == ("", "")
+    out = gate_overall("そのうち 5 件は S3。", "", "", inp)
+    assert out.replaced == {"overall": "quant"}
+    assert out.overall_note == ""
+    assert "日本の侵害・情報漏えいが 5 件で最も多かった。" in out.overall
 
 
 def test_invented_name_is_replaced() -> None:
