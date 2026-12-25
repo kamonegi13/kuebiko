@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -36,12 +35,6 @@ _log = get_logger(__name__)
 
 #: 1 回の観測で見るペアの上限。実測 p90 が 41 組なので、暴発だけを抑える値。
 _MAX_PAIRS = 150
-#: 有効化フラグ。⭐ 既定は off — LLM 呼出を伴うので明示的に開ける。
-_ENV_FLAG = "EVENTNEWS_PAIR_SHADOW"
-
-
-def is_enabled() -> bool:
-    return os.environ.get(_ENV_FLAG, "0") == "1"
 
 
 def build_side(
@@ -253,20 +246,10 @@ async def observe(
     return record(repo, verdicts, now=now)
 
 
-#: ML 判定を **本番の群化に使う** フラグ。既定は off (シャドーだけ回す)。
-_ENV_LIVE = "EVENTNEWS_PAIR_ML"
-
-
-def is_live() -> bool:
-    """ML の判定を群化に反映するか。⭐ 有効化には観測 (shadow) も必要ない —
-    こちらだけ立てても動くが、切替後も観測を続けると比較ができる。"""
-    return os.environ.get(_ENV_LIVE, "0") == "1"
-
-
 def is_ml_ready() -> bool:
-    """ML を群化に使える状態か。**フラグが立っていてもモデルが読めなければ False**。
+    """ML を群化に使える状態か。**モデルが読めなければ False**。
 
     ⭐ 群単位の実測 (2026-08-31・365 組): 決定論 67% → これ 83%、誤結合 33 → 14。
     ペア単位では 70% → 88% で、差は連鎖と割当の取り合いによるもの。
     """
-    return is_live() and pair_model.load_model() is not None
+    return pair_model.load_model() is not None

@@ -131,12 +131,7 @@ def _two_events() -> tuple[dict[str, ArticleSide], job.MergePlan]:
     return sides, job.MergePlan(inputs=inputs, groups=(), org_alias={})
 
 
-def test_mode_and_scope_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
-    for raw, want in (("1", "1"), ("shadow", "shadow"), ("on", "0"), ("true", "0"), ("", "0")):
-        monkeypatch.setenv(one_path_live.MODE_ENV, raw)
-        assert one_path_live.mode() == want
-    monkeypatch.delenv(one_path_live.MODE_ENV, raising=False)
-    assert one_path_live.mode() == "0"
+def test_scope_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(one_path_live.SCOPE_ENV, "all")
     assert one_path_live.scope() == "all"
     monkeypatch.setenv(one_path_live.SCOPE_ENV, "bogus")

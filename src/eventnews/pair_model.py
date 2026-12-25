@@ -33,14 +33,7 @@ DEFAULT_MODEL_PATH = Path("config/models/pair_model.json")
 PAIR_MODEL_CHECK_ENV = "PAIR_MODEL_CHECK"
 _CHECK_FAIL = "fail"
 
-#: pair の LLM 判定の旗。"1" (既定) = 従来どおり LLM を呼ぶ。"0" = 呼ばず、``llm_same`` /
-#: ``llm_known`` を欠け (0, 0) にして ``threshold_llm_off`` で判定する (ML は動く)。
-PAIR_LLM_ENV = "EVENTNEWS_PAIR_LLM"
-
-
-def is_llm_enabled() -> bool:
-    """旗が "0" のときだけ False。未設定・他の値は従来どおり (LLM あり)。"""
-    return os.environ.get(PAIR_LLM_ENV, "1").strip() != "0"
+#: pair の LLM 判定 (常時 ON)。PAIR_MODEL_CHECK=fail 時のみ照合で閉じる。
 
 
 @dataclass(frozen=True)
@@ -85,8 +78,6 @@ def warn_on_pair_llm_mismatch(model: PairModel) -> None:
     """``step:pair_judge`` の実モデルとの食い違いを警告する。判定は変えない (warn のみ)。"""
     if _check_mode() == "off":
         return
-    if not is_llm_enabled():  # LLM を使わない構成では pair_judge の実モデルは判定に効かない
-        return
     from src.tools.model_tiers import Step, resolve_step_model
 
     try:
@@ -105,14 +96,12 @@ def _check_mode() -> str:
 
 
 def llm_allowed(model: PairModel | None) -> bool:
-    """pair の判定に LLM を使ってよいか。旗 ``EVENTNEWS_PAIR_LLM=0`` なら常に False。
+    """pair の判定に LLM を使ってよいか。
 
     ``PAIR_MODEL_CHECK=fail`` のときだけ、モデルの ``trained_llm_models`` と ``step:pair_judge`` の
     実モデルを照合し、一致しなければ False (照合できない = 宣言なし・解決の失敗も False)。
-    モデルが無い (None) ときは決定論へ退避するので旗だけに従う。warn / off は従来どおり。
+    モデルが無い (None) ときは決定論へ退避する。warn / off は従来どおり。
     """
-    if not is_llm_enabled():
-        return False
     if model is None or _check_mode() != _CHECK_FAIL:
         return True
     from src.tools.model_tiers import Step, resolve_step_model

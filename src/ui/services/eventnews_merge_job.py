@@ -652,8 +652,7 @@ async def merge_and_regenerate(
     started = time.monotonic()
     prepared, filled = await _prepare_inputs(repo, apply=apply)
     plan = plan_for(repo, prepared, strict_cannot_link=apply)
-    if one_path_live.mode() == "1":  # 1 経路の判定 (dry-run も。失敗は今の計画)
-        plan = await one_path_live.plan_or_legacy(repo, plan)
+    plan = await one_path_live.plan_or_legacy(repo, plan)  # 失敗・失敗率超過は今の計画
     if not apply:
         return MergeOutcome(plan=plan, elapsed_seconds=round(time.monotonic() - started, 1))
 
@@ -732,15 +731,5 @@ async def run_eventnews_merge_hourly() -> dict[str, object]:
     )
     # ⚠ 統合数と再生成数を **同じ行に** 出す。桁で食い違っていたら本文なしが溜まっている。
     _log.info("eventnews_merge_summary", **outcome.as_dict())
-    # 群化の 1 経路の判定の影の記録 (11-28、EVENTNEWS_ONE_PATH)。判断は変えない・失敗は握る
-    from src.ui.services import one_path_shadow
-
-    if one_path_shadow.mode() == "shadow":
-        try:
-            await one_path_shadow.run_one_path_shadow(
-                RunHistoryRepository(), outcome.plan.inputs, production_groups=outcome.plan.groups
-            )
-        except Exception as e:  # noqa: BLE001 — 影の記録の失敗で統合の段を止めない
-            _log.warning("eventnews_one_path_shadow_failed", error_type=type(e).__name__)
     # 焦点の記録 (F0)。統合の後に作り直す。記録だけで統合の判断には使わない
     return {**outcome.as_dict(), "focus": run_focus_record()}

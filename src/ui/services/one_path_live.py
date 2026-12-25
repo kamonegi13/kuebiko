@@ -60,7 +60,6 @@ from src.ui.services.one_path_shadow import production_merges
 
 _log = get_logger(__name__)
 
-MODE_ENV = "EVENTNEWS_ONE_PATH"
 SCOPE_ENV = "EVENTNEWS_ONE_PATH_SCOPE"
 SCOPE_MERGE = "merge"
 SCOPE_ALL = "all"
@@ -68,12 +67,6 @@ RECENT_HOURS = 24
 #: この回の問いの失敗率がこれ以上 (問うた数が ``FALLBACK_MIN_ASKED`` 以上) なら今の経路に戻す
 FALLBACK_FAILURE_RATE = 0.5
 FALLBACK_MIN_ASKED = 5
-
-
-def mode() -> str:
-    """``0`` (既定) / ``shadow`` / ``1``。読めない値 (``on`` / ``true`` を含む) は 0。"""
-    raw = os.environ.get(MODE_ENV, "0").strip().lower()
-    return raw if raw in ("shadow", "1") else "0"
 
 
 def scope() -> str:

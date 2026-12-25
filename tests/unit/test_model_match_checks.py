@@ -235,13 +235,7 @@ class TestPairLlmFailClosed:
         monkeypatch.setenv("PAIR_MODEL_CHECK", "fail")
         assert not pair_model.llm_allowed(_pair(("kuebiko-sft:s23i",)))
 
-    def test_llm_flag_off_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("EVENTNEWS_PAIR_LLM", "0")
-        monkeypatch.delenv("PAIR_MODEL_CHECK", raising=False)
-        assert not pair_model.llm_allowed(_pair(()))
-
-    def test_no_model_follows_llm_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """モデルが無いときは決定論へ退避するので、照合は旗だけに従う (従来どおり)。"""
+    def test_no_model_allows_llm(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """モデルが無いときは決定論へ退避するので、照合は通す。"""
         monkeypatch.setenv("PAIR_MODEL_CHECK", "fail")
-        monkeypatch.delenv("EVENTNEWS_PAIR_LLM", raising=False)
         assert pair_model.llm_allowed(None)

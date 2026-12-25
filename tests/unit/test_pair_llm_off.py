@@ -50,15 +50,6 @@ class _CountingLlm:
         return SimpleNamespace(same_event=True)
 
 
-def test_flag_defaults_to_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("EVENTNEWS_PAIR_LLM", raising=False)
-    assert pair_model.is_llm_enabled()
-    monkeypatch.setenv("EVENTNEWS_PAIR_LLM", "1")
-    assert pair_model.is_llm_enabled()
-    monkeypatch.setenv("EVENTNEWS_PAIR_LLM", "0")
-    assert not pair_model.is_llm_enabled()
-
-
 @pytest.mark.asyncio
 async def test_llm_none_makes_no_call_and_uses_llm_off_threshold() -> None:
     model = pair_model.load_model()
@@ -89,7 +80,7 @@ async def test_llm_given_still_calls_llm_and_uses_llm_on_threshold() -> None:
     assert verdicts[0].llm_same is not None
 
 
-def test_pair_llm_builder_is_not_called_when_flag_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pair_llm_builder_calls_build_llm(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.ui.services import eventnews_hourly_job as job
 
     built: list[object] = []
@@ -100,19 +91,7 @@ def test_pair_llm_builder_is_not_called_when_flag_is_off(monkeypatch: pytest.Mon
         return sentinel
 
     monkeypatch.setattr(job, "build_llm_for", fake_build)
+    monkeypatch.setattr(pair_model, "llm_allowed", lambda _m: True)
     cfg = cast(AppConfig, object())
-    monkeypatch.setenv("EVENTNEWS_PAIR_LLM", "0")
-    assert job._pair_llm(cfg) is None
-    assert built == []
-    monkeypatch.setenv("EVENTNEWS_PAIR_LLM", "1")
     assert job._pair_llm(cfg) is sentinel
     assert len(built) == 1
-
-
-def test_model_check_passes_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
-    """LLM なし (旗 0) では宣言と実モデルが食い違っても照合を飛ばす (警告も例外も無い)。"""
-    model = pair_model.load_model()
-    assert model is not None
-    assert pair_model.pair_llm_mismatch(model, "some-other-judge")  # 宣言があるので食い違う
-    monkeypatch.setenv("EVENTNEWS_PAIR_LLM", "0")
-    pair_model.warn_on_pair_llm_mismatch(model)  # 例外なし

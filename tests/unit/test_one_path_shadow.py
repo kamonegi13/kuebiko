@@ -24,18 +24,7 @@ class _Explode:
         raise AssertionError(f"旗 0 で repo に触れた: {name}")
 
 
-async def test_flag_off_touches_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(ops.MODE_ENV, raising=False)
-    assert await ops.run_one_path_shadow(_Explode(), _Explode()) == {"skipped": "flag_off"}  # type: ignore[arg-type]
-    monkeypatch.setenv(ops.MODE_ENV, "on")  # 未知の値も 0
-    assert ops.mode() == "0"
-    monkeypatch.setenv(ops.MODE_ENV, "1")
-    assert ops.mode() == "1"
-    assert await ops.run_one_path_shadow(_Explode(), _Explode()) == {"skipped": "applied"}  # type: ignore[arg-type]
-
-
 async def test_model_missing_skips(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(ops.MODE_ENV, "shadow")
     monkeypatch.setattr("src.eventnews.judge_v3.load_model", lambda *a, **k: None)
     assert await ops.run_one_path_shadow(_Explode(), object()) == {"skipped": "model_missing"}  # type: ignore[arg-type]
 
@@ -107,7 +96,6 @@ class _Model:
 
 
 async def test_shadow_records_side_by_side(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(ops.MODE_ENV, "shadow")
     v = np.array([1.0, 0.0], dtype=np.float32)
     sides = {
         "c": ArticleSide(

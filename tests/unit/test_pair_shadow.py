@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from src.eventnews.models import MemberArticle
-from src.eventnews.pair_shadow import _MAX_PAIRS, is_enabled, select_pairs
+from src.eventnews.pair_shadow import _MAX_PAIRS, select_pairs
 from src.tools.llm_client import LLMClient
 
 
@@ -42,14 +42,6 @@ _VEC = {
     "a": np.asarray([1.0, 0.0], dtype=np.float32),
     "b": np.asarray([1.0, 0.0], dtype=np.float32),
 }
-
-
-def test_disabled_by_default(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """既定は off — LLM 呼出を伴うので明示的に開ける。"""
-    monkeypatch.delenv("EVENTNEWS_PAIR_SHADOW", raising=False)
-    assert not is_enabled()
-    monkeypatch.setenv("EVENTNEWS_PAIR_SHADOW", "1")
-    assert is_enabled()
 
 
 def test_pairs_need_a_concrete_shared_name() -> None:
@@ -135,16 +127,6 @@ async def test_observe_awaits_the_embedding_callback() -> None:
     assert set(json.loads(str(saved[0]["features_json"]))) >= {"cos", "cos_summary"}
 
 
-def test_live_switch_is_off_by_default(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """ML を群化に使うのは明示的に開けたときだけ。"""
-    from src.eventnews import pair_shadow
-
-    monkeypatch.delenv("EVENTNEWS_PAIR_ML", raising=False)
-    assert not pair_shadow.is_live()
-    monkeypatch.setenv("EVENTNEWS_PAIR_ML", "1")
-    assert pair_shadow.is_live()
-
-
 @pytest.mark.asyncio
 async def test_ml_is_not_used_when_the_model_is_missing(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """モデルが読めなければ **ML は群化に使わない** → 決定論のまま動く。
@@ -154,7 +136,6 @@ async def test_ml_is_not_used_when_the_model_is_missing(monkeypatch) -> None:  #
     """
     from src.eventnews import pair_model, pair_shadow
 
-    monkeypatch.setenv("EVENTNEWS_PAIR_ML", "1")
     monkeypatch.setattr(pair_model, "load_model", lambda *a, **k: None)
     assert not pair_shadow.is_ml_ready()
 

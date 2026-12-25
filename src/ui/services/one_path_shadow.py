@@ -14,7 +14,6 @@ docs/eventnews_grouping_redesign.md §3・§4 の段 4。毎時の統合の段�
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -51,7 +50,6 @@ from src.ui.services.one_path_common import (
 
 _log = get_logger(__name__)
 
-MODE_ENV = "EVENTNEWS_ONE_PATH"
 RECENT_HOURS = 24
 #: 1 回に判定する事象の組 (統合の経路) の上限
 MERGE_EVENT_PAIRS_MAX = 300
@@ -59,12 +57,6 @@ PATH_HOURLY = "hourly"
 PATH_MERGE = "merge"
 
 Pair = tuple[str, str]
-
-
-def mode() -> str:
-    """``0`` (既定) / ``shadow`` / ``1`` (統合の本番の判断に使う、``one_path_live``)。読めない値は 0。"""
-    raw = os.environ.get(MODE_ENV, "0").strip().lower()
-    return raw if raw in ("shadow", "1") else "0"
 
 
 _ordered = ordered
@@ -159,9 +151,7 @@ def _log_decision(path: str, left: str, right: str, prod: bool, d: Decision) -> 
 async def run_one_path_shadow(
     repo: RunHistoryRepository, inputs: Any, *, production_groups: Sequence[Any] = ()
 ) -> dict[str, object]:
-    """影の記録の本体。旗 0 は何もしない。失敗は呼び手が握る (統合の段を止めない)。"""
-    if mode() != "shadow":
-        return {"skipped": "applied" if mode() == "1" else "flag_off"}
+    """影の記録の本体。失敗は呼び手が握る (統合の段を止めない)。"""
     model_v3 = judge_v3.load_model()
     if model_v3 is None or inputs is None:
         _log.warning("eventnews_one_path_shadow_unavailable", model=model_v3 is not None)

@@ -199,8 +199,7 @@ _KIND_CLASSIFY_PER_RUN = 120
 
 
 def _pair_llm(config: AppConfig) -> LLMClient | None:
-    """pair 判定の LLM。旗 EVENTNEWS_PAIR_LLM=0、または PAIR_MODEL_CHECK=fail で判定器が
-    学習時と食い違うなら作らない (None = LLM を呼ばず LLM なしの閾値で判定する)。"""
+    """pair 判定の LLM。PAIR_MODEL_CHECK=fail で判定器が学習時と食い違うなら作らない。"""
     if not pair_model.llm_allowed(pair_model.load_model()):
         return None
     return build_llm_for(Step.PAIR_JUDGE, config)
@@ -459,30 +458,26 @@ async def run_eventnews_window(*, lookback_hours: int, generate: bool = True) ->
 
     members_all = [m for _, members in existing for m in members]
 
-    # ⭐ ペアの評価は **1 回だけ**。群化に渡す判定 (EVENTNEWS_PAIR_ML=1) と
-    #    シャドー記録 (EVENTNEWS_PAIR_SHADOW=1) の両方がこの結果を使う。
-    #    以前は decide/observe が同じペアに同じ 26B 判定を二重に掛けていた。
+    # ⭐ ペアの評価は **1 回だけ** (常時 ON)。群化とシャドー記録の両方がこの結果を使う。
     #    評価が作れなければ空 → 群化は決定論のまま動き、記録も残らない。
     verdicts: list[pair_shadow.PairVerdict] = []
     ml_ready = pair_shadow.is_ml_ready()
-    if ml_ready or pair_shadow.is_enabled():
-        try:
-            pairs_now = pair_shadow.select_pairs(candidates, members_all, vectors)
-            involved = list({m.article_id: m for pair in pairs_now for m in pair}.values())
-            kinds = await _resolve_kinds(repo, config, involved)
-            verdicts = await pair_shadow.judge_pairs(
-                pairs_now,
-                vectors,
-                # ⭐ 判定は fast ティア既定 (base 26B)。31B は 4 倍遅く、外部は枠を食う
-                #    (2026-08-31 実測)。Step.TRIAGE 借用は triage の S 族上書きを黙って
-                #    継承するため専用 step に分離 (2026-09-08、SYNTHESIS.md §25)
-                #    旗 EVENTNEWS_PAIR_LLM=0 は LLM を作らず呼ばない (llm_off の閾値で判定)
-                llm=_pair_llm(config),
-                embed_summary=lambda arts: _embed_summaries(config, arts),
-                kinds=kinds,
-            )
-        except Exception as e:  # noqa: BLE001 — 評価が作れなくても群化は続ける
-            _log.warning("eventnews_pair_eval_failed", error=str(e)[:200])
+    try:
+        pairs_now = pair_shadow.select_pairs(candidates, members_all, vectors)
+        involved = list({m.article_id: m for pair in pairs_now for m in pair}.values())
+        kinds = await _resolve_kinds(repo, config, involved)
+        verdicts = await pair_shadow.judge_pairs(
+            pairs_now,
+            vectors,
+            # ⭐ 判定は fast ティア既定 (base 26B)。31B は 4 倍遅く、外部は枠を食う
+            #    (2026-08-31 実測)。Step.TRIAGE 借用は triage の S 族上書きを黙って
+            #    継承するため専用 step に分離 (2026-09-08、SYNTHESIS.md §25)
+            llm=_pair_llm(config),
+            embed_summary=lambda arts: _embed_summaries(config, arts),
+            kinds=kinds,
+        )
+    except Exception as e:  # noqa: BLE001 — 評価が作れなくても群化は続ける
+        _log.warning("eventnews_pair_eval_failed", error=str(e)[:200])
 
     pair_decision = pair_shadow.decisions_of(verdicts) if ml_ready else {}
     pair_proba = pair_shadow.probas_of(verdicts) if ml_ready else {}
@@ -503,7 +498,7 @@ async def run_eventnews_window(*, lookback_hours: int, generate: bool = True) ->
     #    ⚠ 規則の判定 (rule_joined) は評価時に独立して計算してある —
     #    ML を群化に使っていても「規則ならどうしたか」の比較が成立する。
     shadow_pairs = 0
-    if verdicts and pair_shadow.is_enabled():
+    if verdicts:
         try:
             shadow_pairs = pair_shadow.record(repo, verdicts)
         except Exception as e:  # noqa: BLE001 — 記録の失敗で群化を落とさない

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
@@ -13,22 +12,6 @@ import pytest
 from src.eventnews.merge import MergeGroup, MergeLink
 from src.ui.services import eventnews_merge_job as job
 from src.ui.services import one_path_live
-from src.ui.services.eventnews_merge_flags import merge_flag_snapshot
-
-_BASE_KEYS = {
-    "cve_gate",
-    "bulletin_bridge_gate",
-    "hub_gate",
-    "report_period_gate",
-    "frequent",
-    "singleton_rescue",
-    "real_kind",
-    "max_gap_days",
-    "min_edges",
-    "focus_gate",
-    "hub_split",
-    "frequent_recent",
-}
 
 
 def _plan() -> job.MergePlan:
@@ -57,41 +40,13 @@ def _explode(*_a: Any, **_k: Any) -> Any:
     raise AssertionError("one_path_live は旗 0・shadow・不明な値では呼ばれない")
 
 
-@pytest.mark.parametrize("raw", [None, "0", "shadow", "on", "true", ""])
-async def test_non_one_values_leave_plan_rows_and_snapshot_unchanged(
-    monkeypatch: pytest.MonkeyPatch, raw: str | None
-) -> None:
-    if raw is None:
-        monkeypatch.delenv(one_path_live.MODE_ENV, raising=False)
-    else:
-        monkeypatch.setenv(one_path_live.MODE_ENV, raw)
-    plan = _plan()
-
-    async def fake_prepare(*_a: object, **_k: object) -> tuple[None, int]:
-        return None, 0
-
-    monkeypatch.setattr(job, "_prepare_inputs", fake_prepare)
-    monkeypatch.setattr(job, "plan_for", lambda *_a, **_k: plan)
-    monkeypatch.setattr(one_path_live, "plan_one_path_merge", _explode)
-    monkeypatch.setattr(one_path_live, "plan_or_legacy", _explode)
-
-    outcome = await job.merge_and_regenerate(object(), apply=False, regen_limit=0)  # type: ignore[arg-type]
-
-    assert outcome.plan is plan
-    assert plan.edge_source == "ml"
-    assert set(merge_flag_snapshot()) == _BASE_KEYS
-    rows = job.decision_rows(plan, run_kind="hourly")
-    assert rows and "one_path" not in json.loads(rows[0].flags_json)
-    assert json.loads(rows[0].edges_json)[0]["source"] == "ml"
-
-
-async def test_apply_with_flag_one_uses_the_one_path_plan(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(one_path_live.MODE_ENV, "1")
+async def test_apply_uses_the_one_path_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     legacy, replaced = _plan(), _plan()
-    seen: list[Any] = []
 
     async def fake_prepare(*_a: object, **_k: object) -> tuple[None, int]:
         return None, 0
+
+    seen: list[Any] = []
 
     async def fake_one_path(repo: Any, plan: Any) -> Any:
         seen.append(plan)
@@ -122,15 +77,14 @@ async def test_apply_with_flag_one_uses_the_one_path_plan(monkeypatch: pytest.Mo
     assert seen == [legacy] and applied == [replaced] and outcome.plan is replaced
 
 
-async def test_dry_run_with_flag_one_returns_one_path_plan_and_writes_nothing(
+async def test_dry_run_returns_one_path_plan_and_writes_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """旗 1 の dry-run は 1 経路の計画を返す (確かめ用)。統合・判断記録・本文の再生成は書かない。
+    """dry-run は 1 経路の計画を返す (確かめ用)。統合・判断記録・本文の再生成は書かない。
 
     問いの確率のキャッシュ (event_pair_probe) への書き込みは意図したもの (影の記録と同じで、
     計画の計算に含まれる。コーディネータの決定 12-12)。このテストは計画の計算を差し替えている。
     """
-    monkeypatch.setenv(one_path_live.MODE_ENV, "1")
     legacy, replaced = _plan(), _plan()
 
     async def fake_prepare(*_a: object, **_k: object) -> tuple[None, int]:

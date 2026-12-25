@@ -582,15 +582,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: EVENTNEWS_ONE_PATH
-  code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: '12-12 本番で 1 (利用者判断: 事前登録の線 2 は 0.886 で不合格だが 3 指標とも本番より良い、dry-run の Opus 適合 27/30)。群化の 1 経路の判定 (問い v3 + RF・承認を要する形・範囲の除外)。shadow = 本番と並べて記録するだけ。1 (12-12 実装、段 1 = 統合のみ) = 統合の計画を 1 経路の判定に置き換える (関門は今の設定のまま後段で掛ける)。1 にするのは段 4 の判定 (新しい 60 群の純度 ≥ 90%・統合の適合 ≥ 95%・回収が今を下回らない、Opus は 12-03 以降) の後'
-  doc: 'docs/eventnews_grouping_redesign.md §4 段 4 / CLAUDE.md §7 (11-28)'
 - name: EVENTNEWS_ONE_PATH_SCOPE
   code_default: 'merge'
   compose_default: 'merge'
@@ -609,33 +600,6 @@ flags:
   decide_by: '2027-01-31'
   decision: "s27 の切替後に決める。止めると本番が変わる (焦点の関門と detect の合流の関門が shadow の判定を読む)。延長 (12-18 台帳 D)"
   doc: 'CLAUDE.md §7 (10-12)'
-- name: EVENTNEWS_PAIR_LLM
-  code_default: '1'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-30)
-- name: EVENTNEWS_PAIR_ML
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: EVENTNEWS_PAIR_SHADOW
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: EVENTNEWS_STALE_MIN_NEW_MEMBERS
   code_default: '3'
   compose_default: null

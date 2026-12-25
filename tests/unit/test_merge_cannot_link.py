@@ -162,7 +162,11 @@ def ml(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setattr(pair_model, "load_model", lambda *a, **k: _Model())
     monkeypatch.setattr(job, "load_org_alias", lambda _repo: {})
     monkeypatch.setattr(job, "_frequent_entity_edges", lambda *a, **k: [])
-    monkeypatch.delenv("EVENTNEWS_ONE_PATH", raising=False)
+
+    async def _legacy(_r: Any, p: Any) -> Any:
+        return p
+
+    monkeypatch.setattr(job.one_path_live, "plan_or_legacy", _legacy)
     return monkeypatch
 
 

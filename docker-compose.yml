@@ -111,16 +111,6 @@ services:
       # 常設情報要求 standing situations (段A): prepositioning posture の seed 開設 + 収穫のみ。
       # 0 (既定)=無効 / 1=収穫有効 (評価接続は段B)。設計: docs/prepositioning_posture_ledger_design.md
       STANDING_SITUATIONS: ${STANDING_SITUATIONS:-0}
-      # 群化の ML 判定をシャドー観測する (2026-08-31)。本番の挙動は変えず、
-      # 26B の判定と 19 特徴を event_pair_shadow へ貯めるだけ。0 で停止。
-      EVENTNEWS_PAIR_SHADOW: ${EVENTNEWS_PAIR_SHADOW:-0}
-      # ML 判定を **群化に反映する** (2026-08-31)。実測 (365 組・群単位):
-      # 決定論 67% → 83%、誤結合 33 → 14。LLM が落ちても 85% を保つ
-      # (欠測を「不明」として学習済み)。0 で決定論へ戻る。
-      EVENTNEWS_PAIR_ML: ${EVENTNEWS_PAIR_ML:-0}
-      # pair 判定の LLM (step:pair_judge)。0 で LLM を呼ばず pair_model の threshold_llm_off で判定
-      # (ML は動く)。既定 1 = 従来どおり LLM あり。
-      EVENTNEWS_PAIR_LLM: ${EVENTNEWS_PAIR_LLM:-1}
       # 11-07: pair の判定器の照合 (warn = 従来 / fail = 食い違いで LLM を使わない)。.env が効くよう渡す
       PAIR_MODEL_CHECK: ${PAIR_MODEL_CHECK:-warn}
       # 被害組織名の別名 (日本語 ⇔ 英語・略称・旧社名・親子会社) を logprob 判定で畳む (2026-10-12)。
@@ -307,8 +297,7 @@ services:
       EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS: ${EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS:-}
       EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P: ${EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P:-}
       # 11-28: 群化の 1 経路の判定 (問い v3 + RF・承認を要する形) を本番と並べて記録 (0 / shadow。群化・統合の出力は不変)
-      EVENTNEWS_ONE_PATH: ${EVENTNEWS_ONE_PATH:-shadow}
-      # 12-12: EVENTNEWS_ONE_PATH=1 の適用範囲 (merge = 統合のみ。毎時の参加は段 2)
+      # 12-12: 1 経路の判定の適用範囲 (merge = 統合のみ。毎時の参加は段 2)
       EVENTNEWS_ONE_PATH_SCOPE: ${EVENTNEWS_ONE_PATH_SCOPE:-merge}
       # 11-27: 配信直前の重複の抑止を群化の定義の問いで確かめる (P(同一) < 0.5 の抑止を外す)
       DEDUP_PAIR_PROBE_QUESTION: ${DEDUP_PAIR_PROBE_QUESTION:-v2}
