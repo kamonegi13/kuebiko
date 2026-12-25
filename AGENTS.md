@@ -136,12 +136,12 @@ CrewAI 化 (エージェント協調) は現要件で明確な ROI がないた�
 > DB (config_store, key=model_tiers)**、fail-safe は `BUILTIN_MODEL_TIERS`。
 > 割当の変更は評価の後に API で行う (下の「切替手順」。UI「設定 → モデル」タブは 2026-10-24 から表示専用、2026-09-04 に本節の記述を実装へ同期)。
 
-> **現在の割当 (2026-12-19 時点の要約。runtime の SSoT は DB の `model_tiers`、履歴は [docs/llm_stack_history.md](docs/llm_stack_history.md))**
-> - **2 枠体制**: S 枠 = `kuebiko-sft:s26r` (fast・reasoning ティア)、N 枠 = `kuebiko-sft:n20rd` (narrative ティア)。常駐は `model_registry.RESIDENT_SLOTS` の 2 本。
+> **現在の割当 (2026-12-25 時点の要約。runtime の SSoT は DB の `model_tiers`、履歴は [docs/llm_stack_history.md](docs/llm_stack_history.md))**
+> - **2 枠体制**: S 枠 = `kuebiko-sft:s27det28c` (fast・reasoning ティア、2026-12-25 版 61 で切替)、N 枠 = `kuebiko-sft:n20rd` (narrative ティア)。常駐は `model_registry.RESIDENT_SLOTS` の 2 本。
 > - dialog = `claudecode:haiku` (外部。ローカルの受け皿 `fallback:dialog` = `gemma4:26b`)、embedding = `snowflake-arctic-embed2`。
-> - step ごとの上書き (`step:*`) は 0 個。翻訳・MITRE 和訳は narrative ティア (`local_only`)。現値は `curl -s http://127.0.0.1:8001/api/v1/model-tiers` で確認する。
-> - 次の切替: S 枠を s27 に置き換える予定。教師データ (det19) の凍結の盲検待ち。計画は [docs/design/s27_upstream_first_plan_1217.md](docs/design/s27_upstream_first_plan_1217.md)。
-> - 戻し方: 設定の履歴 (key=model_tiers) で前の版へ ([§2 切替手順](#llm-モデルの切替手順) の 5)。
+> - step ごとの上書き (`step:*`) は 0 個。翻訳・MITRE 和訳・非日本語見出し翻訳 (`TITLE_TRANSLATE_VIA_N=all`) は narrative ティア (`local_only`)。現値は `curl -s http://127.0.0.1:8001/api/v1/model-tiers` で確認する。
+> - 次の切替: N 枠を `n21b` (`n21b_sft` RunPod H200 学習中 → Stage B2 on-policy DPO → 層化評価) に置き換える予定。設計は [docs/design/kuebiko_holistic_pipeline_redesign_1225.md](docs/design/kuebiko_holistic_pipeline_redesign_1225.md)。
+> - 戻し方: 設定の履歴 (key=model_tiers) で前の版 (版 60 = `s26r`) へ ([§2 切替手順](#llm-モデルの切替手順) の 5)。
 
 - **fast ティア (per-article 要約・翻訳 / triage / 分類系)**: 設計時の想定は Gemma 4 26B (MoE, active 4B)
   - daily-briefing で 1 article = 1 LLM 呼出を大量実行するため**速度重視**。26B の think=False で 5-15 秒/件
