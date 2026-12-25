@@ -1691,42 +1691,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: PIR_JUDGE_REASON_V2
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: PIR_JUDGE_SIR_WORDING
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: '11-28 に 1 (s26r は SIR の文面で学習済み、100 組で反転 2%、docs/replay_prereg/pir_judge_sir_wording.md)。数日 matched=1 の件数を見る'
-  doc: docs/sir_pir_s26_decisions_2026_11_10.md
-- name: PIR_LLM_JUDGE
-  code_default: '1'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: PIR_SIGNAL_FIRST
-  code_default: '1'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: PLAYWRIGHT_EXTRACT_CAP
   code_default: ''
   compose_default: null
@@ -2001,15 +1965,6 @@ flags:
   code_default: '0'
   compose_default: '0'
   prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: SUBJECT_ACTOR_GATE
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
   values: 0|1
   state: final
   decide_by: null

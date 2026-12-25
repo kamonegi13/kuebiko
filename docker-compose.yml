@@ -117,14 +117,6 @@ services:
       # 常設情報要求 standing situations (段A): prepositioning posture の seed 開設 + 収穫のみ。
       # 0 (既定)=無効 / 1=収穫有効 (評価接続は段B)。設計: docs/prepositioning_posture_ledger_design.md
       STANDING_SITUATIONS: ${STANDING_SITUATIONS:-0}
-      # PIR signal-first 照合: PIR match を生キーワード OR ではなく取込 LLM の意味プロパティ
-      # (category/intent/victim_sector/is_ransomware) 述語で判定。0 (既定)=旧 strong_signals
-      # keyword / 1=signal-first (match ツリーを持つ PIR のみ切替、他は keyword)。
-      # 設計: docs/pir_signal_first_matching_design.md
-      PIR_SIGNAL_FIRST: ${PIR_SIGNAL_FIRST:-1}
-      # 概念 PIR の LLM 主題判定 (0 で候補ゲートのみに degrade)。
-      # 設計: docs/pir_concept_llm_judge_design.md
-      PIR_LLM_JUDGE: ${PIR_LLM_JUDGE:-1}
       # 群化の ML 判定をシャドー観測する (2026-08-31)。本番の挙動は変えず、
       # 26B の判定と 19 特徴を event_pair_shadow へ貯めるだけ。0 で停止。
       EVENTNEWS_PAIR_SHADOW: ${EVENTNEWS_PAIR_SHADOW:-0}
@@ -341,10 +333,6 @@ services:
       # モデル割当 (UI「設定 → モデル」) と同時に揃える。片方だけ上げた状態は避ける
       # 深刻度の軸を本文入力 + 公開日つきの v10 に (s24 系で学習。detect ML の差し替えと同時)
       AXES_FROM_BODY: ${AXES_FROM_BODY:-0}
-      # PIR 判定の理由を「40 字以内」に (s24b/s24c の教師に合わせる。既定 30 字)
-      PIR_JUDGE_REASON_V2: ${PIR_JUDGE_REASON_V2:-0}
-      # PIR 判定 (SIR の主題判定) の見出しを「SIR」に (s26 の教師と同時に SW-S26 で立てる。既定 0 = 従来の「PIR」)
-      PIR_JUDGE_SIR_WORDING: ${PIR_JUDGE_SIR_WORDING:-0}
       # ACH の証拠を保存の前に 6 件へ切る (s24b/s24c の教師の形)
       ACH_EVIDENCE_CAP: ${ACH_EVIDENCE_CAP:-0}
       # YYYY-MM-01 を本当の 1 日として扱う / 相対表現のみの記事の basis を残す (vnext の判断プロンプト用)
@@ -569,9 +557,6 @@ services:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       READ_ONLY: "1"
       DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:-cti_local_dev}@postgres:5432/kuebiko
-      # 閲覧専用インスタンスでも PIR 表示を full と一致させる (signal-first / LLM 判定同期)。
-      PIR_SIGNAL_FIRST: ${PIR_SIGNAL_FIRST:-1}
-      PIR_LLM_JUDGE: ${PIR_LLM_JUDGE:-1}
       # Tier1 認証 (2026-08-01)。両方セットしたときだけ Cloudflare Access 検証が有効になり、
       # 認証済み利用者に運用系ページの閲覧と即時実行を解放する (未設定 = 匿名閲覧のみ)。
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}

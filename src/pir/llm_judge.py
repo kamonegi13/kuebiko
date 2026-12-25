@@ -17,14 +17,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import os
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from src.logging_config import get_logger
 from src.pir.article_facts import ArticleFacts
-from src.pir.evaluator import _llm_judge_enabled, _load_posted_rows
+from src.pir.evaluator import _load_posted_rows
 from src.pir.models import Pir
 from src.pir.signal_match import evaluate_match
 from src.storage.run_history import RunHistoryRepository
@@ -63,18 +62,8 @@ class JudgeVerdict(BaseModel):
         return trim_reason_logged(v, owner="JudgeVerdict")
 
 
-#: 判定理由の字数の指示。s24b の教師は「40 字以内」で作った。既定は本番のまま 30 字
-#: (``PIR_JUDGE_REASON_V2=1`` で 40 字。s24b へ切り替えるときに compose / .env で立てる)
-_REASON_LIMIT_DEFAULT = 30
-_REASON_LIMIT_V2 = 40
-_REASON_V2_FLAG = "PIR_JUDGE_REASON_V2"
-
-
-def reason_char_limit() -> int:
-    """プロンプトに書く理由の字数 (旗が 1 のとき 40、既定 30)。"""
-    return (
-        _REASON_LIMIT_V2 if os.environ.get(_REASON_V2_FLAG, "0") == "1" else _REASON_LIMIT_DEFAULT
-    )
+#: 判定理由の字数の指示 (s24b 以降 40 字以内)。
+REASON_CHAR_LIMIT = 40
 
 
 def pir_judge_rev(pir: Pir) -> str:
@@ -82,11 +71,6 @@ def pir_judge_rev(pir: Pir) -> str:
     basis = "\n".join([pir.title or "", pir.description or "", pir.llm_judge.question or ""])
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()[:16]
 
-
-#: 見出しの語を SIR (収集要求) に切り替える旗 (0|1、既定 0 = 従来の「PIR」の文面)。
-#: コード名 pir_* は SIR の意味なので、s26 の教師 (見出しを「SIR」に置換) と同時に SW-S26 で立てる。
-#: 片方だけ戻さない (s24ci65 は旧文面で学習済み)。
-_SIR_WORDING_FLAG = "PIR_JUDGE_SIR_WORDING"
 
 #: 見出し 3 か所の文面 (旧, 新)。教師の置き換えの道具 (data/mlx/s26_teacher) もこの定数を参照する。
 JUDGE_INTRO_WORDING = (
@@ -100,13 +84,12 @@ JUDGE_RULE_WORDING = (
 )
 
 
-def sir_wording_enabled() -> bool:
-    """旗が 1 のとき見出しを「SIR」と出す。"""
-    return os.environ.get(_SIR_WORDING_FLAG, "0") == "1"
-
-
 def compose_judge_prompt(
-    sir_block: str, article_block: str, *, reason_limit: int, sir_wording: bool
+    sir_block: str,
+    article_block: str,
+    *,
+    reason_limit: int = REASON_CHAR_LIMIT,
+    sir_wording: bool = True,
 ) -> str:
     """主題判定 prompt の組み立て (本番の ``build_judge_prompt`` と教師の置き換えの共通部)。
 
@@ -143,8 +126,6 @@ def build_judge_prompt(pir: Pir, row: Any) -> str:  # noqa: ANN401 — row は R
     return compose_judge_prompt(
         f"{pir.title}\n{(pir.description or '').strip()}\n{criteria}",
         f"タイトル: {title}\n概要: {summary}\n本文抜粋: {body}\n\n",
-        reason_limit=reason_char_limit(),
-        sir_wording=sir_wording_enabled(),
     )
 
 
@@ -235,9 +216,6 @@ async def judge_pending(
     待たずにタグを立てて良い (削除側の整合は従来どおり夜間 rebuild が担う)。
     """
     from src.pir.integration import get_pir_config
-
-    if not _llm_judge_enabled():
-        return {"disabled": 1, "pirs": 0, "candidates": 0, "judged": 0, "errors": 0}
 
     repo_inst = repo or RunHistoryRepository()
     cfg = get_pir_config()

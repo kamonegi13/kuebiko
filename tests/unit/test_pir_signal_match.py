@@ -230,27 +230,14 @@ def _pir_with_both() -> Pir:
     )
 
 
-def test_dispatch_flag_off_uses_keyword_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "0")
-    pir = _pir_with_both()
-    # category=vulnerability だが body に ransomware 無し → keyword 経路では no-match
-    row = _row(category="vulnerability", body="a security advisory")
-
-    assert pir_match_signals(pir, row, set()) == ()  # type: ignore[arg-type]
-
-
-def test_dispatch_flag_on_uses_signal_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "1")
+def test_dispatch_uses_signal_path() -> None:
     pir = _pir_with_both()
     row = _row(category="vulnerability", body="a security advisory")
 
     assert pir_match_signals(pir, row, set()) == ("signal:category",)  # type: ignore[arg-type]
 
 
-def test_dispatch_flag_on_without_match_falls_back_to_keyword(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "1")
+def test_dispatch_without_match_falls_back_to_keyword() -> None:
     pir = Pir(id="pir_kw", title="t", strong_signals=StrongSignals(keywords=["ransomware"]))
     hit = _row(body="a ransomware incident")
     miss = _row(body="a patch advisory")
@@ -279,9 +266,7 @@ def _judge_pir() -> Pir:
     )
 
 
-def test_llm_judge_requires_confirmed_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "1")
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
+def test_llm_judge_requires_confirmed_verdict() -> None:
     pir = _judge_pir()
     row = _row(category="apt")
 
@@ -292,23 +277,7 @@ def test_llm_judge_requires_confirmed_verdict(monkeypatch: pytest.MonkeyPatch) -
     assert via == ("signal:category", "llm:subject")
 
 
-def test_llm_judge_flag_off_degrades_to_candidate_gate(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "1")
-    monkeypatch.setenv("PIR_LLM_JUDGE", "0")
-    pir = _judge_pir()
-    row = _row(category="apt")
-
-    # rollback: 候補ゲートのみで match (verdict 不要)
-    assert pir_match_signals(pir, row, set()) == ("signal:category",)  # type: ignore[arg-type]
-
-
-def test_llm_judge_require_llm_false_returns_candidates(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "1")
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
+def test_llm_judge_require_llm_false_returns_candidates() -> None:
     pir = _judge_pir()
     row = _row(category="apt")
 

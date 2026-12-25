@@ -8,8 +8,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, cast
 
-import pytest
-
 from src.pir.llm_judge import (
     JudgeVerdict,
     build_judge_prompt,
@@ -99,14 +97,10 @@ def test_build_judge_prompt_contains_subject_rule_and_question() -> None:
     assert "i-Soon leak dossier" in prompt
 
 
-def test_reason_limit_is_30_by_default_and_40_with_flag(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+def test_reason_limit_is_40() -> None:
     pir = _judge_pir(question="q")
     row = {"title": "t", "summary": "s", "body": "b"}
 
-    monkeypatch.delenv("PIR_JUDGE_REASON_V2", raising=False)
-    assert "reason: 30 字以内で判定理由。\n" in build_judge_prompt(pir, row)
-
-    monkeypatch.setenv("PIR_JUDGE_REASON_V2", "1")
     prompt = build_judge_prompt(pir, row)
     assert "reason: 40 字以内で判定理由。\n" in prompt
     assert "30 字以内" not in prompt
@@ -131,21 +125,9 @@ def test_upsert_roundtrip_and_overwrite(tmp_path) -> None:  # type: ignore[no-un
 # ---- judge_pending ----
 
 
-def test_judge_pending_disabled_by_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    import asyncio
-
-    monkeypatch.setenv("PIR_LLM_JUDGE", "0")
-
-    result = asyncio.run(judge_pending())
-
-    assert result["disabled"] == 1
-    assert result["judged"] == 0
-
-
 def test_judge_pending_judges_candidates_and_saves_negatives(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     import asyncio
 
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j2.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     _seed(repo, run_id, "m1", "i-Soon subject expose")  # 候補 + LLM 適合
@@ -171,7 +153,6 @@ def test_judge_pending_judges_candidates_and_saves_negatives(tmp_path, monkeypat
 def test_judge_pending_skips_fresh_and_rejudges_stale(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     import asyncio
 
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j3.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     _seed(repo, run_id, "m1", "i-Soon subject expose")
@@ -203,7 +184,6 @@ def test_judge_pending_include_stale_false_judges_new_only(tmp_path, monkeypatch
     """毎時 incremental の絞り: stale (判定済みだが rev 不一致) は残し、未判定のみ判定する。"""
     import asyncio
 
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j7.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     _seed(repo, run_id, "old1", "i-Soon subject expose")
@@ -236,7 +216,6 @@ def test_judge_pending_sync_entities_tags_matched_only(tmp_path, monkeypatch) ->
     """sync_entities=True: 適合 verdict は pir タグ即時反映、負 verdict はタグを立てない。"""
     import asyncio
 
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j8.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     _seed(repo, run_id, "m1", "i-Soon subject expose")  # LLM 適合
@@ -261,7 +240,6 @@ def test_judge_hourly_new_only_and_tags(tmp_path, monkeypatch) -> None:  # type:
     """毎時 wrapper: 新着のみ + 適合タグ即時反映が既定で有効。"""
     import asyncio
 
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j9.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     _seed(repo, run_id, "h1", "i-Soon subject expose")
@@ -286,7 +264,6 @@ def test_judge_hourly_new_only_and_tags(tmp_path, monkeypatch) -> None:  # type:
 def test_judge_pending_respects_cap(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     import asyncio
 
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j4.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     for i in range(3):
@@ -312,7 +289,6 @@ def test_cap_is_distributed_round_robin_across_pirs(tmp_path, monkeypatch) -> No
     """
     import asyncio
 
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j5.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     for i in range(3):
@@ -346,8 +322,6 @@ def test_cap_is_distributed_round_robin_across_pirs(tmp_path, monkeypatch) -> No
 
 
 def test_rebuild_requires_llm_verdict_for_judge_pir(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "1")
-    monkeypatch.setenv("PIR_LLM_JUDGE", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j5.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     _seed(repo, run_id, "c1", "i-Soon leak confirmed subject")  # 候補 + verdict 適合
@@ -369,7 +343,6 @@ def test_rebuild_requires_llm_verdict_for_judge_pir(tmp_path, monkeypatch) -> No
 
 def test_rebuild_includes_match_tree_only_pir(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """has_match_criteria 修正: strong_signals 空でも match ツリーがあれば rebuild 対象。"""
-    monkeypatch.setenv("PIR_SIGNAL_FIRST", "1")
     repo = RunHistoryRepository(db_path=tmp_path / "j6.db")
     run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="t", dry_run=True))
     _seed(repo, run_id, "v1", "a vuln report")
@@ -389,44 +362,12 @@ def test_rebuild_includes_match_tree_only_pir(tmp_path, monkeypatch) -> None:  #
     assert ("pir", "pir_tree_only") in repo.get_entities_by_article("v1")
 
 
-# ---- PIR_JUDGE_SIR_WORDING (見出しの語) ----
-
-#: 旗導入前 (main 71a672a0) の出力の sha256 (question=Q, 題 T / 概要 S / 本文 B)。
-_LEGACY_PROMPT_SHA = "7cc5e601ac3f2458af7ba267834a3b27ffa0525ecc2d3914df987c8dbfde2295"
+# ---- SIR 見出しの文面 (常時 ON) ----
 
 
-def _wording_prompt() -> str:
+def test_judge_prompt_uses_sir_wording() -> None:
     pir = _judge_pir(question="Q")
-    return build_judge_prompt(pir, {"title": "T", "summary": "S", "body": "B"})
-
-
-def test_judge_prompt_unchanged_when_sir_wording_flag_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    import hashlib
-
-    monkeypatch.delenv("PIR_JUDGE_SIR_WORDING", raising=False)
-    monkeypatch.delenv("PIR_JUDGE_REASON_V2", raising=False)
-
-    prompt = _wording_prompt()
-
-    assert hashlib.sha256(prompt.encode()).hexdigest() == _LEGACY_PROMPT_SHA
-
-
-def test_judge_prompt_changes_only_three_headings_when_flag_on(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("PIR_JUDGE_REASON_V2", raising=False)
-    monkeypatch.delenv("PIR_JUDGE_SIR_WORDING", raising=False)
-    old = _wording_prompt()
-    monkeypatch.setenv("PIR_JUDGE_SIR_WORDING", "1")
-
-    new = _wording_prompt()
-
-    old_lines, new_lines = old.split("\n"), new.split("\n")
-    assert len(old_lines) == len(new_lines)
-    diff = [(a, b) for a, b in zip(old_lines, new_lines, strict=True) if a != b]
-    assert len(diff) == 3
-    assert "(PIR)" not in new
-    assert new.count("SIR") == 3
-    assert (
-        new.replace("収集要求 (SIR)", "情報要求 (PIR)").replace("この SIR の", "この PIR の") == old
-    )
+    prompt = build_judge_prompt(pir, {"title": "T", "summary": "S", "body": "B"})
+    assert "(PIR)" not in prompt
+    assert prompt.count("SIR") == 3
+    assert "reason: 40 字以内で判定理由。\n" in prompt

@@ -18,7 +18,6 @@ strong_signals が全て空の場合は no-match (LLM judgement なしの MVP)�
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -134,14 +133,6 @@ def _actor_nation_by_name() -> dict[str, str]:
 
 
 # ---- 主題アクター層 (2026-07-17、docs/subject_actor_attribution_design.md) ----
-
-_SUBJECT_GATE_ENV = "SUBJECT_ACTOR_GATE"
-
-
-def _subject_gate_enabled() -> bool:
-    """主題ゲートの有効判定。既定 ON、SUBJECT_ACTOR_GATE=0 で全行 legacy 照合に rollback。"""
-    raw = os.environ.get(_SUBJECT_GATE_ENV, "1").strip().lower()
-    return raw not in ("0", "false", "no", "off")
 
 
 @lru_cache(maxsize=1)
@@ -267,7 +258,7 @@ def _row_match_signals(
     # 未評価 (legacy) 行は従来照合を bug-for-bug で温存 (id 修復を legacy に適用すると
     # 言及 entity 経由で同じ誤分類が再発するため)。
     subject_source = _safe_row_get(row, "subject_actor_source")
-    subject_gated = bool(subject_source) and _subject_gate_enabled()
+    subject_gated = bool(subject_source)
     subject_ids: frozenset[str] = frozenset()
     if subject_gated:
         # split_subject_ids と挙動差 (strip() + lower() で PIR 照合を大小文字非依存に
@@ -357,33 +348,9 @@ def _row_match_signals(
     return tuple(matched)
 
 
-_SIGNAL_FIRST_ENV = "PIR_SIGNAL_FIRST"
-_LLM_JUDGE_ENV = "PIR_LLM_JUDGE"
-
-
-def _signal_first_enabled() -> bool:
-    """signal-first 照合の有効判定。既定 ON (2026-07-23 Phase E)。
-
-    PIR_SIGNAL_FIRST=0 で旧 strong_signals (生キーワード OR) に完全 fallback
-    (緊急 rollback 用)。OFF の間は match ツリーが設定されていても旧照合のまま。
-    """
-    raw = os.environ.get(_SIGNAL_FIRST_ENV, "1").strip().lower()
-    return raw not in ("0", "false", "no", "off", "")
-
-
-def _llm_judge_enabled() -> bool:
-    """LLM 主題判定の合成を有効にするか。既定 ON。
-
-    PIR_LLM_JUDGE=0 で verdict 要求をスキップし候補ゲート (match ツリー) のみで
-    照合する = 判定層導入前の挙動に degrade (recall 側に倒れる rollback)。
-    """
-    raw = os.environ.get(_LLM_JUDGE_ENV, "1").strip().lower()
-    return raw not in ("0", "false", "no", "off", "")
-
-
 def _llm_judge_required(pir: Pir) -> bool:
     """この PIR の match に LLM 主題確定が要るか (signal-first 経路でのみ意味を持つ)。"""
-    return bool(pir.llm_judge.enabled) and _llm_judge_enabled()
+    return bool(pir.llm_judge.enabled)
 
 
 def pir_match_signals(
@@ -411,7 +378,7 @@ def pir_match_signals(
     「LLM 未確定候補」算出用)。
     """
     match_tree = getattr(pir, "match", None)
-    if match_tree and _signal_first_enabled():
+    if match_tree:
         row_facts = (
             facts
             if facts is not None
@@ -630,9 +597,7 @@ def evaluate_pirs_batch(
         lookback_hours=lookback_hours,
         limit=limit,
     )
-    use_signal_first = _signal_first_enabled() and any(
-        getattr(p, "match", None) is not None for p in targets
-    )
+    use_signal_first = any(getattr(p, "match", None) is not None for p in targets)
     prepared: list[tuple[sqlite3.Row, set[str], str, ArticleFacts | None]] = []
     for r in rows:
         actor_values = actor_map.get(r["article_id"], set())

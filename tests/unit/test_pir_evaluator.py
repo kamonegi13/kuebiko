@@ -362,14 +362,6 @@ class TestSubjectGate:
         assert "actors" in evaluate_pir_for_article(pir, in_title)
         assert evaluate_pir_for_article(pir, only_in_summary) == ()
 
-    def test_gate_flag_off_restores_legacy(self, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-        """SUBJECT_ACTOR_GATE=0 で評価済み行も legacy テキスト照合に戻る (rollback 経路)。"""
-        monkeypatch.setenv("SUBJECT_ACTOR_GATE", "0")
-        matched = evaluate_pir_for_article(
-            self._china_pir(), self._fsb_article("turla", "llm"), {"salt_typhoon", "turla"}
-        )
-        assert "actors" in matched
-
 
 class TestActorNationsStateOnly:
     """actor_nations = 国家系アクターの国籍 (2026-07-18 ユーザー判断: Qilin は APT ではない)。

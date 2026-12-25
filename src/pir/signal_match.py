@@ -92,10 +92,8 @@ def _keyword_any(text: str, value: object) -> bool:
 
 
 def _subject_gated(facts: ArticleFacts) -> bool:
-    """主題アクターゲートが有効か (評価済み行 かつ SUBJECT_ACTOR_GATE 有効)。"""
-    from src.pir.evaluator import _subject_gate_enabled
-
-    return bool(facts.subject_source) and _subject_gate_enabled()
+    """主題アクターゲートが有効か (評価済み行)。"""
+    return bool(facts.subject_source)
 
 
 def _match_actor_leaf(facts: ArticleFacts, value: object) -> tuple[bool, frozenset[str]]:
