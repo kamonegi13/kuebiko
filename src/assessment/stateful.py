@@ -2632,10 +2632,10 @@ def _record_detect_ml_shadow(
     kinds: dict[str, str],
     llm_opened: set[str],
 ) -> None:
-    """閾値以上の上位を detect_ml_shadow に記録する (flag OFF / 採点無しなら何もしない)。"""
+    """閾値以上の上位を detect_ml_shadow に記録する (採点無しなら何もしない)。"""
     from src.synthesis.grounded import detect_ml
 
-    if not detect_ml.shadow_enabled() or not scores:
+    if not scores:
         return
     model = detect_ml.load_detect_model()
     if model is None:

@@ -41,7 +41,7 @@ from src.tools.rollup_title import is_rollup_title as is_rollup_title  # noqa: E
 _log = structlog.get_logger(__name__)
 
 DEFAULT_MODEL_PATH = Path("config/models/detect_model.json")
-_SHADOW_ENV = "DETECT_ML_SHADOW"
+# 閾値 / shadow 切替は定数で持つ (env は使わない)。
 _PREFILTER_ENV = "DETECT_ML_PREFILTER"
 _UNION_ENV = "DETECT_ML_UNION"
 #: 和集合で ML 側が開く件数/run の既定 (2026-09-19、SYNTHESIS §51)。replay 5 日の実測:
@@ -116,11 +116,6 @@ def load_detect_model(path: Path | None = None) -> DetectModel | None:
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         _log.warning("detect_ml_model_invalid", path=str(target), error=type(exc).__name__)
         return None
-
-
-def shadow_enabled() -> bool:
-    """既定 ON。``DETECT_ML_SHADOW=0`` で記録を止める (開設の挙動は元から変えない)。"""
-    return os.environ.get(_SHADOW_ENV, "1") != "0"
 
 
 def prefilter_top_k() -> int:

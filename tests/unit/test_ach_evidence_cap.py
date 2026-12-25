@@ -1,14 +1,12 @@
-"""ACH の証拠の件数の上限 (旗 ACH_EVIDENCE_CAP)。"""
+"""ACH の証拠の件数の上限 (常時 ON: 保存の前に重要度順で 6 件)。"""
 
 from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 
 class TestEvidenceCap:
-    """ACH の証拠の件数の上限 (既定 off の旗 ACH_EVIDENCE_CAP、保存の前に重要度順で 6 件)。"""
+    """ACH の証拠の件数の上限 (保存の前に重要度順で 6 件)。"""
 
     @staticmethod
     def _wire(n: int, polarity: str = "supports") -> list[Any]:
@@ -35,19 +33,11 @@ class TestEvidenceCap:
             log_context="s",
         )
 
-    def test_off_by_default_keeps_everything(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("ACH_EVIDENCE_CAP", raising=False)
-        assert len(self._build(self._wire(9))) == 9
-
-    def test_flag_caps_at_six(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("ACH_EVIDENCE_CAP", "1")
+    def test_caps_at_six(self) -> None:
         assert len(self._build(self._wire(9))) == 6
         assert len(self._build(self._wire(4))) == 4
 
-    def test_neutral_is_dropped_before_supports_and_contradicts(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("ACH_EVIDENCE_CAP", "1")
+    def test_neutral_is_dropped_before_supports_and_contradicts(self) -> None:
         wire = self._wire(4, "neutral") + self._wire(3, "contradicts") + self._wire(3, "supports")
         kept = self._build(wire)
         assert len(kept) == 6

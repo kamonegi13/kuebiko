@@ -69,7 +69,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "synthesis_headline_pattern_shadow",
     # 11-28: 状況総括の冒頭の総括 (docs/synthesis_overall_assessment.md)
     "synthesis_overall_assessment_shadow",
-    "synthesis_rest_closing_shadow",
     "spotlight_tail_v2_shadow",
     # 11-28: 意味の関門の登録簿 (src/semantic_gates/)。関門を足してもイベント名は増やさない
     "semantic_gate_shadow",

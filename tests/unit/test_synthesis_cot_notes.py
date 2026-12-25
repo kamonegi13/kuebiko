@@ -100,8 +100,8 @@ class TestSchemaRequired:
 
 
 class TestPromptPlan:
-    def test_prompt_omits_cot_instruction_by_default(self) -> None:
-        plan = build_render_plan(est=_estimate(), period_label="L")
+    def test_prompt_omits_cot_instruction_when_disabled(self) -> None:
+        plan = build_render_plan(est=_estimate(), period_label="L", cot_notes=False)
         assert "analysis_notes" not in plan.prompt
         assert plan.head is not None
         assert plan.mode == "moved"
@@ -114,15 +114,7 @@ class TestPromptPlan:
 
 class TestRenderSections:
     @pytest.mark.asyncio
-    async def test_uses_plain_schema_by_default(self) -> None:
-        llm = RecordingLLM()
-        out = await render_sections(llm=llm, est=_estimate(), period_label="L")  # type: ignore[arg-type]
-        assert llm.schema is _WireSections
-        assert out.headline == _OK_HEADLINE
-
-    @pytest.mark.asyncio
-    async def test_uses_cot_schema_when_env_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SYNTHESIS_COT_NOTES", "1")
+    async def test_uses_cot_schema_always(self) -> None:
         llm = RecordingLLM()
         out = await render_sections(llm=llm, est=_estimate(), period_label="L")  # type: ignore[arg-type]
         assert llm.schema is _WireSectionsCoT

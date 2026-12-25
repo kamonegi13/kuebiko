@@ -9,7 +9,12 @@ from typing import Any
 import pytest
 
 from src.synthesis.grounded import slot_render
-from src.synthesis.grounded.render import _WireSections, build_render_plan, render_sections
+from src.synthesis.grounded.render import (
+    _WireSections,
+    _WireSectionsCoT,
+    build_render_plan,
+    render_sections,
+)
 from src.synthesis.grounded.slot_render import ClauseItem, WireJudgmentClauses
 from tests.unit.n20_t5_fixtures import estimate, judgment
 
@@ -169,7 +174,7 @@ async def test_shadow_mode_keeps_legacy_output(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(slot_render._log, "info", lambda e, **kw: seen.append(e))
     llm = _LLM()
     out = await render_sections(llm=llm, est=estimate(), period_label=LABEL)  # type: ignore[arg-type]
-    assert llm.schemas == [_WireSections, WireJudgmentClauses]
+    assert llm.schemas == [_WireSectionsCoT, WireJudgmentClauses]
     assert out.weight_section == "旧"
     assert "synthesis_slot_render_shadow" in seen
 

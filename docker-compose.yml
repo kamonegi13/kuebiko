@@ -176,7 +176,6 @@ services:
       SYNTHESIS_OCCURRENCE_DISPLAY: ${SYNTHESIS_OCCURRENCE_DISPLAY:-shadow}
       SYNTHESIS_HEADLINE_PATTERN: ${SYNTHESIS_HEADLINE_PATTERN:-shadow}
       SYNTHESIS_OVERALL_ASSESSMENT: ${SYNTHESIS_OVERALL_ASSESSMENT:-shadow}  # 冒頭の総括 (docs/synthesis_overall_assessment.md)
-      SYNTHESIS_REST_CLOSING_COUNT: ${SYNTHESIS_REST_CLOSING_COUNT:-shadow}
       SPOTLIGHT_TAIL_V2: ${SPOTLIGHT_TAIL_V2:-shadow}
       LEDGER_ASSIGN_STRONG_ANCHOR: ${LEDGER_ASSIGN_STRONG_ANCHOR:-shadow}
       DETECT_WRITER_INPUT_V2: ${DETECT_WRITER_INPUT_V2:-0}
@@ -301,9 +300,6 @@ services:
       # 割当の判定を ML (config/models/assign_model.json) で行う (2026-09-24)。規則の候補の中で
       # 精度 75% / 回収 81% (埋込の関門のみは 67% / 86%)。モデルが無ければ埋込の関門へ退避。
       ASSIGN_ML: ${ASSIGN_ML:-0}
-      # 状況総括の CoT 欄 (analysis_notes)。n17c は CoT ありで学習・評価して採用したので 1 で動かす
-      # (2026-09-26: 未設定のまま CoT なしで動いていた = 評価した形と本番の形が食い違っていた)
-      SYNTHESIS_COT_NOTES: ${SYNTHESIS_COT_NOTES:-0}
       # cluster 帯 dedup の救済網 (実測 10.2% の誤 dedup を取込へ倒す)。既定 off
       DEDUP_CLUSTER_JUDGE: ${DEDUP_CLUSTER_JUDGE:-0}
       DEDUP_PERIODIC_EXEMPT: ${DEDUP_PERIODIC_EXEMPT:-shadow}
@@ -320,8 +316,6 @@ services:
       # モデル割当 (UI「設定 → モデル」) と同時に揃える。片方だけ上げた状態は避ける
       # 深刻度の軸を本文入力 + 公開日つきの v10 に (s24 系で学習。detect ML の差し替えと同時)
       AXES_FROM_BODY: ${AXES_FROM_BODY:-0}
-      # ACH の証拠を保存の前に 6 件へ切る (s24b/s24c の教師の形)
-      ACH_EVIDENCE_CAP: ${ACH_EVIDENCE_CAP:-0}
       # YYYY-MM-01 を本当の 1 日として扱う / 相対表現のみの記事の basis を残す (vnext の判断プロンプト用)
       EVENT_DATE_MONTH_FORM: ${EVENT_DATE_MONTH_FORM:-0}
       # SIR 別の要点を v6.2 の文面・長い出力で: 空=モデルが s24c 系のときだけ / 1=常に / 0=常に従来

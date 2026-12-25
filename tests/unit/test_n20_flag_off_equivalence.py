@@ -78,7 +78,7 @@ def test_eventnews_prompt_is_byte_identical(flags_off: str) -> None:
 def test_render_prompt_is_byte_identical(flags_off: str) -> None:
     from src.synthesis.grounded.render import build_render_plan
 
-    plan = build_render_plan(est=estimate(), period_label="2026-10-20 (daily)")
+    plan = build_render_plan(est=estimate(), period_label="2026-10-20 (daily)", cot_notes=False)
     assert _sha(plan.prompt) == GOLDEN_RENDER_PROMPT
 
 
@@ -117,10 +117,10 @@ async def test_eventnews_generate_calls_v6_schema_once(flags_off: str) -> None:
 
 @pytest.mark.asyncio
 async def test_render_sections_uses_legacy_schema_once(flags_off: str) -> None:
-    from src.synthesis.grounded.render import _WireSections, build_render_plan, render_sections
+    from src.synthesis.grounded.render import _WireSectionsCoT, build_render_plan, render_sections
 
     def reply(schema: type) -> Any:
-        return _WireSections(
+        return _WireSectionsCoT(
             headline="見出し" * 30,
             weight_section="w",
             chain_section="c",
@@ -131,7 +131,7 @@ async def test_render_sections_uses_legacy_schema_once(flags_off: str) -> None:
 
     llm = _RecordingLLM(reply)
     out = await render_sections(llm=llm, est=estimate(), period_label="2026-10-20 (daily)")  # type: ignore[arg-type]
-    assert [s for _, s in llm.calls] == [_WireSections]
+    assert [s for _, s in llm.calls] == [_WireSectionsCoT]
     plan = build_render_plan(est=estimate(), period_label="2026-10-20 (daily)")
     assert llm.calls[0][0] == plan.prompt
     assert out.weight_section == "w" and out.pir_section == "p"

@@ -12,7 +12,6 @@ from src.synthesis.grounded.detect_features import FEATURE_NAMES
 from src.synthesis.grounded.detect_ml import (
     DetectModel,
     load_detect_model,
-    shadow_enabled,
     shadow_select,
 )
 
@@ -81,13 +80,6 @@ def test_shadow_select_orders_by_probability_and_caps() -> None:
     scores = {"a": 0.9, "b": 0.2, "c": 0.7, "d": 0.7}
     assert shadow_select(scores, threshold=0.5, top_k=2) == [("a", 0.9), ("c", 0.7)]
     assert shadow_select(scores, threshold=0.95) == []
-
-
-def test_shadow_flag_default_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DETECT_ML_SHADOW", raising=False)
-    assert shadow_enabled() is True
-    monkeypatch.setenv("DETECT_ML_SHADOW", "0")
-    assert shadow_enabled() is False
 
 
 class _FakeRepo:

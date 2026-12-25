@@ -43,15 +43,6 @@ excluded:
 - TIMEZONE
 - VETO_SAMPLE_DIR
 flags:
-- name: ACH_EVIDENCE_CAP
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: ACTOR_CANDIDATE_HARVEST
   code_default: '0'
   compose_default: '0'
@@ -358,15 +349,6 @@ flags:
   decide_by: '2026-12-12'
   decision: '表示だけの変更 (台帳の値は不変)。shadow の件数と、1 で描いた総括 1 本の目視の後に 1'
   doc: CLAUDE.md §7 (11-28)
-- name: SYNTHESIS_REST_CLOSING_COUNT
-  code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: '12-12 本番で 1 (利用者承認)。表示だけの変更 (shadow の 18 窓のうち 9 窓に収束の行、計 21 行)。収束の一覧は台帳の画面で読める'
-  doc: CLAUDE.md §7 (11-28)
 - name: TITLE_ZH_RETRY
   code_default: '0'
   compose_default: shadow
@@ -534,15 +516,6 @@ flags:
   compose_default: null
   prod_expected: null
   values: str
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: DETECT_ML_SHADOW
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
   state: final
   decide_by: null
   decision: 確定済み
@@ -1888,15 +1861,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-17)
-- name: SYNTHESIS_COT_NOTES
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: SYNTHESIS_GEO_RESERVE
   code_default: ''
   compose_default: null
@@ -1938,24 +1902,6 @@ flags:
   compose_default: null
   prod_expected: null
   values: str
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: SYNTHESIS_RENDER_NARRATIVE
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: SYNTHESIS_SIR_REF
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
   state: final
   decide_by: null
   decision: 確定済み

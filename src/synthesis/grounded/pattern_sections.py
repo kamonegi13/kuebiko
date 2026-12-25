@@ -5,9 +5,6 @@
 
 from __future__ import annotations
 
-import os
-from typing import Literal
-
 from src.logging_config import get_logger
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment
 from src.synthesis.grounded.occurrence_display import case_confidence_text, log_shadow
@@ -28,18 +25,6 @@ _log = get_logger(__name__)
 
 #: 「そのほかの動き」で 1 行ずつ並べず件数だけにする delta (新しい根拠の途絶による自動の収束)
 CLOSING_DELTA = "closing"
-REST_CLOSING_ENV = "SYNTHESIS_REST_CLOSING_COUNT"
-
-
-def rest_closing_mode() -> Literal["0", "shadow", "1"]:
-    """``SYNTHESIS_REST_CLOSING_COUNT=0|shadow|1`` (出力監査 11-28 P17、コードの既定 0)。
-
-    1 = 状況総括の「そのほかの動き」に自動の収束 (closing) を 1 行ずつ出さず件数の 1 行にする
-    (3 か月前に開設した情勢の収束が「期間の動き」として並び、です・ます調の古い claim が出た)。
-    shadow = ログ ``synthesis_rest_closing_shadow`` (件数) のみ。
-    """
-    v = os.environ.get(REST_CLOSING_ENV, "0").strip().lower()
-    return v if v in ("shadow", "1") else "0"  # type: ignore[return-value]
 
 
 NO_PATTERN_WEIGHT = "横断のパターンは立たなかった (同じ地域・種別で 2 件以上の動きがない)。"
@@ -71,14 +56,11 @@ def weight_section(plan: PatternPlan, gated: GatedTexts) -> str:
 
 
 def _rest_block(rest: tuple[PatternCase, ...]) -> str:
-    """「そのほかの動き」。旗 1 は自動の収束を件数の 1 行に畳む (出力監査 11-28 P17)。"""
-    mode = rest_closing_mode()
+    """「そのほかの動き」。自動の収束は件数の 1 行に畳む (常時 ON)。"""
     closing = [c for c in rest if c.delta_type == CLOSING_DELTA]
-    if mode == "shadow" and closing:
-        _log.info("synthesis_rest_closing_shadow", closing=len(closing), rest=len(rest))
-    shown = [c for c in rest if c not in closing] if mode == "1" else list(rest)
+    shown = [c for c in rest if c not in closing]
     lines = [_case_line(c) for c in shown]
-    if mode == "1" and closing:
+    if closing:
         lines.append(f"- 新しい根拠の途絶で収束した情勢 {len(closing)} 件")
     return "\n".join(["そのほかの動き:", *lines]) if lines else ""
 
