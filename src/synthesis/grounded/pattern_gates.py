@@ -14,8 +14,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from src.assessment.claim_grounding import GroundingSources, check_grounding
-from src.synthesis.grounded.headline_pattern import compose_headline, headline_pattern_mode
-from src.synthesis.grounded.headline_pattern import log_shadow as log_headline_shadow
 from src.synthesis.grounded.pattern_case import PatternCase
 from src.synthesis.grounded.pattern_fallback import (
     fallback_headline,
@@ -293,28 +291,22 @@ def gate_patterns(
         "counts": counts,
         "extra_numbers": [len(plan.patterns), len(plan.rest), plan.moved_count],
     }
-    pattern_headline = headline_pattern_mode() == "1" and bool(plan.patterns)
-    if pattern_headline:  # 見出しの構図の文は 1 文だけ (件数の文はコードが前に置く)
-        headline = (split_sentences(headline) or [""])[0]
     head = gate_field(
         headline,
-        max_sentences=1 if pattern_headline else HEADLINE_MAX_SENTENCES,
+        max_sentences=HEADLINE_MAX_SENTENCES,
         **shared,  # type: ignore[arg-type]
     )
     has_watch = bool(watch.strip())
     # 注視点はプロンプトで継続中の評価も渡しているので、その claim も照合範囲に入れる
     standing = [j.claim for j in plan.standing] + [i.title for i in plan.standing_items]
     w = gate_field(watch, max_sentences=MAX_SENTENCES, extra_claims=standing, **shared)  # type: ignore[arg-type]
-    subject_missing = (
-        not pattern_headline and head is not None and subjects_missing(head, plan.headline_subjects)
-    )
+    subject_missing = head is not None and subjects_missing(head, plan.headline_subjects)
     if subject_missing:
         head = None
-    extra = None if headline_pattern_mode() == "1" else plan.headline_extra
+    extra = plan.headline_extra
     appended = head is not None and extra is not None and subjects_missing(head, (extra,))
     if head is not None and extra is not None and appended:
         head = f"{head}注目: {extra.title.strip().rstrip('。')}。"
-    log_headline_shadow(plan)
     stats = GateStats(
         unknown_ids=unknown,
         missing=missing,
@@ -326,14 +318,7 @@ def gate_patterns(
         fields_replaced=replaced + (head is None) + (w is None and has_watch),
         **counts,
     )
-    if pattern_headline:
-        final_head = compose_headline(plan, head)
-    else:
-        final_head = (
-            head
-            if head is not None
-            else fallback_headline(plan, moved_questions, with_extra=headline_pattern_mode() != "1")
-        )
+    final_head = head if head is not None else fallback_headline(plan, moved_questions)
     return GatedTexts(
         headline=final_head,
         pattern_texts=texts,

@@ -124,7 +124,6 @@ services:
       LEDGER_SEED_CLUSTER_FILTER: ${LEDGER_SEED_CLUSTER_FILTER:-shadow}
       LEDGER_SEED_PROBE: ${LEDGER_SEED_PROBE:-shadow}
       SYNTHESIS_OCCURRENCE_DISPLAY: ${SYNTHESIS_OCCURRENCE_DISPLAY:-shadow}
-      SYNTHESIS_HEADLINE_PATTERN: ${SYNTHESIS_HEADLINE_PATTERN:-shadow}
       SYNTHESIS_OVERALL_ASSESSMENT: ${SYNTHESIS_OVERALL_ASSESSMENT:-shadow}  # 冒頭の総括 (docs/synthesis_overall_assessment.md)
       SPOTLIGHT_TAIL_V2: ${SPOTLIGHT_TAIL_V2:-shadow}
       # スリープ復帰の時計の飛びを timeout の持ち時間から除く。off=従来 / shadow=飛びの検知をログに出すだけ(打ち切りは従来どおり) / on=延長

@@ -66,7 +66,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     # 11-29: 開設の seed の問い (LEDGER_SEED_PROBE、evidence_link_probe の seed の層)
     "ledger_seed_probe_shadow",
     "synthesis_occurrence_display_shadow",
-    "synthesis_headline_pattern_shadow",
     # 11-28: 状況総括の冒頭の総括 (docs/synthesis_overall_assessment.md)
     "synthesis_overall_assessment_shadow",
     "spotlight_tail_v2_shadow",

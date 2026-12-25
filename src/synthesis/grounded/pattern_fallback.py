@@ -56,18 +56,15 @@ def _second_case(plan: PatternPlan, top: PatternCase) -> PatternCase | None:
     return max(others, key=lambda c: (c.weight, -c.rank), default=None)
 
 
-def fallback_headline(
-    plan: PatternPlan, moved_questions: Sequence[str] = (), *, with_extra: bool = True
-) -> str:
+def fallback_headline(plan: PatternPlan, moved_questions: Sequence[str] = ()) -> str:
     """見出しの決定論の文。最も重い事案 + 高々もう 1 件、2 文以内、件数は書かない。
 
-    事案が無い日は静かな日の文。``with_extra=False`` (SYNTHESIS_HEADLINE_PATTERN=1) は
-    「注目: 題」を足さない。
+    事案が無い日は静かな日の文。
     """
     if plan.headline_subjects:
         top = plan.headline_subjects[0]
         text = f"{_pattern_label(plan, top)}{_bare(top.title)}。"
-        second = _second_case(plan, top) if with_extra else None
+        second = _second_case(plan, top)
         return text + (f"注目: {_bare(second.title)}。" if second else "")
     if moved_questions:
         return "動いた常設の問い: " + "、".join(moved_questions) + "。"
