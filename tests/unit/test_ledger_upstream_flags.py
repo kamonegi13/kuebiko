@@ -152,6 +152,41 @@ class TestStrongAnchor:
         )
         assert strong_anchor_blocks((_sit("cyber_incident"), "token"), art)
 
+    def test_anchor_blocks_mismatched_victim_org_on_victim_scoped_situation(self) -> None:
+        from src.assessment.assign_strong_anchor import StrongAnchorRun
+
+        row = _sit("cyber_incident").row
+        sit = SituationKeys(
+            row=SituationRow(**{**row.__dict__, "title": "米国製造業のThermalex, Inc.が被害"}),
+            strong=frozenset({"actor:safepay", "victim_org:Thermalex, Inc."}),
+            nations=frozenset({"US"}),
+            tokens=frozenset(),
+        )
+        run = StrongAnchorRun(claim_by_sid={row.situation_id: "Thermalex, Inc. に関する調査"})
+        unrelated = _art(frozenset({"actor:safepay", "victim_org:kokensha.jp"}))
+        assert strong_anchor_blocks((sit, "anchor"), unrelated, run=run)
+        # 表記ゆれ (Inc. -> Corp.) や CVE 共有は止めない
+        same_org = _art(frozenset({"actor:safepay", "victim_org:Thermalex Corp."}))
+        assert not strong_anchor_blocks((sit, "anchor"), same_org, run=run)
+        same_cve = _art(
+            frozenset({"actor:safepay", "cve:CVE-2026-1", "victim_org:kokensha.jp"})
+        )
+        sit_with_cve = SituationKeys(
+            row=sit.row,
+            strong=sit.strong | {"cve:CVE-2026-1"},
+            nations=sit.nations,
+            tokens=sit.tokens,
+        )
+        assert not strong_anchor_blocks((sit_with_cve, "anchor"), same_cve, run=run)
+        # アクター全体の動向状況 (題に victim_org が無い) は止めない
+        actor_sit = SituationKeys(
+            row=SituationRow(**{**row.__dict__, "title": "ランサムウェア集団 SafePay の活動拡大"}),
+            strong=sit.strong,
+            nations=sit.nations,
+            tokens=sit.tokens,
+        )
+        assert not strong_anchor_blocks((actor_sit, "anchor"), unrelated, run=run)
+
 
 def test_seed_relevance_before_roundup_exclusion() -> None:
     pool: list[dict[str, object]] = [

@@ -12,7 +12,13 @@ from collections.abc import Collection, Iterable, Mapping
 from typing import TYPE_CHECKING
 
 from src.assessment.assignment import ArticleKeys, SituationKeys
-from src.assessment.name_relevance import article_names, is_relevant
+from src.assessment.name_relevance import (
+    article_names,
+    is_relevant,
+    is_usable_name,
+    normalize_name,
+)
+from src.cti.org_normalizer import org_match_key, org_names_compatible
 from src.logging_config import get_logger
 from src.synthesis.grounded.hypotheses import is_cyber_domain
 
@@ -21,8 +27,58 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 
-#: 強い手がかり無しで付きうる規則 (anchor 規則は強い手がかりの共通を要求するので対象外)
+#: 強い手がかり無しで付きうる規則 (anchor 規則は被害組織の食い違いのみ別判定)
 _WEAK_RULES: frozenset[str] = frozenset({"nation", "token"})
+#: これ自体が事案を特定する強 anchor (actor / malware のみ一致で別被害者を吸うのを防ぐ)
+_SPECIFIC_ANCHOR_PREFIXES: tuple[str, ...] = ("cve:", "victim_org:", "campaign:")
+
+
+def _victim_orgs(keys: Collection[str]) -> tuple[str, ...]:
+    return tuple(p[2] for k in keys if (p := k.partition(":"))[0] == "victim_org" and p[2].strip())
+
+
+def _normalized_usable(names: Iterable[str]) -> tuple[str, ...]:
+    return tuple(n for raw in names if is_usable_name(n := normalize_name(raw)))
+
+
+def _is_victim_org_mismatch(
+    *,
+    rule: str,
+    domain: str,
+    art: ArticleKeys,
+    sit: SituationKeys,
+    run: StrongAnchorRun,
+) -> bool:
+    """個別被害のサイバー状況に、actor/malware 共通だけで別被害組織の記事を付けない。
+
+    ``s-b1a795d4efcc`` (Thermalex, Inc.) が ``actor:safepay`` 一致だけで世界中の別被害者を
+    吸い込んだ事象 (2026-12-25) の構造対策。状況の題に ``victim_org`` が現れる個別被害状況
+    だけを対象とし、ランサム集団全体の動向状況は落とさない。
+    """
+    if not is_cyber_domain(domain) or rule != "anchor":
+        return False
+    shared = art.strong & sit.strong
+    if any(k.startswith(_SPECIFIC_ANCHOR_PREFIXES) for k in shared):
+        return False
+    art_orgs = _victim_orgs(art.strong)
+    sit_orgs = _victim_orgs(sit.strong)
+    if not art_orgs or not sit_orgs:
+        return False
+    if any(
+        org_names_compatible(org_match_key(a), org_match_key(s)) for a in art_orgs for s in sit_orgs
+    ):
+        return False
+    sit_norm = _normalized_usable(sit_orgs)
+    if not sit_norm or not is_relevant(sit_norm, sit.row.title):
+        return False
+    art_norm = _normalized_usable(art_orgs)
+    return not (
+        art_norm
+        and (
+            is_relevant(art_norm, sit.row.title)
+            or is_relevant(art_norm, run.claim(sit.row.situation_id))
+        )
+    )
 
 
 def should_drop_assignment(
@@ -74,12 +130,17 @@ def strong_anchor_blocks(
         return False
     run = run if run is not None else StrongAnchorRun(store)
     sit, rule = matched
+    reason = ""
     try:
-        if not should_drop_assignment(
+        if _is_victim_org_mismatch(rule=rule, domain=sit.row.domain, art=art, sit=sit, run=run):
+            reason = "victim_org_mismatch"
+        elif should_drop_assignment(
             rule=rule, domain=sit.row.domain, shared_strong=art.strong & sit.strong
         ):
-            return False
-        if _is_relevant_to_situation(art, sit, entity_keys, run):
+            if _is_relevant_to_situation(art, sit, entity_keys, run):
+                return False
+            reason = "weak_rule"
+        else:
             return False
     except Exception as e:  # noqa: BLE001 — 判定の失敗で台帳の run を止めない
         _log.warning("ledger_assign_strong_anchor_failed", error=type(e).__name__)
@@ -89,6 +150,7 @@ def strong_anchor_blocks(
         situation_id=sit.row.situation_id,
         article_id=art.article_id,
         rule=rule,
+        reason=reason,
     )
     return True
 
