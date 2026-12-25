@@ -78,7 +78,25 @@
   5. 上流共通の誤り (`w5` / `w6` / `w8` / `w19`、A・B 共通)。
 - 処置: 旗は `shadow` を維持し、上記 1〜3 を修正。後続窓で Round 2 再判定する。
 
+### Round 2 (2026-12-25、20 窓 = 週次 2・日次 18、独立 2 回、エラー 0、`e142dfdf` + `4692f504` 決定論リード再生)
+- 条件改善: `judge_input` 全量添付＋前期間 `grounded_estimate` claim 全 20/20 窓添付。LLM 定性メモは新プロンプト実行前のため空 (純粋な決定論リードで比較)。
+- **Q1 全体像の有用性**: B 勝ち **12** / A 勝ち 5 / 同等 3 → **70.6%** (線 `≥ 66.7%` **合格**)
+- **Q2 重い誤り**: A **11** / B **11** (共通 9 / A のみ 2 / B のみ 2、線 `B ≤ A + 1 = 12` **合格**)
+- **Q3 作り出した傾向**: A **2** / B **4** (線 `B ≤ 1` **不合格**)
+- 特定したバグ (→ `fe4dbde4` で修正):
+  1. `fallback_overall` が `inp.patterns[0]` (日本優先順) を「最多」と誤表示 (`w13`, `w14` の B のみ Q2)
+  2. `fallback_japan` が常設の問いの `m.move` (`escalated` = 「拡大」) を「直接証拠は無い」の前に併記 (`w09`, `w15` の B Q3)
+  3. `fallback_change` が前期間 claim に既出の `NemesIIS` を「無かった〜が現れた」と過主張 (`w13` の B Q3)。
+
+### Round 3 (2026-12-25、同 20 窓、独立 2 回、エラー 0、`fe4dbde4` 適用後)
+- **Q1 全体像の有用性**: B 勝ち **15** / A 勝ち 3 / 同等 2 → **83.3%** (線 `≥ 66.7%` **合格**)
+- **Q2 重い誤り**: A **12** / B **8** (共通 8 / A のみ 4 / **B のみ 0**、線 `B ≤ A + 1 = 13` **合格**)
+- **Q3 作り出した傾向**: A **5** / B **2** (線 `B ≤ 1` **1 窓差**)
+  - 内訳: `w14` は A/B 共通の本文側 (`weight_section` の「相次いで」)、`w13` のみ `NemesIIS` (前期間 claim 既出の未リンク語 → `overall_inputs.py` で `WindowSnapshot.claim_text` 照合を追加して根本修正)
+- **次段**: 同一 20 窓への過適合を避け、`19:30 JST` / `06:30 JST` の本番 shadow 行 (新プロンプトの定性メモ込み) が溜まってから最終確認し、`SYNTHESIS_OVERALL_ASSESSMENT=1` を判断する。
+
 ## 8. 判定のスクリプト
 
 - Round 1: `scratch/eval_overall_blind.py` (sha256 先頭 16 桁: `e4aee24f5a12a5a5`、`claude-opus-5-6` `high`、host bridge `http://127.0.0.1:8010`)
-- 注記: `judge_input` は先頭 25 件までを渡し、前期間単独の estimate は未添付 (両案共通条件)。Round 2 で補完する。
+- Round 2: `scratch/eval_overall_round2.py` (sha256 先頭 16 桁: `660b79b9f3377de2`、`prev_map=206`・`judge_input` 全量)
+- Round 3: `scratch/eval_overall_round2.py` (sha256 先頭 16 桁: `296b5586f9e7c47d`、`fe4dbde4` 反映後)

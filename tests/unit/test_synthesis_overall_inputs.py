@@ -158,6 +158,38 @@ def test_entity_changes_deduplicates_case_insensitively_and_prefers_capitalized(
     assert got == [("BravoX", "new"), ("echo", "returning")]
 
 
+def test_entity_changes_checks_prior_claim_text_for_unlinked_names() -> None:
+    js = (j("a", "NemesIIS と WISP の観測。"),)
+    at = {
+        "a": attrs(
+            links=frozenset(
+                {"malware_family:NemesIIS", "malware_family:WISP", "malware_family:EchoFox"}
+            )
+        )
+    }
+    plan = build_patterns(js, at)
+    history = (
+        WindowSnapshot(
+            DAY0,
+            DAY0 + timedelta(days=1),
+            1,
+            1,
+            0,
+            claim_text="CVE-2026-142748 (NemesIIS) の悪用が継続。",
+        ),
+        WindowSnapshot(
+            DAY0 - timedelta(days=1),
+            DAY0,
+            1,
+            0,
+            0,
+            claim_text="EchoFox の活動を確認。",
+        ),
+    )
+    got = [(e.label, e.status) for e in entity_changes(plan, history, {})]
+    assert got == [("EchoFox", "returning"), ("WISP", "new")]
+
+
 # --- standing ---------------------------------------------------------------
 
 

@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -79,6 +80,7 @@ class WindowSnapshot:
     japan: int
     key_counts: tuple[tuple[str, int], ...] = ()
     entities: frozenset[str] = frozenset()
+    claim_text: str = ""
 
     @property
     def hours(self) -> float:
@@ -210,6 +212,7 @@ def snapshot(
         japan=sum(c.is_japan for c, _, _ in cases),
         key_counts=tuple(sorted(keys.items())),
         entities=frozenset(entities),
+        claim_text="\n".join(j.claim for j in judgments if j.claim),
     )
 
 
@@ -266,6 +269,17 @@ def _norm_entity_id(key: str) -> str:
     return f"{ns}:{norm}"
 
 
+def _mentioned_in_claims(label: str, text: str) -> bool:
+    """判定本文に同じエンティティ名が既に現れていれば True (表記ゆれ・未リンク対策)。"""
+    token = label.strip()
+    if len(token) < 3 or not text:
+        return False
+    if token.isascii():
+        pat = rf"(?<![A-Za-z0-9]){re.escape(token)}(?![A-Za-z0-9])"
+        return re.search(pat, text, re.I) is not None
+    return token.lower() in text.lower()
+
+
 def entity_changes(
     plan: PatternPlan,
     history: Sequence[WindowSnapshot],
@@ -276,6 +290,8 @@ def entity_changes(
         return ()
     prev_norm = {_norm_entity_id(k) for k in history[0].entities}
     earlier_norm = {_norm_entity_id(k) for h in history[1:] for k in h.entities}
+    prev_claims = history[0].claim_text
+    earlier_claims = "\n".join(h.claim_text for h in history[1:] if h.claim_text)
     seen_norm: set[str] = set()
     out: list[EntityChange] = []
     per_cat: Counter[str] = Counter()
@@ -285,12 +301,18 @@ def entity_changes(
             nid = _norm_entity_id(key)
             if nid in seen_norm or nid in prev_norm:
                 continue
-            seen_norm.add(nid)
             cat, label = _entity_label(key, technique_names)
+            if cat == "actor" and _mentioned_in_claims(label, prev_claims):
+                seen_norm.add(nid)
+                continue
+            seen_norm.add(nid)
             if per_cat[cat] >= ENTITIES_MAX:
                 continue
             per_cat[cat] += 1
-            status: Literal["new", "returning"] = "returning" if nid in earlier_norm else "new"
+            seen_earlier = nid in earlier_norm or (
+                cat == "actor" and _mentioned_in_claims(label, earlier_claims)
+            )
+            status: Literal["new", "returning"] = "returning" if seen_earlier else "new"
             out.append(EntityChange(cat, key, label, status))  # type: ignore[arg-type]
     # 主体 (アクター・マルウェア・キャンペーン) を先に、手口・製品を後に (各内は重い事案の順)
     return tuple(sorted(out, key=lambda e: e.category != "actor"))
