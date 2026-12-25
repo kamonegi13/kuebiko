@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 
@@ -146,29 +145,10 @@ def is_roundup_article(
 
 # ---------- 重要度の上限 (まとめ記事は記事全体として high にしない) ----------
 
-CAP_ENV = "ROUNDUP_IMPORTANCE_CAP"
 CAP_MODE_OFF = "off"
 CAP_MODE_SHADOW = "shadow"
 CAP_MODE_TITLE = "title"
 CAP_MODE_ON = "on"
-
-
-def cap_mode() -> str:
-    """``ROUNDUP_IMPORTANCE_CAP`` を解釈する (既定 shadow = ログのみ)。
-
-    - ``off`` / ``0``: 何もしない
-    - ``shadow``: 落とす件数と記事をログに残すだけ
-    - ``title``: 見出しの定期刊行の語で判定した記事だけ上限 medium (適合率 96%)
-    - ``on`` / ``1``: LLM recap 層も含めて上限 medium (適合率 4〜5 割。単一事案も落とす)
-    """
-    raw = os.environ.get(CAP_ENV, CAP_MODE_SHADOW).strip().lower()
-    if raw in ("0", CAP_MODE_OFF):
-        return CAP_MODE_OFF
-    if raw in ("1", CAP_MODE_ON):
-        return CAP_MODE_ON
-    if raw == CAP_MODE_TITLE:
-        return CAP_MODE_TITLE
-    return CAP_MODE_SHADOW
 
 
 @dataclass(frozen=True)
@@ -187,8 +167,8 @@ def cap_roundup_importance(
     category: str | None = None,
     mode: str | None = None,
 ) -> RoundupCapResult:
-    """まとめ記事の high を medium に下げる (要約の後・保存の前)。入力は変えない。"""
-    effective = cap_mode() if mode is None else mode
+    """まとめ記事の high を medium に下げる (要約の後・保存の前)。既定は見出し判定 (title)。"""
+    effective = CAP_MODE_TITLE if mode is None else mode
     if effective == CAP_MODE_OFF or importance != "high":
         return RoundupCapResult(importance, None, False, False)
     basis = roundup_basis(title, llm_article_type=llm_article_type, category=category)

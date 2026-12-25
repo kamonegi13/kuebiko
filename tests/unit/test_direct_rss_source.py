@@ -497,16 +497,6 @@ class TestFairFeedOrder:
         picked, _ = source._select_unseen_fair(pool, 3, now=self._hour(0), order_mode="oldest")
         assert "zzz" in {a.feed_title for a in picked}
 
-    def test_env_flag_selects_mode(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from src.tools.direct_rss_source import fair_order_from_env
-
-        monkeypatch.delenv("RSS_FAIR_ORDER", raising=False)
-        assert fair_order_from_env() == "rotate"
-        monkeypatch.setenv("RSS_FAIR_ORDER", "name")
-        assert fair_order_from_env() == "name"
-        monkeypatch.setenv("RSS_FAIR_ORDER", "bogus")
-        assert fair_order_from_env() == "rotate"
-
 
 def test_rotate_reaches_every_feed_when_gcd_is_large() -> None:
     """n=60・max=45 (gcd 15) でも毎時 ceil(n/max) 回の窓で全 feed に届く (10-31 レビュー)。"""

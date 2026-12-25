@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import os
 import re
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -61,15 +60,11 @@ DEFAULT_CONCURRENT_FEEDS = 8
 # dedup 記憶 purge 後の恒常掲載 URL 再出現を防ぐ (P0 収集飢餓修正の安全弁)。
 DEFAULT_UNSEEN_MAX_AGE_DAYS = 14
 
-# 公平枠の feed 巡回順 (環境変数 RSS_FAIR_ORDER)。
-#   rotate (既定) = feed 名順の開始位置を run の時刻 (epoch 時) で max_count ずつ回す
-#   oldest        = 未見の最古 published が古い feed から
-#   name          = 旧挙動 (feed 名順固定。未見 feed が max_count を超えると末尾が飢餓する)
-FAIR_ORDER_ENV = "RSS_FAIR_ORDER"
+# 公平枠の feed 巡回順 (既定 rotate: feed 名順の開始位置を epoch 時で max_count ずつ回す)。
+#   oldest / name は比較テスト用の純粋関数モードのみ維持。
 FAIR_ORDER_ROTATE = "rotate"
 FAIR_ORDER_OLDEST = "oldest"
 FAIR_ORDER_NAME = "name"
-_FAIR_ORDERS = frozenset({FAIR_ORDER_ROTATE, FAIR_ORDER_OLDEST, FAIR_ORDER_NAME})
 _SECONDS_PER_HOUR = 3600
 
 # seen 済み url_hash の集合を返すバルク照合 (P0: 未見選別を切り詰めの前に行うための DI。
@@ -128,12 +123,6 @@ class FeedsConfig(BaseModel):
 
 def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
-
-
-def fair_order_from_env() -> str:
-    """``RSS_FAIR_ORDER`` を読む。未設定・不正値は既定 (rotate)。"""
-    raw = os.environ.get(FAIR_ORDER_ENV, "").strip().lower()
-    return raw if raw in _FAIR_ORDERS else FAIR_ORDER_ROTATE
 
 
 def order_feeds_for_selection(
@@ -508,7 +497,7 @@ class DirectRssSource:
         1 件ずつ round-robin 採用する。単一の高頻度 feed が枠を独占して他 feed を
         飢餓させない (バースト時も全 feed に代表権)。選外の未見記事は seen 登録されない
         ため次 run で再候補になる (恒久ロストしない)。feed の巡回順は
-        ``order_feeds_for_selection`` (RSS_FAIR_ORDER、既定 rotate)。
+        ``order_feeds_for_selection`` (既定 rotate)。
         """
         assert self._seen_filter is not None
         hashes = [url_hash(a.url) for a in pool]
@@ -542,7 +531,7 @@ class DirectRssSource:
         unseen_by_feed = {n: tuple(lst) for n, lst in by_feed.items()}
 
         selected: list[Article] = []
-        mode = order_mode or fair_order_from_env()
+        mode = order_mode or FAIR_ORDER_ROTATE
         feed_order = order_feeds_for_selection(by_feed, mode=mode, max_count=max_count, now=now)
         queues = deque((n, by_feed[n]) for n in feed_order)  # 決定論
         while queues and len(selected) < max_count:

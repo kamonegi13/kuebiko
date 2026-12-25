@@ -7,7 +7,6 @@ import pytest
 from src.cti.roundup_detector import (
     BASIS_LLM,
     BASIS_TITLE,
-    cap_mode,
     cap_roundup_importance,
     is_roundup,
     roundup_basis,
@@ -63,13 +62,16 @@ def test_non_recap_without_periodical_title_is_not_roundup() -> None:
     assert not is_roundup("某社への不正アクセス", llm_article_type="breaking", category="breach")
 
 
-def test_cap_defaults_to_shadow_and_does_not_change_importance(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("ROUNDUP_IMPORTANCE_CAP", raising=False)
-    assert cap_mode() == "shadow"
+def test_cap_defaults_to_title_and_caps_only_title_basis() -> None:
     r = cap_roundup_importance("high", "週刊まとめ", llm_article_type="recap", category="other")
-    assert (r.importance, r.would_cap, r.applied, r.basis) == ("high", True, False, BASIS_TITLE)
+    assert (r.importance, r.would_cap, r.applied, r.basis) == ("medium", True, True, BASIS_TITLE)
+    b = cap_roundup_importance(
+        "high",
+        "ウクライナ戦況アップデート",
+        llm_article_type="recap",
+        category="geopolitical",
+    )
+    assert (b.importance, b.would_cap, b.applied) == ("high", True, False)
 
 
 def test_cap_title_mode_caps_only_title_basis() -> None:
@@ -100,15 +102,6 @@ def test_cap_off_and_non_high_are_untouched() -> None:
     assert not cap_roundup_importance("high", "週刊まとめ", mode="off").would_cap
     assert cap_roundup_importance("medium", "週刊まとめ", mode="on").importance == "medium"
     assert cap_roundup_importance("low", "週刊まとめ", mode="on").importance == "low"
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [("0", "off"), ("off", "off"), ("1", "on"), ("on", "on"), ("title", "title"), ("x", "shadow")],
-)
-def test_cap_mode_parsing(monkeypatch: pytest.MonkeyPatch, raw: str, expected: str) -> None:
-    monkeypatch.setenv("ROUNDUP_IMPORTANCE_CAP", raw)
-    assert cap_mode() == expected
 
 
 # ---- 2026-11-22: 誤検出の除去 (第N回・普通の語の weekly / monthly / this week・メルマガ停止) ----

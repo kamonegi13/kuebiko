@@ -131,11 +131,6 @@ services:
       JOB_RECOVERY_TIMEOUT_RETRY: ${JOB_RECOVERY_TIMEOUT_RETRY:-shadow}
       # logprob 判定のしきい値を config/models/probe_thresholds.json から読む (0 で従来の定数)
       PROBE_THRESHOLDS_TABLE: ${PROBE_THRESHOLDS_TABLE:-1}
-      # まとめ記事 (複数の独立した事案の束) は重要度の上限を medium にする (2026-10-19 title)。
-      # title=見出しの型で判定して適用 / shadow=ログのみ / off=無効
-      ROUNDUP_IMPORTANCE_CAP: ${ROUNDUP_IMPORTANCE_CAP:-title}
-      # 取得の公平枠の feed 巡回順 (10-31、rotate=時刻で開始位置を回す / name=旧挙動 / oldest)。戻すなら .env に RSS_FAIR_ORDER=name を書き kuebiko を再作成
-      RSS_FAIR_ORDER: ${RSS_FAIR_ORDER:-rotate}
       # 収集 run の soft deadline の予備秒 (10-31 に 300 → 150。後処理は実測 5 秒。**source.type=rss のみ**、grok_email・web_scraper_cluster は 300 のまま)。戻すなら .env に PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS=300 を書き kuebiko を再作成
       PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS: ${PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS:-150}
       # 着手済み記事の timeout を持ち時間の残り − 90 秒で頭打ちにする (1=有効 / 0=従来の 600 秒固定)。切れた記事は errors でなく繰越

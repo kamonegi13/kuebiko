@@ -951,24 +951,6 @@ flags:
   decide_by: null
   decision: 停止中 (再開条件の記載なし)
   doc: コード (docstring)
-- name: ROUNDUP_IMPORTANCE_CAP
-  code_default: null
-  compose_default: title
-  prod_expected: title
-  values: str
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-19)
-- name: RSS_FAIR_ORDER
-  code_default: ''
-  compose_default: rotate
-  prod_expected: rotate
-  values: str
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-31)
 - name: SEVERITY_AXES_HOURLY
   code_default: '1'
   compose_default: null

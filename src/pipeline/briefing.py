@@ -12,7 +12,7 @@ import jinja2
 from src.cti.geopolitical_cap import cap_geopolitical_importance
 from src.cti.jp_victim_floor import floor_jp_victim_importance
 from src.cti.publication_event import apply_source_rule_event_date, resolve_publication_basis
-from src.cti.roundup_detector import cap_mode, cap_roundup_importance
+from src.cti.roundup_detector import CAP_MODE_TITLE, cap_roundup_importance
 from src.logging_config import get_logger
 from src.pipeline.body_limits import MAX_STORED_BODY_CHARS
 from src.pipeline.persistence import _relevant_actors
@@ -1301,9 +1301,7 @@ def _build_briefing(
             to=capped_importance,
             reason="no_exploit_signal",
         )
-    # まとめ記事 (複数の独立した事案の束) は記事全体として high にしない (上限 medium、
-    # 2026-10-18 U2)。既定 shadow = 落とす件数と記事をログに残すだけ。
-    # rollback / 切替: ROUNDUP_IMPORTANCE_CAP=off|shadow|title|on。
+    # まとめ記事 (複数の独立した事案の束) は記事全体として high にしない (見出し判定、上限 medium)。
     _roundup = cap_roundup_importance(
         capped_importance,
         display_title,
@@ -1316,7 +1314,7 @@ def _build_briefing(
             article_id=article.id,
             title=display_title[:80],
             basis=_roundup.basis,
-            mode=cap_mode(),
+            mode=CAP_MODE_TITLE,
             applied=_roundup.applied,
         )
     capped_importance = _roundup.importance
