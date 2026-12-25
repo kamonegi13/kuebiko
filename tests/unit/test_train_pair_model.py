@@ -16,6 +16,7 @@ from scripts.train_pair_model import (
     load_kinds,
     load_llm_scores,
     mask_llm,
+    resolve_llm_models,
 )
 
 PAIRS = [{"a": "x", "b": "y"}, {"a": "x", "b": "z"}, {"a": "y", "b": "z"}]
@@ -92,3 +93,23 @@ def test_loaders(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert load_llm_scores(sc) == {("x", "y"): None, ("x", "z"): True}
+
+
+def test_resolve_llm_models_infers_single_model_from_jsonl(tmp_path: Path) -> None:
+    single = tmp_path / "single.jsonl"
+    single.write_text(
+        json.dumps({"a": "x", "b": "y", "same": True, "model": "kuebiko-sft:s27det28c"}) + "\n",
+        encoding="utf-8",
+    )
+    mixed = tmp_path / "mixed.jsonl"
+    mixed.write_text(
+        json.dumps({"a": "x", "b": "y", "same": True, "model": "m1"})
+        + "\n"
+        + json.dumps({"a": "x", "b": "z", "same": False, "model": "m2"})
+        + "\n",
+        encoding="utf-8",
+    )
+    assert resolve_llm_models("", single) == ["kuebiko-sft:s27det28c"]
+    assert resolve_llm_models("explicit:m", single) == ["explicit:m"]
+    assert resolve_llm_models("", mixed) == []
+    assert resolve_llm_models("", None) == []

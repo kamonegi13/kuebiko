@@ -53,7 +53,9 @@ class TestCatalogCompleteness:
         # +synthesis/claim_direction_rewrite.j2 (LEDGER_CLAIM_DIRECTION_GATE=on のみ、11-10)。
         # +synthesis/overall_assessment.j2 (SYNTHESIS_OVERALL_ASSESSMENT の下だけ、既定 0、11-28)。
         # +eventnews/refine_v8.j2 (帰属の関門 step 2、EVENTNEWS_SUBJECT_SCHEMA、既定 0、11-16)。
-        assert len(actual) == 37
+        # +eventnews/refine_v9_slim.j2 / eventnews/discrepancy_check.j2
+        # (EVENTNEWS_SPLIT_DISCREPANCY、既定 0、12-25)。
+        assert len(actual) == 39
         missing = actual - set(PROMPT_CATALOG)
         assert not missing, f"カタログ未登録のプロンプト: {sorted(missing)}"
 

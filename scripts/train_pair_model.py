@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.eventnews.event_kind import kind_pair_features  # noqa: E402
 from src.eventnews.pair_features import FEATURE_NAMES  # noqa: E402
-from src.tools.staging_inputs import resolve_kinds_model  # noqa: E402
+from src.tools.staging_inputs import infer_single_model, resolve_kinds_model  # noqa: E402
 
 D = Path("data/eval")
 DEFAULT_OUT = Path("config/models/pair_model.json")
@@ -153,6 +153,17 @@ def load_kinds(path: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in _load_json(path).items()}
 
 
+def resolve_llm_models(explicit: str, llm_scores_path: Path | None) -> list[str]:
+    """``trained_llm_models`` を解決する (明示優先、無ければ ``--llm-scores`` の ``model`` 欄から推定)。"""
+    name = explicit.strip()
+    if name:
+        return [name]
+    if llm_scores_path is None:
+        return []
+    inferred = infer_single_model(llm_scores_path)
+    return [inferred] if inferred else []
+
+
 def load_llm_scores(path: Path) -> dict[tuple[str, str], bool | None]:
     """``{"a","b","same": true|false|null}`` の jsonl → 対 → 判定 (null = 判定不能)。"""
     out: dict[tuple[str, str], bool | None] = {}
@@ -208,7 +219,7 @@ def main() -> int:
         xf=xf,
         proba=model.predict_proba(xf)[:, 1],
         trained_at=args.trained_at,
-        trained_llm_models=[args.llm_model] if args.llm_model else [],
+        trained_llm_models=resolve_llm_models(args.llm_model, args.llm_scores),
         kinds_model=resolve_kinds_model(
             args.kinds_model, args.kinds if args.kinds != D / "event_kind.json" else None
         ),

@@ -184,9 +184,10 @@ async def test_shadow_records_side_by_side(monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_shipped_v3_model_loads_with_code_names() -> None:
     from src.eventnews import judge_v3
+    from src.tools.model_registry import RESIDENT_SLOTS
 
     judge_v3.load_model.cache_clear()
     m = judge_v3.load_model()
     assert m is not None and m.feature_names == judge_v3.FEATURE_NAMES_V3
-    assert 0.0 < m.tau < 1.0 and m.probe_model == "kuebiko-sft:s26r"
+    assert 0.0 < m.tau < 1.0 and m.probe_model == RESIDENT_SLOTS["S"]
     assert 0.0 <= m.probability([0.5] * len(m.feature_names)) <= 1.0

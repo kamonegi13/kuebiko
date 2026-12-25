@@ -252,6 +252,19 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
         "旗 EVENTNEWS_SUBJECT_SCHEMA=1 かつ FACT_ANCHOR=on のときだけ使う (既定 0、"
         "src/eventnews/subject_gate.py)",
     ),
+    "prompts/eventnews/refine_v9_slim.j2": FileInfo(
+        "事象ニュース",
+        "事象ニュース精製 v9 slim (discrepancies 分離)",
+        "本体生成から discrepancies を外したスリム版。旗 EVENTNEWS_SPLIT_DISCREPANCY=1 のとき"
+        "だけ使う (既定 0、src/eventnews/generator.py)。相違点は discrepancy_check.j2 へ分離",
+    ),
+    "prompts/eventnews/discrepancy_check.j2": FileInfo(
+        "事象ニュース",
+        "事象ニュース 相違点抽出 (2+ 媒体専用)",
+        "異なる媒体が 2 件以上ある事象だけを対象に報告間の事実の食い違いを抽出する専用プロンプト。"
+        "旗 EVENTNEWS_SPLIT_DISCREPANCY=1 のときだけ使う (既定 0、"
+        "src/eventnews/discrepancy_check.py)",
+    ),
     "prompts/synthesis/render_v9.j2": FileInfo(
         "状況総括 (synthesis)",
         "narrative 射影 v9 (節の部品)",

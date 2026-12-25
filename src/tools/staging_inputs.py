@@ -30,15 +30,22 @@ def load_kinds_jsonl(path: Path) -> dict[str, str]:
     return {str(r["article_id"]): str(r["kind"]) for r in _rows(path)}
 
 
-def infer_kinds_model(path: Path) -> str | None:
-    """種別 jsonl の行が持つ ``model`` が 1 種類だけならその名前。無い・混在・空なら None。
+def infer_single_model(path: Path) -> str | None:
+    """jsonl の全行が持つ ``model`` が 1 種類だけならその名前。無い・混在・空なら None。
 
-    ``s_switch_retrain.py relabel`` は各行に分類した S を ``model`` で残す。複数の S が混ざる
-    (再開で S を替えた等) ファイルは「どの S の種別か」を言えないので None (= 記録しない)。
+    ``s_switch_retrain.py relabel`` は各行に付けた S を ``model`` で残す。複数の S が混ざる
+    (再開で S を替えた等) ファイルや ``model`` 欄が欠ける行があるときは None (= 記録しない)。
     """
-    models = {str(r.get("model") or "") for r in _rows(path)}
-    # 空 (model 欄なし) が混じる = どの S か言えない
+    rows = _rows(path)
+    if not rows:
+        return None
+    models = {str(r.get("model") or "").strip() for r in rows}
     return next(iter(models)) if len(models) == 1 and "" not in models else None
+
+
+def infer_kinds_model(path: Path) -> str | None:
+    """種別 jsonl の行が持つ ``model`` が 1 種類だけならその名前。無い・混在・空なら None。"""
+    return infer_single_model(path)
 
 
 def resolve_kinds_model(explicit: str | None, kinds_path: Path | None) -> str | None:
