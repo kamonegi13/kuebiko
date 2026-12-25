@@ -31,7 +31,6 @@ def test_removed_cve_and_victim_rules_no_longer_lift() -> None:
         "DedupMatchFacts",
         "ShadowVerdict",
         "build_facts",
-        "dedup_rule_shadow_enabled",
         "evaluate_shadow_rules",
         "layer_of_reason",
         "record_dedup_rule_shadow",
@@ -83,18 +82,7 @@ def _run(repo: Any) -> None:
     )
 
 
-def test_flag_off_does_not_touch_repo(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(m.DEDUP_RULE_SHADOW_ENV, raising=False)
-
-    class Boom:
-        def __getattr__(self, name: str) -> Any:
-            raise AssertionError("repo must not be touched")
-
-    _run(Boom())
-
-
-def test_flag_on_logs_lifting_rules(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(m.DEDUP_RULE_SHADOW_ENV, "1")
+def test_logs_lifting_rules(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, dict[str, Any]]] = []
     monkeypatch.setattr(m._log, "info", lambda ev, **kw: calls.append((ev, kw)))
 
@@ -108,7 +96,6 @@ def test_flag_on_logs_lifting_rules(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_exception_is_swallowed_and_logged_by_type_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(m.DEDUP_RULE_SHADOW_ENV, "1")
     warnings: list[tuple[str, dict[str, Any]]] = []
     monkeypatch.setattr(m._log, "warning", lambda ev, **kw: warnings.append((ev, kw)))
 

@@ -43,48 +43,20 @@ async def _run(probs: dict[str, float] | None, *, prior: str | None = "root") ->
 
 
 @pytest.mark.asyncio
-async def test_flag_off_never_calls_probe(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(dp.MODE_ENV, raising=False)
-    fake = AsyncMock(return_value={"同一": 0.0})
-    with patch.object(dp, "probe_choice", fake):
-        assert not await dp.should_release(
-            _REPO,
-            art_id="n",
-            title="",
-            summary="",
-            prior_article_id="root",
-            failure_reason="",
-            config=object(),  # type: ignore[arg-type]
-        )
-    fake.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_shadow_logs_but_keeps_suppression(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(dp.MODE_ENV, "shadow")
-    assert not await _run({"同一": 0.1, "系統": 0.1, "包含": 0.1, "別": 0.7})
-
-
-@pytest.mark.asyncio
-async def test_on_releases_only_low_same(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(dp.MODE_ENV, "1")
+async def test_releases_only_low_same() -> None:
     assert await _run({"同一": 0.1, "別": 0.9})
     assert not await _run({"同一": 0.9, "別": 0.1})
 
 
 @pytest.mark.asyncio
-async def test_missing_root_or_failed_probe_keeps_suppression(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(dp.MODE_ENV, "1")
+async def test_missing_root_or_failed_probe_keeps_suppression() -> None:
     assert not await _run({"同一": 0.0}, prior="absent")
     assert not await _run(None)
     assert not await _run({"同一": 0.0}, prior=None)
 
 
 @pytest.mark.asyncio
-async def test_probe_exception_keeps_suppression(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(dp.MODE_ENV, "1")
+async def test_probe_exception_keeps_suppression() -> None:
     with patch.object(dp, "probe_choice", AsyncMock(side_effect=RuntimeError("x"))):
         assert not await dp.should_release(
             _REPO,
@@ -106,7 +78,6 @@ def test_question_puts_new_article_first() -> None:
 async def test_question_v3_uses_v3_probe_and_default_stays_v2(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(dp.MODE_ENV, "1")
     monkeypatch.delenv(dp.QUESTION_ENV, raising=False)
     assert dp.question_version() == "v2"
     v2 = AsyncMock(return_value={"同一": 0.9, "別": 0.1})

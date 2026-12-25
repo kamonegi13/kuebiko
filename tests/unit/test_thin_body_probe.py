@@ -38,6 +38,12 @@ def _cfg(base_url: str = "http://localhost:11434") -> Any:
 # ---------- _thin_body_probe_reason ----------
 
 
+@pytest.fixture(autouse=True)
+def _gemma4_probe_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 本番 .env と同様、s27det28c の閾値表は gemma4 書式のみ保持
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
+
+
 def _threshold() -> float:
     """本番と同じ解決 (モデルごとの表、無ければ定数)。常駐の S が替わってもテストが境界を当てる。"""
     from src.tools.model_tiers import Step
@@ -49,32 +55,7 @@ def _threshold() -> float:
 
 
 class TestThinBodyProbeReason:
-    def test_flag_unset_defaults_to_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("THIN_BODY_PROBE", raising=False)
-        probe = AsyncMock(side_effect=AssertionError("呼ばれないはず"))
-        monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
-
-        result = _run(
-            _thin_body_probe_reason(_SHORT_BODY, title=_TITLE, article_id="rss:1", config=_cfg())
-        )
-
-        assert result is None
-        probe.assert_not_called()
-
-    def test_flag_zero_disables(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("THIN_BODY_PROBE", "0")
-        probe = AsyncMock(side_effect=AssertionError("呼ばれないはず"))
-        monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
-
-        result = _run(
-            _thin_body_probe_reason(_SHORT_BODY, title=_TITLE, article_id="rss:1", config=_cfg())
-        )
-
-        assert result is None
-        probe.assert_not_called()
-
     def test_config_none_skips_probe(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
         probe = AsyncMock(side_effect=AssertionError("呼ばれないはず"))
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
 
@@ -86,7 +67,6 @@ class TestThinBodyProbeReason:
         probe.assert_not_called()
 
     def test_long_body_skips_probe(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
         probe = AsyncMock(side_effect=AssertionError("呼ばれないはず"))
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
         long_body = _TITLE + "C" * THIN_BODY_PROBE_MAX_BODY_CHARS
@@ -99,7 +79,6 @@ class TestThinBodyProbeReason:
         probe.assert_not_called()
 
     def test_grok_article_skips_probe(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
         probe = AsyncMock(side_effect=AssertionError("呼ばれないはず"))
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
 
@@ -114,7 +93,6 @@ class TestThinBodyProbeReason:
 
     def test_probe_none_passes_through(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # probe_choice 自体の失敗・外部 LLM 割当時は None (決定的な経路へそのまま戻る)。
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
         probe = AsyncMock(return_value=None)
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
 
@@ -126,7 +104,6 @@ class TestThinBodyProbeReason:
         probe.assert_awaited_once()
 
     def test_fires_when_p_content_below_threshold(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
         th = _threshold()
         probe = AsyncMock(return_value={"Yes": th - 0.01, "No": 1 - th + 0.01})
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
@@ -140,7 +117,6 @@ class TestThinBodyProbeReason:
     def test_keeps_when_p_content_at_or_above_threshold(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
         th = _threshold()
         probe = AsyncMock(return_value={"Yes": th, "No": 1 - th})
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
@@ -152,7 +128,6 @@ class TestThinBodyProbeReason:
         assert result is None
 
     def test_missing_yes_key_is_safe(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
         probe = AsyncMock(return_value={"No": 1.0})
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
 
@@ -171,10 +146,7 @@ class TestProcessArticleWiring:
     async def test_raises_thin_body_probe_when_deterministic_gate_silent(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # THIN_BODY_GATE (既定 off) は発火しない状態でも、THIN_BODY_PROBE を立てれば
-        # probe 経由で DegenerateBodyError(thin_body_probe) が起きる。
-        monkeypatch.delenv("THIN_BODY_GATE", raising=False)
-        monkeypatch.setenv("THIN_BODY_PROBE", "1")
+        # 決定的な関門が発火しない短い本文でも probe で DegenerateBodyError(thin_body_probe) を送出
         probe = AsyncMock(return_value={"Yes": 0.01, "No": 0.99})
         monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
 

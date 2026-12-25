@@ -14,15 +14,12 @@ I-3 は Wilson 下限 0.59)。再現はコミット b7aaf153 の版で。
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Any
 
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
-
-DEDUP_RULE_SHADOW_ENV = "DEDUP_RULE_SHADOW"
 
 LAYER_CVE = "cve"
 LAYER_VICTIM_ORG = "victim_org"
@@ -81,10 +78,6 @@ def evaluate_shadow_rules(facts: DedupMatchFacts) -> ShadowVerdict:
     )
 
 
-def dedup_rule_shadow_enabled() -> bool:
-    return os.environ.get(DEDUP_RULE_SHADOW_ENV, "0").strip() == "1"
-
-
 def _importance_str(value: Any) -> str | None:
     if value is None:
         return None
@@ -117,8 +110,8 @@ def build_facts(
 def record_dedup_rule_shadow(
     repo: Any, *, msg: Any, art_id: str, prior_article_id: str | None, failure_reason: str
 ) -> None:
-    """抑止 1 件の影の記録。旗 0 なら何もしない。例外は握り、判定には影響しない。"""
-    if repo is None or not dedup_rule_shadow_enabled():
+    """抑止 1 件の影の記録。例外は握り、判定には影響しない。"""
+    if repo is None:
         return
     try:
         facts = build_facts(
@@ -147,7 +140,6 @@ __all__ = [
     "DedupMatchFacts",
     "ShadowVerdict",
     "build_facts",
-    "dedup_rule_shadow_enabled",
     "evaluate_shadow_rules",
     "layer_of_reason",
     "record_dedup_rule_shadow",

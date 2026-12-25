@@ -84,15 +84,6 @@ class TestBaseConditions:
         assert _basis(axes={}) == ""
 
 
-class TestMode:
-    @pytest.mark.parametrize(
-        ("raw", "want"), [("", "0"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), ("x", "0")]
-    )
-    def test_mode(self, monkeypatch: pytest.MonkeyPatch, raw: str, want: str) -> None:
-        monkeypatch.setenv(ju.FLAG_ENV, raw)
-        assert ju.mode() == want
-
-
 class TestRule:
     def test_rule_sits_right_after_v2_alert_and_before_vuln(self) -> None:
         ids = [r["id"] for r in M3B_RULES]
@@ -138,15 +129,9 @@ class TestRoutingWiring:
         dec = evaluate_routing_rules(signals, get_source_quality(), {}, rules=M3B_RULES)  # type: ignore[arg-type]
         return dec.channel if dec is not None else ""
 
-    @pytest.mark.parametrize(
-        ("flag", "want"), [("0", "japan_watch"), ("shadow", "japan_watch"), ("1", "alert")]
-    )
-    def test_flag_controls_routing(
-        self, monkeypatch: pytest.MonkeyPatch, flag: str, want: str
-    ) -> None:
+    def test_routing_wires_jp_urgent_basis(self) -> None:
         from src.pipeline.jp_urgent_routing import with_jp_urgent
 
-        monkeypatch.setenv(ju.FLAG_ENV, flag)
         axes = {**_CONFIRMED_LEAK, "impact": "disruption"}
         out = with_jp_urgent(self._signals(), severity_axes=axes, msg=self._msg(), body_text="")  # type: ignore[arg-type]
-        assert self._route(out) == want
+        assert self._route(out) == "alert"

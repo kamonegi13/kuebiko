@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -34,15 +33,6 @@ _log = get_logger(__name__)
 
 #: run 横断の既知判定 (dedup_repo.filter_seen_and_touch と同じ形: hash 群 → 既知の hash 集合)
 SeenFilter = Callable[[Sequence[str]], set[str]]
-
-
-#: 1 回の実行の中で同じ投稿を複数のレポートが含むとき、最初のレポートだけが扱う (2026-11-21)
-GROK_RUN_CLAIM_ENV = "GROK_RUN_CLAIM"
-
-
-def grok_run_claim_enabled() -> bool:
-    """既定 on。``GROK_RUN_CLAIM=0`` で従来 (既読台帳の照会だけ) に戻す。"""
-    return os.environ.get(GROK_RUN_CLAIM_ENV, "1").strip() != "0"
 
 
 class RunClaims:

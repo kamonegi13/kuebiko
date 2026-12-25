@@ -17,26 +17,17 @@ J の条件 (すべて):
 緊急 (どれか): 停止 (``impact ∈ {disruption, destructive}``) / 件数 (本文の被害件数 ≥ 1 万) /
 規模 (軸の ``victim_size == large`` で「1 万件未満」と書かれていない)。
 
-件数は ``importance_v2.stated_victim_count`` (要約 + 本文。本番の ``VICTIM_COUNT_SCOPED`` に従う。
-測定は 0 で行った — 1 は委託先全体・会員数を数えないので件数の足は狭くなる向き)。
-
-旗 ``ALERT_JP_URGENT`` (コードの既定 0):
-
-- ``0``: routing の property ``jp_urgent_basis`` は常に空 (規則 V2.alert_jp_urgent は一致しない)
-- ``shadow``: property は空のまま。該当をログ ``jp_urgent_alert_shadow`` に出す
-- ``1``: property に足の名前を入れる。**本番のルールセットは DB (key=routing_rules)** なので、
-  ``scripts/apply_m3b_routing_rules.py --apply`` で V2.alert_jp_urgent を DB に足すこと
+件数は ``importance_v2.stated_victim_count`` (要約 + 本文)。
+本番のルールセットは DB (key=routing_rules) で ``V2.alert_jp_urgent`` を持つ (2026-12-11 確定)。
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 
 from src.cti.importance_v2 import HARMED_IMPACTS, stated_victim_count
 from src.cti.law_enforcement_gate import has_law_enforcement_keyword
 
-FLAG_ENV = "ALERT_JP_URGENT"
 SHADOW_EVENT = "jp_urgent_alert_shadow"
 
 BASIS_DISRUPTION = "jp_urgent_disruption"
@@ -48,14 +39,6 @@ JP_URGENT_COUNT_MIN = 10_000
 _JP_RELATED = frozenset({"targeted", "affected"})
 _EXCLUDED_TYPES = frozenset({"recap", "tutorial", "opinion", "press"})
 _STOP_IMPACTS = frozenset({"disruption", "destructive"})
-
-
-def mode() -> str:
-    """``0`` / ``shadow`` / ``1`` (不明な値は 0)。"""
-    raw = os.environ.get(FLAG_ENV, "0").strip().lower()
-    if raw in ("1", "on", "true"):
-        return "1"
-    return "shadow" if raw == "shadow" else "0"
 
 
 def _text(value: object) -> str:
@@ -104,9 +87,7 @@ __all__ = [
     "BASIS_COUNT",
     "BASIS_DISRUPTION",
     "BASIS_SIZE",
-    "FLAG_ENV",
     "JP_URGENT_COUNT_MIN",
     "SHADOW_EVENT",
     "jp_urgent_basis",
-    "mode",
 ]

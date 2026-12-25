@@ -7,9 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import pytest
-
-from src.pipeline.grok_convert import RunClaims, SeenFilter, grok_run_claim_enabled
+from src.pipeline.grok_convert import RunClaims, SeenFilter
 
 
 def _ledger(known: set[str]) -> SeenFilter:
@@ -46,10 +44,3 @@ def test_ledger_known_keys_are_returned_and_not_claimed() -> None:
     assert first(["old", "new"]) == {"old"}
     assert second(["old"]) == set()  # 台帳の既知は予約しない (台帳側で落ちる)
     assert second(["new"]) == {"new"}
-
-
-def test_flag_default_on_and_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GROK_RUN_CLAIM", raising=False)
-    assert grok_run_claim_enabled() is True
-    monkeypatch.setenv("GROK_RUN_CLAIM", "0")
-    assert grok_run_claim_enabled() is False

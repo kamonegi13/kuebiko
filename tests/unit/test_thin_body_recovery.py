@@ -229,7 +229,7 @@ def test_probe_stage_reuses_production_probe(
 
     from src.pipeline.thin_body_recovery import probe_stage_reason
 
-    monkeypatch.setenv("THIN_BODY_PROBE", "1")
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
     probe = AsyncMock(return_value={"Yes": p_content, "No": 1 - p_content})
     monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
     got = asyncio.run(probe_stage_reason(_SHORT_ROW, _probe_cfg()))  # type: ignore[arg-type]
@@ -237,7 +237,7 @@ def test_probe_stage_reuses_production_probe(
     probe.assert_awaited_once()
 
 
-def test_probe_stage_skips_long_body_and_disabled_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_probe_stage_skips_long_body(monkeypatch: pytest.MonkeyPatch) -> None:
     import asyncio
     from unittest.mock import AsyncMock
 
@@ -246,10 +246,7 @@ def test_probe_stage_skips_long_body_and_disabled_flag(monkeypatch: pytest.Monke
     probe = AsyncMock(return_value={"Yes": 0.0, "No": 1.0})
     monkeypatch.setattr("src.pipeline.briefing.probe_choice", probe)
     long_row = {**_SHORT_ROW, "body": _LONG_BODY}
-    monkeypatch.setenv("THIN_BODY_PROBE", "1")
     assert asyncio.run(probe_stage_reason(long_row, _probe_cfg())) is None  # type: ignore[arg-type]
-    monkeypatch.setenv("THIN_BODY_PROBE", "0")
-    assert asyncio.run(probe_stage_reason(_SHORT_ROW, _probe_cfg())) is None  # type: ignore[arg-type]
     probe.assert_not_awaited()
 
 

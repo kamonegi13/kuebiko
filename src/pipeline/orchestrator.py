@@ -95,9 +95,6 @@ _log = get_logger(__name__)
 
 #: 1 なら全チャンネルを web-only (Discord に投稿しない) として扱う。過去分の取り直し用
 WEB_ONLY_ENV = "PIPELINE_WEB_ONLY"
-#: 投稿直前の重複判定に当たった記事を分析に残すか (2026-10-02、既定 ON)。
-#: "0" で従来の挙動 (status='skipped_duplicate' = 台帳・PIR・総括・地図から外れる) に戻る。
-KEEP_DUPLICATES_ENV = "DEDUP_KEEP_FOR_ANALYSIS"
 
 # 時間予算 (soft deadline、2026-08-01)。親 (PipelineRunner) の wallclock timeout で
 # kill されると「投稿 0・既読化 0・成果全損 → 次 run が同じ記事を再処理」の全損ループに
@@ -622,10 +619,9 @@ async def run_pipeline(
         effective_window_hard = getattr(proc, "dedup_window_hours_hard", 168)
         effective_window_cluster = getattr(proc, "dedup_window_hours_cluster", 48)
         pre_semantic_by_id = {a.id: a for a in articles}
-        # ⭐ cluster 帯の救済網 (DEDUP_CLUSTER_JUDGE=1)。実測 10.2% の誤 dedup
-        #    (同一ベンダの別製品) を、skip 確定前の一問で取込へ倒す。既定 off。
+        # ⭐ cluster 帯の救済網 (実測 10.2% の誤 dedup を skip 確定前の一問で取込へ倒す)。
         cluster_judge = None
-        if os.environ.get("DEDUP_CLUSTER_JUDGE", "0") == "1" and cluster_skip_enabled():
+        if cluster_skip_enabled():
             from src.pipeline.dedup_judge import is_duplicate
             from src.tools.model_tiers import Step as _Step
             from src.tools.model_tiers import build_llm_for as _build_llm
@@ -821,10 +817,10 @@ async def run_pipeline(
 
     # 持ち時間の頭打ちで切った記事の id (繰越として数え、errors には入れない)
     budget_cap_deferred: list[str] = []
-    # 同じ実行の中の別々の Grok レポートが同じ投稿を含むとき、最初のレポートだけが扱う (11-21)
-    from src.pipeline.grok_convert import RunClaims, grok_run_claim_enabled
+    # 同じ実行の中の別々の Grok レポートが同じ投稿を含むとき、最初のレポートだけが扱う (11-21 確定)
+    from src.pipeline.grok_convert import RunClaims
 
-    grok_claims = RunClaims() if grok_run_claim_enabled() else None
+    grok_claims = RunClaims()
 
     async def _handle_article(article: Article) -> _ArticleWork:
         """記事 1 本を処理し、**共有 list を触らずに**寄与分だけを返す。
@@ -1161,9 +1157,9 @@ async def run_pipeline(
 
     posted_ids: list[str] = []
     web_only_ids: list[str] = []  # R1: push 抑止し DB 保存のみにした記事 (status='posted')
-    # 重複判定に当たったが分析に残した記事 (Discord へは流さない)
+    # 重複判定に当たったが分析に残した記事 (Discord へは流さない、2026-10-02 確定)
     kept_duplicate_ids: list[str] = []
-    keep_duplicates = os.environ.get(KEEP_DUPLICATES_ENV, "1") != "0"
+    keep_duplicates = True
     # まとめ記事の判定 (重複に当たった記事にだけ使う。LLM は初回使用時に作る)
     kind_classify = kind_classifier(config)
     # Phase 5J-1: briefings は _sort_briefings_for_posting で並び替えされるため、

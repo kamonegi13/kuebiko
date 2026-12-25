@@ -32,18 +32,12 @@ from src.tools.model_tiers import Step
 
 _log = get_logger(__name__)
 
-MODE_ENV = "DEDUP_PAIR_PROBE"
 QUESTION_ENV = "DEDUP_PAIR_PROBE_QUESTION"
 #: P(同一) がこれ未満なら抑止を外す (11-27 の 70 組で 誤った抑止 29/34 を外し 正しい抑止 2/36 を外す。
 #: 同じ標本で見たしきい値なので、shadow の新しい記録で確かめてから 1 にする)
 RELEASE_BELOW = 0.5
 TIMEOUT_SECONDS = 15.0
 SAME = DEF_CHOICES[0]
-
-
-def mode() -> str:
-    v = os.environ.get(MODE_ENV, "0").strip().lower()
-    return v if v in ("shadow", "1") else "0"
 
 
 def question_version() -> str:
@@ -96,9 +90,8 @@ async def should_release(
     failure_reason: str,
     config: AppConfig,
 ) -> bool:
-    """抑止を外すか。旗が 1 で P(同一) が低いときだけ True。例外は握って False (抑止のまま)。"""
-    m = mode()
-    if m == "0" or repo is None or not prior_article_id:
+    """抑止を外すか (2026-12-12 確定)。P(同一) が低いときだけ True。例外は握って False (抑止のまま)。"""
+    if repo is None or not prior_article_id:
         return False
     try:
         p = await p_same(
@@ -118,20 +111,17 @@ async def should_release(
         p_same=round(p, 4),
         would_release=release,
         layer=layer,
-        mode=m,
         question=question_version(),
     )
-    if m == "1" and release:
+    if release:
         _log.info("dedup_pair_probe_release", article_id=art_id, prior_article_id=prior_article_id)
         return True
     return False
 
 
 __all__ = [
-    "MODE_ENV",
     "QUESTION_ENV",
     "RELEASE_BELOW",
-    "mode",
     "p_same",
     "question_version",
     "should_release",

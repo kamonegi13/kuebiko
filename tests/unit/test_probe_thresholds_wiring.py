@@ -165,7 +165,6 @@ async def test_thin_body_probe_uses_table(
     async def fake_choice(*_: object, **__: object) -> dict[str, float]:
         return {"Yes": 0.05, "No": 0.95}  # 0.075 未満 = 中身なし
 
-    monkeypatch.setenv("THIN_BODY_PROBE", "1")
     monkeypatch.setattr(briefing, "probe_choice", fake_choice)
     monkeypatch.setattr(pt, "resolve_step_model", lambda step, **_: model)
 

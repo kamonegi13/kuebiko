@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -539,12 +538,10 @@ _FEED_BOILERPLATE_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
-# 薄い本文の関門 (data/eval/p2_report.md §4、2026-10-11)。本文 <600 字の posted 記事の
+# 薄い本文の関門 (data/eval/p2_report.md §4、2026-10-11 確定)。本文 <600 字の posted 記事の
 # title_only (タイトル・日付の繰り返し程度) / media_stub (音声・動画告知のみ) 28% で、
 # 要約が 100% (33/33) 作り話だった。条件案 `residual<200 OR keyword_hit` (調整用標本で
-# 適合率 88.5%・回収率 69.7%、中身のある記事への誤発火 3/84=3.6%) を既定 off の関門にする。
-# 既定 off: THIN_BODY_GATE を "0" 以外に明示したときだけ有効化 (別の無作為標本で測り直すまで)。
-THIN_BODY_GATE_ENV = "THIN_BODY_GATE"
+# 適合率 88.5%・回収率 69.7%、中身のある記事への誤発火 3/84=3.6%) を決定論の関門として適用する。
 # 本文からタイトル文字列を除いた残り字数の上限 (p2_report.md §4 の `residual_chars`)。
 _THIN_BODY_RESIDUAL_MAX_CHARS = 200
 # 決まり文句 (keyword_hit) を当てる本文の上限。p2/p2b の調整と測定の母集団 (本文 600 字未満、
@@ -591,12 +588,6 @@ class DegenerateBodyError(Exception):
         super().__init__(reason)
         self.reason = reason
         self.extraction_reason = extraction_reason
-
-
-def _thin_body_gate_enabled() -> bool:
-    """``THIN_BODY_GATE`` (既定 off)。"0" 以外を明示したときだけ有効化する。"""
-    value = os.environ.get(THIN_BODY_GATE_ENV, "0").strip()
-    return value not in ("", "0")
 
 
 def _is_grok_article(article_id: str) -> bool:
@@ -651,20 +642,14 @@ def _degenerate_body_reason(body: str, *, title: str = "", article_id: str = "")
         return f"body_too_short:{len(text)}"
     if is_block_page(text):
         return "block_page"
-    if (
-        _thin_body_gate_enabled()
-        and not _is_grok_article(article_id)
-        and _is_thin_body(text, title)
-    ):
+    if not _is_grok_article(article_id) and _is_thin_body(text, title):
         return "thin_body"
     return None
 
 
-# 薄い本文の 2 段目判定 (S4、2026-10-11)。決定的な関門 (THIN_BODY_GATE、上の _is_thin_body)
+# 薄い本文の 2 段目判定 (S4、2026-10-11 確定)。決定的な関門 (上の _is_thin_body)
 # をすり抜けた短い本文に、生成せず 1 回の前向き計算で P(中身あり) を読む
 # (data/eval/s1_report.md の試作 → data/eval/s4_report.md で本番経路の再現測定)。
-# 既定 off: THIN_BODY_PROBE を "0" 以外に明示したときだけ有効化する (THIN_BODY_GATE と同じ契約)。
-THIN_BODY_PROBE_ENV = "THIN_BODY_PROBE"
 
 # 対象は p2/p2b (data/eval/p2_items.json・p2b_items.json) と同じ母集団定義: 本文 600 字未満
 # (タイトル除去前の生の字数)。この上限より長い記事はそもそも調整・測定の対象になっていない。
@@ -676,12 +661,6 @@ THIN_BODY_PROBE_MAX_BODY_CHARS = 600
 # この条件での thin (title_only/media_stub) 側の回収率は 24/33=72.7% (較正用、参考値)。
 # p2b (測定用 99 件) での 2 段構成の再現測定は data/eval/s4_report.md。
 THIN_BODY_PROBE_THRESHOLD = 0.075
-
-
-def _thin_body_probe_enabled() -> bool:
-    """``THIN_BODY_PROBE`` (既定 off)。"0" 以外を明示したときだけ有効化する。"""
-    value = os.environ.get(THIN_BODY_PROBE_ENV, "0").strip()
-    return value not in ("", "0")
 
 
 def _thin_body_probe_question(title: str, body: str) -> str:
@@ -705,7 +684,7 @@ async def _thin_body_probe_reason(
     経路のみに委ねる (この関数は補強であって必須経路ではない。``probe_choice`` 自体も通信
     失敗や外部 LLM 割当時に ``None`` を返す設計なので、その場合もここで素通りする)。
     """
-    if not _thin_body_probe_enabled() or config is None:
+    if config is None:
         return None
     text = (body or "").strip()
     if len(text) >= THIN_BODY_PROBE_MAX_BODY_CHARS or _is_grok_article(article_id):
@@ -1495,16 +1474,6 @@ def decide_channel(
     decision = route(signals)
     _log_vuln_extra_shadow(
         signals, decision, severity_axes=severity_axes, article_id=article_id, msg=msg
-    )
-    from src.pipeline.jp_urgent_routing import log_jp_urgent_shadow
-
-    log_jp_urgent_shadow(
-        signals,
-        decision,
-        severity_axes=severity_axes,
-        article_id=article_id,
-        msg=msg,
-        body_text=body_text,
     )
     return decision
 

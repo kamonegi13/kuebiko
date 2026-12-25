@@ -111,12 +111,20 @@ def pipeline_cfg() -> PipelineConfig:
     )
 
 
+@pytest.fixture(autouse=True)
+def _stub_thin_body_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    # THIN_BODY_PROBE 常時有効化後も単体テストから Ollama へ実通信させない
+    monkeypatch.setattr("src.pipeline.briefing.probe_choice", AsyncMock(return_value=None))
+    monkeypatch.setattr("src.pipeline.dedup_pair_probe.probe_choice", AsyncMock(return_value=None))
+
+
 @pytest.fixture
 def app_cfg() -> Any:
     """AppConfig は frozen で生成が重いため、必要属性のみ持つ簡易オブジェクトで代用。"""
 
     class _Cfg:
         ollama_main_model = "gemma4:31b"
+        ollama_base_url = "http://localhost:11434"
 
     return _Cfg()
 
@@ -622,7 +630,7 @@ class TestRunPipeline:
                 article_id="a-1",
                 # degenerate body ゲート (80 字未満は要約しない) を通る現実的な長さの summary
                 summary_html=(
-                    "<p>" + "RSS 配信元が要約として提供した実質的な本文断片。" * 5 + "</p>"
+                    "<p>" + "RSS 配信元が要約として提供した実質的な本文断片。" * 10 + "</p>"
                 ),
             ),
         ]
@@ -937,17 +945,13 @@ class TestCrossChannelDedupSkipPersistAndMarkRead:
     """
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("keep", [True, False])
     async def test_cross_ch_dedup_skip_persists_and_marks_read(
         self,
         template: jinja2.Template,
         pipeline_cfg: PipelineConfig,
         app_cfg: Any,
         tmp_path: Any,
-        monkeypatch: pytest.MonkeyPatch,
-        keep: bool,
     ) -> None:
-        monkeypatch.setenv("DEDUP_KEEP_FOR_ANALYSIS", "1" if keep else "0")
         from src.storage.run_history import ArticleRecord, RunHistoryRepository
 
         repo = RunHistoryRepository(db_path=tmp_path / "ph5l8_dedup.db")
@@ -1039,13 +1043,10 @@ class TestCrossChannelDedupSkipPersistAndMarkRead:
         skipped_recs = [r for r in rows if r.article_id == "new-art"]
         assert len(skipped_recs) == 1
         assert skipped_recs[0].dedup_key == "cve-2026-9999"
-        if keep:
-            # 分析に残す (台帳・PIR は status='posted' で絞る)。配信はしていないので channel は無し
-            assert skipped_recs[0].status == "posted"
-            assert skipped_recs[0].posted_channel is None
-            assert skipped_recs[0].duplicate_of == "prev-art"
-        else:
-            assert skipped_recs[0].status == "skipped_duplicate"
+        # 分析に残す (台帳・PIR は status='posted' で絞る)。配信はしていないので channel は無し
+        assert skipped_recs[0].status == "posted"
+        assert skipped_recs[0].posted_channel is None
+        assert skipped_recs[0].duplicate_of == "prev-art"
         # Bug 2 修正検証: URL は既読化され、次の run で再評価されない
         from src.tools.url_normalizer import url_hash
 
@@ -2896,179 +2897,96 @@ class TestThinBodyGate:
     _THIN_BODY = _TITLE + "B" * 40  # len=90 (>=80 で body_too_short を回避)、残り 40字 (<200)
     _HEALTHY_BODY = _TITLE + "実質的な本文が続く。" * 30  # 残り >=200字、決まり文句も無し
 
-    def test_flag_unset_defaults_to_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Arrange
-        from src.main import _degenerate_body_reason
-
-        monkeypatch.delenv("THIN_BODY_GATE", raising=False)
-
-        # Act
-        result = _degenerate_body_reason(self._THIN_BODY, title=self._TITLE, article_id="rss:1")
-
-        # Assert
-        assert result is None
-
-    def test_flag_zero_disables_gate(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Arrange
-        from src.main import _degenerate_body_reason
-
-        monkeypatch.setenv("THIN_BODY_GATE", "0")
-
-        # Act
-        result = _degenerate_body_reason(self._THIN_BODY, title=self._TITLE, article_id="rss:1")
-
-        # Assert
-        assert result is None
-
-    def test_flag_on_detects_residual_under_threshold(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_detects_residual_under_threshold(self) -> None:
         # Arrange: タイトルを除いた残りが 200 字未満 (title_only の近似)
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
-
-        # Act
         result = _degenerate_body_reason(self._THIN_BODY, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result == "thin_body"
 
-    def test_flag_on_detects_english_media_stub_keyword(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_detects_english_media_stub_keyword(self) -> None:
         # Arrange: 残り字数は十分でも「Listen」等の媒体の決まり文句があれば発火する
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
         body = self._TITLE + " Listen to the full episode here. " * 10
 
-        # Act
         result = _degenerate_body_reason(body, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result == "thin_body"
 
-    def test_flag_on_detects_japanese_media_stub_keyword(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Arrange
+    def test_detects_japanese_media_stub_keyword(self) -> None:
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
         body = self._TITLE + "こちらから視聴できます。" * 10
 
-        # Act
         result = _degenerate_body_reason(body, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result == "thin_body"
 
-    def test_flag_on_ignores_media_keyword_in_long_body(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_ignores_media_keyword_in_long_body(self) -> None:
         # Arrange: 600 字以上の本文では決まり文句の語 (Video / Register 等) で落とさない
-        # (調整の母集団は 600 字未満。10-30 に長い技術記事が大量に落ちていた不具合の回帰固定)
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
         body = self._TITLE + "Watch the demo video and register for the webinar. " + "x" * 700
 
-        # Act
         result = _degenerate_body_reason(body, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result is None
 
-    def test_flag_on_still_detects_media_keyword_just_under_limit(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Arrange: 600 字未満の告知だけの本文は従来どおり落とす
+    def test_still_detects_media_keyword_just_under_limit(self) -> None:
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
         body = (self._TITLE + " Listen to the full episode here. " * 16)[:599]
 
-        # Act
         result = _degenerate_body_reason(body, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result == "thin_body"
 
-    def test_flag_on_keyword_not_applied_at_exactly_600_chars(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Arrange: 境界 — ちょうど 600 字は調整の母集団 (600 字未満) の外
+    def test_keyword_not_applied_at_exactly_600_chars(self) -> None:
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
         body = (self._TITLE + " Listen to the full episode here. " * 30)[:600]
 
-        # Act
         result = _degenerate_body_reason(body, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result is None
 
-    def test_flag_on_does_not_treat_haishin_as_media_stub(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Arrange: 「配信」は事案の記事 (パッチの配信・メール配信サービス) に当たるため
-        # 決まり文句にしない
+    def test_does_not_treat_haishin_as_media_stub(self) -> None:
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
         body = self._TITLE + "ベンダーは脆弱性を修正したパッチを配信した。" * 10
 
-        # Act
         result = _degenerate_body_reason(body, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result is None
 
-    def test_flag_on_keeps_healthy_long_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Arrange: 残り字数が十分あり媒体の決まり文句も無い、中身のある記事
+    def test_keeps_healthy_long_body(self) -> None:
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
-
-        # Act
         result = _degenerate_body_reason(self._HEALTHY_BODY, title=self._TITLE, article_id="rss:1")
 
-        # Assert
         assert result is None
 
-    def test_flag_on_excludes_grok_articles(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Arrange: Grok 発記事 (article_id が "grok:" 接頭辞) は本文の性質が短文前提で
-        # 異なるため対象外 (p2_report.md §1.1)
+    def test_excludes_grok_articles(self) -> None:
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
-
-        # Act
         result = _degenerate_body_reason(
             self._THIN_BODY, title=self._TITLE, article_id="grok:12345"
         )
 
-        # Assert
         assert result is None
 
-    def test_block_page_takes_precedence_over_thin_body(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Arrange: ブロック画面の判定は thin_body より先に評価される (既存の決定論関門が優先)
+    def test_block_page_takes_precedence_over_thin_body(self) -> None:
         from src.main import _degenerate_body_reason
 
-        monkeypatch.setenv("THIN_BODY_GATE", "1")
         body = (
             "This website uses a security service to protect against malicious bots. "
             "Please enable JavaScript and cookies to continue. " * 3
         )
 
-        # Act
         result = _degenerate_body_reason(body, title="Unrelated title", article_id="rss:1")
 
-        # Assert
         assert result == "block_page"
 
 
