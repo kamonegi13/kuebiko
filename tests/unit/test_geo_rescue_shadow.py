@@ -22,7 +22,6 @@ from src.pipeline.geo_rescue_shadow import (
     article_from_row,
     cue_types,
     input_sha256,
-    is_geo_rescue_shadow_enabled,
     judge_pending,
     judge_row,
     pending_rows,
@@ -129,13 +128,6 @@ def _pending(
 
 
 # ---- 旗・純関数 ----
-
-
-def test_flag_defaults_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GEO_RESCUE_JUDGED_SHADOW", raising=False)
-    assert is_geo_rescue_shadow_enabled() is False
-    monkeypatch.setenv("GEO_RESCUE_JUDGED_SHADOW", "1")
-    assert is_geo_rescue_shadow_enabled() is True
 
 
 def test_cue_types_and_input_sha() -> None:

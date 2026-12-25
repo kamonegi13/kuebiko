@@ -71,7 +71,15 @@ async def test_filter_defers_shadow_without_calling_llm_and_keeps_output(
 ) -> None:
     # Arrange
     monkeypatch.setattr("src.tools.triage_shadow.shadow_sample_size", lambda: 20)
-    monkeypatch.setenv("INGEST_RULE_V2", "0")
+
+    class _NoCache:
+        def get(self, key: str) -> None:
+            return None
+
+        def put(self, key: str, decision: TriageDecision) -> None:
+            return None
+
+    monkeypatch.setattr("src.pipeline.filters.open_cache", _NoCache)
     llm: Any = AsyncMock()
     llm.generate_structured.return_value = TriageDecision(importance="medium", reason="実害")
     articles = [_article(1), _article(2)]

@@ -45,7 +45,6 @@ from src.pipeline.filters import (
 )
 from src.pipeline.geo_rescue_shadow import (
     GeoRescueCandidate,
-    is_geo_rescue_shadow_enabled,
     pending_rows,
 )
 from src.pipeline.grok_convert import (
@@ -697,7 +696,7 @@ async def run_pipeline(
         effective_triage_llm = triage_llm if triage_llm is not None else llm
         # 地政学の救済の判定 v2 の影の記録 (2026-10-31)。救済の候補を集めるだけ (本番は不変)
         geo_shadow_candidates: list[GeoRescueCandidate] | None = (
-            [] if is_geo_rescue_shadow_enabled() and triage_rescue_llm is not None else None
+            [] if triage_rescue_llm is not None else None
         )
         (
             articles,

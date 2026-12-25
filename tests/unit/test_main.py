@@ -3379,7 +3379,6 @@ class TestGeoRescueAnalysisOnly:
 
         # Arrange: triage は低・救済モデルは medium と答える
         monkeypatch.setenv("GEO_RESCUE_MODE", mode)
-        monkeypatch.setenv("TRIAGE_GEO_RESCUE", "1")
         repo = RunHistoryRepository(db_path=tmp_path / "geo_rescue.db")
         from datetime import UTC, datetime
 

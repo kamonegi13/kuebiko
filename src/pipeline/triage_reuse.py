@@ -17,9 +17,7 @@ triage の呼び出しの 32〜35% がこの繰り返しだった (RSS の処理
 from __future__ import annotations
 
 import hashlib
-import os
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
@@ -27,21 +25,9 @@ from src.tools.article_triage import TriageDecision
 
 _log = get_logger(__name__)
 
-FLAG = "TRIAGE_DECISION_REUSE"
 TTL_HOURS = 24
 #: これより古い記録は書き込みのついでに消す (TTL の 2 倍)
 PURGE_AFTER_HOURS = 48
-
-Mode = Literal["off", "shadow", "on"]
-
-
-def reuse_mode() -> Mode:
-    raw = os.environ.get(FLAG, "0").strip().lower()
-    if raw == "shadow":
-        return "shadow"
-    if raw in {"1", "on", "true"}:
-        return "on"
-    return "off"
 
 
 def decision_key(url: str, model: str, prompt: str) -> str:
@@ -99,20 +85,16 @@ class TriageDecisionCache:
             _log.warning("triage_reuse_purge_failed", error_type=type(e).__name__)
 
 
-def open_cache(mode: Mode) -> TriageDecisionCache | None:
-    """旗が 0 なら None (DB に触れない)。"""
-    if mode == "off":
-        return None
+def open_cache() -> TriageDecisionCache:
+    """判定キャッシュを開き、期限切れの行を掃除する。"""
     cache = TriageDecisionCache(RunHistoryRepository())
     cache.purge()
     return cache
 
 
 __all__ = [
-    "FLAG",
     "TTL_HOURS",
     "TriageDecisionCache",
     "decision_key",
     "open_cache",
-    "reuse_mode",
 ]

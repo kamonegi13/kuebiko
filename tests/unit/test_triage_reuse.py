@@ -71,7 +71,6 @@ def _article() -> Article:
 
 async def _run_twice(monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository) -> AsyncMock:
     monkeypatch.setattr(reuse_mod, "RunHistoryRepository", lambda: repo)
-    monkeypatch.setenv("TRIAGE_GEO_RESCUE", "0")
     llm = AsyncMock()
     llm.model = "m1"
     llm.generate_structured = AsyncMock(
@@ -83,37 +82,9 @@ async def _run_twice(monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 
 
 @pytest.mark.asyncio
-async def test_on_skips_the_llm_for_a_carried_over_article(
+async def test_skips_the_llm_for_a_carried_over_article(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 ) -> None:
-    monkeypatch.setenv("TRIAGE_DECISION_REUSE", "1")
-
     llm = await _run_twice(monkeypatch, repo)
 
     assert llm.generate_structured.await_count == 1
-
-
-@pytest.mark.asyncio
-async def test_shadow_still_calls_the_llm_every_time(
-    monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
-) -> None:
-    monkeypatch.setenv("TRIAGE_DECISION_REUSE", "shadow")
-
-    llm = await _run_twice(monkeypatch, repo)
-
-    assert llm.generate_structured.await_count == 2
-
-
-@pytest.mark.asyncio
-async def test_off_never_touches_the_db(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("TRIAGE_DECISION_REUSE", raising=False)
-
-    def _fail() -> RunHistoryRepository:
-        raise AssertionError("DB に触れた")
-
-    monkeypatch.setattr(reuse_mod, "RunHistoryRepository", _fail)
-    monkeypatch.setenv("TRIAGE_GEO_RESCUE", "0")
-    llm = AsyncMock()
-    llm.generate_structured = AsyncMock(return_value=TriageDecision(importance="low", reason="x"))
-
-    await _filter_by_triage([_article()], llm, keep_importance={"high"}, max_keep=5)

@@ -237,41 +237,16 @@ class TestFilterByTriageRejectedSplit:
 
 
 class TestIngestRuleV2:
-    """INGEST_RULE_V2 (2026-10-08、M4): flat triage >= medium OR 取り込みヒント発火。
-
-    既定 (env 未設定) では importance 不足の記事は従来どおり rejected のまま
-    (docs/importance_relevance_redesign.md §6b)。
-    """
+    """M4 (2026-10-08 確定): flat triage >= medium OR 取り込みヒント発火。"""
 
     @staticmethod
     def _a(aid: str, title: str) -> Article:
         return TestFilterByTriageRejectedSplit._a(aid, title)
 
     @pytest.mark.asyncio
-    async def test_default_off_rejects_low_japan_article(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_enabled_keeps_low_japan_article_via_hint(self) -> None:
         from src.pipeline.filters import _filter_by_triage
 
-        monkeypatch.delenv("INGEST_RULE_V2", raising=False)
-        arts = [self._a("jp", "日本の重要インフラ企業への攻撃")]
-        llm = AsyncMock()
-        llm.generate_structured = AsyncMock(
-            return_value=TriageDecision(importance="low", reason="平たい判定で low"),
-        )
-        survivors, _s, _i, _e, rejected, _shadow = await _filter_by_triage(
-            arts, llm, keep_importance={"high", "medium"}, max_keep=10
-        )
-        assert survivors == []
-        assert [r.article_id for r in rejected] == ["jp"]
-
-    @pytest.mark.asyncio
-    async def test_enabled_keeps_low_japan_article_via_hint(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from src.pipeline.filters import _filter_by_triage
-
-        monkeypatch.setenv("INGEST_RULE_V2", "1")
         arts = [
             self._a("jp", "日本の重要インフラ企業への攻撃"),
             self._a("noise", "新しいパスワード管理アプリのレビュー"),
@@ -287,12 +262,9 @@ class TestIngestRuleV2:
         assert [r.article_id for r in rejected] == ["noise"]
 
     @pytest.mark.asyncio
-    async def test_enabled_still_respects_max_keep_budget(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_enabled_still_respects_max_keep_budget(self) -> None:
         from src.pipeline.filters import _filter_by_triage
 
-        monkeypatch.setenv("INGEST_RULE_V2", "1")
         arts = [
             self._a("jp1", "日本の重要インフラ企業への攻撃 第一報"),
             self._a("jp2", "日本の重要インフラ企業への攻撃 第二報"),

@@ -275,7 +275,6 @@ services:
       # TRIAGE_CONCURRENCY は速度上どちらでもよい (既定 5 のままでよい)。
       ARTICLE_CONCURRENCY: ${ARTICLE_CONCURRENCY:-1}
       TRIAGE_CONCURRENCY: ${TRIAGE_CONCURRENCY:-5}
-      INGEST_RULE_V2: ${INGEST_RULE_V2:-1}
       # 地政学の救済 (2026-10-30、CLAUDE.md §7 の 10-30 の行)。既定はいずれも従来の挙動。
       # prompt: flat=TRIAGE_FLAT に従う / pir=救済だけ PIR 駆動 prompt。mode: deliver=配信 / analysis=分析専用
       GEO_RESCUE_PROMPT: ${GEO_RESCUE_PROMPT:-flat}
@@ -285,15 +284,9 @@ services:
       GEO_RESCUE_V2: ${GEO_RESCUE_V2:-0}
       # 11-20: triage の材料から確認・拒否の画面の文を外す (0 / shadow / 1、CLAUDE.md §7)
       TRIAGE_BLOCKED_MATERIAL: ${TRIAGE_BLOCKED_MATERIAL:-shadow}
-      # 11-20: 繰り越した記事の triage の判定の使い回し (0 / shadow / 1、CLAUDE.md §7)
-      TRIAGE_DECISION_REUSE: ${TRIAGE_DECISION_REUSE:-shadow}
       # 11-28: 救済の判定の使い回し (0 / shadow / 1)・救済の後段化の shadow (0 / shadow、適用は未実装)
       GEO_RESCUE_DECISION_REUSE: ${GEO_RESCUE_DECISION_REUSE:-shadow}
       GEO_RESCUE_DEFER: ${GEO_RESCUE_DEFER:-shadow}
-      # 地政学の救済の判定 v2 の影の記録 (2026-10-31、CLAUDE.md §7 の 10-31 の行)。本番の救済は変えない。
-      # 1=triage の時点で候補を写し (LLM なし)、毎時保守チェーンの最後の段で pir・QW/QC/QD を判定して
-      # geo_rescue_shadow に記録 / 0=止める (コードの既定 0)。件数・予算は判定の段の 1 回あたり
-      GEO_RESCUE_JUDGED_SHADOW: ${GEO_RESCUE_JUDGED_SHADOW:-1}
       GEO_RESCUE_SHADOW_BUDGET_SECONDS: ${GEO_RESCUE_SHADOW_BUDGET_SECONDS:-150}
       # 地政学の救済の学習版 (2026-11-17、CLAUDE.md §7 の 11-17 の行)。shadow = 判定の段で埋め込み + 問い 3 問 +
       # LR (config/models/geo_rescue_model.json) の判定を geo_rescue_learned_shadow に記録だけ。本番の救済は変えない。

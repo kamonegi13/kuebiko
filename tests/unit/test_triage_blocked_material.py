@@ -126,7 +126,6 @@ class TestFilterByTriage:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("TRIAGE_BLOCKED_MATERIAL", raising=False)
-        monkeypatch.setenv("TRIAGE_GEO_RESCUE", "0")
 
         prompts, rejected = await _run([_article(summary_html=CLOUDFLARE_PAGE)])
 
@@ -138,7 +137,6 @@ class TestFilterByTriage:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("TRIAGE_BLOCKED_MATERIAL", "1")
-        monkeypatch.setenv("TRIAGE_GEO_RESCUE", "0")
 
         prompts, rejected = await _run([_article(summary_html=CLOUDFLARE_PAGE)])
 
@@ -151,7 +149,6 @@ class TestFilterByTriage:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("TRIAGE_BLOCKED_MATERIAL", "1")
-        monkeypatch.setenv("TRIAGE_GEO_RESCUE", "0")
 
         prompts, rejected = await _run([_article(body_text=CLOUDFLARE_PAGE)])
 

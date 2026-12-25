@@ -21,17 +21,12 @@ _log = structlog.get_logger(__name__)
 
 async def run_geo_rescue_shadow_hourly() -> dict[str, Any]:
     """毎時ジョブの入口。戻り値は run_history に載せる要約 (件数だけ)。"""
+    from src.config_loader import load_app_config
     from src.pipeline.geo_rescue_shadow import (
         JudgeContext,
-        is_geo_rescue_shadow_enabled,
         judge_pending,
         model_digests,
     )
-
-    if not is_geo_rescue_shadow_enabled():
-        _log.info("geo_rescue_shadow_hourly_disabled")
-        return {"skipped": "flag_off"}
-    from src.config_loader import load_app_config
     from src.storage.run_history import RunHistoryRepository
     from src.tools.model_tiers import Step, build_llm_for, resolve_step_model
 

@@ -155,12 +155,8 @@ async def run_default(
         # 本番と別の client を測る、という乖離が起きる。現状は両者とも fast ティアの
         # ため解決結果は同一で、挙動は変わらない。
         triage_llm: LLMClient | None = build_llm_for(Step.TRIAGE, config)
-        # 地政学の救済 (2026-10-02)。TRIAGE_GEO_RESCUE=0 で止める
-        triage_rescue_llm: LLMClient | None = (
-            build_llm_for(Step.TRIAGE_GEO_RESCUE, config)
-            if os.environ.get("TRIAGE_GEO_RESCUE", "1") != "0"
-            else None
-        )
+        # 地政学の救済 (2026-10-02 確定)
+        triage_rescue_llm: LLMClient | None = build_llm_for(Step.TRIAGE_GEO_RESCUE, config)
         # 日本関連性 ML カスケードの LLM の段 (P0-21、2026-11-07 停止・旗撤去) は組まない。
         relevance_jp_cascade_llm: LLMClient | None = None
 

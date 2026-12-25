@@ -49,7 +49,6 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 
-SHADOW_ENV = "GEO_RESCUE_JUDGED_SHADOW"
 BUDGET_ENV = "GEO_RESCUE_SHADOW_BUDGET_SECONDS"
 DEFAULT_BUDGET_SECONDS = 150.0
 #: ``pending`` のまま この時間を過ぎた行は判定しない (``expired``)。積み残しが際限なく増えないように
@@ -66,10 +65,6 @@ class GeoRescueCandidate:
 
     article: Article
     flat: str
-
-
-def is_geo_rescue_shadow_enabled() -> bool:
-    return os.environ.get(SHADOW_ENV, "0").strip() == "1"
 
 
 def _env_float(name: str, default: float) -> float:
@@ -359,13 +354,11 @@ async def judge_pending(repo: Any, ctx: JudgeContext, *, per_run: int = 0) -> di
 
 
 __all__ = [
-    "SHADOW_ENV",
     "GeoRescueCandidate",
     "JudgeContext",
     "article_from_row",
     "cue_types",
     "input_sha256",
-    "is_geo_rescue_shadow_enabled",
     "judge_pending",
     "judge_row",
     "pending_rows",

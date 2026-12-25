@@ -185,7 +185,6 @@ async def test_theatre_hint_admitted_items_are_analysis_only_in_analysis_mode(
 
     # Arrange: triage は low、救済なし、戦域ヒントは常時有効
     monkeypatch.setenv("GEO_RESCUE_MODE", "analysis")
-    monkeypatch.setenv("INGEST_RULE_V2", "0")
     llm: Any = AsyncMock()
     llm.generate_structured.return_value = TriageDecision(importance="low", reason="地政学")
     out: set[str] = set()
