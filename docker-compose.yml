@@ -232,8 +232,6 @@ services:
       GEOPOLITICAL_HIGH_CAP: ${GEOPOLITICAL_HIGH_CAP:-on}
       # TTP の歯止め (実在しない ID を落とす・同じ引用は 2 技術まで・12 件超は語の裏付けのある技術を優先、10-24)。保存済み 300 件で 20 件以上が 0 件・裏付けのある技術の脱落 3〜4 件
       TTP_LIMIT: ${TTP_LIMIT:-on}
-      # prefetch した記事の代用公開日 (scraper) を抽出したページ公開日で解決 (P0-14、既定 0 = 従来どおり)
-      PREFETCH_RESOLVE_PUBLISHED: ${PREFETCH_RESOLVE_PUBLISHED:-0}
       # 取得の公平枠の feed 巡回順 (10-31、rotate=時刻で開始位置を回す / name=旧挙動 / oldest)。戻すなら .env に RSS_FAIR_ORDER=name を書き kuebiko を再作成
       RSS_FAIR_ORDER: ${RSS_FAIR_ORDER:-rotate}
       # 収集 run の soft deadline の予備秒 (10-31 に 300 → 150。後処理は実測 5 秒。**source.type=rss のみ**、grok_email・web_scraper_cluster は 300 のまま)。戻すなら .env に PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS=300 を書き kuebiko を再作成
@@ -243,7 +241,6 @@ services:
       # 記事本文 (body / body_ja / linked_context) を N 日で NULL 化する日次 purge。0 = 消さない
       # (2026-10-29 の既定、本文はローカルに全て残す)。90 = 従来の GC-root つき 90 日 purge に戻す。
       BODY_PURGE_DAYS: ${BODY_PURGE_DAYS:-0}
-      SUMMARY_REPETITION_GUARD: ${SUMMARY_REPETITION_GUARD:-shadow}
       SUBJECT_KIND_GATE: ${SUBJECT_KIND_GATE:-shadow}
       # Grok の投稿が貼った外部リンクの本文取得 (既定 shadow = 取って保存、要約には使わない、10-24)
       GROK_LINK_FETCH: ${GROK_LINK_FETCH:-shadow}
@@ -302,7 +299,6 @@ services:
       ASSIGN_ML: ${ASSIGN_ML:-0}
       # cluster 帯 dedup の救済網 (実測 10.2% の誤 dedup を取込へ倒す)。既定 off
       DEDUP_CLUSTER_JUDGE: ${DEDUP_CLUSTER_JUDGE:-0}
-      DEDUP_PERIODIC_EXEMPT: ${DEDUP_PERIODIC_EXEMPT:-shadow}
       # 投稿直前の重複判定の取りこぼし (11-28 監査 P13): 被害組織名の法人格の揺れ・同じ run の先行記事・
       # まとめ記事を根にしない / KEV 告知のような CVE 群の一致。shadow = ログのみ
       DEDUP_VICTIM_ORG_V2: ${DEDUP_VICTIM_ORG_V2:-shadow}
@@ -316,8 +312,6 @@ services:
       # モデル割当 (UI「設定 → モデル」) と同時に揃える。片方だけ上げた状態は避ける
       # 深刻度の軸を本文入力 + 公開日つきの v10 に (s24 系で学習。detect ML の差し替えと同時)
       AXES_FROM_BODY: ${AXES_FROM_BODY:-0}
-      # YYYY-MM-01 を本当の 1 日として扱う / 相対表現のみの記事の basis を残す (vnext の判断プロンプト用)
-      EVENT_DATE_MONTH_FORM: ${EVENT_DATE_MONTH_FORM:-0}
       # SIR 別の要点を v6.2 の文面・長い出力で: 空=モデルが s24c 系のときだけ / 1=常に / 0=常に従来
       PIR_FOCUS_PROMPT_V6: ${PIR_FOCUS_PROMPT_V6:-}
       # 要約の基準を v8r4 (config/prompts/summarizer_rubric_v8r4.yaml) に。DB より優先 (DB は書かない)
@@ -450,8 +444,6 @@ services:
       # 状況総括の長さの関門 (2026-11-20、docs/synthesis_length_gate.md): 節を末尾から簡潔にして
       # 上限に収める・上限到達の信号で途中切れを判定する。束に分けて書かせる形は shadow から
       SYNTHESIS_LENGTH_GATE: ${SYNTHESIS_LENGTH_GATE:-1}
-      # 要約・BLUF の重要度の理由づけ (メタ文) を除く (0 / shadow / 1)
-      SUMMARY_META_GUARD: ${SUMMARY_META_GUARD:-shadow}
       # モデルの誤りを独立に見つける影の記録 (0 / shadow、2026-12-17、出力不変)
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
       SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}

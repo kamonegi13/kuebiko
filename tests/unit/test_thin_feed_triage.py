@@ -154,21 +154,9 @@ class TestPrefetchResolvePublished:
         }
 
     @pytest.mark.asyncio
-    async def test_default_off_keeps_placeholder(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_resolves_published(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import src.pipeline.filters as filters_mod
 
-        monkeypatch.delenv("PREFETCH_RESOLVE_PUBLISHED", raising=False)
-        res = self._results(datetime(2026, 11, 1, tzinfo=UTC))
-        monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
-        enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)
-        assert enriched[0].published_is_placeholder is True
-        assert enriched[0].published == datetime(2026, 11, 5, tzinfo=UTC)
-
-    @pytest.mark.asyncio
-    async def test_flag_on_resolves_published(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import src.pipeline.filters as filters_mod
-
-        monkeypatch.setenv("PREFETCH_RESOLVE_PUBLISHED", "1")
         res = self._results(datetime(2026, 11, 1, tzinfo=UTC))
         monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
         enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)
@@ -176,22 +164,20 @@ class TestPrefetchResolvePublished:
         assert enriched[0].published == datetime(2026, 11, 1, tzinfo=UTC)
 
     @pytest.mark.asyncio
-    async def test_flag_on_without_extracted_date_keeps_placeholder(
+    async def test_without_extracted_date_keeps_placeholder(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         import src.pipeline.filters as filters_mod
 
-        monkeypatch.setenv("PREFETCH_RESOLVE_PUBLISHED", "1")
         res = self._results(None)
         monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
         enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)
         assert enriched[0].published_is_placeholder is True
 
     @pytest.mark.asyncio
-    async def test_flag_on_rejects_implausible_date(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_rejects_implausible_date(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import src.pipeline.filters as filters_mod
 
-        monkeypatch.setenv("PREFETCH_RESOLVE_PUBLISHED", "1")
         res = self._results(datetime(2020, 1, 1, tzinfo=UTC))
         monkeypatch.setattr(filters_mod, "ContentExtractor", lambda: _FakeExtractor(res))
         enriched, _ = await filters_mod._prefetch_thin_bodies([self._placeholder()], min_chars=600)

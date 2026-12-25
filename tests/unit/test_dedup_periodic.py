@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from src.pipeline.dedup_periodic import periodic_exempt_reason, periodic_mode
+from src.pipeline.dedup_periodic import periodic_exempt_reason
 from src.pipeline.filters import _filter_semantic_duplicates
 from src.tools.article_model import Article
 from src.tools.embedding_client import EmbeddingResponse
@@ -48,20 +48,6 @@ def test_different_issue_is_detected(title_a: str, title_b: str) -> None:
 )
 def test_same_issue_or_non_periodic_is_not_detected(title_a: str, title_b: str) -> None:
     assert periodic_exempt_reason(title_a, title_b) is None
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [(None, "0"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), ("junk", "0")],
-)
-def test_mode_resolves_three_values(
-    monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str
-) -> None:
-    if raw is None:
-        monkeypatch.delenv("DEDUP_PERIODIC_EXEMPT", raising=False)
-    else:
-        monkeypatch.setenv("DEDUP_PERIODIC_EXEMPT", raw)
-    assert periodic_mode() == expected
 
 
 class _Embedder:
@@ -108,29 +94,13 @@ async def _run(title: str, matched: str) -> tuple[list[Article], list[Any]]:
     return survivors, records
 
 
-async def test_flag_off_still_drops(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEDUP_PERIODIC_EXEMPT", "0")
-    survivors, records = await _run("Iran Update, October 9, 2026", "Iran Update, October 8, 2026")
-    assert survivors == []
-    assert records[0].tier == "hard"
-
-
-async def test_shadow_logs_but_still_drops(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEDUP_PERIODIC_EXEMPT", "shadow")
-    survivors, records = await _run("Iran Update, October 9, 2026", "Iran Update, October 8, 2026")
-    assert survivors == []
-    assert records[0].tier == "hard"
-
-
-async def test_on_keeps_different_issue(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEDUP_PERIODIC_EXEMPT", "1")
+async def test_keeps_different_issue() -> None:
     survivors, records = await _run("Iran Update, October 9, 2026", "Iran Update, October 8, 2026")
     assert [a.id for a in survivors] == ["a1"]
     assert records == []
 
 
-async def test_on_still_drops_same_issue_reprint(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEDUP_PERIODIC_EXEMPT", "1")
+async def test_still_drops_same_issue_reprint() -> None:
     survivors, records = await _run("Iran Update, October 9, 2026", "Iran Update, October 9, 2026")
     assert survivors == []
     assert records[0].tier == "hard"

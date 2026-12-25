@@ -570,16 +570,6 @@ async def _rescue_geopolitical(
     return out, rescued
 
 
-#: prefetch で抽出したページ公開日を代用値の記事に充てる (P0-14)。既定 0 = 従来どおり充てない。
-PREFETCH_RESOLVE_PUBLISHED_ENV = "PREFETCH_RESOLVE_PUBLISHED"
-
-
-def is_prefetch_resolve_published_enabled() -> bool:
-    """``PREFETCH_RESOLVE_PUBLISHED`` が有効か (既定 off、1/true/on/yes のみ on)。"""
-    raw = os.environ.get(PREFETCH_RESOLVE_PUBLISHED_ENV, "0").strip().lower()
-    return raw in {"1", "true", "on", "yes"}
-
-
 async def _prefetch_thin_bodies(
     articles: list[Article],
     *,
@@ -592,8 +582,7 @@ async def _prefetch_thin_bodies(
     判定し、重要記事 (例: 中国/北朝鮮 APT 関連) を誤って低評価しがち。trafilatura
     (LLM 不要) で本文を取得して ``body_text`` を埋めた Article に差し替え、triage の
     判定材料を厚くする。survivor は本処理 (_process_article) で再抽出しない。
-
-    ``PREFETCH_RESOLVE_PUBLISHED=1`` なら、公開日が代用値の記事に抽出した公開日も充てる。
+    公開日が代用値の記事には抽出した公開日も充てる (常時 ON)。
 
     Grok 記事 (triage 対象外) と既に厚い記事はスキップ。抽出失敗はそのまま通す
     (graceful、body_text=None のまま従来挙動)。戻り値: (enriched, prefetched_count)。
@@ -612,7 +601,7 @@ async def _prefetch_thin_bodies(
 
     from src.pipeline.briefing import _resolve_published
 
-    resolve_published = is_prefetch_resolve_published_enabled()
+    resolve_published = True
     enriched = list(articles)
     sem = asyncio.Semaphore(max_concurrency)
 
@@ -703,7 +692,6 @@ async def _filter_semantic_duplicates(
 
     batch_units: list[Any] = []
     batch_ids: list[str] = []
-    periodic_mode = dedup_periodic.periodic_mode()
     cluster_skip = cluster_skip_enabled()
 
     for article in articles:
@@ -746,11 +734,11 @@ async def _filter_semantic_duplicates(
             window_hours=window_hours_hard,
         )
         periodic_exempted = False
-        if match_hard is not None and periodic_mode != "0":
+        if match_hard is not None:
             periodic_reason = _periodic_exempt_reason(
-                dedup_repo, article, match_hard[0], mode=periodic_mode, similarity=match_hard[1]
+                dedup_repo, article, match_hard[0], mode="1", similarity=match_hard[1]
             )
-            if periodic_reason is not None and periodic_mode == "1":
+            if periodic_reason is not None:
                 match_hard = None
                 periodic_exempted = True
         if match_hard is not None:

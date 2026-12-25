@@ -49,7 +49,7 @@ def test_strip_keeps_text_when_too_little_remains() -> None:
     assert strip_meta_sentences(text) == text
 
 
-def test_briefing_guard_modes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_briefing_guard_strips_meta() -> None:
     from types import SimpleNamespace
 
     from src.pipeline import briefing
@@ -60,7 +60,4 @@ def test_briefing_guard_modes(monkeypatch: pytest.MonkeyPatch) -> None:
 
     meta = BODY + "悪用の報告は無いため high とはしない。"
     s = _S(summary=meta, bluf="")
-    monkeypatch.setenv("SUMMARY_META_GUARD", "shadow")
-    assert briefing._guard_meta_sentences(s, article_id="a").summary == meta  # type: ignore[arg-type]
-    monkeypatch.setenv("SUMMARY_META_GUARD", "1")
     assert briefing._guard_meta_sentences(s, article_id="a").summary == BODY  # type: ignore[arg-type]

@@ -24,7 +24,6 @@ from src.pipeline.summary import (
     _drop_self_url,
     _has_japanese_kana,
     _normalize_temporal,
-    event_date_month_form_enabled,
     event_date_precision,
 )
 from src.pipeline.summary_identifier_check import record_summary_identifier_shadow
@@ -946,21 +945,13 @@ async def _guard_repetition(
 
 
 def _guard_meta_sentences(summary: SummaryOutput, *, article_id: str) -> SummaryOutput:
-    """重要度の理由づけ (メタ文) を要約・BLUF から除く (``SUMMARY_META_GUARD``、既定 0)。
-
-    shadow = ログ ``summary_meta_sentence`` (件数のみ) / 1 = 当たった文だけを決定論で削る。
-    """
+    """重要度の理由づけ (メタ文) を要約・BLUF から決定論で削る (常時 ON)。"""
     from src.pipeline.summary_meta import find_meta_sentences, strip_meta_sentences
 
-    mode = os.environ.get("SUMMARY_META_GUARD", "0").strip()
-    if mode not in ("shadow", "1"):
-        return summary
     found = {k: len(find_meta_sentences(getattr(summary, k) or "")) for k in ("summary", "bluf")}
     if not any(found.values()):
         return summary
-    _log.info("summary_meta_sentence", article_id=article_id, mode=mode, **found)
-    if mode != "1":
-        return summary
+    _log.info("summary_meta_sentence", article_id=article_id, **found)
     update = {k: strip_meta_sentences(getattr(summary, k)) for k, n in found.items() if n}
     return summary.model_copy(update=update)
 
@@ -1242,8 +1233,8 @@ def _build_briefing(
         _precision = event_date_precision(_ev if _rule_filled else summary.event_date, _ev, _basis)
         if _precision:
             metadata["event_date_precision"] = _precision
-    elif _basis == "relative" and event_date_month_form_enabled():
-        # EVENT_DATE_MONTH_FORM=1: 相対表現だけで日付が定まらない記事も basis/precision を残す
+    elif _basis == "relative":
+        # 相対表現だけで日付が定まらない記事も basis/precision を残す
         metadata["event_date_basis"] = _basis
         metadata["event_date_precision"] = event_date_precision(None, None, _basis)
     if _comp:

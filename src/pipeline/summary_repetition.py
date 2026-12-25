@@ -13,11 +13,10 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 import sys
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -25,9 +24,6 @@ from src.logging_config import get_logger
 from src.tools.sentences import SENTENCE_PATTERN
 
 _log = get_logger(__name__)
-
-GuardMode = Literal["0", "shadow", "1"]
-GUARD_ENV = "SUMMARY_REPETITION_GUARD"
 
 #: 同じ文がこの回数以上出たら繰り返し
 SENTENCE_REPEAT_MIN = 3
@@ -118,16 +114,6 @@ def check_summary_output(output: BaseModel | Mapping[str, Any]) -> list[Repetiti
     return matches
 
 
-def guard_mode() -> GuardMode:
-    """``SUMMARY_REPETITION_GUARD`` (既定 shadow)。未知の値は shadow。"""
-    raw = os.environ.get(GUARD_ENV, "shadow").strip().lower()
-    if raw in ("0", "off"):
-        return "0"
-    if raw in ("1", "on"):
-        return "1"
-    return "shadow"
-
-
 def _truncated[S: BaseModel](output: S, matches: list[RepetitionMatch]) -> S:
     update = {m.field: truncate_repetition(str(getattr(output, m.field))) for m in matches}
     return output.model_copy(update=update)
@@ -141,29 +127,23 @@ async def guard_summary_repetition[S: BaseModel](
     article_id: str | None = None,
     model: str = "",
 ) -> S:
-    """旗に従い繰り返しを記録 (shadow) / 1 回作り直し→なお残れば切り詰め (1)。
+    """繰り返しを検出し 1 回作り直し→なお残れば切り詰める (常時 ON)。
 
     何も検出されなければ入力をそのまま返す (挙動不変)。``regenerate(temperature)`` は同じ
     プロンプトで引き直す関数。
     """
-    mode = guard_mode()
-    if mode == "0":
-        return summary
     matches = check_summary_output(summary)
     if not matches:
         return summary
     for m in matches:
         _log.warning(
             "summary_repetition_detected",
-            mode=mode,
             article_id=article_id,
             field=m.field,
             repeat_count=m.count,
             sentence_chars=m.sentence_chars,
             model=model,
         )
-    if mode == "shadow":
-        return summary
     retried = await regenerate(base_temperature + RETRY_TEMPERATURE_DELTA)
     if not check_summary_output(retried):
         _log.info("summary_repetition_retry_clean", article_id=article_id, retries=1)

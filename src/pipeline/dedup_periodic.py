@@ -13,14 +13,9 @@
 from __future__ import annotations
 
 import difflib
-import os
 import re
-from typing import Literal
 
 from src.cti.roundup_detector import report_period
-
-PERIODIC_EXEMPT_ENV = "DEDUP_PERIODIC_EXEMPT"
-Mode = Literal["0", "shadow", "1"]
 
 #: 日付を除いた見出しの骨格がこの割合以上同じなら「同じ定型の発表」とみなす。
 _SKELETON_MIN_RATIO = 0.9
@@ -69,16 +64,6 @@ _ISSUE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _NON_WORD = re.compile(r"[\W_]+", re.UNICODE)
-
-
-def periodic_mode() -> Mode:
-    """``DEDUP_PERIODIC_EXEMPT`` を解決する (不明な値は 0 = 従来どおり)。"""
-    raw = os.environ.get(PERIODIC_EXEMPT_ENV, "0").strip().lower()
-    if raw == "shadow":
-        return "shadow"
-    if raw in ("1", "on", "true"):
-        return "1"
-    return "0"
 
 
 def _month_number(token: str) -> int:

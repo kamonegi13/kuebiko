@@ -259,15 +259,6 @@ flags:
   decide_by: null
   decision: '12-12 本番で v3 (利用者承認)。DEDUP_PAIR_PROBE=1 の問いを 4 択の問い v3 (Gemma 4 の書式) に替える。12-12 の追補 (dedup_suppression_1212 §5): 同じ 117 組で v3 は 外す側の別 97.2%・抑止のまま側の同一 86.4% (v2 は 98.2%・66.1%)・AUC 0.975 (v2 は 0.914)・残る抑止の誤り (重み付き) 8.9% (v2 22.9%)。事前登録の 2 条件を満たす。適用は利用者判断'
   doc: docs/replay_prereg/dedup_suppression_1212.md §5
-- name: DEDUP_PERIODIC_EXEMPT
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: 過去のデータの当て直しで合格 (11-27) → 1
-  doc: docs/replay_prereg/shadow_replay_1127.md
 - name: DEDUP_VICTIM_ORG_V2
   code_default: '0'
   compose_default: shadow
@@ -889,15 +880,6 @@ flags:
   decide_by: null
   decision: 30 日 1,616 版のうち 91 版 (5.6%) でカタログに版が増える (増えるのは原文に在る値だけ、11-28)
   doc: CLAUDE.md §7 (11-28)
-- name: EVENT_DATE_MONTH_FORM
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: EVENT_DATE_PUBLICATION_AS_EVENT
   code_default: '1'
   compose_default: null
@@ -1537,15 +1519,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: PREFETCH_RESOLVE_PUBLISHED
-  code_default: '0'
-  compose_default: '0'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: '12-12 本番で 1 (利用者承認)。代用の公開日が残る記事が 166 件 (取り込み 11-18 以降、一覧型の媒体が中心)。解決できないときは代用値のままで害が小さい。P0-14 (11-27 取り込み)'
-  doc: CLAUDE.md §7 (11-05)
 - name: PROBE_THRESHOLDS_TABLE
   code_default: '1'
   compose_default: '1'
@@ -1825,15 +1798,6 @@ flags:
   decide_by: null
   decision: 12-25 v8r8 切替で 0 確定 (48h 監視後に撤去)
   doc: コード (docstring)
-- name: SUMMARY_META_GUARD
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: 過去のデータの当て直しで合格 (11-27) → 1
-  doc: docs/replay_prereg/shadow_replay_1127.md
 - name: ACH_COUNT_INVARIANT
   code_default: '0'
   compose_default: '0'
@@ -1852,15 +1816,6 @@ flags:
   decide_by: null
   decision: 影の記録のみ (出力不変)。要約の識別子が本文に無い件数をログに出す
   doc: docs/design/s27_upstream_first_plan_1217.md §3
-- name: SUMMARY_REPETITION_GUARD
-  code_default: shadow
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-17)
 - name: SYNTHESIS_GEO_RESERVE
   code_default: ''
   compose_default: null

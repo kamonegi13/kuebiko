@@ -11,7 +11,6 @@ from structlog.testing import capture_logs
 
 from src.pipeline.summary import SummaryOutput
 from src.pipeline.summary_repetition import (
-    GUARD_ENV,
     RETRY_TEMPERATURE_DELTA,
     check_summary_output,
     find_repetition,
@@ -82,8 +81,7 @@ def test_truncate_without_repetition_is_noop() -> None:
     )
 
 
-async def _run(mode: str, monkeypatch: pytest.MonkeyPatch, retry: SummaryOutput) -> Any:
-    monkeypatch.setenv(GUARD_ENV, mode)
+async def _run(retry: SummaryOutput) -> Any:
     regen = AsyncMock(return_value=retry)
     bad = _summary(summary="最初の文章はこうです。" + _S * 20)
     with capture_logs() as logs:
@@ -93,27 +91,20 @@ async def _run(mode: str, monkeypatch: pytest.MonkeyPatch, retry: SummaryOutput)
     return bad, got, regen, logs
 
 
-async def test_shadow_logs_and_leaves_output_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    bad, got, regen, logs = await _run("shadow", monkeypatch, _summary())
+async def test_uses_clean_retry() -> None:
+    clean = _summary(summary="作り直した正常な要約です。")
+    _, got, regen, logs = await _run(clean)
 
-    assert got is bad
-    regen.assert_not_called()
+    assert got is clean
+    regen.assert_awaited_once_with(pytest.approx(0.3 + RETRY_TEMPERATURE_DELTA))
     ev = [x for x in logs if x["event"] == "summary_repetition_detected"]
     assert len(ev) == 1 and ev[0]["repeat_count"] == 20 and ev[0]["field"] == "summary"
     assert _S not in json.dumps(logs, ensure_ascii=False)
 
 
-async def test_on_uses_clean_retry(monkeypatch: pytest.MonkeyPatch) -> None:
-    clean = _summary(summary="作り直した正常な要約です。")
-    _, got, regen, _ = await _run("1", monkeypatch, clean)
-
-    assert got is clean
-    regen.assert_awaited_once_with(pytest.approx(0.3 + RETRY_TEMPERATURE_DELTA))
-
-
-async def test_on_truncates_when_retry_still_repeats(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_truncates_when_retry_still_repeats() -> None:
     still_bad = _summary(summary=_S * 9)
-    bad, got, regen, logs = await _run("1", monkeypatch, still_bad)
+    bad, got, regen, logs = await _run(still_bad)
 
     assert regen.await_count == 1
     assert got.summary == "最初の文章はこうです。" + _S
@@ -121,15 +112,7 @@ async def test_on_truncates_when_retry_still_repeats(monkeypatch: pytest.MonkeyP
     assert any(x["event"] == "summary_repetition_truncated" and x["retries"] == 1 for x in logs)
 
 
-async def test_off_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    bad, got, regen, logs = await _run("0", monkeypatch, _summary())
-
-    assert got is bad and logs == []
-    regen.assert_not_called()
-
-
-async def test_clean_output_is_untouched_in_on_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(GUARD_ENV, "1")
+async def test_clean_output_is_untouched() -> None:
     ok = _summary()
     regen = AsyncMock()
 
