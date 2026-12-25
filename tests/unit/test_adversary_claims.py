@@ -29,8 +29,10 @@ research:
   hosts: [vendor.kuebiko.example]
 """
 MFA = "https://www.ministry.kuebiko.example/eng/rss.xml"
-# ccTLD (.ru) で hostile になる host (実在しない example のサブドメイン)
-HOSTILE_FEED = "https://news.example.ru/rss"
+# 独立系ニュース想定 (.ru ccTLD だが source_tier は news — 信頼性の枠は付けない)
+GENERIC_RU_FEED = "https://news.example.ru/rss"
+STATE_MEDIA_FEED = "https://www.state.kuebiko.example/rss"
+VENDOR_FEED = "https://vendor.kuebiko.example/feed/"
 
 
 @pytest.fixture(autouse=True)
@@ -59,9 +61,11 @@ class TestTier:
 
 
 class TestFraming:
-    def test_needed_for_adversary_official_and_hostile_hosts(self) -> None:
+    def test_needed_for_adversary_official_and_state_media_only(self) -> None:
         assert ac.needs_untrusted_framing("MFA", MFA)
-        assert ac.needs_untrusted_framing("News", HOSTILE_FEED, "https://news.example.ru/a/1")
+        assert ac.needs_untrusted_framing("State", STATE_MEDIA_FEED)
+        assert not ac.needs_untrusted_framing("News", GENERIC_RU_FEED, "https://news.example.ru/a")
+        assert not ac.needs_untrusted_framing("Vendor", VENDOR_FEED)
         assert not ac.needs_untrusted_framing("CISA", "https://www.cisa.gov/feed", "")
 
     def test_wrapper_reuses_the_shared_instruction_notice(self) -> None:
@@ -84,12 +88,18 @@ class TestBriefingFraming:
         )
 
     def test_shadow_leaves_body_unchanged(self) -> None:
-        art = self._article(HOSTILE_FEED, "https://news.example.ru/a")
+        art = self._article(STATE_MEDIA_FEED, "https://www.state.kuebiko.example/a")
         assert _frame_untrusted_body(art, "BODY") == "BODY"
 
-    def test_on_wraps_hostile_body_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_on_wraps_state_media_only_not_generic_ru_or_research(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setenv(ac.PROMPT_FRAMING_ENV, "1")
-        hostile = self._article(HOSTILE_FEED, "https://news.example.ru/a")
+        state = self._article(STATE_MEDIA_FEED, "https://www.state.kuebiko.example/a")
+        ru_news = self._article(GENERIC_RU_FEED, "https://news.example.ru/a")
+        vendor = self._article(VENDOR_FEED, "https://vendor.kuebiko.example/a")
         ordinary = self._article("https://www.cisa.gov/feed", "https://www.cisa.gov/a")
-        assert UNTRUSTED_TEXT_NOTICE in _frame_untrusted_body(hostile, "BODY")
+        assert UNTRUSTED_TEXT_NOTICE in _frame_untrusted_body(state, "BODY")
+        assert _frame_untrusted_body(ru_news, "BODY") == "BODY"
+        assert _frame_untrusted_body(vendor, "BODY") == "BODY"
         assert _frame_untrusted_body(ordinary, "BODY") == "BODY"

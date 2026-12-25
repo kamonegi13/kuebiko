@@ -304,7 +304,7 @@ class TestClassifierFailuresNeverBreakFetching:
         def boom(*_a: object, **_k: object) -> None:
             raise RuntimeError("boom")
 
-        monkeypatch.setattr(ac, "classify_host", boom)
+        monkeypatch.setattr(ac, "classify_source_tier", boom)
         assert ac.needs_untrusted_framing("t", "https://www.cisa.gov/f", "https://www.cisa.gov/a")
 
 
