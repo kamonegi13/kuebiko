@@ -295,7 +295,7 @@ async def _summarize_and_build(
         published=llm_report_date(_published),
         candidates=_candidates,
         # 本文が空/極短のときの代替入力 (旧 analysis_axes の fallback 復元、監査 2026-08-01)
-        summary_text=summary.summary,
+        summary_text=body if extraction_failure_reason in DENIED_REASONS else summary.summary,
     )
     if _j is not None:
         _pmesii = list(summary.pmesii_axes or [])
@@ -340,6 +340,18 @@ async def _summarize_and_build(
                 "pmesii_axes": _pmesii,
                 "routing_flags": _rf,
             }
+        )
+
+    # 取得拒否 (host_blocked / access_denied) 記事は概要しか無いため、LLM の推測・追記を
+    # 決定論で差し替える (classify_judgment 後・後続の軸/IOC/entity/_build_briefing 前)。
+    if extraction_failure_reason in DENIED_REASONS:
+        from src.pipeline.denied_body_grounding import clamp_denied_summary
+
+        summary = clamp_denied_summary(
+            summary,
+            original_title=article.title or "",
+            body=body,
+            article_id=article.id,
         )
 
     # b3. M3b 段1 (2026-10-10): 重要度の再設計の軸を inline で先取りする。この軸は
@@ -1029,9 +1041,11 @@ def _build_briefing(
     # 取りこぼしの補完 (VICTIM_COUNTRY_FILL、既定 shadow、2026-10-22): LLM が国を出さなかった
     # 速報のサイバー記事に、確実な根拠 (日本の法人格・開示文の定型・過去の同一組織) がある
     # ときだけ国を足す。shadow は埋める値をログに出すだけ。raw には出所 (inferred:規則) を残す。
-    country_iso, country_raw = _fill_victim_country(
-        summary, article.title or "", country_iso, country_raw, article_id=article.id
-    )
+    # 取得拒否記事は見出し+概要に無い被害国を推測で補わない。
+    if extraction_failure_reason not in DENIED_REASONS:
+        country_iso, country_raw = _fill_victim_country(
+            summary, article.title or "", country_iso, country_raw, article_id=article.id
+        )
     # 状態分離監査 2026-07-16: T 軸は廃止 (書かない)、I-infra は NISC 写像の決定論
     # フロアで補強する (決定論供給は枯れない — feed_default だけが生き残った実測の一般化)。
     merged_axes = _final_pmesii_axes(
@@ -1179,17 +1193,21 @@ def _build_briefing(
     )
     # T8: 発表の出所の記事で LLM が日付を出さなかったら、決定論の規則が報道日 + disclosed を付ける
     # (EVENT_DATE_SOURCE_RULE_ONLY、既定 0)。出所の判定はこの規則が唯一の出どころ。
-    _ev, _basis, _rule_filled = apply_source_rule_event_date(
-        _ev,
-        _basis,
-        report_date=report_date_jst(min(_ref_dt, datetime.now(UTC))),
-        article_id=str(getattr(article, "id", "") or ""),
-        article_type=summary.article_type,
-        category=summary.category,
-        feed_title=article.feed_title,
-        feed_url=article.feed_url,
-        account_class=article.account_class or None,
-    )
+    # 取得拒否記事は報道日で発生日を推測補完しない。
+    if extraction_failure_reason in DENIED_REASONS:
+        _rule_filled = False
+    else:
+        _ev, _basis, _rule_filled = apply_source_rule_event_date(
+            _ev,
+            _basis,
+            report_date=report_date_jst(min(_ref_dt, datetime.now(UTC))),
+            article_id=str(getattr(article, "id", "") or ""),
+            article_type=summary.article_type,
+            category=summary.category,
+            feed_title=article.feed_title,
+            feed_url=article.feed_url,
+            account_class=article.account_class or None,
+        )
     if _ev:
         metadata["event_date"] = _ev
         # 発表そのものが出来事の種別 (当局の発表・流出サイト・勧告) は reported → disclosed。
