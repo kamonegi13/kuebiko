@@ -166,8 +166,8 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
     ModelCapability("gemma4:31b"),
 )
 
-#: 常駐の 2 枠のいまの中身 (s26 / n20 に替わるときはここの 1 行を変える)
-RESIDENT_SLOTS: Final[dict[Slot, str]] = {"S": "kuebiko-sft:s26r", "N": "kuebiko-sft:n20rd"}
+#: 常駐 2 枠の現在値 (s26r は exception_until=_S26R_FALLBACK_DEADLINE で戻し先として保持)
+RESIDENT_SLOTS: Final[dict[Slot, str]] = {"S": "kuebiko-sft:s27det28c", "N": "kuebiko-sft:n20rd"}
 
 #: 既定値 (``BUILTIN_MODEL_TIERS``) の元。fast / reasoning / dialog = S、narrative = N
 _TIER_SLOTS: Final[dict[str, Slot]] = {

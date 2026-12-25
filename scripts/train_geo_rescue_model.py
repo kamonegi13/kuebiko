@@ -147,6 +147,7 @@ def main() -> None:
         choices=[PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4],
         default=PROBE_FORMAT_GEMMA3,
     )
+    ap.add_argument("--probe-model", default=PROBE_MODEL)
     a = ap.parse_args()
     probes: dict[str, Any] | None = None
     if a.probes:
@@ -194,7 +195,7 @@ def main() -> None:
             f"fold ごとに学習側で重み付き誤救済 <= {FALSE_RESCUE_CAP} の範囲の回収最大の閾値を選び、"
             "その中央値 (learned.py と同じ決め方)"
         ),
-        "probe_model": PROBE_MODEL,
+        "probe_model": a.probe_model,
         "probe_format": a.probe_format,
         "probe_source": a.probes or "replay_s26r+qall_s26r",
         "probe_mask": a.mask,

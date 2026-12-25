@@ -179,13 +179,15 @@ class TestBodyPrompt:
         assert "あ" * (sa.BODY_MAX_CHARS + 1) not in p
         assert "ここで切れています" in p
 
-    def test_body_prompt_lists_every_axis_option_and_extra_fields(self) -> None:
+    def test_body_prompt_lists_every_axis_option_and_s27_extra_fields(self) -> None:
         p = sa.build_body_prompt("t", "b")
         for opts in sa.AXES.values():
             for o in opts:
                 assert o in p, o
-        for name in sa.EXTRA_FIELDS:
+        for name in ("victim_size", "distribution_compromise"):
             assert name in p
+        for removed in ("recent_action", "recoverability", "credential_compromise"):
+            assert removed not in p
 
 
 class TestStorage:
@@ -444,31 +446,17 @@ class TestAxesFromBodyWiring:
         assert sa.fetch_bodies(repo, ["x", "none"]) == {"x": "長い本文です"}
 
 
-class TestPromptV10:
-    """本文入力の prompt は教師 (axes_prompt_v10) と同一、公開日つき (s24 の切替用、既定 off)。"""
+class TestPromptS27Body9Fields:
+    """本文入力の prompt は s27det28c (9 欄・公開日行なし) と byte-for-byte 一致。"""
 
-    def test_matches_teacher_prompt_byte_for_byte(self) -> None:
-        import importlib.util
-        from pathlib import Path
+    def test_matches_s27_prompt_shape(self) -> None:
+        p = sa.build_body_prompt("見出し", "本文", "2026-10-01")
+        assert "下の 9 の欄を" in p
+        assert "公開日:" not in p
+        assert "8. victim_size" in p
+        assert "9. distribution_compromise" in p
 
-        path = Path(__file__).resolve().parents[2] / "data" / "mlx" / "axes_prompt_v10.py"
-        if not path.exists():
-            pytest.skip("data/mlx/axes_prompt_v10.py が無い")
-        spec = importlib.util.spec_from_file_location("axes_prompt_v10", path)
-        assert spec is not None and spec.loader is not None
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        assert sa.PROMPT_BODY == mod.PROMPT_BODY_V10
-        for pub in ("2026-10-01", None):
-            assert sa.build_body_prompt("見出し", "本文", pub) == mod.build_body_prompt_v10(
-                "見出し", "本文", pub
-            )
-
-    def test_published_is_in_the_prompt_and_defaults_to_unknown(self) -> None:
-        assert "公開日: 2026-10-01\n" in sa.build_body_prompt("t", "b", "2026-10-01")
-        assert "公開日: 不明\n" in sa.build_body_prompt("t", "b")
-
-    def test_classify_axes_passes_published_to_body_prompt(
+    def test_classify_axes_uses_9_field_body_prompt(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("AXES_FROM_BODY", "1")

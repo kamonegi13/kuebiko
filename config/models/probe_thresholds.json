@@ -63,5 +63,20 @@
     "thin_body_judge": {
       "main": 0.5621765008857981
     }
+  },
+  "kuebiko-sft:s27det28c@gemma4": {
+    "assign_evidence_judge": {
+      "main": 0.9241418152779357
+    },
+    "org_identity_judge": {
+      "event_logit": 7.750000042317017,
+      "org_logit": 8.875000253770324
+    },
+    "pir_focus_claim_judge": {
+      "main": 0.9626731118526922
+    },
+    "thin_body_judge": {
+      "main": 0.22270013882530884
+    }
   }
 }

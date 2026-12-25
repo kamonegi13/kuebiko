@@ -71,7 +71,12 @@ GEO_JUDGE_THRESHOLD_BY_MODEL: dict[str, float] = {"kuebiko-sft:s26r": 0.3}
 #: 「現行 (Gemma 3・0.3) の重み付き誤救済 14.4% 以下で回収最大」を選んだ:
 #: 0.1 = 回収 0.767・誤救済 12.6% (現行 0.746・14.4%)。
 #: **同じ標本で選んだ事後の値** (data/eval/probe_format_gemma4/geo_threshold.py、2026-11-28)
-GEO_JUDGE_THRESHOLD_BY_MODEL_GEMMA4: dict[str, float] = {"kuebiko-sft:s26r": 0.1}
+GEO_JUDGE_THRESHOLD_BY_MODEL_GEMMA4: dict[str, float] = {
+    "kuebiko-sft:s26r": 0.1,
+    # s27det28c: 同じ 429 行 (pir==high OR cues & qw>=t) で w_recall 0.787 / w_fpr 0.093
+    # (s26r@0.10: 0.768 / 0.097 を回収・誤救済とも上回る)
+    "kuebiko-sft:s27det28c": 0.03,
+}
 _THRESHOLDS_BY_FORMAT: dict[str, dict[str, float]] = {
     PROBE_FORMAT_GEMMA3: GEO_JUDGE_THRESHOLD_BY_MODEL,
     PROBE_FORMAT_GEMMA4: GEO_JUDGE_THRESHOLD_BY_MODEL_GEMMA4,

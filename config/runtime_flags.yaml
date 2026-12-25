@@ -442,7 +442,7 @@ flags:
   doc: CLAUDE.md §7 (11-28)
 - name: TITLE_TRANSLATE_VIA_N
   code_default: '0'
-  compose_default: null
+  compose_default: '0'
   prod_expected: null
   values: 0|retry|all
   state: 'off'
@@ -451,7 +451,7 @@ flags:
   doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: DEDUP_CLUSTER_SKIP
   code_default: '1'
-  compose_default: null
+  compose_default: '1'
   prod_expected: null
   values: 0|1
   state: 'off'

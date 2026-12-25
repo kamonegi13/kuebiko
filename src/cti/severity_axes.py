@@ -206,18 +206,17 @@ BODY_MAX_CHARS = 12000
 #: 本文入力版の出力上限 (7 欄 → 12 欄で増える分、要約版 (400) より少し多く取る)
 _BODY_MAX_TOKENS = 550
 
-#: 本文入力版の prompt (``AXES_FROM_BODY=1``、s24 から版 10)。教師 (``data/mlx/axes_prompt_v10.py``)
-#: と**完全に同じ文字列** — 定義文は欄ごとに『分からないとき』の値を持ち、入力に記事の公開日
-#: (``{published}``、無ければ「不明」) を含む。⚠ 旧版 (s23、``PROMPT`` の定義を再利用) とは別物で、
-#: v10 で学習していないモデルには使わない (既定 ``AXES_FROM_BODY=0`` では呼ばれない)。
+#: 本文入力版の prompt (``AXES_FROM_BODY=1``、s27 切替で 9 欄版へ更新:
+#: 公開日行・recent_action・recoverability・credential_compromise を除去し、
+#: ``dataset_s27_rb8_det28c`` の教師プロンプトと完全一致。DB 列と ``SeverityAxes`` の任意欄は
+#: 過去行・s26r 戻し先の後方互換のため保持する)。
 PROMPT_BODY = (
-    "あなたは CTI アナリストです。次の記事が報じる事象について、下の 12 の欄を\n"
+    "あなたは CTI アナリストです。次の記事が報じる事象について、下の 9 の欄を\n"
     "**記事に書かれた事実だけから**選んでください。推測で埋めず、書かれていなければ各欄の『分からないとき』の値を\n"
     "選ぶこと。重要かどうか・日本に関係するかは判断しない (別の工程で扱う)。\n"
     "\n"
     "# 記事\n"
     "見出し: {title}\n"
-    "公開日: {published}\n"
     "本文:\n"
     "{body}{cut}\n"
     "\n"
@@ -278,19 +277,10 @@ PROMPT_BODY = (
     "   - enterprise_product: 企業で広く使われる製品・サービスの脆弱性 (ネットワーク機器・サーバ製品・SaaS 等)\n"  # noqa: E501
     "   - general_org: 上記以外の企業・団体 / individuals: 個人・消費者 / not_applicable: 標的がない\n"  # noqa: E501
     "   分からないとき: 組織が書かれていれば general_org、組織も製品も無ければ not_applicable\n"
-    "8. recent_action (直近の行動。true/false)\n"
-    "   本文に書かれた行為 (攻撃・悪用・被害) の**発生日、または進行中であること**が、記事の公開日から 7 日以内か。\n"  # noqa: E501
-    "   記事の公開日と行為の発生日は別物で、公開日が新しくても行為が古い (過去の事案の分析・まとめ) なら false。\n"  # noqa: E501
-    "   発生日も進行中の記述も本文に無いときは false\n"
-    "9. victim_size (被害組織の規模)\n"
+    "8. victim_size (被害組織の規模)\n"
     "   large: 大企業・大規模組織・中央省庁 / medium: 中堅の組織・地方自治体 / small: 小規模な組織・個人\n"  # noqa: E501
     "   none: 被害組織がいない / unknown: 書かれていない\n"
-    "10. recoverability (回復の見込み、NCISS の考え方)\n"
-    "   regular: 通常の手順で回復 / extended: 長期間・外部の支援が要る / not_recoverable: 回復できない\n"  # noqa: E501
-    "   (漏えいしたデータの公開など) / not_applicable: 被害なし / unknown: 書かれていない\n"
-    "11. credential_compromise (管理者などの認証情報・鍵・トークンが盗まれたか。true/false。公開状態で露出して\n"  # noqa: E501
-    "   いるだけで盗まれたと書かれていなければ false)\n"
-    "12. distribution_compromise (配布経路の汚染。true/false)\n"
+    "9. distribution_compromise (配布経路の汚染。true/false)\n"
     "   正規のソフトウェア・パッケージの公式な配布経路 (リリースの仕組み・更新サーバ・正規の\n"
     "   パッケージの公開アカウント) から悪性の版が配られたことが本文で確認できるか。名前を似せた\n"
     "   偽のパッケージ・攻撃者が自分で公開したパッケージは false\n"

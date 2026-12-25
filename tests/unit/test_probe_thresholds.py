@@ -29,12 +29,13 @@ def test_every_probe_step_is_fast_tier() -> None:
         assert STEP_REGISTRY[step].tier is Tier.FAST
 
 
-#: BUILTIN の fast (常駐の S) も 4 つの probe の較正を持つこと。11-17 に S が s26r になり、
-#: s24ci65 で xfail だった穴 (P0-04) は s26r の較正 (data/eval/probe_calib/) で埋まった
+#: BUILTIN の fast (常駐の S) も 4 つの probe の較正を持つこと。
+#: 現行 S (s27 以降) は Gemma 4 形式 (DECISION_PROBE_GEMMA4_FORMAT=1) 専用のため @gemma4 を検査
 _BUILTIN_FAST = BUILTIN_MODEL_TIERS[Tier.FAST.value]
+_REQUIRED_KEYS = (*DEPLOYED_MODELS, f"{_BUILTIN_FAST}@gemma4")
 
 
-@pytest.mark.parametrize("model", sorted({*DEPLOYED_MODELS, _BUILTIN_FAST}))
+@pytest.mark.parametrize("model", sorted(set(_REQUIRED_KEYS)))
 def test_deployed_models_have_all_four_probes(model: str) -> None:
     assert missing_entries(model, load_thresholds()) == []
 

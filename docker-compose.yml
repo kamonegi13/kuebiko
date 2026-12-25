@@ -337,6 +337,9 @@ services:
       DEDUP_CVE_SET: ${DEDUP_CVE_SET:-shadow}
       # 中国語のまま残った和訳見出しの作り直し (11-28 監査 P14)。shadow = 検出のログのみ
       TITLE_ZH_RETRY: ${TITLE_ZH_RETRY:-shadow}
+      # s27 切替の構造対策 (986a90fd): 入口の題名のみ dedup 停止 / 非日本語見出し翻訳を N 枠へ一元化
+      DEDUP_CLUSTER_SKIP: ${DEDUP_CLUSTER_SKIP:-1}
+      TITLE_TRANSLATE_VIA_N: ${TITLE_TRANSLATE_VIA_N:-0}
       # --- s24c 切替の旗 (2026-10-22、data/eval/S24c_switch_runbook.md)。**既定はすべて現行 (s23i) の挙動**。
       # モデル割当 (UI「設定 → モデル」) と同時に揃える。片方だけ上げた状態は避ける
       # 深刻度の軸を本文入力 + 公開日つきの v10 に (s24 系で学習。detect ML の差し替えと同時)
