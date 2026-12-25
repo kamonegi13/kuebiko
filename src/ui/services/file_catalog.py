@@ -262,7 +262,7 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
         "状況総括 (synthesis)",
         "横断パターン v10 (パターンごとの文)",
         "判定をコードが地域×種別でまとめたパターンごとに 1〜2 文・見出し・注視点だけを書かせる。"
-        "旗 SYNTHESIS_PATTERNS=1 / shadow のときだけ使う (既定 off、pattern_render.py)",
+        "横断パターン版の状況総括プロンプト (pattern_render.py)",
     ),
     "prompts/synthesis/overall_assessment.j2": FileInfo(
         "状況総括 (synthesis)",

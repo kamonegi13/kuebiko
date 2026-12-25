@@ -1,9 +1,8 @@
-"""パターン版の描画・旗 (SYNTHESIS_PATTERNS)・現行との同一性。LLM は fake。"""
+"""パターン版の描画・フォールバック (常時 ON)。LLM は fake。"""
 
 from __future__ import annotations
 
 from datetime import timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,7 +11,7 @@ from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded import pattern_render
 from src.synthesis.grounded.estimate import Estimate
 from src.synthesis.grounded.pattern_render import PatternItem, WirePatterns
-from src.synthesis.grounded.render import _WireSections, render_sections
+from src.synthesis.grounded.render import _WireSections, _WireSectionsCoT, render_sections
 from tests.unit.n20_t5_fixtures import BASE_TS
 from tests.unit.synthesis_pattern_fixtures import BREACH, JP, attrs, j
 
@@ -85,25 +84,14 @@ def test_prompt_has_patterns_marks_and_json_contract() -> None:
 
 
 @pytest.mark.asyncio
-async def test_flag_off_does_not_touch_patterns(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SYNTHESIS_PATTERNS", raising=False)
-    llm = _LLM()
-    out = await _render(llm)
-    assert llm.schemas == [_WireSections]
-    assert out.weight_section == "旧"
-
-
-@pytest.mark.asyncio
-async def test_on_without_attrs_uses_current_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+async def test_on_without_attrs_uses_current_path() -> None:
     llm = _LLM()
     out = await render_sections(llm=llm, est=_est(), period_label=LABEL)  # type: ignore[arg-type]
-    assert llm.schemas == [_WireSections] and out.weight_section == "旧"
+    assert llm.schemas == [_WireSectionsCoT] and out.weight_section == "旧"
 
 
 @pytest.mark.asyncio
-async def test_on_renders_patterns_sections(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+async def test_on_renders_patterns_sections() -> None:
     llm = _LLM()
     out = await _render(llm)
     assert llm.schemas == [WirePatterns]
@@ -117,10 +105,7 @@ async def test_on_renders_patterns_sections(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.asyncio
-async def test_on_falls_back_to_deterministic_text_when_gate_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+async def test_on_falls_back_to_deterministic_text_when_gate_fails() -> None:
     bad = WirePatterns(headline="確実に拡大", patterns=[PatternItem(pattern_id="P9", text="x")])
     out = await _render(_LLM(bad))
     assert out.headline.startswith(
@@ -132,7 +117,6 @@ async def test_on_falls_back_to_deterministic_text_when_gate_fails(
 @pytest.mark.asyncio
 async def test_headline_pattern_on_puts_counts_first(monkeypatch: pytest.MonkeyPatch) -> None:
     """旗 1: 第 1 文は件数 (コード)、第 2 文は LLM の構図の文 (名前不要)。"""
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     monkeypatch.setenv("SYNTHESIS_HEADLINE_PATTERN", "1")
     good = WirePatterns(headline="国内の侵害の公表が続いた。二文目は捨てる。", patterns=[])
     out = await _render(_LLM(good))
@@ -145,7 +129,6 @@ async def test_headline_pattern_on_puts_counts_first(monkeypatch: pytest.MonkeyP
 async def test_headline_pattern_on_gate_failure_keeps_count_sentence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     monkeypatch.setenv("SYNTHESIS_HEADLINE_PATTERN", "1")
     out = await _render(_LLM(WirePatterns(headline="確実に拡大", patterns=[])))
     assert out.headline.startswith("日本の侵害・情報漏えい 3 件 (うち S3 1)")
@@ -168,8 +151,7 @@ def test_headline_pattern_prompt_drops_subject_requirement(
 
 
 @pytest.mark.asyncio
-async def test_on_quiet_day_skips_llm(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+async def test_on_quiet_day_skips_llm() -> None:
     llm = _LLM()
     out = await _render(llm, {})  # 属性なし = パターンが立たない
     assert llm.schemas == []
@@ -178,41 +160,15 @@ async def test_on_quiet_day_skips_llm(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_on_llm_failure_falls_back_to_current(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+async def test_on_llm_failure_falls_back_to_current() -> None:
     llm = _LLM(fail=True)
     out = await _render(llm)
-    assert llm.schemas == [WirePatterns, _WireSections]
-    assert out.weight_section == "旧"
-
-
-@pytest.mark.asyncio
-async def test_shadow_delivers_current_and_logs(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "shadow")
-    monkeypatch.setenv("SYNTHESIS_PATTERNS_SHADOW_DIR", str(tmp_path))
-    seen: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(pattern_render._log, "info", lambda e, **kw: seen.append((e, kw)))
-    llm = _LLM()
-    out = await _render(llm)
-    assert llm.schemas == [_WireSections, WirePatterns]
-    assert out.weight_section == "旧"
-    event, kw = seen[-1]
-    assert event == "synthesis_pattern_render_shadow"
-    assert kw["patterns"] == 1 and kw["llm_called"] is True
-
-
-@pytest.mark.asyncio
-async def test_shadow_failure_never_affects_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "shadow")
-    out = await _render(_LLM(fail=True))
+    assert llm.schemas == [WirePatterns, _WireSectionsCoT]
     assert out.weight_section == "旧"
 
 
 @pytest.mark.asyncio
 async def test_generation_input_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     kinds: list[str] = []
     monkeypatch.setattr(
         pattern_render, "record_generation_input", lambda **kw: kinds.append(kw["product_kind"])
@@ -222,12 +178,9 @@ async def test_generation_input_recorded(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 @pytest.mark.asyncio
-async def test_notable_singleton_is_prompted_and_shown_after_patterns(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_notable_singleton_is_prompted_and_shown_after_patterns() -> None:
     from dataclasses import replace
 
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     est = _est()
     est = replace(
         est, judgments=(*est.judgments, j("s-5", "ゼータ取引所で大規模な不正流出が発生した。"))
@@ -255,12 +208,9 @@ async def test_notable_singleton_is_prompted_and_shown_after_patterns(
 
 
 @pytest.mark.asyncio
-async def test_marks_and_all_standing_lines_are_rendered(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_marks_and_all_standing_lines_are_rendered() -> None:
     from dataclasses import replace
 
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     est = _est()
     est = replace(
         est,
@@ -299,10 +249,7 @@ async def test_marks_and_all_standing_lines_are_rendered(
 
 
 @pytest.mark.asyncio
-async def test_shared_entities_become_deterministic_relations(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+async def test_shared_entities_become_deterministic_relations() -> None:
     a = {
         "s-1": attrs(
             countries=JP, kinds=BREACH, links=frozenset({"cve:CVE-2026-0001", "actor:ShadowGroup"})
@@ -322,13 +269,10 @@ async def test_shared_entities_become_deterministic_relations(
 
 
 @pytest.mark.asyncio
-async def test_notable_shown_with_s_id_and_model_answer_by_c_id_is_accepted(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_notable_shown_with_s_id_and_model_answer_by_c_id_is_accepted() -> None:
     """3 回目の不具合: 注目の事案を C 番号で見せ S 番号を求めたため、C で返されて落ちていた。"""
     from dataclasses import replace
 
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     est = _est()
     est = replace(
         est, judgments=(*est.judgments, j("s-5", "ゼータ取引所で大規模な不正流出が発生した。"))
@@ -357,12 +301,9 @@ async def test_notable_shown_with_s_id_and_model_answer_by_c_id_is_accepted(
 
 
 @pytest.mark.asyncio
-async def test_relation_lines_name_cases_by_event_headline_when_available(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_relation_lines_name_cases_by_event_headline_when_available() -> None:
     from src.storage.repo_judgment_attrs import EventHeadline
 
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
     link = frozenset({"victim_org:ベータ運輸"})
     head = (EventHeadline("ev-1", 2, "2026-11-17T00:00:00", "アルファ証券の不正アクセス事案"),)
     a = {

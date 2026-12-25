@@ -24,9 +24,7 @@ from src.assessment.claim_length import display_claim
 from src.logging_config import get_logger
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment
 from src.synthesis.grounded.length_gate import (
-    Mode,
     fit_judgment_lines,
-    length_gate_mode,
     should_drop_last_item,
 )
 from src.synthesis.grounded.occurrence_display import (
@@ -419,36 +417,23 @@ def _drop_truncated_tail(
     *,
     period_label: str,
     probe: TruncationProbe | None = None,
-    mode: Mode | None = None,
 ) -> WireJudgmentClauses:
-    """出力上限で途中まで書かれた最後の項目を使わない (2026-11-20、11-19 監査 P0-2)。
+    """出力上限で途中まで書かれた最後の項目を使わない (2026-11-20、11-19 監査 P0-2、常時 ON)。
 
     出力は headline_clause → items → watch_clause の順。上限に当たった JSON は救済で
-    括弧を閉じられ、最後の項目の文が途中で終わったまま検証を通る。旗
-    ``SYNTHESIS_LENGTH_GATE=1`` ではクライアントの上限到達の信号で判定し、信号の無い
-    クライアントと旗 0 / shadow では従来の推測 (**watch_clause が空で items がある**) を使う。
-    捨てた判定は台帳の値で描く。
+    括弧を閉じられ、最後の項目の文が途中で終わったまま検証を通る。クライアントの上限到達の
+    信号で判定し、信号の無いクライアントでは従来の推測 (**watch_clause が空で items がある**)
+    を使う。捨てた判定は台帳の値で描く。
     """
     probe = probe or TruncationProbe()
-    mode = mode or length_gate_mode()
     watch_empty = not raw.watch_clause.strip()
-    drop = should_drop_last_item(
-        has_items=bool(raw.items), watch_empty=watch_empty, probe=probe, mode=mode
-    )
-    if mode == "shadow" and probe.observed and bool(raw.items) and watch_empty != probe.truncated:
-        _log.info(
-            "synthesis_length_gate_shadow",
-            kind="truncation",
-            period=period_label,
-            heuristic=watch_empty,
-            signal=probe.truncated,
-        )
+    drop = should_drop_last_item(has_items=bool(raw.items), watch_empty=watch_empty, probe=probe)
     if not drop:
         return raw
     _log.warning(
         "synthesis_slot_truncated_item_dropped",
         period=period_label,
-        basis="signal" if mode == "on" and probe.observed else "heuristic",
+        basis="signal" if probe.observed else "heuristic",
     )
     return raw.model_copy(update={"items": raw.items[:-1]})
 
@@ -465,22 +450,9 @@ async def render_slot_sections(
 def assemble_with_gate(
     clauses: WireJudgmentClauses, *, est: Estimate, plan: RenderPlan, period_label: str
 ) -> tuple[_WireSections, SlotStats]:
-    """旗 ``SYNTHESIS_LENGTH_GATE`` に従って組む。shadow は収めた場合の件数だけを記録する。"""
-    mode = length_gate_mode()
-    sections, stats = assemble_sections(clauses, est=est, plan=plan, fit=mode == "on")
+    """長さの関門を適用して節を組む (常時 ON)。"""
+    sections, stats = assemble_sections(clauses, est=est, plan=plan, fit=True)
     _log.info("synthesis_slot_render", period=period_label, **stats.__dict__)
-    if mode == "shadow":
-        fitted, fstats = assemble_sections(clauses, est=est, plan=plan, fit=True)
-        if fstats.compacted or fstats.overflow_trimmed:
-            _log.info(
-                "synthesis_length_gate_shadow",
-                kind="section_fit",
-                period=period_label,
-                compacted=fstats.compacted,
-                overflow_trimmed=fstats.overflow_trimmed,
-                weight_chars=len(sections.weight_section),
-                weight_chars_fitted=len(fitted.weight_section),
-            )
     return sections, stats
 
 

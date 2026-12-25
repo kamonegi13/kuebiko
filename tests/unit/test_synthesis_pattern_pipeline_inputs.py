@@ -1,4 +1,4 @@
-"""pipeline が横断パターン版に渡す入力 (旗 off は何も引かない)。"""
+"""pipeline が横断パターン版に渡す入力 (常時 ON)。"""
 
 from __future__ import annotations
 
@@ -32,15 +32,7 @@ def _est() -> Estimate:
     return Estimate("daily", BASE_TS, BASE_TS + timedelta(days=1), (j("s-1", "a。"),))
 
 
-def test_flag_off_reads_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SYNTHESIS_PATTERNS", raising=False)
-    repo = _Repo()
-    assert _pattern_inputs(repo, _est(), now=None) == (None, ())  # type: ignore[arg-type]
-    assert repo.calls == []
-
-
-def test_flag_on_reads_attrs_since_period_start(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "shadow")
+def test_reads_attrs_since_period_start(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "src.digest.pir_brief.collect_pir_brief", lambda **_: (_ for _ in ()).throw(RuntimeError)
     )
@@ -50,6 +42,5 @@ def test_flag_on_reads_attrs_since_period_start(monkeypatch: pytest.MonkeyPatch)
     assert repo.calls == [(["s-1"], BASE_TS, BASE_TS + timedelta(days=1))]
 
 
-def test_attrs_failure_disables_patterns(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_PATTERNS", "1")
+def test_attrs_failure_disables_patterns() -> None:
     assert _pattern_inputs(_Repo(fail=True), _est(), now=None) == (None, ())  # type: ignore[arg-type]

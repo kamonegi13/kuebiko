@@ -6,7 +6,6 @@ import pytest
 
 from src.synthesis.grounded.length_gate import (
     fit_judgment_lines,
-    length_gate_mode,
     should_drop_last_item,
 )
 from src.tools.llm_truncation import TruncationProbe
@@ -17,15 +16,6 @@ FULL = [
 ]
 COMPACT = [f"【新規】判定{i}の世界の文。見立ては「x」で、その可能性がある。" for i in range(6)]
 TAIL = "そのほかの動き (根拠は本文で扱わない判定): 新規 3 件。"
-
-
-def test_mode_defaults_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SYNTHESIS_LENGTH_GATE", raising=False)
-    assert length_gate_mode() == "off"
-    monkeypatch.setenv("SYNTHESIS_LENGTH_GATE", "shadow")
-    assert length_gate_mode() == "shadow"
-    monkeypatch.setenv("SYNTHESIS_LENGTH_GATE", "1")
-    assert length_gate_mode() == "on"
 
 
 def test_fits_without_change() -> None:
@@ -68,38 +58,26 @@ def test_no_tail() -> None:
 
 
 @pytest.mark.parametrize(
-    ("mode", "observed", "cap", "watch_empty", "expected"),
+    ("observed", "cap", "watch_empty", "expected"),
     [
-        # 0 / shadow: 従来の推測 (watch が空なら捨てる)
-        ("off", True, False, True, True),
-        ("off", True, True, False, False),
-        ("shadow", True, False, True, True),
-        # 1: 信号があれば信号に従う
-        ("on", True, False, True, False),  # watch が空でも上限でなければ捨てない
-        ("on", True, True, False, True),  # watch を書いていても上限なら捨てる
-        # 1 でも信号の無いクライアントは推測に倒す
-        ("on", False, False, True, True),
-        ("on", False, False, False, False),
+        # 信号があれば信号に従う
+        (True, False, True, False),  # watch が空でも上限でなければ捨てない
+        (True, True, False, True),  # watch を書いていても上限なら捨てる
+        # 信号の無いクライアントは推測に倒す
+        (False, False, True, True),
+        (False, False, False, False),
     ],
 )
 def test_should_drop_last_item(
-    mode: str, observed: bool, cap: bool, watch_empty: bool, expected: bool
+    observed: bool, cap: bool, watch_empty: bool, expected: bool
 ) -> None:
     probe = TruncationProbe(hit_cap=cap, observed=observed)
-    assert (
-        should_drop_last_item(
-            has_items=True,
-            watch_empty=watch_empty,
-            probe=probe,
-            mode=mode,  # type: ignore[arg-type]
-        )
-        is expected
-    )
+    assert should_drop_last_item(has_items=True, watch_empty=watch_empty, probe=probe) is expected
 
 
 def test_never_drops_without_items() -> None:
     probe = TruncationProbe(hit_cap=True, observed=True)
-    assert not should_drop_last_item(has_items=False, watch_empty=True, probe=probe, mode="on")
+    assert not should_drop_last_item(has_items=False, watch_empty=True, probe=probe)
 
 
 # ---- slot render への組み込み ----
@@ -192,42 +170,21 @@ class _CapLLM:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("mode", "hit_cap", "watch", "kept"),
+    ("hit_cap", "watch", "kept"),
     [
-        ("1", True, "注視", 1),  # 信号で捨てる (推測では見逃していた)
-        ("1", False, "", 2),  # 上限でなければ watch が空でも捨てない
-        ("0", True, "注視", 2),  # 旗 0 は従来の推測
-        ("0", False, "", 1),
+        (True, "注視", 1),  # 信号で捨てる (推測では見逃していた)
+        (False, "", 2),  # 上限でなければ watch が空でも捨てない
     ],
 )
 async def test_truncation_signal_decides_the_last_item(
-    monkeypatch: pytest.MonkeyPatch, mode: str, hit_cap: bool, watch: str, kept: int
+    hit_cap: bool, watch: str, kept: int
 ) -> None:
-    monkeypatch.setenv("SYNTHESIS_LENGTH_GATE", mode)
     clauses, _ = await slot_render.generate_clauses(
         llm=_CapLLM(hit_cap=hit_cap, watch=watch),  # type: ignore[arg-type]
         est=estimate(),
         period_label=LABEL,
     )
     assert len(clauses.items) == kept
-
-
-def test_shadow_logs_fit_but_keeps_output(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNTHESIS_LENGTH_GATE", "shadow")
-    monkeypatch.setattr(render_mod, "_MOVED_SECTION_MAX", {"daily": 40})
-    monkeypatch.setattr(render_mod, "_MOVED_SECTION_MIN", {"daily": 40})
-    seen: list[tuple[str, dict[str, Any]]] = []
-    monkeypatch.setattr(slot_render._log, "info", lambda e, **kw: seen.append((e, kw)))
-    est = _many(30)
-    plan = build_render_plan(est=est, period_label=LABEL, template=slot_render.TEMPLATE_V9)
-
-    out, _ = slot_render.assemble_with_gate(
-        _clauses_for(est), est=est, plan=plan, period_label=LABEL
-    )
-
-    assert len(out.weight_section) > render_mod._SECTION_MAX_CHARS  # 出力は従来どおり
-    shadow = [kw for e, kw in seen if e == "synthesis_length_gate_shadow"]
-    assert shadow and shadow[0]["compacted"] > 0
 
 
 class _LegacyCapLLM:
@@ -242,12 +199,10 @@ class _LegacyCapLLM:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["0", "shadow", "1"])
 async def test_legacy_truncation_falls_back_to_deterministic_sections(
-    monkeypatch: pytest.MonkeyPatch, mode: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("SLOT_RENDER", "0")
-    monkeypatch.setenv("SYNTHESIS_LENGTH_GATE", mode)
 
     out = await render_mod.render_sections(
         llm=_LegacyCapLLM(),  # type: ignore[arg-type]
@@ -255,9 +210,6 @@ async def test_legacy_truncation_falls_back_to_deterministic_sections(
         period_label=LABEL,
     )
 
-    if mode == "1":
-        for name in ("headline", "weight_section", "cog_section", "pir_section"):
-            assert getattr(out, name).strip(), name  # 必須の節が埋まる
-        assert "途中で切れ" not in out.weight_section
-    else:
-        assert out.weight_section == "途中で切れ"  # 従来どおり
+    for name in ("headline", "weight_section", "cog_section", "pir_section"):
+        assert getattr(out, name).strip(), name  # 必須の節が埋まる
+    assert "途中で切れ" not in out.weight_section

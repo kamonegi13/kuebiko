@@ -720,19 +720,15 @@ async def _llm_sections(
     return raw
 
 
-def _degraded_if_on(plan: RenderPlan, est: Estimate) -> _WireSections | None:
-    """旧経路の出力が上限に当たったとき、LLM の節を捨てて部品なしの決定論の組み立てに倒す。
+def _degraded_if_on(plan: RenderPlan, est: Estimate) -> _WireSections:
+    """旧経路の出力が上限に当たったとき、部品なしの決定論の組み立てに倒す (常時 ON)。
 
-    旗 ``SYNTHESIS_LENGTH_GATE=1`` のときだけ (shadow は記録のみ、2026-11-20)。救済された JSON は
-    後ろの節が空のまま検証を通るため、作り直し (LLM の再試行はしない) で 6 節を埋める。
+    救済された JSON は後ろの節が空のまま検証を通るため、作り直し (LLM の再試行はしない) で
+    6 節を埋める。
     """
-    from src.synthesis.grounded.length_gate import length_gate_mode
     from src.synthesis.grounded.slot_render import WireJudgmentClauses, assemble_sections
 
-    mode = length_gate_mode()
-    _log.warning("synthesis_render_degraded", period_type=est.period_type, mode=mode)
-    if mode != "on":
-        return None
+    _log.warning("synthesis_render_degraded", period_type=est.period_type)
     sections, _ = assemble_sections(WireJudgmentClauses(), est=est, plan=plan, fit=True)
     return sections
 
@@ -745,10 +741,8 @@ async def _pattern_sections_if_on(
     attrs: Mapping[str, JudgmentAttrs] | None,
     moved_questions: Sequence[str],
 ) -> _WireSections | None:
-    """旗 ``SYNTHESIS_PATTERNS=1`` かつ属性ありのときだけパターン版を作る。失敗は None。"""
-    from src.tools.n20_flags import synthesis_patterns_mode
-
-    if attrs is None or synthesis_patterns_mode() != "on":
+    """属性ありのときパターン版を作る (常時 ON)。失敗は None。"""
+    if attrs is None:
         return None
     from src.synthesis.grounded.pattern_render import render_pattern_sections
 
@@ -763,26 +757,6 @@ async def _pattern_sections_if_on(
     except Exception as e:  # noqa: BLE001 — パターン版の失敗は現行の描き方に倒す
         _log.warning("synthesis_pattern_render_failed", error=str(e)[:160])
         return None
-
-
-async def _pattern_shadow(
-    *,
-    llm: LLMClient,
-    est: Estimate,
-    period_label: str,
-    attrs: Mapping[str, JudgmentAttrs] | None,
-    moved_questions: Sequence[str],
-) -> None:
-    """旗 shadow: 現行で配信する節が決まった後に、パターン版を別に作って件数を記録する。"""
-    from src.tools.n20_flags import synthesis_patterns_mode
-
-    if attrs is None or synthesis_patterns_mode() != "shadow":
-        return
-    from src.synthesis.grounded.pattern_render import shadow_patterns
-
-    await shadow_patterns(
-        llm=llm, est=est, period_label=period_label, attrs=attrs, moved_questions=moved_questions
-    )
 
 
 #: 判定がある期間に空であってはならない節 (旧経路で出力上限に当たると後ろから空になる)
@@ -871,9 +845,6 @@ async def render_sections(
                 )
             }
         )
-    await _pattern_shadow(
-        llm=llm, est=est, period_label=period_label, attrs=attrs, moved_questions=moved_questions
-    )
     return sections
 
 

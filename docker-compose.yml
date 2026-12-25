@@ -296,8 +296,6 @@ services:
       # 0/1 のみ。n20rd は v8 を学習していない (n21 用) ので既定 0
       EVENTNEWS_SUBJECT_SCHEMA: ${EVENTNEWS_SUBJECT_SCHEMA:-0}
       SLOT_RENDER: ${SLOT_RENDER:-0}
-      # 状況総括を横断のパターンで描く (docs/synthesis_pattern_redesign.md)。0 / shadow / 1
-      SYNTHESIS_PATTERNS: ${SYNTHESIS_PATTERNS:-0}
       # 2 枠 (S・N) の方針の外のモデル割当を保存時に拒否する (0 = 警告ログのみ)。
       # 割当の保存は full instance が行うので kuebiko にだけ渡す (src/tools/model_end_state.py)
       MODEL_RESIDENT_ENFORCE: ${MODEL_RESIDENT_ENFORCE:-0}
@@ -342,9 +340,6 @@ services:
       # 長い台帳 claim を状況総括で第 1 文に描く (0 / 1。書き込みの長さの関門は 11-28 撤去)
       # 出典基盤を厳格な行だけで数える (0 / shadow / 1、2026-11-28)
       SOURCE_BASIS_COUNTED: ${SOURCE_BASIS_COUNTED:-shadow}
-      # 状況総括の長さの関門 (2026-11-20、docs/synthesis_length_gate.md): 節を末尾から簡潔にして
-      # 上限に収める・上限到達の信号で途中切れを判定する。束に分けて書かせる形は shadow から
-      SYNTHESIS_LENGTH_GATE: ${SYNTHESIS_LENGTH_GATE:-1}
       # モデルの誤りを独立に見つける影の記録 (0 / shadow、2026-12-17、出力不変)
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
       SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}

@@ -1,6 +1,4 @@
-"""状況総括の長さの関門 (2026-11-20、docs/synthesis_length_gate.md §2.2-2.4)。
-
-旗 ``SYNTHESIS_LENGTH_GATE=0|shadow|1`` (コードの既定 0、compose の既定 1)。
+"""状況総括の長さの関門 (2026-11-20、docs/synthesis_length_gate.md §2.2-2.4、常時 ON)。
 
 - 節が上限を超えたら、**salience の低い末尾の判定から 1 件ずつ簡潔な形に替える**
   (並びと件数は変えない)。暫定 (``trim_to_boundary``) は末尾の行から落とすので、SIR 保証で
@@ -12,25 +10,11 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
 
 from src.tools.llm_truncation import TruncationProbe
 from src.tools.text_budget import trim_to_boundary
-
-FLAG = "SYNTHESIS_LENGTH_GATE"
-Mode = Literal["off", "shadow", "on"]
-
-
-def length_gate_mode() -> Mode:
-    raw = os.environ.get(FLAG, "0").strip().lower()
-    if raw == "shadow":
-        return "shadow"
-    if raw in {"1", "on", "true"}:
-        return "on"
-    return "off"
 
 
 @dataclass(frozen=True)
@@ -67,7 +51,7 @@ def fit_judgment_lines(
 
 
 def should_drop_last_item(
-    *, has_items: bool, watch_empty: bool, probe: TruncationProbe, mode: Mode
+    *, has_items: bool, watch_empty: bool, probe: TruncationProbe
 ) -> bool:
     """部品の最後の項目を途中切れとして捨てるか。
 
@@ -76,16 +60,13 @@ def should_drop_last_item(
     """
     if not has_items:
         return False
-    if mode == "on" and probe.observed:
+    if probe.observed:
         return probe.truncated
     return watch_empty
 
 
 __all__ = [
-    "FLAG",
     "FitResult",
-    "Mode",
     "fit_judgment_lines",
-    "length_gate_mode",
     "should_drop_last_item",
 ]

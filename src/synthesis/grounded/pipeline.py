@@ -225,15 +225,11 @@ _MOVED_QUESTIONS_MAX = 3
 def _pattern_inputs(
     repo: RunHistoryRepository, est: Estimate, *, now: datetime | None
 ) -> tuple[dict[str, JudgmentAttrs] | None, tuple[str, ...]]:
-    """横断パターン版 (旗 ``SYNTHESIS_PATTERNS``) の入力: 判定ごとの属性と動いた常設の問い。
+    """横断パターン版の入力: 判定ごとの属性と動いた常設の問い (常時 ON)。
 
-    旗 off なら (None, ())。失敗したら属性なし = パターン版を使わない (現行の描き方)。
+    失敗したら属性なし = パターン版を使わない (現行の描き方)。
     backfill (projection_only) も同じ口を通る (過去の now でも期間の始まり以降の根拠で引く)。
     """
-    from src.tools.n20_flags import synthesis_patterns_mode
-
-    if synthesis_patterns_mode() == "off":
-        return None, ()
     try:
         attrs = repo.get_judgment_attrs(
             [j.id for j in est.judgments], since=est.period_start, until=est.period_end

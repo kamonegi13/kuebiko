@@ -52,10 +52,6 @@ SPOTLIGHT_STAGED_TIMEOUT_ENV = "SPOTLIGHT_STAGED_TIMEOUT_SECONDS"
 #: 状況総括の slot render の読みやすさ補助 (slot_render_extras)
 SLOT_RENDER_DEDUP_ENV = "SLOT_RENDER_DEDUP"
 
-#: 状況総括を「横断のパターン」で描く (docs/synthesis_pattern_redesign.md)。off = 現行 /
-#: shadow = 現行で配信しパターン版を別に作って件数だけ log・generation_inputs / on = パターン版
-SYNTHESIS_PATTERNS_ENV = "SYNTHESIS_PATTERNS"
-
 _ON = frozenset({"1", "on", "true"})
 _SHADOW = frozenset({"shadow"})
 
@@ -96,10 +92,6 @@ def eventnews_split_discrepancy_on() -> bool:
 
 def slot_render_mode() -> FlagMode:
     return _mode(SLOT_RENDER_ENV)
-
-
-def synthesis_patterns_mode() -> FlagMode:
-    return _mode(SYNTHESIS_PATTERNS_ENV)
 
 
 def slot_render_dedup_on() -> bool:
