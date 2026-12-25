@@ -10,7 +10,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TypeVar
 
-import pytest
 from pydantic import BaseModel
 
 from src.tools.article_model import Article
@@ -64,31 +63,8 @@ class _UnusedLLM(LLMClient):
         raise AssertionError("呼ばれない想定")
 
 
-class TestFlagOffKeepsCurrentBehaviour:
-    """TRIAGE_FLAT 未設定 / 0 なら既存の _build_prompt 分岐だけが効く (挙動不変)。"""
-
-    def test_env_unset_uses_existing_branch(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("TRIAGE_FLAT", raising=False)
-        monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "0")  # legacy hardcoded 分岐に固定
-        triage = ArticleTriage(_UnusedLLM())
-        prompt = triage._build_prompt(_article())  # noqa: SLF001
-        assert prompt == triage._build_prompt_legacy_hardcoded(_article())  # noqa: SLF001
-        assert "平たい" not in prompt
-        assert RUBRIC_VERSION not in prompt
-
-    def test_env_explicit_zero_uses_existing_branch(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("TRIAGE_FLAT", "0")
-        monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "0")
-        triage = ArticleTriage(_UnusedLLM())
-        prompt = triage._build_prompt(_article())  # noqa: SLF001
-        assert prompt == triage._build_prompt_legacy_hardcoded(_article())  # noqa: SLF001
-
-
-class TestFlagOnUsesFlatRubric:
-    def test_flat_prompt_has_no_relevance_boosting_text(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TRIAGE_FLAT", "1")
+class TestFlatRubric:
+    def test_flat_prompt_has_no_relevance_boosting_text(self) -> None:
         triage = ArticleTriage(_UnusedLLM())
         prompt = triage._build_prompt(_article())  # noqa: SLF001
 
@@ -112,29 +88,18 @@ class TestFlagOnUsesFlatRubric:
             body_preview="テスト概要",
         )
 
-    def test_flat_prompt_contains_title_and_feed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("TRIAGE_FLAT", "1")
+    def test_flat_prompt_contains_title_and_feed(self) -> None:
         triage = ArticleTriage(_UnusedLLM())
         article = _article()
         prompt = triage._build_prompt(article)  # noqa: SLF001
         assert article.title in prompt
         assert article.feed_title in prompt
 
-    def test_flat_prompt_never_promises_high_for_non_cyber(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_flat_prompt_never_promises_high_for_non_cyber(self) -> None:
         """非サイバーの軍事・地政学・外交は high にしない不変条件 (09-29 利用者決定) を保持。"""
-        monkeypatch.setenv("TRIAGE_FLAT", "1")
         triage = ArticleTriage(_UnusedLLM())
         prompt = triage._build_prompt(_article())  # noqa: SLF001
         assert "サイバー要素のない軍事・外交・宇宙の" in prompt
-
-    def test_flag_truthy_variants(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        triage = ArticleTriage(_UnusedLLM())
-        for value in ("1", "true", "yes", "on"):
-            monkeypatch.setenv("TRIAGE_FLAT", value)
-            prompt = triage._build_prompt(_article())  # noqa: SLF001
-            assert RUBRIC_VERSION in prompt
 
 
 def test_build_flat_triage_prompt_is_deterministic() -> None:

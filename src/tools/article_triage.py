@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from typing import Literal
 
@@ -32,17 +31,6 @@ from src.tools.reason_trim import TRIAGE_REASON_MAX, trim_reason, trim_reason_lo
 from src.tools.text_utils import strip_html as _strip_html
 
 _log = get_logger(__name__)
-
-#: s23 の平たい (関連性なし) triage prompt を使う rollback フラグ (既定 0 = 現行挙動のまま、
-#: docs/importance_relevance_redesign.md §6 の 2026-10-08 利用者決定)。ON でも
-#: PIR_DRIVEN_TRIAGE の意味は変えない — こちらが有効なら PIR-driven / legacy の分岐より先に
-#: 平たい prompt を返す (下記 _build_prompt 参照)。
-_TRIAGE_FLAT_ENV = "TRIAGE_FLAT"
-
-
-def _is_flat_triage_enabled() -> bool:
-    return os.environ.get(_TRIAGE_FLAT_ENV, "0").strip() in ("1", "true", "yes", "on")
-
 
 class TriageDecision(BaseModel):
     """1 記事の triage 結果。"""
@@ -65,11 +53,11 @@ class TriageDecision(BaseModel):
 def resolve_prompt_path(*, force_pir: bool = False) -> str:
     """triage の prompt 経路を返す純関数。
 
-    ``flat`` = 平たい rubric (TRIAGE_FLAT=1 かつ force_pir でない) /
-    ``pir`` = PIR-driven (DB の triage_rubric 境界の決まり込み) /
-    ``legacy`` = PIR_DRIVEN_TRIAGE=0 の hardcoded 経路。
+    ``flat`` = 平たい rubric (既定、2026-10-30 確定) /
+    ``pir`` = force_pir=True かつ PIR 定義あり /
+    ``legacy`` = force_pir=True だが PIR 定義が空。
     """
-    if _is_flat_triage_enabled() and not force_pir:
+    if not force_pir:
         return "flat"
     from src.pir.integration import is_pir_driven_triage_enabled
 

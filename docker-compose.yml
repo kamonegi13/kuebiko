@@ -244,17 +244,11 @@ services:
       # 語 約 5 割・数字 1 割未満)。ログ translate_fidelity_garbled に blocked / 種類別件数
       # 10-12 夜: ident で有効化 (14 日の再現で消える訳 1.9%・識別子の検出 41 件すべて本物)
       TRANSLATE_FIDELITY_GATE: ${TRANSLATE_FIDELITY_GATE:-ident}
-      TRANSLATE_ECHO_EXEMPT_RETAINABLE: ${TRANSLATE_ECHO_EXEMPT_RETAINABLE:-0}
-      # 翻訳で URL・コード・識別子の行と散文中の URL を LLM に渡さず原文のまま戻す (2026-11-16): 0 / shadow (件数のログのみ) / 1
-      TRANSLATE_RETAIN_PASSTHROUGH: ${TRANSLATE_RETAIN_PASSTHROUGH:-shadow}
       # 翻訳で識別子 (CVE・版・属性名・パス等) と数量 (数 + 桁の語) を枠にし、訳の後にコードが戻す (2026-12-12): 0 / shadow (件数のログのみ) / 1。2 旗は独立
       TRANSLATE_IDENTIFIER_SLOTS: ${TRANSLATE_IDENTIFIER_SLOTS:-0}
       TRANSLATE_QUANTITY_SLOTS: ${TRANSLATE_QUANTITY_SLOTS:-0}
       # 翻訳の写し判定・素通しで、タグ行 (カンマ区切りの小文字の語) とコード行を保持行に足す (2026-11-18): 0 / shadow (ログのみ) / 1
       TRANSLATE_RETAIN_LINES_V2: ${TRANSLATE_RETAIN_LINES_V2:-shadow}
-      # 2026-11-19: 原文の JSON をそのまま残した正しい訳を「JSON の形」の判定から外す
-      # (src/cti/translate_json_shape.py)。shadow = 免除できる判定をログに出すだけ
-      TRANSLATE_JSON_SOURCE_EXEMPT: ${TRANSLATE_JSON_SOURCE_EXEMPT:-shadow}
       # LLM に渡す報道日・公開日の時間帯 (2026-11-16、docs/article_time_contract.md §3): utc = 従来 / jst = 日本時間の日付
       LLM_REPORT_DATE_TZ: ${LLM_REPORT_DATE_TZ:-utc}
       # recap の発生日を保存しない (T6): 0 / shadow (ログ recap_event_date_null のみ) / 1
@@ -303,10 +297,6 @@ services:
       # TRIAGE_CONCURRENCY は速度上どちらでもよい (既定 5 のままでよい)。
       ARTICLE_CONCURRENCY: ${ARTICLE_CONCURRENCY:-1}
       TRIAGE_CONCURRENCY: ${TRIAGE_CONCURRENCY:-5}
-      # M4 (取り込み、2026-10-12 有効化): 平たい triage (深刻さの見込みだけ) ∨ 取り込みヒント
-      # (日本・注視国・関連性の核 SIR)。並走 4.3 日 1,213 件で日本の取りこぼし 0・取り込み −9.7%、
-      # 過去 30 日の再現でも日本 0。保存される importance は要約の段が付けるので下流は不変
-      TRIAGE_FLAT: ${TRIAGE_FLAT:-1}
       INGEST_RULE_V2: ${INGEST_RULE_V2:-1}
       # 地政学の救済 (2026-10-30、CLAUDE.md §7 の 10-30 の行)。既定はいずれも従来の挙動。
       # prompt: flat=TRIAGE_FLAT に従う / pir=救済だけ PIR 駆動 prompt。mode: deliver=配信 / analysis=分析専用

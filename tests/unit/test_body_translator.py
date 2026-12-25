@@ -165,7 +165,7 @@ async def test_translate_body_single_chunk() -> None:
 
 async def test_translate_body_joins_chunks_in_order() -> None:
     llm = FakeLLM()
-    p = "b" * 4000
+    p = "word " * 800
     out = await translate_body(llm, f"{p}\n\n{p}\n\n{p}")
     # 5000 字 max → 複数チャンクが順序どおり空行結合される
     assert len(llm.prompts) >= 2
@@ -206,7 +206,7 @@ class MemoryChunkStore:
 
 
 # 4000 字 x 3 段落 → _CHUNK_MAX_CHARS=5000 では 1 段落 = 1 チャンクの 3 チャンク
-_THREE_CHUNK_BODY = "\n\n".join("b" * 4000 for _ in range(3))
+_THREE_CHUNK_BODY = "\n\n".join("word " * 800 for _ in range(3))
 
 
 async def test_resumable_completes_and_saves_all_chunks() -> None:
@@ -317,18 +317,7 @@ def test_proper_translation_passes() -> None:
 _URL_LINE = "https://example.com/news/20261015/no-subject-for-talk-on-ukraine-with-e3--russian-deputy-foreign-minister-1124883645.html"
 
 
-def test_retained_url_line_trips_echo_by_default() -> None:
-    """既定 (旗 off) は従来どおり: 正しく訳しても URL 行の保持で『写し』と判定される。"""
-    src = _URL_LINE + "\n" + _SRC
-    out = (
-        _URL_LINE
-        + "\n南アフリカの Air Traffic and Navigation Services (ATNS) が深刻なサイバー攻撃を受けた。"
-    )
-    assert broken_translation_reason(src, out) == "原文がそのまま写っている"
-
-
-def test_retained_url_line_is_exempt_when_flag_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_ECHO_EXEMPT_RETAINABLE", "1")
+def test_retained_url_line_is_exempt() -> None:
     src = _URL_LINE + "\n" + _SRC
     out = (
         _URL_LINE
@@ -337,8 +326,7 @@ def test_retained_url_line_is_exempt_when_flag_on(monkeypatch: pytest.MonkeyPatc
     assert broken_translation_reason(src, out) is None
 
 
-def test_prose_echo_still_caught_when_flag_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_ECHO_EXEMPT_RETAINABLE", "1")
+def test_prose_echo_still_caught() -> None:
     out = _URL_LINE + "\n" + _SRC
     assert broken_translation_reason(_URL_LINE + "\n" + _SRC, out) == "原文がそのまま写っている"
 

@@ -10,17 +10,12 @@ routing への直接注入 (R0 = target_channel override) は 2026-06-13 に撤�
 
 from __future__ import annotations
 
-import os
-
 from src.logging_config import get_logger
 from src.pir.loader import load_pir_config
 from src.pir.models import Pir, PirConfig
 from src.storage.db_backend import raise_if_infrastructure
 
 _log = get_logger(__name__)
-
-# 環境変数で PIR-driven triage を無効化可能 (緊急 rollback 用)
-_PIR_DRIVEN_TRIAGE_ENV = "PIR_DRIVEN_TRIAGE"
 
 # 運用 config として DB を正とする (案 B 拡張)。config/delivery/pir.yaml は初回 seed 専用。
 PIR_CONFIG_KEY = "pir"
@@ -115,12 +110,7 @@ def invalidate_cache() -> None:
 
 
 def is_pir_driven_triage_enabled() -> bool:
-    """PIR-driven triage を有効化する条件。
-
-    env var で disable されているか、PIR yaml が空なら False (legacy 動作)。
-    """
-    if os.environ.get(_PIR_DRIVEN_TRIAGE_ENV, "1").strip() in ("0", "false", "no", "off"):
-        return False
+    """PIR yaml が空でなければ PIR-driven triage を有効化する。"""
     cfg = get_pir_config()
     return bool(cfg.enabled_priorities())
 

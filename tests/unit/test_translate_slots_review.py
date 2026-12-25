@@ -22,7 +22,6 @@ def _values(text: str) -> list[str]:
 async def _prompts_for(
     monkeypatch: pytest.MonkeyPatch, ident: str | None, qty: str | None
 ) -> tuple[list[str], str]:
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "1")
     for env, value in (("TRANSLATE_IDENTIFIER_SLOTS", ident), ("TRANSLATE_QUANTITY_SLOTS", qty)):
         if value is None:
             monkeypatch.delenv(env, raising=False)
@@ -100,7 +99,6 @@ def test_european_date_and_url_internals_are_not_identifiers() -> None:
 
 async def test_slot_failures_fall_back_to_plain_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANSLATE_IDENTIFIER_SLOTS", "1")
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
     source = f"{PROSE}CVE-2026-123639 was fixed."
 
     def boom(*_a: object, **_k: object) -> None:
@@ -119,7 +117,6 @@ async def test_slot_failures_fall_back_to_plain_path(monkeypatch: pytest.MonkeyP
 
 async def test_shadow_failure_does_not_break_translation(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANSLATE_IDENTIFIER_SLOTS", "shadow")
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
 
     def boom(*_a: object, **_k: object) -> None:
         raise RuntimeError("boom")
@@ -135,7 +132,6 @@ async def test_shadow_counts_each_flag_separately(monkeypatch: pytest.MonkeyPatc
     )
     monkeypatch.setenv("TRANSLATE_IDENTIFIER_SLOTS", "1")
     monkeypatch.setenv("TRANSLATE_QUANTITY_SLOTS", "shadow")
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
     llm = FakeLLM(["⟦I1⟧ の訳"])
     await translate_body(llm, f"{PROSE}CVE-2026-123639 cost 100 billion euros.")
     row = next(r for r in seen if r["event"] == "translate_identifier_slots")

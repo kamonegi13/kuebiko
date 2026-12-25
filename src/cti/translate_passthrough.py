@@ -13,13 +13,10 @@ URL だけの窓で本文を創作する・URL 行を落とす・URL の文字�
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 
 from src.cti.translate_retain_rules import classify_lines, retain_lines_v2_mode
-
-PASSTHROUGH_ENV = "TRANSLATE_RETAIN_PASSTHROUGH"
 
 #: 保持行・URL を除いた散文の文字数がこれ未満なら LLM を呼ばない (URL だけの窓での創作を防ぐ)
 PROSE_MIN_LETTERS = 40
@@ -44,16 +41,6 @@ _SENTENCE_END_CHARS = ".,;:!?)]}\"'」』…"
 _INLINE_URL_RE = re.compile(r"(?:https?|hxxps?)://[^\s<>\"'「」）)\]]+", re.IGNORECASE)
 _TRAILING_PUNCT = ".,;:!?、。"
 _FENCE = "```"
-
-
-def passthrough_mode() -> str:
-    """``TRANSLATE_RETAIN_PASSTHROUGH`` (0 / shadow / 1、既定 0)。未知の値は 0。"""
-    raw = os.environ.get(PASSTHROUGH_ENV, "0").strip().lower()
-    if raw in ("1", "true", "on"):
-        return "1"
-    if raw == "shadow":
-        return "shadow"
-    return "0"
 
 
 def is_retainable_line(line: str) -> bool:

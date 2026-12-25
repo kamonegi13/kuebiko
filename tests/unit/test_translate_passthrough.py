@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
-
 import pytest
 
-from src.cti.body_translator import BODY_TRANSLATE_SYSTEM_PROMPT, translate_body
+from src.cti.body_translator import translate_body
 from src.cti.translate_passthrough import (
     PROSE_MIN_LETTERS,
     is_retainable_line,
-    passthrough_mode,
     protect_chunk,
     restore_chunk,
 )
@@ -19,19 +16,6 @@ from tests.unit.test_body_translator import FakeLLM
 PROSE = "The attackers abused a misconfigured gateway to deploy a loader across the network. "
 URL_A = "https://example.test/ioc/2998:2048/payload"
 URL_B = "http://ichi_twnovel.example.test/x"
-# 本番のプロンプトの固定 (従来経路が 1 バイトも変わらないことの固定)
-_PLAIN_PROMPT_SHA = hashlib.sha256(BODY_TRANSLATE_SYSTEM_PROMPT.encode()).hexdigest()
-
-
-def test_passthrough_mode_defaults_and_values(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("TRANSLATE_RETAIN_PASSTHROUGH", raising=False)
-    assert passthrough_mode() == "0"
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "shadow")
-    assert passthrough_mode() == "shadow"
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "1")
-    assert passthrough_mode() == "1"
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "bogus")
-    assert passthrough_mode() == "0"
 
 
 @pytest.mark.parametrize(
@@ -128,8 +112,7 @@ def test_url_text_the_model_would_alter_never_reaches_it() -> None:
     assert URL_A in r.text
 
 
-async def test_url_only_source_skips_llm(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "1")
+async def test_url_only_source_skips_llm() -> None:
     llm = FakeLLM()
     source = f"{URL_A}\n{URL_B}\nShort title"
     assert protect_chunk(source).prose_letters < PROSE_MIN_LETTERS
@@ -137,8 +120,7 @@ async def test_url_only_source_skips_llm(monkeypatch: pytest.MonkeyPatch) -> Non
     assert llm.prompts == []
 
 
-async def test_mode1_restores_dropped_and_sends_no_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "1")
+async def test_restores_dropped_and_sends_no_url() -> None:
     llm = FakeLLM(["攻撃者は設定不備のゲートウェイを悪用した。"])  # K1 を落とす
     source = f"{PROSE}{PROSE}\n\n{URL_A}"
     out = await translate_body(llm, source)
@@ -148,32 +130,11 @@ async def test_mode1_restores_dropped_and_sends_no_url(monkeypatch: pytest.Monke
     assert "⟦" in (llm.kwargs[0]["system"] or "")
 
 
-async def test_mode1_not_echo_failure_on_reinserted_line(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "1")
-    monkeypatch.delenv("TRANSLATE_ECHO_EXEMPT_RETAINABLE", raising=False)
+async def test_not_echo_failure_on_reinserted_line() -> None:
     long_url = "https://example.test/" + "a" * 120
     llm = FakeLLM(["攻撃者は設定不備を悪用した。\n⟦K1⟧"])
     out = await translate_body(llm, f"{PROSE}{PROSE}\n\n{long_url}")
     assert long_url in out
-
-
-async def test_mode0_prompt_and_system_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("TRANSLATE_RETAIN_PASSTHROUGH", raising=False)
-    llm = FakeLLM(["訳"])
-    source = f"{PROSE}{PROSE}".strip() + f"\n\n{URL_A}"
-    await translate_body(llm, source)
-    assert llm.prompts[0] == f"次の記事本文を日本語に翻訳してください:\n\n{source}"
-    assert llm.kwargs[0]["system"] == BODY_TRANSLATE_SYSTEM_PROMPT
-    assert hashlib.sha256(llm.kwargs[0]["system"].encode()).hexdigest() == _PLAIN_PROMPT_SHA
-
-
-async def test_shadow_keeps_old_output_and_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "shadow")
-    llm = FakeLLM(["訳のみ"])
-    source = f"{URL_A}\n{URL_B}"
-    out = await translate_body(llm, source)
-    assert out == "訳のみ"
-    assert llm.prompts == [f"次の記事本文を日本語に翻訳してください:\n\n{source}"]
 
 
 def test_mangled_run_token_is_restored_without_leftover() -> None:

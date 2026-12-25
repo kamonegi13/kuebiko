@@ -341,28 +341,6 @@ class TestStoreFallback:
             invalidate_prompt_cache(spec.prompt_id)
 
 
-class TestFlagNesting:
-    """PIR_DRIVEN_TRIAGE=0 のとき TRIAGE_COMPOSER の状態によらず hardcoded prompt が出る。
-
-    ``_build_prompt`` (top-level dispatcher) は PIR_DRIVEN_TRIAGE=0 で
-    ``_build_prompt_pir_driven`` (層分け対象) をそもそも呼ばない — 構造的に独立している
-    ことをこのテストで固定する。
-    """
-
-    @pytest.mark.parametrize("composer_flag", ["1", "0"], ids=["composer_on", "composer_off"])
-    def test_pir_driven_disabled_ignores_composer_state(
-        self, monkeypatch: pytest.MonkeyPatch, composer_flag: str
-    ) -> None:
-        monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "0")
-        monkeypatch.setenv("TRIAGE_COMPOSER", composer_flag)
-        triage = ArticleTriage(_FakeLLM())
-        article = _article()
-
-        prompt = triage._build_prompt(article)  # noqa: SLF001
-
-        assert prompt == triage._build_prompt_legacy_hardcoded(article)  # noqa: SLF001
-
-
 class TestUIEditReflection:
     """UI 編集相当 (block 文字列の変更) が合成結果へ実際に反映されることの実証。"""
 

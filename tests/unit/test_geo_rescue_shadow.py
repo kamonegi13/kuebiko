@@ -103,8 +103,6 @@ def _spy_judge(monkeypatch: pytest.MonkeyPatch, by_id: dict[str, GeoJudgeResult]
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_FLAT", "1")
-    monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "1")
     monkeypatch.delenv("GEO_RESCUE_SHADOW_BUDGET_SECONDS", raising=False)
 
 

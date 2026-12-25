@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.cti.body_translator import broken_translation_reason
 from src.cti.translate_json_shape import novel_json_shapes
 
@@ -31,30 +29,17 @@ def test_counts_only_shapes_missing_from_source() -> None:
     assert novel_json_shapes(_SRC, _COLLAPSED) == 1
 
 
-def test_default_off_keeps_legacy_behavior(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("TRANSLATE_JSON_SOURCE_EXEMPT", raising=False)
-    assert broken_translation_reason(_SRC, _RETAINED) == _JSON_REASON
-
-
-def test_shadow_does_not_change_the_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_JSON_SOURCE_EXEMPT", "shadow")
-    assert broken_translation_reason(_SRC, _RETAINED) == _JSON_REASON
-
-
-def test_on_exempts_json_retained_from_source(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_JSON_SOURCE_EXEMPT", "1")
+def test_exempts_json_retained_from_source() -> None:
     assert broken_translation_reason(_SRC, _RETAINED) is None
 
 
-def test_on_still_blocks_mapping_collapse(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_JSON_SOURCE_EXEMPT", "1")
+def test_still_blocks_mapping_collapse() -> None:
     assert broken_translation_reason(_SRC, _COLLAPSED) == _JSON_REASON
     # 原文の JSON を残しつつ対応表も混ざれば、やはり壊れている
     assert broken_translation_reason(_SRC, _RETAINED + "\n" + _COLLAPSED) == _JSON_REASON
 
 
-def test_on_blocks_collapse_when_source_has_no_json(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRANSLATE_JSON_SOURCE_EXEMPT", "1")
+def test_blocks_collapse_when_source_has_no_json() -> None:
     src = "Start your day with intelligence."
     out = '{"Start your day with intelligence.": "一日をインテリジェンスとともに。"}'
     assert broken_translation_reason(src, out) == _JSON_REASON

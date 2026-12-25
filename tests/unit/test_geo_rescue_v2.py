@@ -85,8 +85,6 @@ async def _run(title: str, **kw: Any) -> tuple[list[tuple[Article, str, bool, st
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_FLAT", "1")
-    monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "1")
     monkeypatch.delenv("GEO_RESCUE_PROMPT", raising=False)
     monkeypatch.delenv("GEO_RESCUE_V2", raising=False)
 

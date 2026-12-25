@@ -38,8 +38,6 @@ from src.cti.translate_passthrough import (
     PASSTHROUGH_SYSTEM_SUFFIX,
     ProtectedChunk,
     RestoreResult,
-    count_lost_in_output,
-    passthrough_mode,
     protect_chunk,
     restore_chunk,
     verify_token_integrity,
@@ -209,12 +207,6 @@ _JSON_MAPPING_RE = JSON_MAPPING_RE
 #: 原文がそのまま写っているとみなす長さ (英字の連続した一節)
 _ECHO_MIN_CHARS = 80
 
-#: 「原文の写し」判定から、正しく訳しても原文のまま残る行 (URL・タグ等) を除く旗 (既定 off)。
-#: 本番のプロンプトは URL・IoC・コードを「そのまま維持」させるので、そうした行を含む記事は
-#: **正しい訳でも**判定が発火する (2026-10-18: 失敗 65 chunk のうち 62 は保持すべき行を含み、
-#: 散文だけの chunk の失敗は 1/164。data/eval/N20C_report.md)。
-ECHO_EXEMPT_ENV = "TRANSLATE_ECHO_EXEMPT_RETAINABLE"
-
 _RETAIN_URL_RE = re.compile(r"https?://|hxxps?://|www\.", re.IGNORECASE)
 _RETAIN_HASH_RE = re.compile(r"\b[0-9a-f]{32,}\b", re.IGNORECASE)
 _RETAIN_CODE_RE = re.compile(r"[{}<>\\]|\w\([^)]*\)\s*;")
@@ -248,10 +240,6 @@ def retainable_head_kind(head: str) -> str | None:
     return None
 
 
-def _echo_exempt_enabled() -> bool:
-    return os.environ.get(ECHO_EXEMPT_ENV, "0").strip().lower() in ("1", "true", "on")
-
-
 ECHO_REASON = "原文がそのまま写っている"
 
 
@@ -270,7 +258,6 @@ def find_echo_match(source: str, output: str) -> EchoMatch | None:
     判定条件は ``broken_translation_reason`` が使うもの (2026-10-29 P0-24 では緩めない)。
     返すのは長さと英字率だけで、緩めるかの判断材料 (製品名の並び・コード・URL か否か) に使う。
     """
-    exempt = _echo_exempt_enabled()
     v2_mode = retain_lines_v2_mode()
     lines = source.split("\n")
     v2_kinds = classify_lines(lines) if v2_mode != "0" else [None] * len(lines)
@@ -283,7 +270,7 @@ def find_echo_match(source: str, output: str) -> EchoMatch | None:
         head = para[:_ECHO_MIN_CHARS]
         letters = sum(c.isascii() and c.isalpha() for c in head)
         if len(para) >= _ECHO_MIN_CHARS and letters >= _ECHO_MIN_CHARS // 2 and head in output:
-            if exempt and retainable_head_kind(head):
+            if retainable_head_kind(head):
                 continue
             if v2_kind:
                 _log.info("translate_retain_lines_v2", mode=v2_mode, kind=v2_kind, chars=len(para))
@@ -301,10 +288,8 @@ def broken_translation_reason(source: str, output: str) -> str | None:
     ``{"原文": "訳文"}`` の形と英語の原文の写しが混ざり、ほぼ全件が壊れていた。関門で弾いて
     保存させない (壊れた訳がキャッシュされ続けるのを防ぐ)。
 
-    ``TRANSLATE_ECHO_EXEMPT_RETAINABLE=1`` のとき、原文の写しの判定は URL・ハッシュタグ・コード等の
-    「そのまま維持すべき行」を見ない (既定 off。理由は ``ECHO_EXEMPT_ENV``)。
-    ``TRANSLATE_JSON_SOURCE_EXEMPT=1`` のとき、原文にある JSON をそのまま残しただけの訳は
-    JSON の形の判定から外す (``translate_json_shape``)。
+    原文の写しの判定は URL・ハッシュタグ・コード等の保持すべき行を見ない (2026-11-02 確定)。
+    原文にある JSON をそのまま残しただけの訳は JSON の形の判定から外す (2026-11-19 確定)。
     """
     if is_json_mapping_broken(source, output):
         return "JSON の形が混ざっている"
@@ -397,8 +382,8 @@ async def _translate_chunk(llm: LLMClient, chunk: str, index: int, total: int) -
 
 
 def _slot_input(chunk: str) -> str:
-    """枠の検出の入力。素通しが有効ならその保護後の文面、無ければ原文。"""
-    return protect_chunk(chunk).text if passthrough_mode() != "0" else chunk
+    """枠の検出の入力 (素通し保護後の文面)。"""
+    return protect_chunk(chunk).text
 
 
 def _slot_counts(
@@ -435,9 +420,7 @@ async def _translate_slotted(
 
     枠の処理 (置換・復元) が例外を上げたら従来の経路へ倒す (ジョブを落とさない)。
     """
-    use_pass = passthrough_mode() == "1"
-    letters = sum(c.isalpha() for c in chunk)
-    protected = protect_chunk(chunk) if use_pass else ProtectedChunk(chunk, (), (), letters, 0)
+    protected = protect_chunk(chunk)
     if protected.should_skip_llm:
         _log_passthrough("1", protected, None, RestoreResult(chunk, 0, 0))
         return chunk
@@ -502,29 +485,18 @@ def _restore_slotted(
 
 
 async def _translate_chunk_passthrough(llm: LLMClient, chunk: str, index: int, total: int) -> str:
-    """素通し (``TRANSLATE_RETAIN_PASSTHROUGH``) の旗で経路を選ぶ従来の経路。"""
-    mode = passthrough_mode()
-    if mode == "0":
-        return await _translate_chunk_plain(llm, chunk, index, total)
+    """保持行・URL の素通しを常時適用する (2026-11-16 確定)。"""
     protected = protect_chunk(chunk)
-    if mode == "1" and protected.has_tokens:
+    if protected.has_tokens:
         return await _translate_protected(llm, chunk, protected, index, total)
-    try:
-        out = await _translate_chunk_plain(llm, chunk, index, total)
-    except LLMError:
-        _log_passthrough("shadow", protected, None, None)
-        raise
-    _log_passthrough("shadow", protected, out, None)
-    return out
+    return await _translate_chunk_plain(llm, chunk, index, total)
 
 
 def _log_passthrough(
     mode: str, protected: ProtectedChunk, old_out: str | None, restored: RestoreResult | None
 ) -> None:
-    """件数だけのログ (本文・URL は出さない)。shadow は旧経路の出力で「落ちた数」を数える。"""
-    lost_runs, lost_urls = (
-        count_lost_in_output(protected, old_out) if old_out is not None else (None, None)
-    )
+    """件数だけのログ (本文・URL は出さない)。"""
+    del old_out
     _log.info(
         "translate_retain_passthrough",
         mode=mode,
@@ -532,8 +504,6 @@ def _log_passthrough(
         runs=len(protected.runs),
         inline_urls=len(protected.inline_urls),
         would_skip_llm=protected.should_skip_llm,
-        old_lost_runs=lost_runs,
-        old_lost_urls=lost_urls,
         missing_tokens_restored=restored.restored_runs if restored else 0,
         missing_inline_url=restored.missing_urls if restored else 0,
     )

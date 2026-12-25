@@ -26,14 +26,11 @@ def _article(i: str = "a") -> Article:
     )
 
 
-def test_prompt_path_is_flat_under_triage_flat(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_FLAT", "1")
+def test_prompt_path_is_flat_by_default() -> None:
     assert resolve_prompt_path() == "flat"
 
 
-def test_force_pir_overrides_triage_flat(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRIAGE_FLAT", "1")
-    monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "1")
+def test_force_pir_overrides_flat() -> None:
     assert resolve_prompt_path(force_pir=True) == "pir"
 
 
@@ -51,8 +48,6 @@ def test_rescue_prompt_mode_defaults_to_flat(monkeypatch: pytest.MonkeyPatch) ->
 async def test_rescue_uses_selected_prompt_path(
     monkeypatch: pytest.MonkeyPatch, mode: str, expected: str
 ) -> None:
-    monkeypatch.setenv("TRIAGE_FLAT", "1")
-    monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "1")
     monkeypatch.setenv("GEO_RESCUE_PROMPT", mode)
     seen: list[str] = []
     orig = ArticleTriage._build_prompt
@@ -117,8 +112,6 @@ async def test_rescue_with_force_pir_goes_through_composed_prompt_with_boundary_
     import src.tools.article_triage as mod
 
     # Arrange
-    monkeypatch.setenv("TRIAGE_FLAT", "1")
-    monkeypatch.setenv("PIR_DRIVEN_TRIAGE", "1")
     calls: list[dict[str, str]] = []
 
     def _fake(context: dict[str, str]) -> str:

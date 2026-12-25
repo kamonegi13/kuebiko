@@ -150,7 +150,6 @@ async def test_flags_zero_send_the_same_system_prompt_and_input(
 ) -> None:
     monkeypatch.delenv("TRANSLATE_IDENTIFIER_SLOTS", raising=False)
     monkeypatch.delenv("TRANSLATE_QUANTITY_SLOTS", raising=False)
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
     llm = FakeLLM(["訳"])
     source = f"{PROSE}CVE-2026-123639 cost 100 billion euros."
     await translate_body(llm, source)
@@ -162,7 +161,6 @@ async def test_flags_zero_send_the_same_system_prompt_and_input(
 async def test_shadow_does_not_change_llm_input(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANSLATE_IDENTIFIER_SLOTS", "shadow")
     monkeypatch.setenv("TRANSLATE_QUANTITY_SLOTS", "shadow")
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
     llm = FakeLLM(["訳"])
     source = f"{PROSE}CVE-2026-123639 cost 100 billion euros."
     await translate_body(llm, source)
@@ -173,7 +171,6 @@ async def test_shadow_does_not_change_llm_input(monkeypatch: pytest.MonkeyPatch)
 async def test_identifier_slots_on_restores_original(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANSLATE_IDENTIFIER_SLOTS", "1")
     monkeypatch.delenv("TRANSLATE_QUANTITY_SLOTS", raising=False)
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
     llm = FakeLLM(["攻撃者は ⟦I1⟧ を悪用し、⟦I2⟧ で修正された。"])
     source = f"{PROSE}CVE-2026-123639 was fixed in 1.31.9."
     out = await translate_body(llm, source)
@@ -185,7 +182,6 @@ async def test_identifier_slots_on_restores_original(monkeypatch: pytest.MonkeyP
 async def test_quantity_slots_on_converts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TRANSLATE_IDENTIFIER_SLOTS", raising=False)
     monkeypatch.setenv("TRANSLATE_QUANTITY_SLOTS", "1")
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
     llm = FakeLLM(["損失は ⟦Q1⟧ ユーロに上った。"])
     out = await translate_body(llm, f"{PROSE}The loss reached 100 billion euros.")
     assert "100 billion" not in llm.prompts[0]
@@ -194,7 +190,6 @@ async def test_quantity_slots_on_converts(monkeypatch: pytest.MonkeyPatch) -> No
 
 async def test_slots_coexist_with_passthrough_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANSLATE_IDENTIFIER_SLOTS", "1")
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "1")
     url = "https://example.test/ioc/payload"
     llm = FakeLLM(["攻撃者は ⟦I1⟧ を悪用した。詳細は ⟦U1⟧ を参照。\n\n⟦K1⟧"])
     source = f"{PROSE}CVE-2026-123639 is covered at {url} for the readers.\n\n{url}.bin"
@@ -206,7 +201,6 @@ async def test_slots_coexist_with_passthrough_tokens(monkeypatch: pytest.MonkeyP
 async def test_no_candidates_falls_back_to_plain_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANSLATE_IDENTIFIER_SLOTS", "1")
     monkeypatch.setenv("TRANSLATE_QUANTITY_SLOTS", "1")
-    monkeypatch.setenv("TRANSLATE_RETAIN_PASSTHROUGH", "0")
     llm = FakeLLM(["訳"])
     await translate_body(llm, PROSE)
     system = llm.kwargs[0]["system"] or ""
