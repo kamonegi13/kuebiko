@@ -142,10 +142,7 @@ class _EchoLLM(LLMClient):
 _ENGLISH = "The quick brown fox jumps over the lazy dog while the attackers exfiltrate data. " * 2
 
 
-async def test_job_records_failure_and_skips_after_three(
-    repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TRANSLATE_QUEUE_BACKOFF", "1")
+async def test_job_records_failure_and_skips_after_three(repo: RunHistoryRepository) -> None:
     _add(repo, "stuck", _ENGLISH, age_minutes=1)
     _add(repo, "later", "short body", age_minutes=30)
 
@@ -161,10 +158,7 @@ async def test_job_records_failure_and_skips_after_three(
     assert stats["translated"] == 1 and stats["echo_failed"] == 0
 
 
-async def test_job_success_clears_mark(
-    repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TRANSLATE_QUEUE_BACKOFF", "1")
+async def test_job_success_clears_mark(repo: RunHistoryRepository) -> None:
     _add(repo, "a", "plain body")
     repo.record_translate_failure("a", "x", when=datetime.now(UTC) - timedelta(days=2))
 
@@ -183,20 +177,9 @@ async def test_job_success_clears_mark(
     assert repo.get_translate_attempt("a") is None
 
 
-async def test_job_flag_off_keeps_old_selection(
-    repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TRANSLATE_QUEUE_BACKOFF", "0")
-    _add(repo, "a", _ENGLISH)
-    _fail(repo, "a", 4, datetime.now(UTC))
-    stats = await run_body_translate_backlog(repo, _EchoLLM())
-    assert stats["picked"] == 1
-
-
 async def test_job_survives_record_failure(
     repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TRANSLATE_QUEUE_BACKOFF", "1")
     _add(repo, "a", _ENGLISH)
     _add(repo, "ok", "plain body", age_minutes=5)
 
@@ -226,10 +209,7 @@ def test_echo_error_is_llm_error() -> None:
     assert issubclass(TranslationEchoError, LLMError)
 
 
-async def test_connection_failure_is_not_counted(
-    repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TRANSLATE_QUEUE_BACKOFF", "1")
+async def test_connection_failure_is_not_counted(repo: RunHistoryRepository) -> None:
     _add(repo, "a", "short body", age_minutes=1)
     _add(repo, "b", "other body", age_minutes=2)
     # a は接続の失敗 (内容と無関係)、b は成功
@@ -238,9 +218,8 @@ async def test_connection_failure_is_not_counted(
 
 
 async def test_all_echo_failures_run_is_counted_and_deferred_on_third(
-    repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+    repo: RunHistoryRepository,
 ) -> None:
-    monkeypatch.setenv("TRANSLATE_QUEUE_BACKOFF", "1")
     _add(repo, "a", _ENGLISH, age_minutes=1)
     _add(repo, "b", _ENGLISH + " more", age_minutes=2)
     for _ in range(3):
@@ -252,10 +231,7 @@ async def test_all_echo_failures_run_is_counted_and_deferred_on_third(
     assert repo.list_articles_untranslated(backoff=True) == []
 
 
-async def test_run_with_connection_failure_counts_nothing(
-    repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TRANSLATE_QUEUE_BACKOFF", "1")
+async def test_run_with_connection_failure_counts_nothing(repo: RunHistoryRepository) -> None:
     _add(repo, "echo", _ENGLISH, age_minutes=1)
     _add(repo, "conn", "short body", age_minutes=2)
     await run_body_translate_backlog(repo, _EchoLLM(raise_on="short body"))

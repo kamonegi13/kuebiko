@@ -318,12 +318,9 @@ def _safe_other_channels(lookback_hours: int) -> dict[str, int] | None:
 
 
 def _safe_alert_digest(lookback_hours: int) -> dict[str, Any] | None:
-    """alert で配信した主な事案 (BRIEF_ALERT_BLOCK、P7)。旗 0・失敗は None。"""
+    """alert で配信した主な事案 (常時 ON)。失敗は None。"""
     from src.digest import brief_alert_digest as bad
 
-    mode = bad.flag_mode(bad.ALERT_BLOCK_ENV)
-    if mode == bad.MODE_OFF:
-        return None
     try:
         digest = bad.collect_alert_digest(lookback_hours=lookback_hours)
     except Exception as e:  # noqa: BLE001 — 補いの節が出せなくても brief は出す
@@ -331,7 +328,6 @@ def _safe_alert_digest(lookback_hours: int) -> dict[str, Any] | None:
         return None
     _log.info(
         "brief_alert_digest",
-        mode=mode,
         counts=digest.get("counts"),
         events=len(digest.get("events") or []),
         event_total=digest.get("event_total"),
@@ -342,15 +338,9 @@ def _safe_alert_digest(lookback_hours: int) -> dict[str, Any] | None:
 def _skip_evening_listed(
     items: list[Any], event_info: dict[str, tuple[str, str]]
 ) -> tuple[list[Any], int]:
-    """前夜の夕ブリーフに載せた高脅威を外す (BRIEF_SKIP_EVENING_LISTED、P9)。
-
-    旗 0 は何もしない。shadow は外す件数をログに出すだけ。失敗は外さない (従来どおり)。
-    """
+    """前夜の夕ブリーフに載せた高脅威を外す (常時 ON)。失敗は外さない。"""
     from src.digest import brief_alert_digest as bad
 
-    mode = bad.flag_mode(bad.SKIP_EVENING_ENV)
-    if mode == bad.MODE_OFF:
-        return items, 0
     try:
         listed = bad.evening_listed(bad.load_previous_evening_payload())
     except Exception as e:  # noqa: BLE001 — 前夜の項目が読めなくても brief は出す
@@ -359,8 +349,8 @@ def _skip_evening_listed(
     keep, drop = bad.split_already_listed(
         [it.article_id for it in items], event_info, listed[0], listed[1]
     )
-    _log.info("brief_skip_evening_listed", mode=mode, kept=len(keep), skipped=len(drop))
-    if mode != bad.MODE_ON or not drop:
+    _log.info("brief_skip_evening_listed", kept=len(keep), skipped=len(drop))
+    if not drop:
         return items, 0
     dropped = set(drop)
     return [it for it in items if it.article_id not in dropped], len(drop)

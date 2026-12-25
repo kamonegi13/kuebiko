@@ -134,14 +134,6 @@ class TestLine:
         assert "朝" in line
         assert "06:30" in line
 
-    def test_flag_off_returns_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import src.ui.services.brief_silence as mod
-
-        monkeypatch.setenv("BRIEF_SILENCE_CHECK", "0")
-        monkeypatch.setattr(mod, "_load_jobs", lambda: _jobs())
-        monkeypatch.setattr(mod, "_load_briefs", lambda since: [])
-        assert build_brief_silence_line(now=_jst(6, 9, 0)) is None
-
     def test_load_failure_returns_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import src.ui.services.brief_silence as mod
 

@@ -13,7 +13,6 @@ dry-run は ``daily_briefs`` に書かないので、保存記録だけを見る
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
@@ -35,7 +34,6 @@ _SLOTS: tuple[tuple[str, str, str], ...] = (
 #: 直近の予定回を遡る日数 (cron は 1 日 1 回なので 2 日で十分)
 _LOOKBACK_DAYS = 2
 _RECENT_BRIEFS_LIMIT = 20
-_FLAG = "BRIEF_SILENCE_CHECK"
 
 
 @dataclass(frozen=True)
@@ -122,9 +120,7 @@ def _load_briefs(since: datetime) -> list[BriefRecord]:
 
 
 def build_brief_silence_line(*, now: datetime | None = None) -> str | None:
-    """heartbeat 用の 1 行。異常なし・旗オフ・読み込み失敗は None (heartbeat を止めない)。"""
-    if os.environ.get(_FLAG, "1") == "0":
-        return None
+    """heartbeat 用の 1 行。異常なし・読み込み失敗は None (heartbeat を止めない)。"""
     try:
         at = now or datetime.now(UTC)
         since = at - timedelta(days=_LOOKBACK_DAYS + 1)

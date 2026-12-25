@@ -296,8 +296,6 @@ services:
       # recap の発生日を保存しない (T6): 0 / shadow (ログ recap_event_date_null のみ) / 1
       RECAP_EVENT_DATE_NULL: ${RECAP_EVENT_DATE_NULL:-shadow}
       EVENT_DATE_SOURCE_RULE_ONLY: ${EVENT_DATE_SOURCE_RULE_ONLY:-shadow}
-      # 翻訳キューの先頭詰まり対策 (2026-10-29 P0-24): 失敗が続く記事を 24h・72h・7 日空けるまで選ばない。0 = 従来の選び方
-      TRANSLATE_QUEUE_BACKOFF: ${TRANSLATE_QUEUE_BACKOFF:-1}
       # Grok の描画されなかったレポートの通知の間引き (2026-10-29 P0-25): 取り直しは毎時続け、通知は最初と N 回目ごとだけ。0 = 毎回通知
       GROK_UNRENDERED_SUMMARY_EVERY: ${GROK_UNRENDERED_SUMMARY_EVERY:-6}
       # 割当の判定を ML (config/models/assign_model.json) で行う (2026-09-24)。規則の候補の中で
@@ -438,11 +436,6 @@ services:
       # (0 / shadow = ログ subject_harm_gate_shadow のみ / 1 = 否なら jp_urgent を外す)。docs/design/per_org_record.md §6.1
       SUBJECT_HARM_GATE: ${SUBJECT_HARM_GATE:-0}
       DEDUP_PUSH_ROOT_ONLY: ${DEDUP_PUSH_ROOT_ONLY:-shadow}
-      # 11-28 P7・P9・P8: 朝夕ブリーフの「速報で配信」節 / 前夜の夕の既報を朝に再掲しない /
-      # PIR Daily Focus の該当しない要点を落とし 🔴 を high 3 件以上に (0 / shadow / 1)
-      BRIEF_ALERT_BLOCK: ${BRIEF_ALERT_BLOCK:-shadow}
-      BRIEF_SKIP_EVENING_LISTED: ${BRIEF_SKIP_EVENING_LISTED:-shadow}
-      BRIEF_FOCUS_STRICT: ${BRIEF_FOCUS_STRICT:-shadow}
       # 11-28 P10・P11: 件数を被害組織自身の漏えいに絞る / low の国内の漏えいにも深刻度の軸 (0 / shadow / 1)
       VICTIM_COUNT_SCOPED: ${VICTIM_COUNT_SCOPED:-shadow}
       AXES_LOW_JP_BREACH: ${AXES_LOW_JP_BREACH:-shadow}

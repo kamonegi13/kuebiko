@@ -103,12 +103,14 @@ class TestMorning:
             {
                 "title": "赤の領域",
                 "total": 4,
+                "high": 3,
                 "summary": "要点の一文。続き。",
                 "matches": [{"importance": "high", "tier": "news", "title": "t"}],
             },
             {
                 "title": "SNS 領域",
-                "total": 1,
+                "total": 3,
+                "high": 3,
                 "summary": "",
                 "matches": [{"importance": "high", "tier": "social", "title": "SNS 記事"}],
             },
@@ -140,6 +142,7 @@ class TestMorning:
             {
                 "title": f"領域{i}",
                 "total": 3,
+                "high": 3,
                 "summary": "あ" * 100 + "。",
                 "matches": [{"importance": "high", "tier": "news", "title": "t"}],
             }

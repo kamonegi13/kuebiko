@@ -157,26 +157,10 @@ class TestComposeWithFlags:
         },
     }
 
-    def test_flag_off_keeps_old_text(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("BRIEF_ALERT_BLOCK", raising=False)
-
-        text = discord_brief.compose_morning(self._PAYLOAD, base_url=None).text
-
-        assert "速報で配信" not in text
-
-    def test_flag_on_adds_alert_block_and_skip_note(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("BRIEF_ALERT_BLOCK", "1")
-
+    def test_always_adds_alert_block_and_skip_note(self) -> None:
         text = discord_brief.compose_morning(self._PAYLOAD, base_url=None).text
 
         assert "📨 **速報で配信** alert 25 件" in text
         assert "・🇯🇵 連鎖 (alert 20 件)" in text
         assert "別のチャンネル" not in text  # 件数が重なる行は出さない
         assert "(前夜の夕ブリーフで既報の 2 件は省略)" in text
-
-    def test_shadow_does_not_change_text(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("BRIEF_ALERT_BLOCK", "shadow")
-
-        text = discord_brief.compose_morning(self._PAYLOAD, base_url=None).text
-
-        assert "速報で配信" not in text

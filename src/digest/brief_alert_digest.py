@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -25,12 +24,6 @@ from typing import Any
 
 from src.digest.high_threat_digest import _connect, _in_clause, collect_event_info
 from src.storage.run_history import DEFAULT_DB_PATH
-
-ALERT_BLOCK_ENV = "BRIEF_ALERT_BLOCK"
-SKIP_EVENING_ENV = "BRIEF_SKIP_EVENING_LISTED"
-MODE_OFF = "0"
-MODE_SHADOW = "shadow"
-MODE_ON = "1"
 
 ALERT_TOP_EVENTS = 3
 #: 件数を数えるチャンネル (表示順)
@@ -42,13 +35,6 @@ COUNT_CHANNELS: tuple[tuple[str, str], ...] = (
 #: 朝が参照する「直前の夕ブリーフ」の探す幅 (夕 19:30 → 朝 06:30 = 11h に余裕を見る)
 EVENING_LOOKBACK_HOURS = 16
 _TITLE_MAX = 90
-
-
-def flag_mode(name: str) -> str:
-    raw = os.environ.get(name, MODE_OFF).strip().lower()
-    if raw in ("1", "on", "true"):
-        return MODE_ON
-    return MODE_SHADOW if raw == MODE_SHADOW else MODE_OFF
 
 
 @dataclass(frozen=True)
@@ -220,15 +206,9 @@ def split_already_listed(
 
 
 __all__ = [
-    "ALERT_BLOCK_ENV",
     "ALERT_TOP_EVENTS",
-    "MODE_OFF",
-    "MODE_ON",
-    "MODE_SHADOW",
-    "SKIP_EVENING_ENV",
     "collect_alert_digest",
     "evening_listed",
-    "flag_mode",
     "format_alert_block",
     "group_alert_events",
     "load_previous_evening_payload",

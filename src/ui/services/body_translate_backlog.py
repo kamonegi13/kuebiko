@@ -18,7 +18,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 
 from src.logging_config import get_logger
@@ -31,16 +30,7 @@ _log = get_logger(__name__)
 # かからないよう、予算は 12 分に抑える (40 件 x ~19 秒 ≈ 13 分だが予算が先に効く)。
 _BATCH_LIMIT = 40
 _TIME_BUDGET_SECONDS = 12 * 60
-
-#: 失敗が続く記事を選ばない (P0-24)。コード既定 1、``TRANSLATE_QUEUE_BACKOFF=0`` で従来の選び方
-TRANSLATE_QUEUE_BACKOFF_ENV = "TRANSLATE_QUEUE_BACKOFF"
-_FLAG_OFF_VALUES = frozenset({"0", "false", "off", "no"})
 _REASON_MAX_CHARS = 200
-
-
-def queue_backoff_enabled() -> bool:
-    raw = os.environ.get(TRANSLATE_QUEUE_BACKOFF_ENV, "1").strip().lower()
-    return raw not in _FLAG_OFF_VALUES
 
 
 def _record_failure(repo: RunHistoryRepository, aid: str, error: Exception) -> bool:
@@ -102,9 +92,7 @@ async def run_body_translate_backlog(
 
         llm = build_llm_for(Step.ARTICLE_TRANSLATE, load_app_config())
 
-    article_ids = repo.list_articles_untranslated(
-        limit=batch_limit, backoff=queue_backoff_enabled()
-    )
+    article_ids = repo.list_articles_untranslated(limit=batch_limit, backoff=True)
     started = time.monotonic()
     translated = 0
     failed = 0

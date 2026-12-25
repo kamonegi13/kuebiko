@@ -219,11 +219,11 @@ def _high_threat_block(
 
 
 def _alert_block_variants(payload: dict[str, Any]) -> tuple[str, ...]:
-    """「速報で配信」の節 (BRIEF_ALERT_BLOCK=1 のときだけ)。短い候補 = 件数の行だけ。"""
+    """「速報で配信」の節 (常時 ON)。短い候補 = 件数の行だけ。"""
     from src.digest import brief_alert_digest as bad
 
     digest = payload.get("alert_digest")
-    if bad.flag_mode(bad.ALERT_BLOCK_ENV) != bad.MODE_ON or not digest:
+    if not digest:
         return ("",)
     return (bad.format_alert_block(digest), bad.format_alert_block(digest, with_items=False))
 
@@ -308,18 +308,9 @@ def _applicable_summary(summary: str) -> str:
     return "。".join(kept) + "。" if kept else summary
 
 
-#: PIR Daily Focus の厳格化 (2026-11-28、配信面の監査 P8)。``0`` / ``shadow`` / ``1``
-FOCUS_STRICT_FLAG = "BRIEF_FOCUS_STRICT"
-#: 🔴 にする 24h の importance=high の一致の数の下限 (厳格化の後。従来は 1 件で 🔴)
+#: 🔴 にする 24h の importance=high の一致の数の下限。
 FOCUS_RED_MIN_HIGH = 3
 _NOT_APPLICABLE_POLITE = re.compile(r"該当しません|当たりません")
-
-
-def focus_strict_mode() -> str:
-    raw = os.environ.get(FOCUS_STRICT_FLAG, "0").strip().lower()
-    if raw in ("1", "on", "true"):
-        return "1"
-    return "shadow" if raw == "shadow" else "0"
 
 
 def _is_not_applicable(sentence: str) -> bool:
@@ -339,9 +330,8 @@ def _high_count(section: dict[str, Any]) -> int:
     return sum(1 for m in section.get("matches") or [] if str(m.get("importance")) == "high")
 
 
-def _is_red(section: dict[str, Any], *, strict: bool) -> bool:
-    """🔴 の条件。従来 = high の一致が 1 件以上。厳格 = high が ``FOCUS_RED_MIN_HIGH`` 件以上で、
-    要点が「該当しない」の文だけでない。"""
+def _is_red(section: dict[str, Any], *, strict: bool = True) -> bool:
+    """🔴 の条件: high が ``FOCUS_RED_MIN_HIGH`` 件以上で、要点が「該当しない」の文だけでない。"""
     if not strict:
         return any(str(m.get("importance")) == "high" for m in section.get("matches") or [])
     if _all_not_applicable(str(section.get("summary") or "")):
@@ -349,7 +339,7 @@ def _is_red(section: dict[str, Any], *, strict: bool) -> bool:
     return _high_count(section) >= FOCUS_RED_MIN_HIGH
 
 
-def _focus_gist(section: dict[str, Any], *, strict: bool = False) -> str:
+def _focus_gist(section: dict[str, Any], *, strict: bool = True) -> str:
     raw = str(section.get("summary") or "")
     if strict and _all_not_applicable(raw):
         # 該当しない文しか無い要点は出さない (文を要点として流さない)
@@ -371,10 +361,7 @@ def _focus_variants(sections: list[dict[str, Any]]) -> list[str]:
     """
     if not sections:
         return [""]
-    strict = focus_strict_mode() == "1"
-    red = [s for s in sections if _is_red(s, strict=strict)]
-    if focus_strict_mode() == "shadow":
-        _log_focus_strict_shadow(sections, len(red))
+    red = [s for s in sections if _is_red(s)]
     count_only = f"📍 **PIR Daily Focus** {len(sections)} 領域 (🔴 {len(red)}) → Web"
     if not red:
         return [count_only]
@@ -386,7 +373,7 @@ def _focus_variants(sections: list[dict[str, Any]]) -> list[str]:
             highs = [m for m in s.get("matches") or [] if str(m.get("importance")) == "high"]
             all_social = bool(highs) and all(str(m.get("tier")) == "social" for m in highs)
             marker = SOURCE_TIER_MARKER["social"] if all_social else ""
-            gist = _focus_gist(s, strict=strict)
+            gist = _focus_gist(s)
             line = f"🔴 **{s.get('title', '')}** ({s.get('total', 0)} 件)"
             line += f" — {gist}{marker}" if gist else marker
             lines.append(line)
@@ -399,18 +386,6 @@ def _focus_variants(sections: list[dict[str, Any]]) -> list[str]:
         if 0 < n < sizes[-1]:
             sizes.append(n)
     return [*(render(n) for n in sizes), count_only]
-
-
-def _log_focus_strict_shadow(sections: list[dict[str, Any]], red_now: int) -> None:
-    from src.logging_config import get_logger
-
-    get_logger(__name__).info(
-        "brief_focus_strict_shadow",
-        sections=len(sections),
-        red_now=red_now,
-        red_strict=sum(1 for s in sections if _is_red(s, strict=True)),
-        negative_gists=sum(1 for s in sections if _all_not_applicable(str(s.get("summary") or ""))),
-    )
 
 
 # ── 合成 ────────────────────────────────────────────────────────────

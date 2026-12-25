@@ -81,6 +81,7 @@ class TestNoFragments:
             {
                 "title": "領域X",
                 "total": 5,
+                "high": 3,
                 "summary": "あ" * 60 + "、" + "い" * 400 + "。",
                 "matches": [{"importance": "high", "tier": "news", "title": "記事の見出し"}],
             }
