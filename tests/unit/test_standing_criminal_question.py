@@ -113,10 +113,6 @@ class TestScope:
             scope = scope_for_question({"frame_id": "trend", "slots": {"threat": threat}})
             assert scope.criminal_only is False
 
-    def test_flag_off_means_unscoped(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "0")
-        assert scope_for_question(_TREND_FINANCIAL) == QuestionScope(False, False, False)
-
     def test_criminal_actor_membership(self) -> None:
         scope = QuestionScope(state_only=False, cyber_only=True, criminal_only=True)
         assert criminal_actor_in_scope(scope, frozenset({"actor:qilin"})) is True
@@ -209,24 +205,7 @@ class TestHarvest:
         _article(store, "jp_non_ci", victim_country="JP", victim_sector="retail", actors=("qilin",))
 
     def test_scope_on_keeps_cyber_cases_tied_to_criminal_actors(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
+        self, store: SituationStore
     ) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "1")
         self._seed(store)
         assert _run(store) == {"jp_ransom", "jp_spider", "jp_non_ci", "world_ci"}
-
-    def test_scope_off_is_legacy(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "0")
-        self._seed(store)
-        assert _run(store) == {
-            "jp_ransom",
-            "jp_spider",
-            "jp_non_ci",
-            "world_ci",
-            "state_actor",
-            "no_actor",
-            "hacktivist",
-            "non_cyber",
-        }

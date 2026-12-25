@@ -85,7 +85,6 @@ from src.assessment.standing import (
     harvest_standing_evidence,
     has_jp_direct_evidence,
     select_standing_reassessments,
-    standing_enabled,
     standing_reserve,
 )
 from src.cti.nation_gazetteer import nations_in_text
@@ -532,19 +531,16 @@ async def _apply_assign_gate(
     sit_keys: Mapping[str, SituationKeys] | None = None,
     store: SituationStore | None = None,
 ) -> tuple[dict[str, list[str]], dict[str, str], list[dict[str, object]]]:
-    """規則による割当に確認を課す (`assign_gate`)。**入力は書き換えず新しい組を返す**。
+    """規則による割当に確認を課す (`assign_gate`、常時 ON)。**入力は書き換えず新しい組を返す**。
 
-    判定は ``ASSIGN_ML=1`` かつモデルがあれば ML (`assign_model`)、なければ埋込の類似度 0.6。
-    shadow: 落ちるはずの割当を記録するだけ / on: 落ちた記事を未割当へ戻す (detect の候補になる)。
+    判定はモデルがあれば ML (`assign_model`)、なければ埋込の類似度 0.6。
+    落ちた記事を未割当へ戻す (detect の候補になる)。
     ⚠ 埋込が作れなければ割当を残す — 関門の失敗で台帳の挙動を変えない。
     """
-    from src.assessment.assign_gate import gate_mode
-
-    mode = gate_mode()
     kept = {sid: list(aids) for sid, aids in new_by_sid.items()}
     by = dict(assigned_by_aid)
     rest = list(unassigned)
-    if mode == "off" or not kept:
+    if not kept:
         return kept, by, rest
     try:
         sit_vecs, art_vecs = await _gate_vectors(kept, situation_titles, repo)
@@ -558,7 +554,7 @@ async def _apply_assign_gate(
             store=store,
         )
     except Exception as e:  # noqa: BLE001 — 確認できなくても台帳の割当は続ける
-        _log.warning("assign_gate_embed_failed", error=str(e)[:160], mode=mode)
+        _log.warning("assign_gate_embed_failed", error=str(e)[:160], mode="on")
         return kept, by, rest
     dropped = [
         (sid, aid, score)
@@ -567,8 +563,8 @@ async def _apply_assign_gate(
         for passed, score in [decide(sid, aid)]
         if not passed
     ]
-    _log_gate(mode, judge, kept, by, dropped, art_vecs)
-    if mode != "on" or not dropped:
+    _log_gate("on", judge, kept, by, dropped, art_vecs)
+    if not dropped:
         return kept, by, rest
     return _drop_assignments(kept, by, rest, dropped, pool_by_id)
 
@@ -617,7 +613,6 @@ def _gate_decider(
     """
     from src.assessment.assign_gate import evaluate_gate
     from src.assessment.assign_model import (
-        assign_ml_enabled,
         load_assign_model,
         load_assign_model_probe,
     )
@@ -626,7 +621,7 @@ def _gate_decider(
         r = evaluate_gate(article_vec=art_vecs.get(aid), situation_vec=sit_vecs.get(sid))
         return r.passed, r.cos
 
-    model = load_assign_model() if assign_ml_enabled() else None
+    model = load_assign_model()
     if model is None or art_keys is None or sit_keys is None or store is None:
         return by_embed, "embed"
     probe_model = load_assign_model_probe()
@@ -929,13 +924,11 @@ def refresh_ledger_assignments(
             store=store, sit_row=sit.row, now_iso=now_iso, reopened_seen=reopened_seen
         )
         store.touch_situation(sit.row.situation_id, last_evidence_at=now_iso, status="active")
-    # 常設情報要求 (段A): 開設 (冪等) + 専用収穫 R1-R3。flag off なら何もしない。
-    standing_added = 0
-    if standing_enabled():
-        ensure_standing_situations(store=store, now_iso=now_iso)
-        standing_added = harvest_standing_evidence(
-            store=store, repo=repo, db_path=db_path, now_iso=now_iso, lookback_hours=lookback
-        )
+    # 常設情報要求 (段A、常時 ON): 開設 (冪等) + 専用収穫 R1-R3。
+    ensure_standing_situations(store=store, now_iso=now_iso)
+    standing_added = harvest_standing_evidence(
+        store=store, repo=repo, db_path=db_path, now_iso=now_iso, lookback_hours=lookback
+    )
     dormant, closed = _sweep_lifecycle(store=store, now=now_dt)
     _log.info(
         "ledger_assignments_refreshed",
@@ -1264,12 +1257,11 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         new_by_sid
     )  # 関門を通って残る割当だけを shadow log (確率は関門内で閉じる)
 
-    # ---- 1a. standing (常設情報要求) の開設 + 専用収穫 (段A: 評価には回さない) ----
-    if standing_enabled():
-        ensure_standing_situations(store=store, now_iso=now_iso)
-        harvest_standing_evidence(
-            store=store, repo=repo, db_path=db_path, now_iso=now_iso, lookback_hours=lookback
-        )
+    # ---- 1a. standing (常設情報要求) の開設 + 専用収穫 (常時 ON) ----
+    ensure_standing_situations(store=store, now_iso=now_iso)
+    harvest_standing_evidence(
+        store=store, repo=repo, db_path=db_path, now_iso=now_iso, lookback_hours=lookback
+    )
 
     # ---- 1b. 再評価キュー: 毎時 refresh が先に割当てた未読証拠を台帳から回収 ----
     # refresh_ledger_assignments (割当のみ・LLM ゼロ) が載せた証拠は already に入るため
@@ -1287,7 +1279,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     if standing_sids:
         new_by_sid = {sid: v for sid, v in new_by_sid.items() if sid not in standing_sids}
     standing_sel: list[str] = []
-    if standing_enabled() and standing_sids:
+    if standing_sids:
         standing_sel = select_standing_reassessments(
             standing_rows=[r for r in situations if r.kind == STANDING_KIND],
             unassessed=standing_unassessed,

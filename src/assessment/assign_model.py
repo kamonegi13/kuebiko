@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -23,16 +22,10 @@ DEFAULT_MODEL_PATH = Path("config/models/assign_model.json")
 #: probe 特徴量ありのモデルの既定パス (F2b、2026-10-11)。base モデルとは別ファイル —
 #: 無ければ呼び出し側は base モデル (``load_assign_model``) にそのまま退避する。
 PROBE_MODEL_PATH = Path("config/models/assign_model_probe.json")
-_ENABLE_ENV = "ASSIGN_ML"
 #: probe モデル JSON の ``probe_model`` (特徴量を作った判定器) が無いときの扱い。
 #: 段 1 (False) = 照合せず従来どおり使う + 警告。JSON にキーを足した次のデプロイで True に
 #: 締める (キー無し = None = base へ退避)。コードを先に出して JSON を後にするための 2 段。
 REQUIRE_PROBE_MODEL_KEY = False
-
-
-def assign_ml_enabled() -> bool:
-    """割当の判定に ML を使うか (``ASSIGN_ML=1``)。モデルが無ければ使えない。"""
-    return os.environ.get(_ENABLE_ENV, "0").strip() == "1"
 
 
 @dataclass(frozen=True)

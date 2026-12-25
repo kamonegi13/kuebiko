@@ -16,7 +16,6 @@ ON/OFF。0 で印を出さない)。
 
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,7 +28,6 @@ _log = get_logger(__name__)
 _COUNTRIES_YAML = Path(__file__).resolve().parents[2] / "config" / "cti" / "countries.yaml"
 _ALLY = "ally"
 _HOME = "JP"
-_FLAG_ENV = "STANDING_EVIDENCE_PROXIMITY"
 
 PROXIMITY_DIRECT = "direct"
 PROXIMITY_INDIRECT = "indirect"
@@ -65,11 +63,6 @@ def load_allied_from_yaml(path: Path) -> frozenset[str]:
 def allied_nations() -> frozenset[str]:
     """日本の同盟・同志国 (小文字 ISO2)。"""
     return load_allied_from_yaml(_COUNTRIES_YAML)
-
-
-def proximity_enabled() -> bool:
-    """旗 ``STANDING_EVIDENCE_PROXIMITY`` (既定 on、0 で印を出さない)。"""
-    return os.environ.get(_FLAG_ENV, "1").strip() != "0"
 
 
 def evidence_proximity(victim_country_iso: str | None) -> str:

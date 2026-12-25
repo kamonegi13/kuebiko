@@ -14,16 +14,11 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 #: 記事要約 × 情勢題名の類似度の下限 (上の実測)
 ASSIGN_GATE_THRESHOLD = 0.60
-_MODE_ENV = "ASSIGN_EMBED_GATE"
-_MODES = ("off", "shadow", "on")
-
-GateMode = Literal["off", "shadow", "on"]
 
 
 @dataclass(frozen=True)
@@ -32,12 +27,6 @@ class GateResult:
 
     cos: float | None
     passed: bool
-
-
-def gate_mode() -> GateMode:
-    """関門の動作。未知の値は shadow (本番の割当を変えない側) に倒す。"""
-    raw = os.environ.get(_MODE_ENV, "shadow").strip()
-    return raw if raw in _MODES else "shadow"  # type: ignore[return-value]
 
 
 def evaluate_gate(

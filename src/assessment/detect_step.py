@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from src.assessment.assign_gate import gate_mode
 from src.assessment.assignment import ArticleKeys, SituationKeys
 from src.assessment.detect_bundle_log import (
     BundleRecord,
@@ -120,7 +119,7 @@ async def _decomposed_safe(ctx: DetectContext) -> DecomposeResult | None:
     try:
         return await run_decompose(
             ctx.decompose_inputs(),
-            merge_enabled=gate_mode() == "on",
+            merge_enabled=True,
             persist=True,
             enforce_grounding=True,
         )

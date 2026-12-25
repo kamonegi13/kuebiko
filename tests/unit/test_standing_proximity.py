@@ -81,27 +81,14 @@ class TestCountProximity:
 
 
 class TestPostureCard:
-    def test_card_exposes_proximity_when_enabled(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_card_exposes_proximity(self, store: SituationStore) -> None:
         from src.ui.services.standing_posture import build_standing_posture
 
-        monkeypatch.delenv("STANDING_EVIDENCE_PROXIMITY", raising=False)
         ensure_standing_situations(store=store, now_iso=_NOW_ISO)
         _evidence(store, "a1", "JP", created=_NOW_ISO)
         _evidence(store, "a2", "PL", created=_NOW_ISO)
         card = build_standing_posture(db_path=store._repo.db_path, now=_NOW)[0]  # noqa: SLF001
         assert card["evidence_proximity_30d"] == {"direct": 1, "indirect": 1, "unknown": 0}
-
-    def test_card_omits_proximity_when_flag_is_off(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from src.ui.services.standing_posture import build_standing_posture
-
-        monkeypatch.setenv("STANDING_EVIDENCE_PROXIMITY", "0")
-        ensure_standing_situations(store=store, now_iso=_NOW_ISO)
-        card = build_standing_posture(db_path=store._repo.db_path, now=_NOW)[0]  # noqa: SLF001
-        assert card["evidence_proximity_30d"] is None
 
 
 class TestFillRateRegistration:

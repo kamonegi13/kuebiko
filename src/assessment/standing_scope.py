@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
@@ -25,7 +24,6 @@ from typing import Any
 from src.cti.importance_v2 import NON_CYBER_CATEGORIES
 from src.cti.threat_actor_doctrine import is_state_nation
 
-_FLAG_ENV = "STANDING_EVIDENCE_SCOPE"
 _DISRUPTION = "disruption"
 _FINANCIAL = "financial"
 #: 犯罪組織とみなす辞書 family。NON_STATE_FAMILIES から hacktivist (金銭目的でない) を除く。
@@ -45,15 +43,8 @@ UNSCOPED = QuestionScope(state_only=False, cyber_only=False)
 STATE_SCOPE = QuestionScope(state_only=True, cyber_only=False)
 
 
-def scope_enabled() -> bool:
-    """``STANDING_EVIDENCE_SCOPE`` (既定 on、0 で旧挙動)。"""
-    return os.environ.get(_FLAG_ENV, "1").strip() != "0"
-
-
 def scope_for_question(question: Mapping[str, Any]) -> QuestionScope:
-    """昇格した問い (slots を持つ) の範囲。旗が 0 なら制限なし。"""
-    if not scope_enabled():
-        return UNSCOPED
+    """昇格した問い (slots を持つ) の範囲 (常時 ON)。"""
     slots = question.get("slots") or {}
     subject = str(slots.get("subject") or "").lower()
     threat = str(slots.get("threat") or "")
@@ -65,8 +56,8 @@ def scope_for_question(question: Mapping[str, Any]) -> QuestionScope:
 
 
 def scope_for_seed() -> QuestionScope:
-    """seed (敵性 4 カ国の事前配置) の範囲。旗が 0 なら制限なし。"""
-    return STATE_SCOPE if scope_enabled() else UNSCOPED
+    """seed (敵性 4 カ国の事前配置) の範囲 (常時 ON)。"""
+    return STATE_SCOPE
 
 
 def category_in_scope(scope: QuestionScope, category: str | None) -> bool:

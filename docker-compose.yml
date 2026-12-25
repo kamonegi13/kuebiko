@@ -108,9 +108,6 @@ services:
       # 0 (既定)=無効 / shadow=旧経路出力+台帳のみ更新 (段A) /
       # 1=台帳駆動が出力源 (段B: 割当→増分ACH→PIR注入detect-new→adversarial→射影)。
       SYNTHESIS_STATE: ${SYNTHESIS_STATE:-0}
-      # 常設情報要求 standing situations (段A): prepositioning posture の seed 開設 + 収穫のみ。
-      # 0 (既定)=無効 / 1=収穫有効 (評価接続は段B)。設計: docs/prepositioning_posture_ledger_design.md
-      STANDING_SITUATIONS: ${STANDING_SITUATIONS:-0}
       # 11-07: pair の判定器の照合 (warn = 従来 / fail = 食い違いで LLM を使わない)。.env が効くよう渡す
       PAIR_MODEL_CHECK: ${PAIR_MODEL_CHECK:-warn}
       # 被害組織名の別名 (日本語 ⇔ 英語・略称・旧社名・親子会社) を logprob 判定で畳む (2026-10-12)。
@@ -136,10 +133,6 @@ services:
       PIPELINE_TIMEOUT_SLEEP_AWARE: ${PIPELINE_TIMEOUT_SLEEP_AWARE:-shadow}
       # timeout で失敗した当日の日次ジョブの自動再実行。0=off / shadow=該当をログに出すだけ(再実行しない) / 1=再実行
       JOB_RECOVERY_TIMEOUT_RETRY: ${JOB_RECOVERY_TIMEOUT_RETRY:-shadow}
-      # 台帳の割当に埋込の確認を課す (2026-09-24)。規則の「同じ情勢」率は anchor 31% /
-      # token 4% (Opus 盲検 362 組) で、類似度 0.6 の確認で精度 28% → 67%・同じ情勢の 86% を残す。
-      # off / shadow (落ちるはずの割当をログに出すだけ) / on (落ちた記事を未割当へ戻す)。
-      ASSIGN_EMBED_GATE: ${ASSIGN_EMBED_GATE:-shadow}
       # logprob 判定のしきい値を config/models/probe_thresholds.json から読む (0 で従来の定数)
       PROBE_THRESHOLDS_TABLE: ${PROBE_THRESHOLDS_TABLE:-1}
       # 台帳 claim の主語の関門 (2026-10-19 on): 問いの対象国に言及しない新 claim は採らず前回を保持。
@@ -208,9 +201,6 @@ services:
       EVENT_DATE_SOURCE_RULE_ONLY: ${EVENT_DATE_SOURCE_RULE_ONLY:-shadow}
       # Grok の描画されなかったレポートの通知の間引き (2026-10-29 P0-25): 取り直しは毎時続け、通知は最初と N 回目ごとだけ。0 = 毎回通知
       GROK_UNRENDERED_SUMMARY_EVERY: ${GROK_UNRENDERED_SUMMARY_EVERY:-6}
-      # 割当の判定を ML (config/models/assign_model.json) で行う (2026-09-24)。規則の候補の中で
-      # 精度 75% / 回収 81% (埋込の関門のみは 67% / 86%)。モデルが無ければ埋込の関門へ退避。
-      ASSIGN_ML: ${ASSIGN_ML:-0}
       # 投稿直前の重複判定の取りこぼし (11-28 監査 P13): 被害組織名の法人格の揺れ・同じ run の先行記事・
       # まとめ記事を根にしない / KEV 告知のような CVE 群の一致。shadow = ログのみ
       DEDUP_VICTIM_ORG_V2: ${DEDUP_VICTIM_ORG_V2:-shadow}

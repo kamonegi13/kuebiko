@@ -18,7 +18,6 @@ from src.assessment.counted_evidence import assigned_evidence_clause, counted_ev
 from src.assessment.situation_store import SituationStore
 from src.assessment.standing import STANDING_KIND, STANDING_SEEDS
 from src.assessment.standing_proximity import count_proximity
-from src.cti.alliance import proximity_enabled
 from src.storage.run_history import DEFAULT_DB_PATH
 from src.synthesis.grounded.hypotheses import get_hypothesis
 
@@ -187,12 +186,8 @@ def build_standing_posture(
             counts = _window_counts(conn, sid, since)  # 旧: 全行 (weak 込み)、互換のため据え置き
             counted = _window_counts(conn, sid, since, clause=counted_evidence_clause("e"))
             assigned = _window_counts(conn, sid, since, clause=assigned_evidence_clause("e"))
-            proximity = count_proximity(conn, sid, since_iso=since) if proximity_enabled() else None
-            proximity_counted = (
-                count_proximity(conn, sid, since_iso=since, counted=True)
-                if proximity_enabled()
-                else None
-            )
+            proximity = count_proximity(conn, sid, since_iso=since)
+            proximity_counted = count_proximity(conn, sid, since_iso=since, counted=True)
         revs = _within_trajectory_window(list(reversed(rev_rows)), now=now)
         latest = revs[-1] if revs else None
         leading = str(latest[2]) if latest else ""

@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from src.cti import alliance
 from src.cti.alliance import (
     PROXIMITY_DIRECT,
     PROXIMITY_INDIRECT,
@@ -71,9 +70,3 @@ class TestEvidenceProximity:
     @pytest.mark.parametrize("iso", [None, "", "  "])
     def test_missing_victim_country_is_unknown(self, iso: str | None) -> None:
         assert evidence_proximity(iso) == PROXIMITY_UNKNOWN
-
-    def test_enabled_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("STANDING_EVIDENCE_PROXIMITY", raising=False)
-        assert alliance.proximity_enabled() is True
-        monkeypatch.setenv("STANDING_EVIDENCE_PROXIMITY", "0")
-        assert alliance.proximity_enabled() is False

@@ -38,7 +38,6 @@ if TYPE_CHECKING:
 _log = get_logger(__name__)
 
 STANDING_KIND = "standing"
-_FLAG_ENV = "STANDING_SITUATIONS"
 
 # 収穫規則 (設計 §3.2)
 _ADJACENT_INTENTS = ("espionage", "disruption")  # R2: 侵入の目的は後から判明する
@@ -89,11 +88,6 @@ STANDING_SEEDS: tuple[StandingSeed, ...] = (
         ("pir_critical_infra",),
     ),
 )
-
-
-def standing_enabled() -> bool:
-    """flag ``STANDING_SITUATIONS`` (既定 off)。"""
-    return os.environ.get(_FLAG_ENV, "0").strip() == "1"
 
 
 def ensure_standing_situations(*, store: SituationStore, now_iso: str) -> int:

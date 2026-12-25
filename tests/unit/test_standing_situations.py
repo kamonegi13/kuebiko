@@ -18,7 +18,6 @@ from src.assessment.standing import (
     STANDING_SEEDS,
     ensure_standing_situations,
     harvest_standing_evidence,
-    standing_enabled,
 )
 from src.storage.run_history import RunHistoryRepository
 
@@ -116,12 +115,6 @@ class TestSeeds:
         assert dormant == 1  # event のみ
         standing = [r for r in store.load_situations(("active",)) if r.kind == "standing"]
         assert len(standing) == 4  # standing は 40+80 日 idle でも active のまま
-
-    def test_flag_default_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("STANDING_SITUATIONS", raising=False)
-        assert standing_enabled() is False
-        monkeypatch.setenv("STANDING_SITUATIONS", "1")
-        assert standing_enabled() is True
 
 
 class TestHarvest:

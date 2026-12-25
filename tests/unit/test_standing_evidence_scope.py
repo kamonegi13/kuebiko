@@ -22,7 +22,6 @@ from src.assessment.standing import (
 from src.assessment.standing_scope import (
     QuestionScope,
     category_in_scope,
-    scope_enabled,
     scope_for_question,
 )
 from src.storage.run_history import RunHistoryRepository
@@ -36,12 +35,6 @@ _THRESHOLD_RU = {"frame_id": "threshold", "slots": {"subject": "ru"}}
 
 
 class TestScopeDerivation:
-    def test_flag_default_on_and_zero_disables(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("STANDING_EVIDENCE_SCOPE", raising=False)
-        assert scope_enabled() is True
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "0")
-        assert scope_enabled() is False
-
     def test_state_subject_question_is_state_only(self) -> None:
         assert scope_for_question(_THRESHOLD_RU) == QuestionScope(state_only=True, cyber_only=False)
 
@@ -52,11 +45,6 @@ class TestScopeDerivation:
 
     def test_espionage_trend_is_unscoped(self) -> None:
         assert scope_for_question(_TREND_ESPIONAGE) == QuestionScope(False, False)
-
-    def test_flag_off_means_unscoped(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "0")
-        assert scope_for_question(_THRESHOLD_RU) == QuestionScope(False, False)
-        assert scope_for_question(_TREND_DISRUPTION) == QuestionScope(False, False)
 
     def test_non_cyber_categories_are_out_of_cyber_scope(self) -> None:
         cyber = QuestionScope(state_only=False, cyber_only=True)
@@ -151,21 +139,10 @@ class TestSeedHarvest:
         )
         _article(store, "involved_only", entities=(("involved_country", "RU"),))
 
-    def test_scope_on_keeps_state_actor_only(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "1")
+    def test_scope_on_keeps_state_actor_only(self, store: SituationStore) -> None:
         self._setup(store)
         _harvest(store)
         assert _ids(store, "s-standing-prepos-ru") == {"state"}
-
-    def test_scope_off_is_legacy(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "0")
-        self._setup(store)
-        _harvest(store)
-        assert _ids(store, "s-standing-prepos-ru") == {"state", "crime", "involved_only"}
 
 
 class TestDeclarativeHarvest:
@@ -195,10 +172,7 @@ class TestDeclarativeHarvest:
             questions=[q],
         )
 
-    def test_state_question_drops_crime_only_article(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "1")
+    def test_state_question_drops_crime_only_article(self, store: SituationStore) -> None:
         sid = "s-standing-q-ru"
         self._open(store, sid)
         _article(store, "state", intent="espionage", entities=(("actor", "apt28"),))
@@ -216,21 +190,7 @@ class TestDeclarativeHarvest:
         self._run(store, self._question(sid, _THRESHOLD_RU, cond))
         assert _ids(store, sid) == {"state", "both"}
 
-    def test_state_question_flag_off_keeps_crime(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "0")
-        sid = "s-standing-q-ru"
-        self._open(store, sid)
-        _article(store, "crime", intent="espionage", entities=(("actor", "qilin"),))
-        cond = {"all": [{"property": "actor_nation", "op": "in", "value": ["ru"]}]}
-        self._run(store, self._question(sid, _THRESHOLD_RU, cond))
-        assert _ids(store, sid) == {"crime"}
-
-    def test_disruption_question_drops_non_cyber_category(
-        self, store: SituationStore, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("STANDING_EVIDENCE_SCOPE", "1")
+    def test_disruption_question_drops_non_cyber_category(self, store: SituationStore) -> None:
         sid = "s-standing-q-dis"
         self._open(store, sid)
         _article(store, "cyber", intent="disruption", category="incident", victim_country="JP")

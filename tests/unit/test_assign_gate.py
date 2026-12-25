@@ -17,32 +17,12 @@ from src.assessment.assign_gate import (
     ASSIGN_GATE_THRESHOLD,
     GateResult,
     evaluate_gate,
-    gate_mode,
 )
 
 
 def _v(*xs: float) -> np.ndarray:
     a = np.asarray(xs, dtype=np.float32)
     return a / np.linalg.norm(a)
-
-
-class TestGateMode:
-    def test_default_is_shadow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """既定は shadow — 落ちるはずの割当を記録するだけで、本番の割当は変えない。"""
-        monkeypatch.delenv("ASSIGN_EMBED_GATE", raising=False)
-
-        assert gate_mode() == "shadow"
-
-    @pytest.mark.parametrize("raw", ["off", "shadow", "on"])
-    def test_explicit_modes(self, monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
-        monkeypatch.setenv("ASSIGN_EMBED_GATE", raw)
-
-        assert gate_mode() == raw
-
-    def test_unknown_value_falls_back_to_shadow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("ASSIGN_EMBED_GATE", "enforce")
-
-        assert gate_mode() == "shadow"
 
 
 class TestEvaluateGate:
@@ -74,13 +54,13 @@ class TestApplyGateInLedger:
     """台帳の割当の直後に関門を通す (stateful._apply_assign_gate)。"""
 
     @staticmethod
-    def _run(monkeypatch: pytest.MonkeyPatch, mode: str, *, fail: bool = False):  # type: ignore[no-untyped-def]
+    def _run(monkeypatch: pytest.MonkeyPatch, *, fail: bool = False):  # type: ignore[no-untyped-def]
         import asyncio
         from types import SimpleNamespace
 
-        from src.assessment import stateful
+        from src.assessment import assign_model, stateful
 
-        monkeypatch.setenv("ASSIGN_EMBED_GATE", mode)
+        monkeypatch.setattr(assign_model, "load_assign_model", lambda path=None: None)
         vecs = {"近い記事": _v(1, 0.1), "遠い記事": _v(0, 1), "情勢の題名": _v(1, 0)}
 
         async def fake_embed(texts):  # type: ignore[no-untyped-def]
@@ -109,16 +89,10 @@ class TestApplyGateInLedger:
             )
         )
 
-    def test_shadow_keeps_every_assignment(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        new_by_sid, assigned_by, unassigned = self._run(monkeypatch, "shadow")
-
-        assert new_by_sid == {"s1": ["a1", "a2"]}
-        assert unassigned == []
-
     def test_on_moves_dropped_articles_back_to_unassigned(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        new_by_sid, assigned_by, unassigned = self._run(monkeypatch, "on")
+        new_by_sid, assigned_by, unassigned = self._run(monkeypatch)
 
         assert new_by_sid == {"s1": ["a1"]}
         assert "a2" not in assigned_by
@@ -126,19 +100,14 @@ class TestApplyGateInLedger:
 
     def test_embedding_failure_keeps_assignments(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """関門の失敗で台帳の挙動を変えない。"""
-        new_by_sid, _, unassigned = self._run(monkeypatch, "on", fail=True)
+        new_by_sid, _, unassigned = self._run(monkeypatch, fail=True)
 
         assert new_by_sid == {"s1": ["a1", "a2"]}
         assert unassigned == []
 
-    def test_off_does_not_embed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        new_by_sid, _, _ = self._run(monkeypatch, "off", fail=True)
-
-        assert new_by_sid == {"s1": ["a1", "a2"]}
-
 
 class TestMlPath:
-    """``ASSIGN_ML=1`` でモデルがあれば ML で判定し、無ければ埋込の関門に退避する。"""
+    """モデルがあれば ML で判定し、無ければ埋込の関門に退避する (常時 ON)。"""
 
     @staticmethod
     def _run(monkeypatch: pytest.MonkeyPatch, *, model: object | None):  # type: ignore[no-untyped-def]
@@ -148,8 +117,6 @@ class TestMlPath:
         from src.assessment import assign_model, stateful
         from tests.unit.test_assign_model import _keys
 
-        monkeypatch.setenv("ASSIGN_EMBED_GATE", "on")
-        monkeypatch.setenv("ASSIGN_ML", "1")
         monkeypatch.setattr(assign_model, "load_assign_model", lambda path=None: model)
         vecs = {"近い記事": _v(1, 0.1), "遠い記事": _v(0, 1), "情勢の題名": _v(1, 0)}
 
@@ -221,8 +188,6 @@ class TestProbeFeaturePath:
             def probability(self, x: list[float]) -> float:
                 return 0.9
 
-        monkeypatch.setenv("ASSIGN_EMBED_GATE", "on")
-        monkeypatch.setenv("ASSIGN_ML", "1")
         monkeypatch.setattr(assign_model, "load_assign_model", lambda path=None: _Base())
         monkeypatch.setattr(assign_model, "load_assign_model_probe", lambda path=None: object())
         vecs = {"近い記事": _v(1, 0.1), "遠い記事": _v(0, 1), "情勢の題名": _v(1, 0)}
