@@ -161,15 +161,6 @@ flags:
   decide_by: '2026-12-05'
   decision: §E の GPU 再現 (新たな S3 の数と中身) の後に 1 か判断
   doc: docs/replay_prereg/delivery_audit_fixes_1128.md §E
-- name: AXES_RECOVERABILITY_FIX
-  code_default: 'shadow'
-  compose_default: '0'
-  prod_expected: '0'
-  values: 0|shadow|1
-  state: 'off'
-  decide_by: null
-  decision: '11-28 に 0 (ログのみで出力不変)。recoverability は s27 の切替で軸ごと外す利用者判断 (11-28) のため、その切替でコードごと撤去する。再開する条件: recoverability を残すと決め直したとき (矛盾は DB の軸から再現できるのでログは要らない)'
-  doc: 'CLAUDE.md §7 (11-14・11-28)'
 - name: BODY_PURGE_DAYS
   code_default: '0'
   compose_default: '0'
@@ -443,20 +434,20 @@ flags:
 - name: TITLE_TRANSLATE_VIA_N
   code_default: '0'
   compose_default: '0'
-  prod_expected: null
+  prod_expected: all
   values: 0|retry|all
   state: 'off'
   decide_by: null
-  decision: 12-25 比較で N 枠 + 参考要約 1 文目が中国語未翻訳・英語重大誤訳を解消。本番有効化は別承認
+  decision: 12-25 s27det28c 切替で all 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: DEDUP_CLUSTER_SKIP
   code_default: '1'
   compose_default: '1'
-  prod_expected: null
+  prod_expected: '0'
   values: 0|1
   state: 'off'
   decide_by: null
-  decision: 12-25 dedup_real_80 実測で cluster 帯 68% が followup。0 で入口 skip をやめ下流の本文ベース重複へ流す (有効化は別承認)
+  decision: 12-25 s27det28c 切替で 0 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: EVENTNEWS_ZH_TERMS
   code_default: '0'
@@ -692,6 +683,24 @@ flags:
   decide_by: null
   decision: 24 案の当て直しで直した 6 行のうち 5 行が判定で誤りとされた行 (11-27)
   doc: docs/eventnews_error_reduction.md
+- name: EVENTNEWS_ENTITY_GATE
+  code_default: '0'
+  compose_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2027-01-31'
+  decision: FACT_ANCHOR=on/shadow 時の帰属関門。n21b 評価・切替時に 1 か撤去を判断
+  doc: docs/eventnews_attribution_gate.md
+- name: EVENTNEWS_SUBJECT_SCHEMA
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: eventnews-v8 (subject 欄)。n21b 学習・評価・切替時に 1
+  doc: docs/eventnews_attribution_gate.md
 - name: EVENTNEWS_FOCUS_RECORD
   code_default: '1'
   compose_default: '1'
@@ -1019,11 +1028,11 @@ flags:
 - name: EVENT_DATE_SOURCE_RULE_ONLY
   code_default: '0'
   compose_default: shadow
-  prod_expected: null
+  prod_expected: '1'
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-31'
-  decision: "s27 の教師・切替と同時に決める。延長 (12-18 台帳 D)"
+  decision: "12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)"
   doc: CLAUDE.md §7 (11-28) / docs/article_time_contract.md T8
 - name: HOSTILE_PROMPT_FRAMING
   code_default: 'shadow'
@@ -1037,20 +1046,20 @@ flags:
 - name: LLM_REPORT_DATE_TZ
   code_default: utc
   compose_default: utc
-  prod_expected: utc
+  prod_expected: jst
   values: utc|jst
   state: 'off'
   decide_by: null
-  decision: 軸・severity_c の学習時の入力が UTC の日付のため、s27 の教師に同じ変更を当てて切り替えるまで utc (11-28)
+  decision: 12-25 s27det28c 切替で jst 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: docs/article_time_contract.md T5
 - name: RECAP_EVENT_DATE_NULL
   code_default: '0'
   compose_default: shadow
-  prod_expected: null
+  prod_expected: '1'
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-31'
-  decision: "s27 の教師・切替と同時に決める。延長 (12-18 台帳 D)"
+  decision: "12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)"
   doc: docs/article_time_contract.md T6
 - name: EVENT_EDGES_RECORD
   code_default: '0'
@@ -1343,11 +1352,11 @@ flags:
 - name: IOC_CONTEXT_DEFANG
   code_default: '0'
   compose_default: '0'
-  prod_expected: null
+  prod_expected: '1'
   values: 0|1
   state: judging
   decide_by: '2027-01-31'
-  decision: 's27 の切替と同時に 1 (教師は defang 表記の出現位置で空文脈を補って学習した。単独で 1 にしない)。切替の確認 #10'
+  decision: '12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)'
   doc: 'CLAUDE.md §7 (12-17)'
 - name: IOC_CVE_VERIFY_CAP
   code_default: ''
@@ -1529,14 +1538,23 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: OLLAMA_KEEP_ALIVE
+  code_default: ''
+  compose_default: 30m
+  prod_expected: 30m
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み (2 枠常駐の Ollama keep_alive)
+  doc: src/tools/llm_client.py
 - name: ORG_IDENTITY_CONTEXT_WINDOW
   code_default: '0'
   compose_default: '0'
-  prod_expected: '0'
+  prod_expected: '1'
   values: 0|1
   state: 'off'
   decide_by: null
-  decision: s27 の切替 (再学習・しきい値の確認) と同時にだけ 1 にする
+  decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: CLAUDE.md §7 (11-28)
 - name: ORG_IDENTITY_ORG_QUESTION_V2
   code_default: '0'
@@ -1631,21 +1649,30 @@ flags:
 - name: PIR_FOCUS_CLAIM_FORM
   code_default: yesno
   compose_default: yesno
-  prod_expected: yesno
+  prod_expected: nli3
   values: yesno|nli3
   state: 'off'
   decide_by: null
-  decision: s27 の切替と同時にだけ nli3 (教師の claim_support と同じ NLI 3 択を記事ごとに問い、文の点 = P(A) の最大)。しきい値は probe_thresholds.json の PIR_FOCUS_CLAIM_JUDGE の nli3_a の項 (無ければ未較正で通す)。印は task_prefix の登録を使う
+  decision: 12-25 s27det28c 切替で nli3 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: docs/claim_support_probe_v2_result.md
 - name: EVENT_KIND_SYSTEM_V2
   code_default: '0'
   compose_default: '0'
-  prod_expected: '0'
+  prod_expected: '1'
   values: 0|1
   state: 'off'
   decide_by: null
-  decision: 記事種別の system を s26r・s27 の教師と同じ 10-29 の roundup 版にする。s27 の切替と同時にだけ 1 (旧文面で学習したモデルには立てない。種別の分布が変わるので群化の pair_model・焦点の種別の再確認が要る)
+  decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: docs/design/s27_upstream_first_plan_1217.md
+- name: RUN_LOGS_RETENTION_DAYS
+  code_default: '30'
+  compose_default: null
+  prod_expected: null
+  values: int
+  state: final
+  decide_by: null
+  decision: 確定済み (run_logs 保持日数)
+  doc: src/ui/services/maintenance.py
 - name: PIR_FOCUS_FIDELITY_GATE
   code_default: '1'
   compose_default: '1'
@@ -2018,11 +2045,11 @@ flags:
 - name: SUMMARIZER_RUBRIC_V8R4
   code_default: '0'
   compose_default: '0'
-  prod_expected: '1'
+  prod_expected: '0'
   values: 0|1
   state: final
   decide_by: null
-  decision: 確定済み
+  decision: 12-25 v8r8 切替で 0 確定 (48h 監視後に撤去)
   doc: コード (docstring)
 - name: SUMMARY_META_GUARD
   code_default: '0'

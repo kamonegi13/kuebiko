@@ -23,9 +23,7 @@ from __future__ import annotations
 import math
 import os
 import re
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
@@ -367,92 +365,6 @@ def build_body_prompt(title: str, body: str, published: str | None = None) -> st
     )
 
 
-_RECOV_FIX_FLAG = "AXES_RECOVERABILITY_FIX"
-#: 被害なしを表す impact。recoverability=not_applicable (被害なし) と双方向に対応する
-#: (被害なし ⇔ not_applicable。教師の方針 data/mlx/s27_teacher/axes/POLICY_v2.md §1 と同じ境界)
-_NO_DAMAGE_IMPACTS = frozenset({"none", "attempted"})
-_NOT_APPLICABLE = "not_applicable"
-#: 直しの向き (ログの direction)
-_DIR_DAMAGE = "damage_to_unknown"
-_DIR_NO_DAMAGE = "no_damage_to_not_applicable"
-
-
-def recoverability_fix_mode() -> Literal["0", "shadow", "1"]:
-    """``AXES_RECOVERABILITY_FIX``: 0 / shadow (既定) / 1。未知の値は shadow。"""
-    raw = os.environ.get(_RECOV_FIX_FLAG, "shadow").strip().lower()
-    if raw == "0":
-        return "0"
-    if raw == "1":
-        return "1"
-    return "shadow"
-
-
-def _fix_direction(axes: SeverityAxes) -> str | None:
-    """impact と recoverability の矛盾の向き。矛盾が無い (または欄の欠落) なら None。"""
-    recov = axes.recoverability
-    if recov is None:
-        return None
-    no_damage = axes.impact in _NO_DAMAGE_IMPACTS
-    if not no_damage and recov == _NOT_APPLICABLE:
-        return _DIR_DAMAGE
-    if no_damage and recov != _NOT_APPLICABLE:
-        return _DIR_NO_DAMAGE
-    return None
-
-
-def normalize_recoverability(axes: SeverityAxes) -> tuple[SeverityAxes, bool]:
-    """impact と recoverability の矛盾を直した複製を返す。(新しい軸, 変えたか)。
-
-    - 被害あり (impact が none/attempted 以外) なのに not_applicable (被害なし) → unknown (記載なし)
-    - 被害なし (none/attempted) なのに not_applicable 以外 → not_applicable
-    片方向だけ直すと出力が一方へ寄る (s26r2 の教師で起きた) ため、両方向を同じ規則で扱う。
-    欄の欠落 (None) は欠測として触らない。
-    """
-    direction = _fix_direction(axes)
-    if direction is None:
-        return axes, False
-    target = "unknown" if direction == _DIR_DAMAGE else _NOT_APPLICABLE
-    return axes.model_copy(update={"recoverability": target}), True
-
-
-_ARTICLE_ID: ContextVar[str | None] = ContextVar("severity_axes_article_id", default=None)
-
-
-@contextmanager
-def article_scope(article_id: str | None) -> Iterator[None]:
-    """この間の ``classify_axes`` の shadow ログに記事 id を付ける (呼び手の署名を変えない)。"""
-    token = _ARTICLE_ID.set(article_id)
-    try:
-        yield
-    finally:
-        _ARTICLE_ID.reset(token)
-
-
-def current_article_id() -> str | None:
-    return _ARTICLE_ID.get()
-
-
-def apply_recoverability_fix(
-    axes: SeverityAxes | None, article_id: str | None = None
-) -> SeverityAxes | None:
-    """旗に従って矛盾を扱う。shadow = ログのみ (出力不変) / 1 = 適用 / 0 = 何もしない。"""
-    mode = recoverability_fix_mode()
-    if axes is None or mode == "0":
-        return axes
-    direction = _fix_direction(axes)
-    if direction is None:
-        return axes
-    fixed, _ = normalize_recoverability(axes)
-    _log.info(
-        "axes_recoverability_inconsistent",
-        article_id=article_id,
-        impact=axes.impact,
-        direction=direction,
-        mode=mode,
-    )
-    return fixed if mode == "1" else axes
-
-
 async def classify_axes(
     llm: LLMClient,
     title: str,
@@ -471,14 +383,13 @@ async def classify_axes(
     prompt = build_body_prompt(title, body, published) if use_body else build_prompt(title, summary)
     max_tokens = _BODY_MAX_TOKENS if use_body else _MAX_TOKENS
     try:
-        result = await llm.generate_structured(
+        return await llm.generate_structured(
             prompt,
             SeverityAxes,
             temperature=0.0,
             max_tokens=max_tokens,
             think=False,
         )
-        return apply_recoverability_fix(result, article_id or current_article_id())
     except Exception as exc:  # noqa: BLE001 — 軸の失敗で detect / 毎時の段を止めない
         _log.warning("severity_axes_classify_failed", error=type(exc).__name__)
         return None

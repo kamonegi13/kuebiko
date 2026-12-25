@@ -38,7 +38,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "adversary_tier_shadow",
     "adversary_ioc_gate",
     "hostile_prompt_framing",
-    "axes_recoverability_inconsistent",
     "summary_meta_sentence",
     "dedup_periodic_exempt",
     "victim_country_fill",

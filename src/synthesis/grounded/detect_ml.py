@@ -24,7 +24,6 @@ from typing import Any
 import structlog
 
 from src.cti.japan_relevance import is_japan_targeted_row
-from src.cti.severity_axes import article_scope
 from src.cti.source_basis import classify_source_tier
 from src.synthesis.grounded.detect_features import (
     FEATURE_NAMES,
@@ -323,13 +322,12 @@ async def ensure_axes(
     async def _one(aid: str, title: str, summary: str) -> bool:
         async with sem:
             body = (bodies or {}).get(aid, "")
-            with article_scope(aid):  # 軸の shadow ログに記事 id を付ける
-                if not body:
-                    axes = await classify(title, summary)
-                elif published is None:
-                    axes = await classify(title, summary, body)
-                else:
-                    axes = await classify(title, summary, body, published.get(aid))
+            if not body:
+                axes = await classify(title, summary)
+            elif published is None:
+                axes = await classify(title, summary, body)
+            else:
+                axes = await classify(title, summary, body, published.get(aid))
         if axes is None:
             return False
         repo.set_severity_axes(aid, axes, model_label)

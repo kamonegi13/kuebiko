@@ -117,15 +117,14 @@ async def classify_axes_inline(
         _log.info("axes_low_jp_breach_shadow", article_id=article_id, category=category)
     if not inline_axes_enabled() or not axes_eligible(importance, category, victim_country):
         return None, ""
-    from src.cti.severity_axes import article_scope, classify_axes
+    from src.cti.severity_axes import classify_axes
 
     try:
         llm = _axes_llm()
     except Exception as e:  # noqa: BLE001 — client を組めなくても本処理を止めない
         _log.warning("routing_v2_inline_axes_client_failed", error=type(e).__name__)
         return None, ""
-    with article_scope(article_id):
-        axes = await classify_axes(llm, title, summary, body, published)
+    axes = await classify_axes(llm, title, summary, body, published)
     if axes is None:
         return None, ""
     try:
