@@ -273,7 +273,6 @@ services:
       # 11-28 監査 P5: 続報が積もった古い版の作り直し (shadow = 候補のログのみ)
       EVENTNEWS_STALE_REGEN: ${EVENTNEWS_STALE_REGEN:-shadow}
       JP_VICTIM_IMPORTANCE_FLOOR: ${JP_VICTIM_IMPORTANCE_FLOOR:-shadow}
-      EVENTNEWS_MERGE_HUB_RESCUE_BLOCK: ${EVENTNEWS_MERGE_HUB_RESCUE_BLOCK:-shadow}
       # 長い台帳 claim を状況総括で第 1 文に描く (0 / 1。書き込みの長さの関門は 11-28 撤去)
       # モデルの誤りを独立に見つける影の記録 (0 / shadow、2026-12-17、出力不変)
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}

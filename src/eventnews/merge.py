@@ -394,9 +394,6 @@ def plan_merges(
     hub_split: HubSplitCheck | None = None,
     hub_split_enforce: bool = False,
     hub_split_out: list[VetoedLink] | None = None,
-    hub_rescue_block_size: int | None = None,
-    hub_rescue_enforce: bool = False,
-    rescue_blocked_out: list[tuple[str, str]] | None = None,
     closure_recheck: bool = False,
     closure_enforce: bool = False,
     closure_out: list[VetoedLink] | None = None,
@@ -503,9 +500,6 @@ def plan_merges(
         ):
             continue
         used.append(MergeLink(ia, ib, tuple(sorted(edge_articles[(ia, ib)])), is_rescued))
-    used = _drop_rescues_into_hub(
-        used, item_of, hub_rescue_block_size, hub_rescue_enforce, rescue_blocked_out
-    )
     return groups_from_links(
         item_of=item_of,
         first_seen=first_seen,
@@ -620,30 +614,6 @@ def _union_with_cannot_link(
         members[rb] |= members.pop(ra)
         kept.add(id(link))
     return [lk for lk in links if id(lk) in kept]
-
-
-def _drop_rescues_into_hub(
-    used: list[MergeLink],
-    item_of: Mapping[str, str],
-    threshold: int | None,
-    enforce: bool,
-    out: list[tuple[str, str]] | None,
-) -> list[MergeLink]:
-    """辺 1 本の救済がハブ (``threshold`` 記事以上の群) に入るなら外す (I-6、2026-11-20)。"""
-    if not threshold:
-        return used
-    from src.eventnews.merge_closure import rescues_into_hub
-
-    sizes: dict[str, int] = {}
-    for item in item_of.values():
-        sizes[item] = sizes.get(item, 0) + 1
-    blocked = rescues_into_hub(used, sizes, threshold)
-    if out is not None:
-        out.extend(blocked)
-    if not enforce or not blocked:
-        return used
-    drop = {tuple(sorted(p)) for p in blocked}
-    return [lk for lk in used if tuple(sorted((lk.item_a, lk.item_b))) not in drop]
 
 
 def _recheck_closure(

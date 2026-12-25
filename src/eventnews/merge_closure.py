@@ -1,14 +1,14 @@
-"""統合の群に対する後段の関門 (2026-11-20、11-19 監査 D3 I-5・I-6)。
+"""統合の群に対する後段の関門 (2026-11-20、11-19 監査 D3 I-5)。
 
 ``plan_merges`` は組ごとに関門を当ててから union-find で推移的に結ぶ。そのため:
 
-- **I-6 ハブへの救済**: 辺 1 本の救済は「単独記事 ⇔ 小さな事象」の設計なのに、救済した組の
-  相手がほかの辺で勧告のハブ (8 記事以上) に入っていると、論説などがハブに入る
-  (決定 401: Siemens の小さな事象を経由して PHP2Shell のハブへ)。
 - **I-5 推移閉包の conflict**: A–B・B–C を結ぶと A–C の焦点の conflict が見られず、
   別々の被害者のリーク掲載が 1 つの事象に入る (決定 359〜362)。
 
-どちらも純粋関数。``plan_merges`` が旗に応じて呼ぶ。
+(I-6 ``EVENTNEWS_MERGE_HUB_RESCUE_BLOCK`` は 2026-12-25 に撤去 — 52 組の Opus 裁定で
+distinct 17/52 = 32.7%、正規続報 35/52 を阻害したため。)
+
+純粋関数。``plan_merges`` が旗に応じて呼ぶ。
 """
 
 from __future__ import annotations
@@ -23,8 +23,6 @@ from src.eventnews.merge import (  # merge は本モジュールを関数内で�
     VetoedLink,
 )
 
-#: 救済の相手が属してはいけない群の大きさ (記事数)。hub_split の HUB_MIN_ARTICLES と同値
-HUB_RESCUE_MIN_ARTICLES = 8
 CLOSURE_DETAIL_PREFIX = "closure: "
 
 
@@ -37,29 +35,6 @@ def _find(parent: dict[str, str], x: str) -> str:
         parent[x] = parent[parent[x]]
         x = parent[x]
     return x
-
-
-def rescues_into_hub(
-    links: Sequence[MergeLink], item_sizes: Mapping[str, int], threshold: int
-) -> list[tuple[str, str]]:
-    """救済の組のうち、救済以外の辺でできる群が ``threshold`` 記事以上の側に繋がるもの。"""
-    parent: dict[str, str] = {}
-    for link in links:
-        if not link.rescued:
-            parent[_find(parent, link.item_a)] = _find(parent, link.item_b)
-    size: dict[str, int] = {}
-    for item, n in item_sizes.items():
-        root = _find(parent, item)
-        size[root] = size.get(root, 0) + n
-    blocked: list[tuple[str, str]] = []
-    for link in links:
-        if not link.rescued:
-            continue
-        sides = (_find(parent, link.item_a), _find(parent, link.item_b))
-        if max(size.get(r, 0) for r in sides) >= threshold:
-            pair = sorted((link.item_a, link.item_b), key=lambda i: item_sizes.get(i, 0))
-            blocked.append((pair[0], pair[1]))
-    return blocked
 
 
 def _components(ids: Sequence[str], links: Sequence[MergeLink]) -> list[list[str]]:
@@ -116,7 +91,5 @@ def split_closure_conflicts(
 
 __all__ = [
     "CLOSURE_DETAIL_PREFIX",
-    "HUB_RESCUE_MIN_ARTICLES",
-    "rescues_into_hub",
     "split_closure_conflicts",
 ]

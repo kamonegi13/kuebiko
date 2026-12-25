@@ -37,9 +37,8 @@ EMBED_FILL_CAP_ENV = "EVENTNEWS_MERGE_EMBED_FILL_CAP"
 #: 目視 30 組で誤り 0。0.85 は誤りが変わらず候補が 1/3 になるだけ)
 FREQUENT_ENTITY_MIN_COS = 0.80
 
-#: I-5 / I-6 の旗 (``_tri_flag`` 経由で読むため ``*_ENV`` 定数で registry の走査に載せる)
+#: I-5 の旗 (``_tri_flag`` 経由で読むため ``*_ENV`` 定数で registry の走査に載せる)
 CLOSURE_RECHECK_ENV = "EVENTNEWS_MERGE_CLOSURE_RECHECK"
-HUB_RESCUE_BLOCK_ENV = "EVENTNEWS_MERGE_HUB_RESCUE_BLOCK"
 
 
 def _tri_flag(name: str) -> str:
@@ -53,11 +52,6 @@ def _tri_flag(name: str) -> str:
 def closure_recheck_mode() -> str:
     """``EVENTNEWS_MERGE_CLOSURE_RECHECK`` (I-5、2026-11-20): 推移で結んだ群を照合し直す。"""
     return _tri_flag(CLOSURE_RECHECK_ENV)
-
-
-def hub_rescue_block_mode() -> str:
-    """``EVENTNEWS_MERGE_HUB_RESCUE_BLOCK`` (I-6、2026-11-20): ハブへの辺 1 本の救済を止める。"""
-    return _tri_flag(HUB_RESCUE_BLOCK_ENV)
 
 
 def report_periods_of(inputs: MergeInputs) -> dict[str, str] | None:
@@ -119,7 +113,6 @@ ONE_PATH_NOT_APPLIED = (
     "min_edges",
     "frequent_recent",
     "real_kind",
-    "hub_rescue_block",
 )
 
 

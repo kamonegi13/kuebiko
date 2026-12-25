@@ -47,7 +47,6 @@ from src.eventnews.merge import (
     edge_inputs,
     plan_merges,
 )
-from src.eventnews.merge_closure import HUB_RESCUE_MIN_ARTICLES
 from src.eventnews.models import ENTITY_FREQ_WINDOW_HOURS, MemberArticle
 from src.eventnews.pair_features import pair_features
 from src.eventnews.pair_model import PairModel
@@ -95,13 +94,11 @@ from src.ui.services.eventnews_merge_flags import (
     FREQUENT_RECENT_DEFAULT_MIN_PROBA,
     FREQUENT_RECENT_GAP_HOURS_ENV,
     FREQUENT_RECENT_MIN_PROBA_ENV,
-    HUB_RESCUE_BLOCK_ENV,
     MAX_GAP_ENV,
     closure_recheck_mode,
     embed_fill_cap,
     frequent_recent_gap,
     frequent_recent_min_proba,
-    hub_rescue_block_mode,
     kind_of,
     max_gap,
     merge_flag_snapshot,
@@ -140,12 +137,10 @@ __all__ = [
     "FREQUENT_RECENT_DEFAULT_MIN_PROBA",
     "FREQUENT_RECENT_GAP_HOURS_ENV",
     "FREQUENT_RECENT_MIN_PROBA_ENV",
-    "HUB_RESCUE_BLOCK_ENV",
     "MAX_GAP_ENV",
     "closure_recheck_mode",
     "frequent_recent_gap",
     "frequent_recent_min_proba",
-    "hub_rescue_block_mode",
     "kind_of",
     "report_periods_of",
     "_report_periods",
@@ -448,9 +443,8 @@ def plan_for(
     )
     org_alias = load_org_alias(repo)
     vetoed: list[VetoedLink] = []
-    # I-5・I-6 (2026-11-20)。旗 0 なら従来と同一 (何も計算しない)
-    rescue_mode, closure_mode = hub_rescue_block_mode(), closure_recheck_mode()
-    rescue_blocked: list[tuple[str, str]] = []
+    # I-5 (2026-11-20)。旗 0 なら従来と同一 (何も計算しない)
+    closure_mode = closure_recheck_mode()
     closure_vetoes: list[VetoedLink] = []
     splits: list[VetoedLink] = []
     blocked: list[VetoedLink] = []
@@ -474,9 +468,6 @@ def plan_for(
         hub_split=build_hub_split_check(_members_of(inputs)),
         hub_split_enforce=True,
         hub_split_out=splits,
-        hub_rescue_block_size=HUB_RESCUE_MIN_ARTICLES if rescue_mode != "0" else None,
-        hub_rescue_enforce=rescue_mode == "1",
-        rescue_blocked_out=rescue_blocked,
         closure_recheck=closure_mode != "0",
         closure_enforce=closure_mode == "1",
         closure_out=closure_vetoes,
@@ -484,7 +475,7 @@ def plan_for(
         link_priority=proba_priority(probas) if cannot_link else None,
         cannot_link_out=blocked,
     )
-    log_closure_gates(rescue_blocked, closure_vetoes)
+    log_closure_gates(closure_vetoes)
     log_cannot_link(blocked, len(cannot_link), route="current")
     vetoed.extend(v for v in closure_vetoes if v.enforced)
     return MergePlan(

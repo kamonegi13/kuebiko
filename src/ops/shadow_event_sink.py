@@ -31,7 +31,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_merge_closure_recheck",
     # 11-28: 出典基盤を厳格な行だけで数える (SOURCE_BASIS_COUNTED、焼き込み済)
     "jp_victim_importance_floor",
-    "eventnews_merge_hub_rescue_block",
     "subject_kind_gate",
     "triage_material_blocked",
     "translate_retain_lines_v2",

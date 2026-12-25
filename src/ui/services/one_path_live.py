@@ -245,7 +245,7 @@ def _build_plan(
         cannot_link_out=blocked,
     )
     vetoed.extend(v for v in closure_vetoes if v.enforced)
-    log_closure_gates([], closure_vetoes)
+    log_closure_gates(closure_vetoes)
     log_cannot_link(blocked, len(legacy.cannot_link), route="one_path")
     plan = replace(
         legacy,

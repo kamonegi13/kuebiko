@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from src.eventnews.merge import MergeLink, VetoedLink
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
-from src.ui.services.eventnews_merge_flags import closure_recheck_mode, hub_rescue_block_mode
+from src.ui.services.eventnews_merge_flags import closure_recheck_mode
 
 if TYPE_CHECKING:
     from src.ui.services.eventnews_merge_job import MergePlan
@@ -78,17 +78,8 @@ def log_cannot_link(blocked: list[VetoedLink], total: int, *, route: str) -> Non
         )
 
 
-def log_closure_gates(
-    rescue_blocked: list[tuple[str, str]], closure_vetoes: list[VetoedLink]
-) -> None:
-    """I-5・I-6 の関門が止めた組のログ (``eventnews_merge_job`` から移した)。"""
-    if rescue_blocked:
-        _log.info(
-            "eventnews_merge_hub_rescue_block",
-            mode=hub_rescue_block_mode(),
-            pairs=[f"{a}->{b}" for a, b in rescue_blocked[:20]],
-            count=len(rescue_blocked),
-        )
+def log_closure_gates(closure_vetoes: list[VetoedLink]) -> None:
+    """I-5 の関門が止めた組のログ (``eventnews_merge_job`` から移した)。"""
     if closure_vetoes:
         _log.info(
             "eventnews_merge_closure_recheck",

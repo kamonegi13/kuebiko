@@ -501,53 +501,17 @@ class TestReportPeriodGate:
         assert len(self._plan(periods, gate=True)) == 1
 
 
-class TestHubRescueBlockAndClosureRecheck:
-    """統合の精度 (2026-11-20、11-19 監査 D3 I-5・I-6)。
+class TestClosureRecheck:
+    """統合の精度 (2026-11-20、11-19 監査 D3 I-5)。
 
-    - 辺 1 本の救済は「単独記事 ⇔ 小さな事象」の設計なのに、勧告のハブ (8 記事以上) へ
-      直接・推移で論説などが入っていた (決定 401 は小さな事象を経由してハブへ)。
     - 焦点の照合は組ごとなので、A–B・B–C を結ぶと A–C の conflict が見られず、別々の被害者の
       リーク掲載が 1 つの事象に入っていた (決定 359〜362)。
+    (I-6 ``EVENTNEWS_MERGE_HUB_RESCUE_BLOCK`` は 2026-12-25 に撤去。)
     """
 
     @staticmethod
     def _ents(keys: list[str]) -> dict[str, frozenset[tuple[str, str]]]:
         return {k: frozenset({_E, _F}) for k in keys}
-
-    def _hub_plan(self, **kw: object) -> list[MergeGroup]:
-        hub = [f"h{i}" for i in range(8)]
-        item_of = {**dict.fromkeys(hub, "hub"), "c1": "small", "c2": "small", "s": "single"}
-        keys = list(item_of)
-        approved = [("h0", "c1"), ("h1", "c2"), ("c1", "s")]
-        return plan_merges(
-            item_of=item_of,
-            first_seen={"hub": "2026-11-01", "small": "2026-11-02", "single": "2026-11-03"},
-            entities=self._ents(keys),
-            vectors={k: _v(1, 0.001 * i) for i, k in enumerate(keys)},
-            approved=approved,
-            single_edge_ok={("c1", "s")},
-            **kw,  # type: ignore[arg-type]
-        )
-
-    def test_rescue_transitively_into_hub_is_blocked(self) -> None:
-        blocked: list[tuple[str, str]] = []
-        got = self._hub_plan(
-            hub_rescue_block_size=8, hub_rescue_enforce=True, rescue_blocked_out=blocked
-        )
-        assert [(g.target, set(g.absorbed)) for g in got] == [("hub", {"small"})]
-        assert blocked == [("single", "small")]
-
-    def test_rescue_block_shadow_keeps_merge_but_records(self) -> None:
-        blocked: list[tuple[str, str]] = []
-        got = self._hub_plan(
-            hub_rescue_block_size=8, hub_rescue_enforce=False, rescue_blocked_out=blocked
-        )
-        assert [(g.target, set(g.absorbed)) for g in got] == [("hub", {"small", "single"})]
-        assert blocked == [("single", "small")]
-
-    def test_default_is_unchanged(self) -> None:
-        got = self._hub_plan()
-        assert [(g.target, set(g.absorbed)) for g in got] == [("hub", {"small", "single"})]
 
     def _chain_plan(self, **kw: object) -> list[MergeGroup]:
         from src.eventnews.merge import LinkVerdict
@@ -586,7 +550,7 @@ class TestHubRescueBlockAndClosureRecheck:
 
 
 def test_closure_recheck_keeps_links_of_the_remaining_group() -> None:
-    t = TestHubRescueBlockAndClosureRecheck()
+    t = TestClosureRecheck()
     got = t._chain_plan(closure_recheck=True, closure_enforce=True, closure_out=[])
     assert got and {(lk.item_a, lk.item_b) for lk in got[0].links} == {("i1", "i2")}
 
