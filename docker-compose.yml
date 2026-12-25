@@ -267,7 +267,6 @@ services:
       # 12-11 つなぎの関門: jp_urgent の足が立った記事に主題の組織自身の被害を問う
       # (0 / shadow = ログ subject_harm_gate_shadow のみ / 1 = 否なら jp_urgent を外す)。docs/design/per_org_record.md §6.1
       SUBJECT_HARM_GATE: ${SUBJECT_HARM_GATE:-0}
-      DEDUP_PUSH_ROOT_ONLY: ${DEDUP_PUSH_ROOT_ONLY:-shadow}
       # 11-28 P11: low の国内の漏えいにも深刻度の軸 (0 / shadow / 1)
       AXES_LOW_JP_BREACH: ${AXES_LOW_JP_BREACH:-shadow}
       # 11-28 監査 P5: 続報が積もった古い版の作り直し (shadow = 候補のログのみ)

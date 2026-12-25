@@ -75,10 +75,9 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_one_path_applied",  # 12-12: 旗 1 の適用の要約
     "eventnews_one_path_failed",  # 12-12: 旗 1 の計画で例外 (今の計画に戻した)
     "eventnews_one_path_fallback",  # 12-12: 旗 1 が今の経路に戻った理由
-    # 11-29: alert の線の利用者判断 (VULN_EXTRA_BASIS / DEDUP_PUSH_ROOT_ONLY)
+    # 11-29: alert の線の利用者判断 (VULN_EXTRA_BASIS。DEDUP_PUSH_ROOT_ONLY は 12-25 焼き込み)
     "japan_watch_push_bundle_excluded",
     "vuln_extra_basis_shadow",
-    "dedup_nonpush_root_shadow",
     # 12-11: 日本の緊急の alert (ALERT_JP_URGENT、D1)
     "jp_urgent_alert_shadow",
     # 12-11: 主題の組織自身の被害のつなぎの関門 (SUBJECT_HARM_GATE)

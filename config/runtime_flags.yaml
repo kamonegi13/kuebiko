@@ -276,15 +276,6 @@ flags:
   decide_by: '2026-12-05'
   decision: '§A の Opus 判定 (外す組の 80% 以上が配信すべき・残す組の 85% 以上が正しい) で 1 か判断'
   doc: 'docs/replay_prereg/delivery_audit_fixes_1128.md §A'
-- name: DEDUP_PUSH_ROOT_ONLY
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: null
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-12'
-  decision: '根が push されない channel (watch / japan_watch / 未配信) で抑止した push 行きの記事の記録を週 10 組ほど裁定し、抑止を外す適用 (=1、12-10 に実装済み・本番は shadow のまま) に切り替えるか決める。前提は「保存のみの channel の記事を読者に届いたと数えない」方針 (delivery_audit_fixes_1128.md 12-09 追記)'
-  doc: 'docs/alert_miss_analysis.md §6 E1、src/pipeline/dedup_nonpush_root.py'
 - name: DEDUP_VICTIM_PRIMARY
   code_default: '0'
   compose_default: shadow

@@ -32,7 +32,7 @@ from src.pipeline.briefing import (
     DegenerateBodyError,
     _process_article,
 )
-from src.pipeline.dedup_nonpush_root import record_nonpush_root_shadow, should_release
+from src.pipeline.dedup_nonpush_root import should_release
 from src.pipeline.dedup_rule_shadow import record_dedup_rule_shadow
 from src.pipeline.dedup_strict_shadow import record_dedup_strict_shadow
 from src.pipeline.filters import (
@@ -1365,7 +1365,7 @@ async def run_pipeline(
             pushed_in_run=posted_ids,
             saved_only_in_run=web_only_ids,
         ):
-            # 根が保存のみ・未配信の抑止は外して配信する (DEDUP_PUSH_ROOT_ONLY=1、既定 0)
+            # 根が保存のみ・未配信の抑止は外して配信する (2026-12-25 常時 ON 焼き込み)
             gate_result = None
         if gate_result is not None:
             suppressed_in_run.add(art_id)
@@ -1382,20 +1382,6 @@ async def run_pipeline(
                 art_id=art_id,
                 prior_article_id=gate_result.prior_article_id,
                 failure_reason=gate_result.failure_reason,
-            )
-            # 根が push されない channel の抑止 (旗 DEDUP_PUSH_ROOT_ONLY=shadow、判定は不変)
-            record_nonpush_root_shadow(
-                dedup_repo,
-                art_id=art_id,
-                channel=channel,
-                metadata=msg.metadata,
-                title=msg.title or "",
-                category=msg.category or "",
-                prior_article_id=gate_result.prior_article_id,
-                failure_reason=gate_result.failure_reason,
-                channel_push=channel_push,
-                pushed_in_run=posted_ids,
-                saved_only_in_run=web_only_ids,
             )
             if outcome is not None:
                 _record_duplicate_outcome(outcome, msg, gate_result, keep=keep_duplicates)

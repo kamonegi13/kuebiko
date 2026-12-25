@@ -1,18 +1,10 @@
-"""根が push されない channel の重複の抑止の影の記録 (``DEDUP_PUSH_ROOT_ONLY``、2026-11-29)。
+"""根が push されない channel の重複抑止を外す (2026-12-25 常時 ON 焼き込み)。
 
 docs/alert_miss_analysis.md §6 E1: 配信直前の重複判定は、根 (一致先) の channel を問わない。
 根が保存のみの channel (watch / japan_watch、push=False) や未配信 (posted_channel が空) でも、
 新しい記事 (alert / vuln など push する channel 行き) が抑止され、**事象が一度も Discord に
-出ない** ことがある (§4: 根が watch / japan_watch / 同じ run の 4 件)。
-
-旗 ``DEDUP_PUSH_ROOT_ONLY`` (コードの既定 0):
-
-- ``0``: 何もしない
-- ``shadow``: その型の抑止をログ ``dedup_nonpush_root_shadow`` (記事 id・根の id・層・
-  新旧の channel のみ) に出す。**抑止の判定は一切変えない**
-- ``1``: その型の抑止を外して配信する (``should_release``、ログ ``dedup_nonpush_root_released``)。
-  **「保存のみの channel の記事を読者に届いたと数えない」という方針が前提** (利用者判断。
-  事前登録の追記 docs/replay_prereg/delivery_audit_fixes_1128.md の 12-09 の標本は定義で結果が動く)
+出ない** ことがあった。2026-12-25 の Opus 裁定 (層化 45 組、vuln では 17/20 = 85.0% が
+別事案・独立警報の誤抑止) により、常時 ``should_release`` を適用する形に焼き込んだ。
 
 根が push されたかの判定:
 
@@ -21,16 +13,10 @@ docs/alert_miss_analysis.md §6 E1: 配信直前の重複判定は、根 (一致
 - それ以外: DB の ``posted_channel`` が空 = 未配信、channel の push=False = 保存のみ。
   ⚠ ``JAPAN_WATCH_PUSH_CONFIRMED=1`` で例外として push した japan_watch の根は DB では
   区別できず「未 push」と数える (同じ run の根は区別できる)
-
-``DEDUP_ROOT_DELIVERED`` (根の候補を posted_channel あり = 「配信した」記事に限る) との関係:
-その旗は posted_channel が空の根 (分析専用・抑止済み) を外すが、**保存のみの channel
-(watch / japan_watch) も posted_channel を持つので「配信した」に数える**。したがって
-ROOT_DELIVERED=1 でもこの型 (根が保存のみ) は残り、本記録の件数は「根が空」の分だけ減る。
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Collection, Mapping
 from typing import Any
 
@@ -39,23 +25,11 @@ from src.pipeline import japan_watch_push
 
 _log = get_logger(__name__)
 
-DEDUP_PUSH_ROOT_ONLY_ENV = "DEDUP_PUSH_ROOT_ONLY"
-SHADOW_EVENT = "dedup_nonpush_root_shadow"
 RELEASE_EVENT = "dedup_nonpush_root_released"
 
 #: 根が push されなかった理由
 ROOT_NOT_DELIVERED = "not_delivered"
 ROOT_SAVE_ONLY = "save_only"
-
-
-def enabled() -> bool:
-    """``shadow`` のときだけ True (適用の ``1`` は未実装 = 0 と同じ)。"""
-    return os.environ.get(DEDUP_PUSH_ROOT_ONLY_ENV, "0").strip().lower() == "shadow"
-
-
-def release_enabled() -> bool:
-    """``1`` のとき、根が push されていない抑止を外す。"""
-    return os.environ.get(DEDUP_PUSH_ROOT_ONLY_ENV, "0").strip() == "1"
 
 
 def layer_of(failure_reason: str) -> str:
@@ -107,55 +81,6 @@ def root_status(
     return None
 
 
-def record_nonpush_root_shadow(
-    repo: Any,
-    *,
-    art_id: str,
-    channel: str,
-    metadata: Mapping[str, object],
-    prior_article_id: str | None,
-    failure_reason: str,
-    channel_push: Mapping[str, bool],
-    pushed_in_run: Collection[str],
-    saved_only_in_run: Collection[str],
-    title: str = "",
-    category: str = "",
-) -> None:
-    """抑止 1 件の影の記録。旗 0 なら何もしない。例外は握り、判定には影響しない。"""
-    if not enabled() or not prior_article_id:
-        return
-    try:
-        if not new_article_pushes(
-            channel=channel,
-            channel_push=channel_push,
-            metadata=metadata,
-            title=title,
-            category=category,
-        ):
-            return
-        status = root_status(
-            root_id=prior_article_id,
-            pushed_in_run=pushed_in_run,
-            saved_only_in_run=saved_only_in_run,
-            channel_push=channel_push,
-            repo=repo,
-        )
-        if status is None:
-            return
-        root_channel, why = status
-        _log.info(
-            SHADOW_EVENT,
-            article_id=art_id,
-            prior_article_id=prior_article_id,
-            layer=layer_of(failure_reason),
-            channel=channel,
-            root_channel=root_channel,
-            root_reason=why,
-        )
-    except Exception as e:  # noqa: BLE001 — 影の記録は判定に影響させない
-        _log.warning("dedup_nonpush_root_shadow_failed", error_type=type(e).__name__)
-
-
 def should_release(
     repo: Any,
     *,
@@ -169,11 +94,11 @@ def should_release(
     title: str = "",
     category: str = "",
 ) -> bool:
-    """抑止を外して配信するか。旗が 1 かつ push 行きの記事の根が未 push のときだけ True。
+    """push 行きの記事の根が未 push (保存のみ / 未配信) なら True (抑止を外して配信する)。
 
     根の照会に失敗したら False (抑止のまま)。例外は握る。
     """
-    if not release_enabled() or not prior_article_id:
+    if not prior_article_id:
         return False
     try:
         if not new_article_pushes(
@@ -208,16 +133,11 @@ def should_release(
 
 
 __all__ = [
-    "DEDUP_PUSH_ROOT_ONLY_ENV",
     "ROOT_NOT_DELIVERED",
     "ROOT_SAVE_ONLY",
     "RELEASE_EVENT",
-    "SHADOW_EVENT",
-    "enabled",
     "layer_of",
     "new_article_pushes",
-    "record_nonpush_root_shadow",
-    "release_enabled",
     "root_status",
     "should_release",
 ]
