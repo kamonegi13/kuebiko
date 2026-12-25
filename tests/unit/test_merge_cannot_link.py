@@ -160,9 +160,8 @@ class _Model:
 def ml(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setattr(pair_shadow, "is_ml_ready", lambda: True)
     monkeypatch.setattr(pair_model, "load_model", lambda *a, **k: _Model())
-    monkeypatch.setenv("EVENTNEWS_MERGE_FOCUS_GATE", "off")
-    monkeypatch.setenv("EVENTNEWS_MERGE_HUB_SPLIT", "0")
-    monkeypatch.setenv("EVENTNEWS_MERGE_FREQUENT", "0")
+    monkeypatch.setattr(job, "load_org_alias", lambda _repo: {})
+    monkeypatch.setattr(job, "_frequent_entity_edges", lambda *a, **k: [])
     monkeypatch.delenv("EVENTNEWS_ONE_PATH", raising=False)
     return monkeypatch
 

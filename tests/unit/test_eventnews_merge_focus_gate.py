@@ -18,7 +18,7 @@ from src.eventnews.identity.focus import CLASS_CONFLICT, CLASS_LINEAGE, CLASS_SU
 from src.eventnews.merge import LinkVerdict, MergeGroup, VetoedLink, plan_merges
 from src.eventnews.models import MemberArticle
 from src.storage.run_history import RunHistoryRepository
-from src.ui.services.eventnews_focus_job import build_link_veto, focus_gate_mode
+from src.ui.services.eventnews_focus_job import build_link_veto
 
 _E = ("actor", "lazarus")
 _F = ("cve", "cve-2026-1")
@@ -186,36 +186,6 @@ class TestBuildLinkVeto:
             raise RuntimeError("db down")
 
         assert build_link_veto(boom, {})("i1", "i2") is None
-
-
-class TestFocusGateMode:
-    @pytest.mark.parametrize(
-        ("raw", "expected"),
-        [
-            (None, "on"),
-            ("on", "on"),
-            ("1", "on"),
-            ("shadow", "shadow"),
-            ("off", "off"),
-            ("0", "off"),
-        ],
-    )
-    def test_parses_flag(
-        self, monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str
-    ) -> None:
-        if raw is None:
-            monkeypatch.delenv("EVENTNEWS_MERGE_FOCUS_GATE", raising=False)
-        else:
-            monkeypatch.setenv("EVENTNEWS_MERGE_FOCUS_GATE", raw)
-
-        assert focus_gate_mode() == expected
-
-    def test_unknown_value_falls_back_to_shadow_not_on(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("EVENTNEWS_MERGE_FOCUS_GATE", "banana")
-
-        assert focus_gate_mode() == "shadow"
 
 
 class TestMergeVetoRecords:

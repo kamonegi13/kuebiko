@@ -14,7 +14,6 @@ from src.storage.run_history import RunHistoryRepository
 from src.ui.services.eventnews_focus_job import (
     enrich_decision_rows,
     focus_payload,
-    focus_record_enabled,
     record_focuses,
     verify_recorded_focuses,
 )
@@ -203,19 +202,6 @@ class TestRecordFocuses:
         assert row["cause"] == "merge"
         assert row["decision_id"] is not None
 
-    def test_flag_off_records_nothing(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("EVENTNEWS_FOCUS_RECORD", "0")
-        _item(repo, "ev-1", ["a1", "a2"])
-        members = {"a1": _member("a1", CVE_A), "a2": _member("a2", CVE_A)}
-
-        stats = record_focuses(repo, now=_T0, load_members=_loader(members), counts={})
-
-        assert stats.skipped == "flag_off"
-        assert not focus_record_enabled()
-        assert repo.get_item_focuses(["ev-1"]) == {}
-
     def test_replay_matches_db_value(self, repo: RunHistoryRepository) -> None:
         _item(repo, "ev-1", ["a1", "a2", "a3"])
         members = {
@@ -255,13 +241,6 @@ class TestEnrichDecisionRows:
             raise RuntimeError("x")
 
         (row,) = enrich_decision_rows([self._row()], boom)
-
-        assert row.focus_class == ""
-
-    def test_flag_off_leaves_rows_untouched(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("EVENTNEWS_FOCUS_RECORD", "0")
-
-        (row,) = enrich_decision_rows([self._row()], lambda _: [_member("a", CVE_A)])
 
         assert row.focus_class == ""
 

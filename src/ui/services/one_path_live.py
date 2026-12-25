@@ -41,16 +41,11 @@ from src.eventnews.one_path_plan import (
 from src.eventnews.pair_probe_v3 import probe_pair_v3
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
-from src.ui.services.eventnews_focus_job import GATE_OFF, GATE_ON, build_link_veto, focus_gate_mode
+from src.ui.services.eventnews_focus_job import build_link_veto
 from src.ui.services.eventnews_merge_cannot_link import log_cannot_link, log_closure_gates
 from src.ui.services.eventnews_merge_decisions import SOURCE_ONE_PATH
 from src.ui.services.eventnews_merge_flags import (
-    HUB_SPLIT_OFF,
-    HUB_SPLIT_ON,
-    bulletin_bridge_gate_enabled,
     closure_recheck_mode,
-    cve_gate_enabled,
-    hub_split_mode,
     max_gap,
     report_periods_of,
 )
@@ -215,13 +210,9 @@ def _build_plan(
     from src.ui.services.eventnews_merge_job import _members_of
 
     inputs = legacy.inputs
-    gate_mode, split_mode, closure_mode = (
-        focus_gate_mode(),
-        hub_split_mode(),
-        closure_recheck_mode(),
-    )
+    closure_mode = closure_recheck_mode()
     members_of = _members_of(inputs)
-    link_veto = None if gate_mode == GATE_OFF else build_link_veto(members_of, legacy.org_alias)
+    link_veto = build_link_veto(members_of, legacy.org_alias)
     vetoed: list[VetoedLink] = []
     splits: list[VetoedLink] = []
     closure_vetoes: list[VetoedLink] = []
@@ -234,18 +225,18 @@ def _build_plan(
             report_periods_of(inputs),
             item_of=inputs.item_of,
             entities=inputs.entities,
-            cve_disjoint=cve_gate_enabled(),
-            bulletin_bridge=bulletin_bridge_gate_enabled(),
+            cve_disjoint=True,
+            bulletin_bridge=True,
             hub_gate=False,
         ),
     )
     links = gate_links(
         links,
-        hub_split=None if split_mode == HUB_SPLIT_OFF else build_hub_split_check(members_of),
-        hub_split_enforce=split_mode == HUB_SPLIT_ON,
+        hub_split=build_hub_split_check(members_of),
+        hub_split_enforce=True,
         hub_split_out=splits,
         link_veto=link_veto,
-        veto_enforce=gate_mode == GATE_ON,
+        veto_enforce=True,
         vetoed_out=vetoed,
     )
     groups = groups_from_links(

@@ -14,7 +14,6 @@ from src.cti.roundup_detector import report_period
 from src.eventnews.merge import MIN_EDGES_BETWEEN_ITEMS
 from src.eventnews.models import MemberArticle
 from src.logging_config import get_logger
-from src.ui.services.eventnews_focus_job import focus_gate_mode
 
 if TYPE_CHECKING:
     from src.ui.services.eventnews_merge_job import MergeInputs
@@ -34,45 +33,9 @@ DEFAULT_EMBED_FILL_CAP = 500
 EMBED_FILL_CAP_ENV = "EVENTNEWS_MERGE_EMBED_FILL_CAP"
 
 
-def singleton_rescue_enabled() -> bool:
-    """記事 1 件の事象の救済 (既定 ON)。
-
-    EVENTNEWS_SINGLETON_RESCUE=0 で従来の本数の規則だけに戻す。
-    """
-    return os.environ.get("EVENTNEWS_SINGLETON_RESCUE", "1") != "0"
-
-
 #: 頻出の名前の共有を候補にする本文の近さの下限 (2026-10-02 の測定: 0.80 で 14 日 34 組承認・
 #: 目視 30 組で誤り 0。0.85 は誤りが変わらず候補が 1/3 になるだけ)
 FREQUENT_ENTITY_MIN_COS = 0.80
-
-
-def cve_gate_enabled() -> bool:
-    """主題の CVE が食い違う事象どうしを統合しない (既定 OFF、EVENTNEWS_MERGE_CVE_GATE=1)。"""
-    return os.environ.get("EVENTNEWS_MERGE_CVE_GATE", "0") == "1"
-
-
-def bulletin_bridge_gate_enabled() -> bool:
-    """一括の勧告を CVE 結合の橋にしない (既定 OFF、EVENTNEWS_MERGE_BULLETIN_BRIDGE_GATE=1)。"""
-    return os.environ.get("EVENTNEWS_MERGE_BULLETIN_BRIDGE_GATE", "0") == "1"
-
-
-#: 勧告のハブへの吸収の関門 (2026-11-11、``eventnews.hub_split``)。0 / shadow (既定) / 1
-HUB_SPLIT_FLAG = "EVENTNEWS_MERGE_HUB_SPLIT"
-HUB_SPLIT_OFF = "0"
-HUB_SPLIT_SHADOW = "shadow"
-HUB_SPLIT_ON = "1"
-
-
-def hub_split_mode() -> str:
-    """``EVENTNEWS_MERGE_HUB_SPLIT`` の解釈。未設定・読めない値は shadow (止めない側)。"""
-    raw = os.environ.get(HUB_SPLIT_FLAG, HUB_SPLIT_SHADOW).strip().lower()
-    if raw in ("1", "on", "true"):
-        return HUB_SPLIT_ON
-    if raw in ("0", "off", "false"):
-        return HUB_SPLIT_OFF
-    return HUB_SPLIT_SHADOW
-
 
 #: I-5 / I-6 の旗 (``_tri_flag`` 経由で読むため ``*_ENV`` 定数で registry の走査に載せる)
 CLOSURE_RECHECK_ENV = "EVENTNEWS_MERGE_CLOSURE_RECHECK"
@@ -97,33 +60,17 @@ def hub_rescue_block_mode() -> str:
     return _tri_flag(HUB_RESCUE_BLOCK_ENV)
 
 
-def report_period_gate_enabled() -> bool:
-    """月だけが違う月次レポートどうしを統合しない (EVENTNEWS_MERGE_REPORT_PERIOD_GATE=1)。"""
-    return os.environ.get("EVENTNEWS_MERGE_REPORT_PERIOD_GATE", "0") == "1"
-
-
 def report_periods_of(inputs: MergeInputs) -> dict[str, str] | None:
-    if not report_period_gate_enabled():
-        return None
     periods = {aid: p for aid, m in inputs.members.items() if (p := report_period(m.title))}
     return periods or None
 
 
-def frequent_merge_enabled() -> bool:
-    """頻出の名前の共有を統合の候補にする (既定 ON)。EVENTNEWS_MERGE_FREQUENT=0 で止める。"""
-    return os.environ.get("EVENTNEWS_MERGE_FREQUENT", "1") != "0"
-
-
-#: 頻出の名前 + 時刻の近さの候補 (2026-11-21、docs/replay_prereg/merge_frequent_recent.md)。
+#: 頻出の名前 + 時刻の近さの候補の調整値 (2026-11-21、docs/replay_prereg/merge_frequent_recent.md)。
 #: 既定は事前登録の最も狭い範囲 (P 0.85・24h)。採った範囲は .env で渡す
-FREQUENT_RECENT_ENV = "EVENTNEWS_MERGE_FREQUENT_RECENT"
+FREQUENT_RECENT_GAP_HOURS_ENV = "EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS"
+FREQUENT_RECENT_MIN_PROBA_ENV = "EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P"
 FREQUENT_RECENT_DEFAULT_GAP_HOURS = 24.0
 FREQUENT_RECENT_DEFAULT_MIN_PROBA = 0.85
-
-
-def frequent_recent_mode() -> str:
-    """``0`` (既定 = 従来) / ``shadow`` (記録だけ) / ``1`` (統合に使う)。"""
-    return _tri_flag(FREQUENT_RECENT_ENV)
 
 
 def _float_env(name: str, default: float) -> float:
@@ -137,12 +84,12 @@ def _float_env(name: str, default: float) -> float:
 
 
 def frequent_recent_gap() -> timedelta:
-    hours = _float_env(f"{FREQUENT_RECENT_ENV}_GAP_HOURS", FREQUENT_RECENT_DEFAULT_GAP_HOURS)
+    hours = _float_env(FREQUENT_RECENT_GAP_HOURS_ENV, FREQUENT_RECENT_DEFAULT_GAP_HOURS)
     return timedelta(hours=hours)
 
 
 def frequent_recent_min_proba() -> float:
-    return _float_env(f"{FREQUENT_RECENT_ENV}_MIN_P", FREQUENT_RECENT_DEFAULT_MIN_PROBA)
+    return _float_env(FREQUENT_RECENT_MIN_PROBA_ENV, FREQUENT_RECENT_DEFAULT_MIN_PROBA)
 
 
 def kind_of(member: MemberArticle, use_real_kind: bool) -> str:
@@ -180,18 +127,18 @@ def merge_flag_snapshot(*, one_path_applied: bool = False) -> dict[str, object]:
     """この回の統合の判定を左右した設定 (判断記録の ``flags_json`` に残す)。"""
     gap = max_gap()
     snapshot: dict[str, object] = {
-        "cve_gate": cve_gate_enabled(),
-        "bulletin_bridge_gate": bulletin_bridge_gate_enabled(),
+        "cve_gate": True,
+        "bulletin_bridge_gate": True,
         "hub_gate": False,
-        "report_period_gate": report_period_gate_enabled(),
-        "frequent": frequent_merge_enabled(),
-        "singleton_rescue": singleton_rescue_enabled(),
+        "report_period_gate": True,
+        "frequent": True,
+        "singleton_rescue": True,
         "real_kind": False,
         "max_gap_days": None if gap is None else gap.days,
         "min_edges": MIN_EDGES_BETWEEN_ITEMS,
-        "focus_gate": focus_gate_mode(),
-        "hub_split": hub_split_mode(),
-        "frequent_recent": frequent_recent_mode(),
+        "focus_gate": "on",
+        "hub_split": "1",
+        "frequent_recent": "1",
     }
     if one_path_applied:  # 旗 1 で 1 経路の計画を使った回だけ (0・shadow は鍵を足さない)
         snapshot["one_path"] = "1"

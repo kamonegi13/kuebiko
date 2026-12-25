@@ -60,11 +60,8 @@ from src.storage.run_history import RunHistoryRepository
 from src.ui.services import eventnews_merge_frequent as _freq
 from src.ui.services import one_path_live
 from src.ui.services.eventnews_focus_job import (
-    GATE_OFF,
-    GATE_ON,
     build_link_veto,
     enrich_decision_rows,
-    focus_gate_mode,
     run_focus_record,
 )
 from src.ui.services.eventnews_hourly_job import (
@@ -96,29 +93,19 @@ from src.ui.services.eventnews_merge_flags import (
     FREQUENT_ENTITY_MIN_COS,
     FREQUENT_RECENT_DEFAULT_GAP_HOURS,
     FREQUENT_RECENT_DEFAULT_MIN_PROBA,
-    FREQUENT_RECENT_ENV,
+    FREQUENT_RECENT_GAP_HOURS_ENV,
+    FREQUENT_RECENT_MIN_PROBA_ENV,
     HUB_RESCUE_BLOCK_ENV,
-    HUB_SPLIT_FLAG,
-    HUB_SPLIT_OFF,
-    HUB_SPLIT_ON,
-    HUB_SPLIT_SHADOW,
     MAX_GAP_ENV,
-    bulletin_bridge_gate_enabled,
     closure_recheck_mode,
-    cve_gate_enabled,
     embed_fill_cap,
-    frequent_merge_enabled,
     frequent_recent_gap,
     frequent_recent_min_proba,
-    frequent_recent_mode,
     hub_rescue_block_mode,
-    hub_split_mode,
     kind_of,
     max_gap,
     merge_flag_snapshot,
-    report_period_gate_enabled,
     report_periods_of,
-    singleton_rescue_enabled,
 )
 from src.ui.services.eventnews_org_alias import load_org_alias
 from src.ui.services.eventnews_stale_regen import run_stale_regen
@@ -151,24 +138,15 @@ __all__ = [
     "FREQUENT_ENTITY_MIN_COS",
     "FREQUENT_RECENT_DEFAULT_GAP_HOURS",
     "FREQUENT_RECENT_DEFAULT_MIN_PROBA",
-    "FREQUENT_RECENT_ENV",
+    "FREQUENT_RECENT_GAP_HOURS_ENV",
+    "FREQUENT_RECENT_MIN_PROBA_ENV",
     "HUB_RESCUE_BLOCK_ENV",
-    "HUB_SPLIT_FLAG",
-    "HUB_SPLIT_OFF",
-    "HUB_SPLIT_ON",
-    "HUB_SPLIT_SHADOW",
     "MAX_GAP_ENV",
-    "bulletin_bridge_gate_enabled",
     "closure_recheck_mode",
-    "cve_gate_enabled",
-    "frequent_merge_enabled",
     "frequent_recent_gap",
     "frequent_recent_min_proba",
-    "frequent_recent_mode",
     "hub_rescue_block_mode",
-    "hub_split_mode",
     "kind_of",
-    "report_period_gate_enabled",
     "report_periods_of",
     "_report_periods",
     "_apply_recent_floor",
@@ -195,7 +173,6 @@ __all__ = [
     "regen_budget_seconds",
     "regen_cap",
     "run_eventnews_merge_hourly",
-    "singleton_rescue_enabled",
 ]
 
 
@@ -462,21 +439,19 @@ def plan_for(
         nonlocal scored
         scored += 1
 
-    strong: set[tuple[str, str]] | None = set() if singleton_rescue_enabled() else None
+    strong: set[tuple[str, str]] | None = set()
     approved = approve_pairs(
         inputs, model, on_pair=_count, single_edge_ok=strong, real_kind=real_kind, probas_out=probas
     )
     extra = _frequent_entity_edges(
         repo, inputs, model, on_pair=_count, real_kind=real_kind, probas_out=probas
     )
-    gate_mode = focus_gate_mode()
-    org_alias = load_org_alias(repo) if gate_mode != GATE_OFF else {}
+    org_alias = load_org_alias(repo)
     vetoed: list[VetoedLink] = []
     # I-5・I-6 (2026-11-20)。旗 0 なら従来と同一 (何も計算しない)
     rescue_mode, closure_mode = hub_rescue_block_mode(), closure_recheck_mode()
     rescue_blocked: list[tuple[str, str]] = []
     closure_vetoes: list[VetoedLink] = []
-    split_mode = hub_split_mode()
     splits: list[VetoedLink] = []
     blocked: list[VetoedLink] = []
     groups = plan_merges(
@@ -487,21 +462,17 @@ def plan_for(
         approved=approved,
         single_edge_ok=strong,
         extra_edges=extra,
-        cve_disjoint_gate=cve_gate_enabled(),
-        bulletin_bridge_gate=bulletin_bridge_gate_enabled(),
+        cve_disjoint_gate=True,
+        bulletin_bridge_gate=True,
         hub_gate=False,
         report_periods=report_periods_of(inputs),
         article_ts={aid: m.anchor_ts for aid, m in inputs.members.items()},
         max_gap=max_gap(),
-        link_veto=(
-            None if gate_mode == GATE_OFF else build_link_veto(_members_of(inputs), org_alias)
-        ),
-        veto_enforce=gate_mode == GATE_ON,
+        link_veto=build_link_veto(_members_of(inputs), org_alias),
+        veto_enforce=True,
         vetoed_out=vetoed,
-        hub_split=(
-            None if split_mode == HUB_SPLIT_OFF else build_hub_split_check(_members_of(inputs))
-        ),
-        hub_split_enforce=split_mode == HUB_SPLIT_ON,
+        hub_split=build_hub_split_check(_members_of(inputs)),
+        hub_split_enforce=True,
         hub_split_out=splits,
         hub_rescue_block_size=HUB_RESCUE_MIN_ARTICLES if rescue_mode != "0" else None,
         hub_rescue_enforce=rescue_mode == "1",
@@ -602,7 +573,7 @@ def record_vetoes(repo: RunHistoryRepository, plan: MergePlan, now: datetime) ->
     if not plan.vetoes:
         return recorded
     try:
-        return recorded + repo.record_merge_vetoes(plan.vetoes, seen_at=now, mode=focus_gate_mode())
+        return recorded + repo.record_merge_vetoes(plan.vetoes, seen_at=now, mode="on")
     except Exception as e:  # noqa: BLE001 — 補助の記録。統合の成否を巻き込まない
         _log.error(
             "eventnews_merge_vetoes_record_failed", rows=len(plan.vetoes), error=str(e)[:200]
@@ -616,7 +587,7 @@ def _record_hub_split_blocks(repo: RunHistoryRepository, plan: MergePlan, now: d
     if not blocked:
         return 0
     try:
-        return repo.record_merge_vetoes(blocked, seen_at=now, mode=hub_split_mode())
+        return repo.record_merge_vetoes(blocked, seen_at=now, mode="1")
     except Exception as e:  # noqa: BLE001 — 補助の記録。統合の成否を巻き込まない
         _log.error("eventnews_merge_hub_split_record_failed", rows=len(blocked), error=str(e)[:200])
         return 0

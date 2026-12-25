@@ -4,7 +4,6 @@
 **記録だけで、群化・統合の判断には使わない** (本番の挙動は変えない)。あわせて、統合の判断記録に
 焦点の照合 (support / weak / conflict / lineage) と両側の焦点の写しを残す (F1 の準備)。
 
-- 停止: ``EVENTNEWS_FOCUS_RECORD=0`` (記録が止まるだけ)。
 - 焦点は ``compute_focus`` の純粋関数で作り直せるキャッシュ。事象が動いた (``updated_at`` が
   焦点より新しい) ものだけを作り直し、変わった名前は ``event_item_focus_log`` に残す。
 """
@@ -12,7 +11,6 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -41,12 +39,6 @@ from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
 
-FOCUS_FLAG = "EVENTNEWS_FOCUS_RECORD"
-#: F2: 統合の判断で焦点の照合が conflict の組を結ばない (on / shadow / off、既定 on)
-GATE_FLAG = "EVENTNEWS_MERGE_FOCUS_GATE"
-GATE_ON = "on"
-GATE_SHADOW = "shadow"
-GATE_OFF = "off"
 #: 1 回に作り直す事象の上限 (初回の遡及は数回に分けて進む)
 MAX_ITEMS_PER_RUN = 3000
 #: 読み込みの 1 まとまり (記事を引く SQL のプレースホルダ数を抑える)
@@ -63,20 +55,6 @@ CAUSE_REBUILD = "rebuild"
 MemberLoader = Callable[
     [Any, list[str], Mapping[tuple[str, str], int]], Mapping[str, MemberArticle]
 ]
-
-
-def focus_record_enabled() -> bool:
-    return os.environ.get(FOCUS_FLAG, "1") != "0"
-
-
-def focus_gate_mode() -> str:
-    """``EVENTNEWS_MERGE_FOCUS_GATE`` の解釈。未設定 = on。読めない値は shadow (止めない側)。"""
-    raw = os.environ.get(GATE_FLAG, GATE_ON).strip().lower()
-    if raw in ("on", "1", "true"):
-        return GATE_ON
-    if raw in ("off", "0", "false"):
-        return GATE_OFF
-    return GATE_SHADOW
 
 
 def build_link_veto(
@@ -170,8 +148,6 @@ def enrich_decision_rows(
 
     ⚠ 焦点の失敗で統合の記録そのものを落とさない。落ちた行は focus_class が空 (= 未計算)。
     """
-    if not focus_record_enabled():
-        return list(rows)
     out: list[MergeDecisionRow] = []
     for row in rows:
         try:
@@ -287,8 +263,6 @@ def record_focuses(
     flag off は何もしない。吸収された事象の焦点は消す。失敗は呼び手 (毎時の段) で握りつぶさず
     ログに残す方針なので、ここでは例外を伝える。
     """
-    if not focus_record_enabled():
-        return FocusRecordStats(skipped="flag_off")
     when = now or datetime.now(UTC)
     dropped = repo.delete_focus_of_merged()
     repo.purge_focus_log(before=when - timedelta(days=LOG_RETENTION_DAYS))
@@ -320,8 +294,6 @@ def record_focuses(
 
 def run_focus_record(repo: RunHistoryRepository | None = None) -> dict[str, object]:
     """毎時の段 (群化・統合) の末尾から呼ぶ入口。失敗は大きく残して段を止めない。"""
-    if not focus_record_enabled():
-        return {"skipped": "flag_off"}
     try:
         return record_focuses(repo or RunHistoryRepository()).as_dict()
     except Exception as e:  # noqa: BLE001 — 記録は補助。群化・統合の成否を巻き込まない

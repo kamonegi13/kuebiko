@@ -111,8 +111,6 @@ def _inputs(
 
 @pytest.fixture
 def env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    monkeypatch.setenv("EVENTNEWS_MERGE_FOCUS_GATE", "off")
-    monkeypatch.setenv("EVENTNEWS_MERGE_HUB_SPLIT", "0")
     monkeypatch.delenv("EVENTNEWS_MERGE_CLOSURE_RECHECK", raising=False)
     monkeypatch.setattr("src.eventnews.judge_v3.load_model", lambda *a, **k: _Model())
     monkeypatch.setattr("src.tools.model_tiers.resolve_step_model", lambda *a, **k: MODEL_NAME)
@@ -276,11 +274,9 @@ async def test_cve_gate_blocks_one_path_link_only_when_on(env: pytest.MonkeyPatc
         return {"同一": 0.9, "系統": 0.05, "包含": 0.03, "別": 0.02}
 
     env.setattr(one_path_live, "probe_pair_v3", fake_v3)
-    off = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
-    env.setenv("EVENTNEWS_MERGE_CVE_GATE", "1")
-    on = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
+    got = await one_path_live.plan_one_path_merge(_Repo(), legacy)  # type: ignore[arg-type]
 
-    assert len(off.groups) == 1 and on.groups == ()
+    assert got.groups == ()
 
 
 async def test_failed_cached_probe_is_asked_again_for_one_path_only() -> None:

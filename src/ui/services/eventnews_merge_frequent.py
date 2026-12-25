@@ -18,10 +18,8 @@ from src.storage.run_history import RunHistoryRepository
 from src.ui.services.eventnews_hourly_job import _join_entities_for
 from src.ui.services.eventnews_merge_flags import (
     FREQUENT_ENTITY_MIN_COS,
-    frequent_merge_enabled,
     frequent_recent_gap,
     frequent_recent_min_proba,
-    frequent_recent_mode,
 )
 
 if TYPE_CHECKING:
@@ -44,22 +42,15 @@ def frequent_entity_edges(
     大きく報じられた出来事ほど、当局や大手取引所の名前が窓内で頻出して結合信号から外れ、
     事象が割れていた。本文が十分近い組だけを候補にし、判定は通常の組と同じ ML に委ねる。
     """
-    if not frequent_merge_enabled():
-        return []
     from src.ui.services import eventnews_merge_job as job  # 循環を避ける (テストの差し替えも通す)
+    from src.ui.services.eventnews_hourly_job import _original_titles
 
-    recent_mode = frequent_recent_mode()
     uncapped = _join_entities_for(repo, list(inputs.members), {})
-    gate_titles: dict[str, str] | None = None
-    digests: set[str] | None = None
-    if recent_mode != "0":
-        from src.ui.services.eventnews_hourly_job import _original_titles
-
-        originals = _original_titles(repo, list(inputs.members))
-        gate_titles = {
-            aid: f"{m.title}\n{originals.get(aid, '')}" for aid, m in inputs.members.items()
-        }
-        digests = digest_articles(inputs, originals)
+    originals = _original_titles(repo, list(inputs.members))
+    gate_titles = {
+        aid: f"{m.title}\n{originals.get(aid, '')}" for aid, m in inputs.members.items()
+    }
+    digests = digest_articles(inputs, originals)
     pairs = frequent_entity_pairs(
         uncapped=uncapped,
         capped=inputs.entities,
@@ -68,7 +59,7 @@ def frequent_entity_edges(
         roundups={aid for aid, m in inputs.members.items() if m.is_roundup},
         threshold=FREQUENT_ENTITY_MIN_COS,
         article_ts={aid: m.anchor_ts for aid, m in inputs.members.items()},
-        recent_gap=None if recent_mode == "0" else frequent_recent_gap(),
+        recent_gap=frequent_recent_gap(),
         titles=gate_titles,
         digests=digests,
     )
@@ -81,7 +72,7 @@ def frequent_entity_edges(
         real_kind=real_kind,
         probas_out=probas,
     )
-    approved = apply_recent_floor(inputs, approved, probas, recent_mode)
+    approved = apply_recent_floor(inputs, approved, probas)
     if pairs:
         _log.info("eventnews_merge_frequent", candidates=len(pairs), approved=len(approved))
     return approved
@@ -102,11 +93,8 @@ def apply_recent_floor(
     inputs: MergeInputs,
     approved: list[tuple[str, str]],
     probas: Mapping[tuple[str, str], float],
-    mode: str,
 ) -> list[tuple[str, str]]:
-    """時刻の近さで候補にした組 (cos < 0.80) に確率の下限を掛ける。shadow は記録だけで外す。"""
-    if mode == "0":
-        return approved
+    """時刻の近さで候補にした組 (cos < 0.80) に確率の下限を掛ける。"""
     floor = frequent_recent_min_proba()
     kept: list[tuple[str, str]] = []
     recent: list[tuple[str, str, float]] = []
@@ -118,12 +106,10 @@ def apply_recent_floor(
         if p < floor:
             continue
         recent.append((inputs.item_of[a], inputs.item_of[b], round(p, 3)))
-        if mode == "1":
-            kept.append((a, b))
+        kept.append((a, b))
     if recent:
         _log.info(
             "eventnews_merge_frequent_recent",
-            mode=mode,
             edges=len(recent),
             item_pairs=len({tuple(sorted(r[:2])) for r in recent}),
             sample=recent[:20],

@@ -276,33 +276,6 @@ class TestMarkHubSplit:
         assert mark_hub_split(rows, []) == rows
 
 
-class TestHubSplitMode:
-    @pytest.mark.parametrize(
-        ("raw", "expected"),
-        [
-            (None, "shadow"),
-            ("shadow", "shadow"),
-            ("junk", "shadow"),
-            ("1", "1"),
-            ("on", "1"),
-            ("0", "0"),
-            ("off", "0"),
-        ],
-    )
-    def test_parse(self, monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str) -> None:
-        if raw is None:
-            monkeypatch.delenv(job.HUB_SPLIT_FLAG, raising=False)
-        else:
-            monkeypatch.setenv(job.HUB_SPLIT_FLAG, raw)
-
-        assert job.hub_split_mode() == expected
-
-    def test_flag_snapshot_records_the_mode(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(job.HUB_SPLIT_FLAG, "1")
-
-        assert job.merge_flag_snapshot()["hub_split"] == "1"
-
-
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunHistoryRepository:
     monkeypatch.delenv("DATABASE_URL", raising=False)
