@@ -23,8 +23,7 @@ _ALLOWLIST: frozenset[str] = frozenset(
     {
         "src/storage/repo_eventnews.py",
         "src/ui/services/eventnews_hourly_job.py",
-        # 2026-11-28: 重複判定の法人格の揺れ・CVE 集合 (DEDUP_VICTIM_ORG_V2 / DEDUP_CVE_SET) が
-        # まとめ記事の種別の定数 ROUNDUP_KIND だけを読む (生成物は読まない)
+        # 2026-11-28 / 12-25: 重複判定 (dedup_v2) がまとめ記事の種別定数 ROUNDUP_KIND だけを読む
         "src/cti/dedup_v2.py",
         # 2026-10-12: 毎時の群化に差し込む被害組織名の別名判定 (EVENTNEWS_ORG_IDENTITY)。
         # hourly_job の一部を切り出したもので、群化の入力 (entity のキー) を置き換えるだけ。
@@ -115,6 +114,10 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 2026-10-02: まとめ記事を投稿直前の重複判定から外す。参照するのは記事種別の
         # 分類器 (event_kind.classify) と ROUNDUP_KIND のみで、事象の生成物は読まない
         "src/pipeline/roundup_guard.py",
+        # 2026-12-25 確認: article_scope (記事単位の分類キャッシュ、生成物は読まない) のみ参照
+        "src/assessment/detect_decompose.py",
+        "src/ui/services/jp_ci_board.py",
+        "src/ui/services/vuln_notability_query.py",
         # 2026-10-22: 深刻さ C の shadow。まとめ記事 (分類 roundup) に問いを当てないために
         # ROUNDUP_KIND の値だけを参照する。事象の生成物は読まない
         "src/cti/severity_c.py",
