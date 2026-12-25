@@ -216,8 +216,6 @@ services:
       # prompt: flat=TRIAGE_FLAT に従う / pir=救済だけ PIR 駆動 prompt。mode: deliver=配信 / analysis=分析専用
       GEO_RESCUE_PROMPT: ${GEO_RESCUE_PROMPT:-flat}
       GEO_RESCUE_MODE: ${GEO_RESCUE_MODE:-deliver}
-      # 11-20: triage の材料から確認・拒否の画面の文を外す (0 / shadow / 1、CLAUDE.md §7)
-      TRIAGE_BLOCKED_MATERIAL: ${TRIAGE_BLOCKED_MATERIAL:-shadow}
       # 11-28: 救済の後段化の shadow (0 / shadow、適用は未実装)
       GEO_RESCUE_DEFER: ${GEO_RESCUE_DEFER:-shadow}
       GEO_RESCUE_SHADOW_BUDGET_SECONDS: ${GEO_RESCUE_SHADOW_BUDGET_SECONDS:-150}

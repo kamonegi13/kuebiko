@@ -75,34 +75,27 @@ class TestBlockPage:
 
 
 class TestMaterialForTriage:
-    def test_off_returns_the_same_article(self) -> None:
+    def test_drops_blocked_body_but_keeps_real_summary(self) -> None:
         art = _article(body_text=CLOUDFLARE_PAGE)
 
-        assert material_for_triage(art, "off") == (art, False)
-
-    def test_shadow_keeps_material(self) -> None:
-        art = _article(body_text=CLOUDFLARE_PAGE)
-
-        out, empty = material_for_triage(art, "shadow")
-
-        assert out is art and empty is False
-
-    def test_on_drops_blocked_body_but_keeps_real_summary(self) -> None:
-        art = _article(body_text=CLOUDFLARE_PAGE)
-
-        out, empty = material_for_triage(art, "on")
+        out, empty = material_for_triage(art)
 
         assert out.body_text is None
         assert out.summary_html == REAL_SUMMARY
         assert empty is False
 
-    def test_on_with_both_blocked_leaves_title_only(self) -> None:
+    def test_with_both_blocked_leaves_title_only(self) -> None:
         art = _article(summary_html=f"<p>{CLOUDFLARE_PAGE}</p>", body_text=CLOUDFLARE_PAGE)
 
-        out, empty = material_for_triage(art, "on")
+        out, empty = material_for_triage(art)
 
         assert blocked_fields(art) == ("body_text", "summary_html")
         assert (out.body_text, out.summary_html, empty) == (None, "", True)
+
+    def test_clean_article_is_unchanged(self) -> None:
+        art = _article()
+
+        assert material_for_triage(art) == (art, False)
 
 
 async def _run(arts: list[Article]) -> tuple[list[str], list[TriageRejectionRow]]:
@@ -122,22 +115,7 @@ async def _run(arts: list[Article]) -> tuple[list[str], list[TriageRejectionRow]
 
 class TestFilterByTriage:
     @pytest.mark.asyncio
-    async def test_flag_off_passes_block_text_as_before(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("TRIAGE_BLOCKED_MATERIAL", raising=False)
-
-        prompts, rejected = await _run([_article(summary_html=CLOUDFLARE_PAGE)])
-
-        assert "malicious bots" in prompts[0]
-        assert rejected[0].reason == "地政学の論評"
-
-    @pytest.mark.asyncio
-    async def test_on_judges_title_only_and_marks_the_rejection(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TRIAGE_BLOCKED_MATERIAL", "1")
-
+    async def test_judges_title_only_and_marks_the_rejection(self) -> None:
         prompts, rejected = await _run([_article(summary_html=CLOUDFLARE_PAGE)])
 
         assert "malicious bots" not in prompts[0]
@@ -145,11 +123,7 @@ class TestFilterByTriage:
         assert rejected[0].reason == NO_MATERIAL_PREFIX + "地政学の論評"
 
     @pytest.mark.asyncio
-    async def test_on_with_real_summary_is_not_marked(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TRIAGE_BLOCKED_MATERIAL", "1")
-
+    async def test_with_real_summary_is_not_marked(self) -> None:
         prompts, rejected = await _run([_article(body_text=CLOUDFLARE_PAGE)])
 
         assert "malicious bots" not in prompts[0]
@@ -173,11 +147,7 @@ class _FakeExtractor:
 
 class TestPrefetch:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(("flag", "kept"), [("shadow", True), ("1", False)])
-    async def test_block_page_body_is_dropped_only_when_on(
-        self, monkeypatch: pytest.MonkeyPatch, flag: str, kept: bool
-    ) -> None:
-        monkeypatch.setenv("TRIAGE_BLOCKED_MATERIAL", flag)
+    async def test_block_page_body_is_dropped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
             filters_mod, "ContentExtractor", lambda: _FakeExtractor(CLOUDFLARE_PAGE)
         )
@@ -186,8 +156,8 @@ class TestPrefetch:
             [_article(summary_html="short")], min_chars=600
         )
 
-        assert (enriched[0].body_text is not None) is kept
-        assert count == (1 if kept else 0)
+        assert enriched[0].body_text is None
+        assert count == 0
 
 
 def test_no_material_rejections_are_counted_per_feed(tmp_path: Path) -> None:

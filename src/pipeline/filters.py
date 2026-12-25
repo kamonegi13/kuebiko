@@ -28,7 +28,6 @@ from src.pipeline.geo_rescue_v2 import log_outcome as log_v2_outcome
 from src.pipeline.grok_convert import _is_grok_article
 from src.pipeline.loop_priority import defer_mode, log_defer_shadow
 from src.pipeline.triage_material import (
-    blocked_material_mode,
     mark_no_material,
     material_for_triage,
 )
@@ -230,13 +229,12 @@ async def _filter_by_triage(
     if not triage_targets:
         return articles, 0, [], 0, [], []
 
-    # 確認・拒否の画面の文を材料から外す (TRIAGE_BLOCKED_MATERIAL、11-20)。on では外した写しを
+    # 確認・拒否の画面の文を材料から外す (2026-12-25 常時 ON 焼き込み)。外した写しを
     # 以降 (救済・取り込み) でも使う — 本文を外した記事は本処理で取り直される
-    material_mode = blocked_material_mode()
     no_material: set[str] = set()
     prepared: list[Article] = []
     for a in triage_targets:
-        stripped, empty = material_for_triage(a, material_mode)
+        stripped, empty = material_for_triage(a)
         prepared.append(stripped)
         if empty:
             no_material.add(a.id)
@@ -577,11 +575,7 @@ async def _prefetch_thin_bodies(
             # 取得成功でも **別記事の本文** が入ることがある (2026-08-18 実測 0.4%)。
             # 現時点では棄却せず記録のみ — 閾値を勘で決めて良い記事を捨てないため。
             check_extracted_identity(extraction, a.title, article_id=a.id)
-            if (
-                extraction.success
-                and blocked_material_mode() == "on"
-                and is_block_page(extraction.text)
-            ):
+            if extraction.success and is_block_page(extraction.text):
                 # 確認・拒否の画面の文は材料にしない (本処理で取り直す、11-20)
                 _log.info("thin_prefetch_block_page", article_id=a.id)
                 return

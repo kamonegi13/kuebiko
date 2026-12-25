@@ -1104,15 +1104,6 @@ flags:
   decide_by: '2027-01-15'
   decision: "条件を決める: translate_retain_lines_v2 の記録 (12-18 時点 248 件) のうち免除される行の正しさを 40 件 Opus で裁定 (90% 以上で 1)。n20 の翻訳の評価と同時。延長 (12-18 台帳 D)"
   doc: CLAUDE.md §7 (11-18)
-- name: TRIAGE_BLOCKED_MATERIAL
-  code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-04'
-  decision: '線 (11-28 固定): 12-04 までに triage_material_blocked が 0 件なら off にし撤去候補へ (11-13 以降、母集団がほぼ消えている)。1 件でも出たら題だけの triage の再判定 (Opus)'
-  doc: 'CLAUDE.md §7 (11-20)'
 - name: TRIAGE_CONCURRENCY
   code_default: ''
   compose_default: '5'
