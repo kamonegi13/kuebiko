@@ -101,9 +101,6 @@ services:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       # PostgreSQL 接続先 (Phase Y 移行済・本番の SSoT。未設定時のみ SQLite fallback)
       DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:-cti_local_dev}@postgres:5432/kuebiko
-      # 案 B: Discord 投稿先を config 駆動 rule engine (DB の routing ルール) で決定。
-      # 既定 0=旧ハードコード ladder。1=engine (seed は legacy と等価、UI で編集可)。
-      ROUTING_RULES_ENGINE: ${ROUTING_RULES_ENGINE:-1}
       # synthesis 信頼性再設計: 証拠駆動パイプライン (証拠接地→ACH→敵対的検証→較正→射影)。
       # 0 (既定)=現行 single-pass / 1=証拠駆動 / shadow=旧出力維持+grounded 並走 log 比較。
       SYNTHESIS_GROUNDED: ${SYNTHESIS_GROUNDED:-0}
@@ -186,10 +183,6 @@ services:
       ASSIGN_EMBED_GATE: ${ASSIGN_EMBED_GATE:-shadow}
       # 2026-10-11 の関門 (戻すときは .env で 0 に)。薄い本文の関門 (別標本で適合率 12/13・誤発火 1/72)・
       # SIR 別の要点の識別子の関門は有効、翻訳の化けの関門は語の修復が 16/29 しか正しくないため無効のまま
-      # 被害国の取りこぼしを決定論の規則で埋める (2026-10-22): shadow=埋める値をログに出すだけ /
-      # 1=適用 / 0=無効。Opus 裁定 69 件で誤り 0・判断不能 2 だが、補完は 90 日で 22 件と小さいため
-      # まず shadow (docker logs kuebiko | grep victim_country_fill で確認してから 1 へ)
-      VICTIM_COUNTRY_FILL: ${VICTIM_COUNTRY_FILL:-shadow}
       THIN_BODY_GATE: ${THIN_BODY_GATE:-1}
       # 薄い本文の 2 段目: 決定的な条件をすり抜けた 600 字未満の本文を fast ティアの logprob で判定
       # (Jev 型、別標本 p2b で 2 段の回収 12/27→19/27・誤発火 1/72 のまま)
@@ -393,8 +386,7 @@ services:
       # (0 / shadow = ログ subject_harm_gate_shadow のみ / 1 = 否なら jp_urgent を外す)。docs/design/per_org_record.md §6.1
       SUBJECT_HARM_GATE: ${SUBJECT_HARM_GATE:-0}
       DEDUP_PUSH_ROOT_ONLY: ${DEDUP_PUSH_ROOT_ONLY:-shadow}
-      # 11-28 P10・P11: 件数を被害組織自身の漏えいに絞る / low の国内の漏えいにも深刻度の軸 (0 / shadow / 1)
-      VICTIM_COUNT_SCOPED: ${VICTIM_COUNT_SCOPED:-shadow}
+      # 11-28 P11: low の国内の漏えいにも深刻度の軸 (0 / shadow / 1)
       AXES_LOW_JP_BREACH: ${AXES_LOW_JP_BREACH:-shadow}
       # 11-28 監査 P5: 続報が積もった古い版の作り直し (shadow = 候補のログのみ)
       EVENTNEWS_STALE_REGEN: ${EVENTNEWS_STALE_REGEN:-shadow}

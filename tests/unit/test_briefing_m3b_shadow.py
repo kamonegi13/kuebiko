@@ -117,21 +117,6 @@ class TestInlineAxesEligibilityGating:
         assert not called, "非サイバー category は derive_severity が常に None を返すため無駄"
         assert "_severity_axes" not in msg.metadata
 
-    async def test_not_called_when_flag_disabled(
-        self, template: jinja2.Template, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from src.pipeline.briefing import _summarize_and_build
-
-        monkeypatch.setenv("ROUTING_V2_INLINE_AXES", "0")
-        called: list[bool] = []
-        llm = _llm_for(importance="high", category="apt", severity_axes_called=called)
-
-        msg = await _summarize_and_build(_article(), "body text " * 100, llm, template)
-
-        assert not called
-        assert "_severity_axes" not in msg.metadata
-
-
 class TestShadowMetadataFailureIsolation:
     """``_build_routing_v2_shadow_metadata`` の失敗は投稿処理を止めない (空 dict に倒す)。"""
 

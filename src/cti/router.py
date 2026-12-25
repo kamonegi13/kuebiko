@@ -23,8 +23,6 @@ Phase B1: PIR-driven 整理 — 優先/衛生(降格専用)/importance の 3 層
 
 from __future__ import annotations
 
-import os
-
 from src.config_loader import SourceQualityConfig, load_source_quality
 from src.cti.routing_decision import RoutingDecision
 from src.cti.routing_signals import RoutingSignals
@@ -32,15 +30,6 @@ from src.logging_config import get_logger
 from src.storage.db_backend import raise_if_infrastructure
 
 _log = get_logger(__name__)
-
-# 案 B / Stage 1: config 駆動 rule engine の有効化フラグ (既定 0 = 旧ハードコード ladder)。
-_RULES_ENGINE_ENV = "ROUTING_RULES_ENGINE"
-
-
-def is_rules_engine_enabled() -> bool:
-    """config/delivery/routing_rules.yaml の rule engine を使うか (既定 False)。"""
-    return os.environ.get(_RULES_ENGINE_ENV, "0").strip().lower() in ("1", "true", "yes", "on")
-
 
 # Phase 5T-V: source_quality.yaml の読み込みキャッシュ (process-life)
 _SOURCE_QUALITY_CACHE: SourceQualityConfig | None = None
@@ -131,18 +120,14 @@ def _route_base(
 ) -> RoutingDecision:
     """channel の base 決定。
 
-    案 B / Stage 1: ``ROUTING_RULES_ENGINE=1`` のとき config 駆動 rule engine
-    (DB config_store の routing rules) を使う。engine が None を返す (config 破損等)
-    場合は fail-safe で legacy。既定 (flag 0) は従来どおり legacy hardcoded ladder。
-    旧 R1 grok 分岐 (grok_daily 集約) は Grok JSONL 化 (theme→channel を briefing
-    metadata で直接指定) に伴い 2026-06-13 撤去。
+    config 駆動 rule engine (DB config_store の routing rules) を使う。
+    engine が None を返す (config 破損等) 場合のみ fail-safe で legacy ladder。
     """
-    if is_rules_engine_enabled():
-        from src.cti.routing_rules import evaluate_routing_rules
+    from src.cti.routing_rules import evaluate_routing_rules
 
-        decision = evaluate_routing_rules(signals, sq, snap)
-        if decision is not None:
-            return decision
+    decision = evaluate_routing_rules(signals, sq, snap)
+    if decision is not None:
+        return decision
     return _route_legacy(signals, sq, snap)
 
 

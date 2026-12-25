@@ -373,22 +373,6 @@ class TestCheckVictimOrgDuplicate:
         # Assert
         assert isinstance(result, DedupGateResult)
 
-    def test_flag_off_disables_check(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Arrange
-        monkeypatch.setenv("VICTIM_ORG_DEDUP", "0")
-        _seed_article(
-            repo, article_id="prev", victim_org="Acme Corp", category="breach", hours_ago=1
-        )
-        msg = _msg(category="breach", metadata={"victim_orgs": ["Acme Corp"]})
-
-        # Act
-        result = check_victim_org_duplicate(msg=msg, art_id="new", channel="brief", dedup_repo=repo)
-
-        # Assert
-        assert result is None
-
     def test_no_dedup_repo_passes_through(self) -> None:
         msg = _msg(category="breach", metadata={"victim_orgs": ["Acme Corp"]})
         result = check_victim_org_duplicate(msg=msg, art_id="new", channel="brief", dedup_repo=None)

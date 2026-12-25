@@ -19,7 +19,6 @@ victim_org の表記ゆれは完全一致 (lower/trim) のみで吸収する。�
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
@@ -84,15 +83,6 @@ def is_covered_within_window(
 
 # ---------- 直近 within_hours の直接 DB 照合 (Step 3 投稿直前ゲート用) ----------
 
-_VICTIM_ORG_DEDUP_ENV = "VICTIM_ORG_DEDUP"
-
-
-def victim_org_dedup_enabled() -> bool:
-    """Step 3 victim_org dedup が有効か。既定 ON、``VICTIM_ORG_DEDUP=0`` で無効化。"""
-    raw = os.environ.get(_VICTIM_ORG_DEDUP_ENV, "1").strip().lower()
-    return raw not in ("0", "false", "no", "off")
-
-
 def find_recent_victim_org_duplicate(
     repo: RunHistoryRepository,
     victim_orgs: Sequence[str],
@@ -127,5 +117,4 @@ __all__ = [
     "build_org_date_index",
     "find_recent_victim_org_duplicate",
     "is_covered_within_window",
-    "victim_org_dedup_enabled",
 ]

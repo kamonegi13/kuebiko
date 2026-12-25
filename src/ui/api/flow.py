@@ -31,7 +31,6 @@ def invalidate_flow_cache() -> None:
 
 
 def _compute_flow(days: int) -> dict[str, Any]:
-    from src.cti.router import is_rules_engine_enabled
     from src.cti.routing_rules import load_routing_rules
     from src.pir.evaluator import compute_flow_snapshot
     from src.pir.integration import get_pir_config
@@ -50,7 +49,7 @@ def _compute_flow(days: int) -> dict[str, Any]:
 
     return {
         "period_days": days,
-        "engine_enabled": is_rules_engine_enabled(),
+        "engine_enabled": True,
         "total_articles": snapshot.total_articles,
         "importance_totals": snapshot.importance_totals,
         "importance_channel": [

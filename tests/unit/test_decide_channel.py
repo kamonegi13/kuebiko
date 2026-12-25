@@ -118,7 +118,6 @@ class TestDecideChannelV13Rules:
     def _use_m3b_rules_engine(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import src.cti.routing_rules as rules_mod
 
-        monkeypatch.setenv("ROUTING_RULES_ENGINE", "1")
         monkeypatch.setattr(rules_mod, "load_routing_rules", lambda *a, **kw: M3B_RULES)
 
     async def test_severity_s3_and_relevant_routes_to_alert(

@@ -834,17 +834,14 @@ def _fill_victim_country(
     *,
     article_id: str,
 ) -> tuple[str | None, str | None]:
-    """LLM が被害国を出さなかった行を決定論の規則で埋める (モードにより適用/ログのみ)。"""
+    """LLM が被害国を出さなかった行を決定論の規則で埋める (2026-11-28 確定)。"""
     from src.cti.victim_country_fill import (
         INFERRED_RAW_PREFIX,
-        FillMode,
-        fill_mode,
         get_org_history,
         infer_victim_country,
     )
 
-    mode = fill_mode()
-    if mode is FillMode.OFF or country_iso or country_raw:
+    if country_iso or country_raw:
         return country_iso, country_raw
     fill = infer_victim_country(
         article_type=summary.article_type,
@@ -858,13 +855,10 @@ def _fill_victim_country(
         return country_iso, country_raw
     _log.info(
         "victim_country_fill",
-        mode=mode.value,
         iso=fill.iso,
         rule=fill.rule,
         article_id=article_id,
     )
-    if mode is FillMode.SHADOW:
-        return country_iso, country_raw
     return fill.iso, f"{INFERRED_RAW_PREFIX}{fill.rule}"
 
 

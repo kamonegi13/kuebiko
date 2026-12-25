@@ -34,21 +34,17 @@
 
 from __future__ import annotations
 
-import os
 import re
 import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import Any
 
 from src.cti.nation_gazetteer import nations_in_text
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
-
-FILL_ENV = "VICTIM_COUNTRY_FILL"
 
 #: 埋める対象の記事種別 (速報のみ。勧告・研究・論説の空は関門による意図どおりの空)
 FILL_ARTICLE_TYPE = "breaking"
@@ -87,12 +83,6 @@ _LEGAL_SUFFIX_COUNTRY: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-class FillMode(StrEnum):
-    OFF = "off"
-    SHADOW = "shadow"
-    ON = "on"
-
-
 @dataclass(frozen=True)
 class OrgHistory:
     """1 組織の過去の記録の集計 (履歴の規則の材料)。
@@ -115,16 +105,6 @@ class CountryFill:
 
     iso: str
     rule: str
-
-
-def fill_mode() -> FillMode:
-    """``VICTIM_COUNTRY_FILL`` を解釈する (既定 shadow、不明な値は off)。"""
-    value = os.environ.get(FILL_ENV, "shadow").strip().lower()
-    if value in ("1", "on"):
-        return FillMode.ON
-    if value == "shadow":
-        return FillMode.SHADOW
-    return FillMode.OFF
 
 
 def _non_empty(orgs: Sequence[str]) -> list[str]:

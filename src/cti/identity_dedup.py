@@ -63,7 +63,7 @@ from src.cti.dedup_v2 import (
     org_keys,
     victim_org_v2_mode,
 )
-from src.cti.entity_dedup import find_recent_victim_org_duplicate, victim_org_dedup_enabled
+from src.cti.entity_dedup import find_recent_victim_org_duplicate
 from src.cti.victim_org_filter import PROTECTED_CATEGORIES
 from src.logging_config import get_logger
 from src.storage.run_history import ArticleRecord, RunHistoryRepository
@@ -306,12 +306,12 @@ def check_victim_org_duplicate(
     既存境界をそのまま再利用し、複製定義を避ける)。窓は 24h 限定 (ransomware_ingest
     の ±60日窓とは別物) — 24h 超の続報は正当な情報のため殺さない。victim_org は完全
     一致 (lower/trim) のみで判定し、部分一致・fuzzy はしない (誤爆で別組織の事案を
-    潰す方が害が大きい)。``VICTIM_ORG_DEDUP=0`` で無効化できる (既定 ON)。
+    潰す方が害が大きい)。
 
     ``options.victim_primary`` (``DEDUP_VICTIM_PRIMARY``) なら、有効な照合器 (v2 の正規化 /
     従来の完全一致) が見つけた候補のうち主たる被害組織どうしが一致するものだけを根にする。
     """
-    if dedup_repo is None or not victim_org_dedup_enabled():
+    if dedup_repo is None:
         return None
     if msg.category not in PROTECTED_CATEGORIES:
         return None

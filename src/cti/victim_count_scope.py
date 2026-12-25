@@ -17,13 +17,7 @@
 
 from __future__ import annotations
 
-import os
 import re
-
-FLAG = "VICTIM_COUNT_SCOPED"
-MODE_OFF = "0"
-MODE_SHADOW = "shadow"
-MODE_ON = "1"
 
 #: 数の直前 (同じ文の中、この字数まで) に規模の語があれば被害の件数ではない
 SCALE_LOOKBACK_CHARS = 12
@@ -41,13 +35,6 @@ _THIRD_PARTY = re.compile(
     r"operator of|provider said|across all customers|in total across",
     re.IGNORECASE,
 )
-
-
-def mode() -> str:
-    raw = os.environ.get(FLAG, MODE_OFF).strip().lower()
-    if raw in ("1", "on", "true"):
-        return MODE_ON
-    return MODE_SHADOW if raw == MODE_SHADOW else MODE_OFF
 
 
 def is_scale_count(sentence: str, start: int) -> bool:
@@ -73,12 +60,7 @@ def scoped_best(own_counts: list[int], third_party_counts: list[int]) -> int:
 
 
 __all__ = [
-    "FLAG",
-    "MODE_OFF",
-    "MODE_ON",
-    "MODE_SHADOW",
     "is_scale_count",
     "is_third_party_sentence",
-    "mode",
     "scoped_best",
 ]

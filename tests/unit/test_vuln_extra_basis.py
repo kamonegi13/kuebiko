@@ -257,7 +257,6 @@ class TestDecideChannel:
         import src.cti.importance_v2_inline as inline_mod
         import src.cti.routing_rules as rules_mod
 
-        monkeypatch.setenv("ROUTING_RULES_ENGINE", "1")
         monkeypatch.setattr(rules_mod, "load_routing_rules", lambda *a, **kw: M3B_RULES)
         monkeypatch.setattr(inline_mod, "build_importance_v2_inline", lambda **_: _v2())
 

@@ -693,30 +693,20 @@ def stated_victim_count(text: str) -> int:
     2026-10-12: 全角数字 (NFKC)、万の後ろの千 (17万7千)、千万・億の組合せ、事故由来の語
     (誤送付・表示)、対象件数、関連記事の見出し行の除外を追加した。
 
-    2026-11-28: 旗 ``VICTIM_COUNT_SCOPED`` で、会員数などの規模の数と、他に件数があるときの
-    委託先・運営元の全体の件数を数えない (``src/cti/victim_count_scope.py``)。
+    2026-11-28 確定: 会員数などの規模の数と、他に件数があるときの委託先・運営元の
+    全体の件数は数えない (``src/cti/victim_count_scope.py``)。
     """
     from src.cti import victim_count_scope as vcs
 
     cleaned = _RELATED_LINE.sub("", unicodedata.normalize("NFKC", text))
     own: list[int] = []
     third: list[int] = []
-    legacy = 0
     for sent in _victim_count_sentences(cleaned):
         is_third = vcs.is_third_party_sentence(sent)
         for start, n in _sentence_counts(sent):
-            legacy = max(legacy, n)
             if not vcs.is_scale_count(sent, start):
                 (third if is_third else own).append(n)
-    mode = vcs.mode()
-    if mode == vcs.MODE_OFF:
-        return legacy
-    scoped = vcs.scoped_best(own, third)
-    if mode == vcs.MODE_ON:
-        return scoped
-    if scoped != legacy:
-        _log.info("victim_count_scoped", legacy=legacy, scoped=scoped)
-    return legacy
+    return vcs.scoped_best(own, third)
 
 
 def _sentence_counts(sent: str) -> list[tuple[int, int]]:

@@ -35,7 +35,6 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 
-_INLINE_AXES_FLAG = "ROUTING_V2_INLINE_AXES"
 _ELIGIBLE_IMPORTANCE: frozenset[str] = frozenset({"high", "medium"})
 #: low でも軸を取る国内の漏えい・事案 (``AXES_LOW_JP_BREACH``、2026-11-28、配信面の監査 P11)。
 #: 数十万件の国内漏えいが low のまま軸を取らず alert に届かなかった (同じ事案が別媒体経由で
@@ -58,11 +57,6 @@ def is_low_jp_breach(importance: str, category: str, victim_country: str) -> boo
         and category in LOW_JP_BREACH_CATEGORIES
         and victim_country.upper() == "JP"
     )
-
-
-def inline_axes_enabled() -> bool:
-    """``ROUTING_V2_INLINE_AXES=0`` で停止 (既定 on)。"""
-    return os.environ.get(_INLINE_AXES_FLAG, "1") != "0"
 
 
 def axes_eligible(importance: str, category: str, victim_country: str = "") -> bool:
@@ -109,13 +103,9 @@ async def classify_axes_inline(
     LLM 呼び出し経路の末端 (本パイプラインを絶対に止めない) なので、想定外の戻り値
     (モック等) でも例外を外に出さない。
     """
-    if (
-        low_jp_breach_mode() == "shadow"
-        and inline_axes_enabled()
-        and is_low_jp_breach(importance, category, victim_country)
-    ):
+    if low_jp_breach_mode() == "shadow" and is_low_jp_breach(importance, category, victim_country):
         _log.info("axes_low_jp_breach_shadow", article_id=article_id, category=category)
-    if not inline_axes_enabled() or not axes_eligible(importance, category, victim_country):
+    if not axes_eligible(importance, category, victim_country):
         return None, ""
     from src.cti.severity_axes import classify_axes
 
@@ -230,5 +220,4 @@ __all__ = [
     "low_jp_breach_mode",
     "build_importance_v2_inline",
     "classify_axes_inline",
-    "inline_axes_enabled",
 ]

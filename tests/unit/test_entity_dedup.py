@@ -3,7 +3,6 @@
 victim_org × 日付の同一被害組織照合を検証する:
   - build_org_date_index / is_covered_within_window: ransomware_ingest 汎用化部分
   - find_recent_victim_org_duplicate: 投稿直前ゲート用の直接 DB 照合 (24h/表記ゆれ)
-  - victim_org_dedup_enabled: env flag によるロールバック
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from src.cti.entity_dedup import (
     build_org_date_index,
     find_recent_victim_org_duplicate,
     is_covered_within_window,
-    victim_org_dedup_enabled,
 )
 from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
 
@@ -114,30 +112,6 @@ class TestIsCoveredWithinWindow:
     def test_org_absent_is_not_covered(self) -> None:
         idx = build_org_date_index([("other corp", datetime(2026, 6, 18))])
         assert is_covered_within_window(idx, "acme", datetime(2026, 6, 20), window_days=60) is False
-
-
-class TestVictimOrgDedupEnabled:
-    def test_default_is_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Arrange
-        monkeypatch.delenv("VICTIM_ORG_DEDUP", raising=False)
-
-        # Act / Assert
-        assert victim_org_dedup_enabled() is True
-
-    def test_flag_0_disables(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Arrange
-        monkeypatch.setenv("VICTIM_ORG_DEDUP", "0")
-
-        # Act / Assert
-        assert victim_org_dedup_enabled() is False
-
-    def test_flag_false_disables(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("VICTIM_ORG_DEDUP", "false")
-        assert victim_org_dedup_enabled() is False
-
-    def test_flag_1_stays_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("VICTIM_ORG_DEDUP", "1")
-        assert victim_org_dedup_enabled() is True
 
 
 class TestFindRecentVictimOrgDuplicate:

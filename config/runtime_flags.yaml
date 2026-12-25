@@ -1402,24 +1402,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-19)
-- name: ROUTING_RULES_ENGINE
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: ROUTING_V2_INLINE_AXES
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-10)
 - name: RSS_FAIR_ORDER
   code_default: ''
   compose_default: rotate
@@ -1870,33 +1852,6 @@ flags:
   decide_by: '2026-12-25'
   decision: 'つなぎの関門 (jp_urgent の足が立った記事に「主題の組織自身の被害が確認されているか」を問い、1 で否なら jp_urgent を外して japan_watch へ)。事前登録の線は docs/design/per_org_record.md §8.1 (失う alert・否の適合・効き)。しきい値の項が無い間は argmax の未較正。戻しは SUBJECT_HARM_GATE=0'
   doc: 'docs/design/per_org_record.md'
-- name: VICTIM_COUNTRY_FILL
-  code_default: shadow
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: '11-28 に 1 (V2: 46/47・Wilson 0.889、docs/replay_prereg/victim_country_fill_v2.md)'
-  doc: CLAUDE.md §7 (10-22)
-- name: VICTIM_COUNT_SCOPED
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: '11-28 に 1 (変わる 10 件で規模の帯 4/10→10/10、過去の記録は付け直さない、12-05 に見直す)'
-  doc: docs/replay_prereg/delivery_audit_fixes_1128.md §D
-- name: VICTIM_ORG_DEDUP
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: SOURCE_BASIS_COUNTED
   code_default: '0'
   compose_default: shadow

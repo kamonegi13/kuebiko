@@ -10,11 +10,9 @@ import pytest
 from src.cti.victim_country_fill import (
     ORG_HISTORY_MIN_ARTICLES,
     ORG_HISTORY_MIN_FEEDS,
-    FillMode,
     HistoryRow,
     OrgHistory,
     build_org_history,
-    fill_mode,
     infer_victim_country,
 )
 
@@ -237,24 +235,6 @@ class TestBuildOrgHistory:
             history=build_org_history(rows),
         )
         assert got == ("US", "org_history")
-
-
-class TestFillMode:
-    def test_default_is_shadow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("VICTIM_COUNTRY_FILL", raising=False)
-        assert fill_mode() is FillMode.SHADOW
-
-    @pytest.mark.parametrize(
-        ("value", "mode"),
-        [("0", FillMode.OFF), ("off", FillMode.OFF), ("1", FillMode.ON), ("on", FillMode.ON)],
-    )
-    def test_env_values(self, monkeypatch: pytest.MonkeyPatch, value: str, mode: FillMode) -> None:
-        monkeypatch.setenv("VICTIM_COUNTRY_FILL", value)
-        assert fill_mode() is mode
-
-    def test_unknown_value_falls_back_to_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("VICTIM_COUNTRY_FILL", "maybe")
-        assert fill_mode() is FillMode.OFF
 
 
 def test_history_query_passes_like_pattern_as_parameter(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,4 +1,4 @@
-"""件数の抽出を被害組織自身の漏えいに絞る (``VICTIM_COUNT_SCOPED``、2026-11-28) のテスト。
+"""件数の抽出を被害組織自身の漏えいに絞る (2026-11-28 確定) のテスト。
 
 監査 P10 の 3 件 (委託先全体の件数・運営元の宛先総数・会員総数を拾って S3) を型で写した合成の文
 (実名なし) を回帰の組にする。
@@ -34,35 +34,17 @@ MEMBERSHIP_TOTAL = (
 )
 
 
-@pytest.fixture
-def scoped(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("VICTIM_COUNT_SCOPED", "1")
-
-
 class TestAuditRegressionSet:
     @pytest.mark.parametrize(
-        ("text", "legacy", "expected"),
+        ("text", "expected"),
         [
-            (CONTRACTOR_TOTAL, 111_000, 1_828),
-            (OPERATOR_TOTAL, 1_000_000, 14_074),
-            (MEMBERSHIP_TOTAL, 1_500_000, 0),
+            (CONTRACTOR_TOTAL, 1_828),
+            (OPERATOR_TOTAL, 14_074),
+            (MEMBERSHIP_TOTAL, 0),
         ],
     )
-    def test_scoped_reads_the_victims_own_count(
-        self, monkeypatch: pytest.MonkeyPatch, text: str, legacy: int, expected: int
-    ) -> None:
-        monkeypatch.delenv("VICTIM_COUNT_SCOPED", raising=False)
-        assert stated_victim_count(text) == legacy
-
-        monkeypatch.setenv("VICTIM_COUNT_SCOPED", "1")
+    def test_scoped_reads_the_victims_own_count(self, text: str, expected: int) -> None:
         assert stated_victim_count(text) == expected
-
-    def test_shadow_returns_legacy(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("VICTIM_COUNT_SCOPED", "shadow")
-        assert stated_victim_count(MEMBERSHIP_TOTAL) == 1_500_000
-
-
-@pytest.mark.usefixtures("scoped")
 class TestScopedKeepsRealCounts:
     @pytest.mark.parametrize(
         ("text", "expected"),

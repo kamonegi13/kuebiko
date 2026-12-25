@@ -57,23 +57,6 @@ class TestAxesEligible:
 
 
 class TestClassifyAxesInline:
-    async def test_flag_off_skips_llm_call(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("ROUTING_V2_INLINE_AXES", "0")
-
-        def _boom(*_a: object, **_kw: object) -> None:
-            raise AssertionError("classify_axes が呼ばれてはいけない")
-
-        monkeypatch.setattr("src.cti.severity_axes.classify_axes", _boom)
-
-        result = await classify_axes_inline(
-            "title",
-            "summary",
-            importance="high",
-            category="breach",
-        )
-
-        assert result == (None, "")
-
     async def test_ineligible_skips_llm_call(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def _boom(*_a: object, **_kw: object) -> None:
             raise AssertionError("classify_axes が呼ばれてはいけない")

@@ -116,7 +116,6 @@ def get_routing_rules() -> dict[str, Any]:
     語彙統一 (2026-06-14): flag/記事属性 を撤廃し、編集 UI は properties カタログから
     完全に駆動される (各 property に kind/ops/values が付く)。
     """
-    from src.cti.router import is_rules_engine_enabled
     from src.cti.routing_rules import describe_properties, load_routing_rules, valid_channels
 
     properties = [
@@ -125,7 +124,7 @@ def get_routing_rules() -> dict[str, Any]:
     ]
     return {
         "rules": load_routing_rules(force_reload=True),
-        "engine_enabled": is_rules_engine_enabled(),
+        "engine_enabled": True,
         "vocabulary": {
             "channels": sorted(valid_channels()),
             # 型付きプロパティ・カタログ (id/kind/group/label/ops/values)。編集 UI の唯一の語彙源。
