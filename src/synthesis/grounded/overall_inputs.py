@@ -261,7 +261,9 @@ def _entity_label(key: str, technique_names: Mapping[str, str]) -> tuple[str, st
 
 def _norm_entity_id(key: str) -> str:
     kind, _, value = key.partition(":")
-    return f"{kind}:{normalize_name(value) or value.lower()}"
+    norm = normalize_name(value) or value.lower()
+    ns = "actor" if kind in ACTOR_TYPES else kind
+    return f"{ns}:{norm}"
 
 
 def entity_changes(
