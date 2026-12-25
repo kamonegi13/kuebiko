@@ -112,40 +112,40 @@ def derive_claim_anchors(
 ) -> frozenset[str]:
     """判定 claim の anchor キー (強 entity + 国) を導出する SSoT。
 
-    別被害組織の記事や一括記事から無関係な entity・国が和集合として焼き込まれる汚染
-    (s-b1a795d4efcc / s-801a61cb15be 型、2026-12-25) を防ぐ。
+    claim が 1 つ以上の強 entity を名指ししている場合は **claim に現れるものだけ** を
+    残し、別被害組織・一括記事・無関係な過去証拠から CVE / actor / 国が和集合として
+    焼き込まれる汚染 (s-b1a795d4efcc / s-801a61cb15be / s-aea654f3fde0 型、2026-12-25)
+    を防ぐ。claim がどの強 entity も名指ししないときだけ (表記差の救済)、一括でない
+    記事の entity を採る。
     """
-    per_article: list[tuple[str, frozenset[str], frozenset[str], tuple[str, ...]]] = []
-    claim_has_victim_match = False
+    per_article: list[tuple[str, frozenset[str], frozenset[str], tuple[str, ...], list[str]]] = []
+    claim_matched_any = False
     for aid in article_ids:
         strong, ns = split_anchor_keys(frozenset(entities_by_id.get(aid, set())))
         orgs = tuple(k for k in strong if k.startswith("victim_org:"))
-        if any(_key_matches_claim(k, claim) for k in orgs):
-            claim_has_victim_match = True
-        per_article.append((aid, strong, ns, orgs))
+        actors = [k for k in strong if k.partition(":")[0] in _ACTOR_OR_MALWARE_TYPES]
+        if any(_key_matches_claim(k, claim) for k in strong):
+            claim_matched_any = True
+        per_article.append((aid, strong, ns, orgs, actors))
 
     keys: set[str] = set()
     nations: set[str] = set(nations_in_text(claim))
-    for aid, strong, ns, orgs in per_article:
-        matching_orgs = [k for k in orgs if _key_matches_claim(k, claim)]
-        if claim_has_victim_match and orgs and not matching_orgs:
-            continue
-        is_multi_victim = len(orgs) >= 2
-        actors = [k for k in strong if k.partition(":")[0] in _ACTOR_OR_MALWARE_TYPES]
-        is_multi_actor = len(actors) >= _MULTI_ACTOR_ROUNDUP_THRESHOLD
-        for k in strong:
-            kind = k.partition(":")[0]
-            if kind == "victim_org":
-                if not claim_has_victim_match or _key_matches_claim(k, claim):
-                    keys.add(k)
-            elif kind in _ACTOR_OR_MALWARE_TYPES and is_multi_actor:
+    if claim_matched_any:
+        for _aid, strong, _ns, _orgs, _actors in per_article:
+            for k in strong:
                 if _key_matches_claim(k, claim):
                     keys.add(k)
-            elif is_multi_victim and not _key_matches_claim(k, claim):
+        # claim に国が無い単一証拠の場合だけ、その記事の国を補う
+        if not nations and len(per_article) == 1:
+            aid, _strong, ns, _orgs, _actors = per_article[0]
+            nations |= ns
+            if title_by_id is not None:
+                nations |= nations_in_text(title_by_id.get(aid, ""))
+    else:
+        for aid, strong, ns, orgs, actors in per_article:
+            if len(orgs) >= 2 or len(actors) >= _MULTI_ACTOR_ROUNDUP_THRESHOLD:
                 continue
-            else:
-                keys.add(k)
-        if not is_multi_victim or matching_orgs:
+            keys |= strong
             nations |= ns
             if title_by_id is not None:
                 nations |= nations_in_text(title_by_id.get(aid, ""))

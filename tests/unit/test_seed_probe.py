@@ -153,11 +153,13 @@ def test_logs_ids_and_probabilities_only(capfd: pytest.CaptureFixture[str]) -> N
 
 
 def test_open_anchors_from_entities() -> None:
+    # claim が強 entity を名指しする場合、claim に無い別記事の CVE は混ぜない
     ents = {"a0": {"victim_org:X社", "involved_country:JP"}, "a1": {"cve:CVE-2026-1"}}
     anchors = sp.seed_probe_anchors("X社の侵害", ["a0", "a1"], ents)
-    assert "victim_org:X社" in anchors
-    assert "cve:CVE-2026-1" in anchors
-    assert "involved_country:JP" in anchors
+    assert anchors == frozenset({"victim_org:X社"})
+    # 単一記事で claim に国が無い場合だけ記事の国を補う
+    single = sp.seed_probe_anchors("X社の侵害", ["a0"], ents)
+    assert single == frozenset({"victim_org:X社", "involved_country:JP"})
 
 
 def test_open_anchors_drops_mismatched_victim_and_roundup_actors() -> None:
@@ -170,8 +172,11 @@ def test_open_anchors_drops_mismatched_victim_and_roundup_actors() -> None:
             "involved_country:BR",
         },
         "a2": {"actor:qilin", "actor:akira", "actor:anubis", "malware_family:Kairos"},
+        "a3": {"cve:CVE-2026-111497", "involved_country:FR"},
     }
-    anchors = sp.seed_probe_anchors("Thermalex, Inc. が Kairos 被害", ["a0", "a1", "a2"], ents)
+    anchors = sp.seed_probe_anchors(
+        "米国 Thermalex, Inc. が Kairos 被害", ["a0", "a1", "a2", "a3"], ents
+    )
     assert anchors == frozenset(
         {"victim_org:Thermalex, Inc.", "involved_country:US", "malware_family:Kairos"}
     )
