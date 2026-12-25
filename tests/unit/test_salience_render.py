@@ -12,7 +12,14 @@ import pytest
 
 from src.assessment.salience import pick_headline, rank_judgments, salience
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment
-from src.synthesis.grounded.render import _pir_rollup, _WireSections, render_sections
+from src.synthesis.grounded.render import (
+    _llm_sections,
+    _pir_rollup,
+    _WireSections,
+    build_render_plan,
+    render_sections,
+)
+from src.synthesis.grounded.slot_render import WireJudgmentClauses
 
 
 def _j(**kw: Any) -> KeyJudgment:
@@ -169,6 +176,11 @@ _OK_HEADLINE = (
     "(金銭目的の犯罪である可能性が高い)。"
     "多部門への展開速度から、国内関連組織でも同種の侵入試行への警戒を高めるべき局面にある。"
 )
+# slot_render の headline_clause 用 (確度語はコードが足すため含めない)
+_OK_CLAUSE = (
+    "ランサムウェアの標的が重要インフラ部門へ拡大している動きを新たに確認した。"
+    "多部門への展開速度から、国内関連組織でも同種の侵入試行への警戒を高めるべき局面にある。"
+)
 
 
 class FakeLLM:
@@ -179,6 +191,10 @@ class FakeLLM:
 
     async def generate_structured(self, prompt: str, schema: type, **kw: Any) -> Any:
         self.last_prompt = prompt
+        if schema is WireJudgmentClauses:
+            return WireJudgmentClauses(
+                headline_clause=self._headline, items=[], watch_clause="監視継続。"
+            )
         return _WireSections(headline=self._headline)
 
 
@@ -203,7 +219,8 @@ class TestRenderSections:
             ),
         )
         llm = FakeLLM()
-        out = await render_sections(llm=llm, est=est, period_label="L")  # type: ignore[arg-type]
+        plan = build_render_plan(est=est, period_label="L")
+        out = await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
         assert out.headline == _OK_HEADLINE
         # headline 対象はコード指名 (moved の salience 最上位)
         assert "headline 対象判定" in llm.last_prompt
@@ -222,7 +239,8 @@ class TestRenderSections:
             judgments=(_j(id="j1", claim="旧経路の判定"),),
         )
         llm = FakeLLM()
-        out = await render_sections(llm=llm, est=est, period_label="L")  # type: ignore[arg-type]
+        plan = build_render_plan(est=est, period_label="L")
+        out = await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
         assert out.headline == _OK_HEADLINE
         assert "(本期間に変化した判定なし)" in llm.last_prompt
 
@@ -267,27 +285,29 @@ class TestQuietRepeatSuppression:
     async def test_first_quiet_day_is_not_suppressed(self) -> None:
         # 前日の headline が別判定 (または初日) なら通常の quiet render のまま
         est = _daily(_j(id="s-top", claim="継続中の情勢", delta_type="no_change"))
-        llm = FakeLLM()
+        llm = FakeLLM(headline=_OK_CLAUSE)
         out = await render_sections(
             llm=llm,  # type: ignore[arg-type]
             est=est,
             period_label="L",
             prev_headline_judgment_id="different-id",
         )
-        assert out.headline == _OK_HEADLINE
+        assert out.headline.startswith(_OK_CLAUSE)
+        assert "前日から継続" not in out.headline
 
     @pytest.mark.asyncio
     async def test_moved_day_repeat_is_not_suppressed(self) -> None:
         # 実変化 (moved) の連日報告は情報価値がある — 同一判定でも置換しない
         est = _daily(_j(id="m1", claim="悪用が拡大", delta_type="escalated"))
-        llm = FakeLLM()
+        llm = FakeLLM(headline=_OK_CLAUSE)
         out = await render_sections(
             llm=llm,  # type: ignore[arg-type]
             est=est,
             period_label="L",
             prev_headline_judgment_id="m1",
         )
-        assert out.headline == _OK_HEADLINE
+        assert out.headline.startswith(_OK_CLAUSE)
+        assert "前日から継続" not in out.headline
 
     @pytest.mark.asyncio
     async def test_repeat_without_next_candidate_still_marks_continuation(self) -> None:
@@ -308,34 +328,28 @@ class TestHeadlineContract:
 
     @pytest.mark.asyncio
     async def test_moved_mode_demands_change_language(self) -> None:
+        est = _daily(_j(id="a", delta_type="escalated"))
+        plan = build_render_plan(est=est, period_label="L")
         llm = FakeLLM()
-        await render_sections(
-            llm=llm,  # type: ignore[arg-type]
-            est=_daily(_j(id="a", delta_type="escalated")),
-            period_label="L",
-        )
+        await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
         assert "変化種別が分かる自然な日本語" in llm.last_prompt
 
     @pytest.mark.asyncio
     async def test_quiet_mode_when_nothing_moved(self) -> None:
         # 静穏日: 「変化なし」の正直報告を headline にも構造適用 (変化を創作させない)
+        est = _daily(_j(id="a", delta_type="no_change"))
+        plan = build_render_plan(est=est, period_label="L")
         llm = FakeLLM()
-        await render_sections(
-            llm=llm,  # type: ignore[arg-type]
-            est=_daily(_j(id="a", delta_type="no_change")),
-            period_label="L",
-        )
+        await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
         assert "変化を創作しない" in llm.last_prompt
 
     @pytest.mark.asyncio
     async def test_plain_mode_for_legacy_estimate_without_delta(self) -> None:
         # rollback 経路 (delta 未追跡): 「変化なし」と偽らず、変化に言及しない書式
+        est = _daily(_j(id="a"))
+        plan = build_render_plan(est=est, period_label="L")
         llm = FakeLLM()
-        await render_sections(
-            llm=llm,  # type: ignore[arg-type]
-            est=_daily(_j(id="a")),
-            period_label="L",
-        )
+        await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
         assert "変化情報が供給されていない" in llm.last_prompt
 
 
@@ -388,11 +402,11 @@ class TestHeadlineGuard:
     @pytest.mark.asyncio
     async def test_adequate_headline_passes_through(self) -> None:
         out = await render_sections(
-            llm=FakeLLM(),  # type: ignore[arg-type]
+            llm=FakeLLM(headline=_OK_CLAUSE),  # type: ignore[arg-type]
             est=_daily(_j(id="a", delta_type="opened")),
             period_label="L",
         )
-        assert out.headline == _OK_HEADLINE
+        assert out.headline.startswith(_OK_CLAUSE)
 
     @pytest.mark.asyncio
     async def test_quiet_fallback_reports_no_change_honestly(self) -> None:
@@ -503,12 +517,10 @@ async def test_headline_contract_prohibits_process_and_audit_language() -> None:
     「新たに追跡を開始したが」(道具の運用) と「ソース本文がアクセス制限画面のみ〜
     実証できない」(判定過程) が headline に出た — contract に禁止を明記する。
     """
+    est = _daily(_j(id="a", delta_type="opened"))
+    plan = build_render_plan(est=est, period_label="L")
     llm = FakeLLM()
-    await render_sections(
-        llm=llm,  # type: ignore[arg-type]
-        est=_daily(_j(id="a", delta_type="opened")),
-        period_label="L",
-    )
+    await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
     assert "道具側の運用" in llm.last_prompt
     assert "ソース品質" in llm.last_prompt
     # 旧例示句 (プロセス言語) が contract から排除されていること
