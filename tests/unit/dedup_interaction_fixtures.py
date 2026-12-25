@@ -145,7 +145,6 @@ def run_sequence(repo: RunHistoryRepository, options: Any = None) -> list[list[A
     seen_keys: dict[str, str] = {}
     seen_cves: dict[str, str] = {}
     seen_orgs: dict[str, str] = {}
-    seen_sets: list[tuple[str, frozenset[str]]] = []
     out: list[list[Any]] = []
     for art_id, msg in SEQUENCE:
         extra: dict[str, Any] = {} if options is None else {"options": options}
@@ -158,7 +157,6 @@ def run_sequence(repo: RunHistoryRepository, options: Any = None) -> list[list[A
             cross_channel_seen_keys=seen_keys,
             cross_channel_seen_cves=seen_cves,
             seen_victim_orgs=seen_orgs,
-            seen_cve_sets=seen_sets,
             **extra,
         )
         if result is not None and getattr(options, "root_delivered", False):
@@ -167,7 +165,6 @@ def run_sequence(repo: RunHistoryRepository, options: Any = None) -> list[list[A
             dedup_strict.forget_roots(seen_keys, art_id)
             dedup_strict.forget_roots(seen_cves, art_id)
             dedup_strict.forget_roots(seen_orgs, art_id)
-            dedup_strict.forget_set_roots(seen_sets, art_id)
         out.append(
             [art_id, None, None]
             if result is None

@@ -53,12 +53,7 @@ from src.cti.dedup_strict import (
     primary_victims_match,
 )
 from src.cti.dedup_v2 import (
-    CVE_SET_MIN_COUNT,
     IN_RUN_MAX_ORGS,
-    cve_set_mode,
-    cve_sets_match,
-    extract_cve_set,
-    find_recent_cve_set_match,
     find_recent_org_match,
     org_keys,
     victim_org_v2_mode,
@@ -500,64 +495,6 @@ def _victim_org_v2_gate(
     return None if record_only else DedupGateResult(reason, prior_article_id=root)
 
 
-def check_cve_set_duplicate(
-    *,
-    msg: BriefingMessage,
-    art_id: str,
-    channel: str,
-    dedup_repo: RunHistoryRepository | None,
-    seen_cve_sets: list[tuple[str, frozenset[str]]] | None = None,
-    options: DedupStrictOptions = _DEFAULT_OPTIONS,
-) -> DedupGateResult | None:
-    """``DEDUP_CVE_SET``: CVE 群が同じ記事 (KEV 追加の告知等) の重複を止める (2026-11-28)。
-
-    見出し・要約に CVE が書かれない告知は content 層が一致を見られず、別媒体の同じ告知が
-    3 本届いた。記事の IOC から取った CVE 群を、同じ run の先行記事 (``seen_cve_sets``) と
-    直近 48h に配信済みの記事の CVE 群 (article_entities) に Jaccard で照合する。
-    """
-    mode = cve_set_mode()
-    if mode == "0" or dedup_repo is None:
-        return None
-    cves = extract_cve_set(msg.iocs)
-    if len(cves) < CVE_SET_MIN_COUNT:
-        return None
-    reason: str | None = None
-    root: str | None = None
-    for prior_id, prior_cves in seen_cve_sets or []:
-        if cve_sets_match(cves, prior_cves):
-            reason, root = "cve_set dedup: same CVE set in this run", prior_id
-            break
-    if reason is None:
-        try:
-            prior = find_recent_cve_set_match(
-                dedup_repo, cves, exclude_article_id=art_id, delivered_only=options.root_delivered
-            )
-        except Exception as e:  # noqa: BLE001 — DB 障害等でも投稿ループ自体は継続する
-            _log.warning(
-                "cve_set_dedup_lookup_failed", article_id=art_id, error=f"{type(e).__name__}: {e}"
-            )
-            return None
-        if prior is not None:
-            reason = (
-                f"cve_set dedup: prior post 48h "
-                f"({prior.posted_channel}, article={prior.article_id})"
-            )
-            root = _root_id(prior)
-    if reason is None:
-        if seen_cve_sets is not None:
-            seen_cve_sets.append((art_id, cves))
-        return None
-    _info(
-        "cve_set_dedup_shadow" if mode == "shadow" else "cve_set_dedup_skipped",
-        article_id=art_id,
-        requested_channel=channel,
-        prior_article_id=root,
-        cve_count=len(cves),
-        reason=reason,
-    )
-    return None if mode == "shadow" else DedupGateResult(reason, prior_article_id=root)
-
-
 def check_pre_post_dedup(
     *,
     msg: BriefingMessage,
@@ -568,7 +505,6 @@ def check_pre_post_dedup(
     cross_channel_seen_keys: SeenRoots,
     cross_channel_seen_cves: SeenRoots,
     seen_victim_orgs: SeenRoots | None = None,
-    seen_cve_sets: list[tuple[str, frozenset[str]]] | None = None,
     options: DedupStrictOptions = _DEFAULT_OPTIONS,
 ) -> DedupGateResult | None:
     """投稿直前 dedup 4 層を順に評価する統合ゲート (Step 2)。
@@ -611,17 +547,6 @@ def check_pre_post_dedup(
     if content_result is not None:
         return content_result
 
-    cve_set_result = check_cve_set_duplicate(
-        msg=msg,
-        art_id=art_id,
-        channel=channel,
-        dedup_repo=dedup_repo,
-        seen_cve_sets=seen_cve_sets,
-        options=options,
-    )
-    if cve_set_result is not None:
-        return cve_set_result
-
     return check_victim_org_duplicate(
         msg=msg,
         art_id=art_id,
@@ -636,7 +561,6 @@ __all__ = [
     "DedupGateResult",
     "check_content_duplicate",
     "check_cve_duplicate",
-    "check_cve_set_duplicate",
     "check_dedup_key_duplicate",
     "check_pre_post_dedup",
     "check_victim_org_duplicate",

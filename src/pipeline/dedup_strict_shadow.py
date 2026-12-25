@@ -37,19 +37,6 @@ def _copy_seen(seen: SeenRoots, suppressed: set[str], *, drop_suppressed: bool) 
     return {k: v for k, v in seen.items() if v not in suppressed}
 
 
-def _copy_sets(
-    seen_sets: list[tuple[str, frozenset[str]]] | None,
-    suppressed: set[str],
-    *,
-    drop_suppressed: bool,
-) -> list[tuple[str, frozenset[str]]] | None:
-    if seen_sets is None:
-        return None
-    if not drop_suppressed:
-        return list(seen_sets)
-    return [(root, cves) for root, cves in seen_sets if root not in suppressed]
-
-
 def record_dedup_strict_shadow(
     *,
     options: DedupStrictOptions | None,
@@ -63,7 +50,6 @@ def record_dedup_strict_shadow(
     seen_cves: SeenRoots,
     suppressed_in_run: set[str],
     seen_victim_orgs: SeenRoots | None = None,
-    seen_cve_sets: list[tuple[str, frozenset[str]]] | None = None,
 ) -> None:
     """厳格な組の判定を計算し、本番と違えば記録する。``options`` が None なら何もしない。"""
     if options is None or dedup_repo is None:
@@ -88,7 +74,6 @@ def record_dedup_strict_shadow(
                     if seen_victim_orgs is None
                     else _copy_seen(seen_victim_orgs, suppressed_in_run, drop_suppressed=drop)
                 ),
-                seen_cve_sets=_copy_sets(seen_cve_sets, suppressed_in_run, drop_suppressed=drop),
                 options=options,
             )
     except Exception as e:  # noqa: BLE001 — 影の計算の失敗で配信を止めない

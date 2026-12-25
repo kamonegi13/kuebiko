@@ -1178,7 +1178,6 @@ async def run_pipeline(
     cross_channel_seen_cves: dict[str, str] = {}
     # 同じ run の先行記事を見る記憶 (RSS は run 末尾で一括保存のため DB 照会では見えない、11-28)
     seen_victim_orgs: dict[str, str] = {}
-    seen_cve_sets: list[tuple[str, frozenset[str]]] = []
     # 根の厳格化 (DEDUP_ROOT_DELIVERED / DEDUP_VICTIM_PRIMARY、2026-11-28): 本番の組と影の組。
     # 同じ run で抑止した記事 id (影の組が同じ run の鍵から外す)
     dedup_options = dedup_strict.primary_options()
@@ -1305,7 +1304,6 @@ async def run_pipeline(
             cross_channel_seen_keys=cross_channel_seen_keys,
             cross_channel_seen_cves=cross_channel_seen_cves,
             seen_victim_orgs=seen_victim_orgs,
-            seen_cve_sets=seen_cve_sets,
             options=dedup_options,
         )
         record_dedup_strict_shadow(
@@ -1320,7 +1318,6 @@ async def run_pipeline(
             seen_cves=cross_channel_seen_cves,
             suppressed_in_run=suppressed_in_run,
             seen_victim_orgs=seen_victim_orgs,
-            seen_cve_sets=seen_cve_sets,
         )
         if (
             gate_result is not None
@@ -1374,7 +1371,6 @@ async def run_pipeline(
                 dedup_strict.forget_roots(cross_channel_seen_keys, art_id)
                 dedup_strict.forget_roots(cross_channel_seen_cves, art_id)
                 dedup_strict.forget_roots(seen_victim_orgs, art_id)
-                dedup_strict.forget_set_roots(seen_cve_sets, art_id)
             # 規則変更 3 案 (I-2/I-3/I-4) の影の記録 (旗 DEDUP_RULE_SHADOW、判定は不変)
             record_dedup_rule_shadow(
                 dedup_repo,

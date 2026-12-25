@@ -8,13 +8,8 @@ from typing import Any
 
 import pytest
 
-from src.cti.dedup_v2 import (
-    cve_sets_match,
-    extract_cve_set,
-    normalize_org,
-    org_keys,
-)
-from src.cti.identity_dedup import check_cve_set_duplicate, check_victim_org_duplicate
+from src.cti.dedup_v2 import normalize_org, org_keys
+from src.cti.identity_dedup import check_victim_org_duplicate
 from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
 from src.tools.discord_publisher import BriefingMessage
 
@@ -84,26 +79,6 @@ class TestNormalizeOrg:
 
     def test_org_keys_drops_duplicates(self) -> None:
         assert org_keys(["Foo株式会社", "Foo", " "]) == ["foo"]
-
-
-class TestCveSet:
-    def test_extract_normalizes_and_ignores_other_iocs(self) -> None:
-        got = extract_cve_set(["cve-2026-0001", "1.2.3.4", "CVE-2026-0002 "])
-        assert got == frozenset({"CVE-2026-0001", "CVE-2026-0002"})
-
-    def test_subset_of_ten_vs_eight_matches(self) -> None:
-        ten = frozenset(f"CVE-2026-{i:04d}" for i in range(10))
-        eight = frozenset(list(ten)[:8])
-        assert cve_sets_match(ten, eight)
-
-    def test_single_overlap_with_big_roundup_does_not_match(self) -> None:
-        big = frozenset(f"CVE-2026-{i:04d}" for i in range(100))
-        small = frozenset(list(big)[:4])
-        assert not cve_sets_match(big, small)
-
-    def test_below_min_count_never_matches(self) -> None:
-        two = frozenset({"CVE-2026-0001", "CVE-2026-0002"})
-        assert not cve_sets_match(two, two)
 
 
 class TestVictimOrgV2:
@@ -194,88 +169,4 @@ class TestVictimOrgV2:
         msg = _msg(category="advisory", metadata={"victim_orgs": ["Example Hosting"]})
         assert (
             check_victim_org_duplicate(msg=msg, art_id="new", channel="c", dedup_repo=repo) is None
-        )
-
-
-class TestCveSetGate:
-    CVES = [f"CVE-2026-{i:04d}" for i in range(10)]
-
-    def test_flag_off_does_nothing(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("DEDUP_CVE_SET", raising=False)
-        _seed(repo, "prev", cves=self.CVES)
-        msg = _msg(category="advisory", iocs=self.CVES[:8])
-        assert (
-            check_cve_set_duplicate(msg=msg, art_id="new", channel="vuln", dedup_repo=repo) is None
-        )
-
-    def test_on_suppresses_same_kev_notice_from_other_outlet(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_CVE_SET", "1")
-        _seed(repo, "prev", cves=self.CVES)
-        msg = _msg(category="advisory", iocs=[*self.CVES[:8], "1.2.3.4"])
-        res = check_cve_set_duplicate(msg=msg, art_id="new", channel="vuln", dedup_repo=repo)
-        assert res is not None
-        assert res.prior_article_id == "prev"
-
-    def test_shadow_logs_only(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_CVE_SET", "shadow")
-        _seed(repo, "prev", cves=self.CVES)
-        msg = _msg(category="advisory", iocs=self.CVES)
-        assert (
-            check_cve_set_duplicate(msg=msg, art_id="new", channel="vuln", dedup_repo=repo) is None
-        )
-
-    def test_different_cve_sets_pass(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_CVE_SET", "1")
-        _seed(repo, "prev", cves=self.CVES)
-        other = [f"CVE-2025-{i:04d}" for i in range(10)]
-        msg = _msg(category="advisory", iocs=other)
-        assert (
-            check_cve_set_duplicate(msg=msg, art_id="new", channel="vuln", dedup_repo=repo) is None
-        )
-
-    def test_old_prior_is_outside_window(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_CVE_SET", "1")
-        _seed(repo, "prev", cves=self.CVES, hours_ago=24 * 10)
-        msg = _msg(category="advisory", iocs=self.CVES)
-        assert (
-            check_cve_set_duplicate(msg=msg, art_id="new", channel="vuln", dedup_repo=repo) is None
-        )
-
-    def test_same_run_second_notice_is_suppressed(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_CVE_SET", "1")
-        seen: list[tuple[str, frozenset[str]]] = []
-        a = _msg(category="advisory", iocs=self.CVES)
-        b = _msg(category="advisory", iocs=self.CVES[:8])
-        assert (
-            check_cve_set_duplicate(
-                msg=a, art_id="a1", channel="vuln", dedup_repo=repo, seen_cve_sets=seen
-            )
-            is None
-        )
-        res = check_cve_set_duplicate(
-            msg=b, art_id="a2", channel="vuln", dedup_repo=repo, seen_cve_sets=seen
-        )
-        assert res is not None
-        assert res.prior_article_id == "a1"
-
-    def test_few_cves_are_ignored(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_CVE_SET", "1")
-        _seed(repo, "prev", cves=self.CVES[:2])
-        msg = _msg(category="advisory", iocs=self.CVES[:2])
-        assert (
-            check_cve_set_duplicate(msg=msg, art_id="new", channel="vuln", dedup_repo=repo) is None
         )

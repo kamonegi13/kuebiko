@@ -146,11 +146,6 @@ def forget_roots(seen: MutableMapping[str, str] | set[str], art_id: str) -> None
         del seen[key]
 
 
-def forget_set_roots(seen_sets: list[tuple[str, frozenset[str]]], art_id: str) -> None:
-    """同じ run の CVE 群の記憶 (``DEDUP_CVE_SET``) から、抑止された記事 ``art_id`` の分を消す。"""
-    seen_sets[:] = [(root, cves) for root, cves in seen_sets if root != art_id]
-
-
 __all__ = [
     "MODE_OFF",
     "MODE_ON",
@@ -163,7 +158,6 @@ __all__ = [
     "clean_victims",
     "dedup_logs_quiet",
     "forget_roots",
-    "forget_set_roots",
     "is_listing",
     "primary_options",
     "primary_victims_match",

@@ -106,15 +106,14 @@ PRIMARY = DedupStrictOptions(victim_primary=True)
 BOTH = DedupStrictOptions(root_delivered=True, victim_primary=True)
 
 
-def _set_modes(monkeypatch: pytest.MonkeyPatch, v2: str, cve_set: str) -> None:
+def _set_modes(monkeypatch: pytest.MonkeyPatch, v2: str) -> None:
     monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", v2)
-    monkeypatch.setenv("DEDUP_CVE_SET", cve_set)
 
 
 def _run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, v2: str, cve_set: str, options: Any
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, v2: str, options: Any
 ) -> list[list[Any]]:
-    _set_modes(monkeypatch, v2, cve_set)
+    _set_modes(monkeypatch, v2)
     tmp_path.mkdir(parents=True, exist_ok=True)
     return run_sequence(seed(tmp_path / "d.db"), options)
 
@@ -126,26 +125,24 @@ def _diff(base: list[list[Any]], got: list[list[Any]]) -> dict[str, list[Any]]:
 
 class TestFlagsOffAreBaseline:
     @pytest.mark.parametrize("v2", ["0", "shadow", "1"])
-    @pytest.mark.parametrize("cve_set", ["0", "shadow", "1"])
     @pytest.mark.parametrize("options", [None, OFF], ids=["no-arg", "default-options"])
     def test_decisions_identical_to_main(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         v2: str,
-        cve_set: str,
         options: DedupStrictOptions | None,
     ) -> None:
         # shadow は 0 と同じ判定 (記録だけ)
-        key = f"{'1' if v2 == '1' else '0'}/{'1' if cve_set == '1' else '0'}"
-        assert _run(tmp_path, monkeypatch, v2, cve_set, options) == BASELINE[key]
+        key = f"{'1' if v2 == '1' else '0'}/0"
+        assert _run(tmp_path, monkeypatch, v2, options) == BASELINE[key]
 
 
 class TestEachStrictFlagAlone:
     def test_root_delivered_only_changes_undelivered_roots(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        got = _run(tmp_path, monkeypatch, "0", "0", ROOT)
+        got = _run(tmp_path, monkeypatch, "0", ROOT)
         assert _diff(BASELINE["0/0"], got) == {
             "m3": [None, None],  # dedup_key の根 p2 は配信されていない
             "m4": [None, None],  # victim_org の根 p2 は配信されていない
@@ -155,7 +152,7 @@ class TestEachStrictFlagAlone:
     def test_victim_primary_only_changes_victim_layer(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        got = _run(tmp_path, monkeypatch, "0", "0", PRIMARY)
+        got = _run(tmp_path, monkeypatch, "0", PRIMARY)
         assert _diff(BASELINE["0/0"], got) == {
             "m2": [None, None],  # 委託先は p1 の主たる被害組織でない
             "m5": [None, None],  # 根がまとめ記事
@@ -170,7 +167,7 @@ class TestCombinations:
     def test_v2_on_with_primary_checks_normalized_primary(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        got = _run(tmp_path, monkeypatch, "1", "0", PRIMARY)
+        got = _run(tmp_path, monkeypatch, "1", PRIMARY)
         assert _diff(BASELINE["1/0"], got) == {
             "m2": [None, None],
             "m6": [None, None],  # 統計の根は主たる被害組織の照合では根にしない
@@ -189,27 +186,15 @@ class TestCombinations:
     def test_v2_on_with_root_delivered(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        got = _run(tmp_path, monkeypatch, "1", "0", ROOT)
+        got = _run(tmp_path, monkeypatch, "1", ROOT)
         assert _diff(BASELINE["1/0"], got) == {
             "m3": [None, None],
             "m4": [None, None],  # 正規化の照合器も配信済みの根だけ
             "m14": [None, None],
         }
 
-    def test_cve_set_on_with_root_delivered(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        got = _run(tmp_path, monkeypatch, "0", "1", ROOT)
-        assert _diff(BASELINE["0/1"], got) == {
-            "m3": [None, None],
-            "m4": [None, None],
-            "m9": [None, None],  # CVE 群の根 p7 は配信されていない
-            "m14": [None, None],
-            "m17": [None, None],  # 同じ run の CVE 群の根 m16 は抑止された
-        }
-
     def test_all_on(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        got = _run(tmp_path, monkeypatch, "1", "1", BOTH)
+        got = _run(tmp_path, monkeypatch, "1", BOTH)
         assert got == [
             ["m1", "victim_org dedup: prior post 24h (org=example商事, article=p1)", "p1"],
             ["m2", None, None],
@@ -218,7 +203,7 @@ class TestCombinations:
             ["m5", None, None],
             ["m6", None, None],
             ["m7", None, None],
-            ["m8", "cve_set dedup: prior post 48h (vuln, article=p6)", "p6"],
+            ["m8", None, None],
             ["m9", None, None],
             ["m10", None, None],
             ["m11", "victim_org dedup: same org in this run (org=theta)", "m10"],
@@ -226,24 +211,22 @@ class TestCombinations:
             ["m13", "victim_org dedup: same org in this run (org=委託先システムズ)", "m2"],
             # m13 は抑止されたので k4 の根にならない
             ["m14", None, None],
-            ["m15", "cve_set dedup: prior post 48h (vuln, article=p6)", "p6"],
+            ["m15", None, None],
             ["m16", "victim_org dedup: same org in this run (org=委託先システムズ)", "m2"],
-            # m16 は抑止されたので CVE 群の根にならない
             ["m17", None, None],
         ]
 
 
 class TestStrictShadowOnTopOfV2:
-    @pytest.mark.parametrize("v2,cve_set", [("shadow", "shadow"), ("1", "1")])
+    @pytest.mark.parametrize("v2", ["shadow", "1"])
     def test_shadow_does_not_change_decisions_memory_or_double_log(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, v2: str, cve_set: str
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, v2: str
     ) -> None:
-        _set_modes(monkeypatch, v2, cve_set)
+        _set_modes(monkeypatch, v2)
         repo = seed(tmp_path / "d.db")
         seen_keys: dict[str, str] = {}
         seen_cves: dict[str, str] = {}
         seen_orgs: dict[str, str] = {}
-        seen_sets: list[tuple[str, frozenset[str]]] = []
         suppressed: set[str] = set()
         decisions: list[list[Any]] = []
         with capture_logs() as logs:
@@ -257,9 +240,8 @@ class TestStrictShadowOnTopOfV2:
                     cross_channel_seen_keys=seen_keys,
                     cross_channel_seen_cves=seen_cves,
                     seen_victim_orgs=seen_orgs,
-                    seen_cve_sets=seen_sets,
                 )
-                before = (dict(seen_keys), dict(seen_cves), dict(seen_orgs), list(seen_sets))
+                before = (dict(seen_keys), dict(seen_cves), dict(seen_orgs))
                 record_dedup_strict_shadow(
                     options=BOTH,
                     production=result,
@@ -272,10 +254,9 @@ class TestStrictShadowOnTopOfV2:
                     seen_cves=seen_cves,
                     suppressed_in_run=suppressed,
                     seen_victim_orgs=seen_orgs,
-                    seen_cve_sets=seen_sets,
                 )
                 # 影の当て直しは本番の記憶を汚さない
-                assert before == (seen_keys, seen_cves, seen_orgs, seen_sets)
+                assert before == (seen_keys, seen_cves, seen_orgs)
                 if result is not None:
                     suppressed.add(art_id)
                 decisions.append(
@@ -283,7 +264,7 @@ class TestStrictShadowOnTopOfV2:
                     if result is None
                     else [art_id, result.failure_reason, result.prior_article_id]
                 )
-        key = f"{'1' if v2 == '1' else '0'}/{'1' if cve_set == '1' else '0'}"
+        key = f"{'1' if v2 == '1' else '0'}/0"
         assert decisions == BASELINE[key]
         events = [e["event"] for e in logs]
         # 層のログは本番の 1 回分だけ (影の当て直しでは出ない)
@@ -294,6 +275,6 @@ class TestStrictShadowOnTopOfV2:
             assert {e["article_id"] for e in v2_shadow} == {"m1", "m11", "m12"}
         # 影の記録: 本番と厳格な組の判定が違った記事
         strict = {e["article_id"] for e in logs if e["event"] == "dedup_strict_shadow"}
-        all_on = {r[0] for r in _run(tmp_path / "x", monkeypatch, v2, cve_set, BOTH) if r[1]}
+        all_on = {r[0] for r in _run(tmp_path / "x", monkeypatch, v2, BOTH) if r[1]}
         prod = {d[0] for d in decisions if d[1]}
         assert strict >= prod ^ all_on

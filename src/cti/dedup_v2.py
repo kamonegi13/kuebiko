@@ -1,18 +1,9 @@
-"""投稿直前の重複判定の取りこぼしを埋める 2 つの部品 (2026-11-28、出力監査 P13)。
+"""投稿直前の重複判定の取りこぼしを埋める部品 (2026-11-28、出力監査 P13)。
 
-11-26〜28 の配信で同じ事案が別媒体から同じチャンネルへ 2〜3 本届いた原因は 4 つあった
-(同じ URL・同じ見出しの二重配信は 0 件):
-
-1. 被害組織名の法人格の揺れ (「…株式会社」と「…」) が完全一致 (lower/trim) で外れた。
-2. RSS の記事は run の末尾で一括保存されるため、同じ run の中の先行記事を DB 照会の
-   victim_org 層が見られなかった。
-3. DB 照会が最新 1 件だけを根にするため、同じ組織名を載せたまとめ記事が根になり、
-   まとめ記事の免除 (``involves_roundup``) で本来の根 (個別記事) を見ずに配信された。
-4. KEV 追加の告知のように CVE 群が同じ記事は、見出し・要約に CVE が書かれないので
-   content 層 (見出し署名) が一致を見られなかった。
-
-どちらも旗 (``0`` / ``shadow`` / ``1``、コードの既定 0) の下。shadow は従来の判定のまま
-配信し、新しい判定が抑止したはずの組だけをログに残す。
+11-26〜28 の配信で同じ事案が別媒体から同じチャンネルへ 2〜3 本届いた原因のうち、
+victim_org 側の 3 点 (法人格揺れ / 同一 run 内メモリ / まとめ記事を根にしない) を扱う。
+(``DEDUP_CVE_SET`` は 2026-12-25 に撤去 — 35 組の Opus 裁定で same 25/35 = 71.4% と
+基準 90% に未達。月例更新総括 vs 個別ゼロデイ解説や無関係記事まで誤抑止したため。)
 """
 
 from __future__ import annotations
@@ -28,15 +19,7 @@ from src.storage.run_history import ArticleRecord, RunHistoryRepository
 Mode = Literal["0", "shadow", "1"]
 
 VICTIM_ORG_V2_ENV = "DEDUP_VICTIM_ORG_V2"
-CVE_SET_ENV = "DEDUP_CVE_SET"
 
-#: CVE 群の照合の下限 (これ未満の件数の記事は単独の脆弱性記事とみなし対象外)
-CVE_SET_MIN_COUNT = 3
-#: CVE 群の Jaccard の下限。包含 (小さい群が大きい群に含まれる) では畳まない:
-#: パッチ火曜日のまとめ記事が個別記事を飲み込むのを避ける
-CVE_SET_MIN_JACCARD = 0.6
-#: CVE 群の照合の窓 (CVE 層と同じ 48h)
-CVE_SET_WITHIN_HOURS = 48
 #: 同じ run の中の記憶に載せる被害組織数の上限 (リーク一覧・まとめ記事は載せない)
 IN_RUN_MAX_ORGS = 3
 
@@ -50,7 +33,6 @@ _CORPORATE_FORMS = (
     "一般財団法人",
 )
 _SPACE_RE = re.compile(r"[\s　・･\-‐_.,]+")
-_CVE_RE = re.compile(r"CVE-(\d{4})-(\d{4,7})", re.IGNORECASE)
 
 
 def _mode(env: str) -> Mode:
@@ -65,11 +47,6 @@ def _mode(env: str) -> Mode:
 def victim_org_v2_mode() -> Mode:
     """``DEDUP_VICTIM_ORG_V2`` (不明な値は 0 = 従来どおり)。"""
     return _mode(VICTIM_ORG_V2_ENV)
-
-
-def cve_set_mode() -> Mode:
-    """``DEDUP_CVE_SET`` (不明な値は 0 = 従来どおり)。"""
-    return _mode(CVE_SET_ENV)
 
 
 def normalize_org(name: str) -> str:
@@ -94,23 +71,6 @@ def org_keys(orgs: Sequence[str]) -> list[str]:
         if key and key not in keys:
             keys.append(key)
     return keys
-
-
-def extract_cve_set(iocs: Sequence[str]) -> frozenset[str]:
-    """IOC 文字列の列から正規化した CVE ID の集合を取る。"""
-    found: set[str] = set()
-    for ioc in iocs:
-        for m in _CVE_RE.finditer(str(ioc)):
-            found.add(f"CVE-{m.group(1)}-{m.group(2)}")
-    return frozenset(found)
-
-
-def cve_sets_match(a: frozenset[str], b: frozenset[str]) -> bool:
-    """2 つの CVE 群が同じ告知・まとめとみなせるか (件数の下限 + Jaccard)。"""
-    if len(a) < CVE_SET_MIN_COUNT or len(b) < CVE_SET_MIN_COUNT:
-        return False
-    union = len(a | b)
-    return union > 0 and len(a & b) / union >= CVE_SET_MIN_JACCARD
 
 
 def find_recent_org_match(
@@ -166,38 +126,8 @@ def find_recent_org_match(
     return None
 
 
-def find_recent_cve_set_match(
-    repo: RunHistoryRepository,
-    cves: frozenset[str],
-    *,
-    exclude_article_id: str | None,
-    delivered_only: bool = False,
-) -> ArticleRecord | None:
-    """直近 48h に配信済みで CVE 群が (Jaccard で) 同じ記事を探す (新しい順の先頭)。
-
-    ``delivered_only`` (``DEDUP_ROOT_DELIVERED``) は実際に配信した行だけを根にする。
-    """
-    if len(cves) < CVE_SET_MIN_COUNT:
-        return None
-    rows = repo.list_recent_posted_entity_values(
-        "cve",
-        within_hours=CVE_SET_WITHIN_HOURS,
-        exclude_article_id=exclude_article_id,
-        delivered_only=delivered_only,
-    )
-    for record, values in rows:
-        if cve_sets_match(cves, extract_cve_set(values)):
-            return record
-    return None
-
-
 __all__ = [
-    "CVE_SET_ENV",
     "VICTIM_ORG_V2_ENV",
-    "cve_set_mode",
-    "cve_sets_match",
-    "extract_cve_set",
-    "find_recent_cve_set_match",
     "find_recent_org_match",
     "normalize_org",
     "org_keys",
