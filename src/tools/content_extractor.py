@@ -49,6 +49,7 @@ from src.tools.url_guard import (
 from src.tools.user_agent import (
     BROWSER_HEADERS,
     DEFAULT_CHROME_MAJOR,
+    bot_user_agent,
     browser_user_agent,
 )
 
@@ -85,8 +86,13 @@ _CHROME_VERSION_RE = re.compile(r"Chrome/(\d+)")
 
 
 def _rotation_uas(primary_ua: str) -> tuple[str, ...]:
-    """403/429/503 で順に試す代替 UA を **プライマリの Chrome メジャー版から導出**する。
+    """403/429/503 で順に試す代替 UA。
 
+    先頭はブラウザを名乗らないボット UA (2026-12-26)。Chrome を名乗る非ブラウザだけを拒否し、
+    素直に名乗れば通すサイトがある (実測: huntress.com)。以前の先頭 (Windows 版 Chrome) は
+    プライマリと同じ版の Chrome で、直近 14 日の再試行で一度も通っていなかった。
+
+    ブラウザ UA は **プライマリの Chrome メジャー版から導出**する。
     自己修復ジョブがプライマリ UA を更新すると代替もそれに追従する (プール全体が単一の
     バージョン源から現行に保たれる、2026-07-27)。プライマリが Chrome 形式でなければ
     デフォルト版で組む。
@@ -94,8 +100,7 @@ def _rotation_uas(primary_ua: str) -> tuple[str, ...]:
     m = _CHROME_VERSION_RE.search(primary_ua)
     major = int(m.group(1)) if m else DEFAULT_CHROME_MAJOR
     return (
-        f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        f"(KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36",
+        bot_user_agent(),
         f"Mozilla/5.0 (Macintosh; Intel Mac OS X 14.7; rv:{major}.0) "
         f"Gecko/20100101 Firefox/{major}.0",
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
@@ -494,7 +499,7 @@ class ContentExtractor:
         return resp
 
     async def _get_with_ua_rotation(self, url: str) -> httpx.Response:
-        """URL を GET。403/429/503 なら代替 UA (現行 Chrome/Firefox/Safari) で順に再試行する。
+        """URL を GET。403/429/503 なら代替 UA (ボット UA → Firefox → Safari) で順に再試行する。
 
         WAF は UA バージョンの fingerprint に反応してブロックすることがある (実測: Chrome/120=403、
         Chrome/126=200)。プライマリ UA で block されたら代替 UA を試し、最後の応答を返す。

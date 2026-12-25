@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from src.tools.content_extractor import ContentExtractor, _rotation_uas
+from src.tools.user_agent import NEUTRAL_BOT_UA
 
 _ARTICLE_HTML = (
     "<html lang='en'><head><title>t</title></head><body><article>"
@@ -43,6 +44,30 @@ async def test_ua_rotation_recovers_from_403() -> None:
 
     assert result.success is True
     assert "CyberAv3ngers".lower() in result.text.lower()
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_blocked_browser_ua_retries_with_plain_bot_ua_first() -> None:
+    """Chrome を名乗ると拒否されるサイトでは、次にブラウザを名乗らない UA で取る。"""
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ua = request.headers.get("User-Agent", "")
+        calls.append(ua)
+        if "Chrome/" in ua:
+            return httpx.Response(403, text="blocked")
+        return httpx.Response(200, text=_ARTICLE_HTML)
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), headers={"User-Agent": "Chrome/OLD"}
+    )
+    ex = ContentExtractor(client=client, enable_playwright_fallback=False, user_agent="Chrome/OLD")
+
+    result = await ex.extract("https://example.com/rejects-fake-chrome")
+
+    assert result.success is True
+    assert calls == ["Chrome/OLD", NEUTRAL_BOT_UA]
     await client.aclose()
 
 
