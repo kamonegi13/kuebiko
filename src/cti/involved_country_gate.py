@@ -26,18 +26,10 @@ data/eval/c2d_involved_countries_v1.jsonl)。付けすぎが主因で、
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Sequence
 
 from src.cti.nation_gazetteer import country_mention_positions
-
-GATE_ENV = "INVOLVED_COUNTRY_GATE"
-#: 規則 5 (参加・署名・支援の語の例外)。``0`` で無効 (既定 on)
-CUE_EXCEPTION_ENV = "INVOLVED_COUNTRY_CUE_EXCEPTION"
-MODE_ON = "on"
-MODE_OFF = "off"
-MODE_SHADOW = "shadow"
 
 #: 関与国の欄が空であるべき記事のカテゴリ (summarizer_rubric の定義: サイバー事案では ``[]``)
 CYBER_CATEGORIES: frozenset[str] = frozenset(
@@ -59,11 +51,6 @@ _PARTICIPATION_CUE = re.compile(
 _SENTENCE_BREAKS = "。.!?\n"
 
 
-def cue_exception_enabled() -> bool:
-    """``INVOLVED_COUNTRY_CUE_EXCEPTION`` が ``0`` / ``off`` でなければ有効 (既定 on)。"""
-    return os.environ.get(CUE_EXCEPTION_ENV, "1").strip().lower() not in ("0", "off")
-
-
 def _sentence_at(text: str, position: int) -> str:
     start = max(text.rfind(c, 0, position) for c in _SENTENCE_BREAKS)
     ends = [i for i in (text.find(c, position) for c in _SENTENCE_BREAKS) if i >= 0]
@@ -74,20 +61,6 @@ def _has_participation_cue(text: str, positions: frozenset[int]) -> bool:
     return any(_PARTICIPATION_CUE.search(_sentence_at(text, p)) for p in positions)
 
 
-def gate_mode() -> str:
-    """``INVOLVED_COUNTRY_GATE`` を ``on`` / ``off`` / ``shadow`` に解釈する (既定 shadow)。
-
-    既定 shadow の理由 (2026-10-12): 規則を選んだ正解集 (150 件) と測った正解集が同じで、
-    半分に分けた確認でも回収率が目標 80% すれすれ (0.785〜0.84)。新しい正解で確かめてから on。
-    """
-    raw = os.environ.get(GATE_ENV, "shadow").strip().lower()
-    if raw in ("0", "off"):
-        return MODE_OFF
-    if raw in ("1", "on"):
-        return MODE_ON
-    return MODE_SHADOW
-
-
 def filter_involved_countries(
     isos: Sequence[str],
     category: str,
@@ -95,7 +68,7 @@ def filter_involved_countries(
     *,
     min_mentions: int = MIN_MENTIONS,
     keep_leading: int = KEEP_LEADING,
-    cue_exception: bool = False,
+    cue_exception: bool = True,
 ) -> list[str]:
     """関与国 (ISO、LLM の並び順) から付けすぎを落とした新しい list を返す (入力は変えない)。
 

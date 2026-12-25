@@ -359,7 +359,7 @@ async def _summarize_and_build(
     )
 
     # c. Phase 4: 機械的 IOC 抽出 + アクター名正規化
-    from src.cti.actor_candidates import harvest_candidates, harvest_enabled
+    from src.cti.actor_candidates import harvest_candidates
     from src.cti.actor_normalizer import load_actor_aliases
     from src.cti.ioc_extractor import (
         extract_iocs,
@@ -464,22 +464,19 @@ async def _summarize_and_build(
     # Actor Recall Layer (Part C2): 辞書未収録の新興アクター候補を採取 (flag gate、deploy-dark)。
     # 確定 detected_actor_ids には混ぜず、暗定 (actor_provisional) として別管理する。
     provisional_actor_candidates: list[dict[str, str]] = []
-    if harvest_enabled():
-        # C2 (2026-07-27): ungated 生アクター名を harvest に渡す。旧実装は gated
-        # primary_actor_id (辞書内 id) を渡していたため knows_name=True で常に除外され
-        # llm_primary 信号が構造的に死んでいた。named_primary_actor は辞書外の新顔を含む。
-        _pid = str((summary.routing_flags or {}).get("named_primary_actor") or "").strip()
-        provisional_actor_candidates = [
-            {"key": c.key, "name": c.raw_name, "signal": c.signal, "excerpt": c.excerpt}
-            for c in harvest_candidates(
-                body=body,
-                primary_actor_id=_pid,
-                registry=actor_registry,
-                # カテゴリ混同遮断 (2026-08-13): 同記事で malware/tool として抽出済みの
-                # 名前が主体名フィールド経由でアクター候補化されるのを自己整合で防ぐ
-                known_non_actor_names=[*summary.malware_families, *summary.tools],
-            )
-        ]
+    # C2 (2026-07-27): ungated 生アクター名を harvest に渡す。
+    _pid = str((summary.routing_flags or {}).get("named_primary_actor") or "").strip()
+    provisional_actor_candidates = [
+        {"key": c.key, "name": c.raw_name, "signal": c.signal, "excerpt": c.excerpt}
+        for c in harvest_candidates(
+            body=body,
+            primary_actor_id=_pid,
+            registry=actor_registry,
+            # カテゴリ混同遮断 (2026-08-13): 同記事で malware/tool として抽出済みの
+            # 名前が主体名フィールド経由でアクター候補化されるのを自己整合で防ぐ
+            known_non_actor_names=[*summary.malware_families, *summary.tools],
+        )
+    ]
     if len(merged_iocs) > len(summary.iocs) or len(merged_techs) > len(summary.mitre_techniques):
         _log.info(
             "ioc_extraction_augmented",
@@ -1017,13 +1014,7 @@ def _build_briefing(
 
     # Phase H: PMESII-PT 軸 + Diamond victim を metadata に保存 (V1/V2/V3 で利用)。
     # LLM 判定 + feed/category default mapping を union (Recall 重視)。
-    from src.cti.involved_country_gate import (
-        MODE_OFF,
-        MODE_ON,
-        cue_exception_enabled,
-        filter_involved_countries,
-        gate_mode,
-    )
+    from src.cti.involved_country_gate import filter_involved_countries
     from src.cti.taxonomy_normalizer import load_normalizer as _load_taxonomy_normalizer
     from src.cti.victim_country_gate import should_drop_victim_country
 
@@ -1104,23 +1095,19 @@ def _build_briefing(
         # 付けすぎの関門 (2026-10-12): サイバー系カテゴリは空に、4 件目以降は本文で
         # 言及の薄い国を落とす (適合率 69%→87%、回収率 94%→82%、正解集 150 件)。
         # rollback=INVOLVED_COUNTRY_GATE=0 / shadow は落とす国をログに出すだけ。
-        _gate_mode = gate_mode()
-        if _gate_mode != MODE_OFF and _isos:
+        if _isos:
             _kept = filter_involved_countries(
                 _isos,
                 summary.category,
                 f"{article.title or ''}\n{body_text}\n{summary.summary or ''}",
-                cue_exception=cue_exception_enabled(),
             )
             if _kept != _isos:
                 _log.info(
                     "involved_country_gate",
-                    mode=_gate_mode,
                     dropped=[iso for iso in _isos if iso not in _kept],
                     category=summary.category,
                 )
-                if _gate_mode == MODE_ON:
-                    _isos = _kept
+                _isos = _kept
         if _isos:
             metadata["involved_country_isos"] = _isos
     # Phase 2 (geo-map): 被害組織名 (実際に攻撃された組織のみ)。後続の

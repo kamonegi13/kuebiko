@@ -14,24 +14,12 @@ closed-vocab 辞書が構造的に取りこぼす新顔を、**過剰帰属さ�
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
 from functools import lru_cache
 
 from src.cti.actor_normalizer import ActorAliasRegistry
-
-_HARVEST_ENV = "ACTOR_CANDIDATE_HARVEST"
-
-
-def harvest_enabled() -> bool:
-    """新興候補採取の有効化フラグ (既定 off、deploy-dark)。docker-compose env で注入。
-
-    確定アクター層には無影響 (harvest/暗定永続化のみ gate)。ROUTING_RULES_ENGINE と同型。
-    """
-    return os.environ.get(_HARVEST_ENV, "0").strip().lower() in ("1", "true", "yes", "on")
-
 
 # ベンダが新規侵入クラスタに付ける一時 designation。\b は ASCII 境界で機能 (英数記号トークン)。
 # 2026-08-01: UAT (Talos) / APT 番号 を追加 — taxonomy pattern_5 (タイトル正規表現の旧 MVP) を

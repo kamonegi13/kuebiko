@@ -11,10 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from src.cti.law_enforcement_gate import (
-    has_law_enforcement_keyword,
-    is_law_enforcement_gate_enabled,
-)
+from src.cti.law_enforcement_gate import has_law_enforcement_keyword
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -52,9 +49,7 @@ async def maybe_demote_alert(
     # 語の条件だけで判定する。logprob の判定 (退役済みの alert_law_enforcement_judge、P0-05) は
     # 校正 (185 件、2026-10-11) で s23i・gemma4:26b とも P(はい) がほぼ全件 0.5 超 —
     # 本番に使うと alert のほぼ全件が降格する。語の条件は精度 10/11・回収 10/10
-    if is_law_enforcement_gate_enabled() and has_law_enforcement_keyword(
-        msg.title or "", msg.summary or ""
-    ):
+    if has_law_enforcement_keyword(msg.title or "", msg.summary or ""):
         return AlertDemotionResult("law_enforcement_announcement")
     return None
 

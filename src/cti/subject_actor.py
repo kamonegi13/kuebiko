@@ -20,7 +20,6 @@ rollback: env ``SUBJECT_ACTOR_LLM=0`` で第 2 層を停止 (title 層のみ)。
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -31,7 +30,6 @@ from src.logging_config import get_logger
 
 _log = get_logger(__name__)
 
-SUBJECT_ACTOR_LLM_ENV = "SUBJECT_ACTOR_LLM"
 
 # subject_actor_source の値。NULL (未評価/legacy) は DB 上でのみ存在する。
 # 証拠等級 (2026-07-26): source (構造的断言) > title (決定論照合) > llm (LLM 読解)。
@@ -85,12 +83,6 @@ class SubjectActors:
     ids: tuple[str, ...]  # 辞書 id (org 抑止 + R-A 済)。空 = 主題なし
     source: str  # SOURCE_TITLE | SOURCE_LLM | SOURCE_NONE
     confidence: str | None  # source='llm' のときのみ high/medium
-
-
-def llm_complement_enabled() -> bool:
-    """第 2 層 (LLM 補完) の有効判定。既定 ON、SUBJECT_ACTOR_LLM=0 で停止。"""
-    raw = os.environ.get(SUBJECT_ACTOR_LLM_ENV, "1").strip().lower()
-    return raw not in ("0", "false", "no", "off")
 
 
 def _suppress_sponsor_orgs(actors: list[ActorAlias]) -> list[ActorAlias]:
@@ -188,7 +180,7 @@ def determine_subject_actors(
     # ---- 第 2 層: LLM 補完 (語彙固定の二重ゲート) ----
     detected = {str(i).strip() for i in detected_actor_ids if str(i).strip()}
     pid = (llm_primary_actor_id or "").strip()
-    if pid and detected and llm_complement_enabled() and llm_confidence in _LLM_USABLE_CONFIDENCE:
+    if pid and detected and llm_confidence in _LLM_USABLE_CONFIDENCE:
         # slug は空白→ハイフン正規化済み (llm_routing_flags._normalize_slug) — 逆変換して解決。
         # focused 分類器は解決済み id を渡すため by_id fallback も試す (id/name 形状に非依存)。
         resolved = resolve_actor_by_name(

@@ -2,16 +2,7 @@
 
 from __future__ import annotations
 
-import pytest
-
-from src.cti.involved_country_gate import (
-    GATE_ENV,
-    MODE_OFF,
-    MODE_ON,
-    MODE_SHADOW,
-    filter_involved_countries,
-    gate_mode,
-)
+from src.cti.involved_country_gate import filter_involved_countries
 from src.cti.nation_gazetteer import country_mention_counts
 
 
@@ -58,32 +49,7 @@ def test_mention_counts_dedupe_overlapping_aliases() -> None:
     assert country_mention_counts("") == {}
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        (None, MODE_SHADOW),
-        ("1", MODE_ON),
-        ("on", MODE_ON),
-        ("bogus", MODE_SHADOW),
-        ("0", MODE_OFF),
-        ("shadow", MODE_SHADOW),
-        ("SHADOW", MODE_SHADOW),
-    ],
-)
-def test_gate_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str) -> None:
-    if raw is None:
-        monkeypatch.delenv(GATE_ENV, raising=False)
-    else:
-        monkeypatch.setenv(GATE_ENV, raw)
-    assert gate_mode() == expected
-
-
 # --- 規則 3 の例外 (2026-10-24): 参加・署名・支援の動詞と同じ文にある国は言及が薄くても残す ---
-
-from src.cti.involved_country_gate import (  # noqa: E402
-    CUE_EXCEPTION_ENV,
-    cue_exception_enabled,
-)
 
 _SIGNERS = ["US", "GB", "AU", "CA", "FR"]
 
@@ -115,13 +81,6 @@ def test_japanese_cue_keeps_participant() -> None:
 def test_cue_exception_never_applies_to_cyber_category() -> None:
     text = "France signed the statement."
     assert filter_involved_countries(["FR"], "malware", text, cue_exception=True) == []
-
-
-def test_cue_exception_env_default_on_and_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(CUE_EXCEPTION_ENV, raising=False)
-    assert cue_exception_enabled() is True
-    monkeypatch.setenv(CUE_EXCEPTION_ENV, "0")
-    assert cue_exception_enabled() is False
 
 
 def test_mention_positions_consistent_with_counts() -> None:

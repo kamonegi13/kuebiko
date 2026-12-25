@@ -523,10 +523,7 @@ class TestDedupRootStrict:
         assert isinstance(second, DedupGateResult)
         assert second.prior_article_id == "a1"
 
-    def test_content_root_list_excludes_analysis_only(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("DEDUP_ROOT_STRICT", raising=False)
+    def test_content_root_list_excludes_analysis_only(self, repo: RunHistoryRepository) -> None:
         run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="x", dry_run=False))
         for aid, only in (("normal", None), ("backfill", "grok_backfill")):
             repo.add_article(
@@ -545,23 +542,3 @@ class TestDedupRootStrict:
 
         ids = {a.article_id for a in _root_candidates(repo, lookback_hours=24)}
         assert ids == {"normal"}
-
-    def test_strict_off_keeps_old_root_list(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_ROOT_STRICT", "0")
-        run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="x", dry_run=False))
-        repo.add_article(
-            ArticleRecord(
-                run_id=run_id,
-                article_id="backfill",
-                title="t",
-                url="https://example.com/b",
-                status="posted",
-                analysis_only="grok_backfill",
-                created_at=_now() - timedelta(hours=1),
-            )
-        )
-        from src.cti.content_dedup import _root_candidates
-
-        assert [a.article_id for a in _root_candidates(repo, lookback_hours=24)] == ["backfill"]

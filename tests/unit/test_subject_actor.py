@@ -8,8 +8,6 @@ docs/subject_actor_attribution_design.md §5 の受け入れ基準を固定す�
 
 from __future__ import annotations
 
-import pytest
-
 from src.cti.actor_normalizer import ActorAlias, ActorAliasRegistry
 from src.cti.subject_actor import (
     SOURCE_LLM,
@@ -178,15 +176,6 @@ class TestLlmTier:
             detected_actor_ids=("turla",),
             llm_primary_actor_id="turla",
             llm_confidence="low",
-        )
-        assert got.source == SOURCE_NONE
-
-    def test_flag_off_disables_llm_tier(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SUBJECT_ACTOR_LLM", "0")
-        got = _determine(
-            detected_actor_ids=("turla",),
-            llm_primary_actor_id="turla",
-            llm_confidence="high",
         )
         assert got.source == SOURCE_NONE
 

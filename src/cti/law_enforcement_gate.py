@@ -19,10 +19,7 @@ rollback: 環境変数 ``ALERT_EXCLUDE_LAW_ENFORCEMENT`` を既定 ("0") のま�
 
 from __future__ import annotations
 
-import os
 import re
-
-GATE_ENV = "ALERT_EXCLUDE_LAW_ENFORCEMENT"
 
 #: 英語の決定的な語 (単語境界つき、大小文字不問)。
 _KEYWORD_PATTERN_EN: re.Pattern[str] = re.compile(
@@ -43,12 +40,6 @@ _KEYWORD_WORDS_JA: tuple[str, ...] = (
 )
 
 
-def is_law_enforcement_gate_enabled() -> bool:
-    """``ALERT_EXCLUDE_LAW_ENFORCEMENT`` (既定 off)。"0" 以外を明示したときだけ有効化する。"""
-    value = os.environ.get(GATE_ENV, "0").strip()
-    return value not in ("", "0")
-
-
 def has_law_enforcement_keyword(title: str, summary: str = "") -> bool:
     """決定的な語の条件 (比較用・fallback)。タイトル+要約に 1 語でもあれば True。"""
     text = f"{title} {summary}"
@@ -58,7 +49,5 @@ def has_law_enforcement_keyword(title: str, summary: str = "") -> bool:
 
 
 __all__ = [
-    "GATE_ENV",
     "has_law_enforcement_keyword",
-    "is_law_enforcement_gate_enabled",
 ]

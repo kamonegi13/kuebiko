@@ -4,25 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.cti.law_enforcement_gate import (
-    GATE_ENV,
-    has_law_enforcement_keyword,
-    is_law_enforcement_gate_enabled,
-)
-
-
-class TestIsLawEnforcementGateEnabled:
-    def test_disabled_by_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(GATE_ENV, raising=False)
-        assert is_law_enforcement_gate_enabled() is False
-
-    def test_disabled_when_explicit_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(GATE_ENV, "0")
-        assert is_law_enforcement_gate_enabled() is False
-
-    def test_enabled_when_set_to_one(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(GATE_ENV, "1")
-        assert is_law_enforcement_gate_enabled() is True
+from src.cti.law_enforcement_gate import has_law_enforcement_keyword
 
 
 class TestHasLawEnforcementKeyword:

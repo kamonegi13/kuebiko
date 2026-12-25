@@ -111,9 +111,6 @@ services:
       # 0 (既定)=無効 / shadow=旧経路出力+台帳のみ更新 (段A) /
       # 1=台帳駆動が出力源 (段B: 割当→増分ACH→PIR注入detect-new→adversarial→射影)。
       SYNTHESIS_STATE: ${SYNTHESIS_STATE:-0}
-      # Actor Recall Layer: 辞書未収録の新興アクター候補を採取 (暗定 entity + 週次 proposal)。
-      # 0 (既定)=無効 / 1=採取有効。確定アクター層・routing には無影響 (deploy-dark)。
-      ACTOR_CANDIDATE_HARVEST: ${ACTOR_CANDIDATE_HARVEST:-0}
       # 常設情報要求 standing situations (段A): prepositioning posture の seed 開設 + 収穫のみ。
       # 0 (既定)=無効 / 1=収穫有効 (評価接続は段B)。設計: docs/prepositioning_posture_ledger_design.md
       STANDING_SITUATIONS: ${STANDING_SITUATIONS:-0}
@@ -201,10 +198,6 @@ services:
       # 1=適用 / 0=無効。Opus 裁定 69 件で誤り 0・判断不能 2 だが、補完は 90 日で 22 件と小さいため
       # まず shadow (docker logs kuebiko | grep victim_country_fill で確認してから 1 へ)
       VICTIM_COUNTRY_FILL: ${VICTIM_COUNTRY_FILL:-shadow}
-      # 関与国の付けすぎの関門 (2026-10-12): 1=有効 / 0=無効 / shadow=落とす国をログに出すだけ。
-      # 正解集 150 件で適合率 69%→87%・回収率 94%→82% だが、調整と測定が同じ標本のため shadow で開始
-      # (新しい正解 = upstream_accuracy 段 B で確かめてから on)
-      INVOLVED_COUNTRY_GATE: ${INVOLVED_COUNTRY_GATE:-1}
       THIN_BODY_GATE: ${THIN_BODY_GATE:-1}
       # 薄い本文の 2 段目: 決定的な条件をすり抜けた 600 字未満の本文を fast ティアの logprob で判定
       # (Jev 型、別標本 p2b で 2 段の回収 12/27→19/27・誤発火 1/72 のまま)
@@ -241,7 +234,6 @@ services:
       # 記事本文 (body / body_ja / linked_context) を N 日で NULL 化する日次 purge。0 = 消さない
       # (2026-10-29 の既定、本文はローカルに全て残す)。90 = 従来の GC-root つき 90 日 purge に戻す。
       BODY_PURGE_DAYS: ${BODY_PURGE_DAYS:-0}
-      SUBJECT_KIND_GATE: ${SUBJECT_KIND_GATE:-shadow}
       # Grok の投稿が貼った外部リンクの本文取得 (既定 shadow = 取って保存、要約には使わない、10-24)
       GROK_LINK_FETCH: ${GROK_LINK_FETCH:-shadow}
       # 取得時のボット識別を中立な汎用 UA にする (10-30。0 で旧 UA に戻る)
@@ -266,9 +258,6 @@ services:
       PIR_FOCUS_CLAIM_FORM: ${PIR_FOCUS_CLAIM_FORM:-yesno}
       # 12-17: 記事種別の system を s26r・s27 の教師と同じ 10-29 の roundup 版に (0 / 1)。s27 の切替と同時にだけ 1
       EVENT_KIND_SYSTEM_V2: ${EVENT_KIND_SYSTEM_V2:-0}
-      # 当局の摘発発表を alert から watch に下げる (語の条件のみ、正解 185 件で精度 10/11・回収 10/10)。
-      # 2026-10-12 有効化 (v13 の配信を本番と同じ関数の再現で確認した後)
-      ALERT_EXCLUDE_LAW_ENFORCEMENT: ${ALERT_EXCLUDE_LAW_ENFORCEMENT:-1}
       # 翻訳の化け (固有名詞・識別子・数字) を検出したら訳を保存せず原文を出す (2026-10-12)。
       # on = 語・識別子・数字のどれでも / ident = 識別子 (CVE・ハッシュ・IP 等) の化けだけ
       # (語・数字は log のみ) / shadow = 全部 log のみ / off。修復はしない。既定 shadow:
@@ -383,8 +372,6 @@ services:
       # 2 枠 (S・N) の方針の外のモデル割当を保存時に拒否する (0 = 警告ログのみ)。
       # 割当の保存は full instance が行うので kuebiko にだけ渡す (src/tools/model_end_state.py)
       MODEL_RESIDENT_ENFORCE: ${MODEL_RESIDENT_ENFORCE:-0}
-      # 配信しない分析専用の行を重複の根にしない (2026-11-20、0 で従来)
-      DEDUP_ROOT_STRICT: ${DEDUP_ROOT_STRICT:-1}
       # 11-20: 重複の抑止に規則変更 I-2/I-3/I-4 が当たるかの影の記録 (判定は不変)
       DEDUP_RULE_SHADOW: ${DEDUP_RULE_SHADOW:-1}
       # 再取得した本文にも取り込みと同じ関門を当てる / 本文が後から取れた extract_failed を

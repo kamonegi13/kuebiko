@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
@@ -19,33 +18,18 @@ from src.logging_config import get_logger
 
 _log = get_logger(__name__)
 
-GATE_ENV: Final = "SUBJECT_KIND_GATE"
-MODE_OFF: Final = "0"
-MODE_SHADOW: Final = "shadow"
-MODE_ON: Final = "1"
-
 #: 信頼できる主題を持つべきでない記事の種別 (E6 の C4 と同じ。scripts/graphrag_eval/e6_logic.py)
 NON_ACTOR_KINDS: Final[frozenset[str]] = frozenset({"advisory", "stats", "roundup"})
 _CHUNK: Final = 500
-
-
-def gate_mode() -> str:
-    """未設定・不明値は shadow (記録のみ)。"""
-    raw = os.environ.get(GATE_ENV, MODE_SHADOW).strip().lower()
-    if raw in (MODE_OFF, "off"):
-        return MODE_OFF
-    if raw in (MODE_ON, "on"):
-        return MODE_ON
-    return MODE_SHADOW
 
 
 def is_hit(kind: str, trusted_subjects: Iterable[str]) -> bool:
     return kind in NON_ACTOR_KINDS and bool(set(trusted_subjects))
 
 
-def effective_subjects(kind: str, subjects: set[str], *, mode: str | None = None) -> set[str]:
-    """mode=1 で当たる記事は主題を空にする。それ以外は入力のまま。"""
-    if (mode or gate_mode()) == MODE_ON and is_hit(kind, subjects):
+def effective_subjects(kind: str, subjects: set[str]) -> set[str]:
+    """信頼できる主題を持つべきでない種別なら主題を空にする (常時 ON)。"""
+    if is_hit(kind, subjects):
         return set()
     return subjects
 
@@ -68,9 +52,7 @@ def _load_rows(repo: Any, ids: list[str]) -> dict[str, dict[str, Any]]:
 
 
 def record_hits(repo: Any, kinds: Mapping[str, str]) -> int:
-    """種別が決まった記事のうち C4 に当たるものをログに残す (shadow / 1)。件数を返す。"""
-    if gate_mode() == MODE_OFF:
-        return 0
+    """種別が決まった記事のうち C4 に当たるものをログに残す (常時 ON)。件数を返す。"""
     cand = [a for a, k in kinds.items() if k in NON_ACTOR_KINDS]
     if not cand:
         return 0
@@ -89,6 +71,5 @@ def record_hits(repo: Any, kinds: Mapping[str, str]) -> int:
                 article_id=aid,
                 kind=kinds[aid],
                 subjects=len(subj),
-                mode=gate_mode(),
             )
     return hits
