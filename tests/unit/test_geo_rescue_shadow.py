@@ -103,6 +103,8 @@ def _spy_judge(monkeypatch: pytest.MonkeyPatch, by_id: dict[str, GeoJudgeResult]
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GEO_RESCUE_SHADOW_BUDGET_SECONDS", raising=False)
+    monkeypatch.setattr("src.pipeline.filters.open_rescue_cache", lambda: None)
+    monkeypatch.setattr("src.pipeline.geo_rescue_learned.load_model", lambda: None)
 
 
 _YES = GeoJudgeResult(cues=("nation:RU",), p_watched_action=0.9, p_allied_response=0.1)

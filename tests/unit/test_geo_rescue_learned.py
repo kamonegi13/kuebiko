@@ -1,7 +1,7 @@
-"""地政学の救済の学習版 (GEO_RESCUE_LEARNED=shadow) の部品・配線のテスト。
+"""地政学の救済の学習版の部品・配線のテスト。
 
-特徴量・JSON の読み込み・確率は純粋関数。旗 0 で何もしない・shadow でも本番の出力 (行・判定) が
-変わらないことを固定する。Ollama・PG には触らない。
+特徴量・JSON の読み込み・確率は純粋関数。影の記録が本番の出力 (行・判定) を変えないことを固定する。
+Ollama・PG には触らない。
 """
 
 from __future__ import annotations
@@ -107,17 +107,6 @@ def test_load_model_rejects_inconsistent_json(tmp_path: Path, over: dict[str, An
     assert gl.load_model(_write(tmp_path, **over)) is None
 
 
-def test_flag_default_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("GEO_RESCUE_LEARNED", raising=False)
-    assert gl.learned_mode() == "0"
-    monkeypatch.setenv("GEO_RESCUE_LEARNED", "shadow")
-    assert gl.learned_mode() == "shadow"
-    monkeypatch.setenv("GEO_RESCUE_LEARNED", "1")  # 11-27 GEO-LEARNED 採用で適用を実装
-    assert gl.learned_mode() == "1"
-    monkeypatch.setenv("GEO_RESCUE_LEARNED", "on")
-    assert gl.learned_mode() == "0"
-
-
 def test_embedding_input_matches_training() -> None:
     assert gl.embedding_input("T", "x" * 5000) == ("T\n" + "x" * 5000)[:2000]
     assert gl.embedding_input(None, None) == "\n"
@@ -168,21 +157,9 @@ def _ctx() -> JudgeContext:
     )
 
 
-async def test_learned_shadow_off_does_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.delenv("GEO_RESCUE_LEARNED", raising=False)
-    repo = RunHistoryRepository(tmp_path / "r.db")
-    emb = _Emb()
-    out = await gs.run_learned_shadow(_row("a"), repo, _ctx(), embedder=cast(Any, emb))
-    assert out is None and emb.calls == 0
-    assert repo.list_geo_rescue_learned_shadow(days=1) == []
-
-
 async def test_learned_shadow_records_without_touching_production_row(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("GEO_RESCUE_LEARNED", "shadow")
     n = len(gl.FEATURE_NAMES)
     model = gl.load_model(_write(tmp_path, coef=[5.0, 0.0, 0.0] + [0.0] * n, intercept=-1.0))
     monkeypatch.setattr(gl, "load_model", lambda *a, **k: model)
@@ -213,7 +190,6 @@ async def test_learned_shadow_records_without_touching_production_row(
 async def test_learned_shadow_skips_when_model_missing_or_row_errored(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("GEO_RESCUE_LEARNED", "shadow")
     monkeypatch.setattr(gl, "load_model", lambda *a, **k: None)
     repo = RunHistoryRepository(tmp_path / "r.db")
     emb = _Emb()
@@ -229,7 +205,6 @@ async def test_learned_shadow_skips_when_model_missing_or_row_errored(
 async def test_learned_shadow_failure_never_raises(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("GEO_RESCUE_LEARNED", "shadow")
     n = len(gl.FEATURE_NAMES)
     model = gl.load_model(_write(tmp_path, coef=[0.0] * (EMB_DIM + n)))
     monkeypatch.setattr(gl, "load_model", lambda *a, **k: model)

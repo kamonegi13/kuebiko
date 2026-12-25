@@ -14,7 +14,6 @@ from src.pipeline.geo_rescue_reuse import (
     GeoRescueDecisionCache,
     RescueKeyParts,
     rescue_key,
-    reuse_mode,
 )
 from src.storage.run_history import RunHistoryRepository
 from src.tools.article_model import Article
@@ -76,15 +75,6 @@ def test_ttl_and_roundtrip(repo: RunHistoryRepository) -> None:
     assert GeoRescueDecisionCache(repo, now=NOW + timedelta(hours=25)).get("k") is None
 
 
-def test_mode_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(gr.FLAG, raising=False)
-    assert reuse_mode() == "off"
-    monkeypatch.setenv(gr.FLAG, "shadow")
-    assert reuse_mode() == "shadow"
-    monkeypatch.setenv(gr.FLAG, "1")
-    assert reuse_mode() == "on"
-
-
 def test_learned_sha_changes_with_file(tmp_path: Path) -> None:
     p = tmp_path / "m.json"
     p.write_text("a")
@@ -114,7 +104,6 @@ async def _rescue_twice(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository, result: TriageDecision
 ) -> AsyncMock:
     monkeypatch.setattr(gr, "RunHistoryRepository", lambda: repo)
-    monkeypatch.setenv("GEO_RESCUE_V2", "0")
     monkeypatch.setenv("GEO_RESCUE_PROMPT", "flat")
     llm = AsyncMock()
     llm.model = "rescue-m"
@@ -134,8 +123,6 @@ async def _rescue_twice(
 async def test_on_skips_llm_for_carried_over_rescue(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 ) -> None:
-    monkeypatch.setenv(gr.FLAG, "1")
-
     llm = await _rescue_twice(monkeypatch, repo, TriageDecision(importance="medium", reason="x"))
 
     assert llm.generate_structured.await_count == 1
@@ -145,37 +132,8 @@ async def test_on_skips_llm_for_carried_over_rescue(
 async def test_failures_are_not_reused(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 ) -> None:
-    monkeypatch.setenv(gr.FLAG, "1")
-
     llm = await _rescue_twice(
         monkeypatch, repo, TriageDecision(importance="medium", reason="e", error=True)
     )
 
     assert llm.generate_structured.await_count == 2
-
-
-@pytest.mark.asyncio
-async def test_shadow_calls_llm_every_time(
-    monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
-) -> None:
-    monkeypatch.setenv(gr.FLAG, "shadow")
-
-    llm = await _rescue_twice(monkeypatch, repo, TriageDecision(importance="medium", reason="x"))
-
-    assert llm.generate_structured.await_count == 2
-
-
-@pytest.mark.asyncio
-async def test_off_never_touches_db(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(gr.FLAG, raising=False)
-    monkeypatch.setenv("GEO_RESCUE_V2", "0")
-
-    def _fail() -> RunHistoryRepository:
-        raise AssertionError("DB に触れた")
-
-    monkeypatch.setattr(gr, "RunHistoryRepository", _fail)
-    llm = AsyncMock()
-    llm.model = "m"
-    llm.generate_structured = AsyncMock(return_value=TriageDecision(importance="low", reason="x"))
-
-    await _rescue_geopolitical(_decisions(), llm, keep_importance={"high", "medium"}, think=False)

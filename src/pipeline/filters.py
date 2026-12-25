@@ -21,10 +21,9 @@ from src.logging_config import get_logger
 from src.pipeline import dedup_periodic
 from src.pipeline.geo_rescue_reuse import CachedRescue
 from src.pipeline.geo_rescue_reuse import open_cache as open_rescue_cache
-from src.pipeline.geo_rescue_reuse import reuse_mode as rescue_reuse_mode
 from src.pipeline.geo_rescue_reuse_glue import record_rescue_decision, rescue_decision_key
 from src.pipeline.geo_rescue_shadow import GeoRescueCandidate
-from src.pipeline.geo_rescue_v2 import V2Outcome, decide_v2, geo_rescue_v2_mode
+from src.pipeline.geo_rescue_v2 import V2Outcome, decide_v2
 from src.pipeline.geo_rescue_v2 import log_outcome as log_v2_outcome
 from src.pipeline.grok_convert import _is_grok_article
 from src.pipeline.loop_priority import defer_mode, log_defer_shadow
@@ -443,9 +442,7 @@ async def _rescue_geopolitical(
     triage = ArticleTriage(rescue_llm, think=think, force_pir=prompt_mode == "pir")
     sem = asyncio.Semaphore(_triage_concurrency())
 
-    v2_mode = geo_rescue_v2_mode() if v2_config is not None else "0"
-    reuse = rescue_reuse_mode()
-    cache = open_rescue_cache(reuse)
+    cache = open_rescue_cache()
     keys: dict[int, str] = {}
     reused: dict[int, CachedRescue] = {}
 
@@ -459,7 +456,6 @@ async def _rescue_geopolitical(
                 rescue_llm=rescue_llm,
                 think=think,
                 prompt_mode=prompt_mode,
-                v2_mode=v2_mode,
             )
         except Exception as e:  # noqa: BLE001 — 鍵が作れなければ使い回さない
             _log.warning("geo_rescue_reuse_key_failed", error_type=type(e).__name__)
@@ -472,12 +468,12 @@ async def _rescue_geopolitical(
             if key is not None and cache is not None:
                 keys[i] = key
                 hit = cache.get(key)
-                if hit is not None and reuse == "on":
+                if hit is not None:
                     reused[i] = hit
                     _log.info("geo_rescue_reused", article_id=article.id, rescued=hit.rescued)
                     return i, None, None
             d = await triage.triage(article)
-            if v2_mode == "0" or v2_config is None:
+            if v2_config is None:
                 return i, d, None
             outcome = await decide_v2(
                 article,
@@ -496,7 +492,7 @@ async def _rescue_geopolitical(
     rescued: set[str] = set()
     for i, d, outcome in await asyncio.gather(*(_one(i) for i in targets)):
         article = out[i][0]
-        if d is None:  # 使い回し (GEO_RESCUE_DECISION_REUSE=1): 記録した判定をそのまま使う
+        if d is None:  # 使い回し (常時 ON): 記録した判定をそのまま使う
             hit = reused[i]
             if hit.rescued:
                 out[i] = (article, "medium", False, _RESCUE_MARK + hit.reason)
@@ -509,18 +505,16 @@ async def _rescue_geopolitical(
         reason = d.reason
         keep_it = not d.error and d.importance in keep_importance
         if outcome is not None:
-            log_v2_outcome(article.id, outcome, mode=v2_mode)
-            if v2_mode == "1" and outcome.fallback is None:
+            log_v2_outcome(article.id, outcome)
+            if outcome.fallback is None:
                 keep_it, reason = outcome.rescued, outcome.reason_text
         record_rescue_decision(
             cache,
             keys.get(i),
-            article_id=article.id,
             decision=d,
             outcome=outcome,
             rescued=keep_it,
             reason=reason,
-            reuse=reuse,
         )
         if not keep_it:
             continue

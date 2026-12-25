@@ -1,4 +1,4 @@
-"""地政学の救済 v2 (GEO_RESCUE_V2) の本番組み込みのテスト。LLM は fake。"""
+"""地政学の救済 v2 の本番組み込みのテスト (常時 ON)。LLM は fake。"""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from src.pipeline.geo_rescue_judge import (
     GeoJudgeResult,
     judged_rescued_gated,
 )
-from src.pipeline.geo_rescue_v2 import geo_rescue_v2_mode
 from src.tools.article_model import Article
 from src.tools.article_triage import ArticleTriage, TriageDecision
 
@@ -86,17 +85,8 @@ async def _run(title: str, **kw: Any) -> tuple[list[tuple[Article, str, bool, st
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GEO_RESCUE_PROMPT", raising=False)
-    monkeypatch.delenv("GEO_RESCUE_V2", raising=False)
-
-
-def test_mode_defaults_to_zero_and_unknown_is_zero(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert geo_rescue_v2_mode() == "0"
-    monkeypatch.setenv("GEO_RESCUE_V2", "SHADOW")
-    assert geo_rescue_v2_mode() == "shadow"
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
-    assert geo_rescue_v2_mode() == "1"
-    monkeypatch.setenv("GEO_RESCUE_V2", "yes")
-    assert geo_rescue_v2_mode() == "0"
+    monkeypatch.setattr("src.pipeline.filters.open_rescue_cache", lambda: None)
+    monkeypatch.setattr("src.pipeline.geo_rescue_learned.load_model", lambda: None)
 
 
 def test_gated_formula() -> None:
@@ -108,16 +98,7 @@ def test_gated_formula() -> None:
 
 
 @pytest.mark.asyncio
-async def test_flag_off_matches_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _Fake(monkeypatch, flat="low", pir="high", q={"qw": 0.9})
-    _out, rescued = await _run(_GEO_TITLE, llm=fake.llm)
-    assert rescued == set()
-    assert fake.pir_calls == 0 and fake.calls == []
-
-
-@pytest.mark.asyncio
 async def test_flat_rescued_without_cue_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     fake = _Fake(monkeypatch, flat="medium", pir="medium", q={})
     out, rescued = await _run(_NO_CUE_TITLE, llm=fake.llm)
     assert rescued == set() and out[0][1] == "low"
@@ -128,7 +109,6 @@ async def test_flat_rescued_without_cue_is_dropped(monkeypatch: pytest.MonkeyPat
 async def test_flat_rescued_with_geo_cue_kept_without_questions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     fake = _Fake(monkeypatch, flat="high", pir="low", q={})
     out, rescued = await _run(_GEO_TITLE, llm=fake.llm)
     assert rescued == {"a"} and out[0][1] == "medium"
@@ -140,7 +120,6 @@ async def test_flat_rescued_with_geo_cue_kept_without_questions(
 async def test_flat_rescued_cyber_only_needs_qd(
     monkeypatch: pytest.MonkeyPatch, qd: float, expected: set[str]
 ) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     fake = _Fake(monkeypatch, flat="medium", pir="low", q={"qd": qd})
     _out, rescued = await _run(_CYBER_TITLE, llm=fake.llm)
     assert rescued == expected
@@ -149,7 +128,6 @@ async def test_flat_rescued_cyber_only_needs_qd(
 
 @pytest.mark.asyncio
 async def test_pir_rescued_with_geo_cue_and_qw_is_rescued(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     fake = _Fake(monkeypatch, flat="low", pir="medium", q={"qw": 0.9, "qc": 0.1})
     _out, rescued = await _run(_GEO_TITLE, llm=fake.llm)
     assert rescued == {"a"}
@@ -158,7 +136,6 @@ async def test_pir_rescued_with_geo_cue_and_qw_is_rescued(monkeypatch: pytest.Mo
 
 @pytest.mark.asyncio
 async def test_pir_rescued_without_cue_is_not_rescued(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     fake = _Fake(monkeypatch, flat="low", pir="high", q={"qw": 0.9})
     _out, rescued = await _run(_NO_CUE_TITLE, llm=fake.llm)
     assert rescued == set() and fake.calls == []
@@ -166,7 +143,6 @@ async def test_pir_rescued_without_cue_is_not_rescued(monkeypatch: pytest.Monkey
 
 @pytest.mark.asyncio
 async def test_question_failure_falls_back_to_flat(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     # pir は救うが問いが全て読めない -> flat (low) のまま
     fake = _Fake(monkeypatch, flat="low", pir="medium", q={"qw": None, "qc": None})
     _out, rescued = await _run(_GEO_TITLE, llm=fake.llm)
@@ -175,7 +151,6 @@ async def test_question_failure_falls_back_to_flat(monkeypatch: pytest.MonkeyPat
 
 @pytest.mark.asyncio
 async def test_question_failure_keeps_flat_rescue(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     # flat が救い D の手掛かりのみ、QD が読めない -> 従来どおり flat の救済のまま
     fake = _Fake(monkeypatch, flat="medium", pir="low", q={"qd": None})
     _out, rescued = await _run(_CYBER_TITLE, llm=fake.llm)
@@ -184,20 +159,8 @@ async def test_question_failure_keeps_flat_rescue(monkeypatch: pytest.MonkeyPatc
 
 @pytest.mark.asyncio
 async def test_low_budget_falls_back_to_flat(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "1")
     fake = _Fake(monkeypatch, flat="medium", pir="low", q={})
     # 手掛かり無しの flat 救済は v2 なら落ちるが、予算切れなら従来どおり救う
     _out, rescued = await _run(_NO_CUE_TITLE, llm=fake.llm, v2_remaining=lambda: 5.0)
     assert rescued == {"a"}
     assert fake.calls == []
-
-
-@pytest.mark.asyncio
-async def test_shadow_does_not_change_output(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEO_RESCUE_V2", "shadow")
-    fake = _Fake(monkeypatch, flat="medium", pir="low", q={})
-    out, rescued = await _run(_NO_CUE_TITLE, llm=fake.llm)
-    assert rescued == {"a"} and out[0][1] == "medium"  # v2 なら落ちるが shadow は従来どおり
-    fake2 = _Fake(monkeypatch, flat="low", pir="high", q={"qw": 0.9})
-    _out, rescued2 = await _run(_GEO_TITLE, llm=fake2.llm)
-    assert rescued2 == set()  # v2 なら救うが shadow は従来どおり

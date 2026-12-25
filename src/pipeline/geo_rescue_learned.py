@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (日本語の文は幅 2 で数えられ長く見える)
-"""地政学の救済の学習版 (GEO_RESCUE_LEARNED、2026-11-17、**shadow のみ**)。
+"""地政学の救済の学習版 (2026-11-17、11-27 採用・常時 ON)。
 
 本番の救済 v2 (pir の判定 → 問いが閾値以上、手で組んだ順の関門) と並べて、特徴を組み合わせた小さな LR
 (埋め込み + 手掛かり・pir/flat・問い QW/QC/QD の確率) の判定を**記録するだけ**。本番の救済・
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,7 +31,6 @@ from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, pro
 
 _log = get_logger(__name__)
 
-FLAG_ENV = "GEO_RESCUE_LEARNED"
 DEFAULT_MODEL_PATH = (
     Path(__file__).resolve().parents[2] / "config" / "models" / "geo_rescue_model.json"
 )
@@ -59,21 +57,6 @@ _LEVEL = {"low": 0.0, "medium": 1.0, "high": 2.0}
 #: 埋め込みの入力の字数 (学習時と同じ。``OllamaEmbeddingClient`` の既定の上限とも同じ)
 EMBED_INPUT_CHARS = 2000
 MODEL_VERSION = 1
-
-
-def learned_mode() -> str:
-    """``GEO_RESCUE_LEARNED``: ``shadow`` (記録だけ) / ``union`` (本番の救済 = v2 ∨ 学習版、記録も続ける) /
-    ``1`` (本番の救済 = 学習版、v2 の確率は特徴として使う。学習版が失敗したら v2 の判定、記録も続ける)。
-
-    他 (未設定・0) は ``"0"``。union は 11-17 利用者判断。``1`` は GEO-LEARNED の判定 (11-27、採用) の後。
-    """
-    raw = os.environ.get(FLAG_ENV, "0").strip().lower()
-    return raw if raw in ("shadow", "union", "1") else "0"
-
-
-def records_shadow() -> bool:
-    """影の記録 (``geo_rescue_learned_shadow``) を書くか。shadow・union・1 で書く。"""
-    return learned_mode() in ("shadow", "union", "1")
 
 
 def embedding_input(title: str | None, text: str | None) -> str:
@@ -193,12 +176,10 @@ __all__ = [
     "DEFAULT_MODEL_PATH",
     "EMBED_INPUT_CHARS",
     "FEATURE_NAMES",
-    "FLAG_ENV",
     "MODEL_PATH_BY_FORMAT",
     "LearnedModel",
     "build_features",
     "embedding_input",
-    "learned_mode",
     "load_model",
     "predict_proba",
 ]

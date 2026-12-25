@@ -227,12 +227,12 @@ async def run_learned_shadow(
 ) -> GeoRescueLearnedRow | None:
     """判定済みの行に学習版 (``geo_rescue_learned``) の判定を当てて ``geo_rescue_learned_shadow`` に残す。
 
-    **本番の行・判定・配信は変えない** (行は読むだけ)。旗 ``GEO_RESCUE_LEARNED`` が shadow 以外・モデルの
-    JSON が無い・本番の判定が ok でない行は何もしない。手掛かりのある行は問い 3 問を (学習時と同じく)
-    すべて当てる (本番の v2 は pir が救った行にしか問わないので、LLM の呼び出しが増える)。
+    **本番の行・判定・配信は変えない** (行は読むだけ)。モデルの JSON が無い・本番の判定が ok でない行は
+    何もしない。手掛かりのある行は問い 3 問を (学習時と同じく) すべて当てる (本番の v2 は pir が救った
+    行にしか問わないので、LLM の呼び出しが増える)。
     失敗は握ってログ (``geo_rescue_learned_failed``、型名のみ・本文なし) だけ。
     """
-    if not gl.records_shadow() or row.status != STATUS_OK:
+    if row.status != STATUS_OK:
         return None
     model = gl.load_model()
     if model is None:
@@ -347,8 +347,7 @@ async def judge_pending(repo: Any, ctx: JudgeContext, *, per_run: int = 0) -> di
             done = replace(row, status=STATUS_ERROR, model=ctx.model, judge_model=ctx.judge_model)
         repo.update_geo_rescue_judgement(done)
         counts["ok" if done.status == STATUS_OK else "error"] += 1
-        if gl.records_shadow():
-            await _learned_within_budget(done, repo, ctx, deadline, counts)
+        await _learned_within_budget(done, repo, ctx, deadline, counts)
     _log.info("geo_rescue_shadow_judged", **counts)
     return counts
 

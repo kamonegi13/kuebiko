@@ -1,7 +1,4 @@
-"""地政学の救済 v2 を本番の救済の経路へ組み込む (GEO-RESCUE-JUDGED-IMPL-V2、2026-11-16)。
-
-旗 ``GEO_RESCUE_V2`` = ``0`` (既定・従来どおり) / ``shadow`` (v2 を計算してログ
-``geo_rescue_v2_shadow`` だけ。本番の判定は不変) / ``1`` (救済の判定を v2 に替える)。
+"""地政学の救済 v2 を本番の救済の経路へ組み込む (GEO-RESCUE-JUDGED-IMPL-V2、2026-11-16、常時 ON)。
 
 式は ``geo_rescue_judge`` の部品をそのまま使う (複製しない)::
 
@@ -36,7 +33,6 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 
-V2_ENV = "GEO_RESCUE_V2"
 MIN_REMAINING_ENV = "GEO_RESCUE_V2_MIN_REMAINING_SECONDS"
 TIMEOUT_ENV = "GEO_RESCUE_V2_TIMEOUT_SECONDS"
 #: 学習版 (union) の 1 候補の上限。v2 とは別に数える (超えたら v2 の結果のまま)
@@ -48,12 +44,6 @@ DEFAULT_MIN_REMAINING_SECONDS = 150.0
 DEFAULT_TIMEOUT_SECONDS = 90.0
 
 REMAINING_FN = Callable[[], float | None]
-
-
-def geo_rescue_v2_mode() -> str:
-    """``0`` / ``shadow`` / ``1``。未知の値は ``0``。"""
-    raw = os.environ.get(V2_ENV, "0").strip().lower()
-    return raw if raw in ("shadow", "1") else "0"
 
 
 def _env_float(name: str, default: float) -> float:
@@ -79,7 +69,7 @@ class V2Outcome:
     #: (学習版で使い回す)
     pir_level: str | None = None
     judge: GeoJudgeResult | None = None
-    #: 学習版 (GEO_RESCUE_LEARNED=union) の P(救う)。当てていなければ None
+    #: 学習版の P(救う)。当てていなければ None
     learned_p: float | None = None
 
 
@@ -212,20 +202,12 @@ async def _with_learned_union(
     think: bool,
     config: AppConfig,
 ) -> V2Outcome:
-    """学習版を本番の救済に使う。
+    """学習版を本番の救済に使う (GEO-LEARNED 採用 11-27、常時 ON)。
 
-    - ``union``: v2 が救わなかった候補に学習版を当て、救えば救う (v2 ∨ 学習版)
-    - ``1``: すべての候補で学習版の判定を使う (v2 が救っても学習版が救わなければ救わない)。
-      GEO-LEARNED 採用 (11-27)
-
+    すべての候補で学習版の判定を使う (v2 が救っても学習版が救わなければ救わない)。
     学習版の失敗・時間切れは v2 の結果をそのまま返す (v2 を巻き込んで flat に倒さない)。
     """
-    from src.pipeline.geo_rescue_learned import learned_mode
-
-    mode = learned_mode()
-    if mode not in ("union", "1") or outcome.fallback is not None:
-        return outcome
-    if mode == "union" and outcome.rescued:
+    if outcome.fallback is not None:
         return outcome
     try:
         p = await asyncio.wait_for(
@@ -311,31 +293,19 @@ async def _learned_probability(
     return gl.predict_proba(model, emb.vector, feats)
 
 
-def log_outcome(article_id: str, outcome: V2Outcome, *, mode: str) -> None:
+def log_outcome(article_id: str, outcome: V2Outcome) -> None:
     """ログ (記事 id・判定・手掛かりの種類だけ。題・本文は出さない)。"""
     if outcome.gate_reason is not None:
         _log.info("geo_rescue_v2_gate", article_id=article_id, reason=outcome.gate_reason)
     if outcome.fallback is not None:
         _log.info("geo_rescue_v2_fallback", article_id=article_id, reason=outcome.fallback)
     if outcome.learned_p is not None:
-        # union: v2 が救わなかった候補への学習版の判定 (救ったかどうかと確率だけ)
         _log.info(
             "geo_rescue_learned_union",
             article_id=article_id,
             p_ml=round(outcome.learned_p, 4),
             rescued=outcome.rescued,
         )
-    if mode == "shadow":
-        _log.info(
-            "geo_rescue_v2_shadow",
-            article_id=article_id,
-            flat=outcome.flat_rescued,
-            pir=outcome.pir_rescued,
-            v2=None if outcome.fallback else outcome.rescued,
-            gate_dropped=outcome.gate_reason is not None and outcome.flat_rescued,
-            fallback=outcome.fallback,
-            cue_kinds=list(outcome.cue_kinds),
-        )
 
 
-__all__ = ["V2Outcome", "decide_v2", "geo_rescue_v2_mode", "log_outcome"]
+__all__ = ["V2Outcome", "decide_v2", "log_outcome"]

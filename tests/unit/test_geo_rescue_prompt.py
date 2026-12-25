@@ -56,6 +56,7 @@ async def test_rescue_uses_selected_prompt_path(
         seen.append(self.prompt_path)
         return orig(self, article)
 
+    monkeypatch.setattr("src.pipeline.filters.open_rescue_cache", lambda: None)
     monkeypatch.setattr(ArticleTriage, "_build_prompt", _spy)
     llm: Any = AsyncMock()
     llm.generate_structured.return_value = TriageDecision(importance="high", reason="r")

@@ -9,18 +9,15 @@ URL・救済モデル・flat の prompt 全文・pir の prompt 全文・救済 
 記録するのは**最終の判定 (救う/救わない + 理由)** だけ。LLM の失敗・v2 の fallback (timeout・
 低予算・判定失敗)・学習版が走らなかった行は記録しない (flat に倒した判定を使い回さない)。
 
-旗 ``GEO_RESCUE_DECISION_REUSE=0|shadow|1`` (コードの既定 0、compose の既定 shadow)。
-shadow = 毎回判定し、記録があれば一致をログ ``geo_rescue_reuse_shadow`` に出す。1 = 使い回す。
+旗は撤去済み (常時 ON、使い回す)。
 """
 
 from __future__ import annotations
 
 import hashlib
-import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
 
 from src.logging_config import get_logger
 from src.pipeline.geo_rescue_learned import DEFAULT_MODEL_PATH
@@ -28,21 +25,9 @@ from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
 
-FLAG = "GEO_RESCUE_DECISION_REUSE"
 TTL_HOURS = 24
 #: これより古い記録は書き込みのついでに消す (TTL の 2 倍)
 PURGE_AFTER_HOURS = 48
-
-Mode = Literal["off", "shadow", "on"]
-
-
-def reuse_mode() -> Mode:
-    raw = os.environ.get(FLAG, "0").strip().lower()
-    if raw == "shadow":
-        return "shadow"
-    if raw in {"1", "on", "true"}:
-        return "on"
-    return "off"
 
 
 @dataclass(frozen=True)
@@ -142,10 +127,7 @@ class GeoRescueDecisionCache:
             _log.warning("geo_rescue_reuse_purge_failed", error_type=type(e).__name__)
 
 
-def open_cache(mode: Mode) -> GeoRescueDecisionCache | None:
-    """旗が 0 なら None (DB に触れない)。"""
-    if mode == "off":
-        return None
+def open_cache() -> GeoRescueDecisionCache:
     cache = GeoRescueDecisionCache(RunHistoryRepository())
     cache.purge()
     return cache
