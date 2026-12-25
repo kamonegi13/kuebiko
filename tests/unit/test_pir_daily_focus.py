@@ -369,19 +369,6 @@ class TestFidelityGate:
         assert llm.generate.await_count == 2
 
     @pytest.mark.asyncio
-    async def test_gate_disabled_returns_raw_text_without_retry(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PIR_FOCUS_FIDELITY_GATE", "0")
-        pir, matches = self._pir_and_matches()
-        bad = type("R", (), {"text": "CVE-2099-99999 の悪用が確認された。"})()
-        llm = AsyncMock()
-        llm.generate = AsyncMock(side_effect=[bad])
-        result = await _generate_llm_summary(llm, pir, matches)
-        assert result == "CVE-2099-99999 の悪用が確認された。"
-        assert llm.generate.await_count == 1
-
-    @pytest.mark.asyncio
     async def test_llm_exception_returns_empty_without_gate_check(self) -> None:
         pir, matches = self._pir_and_matches()
         llm = AsyncMock()

@@ -298,8 +298,6 @@ def _tail_of(
 def _tail_worse(new: _Tail, old: _Tail) -> bool:
     from src.spotlight import tail_gate
 
-    if not tail_gate.gate_enabled():
-        return False
     return len(tail_gate.tail_deficit(new)) > len(tail_gate.tail_deficit(old))
 
 
@@ -314,7 +312,7 @@ async def _notes_with_tail_gate(
     """尾部の最小件数の関門 (本番の 1 段と同じ下限・回数)。段 2 だけを再サンプルする。"""
     from src.spotlight import tail_gate
 
-    if not tail_gate.gate_enabled() or tail_gate.tail_v2_mode() == "1":
+    if tail_gate.tail_v2_mode() == "1":
         return notes
 
     def tail(n: _StageNotes) -> _Tail:
@@ -365,12 +363,9 @@ async def _identifier_gate(
     """段ごとに、生成文の厳密文法の識別子がその段のプロンプトに在るかを見る (本番と同じ判定)。"""
     from src.spotlight.identifier_check import (
         find_unsupported_identifiers,
-        gate_enabled,
         render_identifier_feedback,
     )
 
-    if not gate_enabled():
-        return outs
     fixed = dict(outs)
     for stage, out in outs.items():
         unsupported = find_unsupported_identifiers(_stage_text(stage, out), prompts[stage])

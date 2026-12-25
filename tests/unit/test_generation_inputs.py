@@ -343,8 +343,10 @@ async def test_spotlight_records_prompt_and_survives_failure(
             return {}
 
     monkeypatch.setattr(gen, "RunHistoryRepository", _Repo)
-    monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
-    monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")
+    monkeypatch.setattr("src.spotlight.tail_gate.tail_deficit", lambda _o: ())
+    monkeypatch.setattr(
+        "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
+    )
     llm = _FakeLLM()
     record = await generate_spotlight(
         _FakePir(),  # type: ignore[arg-type]

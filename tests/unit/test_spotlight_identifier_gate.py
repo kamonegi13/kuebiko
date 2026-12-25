@@ -140,17 +140,16 @@ def _patched_generator(monkeypatch: pytest.MonkeyPatch) -> _FakeLLM:
 
     monkeypatch.setattr(gen, "RunHistoryRepository", _FakeRepo)
     # 尾部最小件数関門 (2026-09-11) は本テストの関心外 — fake は 1 件ずつしか返さない
-    monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
+    monkeypatch.setattr("src.spotlight.tail_gate.tail_deficit", lambda _o: ())
     return _FakeLLM()
 
 
 @pytest.mark.asyncio
 async def test_generate_spotlight_retries_on_unsupported_identifier(
-    _patched_generator: _FakeLLM, monkeypatch: pytest.MonkeyPatch
+    _patched_generator: _FakeLLM,
 ) -> None:
     from src.spotlight.generator import generate_spotlight
 
-    monkeypatch.delenv("SPOTLIGHT_IDENTIFIER_GATE", raising=False)
     llm = _patched_generator
     record = await generate_spotlight(
         _FakePir(),  # type: ignore[arg-type]  # Pir 相当の最小 stub
@@ -166,21 +165,3 @@ async def test_generate_spotlight_retries_on_unsupported_identifier(
     # schema 整合 (2026-09-07): 不確実性欄が record へ写像される
     assert record.caveats == ["単一ソースの主張である"]
     assert record.unknowns == ["被害範囲は未確認"]
-
-
-@pytest.mark.asyncio
-async def test_generate_spotlight_gate_disabled_by_flag(
-    _patched_generator: _FakeLLM, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from src.spotlight.generator import generate_spotlight
-
-    monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")
-    llm = _patched_generator
-    record = await generate_spotlight(
-        _FakePir(),  # type: ignore[arg-type]  # Pir 相当の最小 stub
-        llm=llm,  # type: ignore[arg-type]
-        assessment=object(),  # type: ignore[arg-type]  # _build_prompt patch 済で未使用
-        now=datetime(2026, 9, 6, tzinfo=UTC),
-    )
-    assert record is not None
-    assert len(llm.prompts) == 1  # rollback: 従来挙動 (検査なし)

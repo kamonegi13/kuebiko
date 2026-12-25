@@ -61,18 +61,11 @@ _PROMPT_TEMPLATE = "digest/pir_daily_focus.j2"
 _LLM_MAX_TOKENS = 256
 _LLM_TEMPERATURE = 0.3
 
-# 決定的な識別子関門 (C3 測定で確認した「別記事の数値・事例を混ぜる」対策、2026-10-11)。
+# 決定的な識別子関門 (C3 測定で確認した「別記事の数値・事例を混ぜる」対策、2026-10-11、常時 ON)。
 # 生成文に入力記事 (タイトル・要約) に実在しない CVE / IP / domain / hash / version /
 # cvss / actor_id があれば 1 回だけ再生成し、それでも駄目なら要点を出さず空文字を返す
-# (既存の LLM 失敗時と同じ扱い — headline のみになる)。``=0`` で関門無効 (旧挙動)。
-PIR_FOCUS_FIDELITY_GATE_FLAG_ENV = "PIR_FOCUS_FIDELITY_GATE"
+# (既存の LLM 失敗時と同じ扱い — headline のみになる)。
 _FIDELITY_GATE_MAX_ATTEMPTS = 2  # 初回生成 + 再生成 1 回
-
-
-def fidelity_gate_enabled() -> bool:
-    """関門の有効判定 (既定 ON)。``PIR_FOCUS_FIDELITY_GATE=0`` で無効化 (検査なし)。"""
-    raw = os.environ.get(PIR_FOCUS_FIDELITY_GATE_FLAG_ENV, "1").strip()
-    return raw not in ("0", "false", "False")
 
 
 # 文単位の裏付け判定 (S6、2026-10-11)。識別子関門 (上記) をすり抜けた生成文を「。」区切りで
@@ -432,7 +425,7 @@ async def _generate_llm_summary(
 ) -> str:
     """LLM に 1-2 文要点を生成させる。
 
-    失敗時、または識別子関門 (``fidelity_gate_enabled``) を再生成込みで満たせなかった
+    失敗時、または識別子関門を再生成込みで満たせなかった
     場合は空文字 (呼び出し側は既存の LLM 失敗時と同じ扱いで headline のみにする)。
     """
     use_v6 = focus_v6.is_enabled(str(getattr(llm, "model", "")))
@@ -455,10 +448,7 @@ async def _generate_llm_summary(
             "matches": matches,
         },
     )
-    gate_on = fidelity_gate_enabled()
-    max_attempts = _FIDELITY_GATE_MAX_ATTEMPTS if gate_on else 1
-
-    for attempt in range(1, max_attempts + 1):
+    for attempt in range(1, _FIDELITY_GATE_MAX_ATTEMPTS + 1):
         try:
             response = await llm.generate(
                 prompt=prompt,
@@ -473,8 +463,6 @@ async def _generate_llm_summary(
         text = unwrap_json_text(response.text.strip())
         if v6_prompt is not None:
             text = focus_v6.unwrap_lenient(text)
-        if not gate_on:
-            return text
 
         unsupported = find_unsupported_identifiers(text, prompt)
         if not unsupported:
@@ -740,14 +728,12 @@ __all__: list[str] = [
     "DAILY_FOCUS_TARGET_CHANNEL",
     "PIR_FOCUS_CLAIM_GATE_FLAG_ENV",
     "PIR_FOCUS_CLAIM_THRESHOLD",
-    "PIR_FOCUS_FIDELITY_GATE_FLAG_ENV",
     "DailyFocusRunResult",
     "PirFocusSection",
     "apply_claim_gate",
     "claim_gate_enabled",
     "claim_gate_mode",
     "collect_pir_focus_sections",
-    "fidelity_gate_enabled",
     "run_pir_daily_focus",
     "split_claim_sentences",
 ]

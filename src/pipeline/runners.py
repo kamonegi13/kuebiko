@@ -376,14 +376,13 @@ def _compose_discord_summary(
     base_url: str | None,
     legacy: Callable[[], str],
 ) -> str:
-    """Discord の要点版を決める (2026-10-18 再設計)。BRIEF_DISCORD_V2=0 で旧版。
+    """Discord の要点版を組む (2026-10-18 再設計、常時 ON)。
 
     1 通 (3,500 字) に収め、畳んだ節を log に残す。
     """
     from src.digest import discord_brief
 
-    if not discord_brief.is_enabled():
-        return legacy()
+    del legacy
     if slot == "evening":
         brief = discord_brief.compose_evening(
             payload, prior_headline=_latest_morning_headline(), base_url=base_url

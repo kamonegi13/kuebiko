@@ -124,15 +124,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
-- name: BRIEF_DISCORD_V2
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: CI_POSTURE_SIGNAL_V2
   code_default: '0'
   compose_default: null
@@ -1168,15 +1159,6 @@ flags:
   decide_by: null
   decision: 確定済み (run_logs 保持日数)
   doc: src/ui/services/maintenance.py
-- name: PIR_FOCUS_FIDELITY_GATE
-  code_default: '1'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-11)
 - name: PIR_FOCUS_PROMPT_V6
   code_default: ''
   compose_default: ''
@@ -1303,15 +1285,6 @@ flags:
   decide_by: null
   decision: 確定済み (shadow のイベントを DB に残す)
   doc: CLAUDE.md §7 (11-27)
-- name: SLOT_CLAIM_DISPLAY_FIRST_SENTENCE
-  code_default: '0'
-  compose_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-20)
 - name: SLOT_RENDER
   code_default: '0'
   compose_default: '0'
@@ -1357,15 +1330,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
-- name: SPOTLIGHT_IDENTIFIER_GATE
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: SPOTLIGHT_STAGED
   code_default: '0'
   compose_default: '0'
@@ -1384,15 +1348,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (11-02)
-- name: SPOTLIGHT_TAIL_GATE
-  code_default: '1'
-  compose_default: null
-  prod_expected: null
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: STANDING_EVIDENCE_PROXIMITY
   code_default: '1'
   compose_default: null

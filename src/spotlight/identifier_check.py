@@ -20,12 +20,7 @@
 
 from __future__ import annotations
 
-import os
-
 from src.tools.identifier_match import Identifier, contains_identifier, extract_identifiers
-
-# rollback flag: 0 で関門を無効化し従来挙動 (検査なし) に戻す。
-GATE_FLAG_ENV = "SPOTLIGHT_IDENTIFIER_GATE"
 
 # 書き直しを強制する kind = **厳密文法のもののみ** (2026-09-07 較正)。
 # proper_noun は SaaS/SMTP/SBOM/YARA/SIEM 等の一般技術語を大量に誤検知する —
@@ -37,11 +32,6 @@ STRICT_KINDS: frozenset[str] = frozenset(
 
 # proper_noun のみ最小長で足切り (EDR/C2/IoC 等の一般略語の誤検出抑制)。
 _PROPER_NOUN_MIN_LEN = 4
-
-
-def gate_enabled() -> bool:
-    """関門の有効判定 (既定 ON)。``SPOTLIGHT_IDENTIFIER_GATE=0`` で無効。"""
-    return os.environ.get(GATE_FLAG_ENV, "1").strip() not in ("0", "false", "False")
 
 
 def find_unsupported_identifiers(

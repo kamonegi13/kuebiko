@@ -68,8 +68,10 @@ def _patch(monkeypatch: pytest.MonkeyPatch) -> None:
             return {}
 
     monkeypatch.setattr(gen, "RunHistoryRepository", _FakeRepo)
-    monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
-    monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")
+    monkeypatch.setattr("src.spotlight.tail_gate.tail_deficit", lambda _o: ())
+    monkeypatch.setattr(
+        "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
+    )
 
 
 @pytest.mark.asyncio

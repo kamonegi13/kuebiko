@@ -507,9 +507,8 @@ async def generate_spotlight(
     # under-produce する (教師はゼロ件なし)。指示では埋まらないため同一プロンプトで
     # 再サンプルし最良候補を採る。識別子関門より前に置く (採用候補を検査対象にする)。
     from src.spotlight.tail_gate import MAX_RESAMPLES, tail_deficit, tail_score
-    from src.spotlight.tail_gate import gate_enabled as tail_gate_enabled
 
-    if tail_gate_enabled() and staged is None:
+    if staged is None:
         best = output
         for attempt in range(MAX_RESAMPLES):
             deficit = tail_deficit(best)
@@ -547,11 +546,10 @@ async def generate_spotlight(
         ALL_KINDS,
         STRICT_KINDS,
         find_unsupported_identifiers,
-        gate_enabled,
         render_identifier_feedback,
     )
 
-    if gate_enabled() and staged is None:
+    if staged is None:
         generated_text = "\n".join(
             [output.headline, output.outlook, *output.caveats, *output.unknowns]
         )

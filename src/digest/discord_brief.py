@@ -13,7 +13,6 @@ z 値つきの急増を流していた。Discord は「何が起きたか・ど�
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -21,9 +20,6 @@ from typing import Any, Protocol
 
 from src.cti.source_basis import SOURCE_TIER_MARKER
 from src.digest import focus_v6
-
-#: 要点版を使う (0 で旧版)。旧版は runners._compose_compact_summary。
-ENV_FLAG = "BRIEF_DISCORD_V2"
 
 #: 1 通 (publisher の DESC_CHUNK_SAFE=3500) に収める本文の上限。BLUF・段落整形の余白を引いてある
 COMPACT_BUDGET = 3300
@@ -70,10 +66,6 @@ class BurstLike(Protocol):
     def baseline_daily_avg(self) -> float: ...
     @property
     def matched_pir_ids(self) -> tuple[str, ...]: ...
-
-
-def is_enabled() -> bool:
-    return os.environ.get(ENV_FLAG, "1").strip() != "0"
 
 
 def first_sentence(text: str, max_chars: int = SENTENCE_SOFT_MAX) -> str:

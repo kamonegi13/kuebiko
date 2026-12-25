@@ -5,23 +5,19 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.assessment.claim_length import display_claim
 from src.tools.text_budget import cut_at_sentence
 
 PRIOR = "X 社のメール配信サービスへの侵入で、複数の顧客企業から情報が流出した。"
 
 
-def test_display_shortens_long_claim_to_first_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SLOT_CLAIM_DISPLAY_FIRST_SENTENCE", "1")
+def test_display_shortens_long_claim_to_first_sentence() -> None:
     long_claim = "最初の文である。" + "続く文が長く続く。" * 60
     shown = display_claim(long_claim)
     assert len(shown) < 200 and shown.startswith("最初の文である")
 
 
-def test_display_keeps_short_claim(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SLOT_CLAIM_DISPLAY_FIRST_SENTENCE", "1")
+def test_display_keeps_short_claim() -> None:
     assert display_claim(PRIOR) == PRIOR
 
 

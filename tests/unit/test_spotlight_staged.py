@@ -236,8 +236,10 @@ def _patch(monkeypatch: pytest.MonkeyPatch) -> None:
             return {}
 
     monkeypatch.setattr(gen, "RunHistoryRepository", _FakeRepo)
-    monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
-    monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")
+    monkeypatch.setattr("src.spotlight.tail_gate.tail_deficit", lambda _o: ())
+    monkeypatch.setattr(
+        "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
+    )
 
 
 async def _run(llm: Any) -> Any:
@@ -347,8 +349,9 @@ class TestStagedGates:
     async def test_tail_gate_resamples_notes_and_takes_the_fuller(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "1")
-        monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")
+        monkeypatch.setattr(
+            "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
+        )
         full = staged._StageNotes(
             event_notes=[
                 StagedNote(index=1, kind="caveat", text="範囲は限定的とされる。", anchor=ANCHOR_1),
@@ -363,20 +366,10 @@ class TestStagedGates:
         assert res.counts["tail_resamples"] == 1 and res.counts["tail_unmet"] == 0
 
     @pytest.mark.asyncio
-    async def test_tail_gate_off_does_not_resample(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
-        monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")
-        llm = _SeqLLM(_stage_replies(_StageNotes=[staged._StageNotes()]))
-        res = await staged.generate_staged(llm, **_ctx())  # type: ignore[arg-type]
-        assert [c for c, _ in llm.calls] == ["_StageEvents", "_StageNotes", "_StageOutlook"]
-        assert res.counts["tail_resamples"] == 0
-
-    @pytest.mark.asyncio
     async def test_identifier_gate_rewrites_only_the_offending_stage(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
-        monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "1")
+        monkeypatch.setattr("src.spotlight.tail_gate.tail_deficit", lambda _o: ())
         bad = staged._StageOutlook(
             outlook_points=[OutlookPoint(aspect="a", text="CVE-2026-9999 の悪用が続く [1]。")]
         )
@@ -392,11 +385,7 @@ class TestStagedGates:
         assert res.counts["identifier_retry"] == 1 and res.counts["identifier_unverified"] == 0
 
     @pytest.mark.asyncio
-    async def test_identifier_rewrite_that_empties_the_tail_is_not_adopted(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "1")
-        monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "1")
+    async def test_identifier_rewrite_that_empties_the_tail_is_not_adopted(self) -> None:
         full = staged._StageNotes(
             event_notes=[
                 StagedNote(index=1, kind="caveat", text="範囲は限定的とされる。", anchor=ANCHOR_1),
@@ -415,8 +404,9 @@ class TestStagedGates:
     async def test_tail_resample_exception_keeps_best_so_far(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "1")
-        monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")
+        monkeypatch.setattr(
+            "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
+        )
 
         class _Boom(_SeqLLM):
             async def generate_structured(self, prompt: str, *, schema: Any, **kw: Any) -> Any:
@@ -437,8 +427,7 @@ class TestStagedGates:
     async def test_identifier_rewrite_of_events_keeps_the_selection(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
-        monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "1")
+        monkeypatch.setattr("src.spotlight.tail_gate.tail_deficit", lambda _o: ())
         m = _merged()
         bad = staged._StageEvents(headline="CVE-2026-8888 の悪用", key_events=m.key_events)
         retry = staged._StageEvents(

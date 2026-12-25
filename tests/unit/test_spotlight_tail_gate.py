@@ -96,8 +96,9 @@ def _patched(monkeypatch: pytest.MonkeyPatch) -> None:
             return {}
 
     monkeypatch.setattr(gen, "RunHistoryRepository", _FakeRepo)
-    monkeypatch.setenv("SPOTLIGHT_IDENTIFIER_GATE", "0")  # 本テストの関心外
-    monkeypatch.delenv("SPOTLIGHT_TAIL_GATE", raising=False)
+    monkeypatch.setattr(
+        "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
+    )
 
 
 async def _run(llm: _FakeLLM) -> Any:
@@ -139,16 +140,6 @@ async def test_best_candidate_kept_when_limit_reached(_patched: None) -> None:
     assert len(llm.prompts) == 1 + MAX_RESAMPLES
     assert record.caveats == ["c1"]
     assert record.unknowns == ["u1"]
-
-
-@pytest.mark.asyncio
-async def test_gate_disabled_by_flag(_patched: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SPOTLIGHT_TAIL_GATE", "0")
-    llm = _FakeLLM([([], [])])
-    record = await _run(llm)
-    assert record is not None
-    assert len(llm.prompts) == 1  # rollback: 従来挙動
-    assert record.caveats == []
 
 
 # ---------- GraphRAG の節の配線 (2026-09-29) ----------
