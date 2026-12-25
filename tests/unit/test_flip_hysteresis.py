@@ -96,13 +96,6 @@ def test_no_flip_or_dormant_is_untouched() -> None:
     assert _hold_unconfirmed_flip(flip, _prev(), was_dormant=True) == (flip, "")
 
 
-def test_switch_off_restores_immediate_flip(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LEDGER_FLIP_HYSTERESIS", "0")
-    flip = _j("state_espionage", "low")
-
-    assert _hold_unconfirmed_flip(flip, _prev(), was_dormant=False) == (flip, "")
-
-
 def test_flip_note_says_when_claim_was_not_revised() -> None:
     """見立てが変わったのに結論文が前回のまま (反転の 6 割) を読み手に見せる。"""
     note = _delta_note(

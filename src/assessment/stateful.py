@@ -38,7 +38,6 @@ from src.assessment.assignment import (
 from src.assessment.claim_guard import (
     CLAIM_RESET_PLACEHOLDER,
     apply_subject_gate,
-    claim_reset_enabled,
     guard_claim,
     internal_claim_text,
     log_internal_claim,
@@ -54,7 +53,7 @@ from src.assessment.ledger import (
     _sweep_lifecycle,
     compute_delta_type,
 )
-from src.assessment.ledger_flags import seed_cluster_filter_mode, seed_strict_mode
+from src.assessment.ledger_flags import seed_cluster_filter_mode
 from src.assessment.occurrence_floor import apply_occurrence_floor
 from src.assessment.question_store import hypotheses_for_standing
 from src.assessment.revision_grounding import (
@@ -509,13 +508,11 @@ _ASSIGN_GATE_LOG_MAX = 40
 
 
 def _load_seed_kinds(repo: RunHistoryRepository, pool_ids: Sequence[str]) -> dict[str, str] | None:
-    """LEDGER_SEED_STRICT 用の記事の種別。旗 off は引かず、失敗は None (従来) に倒す。"""
-    if seed_strict_mode() == "off":
-        return None
+    """まとめ記事 (article_kinds) の判定に使う種別。失敗は None (従来) に倒す。"""
     try:
         return repo.get_article_kinds(pool_ids)
-    except Exception as e:  # noqa: BLE001 — 旗の材料の失敗で台帳の run を止めない
-        _log.warning("ledger_seed_strict_shadow_failed", error=type(e).__name__, stage="kinds")
+    except Exception as e:  # noqa: BLE001 — 材料の失敗で台帳の run を止めない
+        _log.warning("ledger_seed_strict_failed", error=type(e).__name__, stage="kinds")
         return None
 
 
@@ -1232,7 +1229,6 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             art,
             entity_keys=entities_by_id.get(aid, set()),
             run=anchor_run,
-            defer_shadow_log=True,
         ):
             matched = None
         if matched is None:
@@ -1253,10 +1249,6 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         sit_keys={k.row.situation_id: k for k in sit_keys},
         store=store,
     )
-    anchor_run.flush_shadow(
-        new_by_sid
-    )  # 関門を通って残る割当だけを shadow log (確率は関門内で閉じる)
-
     # ---- 1a. standing (常設情報要求) の開設 + 専用収穫 (常時 ON) ----
     ensure_standing_situations(store=store, now_iso=now_iso)
     harvest_standing_evidence(
@@ -1547,7 +1539,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             prev,
             store.evidence_excerpts(sid),
             carried=store.open_indicators_for(sid, limit=CARRIED_INDICATORS_MAX),
-            reset_internal_claim=is_standing and claim_reset_enabled(),
+            reset_internal_claim=is_standing,
         )
         try:
             inc = await incremental_ground_and_score(
@@ -1590,7 +1582,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
 
     opened_count = 0
     bundle_outcomes: dict[str, tuple[Outcome, str | None, str]] = {}
-    # LEDGER_SEED_STRICT: まとめ記事 (article_kinds) の判定に使う種別 (旗が off なら引かない)
+    # まとめ記事 (article_kinds) の判定に使う種別
     seed_kinds = _load_seed_kinds(repo, pool_ids)
     # E2 (確定済み): 問いの結果で拡張・過去文脈の行を開設の根拠から外す (probe も常時走る)
     seed_probe_deadline = run_deadline()
@@ -1756,7 +1748,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     for p in pending:
         analysis = p["analysis"]
         sid = p["sid"]
-        # 含意・指標・欠けている証拠の関門 (LEDGER_IMPL_GROUNDING / LEDGER_JP_IMPLICATION)
+        # 含意・指標・欠けている証拠の関門
         analysis = gate_analysis(
             analysis,
             prev=p.get("prev") or latest_revs.get(sid or ""),
@@ -1820,7 +1812,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 implication=analysis.implication,
             )
         )
-        # 発生の確度 (LEDGER_OCCURRENCE_FLOOR、旗 0 は同じ object)
+        # 発生の確度
         judgments[-1] = apply_occurrence_floor(judgments[-1], repo=repo, store=store)
         meta_by_id[jid] = p
 
@@ -2324,14 +2316,12 @@ def _hold_unconfirmed_flip(
     直近 30 日の反転のうち、低確度のものは 31% が次の改訂で元に戻った (中 20%・高 13%)。
     1 回目は見立て・確度・結論文を前回のまま記録し、候補を注記に残す。次の再評価でも同じ
     見立てが首位なら確定する。仮説の採点はそのまま残す (首位に合わせた判定は書込の seam で
-    導き直される)。``LEDGER_FLIP_HYSTERESIS=0`` で従来どおり即確定。
+    導き直される)。
 
     ⚠ 確かな出所 (政府・ベンダー・研究者・被害組織) の反証が根拠の反転は保留しない —
     前回の判断に引きずられない (アンカリングしない) 対称原則 (TestAnchoringGolden) が優先。
     揺れるのは、そうした根拠のない低確度の反転。
     """
-    if os.environ.get("LEDGER_FLIP_HYSTERESIS", "1") == "0":
-        return j, ""
     if was_dormant or j.leading_hypothesis == prev.leading_hypothesis or j.confidence != "low":
         return j, ""
     if any(

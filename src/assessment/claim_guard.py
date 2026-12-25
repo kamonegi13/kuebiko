@@ -15,10 +15,8 @@
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
@@ -32,9 +30,6 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 
-REWRITE_FLAG_ENV = "LEDGER_CLAIM_REWRITE_ON_FLIP"
-SUBJECT_GATE_ENV = "LEDGER_CLAIM_SUBJECT_GATE"
-DIRECTION_GATE_ENV = "LEDGER_CLAIM_DIRECTION_GATE"
 _TEMPERATURE = 0.2
 _MAX_TOKENS = 600
 _MAX_EVIDENCE_SHOWN = 4
@@ -57,12 +52,6 @@ def internal_claim_text(claim: str) -> str:
 
 
 CLAIM_RESET_PLACEHOLDER = "(前回の答えは破棄済み。問いへの答えを新たに 1 文で書く)"
-RESET_FLAG_ENV = "LEDGER_CLAIM_INTERNAL_RESET"
-
-
-def claim_reset_enabled() -> bool:
-    """常設の問いの claim に内部の文が混ざっていたら前回の claim を渡さない (既定 on、0 で無効)。"""
-    return os.environ.get(RESET_FLAG_ENV, "1").strip() != "0"
 
 
 def log_internal_claim(j: KeyJudgment) -> None:
@@ -83,23 +72,6 @@ class GuardResult:
 
     judgment: KeyJudgment
     notes: tuple[str, ...] = ()
-
-
-def rewrite_enabled() -> bool:
-    """flag ``LEDGER_CLAIM_REWRITE_ON_FLIP`` (既定 on、0 で従来どおり)。"""
-    return os.environ.get(REWRITE_FLAG_ENV, "1").strip() != "0"
-
-
-def subject_gate_mode() -> str:
-    """``LEDGER_CLAIM_SUBJECT_GATE`` (既定 shadow)。未知の値は shadow として扱う。
-
-    shadow = 発火を注記とログに残すだけで新 claim を採る。既定を shadow にした理由: 導入時
-    (2026-10-12) の過去 30 日で、昇格した閾値型の問いは改訂の 6〜8 割が日本を明記していなかった
-    (事象用のプロンプトで評価されていた期間)。問い用のプロンプトに切り替えた後の発火率を
-    見てから on にする — いきなり on だと結論の文が長期間固まる。
-    """
-    mode = os.environ.get(SUBJECT_GATE_ENV, "shadow").strip().lower()
-    return mode if mode in ("on", "shadow", "off") else "shadow"
 
 
 def question_subject_nations(question: str) -> frozenset[str]:
@@ -127,17 +99,13 @@ def apply_subject_gate(
     j: KeyJudgment, prev: RevisionRow | None, question: str
 ) -> tuple[KeyJudgment, str]:
     """問いの主語を落とした新 claim は採らず前回 claim を保持する。返り値 = (判定, 注記)。"""
-    mode = subject_gate_mode()
-    subjects = question_subject_nations(question) if question and mode != "off" else frozenset()
+    subjects = question_subject_nations(question) if question else frozenset()
     if not subjects or claim_mentions_subject(j.claim, subjects):
         return j, ""
     if prev is None:
         return j, "claim が問いの対象国に言及しない (初回のため採用)"
     if j.claim.strip() == prev.claim.strip():
         return j, ""
-    if mode == "shadow":
-        _log.warning("claim_subject_gate_shadow", situation=j.id, subjects=sorted(subjects))
-        return j, "claim が問いの対象国に言及しない (記録のみ)"
     _log.warning("claim_subject_gate_held", situation=j.id, subjects=sorted(subjects))
     return replace(j, claim=prev.claim), "claim が問いの対象国に言及せず前回を保持"
 
@@ -192,16 +160,6 @@ _DIRECTIONS: dict[str, _Direction] = {
         hint="平時の水準を越えた (段階が上がった) と読める文にする (平時内・据え置きの文にしない)",
     ),
 }
-
-
-def direction_gate_mode() -> str:
-    """``LEDGER_CLAIM_DIRECTION_GATE`` (既定 shadow)。未知の値は shadow として扱う。
-
-    shadow = 食い違いをログと注記に残すだけで新 claim を採る。on = 1 回だけ向きを渡して書き直し、
-    なお食い違えば前回 claim を保持する。off = 何もしない。
-    """
-    mode = os.environ.get(DIRECTION_GATE_ENV, "shadow").strip().lower()
-    return mode if mode in ("on", "shadow", "off") else "shadow"
 
 
 @dataclass(frozen=True)
@@ -260,20 +218,6 @@ def direction_hint(hypothesis_id: str) -> str:
         return d.hint
     n = _NULL_DIRECTIONS.get(hypothesis_id)
     return n.hint if n else ""
-
-
-_logged_stuck: dict[str, str] = {}
-
-
-def _log_stuck_once_a_day(situation: str, hypothesis: str, term: str) -> None:
-    """固着の記録は situation ごとに 1 日 1 回 (プロセス内。日付が変われば再び出す)。"""
-    today = datetime.now(UTC).date().isoformat()
-    if _logged_stuck.get(situation) == today:
-        return
-    _logged_stuck[situation] = today
-    _log.warning(
-        "claim_direction_gate_nonflip", situation=situation, hypothesis=hypothesis, term=term
-    )
 
 
 async def rewrite_claim_for_direction(
@@ -397,24 +341,12 @@ async def apply_direction_gate(
     title: str,
     flip_confirmed: bool,
 ) -> tuple[KeyJudgment, str]:
-    """claim が見立ての向きと食い違っていたら (on) 1 回だけ書き直し、なお食い違えば前回 claim を
-    保持する (反転・固着の両方)。返り値 = (判定, 注記)。shadow は記録のみ (固着は 1 日 1 回)。"""
-    mode = direction_gate_mode()
-    if mode == "off" or prev is None:
+    """claim が見立ての向きと食い違っていたら 1 回だけ書き直し、なお食い違えば前回 claim を
+    保持する (反転・固着の両方)。返り値 = (判定, 注記)。"""
+    if prev is None:
         return j, ""
     term = direction_conflict(j.leading_hypothesis, j.claim)
     if not term:
-        return j, ""
-    if mode == "shadow":
-        if flip_confirmed:
-            _log.warning(
-                "claim_direction_gate_shadow",
-                situation=j.id,
-                hypothesis=j.leading_hypothesis,
-                term=term,
-            )
-            return j, "claim が新しい見立ての向きと食い違う (記録のみ)"
-        _log_stuck_once_a_day(j.id, j.leading_hypothesis, term)
         return j, ""
     if flip_confirmed:
         revised = await rewrite_claim_on_flip(
@@ -470,12 +402,7 @@ async def _guard_subject_and_rewrite(
     if gate_note:
         notes.append(gate_note)
     log_internal_claim(j)
-    if (
-        prev is None
-        or not flip_confirmed
-        or not rewrite_enabled()
-        or j.claim.strip() != prev.claim.strip()
-    ):
+    if prev is None or not flip_confirmed or j.claim.strip() != prev.claim.strip():
         return GuardResult(j, tuple(notes))
     revised = await rewrite_claim_on_flip(
         llm=llm,
@@ -483,7 +410,7 @@ async def _guard_subject_and_rewrite(
         prev=prev,
         title=title,
         question=question,
-        with_direction=direction_gate_mode() == "on",
+        with_direction=True,
     )
     if not revised:
         return GuardResult(j, tuple(notes))

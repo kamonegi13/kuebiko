@@ -11,7 +11,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from src.assessment.ledger_flags import seed_strict_mode
 from src.assessment.name_relevance import GENERIC_WORDS, article_names, is_relevant
 from src.cti.roundup_detector import is_roundup_article
 from src.logging_config import get_logger
@@ -128,11 +127,9 @@ def expand_claim_sources(
     - 強 entity (cve/victim_org/malware/actor) を 1 つでも共有 → 採用 (同一事案)。
     - entity が乏しい claim (地政学等) は claim/seed タイトルとのトークン重なり >= 2 で採用。
     - ランクは entity 一致を優先し、上限 max_sources で打ち切る (over-cluster を cap で抑える)。
-    - ``LEDGER_SEED_STRICT`` (docs/ledger_upstream_fixes_2026_11_17.md §1): 0 = 上のまま /
-      shadow = 上のままで strict の結果を log (``ledger_seed_strict_shadow``) / 1 = strict
-      (一般語を除いた語の重なり + まとめ記事・多数の被害組織を挙げる記事を候補から外す)。
+    - strict 規則 (docs/ledger_upstream_fixes_2026_11_17.md §1): 一般語を除いた語の重なり +
+      まとめ記事・多数の被害組織を挙げる記事を候補から外す。計算に失敗したときだけ従来の候補に倒す。
     """
-    mode = seed_strict_mode()
     seed_order = list(seed_ids)
     seed_set = set(seed_ids)
     anchors = anchor_entities(entities_by_id, seed_ids)
@@ -154,40 +151,22 @@ def expand_claim_sources(
         tok_share = len(shared)
         if ent_share >= 1 or tok_share >= 2:
             scored.append((ent_share * 3 + tok_share, aid))
-        if mode != "off" and not strict_failed and (ent_share >= 1 or tok_share >= 2):
+        if not strict_failed and (ent_share >= 1 or tok_share >= 2):
             try:
                 keeps = _strict_keeps(
                     a, aid, ent_share, shared, entities_by_id, kind_by_id, situation_text
                 )
-            except Exception as e:  # noqa: BLE001 — 旗の計算の失敗で台帳の run を止めない
-                _log.warning("ledger_seed_strict_shadow_failed", error=type(e).__name__)
+            except Exception as e:  # noqa: BLE001 — 計算の失敗で台帳の run を止めない
+                _log.warning("ledger_seed_strict_failed", error=type(e).__name__)
                 strict_failed = True
                 continue
             if keeps:
                 strict_scored.append((ent_share * 3 + tok_share, aid))
-    # score 降順 → 同点は id 昇順で決定論。
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    extra = [aid for _, aid in scored]
-    current = (seed_order + extra)[:max_sources]
-    if mode == "off" or strict_failed:
-        return current  # strict の計算が失敗したら (旗 1 でも) 従来の候補に倒す
+    if strict_failed:
+        scored.sort(key=lambda x: (-x[0], x[1]))
+        return (seed_order + [aid for _, aid in scored])[:max_sources]
     strict_scored.sort(key=lambda x: (-x[0], x[1]))
-    strict = (seed_order + [aid for _, aid in strict_scored])[:max_sources]
-    if mode == "on":
-        return strict
-    kept, dropped = set(current) & set(strict), set(current) - set(strict)
-    if not dropped:
-        return current
-    _log.info(
-        "ledger_seed_strict_shadow",
-        situation=situation_ref,
-        seeds=len(seed_order),
-        current=len(current),
-        kept=len(kept),
-        dropped=len(dropped),
-        dropped_ids=sorted(dropped)[:20],
-    )
-    return current
+    return (seed_order + [aid for _, aid in strict_scored])[:max_sources]
 
 
 def _strict_keeps(

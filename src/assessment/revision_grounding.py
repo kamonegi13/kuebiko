@@ -4,25 +4,21 @@
 無関門だった。指標は前回の全件がプロンプトへ戻るので誤りが持ち越される。誤りの型は数値の捏造
 ではなく (a) 別事象・過去事案の文脈の混入、(b) 日本への含意の過剰な拡張、(c) 因果の誇張。
 
-1 旗 (``LEDGER_IMPL_GROUNDING``、``0|shadow|1``、コード既定 0 = 従来と同一、compose 既定 shadow):
-
-- ``LEDGER_IMPL_GROUNDING``: (a) 台帳内部の文 (新着・今回・ソース)、(b) 別の状況の主題
-  (actor・malware・CVE・campaign の anchor) は含意・指標・欠けている証拠のすべてで見る。
-  含意の文だけ (c) CVE・0x・英数字の固有名詞・3 桁以上の数値が束ねた根拠・既存の抜粋・claim・
-  anchor に在るかも見る (カタカナ・漢字の一般語の照合はしない)。指標・欠けている証拠は
-  正規化して重複を除く。shadow = ログ ``ledger_impl_ungrounded`` のみ、1 = 違反の文・項目を落とし、
-  全部落ちたら前回の値を保つ。
+改訂の含意・指標・欠けている証拠のすべてで見る: (a) 台帳内部の文 (新着・今回・ソース)、
+(b) 別の状況の主題 (actor・malware・CVE・campaign の anchor)。含意の文だけ (c) CVE・0x・
+英数字の固有名詞・3 桁以上の数値が束ねた根拠・既存の抜粋・claim・anchor に在るかも見る
+(カタカナ・漢字の一般語の照合はしない)。指標・欠けている証拠は正規化して重複を除く。
+違反の文・項目を落とし、全部落ちたら前回の値を保つ。
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from src.assessment.claim_guard import internal_claim_text
 from src.logging_config import get_logger
@@ -32,9 +28,6 @@ if TYPE_CHECKING:
     from src.synthesis.grounded.passes import ClaimAnalysis
 
 _log = get_logger(__name__)
-
-IMPL_FLAG_ENV = "LEDGER_IMPL_GROUNDING"
-Mode = Literal["0", "shadow", "1"]
 
 #: 別の状況の主題として照合する anchor の型 (人名・組織名は偶然一致が多いので含めない)
 _SUBJECT_ANCHOR_TYPES = frozenset(
@@ -77,16 +70,6 @@ JP_IMPLICATION_RE = re.compile(
     r"日本(?:を含む|への|国内|企業|の(?:組織|機関|企業|運用|防衛|重要|政府|官公庁)|に(?:も)?(?:波及|影響|対する))"
     r"|国内(?:の|組織|企業|でも|への)|我が国|本邦"
 )
-
-
-def _mode(env: str) -> Mode:
-    v = os.environ.get(env, "0").strip().lower()
-    return v if v in ("shadow", "1") else "0"  # type: ignore[return-value]
-
-
-def impl_grounding_mode() -> Mode:
-    """``LEDGER_IMPL_GROUNDING`` (既定 0)。未知の値は 0。"""
-    return _mode(IMPL_FLAG_ENV)
 
 
 def _norm(text: str) -> str:
@@ -235,7 +218,6 @@ def _filter_items(
     items: tuple[str, ...],
     field_name: str,
     ctx: GateContext,
-    mode: Mode,
     prev: tuple[str, ...],
     records: list[Record],
 ) -> tuple[str, ...]:
@@ -248,27 +230,21 @@ def _filter_items(
     deduped = normalized_dedupe(kept)
     if len(deduped) != len(kept):
         records.append((field_name, "duplicate", str(len(kept) - len(deduped))))
-    if mode != "1":
-        return items
     return deduped or (prev if items else ())
 
 
 def _gate_implication(
     implication: str,
     ctx: GateContext,
-    impl: Mode,
     prev: str,
     records: list[Record],
 ) -> str:
     sentences = split_sentences(implication)
     kept: list[str] = []
     for sentence in sentences:
-        dropped = False
-        if impl != "0":
-            violations = find_violations(sentence, ctx, check_terms=True)
-            records.extend(("implication", v.kind, _short(v.token)) for v in violations)
-            dropped = bool(violations) and impl == "1"
-        if not dropped:
+        violations = find_violations(sentence, ctx, check_terms=True)
+        records.extend(("implication", v.kind, _short(v.token)) for v in violations)
+        if not violations:
             kept.append(sentence)
     if len(kept) == len(sentences):
         return implication
@@ -303,16 +279,13 @@ def _log_records(event: str, sid: str, mode: str, records: list[Record]) -> None
 def apply_revision_gates(
     analysis: ClaimAnalysis, ctx: GateContext, prev: RevisionRow | None
 ) -> ClaimAnalysis:
-    """含意・指標・欠けている証拠に関門を掛けた新しい ClaimAnalysis (旗 0 は同じ object)。
+    """含意・指標・欠けている証拠に関門を掛けた新しい ClaimAnalysis。
 
     失敗しても台帳の run は止めない: 例外は ``ledger_revision_gate_failed`` (型名のみ) を
-    残して元の analysis を返す (shadow・1 とも)。
+    残して元の analysis を返す。
     """
-    impl = impl_grounding_mode()
-    if impl == "0":
-        return analysis
     try:
-        return _apply(analysis, ctx, prev, impl)
+        return _apply(analysis, ctx, prev)
     except Exception as e:  # noqa: BLE001 — 関門の不具合で台帳の更新を落とさない
         _log.warning(
             "ledger_revision_gate_failed", situation=ctx.situation_id, error=type(e).__name__
@@ -320,25 +293,22 @@ def apply_revision_gates(
         return analysis
 
 
-def _apply(
-    analysis: ClaimAnalysis, ctx: GateContext, prev: RevisionRow | None, impl: Mode
-) -> ClaimAnalysis:
+def _apply(analysis: ClaimAnalysis, ctx: GateContext, prev: RevisionRow | None) -> ClaimAnalysis:
     records: list[Record] = []
     implication = _gate_implication(
-        analysis.implication, ctx, impl, prev.implication if prev else "", records
+        analysis.implication, ctx, prev.implication if prev else "", records
     )
     indicators = _filter_items(
-        analysis.indicators, "indicators", ctx, impl, _prev_list(prev, "indicators_json"), records
+        analysis.indicators, "indicators", ctx, _prev_list(prev, "indicators_json"), records
     )
     missing = _filter_items(
         analysis.missing_evidence,
         "missing_evidence",
         ctx,
-        impl,
         _prev_list(prev, "missing_json"),
         records,
     )
-    _log_records("ledger_impl_ungrounded", ctx.situation_id, impl, records)
+    _log_records("ledger_impl_ungrounded", ctx.situation_id, "on", records)
     return replace(
         analysis, implication=implication, indicators=indicators, missing_evidence=missing
     )
@@ -400,9 +370,7 @@ def build_gate_context(
 
 
 def build_gate_owners(situations: Iterable[SituationRow]) -> dict[str, frozenset[str]]:
-    """主題の索引 (旗 0 では作らない)。失敗したら空 (= 他状況の主題の検査だけ効かない)。"""
-    if impl_grounding_mode() == "0":
-        return {}
+    """主題の索引。失敗したら空 (= 他状況の主題の検査だけ効かない)。"""
     try:
         return subject_owner_index(situations)
     except Exception as e:  # noqa: BLE001
@@ -424,9 +392,7 @@ def gate_analysis(
     owners: Mapping[str, frozenset[str]],
     article_cache: dict[str, dict[str, Any] | None],
 ) -> ClaimAnalysis:
-    """旗に従い文脈の組み立てから関門までを 1 回で行う。どこで失敗しても元の analysis を返す。"""
-    if impl_grounding_mode() == "0":
-        return analysis
+    """文脈の組み立てから関門までを 1 回で行う。どこで失敗しても元の analysis を返す。"""
     try:
         ctx = build_gate_context(
             repo=repo,

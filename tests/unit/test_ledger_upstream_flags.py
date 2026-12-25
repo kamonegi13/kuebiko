@@ -1,4 +1,4 @@
-"""台帳の上流の修正 2 旗 (LEDGER_SEED_STRICT / ASSIGN_STRONG_ANCHOR) のテスト。"""
+"""台帳の上流の修正 (seed strict / assign strong anchor) のテスト。"""
 
 from __future__ import annotations
 
@@ -6,10 +6,6 @@ import pytest
 
 from src.assessment.assign_strong_anchor import should_drop_assignment, strong_anchor_blocks
 from src.assessment.assignment import ArticleKeys, SituationKeys
-from src.assessment.ledger_flags import (
-    assign_strong_anchor_mode,
-    seed_strict_mode,
-)
 from src.assessment.name_relevance import article_names, is_relevant, matched_names, normalize_name
 from src.assessment.situation_store import SituationRow
 from src.cti.roundup_detector import is_roundup_article
@@ -18,22 +14,6 @@ from src.synthesis.grounded.clustering import (
     is_proper_token,
     strict_token_match,
 )
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [(None, "off"), ("0", "off"), ("shadow", "shadow"), ("1", "on"), ("bogus", "off")],
-)
-def test_flag_modes(monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str) -> None:
-    for env, fn in (
-        ("LEDGER_SEED_STRICT", seed_strict_mode),
-        ("LEDGER_ASSIGN_STRONG_ANCHOR", assign_strong_anchor_mode),
-    ):
-        if raw is None:
-            monkeypatch.delenv(env, raising=False)
-        else:
-            monkeypatch.setenv(env, raw)
-        assert fn() == expected
 
 
 class TestRoundupSsot:
@@ -60,11 +40,7 @@ class TestStrictTokens:
         assert not strict_token_match({"アララ"})
 
 
-def _expand(mode: str | None, monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    if mode is None:
-        monkeypatch.delenv("LEDGER_SEED_STRICT", raising=False)
-    else:
-        monkeypatch.setenv("LEDGER_SEED_STRICT", mode)
+def _expand() -> list[str]:
     pool: list[dict[str, object]] = [
         {"article_id": "s", "title": "甲社で不正アクセス 情報漏洩の可能性"},
         {"article_id": "x", "title": "乙社で不正アクセス 情報漏洩を公表"},
@@ -79,17 +55,11 @@ def _expand(mode: str | None, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     )
 
 
-def test_seed_strict_flag_equivalence(monkeypatch: pytest.MonkeyPatch) -> None:
-    off = _expand(None, monkeypatch)
-    assert off == _expand("0", monkeypatch)
-    assert off == _expand("shadow", monkeypatch)  # shadow は結果不変
-    assert "x" in off
-    strict = _expand("1", monkeypatch)
-    assert strict == ["s"]
+def test_seed_strict_drops_generic_and_roundup() -> None:
+    assert _expand() == ["s"]
 
 
-def test_seed_strict_excludes_many_victim_orgs(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LEDGER_SEED_STRICT", "1")
+def test_seed_strict_excludes_many_victim_orgs() -> None:
     pool: list[dict[str, object]] = [
         {"article_id": "s", "title": "a"},
         {"article_id": "m", "title": "b"},
@@ -156,19 +126,13 @@ class TestStrongAnchor:
             rule="token", domain="cyber_incident", shared_strong=("cve:C",)
         )
 
-    def test_flag_modes(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_blocks_weak_cyber_only(self) -> None:
         matched = (_sit("cyber_incident"), "nation")
-        monkeypatch.setenv("LEDGER_ASSIGN_STRONG_ANCHOR", "0")
-        assert not strong_anchor_blocks(matched, _art())
-        monkeypatch.setenv("LEDGER_ASSIGN_STRONG_ANCHOR", "shadow")
-        assert not strong_anchor_blocks(matched, _art())
-        monkeypatch.setenv("LEDGER_ASSIGN_STRONG_ANCHOR", "1")
         assert strong_anchor_blocks(matched, _art())
         assert not strong_anchor_blocks((_sit("geopolitical"), "nation"), _art())
         assert not strong_anchor_blocks(None, _art())
 
-    def test_relevant_by_name_not_dropped(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LEDGER_ASSIGN_STRONG_ANCHOR", "1")
+    def test_relevant_by_name_not_dropped(self) -> None:
         art = ArticleKeys(
             article_id="a1",
             title="WordPress プラグインの脆弱性",
@@ -189,8 +153,7 @@ class TestStrongAnchor:
         assert strong_anchor_blocks((_sit("cyber_incident"), "token"), art)
 
 
-def test_seed_relevance_before_roundup_exclusion(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LEDGER_SEED_STRICT", "1")
+def test_seed_relevance_before_roundup_exclusion() -> None:
     pool: list[dict[str, object]] = [
         {"article_id": "s", "title": "アララ で不正アクセス"},
         {"article_id": "m", "title": "週刊ダイジェスト アララ 大阪市"},
@@ -209,24 +172,21 @@ def test_seed_relevance_before_roundup_exclusion(monkeypatch: pytest.MonkeyPatch
     assert "m" in out  # 固有名の一致を、まとめ・多数の被害組織の除外より先に見る
 
 
-class TestShadowFailuresNeverRaise:
-    """レビュー H1/M2/M3/L1/L2: 旗の経路は台帳の run を落とさない。"""
+class TestFailuresNeverRaise:
+    """判定の失敗は台帳の run を落とさない。"""
 
-    def test_strong_anchor_failure_falls_back(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_strong_anchor_failure_falls_back(self) -> None:
         from unittest.mock import MagicMock
 
         store = MagicMock()
         store.latest_revision.side_effect = RuntimeError("db down")
-        for mode in ("shadow", "1"):
-            monkeypatch.setenv("LEDGER_ASSIGN_STRONG_ANCHOR", mode)
-            assert not strong_anchor_blocks((_sit("cyber_incident"), "token"), _art(), store=store)
+        assert not strong_anchor_blocks((_sit("cyber_incident"), "token"), _art(), store=store)
 
-    def test_claim_cached_per_situation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_claim_cached_per_situation(self) -> None:
         from unittest.mock import MagicMock
 
         from src.assessment.assign_strong_anchor import StrongAnchorRun
 
-        monkeypatch.setenv("LEDGER_ASSIGN_STRONG_ANCHOR", "shadow")
         store = MagicMock()
         store.latest_revision.return_value = None
         run = StrongAnchorRun(store)
@@ -236,28 +196,6 @@ class TestShadowFailuresNeverRaise:
         provided = StrongAnchorRun(store, {"s1": "x"})
         provided.claim("s1")
         assert store.latest_revision.call_count == 1
-
-    def test_shadow_log_after_gate_and_deduped(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from unittest.mock import patch
-
-        from src.assessment.assign_strong_anchor import StrongAnchorRun
-
-        monkeypatch.setenv("LEDGER_ASSIGN_STRONG_ANCHOR", "shadow")
-        sit = _sit("cyber_incident")
-        sid = sit.row.situation_id
-        run = StrongAnchorRun(None, {sid: ""})
-        with patch("src.assessment.assign_strong_anchor._log") as log:
-            for _ in range(2):
-                strong_anchor_blocks((sit, "token"), _art(), run=run, defer_shadow_log=True)
-            assert not log.info.called  # 関門の前は出さない
-            run.flush_shadow({sid: ["a1"]})
-            run.flush_shadow({sid: ["a1"]})
-            assert log.info.call_count == 1
-        run2 = StrongAnchorRun(None, {sid: ""})
-        with patch("src.assessment.assign_strong_anchor._log") as log:
-            strong_anchor_blocks((sit, "token"), _art(), run=run2, defer_shadow_log=True)
-            run2.flush_shadow({sid: []})  # 関門で落ちた
-            assert not log.info.called
 
     def test_cyber_domain_ssot(self) -> None:
         from src.synthesis.grounded.hypotheses import is_cyber_domain
@@ -273,29 +211,7 @@ class TestShadowFailuresNeverRaise:
             raise RuntimeError("x")
 
         monkeypatch.setattr(c, "_strict_keeps", boom)
-        off = _expand(None, monkeypatch)
-        monkeypatch.setattr(c, "_strict_keeps", boom)
-        for mode in ("shadow", "1"):
-            assert _expand(mode, monkeypatch) == off
-
-    def test_seed_strict_shadow_log_only_when_dropped(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from unittest.mock import patch
-
-        with patch("src.synthesis.grounded.clustering._log") as log:
-            _expand("shadow", monkeypatch)  # r が落ちる
-            assert log.info.called
-        with patch("src.synthesis.grounded.clustering._log") as log:
-            monkeypatch.setenv("LEDGER_SEED_STRICT", "shadow")
-            expand_claim_sources(
-                claim_text="x",
-                seed_ids=("s",),
-                pool=[{"article_id": "s", "title": "a"}],
-                entities_by_id={},
-                max_sources=3,
-            )
-            assert not log.info.called
+        assert "x" in _expand()
 
 
 def test_roundup_kind_single_source() -> None:

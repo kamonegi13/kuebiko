@@ -10,11 +10,8 @@ import pytest
 
 from src.assessment import claim_guard
 from src.assessment.claim_guard import (
-    DIRECTION_GATE_ENV,
-    SUBJECT_GATE_ENV,
     apply_direction_gate,
     direction_conflict,
-    direction_gate_mode,
     direction_hint,
     guard_claim,
 )
@@ -27,12 +24,6 @@ QUESTION = "日本の重要インフラに対する諜報・情報窃取は悪�
 PREV_CLAIM = "日本の重要インフラに対する諜報・情報窃取は横ばいで推移している。"
 DENY = "日本の重要インフラに対する諜報・情報窃取が悪化していると判断する直接的な証拠は乏しい。"
 GOOD = "日本の重要インフラに対する諜報・情報窃取は、攻撃の継続が重なり悪化の傾向にあると判断する。"
-
-
-@pytest.fixture(autouse=True)
-def _env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(SUBJECT_GATE_ENV, "on")
-    monkeypatch.delenv(DIRECTION_GATE_ENV, raising=False)
 
 
 def _prev() -> RevisionRow:
@@ -124,35 +115,8 @@ def test_non_assertive_hypotheses_are_out_of_scope(hid: str) -> None:
     assert direction_hint(hid) == ""
 
 
-def test_mode_defaults_to_shadow_and_rejects_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert direction_gate_mode() == "shadow"
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "bogus")
-    assert direction_gate_mode() == "shadow"
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "1")
-    assert direction_gate_mode() == "shadow"
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
-    assert direction_gate_mode() == "on"
-
-
 @pytest.mark.asyncio
-async def test_shadow_keeps_claim_and_notes() -> None:
-    llm = _llm(GOOD)
-    j, note = await _gate(llm, _j(DENY))
-    assert j.claim == DENY
-    assert "記録のみ" in note
-    llm.generate_structured.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_off_is_noop(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "off")
-    j, note = await _gate(_llm(), _j(DENY))
-    assert (j.claim, note) == (DENY, "")
-
-
-@pytest.mark.asyncio
-async def test_non_flip_on_rewrites_with_dedicated_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_non_flip_on_rewrites_with_dedicated_prompt() -> None:
     llm = _llm(GOOD)
     j, note = await _gate(llm, _j(DENY), flip=False)
     assert j.claim == GOOD
@@ -162,29 +126,10 @@ async def test_non_flip_on_rewrites_with_dedicated_prompt(monkeypatch: pytest.Mo
 
 
 @pytest.mark.asyncio
-async def test_non_flip_on_holds_previous_when_still_conflicting(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_non_flip_on_holds_previous_when_still_conflicting() -> None:
     j, note = await _gate(_llm("悪化を示す証拠は観測されていない。"), _j(DENY), flip=False)
     assert j.claim == PREV_CLAIM
     assert "前回を保持" in note
-
-
-@pytest.mark.asyncio
-async def test_non_flip_shadow_logs_once_per_day_per_situation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    claim_guard._logged_stuck.clear()
-    calls: list[str] = []
-    monkeypatch.setattr(claim_guard._log, "warning", lambda event, **kw: calls.append(event))
-    for _ in range(3):
-        j, note = await _gate(_llm(), _j(DENY), flip=False)
-        assert (j.claim, note) == (DENY, "")
-    assert calls.count("claim_direction_gate_nonflip") == 1
-    claim_guard._logged_stuck["s-1"] = "2000-01-01"  # 日付が変われば再び出す
-    await _gate(_llm(), _j(DENY), flip=False)
-    assert calls.count("claim_direction_gate_nonflip") == 2
 
 
 @pytest.mark.parametrize(
@@ -213,10 +158,7 @@ def test_null_view_consistent_claim_does_not_conflict(hid: str, claim: str) -> N
 
 
 @pytest.mark.asyncio
-async def test_on_retries_once_with_direction_and_adopts_consistent_claim(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_on_retries_once_with_direction_and_adopts_consistent_claim() -> None:
     llm = _llm(GOOD)
     j, note = await _gate(llm, _j(DENY))
     assert j.claim == GOOD
@@ -226,10 +168,7 @@ async def test_on_retries_once_with_direction_and_adopts_consistent_claim(
 
 
 @pytest.mark.asyncio
-async def test_on_holds_previous_claim_when_retry_still_conflicts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_on_holds_previous_claim_when_retry_still_conflicts() -> None:
     llm = _llm("悪化を示す証拠は観測されていない。")
     j, note = await _gate(llm, _j(DENY))
     assert j.claim == PREV_CLAIM
@@ -238,8 +177,7 @@ async def test_on_holds_previous_claim_when_retry_still_conflicts(
 
 
 @pytest.mark.asyncio
-async def test_on_holds_previous_claim_when_retry_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_on_holds_previous_claim_when_retry_fails() -> None:
     llm = AsyncMock()
     llm.generate_structured.side_effect = RuntimeError("boom")
     j, _ = await _gate(llm, _j(DENY))
@@ -247,8 +185,7 @@ async def test_on_holds_previous_claim_when_retry_fails(monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
-async def test_consistent_claim_passes_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_consistent_claim_passes_without_llm() -> None:
     llm = _llm()
     j, note = await _gate(llm, _j(GOOD))
     assert (j.claim, note) == (GOOD, "")
@@ -256,10 +193,7 @@ async def test_consistent_claim_passes_without_llm(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.asyncio
-async def test_guard_claim_applies_direction_gate_after_incremental_claim(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_guard_claim_applies_direction_gate_after_incremental_claim() -> None:
     llm = _llm(GOOD)
     res = await guard_claim(
         llm=llm, j=_j(DENY), prev=_prev(), question=QUESTION, title="T", flip_confirmed=True
@@ -289,15 +223,12 @@ def test_rewrite_prompt_is_unchanged_when_direction_hint_is_empty() -> None:
 
 
 @pytest.mark.asyncio
-async def test_stuck_rewrite_prompt_carries_confidence_and_whole_supporting_excerpts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_stuck_rewrite_prompt_carries_confidence_and_whole_supporting_excerpts() -> None:
     """固着の書き直しにも確度と supports の抜粋を渡す (抜粋は字数で切らない、4 件まで)。"""
     from dataclasses import replace
 
     from src.synthesis.grounded.estimate import EvidenceItem
 
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
     long_excerpt = "長い引用" * 60  # 240 字 (反転の書き直しの上限 120 字を越える)
     evidence = (
         EvidenceItem("a1", "unknown", "unattributed", long_excerpt, "supports"),
@@ -341,8 +272,7 @@ def test_flip_rewrite_with_direction_keeps_whole_excerpt_and_shape_rule() -> Non
 
 
 @pytest.mark.asyncio
-async def test_stuck_rewrite_prompt_carries_shape_rule(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
+async def test_stuck_rewrite_prompt_carries_shape_rule() -> None:
     llm = _llm(GOOD)
     await _gate(llm, _long_evidence_judgment(), flip=False)
     prompt = llm.generate_structured.await_args.args[0]
@@ -350,9 +280,8 @@ async def test_stuck_rewrite_prompt_carries_shape_rule(monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
-async def test_evidence_rule_is_omitted_when_no_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_evidence_rule_is_omitted_when_no_excerpt() -> None:
     """抜粋が 0 件なら証拠の扱いの節を出さない (形の規則は残す)。"""
-    monkeypatch.setenv(DIRECTION_GATE_ENV, "on")
     llm = _llm(GOOD)
     await _gate(llm, _j(DENY), flip=False)
     prompt = llm.generate_structured.await_args.args[0]

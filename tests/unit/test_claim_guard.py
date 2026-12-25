@@ -9,8 +9,6 @@ import pytest
 
 from src.assessment import claim_guard
 from src.assessment.claim_guard import (
-    REWRITE_FLAG_ENV,
-    SUBJECT_GATE_ENV,
     apply_subject_gate,
     guard_claim,
     question_subject_nations,
@@ -24,10 +22,13 @@ NEW_CLAIM = "日本の重要インフラへの事前配置は横ばいで、新�
 
 
 @pytest.fixture(autouse=True)
-def _subject_gate_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    """関門の挙動を確かめるテストは on で回す (既定 shadow の検証は個別に env を消す)。"""
-    monkeypatch.setenv(SUBJECT_GATE_ENV, "on")
-    monkeypatch.setenv("LEDGER_CLAIM_DIRECTION_GATE", "off")  # 向きの関門は別ファイルで検証
+def _no_direction_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """向きの関門は test_claim_direction_gate.py で検証する (ここは主語の関門・反転書換のみ)。"""
+
+    async def _noop(**kw: Any) -> tuple[KeyJudgment, str]:
+        return kw["j"], ""
+
+    monkeypatch.setattr(claim_guard, "apply_direction_gate", _noop)
 
 
 def _prev(claim: str = OLD_CLAIM) -> RevisionRow:
@@ -117,17 +118,6 @@ async def test_keeps_claim_when_rewrite_is_empty() -> None:
 
 
 @pytest.mark.asyncio
-async def test_flag_off_skips_rewrite(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(REWRITE_FLAG_ENV, "0")
-    llm = _llm(NEW_CLAIM)
-
-    res = await _guard(llm, _j())
-
-    assert res.judgment.claim == OLD_CLAIM
-    llm.generate_structured.assert_not_awaited()
-
-
-@pytest.mark.asyncio
 async def test_skips_rewrite_when_llm_already_revised_claim() -> None:
     llm = _llm("別の文")
 
@@ -187,38 +177,6 @@ def test_non_japan_question_uses_its_own_nations() -> None:
     assert question_subject_nations(QUESTION) == frozenset({"JP"})
 
 
-def test_subject_gate_defaults_to_shadow_and_keeps_new_claim(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv(SUBJECT_GATE_ENV, raising=False)
-
-    j, note = apply_subject_gate(_j(claim="台湾で活動が活発化している"), _prev(), QUESTION)
-
-    assert j.claim == "台湾で活動が活発化している"
-    assert "記録のみ" in note
-
-
-def test_subject_gate_off_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(SUBJECT_GATE_ENV, "off")
-
-    j, note = apply_subject_gate(_j(claim="台湾で活動が活発化している"), _prev(), QUESTION)
-
-    assert j.claim == "台湾で活動が活発化している"
-    assert note == ""
-
-
-@pytest.mark.asyncio
-async def test_shadow_gate_accepts_rewrite_that_drops_subject(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(SUBJECT_GATE_ENV, "shadow")
-
-    res = await _guard(_llm("台湾では事前配置が横ばいである"), _j())
-
-    assert res.judgment.claim == "台湾では事前配置が横ばいである"
-    assert any("記録のみ" in n for n in res.notes)
-
-
 @pytest.mark.parametrize(
     "claim",
     [
@@ -268,12 +226,3 @@ def test_prior_view_drops_internal_claim_for_standing_only_when_requested() -> N
     assert reset.claim == claim_guard.CLAIM_RESET_PLACEHOLDER
     assert kept.claim == dirty.claim
     assert clean.claim == OLD_CLAIM
-
-
-def test_claim_reset_flag_defaults_on_and_can_be_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv(claim_guard.RESET_FLAG_ENV, raising=False)
-    assert claim_guard.claim_reset_enabled() is True
-    monkeypatch.setenv(claim_guard.RESET_FLAG_ENV, "0")
-    assert claim_guard.claim_reset_enabled() is False

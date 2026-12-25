@@ -1,4 +1,4 @@
-"""改訂の含意・指標・欠けている証拠の関門 (LEDGER_IMPL_GROUNDING)。"""
+"""改訂の含意・指標・欠けている証拠の関門。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import pytest
 
 from src.assessment import revision_grounding as rg
 from src.assessment.revision_grounding import (
-    IMPL_FLAG_ENV,
     GateContext,
     apply_revision_gates,
     find_violations,
@@ -94,19 +93,6 @@ def _prev(**kw: str) -> RevisionRow:
     return RevisionRow(**{**base, **kw})  # type: ignore[arg-type]
 
 
-def test_flag_defaults_to_zero(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(IMPL_FLAG_ENV, raising=False)
-    assert rg.impl_grounding_mode() == "0"
-    monkeypatch.setenv(IMPL_FLAG_ENV, "bogus")
-    assert rg.impl_grounding_mode() == "0"
-
-
-def test_flag_zero_returns_same_object(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(IMPL_FLAG_ENV, raising=False)
-    a = _analysis(implication="CVE-9999-0001 が悪用された。", indicators=("A", "A"))
-    assert apply_revision_gates(a, _ctx(), _prev()) is a
-
-
 def test_grounded_sentence_has_no_violation() -> None:
     assert find_violations("ShadowCrew は 4,708 件を窃取した。", _ctx(), check_terms=True) == []
 
@@ -136,16 +122,7 @@ def test_internal_wording_is_violation() -> None:
     )
 
 
-def test_shadow_logs_but_keeps_output(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(IMPL_FLAG_ENV, "shadow")
-    a = _analysis(implication="CVE-2026-9999 が悪用された。", indicators=("A", "A"))
-    out = apply_revision_gates(a, _ctx(), _prev())
-    assert out.implication == a.implication
-    assert out.indicators == ("A", "A")
-
-
-def test_on_drops_violating_sentence_and_dedupes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(IMPL_FLAG_ENV, "1")
+def test_on_drops_violating_sentence_and_dedupes() -> None:
     a = _analysis(
         implication="ShadowCrew は窃取した。CVE-2026-9999 が悪用された。",
         indicators=("監視する Ａ", "監視する A", "Zephyr の観測"),
@@ -157,8 +134,7 @@ def test_on_drops_violating_sentence_and_dedupes(monkeypatch: pytest.MonkeyPatch
     assert out.missing_evidence == ("欠けている証拠",)
 
 
-def test_on_keeps_previous_when_everything_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(IMPL_FLAG_ENV, "1")
+def test_on_keeps_previous_when_everything_dropped() -> None:
     a = _analysis(implication="CVE-2026-9999 が悪用された。", indicators=("Zephyr の観測",))
     out = apply_revision_gates(a, _ctx(owners=_FOREIGN), _prev())
     assert out.implication == "前回の含意。"
@@ -240,20 +216,15 @@ def test_ascii_generic_words_are_not_proper_nouns() -> None:
 
 
 def test_gate_failure_does_not_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
-    for mode in ("shadow", "1"):
-        monkeypatch.setenv(IMPL_FLAG_ENV, mode)
+    def boom(*a: object, **k: object) -> list[object]:
+        raise RuntimeError("x")
 
-        def boom(*a: object, **k: object) -> list[object]:
-            raise RuntimeError("x")
-
-        monkeypatch.setattr(rg, "find_violations", boom)
-        a = _analysis(implication="何か。", indicators=("A",))
-        assert apply_revision_gates(a, _ctx(), _prev()) is a
+    monkeypatch.setattr(rg, "find_violations", boom)
+    a = _analysis(implication="何か。", indicators=("A",))
+    assert apply_revision_gates(a, _ctx(), _prev()) is a
 
 
-def test_gate_analysis_context_failure_returns_original(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(IMPL_FLAG_ENV, "shadow")
-
+def test_gate_analysis_context_failure_returns_original() -> None:
     class _BadRepo:
         def get_article_grounding(self, article_id: str) -> dict[str, object] | None:
             raise RuntimeError("db")
