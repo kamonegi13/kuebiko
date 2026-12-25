@@ -81,41 +81,24 @@ class TestNormalizeOrg:
         assert org_keys(["Foo株式会社", "Foo", " "]) == ["foo"]
 
 
-class TestVictimOrgV2:
-    def test_flag_off_keeps_legacy_exact_match(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("DEDUP_VICTIM_ORG_V2", raising=False)
-        _seed(repo, "prev", orgs=["Example商事株式会社"])
-        msg = _msg(metadata={"victim_orgs": ["Example商事"]})
-        assert (
-            check_victim_org_duplicate(msg=msg, art_id="new", channel="c", dedup_repo=repo) is None
-        )
-
-    def test_on_matches_across_corporate_form(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", "1")
+class TestVictimOrgUnified:
+    def test_matches_across_corporate_form(self, repo: RunHistoryRepository) -> None:
         _seed(repo, "prev", orgs=["Example商事株式会社"])
         msg = _msg(metadata={"victim_orgs": ["Example商事"]})
         res = check_victim_org_duplicate(msg=msg, art_id="new", channel="c", dedup_repo=repo)
         assert res is not None
         assert res.prior_article_id == "prev"
 
-    def test_shadow_delivers_but_keeps_legacy_decision(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+    def test_secondary_vendor_org_does_not_suppress_different_primary_victim(
+        self, repo: RunHistoryRepository
     ) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", "shadow")
-        _seed(repo, "prev", orgs=["Example商事株式会社"])
-        msg = _msg(metadata={"victim_orgs": ["Example商事"]})
+        _seed(repo, "prev", orgs=["カシオ", "Yotpo"])
+        msg = _msg(metadata={"victim_orgs": ["レンズアップル", "Yotpo"]})
         assert (
             check_victim_org_duplicate(msg=msg, art_id="new", channel="c", dedup_repo=repo) is None
         )
 
-    def test_roundup_prior_is_skipped_to_find_real_root(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", "1")
+    def test_roundup_prior_is_skipped_to_find_real_root(self, repo: RunHistoryRepository) -> None:
         _seed(repo, "real", orgs=["Example Hosting"], hours_ago=8)
         _seed(repo, "roundup", orgs=["Example Hosting"], kind="roundup", hours_ago=7.9)
         msg = _msg(metadata={"victim_orgs": ["Example Hosting"]})
@@ -123,20 +106,14 @@ class TestVictimOrgV2:
         assert res is not None
         assert res.prior_article_id == "real"
 
-    def test_only_roundup_prior_is_not_a_root(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", "1")
+    def test_only_roundup_prior_is_not_a_root(self, repo: RunHistoryRepository) -> None:
         _seed(repo, "roundup", orgs=["Example Hosting"], kind="roundup")
         msg = _msg(metadata={"victim_orgs": ["Example Hosting"]})
         assert (
             check_victim_org_duplicate(msg=msg, art_id="new", channel="c", dedup_repo=repo) is None
         )
 
-    def test_same_run_second_article_is_suppressed(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", "1")
+    def test_same_run_second_article_is_suppressed(self, repo: RunHistoryRepository) -> None:
         seen: dict[str, str] = {}
         first = _msg(metadata={"victim_orgs": ["Example Agency"]})
         second = _msg(metadata={"victim_orgs": ["Example Agency"]})
@@ -151,9 +128,8 @@ class TestVictimOrgV2:
         assert r2.prior_article_id == "a1"
 
     def test_leak_listing_with_many_orgs_is_not_remembered(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+        self, repo: RunHistoryRepository
     ) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", "1")
         seen: dict[str, str] = {}
         many = _msg(metadata={"victim_orgs": [f"Org{i}" for i in range(10)]})
         check_victim_org_duplicate(
@@ -161,10 +137,7 @@ class TestVictimOrgV2:
         )
         assert seen == {}
 
-    def test_non_incident_category_is_ignored(
-        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_ORG_V2", "1")
+    def test_non_incident_category_is_ignored(self, repo: RunHistoryRepository) -> None:
         _seed(repo, "prev", orgs=["Example Hosting"])
         msg = _msg(category="advisory", metadata={"victim_orgs": ["Example Hosting"]})
         assert (

@@ -57,8 +57,7 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_stale_regen_shadow",
     "eventnews_unit_swap",
     # 11-28: 投稿直前の重複判定の 2 つの再設計 (dedup_v2 / dedup_strict) の影の記録
-    "dedup_strict_shadow",
-    "victim_org_dedup_v2_shadow",
+    # 12-25: dedup 4 旗 (PRIMARY/ROOT_DELIVERED/VICTIM_ORG_V2/CVE_SET) を整理・一本化
     # 11-28: 状況総括・台帳の出力監査 (docs/output_audit_1128_synthesis.md) の直し
     "ledger_seed_cluster_filter_shadow",
     # 11-29: 開設の seed の問い (LEDGER_SEED_PROBE、evidence_link_probe の seed の層)

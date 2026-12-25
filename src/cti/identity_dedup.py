@@ -47,21 +47,16 @@ from src.cti.dedup_key import extract_cve_id
 from src.cti.dedup_strict import (
     VICTIM_LISTING_MIN,
     DedupStrictOptions,
-    clean_victims,
     dedup_logs_quiet,
-    is_listing,
-    primary_victims_match,
 )
 from src.cti.dedup_v2 import (
     IN_RUN_MAX_ORGS,
     find_recent_org_match,
     org_keys,
-    victim_org_v2_mode,
 )
-from src.cti.entity_dedup import find_recent_victim_org_duplicate
 from src.cti.victim_org_filter import PROTECTED_CATEGORIES
 from src.logging_config import get_logger
-from src.storage.run_history import ArticleRecord, RunHistoryRepository
+from src.storage.run_history import RunHistoryRepository
 from src.tools.article_model import Article
 from src.tools.discord_publisher import BriefingMessage
 
@@ -313,91 +308,15 @@ def check_victim_org_duplicate(
     victim_orgs = msg.metadata.get("victim_orgs") or []
     if not isinstance(victim_orgs, list):
         return None
-    v2_mode = victim_org_v2_mode()
-    if v2_mode == "1":
-        return _victim_org_v2_gate(
-            art_id,
-            channel,
-            victim_orgs,
-            dedup_repo,
-            seen_victim_orgs,
-            record_only=False,
-            options=options,
-        )
-    try:
-        if options.victim_primary:
-            match = _find_primary_victim_match(
-                dedup_repo, victim_orgs, art_id=art_id, delivered_only=options.root_delivered
-            )
-        else:
-            match = find_recent_victim_org_duplicate(
-                dedup_repo,
-                victim_orgs,
-                within_hours=_VICTIM_ORG_DEDUP_WITHIN_HOURS,
-                exclude_article_id=art_id,
-                delivered_only=options.root_delivered,
-            )
-    except Exception as e:  # noqa: BLE001 — DB 障害等でも投稿ループ自体は継続する
-        _log.warning(
-            "victim_org_dedup_lookup_failed",
-            article_id=art_id,
-            error=f"{type(e).__name__}: {e}",
-        )
-        return None
-    if match is None:
-        if v2_mode == "shadow":
-            _victim_org_v2_gate(
-                art_id,
-                channel,
-                victim_orgs,
-                dedup_repo,
-                seen_victim_orgs,
-                record_only=True,
-                options=options,
-            )
-        return None
-    matched_org, prior = match
-    _info(
-        "victim_org_dedup_skipped",
-        article_id=art_id,
-        requested_channel=channel,
-        victim_org=matched_org,
-        prior_article_id=prior.article_id,
-        prior_channel=prior.posted_channel,
+    return _victim_org_v2_gate(
+        art_id,
+        channel,
+        victim_orgs,
+        dedup_repo,
+        seen_victim_orgs,
+        record_only=False,
+        options=options,
     )
-    return DedupGateResult(
-        f"victim_org dedup: prior post {_VICTIM_ORG_DEDUP_WITHIN_HOURS}h "
-        f"(org={matched_org}, article={prior.article_id})",
-        prior_article_id=_root_id(prior),
-    )
-
-
-def _find_primary_victim_match(
-    repo: RunHistoryRepository, victim_orgs: list[object], *, art_id: str, delivered_only: bool
-) -> tuple[str, ArticleRecord] | None:
-    """主たる被害組織どうしの一致 (``DEDUP_VICTIM_PRIMARY``、従来の完全一致の照合器の上)。
-
-    一覧の記事は照合しない。
-    """
-    victims = clean_victims(victim_orgs)
-    if not victims or is_listing(victims):
-        return None
-    primary = victims[0]
-    candidates = repo.recent_posted_articles_by_victim_org(
-        primary,
-        within_hours=_VICTIM_ORG_DEDUP_WITHIN_HOURS,
-        exclude_article_id=art_id,
-        delivered_only=delivered_only,
-        limit=_VICTIM_PRIMARY_CANDIDATES,
-    )
-    if not candidates:
-        return None
-    kinds = repo.get_article_kinds([c.article_id for c in candidates])
-    for prior in candidates:
-        root_victims = repo.get_victim_orgs_ordered(prior.article_id)
-        if primary_victims_match(victims, root_victims, kinds.get(prior.article_id)):
-            return primary, prior
-    return None
 
 
 def _in_run_org_match(

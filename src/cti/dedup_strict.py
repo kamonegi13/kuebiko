@@ -1,40 +1,18 @@
-"""配信直前の重複判定の根の厳格化 (2026-11-28、配信面の監査 P1・P2)。
+"""配信直前の重複判定の厳格化ヘルパ (2026-12-25 一本化・常時 ON)。
 
-2 つの旗 (どちらも ``0`` / ``shadow`` / ``1``、コードの既定 0 = 従来と同一):
-
-- ``DEDUP_VICTIM_PRIMARY`` (P1): victim_org 層は新しい記事の**主たる被害組織** (被害組織の列の
-  先頭) と根の主たる被害組織 (保存順の先頭) が一致するときだけ抑止する。従来は列の**どれか**が
-  根の列の**どれか**と一致すれば抑止し、本文で触れた委託先・子会社・一覧の掲載組織で別の
-  被害の大きな記事が消えていた (48 件中 9〜10 件)。どちらかの被害組織が
-  ``VICTIM_LISTING_MIN`` 以上 (一覧・掲載・まとめ) なら照合しない。根の種別が roundup / stats
-  なら抑止しない (まとめ記事の免除は stats に効いていなかった)。
-- ``DEDUP_ROOT_DELIVERED`` (P2): 4 層すべてで、根の候補を**実際に配信した記事**
-  (``posted_channel IS NOT NULL``) に限る。抑止された記事も status='posted' で分析に残るため、
-  誤って抑止された記事が次の記事の根になり、同じ事象が一度も配信されない連鎖が起きていた。
-  同じ run の中の鍵も、抑止された記事が登録したものは根にしない (``forget_roots``)。
-
-``shadow`` は判定を変えず、厳格な判定を別に計算してログ ``dedup_strict_shadow`` に出す
-(``src/pipeline/dedup_strict_shadow.py``)。影の計算の間は各層のログ (``*_dedup_skipped`` 等と
-``DEDUP_VICTIM_ORG_V2`` / ``DEDUP_CVE_SET`` の影の記録) を ``quiet_dedup_logs`` で黙らせる —
-本番の判定のログと二重にならないように。
-
-``src/cti/dedup_v2.py`` (``DEDUP_VICTIM_ORG_V2`` / ``DEDUP_CVE_SET``) との組み合わせの順序は
-``src/cti/identity_dedup.py`` の冒頭に書く。
+- 主たる被害組織 (列の先頭) どうしの一致・一覧 (``VICTIM_LISTING_MIN`` 以上) 除外・
+  ``roundup`` / ``stats`` 根の除外
+- 全 4 層で配信済み根 (``posted_channel IS NOT NULL``) のみに限定し、抑止した記事の
+  同一 run 内の鍵を ``forget_roots`` で外す
+(旧 ``DEDUP_VICTIM_PRIMARY`` / ``DEDUP_ROOT_DELIVERED`` / ``DEDUP_VICTIM_ORG_V2`` を統合。)
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterator, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-
-VICTIM_PRIMARY_ENV = "DEDUP_VICTIM_PRIMARY"
-ROOT_DELIVERED_ENV = "DEDUP_ROOT_DELIVERED"
-MODE_OFF = "0"
-MODE_SHADOW = "shadow"
-MODE_ON = "1"
 
 #: 被害組織がこの数以上の記事 (一覧・リークサイトの掲載・まとめ) は victim_org 層で照合しない
 VICTIM_LISTING_MIN = 3
@@ -59,42 +37,16 @@ def dedup_logs_quiet() -> bool:
     return _QUIET.get()
 
 
-def _mode(name: str) -> str:
-    raw = os.environ.get(name, MODE_OFF).strip().lower()
-    if raw in ("1", "on", "true"):
-        return MODE_ON
-    if raw == MODE_SHADOW:
-        return MODE_SHADOW
-    return MODE_OFF
-
-
 @dataclass(frozen=True)
 class DedupStrictOptions:
-    """ゲートの厳格化の組。既定 = 従来の判定。"""
+    """ゲートの厳格化の組。既定 = 一本化後の常時 ON 規則。"""
 
-    root_delivered: bool = False
-    victim_primary: bool = False
+    root_delivered: bool = True
+    victim_primary: bool = True
 
     @property
     def is_default(self) -> bool:
-        return not (self.root_delivered or self.victim_primary)
-
-
-def primary_options() -> DedupStrictOptions:
-    """本番の判定に使う組 (旗が ``1`` のものだけ)。"""
-    return DedupStrictOptions(
-        root_delivered=_mode(ROOT_DELIVERED_ENV) == MODE_ON,
-        victim_primary=_mode(VICTIM_PRIMARY_ENV) == MODE_ON,
-    )
-
-
-def shadow_options() -> DedupStrictOptions | None:
-    """影で計算する組 (旗が ``shadow`` か ``1``)。本番の組と同じなら None (計算しない)。"""
-    shadow = DedupStrictOptions(
-        root_delivered=_mode(ROOT_DELIVERED_ENV) != MODE_OFF,
-        victim_primary=_mode(VICTIM_PRIMARY_ENV) != MODE_OFF,
-    )
-    return None if shadow == primary_options() else shadow
+        return self.root_delivered and self.victim_primary
 
 
 def _norm(name: str) -> str:
@@ -147,20 +99,13 @@ def forget_roots(seen: MutableMapping[str, str] | set[str], art_id: str) -> None
 
 
 __all__ = [
-    "MODE_OFF",
-    "MODE_ON",
-    "MODE_SHADOW",
-    "ROOT_DELIVERED_ENV",
     "ROOT_EXEMPT_KINDS",
     "VICTIM_LISTING_MIN",
-    "VICTIM_PRIMARY_ENV",
     "DedupStrictOptions",
     "clean_victims",
     "dedup_logs_quiet",
     "forget_roots",
     "is_listing",
-    "primary_options",
     "primary_victims_match",
     "quiet_dedup_logs",
-    "shadow_options",
 ]

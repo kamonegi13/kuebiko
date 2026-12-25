@@ -177,15 +177,6 @@ flags:
   decide_by: null
   decision: '12-12 本番で v3 (利用者承認)。DEDUP_PAIR_PROBE=1 の問いを 4 択の問い v3 (Gemma 4 の書式) に替える。12-12 の追補 (dedup_suppression_1212 §5): 同じ 117 組で v3 は 外す側の別 97.2%・抑止のまま側の同一 86.4% (v2 は 98.2%・66.1%)・AUC 0.975 (v2 は 0.914)・残る抑止の誤り (重み付き) 8.9% (v2 22.9%)。事前登録の 2 条件を満たす。適用は利用者判断'
   doc: docs/replay_prereg/dedup_suppression_1212.md §5
-- name: DEDUP_VICTIM_ORG_V2
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-05'
-  decision: shadow の記録で外れる組を週 10 組抜いて裁定 (別事案が 1 割未満なら 1)
-  doc: CLAUDE.md §7 (11-28)
 - name: LEDGER_SEED_CLUSTER_FILTER
   code_default: '0'
   compose_default: 'shadow'
@@ -258,24 +249,6 @@ flags:
   decide_by: null
   decision: 12-25 全体設計 (eventnews-v9-slim + 2+ 記事専用 discrepancy_check へ分離)。n21b 学習・層化評価後に有効化判断 (別承認)
   doc: docs/design/kuebiko_holistic_pipeline_redesign_1225.md
-- name: DEDUP_ROOT_DELIVERED
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: null
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-05'
-  decision: '§A の Opus 判定 (外す組の 80% 以上が配信すべき・残す組の 85% 以上が正しい) で 1 か判断'
-  doc: 'docs/replay_prereg/delivery_audit_fixes_1128.md §A'
-- name: DEDUP_VICTIM_PRIMARY
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: null
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-05'
-  decision: '§A の Opus 判定 (DEDUP_ROOT_DELIVERED と同じ線) で 1 か判断'
-  doc: 'docs/replay_prereg/delivery_audit_fixes_1128.md §A'
 - name: DEEPDIVE_ML_PREFILTER
   code_default: null
   compose_default: null

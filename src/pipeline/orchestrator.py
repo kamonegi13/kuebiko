@@ -34,7 +34,6 @@ from src.pipeline.briefing import (
 )
 from src.pipeline.dedup_nonpush_root import should_release
 from src.pipeline.dedup_rule_shadow import record_dedup_rule_shadow
-from src.pipeline.dedup_strict_shadow import record_dedup_strict_shadow
 from src.pipeline.filters import (
     SemanticSkip,
     _filter_by_triage,
@@ -1178,11 +1177,6 @@ async def run_pipeline(
     cross_channel_seen_cves: dict[str, str] = {}
     # 同じ run の先行記事を見る記憶 (RSS は run 末尾で一括保存のため DB 照会では見えない、11-28)
     seen_victim_orgs: dict[str, str] = {}
-    # 根の厳格化 (DEDUP_ROOT_DELIVERED / DEDUP_VICTIM_PRIMARY、2026-11-28): 本番の組と影の組。
-    # 同じ run で抑止した記事 id (影の組が同じ run の鍵から外す)
-    dedup_options = dedup_strict.primary_options()
-    dedup_shadow_options = dedup_strict.shadow_options()
-    suppressed_in_run: set[str] = set()
     # C1: webhook 未設定 ch の fallback 定義 (レジストリ SSoT、run 中は固定)
     channel_fallbacks = fallback_map()
     # 通知再設計: web-only disposition は channel レジストリの push 属性で決める (情報フロー編集)。
@@ -1304,20 +1298,6 @@ async def run_pipeline(
             cross_channel_seen_keys=cross_channel_seen_keys,
             cross_channel_seen_cves=cross_channel_seen_cves,
             seen_victim_orgs=seen_victim_orgs,
-            options=dedup_options,
-        )
-        record_dedup_strict_shadow(
-            options=dedup_shadow_options,
-            production=gate_result,
-            msg=msg,
-            art_id=art_id,
-            channel=channel,
-            dedup_repo=dedup_repo,
-            article=articles_by_id.get(art_id),
-            seen_keys=cross_channel_seen_keys,
-            seen_cves=cross_channel_seen_cves,
-            suppressed_in_run=suppressed_in_run,
-            seen_victim_orgs=seen_victim_orgs,
         )
         if (
             gate_result is not None
@@ -1365,12 +1345,10 @@ async def run_pipeline(
             # 根が保存のみ・未配信の抑止は外して配信する (2026-12-25 常時 ON 焼き込み)
             gate_result = None
         if gate_result is not None:
-            suppressed_in_run.add(art_id)
-            if dedup_options.root_delivered:
-                # 抑止した記事は配信しないので、この記事が登録した同じ run の鍵を根にしない
-                dedup_strict.forget_roots(cross_channel_seen_keys, art_id)
-                dedup_strict.forget_roots(cross_channel_seen_cves, art_id)
-                dedup_strict.forget_roots(seen_victim_orgs, art_id)
+            # 抑止した記事は配信しないので、この記事が登録した同じ run の鍵を根にしない (常時 ON)
+            dedup_strict.forget_roots(cross_channel_seen_keys, art_id)
+            dedup_strict.forget_roots(cross_channel_seen_cves, art_id)
+            dedup_strict.forget_roots(seen_victim_orgs, art_id)
             # 規則変更 3 案 (I-2/I-3/I-4) の影の記録 (旗 DEDUP_RULE_SHADOW、判定は不変)
             record_dedup_rule_shadow(
                 dedup_repo,

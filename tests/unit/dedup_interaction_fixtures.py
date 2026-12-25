@@ -159,7 +159,7 @@ def run_sequence(repo: RunHistoryRepository, options: Any = None) -> list[list[A
             seen_victim_orgs=seen_orgs,
             **extra,
         )
-        if result is not None and getattr(options, "root_delivered", False):
+        if result is not None and (options is None or options.root_delivered):
             from src.cti import dedup_strict
 
             dedup_strict.forget_roots(seen_keys, art_id)

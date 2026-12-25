@@ -16,9 +16,7 @@ from src.cti.dedup_strict import (
     DedupStrictOptions,
     clean_victims,
     forget_roots,
-    primary_options,
     primary_victims_match,
-    shadow_options,
 )
 from src.cti.identity_dedup import (
     check_cve_duplicate,
@@ -107,11 +105,21 @@ class TestVictimPrimaryGate:
         _seed(repo, "root", victims=("被害組織X", "委託先C"))
         msg = _msg(["被害組織Y", "委託先C"])
 
-        old = check_victim_org_duplicate(msg=msg, art_id="new", channel="alert", dedup_repo=repo)
+        default = check_victim_org_duplicate(
+            msg=msg, art_id="new", channel="alert", dedup_repo=repo
+        )
+        old = check_victim_org_duplicate(
+            msg=msg,
+            art_id="new",
+            channel="alert",
+            dedup_repo=repo,
+            options=DedupStrictOptions(root_delivered=False, victim_primary=False),
+        )
         new = check_victim_org_duplicate(
             msg=msg, art_id="new", channel="alert", dedup_repo=repo, options=PRIMARY_ONLY
         )
 
+        assert default is None
         assert old is not None  # 従来は委託先の名前で抑止していた
         assert new is None
 
@@ -189,11 +197,21 @@ class TestRootDelivered:
         _seed(repo, "suppressed", victims=("被害組織X",), channel=None)
         msg = _msg(["被害組織X"])
 
-        old = check_victim_org_duplicate(msg=msg, art_id="new", channel="watch", dedup_repo=repo)
+        default = check_victim_org_duplicate(
+            msg=msg, art_id="new", channel="watch", dedup_repo=repo
+        )
+        old = check_victim_org_duplicate(
+            msg=msg,
+            art_id="new",
+            channel="watch",
+            dedup_repo=repo,
+            options=DedupStrictOptions(root_delivered=False, victim_primary=False),
+        )
         new = check_victim_org_duplicate(
             msg=msg, art_id="new", channel="watch", dedup_repo=repo, options=DELIVERED_ONLY
         )
 
+        assert default is None
         assert old is not None
         assert new is None
 
@@ -260,23 +278,6 @@ class TestForgetRoots:
 
 
 class TestFlags:
-    def test_default_is_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DEDUP_VICTIM_PRIMARY", raising=False)
-        monkeypatch.delenv("DEDUP_ROOT_DELIVERED", raising=False)
-
-        assert primary_options().is_default
-        assert shadow_options() is None
-
-    def test_shadow_computes_but_does_not_apply(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_PRIMARY", "shadow")
-        monkeypatch.setenv("DEDUP_ROOT_DELIVERED", "shadow")
-
-        assert primary_options().is_default
-        assert shadow_options() == STRICT
-
-    def test_on_applies_and_needs_no_shadow(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("DEDUP_VICTIM_PRIMARY", "1")
-        monkeypatch.setenv("DEDUP_ROOT_DELIVERED", "1")
-
-        assert primary_options() == STRICT
-        assert shadow_options() is None
+    def test_default_options_are_unified_strict(self) -> None:
+        assert DedupStrictOptions() == STRICT
+        assert DedupStrictOptions().is_default
