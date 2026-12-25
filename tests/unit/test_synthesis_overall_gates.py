@@ -57,7 +57,12 @@ GOOD_JAPAN = "日本ではアルファ証券の漏えいを含む 5 件が動き
 def test_good_fields_pass_unchanged() -> None:
     out = gate_overall(GOOD_OVERALL, GOOD_CHANGE, GOOD_JAPAN, _inp())
     assert out.replaced == {}
-    assert out.text == GOOD_OVERALL.rstrip("。") + " (中確度)。" + GOOD_CHANGE + GOOD_JAPAN
+    assert out.text == (
+        GOOD_OVERALL.rstrip("。")
+        + " (帰属・見立ての確度中央値: 中確度)。"
+        + GOOD_CHANGE
+        + GOOD_JAPAN
+    )
 
 
 def test_invented_name_is_replaced() -> None:

@@ -75,7 +75,11 @@ GOOD = WireOverall(
 )
 
 
-ON_TEXT = "今期は日本の侵害・情報漏えいが中心だった (中確度)。" + GOOD.change + GOOD.japan
+ON_TEXT = (
+    "今期は日本の侵害・情報漏えいが中心だった (帰属・見立ての確度中央値: 中確度)。"
+    + GOOD.change
+    + GOOD.japan
+)
 
 
 class _LLM:
@@ -245,4 +249,5 @@ async def test_no_cases_skips_llm() -> None:
     llm = _LLM()
     res = await generate_overall(llm=llm, inp=inp, product_id="x")  # type: ignore[arg-type]
     assert not res.llm_called and llm.prompts == []
-    assert res.texts.text.startswith("今期は動いた事案が無かった (中確度)。")
+    assert res.texts.text.startswith("今期は動いた事案が無かった。")
+    assert "確度" not in res.texts.text

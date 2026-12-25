@@ -77,7 +77,11 @@ class OverallTexts:
     @property
     def overall_with_confidence(self) -> str:
         head = self.overall.strip().rstrip("。")
-        return f"{head} ({self.confidence})。" if self.confidence else _end(head)
+        return (
+            f"{head} (帰属・見立ての確度中央値: {self.confidence})。"
+            if self.confidence
+            else _end(head)
+        )
 
     @property
     def text(self) -> str:
@@ -176,7 +180,7 @@ def fallback_texts(inp: OverallInputs, reason: str = "fallback") -> OverallTexts
         overall=fallback_overall(inp),
         change=fallback_change(inp),
         japan=fallback_japan(inp),
-        confidence=inp.confidence,
+        confidence="" if inp.total.current == 0 else inp.confidence,
         replaced=dict.fromkeys(FIELDS, reason),
     )
 
@@ -272,7 +276,11 @@ def gate_overall(overall: str, change: str, japan: str, inp: OverallInputs) -> O
             replaced[name] = reason
             text = FALLBACKS[name](inp)
         out[name] = text
-    return OverallTexts(**out, confidence=inp.confidence, replaced=replaced)
+    return OverallTexts(
+        **out,
+        confidence="" if inp.total.current == 0 else inp.confidence,
+        replaced=replaced,
+    )
 
 
 __all__ = [
