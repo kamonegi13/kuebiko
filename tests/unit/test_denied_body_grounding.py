@@ -279,3 +279,50 @@ def test_reprocess_passes_no_extraction_failure_reason() -> None:
 
     src = inspect.getsource(reprocess_article_body)
     assert "extraction_failure_reason" not in src
+
+
+@pytest.mark.asyncio
+async def test_denied_article_uses_summary_output_without_mitre_evidence_and_caps_tokens() -> None:
+    from src.pipeline.denied_body_grounding import DENIED_SUMMARY_MAX_TOKENS
+
+    calls: list[tuple[type, dict[str, object]]] = []
+
+    class _RecordingLLM:
+        model = "kuebiko-sft:s27det28c"
+
+        async def generate_structured(self, prompt: str, schema: type, **kw: object) -> object:
+            calls.append((schema, dict(kw)))
+            return _hallucinated_summary()
+
+    with (
+        patch("src.cti.judgment_classifier.classify_judgment", new=AsyncMock(return_value=None)),
+        patch(
+            "src.cti.importance_v2_inline.classify_axes_inline",
+            new=AsyncMock(return_value=({}, "")),
+        ),
+        patch(
+            "src.pipeline.title_translation.ensure_japanese_title",
+            new=AsyncMock(side_effect=lambda s, *_a, **_kw: s),
+        ),
+        patch(
+            "src.pipeline.briefing._guard_repetition",
+            new=AsyncMock(side_effect=AssertionError("should not run")),
+        ),
+        patch("src.pipeline.briefing.record_summary_identifier_shadow"),
+        patch("src.cti.actor_candidates.harvest_candidates", return_value=[]),
+        patch(
+            "src.pipeline.subject_harm_routing.apply_subject_harm_gate",
+            new=AsyncMock(side_effect=lambda m, **_kw: m),
+        ),
+    ):
+        await _summarize_and_build(
+            _article(),
+            _EXCERPT,
+            _RecordingLLM(),  # type: ignore[arg-type]
+            _template(),
+            body_source="feed_summary",
+            extraction_failure_reason=HOST_BLOCKED_REASON,
+        )
+    assert len(calls) == 1
+    assert calls[0][0] is SummaryOutput
+    assert calls[0][1].get("max_tokens") == DENIED_SUMMARY_MAX_TOKENS

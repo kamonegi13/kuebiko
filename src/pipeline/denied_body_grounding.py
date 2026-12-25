@@ -25,6 +25,9 @@ from src.pipeline.summary import (
     _has_japanese_kana,
 )
 
+#: 取得拒否記事の軽量要約呼出の上限トークン (実測 288〜387 tok、暴走時の待ち時間を抑える)。
+DENIED_SUMMARY_MAX_TOKENS = 800
+
 _EN_MONTHS: dict[str, int] = {
     "jan": 1,
     "feb": 2,
@@ -179,6 +182,7 @@ def clamp_denied_summary(
 
 
 __all__ = [
+    "DENIED_SUMMARY_MAX_TOKENS",
     "clamp_denied_summary",
     "is_country_grounded",
     "is_date_grounded",

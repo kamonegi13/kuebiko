@@ -245,22 +245,34 @@ async def _summarize_and_build(
     # にだけ足す。IOC・アクター検出と保存本文は投稿の本文のまま (保存 ⊇ 検出の保証を保つ)。
     prompt_body = _frame_untrusted_body(article, llm_body) + link_text
     prompt = template.render(article=_prompt_article(article), body=prompt_body)
-    summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
-    summary = await _guard_repetition(summary, llm, prompt, think=think, article_id=article.id)
-    summary = _guard_meta_sentences(summary, article_id=article.id)
-    # 要約の識別子が本文に在るかの影の記録 (SUMMARY_IDENTIFIER_CHECK、出力不変)
-    record_summary_identifier_shadow(
-        article_id=article.id,
-        fields={
-            "title_ja": summary.title_ja,
-            "summary": summary.summary,
-            "bluf": summary.bluf,
-            "analyst_note": summary.analyst_note,
-        },
-        body=body,
-        title=article.title or "",
-        extra_material=link_text,
-    )
+    _is_denied = extraction_failure_reason in DENIED_REASONS
+    if _is_denied:
+        # 取得拒否記事は本文が概要のみで mitre_evidence 引用生成が 4,096 tok まで暴走しやすいため
+        # (2026-12-25 実測: 6/7 件)、同一プロンプトのまま mitre_evidence 無しの SummaryOutput +
+        # 短い max_tokens で分類欄だけ取り、暴走再試行・繰り返し検査は行わない (本文は後段で置換)。
+        from src.pipeline.denied_body_grounding import DENIED_SUMMARY_MAX_TOKENS
+        from src.pipeline.summary import SummaryOutput
+
+        summary = await llm.generate_structured(
+            prompt, schema=SummaryOutput, think=think, max_tokens=DENIED_SUMMARY_MAX_TOKENS
+        )
+    else:
+        summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
+        summary = await _guard_repetition(summary, llm, prompt, think=think, article_id=article.id)
+        summary = _guard_meta_sentences(summary, article_id=article.id)
+        # 要約の識別子が本文に在るかの影の記録 (SUMMARY_IDENTIFIER_CHECK、出力不変)
+        record_summary_identifier_shadow(
+            article_id=article.id,
+            fields={
+                "title_ja": summary.title_ja,
+                "summary": summary.summary,
+                "bluf": summary.bluf,
+                "analyst_note": summary.analyst_note,
+            },
+            body=body,
+            title=article.title or "",
+            extra_material=link_text,
+        )
     # 見出しの日本語化 (TITLE_ZH_RETRY / TITLE_TRANSLATE_VIA_N=retry|all)
     from src.pipeline.title_translation import ensure_japanese_title
 
