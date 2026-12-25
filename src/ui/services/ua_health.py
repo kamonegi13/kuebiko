@@ -3,11 +3,14 @@
 docs/body_extraction_and_entity_integrity_redesign.md §2.2。
 
 ハードコードした UA (Chrome/xxx) はいずれ陳腐化し、WAF がボット署名として 403 を返す
-(GBHackers 953/953=100% 切り株の真因)。外部バージョン API に依存せず、**ツール自身の
-取得成功を信号に**して自己修復する:
+(GBHackers 953/953=100% 切り株の真因)。
 
   1. canary = 直近 full 取得できたドメインの代表 URL (repo.sample_healthy_source_urls)。
   2. 現行 UA で canary を probe (raw GET・rotation 無し) して成功率を測る。
+  2'. Chrome の現行安定版が UA より新しければ、canary で悪化しないことを確かめて上げる
+      (2026-12-26)。canary は「取れているサイト」なので、古い版だけを弾くサイトは成功率に
+      現れず、133 のまま 160 まで取り残されて GBHackers が 520 で 2 か月全滅した。
+      版の照会に失敗したときは以降の判定だけで動く。
   3. 健全 (>= 閾値) なら何もしない。
   4. 劣化時は候補 UA (Chrome major +1..+3 の Mac/Win) を canary で実測検証。
   5. 現行を明確に上回る候補があれば .env + os.environ を更新し #system へ通知。
@@ -40,6 +43,10 @@ _ADOPT_RATIO = 0.8
 # Chrome major を +1..+_MAX_BUMP まで試す (月 ~1 版 → 週次で 3 ヶ月分吸収)。
 _MAX_BUMP = 3
 _PROBE_TIMEOUT = 12.0
+# Chrome 安定版の版番号 (Google 公式の VersionHistory API)。
+_CHROME_VERSIONS_URL = (
+    "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions"
+)
 
 
 def _chrome_ua(major: int, *, windows: bool = False) -> str:
@@ -61,6 +68,50 @@ def _candidate_uas(current_ua: str) -> list[str]:
         out.append(_chrome_ua(base + bump))
         out.append(_chrome_ua(base + bump, windows=True))
     return out
+
+
+async def _latest_chrome_major(client: httpx.AsyncClient) -> int | None:
+    """Chrome 安定版の現行メジャー版。照会できなければ None。"""
+    try:
+        resp = await client.get(_CHROME_VERSIONS_URL, params={"pageSize": 1})
+        resp.raise_for_status()
+        return int(str(resp.json()["versions"][0]["version"]).split(".")[0])
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
+        _log.warning("ua_latest_chrome_lookup_failed", error=type(e).__name__)
+        return None
+
+
+async def _update_to_latest(
+    client: httpx.AsyncClient, current: str, current_ratio: float, canaries: list[str]
+) -> dict[str, object] | None:
+    """現行の安定版が新しく、canary で悪化しなければ採用して統計を返す。それ以外は None。"""
+    m = _CHROME_RE.search(current)
+    latest = await _latest_chrome_major(client)
+    if m is None or latest is None or latest <= int(m.group(1)):
+        return None
+    candidate = _chrome_ua(latest)
+    ratio = await _probe_success_ratio(client, candidate, canaries)
+    if ratio == 0 or ratio < current_ratio:
+        _log.warning(
+            "ua_latest_chrome_rejected",
+            latest=latest,
+            current_ratio=round(current_ratio, 2),
+            latest_ratio=round(ratio, 2),
+        )
+        return None
+    _adopt_ua(candidate)
+    await _notify(
+        "本文取得 UA を現行の Chrome に更新",
+        f"Chrome {m.group(1)} → {latest}。canary {len(canaries)} 件の成功率 "
+        f"{current_ratio:.0%} → {ratio:.0%}。",
+    )
+    _log.info("ua_health_updated", old_ratio=current_ratio, new_ratio=ratio, new_ua=candidate)
+    return {
+        "status": "updated",
+        "current_ratio": current_ratio,
+        "new_ratio": ratio,
+        "new_ua": candidate,
+    }
 
 
 def exclude_hostile_canaries(urls: list[str]) -> list[str]:
@@ -122,6 +173,9 @@ async def run_ua_health_check(
 
     async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT, follow_redirects=True) as client:
         current_ratio = await _probe_success_ratio(client, current, canaries)
+        updated = await _update_to_latest(client, current, current_ratio, canaries)
+        if updated is not None:
+            return updated
         if current_ratio >= _HEALTHY_RATIO:
             _log.info("ua_health_ok", ratio=round(current_ratio, 2), canaries=len(canaries))
             return {"status": "healthy", "current_ratio": current_ratio, "canaries": len(canaries)}

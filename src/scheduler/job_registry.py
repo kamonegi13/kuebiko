@@ -638,9 +638,9 @@ def default_jobs() -> list[JobDef]:
             kind="bespoke",
             title="UA 自己修復",
             description=(
-                "本文取得の User-Agent が古くなって WAF に 403 で弾かれていないかを、直近 full "
-                "取得できたドメイン (canary) への実 probe で週次検証する。劣化時は候補 UA "
-                "(Chrome 版上げ) を実測検証し、現行を上回るものがあれば .env を自動更新 + "
+                "本文取得の User-Agent を毎日 Chrome の現行安定版に合わせる。直近 full 取得できた"
+                "ドメイン (canary) への実 probe で悪化しないことを確かめてから更新する。劣化時は"
+                "候補 UA (Chrome 版上げ) を実測検証し、現行を上回るものがあれば .env を自動更新 + "
                 "ops へ通知する (採用前に必ず実測、全滅時はサイト側問題として手動レビュー通知)。"
                 "UA 陳腐化による切り株量産 (GBHackers 型) の恒久予防。"
             ),
@@ -650,8 +650,7 @@ def default_jobs() -> list[JobDef]:
             ),
             protection="optional",
             schedule_type="cron",
-            # 週次 (月曜 02:40 JST)。深夜バッチ帯だが外部 GET 数件のみで軽量。
-            day_of_week="mon",
+            # 毎日 (2026-12-26 に週次から変更)。深夜バッチ帯だが外部 GET 数件のみで軽量。
             hour=1,
             minute=35,
         ),

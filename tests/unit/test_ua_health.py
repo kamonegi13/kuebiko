@@ -99,6 +99,77 @@ def test_adopt_ua_sets_environ(monkeypatch: pytest.MonkeyPatch, tmp_path: object
     assert os.environ["CONTENT_EXTRACTOR_USER_AGENT"] == new
 
 
+def _health_client(*, latest: str | None, ok_majors: set[int]) -> httpx.AsyncClient:
+    """Chrome の版の照会と canary の両方に答えるクライアント。latest=None は照会の失敗。"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "versionhistory.googleapis.com":
+            if latest is None:
+                return httpx.Response(503)
+            return httpx.Response(200, json={"versions": [{"version": latest}]})
+        ua = request.headers.get("User-Agent", "")
+        ok = any(f"Chrome/{m}." in ua for m in ok_majors)
+        return httpx.Response(200 if ok else 403, text="ok")
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+async def _run_health(
+    monkeypatch: pytest.MonkeyPatch, client: httpx.AsyncClient
+) -> tuple[dict[str, object], list[str]]:
+    class _Repo:
+        def sample_healthy_source_urls(self, limit: int = 8) -> list[str]:
+            return ["https://a.example/1", "https://b.example/2"]
+
+    adopted: list[str] = []
+
+    async def _fake_notify(title: str, body: str) -> None:
+        return None
+
+    monkeypatch.setattr(ua_health, "browser_user_agent", lambda: ua_health._chrome_ua(133))
+    monkeypatch.setattr(ua_health, "_adopt_ua", adopted.append)
+    monkeypatch.setattr(ua_health, "_notify", _fake_notify)
+    with patch("httpx.AsyncClient", return_value=client):
+        result = await ua_health.run_ua_health_check(_Repo())  # type: ignore[arg-type]
+    return result, adopted
+
+
+@pytest.mark.asyncio
+async def test_updates_to_latest_chrome_even_when_canaries_are_healthy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """canary が全部取れていても、版が古ければ現行の安定版へ上げる。
+
+    canary は「取れているサイト」なので、古い版だけを弾くサイト (520) は成功率に現れない。
+    """
+    client = _health_client(latest="160.0.8195.45", ok_majors={133, 160})
+    result, adopted = await _run_health(monkeypatch, client)
+    assert result["status"] == "updated"
+    assert adopted == [ua_health._chrome_ua(160)]
+
+
+@pytest.mark.asyncio
+async def test_keeps_current_when_latest_chrome_does_worse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _health_client(latest="160.0.8195.45", ok_majors={133})
+    result, adopted = await _run_health(monkeypatch, client)
+    assert result["status"] == "healthy"
+    assert adopted == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("latest", [None, "133.0.1.1", "120.0.1.1", "garbage"])
+async def test_no_update_without_a_newer_version(
+    monkeypatch: pytest.MonkeyPatch, latest: str | None
+) -> None:
+    """版の照会に失敗した・新しくないときは従来の判定のまま。"""
+    client = _health_client(latest=latest, ok_majors={133})
+    result, adopted = await _run_health(monkeypatch, client)
+    assert result["status"] == "healthy"
+    assert adopted == []
+
+
 # ---- canary 抽出クエリ (実 SQL を通す。stub repo では素通りしていた層) ----
 
 

@@ -18,13 +18,10 @@ from urllib.parse import urlparse
 import structlog
 
 from src.tools.url_guard import is_public_ip
+from src.tools.user_agent import browser_user_agent
 
 _log = structlog.get_logger(__name__)
 
-RENDER_USER_AGENT = (
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-)
 DEFAULT_NAV_TIMEOUT_MS = 25_000
 DEFAULT_POST_LOAD_WAIT_MS = 1_500
 MAX_CONCURRENT_RENDERS = 2
@@ -90,7 +87,7 @@ async def render_html(
                 ignore_default_args=["--enable-automation"],
             )
             context = await browser.new_context(
-                user_agent=RENDER_USER_AGENT,
+                user_agent=browser_user_agent(),
                 viewport={"width": 1280, "height": 900},
                 locale="en-US",
             )

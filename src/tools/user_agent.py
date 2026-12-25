@@ -34,7 +34,7 @@ NEUTRAL_BOT_UA = "RSS-Client/1.0"
 _LEGACY_BOT_UA_PREFIX = "kuebiko/1.0"
 
 # 既定の Chrome メジャーバージョン (env / 自己修復ジョブ未設定時の floor)。
-DEFAULT_CHROME_MAJOR = 133
+DEFAULT_CHROME_MAJOR = 160
 _DEFAULT_CHROME_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
