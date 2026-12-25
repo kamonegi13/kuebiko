@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from src.spotlight.repetition_guard import dedupe_repeated_sentences, guard_spotlight_text
 
 _REP = "記事では、この作戦が北朝鮮系であるとの評価は示されていない。"
@@ -35,16 +33,12 @@ def test_short_sentences_are_not_counted() -> None:
     assert dedupe_repeated_sentences(text) == (text, 0)
 
 
-@pytest.mark.parametrize(("mode", "expect_fixed"), [("1", True), ("shadow", False), ("0", False)])
-def test_modes(monkeypatch: pytest.MonkeyPatch, mode: str, expect_fixed: bool) -> None:
-    monkeypatch.setenv("SPOTLIGHT_REPETITION_GUARD", mode)
-    text = _outlook(5)
-    out = guard_spotlight_text(text, field="outlook", pir_id="p")
-    assert (out.count(_REP) == 1) is expect_fixed
+def test_guard_always_removes_repeats() -> None:
+    out = guard_spotlight_text(_outlook(5), field="outlook", pir_id="p")
+    assert out.count(_REP) == 1
 
 
-def test_generator_guard_is_wired(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_generator_guard_is_wired() -> None:
     from src.spotlight import generator
 
-    monkeypatch.setenv("SPOTLIGHT_REPETITION_GUARD", "1")
     assert generator._guard(_outlook(4), "outlook", "p").count(_REP) == 1  # noqa: SLF001

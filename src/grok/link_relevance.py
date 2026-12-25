@@ -28,7 +28,6 @@ CVE・製品名・マルウェア名) は共有しない。そこで、投稿の
 
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
 from dataclasses import dataclass, replace
@@ -37,9 +36,6 @@ from urllib.parse import urlparse
 from src.assessment.claim_grounding import GroundingSources, check_grounding, extract_terms
 from src.grok.link_fetch import LinkedPage
 
-#: ``0`` / ``off`` / ``false`` で関門を止める (既定 on)
-GATE_ENV = "GROK_LINK_RELEVANCE_GATE"
-#: ``LinkedPage.skip_reason`` — 主題に触れない参照先
 SKIP_OFF_TOPIC = "off_topic"
 
 #: 組織自身のサイトで、弱い語が主題に触れているとみなすのに必要な共有数
@@ -85,11 +81,6 @@ class _Evidence:
 
     terms: tuple[str, ...]
     is_own_site: bool
-
-
-def link_relevance_gate_enabled() -> bool:
-    """``GROK_LINK_RELEVANCE_GATE`` (既定 on)。``0`` / ``off`` / ``false`` だけ止める。"""
-    return os.environ.get(GATE_ENV, "1").strip().lower() not in {"0", "off", "false"}
 
 
 def _key(term: str) -> str:

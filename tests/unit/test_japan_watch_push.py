@@ -7,8 +7,6 @@ import structlog
 
 from src.pipeline import japan_watch_push as jwp
 
-_ENV = jwp.JAPAN_WATCH_PUSH_CONFIRMED_ENV
-
 
 def _meta(**axes: object) -> dict[str, object]:
     return {"_severity_axes": dict(axes)}
@@ -46,40 +44,7 @@ class TestConfirmedDamageImpact:
 
 
 class TestShouldPush:
-    def test_flag_0_never_pushes_and_never_logs(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(_ENV, raising=False)
-        with structlog.testing.capture_logs() as logs:
-            got = jwp.should_push(
-                channel="japan_watch",
-                channel_pushes=False,
-                metadata=_meta(confirmation="confirmed", impact="data_exposure"),
-                article_id="a1",
-            )
-        assert got is False
-        assert logs == []
-
-    def test_shadow_logs_but_does_not_push(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "shadow")
-        with structlog.testing.capture_logs() as logs:
-            got = jwp.should_push(
-                channel="japan_watch",
-                channel_pushes=False,
-                metadata=_meta(confirmation="confirmed", impact="disruption"),
-                article_id="a1",
-            )
-        assert got is False
-        events = [e for e in logs if e["event"] == jwp.SHADOW_EVENT]
-        assert events == [
-            {
-                "event": jwp.SHADOW_EVENT,
-                "article_id": "a1",
-                "impact": "disruption",
-                "log_level": "info",
-            }
-        ]
-
-    def test_on_pushes_confirmed_damage(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_on_pushes_confirmed_damage(self) -> None:
         assert jwp.should_push(
             channel="japan_watch",
             channel_pushes=False,
@@ -87,14 +52,12 @@ class TestShouldPush:
             article_id="a1",
         )
 
-    def test_on_does_not_push_without_axes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_on_does_not_push_without_axes(self) -> None:
         assert not jwp.should_push(
             channel="japan_watch", channel_pushes=False, metadata={}, article_id="a1"
         )
 
-    def test_on_does_not_push_claimed_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_on_does_not_push_claimed_only(self) -> None:
         assert not jwp.should_push(
             channel="japan_watch",
             channel_pushes=False,
@@ -103,8 +66,7 @@ class TestShouldPush:
         )
 
     @pytest.mark.parametrize("channel", ["watch", "brief", "alert", "vuln"])
-    def test_other_channels_untouched(self, monkeypatch: pytest.MonkeyPatch, channel: str) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_other_channels_untouched(self, channel: str) -> None:
         assert not jwp.should_push(
             channel=channel,
             channel_pushes=False,
@@ -112,21 +74,13 @@ class TestShouldPush:
             article_id="a1",
         )
 
-    def test_already_pushing_channel_is_not_an_exception(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_already_pushing_channel_is_not_an_exception(self) -> None:
         assert not jwp.should_push(
             channel="japan_watch",
             channel_pushes=True,
             metadata=_meta(confirmation="confirmed", impact="data_exposure"),
             article_id="a1",
         )
-
-    @pytest.mark.parametrize("raw,want", [("0", "0"), ("", "0"), ("x", "0"), ("on", "1")])
-    def test_mode_parsing(self, monkeypatch: pytest.MonkeyPatch, raw: str, want: str) -> None:
-        monkeypatch.setenv(_ENV, raw)
-        assert jwp.mode() == want
 
 
 class TestBundleExclusion:
@@ -145,56 +99,34 @@ class TestBundleExclusion:
             category=str(kw.pop("category", "breach")),
         )
 
-    def test_periodical_title_is_not_pushed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_periodical_title_is_not_pushed(self) -> None:
         assert not self._push(title="週刊セキュリティブリーフィング: 脆弱性 19 件")
 
-    def test_llm_recap_without_single_incident_cue_is_not_pushed(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_llm_recap_without_single_incident_cue_is_not_pushed(self) -> None:
         assert not self._push(category="vulnerability", extra={"article_type": "recap"})
 
-    def test_category_recap_is_not_pushed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_category_recap_is_not_pushed(self) -> None:
         assert not self._push(category="recap")
 
-    def test_newsletter_body_is_not_pushed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_newsletter_body_is_not_pushed(self) -> None:
         assert not self._push(extra={"_article_body": "Welcome back to World Brief, where we"})
 
-    def test_untrusted_llm_recap_on_breach_still_pushes(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_untrusted_llm_recap_on_breach_still_pushes(self) -> None:
         # breach カテゴリの LLM recap は単独事案の続報に多い (roundup_detector の方針)
-        monkeypatch.setenv(_ENV, "1")
         assert self._push(category="breach", extra={"article_type": "recap"})
 
-    def test_single_incident_still_pushes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_single_incident_still_pushes(self) -> None:
         assert self._push(extra={"article_type": "breaking"})
 
-    def test_exclusion_is_logged_in_shadow_and_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for mode in ("shadow", "1"):
-            monkeypatch.setenv(_ENV, mode)
-            with structlog.testing.capture_logs() as logs:
-                assert not self._push(title="週刊まとめ")
-            events = [e for e in logs if e["event"] == jwp.BUNDLE_EXCLUDED_EVENT]
-            assert len(events) == 1
-            assert events[0]["article_id"] == "a1"
-            assert events[0]["reason"] == "roundup"
-            assert not [e for e in logs if e["event"] == jwp.SHADOW_EVENT]
-
-    def test_flag_0_stays_silent(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(_ENV, raising=False)
+    def test_exclusion_is_logged(self) -> None:
         with structlog.testing.capture_logs() as logs:
             assert not self._push(title="週刊まとめ")
-        assert logs == []
+        events = [e for e in logs if e["event"] == jwp.BUNDLE_EXCLUDED_EVENT]
+        assert len(events) == 1
+        assert events[0]["article_id"] == "a1"
+        assert events[0]["reason"] == "roundup"
 
-    def test_push_candidate_matches_should_push_for_dedup_shadow(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv(_ENV, "1")
+    def test_push_candidate_matches_should_push_for_dedup_shadow(self) -> None:
         assert not jwp.is_push_candidate(
             metadata=dict(self._AXES), title="週刊まとめ", category="breach"
         )

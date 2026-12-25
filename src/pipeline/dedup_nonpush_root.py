@@ -77,7 +77,6 @@ def new_article_pushes(
         return True
     return (
         channel == japan_watch_push.JAPAN_WATCH_CHANNEL
-        and japan_watch_push.mode() == "1"
         and japan_watch_push.is_push_candidate(metadata=metadata, title=title, category=category)
     )
 

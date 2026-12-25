@@ -2421,7 +2421,7 @@ class TestComposeCompactSummary:
 
 
 class TestJapanWatchPushConfirmed:
-    """JAPAN_WATCH_PUSH_CONFIRMED (11-29): 保存のみの japan_watch のうち確認済みの被害だけ push。"""
+    """保存のみの japan_watch のうち確認済みの被害だけ push (常時 ON)。"""
 
     async def _run(
         self,
@@ -2430,7 +2430,6 @@ class TestJapanWatchPushConfirmed:
         pipeline_cfg: PipelineConfig,
         app_cfg: Any,
         *,
-        flag: str | None,
         impact: str,
         web_only_env: bool = False,
     ) -> tuple[Any, dict[str, DiscordPublisher]]:
@@ -2440,10 +2439,6 @@ class TestJapanWatchPushConfirmed:
         monkeypatch.setattr(
             "src.pipeline.japan_watch_push.confirmed_damage_impact", lambda _axes: impact
         )
-        if flag is None:
-            monkeypatch.delenv("JAPAN_WATCH_PUSH_CONFIRMED", raising=False)
-        else:
-            monkeypatch.setenv("JAPAN_WATCH_PUSH_CONFIRMED", flag)
         if web_only_env:
             monkeypatch.setenv("PIPELINE_WEB_ONLY", "1")
         articles = [_article(article_id="a-jp", url="https://x.com/jp")]
@@ -2462,22 +2457,6 @@ class TestJapanWatchPushConfirmed:
         return result, publishers
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("flag", [None, "0", "shadow"])
-    async def test_off_and_shadow_keep_save_only(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        template: jinja2.Template,
-        pipeline_cfg: PipelineConfig,
-        app_cfg: Any,
-        flag: str | None,
-    ) -> None:
-        result, pubs = await self._run(
-            monkeypatch, template, pipeline_cfg, app_cfg, flag=flag, impact="data_exposure"
-        )
-        assert result.posted == 0
-        assert _post_mock(pubs["japan_watch"]).call_count == 0
-
-    @pytest.mark.asyncio
     async def test_on_pushes_confirmed_damage(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -2486,7 +2465,7 @@ class TestJapanWatchPushConfirmed:
         app_cfg: Any,
     ) -> None:
         result, pubs = await self._run(
-            monkeypatch, template, pipeline_cfg, app_cfg, flag="1", impact="data_exposure"
+            monkeypatch, template, pipeline_cfg, app_cfg, impact="data_exposure"
         )
         assert result.posted == 1
         assert _post_mock(pubs["japan_watch"]).call_count == 1
@@ -2500,7 +2479,7 @@ class TestJapanWatchPushConfirmed:
         app_cfg: Any,
     ) -> None:
         result, pubs = await self._run(
-            monkeypatch, template, pipeline_cfg, app_cfg, flag="1", impact=""
+            monkeypatch, template, pipeline_cfg, app_cfg, impact=""
         )
         assert result.posted == 0
         assert _post_mock(pubs["japan_watch"]).call_count == 0
@@ -2518,7 +2497,6 @@ class TestJapanWatchPushConfirmed:
             template,
             pipeline_cfg,
             app_cfg,
-            flag="1",
             impact="data_exposure",
             web_only_env=True,
         )

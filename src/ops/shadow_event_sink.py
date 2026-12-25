@@ -84,9 +84,7 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_one_path_applied",  # 12-12: 旗 1 の適用の要約
     "eventnews_one_path_failed",  # 12-12: 旗 1 の計画で例外 (今の計画に戻した)
     "eventnews_one_path_fallback",  # 12-12: 旗 1 が今の経路に戻った理由
-    # 11-29: alert の線の利用者判断 (JAPAN_WATCH_PUSH_CONFIRMED / VULN_EXTRA_BASIS /
-    # DEDUP_PUSH_ROOT_ONLY)
-    "japan_watch_push_shadow",
+    # 11-29: alert の線の利用者判断 (VULN_EXTRA_BASIS / DEDUP_PUSH_ROOT_ONLY)
     "japan_watch_push_bundle_excluded",
     "vuln_extra_basis_shadow",
     "dedup_nonpush_root_shadow",

@@ -22,7 +22,7 @@ from src.grok.link_fetch import (
     link_fetch_mode,
     linked_context_json,
 )
-from src.grok.link_relevance import apply_relevance_gate, link_relevance_gate_enabled
+from src.grok.link_relevance import apply_relevance_gate
 from src.logging_config import get_logger
 from src.pipeline.briefing import _summarize_and_build
 from src.tools.article_model import PUBLISHED_SOURCE_INGEST, PUBLISHED_SOURCE_POST, Article
@@ -550,9 +550,8 @@ async def _fetch_linked_pages(
             "grok_link_fetch_failed", tweet_id=record.tweet_id, error_type=type(e).__name__
         )
         return ()
-    if link_relevance_gate_enabled():
-        # 主題に触れない参照先 (被害組織のトップページ等) は材料に入れない (本文は保存する)
-        pages = apply_relevance_gate(f"{record.text}\n{record.quoted_text or ''}", pages)
+    # 主題に触れない参照先 (被害組織のトップページ等) は材料に入れない (本文は保存する)
+    pages = apply_relevance_gate(f"{record.text}\n{record.quoted_text or ''}", pages)
     _log.info(
         "grok_link_fetch",
         tweet_id=record.tweet_id,

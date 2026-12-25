@@ -64,7 +64,6 @@ class TestShadow:
     @pytest.fixture(autouse=True)
     def _on(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(_ENV, "shadow")
-        monkeypatch.delenv("JAPAN_WATCH_PUSH_CONFIRMED", raising=False)
 
     @pytest.mark.parametrize("root_channel", ["watch", "japan_watch"])
     def test_save_only_root_db(self, root_channel: str) -> None:
@@ -110,13 +109,9 @@ class TestShadow:
         assert dnr.layer_of("content_dedup: cross-source match") == "content_dedup"
         assert dnr.layer_of("") == "other"
 
-    def test_japan_watch_exception_counts_only_when_on(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_japan_watch_exception_always_counts(self) -> None:
         meta = {"_severity_axes": {"confirmation": "confirmed", "impact": "data_exposure"}}
         repo = _Repo({"root1": "watch"})
-        assert _record(repo, channel="japan_watch", metadata=meta) == []
-        monkeypatch.setenv("JAPAN_WATCH_PUSH_CONFIRMED", "1")
         ev = _record(repo, channel="japan_watch", metadata=meta)
         assert [e["channel"] for e in ev] == ["japan_watch"]
 

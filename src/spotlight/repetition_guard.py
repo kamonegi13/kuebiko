@@ -9,28 +9,13 @@
 
 from __future__ import annotations
 
-import os
 from collections import Counter
-from typing import Literal
 
 from src.logging_config import get_logger
 from src.pipeline.summary_repetition import SENTENCE_MIN_CHARS, SENTENCE_REPEAT_MIN
 from src.tools.sentences import SENTENCE_PATTERN
 
 _log = get_logger(__name__)
-
-GUARD_ENV = "SPOTLIGHT_REPETITION_GUARD"
-Mode = Literal["0", "shadow", "1"]
-
-
-def guard_mode() -> Mode:
-    """``SPOTLIGHT_REPETITION_GUARD`` (コードの既定 shadow)。未知の値は shadow。"""
-    raw = os.environ.get(GUARD_ENV, "shadow").strip().lower()
-    if raw in ("0", "off"):
-        return "0"
-    if raw in ("1", "on"):
-        return "1"
-    return "shadow"
 
 
 def _key(sentence: str) -> str:
@@ -61,9 +46,8 @@ def dedupe_repeated_sentences(text: str) -> tuple[str, int]:
 
 
 def guard_spotlight_text(text: str, *, field: str, pir_id: str) -> str:
-    """旗に従う。1 = 取り除く / shadow = ログだけ / 0 = 何もしない。"""
-    mode = guard_mode()
-    if mode == "0" or not text:
+    """閾値以上繰り返された文の 2 回目以降を取り除く (常時 ON)。"""
+    if not text:
         return text
     fixed, removed = dedupe_repeated_sentences(text)
     if removed == 0:
@@ -75,6 +59,5 @@ def guard_spotlight_text(text: str, *, field: str, pir_id: str) -> str:
         removed=removed,
         chars_before=len(text),
         chars_after=len(fixed),
-        mode=mode,
     )
-    return fixed if mode == "1" else text
+    return fixed

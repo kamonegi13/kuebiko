@@ -27,7 +27,6 @@ inline の軸は ``model_dump()`` の値がそのまま入る (真偽値の欄�
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 
 from src.cti.roundup_detector import is_roundup, is_roundup_article
@@ -36,9 +35,7 @@ from src.logging_config import get_logger
 
 _log = get_logger(__name__)
 
-JAPAN_WATCH_PUSH_CONFIRMED_ENV = "JAPAN_WATCH_PUSH_CONFIRMED"
 JAPAN_WATCH_CHANNEL = "japan_watch"
-SHADOW_EVENT = "japan_watch_push_shadow"
 BUNDLE_EXCLUDED_EVENT = "japan_watch_push_bundle_excluded"
 
 #: 実際の被害を表す impact (``importance_v2._HARMED`` と同じ集合。attempted / none は含めない)
@@ -46,14 +43,6 @@ CONFIRMED_DAMAGE_IMPACTS: frozenset[str] = frozenset(
     {"data_exposure", "disruption", "unauthorized_access", "destructive"}
 )
 _CONFIRMED = "confirmed"
-
-
-def mode() -> str:
-    """``0`` / ``shadow`` / ``1`` (不明な値は 0)。"""
-    raw = os.environ.get(JAPAN_WATCH_PUSH_CONFIRMED_ENV, "0").strip().lower()
-    if raw in ("1", "on", "true"):
-        return "1"
-    return "shadow" if raw == "shadow" else "0"
 
 
 def _text(value: object) -> str:
@@ -102,12 +91,11 @@ def should_push(
     title: str = "",
     category: str = "",
 ) -> bool:
-    """保存のみの japan_watch を例外として push するか。旗 0 なら何もせず False。
+    """保存のみの japan_watch を例外として push するか (常時 ON)。
 
-    shadow はログだけ出して False。例外は握って False (配信を増やす側に倒さない)。
+    例外は握って False (配信を増やす側に倒さない)。
     """
-    current = mode()
-    if current == "0" or channel != JAPAN_WATCH_CHANNEL or channel_pushes:
+    if channel != JAPAN_WATCH_CHANNEL or channel_pushes:
         return False
     try:
         impact = confirmed_damage_impact(metadata.get("_severity_axes"))
@@ -120,9 +108,6 @@ def should_push(
     if reason:
         _log.info(BUNDLE_EXCLUDED_EVENT, article_id=article_id, reason=reason, impact=impact)
         return False
-    if current == "shadow":
-        _log.info(SHADOW_EVENT, article_id=article_id, impact=impact)
-        return False
     _log.info("japan_watch_push_confirmed", article_id=article_id, impact=impact)
     return True
 
@@ -130,12 +115,9 @@ def should_push(
 __all__ = [
     "CONFIRMED_DAMAGE_IMPACTS",
     "JAPAN_WATCH_CHANNEL",
-    "JAPAN_WATCH_PUSH_CONFIRMED_ENV",
     "BUNDLE_EXCLUDED_EVENT",
-    "SHADOW_EVENT",
     "bundle_reason",
     "confirmed_damage_impact",
     "is_push_candidate",
-    "mode",
     "should_push",
 ]

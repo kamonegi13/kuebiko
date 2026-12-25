@@ -8,14 +8,11 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from src.grok.link_fetch import LinkedPage, build_link_section, linked_context_json
 from src.grok.link_relevance import (
     SKIP_OFF_TOPIC,
     apply_relevance_gate,
     is_on_topic,
-    link_relevance_gate_enabled,
 )
 
 _ALERT = (
@@ -181,21 +178,3 @@ def test_section_uses_only_the_relevant_page_when_mixed() -> None:
 
     assert "news.example/z" in section
     assert "acme-cu.example" not in section
-
-
-# ---------- flag ----------
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [(None, True), ("1", True), ("0", False), ("off", False), ("garbage", True)],
-)
-def test_gate_flag_defaults_on(
-    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: bool
-) -> None:
-    if value is None:
-        monkeypatch.delenv("GROK_LINK_RELEVANCE_GATE", raising=False)
-    else:
-        monkeypatch.setenv("GROK_LINK_RELEVANCE_GATE", value)
-
-    assert link_relevance_gate_enabled() is expected

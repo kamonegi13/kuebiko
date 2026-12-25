@@ -156,8 +156,6 @@ services:
       EVENTNEWS_MERGE_REPORT_PERIOD_GATE: ${EVENTNEWS_MERGE_REPORT_PERIOD_GATE:-1}
       # 事象の焦点を毎時の群化・統合の後に記録する (2026-10-24 F0、記録だけで判断には使わない)。0 で止まる
       EVENTNEWS_FOCUS_RECORD: ${EVENTNEWS_FOCUS_RECORD:-1}
-      # 導いた事象の線の日次の写し (2026-11-02 GRAPH-G0、記録だけ・LLM なし)。GRAPH-G0-SHIP (11-14) で 1。0 で止まる
-      EVENT_EDGES_RECORD: ${EVENT_EDGES_RECORD:-1}
       # 統合の判断で、事象の焦点の照合が conflict の組を結ばない (2026-10-24 F2)。on / shadow (記録だけ) / off。
       # 新標本 31 組で止めた組の本当に別 84% (区間 67〜93%)、30 日の再現で 37 件。docs/eventnews_focus_redesign.md §9.4
       EVENTNEWS_MERGE_FOCUS_GATE: ${EVENTNEWS_MERGE_FOCUS_GATE:-on}
@@ -250,8 +248,6 @@ services:
       # (2026-10-29 の既定、本文はローカルに全て残す)。90 = 従来の GC-root つき 90 日 purge に戻す。
       BODY_PURGE_DAYS: ${BODY_PURGE_DAYS:-0}
       SUMMARY_REPETITION_GUARD: ${SUMMARY_REPETITION_GUARD:-shadow}
-      # Spotlight の同じ文の繰り返しの関門 (2026-11-17、n20rd の多段で 151 回の暴走): 0 / shadow / 1 (2 回目以降の同じ文を取り除く)
-      SPOTLIGHT_REPETITION_GUARD: ${SPOTLIGHT_REPETITION_GUARD:-1}
       SUBJECT_KIND_GATE: ${SUBJECT_KIND_GATE:-shadow}
       # Grok の投稿が貼った外部リンクの本文取得 (既定 shadow = 取って保存、要約には使わない、10-24)
       GROK_LINK_FETCH: ${GROK_LINK_FETCH:-shadow}
@@ -443,9 +439,8 @@ services:
       # (0 / shadow = ログ dedup_strict_shadow のみ / 1)。docs/replay_prereg/delivery_audit_fixes_1128.md §A
       DEDUP_VICTIM_PRIMARY: ${DEDUP_VICTIM_PRIMARY:-shadow}
       DEDUP_ROOT_DELIVERED: ${DEDUP_ROOT_DELIVERED:-shadow}
-      # 11-29 alert の線の利用者判断: 保存のみの japan_watch のうち確認済みの被害だけ push /
-      # 配布経路の汚染・国家系の広域キャンペーンを vuln へ / 根が push されない抑止の記録 (0 / shadow / 1)
-      JAPAN_WATCH_PUSH_CONFIRMED: ${JAPAN_WATCH_PUSH_CONFIRMED:-shadow}
+      # 11-29 alert の線の利用者判断: 配布経路の汚染・国家系の広域キャンペーンを vuln へ /
+      # 根が push されない抑止の記録 (0 / shadow / 1)
       VULN_EXTRA_BASIS: ${VULN_EXTRA_BASIS:-shadow}
       ALERT_JP_URGENT: ${ALERT_JP_URGENT:-shadow}
       # 12-11 つなぎの関門: jp_urgent の足が立った記事に主題の組織自身の被害を問う

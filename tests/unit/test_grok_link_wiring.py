@@ -120,18 +120,6 @@ def test_off_topic_page_is_kept_in_context_but_not_in_summary_input(
     assert "採用情報" in captured["linked_context"]
 
 
-def test_gate_flag_off_keeps_off_topic_page_in_summary_input(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("GROK_LINK_RELEVANCE_GATE", "0")
-
-    captured = _convert(
-        monkeypatch, _record(["https://t.co/b"]), _FakeFetcher((_OFF_TOPIC_PAGE,)), use_links=True
-    )
-
-    assert "corp.example" in captured["link_text"]
-
-
 def test_shadow_mode_stores_context_but_keeps_summary_input_unchanged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

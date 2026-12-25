@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -34,15 +33,10 @@ from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
 
-FLAG = "EVENT_EDGES_RECORD"
 #: 焦点の lineage を拾う期間 (導出の窓と同じ)
 LINEAGE_WINDOW_DAYS = WINDOW_DAYS
 _LINEAGE_LIMIT = 5000
 _SHA_LEN = 12
-
-
-def edges_record_enabled() -> bool:
-    return os.environ.get(FLAG, "0").strip() == "1"
 
 
 def relation_model_sha(path: Path = DEFAULT_MODEL_PATH) -> str:
@@ -97,9 +91,6 @@ def build_records(
 
 async def run_graph_edges_daily(repo: RunHistoryRepository | None = None) -> dict[str, Any]:
     """日次ジョブ本体。戻り値は件数だけ。"""
-    if not edges_record_enabled():
-        _log.info("graph_edges_daily_disabled")
-        return {"skipped": "flag_off"}
     repo = repo or RunHistoryRepository()
     now = datetime.now(UTC)
     derived_at = now.date().isoformat()
@@ -113,4 +104,4 @@ async def run_graph_edges_daily(repo: RunHistoryRepository | None = None) -> dic
     return {"derived_at": derived_at, "written": written, **stats}
 
 
-__all__ = ["FLAG", "edges_record_enabled", "run_graph_edges_daily"]
+__all__ = ["run_graph_edges_daily"]
