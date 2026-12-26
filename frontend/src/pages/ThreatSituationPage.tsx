@@ -18,6 +18,7 @@ import { PirListPage } from "./PirListPage";
 import { DetailDrawer, type DrawerContent } from "./threatSituation/DetailDrawer";
 import { NationDetailPanel } from "./threatSituation/NationDetailPanel";
 import { NationPicker } from "./threatSituation/NationPicker";
+import { OverallSummaryCard } from "./threatSituation/OverallSummaryCard";
 import { PostureMatrixSection, type JpRansomActor } from "./threatSituation/PostureMatrixSection";
 import {
   FOCUS_NATIONS,
@@ -132,6 +133,7 @@ export function ThreatSituationPage() {
   const questions = qData?.questions ?? [];
   const summary = qData?.summary;
   const movedIds = new Set(summary?.moved_ids ?? []);
+  const movedQuestions = questions.filter((q) => movedIds.has(q.situation_id));
   const matrix = buildPostureMatrix(questions);
   const crossThreats = extractCrossCuttingThreats(questions);
   const topIndicators = pickTopIndicators(questions, movedIds, 5);
@@ -172,25 +174,16 @@ export function ThreatSituationPage() {
 
         {view === "overview" && !qLoading && !qError && (
           <div className="space-y-6">
-            {/* ① 総括 (静かな統一カード様式) */}
-            <section className="bg-surface-1 border border-border-subtle rounded-lg p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                <span className="text-fg-muted tnum">
-                  常設の問い <strong className="text-fg">{summary?.total ?? 0}</strong> 問
-                </span>
-                <span className="text-fg-subtle">·</span>
-                <span className={movedCount > 0 ? "text-warning font-semibold tnum" : "text-fg-muted tnum"}>
-                  直近 {summary?.window_hours ?? 24}h 変化 {movedCount} 問
-                </span>
-              </div>
-              {latestSyn?.headline ? (
-                <SynthesisProse text={latestSyn.headline} collapsedHeight={0} />
-              ) : (
-                <p className="m-0 text-[15px] font-bold text-fg">
-                  常設の問い {summary?.total ?? 0} 問の最新状況
-                </p>
-              )}
-            </section>
+            {/* ① 総括 (構造化カード / 過去レコードは SynthesisProse) */}
+            <OverallSummaryCard
+              totalQuestions={summary?.total ?? 0}
+              windowHours={summary?.window_hours ?? 24}
+              movedCount={movedCount}
+              movedQuestions={movedQuestions}
+              headline={latestSyn?.headline}
+              overall={latestSyn?.overall}
+              onOpenQuestion={(card, moved) => setDrawer({ kind: "question", card, moved })}
+            />
 
             {/* ② 国別姿勢ボード (4 カ国のみ) + ③ 日本に対する脅威タイプ別 (横断 3 カード) */}
             <PostureMatrixSection

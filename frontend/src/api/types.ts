@@ -380,6 +380,56 @@ export interface SynthesisByNationBucket {
   events: SynthesisByNationEvent[];
 }
 
+export interface SynthesisOverallPattern {
+  label: string;
+  count: number;
+  s3: number;
+}
+
+export interface SynthesisOverallDelta {
+  label: string;
+  current: number;
+  previous: number | null;
+  direction: "up" | "down" | "flat" | "none";
+  word: string;
+}
+
+export interface SynthesisOverallEntity {
+  category: "actor" | "vector";
+  key: string;
+  label: string;
+  status: "new" | "returning";
+}
+
+export interface SynthesisOverallStandingMove {
+  question: string;
+  move: string;
+  confidence: string;
+  answer: string;
+}
+
+export interface SynthesisOverall {
+  version: number;
+  confidence: string;
+  confidence_label: string;
+  total: number;
+  previous_total: number | null;
+  comparable: boolean;
+  previous_note: string;
+  s3: number;
+  japan: number;
+  japan_s3: number;
+  top_patterns: SynthesisOverallPattern[];
+  deltas: SynthesisOverallDelta[];
+  new_entities: SynthesisOverallEntity[];
+  returning_entities: SynthesisOverallEntity[];
+  history_windows: number;
+  pattern_note: string;
+  entity_note: string;
+  japan_note: string;
+  standing_moves: SynthesisOverallStandingMove[];
+}
+
 export interface SynthesisByNationResponse {
   period_type: "daily" | "weekly" | "monthly";
   has_data: boolean;
@@ -392,6 +442,7 @@ export interface SynthesisByNationResponse {
     generated_at: string;
     article_count: number;
     llm_model: string;
+    overall?: SynthesisOverall;
   };
   nations: Record<"cn" | "kp" | "ru" | "ir" | "cross", SynthesisByNationBucket>;
 }

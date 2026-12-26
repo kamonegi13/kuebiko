@@ -255,11 +255,19 @@ def _ordered_cases(plan: PatternPlan) -> list[PatternCase]:
     return sorted(plan.all_cases(), key=lambda c: (-c.weight, c.rank))
 
 
-def _entity_label(key: str, technique_names: Mapping[str, str]) -> tuple[str, str]:
+def _entity_label(
+    key: str,
+    technique_names: Mapping[str, str],
+    actor_names: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
     kind, value = key.split(":", 1)
     if kind == TECHNIQUE_PREFIX:
         return "vector", f"{value} {technique_names.get(value, '')}".strip()
-    return ("actor" if kind in ACTOR_TYPES else "vector"), value
+    if kind in ACTOR_TYPES:
+        names = actor_names or {}
+        display = names.get(value) or names.get(value.lower()) or value
+        return "actor", display
+    return "vector", value
 
 
 def _norm_entity_id(key: str) -> str:
@@ -284,6 +292,7 @@ def entity_changes(
     plan: PatternPlan,
     history: Sequence[WindowSnapshot],
     technique_names: Mapping[str, str],
+    actor_names: Mapping[str, str] | None = None,
 ) -> tuple[EntityChange, ...]:
     """今期の動いた事案の主体・手口のうち、直前の期間に無いもの (新規 / 再出現)。重い事案の順。"""
     if not history:
@@ -301,7 +310,7 @@ def entity_changes(
             nid = _norm_entity_id(key)
             if nid in seen_norm or nid in prev_norm:
                 continue
-            cat, label = _entity_label(key, technique_names)
+            cat, label = _entity_label(key, technique_names, actor_names)
             if cat == "actor" and _mentioned_in_claims(label, prev_claims):
                 seen_norm.add(nid)
                 continue
@@ -392,6 +401,7 @@ def build_overall_inputs(
     period_type: str,
     period_label: str,
     technique_names: Mapping[str, str] | None = None,
+    actor_names: Mapping[str, str] | None = None,
 ) -> OverallInputs:
     prev, note = comparable_previous(current, history, period_type)
     prev_keys = {k for k, _ in prev.key_counts} if prev else set()
@@ -414,7 +424,7 @@ def build_overall_inputs(
         s3_cases=tuple(c.title for c in ordered if c.is_s3)[:CASES_MAX],
         japan_cases=tuple(c.title for c in ordered if c.is_japan)[:CASES_MAX],
         japan_s3=sum(c.is_s3 and c.is_japan for c in ordered),
-        entities=entity_changes(plan, history, technique_names or {}),
+        entities=entity_changes(plan, history, technique_names or {}, actor_names),
         standing=tuple(standing),
         standing_total=standing_total,
         confidence=overall_confidence(plan, small_sample=small),

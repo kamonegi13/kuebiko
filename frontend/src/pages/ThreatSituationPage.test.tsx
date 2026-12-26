@@ -421,4 +421,85 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     expect(await screen.findByText("SIR (収集要求)")).toBeTruthy();
     expect(await screen.findByText("中国系 APT 動向")).toBeTruthy();
   });
+
+  it("構造化 overall がある場合は KPI・前期比・新規主体チップ・動いた問いを表示しドロワーを開ける", async () => {
+    const base = mockResponses();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/v1/intel-graph/synthesis/by-nation")) {
+        return new Response(
+          JSON.stringify({
+            period_type: "weekly",
+            has_data: true,
+            latest: {
+              headline: "fallback headline",
+              chain_section: "連鎖。",
+              spillover_section: "波及。",
+              period_start: "2026-12-19",
+              period_end: "2026-12-26",
+              generated_at: "2026-12-26T21:37:00Z",
+              article_count: 19,
+              llm_model: "m",
+              overall: {
+                version: 1,
+                confidence: "low",
+                confidence_label: "低確度",
+                total: 19,
+                previous_total: 22,
+                comparable: true,
+                previous_note: "前期間",
+                s3: 3,
+                japan: 5,
+                japan_s3: 2,
+                top_patterns: [{ label: "海外の侵害・情報漏えい", count: 7, s3: 1 }],
+                deltas: [
+                  {
+                    label: "日本の侵害・情報漏えい",
+                    current: 2,
+                    previous: 9,
+                    direction: "down",
+                    word: "減少",
+                  },
+                ],
+                new_entities: [
+                  { category: "actor", key: "actor:RTCGnaw", label: "RTCGnaw", status: "new" },
+                  { category: "actor", key: "actor:dprk_rgb", label: "DPRK RGB", status: "new" },
+                ],
+                returning_entities: [],
+                history_windows: 7,
+                pattern_note: "顧客情報や決済ページを狙う手口が共通する。",
+                entity_note: "",
+                japan_note: "日本では外部サービス経由の流出に注意が必要。",
+                standing_moves: [],
+              },
+            },
+            nations: {
+              cn: { iso: "CN", label: "中国", judgments: [], events: [] },
+              kp: { iso: "KP", label: "北朝鮮", judgments: [], events: [] },
+              ru: { iso: "RU", label: "ロシア", judgments: [], events: [] },
+              ir: { iso: "IR", label: "イラン", judgments: [], events: [] },
+              cross: { iso: "", label: "横断", judgments: [], events: [] },
+            },
+          }),
+        );
+      }
+      return base(input);
+    });
+    renderPage();
+
+    expect(await screen.findByText("動いた事案")).toBeTruthy();
+    expect(screen.getByText("確度中央値")).toBeTruthy();
+    expect(screen.getByText("海外の侵害・情報漏えい")).toBeTruthy();
+    expect(screen.getByText("9→2 ↓")).toBeTruthy();
+    expect(screen.getAllByText("RTCGnaw")).toHaveLength(1);
+    expect(screen.getByText("DPRK RGB")).toBeTruthy();
+    expect(screen.getByText("顧客情報や決済ページを狙う手口が共通する。")).toBeTruthy();
+    expect(screen.getByText("日本では外部サービス経由の流出に注意が必要。")).toBeTruthy();
+    expect(screen.getByText("動いた常設の問い (1)")).toBeTruthy();
+    expect(screen.queryByText("fallback headline")).toBeNull();
+
+    // 動いた常設の問い行タップで詳細ドロワーが開く
+    fireEvent.click(screen.getByRole("button", { name: /中国の国家アクターは事前配置を進めているか/ }));
+    expect(await screen.findByRole("dialog", { name: "問いの詳細" })).toBeTruthy();
+  });
 });

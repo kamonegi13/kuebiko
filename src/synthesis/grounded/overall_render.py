@@ -35,6 +35,7 @@ from src.synthesis.grounded.estimate import Estimate
 from src.synthesis.grounded.headline_pattern import count_sentence
 from src.synthesis.grounded.overall_gates import OverallTexts, fallback_texts, gate_overall
 from src.synthesis.grounded.overall_inputs import (
+    CONF_JA,
     OverallInputs,
     WindowSnapshot,
     build_overall_inputs,
@@ -150,8 +151,89 @@ def inputs_summary(inp: OverallInputs) -> dict[str, Any]:
     }
 
 
+_CONF_KEY: Mapping[str, str] = {v: k for k, v in CONF_JA.items()}
+
+
+def build_overall_structured(inp: OverallInputs, texts: OverallTexts) -> dict[str, Any]:
+    """UI 描画用の構造化総括 dict (status_synthesis.tradecraft.overall_assessment)。"""
+    top_patterns: list[dict[str, Any]] = []
+    if inp.patterns:
+        max_count = max(p.count for p in inp.patterns)
+        top_patterns = [
+            {"label": p.label, "count": p.count, "s3": p.s3}
+            for p in inp.patterns
+            if p.count == max_count
+        ]
+    trends = sorted(
+        (d for d in inp.deltas if d.is_trend),
+        key=lambda d: -abs(d.current - (d.previous or 0)),
+    )[:3]
+    conf_label = "" if inp.total.current == 0 else inp.confidence
+    return {
+        "version": 1,
+        "confidence": _CONF_KEY.get(conf_label, ""),
+        "confidence_label": conf_label,
+        "total": inp.total.current,
+        "previous_total": inp.total.previous,
+        "comparable": inp.comparable,
+        "previous_note": inp.previous_note,
+        "s3": inp.s3.current,
+        "japan": inp.japan.current,
+        "japan_s3": inp.japan_s3,
+        "top_patterns": top_patterns,
+        "deltas": [
+            {
+                "label": d.label,
+                "current": d.current,
+                "previous": d.previous,
+                "direction": d.direction,
+                "word": d.word,
+            }
+            for d in trends
+        ],
+        "new_entities": [
+            {"category": e.category, "key": e.key, "label": e.label, "status": e.status}
+            for e in inp.entities
+            if e.status == "new" and e.category == "actor"
+        ][:5],
+        "returning_entities": [
+            {"category": e.category, "key": e.key, "label": e.label, "status": e.status}
+            for e in inp.entities
+            if e.status == "returning" and e.category == "actor"
+        ][:5],
+        "history_windows": inp.history_windows,
+        "pattern_note": texts.overall_note,
+        "entity_note": texts.entity_note,
+        "japan_note": texts.japan_note,
+        "standing_moves": [
+            {
+                "question": m.question,
+                "move": m.move,
+                "confidence": _CONF_KEY.get(m.confidence, ""),
+                "answer": m.answer,
+            }
+            for m in inp.standing
+        ],
+    }
+
+
+def _merge_tradecraft(raw: str | None, structured: Mapping[str, Any]) -> str:
+    try:
+        data = json.loads(raw) if raw else {}
+    except (json.JSONDecodeError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data["overall_assessment"] = dict(structured)
+    return json.dumps(data, ensure_ascii=False)
+
+
 def apply_to_record(
-    record: StatusSynthesisRecord, texts: OverallTexts, plan: PatternPlan
+    record: StatusSynthesisRecord,
+    texts: OverallTexts,
+    plan: PatternPlan,
+    *,
+    structured: Mapping[str, Any] | None = None,
 ) -> StatusSynthesisRecord:
     """旗 1: 見出し = 総括、件数の文は比重の節の先頭の「内訳:」へ (件数は支えに回す)。"""
     counts = count_sentence(plan)
@@ -159,7 +241,10 @@ def apply_to_record(
     if counts:
         line = f"{BREAKDOWN_PREFIX}{counts}"
         weight = f"{line}\n\n{weight}" if weight else line
-    return record.model_copy(update={"headline": texts.text, "weight_section": weight})
+    updates: dict[str, Any] = {"headline": texts.text, "weight_section": weight}
+    if structured is not None:
+        updates["tradecraft"] = _merge_tradecraft(record.tradecraft, structured)
+    return record.model_copy(update=updates)
 
 
 #: 判定役の材料に残す、判定あたりの根拠の抜粋の上限
@@ -263,6 +348,24 @@ def _technique_names() -> Mapping[str, str]:
     return names()
 
 
+def _actor_names() -> dict[str, str]:
+    """actor_aliases.yaml の id → canonical 表示名 (mtime cache 経由)。"""
+    try:
+        from src.cti.actor_normalizer import load_actor_aliases
+
+        reg = load_actor_aliases()
+        out: dict[str, str] = {}
+        for actor in reg.actors:
+            resolved = reg.by_id(reg.resolve_actor_id(actor.id)) or actor
+            if resolved.canonical:
+                out[actor.id.lower()] = resolved.canonical
+                out[actor.id] = resolved.canonical
+        return out
+    except Exception as e:  # noqa: BLE001 — 辞書読込失敗でも原 ID で継続する
+        _log.warning("synthesis_overall_actor_names_failed", error_type=type(e).__name__)
+        return {}
+
+
 def compute_inputs(
     *,
     est: Estimate,
@@ -285,6 +388,7 @@ def compute_inputs(
         period_type=est.period_type,
         period_label=period_label,
         technique_names=_technique_names(),
+        actor_names=_actor_names(),
     )
 
 
@@ -347,7 +451,9 @@ async def apply_overall_assessment(
         fields_replaced=len(result.texts.replaced),
         llm_called=result.llm_called,
     )
-    return apply_to_record(record, result.texts, plan)
+    return apply_to_record(
+        record, result.texts, plan, structured=build_overall_structured(inp, result.texts)
+    )
 
 
 __all__ = [
@@ -356,6 +462,7 @@ __all__ = [
     "WireOverall",
     "apply_overall_assessment",
     "apply_to_record",
+    "build_overall_structured",
     "build_prompt",
     "compute_inputs",
     "generate_overall",

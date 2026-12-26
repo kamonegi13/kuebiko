@@ -181,9 +181,7 @@ def _judgment_payload(
     return payload
 
 
-def _read_situation_meta(
-    store: Any, sid: str
-) -> tuple[tuple[str, ...], dict[str, Any] | None]:
+def _read_situation_meta(store: Any, sid: str) -> tuple[tuple[str, ...], dict[str, Any] | None]:
     if store is None or not sid.startswith("s-"):
         return (), None
     try:
@@ -293,9 +291,7 @@ def _classify_event(
     ev_hits: set[str] = set()
     for aid in ev.get("article_ids") or []:
         if aid:
-            ev_hits |= _nations_from_entity_keys(
-                entity_map.get(str(aid), set()), maps.actor_nation
-            )
+            ev_hits |= _nations_from_entity_keys(entity_map.get(str(aid), set()), maps.actor_nation)
     if ev_hits:
         return sorted(ev_hits), "evidence"
     text_hits = _nations_from_text(
@@ -385,19 +381,23 @@ def structure_synthesis_by_nation(
             buckets[key]["judgments"].append(payload)
 
     _place_events(buckets, axes_evidence, entity_map=entity_map, maps=resolved_maps)
+    latest_payload: dict[str, Any] = {
+        "headline": str(getattr(latest, "headline", "") or ""),
+        "chain_section": str(getattr(latest, "chain_section", "") or ""),
+        "spillover_section": str(getattr(latest, "spillover_section", "") or ""),
+        "period_start": latest.period_start.isoformat(),
+        "period_end": latest.period_end.isoformat(),
+        "generated_at": latest.generated_at.isoformat(),
+        "article_count": int(getattr(latest, "article_count", 0) or 0),
+        "llm_model": str(getattr(latest, "llm_model", "") or ""),
+    }
+    overall_raw = tradecraft.get("overall_assessment")
+    if isinstance(overall_raw, dict):
+        latest_payload["overall"] = overall_raw
     return {
         "period_type": period_type,
         "has_data": True,
-        "latest": {
-            "headline": str(getattr(latest, "headline", "") or ""),
-            "chain_section": str(getattr(latest, "chain_section", "") or ""),
-            "spillover_section": str(getattr(latest, "spillover_section", "") or ""),
-            "period_start": latest.period_start.isoformat(),
-            "period_end": latest.period_end.isoformat(),
-            "generated_at": latest.generated_at.isoformat(),
-            "article_count": int(getattr(latest, "article_count", 0) or 0),
-            "llm_model": str(getattr(latest, "llm_model", "") or ""),
-        },
+        "latest": latest_payload,
         "nations": buckets,
     }
 

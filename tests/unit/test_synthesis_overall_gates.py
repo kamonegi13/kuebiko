@@ -63,9 +63,7 @@ def test_good_fields_pass_unchanged() -> None:
     )
     assert out.overall_note == GOOD_OVERALL
     assert out.overall_with_confidence == (
-        out.overall.rstrip("。")
-        + " (帰属・見立ての確度中央値: 中確度)。"
-        + GOOD_OVERALL
+        out.overall.rstrip("。") + " (帰属・見立ての確度中央値: 中確度)。" + GOOD_OVERALL
     )
     assert "動いた事案の総数は 3 件から 8 件に増加した。" in out.change
     assert out.change.endswith(GOOD_CHANGE)
@@ -304,3 +302,41 @@ def test_shared_high_frequency_terms_do_not_count_as_distinct_named_cases() -> N
         "japan", "日本ではアルファ、ベータ、ガンマが被害を公表した。", inp
     )
     assert bad_japan is None and bad_reason == "listing"
+
+
+def test_confidence_paraphrase_is_rejected() -> None:
+    inp = _inp()
+    note, reason = gate_note(
+        "japan", "日本では外部サービス経由の流出に注意が必要だが、後者の確度は低い。", inp
+    )
+    assert note == "" and reason == "confidence"
+
+
+def test_redundant_entity_echo_is_dropped_while_insight_passes() -> None:
+    from dataclasses import replace
+
+    inp = replace(
+        _inp(),
+        entities=(
+            EntityChange("actor", "actor:RTCGnaw", "RTCGnaw", "new"),
+            EntityChange("actor", "actor:dprk_rgb", "DPRK RGB", "new"),
+        ),
+    )
+    echo, echo_reason = gate_note(
+        "change", "直近7期間に無かった主体として RTCGnaw、DPRK RGB が挙がった。", inp
+    )
+    assert echo == "" and echo_reason == "echo"
+    insight, ok_reason = gate_note(
+        "change", "RTCGnaw は顧客情報の流出を伴う事案に関わった主体である。", inp
+    )
+    assert insight != "" and ok_reason == ""
+    out = gate_overall(
+        GOOD_OVERALL,
+        "直近7期間に無かった主体として RTCGnaw、DPRK RGB が挙がった。",
+        GOOD_JAPAN,
+        inp,
+    )
+    assert out.entity_note == ""
+    assert out.replaced["change"] == "echo"
+    assert out.overall_note == GOOD_OVERALL
+    assert out.japan_note == GOOD_JAPAN

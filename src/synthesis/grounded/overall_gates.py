@@ -82,6 +82,50 @@ _NOTE_FORBIDDEN_WORDS: tuple[str, ...] = (
 )
 
 
+#: 確度語の言い換え (「後者の確度は低い」など、確度ラベルの完全一致を避けた漏れの抑制)
+CONFIDENCE_PARAPHRASE_WORDS: tuple[str, ...] = (
+    "確度は高",
+    "確度は中",
+    "確度は低",
+    "確度が高",
+    "確度が中",
+    "確度が低",
+)
+#: entity_note のオウム返し判定で取り除く定型語 (主体名の言い換えだけの文を落とす)
+_ENTITY_ECHO_BOILERPLATE: tuple[str, ...] = (
+    "直近",
+    "期間の抽出記録",
+    "抽出記録",
+    "期間に無かった",
+    "期間になかった",
+    "に無かった",
+    "になかった",
+    "無かった",
+    "なかった",
+    "抽出された",
+    "挙がった",
+    "挙げられた",
+    "出現した",
+    "見られた",
+    "確認された",
+    "今期",
+    "主体",
+    "手口・製品",
+    "手口",
+    "製品",
+    "新規",
+    "再出現",
+    "として",
+    "などが",
+    "等が",
+    "など",
+    "期間",
+    "うち",
+)
+_ENTITY_ECHO_MIN_REMAIN = 6
+_ECHO_PUNCT_RE = re.compile(r"[\s、,・.。()（）「」『』\[\]:：/\-0-9]+")
+
+
 @dataclass(frozen=True)
 class OverallTexts:
     overall: str
@@ -93,6 +137,9 @@ class OverallTexts:
     replaced: dict[str, str] = field(default_factory=dict)
     #: overall の確定文 + 確度ラベルの後ろに添える定性メモ (空可)
     overall_note: str = ""
+    #: 構造化 UI 向けに分離保持する検証済み定性メモ (空可)
+    entity_note: str = ""
+    japan_note: str = ""
 
     @property
     def overall_with_confidence(self) -> str:
@@ -241,8 +288,24 @@ def trend_violation(text: str, inp: OverallInputs) -> bool:
 
 
 def confidence_violation(text: str) -> bool:
-    """確度語 (高確度・中確度・低確度) を書いていれば True (確度はコードが付ける)。"""
-    return any(c in text for c in CONF_JA.values())
+    """確度語 (高確度・中確度・低確度、および「確度は低い」等の言い換え) を含めば True。"""
+    return any(c in text for c in CONF_JA.values()) or any(
+        w in text for w in CONFIDENCE_PARAPHRASE_WORDS
+    )
+
+
+def _is_redundant_entity_echo(note: str, inp: OverallInputs) -> bool:
+    """主体名を列挙して「挙がった」等と繰り返すだけの entity_note なら True。"""
+    if not note:
+        return False
+    rem = note
+    for e in sorted(inp.entities, key=lambda x: -len(x.label)):
+        if e.label:
+            rem = rem.replace(e.label, "")
+    for phrase in _ENTITY_ECHO_BOILERPLATE:
+        rem = rem.replace(phrase, "")
+    rem = _ECHO_PUNCT_RE.sub("", rem)
+    return len(rem) < _ENTITY_ECHO_MIN_REMAIN
 
 
 #: 複数事案の題に共通して出る語を名指しから外す出現題数上限 (point_grounding と同設計)
@@ -328,6 +391,8 @@ def gate_note(name: str, raw: str, inp: OverallInputs) -> tuple[str, str]:
         return "", "listing"
     if name == "japan" and JAPAN_WORD not in text:
         return "", "japan"
+    if name == "change" and _is_redundant_entity_echo(text, inp):
+        return "", "echo"
     return text, ""
 
 
@@ -352,6 +417,8 @@ def gate_overall(overall: str, change: str, japan: str, inp: OverallInputs) -> O
         confidence="" if inp.total.current == 0 else inp.confidence,
         replaced=replaced,
         overall_note=notes["overall"],
+        entity_note=notes["change"],
+        japan_note=notes["japan"],
     )
 
 

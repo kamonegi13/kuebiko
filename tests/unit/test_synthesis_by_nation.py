@@ -271,3 +271,24 @@ def test_evidence_classification_prefers_actor_and_drops_stray_multi_mentions() 
     # 50/50 の 2 カ国共起は両国に残る
     assert [j["id"] for j in out["nations"]["ru"]["judgments"]] == ["s-two-way"]
     assert [j["id"] for j in out["nations"]["ir"]["judgments"]] == ["s-two-way"]
+    assert "overall" not in out["latest"]
+
+
+def test_forwards_overall_assessment_when_present() -> None:
+    ov = {"version": 1, "confidence": "low", "total": 19, "japan": 5}
+    latest = _FakeSynthesis(
+        headline="h",
+        chain_section="",
+        spillover_section="",
+        period_start=_T0,
+        period_end=_T1,
+        generated_at=_T1,
+        article_count=19,
+        llm_model="m",
+        axes_evidence="{}",
+        tradecraft=json.dumps({"overall_assessment": ov}),
+    )
+    out = structure_synthesis_by_nation(
+        latest, period_type="daily", repo=_FakeRepo(latest=latest), store=None, maps=_MAPS
+    )
+    assert out["latest"]["overall"] == ov

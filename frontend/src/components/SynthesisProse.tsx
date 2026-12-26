@@ -45,10 +45,10 @@ function extractConfidence(sentence: string): Pick<ProseRow, "text" | "conf" | "
   if (!m) return { text: sentence };
   const inner = m[1];
   const conf = CONF_LEVEL[m[2]];
-  // 括弧内から確度語と区切り記号を除いた残りが補足注記
+  // 括弧内から確度語と区切り記号 (コロン含む) を除いた残りが補足注記
   const note = inner
     .replace(m[2], "")
-    .replace(/^[、,・\s]+|[、,・\s]+$/g, "")
+    .replace(/^[、,・:：\s]+|[、,・:：\s]+$/g, "")
     .trim();
   const text = sentence.slice(0, m.index).trimEnd() + (m[3] || "。");
   return { text, conf, confNote: note || undefined };

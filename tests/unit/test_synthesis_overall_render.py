@@ -272,3 +272,33 @@ async def test_no_cases_skips_llm() -> None:
     assert not res.llm_called and llm.prompts == []
     assert res.texts.text.startswith("今期は動いた事案が無かった。")
     assert "確度" not in res.texts.text
+
+
+@pytest.mark.asyncio
+async def test_on_persists_overall_assessment_in_tradecraft(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "1")
+    _, out = await _apply(_LLM())
+    tc = json.loads(out.tradecraft)
+    assert "grounded_estimate" in tc
+    ov = tc["overall_assessment"]
+    assert ov["version"] == 1
+    assert ov["confidence"] == "moderate"
+    assert ov["total"] == 3
+    assert ov["japan"] == 3
+    assert ov["top_patterns"] == [{"label": "日本の侵害・情報漏えい", "count": 3, "s3": 0}]
+    assert ov["pattern_note"] == GOOD.pattern_note
+    assert ov["entity_note"] == ""
+    assert ov["japan_note"] == GOOD.japan_note
+    assert len(ov["standing_moves"]) == 1
+    assert ov["standing_moves"][0]["confidence"] == "moderate"
+
+
+def test_actor_names_resolve_canonical_label() -> None:
+    from src.synthesis.grounded.overall_inputs import _entity_label
+
+    cat, label = _entity_label("actor:dprk_rgb", {}, {"dprk_rgb": "DPRK RGB"})
+    assert (cat, label) == ("actor", "DPRK RGB")
+    cat2, label2 = _entity_label("actor:RTCGnaw", {}, {"dprk_rgb": "DPRK RGB"})
+    assert (cat2, label2) == ("actor", "RTCGnaw")
