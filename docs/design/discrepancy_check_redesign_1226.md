@@ -205,5 +205,5 @@ PYTHONPATH=. $PY scripts/dc_verifier_probe.py report  --out $OUT    # §3.5 (回
 PYTHONPATH=. $PY scripts/dc_pair_embed_lr.py --out $OUT             # §3.5 (安い特徴)
 ```
 
-問い当ては毎時 :00〜:20 を待機する (本番の収集と取り合わないため)。出力は項目の番号と確率だけで、本文は保存しない。
+問い当ては毎時 :00〜:20 を待機する (本番の収集と取り合わないため)。点数のファイルは項目の番号と確率だけ。`items.jsonl` は判定に使う 2 文を持つので、`data/eval/` (git 管理外) から出さない。
 重みを学習しない平均は `report` の `mean_ensemble` に出る。

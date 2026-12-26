@@ -7,7 +7,8 @@
 - 負例 (候補): 正解に conflict の無いクラスタで、決定論の規則が出した「値の食い違う文の対」
 
 文体の近道を避けるため、どの項目も**原文の文そのもの**だけを見せる (提案の説明文は見せない)。
-出力は項目 ID・種別・確率だけ (本文は保存しない)。途中再開可。毎時 :00-:20 は待つ。
+点数のファイルは項目 ID と確率だけ。items.jsonl は判定に使う 2 文を持つ (git 管理外に置く)。
+途中再開可。毎時 :00-:20 は待つ。
 
     PYTHONPATH=. python scripts/dc_verifier_probe.py build --data DATA --out OUT
     PYTHONPATH=. python scripts/dc_verifier_probe.py probe --out OUT --model kuebiko-sft:s27det28c
