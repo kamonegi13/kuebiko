@@ -65,9 +65,9 @@ def overall_mode() -> Mode:
 
 class WireOverall(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    overall: str = ""
-    change: str = ""
-    japan: str = ""
+    pattern_note: str = ""
+    entity_note: str = ""
+    japan_note: str = ""
 
     @classmethod
     def __get_pydantic_json_schema__(
@@ -125,7 +125,11 @@ async def generate_overall(*, llm: LLMClient, inp: OverallInputs, product_id: st
     except Exception as e:  # noqa: BLE001 — 総括の失敗は決定論の文に倒す
         _log.warning("synthesis_overall_assessment_llm_failed", error_type=type(e).__name__)
         return OverallResult(fallback_texts(inp, "llm_failed"), llm_called=True, llm_failed=True)
-    return OverallResult(gate_overall(raw.overall, raw.change, raw.japan, inp), llm_called=True)
+    entity_note = raw.entity_note if inp.entities else ""
+    japan_note = raw.japan_note if inp.japan_cases else ""
+    return OverallResult(
+        gate_overall(raw.pattern_note, entity_note, japan_note, inp), llm_called=True
+    )
 
 
 def inputs_summary(inp: OverallInputs) -> dict[str, Any]:

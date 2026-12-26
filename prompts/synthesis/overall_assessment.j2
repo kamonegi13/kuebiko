@@ -1,34 +1,34 @@
-{# 状況総括の冒頭の「総括」(旗 SYNTHESIS_OVERALL_ASSESSMENT=shadow / 1 のときだけ使う)。
-   数・名前・増減の判定はすべてコードが決める (src/synthesis/grounded/overall_inputs.py)。LLM が書くのは
-   3 欄の 2〜4 文だけ。関門は src/synthesis/grounded/overall_gates.py、設計は
-   docs/synthesis_overall_assessment.md。
+{# 状況総括の冒頭に添える「定性メモ」(旗 SYNTHESIS_OVERALL_ASSESSMENT=shadow / 1 のときだけ使う)。
+   件数・順位・前期間比較・増減判定・日本の件数・常設の問いの答え・確度はすべてコードが先頭に確定文で出す
+   (src/synthesis/grounded/overall_gates.py)。ここでは確定文の重複や矛盾を避けるため、件数比較表などの
+   数値材料を渡さず、定性メモに必要な材料と定性専用の JSON キーだけを渡す (2026-12-26)。
 #}
 {% include ["_persona_local.j2", "_persona.j2"] %}
-{{ period_label }}の状況総括の冒頭に置く「総括」を書きます。事案を 1 件ずつ並べるのではなく、期間全体の
-状況を踏まえた判断を書きます。下の材料はすべてコードが数えたもので、個々の事案とパターンの詳細は
-総括の下に別に載ります。
+状況総括の確定文（件数・比較・順位・確度は別処理が出力済み）の後ろに添える「定性メモ」だけを書きます。
 
-書くもの (JSON の 3 欄、件数・順位・前期間比・日本の件数・常設の問いの判定・確度はすべてコードが先頭に確定文で付けるため、LLM はその後ろに添える定性メモだけを各 0〜1 文で書く。添えることが無ければ空文字 "" でよい):
-- overall: 期間全体の構図や共通点 (標的・手口・経路の型など) を 1 文。全体の確度は「{{ confidence }}」なので、言い切りの強さをそれに合わせる。
-- change: 新規・再出現の主体や手口の意味づけを 0〜1 文 (無ければ "")。
-- japan: 日本の組織にとっての注意・含意を 0〜1 文 (「日本」の語を必ず入れる。材料が無ければ "")。overall と同じことを繰り返さない。事案の名前は出さないか 1 件まで。
+出力は JSON のみ: {"pattern_note": str, "entity_note": str, "japan_note": str}
+- pattern_note (1 文): 下の主な分類と深刻度 S3 の事案に見られる共通点（標的・侵入経路・手口の型）。言い切りの強さは「{{ confidence }}」に合わせる。
+{% if entities %}
+- entity_note (0〜1 文): 下に挙げた主体・手口は今期に抽出されたもののうち直近 {{ history_windows }} 期間に無かったもの。それらがどんな脅威・攻撃手段かや意味づけを簡潔に書く（分からなければ ""）。
+{% else %}
+- entity_note: 必ず "" にする。
+{% endif %}
+{% if japan_cases %}
+- japan_note (0〜1 文): 日本の組織にとっての注意・含意（「日本」の語を必ず入れる。pattern_note と同じことを繰り返さない）。
+{% else %}
+- japan_note: 必ず "" にする。
+{% endif %}
 
-厳守:
+禁止:
 - 材料に無い事実・組織名・製品名・因果を足さない。
-- 件数 (「N件」)・順位 (「最も多い」「最多」)・前期間との比較 (「前期間」「前週」「前日」「比べない」「差は小さい」「同程度」「同数」)・増減語 (「増加」「減少」「拡大」「悪化」「傾向」など) は書かない (これらはコードの確定文が担う)。
-- 確度語 (高確度・中確度・低確度) は書かない。
-- 個々の事案を並べない。事案の名前を出すのは 1 欄に 2 件まで (全体を代表する例として)。
-- 「確実に」「明らかに」など断定の言い過ぎを書かない。
-
-## 件数の比較 ({{ previous_note }})
-{% for d in deltas %}
-- {{ d.label }}: 今期 {{ d.current }} 件{% if d.previous is not none %} / 前期間 {{ d.previous }} 件{% endif %} → 判定: {{ d.word }}
-{% endfor %}
+- 件数（「N件」）・順位（「最も多い」「最多」）・前期間比較（「前期間」「前週」「前日」「比べない」「差は小さい」「同数」「同程度」）・増減語（「増加」「減少」「拡大」「悪化」「傾向」など）は書かない。
+- 確度語（高確度・中確度・低確度）は書かない。
+- 事案の名前を出すのは 1 欄に 2 件まで。「確実に」「明らかに」など断定の言い過ぎを書かない。
 
 {% if patterns %}
-## 今期のパターン (同じ地域・種別で 2 件以上)
+## 主な分類（件数なし）
 {% for p in patterns %}
-- {{ p.label }} {{ p.count }} 件 (うち S3 {{ p.s3 }} 件)
+- {{ p.label }}
 {% endfor %}
 
 {% endif %}
@@ -40,23 +40,15 @@
 
 {% endif %}
 {% if entities %}
-## 直前の期間に無かった主体・手口 (直近 {{ history_windows }} 期間で見て「新規」= どこにも無い / 「再出現」= それより前に有った)
+## 直近 {{ history_windows }} 期間に無かったが今期に挙がった主体・手口
 {% for e in entities %}
 - [{{ "主体" if e.category == "actor" else "手口・製品" }}・{{ "新規" if e.status == "new" else "再出現" }}] {{ e.label }}
 {% endfor %}
 
 {% endif %}
-## 常設の問い (PIR) の答えの動き ({{ standing_total }} 問中 {{ standing|length }} 問が動いた)
-{% for m in standing %}
-- 問い「{{ m.question }}」: {{ m.move }}{% if m.reason %} — 理由: {{ m.reason }}{% endif %} / いまの答え{% if m.confidence %} ({{ m.confidence }}){% endif %}: {{ m.answer }}
-{% else %}
-- 今期に答えが動いた問いは無い
-{% endfor %}
-
-## 日本
-- 日本の事案: 今期 {{ japan.current }} 件 (うち S3 {{ japan_s3 }} 件){% if japan.previous is not none %} / 前期間 {{ japan.previous }} 件{% endif %} → 判定: {{ japan.word }}
+{% if japan_cases %}
+## 日本の事案
 {% for t in japan_cases %}
 - {{ t }}
 {% endfor %}
-
-出力は JSON: {"overall": str, "change": str, "japan": str}
+{% endif %}

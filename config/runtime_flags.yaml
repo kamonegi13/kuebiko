@@ -242,12 +242,12 @@ flags:
   doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: EVENTNEWS_SPLIT_DISCREPANCY
   code_default: '0'
-  compose_default: null
-  prod_expected: null
+  compose_default: '0'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 12-25 全体設計 (eventnews-v9-slim + 2+ 記事専用 discrepancy_check へ分離)。n21b 学習・層化評価後に有効化判断 (別承認)
+  state: judging
+  decide_by: '2027-01-16'
+  decision: 12-26 n21b_sft 切替に合わせて有効化 (eventnews-v9-slim + 2+ 記事専用 discrepancy_check へ分離)。discrepancy_check は LLM 以外も含む別方式への切替まで暫定運用
   doc: docs/design/kuebiko_holistic_pipeline_redesign_1225.md
 - name: DEEPDIVE_ML_PREFILTER
   code_default: null
@@ -315,11 +315,11 @@ flags:
 - name: EVENTNEWS_SUBJECT_SCHEMA
   code_default: '0'
   compose_default: '0'
-  prod_expected: '0'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: eventnews-v8 (subject 欄)。n21b 学習・評価・切替時に 1
+  decision: 12-26 n21b_sft 切替に合わせて有効化 (eventnews-v9-slim の前提)
   doc: docs/eventnews_attribution_gate.md
 - name: EVENTNEWS_HOURLY
   code_default: '1'

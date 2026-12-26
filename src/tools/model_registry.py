@@ -154,11 +154,17 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
     ModelCapability(
         "kuebiko-sft:n20rd", slot="N", task_prefix=True, untrained_steps=_PIR_FOCUS_AXES
     ),
-    # n21a11 (切替前の完全一致登録、n20rd と同じ規約。RESIDENT_SLOTS は切替の日に替える)。
+    # n21a11 (切替前の完全一致登録、n20rd と同じ規約)。
     # n20rd と同じ 7 課題・印で学習 (event_news v8・spotlight staged・synthesis・deep_dive・
-    # deep_dive_select・translate・actor_sync)。割当が無ければ挙動不変。
+    # deep_dive_select・translate・actor_sync)。
     ModelCapability(
         "kuebiko-sft:n21a11", slot="N", task_prefix=True, untrained_steps=_PIR_FOCUS_AXES
+    ),
+    # n21b_sft (12-26 N 枠切替。n20rd は戻し先として保持)。
+    # event_news v9-slim・discrepancy_check・spotlight staged・synthesis・deep_dive・
+    # deep_dive_select・translate・actor_sync を学習 (完全一致登録)。
+    ModelCapability(
+        "kuebiko-sft:n21b_sft", slot="N", task_prefix=True, untrained_steps=_PIR_FOCUS_AXES
     ),
     # --- 学習した課題の印を持たないモデル (割当は登録済みでなければならない) ---
     ModelCapability("kuebiko-sft:26b", exception_until=_TRANSLATION_DEADLINE),
@@ -167,7 +173,7 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
 )
 
 #: 常駐 2 枠の現在値 (s26r は exception_until=_S26R_FALLBACK_DEADLINE で戻し先として保持)
-RESIDENT_SLOTS: Final[dict[Slot, str]] = {"S": "kuebiko-sft:s27det28c", "N": "kuebiko-sft:n20rd"}
+RESIDENT_SLOTS: Final[dict[Slot, str]] = {"S": "kuebiko-sft:s27det28c", "N": "kuebiko-sft:n21b_sft"}
 
 #: 既定値 (``BUILTIN_MODEL_TIERS``) の元。fast / reasoning / dialog = S、narrative = N
 _TIER_SLOTS: Final[dict[str, Slot]] = {

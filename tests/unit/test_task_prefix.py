@@ -276,6 +276,26 @@ def test_n21a11_gets_translate_and_narrative_markers(monkeypatch) -> None:  # ty
     assert with_task_prefix("本文", Step.ARTICLE_TRANSLATE, "kuebiko-sft:n21a11x") == "本文"
 
 
+def test_n21b_sft_gets_all_eight_markers(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """n21b_sft は完全一致登録で 7 課題 + discrepancy_check の印を環境変数なしで受ける。"""
+    monkeypatch.delenv("SFT_TASK_PREFIX_MODELS", raising=False)
+    model = "kuebiko-sft:n21b_sft"
+    expected = {
+        Step.ARTICLE_TRANSLATE: "[task: translate]\n",
+        Step.ACTOR_SYNC: "[task: actor_sync]\n",
+        Step.EVENT_NEWS: "[task: event_news]\n",
+        Step.DISCREPANCY_CHECK: "[task: discrepancy_check]\n",
+        Step.PIR_SPOTLIGHT: "[task: spotlight]\n",
+        Step.SYNTHESIS_NARRATIVE: "[task: synthesis]\n",
+        Step.DIGEST_DEEP_DIVE: "[task: deep_dive]\n",
+        Step.DIGEST_DEEP_DIVE_SELECT: "[task: deep_dive_select]\n",
+    }
+    for step, marker in expected.items():
+        assert with_task_prefix("本文", step, model) == marker + "本文"
+    assert with_task_prefix("本文", Step.ARTICLE_TRANSLATE, "kuebiko-sft:n21b_sftx") == "本文"
+    assert with_task_prefix("本文", Step.DISCREPANCY_CHECK, "kuebiko-sft:n21b_sftx") == "本文"
+
+
 def test_translate_marker_not_added_to_unregistered_model_even_if_enabled(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("SFT_TASK_PREFIX_MODELS", "kuebiko-sft:s24")
     assert with_task_prefix("本文", Step.ARTICLE_TRANSLATE, "kuebiko-sft:s24") == "本文"

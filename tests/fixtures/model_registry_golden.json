@@ -407,6 +407,7 @@
       "kuebiko-sft:n20",
       "kuebiko-sft:n20rd",
       "kuebiko-sft:n21a11",
+      "kuebiko-sft:n21b_sft",
       "kuebiko-sft:s19",
       "kuebiko-sft:s21",
       "kuebiko-sft:s23i"
@@ -453,6 +454,10 @@
         "synthesis_narrative"
       ],
       "kuebiko-sft:n21a11": [
+        "pir_daily_focus",
+        "severity_axes"
+      ],
+      "kuebiko-sft:n21b_sft": [
         "pir_daily_focus",
         "severity_axes"
       ]

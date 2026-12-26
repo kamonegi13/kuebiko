@@ -69,20 +69,20 @@ class _Repo:
 
 
 GOOD = WireOverall(
-    overall="顧客情報の流出を伴う事案が中心だった。",
-    change="",
-    japan="日本では委託先や認証基盤の管理を確認すべきである。",
+    pattern_note="顧客情報の流出を伴う事案が中心だった。",
+    entity_note="",
+    japan_note="日本では委託先や認証基盤の管理を確認すべきである。",
 )
 
 
 ON_TEXT = (
     "今期は動いた事案 3 件のうち、日本の侵害・情報漏えいが 3 件で最も多かった"
     " (帰属・見立ての確度中央値: 中確度)。"
-    + GOOD.overall
+    + GOOD.pattern_note
     + "前期間 (3 件) と比べ件数の差は小さく、傾向とは言えない。"
     + "日本では 3 件の事案が動いた。"
     + "常設の問い「日本の組織への攻撃は悪化しているか」の記録を更新 (中確度): 答え。"
-    + GOOD.japan
+    + GOOD.japan_note
 )
 
 
@@ -222,18 +222,42 @@ def _inputs() -> Any:
     )
 
 
-def test_prompt_lists_comparisons_with_verdict_words_and_json_contract() -> None:
+def test_prompt_uses_qualitative_only_contract_without_count_tables() -> None:
     prompt = build_prompt(_inputs())
-    assert "- 動いた事案の総数: 今期 3 件 / 前期間 8 件 → 判定: 減少" in prompt
-    assert "全体の確度は「中確度」" in prompt
-    assert "今期に答えが動いた問いは無い" in prompt
-    assert '出力は JSON: {"overall": str, "change": str, "japan": str}' in prompt
+    assert "件数の比較" not in prompt
+    assert "→ 判定:" not in prompt
+    assert "全体の確度" not in prompt
+    assert "言い切りの強さは「中確度」に合わせる" in prompt
+    assert (
+        '出力は JSON のみ: {"pattern_note": str, "entity_note": str, "japan_note": str}' in prompt
+    )
+    assert 'entity_note: 必ず "" にする。' in prompt
+    assert "## 日本の事案" in prompt
 
 
-def test_prompt_requires_hedge_when_nothing_is_a_trend() -> None:
+def test_prompt_requires_qualitative_constraints() -> None:
     prompt = build_prompt(_inputs())
-    assert "定性メモだけを各 0〜1 文で書く" in prompt
-    assert "件数 (「N件」)・順位 (「最も多い」「最多」)" in prompt
+    assert "定性メモ」だけを書きます" in prompt
+    assert "件数（「N件」）・順位（「最も多い」「最多」）" in prompt
+
+
+@pytest.mark.asyncio
+async def test_empty_entities_and_japan_cases_suppress_filler_notes() -> None:
+    from dataclasses import replace
+
+    inp = replace(_inputs(), entities=(), japan_cases=())
+    llm = _LLM(
+        WireOverall(
+            pattern_note="顧客情報の流出を伴う事案が中心だった。",
+            entity_note="委託先の管理が問われる事案である。",
+            japan_note="日本では管理状況を確認すべきである。",
+        )
+    )
+    res = await generate_overall(llm=llm, inp=inp, product_id="x")  # type: ignore[arg-type]
+    assert res.texts.overall_note == "顧客情報の流出を伴う事案が中心だった。"
+    assert "委託先の管理が問われる事案である" not in res.texts.change
+    assert "日本では管理状況を確認すべきである" not in res.texts.japan
+    assert res.texts.replaced == {}
 
 
 @pytest.mark.asyncio

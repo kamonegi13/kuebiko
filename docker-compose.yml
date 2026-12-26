@@ -232,6 +232,9 @@ services:
       # 事象ニュース eventnews-v8 (行ごとの subject + 主体の関門)。
       # 0/1 のみ。n20rd は v8 を学習していない (n21 用) ので既定 0
       EVENTNEWS_SUBJECT_SCHEMA: ${EVENTNEWS_SUBJECT_SCHEMA:-0}
+      # 事象ニュース eventnews-v9-slim (discrepancies を本体から外し discrepancy_check へ分離)。
+      # EVENTNEWS_SUBJECT_SCHEMA=1 のときだけ効く。0/1 のみ、既定 0
+      EVENTNEWS_SPLIT_DISCREPANCY: ${EVENTNEWS_SPLIT_DISCREPANCY:-0}
       # 2 枠 (S・N) の方針の外のモデル割当を保存時に拒否する (0 = 警告ログのみ)。
       # 割当の保存は full instance が行うので kuebiko にだけ渡す (src/tools/model_end_state.py)
       MODEL_RESIDENT_ENFORCE: ${MODEL_RESIDENT_ENFORCE:-0}

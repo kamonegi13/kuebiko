@@ -102,8 +102,8 @@ def test_s27_is_registered_like_s26r() -> None:
     assert a.untrained_steps == b.untrained_steps
 
 
-def test_resident_slots_are_s27_and_n20rd() -> None:
-    assert reg.RESIDENT_SLOTS == {"S": "kuebiko-sft:s27det28c", "N": "kuebiko-sft:n20rd"}
+def test_resident_slots_are_s27_and_n21b_sft() -> None:
+    assert reg.RESIDENT_SLOTS == {"S": "kuebiko-sft:s27det28c", "N": "kuebiko-sft:n21b_sft"}
 
 
 def test_s26r_has_dated_resident_exception_after_two_slot_deadline() -> None:
