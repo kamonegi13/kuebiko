@@ -128,10 +128,13 @@ async def _judge(client: ClaudeCodeClient, item: dict[str, Any]) -> bool | None:
     return None if answer not in ("はい", "いいえ") else answer == "はい"
 
 
-async def verify(out: Path, model: str, cap: float, limit: int) -> None:
+async def verify(out: Path, model: str, cap: float, limit: int, teacher: bool = False) -> None:
     items = [json.loads(line) for line in (out / "items.jsonl").open()]
-    items = [it for it in items if it["source"] != "sft" and it["kind"] in EVAL_KINDS]
-    path = out / f"xverify_{model}.jsonl"
+    if teacher:  # SFT 教師の conflict の対 (教師の絞り直し用)
+        items = [it for it in items if it["source"] == "sft" and it["kind"] == "pos"]
+    else:
+        items = [it for it in items if it["source"] != "sft" and it["kind"] in EVAL_KINDS]
+    path = out / f"xverify_{'teacher_' if teacher else ''}{model}.jsonl"
     done = {json.loads(line)["id"] for line in path.open()} if path.exists() else set()
     todo = [it for it in items if it["id"] not in done][: limit or None]
     budget = Budget(cap)
@@ -220,9 +223,10 @@ def main() -> int:
     ap.add_argument("--arm", default="")
     ap.add_argument("--cap-usd", type=float, default=5.0)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--teacher", action="store_true", help="SFT 教師の conflict の対を判定する")
     args = ap.parse_args()
     if args.cmd == "verify":
-        asyncio.run(verify(args.out, args.model, args.cap_usd, args.limit))
+        asyncio.run(verify(args.out, args.model, args.cap_usd, args.limit, args.teacher))
     elif args.cmd == "propose":
         asyncio.run(propose(args.data, args.out, args.model, args.cap_usd, args.limit))
     elif args.cmd == "verify-proposals":
