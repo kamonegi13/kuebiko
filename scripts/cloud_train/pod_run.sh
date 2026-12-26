@@ -81,8 +81,9 @@ progress &
 PROGRESS_PID=$!
 
 say "学習"
+TRAIN_SCRIPT="${TRAIN_SCRIPT:-train_lora.py}"
 # shellcheck disable=SC2086
-timeout "${MAX_HOURS}h" python "$RUN_DIR/code/train_lora.py" \
+timeout "${MAX_HOURS}h" python "$RUN_DIR/code/$TRAIN_SCRIPT" \
   --model google/gemma-4-26B-A4B-it --data "$RUN_DIR/data" --out "$OUT" $TRAIN_ARGS
 rc=$?
 kill "$PROGRESS_PID" 2>/dev/null || true

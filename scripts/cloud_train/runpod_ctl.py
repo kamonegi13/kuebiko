@@ -131,7 +131,13 @@ def cmd_upload(a: argparse.Namespace) -> None:
         if src.exists():
             c.upload_file(str(src), b, f"runs/{a.run_id}/data/{name}")
             print(f"送信 {name} ({src.stat().st_size / 1e6:.1f}MB)")
-    for name in ("train_lora.py", "pod_run.sh", "out_manifest.py"):
+    for name in (
+        "train_lora.py",
+        "train_dpo.py",
+        "merge_adapter.py",
+        "pod_run.sh",
+        "out_manifest.py",
+    ):
         c.upload_file(str(CODE / name), b, f"runs/{a.run_id}/code/{name}")
     print("送信 コード")
 
@@ -203,6 +209,7 @@ def cmd_launch(a: argparse.Namespace) -> None:
         "disk": a.disk_gb,
         "env": {
             "RUN_ID": a.run_id,
+            "TRAIN_SCRIPT": a.script,
             "TRAIN_ARGS": a.train_args,
             "MAX_HOURS": str(a.max_hours),
             # 学習の結果をサーバ自身が S3 の窓口経由で書き出すため (pod_run.sh)。値は RunPod の
@@ -340,6 +347,7 @@ def main() -> int:
     p.add_argument("--disk-gb", type=int, default=150)
     p.add_argument("--image", default=DEFAULT_IMAGE)
     p.add_argument("--train-args", default="")
+    p.add_argument("--script", default="train_lora.py")
     p.add_argument("--min-free-gb", type=float, default=MIN_FREE_GB)
     for name in ("status", "fetch", "watch", "runtime"):
         p = sub.add_parser(name)
