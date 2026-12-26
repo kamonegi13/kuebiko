@@ -23,6 +23,9 @@ from src.digest.recap_points import (
     TEMPLATE_V3,
     RecapPointsOutput,
     dropped_points,
+    has_point_repetition,
+    repeated_article_id_points,
+    repetition_rank,
     to_recap,
 )
 from src.digest.recap_render import (
@@ -35,7 +38,8 @@ from src.digest.recap_render import (
 )
 from src.logging_config import get_logger
 from src.ops.generation_inputs import record_generation_input
-from src.tools.llm_client import LLMClient
+from src.pipeline.summary_repetition import RETRY_TEMPERATURE_DELTA
+from src.tools.llm_client import LLMClient, LLMStructuredOutputError
 
 _log = get_logger(__name__)
 
@@ -335,14 +339,45 @@ async def _generate_point_sections(
     known_ids: frozenset[str],
     point_sources: Mapping[str, PointSource],
 ) -> RecapOutput:
-    """n20 T5: 要点の構造 (v3) を書かせ、旧の形へ写す。"""
-    points: RecapPointsOutput = await llm.generate_structured(
-        prompt=prompt,
-        schema=RecapPointsOutput,
-        temperature=DIGEST_TEMPERATURE,
-        max_tokens=max_tokens,
-        think=think,
-    )
+    """n20 T5: 要点の構造 (v3) を書かせ、旧の形へ写す (反復・構造崩れは温度 +0.2 で 1 回再試行)。"""
+    points: RecapPointsOutput | None = None
+    first_error: LLMStructuredOutputError | None = None
+    try:
+        points = await llm.generate_structured(
+            prompt=prompt,
+            schema=RecapPointsOutput,
+            temperature=DIGEST_TEMPERATURE,
+            max_tokens=max_tokens,
+            think=think,
+        )
+    except LLMStructuredOutputError as e:
+        first_error = e
+        _log.warning("digest_recap_structured_retry", reason="first_attempt_failed")
+
+    if points is None or has_point_repetition(points):
+        if points is not None:
+            _log.warning(
+                "digest_recap_repetition_detected",
+                repeated_id_points=repeated_article_id_points(points),
+            )
+        try:
+            retry_points: RecapPointsOutput = await llm.generate_structured(
+                prompt=prompt,
+                schema=RecapPointsOutput,
+                temperature=DIGEST_TEMPERATURE + RETRY_TEMPERATURE_DELTA,
+                max_tokens=max_tokens,
+                think=think,
+            )
+        except LLMStructuredOutputError:
+            if points is None:
+                assert first_error is not None
+                raise
+        else:
+            if points is None or repetition_rank(retry_points) < repetition_rank(points):
+                if points is not None and not has_point_repetition(retry_points):
+                    _log.info("digest_recap_repetition_retry_clean", retries=1)
+                points = retry_points
+
     dropped = dropped_points(points, known_ids=known_ids)
     if dropped:
         _log.warning("digest_recap_points_dropped", dropped=dropped)

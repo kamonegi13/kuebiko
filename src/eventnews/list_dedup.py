@@ -11,10 +11,12 @@
 from __future__ import annotations
 
 import difflib
+from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
 from src.eventnews.models import EventNewsDraft, FactItem
+from src.pipeline.summary_repetition import SENTENCE_REPEAT_MIN
 
 LIST_FIELDS: tuple[str, ...] = ("key_points", "facts", "discrepancies", "caveats", "unknowns")
 # 言い換えだけの近傍重複 (「〜と記載している」/「〜と記載」等) を畳む類似度の下限。
@@ -69,6 +71,23 @@ def dedup_indices(texts: Sequence[str]) -> list[int]:
 def dedup_items[T: (str, FactItem)](items: Sequence[T]) -> list[T]:
     """同文と近傍重複 (長文・類似度 NEAR_DUP_RATIO 以上・数字差なし) を先頭 1 件に畳む。"""
     return [items[i] for i in dedup_indices([_key(item) for item in items])]
+
+
+def repeated_field_counts(draft: Any, *, min_repeat: int = SENTENCE_REPEAT_MIN) -> dict[str, int]:
+    """各リスト欄で同文 (空白正規化後) が ``min_repeat`` 回以上出たときの最大反復数。"""
+    found: dict[str, int] = {}
+    for field in LIST_FIELDS:
+        items = getattr(draft, field, None)
+        if not items:
+            continue
+        keys = [
+            " ".join((it if isinstance(it, str) else str(getattr(it, "text", ""))).split())
+            for it in items
+        ]
+        counts = Counter(k for k in keys if k)
+        if counts and (top := counts.most_common(1)[0][1]) >= min_repeat:
+            found[field] = top
+    return found
 
 
 def dedup_draft(draft: EventNewsDraft) -> tuple[EventNewsDraft, dict[str, int]]:

@@ -124,3 +124,59 @@ class TestNearDuplicates:
         a = "初期侵入経路は特定されていない。"
         b = "窃取されたデータの内容は公表されていない。"
         assert dedup_items([a, b]) == [a, b]
+
+
+class TestRepetitionRetry:
+    def test_repeated_field_counts_detects_exact_loops_ge3(self) -> None:
+        from src.eventnews.list_dedup import repeated_field_counts
+
+        looped = EventNewsDraft(
+            headline="h",
+            bluf="b",
+            facts=[FactItem(text="同じ文です", source_index=1)] * 3,
+            caveats=[FactItem(text="別文", source_index=1)] * 2,
+        )
+        assert repeated_field_counts(looped) == {"facts": 3}
+        clean = EventNewsDraft(
+            headline="h",
+            bluf="b",
+            facts=[FactItem(text="文1", source_index=1), FactItem(text="文2", source_index=1)],
+        )
+        assert repeated_field_counts(clean) == {}
+
+    def test_v9_slim_retries_with_higher_temp_on_repetition(self) -> None:
+        from src.eventnews.anchored_generator import _generate_v9_slim_draft
+        from src.eventnews.v8_rows import EventNewsDraftV9Slim, FactRowV8
+
+        anchor = "Actor abused CVE-2024-1234 against customer endpoints"
+        prompt = f"[1] **T** (Example, 2026-09-01T00:00:00+00:00)\n  {anchor}.\n"
+        bad_row = FactRowV8(
+            text="攻撃者が脆弱性を悪用した。",
+            source_index=1,
+            paragraph=1,
+            section="what",
+            anchor=anchor,
+            subject="",
+            date="",
+            date_role="",
+        )
+        good_row = bad_row.model_copy(
+            update={"text": "悪用は顧客端末で確認された。", "section": "scope"}
+        )
+        bad_draft = EventNewsDraftV9Slim(headline="h", bluf="b", facts=[bad_row] * 4)
+        good_draft = EventNewsDraftV9Slim(headline="h", bluf="b", facts=[bad_row, good_row])
+        calls: list[tuple[float, str]] = []
+
+        class _RetryLLM:
+            async def generate_structured(
+                self, *, prompt: str, schema: type, temperature: float, **_kw: Any
+            ) -> EventNewsDraftV9Slim:
+                calls.append((temperature, prompt))
+                return bad_draft if len(calls) == 1 else good_draft
+
+        result = asyncio.run(_generate_v9_slim_draft(cast(LLMClient, _RetryLLM()), prompt, None))
+        assert len(calls) == 2
+        assert calls[0][0] == 0.2
+        assert calls[1][0] == 0.4
+        assert "繰り返されました" in calls[1][1]
+        assert len(result.facts) == 2

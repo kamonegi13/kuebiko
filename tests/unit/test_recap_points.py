@@ -151,3 +151,152 @@ async def test_flag_ignored_for_other_templates(monkeypatch: pytest.MonkeyPatch)
     llm = _LLM()
     await _run(llm, template="digest/other.j2")
     assert [s for _, s in llm.calls] == [RecapOutput]
+
+
+def test_repetition_detection_helpers() -> None:
+    from src.digest.recap_points import has_point_repetition, repeated_article_id_points
+
+    dup_ids = RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading="節",
+                points=[RecapPoint(text="要点", article_ids=["a1", "a1", "a1"])],
+            )
+        ]
+    )
+    assert repeated_article_id_points(dup_ids) == 1
+    assert has_point_repetition(dup_ids) is True
+
+    dup_text = RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading="節",
+                points=[RecapPoint(text="同じ要点", article_ids=["a1"])] * 3,
+            )
+        ]
+    )
+    assert repeated_article_id_points(dup_text) == 0
+    assert has_point_repetition(dup_text) is True
+
+    clean = RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading="節",
+                points=[RecapPoint(text="要点1", article_ids=["a1", "a2", "a1"])],
+            )
+        ]
+    )
+    assert has_point_repetition(clean) is False
+
+
+@pytest.mark.asyncio
+async def test_point_sections_retries_on_article_id_loop_with_higher_temp() -> None:
+    from src.digest import llm_digest
+
+    bad = RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading="節",
+                points=[RecapPoint(text="あ" * 100, article_ids=["a1"] * 5)],
+            )
+        ]
+    )
+    good = RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading="節1",
+                points=[RecapPoint(text="あ" * 200, article_ids=["a1"])],
+            ),
+            RecapPointSection(
+                heading="節2",
+                points=[RecapPoint(text="い" * 200, article_ids=["a2"])],
+            ),
+        ]
+    )
+    temps: list[float] = []
+
+    class _LoopLLM:
+        async def generate_structured(self, *, temperature: float, **_kw: Any) -> RecapPointsOutput:
+            temps.append(temperature)
+            return bad if len(temps) == 1 else good
+
+    recap = await llm_digest._generate_point_sections(
+        cast(Any, _LoopLLM()),
+        "PROMPT",
+        max_tokens=4000,
+        think=False,
+        known_ids=KNOWN,
+        point_sources={},
+    )
+    assert temps == [llm_digest.DIGEST_TEMPERATURE, llm_digest.DIGEST_TEMPERATURE + 0.2]
+    assert len(recap.sections) == 2
+
+
+@pytest.mark.asyncio
+async def test_point_sections_retries_once_on_structured_output_error() -> None:
+    from src.digest import llm_digest
+    from src.tools.llm_client import LLMStructuredOutputError
+
+    good = RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading="節",
+                points=[RecapPoint(text="あ" * 100, article_ids=["a1"])],
+            )
+        ]
+    )
+    temps: list[float] = []
+
+    class _FlakyLLM:
+        async def generate_structured(self, *, temperature: float, **_kw: Any) -> RecapPointsOutput:
+            temps.append(temperature)
+            if len(temps) == 1:
+                raise LLMStructuredOutputError("boom")
+            return good
+
+    recap = await llm_digest._generate_point_sections(
+        cast(Any, _FlakyLLM()),
+        "PROMPT",
+        max_tokens=4000,
+        think=False,
+        known_ids=KNOWN,
+        point_sources={},
+    )
+    assert temps == [llm_digest.DIGEST_TEMPERATURE, llm_digest.DIGEST_TEMPERATURE + 0.2]
+    assert len(recap.sections) == 1
+
+
+@pytest.mark.asyncio
+async def test_point_sections_keeps_first_output_if_rep_retry_errors() -> None:
+    from src.digest import llm_digest
+    from src.tools.llm_client import LLMStructuredOutputError
+
+    bad = RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading="節",
+                points=[RecapPoint(text="あ" * 100, article_ids=["a1"] * 4)],
+            )
+        ]
+    )
+    calls = 0
+
+    class _FailRetryLLM:
+        async def generate_structured(self, **_kw: Any) -> RecapPointsOutput:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return bad
+            raise LLMStructuredOutputError("retry failed")
+
+    recap = await llm_digest._generate_point_sections(
+        cast(Any, _FailRetryLLM()),
+        "PROMPT",
+        max_tokens=4000,
+        think=False,
+        known_ids=KNOWN,
+        point_sources={},
+    )
+    assert calls == 2
+    assert len(recap.sections) == 1
+    assert recap.sections[0].article_ids == ["a1"]

@@ -35,8 +35,9 @@ from src.eventnews.generator import (
     prompt_member_texts,
     select_members,
 )
-from src.eventnews.list_dedup import dedup_draft
+from src.eventnews.list_dedup import dedup_draft, repeated_field_counts
 from src.eventnews.models import EventNewsDraft, MemberArticle
+from src.pipeline.summary_repetition import RETRY_TEMPERATURE_DELTA
 from src.tools.llm_client import LLMClient, LLMError
 from src.tools.n20_flags import (
     FlagMode,
@@ -125,6 +126,31 @@ async def _generate_with_hedge_retry(
     return (again if len(again_issues) < len(probe.issues) else raw), True
 
 
+def _retry_hint(hedge_where: list[str], repeated: dict[str, int]) -> str:
+    parts: list[str] = []
+    if hedge_where:
+        parts.append(
+            "次の行は、anchor (原文) が留保・伝聞の語"
+            " (allegedly / reportedly / とされる / 可能性 等) を含むのに、"
+            "text が断定になっています。"
+            "text に留保・帰属の語を残してください: " + ", ".join(hedge_where)
+        )
+    if repeated:
+        parts.append(
+            "前回の出力では同じ文が繰り返されました ("
+            + ", ".join(sorted(repeated))
+            + ")。同じ内容を繰り返さず、各節を 1 回ずつ簡潔に記述してください。"
+        )
+    return "\n\n".join(parts)
+
+
+def _draft_rank(
+    repeated: dict[str, int], issues: Sequence[fact_anchor.AnchorIssue]
+) -> tuple[int, int]:
+    """小さいほど良い: 反復ありを避け、同率なら hard 違反が少ない方を採る。"""
+    return (1 if repeated else 0, sum(1 for i in issues if v8_gate.is_hard(i)))
+
+
 async def _generate_v8_draft(
     llm: LLMClient,
     prompt: str,
@@ -141,26 +167,27 @@ async def _generate_v8_draft(
     )
     issues = v8_gate.v8_issues(raw, members, subject_gate)
     hedge_where = [f"{i.section}[{i.position}]" for i in issues if i.kind == "hedge_dropped"]
+    repeated = repeated_field_counts(raw)
     retried = False
-    if hedge_where:
-        hint = (
-            "次の行は、anchor (原文) が留保・伝聞の語"
-            " (allegedly / reportedly / とされる / 可能性 等) を含むのに、"
-            "text が断定になっています。"
-            "text に留保・帰属の語を残してください: " + ", ".join(hedge_where)
-        )
+    if hedge_where or repeated:
         again: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
-            prompt=prompt + "\n\n" + hint,
+            prompt=prompt + "\n\n" + _retry_hint(hedge_where, repeated),
             schema=v8_rows.EventNewsDraftV8,
-            temperature=0.2,
+            temperature=0.2 + RETRY_TEMPERATURE_DELTA if repeated else 0.2,
             max_tokens=EVENT_NEWS_MAX_TOKENS,
             think=False,
         )
         again_issues = v8_gate.v8_issues(again, members, subject_gate)
-        if sum(1 for i in again_issues if v8_gate.is_hard(i)) < sum(
-            1 for i in issues if v8_gate.is_hard(i)
-        ):
+        again_rep = repeated_field_counts(again)
+        if _draft_rank(again_rep, again_issues) < _draft_rank(repeated, issues):
             raw = again
+        if repeated:
+            _log.warning(
+                "eventnews_repetition_detected",
+                prompt_version=PROMPT_VERSION_V8,
+                fields=repeated,
+                resolved=not again_rep,
+            )
         retried = True
     result = v8_gate.apply_v8_gate(raw, members, subject_gate, drop=True)
     _log.info(
@@ -195,26 +222,27 @@ async def _generate_v9_slim_draft(
     )
     issues = v8_gate.v9_slim_issues(raw, members, subject_gate)
     hedge_where = [f"{i.section}[{i.position}]" for i in issues if i.kind == "hedge_dropped"]
+    repeated = repeated_field_counts(raw)
     retried = False
-    if hedge_where:
-        hint = (
-            "次の行は、anchor (原文) が留保・伝聞の語"
-            " (allegedly / reportedly / とされる / 可能性 等) を含むのに、"
-            "text が断定になっています。"
-            "text に留保・帰属の語を残してください: " + ", ".join(hedge_where)
-        )
+    if hedge_where or repeated:
         again: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
-            prompt=prompt + "\n\n" + hint,
+            prompt=prompt + "\n\n" + _retry_hint(hedge_where, repeated),
             schema=v8_rows.EventNewsDraftV9Slim,
-            temperature=0.2,
+            temperature=0.2 + RETRY_TEMPERATURE_DELTA if repeated else 0.2,
             max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
             think=False,
         )
         again_issues = v8_gate.v9_slim_issues(again, members, subject_gate)
-        if sum(1 for i in again_issues if v8_gate.is_hard(i)) < sum(
-            1 for i in issues if v8_gate.is_hard(i)
-        ):
+        again_rep = repeated_field_counts(again)
+        if _draft_rank(again_rep, again_issues) < _draft_rank(repeated, issues):
             raw = again
+        if repeated:
+            _log.warning(
+                "eventnews_repetition_detected",
+                prompt_version=PROMPT_VERSION_V9_SLIM,
+                fields=repeated,
+                resolved=not again_rep,
+            )
         retried = True
     result = v8_gate.apply_v9_slim_gate(raw, members, subject_gate, drop=True)
     _log.info(

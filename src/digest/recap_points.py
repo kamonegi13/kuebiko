@@ -12,12 +12,14 @@ n20 T5、旗 ``DEEP_DIVE_SLOT_RENDER`` (既定 off)。
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from src.digest.recap_render import SECTION_ARTICLES_MAX, SECTIONS_MAX, RecapOutput, RecapSection
+from src.pipeline.summary_repetition import SENTENCE_REPEAT_MIN
 from src.tools.llm_schema import require_all_properties
 
 #: 旗が効くのは深掘り (weekly_recap) だけ — 他のテンプレートが来たら旧の経路のまま
@@ -92,6 +94,44 @@ def to_recap(out: RecapPointsOutput, *, known_ids: frozenset[str]) -> RecapOutpu
                 )
             )
     return RecapOutput(sections=sections)
+
+
+def repeated_article_id_points(
+    out: RecapPointsOutput, *, min_repeat: int = SENTENCE_REPEAT_MIN
+) -> int:
+    """1 つの要点の中で同じ ``article_id`` が ``min_repeat`` 回以上出た要点の数。"""
+    total = 0
+    for sec in out.sections:
+        for p in sec.points:
+            counts = Counter(a for a in p.article_ids if a)
+            if counts and counts.most_common(1)[0][1] >= min_repeat:
+                total += 1
+    return total
+
+
+def _excess_repetitions(out: RecapPointsOutput, *, min_repeat: int = SENTENCE_REPEAT_MIN) -> int:
+    excess = 0
+    text_counts: Counter[str] = Counter()
+    for sec in out.sections:
+        for p in sec.points:
+            id_counts = Counter(a for a in p.article_ids if a)
+            excess += sum(n - 1 for n in id_counts.values() if n >= min_repeat)
+            norm = " ".join(p.text.split())
+            if norm:
+                text_counts[norm] += 1
+    excess += sum(n - 1 for n in text_counts.values() if n >= min_repeat)
+    return excess
+
+
+def has_point_repetition(out: RecapPointsOutput, *, min_repeat: int = SENTENCE_REPEAT_MIN) -> bool:
+    """同じ要点内の ``article_id`` 反復、または全節を通した要点文の反復があるか。"""
+    return _excess_repetitions(out, min_repeat=min_repeat) > 0
+
+
+def repetition_rank(out: RecapPointsOutput) -> tuple[int, int]:
+    """小さいほど良い: 反復の超過件数を優先し、同率なら有効な節が多い方を採る。"""
+    nonempty = sum(1 for sec in out.sections if any(p.text.strip() for p in sec.points))
+    return (_excess_repetitions(out), -nonempty)
 
 
 def dropped_points(out: RecapPointsOutput, *, known_ids: frozenset[str]) -> int:
