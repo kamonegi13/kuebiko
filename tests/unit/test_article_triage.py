@@ -206,7 +206,7 @@ class TestFilterByTriageRejectedSplit:
             return TriageDecision(importance="low", reason="?")
 
         llm.generate_structured = AsyncMock(side_effect=_gen)
-        survivors, skipped, skipped_ids, _err, rejected, _shadow = await _filter_by_triage(
+        survivors, skipped, skipped_ids, _err, rejected = await _filter_by_triage(
             arts, llm, keep_importance={"high", "medium"}, max_keep=10
         )
         assert [a.id for a in survivors] == ["a-high"]
@@ -227,7 +227,7 @@ class TestFilterByTriageRejectedSplit:
         llm.generate_structured = AsyncMock(
             return_value=TriageDecision(importance="high", reason="x"),
         )
-        survivors, skipped, skipped_ids, _err, rejected, _shadow = await _filter_by_triage(
+        survivors, skipped, skipped_ids, _err, rejected = await _filter_by_triage(
             arts, llm, keep_importance={"high", "medium"}, max_keep=2
         )
         assert len(survivors) == 2
@@ -255,7 +255,7 @@ class TestIngestRuleV2:
         llm.generate_structured = AsyncMock(
             return_value=TriageDecision(importance="low", reason="平たい判定で low"),
         )
-        survivors, _s, _i, _e, rejected, _shadow = await _filter_by_triage(
+        survivors, _s, _i, _e, rejected = await _filter_by_triage(
             arts, llm, keep_importance={"high", "medium"}, max_keep=10
         )
         assert [a.id for a in survivors] == ["jp"]
@@ -273,7 +273,7 @@ class TestIngestRuleV2:
         llm.generate_structured = AsyncMock(
             return_value=TriageDecision(importance="low", reason="平たい判定で low"),
         )
-        survivors, _s, _i, _e, rejected, _shadow = await _filter_by_triage(
+        survivors, _s, _i, _e, rejected = await _filter_by_triage(
             arts, llm, keep_importance={"high", "medium"}, max_keep=1
         )
         assert len(survivors) == 1
@@ -329,7 +329,7 @@ class TestGeoRescue:
             }
         )
 
-        survivors, _skipped, _ids, _err, rejected, _shadow = await _filter_by_triage(
+        survivors, _skipped, _ids, _err, rejected = await _filter_by_triage(
             arts, primary, keep_importance={"high", "medium"}, max_keep=10, rescue_llm=rescue
         )
 
@@ -353,7 +353,7 @@ class TestGeoRescue:
         )
         rescue = self._llm({"Russian Navy": TriageDecision(importance="medium", reason="露軍")})
 
-        survivors, _s, _i, _e, rejected, _shadow = await _filter_by_triage(
+        survivors, _s, _i, _e, rejected = await _filter_by_triage(
             arts, primary, keep_importance={"high", "medium"}, max_keep=1, rescue_llm=rescue
         )
 
@@ -367,7 +367,7 @@ class TestGeoRescue:
         arts = [self._a("geo", "PLA drills")]
         primary = self._llm({"PLA drills": TriageDecision(importance="low", reason="軍事")})
 
-        survivors, _s, _i, _e, rejected, _shadow = await _filter_by_triage(
+        survivors, _s, _i, _e, rejected = await _filter_by_triage(
             arts, primary, keep_importance={"high", "medium"}, max_keep=10
         )
 

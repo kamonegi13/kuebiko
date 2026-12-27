@@ -61,10 +61,6 @@ from src.pipeline.publish import _print_dry_run, _resolve_channel
 from src.pipeline.result import PipelineRunResult
 from src.pipeline.roundup_guard import involves_roundup, kind_classifier
 from src.pipeline.summary import DiscordChannel
-from src.pipeline.triage_shadow_deferred import (
-    remaining_budget_seconds,
-    run_deferred_triage_shadow,
-)
 from src.storage.records import ANALYSIS_ONLY_GEO_RESCUE, ANALYSIS_ONLY_GROK_BACKFILL
 from src.storage.run_history import RunHistoryRepository
 from src.tools import env
@@ -504,9 +500,9 @@ async def run_pipeline(
         if time_budget_seconds is not None and time_budget_seconds > 0
         else None
     )
-    # triage の影の記録の入力 (判定を終えたあとに末尾で回す、2026-10-31)
-    triage_shadow_pending: list[tuple[Article, str, bool]] = []
-    effective_triage_llm: LLMClient | None = None
+
+    def _remaining_hard() -> float | None:
+        return None if hard_deadline is None else max(0.0, hard_deadline - time.monotonic())
 
     # 1. 記事取得 (source 種別に依存しない)
     try:
@@ -677,7 +673,6 @@ async def run_pipeline(
             skipped_triage_ids,
             triage_error_count,
             rejected_triage,
-            _shadow_inline,
         ) = await _filter_by_triage(
             articles,
             effective_triage_llm,
@@ -685,16 +680,10 @@ async def run_pipeline(
             max_keep=pipeline.processor.triage_max_keep,
             think=pipeline.processor.think_enabled,
             rescue_llm=triage_rescue_llm,
-            relevance_embedder=embedder,
-            relevance_cascade_llm=relevance_jp_cascade_llm,
             analysis_only_out=analysis_only_ids,
-            shadow_defer_out=triage_shadow_pending,
             geo_v2_config=config,
             geo_v2_remaining=_remaining_until(soft_deadline),
         )
-        # M4 影子記録 (2026-10-08): 本番判定・配信には影響しない記録のみ。2026-10-31 から
-        # 影の LLM 呼び出しと保存は run 末尾 (記事処理・永続化の後) で回す
-        # (``run_deferred_triage_shadow``。dry-run・repo 無しでは回さない)。
         skipped_for_mark_read.extend(skipped_triage_ids)
         # 評価済み・不採用 (importance 不足) は URL 既読化する — 「既読」の状態機械に
         # 欠けていた終端状態 (2026-07-12 根治)。旧経路の「skip→既読化」が Phase X-1
@@ -923,7 +912,7 @@ async def run_pipeline(
                     config=config,
                 )
                 effective_timeout = _article_timeout_within_budget(
-                    article_timeout, remaining_budget_seconds(hard_deadline)
+                    article_timeout, _remaining_hard()
                 )
                 is_budget_capped = effective_timeout is not None and (
                     article_timeout is None or effective_timeout < article_timeout
@@ -1620,18 +1609,5 @@ async def run_pipeline(
                 "synthesis_auto_trigger_unexpected_error",
                 error=f"{type(e).__name__}: {e}",
             )
-
-    # triage の影の記録 (2026-10-31): 出力に効かないので最後に回す。残り時間が少なければ飛ばす
-    if not dry_run and triage_shadow_pending and effective_triage_llm is not None:
-        await run_deferred_triage_shadow(
-            triage_shadow_pending,
-            llm=effective_triage_llm,
-            keep_importance=set(pipeline.processor.triage_keep_importance),
-            think=pipeline.processor.think_enabled,
-            relevance_embedder=embedder,
-            relevance_cascade_llm=relevance_jp_cascade_llm,
-            repo=dedup_repo,
-            remaining_seconds=remaining_budget_seconds(hard_deadline),
-        )
 
     return result

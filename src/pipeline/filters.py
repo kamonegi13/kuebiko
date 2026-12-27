@@ -29,7 +29,6 @@ from src.pipeline.triage_material import (
 )
 from src.pipeline.triage_reuse import decision_key, open_cache
 from src.storage.repo_triage_rejections import TriageRejectionRow
-from src.storage.repo_triage_shadow import TriageShadowRow
 from src.storage.run_history import RunHistoryRepository
 from src.tools import env
 from src.tools.article_model import Article
@@ -175,13 +174,10 @@ async def _filter_by_triage(
     max_keep: int,
     think: bool = False,
     rescue_llm: LLMClient | None = None,
-    relevance_embedder: EmbeddingClient | None = None,
-    relevance_cascade_llm: LLMClient | None = None,
     analysis_only_out: set[str] | None = None,
-    shadow_defer_out: list[tuple[Article, str, bool]] | None = None,
     geo_v2_config: AppConfig | None = None,
     geo_v2_remaining: Callable[[], float | None] | None = None,
-) -> tuple[list[Article], int, list[str], int, list[TriageRejectionRow], list[TriageShadowRow]]:
+) -> tuple[list[Article], int, list[str], int, list[TriageRejectionRow]]:
     """軽量 LLM で重要度判定し、threshold 以上の記事のみ通す (Phase 3.1)。
 
     Grok 経路の記事は triage 対象外 (元から重要度を内包しているため)。
@@ -223,7 +219,7 @@ async def _filter_by_triage(
             triage_targets.append(a)
 
     if not triage_targets:
-        return articles, 0, [], 0, [], []
+        return articles, 0, [], 0, []
 
     # 確認・拒否の画面の文を材料から外す (2026-12-25 常時 ON 焼き込み)。外した写しを
     # 以降 (救済・取り込み) でも使う — 本文を外した記事は本処理で取り直される
@@ -332,35 +328,7 @@ async def _filter_by_triage(
     skipped_ids = [a.id for a in triage_targets if a.id not in kept_ids]
     survivors = grok_articles + kept
 
-    # M4 影子記録 (2026-10-08): 現行判定 (importance in keep_importance、max_keep の
-    # 枠あふれは数えない) と平たい triage + 取り込みヒントを並べて記録する安全網。
-    # 旗撤去済 (既定 0 = no-op)。
-    # ``shadow_defer_out`` を渡されたら (2026-10-31) 判定の入力だけ渡して**ここでは回さない**:
-    # 影の LLM 呼び出し (約 28 秒/run) は出力に効かないので、記事処理と永続化の後ろへ
-    # 呼び出し側が回す (``pipeline.triage_shadow_deferred``)。
-    shadow_rows: list[TriageShadowRow] = []
-    shadow_decisions = [
-        (article, importance, importance in keep_importance)
-        for article, importance, _err, _reason in decisions
-    ]
-    if shadow_defer_out is not None:
-        shadow_defer_out.extend(shadow_decisions)
-        return survivors, len(skipped_ids), skipped_ids, triage_error_count, rejected, shadow_rows
-    try:
-        from src.tools.triage_shadow import run_triage_shadow
-
-        shadow_rows = await run_triage_shadow(
-            shadow_decisions,
-            llm=llm,
-            keep_importance=keep_importance,
-            think=think,
-            relevance_embedder=relevance_embedder,
-            relevance_cascade_llm=relevance_cascade_llm,
-        )
-    except Exception as e:  # noqa: BLE001 — 影子記録の失敗は本処理を止めない
-        _log.warning("triage_shadow_run_failed", error=str(e)[:200])
-
-    return survivors, len(skipped_ids), skipped_ids, triage_error_count, rejected, shadow_rows
+    return survivors, len(skipped_ids), skipped_ids, triage_error_count, rejected
 
 
 #: 救済の対象 = triage が地政学・軍事・外交を理由に落とした記事 (理由の欄で判定する)

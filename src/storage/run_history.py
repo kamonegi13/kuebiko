@@ -76,7 +76,6 @@ from src.storage.repo_synthesis import SynthesisMixin
 from src.storage.repo_translate_attempts import TranslateAttemptsMixin
 from src.storage.repo_translation import TranslationChunksMixin
 from src.storage.repo_triage_rejections import TriageRejectionsMixin
-from src.storage.repo_triage_shadow import TriageShadowMixin
 from src.storage.repo_tuning_labels import TuningLabelsMixin
 from src.storage.row_mappers import (
     _from_iso,
@@ -112,7 +111,6 @@ class RunHistoryRepository(
     OpsNoticesMixin,
     TriageRejectionsMixin,
     OrgIdentityMixin,
-    TriageShadowMixin,
     TuningLabelsMixin,
     EventNewsMixin,
     MergeDecisionsMixin,

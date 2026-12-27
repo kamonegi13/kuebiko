@@ -1264,13 +1264,9 @@ tables:
       column: null
       purge: none
     linked_flag: null
-    writers:
-    - src/storage/repo_triage_shadow.py::TriageShadowMixin.record_triage_shadow
-    readers:
-    - src/storage/repo_triage_shadow.py::TriageShadowMixin.summarize_triage_shadow
-    - src/storage/repo_triage_shadow.py::TriageShadowMixin.summarize_triage_shadow_v2
-    - src/storage/repo_triage_shadow.py::TriageShadowMixin.list_triage_shadow_disagreements
-    reader_scope: src
+    writers: []
+    readers: []
+    reader_scope: none
   tuning_evals:
     purpose: eval
     disposition: keep

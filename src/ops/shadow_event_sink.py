@@ -98,9 +98,6 @@ NOT_PERSISTED: Final[Mapping[str, str]] = {
     "kev_rederive_shadow": "専用表 kev_rederive_shadow へ直接保存 (eval 用)",
     "late_body_promote_shadow": "旗が本番で shadow でない (final=1)",
     "synthesis_grounded_shadow": "旗が本番で shadow でない (final=1)",
-    "triage_shadow_deferred_done": "記録を止めた (DA-05 束 2-2 で撤去予定)",
-    "triage_shadow_deferred_skipped": "記録を止めた (DA-05 束 2-2 で撤去予定)",
-    "triage_shadow_sampled": "記録を止めた (DA-05 束 2-2 で撤去予定)",
     "vuln_subject_scope_v2_shadow": "旗が本番で shadow でない (off)",
 }
 

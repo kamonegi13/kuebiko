@@ -107,7 +107,7 @@ async def _run(arts: list[Article]) -> tuple[list[str], list[TriageRejectionRow]
 
     llm = AsyncMock()
     llm.generate_structured = AsyncMock(side_effect=_gen)
-    _s, _n, _ids, _err, rejected, _shadow = await _filter_by_triage(
+    _s, _n, _ids, _err, rejected = await _filter_by_triage(
         arts, llm, keep_importance={"high", "medium"}, max_keep=10
     )
     return prompts, rejected
