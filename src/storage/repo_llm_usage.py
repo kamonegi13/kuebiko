@@ -23,8 +23,8 @@ if TYPE_CHECKING:
     from src.tools.local_usage import LocalUsageRecord
 
 _JST = ZoneInfo("Asia/Tokyo")
-# 表示ウィンドウ: bridge の自己観測 (5h窓=レート律速単位 / 今日 / 7日) と同じ 3 区分
-_RETENTION_DAYS = 90
+# 保持日数 (config/data_registry.yaml の llm_usage 365 日と統一、DA-13)
+_RETENTION_DAYS = 365
 
 
 def _opt_flag(value: bool | None) -> int | None:

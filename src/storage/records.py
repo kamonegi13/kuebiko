@@ -22,8 +22,8 @@ LOG_TRUNCATE_SUFFIX = "... [truncated]"
 # 1 run あたりの最大行数。超過後は line を破棄し log_truncated=1 を立てる
 MAX_LOG_LINES_PER_RUN = 5000
 
-# 既定の log retention (日)
-DEFAULT_LOG_RETENTION_DAYS = 180
+# 既定の log retention (日、RUN_LOGS_RETENTION_DAYS の既定 30 日と統一、DA-13)
+DEFAULT_LOG_RETENTION_DAYS = 30
 
 
 # ---------- Models ----------
