@@ -196,3 +196,28 @@ class TestUndoMerge:
             cannot_link=undone,
         )
         assert got == []
+
+    def test_refresh_all_low_members_yields_low(self, repo: RunHistoryRepository) -> None:
+        from src.ui.services.eventnews_merge_undo import refresh_item_state
+
+        _item(repo, "ev-low")
+        repo.update_event_item("ev-low", {"importance": ""})
+        low_member = MemberArticle(
+            article_id="l1",
+            title="l1",
+            url="https://x.example/l1",
+            feed_title="F",
+            feed_url="https://x.example/f",
+            host="x.example",
+            importance="low",
+            category="apt",
+            status="posted",
+            anchor_ts=_NOW,
+            summary="s",
+            body="b",
+            entities=frozenset(),
+        )
+        refresh_item_state(repo, "ev-low", [low_member], now=_NOW, clear_merged_into=False)
+
+        item = repo.get_event_item("ev-low")
+        assert item is not None and item.state.importance == "low"

@@ -71,7 +71,7 @@ def refresh_item_state(
         importance = _max_importance(importance, m.importance)
     fields: dict[str, object] = {
         "current_version": 0,  # メンバーが変わったので本文を作り直す
-        "importance": importance,
+        "importance": importance or "low",
         "best_source_tier": breakdown.best_tier,
         "independent_sources": breakdown.independent,
         "state_media_count": breakdown.state_media,

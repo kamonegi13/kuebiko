@@ -145,7 +145,7 @@ def _driver_entities(members: list[MemberArticle]) -> dict[str, frozenset[str]]:
 
 
 def _max_importance(a: str, b: str) -> str:
-    return a if _IMPORTANCE_RANK.get(a, 0) >= _IMPORTANCE_RANK.get(b, 0) else b
+    return a if _IMPORTANCE_RANK.get(a, -1) >= _IMPORTANCE_RANK.get(b, -1) else b
 
 
 def _allowed_identifiers_text(members: list[MemberArticle]) -> str:
