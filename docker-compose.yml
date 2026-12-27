@@ -278,6 +278,9 @@ services:
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
       SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}
       MODEL_REGISTRY_ENFORCE: ${MODEL_REGISTRY_ENFORCE:-0}
+      # 緊急 rollback 旗 (AGENTS.md §2: 0 で YAML / 既定へ戻す)
+      SOURCES_CONFIG_DB: ${SOURCES_CONFIG_DB:-1}
+      MODEL_TIERS_CONFIG_DB: ${MODEL_TIERS_CONFIG_DB:-1}
       # 多段 Spotlight の全体の上限 (秒)。空 = 3,000 秒 (設計 D、11-05 利用者判断)
       SPOTLIGHT_STAGED_TIMEOUT_SECONDS: ${SPOTLIGHT_STAGED_TIMEOUT_SECONDS:-}
 
@@ -354,6 +357,8 @@ services:
       #    ・実行主体は full へ転送 (readonly は口だけ持ち能力は持たない)
       #    ・すべて access_audit に記録してから通す
       READ_ONLY_ALLOW_REMOTE_WRITE: ${READ_ONLY_ALLOW_REMOTE_WRITE:-0}
+      SOURCES_CONFIG_DB: ${SOURCES_CONFIG_DB:-1}
+      MODEL_TIERS_CONFIG_DB: ${MODEL_TIERS_CONFIG_DB:-1}
     volumes:
       # readonly side は config / prompts / .env を :ro でマウント (改変防止の二重防御)
       # data は SQLite WAL を共有のため :rw (read のみだが lock 用)

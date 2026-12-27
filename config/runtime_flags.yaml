@@ -766,7 +766,7 @@ flags:
   doc: コード (docstring)
 - name: MODEL_TIERS_CONFIG_DB
   code_default: '1'
-  compose_default: null
+  compose_default: '1'
   prod_expected: null
   values: 0|1
   state: final
@@ -1000,7 +1000,7 @@ flags:
   doc: コード (docstring)
 - name: SOURCES_CONFIG_DB
   code_default: '1'
-  compose_default: null
+  compose_default: '1'
   prod_expected: null
   values: 0|1
   state: final
