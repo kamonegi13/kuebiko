@@ -773,7 +773,7 @@ first-class entity として扱う仕組み。詳細は [docs/pir_system.md](doc
 
 | Layer | PIR 注入 | fallback |
 |---|---|---|
-| triage | `article_triage.py._build_prompt_pir_driven()` が PIR の title + description を high/medium criteria として動的注入 | `_build_prompt_legacy_hardcoded()` (env `PIR_DRIVEN_TRIAGE=0` で強制活性化) |
+| triage | `article_triage.py._build_prompt_pir_driven()` が PIR の title + description を high/medium criteria として動的注入 | `_build_prompt_legacy_hardcoded()` (有効な PIR が 0 件か、high 基準が空のときだけ) |
 | synthesis | `generator.py._render_prompt()` が `pir_context` を Jinja に注入 | 空 list (legacy 挙動) |
 | Spotlight | PIR `spotlight.enabled=true` から自動生成 (Phase 2) | デフォルト無効 |
 
@@ -795,13 +795,11 @@ medium→low flip <= 2%、JP feeds medium+ 維持率 >= 95%。
 
 ### 緊急 rollback
 
-```bash
-# env で PIR-driven triage を disable → legacy hardcoded prompt に完全 fallback
-PIR_DRIVEN_TRIAGE=0
-```
-
-`article_triage.py._build_prompt_legacy_hardcoded()` が常に保持されているため
-即座に元の挙動に戻せる。
+環境変数の切り替えはない (2026-12-25 に撤去)。原因ごとに戻す。
+- PIR の編集が原因: `GET /api/v1/config-history/pir` で版を確かめ、
+  `POST /api/v1/config-history/pir/revert` に `{"version": <戻し先>}` を送る。次の実行から反映。
+- triage の指示文の編集が原因: 同じ手順を key `triage_rubric` で行う。
+- モデルが原因: §2 の「LLM モデルの切替手順」の 5。
 
 ### PIR Spotlight (Phase Diamond verify-spotlight)
 
