@@ -721,7 +721,14 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 " WHERE item_id=? AND article_id=?",
                 (to_item, join_signal, from_item, article_id),
             )
-            return int(cur.rowcount or 0)
+            moved = int(cur.rowcount or 0)
+            if moved > 0:
+                conn.execute(
+                    "UPDATE event_item_versions SET invalidated_at=?"
+                    " WHERE item_id=? AND invalidated_at IS NULL",
+                    (_to_iso(datetime.now(UTC)), from_item),
+                )
+            return moved
 
     def get_version_prompt(self, item_id: str, version: int) -> str:
         """版の基底プロンプト (SFT/DPO 用)。Record には載せない — 一覧が太るため。"""
@@ -953,7 +960,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
             rows = conn.execute(
                 "SELECT v.* FROM event_item_versions v"
                 " LEFT JOIN event_items i ON i.id = v.item_id"
-                " WHERE v.item_id=?"
+                " WHERE v.item_id=? AND v.invalidated_at IS NULL"
                 " ORDER BY CASE WHEN COALESCE(i.current_version, 0) > 0"
                 "   AND v.version = i.current_version THEN 0 ELSE 1 END, v.version DESC",
                 (item_id,),
@@ -989,7 +996,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 " ) AS rn"
                 " FROM event_item_versions v"
                 " LEFT JOIN event_items i ON i.id = v.item_id"
-                f" WHERE v.item_id IN ({placeholders})"
+                f" WHERE v.item_id IN ({placeholders}) AND v.invalidated_at IS NULL"
                 ") t WHERE rn = 1",
                 ids,
             ).fetchall()
