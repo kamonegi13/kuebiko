@@ -190,15 +190,16 @@ Web UI の `/config#prompts` から編集。保存前に dry-run プレビュー
 APScheduler は `coalesce=True` + `misfire_grace_time=3600` で **1 時間以内のずれを
 キャッチアップ実行** する設計。
 
-### 確実に 05:00 に実行したい場合
+### 再起動・停電後の注意 (FileVault / HO-04)
+
+- **OS の更新や停電の後はログインする**: FileVault 有効環境では macOS 再起動後に手動ログインするまで LaunchAgent・OrbStack・Ollama が起動しない。外部の死活監視 (`HEALTH_PING_URL`、猶予 3 時間) を併用すると不在に気付ける。
+- `pmset repeat wake` は AC 接続で常時通電している環境では不要（持ち出しやスリープ運用で定時起床させたい場合のみ任意で設定）。
 
 ```bash
-# 平日 04:55 に Mac を Wake させる (要 sudo)
+# (任意: スリープ運用時のみ) 毎日 04:55 に Mac を Wake させる (要 sudo)
 sudo pmset repeat wake MTWRFSU 04:55:00
 pmset -g sched   # 確認
 ```
-
-`MTWRFSU` で月〜日。週末も含めて毎日 Wake。
 
 ---
 

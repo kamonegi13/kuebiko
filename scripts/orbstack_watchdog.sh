@@ -29,6 +29,10 @@ STATE_FILE="${DATA_DIR}/state.json"
 LOG_FILE="${DATA_DIR}/watchdog.log"
 ENV_FILE="${KUEBIKO_ENV_FILE:-${REPO}/.env}"
 
+# M4 ホスト点検 (有効化フラグの有無に関係なく点検と通知を実行。自動起動はフラグがあるときだけ)
+mkdir -p "$DATA_DIR"
+/usr/bin/python3 "$REPO/scripts/host_checks.py" --repo "$REPO" --env-file "$ENV_FILE" >>"$DATA_DIR/watchdog.log" 2>&1 || true
+
 # --- 閾値 (すべて安全側に倒す) ---
 # wake 直後の猶予。DarkWake は 45 秒前後で終わるため、それより十分長くして
 # 「スリープ中に見てしまう」誤爆を構造的に防ぐ。

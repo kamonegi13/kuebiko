@@ -219,6 +219,13 @@ def _register_bespoke_jobs(
 
     def _tracked(job_id: str, fn: Callable[[], Awaitable[Any]]) -> Callable[[], Awaitable[None]]:
         async def _run() -> None:
+            from src.ops.maintenance_pause import PAUSE_EXEMPT_JOBS, active_pause
+
+            if job_id not in PAUSE_EXEMPT_JOBS and active_pause() is not None:
+                _log.info("bespoke_job_skipped_maintenance", job_id=job_id)
+                with contextlib.suppress(Exception):
+                    repo.record_job_run(job_id, status="succeeded", detail="skipped maintenance")
+                return
             # 2026-07-06 堅牢化: 記録は finally で必ず行う (旧実装は record 前に
             # BaseException=CancelledError 等が抜けると job_last_run に何も残らず、
             # bespoke daily job の失敗が完全に不可視だった)。cancellation は伝播させる。
@@ -369,9 +376,14 @@ def _register_bespoke_jobs(
         return _step
 
     def _heavy_aware(sid: str, fn: Callable[[], Awaitable[Any]]) -> Callable[[], Awaitable[Any]]:
-        """bespoke 段も pipeline 段と同じ heavy 帯の抑止に従う (Ollama 競合回避)。"""
+        """bespoke 段も pipeline 段と同じ heavy 帯の抑止・保守停止に従う (Ollama 競合回避)。"""
 
         async def _step() -> Any:
+            from src.ops.maintenance_pause import active_pause
+
+            if active_pause() is not None:
+                _log.info("chain_step_skipped_maintenance", pipeline=sid, kind="chain_step")
+                return {"skipped": "maintenance"}
             if _collection_suppressed_now(sid):
                 _log.info("collection_suppressed_heavy_overlap", pipeline=sid, kind="chain_step")
                 return {"skipped": "suppressed_heavy_overlap"}
@@ -586,6 +598,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # 実 heavy スケジュール + 想定処理時間から精密に判定 (隙間では収集は走る)。
         # 手動実行は抑止しない (2026-09-26: 従来は手動も同じ関数を通り、重い帯では黙って何も
         # 起きなかった — 「今すぐ実行が効かない」の一因)。
+        if not manual:
+            from src.ops.maintenance_pause import active_pause
+
+            if active_pause() is not None:
+                _log.info("pipeline_skipped_maintenance", pipeline=pipeline_name)
+                return None
         if not manual and _collection_suppressed_now(pipeline_name):
             _log.info("collection_suppressed_heavy_overlap", pipeline=pipeline_name)
             return None

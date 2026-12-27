@@ -134,7 +134,8 @@ module = [
     "gpu_window_common",
     "grok_link_arms",
     "grok_link_sample",
-    "pstop",
+    "host_checks",
+    "pause_jobs",
     "verify_sustained",
 ]
 ignore_missing_imports = true

@@ -117,6 +117,13 @@ printf '{"version":1,"mode":"container","since_epoch":%s,"until_epoch":%s,"reaso
   "$NOW_S" "$UNTIL_S" "$$" > "$TMP_M"
 mv "$TMP_M" "$MARKER"
 
+# 4b. 停止前にコンテナログを保存 (HO-15)
+DEPLOY_LOG_DIR="${REPO}/data/logs/deploy"
+mkdir -p "$DEPLOY_LOG_DIR"
+PRE_RESTORE_LOG="${DEPLOY_LOG_DIR}/$(date +%Y%m%d-%H%M)-pre-restore.log.gz"
+"$DOCKER" compose -f "${REPO}/docker-compose.yml" logs --no-color kuebiko readonly claude-bridge 2>&1 \
+  | gzip > "$PRE_RESTORE_LOG" || true
+
 # 5. 書き手コンテナを停止 (人が実行する復元手順)
 "$DOCKER" compose -f "${REPO}/docker-compose.yml" stop kuebiko readonly backup
 
