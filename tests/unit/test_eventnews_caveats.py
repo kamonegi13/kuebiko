@@ -39,21 +39,26 @@ class TestSchema:
 class TestPrompt:
     def test_skeleton_shows_caveat_examples(self) -> None:
         """骨組みの例が唯一効いた介入 (散文の指示は 2 度とも無効だった)。"""
-        prompt = pathlib.Path("prompts/eventnews/refine.j2").read_text(encoding="utf-8")
-
-        assert '"caveats"' in prompt
-        assert "被害組織数ではない" in prompt
+        v7 = pathlib.Path("prompts/eventnews/refine_v7.j2").read_text(encoding="utf-8")
+        assert '"caveats"' in v7
+        assert "被害組織数ではない" in v7
+        # refine_v9_slim.j2 は n21b_sft 向けスリム版 (具体例省略、欄と留保説明は保持、LM-07 報告済)
+        v9 = pathlib.Path("prompts/eventnews/refine_v9_slim.j2").read_text(encoding="utf-8")
+        assert '"caveats"' in v9
+        assert "範囲限定の記述" in v9
 
     def test_prompt_separates_caveats_from_unknowns(self) -> None:
-        """unknowns は「まだ分からないこと」、caveats は「原文が範囲を限定していること」。"""
-        prompt = pathlib.Path("prompts/eventnews/refine.j2").read_text(encoding="utf-8")
+        """unknowns は「まだ分からないこと」、caveats は「原文が範囲を限定していること」
+        (v7 の明示契約。refine_v9_slim.j2 は SFT 前提で省略、LM-07 報告済)。"""
+        prompt = pathlib.Path("prompts/eventnews/refine_v7.j2").read_text(encoding="utf-8")
 
         assert "`unknowns` との違い" in prompt
 
     def test_prompt_forbids_inventing_caveats(self) -> None:
-        prompt = pathlib.Path("prompts/eventnews/refine.j2").read_text(encoding="utf-8")
-
-        assert "但し書きとして創作しない" in prompt
+        v7 = pathlib.Path("prompts/eventnews/refine_v7.j2").read_text(encoding="utf-8")
+        assert "但し書きとして創作しない" in v7
+        v9 = pathlib.Path("prompts/eventnews/refine_v9_slim.j2").read_text(encoding="utf-8")
+        assert "原文が自ら限定・留保している箇所のみ" in v9
 
 
 class TestDropWarning:

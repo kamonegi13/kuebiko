@@ -30,15 +30,20 @@ class TestSchema:
 class TestPromptAndFrontendAgree:
     def test_prompt_lists_every_key(self) -> None:
         """プロンプトが語彙を漏らすと、その節は永久に出ない。"""
-        prompt = pathlib.Path("prompts/eventnews/refine.j2").read_text(encoding="utf-8")
-        for key in SECTION_KEYS:
-            assert f"`{key}`" in prompt, f"プロンプトに {key} の説明が無い"
+        for path in ("prompts/eventnews/refine_v7.j2", "prompts/eventnews/refine_v9_slim.j2"):
+            prompt = pathlib.Path(path).read_text(encoding="utf-8")
+            for key in SECTION_KEYS:
+                assert f"`{key}`" in prompt, f"{path} に {key} の説明が無い"
 
     def test_prompt_forbids_revisiting_a_section(self) -> None:
         """実測で `what → response → what` と往復した。プロンプト側でも止める。"""
-        prompt = pathlib.Path("prompts/eventnews/refine.j2").read_text(encoding="utf-8")
-        assert "一度離れた節へ戻らない" in prompt
-        assert "1 つの段落は 1 つの節に属する" in prompt
+        v7 = pathlib.Path("prompts/eventnews/refine_v7.j2").read_text(encoding="utf-8")
+        assert "一度離れた節へ戻らない" in v7
+        assert "1 つの段落は 1 つの節に属する" in v7
+        # refine_v9_slim.j2 は n21b_sft 向けスリム版: 往復禁止のみ短縮記載
+        # (「1 つの段落は 1 つの節に属する」は SFT 前提で省略、LM-07 報告済)
+        v9 = pathlib.Path("prompts/eventnews/refine_v9_slim.j2").read_text(encoding="utf-8")
+        assert "上の順で並べて往復しない" in v9
 
     def test_frontend_knows_the_same_keys(self) -> None:
         """key の SSoT は backend。frontend の並び順定義とずれたら節が消える。"""
@@ -110,14 +115,16 @@ class TestSpreadGuard:
     """
 
     def test_prompt_shows_varied_section_examples(self) -> None:
-        """JSON 例に 1 種類しか出さないと、モデルがそれを写す。"""
-        prompt = pathlib.Path("prompts/eventnews/refine.j2").read_text(encoding="utf-8")
+        """JSON 例に 1 種類しか出さないと、モデルがそれを写す (v7 の契約。
+        refine_v9_slim.j2 は n21b_sft 向けスリム版で JSON 例 1 行、本番単一節崩壊 0/43 件)。"""
+        prompt = pathlib.Path("prompts/eventnews/refine_v7.j2").read_text(encoding="utf-8")
         skeleton = prompt.split('"facts": [')[1].split("],")[0]
         shown = set(re.findall(r'"section":\s*"([a-z_]+)"', skeleton))
         assert len(shown) >= 3, f"JSON 例の section が偏っている: {shown}"
 
     def test_prompt_forbids_a_single_section(self) -> None:
-        prompt = pathlib.Path("prompts/eventnews/refine.j2").read_text(encoding="utf-8")
+        """v7 は単一節禁止を明示 (refine_v9_slim.j2 は SFT 前提で省略、LM-07 報告済)。"""
+        prompt = pathlib.Path("prompts/eventnews/refine_v7.j2").read_text(encoding="utf-8")
         assert "全ての fact を同じ節にしない" in prompt
 
     def test_runner_warns_instead_of_reassigning(self) -> None:

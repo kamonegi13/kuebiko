@@ -56,7 +56,8 @@ class TestCatalogCompleteness:
         # +eventnews/refine_v9_slim.j2 / eventnews/discrepancy_check.j2
         # (EVENTNEWS_SPLIT_DISCREPANCY、既定 0、12-25)。
         # -synthesis/render.j2, synthesis/render_skeleton.j2 (LM-06: 旧 render 経路撤去、2026-12-28)
-        assert len(actual) == 37
+        # -eventnews/refine.j2 (LM-07: v6 テンプレート撤去、2026-12-28)
+        assert len(actual) == 36
         missing = actual - set(PROMPT_CATALOG)
         assert not missing, f"カタログ未登録のプロンプト: {sorted(missing)}"
 

@@ -66,7 +66,12 @@ _NARRATIVE_PROMPTS = (
 # 鮮度 (freshness) 注意喚起の注入対象ではない (決定論の群化結果を精製する別の生成物)。
 # 一律 assert のまま追加すると「freshness が無い」で誤って落ちるため、検査observationを
 # 「顕在性を戻さない (negative)」と「鮮度注意喚起を残す (positive)」に分離してから加える。
-_NO_SALIENCE_INJECTION_PROMPTS = (*_NARRATIVE_PROMPTS, "prompts/eventnews/refine.j2")
+_NO_SALIENCE_INJECTION_PROMPTS = (
+    *_NARRATIVE_PROMPTS,
+    "prompts/eventnews/refine_v7.j2",
+    "prompts/eventnews/refine_v8.j2",
+    "prompts/eventnews/refine_v9_slim.j2",
+)
 
 
 @pytest.mark.parametrize("path", _NO_SALIENCE_INJECTION_PROMPTS)

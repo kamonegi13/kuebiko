@@ -279,13 +279,6 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
         "n20 T5。節を要点 {text, article_ids} の並びで書かせ、本文はコードが組む。"
         "旗 DEEP_DIVE_SLOT_RENDER=on / shadow のときだけ使う (既定 off、recap_points.py)",
     ),
-    "prompts/eventnews/refine.j2": FileInfo(
-        "事象ニュース",
-        "事象ニュース精製",
-        "群化済みメンバー記事群 (同一事象の複数報道) を 1 本の structured ニュースへ精製する "
-        "(headline/BLUF/報じられた事実/ソース間の相違/未確認・不明)。v1 は shadow 運用 "
-        "(スケジューラ未接続、docs/event_news_design.md 参照)",
-    ),
     "prompts/_persona.j2": FileInfo(
         "共有パーツ",
         "共有ペルソナ (公開版)",

@@ -324,15 +324,19 @@ def test_prompt_does_not_ask_for_inline_citation_numbers() -> None:
     """
     from pathlib import Path
 
-    text = (Path(__file__).resolve().parents[2] / "prompts" / "eventnews" / "refine.j2").read_text(
-        encoding="utf-8"
-    )
+    prompts_dir = Path(__file__).resolve().parents[2] / "prompts" / "eventnews"
+    v7 = (prompts_dir / "refine_v7.j2").read_text(encoding="utf-8")
     # 「text に書かない」側の指示は必ず在ること
-    assert "text の中に `[1]` のような出典番号を書かない" in text
+    assert "text の中に `[1]` のような出典番号を書かない" in v7
     # 「[N] のみが報じる」と書かせる指示が残っていないこと
-    assert "「[N] のみが報じる」" not in text
+    assert "「[N] のみが報じる」" not in v7
     # 掲載場所・URL を事実として書かせない (本文に無い URL は置換され文が壊れる)
-    assert "掲載場所・URL を内容として書かない" in text
+    assert "掲載場所・URL を内容として書かない" in v7
+
+    v9 = (prompts_dir / "refine_v9_slim.j2").read_text(encoding="utf-8")
+    assert "text 内に `[1]` を書かない" in v9
+    assert "「[N] のみが報じる」" not in v9
+    assert "掲載場所・URL を内容として書かない" in v9
 
 
 def test_list_filters_lift_article_matches_to_events(tmp_path: object) -> None:

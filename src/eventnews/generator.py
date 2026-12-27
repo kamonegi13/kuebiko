@@ -27,7 +27,6 @@ _log = structlog.get_logger(__name__)
 # spotlight と同じ 6,144 に揃える。
 EVENT_NEWS_MAX_TOKENS = 6144
 
-_PROMPT_TEMPLATE = "eventnews/refine.j2"
 #: n20 T5 (旗 FACT_ANCHOR=on): facts・caveats・discrepancies に anchor を足した版
 _PROMPT_TEMPLATE_V7 = "eventnews/refine_v7.j2"
 #: 帰属の関門 step 2 (旗 EVENTNEWS_SUBJECT_SCHEMA=1 かつ FACT_ANCHOR=on): v7 + 行ごとの subject
@@ -195,11 +194,11 @@ def build_prompt(
     rewrite_hint: str = "",
     template: str | None = None,
 ) -> str:
-    """``prompts/eventnews/refine.j2`` を render する (§9)。
+    """事象ニュース精製プロンプト (``refine_v7/v8/v9_slim.j2``) を render する (§9)。
 
     渡すコンテキスト: 番号付きメンバー (title/feed_title/anchor/**本文** ``body_cap``
     字で切詰め、本文が無ければ要約) / 省略件数 / 使ってよい識別子一覧 (呼び手が整形済み)。
-    ``template`` 未指定は旗に従う (既定 refine.j2 = eventnews-v6)。
+    ``template`` 未指定は旗に従う (既定 ``_template_name()``)。
     """
     selected, omitted = select_members(members)
     numbered = _numbered_members(selected)
