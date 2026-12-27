@@ -58,6 +58,13 @@ def tau_by_cost(oof, y) -> tuple[float, float]:  # type: ignore[no-untyped-def]
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", type=Path, required=True)
+    ap.add_argument("--probes", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--kinds-model", required=True)
+    a = ap.parse_args()
+
     import numpy as np
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import GroupKFold
@@ -66,12 +73,6 @@ def main() -> None:
     from src.eventnews.judge_v3 import FEATURE_NAMES_V3
     from src.eventnews.pair_probe_v3 import PROBE_FORMAT_V3, QUESTION_VERSION_V3
 
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--base", type=Path, required=True)
-    ap.add_argument("--probes", type=Path, required=True)
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--kinds-model", default="kuebiko-sft:s26r")
-    a = ap.parse_args()
     rows, pr = _rows(a.base, a.probes)
     xs = np.array([_x(r, pr[r["key"]]) for r in rows], float)
     assert xs.shape[1] == len(FEATURE_NAMES_V3)

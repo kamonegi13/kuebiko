@@ -79,7 +79,7 @@ def features(out: Path) -> None:
     print(f"特徴量 {len(rows)} 組 (窓の外・確率なしで外した {missing})")
 
 
-def train(features_path: Path, out: Path) -> None:
+def train(features_path: Path, out: Path, *, probe_model: str, kinds_model: str) -> None:
     import numpy as np
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import GroupKFold
@@ -135,8 +135,8 @@ def train(features_path: Path, out: Path) -> None:
         "n_samples": len(y),
         "n_same": int(y.sum()),
         "question_version": QUESTION_VERSION,
-        "probe_model": "kuebiko-sft:s26r",
-        "kinds_model": "kuebiko-sft:s26r",
+        "probe_model": probe_model,
+        "kinds_model": kinds_model,
         "trees": export_trees(model.estimators_),
     }
     out.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
@@ -153,11 +153,13 @@ def main() -> None:
     t = sub.add_parser("train")
     t.add_argument("--features", type=Path, required=True)
     t.add_argument("--out", type=Path, required=True)
+    t.add_argument("--probe-model", required=True)
+    t.add_argument("--kinds-model", required=True)
     a = ap.parse_args()
     if a.cmd == "features":
         features(a.out)
     else:
-        train(a.features, a.out)
+        train(a.features, a.out, probe_model=a.probe_model, kinds_model=a.kinds_model)
 
 
 if __name__ == "__main__":
