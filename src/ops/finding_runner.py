@@ -23,8 +23,17 @@ def _check_brief(repo: RunHistoryRepository, now: datetime) -> list[Finding] | N
     return check_brief_silence(repo, now)  # type: ignore[return-value]
 
 
+def _check_collect(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.collect import check_collect
+
+    return check_collect(repo, now)
+
+
 #: 日次 heartbeat で実行する常設監視のレジストリ (W-1-5-12〜24 で順次登録)
-MONITORS: tuple[Monitor, ...] = (Monitor(name="brief", check=_check_brief),)
+MONITORS: tuple[Monitor, ...] = (
+    Monitor(name="brief", check=_check_brief),
+    Monitor(name="collect", check=_check_collect),
+)
 
 
 def run_monitors(

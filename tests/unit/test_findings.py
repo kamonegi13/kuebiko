@@ -299,3 +299,47 @@ def test_brief_monitor_reports_missing_brief(
     )
     assert [f.key for f in diff.new] == ["brief.missing:morning"]
     assert diff.new[0].severity == "critical"
+
+
+def test_collect_monitor_reports_gaps_and_zero_summaries(tmp_path: Path) -> None:
+    from src.ops.finding_runner import run_monitors
+    from src.ops.findings import Monitor
+    from src.ops.monitors.collect import check_collect
+    from src.storage.records import RunRecord
+
+    repo = RunHistoryRepository(db_path=tmp_path / "collect_mon.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    # baseline で要約あり + 直近 48h で 3 回取得あり・要約 0
+    base_id = repo.start_run(
+        RunRecord(started_at=now - timedelta(days=5), pipeline="grok-briefing", dry_run=False)
+    )
+    repo.finish_run(
+        base_id,
+        status="succeeded",
+        finished_at=now - timedelta(days=5),
+        total_fetched=5,
+        summarized=5,
+        posted=5,
+        marked_read=0,
+        error_count=0,
+    )
+    for h in (2, 10, 20):
+        rid = repo.start_run(
+            RunRecord(started_at=now - timedelta(hours=h), pipeline="grok-briefing", dry_run=False)
+        )
+        repo.finish_run(
+            rid,
+            status="succeeded",
+            finished_at=now - timedelta(hours=h),
+            total_fetched=4,
+            summarized=0,
+            posted=0,
+            marked_read=0,
+            error_count=0,
+        )
+
+    diff = run_monitors(repo, [Monitor(name="collect", check=check_collect)], now=now)
+    keys = {f.key for f in diff.new}
+    assert "collect.rss_gap" in keys
+    assert "collect.chain_gap:hourly-collect" in keys
+    assert "collect.zero_summaries:grok-briefing" in keys
