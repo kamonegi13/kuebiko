@@ -133,14 +133,6 @@ def test_api_v1_config_does_not_leak_secrets(client: TestClient) -> None:
             assert "***" in v or v == "", f"{k} not masked in env_values"
 
 
-def test_api_v1_runs_pipelines(client: TestClient) -> None:
-    resp = client.get("/api/v1/runs/pipelines")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "pipelines" in data
-    assert isinstance(data["pipelines"], list)
-
-
 def test_api_v1_dashboard_summary(client: TestClient) -> None:
     resp = client.get("/api/v1/dashboard/summary")
     assert resp.status_code == 200
@@ -251,30 +243,14 @@ def test_match_lists_crud_and_routing_vocab(client: TestClient) -> None:
     assert "match_lists" in keys
 
 
-def test_api_v1_schedule_lists_pipelines(client: TestClient) -> None:
-    resp = client.get("/api/v1/schedule")
-    assert resp.status_code == 200
-    data = resp.json()
-    # Phase 2.7: pipeline 単位の schedule 情報が出る
-    names = [p["name"] for p in data["pipelines"]]
-    assert "direct-rss-fetch" in names
-    # 詳細フィールド (think / dedup / triage / cluster_members) すべて返す
-    daily = next(p for p in data["pipelines"] if p["name"] == "direct-rss-fetch")
-    for key in [
-        "max_articles",
-        "schedule_enabled",
-        "triage_enabled",
-        "triage_keep_importance",
-        "triage_max_keep",
-        "think_enabled",
-        "similarity_threshold_hard",
-        "similarity_threshold_cluster",
-        "dedup_window_hours_hard",
-        "dedup_window_hours_cluster",
-        "cluster_members",
-    ]:
-        assert key in daily, f"missing field: {key}"
-    assert isinstance(daily["cluster_members"], list)
+def test_removed_schedule_routes_return_404(client: TestClient) -> None:
+    """SF-04: 画面の無い /api/v1/schedule/* と /api/v1/runs/{pipelines,recent,start} は 404。"""
+    assert client.get("/api/v1/schedule").status_code == 404
+    assert client.post("/api/v1/schedule/direct-rss-fetch/pause").status_code == 404
+    assert client.post("/api/v1/schedule/direct-rss-fetch/update_schedule").status_code == 404
+    assert client.post("/api/v1/runs/start").status_code in (404, 405)
+    assert client.get("/api/v1/runs/pipelines").status_code in (404, 422)
+    assert client.get("/api/v1/runs/recent").status_code in (404, 422)
 
 
 def test_api_v1_health_status_returns_json(client: TestClient) -> None:

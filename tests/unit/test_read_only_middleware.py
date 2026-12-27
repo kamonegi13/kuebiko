@@ -47,7 +47,6 @@ class _StubVerifier:
 BLOCKED_GET_PATHS = [
     "/api/v1/jobs",
     "/api/v1/jobs/direct-rss-fetch",
-    "/api/v1/schedule",
     "/api/v1/prompts",
     "/api/v1/prompts/file",
     "/api/v1/config",

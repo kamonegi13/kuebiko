@@ -31,7 +31,6 @@ class TestAnonymousSurface:
             "/api/v1/articles",
             "/api/v1/search",
             "/api/v1/notes",
-            "/api/v1/runs/recent",
             "/api/v1/subscriptions",
             "/api/v1/grok-mail",
             "/api/v1/intel-graph/synthesis",
