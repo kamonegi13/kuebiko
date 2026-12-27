@@ -13,6 +13,8 @@ NVD のレート制限を尊重し 1 回あたり件数・時間の両方で打�
 
 from __future__ import annotations
 
+from typing import Any
+
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
@@ -31,23 +33,35 @@ LOOKBACK_DAYS = 30
 CANDIDATE_LIMIT = 2000
 
 
-async def run_cvss_refresh() -> None:
-    """直近記事の CVE について CVSS cache を bounded に補給する。"""
+async def run_cvss_refresh() -> Any:
+    """直近記事の CVE について CVSS cache を bounded に補給し、JobOutcome を返す (M2)。"""
+    from src.scheduler.job_outcome import JobOutcome
     from src.storage.run_history import RunHistoryRepository
-    from src.tools.nvd_client import refresh_cvss
+    from src.tools.nvd_client import refresh_cvss_with_errors
 
     repo = RunHistoryRepository()
     candidates = repo.recent_cve_values(days=LOOKBACK_DAYS, limit=CANDIDATE_LIMIT)
     if not candidates:
         _log.info("cvss_refresh_no_candidates")
-        return
+        return JobOutcome("empty", counts={"candidates": 0, "fetched": 0, "errors": 0})
     try:
-        fetched = refresh_cvss(
+        fetched, errors = refresh_cvss_with_errors(
             candidates,
             max_fetch=MAX_FETCH_PER_RUN,
             deadline_seconds=DEADLINE_SECONDS,
         )
     except Exception as e:  # noqa: BLE001 — 補給失敗で scheduler を落とさない
-        _log.warning("cvss_refresh_failed", error=f"{type(e).__name__}: {e}")
-        return
-    _log.info("cvss_refresh_completed", candidates=len(candidates), fetched=fetched)
+        reason = f"{type(e).__name__}: {e}"[:200]
+        _log.warning("cvss_refresh_failed", error=reason)
+        return JobOutcome(
+            "failed",
+            counts={"candidates": len(candidates), "fetched": 0, "errors": 1},
+            reason=reason,
+        )
+    counts = {"candidates": len(candidates), "fetched": fetched, "errors": errors}
+    _log.info("cvss_refresh_completed", **counts)
+    if errors > 0 and fetched == 0:
+        return JobOutcome("failed", counts=counts, reason="all_fetches_failed")
+    if errors > 0:
+        return JobOutcome("degraded", counts=counts, reason="partial_fetch_errors")
+    return JobOutcome("ok", counts=counts)

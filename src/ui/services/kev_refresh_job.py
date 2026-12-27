@@ -38,13 +38,14 @@ def refresh_and_record(repo: Any, *, now: datetime | None = None) -> dict[str, i
     return {"total": total, "new": len(fresh), "recorded": written}
 
 
-async def run_kev_refresh_hourly() -> dict[str, int]:
+async def run_kev_refresh_hourly() -> dict[str, Any]:
     """毎時ジョブの入口。ネットワークと DB は別スレッドで (イベントループを塞がない)。"""
     try:
         return await asyncio.to_thread(refresh_and_record, RunHistoryRepository())
     except Exception as e:  # noqa: BLE001 — 取得・記録の失敗でチェーンを止めない
-        _log.warning("kev_refresh_hourly_failed", error=f"{type(e).__name__}: {e}")
-        return {"total": 0, "new": 0, "recorded": 0}
+        err = f"{type(e).__name__}: {e}"
+        _log.warning("kev_refresh_hourly_failed", error=err)
+        return {"total": 0, "new": 0, "recorded": 0, "error": err[:200]}
 
 
 __all__ = ["HOURLY_MAX_AGE_SECONDS", "refresh_and_record", "run_kev_refresh_hourly"]

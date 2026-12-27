@@ -278,6 +278,23 @@ def refresh_cvss(
     fetch 失敗は skip (fail-safe)。返り値は新規 fetch できた件数。
     hot-path では呼ばない (app 起動時等に呼ぶ)。
     """
+    fetched, _errors = refresh_cvss_with_errors(
+        cve_ids,
+        max_fetch=max_fetch,
+        deadline_seconds=deadline_seconds,
+        max_age_seconds=max_age_seconds,
+    )
+    return fetched
+
+
+def refresh_cvss_with_errors(
+    cve_ids: list[str],
+    *,
+    max_fetch: int = 15,
+    deadline_seconds: float = 45.0,
+    max_age_seconds: int = _CACHE_TTL_SECONDS,
+) -> tuple[int, int]:
+    """``refresh_cvss`` と同じ処理を行い、(取得成功件数, 取得失敗件数) を返す (M2)。"""
     cache = _load_cache()
     now = time.time()
     # 取得対象: 形式が正しく、未取得 or TTL 切れ。重複除去 + 入力順保持。
@@ -300,6 +317,7 @@ def refresh_cvss(
         targets.append(c)
 
     fetched_count = 0
+    error_count = 0
     started = time.monotonic()
     for i, cve in enumerate(targets):
         if fetched_count >= max_fetch:
@@ -313,6 +331,7 @@ def refresh_cvss(
             payload = _fetch_one(cve)
         except Exception as e:  # noqa: BLE001
             _log.warning("nvd_fetch_failed", cve=cve, error=str(e))
+            error_count += 1
             continue
         if payload is not None:
             cvss = _parse_cvss(payload)
@@ -345,5 +364,5 @@ def refresh_cvss(
             fetched_count += 1
     if fetched_count > 0:
         _save_cache(cache)
-        _log.info("nvd_cvss_refreshed", fetched=fetched_count)
-    return fetched_count
+        _log.info("nvd_cvss_refreshed", fetched=fetched_count, errors=error_count)
+    return fetched_count, error_count

@@ -95,3 +95,117 @@ def test_record_job_run_persists_outcome_columns(tmp_path: Path) -> None:
         assert "ops@example.com" not in row["reason"]
         assert "<masked-email>" in row["reason"]
         assert json.loads(row["counts_json"]) == {"failed": 1, "fetched": 5}
+
+
+def test_upkeep_job_outcome_adapters() -> None:
+    from src.scheduler import job_outcome_adapters as a
+
+    assert a.adapt_embedding_backfill({"skipped": "flag_off"}).status == "skipped"
+    assert a.adapt_embedding_backfill({"embedded": 0, "failed": 2}).status == "failed"
+    assert a.adapt_embedding_backfill({"embedded": 3, "failed": 1}).status == "degraded"
+    assert a.adapt_embedding_backfill({"embedded": 0, "failed": 0}).status == "empty"
+    assert a.adapt_embedding_backfill({"embedded": 5, "failed": 0}).status == "ok"
+
+    assert (
+        a.adapt_pir_judge_hourly({"pirs": 0, "candidates": 0, "judged": 0, "errors": 0}).status
+        == "skipped"
+    )
+    assert (
+        a.adapt_pir_judge_hourly(
+            {"pirs": 2, "candidates": 5, "judged": 1, "errors": 0, "aborted": "timeout"}
+        ).status
+        == "degraded"
+    )
+    assert (
+        a.adapt_pir_judge_hourly({"pirs": 2, "candidates": 5, "judged": 0, "errors": 2}).status
+        == "failed"
+    )
+    assert (
+        a.adapt_pir_judge_hourly({"pirs": 2, "candidates": 5, "judged": 3, "errors": 1}).status
+        == "degraded"
+    )
+    assert (
+        a.adapt_pir_judge_hourly({"pirs": 2, "candidates": 0, "judged": 0, "errors": 0}).status
+        == "empty"
+    )
+    assert (
+        a.adapt_pir_judge_hourly({"pirs": 2, "candidates": 3, "judged": 3, "errors": 0}).status
+        == "ok"
+    )
+
+    assert a.adapt_eventnews_hourly({"skipped": "flag_off"}).status == "skipped"
+    assert (
+        a.adapt_eventnews_hourly({"attempted": 2, "generated": 0, "failed": 2}).status == "failed"
+    )
+    assert (
+        a.adapt_eventnews_hourly({"attempted": 2, "generated": 1, "failed": 1}).status == "degraded"
+    )
+    assert a.adapt_eventnews_hourly({"candidates": 0, "generated": 0}).status == "empty"
+    assert a.adapt_eventnews_hourly({"candidates": 4, "generated": 2}).status == "ok"
+
+    assert a.adapt_eventnews_merge({"skipped": "ml_not_ready"}).status == "failed"
+    assert a.adapt_eventnews_merge({"skipped": "cannot_link_unavailable"}).status == "failed"
+    assert a.adapt_eventnews_merge({"skipped": "flag_off"}).status == "skipped"
+    assert a.adapt_eventnews_merge({"pairs_scored": 0}).status == "empty"
+    assert a.adapt_eventnews_merge({"pairs_scored": 5, "applied_groups": 1}).status == "ok"
+
+    assert (
+        a.adapt_kev_refresh({"total": 0, "new": 0, "recorded": 0, "error": "boom"}).status
+        == "failed"
+    )
+    assert a.adapt_kev_refresh({"total": 100, "new": 0, "recorded": 0}).status == "empty"
+    assert a.adapt_kev_refresh({"total": 101, "new": 1, "recorded": 1}).status == "ok"
+
+    assert (
+        a.adapt_body_translate_backlog({"picked": 0, "translated": 0, "failed": 0}).status
+        == "empty"
+    )
+    assert (
+        a.adapt_body_translate_backlog({"picked": 3, "translated": 0, "failed": 3}).status
+        == "failed"
+    )
+    assert (
+        a.adapt_body_translate_backlog({"picked": 3, "translated": 2, "failed": 1}).status
+        == "degraded"
+    )
+    assert (
+        a.adapt_body_translate_backlog({"picked": 3, "translated": 3, "failed": 0}).status == "ok"
+    )
+
+    assert a.adapt_body_refetch_backlog({"picked": 0, "refetched_full": 0}).status == "empty"
+    assert (
+        a.adapt_body_refetch_backlog({"picked": 2, "refetched_full": 0, "still_stump": 2}).status
+        == "ok"
+    )
+
+    assert a.adapt_severity_axes({"skipped": "flag_off"}).status == "skipped"
+    assert (
+        a.adapt_severity_axes({"pending": 0, "saved": 0, "importance_v2": {"error": "x"}}).status
+        == "degraded"
+    )
+    assert a.adapt_severity_axes({"pending": 0, "saved": 0}).status == "empty"
+    assert a.adapt_severity_axes({"pending": 3, "saved": 0}).status == "failed"
+    assert a.adapt_severity_axes({"pending": 3, "saved": 2}).status == "ok"
+
+    assert a.adapt_ledger_reassess({"skipped": "ledger_busy"}).status == "skipped"
+    assert a.adapt_ledger_reassess({"judgments": 0, "moved": 0}).status == "empty"
+    assert a.adapt_ledger_reassess({"judgments": 4, "moved": 1}).status == "ok"
+
+    assert a.adapt_public_reachability({"skipped": "no_public_url"}).status == "skipped"
+    assert a.adapt_public_reachability({"probe_broken": True, "error": "dns"}).status == "failed"
+    assert (
+        a.adapt_public_reachability({"ok": False, "status": 502, "error": None}).status == "failed"
+    )
+    assert a.adapt_public_reachability({"ok": True, "status": 200}).status == "ok"
+
+    assert a.adapt_semantic_gates({"g1": {"error": "x"}}).status == "failed"
+    assert a.adapt_semantic_gates({"g1": {"error": "x"}, "g2": {"checked": 2}}).status == "degraded"
+    assert a.adapt_semantic_gates({"g1": {"checked": 0}}).status == "empty"
+    assert a.adapt_semantic_gates({"g1": {"checked": 3}}).status == "ok"
+
+    assert (
+        a.adapt_kev_rederive({"candidates": 0, "processed": 0, "up": 0, "error": "e"}).status
+        == "failed"
+    )
+    assert a.adapt_kev_rederive({"candidates": 0, "processed": 0, "up": 0}).status == "empty"
+    assert a.adapt_kev_rederive({"candidates": 2, "processed": 2, "up": 1}).status == "ok"

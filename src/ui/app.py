@@ -290,10 +290,13 @@ def _register_bespoke_jobs(
             _log.warning("pir_llm_judge_failed", error=str(e))
         _log.info("pir_persist_rebuilt", **rebuild_pir_entities())
 
-    async def _pir_judge_hourly() -> None:
+    async def _pir_judge_hourly() -> Any:
         from src.pir.llm_judge import judge_hourly
+        from src.scheduler.job_outcome_adapters import adapt_pir_judge_hourly
 
-        _log.info("pir_llm_judged_hourly", **await judge_hourly())
+        res = await judge_hourly()
+        _log.info("pir_llm_judged_hourly", **res)
+        return adapt_pir_judge_hourly(res)
 
     from src.eval.goldset_cron import run_weekly_goldset_eval
     from src.eval.triage_drift import run_weekly_triage_drift
@@ -329,22 +332,44 @@ def _register_bespoke_jobs(
 
         await run_job_recovery(scheduler, repo.db_path)
 
+    from src.scheduler import job_outcome_adapters as _oadapt
+
     callables: dict[str, Callable[[], Awaitable[Any]]] = {
         "ransomware-live-ingest": _ransomware_ingest,
         "pir-entity-rebuild": _pir_rebuild,
         "pir-judge-hourly": _pir_judge_hourly,
-        "embedding-backfill": run_embedding_backfill,
-        "eventnews-hourly": run_eventnews_hourly,
-        "eventnews-merge": run_eventnews_merge_hourly,
-        "ledger-reassess-hourly": run_ledger_reassess_hourly,
-        "severity-axes-hourly": run_severity_axes_hourly,
+        "embedding-backfill": _oadapt.wrap_async(
+            run_embedding_backfill, _oadapt.adapt_embedding_backfill
+        ),
+        "eventnews-hourly": _oadapt.wrap_async(
+            run_eventnews_hourly, _oadapt.adapt_eventnews_hourly
+        ),
+        "eventnews-merge": _oadapt.wrap_async(
+            run_eventnews_merge_hourly, _oadapt.adapt_eventnews_merge
+        ),
+        "ledger-reassess-hourly": _oadapt.wrap_async(
+            run_ledger_reassess_hourly, _oadapt.adapt_ledger_reassess
+        ),
+        "severity-axes-hourly": _oadapt.wrap_async(
+            run_severity_axes_hourly, _oadapt.adapt_severity_axes
+        ),
         "geo-rescue-shadow-hourly": run_geo_rescue_shadow_hourly,
-        "kev-refresh-hourly": run_kev_refresh_hourly,
-        "kev-rederive-shadow": run_kev_rederive_shadow,
-        "semantic-gates-hourly": run_semantic_gates_hourly,
-        "public-reachability": run_public_reachability_check,
-        "body-translate-backlog": run_body_translate_backlog,
-        "body-refetch-backlog": run_body_refetch_backlog,
+        "kev-refresh-hourly": _oadapt.wrap_async(run_kev_refresh_hourly, _oadapt.adapt_kev_refresh),
+        "kev-rederive-shadow": _oadapt.wrap_async(
+            run_kev_rederive_shadow, _oadapt.adapt_kev_rederive
+        ),
+        "semantic-gates-hourly": _oadapt.wrap_async(
+            run_semantic_gates_hourly, _oadapt.adapt_semantic_gates
+        ),
+        "public-reachability": _oadapt.wrap_async(
+            run_public_reachability_check, _oadapt.adapt_public_reachability
+        ),
+        "body-translate-backlog": _oadapt.wrap_async(
+            run_body_translate_backlog, _oadapt.adapt_body_translate_backlog
+        ),
+        "body-refetch-backlog": _oadapt.wrap_async(
+            run_body_refetch_backlog, _oadapt.adapt_body_refetch_backlog
+        ),
         "ua-health-check": run_ua_health_check,
         "nvd-cvss-refresh": run_cvss_refresh,
         "daily-maintenance": run_daily_maintenance,
