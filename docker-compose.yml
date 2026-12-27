@@ -179,9 +179,6 @@ services:
       # 語 約 5 割・数字 1 割未満)。ログ translate_fidelity_garbled に blocked / 種類別件数
       # 10-12 夜: ident で有効化 (14 日の再現で消える訳 1.9%・識別子の検出 41 件すべて本物)
       TRANSLATE_FIDELITY_GATE: ${TRANSLATE_FIDELITY_GATE:-ident}
-      # 翻訳で識別子 (CVE・版・属性名・パス等) と数量 (数 + 桁の語) を枠にし、訳の後にコードが戻す (2026-12-12): 0 / shadow (件数のログのみ) / 1。2 旗は独立
-      TRANSLATE_IDENTIFIER_SLOTS: ${TRANSLATE_IDENTIFIER_SLOTS:-0}
-      TRANSLATE_QUANTITY_SLOTS: ${TRANSLATE_QUANTITY_SLOTS:-0}
       # 翻訳の写し判定・素通しで、タグ行 (カンマ区切りの小文字の語) とコード行を保持行に足す (2026-11-18): 0 / shadow (ログのみ) / 1
       TRANSLATE_RETAIN_LINES_V2: ${TRANSLATE_RETAIN_LINES_V2:-shadow}
       # LLM に渡す報道日・公開日の時間帯 (2026-11-16、docs/article_time_contract.md §3): utc = 従来 / jst = 日本時間の日付

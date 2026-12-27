@@ -43,15 +43,6 @@ from src.cti.translate_passthrough import (
     verify_token_integrity,
 )
 from src.cti.translate_retain_rules import classify_lines, retain_lines_v2_mode
-from src.cti.translate_slots import (
-    IDENTIFIER_SYSTEM_SUFFIX,
-    QUANTITY_SYSTEM_SUFFIX,
-    SlottedChunk,
-    apply_slots,
-    identifier_slots_mode,
-    quantity_slots_mode,
-    restore_slots,
-)
 from src.cti.translation_fidelity import GarbleReport, detect_garbling
 from src.logging_config import get_logger
 from src.pipeline.summary_runaway import has_char_loop
@@ -391,117 +382,8 @@ async def _generate_translation(
 
 
 async def _translate_chunk(llm: LLMClient, chunk: str, index: int, total: int) -> str:
-    """1 チャンクを翻訳する。枠の旗 (識別子・数量) が 0 なら従来の経路そのまま。"""
-    ident, qty = identifier_slots_mode(), quantity_slots_mode()
-    if ident == "0" and qty == "0":
-        return await _translate_chunk_passthrough(llm, chunk, index, total)
-    if "1" in (ident, qty):
-        return await _translate_slotted(llm, chunk, index, total, (ident, qty))
-    _log_slots_shadow(chunk, ident, qty)
+    """1 チャンクを翻訳する (保持行・URL の素通し経由)。"""
     return await _translate_chunk_passthrough(llm, chunk, index, total)
-
-
-def _slot_input(chunk: str) -> str:
-    """枠の検出の入力 (素通し保護後の文面)。"""
-    return protect_chunk(chunk).text
-
-
-def _slot_counts(
-    text: str, modes: tuple[str, str], applied: SlottedChunk | None = None
-) -> dict[str, int | None]:
-    """旗が 0 でない種別ごとの枠の件数 (shadow は種別単独で数える。0 は None)。"""
-    ident, qty = modes
-    counts: dict[str, int | None] = {"identifiers": None, "quantities": None}
-    for key, kind, mode in (("identifiers", "I", ident), ("quantities", "Q", qty)):
-        if mode == "0":
-            continue
-        if mode == "1" and applied is not None:
-            counts[key] = applied.count(kind)
-        else:
-            only = apply_slots(text, identifiers=kind == "I", quantities=kind == "Q")
-            counts[key] = only.count(kind)
-    return counts
-
-
-def _log_slots_shadow(chunk: str, ident: str, qty: str) -> None:
-    """shadow: 枠にした場合の件数だけ (LLM の入力は不変、本文は出さない)。失敗は握る。"""
-    try:
-        counts = _slot_counts(_slot_input(chunk), (ident, qty))
-    except Exception:  # noqa: BLE001 - 計測が本番の翻訳を落とさない
-        _log.warning("translate_identifier_slots_failed", stage="shadow", exc_info=True)
-        return
-    _log.info("translate_identifier_slots", identifier_mode=ident, quantity_mode=qty, **counts)
-
-
-async def _translate_slotted(
-    llm: LLMClient, chunk: str, index: int, total: int, modes: tuple[str, str]
-) -> str:
-    """識別子・数量を枠にして訳し、コードが原文 (数量は換算値) を戻す。
-
-    枠の処理 (置換・復元) が例外を上げたら従来の経路へ倒す (ジョブを落とさない)。
-    """
-    protected = protect_chunk(chunk)
-    if protected.should_skip_llm:
-        _log_passthrough("1", protected, None, RestoreResult(chunk, 0, 0))
-        return chunk
-    try:
-        slotted = apply_slots(
-            protected.text, identifiers=modes[0] == "1", quantities=modes[1] == "1"
-        )
-    except Exception:  # noqa: BLE001 - 枠の失敗は従来の経路へ
-        _log.warning("translate_identifier_slots_failed", stage="apply", exc_info=True)
-        return await _translate_chunk_passthrough(llm, chunk, index, total)
-    if not slotted.slots:
-        return await _translate_chunk_passthrough(llm, chunk, index, total)
-    system = BODY_TRANSLATE_SYSTEM_PROMPT
-    if protected.has_tokens:
-        system += PASSTHROUGH_SYSTEM_SUFFIX
-    if slotted.count("I"):
-        system += IDENTIFIER_SYSTEM_SUFFIX
-    if slotted.count("Q"):
-        system += QUANTITY_SYSTEM_SUFFIX
-    out = await _generate_translation(llm, slotted.text, _TRANSLATE_TEMPERATURE, system)
-    if not out:
-        raise TranslationBrokenError(f"翻訳結果が空です (chunk {index + 1}/{total})")
-    why = broken_translation_reason(slotted.text, out)
-    if why == ECHO_REASON:
-        _raise_echo(slotted.text, out, index, total, llm.model)
-    if why:
-        raise TranslationBrokenError(
-            f"翻訳結果が壊れている: {why} (chunk {index + 1}/{total}, model={llm.model})"
-        )
-    try:
-        text = _restore_slotted(protected, slotted, out, modes)
-    except Exception:  # noqa: BLE001 - 復元の失敗も従来の経路へ
-        _log.warning("translate_identifier_slots_failed", stage="restore", exc_info=True)
-        return await _translate_chunk_passthrough(llm, chunk, index, total)
-    _check_fidelity(chunk, text, index, total, llm.model)
-    return text
-
-
-def _restore_slotted(
-    protected: ProtectedChunk, slotted: SlottedChunk, out: str, modes: tuple[str, str]
-) -> str:
-    """枠 → 素通しの順に戻し、件数だけログに出す。"""
-    restored = restore_slots(slotted, out)
-    text = restored.text
-    if protected.has_tokens:
-        passed = restore_chunk(protected, text)
-        text = passed.text
-        _log_passthrough("1", protected, None, passed)
-    _log.info(
-        "translate_identifier_slots",
-        identifier_mode=modes[0],
-        quantity_mode=modes[1],
-        **_slot_counts(protected.text, modes, slotted),
-    )
-    if restored.lost_identifiers or restored.lost_quantities:
-        _log.warning(
-            "translate_identifier_slots_lost",
-            identifiers=restored.lost_identifiers,
-            quantities=restored.lost_quantities,
-        )
-    return text
 
 
 async def _translate_chunk_passthrough(llm: LLMClient, chunk: str, index: int, total: int) -> str:

@@ -1,21 +1,11 @@
-"""翻訳の枠: 識別子・数量を LLM に渡さず、訳の後にコードが原文のまま (数量は換算して) 戻す。
+"""翻訳の識別子・数量スパン検出と置換補助 (``src/cti/translate_slots.py``)。
 
-背景 (docs/replay_prereg/translate_prod_1212.md §7): 重い問題の大半は識別子・版番号・数量の
-1 文字単位の崩れ (``CVE-2026-123639`` → ``123963``、``1.31.9`` → ``31.9``、
-``100 billion`` → ``100億`` 等)。素通し (``translate_passthrough``) の流儀を散文中の識別子へ
-広げる: LLM は文だけを書き、識別子・版・数量はコードが決める。
-
-- ``⟦I{n}⟧`` 識別子 (``TRANSLATE_IDENTIFIER_SLOTS``)。検出は ``tools.identifier_match`` の
-  抽出 (CVE・IP・ハッシュ・版・アクター ID。CVSS は枠にしない) + 形で決まる少数の追加規則
-  (ハイフン混じりの版・KB・ATT&CK ID・小文字始まりのキャメルケース・パス)。辞書は持たない
-- ``⟦Q{n}⟧`` 数量 (``TRANSLATE_QUANTITY_SLOTS``、``translate_quantity``)。復元は換算後の文字列
-- 既存の ``⟦K⟧`` ``⟦U⟧`` のトークンの中は触らない。番号は種別ごとに独立
+識別子 (CVE・IP・ハッシュ・版・アクター ID・パス等) と数量の検出ユーティリティを提供する。
 本文・訳文はログに出さない (件数のみ)。
 """
 
 from __future__ import annotations
 
-import os
 import re
 from bisect import bisect_right
 from dataclasses import dataclass
@@ -25,20 +15,6 @@ from src.tools.identifier_match import (
     _VERSION_CONTEXT_RE,
     _VERSION_WINDOW,
     extract_identifiers,
-)
-
-IDENTIFIER_ENV = "TRANSLATE_IDENTIFIER_SLOTS"
-QUANTITY_ENV = "TRANSLATE_QUANTITY_SLOTS"
-
-#: 枠の説明 (システムプロンプトへの追記。旗 0 のプロンプトは不変)
-IDENTIFIER_SYSTEM_SUFFIX = (
-    "\n- ⟦I1⟧ のような ⟦I…⟧ のトークンは識別子 (CVE・版番号・属性名・パス等) の置き場所の印。"
-    "訳さず・一字も変えず・分解せず、出力の同じ位置へそのまま残す"
-)
-QUANTITY_SYSTEM_SUFFIX = (
-    "\n- ⟦Q1⟧ のような ⟦Q…⟧ のトークンは数量 (数 + 桁) の置き場所の印。"
-    "数字や桁の語を書き足さず、一字も変えずに同じ位置へ残す。"
-    "単位の語 (ユーロ・件・人 等) はトークンの外に日本語で書く"
 )
 
 SLOT_TOKEN_RE = re.compile(r"⟦[KUIQ]\d+⟧")
@@ -64,23 +40,6 @@ _EXTRA_RES: tuple[re.Pattern[str], ...] = (
 )
 _EXTRACTED_KINDS = frozenset({"cve", "ip", "hash", "version", "actor_id"})
 _TRAILING_STRIP = ".-,"
-
-
-def _mode(env: str) -> str:
-    raw = os.environ.get(env, "0").strip().lower()
-    if raw in ("1", "true", "on"):
-        return "1"
-    return "shadow" if raw == "shadow" else "0"
-
-
-def identifier_slots_mode() -> str:
-    """``TRANSLATE_IDENTIFIER_SLOTS`` (0 / shadow / 1、既定 0)。未知の値は 0。"""
-    return _mode(IDENTIFIER_ENV)
-
-
-def quantity_slots_mode() -> str:
-    """``TRANSLATE_QUANTITY_SLOTS`` (0 / shadow / 1、既定 0)。未知の値は 0。"""
-    return _mode(QUANTITY_ENV)
 
 
 @dataclass(frozen=True)
