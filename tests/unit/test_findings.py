@@ -407,3 +407,27 @@ def test_queue_monitor_reports_unsent_notices(tmp_path: Path) -> None:
     assert [f.key for f in findings] == ["notify.unsent"]
     assert findings[0].severity == "warn"
     assert findings[0].detail == {"count": 1}
+
+
+def test_models_monitor_includes_article_summary_token_cap_and_goldset_failed(
+    tmp_path: Path,
+) -> None:
+    from src.ops.monitors.models import check_models
+    from src.scheduler.job_outcome import JobOutcome, legacy_status
+
+    repo = RunHistoryRepository(db_path=tmp_path / "models_mon.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    with repo._connect() as conn:
+        for i in range(10):
+            conn.execute(
+                "INSERT INTO llm_usage (ts, provider, model, step, input_tokens, output_tokens,"
+                " hit_token_cap) VALUES (?, 'ollama', 's27', 'article_summary', 100, 50, ?)",
+                ((now - timedelta(hours=1)).isoformat(), 1 if i < 2 else 0),
+            )
+    gs = JobOutcome("degraded", counts={"done": 40, "total": 86}, reason="partial")
+    repo.record_job_run("weekly-goldset-eval", status=legacy_status(gs), outcome=gs)
+
+    findings = check_models(repo, now)
+    keys = {f.key for f in findings}
+    assert "models.token_cap:article_summary" in keys
+    assert "eval.goldset_failed" in keys

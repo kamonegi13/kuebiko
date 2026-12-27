@@ -30,6 +30,11 @@ PRODUCT_STEPS: dict[str, str] = {
     "pir_spotlight": "Spotlight",
     "digest_deep_dive": "深掘り",
 }
+#: M3 所見監視の対象 step (製品 5 step + 記事要約 article_summary)
+MONITOR_STEPS: dict[str, str] = {
+    **PRODUCT_STEPS,
+    "article_summary": "記事要約",
+}
 ALWAYS_WARN_STEPS = frozenset({"synthesis_narrative"})
 
 
