@@ -9,6 +9,8 @@ from __future__ import annotations
 import warnings
 from datetime import date, timedelta
 
+import pytest
+
 from src.tools import model_registry as reg
 from src.tools.model_end_state import find_violations
 from src.tools.model_tiers import BUILTIN_MODEL_TIERS, Tier
@@ -16,8 +18,8 @@ from src.tools.model_tiers import BUILTIN_MODEL_TIERS, Tier
 _S = reg.RESIDENT_SLOTS["S"]
 _N = reg.RESIDENT_SLOTS["N"]
 _BEFORE = date(2026, 11, 1)
-_TWO_SLOT = reg.RESIDENT_EXCEPTIONS["kuebiko-sft:s23i"]
 _TRANSLATION = reg.RESIDENT_EXCEPTIONS["kuebiko-sft:26b"]
+_S26R = reg.RESIDENT_EXCEPTIONS["kuebiko-sft:s26r"]
 _AFTER = max(reg.RESIDENT_EXCEPTIONS.values()) + timedelta(days=1)
 _TIERS = {"fast": _S, "reasoning": _S, "narrative": _N, "dialog": "claudecode:haiku"}
 
@@ -52,7 +54,12 @@ def test_clean_assignment_has_no_violations() -> None:
     assert find_violations(_TIERS, {"triage": _S}, {"fast": _S}, today=_BEFORE) == []
 
 
-def test_gemma_in_step_override_is_violation_except_listed_steps_until_deadline() -> None:
+def test_gemma_in_step_override_is_violation_except_listed_steps_until_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        reg.RESIDENT_STEP_EXCEPTIONS, ("assign_evidence_judge", "gemma4:26b"), _TRANSLATION
+    )
     steps = {"triage": "gemma4:26b", "assign_evidence_judge": "gemma4:26b"}
 
     found = find_violations(_TIERS, steps, {}, today=_BEFORE)
@@ -60,8 +67,11 @@ def test_gemma_in_step_override_is_violation_except_listed_steps_until_deadline(
     assert len(found) == 1 and found[0].startswith("step:triage=")
 
 
-def test_step_exceptions_expire() -> None:
-    steps = {"org_identity_judge": "gemma4:26b", "pair_judge": "kuebiko-sft:s23i"}
+def test_step_exceptions_expire(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(
+        reg.RESIDENT_STEP_EXCEPTIONS, ("org_identity_judge", "gemma4:26b"), _TRANSLATION
+    )
+    steps = {"org_identity_judge": "gemma4:26b", "pair_judge": "kuebiko-sft:26b"}
 
     found = find_violations(_TIERS, steps, {}, today=_AFTER)
 
@@ -87,25 +97,23 @@ def test_expired_exceptions_only_warn() -> None:
 
 
 def test_exception_flips_exactly_at_deadline() -> None:
-    tiers = {**_TIERS, "fast": "kuebiko-sft:s23i"}
+    tiers = {**_TIERS, "fast": "kuebiko-sft:26b"}
 
-    assert find_violations(tiers, {}, {}, today=_TWO_SLOT) == []
-    assert find_violations(tiers, {}, {}, today=_TWO_SLOT + timedelta(days=1)) != []
+    assert find_violations(tiers, {}, {}, today=_TRANSLATION) == []
+    assert find_violations(tiers, {}, {}, today=_TRANSLATION + timedelta(days=1)) != []
 
 
 def test_exception_deadlines_are_split_per_model() -> None:
-    two_slot = date(2026, 12, 30)
-    translation = date(2027, 2, 15)
-
-    assert reg.RESIDENT_EXCEPTIONS["kuebiko-sft:s23i"] == two_slot
-    assert reg.RESIDENT_EXCEPTIONS["kuebiko-sft:26b"] == translation
-    assert reg.RESIDENT_STEP_EXCEPTIONS[("assign_evidence_judge", "gemma4:26b")] == two_slot
-    assert reg.RESIDENT_STEP_EXCEPTIONS[("org_identity_judge", "gemma4:26b")] == two_slot
+    assert reg.RESIDENT_EXCEPTIONS["kuebiko-sft:26b"] == date(2027, 2, 15)
+    assert reg.RESIDENT_EXCEPTIONS["kuebiko-sft:s26r"] == date(2027, 2, 28)
+    assert "kuebiko-sft:s23i" not in reg.RESIDENT_EXCEPTIONS
+    assert reg.RESIDENT_STEP_EXCEPTIONS == {}
 
 
-def test_translation_model_outlives_two_slot_deadline() -> None:
-    tiers = {**_TIERS, "fast": "kuebiko-sft:26b"}
-    between = _TWO_SLOT + timedelta(days=30)
+def test_s26r_fallback_outlives_translation_deadline() -> None:
+    tiers = {**_TIERS, "fast": "kuebiko-sft:s26r"}
+    between = _TRANSLATION + timedelta(days=5)
 
+    assert between <= _S26R
     assert find_violations(tiers, {}, {}, today=between) == []
     assert find_violations(tiers, {}, {}, today=_AFTER) != []

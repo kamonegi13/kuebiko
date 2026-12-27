@@ -69,11 +69,6 @@ _S24_UNTRAINED = frozenset(
         "digest_deep_dive_select",
     }
 )
-#: 常駐の例外の終了日 = 計画の台帳の約束の日 + 14 日 (rules.exception_buffer_days)。
-#: s23i と、それと一緒に退役する gemma4:26b の step 上書き (assign / org) は
-#: 2 枠の状態 (TWO-SLOT、約束の日 2026-12-16) の 14 日後 = 2026-12-30 まで。
-#: 警告と CI にだけ効き、割当の挙動は変えない
-_TWO_SLOT_DEADLINE: Final = date(2026, 12, 30)
 #: 翻訳・MITRE 同期の和訳・triage_geo_rescue が使う kuebiko-sft:26b は
 #: 終着 (END-STATE、約束の日 2027-02-01) の 14 日後 = 2027-02-15 まで
 _TRANSLATION_DEADLINE: Final = date(2027, 2, 15)
@@ -94,7 +89,6 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
         "kuebiko-sft:s23i",
         task_prefix=True,
         evidence_fields=True,
-        exception_until=_TWO_SLOT_DEADLINE,
     ),
     # s24 系 (補間タグ ``s24i25`` / ``s24ci65`` 等を含む前方一致)。11-17 まで S 枠の中身 (s24ci65)
     ModelCapability(
@@ -204,12 +198,9 @@ RESIDENT_EXCEPTIONS: Final[dict[str, date]] = {
 }
 
 
-#: step 単位の例外 ((step 値, モデル) → 終了日)。assign / org の判定は素の 26B の
-#: logprob で較正してあり、s23i と一緒に退役する (2 枠の状態の期限 = `_TWO_SLOT_DEADLINE`)
-RESIDENT_STEP_EXCEPTIONS: Final[dict[tuple[str, str], date]] = {
-    ("assign_evidence_judge", "gemma4:26b"): _TWO_SLOT_DEADLINE,
-    ("org_identity_judge", "gemma4:26b"): _TWO_SLOT_DEADLINE,
-}
+#: step 単位の例外 ((step 値, モデル) → 終了日)。
+#: 旧 assign / org の gemma4:26b 上書き (期限 2026-12-30) は 2 枠切替で撤去済み。
+RESIDENT_STEP_EXCEPTIONS: Final[dict[tuple[str, str], date]] = {}
 
 
 def _names(*, match: MatchKind, flag: str) -> tuple[str, ...]:

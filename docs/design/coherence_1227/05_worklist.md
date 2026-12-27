@@ -70,10 +70,10 @@
 - [ ] W-0-2-04 〔束 0-2〕（束の終わりの確認）書き出した記事の束に 3 つのキーが 0 件。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: — (W-0-2-03 利用者操作待ち)
 
 ### 束 0-3 — モデルの例外の期限（12-30）を処理する
-- [ ] W-0-3-01 〔LM-12 手順1〕GET で現在のモデル割当を読み、期限 (12-30) 付きの上書きのうち外せるものの一覧を作る。 ／ ファイル: (読み取りのみ) src/tools/model_registry.py ／ 確認: curl -s http://127.0.0.1:8001/api/v1/model-tiers の現値と一覧 ／ 印: —
-- [ ] W-0-3-02 〔LM-12 手順1〕外せる上書きを、残す step: をすべて送る形で API から外す。 ／ ファイル: (API) model_tiers ／ 確認: GET /api/v1/model-tiers で外れたことを確認、uv run python scripts/check_model_end_state.py ／ 印: F ／ 承認: 「POST /api/v1/model-tiers で期限付きの上書きを外してよいですか (残す step: は全部送り、戻すときは config-history の model_tiers を 1 つ前の版へ)。」
-- [ ] W-0-3-03 〔LM-12 手順1〕テストを先に足して期限切れを検出し、外せない例外だけ日付を 2027-02-15 にする (配備は 0-5)。 ／ ファイル: src/tools/model_registry.py, tests/unit/test_model_registry.py ／ 確認: uv run pytest tests/unit/test_model_registry.py -k no_expired_model_exception ／ 印: —
-- [ ] W-0-3-04 〔束 0-3〕（束の終わりの確認）`uv run python scripts/check_model_end_state.py` と期限のテスト。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: —
+- [x] W-0-3-01 〔LM-12 手順1〕GET で現在のモデル割当を読み、期限 (12-30) 付きの上書きのうち外せるものの一覧を作る。 ／ ファイル: (読み取りのみ) src/tools/model_registry.py ／ 確認: curl -s http://127.0.0.1:8001/api/v1/model-tiers の現値と一覧 ／ 印: — (2026-12-27; config v62, step_overrides={} で 12-30 対象 0 件)
+- [x] W-0-3-02 〔LM-12 手順1〕外せる上書きを、残す step: をすべて送る形で API から外す。 ／ ファイル: (API) model_tiers ／ 確認: GET /api/v1/model-tiers で外れたことを確認、uv run python scripts/check_model_end_state.py ／ 印: F ／ 承認: 「POST /api/v1/model-tiers で期限付きの上書きを外してよいですか (残す step: は全部送り、戻すときは config-history の model_tiers を 1 つ前の版へ)。」 (2026-12-27; 撤去対象 0 件・violations: 0)
+- [x] W-0-3-03 〔LM-12 手順1〕テストを先に足して期限切れを検出し、外せない例外だけ日付を 2027-02-15 にする (配備は 0-5)。 ／ ファイル: src/tools/model_registry.py, tests/unit/test_model_registry.py ／ 確認: uv run pytest tests/unit/test_model_registry.py -k no_expired_model_exception ／ 印: — (4d39e8ff)
+- [x] W-0-3-04 〔束 0-3〕（束の終わりの確認）`uv run python scripts/check_model_end_state.py` と期限のテスト。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: — (2026-12-27; violations: 0, 77 passed)
 
 ### 束 0-4 — 文書の手当て: 本番を止めない決まり、効かない戻し方の削除
 - [ ] W-0-4-01 〔FL-02 手順1-3〕効かない `PIR_DRIVEN_TRIAGE=0` の戻し方を、実際に効く手順（config-history の revert など）に書き換える（TRIAGE_COMPOSER の 1 文は W-2-1-07 まで入れない）。 ／ ファイル: AGENTS.md,docs/pir_system.md ／ 確認: `grep -rn PIR_DRIVEN AGENTS.md docs/pir_system.md` が 0 件 ／ 印: —

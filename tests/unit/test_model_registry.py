@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -57,3 +58,20 @@ def test_emergency_fallback_is_registered_and_not_resident_slot() -> None:
     for model in reg.EMERGENCY_FALLBACK_MODELS:
         assert reg.is_registered(model)
         assert model not in reg.RESIDENT_SLOTS.values()
+
+
+def test_no_expired_model_exception() -> None:
+    today = date.today()
+    expired_models = [
+        f"{model} ({until.isoformat()})"
+        for model, until in reg.RESIDENT_EXCEPTIONS.items()
+        if until < today
+    ]
+    expired_steps = [
+        f"{step}={model} ({until.isoformat()})"
+        for (step, model), until in reg.RESIDENT_STEP_EXCEPTIONS.items()
+        if until < today
+    ]
+    assert not expired_models and not expired_steps, (
+        f"期限切れのモデル例外が残っている: {expired_models + expired_steps}"
+    )
