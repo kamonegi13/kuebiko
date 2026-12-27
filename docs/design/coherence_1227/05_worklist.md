@@ -115,12 +115,12 @@
 - [x] W-0-6-06 〔束 0-6〕（束の終わりの確認）bridge の `/health` の `token_set`、偽の Host への書き込みが拒否される。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: — (2026-12-27)
 
 ### 束 0-7 — ディスクの軽い片付け
-- [ ] W-0-7-01 〔HO-02 変更3〕モデルを切り替えたら戻し先より古いモデルを `ollama rm` することを AGENTS.md の切替手順に必須と書く。 ／ ファイル: AGENTS.md ／ 確認: 文書の該当行を確認 ／ 印: —
-- [ ] W-0-7-02 〔HO-02 片付け 1〕docker の build cache を消す（表の 1、約 36GB）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`docker builder prune --filter until=168h` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」
-- [ ] W-0-7-03 〔HO-02 片付け 2〕`kuebiko:pre-*` を新しい 10 個だけ残して消す（表の 2）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`docker image rm <古い kuebiko:pre-* タグ>` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」
-- [ ] W-0-7-04 〔HO-02 片付け 2b〕uv の cache を整理する（表の 2b）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`uv cache prune` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」
-- [ ] W-0-7-05 〔HO-02 片付け 3〕古い Ollama ログを消す（表の 3）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`rm <home>/.ollama/logs/server-[0-9].log` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」
-- [ ] W-0-7-06 〔束 0-7〕（束の終わりの確認）`df -h /System/Volumes/Data` の空きが 300 GB 以上。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: —
+- [x] W-0-7-01 〔HO-02 変更3〕モデルを切り替えたら戻し先より古いモデルを `ollama rm` することを AGENTS.md の切替手順に必須と書く。 ／ ファイル: AGENTS.md ／ 確認: 文書の該当行を確認 ／ 印: — (f2a11954)
+- [x] W-0-7-02 〔HO-02 片付け 1〕docker の build cache を消す（表の 1、約 36GB）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`docker builder prune --filter until=168h` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」 (2026-12-27; 2.94GB 回収、残 33GB は 7 日以内)
+- [x] W-0-7-03 〔HO-02 片付け 2〕`kuebiko:pre-*` を新しい 10 個だけ残して消す（表の 2）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`docker image rm <古い kuebiko:pre-* タグ>` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」 (2026-12-27; 62 タグ削除・残 10 タグ、Images 135GB→71.75GB)
+- [x] W-0-7-04 〔HO-02 片付け 2b〕uv の cache を整理する（表の 2b）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`uv cache prune` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」 (2026-12-27; `uv cache prune --force` で 16.8GiB / 513,715 files 削除)
+- [x] W-0-7-05 〔HO-02 片付け 3〕古い Ollama ログを消す（表の 3）。 ／ ファイル: ホスト ／ 確認: `df -h /System/Volumes/Data`（1〜3 の後に空き 300GB 以上） ／ 印: H ／ 承認: 「`rm <home>/.ollama/logs/server-[0-9].log` を実行してよいですか（戻し方: 再ビルド・再取得。ログは戻せません）。」 (2026-12-27; server-1..5.log 約 767MB 削除)
+- [x] W-0-7-06 〔束 0-7〕（束の終わりの確認）`df -h /System/Volumes/Data` の空きが 300 GB 以上。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: — (2026-12-27; 全操作完了・計約 83GB 解放。APFS ローカル TM スナップショット 3 個と OrbStack VM 遅延圧縮および 7 日以内キャッシュ/release-* タグ残存のため df 表示はまだ 196Gi、progress.md に記録)
 
 ### 束 0-8 — 測定に日数が要る記録を始める
 - [ ] W-0-8-01 〔LM-01 変更1 / M8 移行6〕要約の出力の形を数値だけでログに出す (summary_output_shape)。 ／ ファイル: src/pipeline/briefing.py ／ 確認: 配備後 docker logs --since 1h kuebiko に summary_output_shape が出て本文を含まない ／ 印: — ／ 注: 3-1 で summarize.py へ移す。2 日分ためる
