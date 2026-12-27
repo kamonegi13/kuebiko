@@ -448,15 +448,19 @@ async def summarize_once(
         _ensure_grounded_summary,
         _grounding_reasons,
         _prompt_article,
-        _summarize_without_runaway,
     )
+    from src.pipeline.summarize import summarize_article
 
     body = prompt_bodies(str(row["body"]), row["linked_context"])[arm]
     sid = str(row["status_id"])
     article = probe_article(sid, gls.posted_at(sid), str(row.get("feed_title") or ""))
     article = article.model_copy(update={"title": str(row["body"])[:120]})
     prompt = template.render(article=_prompt_article(article), body=body)
-    summary = await _summarize_without_runaway(llm, prompt, think=False, url=article.url)
+    summary = (
+        await summarize_article(
+            llm, prompt, denied=False, think=False, article_id=article.id, url=article.url
+        )
+    ).summary
     summary = await _ensure_grounded_summary(
         summary, llm, prompt, article=article, body=body, think=False, body_source="grok"
     )

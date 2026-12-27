@@ -35,9 +35,6 @@ DENIED_DETERMINISTIC_FILL_ENV = "DENIED_DETERMINISTIC_FILL"
 #: JB-10: 遮断記事で適用を許す安全な規則 (org_legal_suffix / org_history は影の記録のみ)
 DENIED_SAFE_RULES: frozenset[str] = frozenset({"jp_legal_form", "jp_notice_title"})
 
-#: 取得拒否記事の軽量要約呼出の上限トークン (実測 288〜387 tok、暴走時の待ち時間を抑える)。
-DENIED_SUMMARY_MAX_TOKENS = 800
-
 _EN_MONTHS: dict[str, int] = {
     "jan": 1,
     "feb": 2,
@@ -266,7 +263,6 @@ def fill_denied_victim_country(
 __all__ = [
     "DENIED_DETERMINISTIC_FILL_ENV",
     "DENIED_SAFE_RULES",
-    "DENIED_SUMMARY_MAX_TOKENS",
     "clamp_denied_summary",
     "fill_denied_victim_country",
     "is_country_grounded",

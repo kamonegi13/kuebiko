@@ -52,7 +52,7 @@ def test_strip_keeps_text_when_too_little_remains() -> None:
 def test_briefing_guard_strips_meta() -> None:
     from types import SimpleNamespace
 
-    from src.pipeline import briefing
+    from src.pipeline import summarize
 
     class _S(SimpleNamespace):
         def model_copy(self, update: dict[str, str]) -> _S:
@@ -60,4 +60,4 @@ def test_briefing_guard_strips_meta() -> None:
 
     meta = BODY + "悪用の報告は無いため high とはしない。"
     s = _S(summary=meta, bluf="")
-    assert briefing._guard_meta_sentences(s, article_id="a").summary == BODY  # type: ignore[arg-type]
+    assert summarize.guard_meta_sentences(s, article_id="a").summary == BODY  # type: ignore[arg-type]

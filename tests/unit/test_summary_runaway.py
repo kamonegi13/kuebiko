@@ -119,7 +119,13 @@ class _FakeLLM:
         self.temperatures: list[float | None] = []
 
     async def generate_structured(
-        self, prompt: str, *, schema: Any, think: bool, temperature: float | None = None
+        self,
+        prompt: str,
+        *,
+        schema: Any,
+        think: bool,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
     ) -> Any:
         self.calls += 1
         self.temperatures.append(temperature)
@@ -128,11 +134,20 @@ class _FakeLLM:
 
 @pytest.mark.asyncio
 async def test_runaway_is_regenerated_once() -> None:
-    from src.pipeline.briefing import _summarize_without_runaway
+    from src.pipeline.summarize import summarize_article
 
     llm = _FakeLLM([_summary(summary=_S * 5), _summary()])
 
-    got = await _summarize_without_runaway(llm, "p", think=False, url="u")  # type: ignore[arg-type]
+    got = (
+        await summarize_article(
+            llm,  # type: ignore[arg-type]
+            "p",
+            denied=False,
+            think=False,
+            article_id="a1",
+            url="u",
+        )
+    ).summary
 
     assert llm.calls == 2
     assert llm.temperatures[0] is None
@@ -142,11 +157,20 @@ async def test_runaway_is_regenerated_once() -> None:
 
 @pytest.mark.asyncio
 async def test_second_runaway_is_repaired() -> None:
-    from src.pipeline.briefing import _summarize_without_runaway
+    from src.pipeline.summarize import summarize_article
 
     llm = _FakeLLM([_summary(summary=_S * 5), _summary(summary=_S * 6)])
 
-    got = await _summarize_without_runaway(llm, "p", think=False, url="u")  # type: ignore[arg-type]
+    got = (
+        await summarize_article(
+            llm,  # type: ignore[arg-type]
+            "p",
+            denied=False,
+            think=False,
+            article_id="a2",
+            url="u",
+        )
+    ).summary
 
     assert llm.calls == 2
     assert got.summary == _S
@@ -154,10 +178,17 @@ async def test_second_runaway_is_repaired() -> None:
 
 @pytest.mark.asyncio
 async def test_normal_summary_is_not_regenerated() -> None:
-    from src.pipeline.briefing import _summarize_without_runaway
+    from src.pipeline.summarize import summarize_article
 
     llm = _FakeLLM([_summary()])
 
-    await _summarize_without_runaway(llm, "p", think=False, url="u")  # type: ignore[arg-type]
+    await summarize_article(
+        llm,  # type: ignore[arg-type]
+        "p",
+        denied=False,
+        think=False,
+        article_id="a3",
+        url="u",
+    )
 
     assert llm.calls == 1

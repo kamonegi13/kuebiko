@@ -120,10 +120,6 @@ async def _run(
             "src.pipeline.title_translation.ensure_japanese_title",
             new=AsyncMock(side_effect=lambda s, *_a, **_kw: s),
         ),
-        patch(
-            "src.pipeline.briefing._guard_repetition",
-            new=AsyncMock(side_effect=lambda s, *_a, **_kw: s),
-        ),
         patch("src.pipeline.briefing.record_summary_identifier_shadow"),
         patch("src.cti.actor_candidates.harvest_candidates", return_value=[]),
         patch("src.cti.victim_country_fill.infer_victim_country", return_value=None),
@@ -247,10 +243,6 @@ async def test_denied_article_does_not_fill_victim_country_or_source_event_date(
             "src.pipeline.title_translation.ensure_japanese_title",
             new=AsyncMock(side_effect=lambda s, *_a, **_kw: s),
         ),
-        patch(
-            "src.pipeline.briefing._guard_repetition",
-            new=AsyncMock(side_effect=lambda s, *_a, **_kw: s),
-        ),
         patch("src.pipeline.briefing.record_summary_identifier_shadow"),
         patch("src.cti.actor_candidates.harvest_candidates", return_value=[]),
         patch(
@@ -289,7 +281,7 @@ def test_reprocess_passes_no_extraction_failure_reason() -> None:
 
 @pytest.mark.asyncio
 async def test_denied_article_uses_summary_output_without_mitre_evidence_and_caps_tokens() -> None:
-    from src.pipeline.denied_body_grounding import DENIED_SUMMARY_MAX_TOKENS
+    from src.tools.model_registry import summary_caps_for
 
     calls: list[tuple[type, dict[str, object]]] = []
 
@@ -310,10 +302,6 @@ async def test_denied_article_uses_summary_output_without_mitre_evidence_and_cap
             "src.pipeline.title_translation.ensure_japanese_title",
             new=AsyncMock(side_effect=lambda s, *_a, **_kw: s),
         ),
-        patch(
-            "src.pipeline.briefing._guard_repetition",
-            new=AsyncMock(side_effect=AssertionError("should not run")),
-        ),
         patch("src.pipeline.briefing.record_summary_identifier_shadow"),
         patch("src.cti.actor_candidates.harvest_candidates", return_value=[]),
         patch(
@@ -331,7 +319,7 @@ async def test_denied_article_uses_summary_output_without_mitre_evidence_and_cap
         )
     assert len(calls) == 1
     assert calls[0][0] is SummaryOutput
-    assert calls[0][1].get("max_tokens") == DENIED_SUMMARY_MAX_TOKENS
+    assert calls[0][1].get("max_tokens") == summary_caps_for("kuebiko-sft:s27det28c").denied
 
 
 def test_day_first_english_date_is_grounded() -> None:

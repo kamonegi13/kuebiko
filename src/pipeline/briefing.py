@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -40,7 +39,6 @@ from src.tools.decision_probe import probe_choice
 from src.tools.discord_publisher import BriefingMessage, Source
 from src.tools.host_block import DENIED_REASONS
 from src.tools.llm_client import LLMClient
-from src.tools.llm_truncation import watch_truncation
 from src.tools.model_tiers import Step
 from src.tools.probe_thresholds import effective_threshold
 from src.tools.text_sanitizer import (
@@ -272,51 +270,31 @@ async def _summarize_and_build(
     prompt_body = _frame_untrusted_body(article, llm_body) + link_text
     prompt = template.render(article=_prompt_article(article), body=prompt_body)
     _is_denied = extraction_failure_reason in DENIED_REASONS
-    with watch_truncation() as _shape_probe:
-        if _is_denied:
-            # 取得拒否記事は本文が概要のみで mitre_evidence 引用生成が 4,096 tok まで暴走しやすい
-            # (2026-12-25 実測: 6/7 件)。同一プロンプトのまま mitre_evidence 無しの SummaryOutput +
-            # 短い max_tokens で分類欄だけ取り、暴走再試行・繰り返し検査は省く (本文は後段置換)。
-            from src.pipeline.denied_body_grounding import DENIED_SUMMARY_MAX_TOKENS
-            from src.pipeline.summary import SummaryOutput
+    from src.pipeline.summarize import summarize_article
 
-            _shape_max_tokens = DENIED_SUMMARY_MAX_TOKENS
-            summary = await llm.generate_structured(
-                prompt, schema=SummaryOutput, think=think, max_tokens=DENIED_SUMMARY_MAX_TOKENS
-            )
-        else:
-            from src.tools.llm_client import DEFAULT_MAX_TOKENS
-
-            _shape_max_tokens = DEFAULT_MAX_TOKENS
-            summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
-            summary = await _guard_repetition(
-                summary, llm, prompt, think=think, article_id=article.id
-            )
-            summary = _guard_meta_sentences(summary, article_id=article.id)
-            # 要約の識別子が本文に在るかの影の記録 (SUMMARY_IDENTIFIER_CHECK、出力不変)
-            record_summary_identifier_shadow(
-                article_id=article.id,
-                fields={
-                    "title_ja": summary.title_ja,
-                    "summary": summary.summary,
-                    "bluf": summary.bluf,
-                    "analyst_note": summary.analyst_note,
-                },
-                body=body,
-                title=article.title or "",
-                extra_material=link_text,
-            )
-    log_summary_output_shape(
-        summary,
-        article_id=article.id,
-        model=str(getattr(llm, "model", "") or ""),
+    _sum_result = await summarize_article(
+        llm,
+        prompt,
         denied=_is_denied,
-        attempts=max(1, _shape_probe.calls),
-        cap_hit=_shape_probe.truncated,
-        max_tokens=_shape_max_tokens,
-        raw_chars=_shape_probe.output_chars,
-        ws_chars=_shape_probe.whitespace_chars,
+        think=think,
+        article_id=article.id,
+        url=article.url,
     )
+    summary = _sum_result.summary
+    if not _is_denied:
+        # 要約の識別子が本文に在るかの影の記録 (SUMMARY_IDENTIFIER_CHECK、出力不変)
+        record_summary_identifier_shadow(
+            article_id=article.id,
+            fields={
+                "title_ja": summary.title_ja,
+                "summary": summary.summary,
+                "bluf": summary.bluf,
+                "analyst_note": summary.analyst_note,
+            },
+            body=body,
+            title=article.title or "",
+            extra_material=link_text,
+        )
     # 見出しの日本語化 (TITLE_ZH_RETRY / TITLE_TRANSLATE_VIA_N=retry|all)
     from src.pipeline.title_translation import ensure_japanese_title
 
@@ -944,136 +922,6 @@ def _final_pmesii_axes(
     if "I-infra" not in axes and nisc_sector_for(sector_canonical, title, summary_text):
         axes.append("I-infra")
     return axes
-
-
-def log_summary_output_shape(
-    summary: SummaryOutput,
-    *,
-    article_id: str | None,
-    model: str,
-    denied: bool,
-    attempts: int,
-    cap_hit: bool,
-    max_tokens: int,
-    raw_chars: int = 0,
-    ws_chars: int = 0,
-) -> dict[str, object]:
-    """LM-01: 要約出力の形を数値と列挙だけでログに出す (本文・文言は一切出さない)。"""
-    from src.pipeline.summary import SummaryEvidenceOutput
-
-    if raw_chars > 0:
-        effective_raw = raw_chars
-        effective_ws = ws_chars
-    else:
-        dumped = summary.model_dump_json()
-        effective_raw = len(dumped)
-        effective_ws = sum(1 for ch in dumped if ch.isspace())
-    ws_ratio = round(effective_ws / max(effective_raw, 1), 4)
-
-    if isinstance(summary, SummaryEvidenceOutput):
-        ev = summary.mitre_evidence
-        n_mitre_ev = len(ev)
-        len_mitre_ev = sum(len(json.dumps(e.model_dump(), ensure_ascii=False)) for e in ev)
-    else:
-        n_mitre_ev = 0
-        len_mitre_ev = 0
-
-    fields: dict[str, object] = {
-        "article_id": article_id or "",
-        "model": model,
-        "denied": denied,
-        "attempts": attempts,
-        "cap_hit": cap_hit,
-        "max_tokens": max_tokens,
-        "raw_chars": effective_raw,
-        "ws_ratio": ws_ratio,
-        "len_title_ja": len(summary.title_ja or ""),
-        "len_bluf": len(summary.bluf or ""),
-        "len_summary": len(summary.summary or ""),
-        "len_analyst_note": len(summary.analyst_note or ""),
-        "len_remediation": len(summary.remediation or ""),
-        "n_iocs": len(summary.iocs or []),
-        "n_mitre": len(summary.mitre_techniques or []),
-        "n_malware": len(summary.malware_families or []),
-        "n_tools": len(summary.tools or []),
-        "n_victim_orgs": len(summary.victim_orgs or []),
-        "n_countries": len(summary.involved_countries or []) + (1 if summary.victim_country else 0),
-        "n_pmesii": len(summary.pmesii_axes or []),
-        "n_mitre_evidence": n_mitre_ev,
-        "len_mitre_evidence": len_mitre_ev,
-        "len_routing_flags": len(json.dumps(summary.routing_flags or {}, ensure_ascii=False)),
-        "len_diamond": len(json.dumps(summary.diamond or {}, ensure_ascii=False)),
-    }
-    _log.info("summary_output_shape", **fields)
-    return fields
-
-
-async def _summarize_without_runaway(
-    llm: LLMClient, prompt: str, *, think: bool, url: str
-) -> SummaryOutput:
-    """要約を作り、暴走 (同じ文・同じ要素の繰り返し) なら 1 回だけ作り直す (2026-09-27)。
-
-    作り直しても暴走したら繰り返しを畳んで使う。検出と修復は src/pipeline/summary_runaway.py。
-    """
-    from src.pipeline.summary import summary_schema_for
-    from src.pipeline.summary_repetition import RETRY_TEMPERATURE_DELTA
-    from src.pipeline.summary_runaway import repair, runaway_reasons
-    from src.tools.llm_client import DEFAULT_TEMPERATURE
-
-    schema = summary_schema_for(getattr(llm, "model", ""))
-    summary: SummaryOutput = await llm.generate_structured(prompt, schema=schema, think=think)
-    reasons = runaway_reasons(summary)
-    if not reasons:
-        return summary
-    _log.warning("summary_runaway_retry", url=url, reasons=reasons, model=getattr(llm, "model", ""))
-    retried: SummaryOutput = await llm.generate_structured(
-        prompt,
-        schema=schema,
-        think=think,
-        temperature=DEFAULT_TEMPERATURE + RETRY_TEMPERATURE_DELTA,
-    )
-    still = runaway_reasons(retried)
-    if not still:
-        return retried
-    _log.warning("summary_runaway_repaired", url=url, reasons=still)
-    return repair(retried)
-
-
-async def _guard_repetition(
-    summary: SummaryOutput, llm: LLMClient, prompt: str, *, think: bool, article_id: str | None
-) -> SummaryOutput:
-    """自由文欄の同じ文の繰り返しの関門 (SUMMARY_REPETITION_GUARD、既定 shadow)。"""
-    from src.pipeline.summary import summary_schema_for
-    from src.pipeline.summary_repetition import guard_summary_repetition
-    from src.tools.llm_client import DEFAULT_TEMPERATURE
-
-    schema = summary_schema_for(getattr(llm, "model", ""))
-
-    async def _regenerate(temperature: float) -> SummaryOutput:
-        out: SummaryOutput = await llm.generate_structured(
-            prompt, schema=schema, think=think, temperature=temperature
-        )
-        return out
-
-    return await guard_summary_repetition(
-        summary,
-        _regenerate,
-        base_temperature=DEFAULT_TEMPERATURE,
-        article_id=article_id,
-        model=getattr(llm, "model", ""),
-    )
-
-
-def _guard_meta_sentences(summary: SummaryOutput, *, article_id: str) -> SummaryOutput:
-    """重要度の理由づけ (メタ文) を要約・BLUF から決定論で削る (常時 ON)。"""
-    from src.pipeline.summary_meta import find_meta_sentences, strip_meta_sentences
-
-    found = {k: len(find_meta_sentences(getattr(summary, k) or "")) for k in ("summary", "bluf")}
-    if not any(found.values()):
-        return summary
-    _log.info("summary_meta_sentence", article_id=article_id, **found)
-    update = {k: strip_meta_sentences(getattr(summary, k)) for k, n in found.items() if n}
-    return summary.model_copy(update=update)
 
 
 def _build_briefing(

@@ -121,7 +121,7 @@ def _truncated[S: BaseModel](output: S, matches: list[RepetitionMatch]) -> S:
 
 async def guard_summary_repetition[S: BaseModel](
     summary: S,
-    regenerate: Callable[[float], Awaitable[S]],
+    regenerate: Callable[[float], Awaitable[S]] | None,
     *,
     base_temperature: float,
     article_id: str | None = None,
@@ -130,7 +130,7 @@ async def guard_summary_repetition[S: BaseModel](
     """繰り返しを検出し 1 回作り直し→なお残れば切り詰める (常時 ON)。
 
     何も検出されなければ入力をそのまま返す (挙動不変)。``regenerate(temperature)`` は同じ
-    プロンプトで引き直す関数。
+    プロンプトで引き直す関数。``regenerate=None`` のときは作り直さず切り詰めのみ行う (M8)。
     """
     matches = check_summary_output(summary)
     if not matches:
@@ -144,15 +144,19 @@ async def guard_summary_repetition[S: BaseModel](
             sentence_chars=m.sentence_chars,
             model=model,
         )
-    retried = await regenerate(base_temperature + RETRY_TEMPERATURE_DELTA)
-    if not check_summary_output(retried):
-        _log.info("summary_repetition_retry_clean", article_id=article_id, retries=1)
-        return retried
+    if regenerate is not None:
+        retried = await regenerate(base_temperature + RETRY_TEMPERATURE_DELTA)
+        if not check_summary_output(retried):
+            _log.info("summary_repetition_retry_clean", article_id=article_id, retries=1)
+            return retried
+        retries = 1
+    else:
+        retries = 0
     fixed = _truncated(summary, matches)
     _log.warning(
         "summary_repetition_truncated",
         article_id=article_id,
-        retries=1,
+        retries=retries,
         fields=[m.field for m in matches],
         model=model,
     )

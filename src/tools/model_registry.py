@@ -270,3 +270,29 @@ def is_override_allowed(model: str) -> bool:
     """
     name = model.strip()
     return is_registered(name) or name in eval_tag_models() or name in eval_allowed_models()
+
+
+@dataclass(frozen=True)
+class SummaryCaps:
+    """記事要約のモデル別出力トークン上限 (M8 / LM-02)。"""
+
+    normal: int
+    denied: int
+
+
+SUMMARY_CAPS_DEFAULT: Final = SummaryCaps(normal=4096, denied=2048)
+
+#: 前方一致。測って違う値が要るモデルだけ足す。
+SUMMARY_CAPS: Final[dict[str, SummaryCaps]] = {
+    "kuebiko-sft:s27": SummaryCaps(normal=4096, denied=2048),
+}
+
+
+def summary_caps_for(model: str) -> SummaryCaps:
+    """モデル名に対応する記事要約のトークン上限 (最長前方一致、無ければ既定)。"""
+    name = model.strip()
+    best_prefix = ""
+    for prefix in SUMMARY_CAPS:
+        if name.startswith(prefix) and len(prefix) > len(best_prefix):
+            best_prefix = prefix
+    return SUMMARY_CAPS[best_prefix] if best_prefix else SUMMARY_CAPS_DEFAULT
