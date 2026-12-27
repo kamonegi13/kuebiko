@@ -52,27 +52,36 @@ const BASIS_ITEMS: { v: BasisSubMode; label: string }[] = [
 
 function parseInitialParams(): {
   view: ViewMode;
+  sub: BasisSubMode;
   period: ActivePeriod;
   nationIso: string;
   pirId: string | null;
 } {
   if (typeof window === "undefined") {
-    return { view: "overview", period: "daily", nationIso: "CN", pirId: null };
+    return { view: "overview", sub: "basis", period: "daily", nationIso: "CN", pirId: null };
   }
   const sp = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(
+    window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "",
+  );
+  const hasSituationHash = Boolean(hashParams.get("situation"));
   const rawView = sp.get("view");
-  const view: ViewMode =
-    rawView === "basis" || rawView === "sir" || rawView === "overview" ? rawView : "overview";
+  const view: ViewMode = hasSituationHash
+    ? "basis"
+    : rawView === "basis" || rawView === "sir" || rawView === "overview"
+      ? rawView
+      : "overview";
+  const sub: BasisSubMode = hasSituationHash || sp.get("sub") === "review" ? "review" : "basis";
   const rawPeriod = sp.get("period");
   const period: ActivePeriod = rawPeriod === "weekly" ? "weekly" : "daily";
   const rawNation = (sp.get("nation") || "CN").trim().toUpperCase();
-  return { view, period, nationIso: rawNation || "CN", pirId: sp.get("pir") || null };
+  return { view, sub, period, nationIso: rawNation || "CN", pirId: sp.get("pir") || null };
 }
 
 export function ThreatSituationPage() {
   const initial = parseInitialParams();
   const [view, setView] = useState<ViewMode>(initial.view);
-  const [basisSub, setBasisSub] = useState<BasisSubMode>("basis");
+  const [basisSub, setBasisSub] = useState<BasisSubMode>(initial.sub);
   const [period, setPeriod] = useState<ActivePeriod>(initial.period);
   const [selectedIso, setSelectedIso] = useState<string>(initial.nationIso);
   const [drawer, setDrawer] = useState<DrawerContent | null>(() =>
@@ -84,6 +93,8 @@ export function ThreatSituationPage() {
     const sp = new URLSearchParams(window.location.search);
     if (view === "overview") sp.delete("view");
     else sp.set("view", view);
+    if (view === "basis" && basisSub === "review") sp.set("sub", "review");
+    else sp.delete("sub");
     if (period === "daily") sp.delete("period");
     else sp.set("period", period);
     if (selectedIso === "CN") sp.delete("nation");
@@ -91,11 +102,12 @@ export function ThreatSituationPage() {
     if (drawer?.kind === "sir") sp.set("pir", drawer.pirId);
     else sp.delete("pir");
     const qs = sp.toString();
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+    const hash = window.location.hash;
+    const nextUrl = `${qs ? `${window.location.pathname}?${qs}` : window.location.pathname}${hash}`;
+    if (`${window.location.pathname}${window.location.search}${hash}` !== nextUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [view, period, selectedIso, drawer]);
+  }, [view, basisSub, period, selectedIso, drawer]);
 
   const { data: qData, isLoading: qLoading, error: qError } = useQuery({
     queryKey: ["questions"],

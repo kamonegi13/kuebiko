@@ -4,7 +4,7 @@ import { api } from "./api/client";
 import { useFilters } from "./state/filters";
 import { AppShell } from "./components/AppShell";
 import { Shell } from "./components/Shell";
-import { goToIntel } from "./utils/intelNav";
+import { goToIntel, situationHref } from "./utils/intelNav";
 import { DashboardPage } from "./pages/DashboardPage";
 import { NewsPage } from "./pages/NewsPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
@@ -72,7 +72,11 @@ function parseRoute(): Route {
     return { kind: "threat-situation" };
   }
   if (p === "/app/intel/synthesis" || p === "/app/intel/forecast") {
-    window.location.replace("/app/threat-situation?view=basis");
+    const hashParams = new URLSearchParams(
+      window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "",
+    );
+    const sit = hashParams.get("situation");
+    window.location.replace(sit ? situationHref(sit) : "/app/threat-situation?view=basis");
     return { kind: "threat-situation" };
   }
   if (p === "/app/intel/pmesii") {

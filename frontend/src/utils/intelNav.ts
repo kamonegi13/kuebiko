@@ -44,5 +44,5 @@ export function threatMapHref(actorId?: string, days?: number | string): string 
 // filters.parseHash が situation param で ledger ビューを強制し、LedgerView が
 // mount 時に該当カードを展開してスクロールする。
 export function situationHref(situationId: string): string {
-  return `/app/intel/synthesis#situation=${encodeURIComponent(situationId)}`;
+  return `/app/threat-situation?view=basis&sub=review#situation=${encodeURIComponent(situationId)}`;
 }
