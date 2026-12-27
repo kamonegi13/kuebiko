@@ -167,10 +167,10 @@
 - [x] W-0-12-07 〔束 0-12〕（束の終わりの確認）静的版で、書き出していない絞り込みが「0 件」でなく「この版には無い」と出る。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: — — 2026-12-27
 
 ### 束 0-9 — 公開済みの誤りを直す（1 と 2）
-- [ ] W-0-9-01 〔訂正1 (スクリプト)〕台帳の情勢に訂正の改訂を足すスクリプトを作る (テストを先に) ／ ファイル: scripts/correct_situation_claim.py, tests/unit/test_correct_situation_claim.py ／ 確認: uv run pytest tests/unit/test_correct_situation_claim.py -q ／ 印: —
-- [ ] W-0-9-02 〔訂正1 (配備)〕スクリプトを画像に入れるために kuebiko を配備する ／ 確認: docker exec kuebiko ls scripts/correct_situation_claim.py ／ 印: D ／ 承認: 「訂正スクリプトを入れるため docker compose up -d --build kuebiko readonly を実行してよいですか (戻し方は前のコミットで再配備)。」
+- [x] W-0-9-01 〔訂正1 (スクリプト)〕台帳の情勢に訂正の改訂を足すスクリプトを作る (テストを先に) ／ ファイル: scripts/correct_situation_claim.py, tests/unit/test_correct_situation_claim.py ／ 確認: uv run pytest tests/unit/test_correct_situation_claim.py -q ／ 印: — — 6a576d89
+- [x] W-0-9-02 〔訂正1 (配備)〕スクリプトを画像に入れるために kuebiko を配備する ／ 確認: docker exec kuebiko ls scripts/correct_situation_claim.py ／ 印: D ／ 承認: 「訂正スクリプトを入れるため docker compose up -d --build kuebiko readonly を実行してよいですか (戻し方は前のコミットで再配備)。」 — 2026-12-27 (cca04859)
 - [ ] W-0-9-03 〔訂正1〕利用者が書いた訂正文で dry-run を読み、--apply する (id は非公開の台帳) ／ ファイル: data/eval/coherence_1227/ledgers/ ／ 確認: situation_revisions の先頭が claim_revised ／ 印: W O ／ 承認: 「訂正の 1 文を書いてもらえますか、そして docker exec kuebiko python scripts/correct_situation_claim.py ... --apply を実行してよいですか (戻すには前の文で再実行)。」
-- [ ] W-0-9-04 〔訂正2〕CT-06 (a) が本番にある状態で、対象の事象を eventnews_stale_regen で作り直す (朝夕と毎時の収集を避ける) ／ ファイル: scripts/eventnews_stale_regen.py ／ 確認: 版が 5 になり、版番号が出典と一致する ／ 印: W ／ 前提: W-0-5-13 ／ 承認: 「docker exec kuebiko python scripts/eventnews_stale_regen.py --ids <事象 id> --apply を実行してよいですか (current_version を 4 に戻せます)。」
+- [x] W-0-9-04 〔訂正2〕CT-06 (a) が本番にある状態で、対象の事象を eventnews_stale_regen で作り直す (朝夕と毎時の収集を避ける) ／ ファイル: scripts/eventnews_stale_regen.py ／ 確認: 版が 5 になり、版番号が出典と一致する ／ 印: W ／ 前提: W-0-5-13 ／ 承認: 「docker exec kuebiko python scripts/eventnews_stale_regen.py --ids <事象 id> --apply を実行してよいですか (current_version を 4 に戻せます)。」 — 2026-12-27 (v5 eventnews-v9-slim 生成、全版番号が出典本文と一致)
 - [ ] W-0-9-05 〔束 0-9〕（束の終わりの確認）各節の「確認」の SQL。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: —
 
 ## 段 1
