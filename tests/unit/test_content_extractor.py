@@ -378,3 +378,100 @@ class TestCheckExtractedIdentity:
     def test_no_material_returns_none(self) -> None:
         r = ExtractionResult(url="https://kuebiko.example/x", success=True, text="body", title="")
         assert check_extracted_identity(r, "何か") is None
+
+
+class TestPlaywrightInitLock:
+    @pytest.mark.asyncio
+    async def test_concurrent_ensure_playwright_launches_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import asyncio
+        import sys
+        import types
+
+        starts = 0
+        launches = 0
+        stops = 0
+        closes = 0
+
+        class _FakeBrowser:
+            async def close(self) -> None:
+                nonlocal closes
+                closes += 1
+
+        class _FakeChromium:
+            async def launch(self, **_: object) -> _FakeBrowser:
+                nonlocal launches
+                launches += 1
+                await asyncio.sleep(0.02)
+                return _FakeBrowser()
+
+        class _FakePw:
+            chromium = _FakeChromium()
+
+            async def stop(self) -> None:
+                nonlocal stops
+                stops += 1
+
+        class _FakeStarter:
+            async def start(self) -> _FakePw:
+                nonlocal starts
+                starts += 1
+                await asyncio.sleep(0.02)
+                return _FakePw()
+
+        fake_mod = types.ModuleType("playwright.async_api")
+        fake_mod.async_playwright = lambda: _FakeStarter()  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "playwright.async_api", fake_mod)
+
+        ext = ContentExtractor()
+        try:
+            results = await asyncio.gather(
+                ext._ensure_playwright(),
+                ext._ensure_playwright(),
+                ext._ensure_playwright(),
+            )
+            assert results == [True, True, True]
+            assert starts == 1
+            assert launches == 1
+        finally:
+            await ext.aclose()
+        assert closes == 1
+        assert stops == 1
+
+    @pytest.mark.asyncio
+    async def test_launch_failure_stops_playwright_driver(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import sys
+        import types
+
+        stops = 0
+
+        class _FakeChromium:
+            async def launch(self, **_: object) -> object:
+                raise RuntimeError("launch boom")
+
+        class _FakePw:
+            chromium = _FakeChromium()
+
+            async def stop(self) -> None:
+                nonlocal stops
+                stops += 1
+
+        class _FakeStarter:
+            async def start(self) -> _FakePw:
+                return _FakePw()
+
+        fake_mod = types.ModuleType("playwright.async_api")
+        fake_mod.async_playwright = lambda: _FakeStarter()  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "playwright.async_api", fake_mod)
+
+        ext = ContentExtractor()
+        try:
+            assert await ext._ensure_playwright() is False
+            assert stops == 1
+            assert ext._playwright_obj is None
+            assert ext._playwright_browser is None
+        finally:
+            await ext.aclose()

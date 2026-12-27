@@ -15,6 +15,7 @@ Phase 1 は trafilatura ベースの Layer 1 のみ。Phase 2 で Playwright
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import re
 from datetime import datetime
@@ -305,6 +306,7 @@ class ContentExtractor:
         # Lazy-init: 初回 fallback 呼出時に起動 (trafilatura で全 OK なら起動不要)
         self._playwright_obj: object | None = None
         self._playwright_browser: object | None = None
+        self._playwright_lock = asyncio.Lock()
 
     async def __aenter__(self) -> Self:
         return self
@@ -320,15 +322,17 @@ class ContentExtractor:
     async def aclose(self) -> None:
         if self._owns_client:
             await self._client.aclose()
-        # Playwright 起動済なら shutdown
-        if self._playwright_browser is not None:
+        # Playwright 起動済なら shutdown (二重 close や上書き後のリークを防ぐ)
+        browser, self._playwright_browser = self._playwright_browser, None
+        pw_obj, self._playwright_obj = self._playwright_obj, None
+        if browser is not None:
             try:
-                await self._playwright_browser.close()  # type: ignore[attr-defined]
+                await browser.close()  # type: ignore[attr-defined]
             except Exception as e:  # noqa: BLE001
                 _log.debug("playwright_browser_close_failed", error=str(e))
-        if self._playwright_obj is not None:
+        if pw_obj is not None:
             try:
-                await self._playwright_obj.stop()  # type: ignore[attr-defined]
+                await pw_obj.stop()  # type: ignore[attr-defined]
             except Exception as e:  # noqa: BLE001
                 _log.debug("playwright_stop_failed", error=str(e))
 
@@ -613,31 +617,40 @@ class ContentExtractor:
     # --- Playwright fallback (Phase Diamond L2) ---
 
     async def _ensure_playwright(self) -> bool:
-        """Playwright browser を lazy-init。失敗時 False を返して fallback を諦める。"""
+        """Playwright browser を lazy-init (並列起動の多重 spawn/リーク防止に lock で直列化)。"""
         if self._playwright_browser is not None:
             return True
-        try:
-            from playwright.async_api import async_playwright
-        except ImportError:
-            _log.debug("playwright_not_installed")
-            return False
-        try:
-            self._playwright_obj = await async_playwright().start()
-            self._playwright_browser = await self._playwright_obj.chromium.launch(
-                headless=True,
-                args=[
-                    "--disable-blink-features=AutomationControlled",
-                    "--disable-features=IsolateOrigins,site-per-process",
-                    "--no-default-browser-check",
-                    "--no-first-run",
-                ],
-                ignore_default_args=["--enable-automation"],
-            )
-            _log.info("playwright_browser_started")
-            return True
-        except Exception as e:  # noqa: BLE001
-            _log.warning("playwright_browser_start_failed", error=str(e))
-            return False
+        async with self._playwright_lock:
+            if self._playwright_browser is not None:
+                return True
+            try:
+                from playwright.async_api import async_playwright
+            except ImportError:
+                _log.debug("playwright_not_installed")
+                return False
+            pw_obj: object | None = None
+            try:
+                pw_obj = await async_playwright().start()
+                browser = await pw_obj.chromium.launch(  # type: ignore[attr-defined]
+                    headless=True,
+                    args=[
+                        "--disable-blink-features=AutomationControlled",
+                        "--disable-features=IsolateOrigins,site-per-process",
+                        "--no-default-browser-check",
+                        "--no-first-run",
+                    ],
+                    ignore_default_args=["--enable-automation"],
+                )
+                self._playwright_obj = pw_obj
+                self._playwright_browser = browser
+                _log.info("playwright_browser_started")
+                return True
+            except Exception as e:  # noqa: BLE001
+                if pw_obj is not None:
+                    with contextlib.suppress(Exception):
+                        await pw_obj.stop()  # type: ignore[attr-defined]
+                _log.warning("playwright_browser_start_failed", error=str(e))
+                return False
 
     def _can_use_playwright(self, url: str, final_url: str | None) -> bool:
         if not self._enable_playwright:
