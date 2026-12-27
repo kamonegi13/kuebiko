@@ -500,3 +500,73 @@ def test_webhooks_monitor_reports_missing_and_env_file(
     assert findings[0].key == "host.webhook_missing"
     assert findings[0].severity == "critical"
     assert findings[0].detail == {"channels": "watch", "env_file": "missing"}
+
+
+@pytest.mark.asyncio
+async def test_heartbeat_renders_findings_and_escalates_when_flag_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HEALTH_FINDINGS=1 では所見から文面を作り、7 日超は別 1 通で週 1 回だけ段上げする。"""
+    from src.scheduler.job_outcome import JobOutcome
+    from src.ui.services import source_health
+
+    repo = RunHistoryRepository(db_path=tmp_path / "hb_m3.db")
+    old_t = datetime(2026, 12, 18, 0, 0, tzinfo=UTC)
+    now_t = datetime(2026, 12, 28, 0, 0, tzinfo=UTC)
+    repo.upsert_finding(
+        monitor="m1",
+        finding=Finding(key="flags.drift:FOO", severity="warn", title="旗 FOO がずれている"),
+        now=old_t,
+    )
+
+    posted: list[tuple[str, str, str]] = []
+
+    async def _fake_post(*, title: str, body: str, importance: str = "medium") -> bool:
+        posted.append((title, body, importance))
+        return True
+
+    monkeypatch.setenv("HEALTH_FINDINGS", "1")
+    monkeypatch.setattr("src.ops.finding_runner.run_monitors", lambda *_a, **_k: None)
+    monkeypatch.setattr("src.ui.services.source_health._enabled_rss_feeds", lambda: [])
+    monkeypatch.setattr("src.ui.services.ops_notify.post_ops_message", _fake_post)
+
+    res1 = await source_health.run_daily_heartbeat(repo=repo, now=now_t)
+    assert isinstance(res1, JobOutcome)
+    assert res1.status == "ok"
+    assert res1.counts["escalated"] == 1
+    assert len(posted) == 2
+    assert "日次ヘルスレポート" in posted[0][0]
+    assert "⏳ 未解消" in posted[0][1]
+    assert posted[1][0] == "未解消の所見 (7 日超)"
+    assert "flags.drift:FOO" in posted[1][1]
+
+    # 翌日は段上げ済みのため 1 通 (heartbeat 本体のみ)
+    posted.clear()
+    res2 = await source_health.run_daily_heartbeat(repo=repo, now=now_t + timedelta(days=1))
+    assert isinstance(res2, JobOutcome)
+    assert res2.counts["escalated"] == 0
+    assert len(posted) == 1
+
+
+@pytest.mark.asyncio
+async def test_heartbeat_keeps_legacy_text_when_flag_disabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HEALTH_FINDINGS=0 の間は旧文面を保ちつつ所見だけ記録する。"""
+    from src.ui.services import source_health
+
+    repo = RunHistoryRepository(db_path=tmp_path / "hb_legacy.db")
+    posted: list[tuple[str, str, str]] = []
+
+    async def _fake_post(*, title: str, body: str, importance: str = "medium") -> bool:
+        posted.append((title, body, importance))
+        return True
+
+    monkeypatch.setenv("HEALTH_FINDINGS", "0")
+    monkeypatch.setattr("src.ops.finding_runner.run_monitors", lambda *_a, **_k: None)
+    monkeypatch.setattr("src.ui.services.source_health._enabled_rss_feeds", lambda: [])
+    monkeypatch.setattr("src.ui.services.ops_notify.post_ops_message", _fake_post)
+
+    await source_health.run_daily_heartbeat(repo=repo, now=datetime(2026, 12, 28, 0, 0, tzinfo=UTC))
+    assert len(posted) == 1
+    assert posted[0][0] == "💓 daily heartbeat"

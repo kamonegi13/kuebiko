@@ -344,32 +344,83 @@ def _enabled_rss_feeds() -> list[tuple[str, str]]:
     ]
 
 
-async def run_daily_heartbeat() -> object:
+async def run_daily_heartbeat(
+    *,
+    repo: RunHistoryRepository | None = None,
+    now: datetime | None = None,
+) -> object:
     """日次 heartbeat: run サマリ + 沈黙 feed を ops チャンネルに 1 通投稿し JobOutcome を返す。
 
+    ``HEALTH_FINDINGS=1`` のときは M3 所見から文面を組み立て、7 日超未確認の所見があれば
+    別 1 通で段上げ通知を送る。``HEALTH_FINDINGS=0`` の間は所見の記録のみ行い旧文面を出す。
     失敗しても例外は上げない (scheduler job を殺さない)。
     """
+    from src.ops.findings import health_findings_enabled
     from src.scheduler.job_outcome import JobOutcome
 
     try:
-        repo = RunHistoryRepository()
-        now_dt = datetime.now(UTC)
-        # M3 移行2: HEALTH_FINDINGS=0 の間も所見を記録する (文面は旧のまま)
+        active_repo = repo or RunHistoryRepository()
+        now_dt = datetime.now(UTC) if now is None else now.astimezone(UTC)
         open_findings_count = 0
         try:
             from src.ops.finding_runner import run_monitors
 
-            run_monitors(repo, now=now_dt)
-            open_findings_count = len(repo.list_findings(state="open"))
+            run_monitors(active_repo, now=now_dt)
+            open_findings_count = len(active_repo.list_findings(state="open"))
         except Exception as e:  # noqa: BLE001 — 所見の記録失敗で heartbeat を止めない
             _log.warning("health_findings_record_failed", error=str(e)[:200])
 
-        run_counts = repo.count_runs_by_status_since(hours=24)
+        run_counts = active_repo.count_runs_by_status_since(hours=24)
         feeds = _enabled_rss_feeds()
+        from src.ui.services.ops_notify import post_ops_message
+
+        if health_findings_enabled():
+            from src.ops.finding_render import render, render_escalation, select_escalations
+
+            succeeded = run_counts.get("succeeded", 0) + run_counts.get("partial_failure", 0)
+            failed = run_counts.get("failed", 0)
+            running = run_counts.get("running", 0)
+            fact_line = (
+                f"24h runs: 成功 {succeeded} / 失敗 {failed} / 実行中 {running}"
+                f" · 監視中フィード {len(feeds)} 件"
+            )
+            open_findings = active_repo.list_findings(state="open")
+            resolved_findings = active_repo.list_findings(state="resolved")
+            f_title, f_body, f_importance = render(
+                open_findings,
+                resolved_findings,
+                fact_line=fact_line,
+                now=now_dt,
+            )
+            sent = await post_ops_message(title=f_title, body=f_body, importance=f_importance)
+            escalated = 0
+            esc_items = select_escalations(open_findings, now=now_dt)
+            if esc_items:
+                e_title, e_body, e_imp = render_escalation(esc_items, now=now_dt)
+                if await post_ops_message(title=e_title, body=e_body, importance=e_imp):
+                    active_repo.mark_findings_escalated([f.key for f in esc_items], now=now_dt)
+                    escalated = len(esc_items)
+            _log.info(
+                "daily_heartbeat",
+                mode="findings",
+                sent=sent,
+                open_findings=len(open_findings),
+                escalated=escalated,
+                run_counts=run_counts,
+            )
+            counts = {
+                "findings": open_findings_count,
+                "escalated": escalated,
+                "sent": 1 if sent else 0,
+            }
+            if not sent:
+                return JobOutcome("degraded", counts=counts, reason="send_failed")
+            return JobOutcome("ok", counts=counts)
+
         silent = detect_silent_feeds(
             feeds,
-            repo.latest_article_time_by_feed_url(),
-            {h.source_key: h for h in repo.list_source_fetch_health()},
+            active_repo.latest_article_time_by_feed_url(),
+            {h.source_key: h for h in active_repo.list_source_fetch_health()},
             now=now_dt,
         )
         from src.ops.flag_drift import build_flag_drift_line
@@ -392,30 +443,30 @@ async def run_daily_heartbeat() -> object:
             feeds_total=len(feeds),
             fill_line=build_heartbeat_fill_line(),
             standing_line=_build_standing_line(),
-            products_line=_build_product_freshness_line(repo),
-            proposals_line=_build_proposals_line(repo),
-            external_tier_line=_build_external_tier_line(repo),
-            chain_gap_line=_build_chain_gap_line(repo),
-            zero_output_line=build_zero_output_line(repo),
+            products_line=_build_product_freshness_line(active_repo),
+            proposals_line=_build_proposals_line(active_repo),
+            external_tier_line=_build_external_tier_line(active_repo),
+            chain_gap_line=_build_chain_gap_line(active_repo),
+            zero_output_line=build_zero_output_line(active_repo),
             extra_lines=(
-                build_runtime_change_line(repo),
-                build_ledger_unread_line(repo),
-                build_collection_gap_line(repo),
-                build_kev_detection_line(repo),
-                build_kev_rederive_line(repo),
+                build_runtime_change_line(active_repo),
+                build_ledger_unread_line(active_repo),
+                build_collection_gap_line(active_repo),
+                build_kev_detection_line(active_repo),
+                build_kev_rederive_line(active_repo),
                 build_veto_sample_line(),
-                build_token_cap_line(repo),
-                build_output_drift_line(repo),
+                build_token_cap_line(active_repo),
+                build_output_drift_line(active_repo),
                 build_brief_silence_line(),
                 build_flag_drift_line(),
                 build_site_freshness_line(),
             ),
         )
-        from src.ui.services.ops_notify import post_ops_message
 
         sent = await post_ops_message(title=title, body=body, importance=importance)
         _log.info(
             "daily_heartbeat",
+            mode="legacy",
             sent=sent,
             silent_feeds=len(silent),
             run_counts=run_counts,
