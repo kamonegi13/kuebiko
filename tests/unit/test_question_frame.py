@@ -231,6 +231,19 @@ class TestAggregatePopulation:
         assert "disruption" not in str(pop)
         assert "victim_country" in str(pop)
 
+    def test_all_ci_scope_includes_critical_infra(self) -> None:
+        from src.assessment.question_frame import aggregate_population
+        from src.cti.vocab_sets import CI_VICTIM_SECTORS
+
+        pop = aggregate_population(
+            "trend",
+            {"target_country": "JP", "target_scope": SCOPE_ALL_CI, "threat": "disruption"},
+        )
+        sector_arm = [c for c in pop["any"] if c.get("property") == "victim_sector"][0]
+        assert sector_arm["value"] == sorted(CI_VICTIM_SECTORS)
+        assert "critical_infra" in sector_arm["value"]
+        assert "transportation" not in sector_arm["value"]
+
     def test_threshold_population_is_the_subject_activity(self) -> None:
         """閾値は「その主体の活動の性格」を見るので、母集団は主体の全活動。"""
         from src.assessment.question_frame import aggregate_population

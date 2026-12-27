@@ -25,9 +25,9 @@ from src.assessment.standing_scope import (
     scope_for_question,
     scope_for_seed,
 )
-from src.cti.nisc_sectors import _CANONICAL_TO_NISC
 from src.cti.routing_signals import RoutingSignals
 from src.cti.threat_actor_doctrine import is_state_actor
+from src.cti.vocab_sets import CI_VICTIM_SECTORS
 from src.logging_config import get_logger
 from src.tools import env
 
@@ -253,7 +253,7 @@ def _match_rules(
 
     intent = str(row.get("intent") or "")
     sector = str(row.get("victim_sector") or "")
-    is_ci_sector = sector in _CANONICAL_TO_NISC
+    is_ci_sector = sector in CI_VICTIM_SECTORS
 
     # R1 直接: prepositioning intent (全確度 — low は仮説級として ACH が重みを判断)
     if intent == "prepositioning" and nation_hit:

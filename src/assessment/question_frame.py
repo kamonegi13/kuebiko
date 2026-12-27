@@ -292,8 +292,8 @@ def aggregate_population(frame_id: str, slots: Mapping[str, str]) -> dict[str, A
     - presence: 空 — 2 本腕の証拠規則で既に蓄積を扱っており、足すと二重に数える
 
     ⚠ ``target_scope`` は NISC 分類、``victim_sector`` は canonical 分類で**語彙が違う**。
-    全 CI なら canonical 集合へ展開できるが、単一分野は静かにずれる。直すまでは空を返す
-    (誤った母集団で測るより、測らない方が良い)。
+    全 CI なら ``CI_VICTIM_SECTORS`` (``critical_infra`` を含む 8 分野) へ展開できるが、
+    単一分野は静かにずれる。直すまでは空を返す (誤った母集団で測るより、測らない方が良い)。
     """
     if frame_id == "threshold":
         subject = str(slots.get("subject") or "")
@@ -306,11 +306,11 @@ def aggregate_population(frame_id: str, slots: Mapping[str, str]) -> dict[str, A
         return {"property": "victim_country", "op": "eq", "value": country}
     if scope != SCOPE_ALL_CI or not country:
         return {}
-    from src.cti.nisc_sectors import _CANONICAL_TO_NISC
+    from src.cti.vocab_sets import CI_VICTIM_SECTORS
 
     return {
         "any": [
             {"property": "victim_country", "op": "eq", "value": country},
-            {"property": "victim_sector", "op": "in", "value": sorted(_CANONICAL_TO_NISC)},
+            {"property": "victim_sector", "op": "in", "value": sorted(CI_VICTIM_SECTORS)},
         ]
     }
