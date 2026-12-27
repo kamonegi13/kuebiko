@@ -420,6 +420,9 @@ async def test_eventnews_records_base_prompt_and_survives_failure(
         ) -> Any:  # PG-ATOMIC-FIX (runner が版の記録を 1 トランザクションにした) に合わせる
             return contextlib.nullcontext()
 
+        def max_event_version(self, item_id: str) -> int:
+            return 0
+
         def record_event_version(self, **kwargs: Any) -> None:
             stored.append(kwargs)
 

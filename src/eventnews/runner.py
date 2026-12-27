@@ -374,6 +374,11 @@ def _generation_input_data(
     }
 
 
+def _next_event_version(repo: EventNewsMixin, item: _LiveItem) -> int:
+    """既存版の最大番号 + 1 を採番する (統合後の current_version=0 で v1 を上書きしない)。"""
+    return max(item.snapshot.current_version, repo.max_event_version(item.snapshot.item_id)) + 1
+
+
 async def _generate_version(
     repo: EventNewsMixin,
     item: _LiveItem,
@@ -382,6 +387,7 @@ async def _generate_version(
     new_facts_json: str,
     *,
     bump_current_version_at: datetime | None = None,
+    target_version: int | None = None,
 ) -> tuple[GateResult | None, str | None]:
     """生成 + 関門 + 版記録。失敗は fail-open (None を返す)。
 
@@ -466,7 +472,6 @@ async def _generate_version(
         )
         if disc_items:
             gate = replace(gate, draft=gate.draft.model_copy(update={"discrepancies": disc_items}))
-    version = item.snapshot.current_version + 1
     body_json = gate.draft.model_dump_json()
     # 節が 1 種類だけ = 割り当てが効いていない疑い。実測 (2026-08-25): JSON 例が
     # `"section": "what"` の 1 行だけだったとき、モデルが写して全文 what になった。
@@ -510,6 +515,7 @@ async def _generate_version(
             facts=len(gate.draft.facts),
         )
     with repo.atomic():
+        version = target_version if target_version is not None else _next_event_version(repo, item)
         repo.record_event_version(
             item_id=item.snapshot.item_id,
             version=version,
@@ -702,7 +708,10 @@ async def process_candidates(
         if needs_generation:
             assert llm is not None  # needs_generation が保証
             new_facts_json = json.dumps(decision.new_facts, ensure_ascii=False, default=str)
-            gate, _ = await _generate_version(repo, item, llm, now, new_facts_json)
+            next_version = _next_event_version(repo, item)
+            gate, _ = await _generate_version(
+                repo, item, llm, now, new_facts_json, target_version=next_version
+            )
             if gate is None:
                 textual, _ = gen.select_members(item.members)
                 key = "generation_skipped" if len(textual) < 2 else "generation_failures"
@@ -713,7 +722,7 @@ async def process_candidates(
                 stats["repaired_ids"] += gate.repaired_ids
                 stats["substituted_ids"] += gate.substituted_ids
                 item.snapshot = ItemState(
-                    **{**item.snapshot.__dict__, "current_version": version + 1}
+                    **{**item.snapshot.__dict__, "current_version": next_version}
                 )
         repo.update_event_item(
             item.snapshot.item_id,

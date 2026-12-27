@@ -883,8 +883,17 @@ class EventNewsMixin(RunHistoryRepositoryBase):
             )
             self._prune_event_versions(conn, item_id)
 
+    def max_event_version(self, item_id: str) -> int:
+        """アイテムに記録済みの最大版番号を返す (未記録なら 0)。"""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(MAX(version), 0) AS mx FROM event_item_versions WHERE item_id=?",
+                (item_id,),
+            ).fetchone()
+        return int(row["mx"] or 0) if row is not None else 0
+
     def _prune_event_versions(self, conn: Any, item_id: str) -> None:
-        """保持上限 VERSION_CAP を超えたら version=1 を除く最古から削除する (§6)。"""
+        """保持上限 VERSION_CAP を超えたら version=1 と current_version を除く最古から削る。"""
         rows = conn.execute(
             "SELECT version FROM event_item_versions WHERE item_id=? ORDER BY version ASC",
             (item_id,),
@@ -892,8 +901,14 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         versions = [int(r["version"]) for r in rows]
         if len(versions) <= VERSION_CAP:
             return
+        cur_row = conn.execute(
+            "SELECT current_version FROM event_items WHERE id=?",
+            (item_id,),
+        ).fetchone()
+        cur_ver = int(cur_row["current_version"] or 0) if cur_row is not None else 0
         excess = len(versions) - VERSION_CAP
-        deletable = [v for v in versions if v != 1]
+        protected = {1, cur_ver} if cur_ver > 0 else {1}
+        deletable = [v for v in versions if v not in protected]
         to_delete = deletable[:excess]
         if not to_delete:
             return
@@ -905,10 +920,14 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         )
 
     def list_event_versions(self, item_id: str) -> list[EventVersionRecord]:
-        """アイテムの版履歴を新しい順 (version DESC) で返す。"""
+        """アイテムの版履歴を返す (current_version が有効なら先頭、残りは version DESC)。"""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM event_item_versions WHERE item_id=? ORDER BY version DESC",
+                "SELECT v.* FROM event_item_versions v"
+                " LEFT JOIN event_items i ON i.id = v.item_id"
+                " WHERE v.item_id=?"
+                " ORDER BY CASE WHEN COALESCE(i.current_version, 0) > 0"
+                "   AND v.version = i.current_version THEN 0 ELSE 1 END, v.version DESC",
                 (item_id,),
             ).fetchall()
         return [_row_to_event_version(r) for r in rows]
@@ -924,9 +943,9 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         return [(str(r[0] or ""), str(r[1] or ""), str(r[2] or "")) for r in rows]
 
     def latest_event_versions(self, item_ids: Sequence[str]) -> dict[str, EventVersionRecord]:
-        """複数アイテムの **最新版のみ** を 1 クエリで返す (一覧の N+1 回避)。
+        """複数アイテムの現行版のみを 1 クエリで返す (一覧の N+1 回避)。
 
-        dual-backend 可搬形は ROW_NUMBER のみ (bare GROUP BY は PG で落ちる)。
+        ``event_items.current_version > 0`` を正本にし、未設定時のみ ``version DESC`` へ落とす。
         """
         ids = list(dict.fromkeys(item_ids))
         if not ids:
@@ -935,8 +954,14 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM ("  # noqa: S608 — placeholders のみ
-                " SELECT *, ROW_NUMBER() OVER (PARTITION BY item_id ORDER BY version DESC) AS rn"
-                f" FROM event_item_versions WHERE item_id IN ({placeholders})"
+                " SELECT v.*, ROW_NUMBER() OVER ("
+                "   PARTITION BY v.item_id"
+                "   ORDER BY CASE WHEN COALESCE(i.current_version, 0) > 0"
+                "     AND v.version = i.current_version THEN 0 ELSE 1 END, v.version DESC"
+                " ) AS rn"
+                " FROM event_item_versions v"
+                " LEFT JOIN event_items i ON i.id = v.item_id"
+                f" WHERE v.item_id IN ({placeholders})"
                 ") t WHERE rn = 1",
                 ids,
             ).fetchall()

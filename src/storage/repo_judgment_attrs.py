@@ -53,12 +53,18 @@ _ENTITY_SQL = (
     " 'campaign', 'actor', 'cve') AND article_id IN ({ph})"
 )
 _HEADLINE_SQL = """
-SELECT v.item_id, v.headline, v.generated_at FROM event_item_versions v
-WHERE v.item_id IN ({ph}) AND v.generated_at <= ?
-  AND v.version = (
-      SELECT MAX(w.version) FROM event_item_versions w
-      WHERE w.item_id = v.item_id AND w.generated_at <= ?
-  )
+SELECT item_id, headline, generated_at FROM (
+  SELECT v.item_id, v.headline, v.generated_at,
+    ROW_NUMBER() OVER (
+      PARTITION BY v.item_id
+      ORDER BY CASE WHEN COALESCE(i.current_version, 0) > 0
+        AND v.version = i.current_version THEN 0 ELSE 1 END,
+        v.version DESC
+    ) AS rn
+  FROM event_item_versions v
+  LEFT JOIN event_items i ON i.id = v.item_id
+  WHERE v.item_id IN ({ph}) AND v.generated_at <= ?
+) t WHERE rn = 1
 """  # noqa: S608
 _LAST_EVIDENCE_SQL = (
     "SELECT situation_id, last_evidence_at FROM situations "  # noqa: S608
@@ -220,7 +226,7 @@ class JudgmentAttrsMixin:
             roots = {r for a in acc.values() for r in a.root_articles}
             entities = _entities_by_article(_chunked(conn, _ENTITY_SQL, articles))
             upper = since_iso(until)
-            headlines = _headlines(_chunked(conn, _HEADLINE_SQL, roots, (upper, upper)))
+            headlines = _headlines(_chunked(conn, _HEADLINE_SQL, roots, (upper,)))
             last = {
                 str(sid): str(at or "")
                 for sid, at in (tuple(r) for r in _chunked(conn, _LAST_EVIDENCE_SQL, ids))
