@@ -109,6 +109,18 @@ def _rotation_uas(_primary_ua: str = "") -> tuple[str, ...]:
     )
 
 
+def _is_challenge_response(resp: httpx.Response) -> bool:
+    """UA を替えても通らない WAF / JS チャレンジ応答か (無駄な 3 往復を省く)。"""
+    cf_mitigated = (resp.headers.get("cf-mitigated") or "").strip().lower()
+    if "challenge" in cf_mitigated:
+        return True
+    try:
+        body_head = resp.text
+    except Exception:  # noqa: BLE001 — 本文デコード不能時はチャレンジ扱いしない
+        return False
+    return looks_like_js_challenge(body_head)
+
+
 # UA rotation retry を発火させる HTTP status (WAF/bot ブロック系)。
 # SSoT は fetch_policy (2026-08-01 統一 — 本文抽出だけ 406 を欠くといった分岐を作らない)
 _RETRIABLE_BLOCK_STATUSES: frozenset[int] = BLOCK_ESCALATION_STATUSES
@@ -555,6 +567,14 @@ class ContentExtractor:
         resp = await self._get(url)
         if resp.status_code not in _RETRIABLE_BLOCK_STATUSES:
             return resp
+        if _is_challenge_response(resp):
+            _log.info(
+                "content_extract_ua_rotation_skipped",
+                url=url,
+                status=resp.status_code,
+                reason="challenge",
+            )
+            return resp
         # 敵対的 host (適用中) は UA を替えて試し直さない: 最初のブロックで止める
         # (UA ローテは WAF への追加の接触であり、間隔の取り決めとも噛み合わない)。
         if hostile_fetch.policy_mode() == "on" and hostile_fetch.plan_for(str(resp.url)).hostile:
@@ -578,6 +598,14 @@ class ContentExtractor:
             except (httpx.TimeoutException, httpx.RequestError):
                 continue
             if retry.status_code == 200:
+                return retry
+            if _is_challenge_response(retry):
+                _log.info(
+                    "content_extract_ua_rotation_skipped",
+                    url=url,
+                    status=retry.status_code,
+                    reason="challenge",
+                )
                 return retry
             resp = retry
         return resp

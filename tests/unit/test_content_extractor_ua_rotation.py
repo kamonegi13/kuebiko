@@ -115,3 +115,44 @@ def test_rotation_uas_are_decoupled_from_chrome_major(monkeypatch: pytest.Monkey
         "FirefoxCustom/155.0",
         "SafariCustom/27.2",
     )
+
+
+@pytest.mark.asyncio
+async def test_cf_mitigated_challenge_skips_ua_rotation() -> None:
+    """cf-mitigated: challenge が返ったら代替 UA へ回さず 1 回で終える。"""
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.headers.get("User-Agent", ""))
+        return httpx.Response(403, headers={"cf-mitigated": "challenge"}, text="<html></html>")
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), headers={"User-Agent": "Chrome/160"}
+    )
+    ex = ContentExtractor(client=client, enable_playwright_fallback=False, user_agent="Chrome/160")
+    result = await ex.extract("https://example.com/cf-challenge")
+
+    assert result.success is False
+    assert calls == ["Chrome/160"]
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_html_js_challenge_skips_ua_rotation() -> None:
+    """Just a moment... 等の JS チャレンジ応答でも代替 UA へ回さず 1 回で終える。"""
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.headers.get("User-Agent", ""))
+        return httpx.Response(403, text="<html><head><title>Just a moment...</title></head></html>")
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), headers={"User-Agent": "Chrome/160"}
+    )
+    ex = ContentExtractor(client=client, enable_playwright_fallback=False, user_agent="Chrome/160")
+    result = await ex.extract("https://example.com/js-challenge")
+
+    assert result.success is False
+    assert result.failure_reason == "js_challenge"
+    assert calls == ["Chrome/160"]
+    await client.aclose()
