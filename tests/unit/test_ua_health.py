@@ -276,3 +276,82 @@ def test_sample_healthy_source_urls_filters_non_canary_rows(tmp_path: Path) -> N
         )
 
     assert repo.sample_healthy_source_urls() == ["u/ok"]
+
+
+@pytest.mark.asyncio
+async def test_updates_firefox_ua_when_newer_stable_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Firefox 安定版が現行より新しく canary で悪化しなければ独立キーを更新する。"""
+    old_ff = ua_health.format_firefox_ua(155)
+    new_ff = ua_health.format_firefox_ua(162)
+    chrome = ua_health._chrome_ua(160)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "product-details.mozilla.org":
+            return httpx.Response(200, json={"LATEST_FIREFOX_VERSION": "162.0.2"})
+        if request.url.host == "versionhistory.googleapis.com":
+            return httpx.Response(200, json={"versions": [{"version": "160.0.0.0"}]})
+        ua = request.headers.get("User-Agent", "")
+        return httpx.Response(200 if ua in {chrome, old_ff, new_ff} else 403)
+
+    class _Repo:
+        def sample_healthy_source_urls(self, limit: int = 8) -> list[str]:
+            return ["https://a.example/1"]
+
+    adopted_ff: list[str] = []
+
+    async def _fake_notify(title: str, body: str) -> None:
+        return None
+
+    monkeypatch.setattr(ua_health, "browser_user_agent", lambda: chrome)
+    monkeypatch.setattr(ua_health, "firefox_user_agent", lambda: old_ff)
+    monkeypatch.setattr(ua_health, "_adopt_firefox_ua", adopted_ff.append)
+    monkeypatch.setattr(ua_health, "_notify", _fake_notify)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    with patch("httpx.AsyncClient", return_value=client):
+        result = await ua_health.run_ua_health_check(_Repo())  # type: ignore[arg-type]
+
+    assert result["status"] == "healthy"
+    assert result["firefox_ua"] == new_ff
+    assert adopted_ff == [new_ff]
+
+
+@pytest.mark.asyncio
+async def test_rejects_firefox_update_when_canary_degrades(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Firefox 候補が現行より canary で劣る場合は更新しない。"""
+    old_ff = ua_health.format_firefox_ua(155)
+    chrome = ua_health._chrome_ua(160)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "product-details.mozilla.org":
+            return httpx.Response(200, json={"LATEST_FIREFOX_VERSION": "162.0.2"})
+        if request.url.host == "versionhistory.googleapis.com":
+            return httpx.Response(200, json={"versions": [{"version": "160.0.0.0"}]})
+        ua = request.headers.get("User-Agent", "")
+        return httpx.Response(200 if ua in {chrome, old_ff} else 403)
+
+    class _Repo:
+        def sample_healthy_source_urls(self, limit: int = 8) -> list[str]:
+            return ["https://a.example/1"]
+
+    adopted_ff: list[str] = []
+
+    async def _fake_notify(title: str, body: str) -> None:
+        return None
+
+    monkeypatch.setattr(ua_health, "browser_user_agent", lambda: chrome)
+    monkeypatch.setattr(ua_health, "firefox_user_agent", lambda: old_ff)
+    monkeypatch.setattr(ua_health, "_adopt_firefox_ua", adopted_ff.append)
+    monkeypatch.setattr(ua_health, "_notify", _fake_notify)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    with patch("httpx.AsyncClient", return_value=client):
+        result = await ua_health.run_ua_health_check(_Repo())  # type: ignore[arg-type]
+
+    assert result["status"] == "healthy"
+    assert "firefox_ua" not in result
+    assert adopted_ff == []

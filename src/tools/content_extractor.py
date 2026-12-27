@@ -56,9 +56,10 @@ from src.tools.url_guard import (
 )
 from src.tools.user_agent import (
     BROWSER_HEADERS,
-    DEFAULT_CHROME_MAJOR,
     bot_user_agent,
     browser_user_agent,
+    firefox_user_agent,
+    safari_user_agent,
 )
 
 _log = get_logger(__name__)
@@ -90,29 +91,21 @@ _MAIN_CONTENT_XPATH_BY_HOST: dict[str, str] = {
 # の代替 UA ローテ (プライマリの Chrome メジャー版から導出) を担う。
 _BROWSER_HEADERS = BROWSER_HEADERS  # 後方互換 alias
 _resolve_default_user_agent = browser_user_agent  # 後方互換 alias (既存 import 参照用)
-_CHROME_VERSION_RE = re.compile(r"Chrome/(\d+)")
 
 
-def _rotation_uas(primary_ua: str) -> tuple[str, ...]:
-    """403/429/503 で順に試す代替 UA。
+def _rotation_uas(_primary_ua: str = "") -> tuple[str, ...]:
+    """403/429/503 等で順に試す代替 UA。
 
     先頭はブラウザを名乗らないボット UA (2026-12-26)。Chrome を名乗る非ブラウザだけを拒否し、
-    素直に名乗れば通すサイトがある (実測: huntress.com)。以前の先頭 (Windows 版 Chrome) は
-    プライマリと同じ版の Chrome で、直近 14 日の再試行で一度も通っていなかった。
+    素直に名乗れば通すサイトがある (実測: huntress.com)。
 
-    ブラウザ UA は **プライマリの Chrome メジャー版から導出**する。
-    自己修復ジョブがプライマリ UA を更新すると代替もそれに追従する (プール全体が単一の
-    バージョン源から現行に保たれる、2026-07-27)。プライマリが Chrome 形式でなければ
-    デフォルト版で組む。
+    Firefox と Safari は Chrome のメジャー版から流用せず、それぞれ独立した env / 既定値で
+    管理する (2026-12-27)。Chrome とリリース周期が異なるため、流用すると実在版からずれる。
     """
-    m = _CHROME_VERSION_RE.search(primary_ua)
-    major = int(m.group(1)) if m else DEFAULT_CHROME_MAJOR
     return (
         bot_user_agent(),
-        f"Mozilla/5.0 (Macintosh; Intel Mac OS X 14.7; rv:{major}.0) "
-        f"Gecko/20100101 Firefox/{major}.0",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
-        "(KHTML, like Gecko) Version/18.2 Safari/605.1.15",
+        firefox_user_agent(),
+        safari_user_agent(),
     )
 
 

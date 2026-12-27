@@ -30,12 +30,21 @@ import httpx
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 from src.tools.url_guard import UnsafeUrlError, assert_safe_public_url
-from src.tools.user_agent import BROWSER_HEADERS, ENV_USER_AGENT, browser_user_agent
+from src.tools.user_agent import (
+    BROWSER_HEADERS,
+    ENV_FIREFOX_USER_AGENT,
+    ENV_USER_AGENT,
+    browser_user_agent,
+    firefox_user_agent,
+    format_firefox_ua,
+)
 
 _log = get_logger(__name__)
 
 _ENV_KEY = ENV_USER_AGENT
+_FIREFOX_ENV_KEY = ENV_FIREFOX_USER_AGENT
 _CHROME_RE = re.compile(r"Chrome/(\d+)")
+_FIREFOX_RE = re.compile(r"Firefox/(\d+)")
 # 健全とみなす成功率。これ未満なら UA 劣化を疑い候補を試す。
 _HEALTHY_RATIO = 0.6
 # 採用条件: 候補がこの成功率以上、かつ現行を上回ること。
@@ -47,6 +56,8 @@ _PROBE_TIMEOUT = 12.0
 _CHROME_VERSIONS_URL = (
     "https://versionhistory.googleapis.com/v1/chrome/platforms/mac/channels/stable/versions"
 )
+# Firefox 安定版の版番号 (Mozilla 公式 product-details JSON)。
+_FIREFOX_VERSIONS_URL = "https://product-details.mozilla.org/1.0/firefox_versions.json"
 
 
 def _chrome_ua(major: int, *, windows: bool = False) -> str:
@@ -79,6 +90,50 @@ async def _latest_chrome_major(client: httpx.AsyncClient) -> int | None:
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
         _log.warning("ua_latest_chrome_lookup_failed", error=type(e).__name__)
         return None
+
+
+async def _latest_firefox_major(client: httpx.AsyncClient) -> int | None:
+    """Firefox 安定版の現行メジャー版。照会できなければ None。"""
+    try:
+        resp = await client.get(_FIREFOX_VERSIONS_URL)
+        resp.raise_for_status()
+        return int(str(resp.json()["LATEST_FIREFOX_VERSION"]).split(".")[0])
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
+        _log.warning("ua_latest_firefox_lookup_failed", error=type(e).__name__)
+        return None
+
+
+async def _update_firefox_to_latest(client: httpx.AsyncClient, canaries: list[str]) -> str | None:
+    """Firefox 安定版が現行より新しく、canary で悪化しなければ更新して新 UA を返す。"""
+    current = firefox_user_agent()
+    m = _FIREFOX_RE.search(current)
+    latest = await _latest_firefox_major(client)
+    if m is None or latest is None or latest <= int(m.group(1)):
+        return None
+    current_ratio = await _probe_success_ratio(client, current, canaries)
+    candidate = format_firefox_ua(latest)
+    ratio = await _probe_success_ratio(client, candidate, canaries)
+    if ratio == 0 or ratio < current_ratio:
+        _log.warning(
+            "ua_latest_firefox_rejected",
+            latest=latest,
+            current_ratio=round(current_ratio, 2),
+            latest_ratio=round(ratio, 2),
+        )
+        return None
+    _adopt_firefox_ua(candidate)
+    await _notify(
+        "本文取得 Firefox 代替 UA を更新",
+        f"Firefox {m.group(1)} → {latest}。canary {len(canaries)} 件の成功率 "
+        f"{current_ratio:.0%} → {ratio:.0%}。",
+    )
+    _log.info(
+        "ua_firefox_updated",
+        old_ratio=current_ratio,
+        new_ratio=ratio,
+        new_ua=candidate,
+    )
+    return candidate
 
 
 async def _update_to_latest(
@@ -172,13 +227,23 @@ async def run_ua_health_check(
         return {"status": "no_canaries", "canaries": 0}
 
     async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT, follow_redirects=True) as client:
+        firefox_ua = await _update_firefox_to_latest(client, canaries)
         current_ratio = await _probe_success_ratio(client, current, canaries)
         updated = await _update_to_latest(client, current, current_ratio, canaries)
         if updated is not None:
+            if firefox_ua is not None:
+                updated["firefox_ua"] = firefox_ua
             return updated
         if current_ratio >= _HEALTHY_RATIO:
             _log.info("ua_health_ok", ratio=round(current_ratio, 2), canaries=len(canaries))
-            return {"status": "healthy", "current_ratio": current_ratio, "canaries": len(canaries)}
+            out: dict[str, object] = {
+                "status": "healthy",
+                "current_ratio": current_ratio,
+                "canaries": len(canaries),
+            }
+            if firefox_ua is not None:
+                out["firefox_ua"] = firefox_ua
+            return out
 
         # 劣化 → 候補を昇順 (最小 bump 優先) に検証
         best_ua: str | None = None
@@ -219,18 +284,28 @@ async def run_ua_health_check(
     }
 
 
-def _adopt_ua(new_ua: str) -> None:
-    """新 UA を .env に永続化 + os.environ に即時反映 (構築時解決が次回から拾う)。"""
+def _persist_env_ua(env_key: str, new_ua: str) -> None:
+    """UA を .env に永続化 + os.environ に即時反映 (構築時解決が次回から拾う)。"""
     from pathlib import Path
 
     from src.ui.services.env_editor import update_env
 
-    os.environ[_ENV_KEY] = new_ua  # in-process 即時反映 (再起動不要)
+    os.environ[env_key] = new_ua  # in-process 即時反映 (再起動不要)
     try:
         # .env は CWD 直下 (AppConfig の env_file=".env" と同じ、コンテナは CWD=/app)。
-        update_env(Path(".env"), {_ENV_KEY: new_ua})
+        update_env(Path(".env"), {env_key: new_ua})
     except Exception as e:  # noqa: BLE001 — 永続化失敗でも in-process は効く
-        _log.warning("ua_env_persist_failed", error=str(e))
+        _log.warning("ua_env_persist_failed", env_key=env_key, error=str(e))
+
+
+def _adopt_ua(new_ua: str) -> None:
+    """新 Chrome UA を .env と os.environ へ反映する。"""
+    _persist_env_ua(_ENV_KEY, new_ua)
+
+
+def _adopt_firefox_ua(new_ua: str) -> None:
+    """新 Firefox 代替 UA を .env と os.environ へ反映する。"""
+    _persist_env_ua(_FIREFOX_ENV_KEY, new_ua)
 
 
 async def _notify(title: str, body: str) -> None:

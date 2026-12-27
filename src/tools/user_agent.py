@@ -25,6 +25,8 @@ from __future__ import annotations
 import os
 
 ENV_USER_AGENT = "CONTENT_EXTRACTOR_USER_AGENT"
+ENV_FIREFOX_USER_AGENT = "CONTENT_EXTRACTOR_FIREFOX_UA"
+ENV_SAFARI_USER_AGENT = "CONTENT_EXTRACTOR_SAFARI_UA"
 ENV_BOT_UA_NEUTRAL = "BOT_UA_NEUTRAL"
 
 # プロジェクト名・URL・運用者情報を含まない汎用のボット識別 (全 fetch 経路で共通)。
@@ -40,6 +42,26 @@ _DEFAULT_CHROME_UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     f"Chrome/{DEFAULT_CHROME_MAJOR}.0.0.0 Safari/537.36"
 )
+# Firefox / Safari は Chrome の版と独立に管理する (2026-12-27)。
+DEFAULT_FIREFOX_MAJOR = 162
+DEFAULT_SAFARI_VERSION = "27.2"
+
+
+def format_firefox_ua(major: int) -> str:
+    """指定メジャー版の macOS Firefox UA を組み立てる。"""
+    return (
+        f"Mozilla/5.0 (Macintosh; Intel Mac OS X 14.7; rv:{major}.0) "
+        f"Gecko/20100101 Firefox/{major}.0"
+    )
+
+
+def format_safari_ua(version: str) -> str:
+    """指定バージョンの macOS Safari UA を組み立てる (OS と WebKit は Safari 仕様どおり固定)。"""
+    return (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        f"AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{version} Safari/605.1.15"
+    )
+
 
 # 現実的なブラウザ相当のリクエストヘッダ (UA 単独より WAF 通過率が上がる)。
 BROWSER_HEADERS: dict[str, str] = {
@@ -59,6 +81,18 @@ def browser_user_agent() -> str:
     """
     override = (os.environ.get(ENV_USER_AGENT) or "").strip()
     return override or _DEFAULT_CHROME_UA
+
+
+def firefox_user_agent() -> str:
+    """代替用 Firefox UA を解決 (CONTENT_EXTRACTOR_FIREFOX_UA があれば優先)。"""
+    override = (os.environ.get(ENV_FIREFOX_USER_AGENT) or "").strip()
+    return override or format_firefox_ua(DEFAULT_FIREFOX_MAJOR)
+
+
+def safari_user_agent() -> str:
+    """代替用 Safari UA を解決 (CONTENT_EXTRACTOR_SAFARI_UA があれば優先)。"""
+    override = (os.environ.get(ENV_SAFARI_USER_AGENT) or "").strip()
+    return override or format_safari_ua(DEFAULT_SAFARI_VERSION)
 
 
 def bot_ua_neutral_enabled() -> bool:

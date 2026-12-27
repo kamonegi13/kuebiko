@@ -45,6 +45,8 @@ BASE_ENV_KEYS: tuple[str, ...] = (
     # canary 検証のうえ自動更新する。手動でも「設定 → システム」から編集可。
     # 未設定なら content_extractor の現行既定 (Chrome 安定版) を使う。
     "CONTENT_EXTRACTOR_USER_AGENT",
+    "CONTENT_EXTRACTOR_FIREFOX_UA",
+    "CONTENT_EXTRACTOR_SAFARI_UA",
 )
 
 # 接続先ライフサイクルに従うキー (未設定時は .env 画面に枠を出さない — 登録は
@@ -104,6 +106,14 @@ BASE_ENV_KEY_DESCRIPTIONS: dict[str, str] = {
     "CONTENT_EXTRACTOR_USER_AGENT": (
         "本文取得の User-Agent。空 = 現行既定 (Chrome 安定版)。UA 自己修復ジョブが "
         "canary 検証のうえ古くなった UA を自動更新する。通常は空のままでよい。"
+    ),
+    "CONTENT_EXTRACTOR_FIREFOX_UA": (
+        "本文取得の代替 Firefox User-Agent。空 = 現行既定。"
+        "UA 自己修復ジョブが Mozilla 公式の安定版を検証して自動更新する。"
+    ),
+    "CONTENT_EXTRACTOR_SAFARI_UA": (
+        "本文取得の代替 Safari User-Agent。空 = 現行既定 (macOS Safari 27.2)。"
+        "コンテナからはホストの Safari 版を読めないため、更新時は手動またはホスト側から設定する。"
     ),
 }
 

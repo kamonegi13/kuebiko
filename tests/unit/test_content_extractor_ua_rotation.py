@@ -104,3 +104,14 @@ async def test_no_retry_when_primary_succeeds() -> None:
     assert result.success is True
     assert len(calls) == 1  # 再試行していない
     await client.aclose()
+
+
+def test_rotation_uas_are_decoupled_from_chrome_major(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Firefox / Safari の代替 UA はプライマリ Chrome の版から流用せず独立 env / 既定値を使う。"""
+    monkeypatch.setenv("CONTENT_EXTRACTOR_FIREFOX_UA", "FirefoxCustom/155.0")
+    monkeypatch.setenv("CONTENT_EXTRACTOR_SAFARI_UA", "SafariCustom/27.2")
+    assert _rotation_uas("Chrome/999.0.0.0") == (
+        NEUTRAL_BOT_UA,
+        "FirefoxCustom/155.0",
+        "SafariCustom/27.2",
+    )

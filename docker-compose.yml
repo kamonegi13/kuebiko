@@ -99,6 +99,8 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       # 本文取得の UA。毎日の ua-health-check が .env に書く値を、コンテナ再作成後も引き継ぐ (12-26)
       CONTENT_EXTRACTOR_USER_AGENT: ${CONTENT_EXTRACTOR_USER_AGENT:-}
+      CONTENT_EXTRACTOR_FIREFOX_UA: ${CONTENT_EXTRACTOR_FIREFOX_UA:-}
+      CONTENT_EXTRACTOR_SAFARI_UA: ${CONTENT_EXTRACTOR_SAFARI_UA:-}
       # 2 枠常駐 (S/N) の再ロード防止 (既定 5m では pair_judge 中に n20rd が落ちて 131 回/週再ロード)
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       # PostgreSQL 接続先 (Phase Y 移行済・本番の SSoT。未設定時のみ SQLite fallback)
