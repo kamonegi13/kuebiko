@@ -211,6 +211,13 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
         <Section title="Spotlight — 最新の生成結果 / 手動で生成">
           {latestSpotlight ? (
             <div className="space-y-3">
+              {latestSpotlight.is_stale && (
+                <div className="bg-warning/10 border border-warning/30 rounded px-3 py-2 text-xs text-warning">
+                  材料不足のため更新していません
+                  {latestSpotlight.matches_in_window != null &&
+                    ` (直近 7 日の該当 ${latestSpotlight.matches_in_window} 件、必要 5 件)`}
+                </div>
+              )}
               <div className="bg-accent-subtle border-l-[3px] border-l-accent rounded p-3">
                 <div className="text-[12px] text-accent-hover uppercase tracking-wider font-semibold mb-1">見出し</div>
                 <div className="text-fg text-sm leading-relaxed">{latestSpotlight.headline}</div>

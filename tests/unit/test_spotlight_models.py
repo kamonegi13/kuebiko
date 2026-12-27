@@ -80,3 +80,35 @@ def test_spotlight_caveats_unknowns_default_empty() -> None:
     assert rec.unknowns == []
     rec2 = rec.model_copy(update={"caveats": ["単一ソース"], "unknowns": ["侵入経路"]})
     assert rec2.caveats == ["単一ソース"]
+
+
+def test_summary_marks_stale(tmp_path: object) -> None:
+    """AN-12: generated_at が 48 時間超なら is_stale=True、以内なら False。"""
+    from datetime import timedelta
+    from pathlib import Path
+
+    from src.storage.run_history import RunHistoryRepository
+    from src.ui.api.spotlight import _record_to_summary
+
+    assert isinstance(tmp_path, Path)
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    repo = RunHistoryRepository(db_path=tmp_path / "spot.db")
+
+    old_rec = SpotlightRecord(
+        pir_id="pir_apt_leak",
+        pir_title="APT Leak",
+        period_type="rolling7",
+        period_start=now - timedelta(days=10),
+        period_end=now - timedelta(days=3),
+        headline="old",
+        outlook="old",
+        generated_at=now - timedelta(hours=72),
+    )
+    stale_summary = _record_to_summary(old_rec, repo, frozenset(), now=now, matches_in_window=2)
+    assert stale_summary.is_stale is True
+    assert stale_summary.matches_in_window == 2
+
+    fresh_rec = old_rec.model_copy(update={"generated_at": now - timedelta(hours=12)})
+    fresh_summary = _record_to_summary(fresh_rec, repo, frozenset(), now=now)
+    assert fresh_summary.is_stale is False
+    assert fresh_summary.matches_in_window is None

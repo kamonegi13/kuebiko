@@ -57,6 +57,8 @@ export interface SpotlightSummary {
   generated_at: string;
   caveats?: string[];
   unknowns?: string[];
+  is_stale?: boolean;
+  matches_in_window?: number | null;
 }
 
 export interface SpotlightListResponse {

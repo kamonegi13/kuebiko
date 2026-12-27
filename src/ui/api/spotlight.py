@@ -10,12 +10,15 @@ POST は READ_ONLY middleware で 403 block (readonly instance では generation
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from src.config_loader import load_app_config
 from src.cti.source_basis import compute_source_basis
 from src.logging_config import get_logger
+from src.pir.evaluator import evaluate_pir_matches
 from src.pir.integration import get_pir_config
 from src.spotlight.generator import generate_spotlight
 from src.spotlight.models import KeyEvent, SpotlightPeriod, SpotlightRecord
@@ -37,6 +40,7 @@ _PERIOD_LABELS: dict[str, str] = {
     "weekly": "週次",
     "monthly": "月次",
 }
+SPOTLIGHT_STALE_HOURS = 48
 
 
 class SourceBasisView(BaseModel):
@@ -73,6 +77,9 @@ class SpotlightSummary(BaseModel):
     # schema 整合 (2026-09-07): 不確実性の明示欄。旧行は空 list。
     caveats: list[str] = []
     unknowns: list[str] = []
+    # AN-12: 48 時間超未更新フラグと、詳細取得時の直近 7 日該当件数
+    is_stale: bool = False
+    matches_in_window: int | None = None
 
 
 def _enrich_event(
@@ -94,8 +101,19 @@ def _enrich_event(
     )
 
 
+def _is_stale(generated_at: datetime, *, now: datetime | None = None) -> bool:
+    ref = datetime.now(UTC) if now is None else now.astimezone(UTC)
+    gen = generated_at if generated_at.tzinfo is not None else generated_at.replace(tzinfo=UTC)
+    return (ref - gen) > timedelta(hours=SPOTLIGHT_STALE_HOURS)
+
+
 def _record_to_summary(
-    rec: SpotlightRecord, repo: RunHistoryRepository, kev_set: frozenset[str]
+    rec: SpotlightRecord,
+    repo: RunHistoryRepository,
+    kev_set: frozenset[str],
+    *,
+    now: datetime | None = None,
+    matches_in_window: int | None = None,
 ) -> SpotlightSummary:
     return SpotlightSummary(
         pir_id=rec.pir_id,
@@ -111,6 +129,8 @@ def _record_to_summary(
         generated_at=rec.generated_at.isoformat(),
         caveats=list(rec.caveats),
         unknowns=list(rec.unknowns),
+        is_stale=_is_stale(rec.generated_at, now=now),
+        matches_in_window=matches_in_window,
     )
 
 
@@ -141,7 +161,20 @@ def get_spotlight(pir_id: str, period_type: SpotlightPeriod = "weekly") -> Spotl
         raise HTTPException(
             status_code=404, detail="この PIR のスポットライトはまだ生成されていません"
         )
-    return _record_to_summary(rec, repo, get_kev_cve_set())
+    now = datetime.now(UTC)
+    matches_in_window: int | None = None
+    if _is_stale(rec.generated_at, now=now):
+        try:
+            pir = get_pir_config().find(pir_id)
+            if pir is not None:
+                matches_in_window = len(evaluate_pir_matches(pir, lookback_hours=168, limit=5000))
+        except Exception as exc:  # noqa: BLE001 — 補助指標の失敗で詳細表示を落とさない
+            _log.warning(
+                "spotlight_stale_match_count_failed", pir_id=pir_id, error=type(exc).__name__
+            )
+    return _record_to_summary(
+        rec, repo, get_kev_cve_set(), now=now, matches_in_window=matches_in_window
+    )
 
 
 class RegenerateRequest(BaseModel):
