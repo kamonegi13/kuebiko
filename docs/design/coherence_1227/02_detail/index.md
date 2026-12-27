@@ -213,19 +213,19 @@
 | RP-07 | mypy 33 件 | MEDIUM・S | RP-01 |  | [repo](repo.md) (済: 1d9c8be1) |
 | RP-08 | ruff と format の残り | LOW・S | なし |  | [repo](repo.md) (済: 81c6987b) |
 | RP-09 | frontend の不安定な test と未使用の依存 | LOW・S | なし |  | [repo](repo.md) (済: fddfea70, 7173aafb, 配備済 2026-12-27) |
-| RP-10 | AGENTS.md に誤りがある | HIGH・M | FL-02, host M4 |  | [repo](repo.md) |
-| RP-11 | AGENTS.md が長い | MEDIUM・M | RP-10 | 要 | [repo](repo.md) |
+| RP-10 | AGENTS.md に誤りがある | HIGH・M | FL-02, host M4 |  | [repo](repo.md) (済: c15531ce) |
+| RP-11 | AGENTS.md が長い | MEDIUM・M | RP-10 | 要 | [repo](repo.md) (済: bf9183c4) |
 | RP-12 | 置き換えた物が残る | MEDIUM・M | 各台帳 |  | [repo](repo.md) |
 | RP-13 | ブランチ 86・worktree 64 | MEDIUM・S | RP-04 の後 | 要 | [repo](repo.md) |
 | RP-14 | 使われていない script | LOW・M | RP-01, M11 の script 検査 | 要 | [repo](repo.md) |
-| RP-15 | 文書の状態が実装と違う・リンク切れ | LOW・S | なし |  | [repo](repo.md) |
+| RP-15 | 文書の状態が実装と違う・リンク切れ | LOW・S | なし |  | [repo](repo.md) (済: d5d09ff2) |
 | RP-16 | push 前の検査の対象語が公開済みの 2 ファイルにある | HIGH・S | なし | 要 | [repo](repo.md) (済: 5fd7fda9) |
 | RP-17 | home の path が 2 行 | LOW・S | なし |  | [repo](repo.md) (済: 1235a754) |
 | RP-18 | 本体 checkout の未追跡ファイル | LOW・S | なし | 要 | [repo](repo.md) |
 | RP-19 | 大きいファイル | LOW・S | M11 gates |  | [repo](repo.md) |
 | RP-20 | source の文字列を調べる test | MEDIUM・S | M11 gates |  | [repo](repo.md) |
 | RP-21 | テストが docker を動かし data/ に書く | LOW・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
-| RP-22 | 利用者の判断待ちが散らばる | LOW・S | 全台帳 |  | [repo](repo.md) |
+| RP-22 | 利用者の判断待ちが散らばる | LOW・S | 全台帳 |  | [repo](repo.md) (済: dae71e7b) |
 | RP-23 | 充足率の監視 2 本が 12-23 から母集団 0 で止まっている | HIGH・S | なし |  | [repo](repo.md) (済: f34ca3e4, 配備済 2026-12-27; 週次確認待ち) |
-| RP-24 | 運用の文書の記述が実装と違う | MEDIUM・M | FL-01, FL-02, RP-10 |  | [repo](repo.md) |
+| RP-24 | 運用の文書の記述が実装と違う | MEDIUM・M | FL-01, FL-02, RP-10 |  | [repo](repo.md) (済: 462cb381) |
 | RP-25 | 公開リポの commit に個人のメールアドレスが入っている | MEDIUM・S | なし | 要 | [repo](repo.md) |
