@@ -54,6 +54,7 @@ from src.storage.repo_dedup import DedupMixin
 from src.storage.repo_event_edge_records import EventEdgeRecordsMixin
 from src.storage.repo_event_focus import EventFocusMixin
 from src.storage.repo_eventnews import EventNewsMixin
+from src.storage.repo_findings import FindingsMixin
 from src.storage.repo_generation_inputs import GenerationInputsMixin
 from src.storage.repo_geo_rescue_learned import GeoRescueLearnedMixin
 from src.storage.repo_geo_rescue_shadow import GeoRescueShadowMixin
@@ -131,6 +132,7 @@ class RunHistoryRepository(
     EventEdgeRecordsMixin,
     TranslateAttemptsMixin,
     GrokAttemptsMixin,
+    FindingsMixin,
     RunHistoryRepositoryBase,
 ):
     """SQLite/PostgreSQL ベースの run / article / live_log 履歴リポジトリ (mixin 合成)。"""

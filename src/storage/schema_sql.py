@@ -653,6 +653,25 @@ CREATE TABLE IF NOT EXISTS ops_notices (
 
 CREATE INDEX IF NOT EXISTS idx_ops_notices_created_at ON ops_notices(created_at);
 
+-- 記憶を持つ健全性の所見 (M3: health_findings、PG _SCHEMA と対)
+CREATE TABLE IF NOT EXISTS health_findings (
+    key               TEXT PRIMARY KEY,
+    monitor           TEXT NOT NULL,
+    severity          TEXT NOT NULL,            -- info | warn | critical
+    title             TEXT NOT NULL,
+    detail_json       TEXT NOT NULL DEFAULT '{}',
+    first_seen        TEXT NOT NULL,            -- ISO8601 UTC
+    last_seen         TEXT NOT NULL,
+    resolved_at       TEXT,
+    resolved_by       TEXT NOT NULL DEFAULT '', -- auto | manual
+    ack_until         TEXT,
+    ack_note          TEXT NOT NULL DEFAULT '',
+    reopen_count      INTEGER NOT NULL DEFAULT 0,
+    last_escalated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_health_findings_open
+    ON health_findings(resolved_at, monitor);
+
 -- triage の落選記録 (2026-10-02、PG _SCHEMA と対)。落選した記事は articles に行を作らず
 -- URL 既読化だけされ、理由は 30 日で消える run_logs にしか無かった = 誤った落選を後から
 -- 確かめられない。理由つきで残し、購読ソース画面で媒体ごとに読む。retention 180 日。

@@ -638,6 +638,17 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-29)
+- name: HEALTH_FINDINGS
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: judging
+  decide_by: '2027-01-11'
+  decision: "M3 移行完了後に 1 へ切替、3 日 #ops 確認のうえ旧 heartbeat 文字列と旗を削除 (jobs M3 移行の順 5-6)"
+  evidence_source: table:health_findings
+  judge_cmd: "manual: jobs M3 移行の順 5"
+  doc: docs/design/coherence_1227/02_detail/jobs.md (M3)
 - name: HOST_WAIT
   code_default: '0'
   compose_default: shadow

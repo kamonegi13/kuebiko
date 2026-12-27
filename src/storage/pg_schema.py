@@ -1488,6 +1488,25 @@ CREATE TABLE IF NOT EXISTS rss_carryover (
 );
 CREATE INDEX IF NOT EXISTS idx_rss_carryover_last
     ON rss_carryover(last_seen_at);
+
+-- 記憶を持つ健全性の所見 (M3: health_findings、SQLite _SCHEMA と対)
+CREATE TABLE IF NOT EXISTS health_findings (
+    key               TEXT PRIMARY KEY,
+    monitor           TEXT NOT NULL,
+    severity          TEXT NOT NULL,
+    title             TEXT NOT NULL,
+    detail_json       TEXT NOT NULL DEFAULT '{}',
+    first_seen        TEXT NOT NULL,
+    last_seen         TEXT NOT NULL,
+    resolved_at       TEXT,
+    resolved_by       TEXT NOT NULL DEFAULT '',
+    ack_until         TEXT,
+    ack_note          TEXT NOT NULL DEFAULT '',
+    reopen_count      INTEGER NOT NULL DEFAULT 0,
+    last_escalated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_health_findings_open
+    ON health_findings(resolved_at, monitor);
 """
 
 
