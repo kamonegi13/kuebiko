@@ -18,13 +18,9 @@ UPPER_SNAKE_CASE  # AGENTS.md §3 命名規約の用語
 CLAUDE_CODE_OAUTH_TOKEN  # claude-bridge sidecar 用の .env 資格情報
 CLOUDFLARE_TUNNEL_TOKEN  # cloudflared/launcher.sh の移行用フォールバック環境変数
 HEALTH_PING_URL  # scripts/host_checks.py のホスト外部死活監視 URL (.env)
-HOSTILE_GEOIP_DB  # src/tools/hostile_fetch.py の GeoIP DB パス (M1 で登録簿追加予定)
-HOSTILE_INLINE_WAIT_SECONDS  # src/tools/hostile_fetch.py の待機秒数 (M1 で登録簿追加予定)
-HOSTILE_MAX_WAIT_SECONDS  # src/tools/hostile_fetch.py の最大待機秒数 (M1 で登録簿追加予定)
-HOSTILE_MIN_INTERVAL_SECONDS  # src/tools/hostile_fetch.py の最小間隔秒数 (M1 で登録簿追加予定)
+HOSTILE_GEOIP_DB  # src/tools/hostile_fetch.py の GeoIP DB パス (runtime_flags.yaml excluded)
 KUEBIKO_PG_TESTS  # tests/unit/test_fill_rate_audit_sql_pg.py のテスト専用 opt-in 変数
 KUEBIKO_SCHEDULED_MIRROR  # scripts/deploy_site.sh (LaunchAgent) のホスト専用変数
 OLLAMA_NUM_PARALLEL  # ホストネイティブ Ollama の並列スロット環境変数
 OPERATOR_ORIGIN  # scripts/build_public_site.sh のホスト配信用 .env 変数
-PIPELINE_TIMEOUT_SECONDS  # src/ui/services/pipeline_runner.py の timeout 環境変数 (M1 で登録簿追加予定)
 PUBLIC_SITE_ORIGIN  # scripts/deploy_mirror_redirect.sh のホスト配信用 .env 変数
