@@ -76,10 +76,10 @@
 - [x] W-0-3-04 〔束 0-3〕（束の終わりの確認）`uv run python scripts/check_model_end_state.py` と期限のテスト。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: — (2026-12-27; violations: 0, 77 passed)
 
 ### 束 0-4 — 文書の手当て: 本番を止めない決まり、効かない戻し方の削除
-- [ ] W-0-4-01 〔FL-02 手順1-3〕効かない `PIR_DRIVEN_TRIAGE=0` の戻し方を、実際に効く手順（config-history の revert など）に書き換える（TRIAGE_COMPOSER の 1 文は W-2-1-07 まで入れない）。 ／ ファイル: AGENTS.md,docs/pir_system.md ／ 確認: `grep -rn PIR_DRIVEN AGENTS.md docs/pir_system.md` が 0 件 ／ 印: —
-- [ ] W-0-4-02 〔FL-02 手順4-10〕撤去済みの旗の名前を docstring・コメント・.env.example・file_catalog から消し、同じ腕になる script を消して、changelog に段落を足す（judge_cmd や他が参照する script は残す）。 ／ ファイル: src/tools/article_triage.py,src/cti/router.py,src/cti/routing_rules.py,src/ui/services/file_catalog.py,.env.example,docs/changelog_flags.md,scripts/ ／ 確認: `grep -rn PIR_DRIVEN AGENTS.md docs/pir_system.md src` が 0 件、`uv run pytest tests/unit` ／ 印: —
-- [ ] W-0-4-03 〔JB-01 手順4〕AGENTS.md §7 に「本番コンテナを止めない」規則を足す (まだ無い script 名の文は除く)。 ／ ファイル: AGENTS.md ／ 確認: grep で規則の文がある ／ 印: —
-- [ ] W-0-4-04 〔束 0-4〕（束の終わりの確認）文書の grep で、効かない戻し方が 0 件。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: —
+- [x] W-0-4-01 〔FL-02 手順1-3〕効かない `PIR_DRIVEN_TRIAGE=0` の戻し方を、実際に効く手順（config-history の revert など）に書き換える（TRIAGE_COMPOSER の 1 文は W-2-1-07 まで入れない）。 ／ ファイル: AGENTS.md,docs/pir_system.md ／ 確認: `grep -rn PIR_DRIVEN AGENTS.md docs/pir_system.md` が 0 件 ／ 印: — (45e3b482)
+- [x] W-0-4-02 〔FL-02 手順4-10〕撤去済みの旗の名前を docstring・コメント・.env.example・file_catalog から消し、同じ腕になる script を消して、changelog に段落を足す（judge_cmd や他が参照する script は残す）。 ／ ファイル: src/tools/article_triage.py,src/cti/router.py,src/cti/routing_rules.py,src/ui/services/file_catalog.py,.env.example,docs/changelog_flags.md,scripts/ ／ 確認: `grep -rn PIR_DRIVEN AGENTS.md docs/pir_system.md src` が 0 件、`uv run pytest tests/unit` ／ 印: — (8394e5d1)
+- [x] W-0-4-03 〔JB-01 手順4〕AGENTS.md §7 に「本番コンテナを止めない」規則を足す (まだ無い script 名の文は除く)。 ／ ファイル: AGENTS.md ／ 確認: grep で規則の文がある ／ 印: — (bab51934)
+- [x] W-0-4-04 〔束 0-4〕（束の終わりの確認）文書の grep で、効かない戻し方が 0 件。 確かめた命令と出力の要点を data/eval/coherence_1227/progress.md に書き、index.md の該当行に済みの印とコミットを付ける。挙動を変えた項目は docs/changelog_flags.md に 1 行、旗は config/runtime_flags.yaml を更新する (03 §4)。 ／ 確認: 上の行が全部済みで、「終わりの確認」が通る ／ 印: — (2026-12-27; PIR_DRIVEN 0 件, 関連テスト 138 passed)
 
 ### 束 0-5 — 小さな修正をまとめて 1 回で配る
 - [ ] W-0-5-01 〔DA-24 (変更3)〕事象の所属の書き換えは取り消しと分割の入口だけを通すと AGENTS.md に書く (変更1・2は12-27に実行済み。再実行しない) ／ ファイル: AGENTS.md ／ 確認: grep で追記を確認。tests/unit/test_eventnews_merge_undo.py が通る (test_undone_pair_is_not_replanned は無ければ足す) ／ 印: — ／ 注: 点検 data.merge_not_applied は 2-2 の M10 の点検で入る
