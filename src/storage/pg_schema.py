@@ -1331,6 +1331,10 @@ CREATE TABLE IF NOT EXISTS event_item_versions (
 -- メンバー記事は後から合流して動くため、事後の再構成では正確な対にならない
 -- (2026-08-27)。公開 API には出さない (内部の学習データ)。
 ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS prompt_text TEXT;
+-- DA-11: 構成記事を抜いた事象の旧い版を無効化する時刻。NULL なら有効。
+ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS invalidated_at TEXT;
+-- CT-16: 生成時の出典記事 id 配列 (JSON)。表示番号と生成時の [N] を一致させるため。
+ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS source_ids TEXT;
 
 -- BOOL は使わない (dual-backend 規律) ため contributed_new_facts は SMALLINT (0/1)。
 CREATE TABLE IF NOT EXISTS event_item_members (

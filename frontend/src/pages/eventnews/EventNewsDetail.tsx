@@ -373,14 +373,30 @@ function MembersCard({ d }: { d: EventNewsDetail }) {
           <li key={m.article_id} className="flex items-start gap-2 border border-border-subtle rounded px-3 py-2">
             <span className="font-mono text-xs text-accent shrink-0 mt-0.5">[{m.index}]</span>
             <div className="flex-1 min-w-0">
-              {/* 素の記事リンク = ArticlePeek のインターセプトが右ドロワーで開く */}
-              <a
-                href={`/app/article/${encodeURIComponent(m.article_id)}`}
-                className="block text-sm text-fg hover:text-accent hover:underline leading-snug"
-                title="この記事を開く"
-              >
-                {m.title}
-              </a>
+              {/* 素の記事リンク = ArticlePeek のインターセプトが右ドロワーで開く。
+                  SF-34: 写しに記事詳細が無い (has_detail === false) 場合は出典 URL へ。 */}
+              {m.has_detail === false ? (
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <a
+                    href={m.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-peek-ignore
+                    className="text-sm text-fg hover:text-accent hover:underline leading-snug"
+                  >
+                    {m.title}
+                  </a>
+                  <span className="text-xs text-fg-subtle">公開版に詳細はありません</span>
+                </div>
+              ) : (
+                <a
+                  href={`/app/article/${encodeURIComponent(m.article_id)}`}
+                  className="block text-sm text-fg hover:text-accent hover:underline leading-snug"
+                  title="この記事を開く"
+                >
+                  {m.title}
+                </a>
+              )}
               <div className="text-[13px] text-fg-subtle flex flex-wrap items-center gap-x-2 mt-0.5">
                 <span>{m.feed_title}</span>
                 <span>{vocabLabel("source_tier", m.source_tier) || m.source_tier}</span>

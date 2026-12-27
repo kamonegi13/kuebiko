@@ -10,6 +10,8 @@ import inspect
 import pathlib
 from types import SimpleNamespace
 
+import pytest
+
 from src.ui.api import public_news
 from src.ui.read_only_policy import PUBLIC_GET_ALLOWLIST, is_public_get
 
@@ -451,3 +453,125 @@ def test_legacy_discrepancies_hidden_by_default(monkeypatch: object) -> None:
 
     assert payload["discrepancies"] == []
     assert payload["unknowns"] == ["u1"]
+
+
+def test_citation_index_matches_generation_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CT-16: citations[].index が source_ids 順に揃い、抜けた構成記事は欠番になる。"""
+    import json
+    from datetime import UTC, datetime
+
+    now = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+    art1 = SimpleNamespace(
+        article_id="a1",
+        title="News Report",
+        url="https://news.kuebiko.example/1",
+        feed_title="NewsFeed",
+        feed_url="",
+        account_class="",
+        published_at=now.isoformat(),
+        summary="summary 1",
+        status="posted",
+        duplicate_of=None,
+        analysis_only=None,
+        category="vuln",
+    )
+    art2 = SimpleNamespace(
+        article_id="a2",
+        title="Official Advisory",
+        url="https://cisa.kuebiko.example/2",
+        feed_title="CISA Alerts",
+        feed_url="",
+        account_class="",
+        published_at=now.isoformat(),
+        summary="summary 2",
+        status="posted",
+        duplicate_of=None,
+        analysis_only=None,
+        category="vuln",
+    )
+    art4 = SimpleNamespace(
+        article_id="a4",
+        title="Later Follow-up",
+        url="https://later.kuebiko.example/4",
+        feed_title="LaterFeed",
+        feed_url="",
+        account_class="",
+        published_at=now.isoformat(),
+        summary="summary 4",
+        status="posted",
+        duplicate_of=None,
+        analysis_only=None,
+        category="vuln",
+    )
+    # 生成時は [1]=a2, [2]=a_removed (抜けた), [3]=a1。参加順は a1, a2, a4。
+    ver = SimpleNamespace(
+        version=2,
+        generated_at=now,
+        headline="h",
+        prompt_version="eventnews-v9-slim",
+        source_ids=("a2", "a_removed", "a1"),
+        body_json=json.dumps(
+            {
+                "bluf": "b",
+                "facts": [
+                    {"text": "official fact", "source_index": 1, "paragraph": 1},
+                    {"text": "removed fact", "source_index": 2, "paragraph": 1},
+                    {"text": "news fact", "source_index": 3, "paragraph": 1},
+                ],
+                "discrepancies": [],
+                "caveats": [{"text": "removed caveat", "source_index": 2}],
+                "unknowns": [],
+            }
+        ),
+        new_facts_json="[]",
+    )
+    rec = SimpleNamespace(
+        merged_into=None,
+        origin="live",
+        state=SimpleNamespace(
+            item_id="ev-ct16",
+            importance="high",
+            status="active",
+            current_version=2,
+            member_ids=("a1", "a2", "a4"),
+            first_reported_at=now,
+            last_reported_at=now,
+        ),
+        best_source_tier="official",
+        independent_sources=3,
+        state_media_count=0,
+        unclassified_sources=0,
+    )
+
+    class _Repo:
+        def get_event_item(self, item_id: str) -> object:
+            return rec if item_id == "ev-ct16" else None
+
+        def list_event_members(self, item_id: str) -> list[object]:
+            return [
+                SimpleNamespace(article_id="a1", joined_at=now),
+                SimpleNamespace(article_id="a2", joined_at=now),
+                SimpleNamespace(article_id="a4", joined_at=now),
+            ]
+
+        def get_articles_by_ids(self, ids: list[str], **kw: object) -> dict[str, object]:
+            return {"a1": art1, "a2": art2, "a4": art4}
+
+        def list_event_versions(self, item_id: str) -> list[object]:
+            return [ver]
+
+        def event_update_marks(self, item_ids: list[str]) -> dict[str, object]:
+            return {}
+
+    monkeypatch.setattr(public_news, "_repo", lambda: _Repo())
+    monkeypatch.setattr(public_news, "related_payload", lambda *a, **k: [])
+    payload = public_news.get_public_news("ev-ct16")
+
+    assert "source_ids" not in payload
+    assert [(c["index"], c["title"]) for c in payload["citations"]] == [
+        (1, "Official Advisory"),
+        (3, "News Report"),
+        (4, "Later Follow-up"),
+    ]
+    assert [f["source_index"] for f in payload["facts"]] == [1, 0, 3]
+    assert payload["caveats"][0]["source_index"] == 0

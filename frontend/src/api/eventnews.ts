@@ -51,6 +51,8 @@ export interface EventNewsMember {
   summary: string;
   joined_at: string;
   contributed_new_facts: boolean;
+  /** SF-34: 静的写しに記事詳細の束があるか (false なら出典 URL リンクへフォールバック)。 */
+  has_detail?: boolean;
 }
 
 export interface EventNewsFacet {

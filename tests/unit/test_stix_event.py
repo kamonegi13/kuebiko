@@ -88,3 +88,40 @@ def test_facts_keep_their_source_article() -> None:
 
 def test_merged_event_is_none() -> None:
     assert build_event_bundle(_Repo(merged=True), ActorAliasRegistry(actors=()), "ev-1") is None  # type: ignore[arg-type]
+
+
+def test_source_index_maps_by_source_ids() -> None:
+    """CT-16: source_ids が保存されていれば、参加順ではなく生成時の順で article_id を引く。"""
+
+    class _ReversedRepo(_Repo):
+        def list_event_versions(self, item_id: str) -> list[Any]:
+            body = {
+                "bluf": "ある CMS に脆弱性が公表された。",
+                "key_points": [],
+                "facts": [
+                    {"text": "出典1の文", "source_index": 1},
+                    {"text": "出典2の文", "source_index": 2},
+                    {"text": "抜けた出典の文", "source_index": 3},
+                ],
+                "discrepancies": [],
+                "caveats": [],
+                "unknowns": [],
+            }
+            return [
+                SimpleNamespace(
+                    version=1,
+                    headline="CMS に脆弱性",
+                    body_json=json.dumps(body),
+                    source_ids=("a2", "a1", "a_removed"),
+                )
+            ]
+
+    b = build_event_bundle(_ReversedRepo(), ActorAliasRegistry(actors=()), "ev-1")  # type: ignore[arg-type]
+    assert b is not None
+    event = next(x for x in b["objects"] if x.get("name") == "CMS に脆弱性")
+    ext = event["extensions"][EXTENSION_ID]
+    assert ext["facts"] == [
+        {"text": "出典1の文", "article_id": "a2"},
+        {"text": "出典2の文", "article_id": "a1"},
+        {"text": "抜けた出典の文", "article_id": ""},
+    ]

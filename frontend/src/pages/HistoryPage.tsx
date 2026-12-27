@@ -11,7 +11,7 @@ import { useWebSocket } from "../hooks/useWebSocket";
 import { formatJst, formatJstCompact } from "../utils/date";
 import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
 import { Drawer } from "../components/Drawer";
-import { useChannelMeta } from "../components/channel";
+import { useChannelMeta, useChannels } from "../components/channel";
 import { vocabLabel } from "../hooks/useVocab";
 import { THEAD } from "../components/tableChrome";
 
@@ -21,6 +21,7 @@ export function HistoryPage() {
   const qc = useQueryClient();
   const { read_only } = useRuntimeFlags();
   const chMeta = useChannelMeta();
+  const channels = useChannels();
   const [importance, setImportance] = useState("");
   const [status, setStatus] = useState("");
   const [channel, setChannel] = useState(""); // quick chip
@@ -105,8 +106,15 @@ export function HistoryPage() {
         <span className="w-px h-5 bg-border-subtle" />
         <Chip on={importance === "high"} onClick={() => { setImportance(importance === "high" ? "" : "high"); setPage(1); }}><span className="inline-flex items-center gap-1"><Flame className="h-3.5 w-3.5" /> 高のみ</span></Chip>
         <Chip on={status === "extract_failed" || status === "summarize_failed" || status === "post_failed"} onClick={() => { setStatus(status.includes("failed") ? "" : "post_failed"); setPage(1); }}><span className="inline-flex items-center gap-1"><X className="h-3.5 w-3.5" /> 失敗のみ</span></Chip>
-        <Chip on={channel === "japan_watch"} onClick={() => { setChannel(channel === "japan_watch" ? "" : "japan_watch"); setPage(1); }}>日本</Chip>
-        <Chip on={channel === "alert"} onClick={() => { setChannel(channel === "alert" ? "" : "alert"); setPage(1); }}>即応</Chip>
+        {channels.filter((c) => c.routable).map((c) => (
+          <Chip
+            key={c.id}
+            on={channel === c.id}
+            onClick={() => { setChannel(channel === c.id ? "" : c.id); setPage(1); }}
+          >
+            {c.label}
+          </Chip>
+        ))}
         <span className="ml-auto" />
         {!read_only && (
           <button

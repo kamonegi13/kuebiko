@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from src.storage.repo_base import RunHistoryRepositoryBase
@@ -321,6 +321,12 @@ class MergeDecisionsMixin(RunHistoryRepositoryBase):
                     (item_id, only_join_signal, *chunk),
                 )
                 removed += int(cur.rowcount or 0)
+            if removed > 0:
+                conn.execute(
+                    "UPDATE event_item_versions SET invalidated_at=?"
+                    " WHERE item_id=? AND invalidated_at IS NULL",
+                    (_to_iso(datetime.now(UTC)), item_id),
+                )
         return removed
 
     def event_roots_by_article(self: Any, article_ids: Sequence[str]) -> dict[str, str]:

@@ -22,6 +22,11 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from src.cti.importance_v2 import importance_level
 from src.cti.source_basis import classify_source_tier
+from src.eventnews.citation_order import (
+    citation_order,
+    clear_removed_source_indices,
+    present_citation_indices,
+)
 from src.eventnews.discrepancy_view import split_absence_rows
 from src.eventnews.fidelity import draft_text, entity_gaps
 from src.storage.run_history import RunHistoryRepository
@@ -42,14 +47,29 @@ def _repo() -> RunHistoryRepository:
     return RunHistoryRepository()
 
 
-def _version_payload(repo: RunHistoryRepository, item_id: str) -> dict[str, Any] | None:
-    versions = repo.list_event_versions(item_id)
+def _version_payload(
+    repo: RunHistoryRepository,
+    item_id: str,
+    *,
+    versions: Sequence[Any] | None = None,
+    present_indices: set[int] | None = None,
+) -> dict[str, Any] | None:
+    if versions is None:
+        versions = repo.list_event_versions(item_id)
     if not versions:
         return None
     latest = versions[0]  # version DESC で返るので先頭が最新
     body = json.loads(latest.body_json) if latest.body_json else {}
     # 「どの記事も特定していない」の行は食い違いではなく不明点として出す (v8 以降の版だけ)
     conflicts, unknowns = split_absence_rows(latest.prompt_version, body)
+    if present_indices is None:
+        member_ids = [m.article_id for m in repo.list_event_members(item_id)]
+        _, present_indices = present_citation_indices(
+            getattr(latest, "source_ids", ()), member_ids
+        )
+    facts = clear_removed_source_indices(body.get("facts", []), present_indices)
+    conflicts = clear_removed_source_indices(conflicts, present_indices)
+    caveats = clear_removed_source_indices(body.get("caveats", []), present_indices)
     return {
         "version": latest.version,
         "generated_at": latest.generated_at.isoformat(),
@@ -59,9 +79,9 @@ def _version_payload(repo: RunHistoryRepository, item_id: str) -> dict[str, Any]
         # 要点は公開面と同じものを返す (同一の版を読んでいるので中身は共通)。
         # 2026-08-26 より前の版には無いので、既定は空配列。
         "key_points": body.get("key_points", []),
-        "facts": body.get("facts", []),
+        "facts": facts,
         "discrepancies": conflicts,
-        "caveats": body.get("caveats", []),
+        "caveats": caveats,
         "unknowns": unknowns,
         # 関門が黙って落とした量を読み手にも見せる (落下率の常設監視、§9)
         "dropped_lines": latest.dropped_lines,
@@ -166,20 +186,37 @@ def _headlines_and_previews(
     return out
 
 
-def _members_payload(repo: RunHistoryRepository, item_id: str) -> list[dict[str, Any]]:
-    """構成記事を **全件** 返す (§3-1: 折りたたみは可・省略は不可)。"""
-    members = repo.list_event_members(item_id)
-    articles = repo.get_articles_by_ids([m.article_id for m in members])
+def _members_payload(
+    repo: RunHistoryRepository,
+    item_id: str,
+    *,
+    source_ids: Sequence[str] = (),
+    members: Sequence[Any] | None = None,
+) -> list[dict[str, Any]]:
+    """構成記事を **全件** 返す (§3-1: 折りたたみは可・省略は不可)。
+
+    CT-16: 番号 (``index``) は ``citation_order(source_ids, member_ids)`` に従い、
+    構成記事から抜けた id は欠番にして一覧に出さない。
+    """
+    if members is None:
+        members = repo.list_event_members(item_id)
+    by_id = {m.article_id: m for m in members}
+    member_ids = [m.article_id for m in members]
+    ordered = citation_order(source_ids, member_ids)
+    articles = repo.get_articles_by_ids(member_ids)
     out: list[dict[str, Any]] = []
-    for i, m in enumerate(members, start=1):
-        art = articles.get(m.article_id)
+    for i, aid in enumerate(ordered, start=1):
+        m = by_id.get(aid)
+        if m is None:
+            continue
+        art = articles.get(aid)
         feed_title = art.feed_title if art else ""
         feed_url = getattr(art, "feed_url", "") or "" if art else ""
         account_class = (getattr(art, "account_class", "") or "") if art else ""
         out.append(
             {
                 "index": i,
-                "article_id": m.article_id,
+                "article_id": aid,
                 "title": art.title if art else "",
                 "url": art.url if art else "",
                 "feed_title": feed_title,
@@ -235,7 +272,12 @@ _TEXT_FIELDS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _metadata_payload(repo: RunHistoryRepository, members: Sequence[Any]) -> dict[str, Any]:
+def _metadata_payload(
+    repo: RunHistoryRepository,
+    members: Sequence[Any],
+    *,
+    source_ids: Sequence[str] = (),
+) -> dict[str, Any]:
     """構成記事から **決定論で** 集約したメタデータ + 判定。
 
     生成本文とは別物として返す — ここは LLM を通らないので、値の正しさは抽出層の
@@ -287,7 +329,11 @@ def _metadata_payload(repo: RunHistoryRepository, members: Sequence[Any]) -> dic
     pmesii: dict[str, int] = {}
     texts: dict[str, list[dict[str, Any]]] = {}
 
-    for index, aid in enumerate(ids, start=1):
+    member_set = set(ids)
+    ordered = citation_order(source_ids, ids)
+    for index, aid in enumerate(ordered, start=1):
+        if aid not in member_set:
+            continue
         art = articles.get(aid)
         if art is None:
             continue
@@ -835,6 +881,12 @@ def get_event_news(item_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="not found")
     if record.merged_into:
         raise HTTPException(status_code=404, detail=f"merged into {record.merged_into}")
+    versions = repo.list_event_versions(item_id)
+    latest = versions[0] if versions else None
+    source_ids = getattr(latest, "source_ids", ()) if latest is not None else ()
+    members = repo.list_event_members(item_id)
+    _, present_indices = present_citation_indices(source_ids, [m.article_id for m in members])
+    members_payload = _members_payload(repo, item_id, source_ids=source_ids, members=members)
     return {
         "id": record.state.item_id,
         "status": record.state.status,
@@ -846,13 +898,15 @@ def get_event_news(item_id: str) -> dict[str, Any]:
         "best_source_tier": record.best_source_tier,
         "first_reported_at": record.state.first_reported_at.isoformat(),
         "last_reported_at": record.state.last_reported_at.isoformat(),
-        "news": _version_payload(repo, item_id),
-        "members": (members_payload := _members_payload(repo, item_id)),
+        "news": _version_payload(
+            repo, item_id, versions=versions, present_indices=present_indices
+        ),
+        "members": members_payload,
         # 裏取りの内訳 (媒体単位の tier 分布)。「独立 N 媒体」の中身を見せる
         "corroboration": _corroboration_payload(members_payload),
         # 原記事から抽出済みのメタデータ (決定論の集約。生成本文とは別枠で出す)。
         # **members と同じ並び** を渡す — 自由記述の出典番号 [N] を一致させるため。
-        "metadata": _metadata_payload(repo, repo.list_event_members(item_id)),
+        "metadata": _metadata_payload(repo, members, source_ids=source_ids),
         # 「別事象だが関連」 — 分割の由来リンク (親) と逆引き (子)
         "related": related_payload(repo, record),
         # 事象の焦点 (錨 + 育った名前 + 行為、2026-10-24 F0)。記録だけで判断には使わない。

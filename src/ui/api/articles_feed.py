@@ -80,8 +80,8 @@ _ALLOWED_CATEGORIES = {
     "recap",
     "other",
 }
-# grok_daily は廃止済 ch だが、過去記事の履歴フィルタ用に許容し続ける
-_ALLOWED_CHANNELS = {"alert", "brief", "watch", "japan_watch", "grok_daily"}
+# grok_daily は廃止済 ch だが、過去記事の履歴フィルタ用に許容し続ける (SF-29)
+_LEGACY_CHANNELS: frozenset[str] = frozenset({"grok_daily"})
 _ALLOWED_IMPORTANCE = {"high", "medium", "low"}
 # 「脆弱性」preset 用の合成カテゴリ (複数 category をまとめる)。
 _CATEGORY_GROUPS: dict[str, list[str]] = {
@@ -149,7 +149,14 @@ def _build_facets(  # noqa: PLR0913
     elif importance in _ALLOWED_IMPORTANCE:
         imp_single = importance
 
-    chan = channel if channel in _ALLOWED_CHANNELS else None
+    chan: str | None = None
+    if channel is not None and channel != "":
+        from src.tools.channel_registry import known_channel_ids
+
+        allowed_channels = known_channel_ids() | _LEGACY_CHANNELS
+        if channel not in allowed_channels:
+            raise HTTPException(status_code=400, detail="unknown channel")
+        chan = channel
 
     # entity タグ絞り込み (article_entities)。各 facet を AND 合成 (filter 間 AND / 値内 OR)。
     entity_filters: list[tuple[str, tuple[str, ...]]] = []

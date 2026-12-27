@@ -34,6 +34,11 @@ from fastapi import APIRouter, HTTPException
 from src.cti.geocoder import Geocoder
 from src.cti.source_basis import classify_source_tier
 from src.eventnews import version_diff
+from src.eventnews.citation_order import (
+    citation_order,
+    clear_removed_source_indices,
+    present_citation_indices,
+)
 from src.eventnews.discrepancy_view import split_absence_rows
 from src.eventnews.models import UPDATE_DRIVER_TYPES
 from src.storage.repo_eventnews import EventItemRecord, EventUpdateMark, ImportanceRule
@@ -112,7 +117,8 @@ _FEATURED_POOL_MAX = 200
 
 
 # 記事 category → 公開カテゴリ key の逆引き (グループ定義から機械的に作る)。
-# policy / geopolitical / other は空バッジ防止のため threat へ寄せる (タブ抽出は _CATEGORY_GROUPS のまま)。
+# policy / geopolitical / other は空バッジ防止のため threat へ寄せる
+# (タブ抽出は _CATEGORY_GROUPS のまま)。
 _CONTENT_CATEGORIES: tuple[str, ...] = ("vuln", "incident_breach", "threat")
 _CATEGORY_OF: dict[str, str] = {
     **{
@@ -193,13 +199,27 @@ def _is_analysis_only_event(articles: dict[str, Any], member_ids: tuple[str, ...
     return bool(known) and all(getattr(a, "analysis_only", None) for a in known)
 
 
-def _citations(repo: RunHistoryRepository, item_id: str) -> list[dict[str, Any]]:
-    """出典 (媒体名 + 原記事 URL)。**原記事の本文・要約は含めない**。"""
+def _citations(
+    repo: RunHistoryRepository,
+    item_id: str,
+    *,
+    source_ids: Sequence[str] = (),
+) -> list[dict[str, Any]]:
+    """出典 (媒体名 + 原記事 URL)。**原記事の本文・要約は含めない**。
+
+    CT-16: ``citation_order(source_ids, member_ids)`` の 1 始まり番号を割り当て、
+    構成記事から抜けた id は欠番にして一覧に出さない。
+    """
     members = repo.list_event_members(item_id)
-    articles = _articles_by_ids(repo, [m.article_id for m in members])
+    member_ids = [m.article_id for m in members]
+    member_set = set(member_ids)
+    ordered = citation_order(source_ids, member_ids)
+    articles = _articles_by_ids(repo, member_ids)
     out: list[dict[str, Any]] = []
-    for i, m in enumerate(members, start=1):
-        art = articles.get(m.article_id)
+    for i, aid in enumerate(ordered, start=1):
+        if aid not in member_set:
+            continue
+        art = articles.get(aid)
         # 出典は http(s) の URL だけ (相対パス等はリンク切れになる。全部外れたら 404、2026-11-28)
         if art is None or not str(art.url or "").lower().startswith(("http://", "https://")):
             continue
@@ -207,7 +227,7 @@ def _citations(repo: RunHistoryRepository, item_id: str) -> list[dict[str, Any]]
         out.append(
             {
                 "index": i,
-                "article_id": m.article_id,
+                "article_id": aid,
                 "title": art.title,
                 "url": art.url,
                 "source": feed_title,
@@ -458,10 +478,11 @@ def list_public_news(
     articles = _articles_by_ids(repo, [a for r in records for a in r.state.member_ids])
     items: list[dict[str, Any]] = []
     for r in records:
-        citations = _citations(repo, r.state.item_id)
+        latest = versions.get(r.state.item_id)
+        source_ids = getattr(latest, "source_ids", ()) if latest is not None else ()
+        citations = _citations(repo, r.state.item_id, source_ids=source_ids)
         if not citations:
             continue  # 出典を示せない項目は公開しない (契約 2)
-        latest = versions.get(r.state.item_id)
         if latest is not None:
             body = json.loads(latest.body_json) if latest.body_json else {}
             headline = latest.headline
@@ -592,22 +613,27 @@ def get_public_news(item_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="not found")
     if not _is_public(record):
         raise HTTPException(status_code=404, detail="not found")
-    citations = _citations(repo, item_id)
+    versions = repo.list_event_versions(item_id)
+    latest = versions[0] if versions else None
+    source_ids = getattr(latest, "source_ids", ()) if latest is not None else ()
+    citations = _citations(repo, item_id, source_ids=source_ids)
     if not citations:
         raise HTTPException(status_code=404, detail="not found")
 
-    versions = repo.list_event_versions(item_id)
     members = _articles_by_ids(repo, list(record.state.member_ids))
     # 分析専用の行だけの事象は一覧と同じく生成済みでも出さない (配信した行を含めば出す)
     if _is_analysis_only_event(members, record.state.member_ids):
         raise HTTPException(status_code=404, detail="not found")
     if not versions and _is_duplicate_only(members, record.state.member_ids):
         raise HTTPException(status_code=404, detail="not found")
-    latest = versions[0] if versions else None
     body = json.loads(latest.body_json) if latest and latest.body_json else {}
     revisions = _revisions(repo, versions)
     # 「どの記事も特定していない」の行は食い違いではなく不明点として出す (v8 以降の版だけ)
     conflicts, unknowns = split_absence_rows(latest.prompt_version if latest else "", body)
+    _, present_indices = present_citation_indices(source_ids, list(record.state.member_ids))
+    facts = clear_removed_source_indices(body.get("facts", []), present_indices)
+    conflicts = clear_removed_source_indices(conflicts, present_indices)
+    caveats = clear_removed_source_indices(body.get("caveats", []), present_indices)
     if latest is not None:
         bluf = str(body.get("bluf", ""))
     else:
@@ -626,13 +652,13 @@ def get_public_news(item_id: str) -> dict[str, Any]:
         # 要点は拾い読み用の箇条書き (BLUF は流れで読ませる文)。出典番号は持たない
         "key_points": body.get("key_points", []),
         # 事実行は出典番号を持つ (どの媒体が報じたかを本文中で示す)
-        "facts": body.get("facts", []),
+        "facts": facts,
         # 続報の経緯。本文は毎回書き直されるので行単位の差分は出せない — 代わりに
         # 合流判定が決定論で記録した「加わった要素」を時系列で見せる (2026-08-27)
         "revisions": revisions,
         "discrepancies": conflicts,
         # 原文が自ら付けた但し書き。数字の誤読を防ぐので、本文と同じ面に出す
-        "caveats": body.get("caveats", []),
+        "caveats": caveats,
         "unknowns": unknowns,
         "published_at": record.state.last_reported_at.isoformat(),
         "first_reported_at": record.state.first_reported_at.isoformat(),

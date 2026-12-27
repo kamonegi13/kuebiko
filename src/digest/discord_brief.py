@@ -35,10 +35,8 @@ CLAIM_SENTENCE_MAX = 160
 
 #: 載せる事象がこの数以下の回は「薄い日」として別チャンネルの件数を 1 行足す
 THIN_EVENTS_MAX = 3
-_OTHER_CHANNEL_LABELS: tuple[tuple[str, str], ...] = (
-    ("alert", "alert"),
-    ("japan_watch", "日本関連の注視"),
-)
+_OTHER_CHANNEL_ORDER: tuple[str, ...] = ("alert", "vuln", "japan_watch")
+_FALLBACK_CHANNEL_LABELS: dict[str, str] = {"vuln": "脆弱性"}
 _KANA_RE = re.compile(r"[\u3041-\u309f\u30a0-\u30ff]")
 _HAN_RE = re.compile(r"[\u4e00-\u9fff]")
 _LATIN_WORD_RE = re.compile(r"[A-Za-z]{3,}")
@@ -233,11 +231,16 @@ def _other_channels_block(payload: dict[str, Any]) -> str:
     other = payload.get("other_channels")
     if not other or _threat_group_total(payload.get("high_threats")) > THIN_EVENTS_MAX:
         return ""
-    parts = [
-        f"{label} {int(other.get(key) or 0)} 件"
-        for key, label in _OTHER_CHANNEL_LABELS
-        if int(other.get(key) or 0) > 0
-    ]
+    from src.tools.channel_registry import load_channels
+
+    reg_labels = {c.id: c.label for c in load_channels()}
+    keys = list(dict.fromkeys([*_OTHER_CHANNEL_ORDER, *other.keys()]))
+    parts = []
+    for key in keys:
+        cnt = int(other.get(key) or 0)
+        if cnt > 0:
+            lbl = reg_labels.get(key) or _FALLBACK_CHANNEL_LABELS.get(key) or key
+            parts.append(f"{lbl} {cnt} 件")
     return f"📨 別のチャンネル: {'・'.join(parts)}" if parts else ""
 
 

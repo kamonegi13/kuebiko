@@ -535,6 +535,7 @@ async def _generate_version(
             dropped_lines=gate.dropped_lines,
             repaired_ids=gate.repaired_ids,
             prompt_text=prompt_text,
+            source_ids=[m.article_id for m in selected],
         )
         if bump_current_version_at is not None:
             repo.update_event_item(

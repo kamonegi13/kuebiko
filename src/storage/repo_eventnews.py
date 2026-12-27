@@ -12,6 +12,7 @@ event_time.py の錨式を再計算しない)。
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -138,6 +139,7 @@ class EventVersionRecord:
     verified_at: datetime | None
     dropped_lines: int
     repaired_ids: int
+    source_ids: tuple[str, ...] = ()
 
 
 def _row_to_event_item(row: Any, member_ids: tuple[str, ...]) -> EventItemRecord:
@@ -173,9 +175,27 @@ def _row_to_event_item(row: Any, member_ids: tuple[str, ...]) -> EventItemRecord
     )
 
 
+def _parse_source_ids(raw: Any) -> tuple[str, ...]:
+    """event_item_versions.source_ids (JSON 配列) を tuple[str, ...] に戻す。"""
+    if not raw:
+        return ()
+    try:
+        parsed = json.loads(str(raw))
+    except (TypeError, ValueError):
+        return ()
+    if not isinstance(parsed, list):
+        return ()
+    return tuple(str(x) for x in parsed if isinstance(x, str) and x)
+
+
 def _row_to_event_version(row: Any) -> EventVersionRecord:
     generated = _from_iso(row["generated_at"])
     assert generated is not None
+    raw_source_ids: Any = None
+    try:
+        raw_source_ids = row["source_ids"]
+    except (KeyError, IndexError):
+        raw_source_ids = None
     return EventVersionRecord(
         item_id=str(row["item_id"]),
         version=int(row["version"]),
@@ -188,6 +208,7 @@ def _row_to_event_version(row: Any) -> EventVersionRecord:
         verified_at=_from_iso(row["verified_at"]),
         dropped_lines=int(row["dropped_lines"] or 0),
         repaired_ids=int(row["repaired_ids"] or 0),
+        source_ids=_parse_source_ids(raw_source_ids),
     )
 
 
@@ -700,7 +721,14 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 " WHERE item_id=? AND article_id=?",
                 (to_item, join_signal, from_item, article_id),
             )
-            return int(cur.rowcount or 0)
+            moved = int(cur.rowcount or 0)
+            if moved > 0:
+                conn.execute(
+                    "UPDATE event_item_versions SET invalidated_at=?"
+                    " WHERE item_id=? AND invalidated_at IS NULL",
+                    (_to_iso(datetime.now(UTC)), from_item),
+                )
+            return moved
 
     def get_version_prompt(self, item_id: str, version: int) -> str:
         """版の基底プロンプト (SFT/DPO 用)。Record には載せない — 一覧が太るため。"""
@@ -833,6 +861,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         dropped_lines: int,
         repaired_ids: int,
         prompt_text: str = "",
+        source_ids: Sequence[str] | None = None,
     ) -> None:
         """版を 1 件記録する (§6/§9)。
 
@@ -840,20 +869,24 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         メンバー記事が後から合流して動くため、事後の再構成では正確な対にならない —
         生成時に対で残すのが唯一の方法 (2026-08-27)。公開 API には出さない。
 
+        ``source_ids`` は生成時の提示順 (CT-16)。表示層が ``[N]`` を生成時と同じ記事へ
+        結ぶために保存する。公開 API には出さない。
+
         同一 (item_id, version) の再投入は上書き (生成リトライの冪等性)。挿入後、
         保持上限 (``VERSION_CAP``、version=1 は常に保持) を超えていれば古い版から
         剪定する。**current_version の更新はこのメソッドの責務外** — 呼び出し側が
         ``update_event_item(item_id, {"current_version": version})`` で別途行う
         (状態機械の判定と版の記録を分離するため)。
         """
+        source_ids_json = json.dumps(list(source_ids)) if source_ids else None
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO event_item_versions
                   (item_id, version, generated_at, model, prompt_version, headline,
                    body_json, new_facts_json, verified_at, dropped_lines, repaired_ids,
-                   prompt_text)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   prompt_text, source_ids)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(item_id, version) DO UPDATE SET
                   generated_at   = excluded.generated_at,
                   model          = excluded.model,
@@ -864,7 +897,8 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                   verified_at    = excluded.verified_at,
                   dropped_lines  = excluded.dropped_lines,
                   repaired_ids   = excluded.repaired_ids,
-                  prompt_text    = excluded.prompt_text
+                  prompt_text    = excluded.prompt_text,
+                  source_ids     = excluded.source_ids
                 """,
                 (
                     item_id,
@@ -879,6 +913,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                     dropped_lines,
                     repaired_ids,
                     prompt_text,
+                    source_ids_json,
                 ),
             )
             self._prune_event_versions(conn, item_id)
@@ -925,7 +960,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
             rows = conn.execute(
                 "SELECT v.* FROM event_item_versions v"
                 " LEFT JOIN event_items i ON i.id = v.item_id"
-                " WHERE v.item_id=?"
+                " WHERE v.item_id=? AND v.invalidated_at IS NULL"
                 " ORDER BY CASE WHEN COALESCE(i.current_version, 0) > 0"
                 "   AND v.version = i.current_version THEN 0 ELSE 1 END, v.version DESC",
                 (item_id,),
@@ -961,7 +996,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 " ) AS rn"
                 " FROM event_item_versions v"
                 " LEFT JOIN event_items i ON i.id = v.item_id"
-                f" WHERE v.item_id IN ({placeholders})"
+                f" WHERE v.item_id IN ({placeholders}) AND v.invalidated_at IS NULL"
                 ") t WHERE rn = 1",
                 ids,
             ).fetchall()
