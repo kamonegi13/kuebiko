@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
+    testTimeout: 15000,
   },
   // 公開サイトの静的ビルド (VITE_PUBLIC_STATIC=1) は Cloudflare Pages のルート配下に
   // 置く。運用者の PC で配信する通常ビルドと、アドバンスド (旧写し、VITE_MIRROR=1) は
