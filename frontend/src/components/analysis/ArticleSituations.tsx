@@ -3,15 +3,18 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { vocabLabel } from "../../hooks/useVocab";
+import { useCapability } from "../../hooks/useCapability";
 import { situationHref } from "../../utils/intelNav";
 import { situationsApi } from "../../api/situations";
 
 const TRACK_LABELS: Record<string, string> = { actor: "アクター追跡", campaign: "キャンペーン" };
 
 export function ArticleSituations({ articleId }: { articleId: string }) {
+  const isStatic = useCapability().mode === "static";
   const { data } = useQuery({
     queryKey: ["situationsByArticle", articleId],
     queryFn: () => situationsApi.byArticle(articleId),
+    enabled: !isStatic,
   });
   const items = data?.situations ?? [];
   if (items.length === 0) return null;
@@ -23,9 +26,13 @@ export function ArticleSituations({ articleId }: { articleId: string }) {
       <ul className="m-0 p-0 list-none space-y-1.5">
         {items.map((s) => (
           <li key={s.situation_id} className="text-sm flex flex-wrap items-baseline gap-2">
-            <a href={situationHref(s.situation_id)} className="text-fg hover:text-accent min-w-0">
-              {s.title}
-            </a>
+            {isStatic ? (
+              <span className="text-fg min-w-0">{s.title}</span>
+            ) : (
+              <a href={situationHref(s.situation_id)} className="text-fg hover:text-accent min-w-0">
+                {s.title}
+              </a>
+            )}
             <span className="text-[12px] text-fg-subtle">
               {vocabLabel("situation_status", s.status)}
               {s.track && TRACK_LABELS[s.track] && ` ・ ${TRACK_LABELS[s.track]}`}

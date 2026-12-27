@@ -12,6 +12,7 @@ import {
 import { api } from "../../api/client";
 import { actorHref, actorDictHref, situationHref } from "../../utils/intelNav";
 import { vocabLabel } from "../../hooks/useVocab";
+import { useCapability } from "../../hooks/useCapability";
 import { Sparkline } from "../../components/charts";
 
 export function NationBadge({ nation }: { nation: string | null }) {
@@ -95,6 +96,7 @@ function ObservationBlock({
   // P3-S5: 公知の使用マルウェア (MITRE/公表情報)。観測装備とのギャップ検出に使う
   knownMalware?: string[];
 }) {
+  const isStatic = useCapability().mode === "static";
   const { data: detail } = useQuery({
     queryKey: ["actorDetail", actorId, "30"],
     queryFn: () => api.actorDetail(actorId, 30),
@@ -212,18 +214,27 @@ function ObservationBlock({
             関連する情勢台帳
           </div>
           <div className="space-y-1">
-            {situations.slice(0, 5).map((s) => (
-              <a
-                key={s.situation_id}
-                href={situationHref(s.situation_id)}
-                className="flex items-center gap-2 text-xs text-fg-muted hover:text-accent-hover"
-              >
-                <span className="flex-1 truncate">{s.title}</span>
-                <span className="text-[12px] text-fg-subtle shrink-0">
-                  {vocabLabel("situation_status", s.status)}
-                </span>
-              </a>
-            ))}
+            {situations.slice(0, 5).map((s) =>
+              isStatic ? (
+                <div key={s.situation_id} className="flex items-center gap-2 text-xs text-fg-muted">
+                  <span className="flex-1 truncate">{s.title}</span>
+                  <span className="text-[12px] text-fg-subtle shrink-0">
+                    {vocabLabel("situation_status", s.status)}
+                  </span>
+                </div>
+              ) : (
+                <a
+                  key={s.situation_id}
+                  href={situationHref(s.situation_id)}
+                  className="flex items-center gap-2 text-xs text-fg-muted hover:text-accent-hover"
+                >
+                  <span className="flex-1 truncate">{s.title}</span>
+                  <span className="text-[12px] text-fg-subtle shrink-0">
+                    {vocabLabel("situation_status", s.status)}
+                  </span>
+                </a>
+              ),
+            )}
           </div>
         </div>
       )}

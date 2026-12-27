@@ -12,6 +12,7 @@ import { pageContainer, PageHeader } from "../components/Page";
 import { MarkdownText } from "../components/MarkdownText";
 import { formatJst } from "../utils/date";
 import { vocabLabel } from "../hooks/useVocab";
+import { useCapability } from "../hooks/useCapability";
 import { SUBHEAD } from "../components/headings";
 import { SectionHeading } from "../components/SectionHeading";
 import { WeeklyRetrospectView } from "./brief/WeeklyRetrospectView";
@@ -250,11 +251,18 @@ export function StructuredBrief({ payload }: { payload: DailyBriefPayload }) {
 }
 
 export function DailyBriefPage() {
+  const cap = useCapability();
+  const isStatic = cap.mode === "static";
   // 粒度切替 (旧 /app/retrospect の統合)。deep link = /app/daily-brief#weekly
+  // 静的版 (SF-06) は週次振り返りを書き出さないため、#weekly も日次に落とす。
   const initialView: "daily" | "weekly" =
-    typeof window !== "undefined" && window.location.hash === "#weekly" ? "weekly" : "daily";
+    !isStatic && typeof window !== "undefined" && window.location.hash === "#weekly"
+      ? "weekly"
+      : "daily";
   const [view, setView] = useState<"daily" | "weekly">(initialView);
+  const activeView: "daily" | "weekly" = isStatic ? "daily" : view;
   const switchView = (next: "daily" | "weekly") => {
+    if (isStatic) return;
     setView(next);
     if (typeof window !== "undefined") {
       history.replaceState(null, "", next === "daily" ? "/app/daily-brief" : "/app/daily-brief#weekly");
@@ -266,7 +274,7 @@ export function DailyBriefPage() {
   const { data, isFetching } = useQuery<DailyBriefMetasResponse>({
     queryKey: ["daily-brief-metas"],
     queryFn: () => api.dailyBriefMetas(60),
-    enabled: view === "daily",
+    enabled: activeView === "daily",
   });
   const briefs = data?.briefs ?? [];
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -275,7 +283,7 @@ export function DailyBriefPage() {
   const { data: detail, isFetching: isFetchingDetail } = useQuery<DailyBriefDetailResponse>({
     queryKey: ["daily-brief", selectedMeta?.id ?? 0],
     queryFn: () => api.dailyBrief(selectedMeta?.id ?? 0),
-    enabled: view === "daily" && selectedMeta != null,
+    enabled: activeView === "daily" && selectedMeta != null,
   });
   const selected: DailyBrief | undefined = detail?.brief;
   // P2/P3: 選択中ブリーフの補足コンテキスト (24h 活動アクター + 今週の予測)。
@@ -283,7 +291,7 @@ export function DailyBriefPage() {
   const { data: ctx } = useQuery<BriefContextResponse>({
     queryKey: ["brief-context", selectedMeta?.generated_at ?? ""],
     queryFn: () => api.briefContext(selectedMeta?.generated_at ?? ""),
-    enabled: view === "daily" && !!selectedMeta,
+    enabled: activeView === "daily" && !!selectedMeta,
   });
   const hasPayload =
     !!selected?.payload &&
@@ -301,28 +309,30 @@ export function DailyBriefPage() {
         subtitle="毎日 06:30 の朝刊 (状況総括 + SIR 24h focus) と 19:30 の夕刊 (状況更新)。Discord には要点のみを配信し、全文はここで読む。週次は「あの週、何が起きていたか」の過去参照。"
       />
 
-      <div className="flex border-b border-border-subtle">
-        <button onClick={() => switchView("daily")} className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${view === "daily" ? "text-accent-hover border-accent font-semibold" : "text-fg-muted hover:text-fg border-transparent"}`}>
-          日次 (朝刊 / 夕刊)
-        </button>
-        <button onClick={() => switchView("weekly")} className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${view === "weekly" ? "text-accent-hover border-accent font-semibold" : "text-fg-muted hover:text-fg border-transparent"}`}>
-          週次振り返り
-        </button>
-      </div>
+      {!isStatic && (
+        <div className="flex border-b border-border-subtle">
+          <button onClick={() => switchView("daily")} className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${activeView === "daily" ? "text-accent-hover border-accent font-semibold" : "text-fg-muted hover:text-fg border-transparent"}`}>
+            日次 (朝刊 / 夕刊)
+          </button>
+          <button onClick={() => switchView("weekly")} className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${activeView === "weekly" ? "text-accent-hover border-accent font-semibold" : "text-fg-muted hover:text-fg border-transparent"}`}>
+            週次振り返り
+          </button>
+        </div>
+      )}
 
-      {view === "weekly" && <WeeklyRetrospectView />}
+      {activeView === "weekly" && <WeeklyRetrospectView />}
 
-      {view === "daily" && isFetching && briefs.length === 0 && (
+      {activeView === "daily" && isFetching && briefs.length === 0 && (
         <div className="text-fg-subtle text-sm">読み込み中…</div>
       )}
 
-      {view === "daily" && !isFetching && briefs.length === 0 && (
+      {activeView === "daily" && !isFetching && briefs.length === 0 && (
         <div className="text-fg-subtle text-sm p-10 text-center border border-dashed border-border-default rounded-lg">
           まだ日次ブリーフがありません。次回の朝刊 (06:30) / 夕刊 (19:30) から表示されます。
         </div>
       )}
 
-      {view === "daily" && briefs.length > 0 && (
+      {activeView === "daily" && briefs.length > 0 && (
         <div className="space-y-5">
           {/* 時間ナビ (週次と同じ作法: ← 前 / 期間ラベル / 次 →) */}
           <div className="flex flex-wrap items-center justify-end gap-2">

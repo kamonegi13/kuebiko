@@ -13,6 +13,7 @@ import { pageContainer } from "../components/Page";
 import { SectionHeading } from "../components/SectionHeading";
 import { ControlBar, Seg } from "../components/Shell";
 import { SynthesisProse } from "../components/SynthesisProse";
+import { useCapability } from "../hooks/useCapability";
 import { BasisView, ReviewView } from "../components/tabs/SynthesisTab";
 import { PirListPage } from "./PirListPage";
 import { DetailDrawer, type DrawerContent } from "./threatSituation/DetailDrawer";
@@ -79,9 +80,16 @@ function parseInitialParams(): {
 }
 
 export function ThreatSituationPage() {
+  const cap = useCapability();
+  const isStatic = cap.mode === "static";
   const initial = parseInitialParams();
   const [view, setView] = useState<ViewMode>(initial.view);
-  const [basisSub, setBasisSub] = useState<BasisSubMode>(initial.sub);
+  const [basisSub, setBasisSub] = useState<BasisSubMode>(isStatic ? "basis" : initial.sub);
+  const effectiveBasisSub: BasisSubMode = isStatic ? "basis" : basisSub;
+  const visibleBasisItems = isStatic ? BASIS_ITEMS.filter((b) => b.v !== "review") : BASIS_ITEMS;
+  const visibleModeItems = isStatic
+    ? MODE_ITEMS.map((m) => (m.v === "basis" ? { ...m, label: "根拠" } : m))
+    : MODE_ITEMS;
   const [period, setPeriod] = useState<ActivePeriod>(initial.period);
   const [selectedIso, setSelectedIso] = useState<string>(initial.nationIso);
   const [drawer, setDrawer] = useState<DrawerContent | null>(() =>
@@ -93,7 +101,7 @@ export function ThreatSituationPage() {
     const sp = new URLSearchParams(window.location.search);
     if (view === "overview") sp.delete("view");
     else sp.set("view", view);
-    if (view === "basis" && basisSub === "review") sp.set("sub", "review");
+    if (view === "basis" && effectiveBasisSub === "review") sp.set("sub", "review");
     else sp.delete("sub");
     if (period === "daily") sp.delete("period");
     else sp.set("period", period);
@@ -107,7 +115,7 @@ export function ThreatSituationPage() {
     if (`${window.location.pathname}${window.location.search}${hash}` !== nextUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [view, basisSub, period, selectedIso, drawer]);
+  }, [view, effectiveBasisSub, period, selectedIso, drawer]);
 
   const { data: qData, isLoading: qLoading, error: qError } = useQuery({
     queryKey: ["questions"],
@@ -165,9 +173,11 @@ export function ThreatSituationPage() {
     <div className="flex flex-col" data-has-control-bar="">
       {/* Shell.tsx と同一の全幅フラット ControlBar + Seg */}
       <ControlBar>
-        <Seg items={MODE_ITEMS} value={view} onChange={setView} />
+        <Seg items={visibleModeItems} value={view} onChange={setView} />
         {view !== "sir" && <Seg items={PERIOD_ITEMS} value={period} onChange={setPeriod} />}
-        {view === "basis" && <Seg items={BASIS_ITEMS} value={basisSub} onChange={setBasisSub} />}
+        {view === "basis" && visibleBasisItems.length > 1 && (
+          <Seg items={visibleBasisItems} value={effectiveBasisSub} onChange={setBasisSub} />
+        )}
         {latestSyn && view === "overview" && (
           <span className="hidden sm:inline ml-auto text-[12px] text-fg-subtle tnum">
             {period === "daily" ? "日次" : "週次"}現況 {latestSyn.period_start.slice(0, 10)} 〜{" "}
@@ -331,7 +341,7 @@ export function ThreatSituationPage() {
         )}
 
         {view === "basis" && (
-          basisSub === "basis" ? <BasisView periodTypeOverride={period} /> : <ReviewView />
+          effectiveBasisSub === "basis" ? <BasisView periodTypeOverride={period} /> : <ReviewView />
         )}
 
         {view === "sir" && (

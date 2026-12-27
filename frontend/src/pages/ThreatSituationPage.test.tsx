@@ -515,4 +515,21 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     fireEvent.click(screen.getByRole("button", { name: /中国の国家アクターは事前配置を進めているか/ }));
     expect(await screen.findByRole("dialog", { name: "問いの詳細" })).toBeTruthy();
   });
+
+  it("static hides the review tab", async () => {
+    vi.stubEnv("VITE_MIRROR", "1");
+    window.history.replaceState(null, "", "/app/threat-situation?view=basis&sub=review");
+    vi.stubGlobal("fetch", mockResponses());
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ThreatSituationPage />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "点検 (情勢台帳)" })).toBeNull();
+    vi.unstubAllEnvs();
+    window.history.replaceState(null, "", "/app/threat-situation");
+  });
 });
