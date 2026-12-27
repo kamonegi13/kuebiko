@@ -197,6 +197,16 @@ flags:
     同じ 117 組で v3 は 外す側の別 97.2%・抑止のまま側の同一 86.4% (v2 は 98.2%・66.1%)・AUC 0.975 (v2 は 0.914)・残る抑止の誤り (重み付き) 8.9% (v2 22.9%)。事前登録の
     2 条件を満たす。適用は利用者判断'
   doc: docs/replay_prereg/dedup_suppression_1212.md §5
+- name: DEDUP_VICTIM_CONFLICT
+  code_default: shadow
+  prod_expected: shadow
+  values: off|shadow|1
+  state: shadow
+  decide_by: '2027-01-15'
+  decision: 見出し一致抑止で被害組織が食い違う候補を影で記録 (AN-01)
+  evidence_source: shadow_event:dedup_victim_conflict
+  judge_cmd: 'manual: docs/design/coherence_1227/02_detail/analysis.md AN-01'
+  doc: docs/design/coherence_1227/02_detail/analysis.md#AN-01
 - name: DEEPDIVE_ML_PREFILTER
   code_default: ''
   prod_expected: ''

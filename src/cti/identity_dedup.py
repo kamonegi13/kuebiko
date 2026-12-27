@@ -224,6 +224,52 @@ def check_cve_duplicate(
     return None
 
 
+def _check_content_victim_conflict(
+    *,
+    msg: BriefingMessage,
+    art_id: str,
+    prior_article_id: str,
+    dedup_repo: RunHistoryRepository,
+) -> bool:
+    """content_dedup の一致で被害組織が食い違うか判定し、shadow 記録・解除を行う (AN-01)。
+
+    戻り値 True = 抑止を解除 (DEDUP_VICTIM_CONFLICT=1 かつ食い違い)。例外は警告して False。
+    """
+    from src.eventnews.same_event import victims_conflict
+    from src.tools import env
+
+    mode = env.flag("DEDUP_VICTIM_CONFLICT", "shadow").strip().lower()
+    if mode == "off":
+        return False
+    raw_new = (msg.metadata or {}).get("victim_orgs") or []
+    new_orgs = [str(v) for v in raw_new] if isinstance(raw_new, list | tuple) else []
+    if not new_orgs:
+        return False
+    try:
+        prior_orgs = dedup_repo.entities_for_articles(
+            [prior_article_id], entity_type="victim_org"
+        ).get(prior_article_id, [])
+        if not victims_conflict(new_orgs, prior_orgs):
+            return False
+        applied = mode == "1"
+        _log.info(
+            "dedup_victim_conflict",
+            article_id=art_id,
+            prior_article_id=prior_article_id,
+            layer="content",
+            applied=applied,
+        )
+        return applied
+    except Exception as e:  # noqa: BLE001
+        _log.warning(
+            "dedup_victim_conflict_check_failed",
+            article_id=art_id,
+            prior_article_id=prior_article_id,
+            error=f"{type(e).__name__}: {e}",
+        )
+        return False
+
+
 def check_content_duplicate(
     *,
     msg: BriefingMessage,
@@ -260,6 +306,13 @@ def check_content_duplicate(
         )
         return None
     if content_dup is None:
+        return None
+    if _check_content_victim_conflict(
+        msg=msg,
+        art_id=art_id,
+        prior_article_id=content_dup.article_id,
+        dedup_repo=dedup_repo,
+    ):
         return None
     _info(
         "content_dedup_skipped",

@@ -82,6 +82,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "denied_victim_fill_shadow",
     # 12-28: AN-21 毎時 refresh での割当関門 (LEDGER_REFRESH_GATE=shadow)
     "ledger_refresh_gate_would_drop",
+    # 12-28: AN-01 見出し一致の抑止で被害組織が食い違う候補 (DEDUP_VICTIM_CONFLICT=shadow)
+    "dedup_victim_conflict",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 
