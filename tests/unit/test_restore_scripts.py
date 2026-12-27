@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 REHEARSAL_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "restore_rehearsal.sh"
+RESTORE_DB_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "restore_db.sh"
 
 
 def _write_exe(path: Path, body: str) -> None:
@@ -166,3 +167,85 @@ def test_rehearsal_passes_and_writes_ok_json(tmp_path: Path) -> None:
     assert ok_doc["file"] == dump.name
     assert ok_doc["tables"] == 3
     assert len(ok_doc["sha256"]) == 64
+
+
+def test_restore_failure_leaves_original_db_name(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    backups = repo / "data" / "backups"
+    backups.mkdir(parents=True)
+    (repo / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    dump = backups / "kuebiko_20261227_180000.dump"
+    dump.write_bytes(b"PGDMP-FAKE-DUMP")
+
+    log_file = tmp_path / "docker_calls.log"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _write_exe(
+        bin_dir / "docker",
+        f"""
+echo "$@" >> "{log_file}"
+if [ "$1" = "compose" ]; then
+  exit 0
+fi
+if [ "$1" = "exec" ]; then
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -i|-t|-it) shift ;;
+      -e) shift; shift ;;
+      *) break ;;
+    esac
+  done
+  # container name
+  shift
+  cmd="$1"
+  shift
+  case "$cmd" in
+    pg_restore)
+      for a in "$@"; do
+        if [ "$a" = "-l" ]; then
+          echo "1001; 0 0 TABLE DATA public articles kuebiko"
+          exit 0
+        fi
+      done
+      # Simulate pg_restore failure into kuebiko_restore
+      cat >/dev/null
+      exit 1
+      ;;
+    pg_dump)
+      printf "PGDMP-SAFETY"
+      exit 0
+      ;;
+    dropdb|createdb)
+      exit 0
+      ;;
+    psql)
+      cat >> "{log_file}.sql"
+      exit 0
+      ;;
+  esac
+fi
+exit 0
+""",
+    )
+
+    env = {
+        **os.environ,
+        "KUEBIKO_REPO": str(repo),
+        "KUEBIKO_DOCKER_BIN": str(bin_dir / "docker"),
+    }
+    res = subprocess.run(
+        ["/bin/bash", str(RESTORE_DB_SCRIPT), str(dump), "--yes"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 5, res.stderr
+    calls = log_file.read_text(encoding="utf-8")
+    assert "kuebiko_restore" in calls
+    # Must NEVER issue ALTER DATABASE RENAME when restore fails
+    sql_log = Path(f"{log_file}.sql")
+    assert not sql_log.exists() or "RENAME TO" not in sql_log.read_text(encoding="utf-8")
+    # Verify same pg_restore flags as rehearsal
+    assert "--no-owner --no-acl --single-transaction --exit-on-error" in calls

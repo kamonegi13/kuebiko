@@ -1,41 +1,220 @@
-#!/bin/sh
-# PostgreSQL バックアップからの復元 (Phase 0 F1)。
+#!/usr/bin/env bash
+# PostgreSQL バックアップからの安全な復元 (M5 / HO-07)。
+# 新しい DB (kuebiko_restore) へ復元・照合してから RENAME で切り替えるため、
+# 復元が途中で失敗しても元の kuebiko DB は無傷のまま残る。
 #
 # 使い方:
-#   ./scripts/restore_db.sh data/backups/kuebiko_YYYYMMDD_HHMMSS.dump
+#   scripts/restore_db.sh <file.dump|file.dump.age> [--yes] [--no-safety-dump]
+#   (.age の場合は環境変数 AGE_IDENTITY=<秘密鍵ファイル> が必要)
 #
-# 動作: postgres コンテナ内の pg_restore で、指定 dump を現在の kuebiko に
-#   上書き復元する (--clean --if-exists で既存オブジェクトを drop してから restore)。
-#   破壊的操作のため実行前に確認プロンプトを出す。
-#
-# 前提: postgres コンテナが稼働中であること。
-set -eu
+# 終了コード:
+#   0 = 成功
+#   2 = 引数 / ファイル不正
+#   3 = dump 検証の失敗
+#   4 = 安全 dump の失敗
+#   5 = 復元または照合の失敗 (元の DB は無傷)
+#   6 = DB 切替 (RENAME) の失敗
+#   7 = 起動確認の失敗
+export TZ=Asia/Tokyo
+set -uo pipefail
+umask 077
 
-DUMP="${1:-}"
-if [ -z "$DUMP" ]; then
-  echo "usage: $0 <dump-file>" >&2
-  echo "  例: $0 data/backups/kuebiko_20260607_033000.dump" >&2
+DUMP_ARG=""
+AUTO_YES=0
+NO_SAFETY_DUMP=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --yes) AUTO_YES=1; shift ;;
+    --no-safety-dump) NO_SAFETY_DUMP=1; shift ;;
+    -*)
+      echo "usage: $0 <file.dump|file.dump.age> [--yes] [--no-safety-dump]" >&2
+      exit 2
+      ;;
+    *)
+      if [ -z "$DUMP_ARG" ]; then
+        DUMP_ARG="$1"
+      else
+        echo "unexpected argument: $1" >&2
+        exit 2
+      fi
+      shift
+      ;;
+  esac
+done
+
+if [ -z "$DUMP_ARG" ]; then
+  echo "usage: $0 <file.dump|file.dump.age> [--yes] [--no-safety-dump]" >&2
   exit 2
 fi
-if [ ! -f "$DUMP" ]; then
-  echo "[restore] dump が見つかりません: $DUMP" >&2
-  exit 1
+
+if [ ! -f "$DUMP_ARG" ] || [ ! -r "$DUMP_ARG" ]; then
+  echo "[restore] dump ファイルが読めません: $DUMP_ARG" >&2
+  exit 2
 fi
 
+REPO="${KUEBIKO_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
+DOCKER="${KUEBIKO_DOCKER_BIN:-docker}"
 CONTAINER="${PG_CONTAINER:-postgres}"
 PGUSER="${PGUSER:-kuebiko}"
 PGDATABASE="${PGDATABASE:-kuebiko}"
+RESTORE_DB="${PGDATABASE}_restore"
+MARKER="${REPO}/data/maintenance_pause.json"
+BACKUPS_DIR="${REPO}/data/backups"
 
-echo "[restore] WARNING: 現在の '$PGDATABASE' を以下で上書きします (既存データは消えます):"
-echo "          dump      = $DUMP ($(du -h "$DUMP" | cut -f1))"
-echo "          container = $CONTAINER  db = $PGDATABASE"
-printf "続行しますか? 'yes' と入力: "
-read -r ans
-if [ "$ans" != "yes" ]; then
-  echo "[restore] 中止しました。"
-  exit 1
+TMP_DECRYPT=""
+cleanup() {
+  if [ -n "$TMP_DECRYPT" ] && [ -f "$TMP_DECRYPT" ]; then
+    rm -f "$TMP_DECRYPT"
+  fi
+}
+trap cleanup EXIT
+
+# 1. .age の場合は一時ファイルへ復号
+DUMP_FILE="$DUMP_ARG"
+case "$DUMP_ARG" in
+  *.age)
+    if [ -z "${AGE_IDENTITY:-}" ] || [ ! -r "${AGE_IDENTITY}" ]; then
+      echo "[restore] .age の復号には AGE_IDENTITY=<鍵ファイル> が必要です" >&2
+      exit 2
+    fi
+    TMP_DECRYPT="$(mktemp "${TMPDIR:-/tmp}/kuebiko_restore.XXXXXX")"
+    if ! age -d -i "$AGE_IDENTITY" -o "$TMP_DECRYPT" "$DUMP_ARG"; then
+      echo "[restore] age 復号に失敗しました" >&2
+      exit 2
+    fi
+    DUMP_FILE="$TMP_DECRYPT"
+    ;;
+esac
+
+# 2. pg_restore -l で TOC を検証
+TOC_OUT="$("$DOCKER" exec -i "$CONTAINER" pg_restore -l < "$DUMP_FILE" 2>/dev/null)" || {
+  echo "[restore] pg_restore -l が失敗しました (壊れた dump): $DUMP_ARG" >&2
+  exit 3
+}
+TOC_TABLES="$(printf '%s\n' "$TOC_OUT" | grep -c 'TABLE DATA' || true)"
+[ -n "$TOC_TABLES" ] || TOC_TABLES=0
+
+# 3. 確認入力
+if [ "$AUTO_YES" != "1" ]; then
+  echo "[restore] WARNING: '${PGDATABASE}' を新しい DB ('${RESTORE_DB}') へ復元してから切り替えます:"
+  echo "          dump      = $DUMP_ARG"
+  echo "          container = $CONTAINER  db = $PGDATABASE  tables = $TOC_TABLES"
+  printf "続行しますか? 'yes' と入力: "
+  read -r ans
+  if [ "$ans" != "yes" ]; then
+    echo "[restore] 中止しました。"
+    exit 2
+  fi
 fi
 
-echo "[restore] 復元中..."
-docker exec -i "$CONTAINER" pg_restore -U "$PGUSER" -d "$PGDATABASE" --clean --if-exists --no-owner < "$DUMP"
-echo "[restore] 完了。app を再起動して反映してください: docker compose restart kuebiko readonly"
+# 4. 保守の印 (mode=container, 120 分)
+mkdir -p "${REPO}/data" "$BACKUPS_DIR"
+NOW_S="$(date +%s)"
+UNTIL_S=$((NOW_S + 7200))
+TMP_M="${MARKER}.tmp.$$"
+printf '{"version":1,"mode":"container","since_epoch":%s,"until_epoch":%s,"reason":"restore_db","token":"restore-%s","stopped_jobs":[]}\n' \
+  "$NOW_S" "$UNTIL_S" "$$" > "$TMP_M"
+mv "$TMP_M" "$MARKER"
+
+# 5. 書き手コンテナを停止 (人が実行する復元手順)
+"$DOCKER" compose -f "${REPO}/docker-compose.yml" stop kuebiko readonly backup
+
+# 6. 安全 dump
+if [ "$NO_SAFETY_DUMP" != "1" ]; then
+  SAFETY_TS="$(date -u +%Y%m%d_%H%M%S)"
+  SAFETY_DUMP="${BACKUPS_DIR}/pre_restore_${SAFETY_TS}.dump"
+  if ! "$DOCKER" exec "$CONTAINER" pg_dump -U "$PGUSER" -Fc "$PGDATABASE" > "$SAFETY_DUMP"; then
+    echo "[restore] 安全 dump に失敗しました: $SAFETY_DUMP" >&2
+    exit 4
+  fi
+  if ! "$DOCKER" exec -i "$CONTAINER" pg_restore -l < "$SAFETY_DUMP" >/dev/null 2>&1; then
+    echo "[restore] 安全 dump の検証 (pg_restore -l) に失敗しました" >&2
+    exit 4
+  fi
+  echo "[restore] 安全 dump を保存しました: $SAFETY_DUMP"
+fi
+
+# 7. kuebiko_restore を作り直す
+if ! "$DOCKER" exec -e "PGOPTIONS=-c statement_timeout=60s" "$CONTAINER" \
+  dropdb --if-exists -U "$PGUSER" "$RESTORE_DB"; then
+  echo "[restore] dropdb ${RESTORE_DB} に失敗しました" >&2
+  exit 5
+fi
+if ! "$DOCKER" exec -e "PGOPTIONS=-c statement_timeout=60s" "$CONTAINER" \
+  createdb -U "$PGUSER" -O "$PGUSER" "$RESTORE_DB"; then
+  echo "[restore] createdb ${RESTORE_DB} に失敗しました" >&2
+  exit 5
+fi
+
+# 8. kuebiko_restore へ復元 (元の DB は一切触らない)
+if ! "$DOCKER" exec -i "$CONTAINER" \
+  pg_restore -U "$PGUSER" -d "$RESTORE_DB" --no-owner --no-acl --single-transaction --exit-on-error \
+  < "$DUMP_FILE"; then
+  echo "[restore] pg_restore が失敗しました。元の DB '${PGDATABASE}' は無傷です。" >&2
+  exit 5
+fi
+
+psql_restore() {
+  "$DOCKER" exec -e "PGOPTIONS=-c statement_timeout=60s" "$CONTAINER" \
+    psql -U "$PGUSER" -d "$RESTORE_DB" -At -c "$1" 2>/dev/null | tr -d '[:space:]'
+}
+
+# 9. 照合
+RESTORED_TABLES="$(psql_restore "select count(*) from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")"
+ARTICLES_CNT="$(psql_restore "select count(*) from articles")"
+CFG_CNT="$(psql_restore "select count(*) from app_config_versions")"
+
+case "$RESTORED_TABLES" in ''|*[!0-9]*) RESTORED_TABLES=-1 ;; esac
+case "$ARTICLES_CNT" in ''|*[!0-9]*) ARTICLES_CNT=0 ;; esac
+case "$CFG_CNT" in ''|*[!0-9]*) CFG_CNT=0 ;; esac
+
+if [ "$RESTORED_TABLES" -ne "$TOC_TABLES" ] || [ "$ARTICLES_CNT" -le 0 ] || [ "$CFG_CNT" -le 0 ]; then
+  echo "[restore] 照合失敗 (tables=${RESTORED_TABLES}/${TOC_TABLES} articles=${ARTICLES_CNT} config=${CFG_CNT})。元の DB '${PGDATABASE}' は無傷です。" >&2
+  exit 5
+fi
+
+# 10. 切替 (RENAME)
+OLD_DB="${PGDATABASE}_old_$(date -u +%Y%m%d_%H%M%S)"
+SWAP_SQL="SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('${PGDATABASE}', '${RESTORE_DB}') AND pid <> pg_backend_pid();
+ALTER DATABASE \"${PGDATABASE}\" RENAME TO \"${OLD_DB}\";
+ALTER DATABASE \"${RESTORE_DB}\" RENAME TO \"${PGDATABASE}\";"
+
+if ! printf '%s\n' "$SWAP_SQL" | "$DOCKER" exec -i -e "PGOPTIONS=-c statement_timeout=60s" "$CONTAINER" \
+  psql -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 >/dev/null; then
+  echo "[restore] DB 切替 (RENAME) に失敗しました" >&2
+  exit 6
+fi
+
+# 11. コンテナ起動と healthy 待機
+if ! "$DOCKER" compose -f "${REPO}/docker-compose.yml" up -d kuebiko readonly backup; then
+  echo "[restore] コンテナ再起動に失敗しました" >&2
+  exit 7
+fi
+
+healthy=0
+waited=0
+while [ "$waited" -lt 180 ]; do
+  st="$("$DOCKER" inspect -f '{{.State.Health.Status}}' kuebiko 2>/dev/null || echo starting)"
+  if [ "$st" = "healthy" ]; then
+    healthy=1
+    break
+  fi
+  sleep 2
+  waited=$((waited + 2))
+done
+
+if [ "$healthy" != "1" ]; then
+  echo "[restore] kuebiko が 180 秒以内に healthy になりませんでした" >&2
+  exit 7
+fi
+
+rm -f "$MARKER"
+
+# 12. 戻し方と旧 DB の削除手順を表示 (自動では消さない)
+echo "[restore] 復元が完了しました (${PGDATABASE} ← ${DUMP_ARG})"
+echo "[restore] 元に戻す場合:"
+echo "  docker exec postgres psql -U ${PGUSER} -d postgres -c 'ALTER DATABASE \"${PGDATABASE}\" RENAME TO \"${PGDATABASE}_failed\";'"
+echo "  docker exec postgres psql -U ${PGUSER} -d postgres -c 'ALTER DATABASE \"${OLD_DB}\" RENAME TO \"${PGDATABASE}\";'"
+echo "[restore] 問題ないことを確認したら旧 DB を手動で削除してください:"
+echo "  docker exec postgres psql -U ${PGUSER} -d postgres -c 'DROP DATABASE \"${OLD_DB}\";'"
