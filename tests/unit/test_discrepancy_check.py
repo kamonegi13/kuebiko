@@ -25,7 +25,7 @@ def _member(aid: str, feed: str, summary: str, body: str = "") -> MemberArticle:
         anchor_ts=datetime(2026, 12, 27, tzinfo=UTC),
         summary=summary,
         body=body or summary,
-        entities={},
+        entities=frozenset(),
     )
 
 

@@ -431,7 +431,7 @@ class TestPlaywrightInitLock:
                 ext._ensure_playwright(),
                 ext._ensure_playwright(),
             )
-            assert results == [True, True, True]
+            assert list(results) == [True, True, True]
             assert starts == 1
             assert launches == 1
         finally:

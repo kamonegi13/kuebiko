@@ -166,7 +166,7 @@ def ml(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     async def _legacy(_r: Any, p: Any) -> Any:
         return p
 
-    monkeypatch.setattr(job.one_path_live, "plan_or_legacy", _legacy)
+    monkeypatch.setattr(one_path_live, "plan_or_legacy", _legacy)
     return monkeypatch
 
 

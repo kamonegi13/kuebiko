@@ -631,7 +631,7 @@ class ContentExtractor:
             pw_obj: object | None = None
             try:
                 pw_obj = await async_playwright().start()
-                browser = await pw_obj.chromium.launch(  # type: ignore[attr-defined]
+                browser = await pw_obj.chromium.launch(
                     headless=True,
                     args=[
                         "--disable-blink-features=AutomationControlled",

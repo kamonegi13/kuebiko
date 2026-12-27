@@ -61,6 +61,7 @@ _ORIGINS = (ORIGIN_CLUSTER, ORIGIN_EXPANDED, ORIGIN_PAST_CONTEXT)
 _PROB_DIGITS = 4
 _LOGGED_IDS_MAX = 60
 
+
 def seed_e2_enabled() -> bool:
     """``LEDGER_SEED_E2`` (既定 1)。``0`` のとき E2 の除外を止める (問いの記録は続ける)。"""
     return os.environ.get(SEED_E2_ENV, "1").strip() != "0"

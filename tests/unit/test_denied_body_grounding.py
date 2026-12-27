@@ -136,7 +136,7 @@ async def _run(
         )
     pub = DiscordPublisher(webhook_url="https://discord.example/hook", username="test")
     embeds = [
-        pub._compose_description(msg),  # type: ignore[arg-type]
+        pub._compose_description(msg),
         pub._build_compact_text(msg) if hasattr(pub, "_build_compact_text") else "",
     ]
     return msg, embeds

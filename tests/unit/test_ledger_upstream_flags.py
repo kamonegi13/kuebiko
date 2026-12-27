@@ -168,9 +168,7 @@ class TestStrongAnchor:
         # 表記ゆれ (Inc. -> Corp.) や CVE 共有は止めない
         same_org = _art(frozenset({"actor:safepay", "victim_org:Thermalex Corp."}))
         assert not strong_anchor_blocks((sit, "anchor"), same_org, run=run)
-        same_cve = _art(
-            frozenset({"actor:safepay", "cve:CVE-2026-1", "victim_org:kokensha.jp"})
-        )
+        same_cve = _art(frozenset({"actor:safepay", "cve:CVE-2026-1", "victim_org:kokensha.jp"}))
         sit_with_cve = SituationKeys(
             row=sit.row,
             strong=sit.strong | {"cve:CVE-2026-1"},

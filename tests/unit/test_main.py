@@ -2479,9 +2479,7 @@ class TestJapanWatchPushConfirmed:
         pipeline_cfg: PipelineConfig,
         app_cfg: Any,
     ) -> None:
-        result, pubs = await self._run(
-            monkeypatch, template, pipeline_cfg, app_cfg, impact=""
-        )
+        result, pubs = await self._run(monkeypatch, template, pipeline_cfg, app_cfg, impact="")
         assert result.posted == 0
         assert _post_mock(pubs["japan_watch"]).call_count == 0
 

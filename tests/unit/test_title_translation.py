@@ -287,9 +287,12 @@ class TestTitleGroundingPolicy:
             trust_input_title=True,
             base_fallback_ok=True,
         )
-        assert ungrounded_title_tokens(
-            "Microsoft CEO Nadella 氏、AI セキュリティ防御を演算コスト課金へ", grounding
-        ) == []
+        assert (
+            ungrounded_title_tokens(
+                "Microsoft CEO Nadella 氏、AI セキュリティ防御を演算コスト課金へ", grounding
+            )
+            == []
+        )
         assert fallback_ok is False
 
     def test_chinese_source_still_blocks_fallback_even_with_ungrounded_brand(self) -> None:

@@ -318,7 +318,8 @@ def refresh_cvss(
             cvss = _parse_cvss(payload)
             vendors, products = _parse_cpe(payload)
             source = "nvd"
-            # NVD は新規 CVE の採点が数週遅れるため、未採点時は CVE.org (CNA/ADP 公式) へフォールバック。
+            # NVD は新規 CVE の採点が数週遅れるため、未採点時は
+            # CVE.org (CNA/ADP 公式) へフォールバック。
             if cvss is None:
                 try:
                     cveorg_payload = _fetch_cveorg(cve)

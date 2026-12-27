@@ -52,7 +52,6 @@ async def test_denied_short_item_skips_thin_probe(monkeypatch: pytest.MonkeyPatc
                 url=_url,
                 text="",
                 success=False,
-                method="failed",
                 failure_reason="host_blocked",
             )
 

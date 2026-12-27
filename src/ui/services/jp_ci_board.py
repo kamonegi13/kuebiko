@@ -125,9 +125,7 @@ def _load_ci_signals(con: Any, article_ids: list[str]) -> dict[str, dict[str, st
     return out
 
 
-def _eval_ci_flag(
-    *, aid: str, gate: str, legacy: bool, v2: bool, mode: CiSignalMode
-) -> bool:
+def _eval_ci_flag(*, aid: str, gate: str, legacy: bool, v2: bool, mode: CiSignalMode) -> bool:
     if mode == "0":
         return legacy
     if legacy != v2:

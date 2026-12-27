@@ -83,6 +83,7 @@ def is_covered_within_window(
 
 # ---------- 直近 within_hours の直接 DB 照合 (Step 3 投稿直前ゲート用) ----------
 
+
 def find_recent_victim_org_duplicate(
     repo: RunHistoryRepository,
     victim_orgs: Sequence[str],

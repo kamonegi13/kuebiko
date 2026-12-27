@@ -364,7 +364,6 @@ class TestDetectFastLlmRouting:
         claim = ClusterClaimWire(
             claim="新種ワイパーによる欧州電力への破壊活動",
             domain="cyber_incident",
-            article_ids=["a-new"],
         )
         slow = FakeLLM()  # 主 (31B 相当)。detect は渡さない
         fast = FakeLLM(cluster_claim=claim)  # 高速 (26B 相当)
@@ -558,7 +557,6 @@ class TestBuildEstimateStateful:
         cluster_claim = ClusterClaimWire(
             claim="新種ワイパーによる欧州電力への破壊活動",
             domain="cyber_incident",
-            article_ids=["a-new"],
         )
         ana = _WireAnalysis(
             evidence=[_WireEvidence(article_id="a-new", excerpt="破壊を確認", polarity="supports")],

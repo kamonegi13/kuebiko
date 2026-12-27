@@ -47,9 +47,7 @@ def frequent_entity_edges(
 
     uncapped = _join_entities_for(repo, list(inputs.members), {})
     originals = _original_titles(repo, list(inputs.members))
-    gate_titles = {
-        aid: f"{m.title}\n{originals.get(aid, '')}" for aid, m in inputs.members.items()
-    }
+    gate_titles = {aid: f"{m.title}\n{originals.get(aid, '')}" for aid, m in inputs.members.items()}
     digests = digest_articles(inputs, originals)
     pairs = frequent_entity_pairs(
         uncapped=uncapped,

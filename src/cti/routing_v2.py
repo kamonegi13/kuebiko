@@ -20,7 +20,7 @@ M3B_RULES: list[dict[str, Any]] = [
         "id": "V2.alert_defense_targeted",
         "label": "日本の防衛セクターが標的 (深刻さ不問)",
         "channel": "alert",
-        # 日本の防衛機関が標的の記事は深刻さを問わず alert へ (利用者判断 2026-10-10)。
+        # 重要分野の日本の組織が標的の記事は深刻さを問わず alert へ (利用者判断 2026-10-10)。
         "when": {
             "all": [
                 {"property": "jp", "op": "eq", "value": "targeted"},

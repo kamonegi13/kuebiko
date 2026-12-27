@@ -51,15 +51,15 @@ REGION_UNKNOWN: Final = "国不明"
 
 
 def region_label(region: str, kind_label: str) -> str:
-    return (
-        f"{kind_label} (国の記載なし)" if region == REGION_UNKNOWN else f"{region}の{kind_label}"
-    )
+    return f"{kind_label} (国の記載なし)" if region == REGION_UNKNOWN else f"{region}の{kind_label}"
 
 
 def _region_of(case: PatternCase) -> str:
     if case.is_japan:
         return REGION_JAPAN
     return REGION_OVERSEAS if case.has_country else REGION_UNKNOWN
+
+
 #: パターンになる最小の事案数
 MIN_PATTERN_CASES = 2
 #: 注目の単独事案の上限と、なれる最小の重さ (S3 = 2、大規模 + 万の位の件数 = 2)

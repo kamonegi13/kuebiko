@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from src.eventnews import runner
+from src.eventnews import generator, runner
 from src.eventnews.models import EventNewsDraft, FactItem, ItemState, MemberArticle
 from src.storage.run_history import RunHistoryRepository
 
@@ -28,14 +28,12 @@ def _member(aid: str, *, feed_title: str, feed_url: str, ts: datetime) -> Member
         anchor_ts=ts,
         summary=f"Summary text for {aid} about CVE-2026-9999 vulnerability.",
         body=f"Detailed body text for {aid} describing CVE-2026-9999 impact and mitigation.",
-        entities={"cve": ("CVE-2026-9999",)},
+        entities=frozenset({("cve", "CVE-2026-9999")}),
     )
 
 
 @pytest.mark.asyncio
-async def test_version_stores_source_ids(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_version_stores_source_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """_generate_version が select_members の順で source_ids を版に保存する。"""
     repo = RunHistoryRepository(db_path=tmp_path / "test.db")
     t1 = datetime(2026, 12, 27, 1, 0, tzinfo=UTC)
@@ -115,7 +113,7 @@ async def test_version_stores_source_ids(
     ) -> EventNewsDraft:
         return draft
 
-    monkeypatch.setattr(runner.gen, "generate_draft", _fake_generate)
+    monkeypatch.setattr(generator, "generate_draft", _fake_generate)
     monkeypatch.setattr(runner, "eventnews_split_discrepancy_on", lambda: False)
     monkeypatch.setattr(runner, "_rewrite_hints", lambda *a, **kw: [])
 

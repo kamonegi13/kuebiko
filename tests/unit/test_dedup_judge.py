@@ -140,7 +140,6 @@ async def test_cluster_skip_flag_off_keeps_hard_and_passes_cluster_and_intra_clu
             published=datetime.now(UTC),
             feed_title="feed",
             feed_url="https://example.com/feed",
-            source_type="rss",
         )
 
     arts = [

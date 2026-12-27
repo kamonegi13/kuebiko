@@ -10,7 +10,12 @@ docs/actor_mission_threat_design.md §4.7 の受け入れ基準をコードと�
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from src.cti.actor_normalizer import ActorAlias
+from src.storage.records import DEFAULT_DB_PATH
 from src.ui.services.actor_threat import (
     JP_SUSTAINED_MIN,
     ActorThreatAssessment,
@@ -326,7 +331,7 @@ class TestNonStateFamilies:
 
 class TestAssessmentSwrCache:
     def test_expired_cache_returns_stale_immediately_and_refreshes_in_background(
-        self, monkeypatch
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         import threading
         import time
@@ -342,7 +347,9 @@ class TestAssessmentSwrCache:
         done = threading.Event()
         calls = 0
 
-        def fake_compute(*, db_path=at.DEFAULT_DB_PATH, force_fresh_snapshot=False):
+        def fake_compute(
+            *, db_path: Path = DEFAULT_DB_PATH, force_fresh_snapshot: bool = False
+        ) -> object:
             nonlocal calls
             calls += 1
             time.sleep(0.05)
