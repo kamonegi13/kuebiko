@@ -1,11 +1,11 @@
 # システムが誘発する誤り: 全 step の棚卸しと元を断つ設計 (IS-)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — 仕組みが誘う誤り（全 step の総点検）。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
-> 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
+> 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 ## 要約
 - `STEP_REGISTRY` の 38 step をすべて棚卸しした。
-- 影響が大きいもの: (1) 悪用が確認されていない脆弱性の 57% に攻撃手法 T1190 が付く。(2) 値を持つ intent の 43% が確度 low。(3) 台帳の証拠評価は本文の先頭 4000 字しか読まない (本文の 34% が超える)。(4) 翻訳は上限で切れた訳を完訳として保存する。
+- 影響が大きいもの: (1) 悪用の語が本文に無い脆弱性の公表の 42% に攻撃手法 T1190 が付く (181 件中 76)。(2) 値を持つ intent の 43% が確度 low。(3) 台帳の証拠評価は本文の先頭 4000 字しか読まない (本文の 34% が超える)。(4) 翻訳は上限で切れた訳を完訳として保存する。
 - 学習と本番の違いで新しく見つけたもの: 見出し翻訳は、教師にある system 文を本番が送っていない。
 - 再生は [inducement.md](inducement.md) の M14「再生の手順」を使う (`scripts/replay_generation.py`、`scripts/prod_pause.sh` の中で実行、結果は `data/eval/replay/<日付>_<名前>/report.json`、旗の `evidence_source=file:…/report.json`)。ここでは定義しない。各項目の「合格」は M14 の合格の線に足す条件で、標本は各項目の指定を使う。旗の登録の欄は M14 の表。
 - 学習した入力を変える直しは、すべて旗 (既定 off、state=judging、decide_by、evidence_source、judge_cmd) で入れる。
@@ -18,14 +18,14 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 
 | step | 枠 | prompt / rubric | 入力の組み立て | 出力 | 切り | 上限 | 後処理 | 学習 | 一致 |
 |---|---|---|---|---|---|---|---|---|---|
-| article_summary ★ | S | briefing/summarizer.j2 / summarizer_rubric v8 | briefing.py:225-245 | SummaryOutput | 本文 40000 (先頭) | 4096 / 拒否 800 | 暴走の作り直し、繰り返し、メタ文、clamp | 884 | 229/229 行 |
+| article_summary ★ | S | briefing/summarizer.j2 / summarizer_rubric v8 (= v8r8) | briefing.py:225-245 | SummaryOutput | 本文 40000 (先頭) | 4096 / 拒否 800 | 暴走の作り直し、繰り返し、メタ文、clamp | 884 | 229/229 行 |
 | ioc_llm_verify | S | inline / ioc_llm_verifier_rubric | ioc_llm_verifier.py | 判定の一覧 | CVE 数の上限、context 200 (先頭) | 3000 | 抽出の除外 | 182 | 14/14 行 |
 | judgment_classify | S | inline / judgment_rubric v3 | build_judgment_prompt:340 | intent ほか。空・unknown あり | 本文 8000 (先頭) | 4096 | recap の日付の関門、出所の規則 | 352 | **7 行が違う** (LM-10) |
 | triage | S | triage_flat_rubric | _triage_content:141 | importance (3 値)、reason | 概要/本文 1500 (先頭) | 400 | 失敗は medium | 1008 | 933 行の前後が一致 (75 行は PIR 版) |
 | triage_geo_rescue | S | 同上 (flat) | filters._rescue_geopolitical | 同上 | 同上 | 400 | medium に抑える | 印なし | 同じ文面 (LM-08) |
-| geo_rescue_judge | S | logprob の問い | geo_rescue_judge.py | yes/no の確率 | 題+preview | 1 | しきい値・学習版 | 228 | 未照合 |
+| geo_rescue_judge | S | logprob の問い | geo_rescue_judge.py | yes/no の確率 | 題+preview | 1 | しきい値・学習版 | 228 | 固定部は一致 (教師の全行、5 巡目) |
 | dedup_cluster_judge | S | inline | dedup_judge.py:45 | verdict (unclear あり) | 題のみ | 4096 | None は取り込む | 154 | system 一致 |
-| pair_judge | S | inline | pair_judge.build_prompt:47 / pair_probe_v3 | same_event, reason | 要約 420 (生成の経路) | 512 | None = 判定なし | 64 / probe 94 | 未照合 |
+| pair_judge | S | inline | pair_judge.build_prompt:47 / pair_probe_v3 | same_event, reason | 要約 420 (生成の経路) | 512 | None = 判定なし | 64 / probe 94 | 固定部は一致 (教師の全行、5 巡目) |
 | event_kind | S | inline (SYSTEM_V2) | event_kind.py:146 | kind (other あり) | 要約 400 (先頭) | 4096 | 失敗は既定の種別 | 408 | system 一致。教師も 400 で切れている |
 | severity_axes | S | inline (PROMPT_BODY) | build_body_prompt | 9 欄。各欄に『分からないとき』 | 本文 12000 (切れた印つき) | 550 | 失敗は欠測 | 304 | 62/62 行 |
 | digest_deep_dive_select | N | digest/deep_dive_rubric | deep_dive_selector.py | 全候補に点 (必須) | 要約 600 | 12000 | しきい値で 0 件可、重複除去 | 336 | 97% |
@@ -35,13 +35,13 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | pir_daily_focus ★ | S | digest/pir_daily_focus.j2 / rubric v6.3 | pir_daily_focus.py | 節ごとの短文 | 段落の抜粋 | 1536 | claim の関門 (shadow) | 176 | content が確認 |
 | pir_llm_judge | S | llm_judge.compose_judge_prompt | build_judge_prompt:120 | matched, reason | 本文 2000 (先頭) | 400 | 失敗は翌日 | 399 | 4/4 行。教師も 2000 |
 | pir_spotlight ★ | N | spotlight/*.j2 / pir_spotlight_rubric | spotlight/generator.py | headline ほか | 要約 300、前回 600 | 3072/6144 | staged の検査 | 265 | 47% (中央値) |
-| actor_sync | N | inline | mitre_sync 系 | 提案 | MITRE の参照数 | 4096 | 人の承認 | 118 | 未照合 |
+| actor_sync | N | inline | mitre_sync 系 | 提案 | MITRE の参照数 | 4096 | 人の承認 | 118 | 固定部は一致 (教師の全行、5 巡目) |
 | relevance_jp_cascade | - | inline | - | bool | 400 | 400 | - | なし | 呼び手なし (LM-07) |
 | thin_body_judge | S | logprob | briefing の薄い本文 | 確率 | 600 未満だけ | 1 | しきい値 | 印なし | - |
-| pir_focus_claim_judge ★ | S | logprob | pir_daily_focus:157 | 確率 | - | 1 | shadow | 525 | 未照合 |
+| pir_focus_claim_judge ★ | S | logprob | pir_daily_focus:157 | 確率 | - | 1 | shadow | 525 | 固定部は一致 (教師の全行、5 巡目) |
 | assign_evidence_judge | gemma4 | logprob | assign_probe.py | 確率 | 要約 600 | 1 | しきい値 | 対象外 | - |
-| org_identity_judge | S | logprob/inline | org_identity.py | 確率 | 文脈 130 字 | 1 | shadow | 341 | 未照合 |
-| article_scope_judge | S | logprob | semantic_gates/article_scope | 選択 | - | 1 | shadow | 161 | 未照合 |
+| org_identity_judge | S | logprob/inline | org_identity.py | 確率 | 文脈 130 字 | 1 | shadow | 341 | 固定部は一致 (教師の全行、5 巡目) |
+| article_scope_judge | S | logprob | semantic_gates/article_scope | 選択 | - | 1 | shadow | 161 | 固定部は一致 (教師の全行、5 巡目) |
 | claim_direction_judge | S | logprob | semantic_gates/claim_direction | 選択 | - | 1 | shadow | 印なし | - |
 | subject_harm_judge | S | logprob | subject_harm.py | 確率 | 段落 1 つ | 1 | shadow | 印なし | - |
 | victim_record | S | inline | victim_record.py | 記録の一覧 | 本文 12000 | 4096 | - | 339 | 本番の呼び手なし |
@@ -74,9 +74,9 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | 12000 | severity_axes、victim_record | 5.5% | 47 / 5 | 軽い (切れた印あり) | そのまま |
 | 40000 | article_summary | 0.4% | 7 / 1 | 軽い | 切れた印を足す (IS-04 に含める) |
 | 100000 | 保存 | 0.1% | - | - | そのまま |
-| 要約 300/400/420/600 | spotlight、event_kind、pair、recap、deep_dive_select、assign | 86% / 72% / 69% / 47% が超える | 未測定 | はい | IS-05 |
+| 要約 300/400/420/600 | spotlight、event_kind、pair、recap、deep_dive_select、assign | 82% / 68% / 66% / 46% (30 日、9,121 件) | 4.9% / 4.0% / 3.9% / 2.4% が CVE を失う。更新の語は 9.5% / 7.3% / 7.0% / 4.5% | はい | IS-05 |
 | 題 90・媒体 18 | detect・nominate・status_synthesis の一覧 | 元の題の 10% が超える | - | はい | IS-05 |
-| 主張 120/200、抜粋 120 | claim の書き直し、claim_guard | 未測定 | - | 軽い | content の担当 |
+| 抜粋 120 (主張の 120/200 はログと理由の文字列だけ) | claim の書き直し (`claim_guard.py`) | 本番は切らない。反転の書き直しは全部 `with_direction=True` で抜粋を全文で渡す。120 字の切りは通らない分岐 (抜粋 12,701 件中 2,116 件が 120 字超) | - | いいえ | そのまま |
 | Discord の欄の上限 | 表示 | - | - | 表示の制約 | surfaces の担当 |
 
 ## 前のモデル向けの上限と、途中の出力の公開
@@ -87,7 +87,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 ## 誘発の一覧
 | ID | 型 | step / 成果物 | 影響 | 元の直し | 学習した入出力を変えるか | replay | 残す後段の検査 |
 |---|---|---|---|---|---|---|---|
-| IS-01 | I1/I6 | 要約の ATT&CK | 公表のみの脆弱性の 57% に T1190 | 指示を「観測した行動だけ」に | はい | 要る | 引用の関門は残す |
+| IS-01 | I1/I6 | 要約の ATT&CK | 悪用の記述が無い公表の 42% に T1190 | 指示を「観測した行動だけ」に | はい | 要る | 引用の関門は残す |
 | IS-02 | I4/I9 | 翻訳 | 上限到達 26 件/14 日が完訳扱い | 分割して訳し直す | いいえ | 不要 | 化けの関門は残す |
 | IS-03 | I4 | 台帳の ACH | 本文の 34% が後ろを読まれない | 構造を見る抜粋 | はい (入力の内容) | 要る | 引用の照合は残す |
 | IS-04 | I4 | triage・judgment・PIR 判定 | 12〜71% | 同じ抜粋の関数 | はい | 要る | なし |
@@ -98,7 +98,8 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | IS-09 | I1/I6 | judgment の intent | 値の 43% が low | 弱い推定を出させない | はい | 要る | - |
 | IS-10 | I1/I6 | 台帳の更新の欄 | 構造のみ | 0 件を許す、日本の含意は根拠がある時だけ | はい | 要る | - |
 | IS-11 | I1/I8 | 被害業種の「未知」 | 未知の印が 0/1404 | 使う側を退役 (JB-13) | いいえ | 不要 | - |
-| IS-12 | I1 | 既定値の寄せ (article_type→breaking、stance→factual、triage 失敗→medium) | 型 46% が breaking。誤りは未確認 | 直さない。測るだけ | - | - | - |
+| IS-12 | I1 | 既定値の寄せ (article_type→breaking、stance→factual、triage 失敗→medium) | 型 46% が breaking。題で 60 件読むと約 10% が別の型 | 直さない。測るだけ | - | - | - |
+| IS-13 | I8 | 学習した 8 step の固定部 | 教師の文が本番の今の prompt と違う | 一致の検査に登録、次の教師で直す | - | 次の教師 | - |
 
 効果を示せなかったもの: 見出し翻訳の参考要約からの混入、claim の書き直しの圧力 (I9)、PIR 判定の人格文。いずれも「仕組みのみ」。
 誘発が無いことを確かめたもの: 被害国・業種・都市・被害組織 (null の道がある。製品の提供元を被害者にした例は 0)、severity_axes (各欄に『分からないとき』)、dedup_judge (unclear がある)、assistant の回答 (データが無ければ述べる)。
@@ -107,10 +108,13 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 
 ## IS-01 脆弱性の公表に攻撃手法を付けさせている
 - 重大度・規模: HIGH・M　依存: M8、replay の仕組み　型: I1、I6
-- 現状: summarizer_rubric v8 の `mitre_techniques` の節が「低信頼度でも候補は列挙してよい」「明示が無くても挙動が読み取れれば mapping」「公開アプリ脆弱性悪用 → T1190」と指示する。14 日の category=vulnerability で、深刻さの軸が disclosed_only の 237 件中 136 件 (57%) に T1190 が保存されている (2026-12-27)。引用の関門は「引用が本文にあるか」を見るので、脆弱性の説明文を引けば通る。
+- 現状: summarizer_rubric v8 の `mitre_techniques` の節が「低信頼度でも候補は列挙してよい」「明示が無くても挙動が読み取れれば mapping」「公開アプリ脆弱性悪用 → T1190」と指示する。14 日の category=vulnerability で、深刻さの軸が disclosed_only の 237 件中 136 件 (57%) に T1190 が保存されている (2026-12-27)。ただしこの中には本文が悪用に触れる記事が含まれる。悪用の語が無い 181 件に絞ると 76 件 (42%)、悪用の語がある 97 件では 75 件。教師 (S の summary 884 行) は、脆弱性・注意喚起で T1190 の 46 行を全部読むと公表だけの行は約 7 行で、公表だけの行に対する付与は約 8% (3〜15%)。教師はこの癖を強くは持たない。元は指示の文と汎化。引用の関門は「引用が本文にあるか」を見るので、脆弱性の説明文を引けば通る。
 - 原因: 「後処理で絞る」前提の指示。公開版の最初のコミット b7deec8d より前の経緯は追えない。教師も同じ指示で作られている (I8)。
-- 変更:
-  1. 新 `config/prompts/summarizer_rubric_v9_ttp.yaml` (v8 の写し)。`mitre_techniques` の節を次に置き換える:
+- 変更の順 (V12): **先に決定論の腕を測り、線 (外した 40 件のうち実際の悪用を書くものが 2 件以下) を満たせば、それを出して下の指示文の変更は行わない**。
+  - 決定論の腕: 旗 `SUMMARY_TTP_AXIS_FILTER` (`0`|`shadow`|`1`、既定 0)。`src/ui/services/severity_axes_job.py` が軸を保存した後、`exploitation='disclosed_only'` の記事の `article_entities` から `ttp` の T1190 を外す (repo に消す関数を足す)。`shadow` は消さず event `ttp_axis_filter_would_drop` `{article_id}` を書く。`1` でも同じ event を書き、戻すときはそこから入れ直す。許可リストは `src/ops/shadow_event_sink.py`。
+  - テスト: `tests/unit/test_severity_axes_job.py::test_ttp_filter_shadow_keeps_entity`、`::test_ttp_filter_drops_only_t1190_for_disclosed_only`
+- 変更 (決定論の腕が線に届かないときの指示文の案):
+  1. 新 `config/prompts/summarizer_rubric_v9_ttp.yaml` (config_store の版 8 = `config/prompts/summarizer_rubric_v8r8.yaml` の写し。基の `summarizer_rubric.yaml` ではない)。`mitre_techniques` の節を次に置き換える:
      ```
      MITRE ATT&CK Technique ID。**記事が「実際に行われた攻撃の行動」として書いているものだけ**を挙げる。
      脆弱性の公表・修正・CVSS の説明だけで、悪用や攻撃の記述が無い記事は空配列。
@@ -136,7 +140,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
   WHERE x.exploitation='disclosed_only';
   ```
 - 戻し方: 旗を 0。
-- 完了の条件: replay 合格 → on → 上の値 → 既定に焼き込み (DB の版として保存)。
+- 完了の条件: replay 合格 → on → 上の値 → 既定に焼き込み (DB の版として保存)。 実験カード: verification.md V12。
 - 利用者の判断: 「脆弱性が許す行動」を別の意味として残すか。推奨 = 残さない (観測だけ)。残すなら欄を分ける設計が要り、出力の形が変わる。
 - コミット: `feat(prompts): add candidate summarizer rubric for observed-only techniques`
 
@@ -154,12 +158,13 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_body_translator.py::test_capped_chunk_is_split_and_retranslated`、`…::test_twice_capped_chunk_is_not_saved`
 - 確認: デプロイ後、ログ `translation_chunk_capped_split` が出る件数と `hit_token_cap` の件数が合う。
 - 戻し方: revert。
-- 完了の条件: 切れた出力が `body_ja` に入る経路が無い。
+- 完了の条件: 切れた出力が `body_ja` に入る経路が無い。 実験カード: verification.md V17。
 - 利用者の判断: なし
 - コミット: `fix(translation): never store a capped translation as complete`
 
 ## IS-03 台帳の証拠評価が本文の先頭しか読まない
 - 重大度・規模: HIGH・M　依存: replay　型: I4
+- 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。
 - 現状: `src/synthesis/grounded/passes.py:434` `truncate_body` は先頭 4000 字 (過去ソースは `pipeline.py:48` の 1500)。呼び手 `pipeline.py:114-116`、`stateful.py:443-445`。本文の 34% が 4000 を超え、151 件は CVE が、40 件は更新・訂正の行が後ろにだけある (30 日、2026-12-27)。引用の照合は全文で行うので、読ませていない所の証拠は出てこないだけで気付けない。
 - 原因: prompt の長さを字数で抑えた (b7deec8d)。
 - 変更:
@@ -179,7 +184,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_excerpt.py::test_short_text_unchanged`、`…::test_keeps_update_paragraph_at_end`、`…::test_keeps_paragraph_with_cve_after_cap`、`…::test_never_exceeds_cap`、`…::test_order_preserved_with_omission_mark`
 - 確認: 旗 on の 14 日後、ログ `ledger_excerpt` (元の長さ、採った段落数) があり、引用の破棄率が前の 14 日以下。
 - 戻し方: 旗を head。
-- 完了の条件: replay 合格して on。
+- 完了の条件: replay 合格して on。 実験カード: verification.md V10。
 - 利用者の判断: cap を上げる案 (8000) もある。推奨 = 選び方を変える (prompt が伸びない)。8000 の場合は S の 1 回の時間がほぼ倍。
 - コミット: `feat(tools): add structure-aware excerpt selection` → `feat(ledger): use it behind LEDGER_EXCERPT_MODE`
 
@@ -194,7 +199,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_excerpt.py::test_flag_off_matches_current_triage_prompt` (バイト一致)、`…::test_flag_on_uses_selector`
 - 確認: replay の結果ファイル。
 - 戻し方: 旗を空。
-- 完了の条件: step ごとに採否が記録される。
+- 完了の条件: step ごとに採否が記録される。 実験カード: verification.md V14。
 - 利用者の判断: なし
 - コミット: `feat(llm): optional structure-aware excerpts for judgement steps`
 
@@ -211,7 +216,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_text_budget.py::test_trim_ends_at_sentence`、`tests/unit/test_detect_prompt_titles.py::test_title_not_cut_at_90_when_enabled`
 - 確認: replay。
 - 戻し方: 旗を空。
-- 完了の条件: step ごとに採否。
+- 完了の条件: step ごとに採否。 実験カード: verification.md V15。
 - 利用者の判断: なし
 - コミット: `fix(prompts): cut summaries at sentence boundaries and stop cutting titles`
 
@@ -229,14 +234,14 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_provenance.py::test_salvaged_output_rejected_for_strict_step`、`…::test_salvaged_output_kept_for_allowed_step`
 - 確認: 7 日後、`llm_salvaged_used` と失敗の件数を数え、strict の step で失敗が 1% 未満。
 - 戻し方: 全 step を True。
-- 完了の条件: 救済した出力がログ無しに使われない。
+- 完了の条件: 救済した出力がログ無しに使われない。 実験カード: verification.md V18。
 - 利用者の判断: なし
 - コミット: `feat(llm): make truncated-JSON salvage an explicit per-step choice`
 
 ## IS-07 見出し翻訳の入力が教師と違う
 - 重大度・規模: MEDIUM・S　依存: replay　型: I8
 - 現状: `dataset_n21b_sft_v2` の見出し翻訳 200 行は system「あなたは CTI (サイバー脅威インテリジェンス) アナリスト向けの翻訳者です。指示に従い自然な日本語の見出し 1 行のみを出力してください。」を持つ。本番 `title_translation.py:199` は system を送らない。印 `[task: translate]` の位置も system と user で違う。
-- 原因: 教師の作成側だけが system を足した (推定)。一致を見る仕組みが無い (LM-10)。
+- 原因: 組み立て script が足した (確認: `data/mlx/n21b_teacher/assemble_n21b.py` :228 が `TITLE_SYS` を system に入れる。出力を作った `run_new_tasks.py` :118 は user 文だけを送る)。一致を見る仕組みが無い (LM-10)。
 - 変更:
   1. `title_translation.py` に `TITLE_SYSTEM_PROMPT` (上の文) を足し、旗 `TITLE_SYSTEM=1` のとき `generate(prompt, system=TITLE_SYSTEM_PROMPT, …)`。既定 0。対象は via_n の経路だけ (S の作り直しは変えない)。
   2. LM-10 の parity script に system 文の一致を足す。
@@ -245,7 +250,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_title_translation.py::test_via_n_sends_trained_system_when_enabled`
 - 確認: replay。
 - 戻し方: 旗を 0。
-- 完了の条件: on にして焼き込み。
+- 完了の条件: on にして焼き込み。 実験カード: verification.md V16。
 - 利用者の判断: なし
 - コミット: `fix(translation): send the trained system prompt for title translation`
 
@@ -258,14 +263,14 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `uv run pytest tests/unit` が通る。
 - 確認: grep が 0 件。
 - 戻し方: revert。
-- 完了の条件: 削除。
+- 完了の条件: 削除。 実験カード: verification.md V18。
 - 利用者の判断: なし
 - コミット: `refactor(cti): remove the unused LLM IOC completion`
 
 ## IS-09 弱い根拠でも intent を書かせている
 - 重大度・規模: MEDIUM・S　依存: replay、LM-10 の版 4　型: I1、I6
 - 現状: judgment_rubric v3 の intent の節が「弱い証拠を unknown に倒さない」。14 日で値のある 1,818 件のうち low が 780 件 (43%)、high は 126 件。geopolitical は 1,177 件中 549 件に付く。画面と件数の集計は low も同じに数える。
-- 原因: 意図して入れた指示 (過剰確信だけを禁じ、弱い根拠を unknown にしない)。判断分類の rubric と軸分類の prompt の両方にある。理由の記録は確認していない。
+- 原因: 意図して入れた指示 (過剰確信だけを禁じ、弱い根拠を unknown にしない)。判断分類の rubric と軸分類の prompt の両方にある。理由の記録はこのリポジトリに無い (この指示は公開版の最初の commit から在る)。
 - 変更 (候補の文): 該当の文 (`config/prompts/judgment_rubric.yaml:66-70` と同じ内容の DB の節) を次に置き換える。`cti/analysis_axes_classifier.py:89` の同じ文は、呼び手があれば同じ旗で直す:
   「記事に動機を推定できる具体的な事実 (標的の選び方、盗んだ物、要求、声明、当局の帰属) が無ければ unknown。unknown は正しい答え。事実が 1 つだけで弱いときは confidence=low。」
   版は LM-10 の版 4 と同じ形で保存の前に replay する。旗は `JUDGMENT_RUBRIC_CANDIDATE` (IS-01 と同じ型の override)。
@@ -274,21 +279,23 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_rubric_candidate.py::test_judgment_candidate_off_by_default`
 - 確認: on の 14 日後、low の割合。
 - 戻し方: 旗 0。
-- 完了の条件: 採否の記録。
+- 完了の条件: 採否の記録。 実験カード: verification.md V13。 表示や集計から `low` を外す腕は本設計では実装しない (読み手の列挙が要る。次の教師の課題)。
 - 利用者の判断: **要る**。(a) 弱い推定も欲しい (現状。直さない)、(b) 根拠がある時だけ。推奨 = (b)。ただし現行は意図した指示なので、replay の結果を見て決める。
 - コミット: `feat(prompts): candidate judgment rubric that allows unknown intent`
 
 ## IS-10 台帳の更新で欄を必ず埋めさせる
 - 重大度・規模: LOW・S　依存: IS-03 と同じ replay　型: I1、I6
-- 現状: ground_incremental の「key_assumptions / missing_evidence / indicators を各 1-3 件」と「implication: 日本の防衛・運用への意味」。欄が空でも正しい道が無い (implication は空可)。indicators は予測の元になる。影響は測っていない (仕組みのみ)。
+- 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。
+- 現状: ground_incremental の「key_assumptions / missing_evidence / indicators を各 1-3 件」と「implication: 日本の防衛・運用への意味」。欄が空でも正しい道が無い (implication は空可)。indicators は予測の元になる。教師 (S の ach 155 行、全件) は 3 欄を必ず 2〜3 件で埋め (0 件・1 件の行は無い)、implication も 155/155 で非空。implication が日本に触れる 102 行のうち 78 行は新着の証拠に日本の語が無い (43 行は前回の判定にも無い)。**教師がこの行動を教えている: はい**。
 - 原因: 分析の形をそろえる指示。
-- 変更: DB の ground_incremental_rubric の節 `closing_fields_instruction` を「各 0-3 件。書くことが無ければ空配列」に。`confidence_fields_*` の implication を「証拠に日本の組織・制度・利害が書かれているときだけ書く。無ければ空」に。IS-03 と同じ replay に候補の版として入れる (腕は分ける)。旗 `LEDGER_RUBRIC_CANDIDATE` (値 `0`|`empty_ok`、既定 0。IS-01 と同じ候補 override。候補の文は `config/prompts/ground_incremental_rubric_empty_ok.yaml`)。
+- 変更の順 (V11): 含意は**決定論の腕を本命**とする。旗 `LEDGER_IMPLICATION_GATE` (`0`|`1`、既定 0)。`src/synthesis/grounded/incremental.py` の組み立てで、新着ソースと前回の抜粋に日本の語 (verification.md の `J`) が無いときは、含意の指示文を消し、形からも `implication` を外して空文字で保存する。3 欄の「0-3 件」は下の指示文の案 (V11 の文言の腕)。
+- 変更 (指示文の案): DB の ground_incremental_rubric の節 `closing_fields_instruction` を「各 0-3 件。書くことが無ければ空配列」に。`confidence_fields_*` の implication を「証拠に日本の組織・制度・利害が書かれているときだけ書く。無ければ空」に。IS-03 と同じ replay に候補の版として入れる (腕は分ける)。旗 `LEDGER_RUBRIC_CANDIDATE` (値 `0`|`empty_ok`、既定 0。IS-01 と同じ候補 override。候補の文は `config/prompts/ground_incremental_rubric_empty_ok.yaml`)。
 - データの移行: なし
 - 学習との関係: **replay が要る**。
 - テスト: rubric の版の差が 3 節だけであること。
 - 確認: replay で空が許され、引用と判定が悪化しない。
 - 戻し方: 旗を 0。採用して DB の版に焼き込んだ後は、設定の版を戻す。
-- 完了の条件: 採否。
+- 完了の条件: 採否。 実験カード: verification.md V11。
 - 利用者の判断: implication を日本の意味に限り続けるか。推奨 = 上の条件つき。
 - コミット: `feat(prompts): let ledger update fields be empty`
 
@@ -302,13 +309,13 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: JB-13 のテスト。本書の追加なし。
 - 確認: JB-13 の確認 (grep が 0 件、テストが通る)。
 - 戻し方: JB-13 のコミットを revert。
-- 完了の条件: `uncategorized` を読むコードとジョブが残っていない (JB-13 の grep が 0 件、ジョブ一覧に `weekly-taxonomy-review` が出ない)。
+- 完了の条件: `uncategorized` を読むコードとジョブが残っていない (JB-13 の grep が 0 件、ジョブ一覧に `weekly-taxonomy-review` が出ない)。 実験カード: verification.md V18。
 - 利用者の判断: なし (JB-13 の中)。
 - コミット: JB-13 の `refactor: retire weekly taxonomy review` に含む。単独のコミットは無い。
 
 ## IS-12 既定値への寄せ (測るだけ)
 - 重大度・規模: LOW・S　依存: jobs M3　型: I1
-- 現状: prompt は「難しければ breaking」「迷ったら factual_report」と指示する。14 日の記事 (article_id ごとに最新の 1 行) で、article_type は 3,702 件中 breaking 1,987 件 (54%)、editorial_stance は 2,816 件中 factual_report 2,432 件 (86%) (2026-12-27。上の表の 46% は行単位の値)。triage の失敗は medium、event_kind の失敗は `other` になる。誤りの証拠は無い。
+- 現状: prompt は「難しければ breaking」「迷ったら factual_report」と指示する。14 日の記事 (article_id ごとに最新の 1 行) で、article_type は 3,702 件中 breaking 1,987 件 (54%)、editorial_stance は 2,816 件中 factual_report 2,432 件 (86%) (2026-12-27。上の表の 46% は行単位の値)。triage の失敗は medium、event_kind の失敗は `other` になる。5 巡目: 本番の breaking 60 件を題だけで読み (article_id の md5 順)、明らかに別の型は 6 件 (10%、95% 区間 5〜20%)。論評・分析が中心。
 - 原因: 値を必ず入れるための既定の指示と、失敗時に処理を止めないための既定値。
 - 変更: 生成は直さない。測るだけを足す。
   1. 新 `src/ops/default_value_share.py`: `check_default_value_share(repo, now) -> list[Finding] | None`。jobs M3 の型を使う。`MONITORS` に `default_value_share` として登録する。finding key は `content.default_value_share:<field>` (`article_type`、`editorial_stance`、`triage_fallback`)。
@@ -335,9 +342,36 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - テスト: `tests/unit/test_default_value_share.py::test_no_finding_below_threshold`、`…::test_finding_per_field_at_threshold`、`…::test_none_when_sample_too_small`
 - 確認: M3 の monitor 実行後、`health_findings` に異常が無いか、`content.default_value_share:` の行が割合つきである。
 - 戻し方: revert。
-- 完了の条件: monitor が `MONITORS` にあり、テストが通る。
+- 完了の条件: monitor が `MONITORS` にあり、テストが通る。 実験カード: verification.md V18。
 - 利用者の判断: なし
 - コミット: `feat(ops): monitor the share of default values in classification fields`
+
+## IS-13 教師の固定部が本番の今の prompt と違う step がある
+- 重大度・規模: MEDIUM・M　依存: LM-10　型: I8
+- 現状 (教師の全行を機械照合、2026-12-27。印と system の位置は全 step で一致):
+
+  | step (枠) | 違い | 行数 |
+  |---|---|---|
+  | judgment (S) | article_type の定義と event_date の行が DB 版 3 と違う (教師の作成 script が独自の文を持った。LM-10) | 352/352 |
+  | ioc_verify (S) | 教師は rubric v2 の 1 行を持つ。本番は版 1 で、v2 を読む呼び手が無い | 182/182 |
+  | ach (S) | 教師は本番に無い下書きの文 2 種を持ち、本番の版 7 の指示 5 行が無い。初回の ACH と常設の問いの行は 0 | 151〜155/155 |
+  | deep_dive_select (N) | 点の基準の 2 行が古い `deep_dive_rubric.j2` の文。本番は DB 版 5 | 336/336 |
+  | event_news (N) | 識別子の注意が v8 の長い箇条。本番の v9_slim は短い | 707/820 |
+  | synthesis の総括 (N) | 旧 3 欄の形。本番は pattern_note / entity_note / japan_note の分割で、新しい形の行は 0 | 旧 44/108、新 0 |
+  | translate (N) | 識別子の差し込みの指示行を持つ。本番は `TRANSLATE_IDENTIFIER_SLOTS=0` で送らない | 181/1161 |
+  | spotlight (N) | 本番の「台帳と矛盾させない」の行が無い | 265/265 |
+
+- 原因: 教師を本番の組み立て関数ではなく写した文面で作り、本番の文を後で変えても教師を見直す仕組みが無い。
+- 変更: 今のモデルは変えない (再学習は当面しない)。LM-10 の parity 検査に、上の各 step の「本番の固定行が教師に在るか」を step ごとに 1 件ずつ登録し、次の組み立ての関門に入れる。ioc_llm_verifier の版は、次の教師の前に v1 と v2 のどちらを本番にするか決める。
+- データの移行: なし
+- 学習との関係: 次の教師で直す (下の一覧)。
+- テスト: LM-10 の parity テストに step ごとの fixture を足す。
+- 確認: 次の組み立てで差が 0 行。
+- 戻し方: なし (検査の追加だけ)。
+- 完了の条件: 上の 8 step が検査に登録されている。
+- 利用者の判断: なし
+- コミット: `test(prompts): assert training frames match production prompts per step`
+- 出力の質への影響は測っていない (対の生成が要る)。
 
 ## 3 巡目の設計 の設計との関係
 - LM-01: 出力の形の測定はそのまま。IS-01 で mitre の欄が短くなるので、先に IS-01 の replay で長さも見る。

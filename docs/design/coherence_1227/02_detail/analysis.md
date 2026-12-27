@@ -1,10 +1,10 @@
 # 詳細設計: 分析の連鎖の整合 (AN)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — 分析の層どうしの整合。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
-> 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
+> 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 ## 要約
-1. 対象は AN-01〜AN-19 の 19 件と、仕組み M9 の (a) 同一事象・(b) 重要度・(d) 語彙の集合。
+1. 対象は AN-01〜AN-21 の 21 件と、仕組み M9 の (a) 同一事象・(b) 重要度・(d) 語彙の集合。
 2. M9(a) は「事象ニュースのアイテムが同一事象の記録」とし、古い判定は参照するか、役割を限って残す。
 3. M9(b) は重要度を「上げるだけ」で統一する。下げる変更は入れない。
 4. 2 巡目の調査 の訂正が 4 件ある。AN-01: victim_org 層は 12-25 の変更で主たる被害組織どうしの一致に限られた。最初の変更は content_dedup 層にする。
@@ -12,16 +12,17 @@
 6. AN-19: `malware_type` は記事・事象の詳細の entity 一覧が読む。書き込み専用ではないので変更しない。
 7. 新しい表は作らない (影の記録は `shadow_events`)。列は `articles` に 5 本、`event_items` に 1 本。
 8. 本番に入れる順は「記録 → 読んで確かめる → 有効化」。配信と公開に効くものは旗の既定を off か shadow にする。
-9. 利用者の判断: AN-05 (昇格の範囲と公開面)、AN-01 (抑止の解除)、AN-07 (critical_infra を含める)、AN-08 (表示の言い換えか宣言か)。
+9. 利用者の判断: AN-05 (昇格の範囲と公開面)、AN-01 (抑止の解除)、AN-07 (critical_infra を含める)、AN-08 (表示の言い換えか宣言か)、AN-21 (過去の証拠に弱い印を付けるか)、AN-20 (線を満たしたら拒否の解除を有効にするか)。
+9a. 12-27 の全件確認で結論が変わった: AN-02 と AN-03 は規則を変えない。AN-21 (台帳の自動割当が関門を通らない) を追加した。これを最初に直す。
 10. 旗はすべて M1 の `flag()` で読み、`config/runtime_flags.yaml` に登録する。監視は M3 の finding で出す。
-11. 旗の登録の欄 (M1)。詳細は次の表。shadow の旗のイベント名は `src/ops/shadow_event_sink.py` の許可リストに同じコミットで足す (`dedup_victim_conflict`、`same_event_negative_block`、`same_event_negative`、`followup_event_candidate`、`synthesis_pool_capped`、`content_gate_hit`)。`IMPORTANCE_TIER_CONSUMERS` (既定 '') と `SYNTHESIS_POOL_PER_EVENT` (既定 '0') は state off。`SUMMARY_IDENTIFIER_CHECK` は登録済みで値だけ変える。
+11. 旗の登録の欄 (M1)。詳細は次の表。shadow の旗のイベント名は `src/ops/shadow_event_sink.py` の許可リストに同じコミットで足す (`dedup_victim_conflict`、`followup_event_candidate`、`synthesis_pool_capped`、`content_gate_hit`、`merge_veto_name_lift`、`ledger_refresh_gate_would_drop`)。`IMPORTANCE_TIER_CONSUMERS` (既定 '') と `SYNTHESIS_POOL_PER_EVENT` (既定 '0') は state off。`SUMMARY_IDENTIFIER_CHECK` は登録済みで値だけ変える。
 
 | 旗 | code_default / prod_expected | values | state | decide_by | evidence_source | judge_cmd |
 |---|---|---|---|---|---|---|
 | `DEDUP_VICTIM_CONFLICT` | shadow | off\|shadow\|1 | shadow | 2027-01-15 | `shadow_event:dedup_victim_conflict` | `manual: 本書 AN-01` |
-| `SAME_EVENT_NEGATIVE` | shadow | off\|shadow\|1 | shadow | 2027-01-31 | `shadow_event:same_event_negative_block` | `manual: 本書 AN-02` |
+| `EVENTNEWS_VETO_JUDGED_NAMES` | shadow | off\|shadow\|1 | shadow | 2027-01-31 | `shadow_event:merge_veto_name_lift` | `manual: 本書 AN-20` |
+| `LEDGER_REFRESH_GATE` | shadow | off\|shadow\|1 | shadow | 2027-01-15 | `shadow_event:ledger_refresh_gate_would_drop` | `manual: 本書 AN-21` |
 | `FOLLOWUP_EVENT` | shadow | off\|shadow\|1 | shadow | 2027-01-31 | `shadow_event:followup_event_candidate` | `manual: 本書 AN-04` |
-| `EVENTNEWS_HUB_ORG` (案 B のときだけ) | off | off\|shadow\|1 | off | なし | `none` | `none` |
 | `RECAP_IDENTIFIER_CHECK` `FOCUS_NUMBER_CHECK` `FOCUS_REPETITION_CHECK` `SPOTLIGHT_NUMBER_CHECK` `LEDGER_IDENTIFIER_CHECK` `SYNTHESIS_IDENTIFIER_CHECK` (AN-13) | shadow | 0\|shadow\|1 | shadow | 2027-01-31 | `shadow_event:content_gate_hit` | `uv run python scripts/read_content_gate_hits.py --check <name>` |
 
 ## M9 の仕様
@@ -67,7 +68,7 @@ def effective_tier(triage: str, severity: str | None, relevant: bool) -> str:
 | 6 | S1・なし | low | 参考 |
 | なし | 深刻さなし | なし (triage のまま) | バッジを出さない |
 
-深刻さは triage が high/medium の記事にだけ付く (30 日の確認: low の S2/S3 は 0 件)。そのため実際に変わるのは「level 1 の medium が high になる」だけ (30 日で記事 394 件、約 13 件/日)。
+深刻さは triage が high/medium の記事にだけ付く (30 日の確認: low の S2/S3 は 0 件)。そのため実際に変わるのは「level 1 の medium が high になる」だけ (30 日で記事 387〜394 件、約 13 件/日)。
 
 ### 監視 (M9a の手順 i)
 `run_sameness_monitor(repo, now) -> list[Finding] | None` (jobs M3 の `Monitor.check` の形。`Monitor(name="sameness", …)` を `MONITORS` に登録する)。`run_weekly_fill_rate_audit` (`fill_rate_audit.py:855`) の後段で呼ぶ。key は jobs の予約表に載せた。
@@ -143,7 +144,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 | content_dedup | 被害の食い違いで解除 | 根の記事の `victim_org` | 解除して配信 | `dedup_victim_conflict` | 下の測定 |
 | identity の dedup_key / cve | そのまま (「同じ脆弱性」の判定) | - | - | - | - |
 | identity の victim_org | そのまま (12-25 で解決) | - | - | - | - |
-| pair probe | そのまま。否定を統合の拒否へ (AN-02) | - | - | `same_event_negative` | AN-02 |
+| pair probe | そのまま (AN-02: 群化へは反映しない) | - | - | - | - |
 | 続報の印 | 事象を参照 (AN-04) | 近い配信済み記事のアイテム | 印を付ける。抑止しない | `followup_event_candidate` | AN-04 |
 | 台帳の割当 | そのまま。件数だけ事象単位 (AN-09) | `event_roots_by_article` | - | - | AN-09 |
 | 総括の pool | 事象あたり 3 件 (AN-09) | 同上 | - | `synthesis_pool_capped` | AN-09 |
@@ -156,58 +157,34 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   - `…::test_content_dup_kept_when_one_side_has_no_victim`
 - 確認: `uv run pytest tests/unit/test_identity_dedup.py -q` が全件成功。配備後 `SELECT count(*) FROM shadow_events WHERE event='dedup_victim_conflict'` が増える。
 - 戻し方: `DEDUP_VICTIM_CONFLICT=off`。
-- 完了の条件: 過去 30 日の 47 件から 30 件を見出しで読み、別事象が 80% 以上なら `1` にする。読むのは 統合の担当、決めるのは利用者。過去データで足りるので shadow の期間は待たない。
+- 完了の条件: 過去 30 日の 47 件から 30 件を見出しで読み、別事象が 80% 以上なら `1` にする。読むのは実装の担当 (Antigravity)、利用者は固定の 10 件を読んで決める (verification.md 2.5)。過去データで足りるので shadow の期間は待たない。
 - 利用者の判断: 有効化。推奨は「する」。しない場合は shadow のままにし、監視だけ残す。
 - コミット: `feat(dedup): record content dedup hits whose victims conflict (shadow)` → `feat(dedup): release content dedup on victim conflict`
 
 ## AN-02 pair probe が解除した組を群化が同じアイテムにする
-- 重大度・規模: MEDIUM・M　依存: AN-03 の測定
-- 現状: 12-12〜12-27 に解除した 261 組のうち同じアイテムは 88 組 (34%)。20 組の読みでは probe が正しいのが約 12-13、群化が正しいのが 3。probe の結果はログ `dedup_pair_probe` (`dedup_pair_probe.py:83 should_release`) にしか残らない。
-- 原因: probe の否定を群化が参照しない。
-- 変更:
-  1. `should_release` — 解除するとき `record_shadow_events` に event `same_event_negative`、payload `{article_id, prior_article_id, p_same}` を書く。
-  2. 読みの手順: 同じアイテムになった否定の組を 40 組抜く (新しい順に 1 日 3 組まで)。2 つの見出しと出典だけを読み、「別 / 同じ / 不明」を付ける。読むのは 統合の担当。
-  3. 「別」が 85% 以上なら次を実装する (旗 `SAME_EVENT_NEGATIVE=off|shadow|1`、既定 shadow)。
-     - `src/eventnews/same_event.py::load_negatives(repo, days=14) -> frozenset[tuple[str,str]]` (順序なしの記事の組)。
-     - `src/eventnews/runner.py:564 process_candidates` に引数 `negatives: frozenset[tuple[str,str]] = frozenset()` と `negatives_enforce: bool = False` を足す。`grouping.assign_article` の呼び出し直前に、`snapshot_list` から「`member_ids` に候補記事との否定の組があるアイテム」を除く (enforce のときだけ)。shadow は除かず、割当先がそのアイテムだったときに event `same_event_negative_block` を書く。毎時の呼び手 (`eventnews_hourly_job.py`) が `load_negatives` を渡す。
-     - `src/ui/services/eventnews_merge_job.py:426` — `load_cannot_link` の結果に、否定の組を含むアイテム対を足す。
-- データの移行: なし。
-- テスト: `tests/unit/test_eventnews_runner.py::test_negative_pair_blocks_join`、`…::test_negative_shadow_does_not_block`。
-- 確認: shadow 14 日で `same_event_negative_block` の件数を見て、20 件を読む。
-- 戻し方: `SAME_EVENT_NEGATIVE=off`。
-- 完了の条件: 40 組の判定が記録され、実装するかしないかが決まる。85% 未満なら実装せず閉じる。
+- 重大度・規模: LOW・対応なし　依存: なし
+- 現状 (12-27 全件確認): 12-12〜12-27 に解除した 261 組のうち同じアイテムは 88 組。88 組をすべて見出しで読んだ。同じ話題 (続報を含む) が 74 (84%)、まとめ記事との組が約 4、明らかに別の出来事が約 10 (11%)。
+- 判断: probe の否定を群化の拒否に使わない。以前の案の実装条件 (「別」が 85% 以上) を満たさない。否定を使うと同じ話題の結合を多く失う。
+- 変更: なし。
+- 注意: 「同じ話題」は群化の数え方 (緩い) で、重複配信の抑止の判断 (厳しい) とは別。probe の解除の正しさはこの読みでは決めない。
+- データの移行・テスト・戻し方: なし。
 - 利用者の判断: なし。
-- コミット: `feat(dedup): persist pair-probe negatives` → `feat(eventnews): honour pair negatives on join and merge`
 
 ## AN-03 群化が共有の CVE や委託先で別の被害者を束ねる
-- 重大度・規模: HIGH・L (測定は S)　依存: なし
-- 現状: 48 時間内に 2 通配信した同じアイテムの組 20 件のうち 8 件が別の出来事。`blocked_by_different_victims` (`grouping.py:184`) は、片方に被害組織が無い場合と、委託先が両方に入る場合に働かない。どちらが主因かは未測定。
-- 原因: 名前や CVE の共有だけで参加できる経路がある。
-- 変更 (測定):
-  1. `scripts/measure_overmerge.py` (新規・読み取りのみ)。母集団 2 つを出す。(a) 30 日に配信 2 通以上のアイテム 30 件。(b) メンバーの被害組織の集合が 2 種類以上あるアイテムから無作為 30 件。
-     ```sql
-     SET statement_timeout='20s';
-     SELECT m.item_id, m.article_id, m.join_signal, m.joined_at,
-       (SELECT string_agg(e.value,'|') FROM article_entities e
-         WHERE e.article_id=m.article_id AND e.entity_type='victim_org') victims
-     FROM event_item_members m WHERE m.item_id = ANY(:ids) ORDER BY 1,4;
-     ```
-     `join_signal='retro_merge'` のメンバーは `event_merge_decisions.edges_json` を併記する。
-  2. 誤結合 1 件ごとに分類する: A「片方に被害組織が無く CVE で結合」、B「委託先などの共通の組織で被害が重なる」、C「その他」。
-  3. 選ぶ規則: A が誤結合の 60% 以上なら案 A、B が 60% 以上なら案 B。どちらでもなければ変更しない。
-- 変更 (案 A): `grouping.py:209 edge_is_allowed` — 共有の型が `{"cve"}` だけで、被害組織が片側にだけあるときは `cos >= CVE_ONE_SIDED_VICTIM_COS` (新しい定数 0.80) を要求する。
-- 変更 (案 B): 辞書は作らず構造で判定する。`blocked_by_different_victims(cand, member, hub_orgs: frozenset[str] = frozenset())` にして、両側の集合から `hub_orgs` を引いてから比べる。`hub_orgs` は窓内で「一緒に現れる他の被害組織の集合が 3 種類以上」の組織。runner がメンバーから計算して渡す (`merge.py:220` も同じ引数を渡す)。
-- データの移行: なし。過去のアイテムは分割しない。
-- テスト: `tests/unit/test_eventnews_grouping.py::test_cve_only_one_sided_victim_needs_higher_cos` (A) または `…::test_hub_org_does_not_count_as_same_victim` (B)。
-- 確認: 同じ 60 件を新しい規則で判定し直す (runner の replay 経路)。
-- 戻し方: コミットの revert (旗 `EVENTNEWS_HUB_ORG=off|shadow|1`、既定 off を案 B に付ける)。
-- 完了の条件: 誤結合が半分以下になり、正しい結合の喪失が 5% 以下。まとめ記事が関連として残るのは誤りに数えない。
-- 利用者の判断: なし (測定の結果で決まる)。
-- コミット: `test(eval): measure over-merge causes` → `fix(eventnews): …(A か B)`
+- 重大度・規模: LOW・対応なし (測定は完了)　依存: なし
+- 現状 (12-27 全件測定、直近 30 日に動きのある複数メンバーのアイテム 1,059 件、結合 3,027 件):
+  - 機械的な手掛かり (被害組織が 2 群以上、CVE が重ならない、共通の委託先) に当たるのは 141 件。無作為 100 件を読み、誤結合は 19 件 (95% 区間 13〜28%)。当たらない 918 件は 100 件を読み 1 件 (0.2〜5.4%)。全体で約 36 件 (3.4%)。
+  - 19 件の原因: 多数の CVE を並べる記事 (KEV の追加など) が別製品を橋渡し 10、別の被害者 5、同じ被害者の別件 2、続けて起きた別の出来事 2。
+  - 「片方に被害組織が無く CVE だけで結合」は結合 30 件前後・アイテム 3 件だけ。
+  - 単一経路 (one_path) の統合 100 件の読みは、ほぼすべて同じ出来事。
+- 判断: 以前の案 A (片側の被害組織) と案 B (委託先を除いて比べる) は、どちらも原因の 60% に届かないので入れない。
+- 検討して入れなかった案: 統合で CVE の和が 3 を超え、部分集合でない組を止める。過去 30 日の統合 1,341 件に当てると止まるのは 23 件で、読むと正しい阻止と誤った阻止がほぼ半々だった。関係の種類・辺の本数でも分けられない。
+- 変更: なし。まとめ記事が関連として残るのは許容する (利用者方針)。
+- 次に判断する条件: 統合の関門に使える新しい特徴 (記事ごとの「主題の CVE」の判定など) ができたとき。測定は本節の数え方を使う。
 
 ## AN-04 同じ出来事が 2 回通知される
 - 重大度・規模: MEDIUM・M　依存: AN-03 (アイテムの精度)、AN-01
-- 現状: 48 時間内の重複通知は alert 22 件 (30 日)。読んだ 20 件のうち 12 件は本当に同じ出来事で、24 時間を超えた同じ被害者の続報が多い。続報の印は `followup_detection.annotate_followup` (`:38`) が dedup_key の一致か cos 0.88 で付ける。
+- 現状: 48 時間内の重複通知は alert 22 件 (30 日)。全通知チャンネルで 48 時間内に同じアイテムの記事が 2 通出た組は 199 組。無作為 100 組を読むと同じ出来事が 74 (95% 区間 65〜82%)、誤結合 18、まとめ記事 8。同じ出来事の再通知は 30 日で約 147 件。24 時間を超えた同じ被害者の続報が多い。続報の印は `followup_detection.annotate_followup` (`:38`) が dedup_key の一致か cos 0.88 で付ける。
 - 原因: 配信前に事象を参照しない。新しい記事は配信時点でどのアイテムにも入っていない。
 - 変更:
   1. `src/storage/repo_dedup.py` — 追加する。
@@ -222,6 +199,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   4. 通知は止めない。印を付けるだけにする。
 - データの移行: なし。
 - テスト: `tests/unit/test_followup_detection.py::test_event_followup_shadow_records_only`、`…::test_event_followup_skips_conflicting_victims`。
+- 再生の結果 (12-27、直近 14 日の配信 700 件): この条件で印が付くのは 113 件 (うち現在別のアイテム 25 件)。cos 0.70〜0.88 の無作為 80 件を見出しで読むと同じ出来事が約 84% (74〜90%)。しきい値 0.70 は変えない。
 - 確認: shadow 14 日で 30 件以上を集め、見出しを読む。
 - 戻し方: `FOLLOWUP_EVENT=off`。
 - 完了の条件: 30 件の 80% 以上が同じ出来事なら 1 にする。
@@ -230,7 +208,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 
 ## AN-05 重要度の語彙が面ごとに違う
 - 重大度・規模: HIGH・L　依存: M9, M1
-- 現状: 移行は配信ルール (M3b)・脆弱性の注目度・facet で止まっている (`docs/importance_relevance_redesign.md` 付録 A)。30 日の事象で、level 1 (S3・関連あり) なのに high でないものが 244 件 (うち公開面に出ていないもの 156 件)。
+- 現状: 移行は配信ルール (M3b)・脆弱性の注目度・facet で止まっている (`docs/importance_relevance_redesign.md` 付録 A)。30 日の事象で、level 1 (S3・関連あり) なのに high でないものが 247 件 (うち公開面に出ていないもの 139 件、12-27 再集計)。
 - 原因: 利用側を順に移す手順 (M3) の追跡が無い。
 - 変更:
   1. `src/cti/importance_tier.py` — `effective_tier` を追加する (上の仕様)。
@@ -258,6 +236,9 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 | 配信 | `cti/router.py:241,317`、`routing_rules.py:239`、`publish.py:32` | triage と V2 | **変えない** (M3b で V2 を使用済み) | - |
 | 安全網 | `jp_victim_floor.py:56`、`pipeline/filters.py:296,501`、`geo_rescue_v2.py`、`triage_shadow.py`、`triage_reuse.py` | 取込時の triage | **変えない** (この時点で V2 が無い) | - |
 | 群化 | `eventnews/runner.py::_max_importance:148`、`state.py::decide_arrival:172`、`ci_posture.py:220` | triage | **変えない** (空文字の不具合は AN-11) | - |
+| 保持 | `storage/repo_dedup.py:688` (本文の削除で、根の記事が high の行を残す) | triage | **実効** (`digest` の名前で切り替える。level 1 の medium の本文が先に消えないようにする) | 1 |
+| 順 | `storage/repo_articles.py:857` (本文の取り直しの順) | triage | 変えない | - |
+| 表示 (受け渡し) | `ui/api/pages.py:491` の絞り込み、`ui/services/jp_ci_board.py`・`situation.py`・`intel_graph.py`・`retrospect.py`・`deep_dives.py`・`threat_operations.py`・`overview.py:304`、`cti/routing_signals.py` の feed 一覧 | triage | 変えない (表示と検索の引数) | - |
 | 表示 | `api/eventnews.py:677,842`、`articles_feed.py:319,470,600,769`、`pages.py`、`v1.py:239`、`stix/*`、`discord_publisher.py:534,655,725,861` | triage (level は別に返している) | **変えない**。画面は `LevelBadge` が level を出す | - |
 | 書き手 | triage、`grok/jsonl_to_briefings.py:339`、`ransomware_ingest`、`briefing.py`、`persistence.py:149` | - | 変えない | - |
 | 対象外 | 運用通知の重要度 (`source_health`、`prompt_governance`、`repo_ops_notices`)、SIR の `target_importance` (`pir/compiler.py`) | 別の概念 | 変えない | - |
@@ -301,10 +282,10 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
      ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_relevant INTEGER;
      ```
      `repo_base.py:377` の追加ループにも 4 列を足す。
-  2. `briefing.py` (`decide_channel` の直後の `new_metadata`、約 `:1485`) — `"routing_snapshot": {k: decision.signals_snapshot.get(k) for k in ("severity","severity_basis","jp","relevant")}` を足す。
+  2. `briefing.py` (`decide_channel` の直後の `new_metadata`、`:1485-1492`) — `"routing_snapshot": {k: decision.signals_snapshot.get(k) for k in ("severity","severity_basis","jp","relevant")}` を足す。
   3. `persistence.py:236-239` — `routing_rule_id` と同じ形で取り出し、`ArticleRecord` に渡す。
   4. `storage/records.py:193`、`repo_articles.py:91,140`、`row_mappers.py:201` に 4 列を足す。
-  5. `ui/api/articles_feed.py::get_article_detail` (約 `:600`) — `"routing_snapshot": {"severity":…, "relevant":…, "jp":…, "level": importance_level(…)}` (値が無ければ null)。公開面の書き出し (M6 の許可リスト) には入れない (手順 6 で型を足すので、surfaces の契約テストの `OMITTED` と `mirror_drop.json` に理由つきで載せる)。
+  5. `ui/api/articles_feed.py::get_article_detail` (`:521`、`routing_reason` は `:609`) — `"routing_snapshot": {"severity":…, "relevant":…, "jp":…, "level": importance_level(…)}` (値が無ければ null)。公開面の書き出し (M6 の許可リスト) には入れない (手順 6 で型を足すので、surfaces の契約テストの `OMITTED` と `mirror_drop.json` に理由つきで載せる)。
   6. `frontend/src/api/article.ts` に型を足す。`pages/article/ArticleReadView.tsx:254` の配信理由の行に、`routing_snapshot.level` が現在の `level` と違うときだけ「配信時: <levelLabel>」を出す。
 - データの移行:
   ```sql
@@ -324,7 +305,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 
 ## AN-07 重要インフラ (critical_infra) が常設の問いの証拠から漏れる
 - 重大度・規模: HIGH・M　依存: AN-16
-- 現状: `_CANONICAL_TO_NISC` (`nisc_sectors.py:41`) に `critical_infra` が無い。これを (1) `standing.py:256 is_ci_sector` と (2) `question_frame.py:309-314` の条件の生成が使う。保存済みの問い 6 件 (standing_questions v6) の分野の一覧にも無い。`transportation` は canonical でないので一致しない。30 日で 185 記事。
+- 現状: `_CANONICAL_TO_NISC` (`nisc_sectors.py:41`) に `critical_infra` が無い。これを (1) `standing.py:256 is_ci_sector` と (2) `question_frame.py:309-314` の条件の生成が使う。保存済みの問い 6 件 (standing_questions v6) の分野の一覧にも無い。`transportation` は canonical でないので一致しない。30 日で 185 記事。90 日では `critical_infra` が 1,016 記事 (配信 757)、`transportation` は全期間で 0 行。6 件の問いはどれも 8 分野で、canonical でないのは `transportation` だけ (全件確認)。
 - 原因: NISC への写像の表を「CI の分野の集合」として流用した。
 - 変更:
   1. `src/cti/vocab_sets.py`:
@@ -350,6 +331,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 ## AN-08 問いの SIR 欄が定義でなく証拠のタグから来る
 - 重大度・規模: MEDIUM・S　依存: なし
 - 現状: `ledger.py:174 _pir_ids_for_articles` が情勢の `pir_ids` を証拠記事のタグの頻度で作る。`SirDefinitionsView.tsx:104,139` は「参照している問い N 件」と表示する。
+- 全件確認 (12-27): active な常設の問い 10 件はすべて証拠から作った SIR の一覧を持つ。保存済みの問いの定義に SIR の欄は無い。
 - 原因: 観測値を依存関係として表示している。
 - 変更 (推奨: 言い換え):
   1. `frontend/src/pages/config/SirDefinitionsView.tsx:105` — 「証拠が重なる問い {n} 件」にする。`:139` の確認文も「この SIR に該当する記事を証拠にしている問いが {n} 件ある」にする。
@@ -365,6 +347,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 ## AN-09 台帳・事象・総括が同じ記事を別々に数える
 - 重大度・規模: MEDIUM・S/M/L (3 作業)　依存: AN-03
 - 現状: active な情勢の証拠 10,636 件中 9,410 件がアイテムに属する。アイテムの 12% が 2 本以上の情勢に入る。総括の pool (`synthesis/generator.py:105-175`) は 4,630 行で約 2,698 事象。
+- 全件の数え直し (30 日に証拠が動いた事象の情勢 858 件): 記事 13,639、別々の事象 10,504 (1.30 倍)、出版社の枠 6,796。2 倍以上の情勢は 167 件。情勢どうしの重複は、記事の重なりが大きい 96 組を読んで約 6 組 (3〜13%) で、全情勢の 1% 未満。情勢の統合は扱わない。
 - 原因: 台帳は事象の層より前に作られ、事象を参照しない。
 
 ### AN-09a 件数の表示を事象単位にする (S)
@@ -397,6 +380,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - テスト: `tests/unit/test_event_time_anchor.py` に `trend_aggregator` の関数を追加する。
 - 確認: `uv run pytest tests/unit/test_event_time_anchor.py -q`。
 - 戻し方: revert。
+- 確認した他の reader (12-27): `digest/brief_alert_digest.py:52-89` は dedup_key と事象で束ねる。深掘りの新規性は事象の根を見る (`digest/runner.py:81`)。事象で束ねないのは `trend_aggregator` (記事を数える、`:99-115`)。
 - 完了の条件: 表の 4 分類のどれかに全 reader が入る。
 - 利用者の判断: なし。
 - コミット: `fix(digest): anchor trend counts on event time`
@@ -404,10 +388,11 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 ## AN-11 重要度が空の事象
 - 重大度・規模: LOW・S　依存: DA-08 (data が仕様を持つ)
 - 事実: `_max_importance` (`runner.py:147`) は未知と low を同順位にし、統合と取消 (`eventnews_merge_job.py:531`、`eventnews_merge_undo.py:69`) が `""` から始めるため low だけの事象が `""` のまま残る (311 件)。修正と backfill は DA-08 に書く。
+- 残りの確認 (12-27): 空のアイテム 330 件のうち統合先でない 119 件は、メンバーがすべて low で、作成は 09-03 以前だけ。同じ順位の不具合で説明でき、別の経路は無い。
 
 ## AN-12 材料不足の SIR の Spotlight が古いまま最新に見える
 - 重大度・規模: MEDIUM・S　依存: なし
-- 現状: `_KEY_EVENTS_MIN=5` (`spotlight/generator.py:40`) 未満は生成しない (14 日で 51 回)。`apt_leak` は 09-03、`emergency_alerts` は 11-10 が最新。`PirDetailPage.tsx:200-215` は生成日時だけを出す。
+- 現状: `_KEY_EVENTS_MIN=5` (`spotlight/generator.py:40`) 未満は生成しない (14 日で 51 回)。全 24 SIR のうち Spotlight が有効なのは 20 (地政学の 4 件は無効)。最新の生成が古いのは `apt_leak` 09-03 (7 日の該当 0)、`emergency_alerts` 11-10 (2)、`integrated_cyber_ops` 12-18 (0)、`russia_apt` 12-19 (0)、`apt_attribution` 12-22 (1)。他の 15 件は 12-26 前後。`PirDetailPage.tsx:200-215` は生成日時だけを出す。
 - 原因: 飛ばした事実が API に無い。
 - 変更:
   1. `ui/api/spotlight.py:59 SpotlightSummary` に `is_stale: bool = False` と `matches_in_window: int | None = None` を足す。
@@ -418,7 +403,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - テスト: `tests/unit/test_spotlight_models.py::test_summary_marks_stale`、画面の test 1 件。
 - 確認: `curl -s http://127.0.0.1:8001/api/v1/spotlight/pir_apt_leak?period_type=rolling7` が `is_stale: true`。
 - 戻し方: revert。
-- 完了の条件: 古い 4 件の画面に理由が出る。
+- 完了の条件: 古い 5 件の画面に理由が出る。
 - 利用者の判断: なし。
 - コミット: `feat(spotlight): show why a spotlight is stale`
 
@@ -432,7 +417,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 |---|---|---|---|---|---|---|---|
 | ARTICLE_SUMMARY | 要 (G1) | 済 `recap_event_date` | 済 title_grounding・denied clamp | 済 country gates (subject_harm は shadow) | 済 `summary_runaway` | - (内部表示) | 済 tail cut・meta guard |
 | ARTICLE_TRANSLATE | 済 `translation_fidelity` | 済 (記録) | - 原文に拘束 | - | 済 echo | - 翻訳 | 済 `script_leak` |
-| EVENT_NEWS | 済 `identifier_gate` | 済 quantities | 済 `v8_gate`・`discrepancy_check` | 済 v8・entity gate | 済 list_dedup | 済 verbatim | 済 draft_fixes |
+| EVENT_NEWS | 済 `identifier_gate` | 済 quantities | 済 `v8_gate`・`discrepancy_check` | 済 v8 (entity gate は本番 `shadow` で効かない) | 済 list_dedup | 済 verbatim | 済 draft_fixes |
 | DIGEST_DEEP_DIVE | 要 (G2) | 済 `point_grounding` | 済 `point_grounding` | - | 済 `summary_repetition` | - (content M13 が対象外と定める) | - |
 | PIR_DAILY_FOCUS | 済 `identifier_check:467` | 要 (G3) | 要: claim gate は shadow (G4) | - | 要 (G5) | - | - |
 | PIR_SPOTLIGHT | 済 `generator.py:540-581` | 要 (G6) | tail gate は shadow | - | 済 `repetition_guard` | - | - |
@@ -441,12 +426,13 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 | ASSISTANT_CHAT | 要 (content M13 `chat_answer`) | 要 (content M13 `chat_answer`) | - (content M13 が対象外と定める) | - | - | - | - |
 
 - 不足の埋め方。記録・旗の読み方・有効化の線は content M13 に従う (`CheckSpec` を `src/content_gates/register.py` の `CHECKS` に宣言し、event は `content_gate_hit`。線は M13 の「有効化の線」)。content が定義する検査器はそちらが正で、ここには書かない。下の G2・G3・G5〜G8 は本節が仕様を持つ。関数は `src/content_gates/generation_checks.py` に置き、`CheckHit` の並びを返す。記録の間の `action` は `observe` (記録だけ)。有効にした後の動きは次のとおり (統合時の決定)。G2・G3・G6・G8 は当たった文を落とす (その結果、欄が空になるときは欄ごと落とす)。G5 は反復の始まりで切る (`cut_repetition_tail` と同じ動き)。G7 は当たった結論文を前回の版の文に戻し、戻したことを記録する。どの検査も、有効化の前に M13 の線 (当たりを読んで、落として困る文が無い) を通す。
+  - 有効にした後の動き (決定。影の読みでは「落として困る文が無いか」を見る): G2・G3・G6・G8 は該当の文を落とす、G5 は反復を切る、G7 は前回の結論文に戻す。
   - G1: 既存の `record_summary_identifier_shadow` を `SUMMARY_IDENTIFIER_CHECK=shadow` にする (旗の変更のみ。event は既存のまま。content CT-06 (c) と同じ作業)。
   - G2: `recap_identifier` (旗 `RECAP_IDENTIFIER_CHECK`、step DIGEST_DEEP_DIVE、fabricated_id)。`llm_digest.py:386` の後で `find_unsupported_identifiers(point.text, 元記事の連結)`。
   - G3: `focus_number` (`FOCUS_NUMBER_CHECK`、PIR_DAILY_FOCUS、wrong_number)。`pir_daily_focus.py:467` の隣で `translation_fidelity.find_suspicious_numbers(prompt, text)`。
   - G4: 既存の `PIR_FOCUS_CLAIM_GATE` の shadow 150 件を読んで判定する (event と旗は既存のまま。期日は flags が管理)。
   - G5: `focus_repetition` (`FOCUS_REPETITION_CHECK`、PIR_DAILY_FOCUS、repetition)。`summary_repetition.find_repetition(text)`。
-  - G6: `spotlight_number` (`SPOTLIGHT_NUMBER_CHECK`、PIR_SPOTLIGHT、wrong_number)。`generator.py:564` の隣で `find_suspicious_numbers(prompt, generated_text)`。content CT-11 の `spotlight_citation` と同じ呼び出し位置の近くに置く。
+  - G6: `spotlight_number` (`SPOTLIGHT_NUMBER_CHECK`、PIR_SPOTLIGHT、wrong_number)。`generator.py:564` の隣で `find_suspicious_numbers(prompt, generated_text)`。(content CT-11 は 5 巡目 で取り下げたので、これだけで足す) 呼び出し位置の近くに置く。
   - G7: `ledger_identifier` (`LEDGER_IDENTIFIER_CHECK`、DETECT_CLAIM_WRITE、fabricated_id)。`stateful.py:1882` の `guard_claim` の前で `find_unsupported_identifiers(claim, 証拠の見出しと要約)`。
   - G8: `synthesis_identifier` (`SYNTHESIS_IDENTIFIER_CHECK`、SYNTHESIS_NARRATIVE、fabricated_id)。`overall_gates.gate_one` で `find_unsupported_identifiers(raw, "\n".join(source_corpus(inp)))`。
   - 「要 (M13)」の欄 (ASSISTANT_CHAT、DIGEST の丸写し) は content M13 が仕様を持つ。
@@ -459,17 +445,27 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - 利用者の判断: なし。
 - コミット: `test(gates): register gates per generation step` → G ごとに 1 コミット
 
+行列の「済」のセルの場所 (12-27 にコードを開いて確認):
+- 記事の要約: `pipeline/summary_identifier_check.py:74` (呼び `briefing.py:264`)、`cti/recap_event_date.py:25` (`:333`)、`denied_body_grounding.py:112` (`:362`)、`subject_harm_routing.py:193` (`:546`)、`title_translation.py:213` (`:1298`)、被害国 (`:1053`)、関与国 (`:1118`)、繰り返しの切り落とし `text_sanitizer.py:149` (`:1326`)、暴走 (`:919,:933`)、メタ文の除去 (`:961`)。
+- 翻訳: `translation_fidelity.py:360,434` (`body_translator.py:588`。数値は記録だけ)、文字化け (`:610`)、言語の取り違え (`:255,:568`)、文字の混入 (`:596`)。
+- 事象ニュース: `identifier_gate.verify_draft` (`eventnews/runner.py:419,447`、欠落 `:453`)、数量 (`:260,307`)、`v8_gate.py:112` (`anchored_generator.py:192`)、`discrepancy_gate.py:69` (`runner.py:465`、`anchored_generator.py:274`)、entity 関門 (`anchored_generator.py:71,294`、本番は shadow)、一覧の重複 (`:205,260`)、逐語 (`runner.py:252,287`)、`draft_fixes.py:59` (`generator.py:237`)。
+- 深掘り: `digest/llm_digest.py:386` (根拠)、`:357-378` (繰り返し)。PIR Daily Focus: `digest/pir_daily_focus.py:467`、claim の関門 `:77,:97` (shadow)。
+- Spotlight: `spotlight/generator.py:555-581` (識別子)、`:344` (繰り返し)、`spotlight/staged.py:304` と `generator.py:509,525` (末尾の関門、shadow)。
+- 台帳: `assessment/stateful.py:1758` (改版)、`:1882` (`claim_guard.py:366`)、`:1875` (`claim_guard.py:98`)、`detect_decompose.py:321` (`claim_grounding.py:170`)、`stateful.py:399,1876` (内部の文の除去)。
+- 総括: `synthesis/grounded/overall_gates.py:168,185,344,392`、`pattern_gates.py:101,157,280` (`pattern_render.py:162`)、`render.py:667`。
+- 対話 (`src/assistant/`): 検査なし。
+
 ## AN-14 旗が登録簿と違う・効かない
 - 重大度・規模: MEDIUM・S　依存: FL-05/06/07 (flags が持つ)
 - 事実: `EVENTNEWS_STALE_REGEN=1` (FL-06)、`SUBJECT_HARM_GATE=shadow` (意図的、FL の表)、`EVENTNEWS_ENTITY_GATE` は v9-slim で読まれない (FL-07)。仕様は flags の文書に書く。
 
 ## AN-15 PIR と SIR の呼び方が混ざる
 - 重大度・規模: LOW・S　依存: SF-17 (surfaces が持つ)
-- SF-17 の対象に次を足す: `ui/api/config_history.py:34`、`ui/api/product_routing.py:30`、`ui/services/file_catalog.py`、`ui/api/pir.py` と `spotlight.py` のエラー文、`fill_rate_audit.py:966`、`frontend/src/pages/QuestionsPage.tsx:311`。
+- SF-17 の対象に次を足す: `ui/api/config_history.py:34`、`ui/api/product_routing.py:30`、`ui/services/file_catalog.py`、`ui/api/pir.py` と `spotlight.py` のエラー文、`fill_rate_audit.py:958-978` (週次監査の文言)、`frontend/src/pages/QuestionsPage.tsx:311`。
 
 ## AN-16 注視国の集合が複数の場所にある
 - 重大度・規模: LOW・S　依存: なし
-- 現状: 同じ 4 か国の定義が 7 ファイルにある。値は一致している。
+- 現状: 同じ 4 か国の定義が Python の 10 ファイルにある (frontend にも 3 ファイル)。集合の値は一致し、並び順は 2 通り。
 - 原因: 共通の定義が無い。
 - 変更:
   1. `src/cti/vocab_sets.py`:
@@ -478,10 +474,10 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
      ADVERSARY_NATIONS: frozenset[str] = frozenset(ADVERSARY_NATION_ORDER)
      WATCHED_NATIONS: frozenset[str] = frozenset(n.upper() for n in ADVERSARY_NATION_ORDER)
      ```
-  2. 置換: `cti/importance_v2.py:71` と `cti/ingest_relevance.py:37` → `WATCHED_NATIONS` を import (同じ名前で再 export)。`ui/services/situation.py:55`、`cti/actor_roles.py:20`、`cti/threat_actor_doctrine.py:24` → `ADVERSARY_NATIONS`。`ui/services/overview.py:64` → `ADVERSARY_NATION_ORDER`。`synthesis/grounded/detect_features.py:55` → `(*(n.upper() for n in ADVERSARY_NATION_ORDER), "JP")`、`:61` → `ADVERSARY_NATION_ORDER`。
+  2. 置換: `cti/importance_v2.py:71` と `cti/ingest_relevance.py:37` → `WATCHED_NATIONS` を import (同じ名前で再 export)。`ui/services/situation.py:55`、`cti/actor_roles.py:20`、`cti/threat_actor_doctrine.py:24` → `ADVERSARY_NATIONS`。`ui/services/overview.py:64` → `ADVERSARY_NATION_ORDER`。`assistant/tools.py:51 _NATIONS` と `ui/services/synthesis_by_nation.py:31 FOCUS_ORDER` は並びが cn, kp, ru, ir (表示順) なので定数は残し、`assert frozenset(…) == ADVERSARY_NATIONS` を追加する。frontend は対象外。`synthesis/grounded/detect_features.py:55` → `(*(n.upper() for n in ADVERSARY_NATION_ORDER), "JP")`、`:61` → `ADVERSARY_NATION_ORDER`。
   3. 対象外: `tools/hostile_hosts.py:40,43` (取得先の遮断で別の概念)、`assistant/tools.py:32` (LLM への引数の説明文)。
 - データの移行: なし。
-- テスト: `tests/unit/test_vocab_sets.py::test_ml_column_order_is_fixed`、`…::test_no_other_adversary_nation_literal` (`src/` を走査し、4 値を全部含む集合の literal が `vocab_sets.py` と `hostile_hosts.py` 以外に無いこと)。
+- テスト: `tests/unit/test_vocab_sets.py::test_ml_column_order_is_fixed`、`…::test_no_other_adversary_nation_literal` (`src/` を `ast` で走査し (コメントと docstring を除く)、4 値だけを含む tuple/set/list の literal が `vocab_sets.py`・`hostile_hosts.py`・`assistant/tools.py`・`synthesis_by_nation.py` 以外に無いこと)。
 - 確認: `uv run pytest tests/unit/test_vocab_sets.py tests/unit/test_detect_features*.py -q`。
 - 戻し方: revert。
 - 完了の条件: テストが成功。
@@ -489,38 +485,101 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - コミット: `refactor(cti): single definition of adversary nations and CI sectors`
 
 ## AN-17 ML の群化と LLM の影の判定の不一致
-- 重大度・規模: MEDIUM・S (測定)　依存: AN-03
-- 現状: ML 参加 6,664 組のうち LLM が別とするのは 2,248 組 (34%)。組は読んでいない。
-- 原因: 未確定。
-- 変更: `event_pair_shadow` から (ml_joined=1, llm_same=0) を 40 組、(ml_joined=0, llm_same=1) を 20 組、新しい順に 1 日 3 組まで抜き、見出しと出典で判定する。ML の誤りが 40 組の 3 割以上なら、AN-03 の案と同じ 60 件の replay にこの組を足して評価する。再学習はしない。
-- データの移行: なし。テスト: なし (測定)。
-- 確認: 判定の表が残る。
-- 戻し方: 不要。
-- 完了の条件: 不一致の内訳が記録される。
+- 重大度・規模: LOW・対応なし (測定は完了)　依存: なし
+- 現状 (12-27): 別々の組で数えると、ML が参加で LLM が別が 2,243 組 (うち同じアイテム 1,985)、ML が不参加で LLM が同じが 209 組 (同じアイテム 77)。
+- 読みの結果: 前者の無作為 100 組は、同じ出来事 64、同じ話題の別の面 9、まとめ記事 18、別の出来事 9。緩い数え方で ML が正しいのは約 91% (84〜95%)。後者の 100 組で ML の取りこぼしは約 14 組 (30 日で約 29 組)。1 つの大きな出来事の組が前者の約 70 を占めるので、実効の標本は小さい。
+- 判断: 「34% の不一致」は誤りの率ではない。群化は変えない。再学習しない。
+- 監視: M9 の `sameness.ml_llm_disagree` のしきい値は、この基準 (34%) を平常値とする。
+- 変更・データ・テスト・戻し方: なし。
+- 引き継ぎ (FL-14 から。持ち主はこの節): 直近 2 週の事象の構成記事で要約の埋込があるのは 43〜47% で、無い記事は群化の特徴 `cos_summary` が本文の値で代わる (`eventnews/pair_features.py`)。補充の関数は FL-14 で消す (元から動いていない)。補充を戻すのは群化の入力の変更なので、埋込の有無で `cos_summary` の判定の正しさに差があるかを保存済みの対で先に比べ、差があれば別の項目にする。
 - 利用者の判断: なし。
-- コミット: なし (記録は評価の文書に 1 件 `docs: record ML/LLM grouping disagreement reading`)
 
 ## AN-18 送れなかった運用通知が再送されない
 - 重大度・規模: LOW・S　依存: JB-16 (jobs が持つ)
-- 事実: `ops_notify.py:74-120` は `sent=False` で保存するだけで読み手が無い。仕様は JB-16 に書く。
+- 事実: `ops_notify.py:74-120` は `sent=False` で保存する。画面の一覧 (`ui/api/pages.py:171`) と重複抑止 (`maintenance.py:215`) は読むが、再送する処理は無い。30 日で未送信は 94 件中 4 件。仕様は JB-16 に書く。
 
 ## AN-19 entity_type `malware_type` の読み手
 - 重大度・規模: LOW・対応なし
 - 2 巡目の調査 の訂正: 記事詳細と事象詳細の entity 一覧が表示する (`fill_rate_audit.py:329` の注、10-29 の調査)。書き込み専用ではないので変更しない。
 
+## AN-20 事象の統合の拒否 (被害組織の食い違い) が半分近く誤る
+- 重大度・規模: MEDIUM・S　依存: なし
+- 現状: 統合の拒否の記録 (`event_merge_vetoes`、10-25〜12-27、組の一意の数) は、`conflict` で止めたもの 241 組 (被害組織 194・CVE 47)、`lineage` (関係の候補) 84、`hub_split` で止めたもの 80 (`kind` 57・`drifted_hub` 19・`rescued` 4)、人が戻した組 10 前後。読んだのは `conflict` だけで、ほかの出所の正しさは分からない。
+- 読み (conflict の無作為 100 組): 誤り (同じ出来事を止めた) 44%、正しい 46%、判断不能 10%。内訳は被害組織 81 組が 誤り 41・正しい 33・不能 7、CVE 19 組が 誤り 3・正しい 13・不能 3。直すのは被害組織の拒否だけ。
+- 誤りと正しい拒否を分ける特徴 (被害組織の 81 組):
+  - 両側の被害組織の名前 (全メンバー) に、現在の版の組織同一性の判定で「同じ」とされた別表記の組があり、完全に同じ名前は無い: 誤り 20・正しい 0・不能 1。
+  - 完全に同じ名前が両側にある: 誤り 5・正しい 15。解除に使わない (委託先などの共有)。
+  - 片側の言語だけが違う (日本語と欧文): 誤り 6・正しい 0 (数が少ない)。要約の埋込の類似度は分けられない (雛形の近い別の被害で 0.94 になる)。
+- 原因: 照合 (`eventnews/identity/focus.py` の `match_focus`) は焦点の名前 (錨と過半の名前) だけを別名の表と比べる。メンバー全体にある名前の組が「同じ」と判定済みでも、焦点に入らなければ使われない。
+- 案の比較 (今の 100 組での値。区間は 95%):
+
+| 案 | 中身 | 解除のうち正しい率 | 誤った拒否のうち解ける率 | 実行せずに分からないこと | 採否 |
+|---|---|---|---|---|---|
+| R1 | 判定済みの「同じ」の名前の組がメンバーにあれば解除 (完全一致が無いとき) | 探索 20/21 = 95% (77〜99)。使っていない拒否で確かめた 29/29 = 100% (88〜100) | 20/41 = 49% (34〜64) | 今後の分布。29 件は 1 つの事件の組に偏る | **採用** |
+| R2 | R1 + 未判定の名前の組を、今の組織同一性の判定器 (常駐) で判定 | 未計測 | 未判定の誤り 9 組が上限 (+22 ポイント) | 判定の当たり方 | 実験で判断 |
+| R3 | 2 つ目の信号: 常駐モデルの「同じ出来事か」の問い (`pair_probe` の定義の問い) が高いときも解除 | 未計測 | 未計測 | すべて | 実験で判断 |
+| R4 | 特徴の分類器 (回帰、交差検証) | しきい値 0.7 で 27/29 = 93% (78〜98)、74 組で学習 | 27/41 = 66% | 新しい事象への一般化 | 不採用 (学習の行が少なく、R1 を大きく超えない) |
+| R5 | 現在の別名で照合をやり直すだけ | 約 57% | 約 70% | - | 不採用 |
+| R6 | 拒否をやめる | 誤り 44 対 正しい 46 | - | - | 不採用 (過剰統合が増える) |
+
+- 見込み: 被害組織の拒否 194 組のうち R1 で解けるのは 50 組 (うち 11 は今すでに同じアイテム)。14 日で約 25 組。
+- 変更:
+  1. `ui/services/eventnews_focus_job.py::build_link_veto` — 引数 `same_names: frozenset[frozenset[str]] = frozenset()` と `name_mode: str = "off"` を足す。判定が `conflict` で `conflicts == ("victim_org",)` のとき、両側のメンバー全員の `("victim_org", key)` を集める (`MemberArticle.entities` の値は `grouping.py:60` で照合キー)。`not (ka & kb)` かつ `any(frozenset((x, y)) in same_names for x in ka for y in kb)` なら「解除の候補」。`shadow` は拒否したまま `record_shadow_events` に event `merge_veto_name_lift` `{item_a, item_b}` を書く。`1` は `None` を返す。名前は記録しない。
+  2. `ui/services/eventnews_merge_job.py:444` の隣で `same_names = frozenset(frozenset(p) for p in repo.list_org_identity_same_pairs(form=current_form_version()))` を作り、`:465` の呼びに渡す。`ui/services/one_path_live.py:208` も同じ。失敗は空集合 (拒否は今のまま)。推移閉包は使わない。
+  3. `config/runtime_flags.yaml` — `EVENTNEWS_VETO_JUDGED_NAMES` (code_default shadow, prod_expected shadow, values off|shadow|1, state shadow, decide_by 2027-01-31, evidence_source `shadow_event:merge_veto_name_lift`, judge_cmd `manual: 本書 AN-20`)。`src/ops/shadow_event_sink.py` の許可リストに同じコミットで足す。
+- 実験カード (verification.md の形式。事前登録 `docs/replay_prereg/veto_judged_names.md`):
+  - **仮説**: R1 の解除は 90% 以上が同じ出来事で、過剰統合の率 (今 約 3.4%) は上がらない。
+  - **腕**: A (今の拒否)、R1、R2、R3。R1 は決定論。R2・R3 は同じ組に対して実行する。
+  - **標本**: ① 事前登録の後に shadow で記録した解除の候補を全部 (14 日で約 25 組、40 組になるまで最長 28 日)。② 解除の候補でない被害組織の拒否を md5 順に 100 組 (R2・R3 の対象)。今回読んだ 100 組は使わない。
+  - **件数の根拠**: 40 組で誤り 1 なら下限 87%、2 なら 83%。100 組で誤り 40% のうち半分を拾う腕は区間 ±14 ポイントで測れる。
+  - **主指標**: 解除した組のうち同じ出来事の率。R2・R3 は、R1 に足したときに増える正しい解除の数と、その正しい率。
+  - **守り**: 有効にした後の 14 日の統合から md5 順に 100 件を読み、過剰統合が 6 件以下 (今の 3.4% の区間の上側)。正しい拒否を解いた数が解除の 10% 未満。
+  - **読み**: 腕の名を伏せ、見出しと要約で「同じ / 別 / 不明」。読み手 2 は 30% と全ての「別」。一致 κ が 0.6 未満なら基準を直してやり直す。割れた行だけ verification.md 2.5 の上限と条件で裁定する。
+  - **線**: 合格 = 正しい率 90% 以上かつ下限 80% 以上。不合格 = 85% 未満、または守りの違反。決められない = その間 (件数を 1 回だけ 2 倍)。R2・R3 は足した分が同じ線を満たすときだけ採る。
+  - **費用**: R1 は GPU 0。R2 は未判定の名前の組 (組 1 つに 2 回の問い) で 5 分以内、R3 は 100 組で 5 分以内。読み 3 時間。
+- データの移行: なし。過去の拒否はやり直さない。以後の統合の計画で対象になる組に効く。
+- テスト: `tests/unit/test_eventnews_merge_focus_gate.py::test_judged_same_member_names_lift_victim_veto`、`::test_exact_shared_name_does_not_lift`、`::test_cve_conflict_is_never_lifted`、`::test_shadow_keeps_veto_and_records`。
+- 確認: `uv run pytest tests/unit/test_eventnews_merge_focus_gate.py -q`。配備後 `SELECT count(*) FROM shadow_events WHERE event='merge_veto_name_lift'` が 1 日 1〜2 件で増える。
+- 戻し方: `EVENTNEWS_VETO_JUDGED_NAMES=off`。有効の間に統合した組は、統合の戻し (`eventnews_merge_undo`) で戻せる。
+- 完了の条件: 実験の線を満たして `1` にし、守りを満たすこと。満たさなければ `off` にして、この節に結果を書いて閉じる。
+- 利用者の判断: 線を満たしたら有効にするか。推奨は有効にする。
+- コミット: `feat(eventnews): shadow veto lift when member victim names are judged same` → `feat(eventnews): lift victim veto on judged-same member names`
+
+## AN-21 台帳の自動割当が関門を通らずに証拠になる
+- 重大度・規模: HIGH・S　依存: なし
+- 順: 分析の段で最初に入れる。台帳を読み比べる IS-03・IS-10・IN-10 の標本は、この有効化の後の更新から取る (証拠の母集団が変わる)。
+- 現状 (12-27): 関門 (`assessment/stateful.py:519 _apply_assign_gate`) は本番の総括の run (`:1247`) にだけある。毎時の収集の後の割当 `refresh_ledger_assignments` (`:866-921`、呼び手 `synthesis/auto_trigger.py:125`) は、規則 (anchor / nation / token) の一致をそのまま `record_assignment` する。14 日で関門なしの割当は 736 件 (111 run)、関門が見たのは 40 件 (落としたのは 33 件)。後の run は割当済みの記事を未読として評価に回すので (`:1262-1270`)、関門に戻らない。
+- 影響の実測: 30 日に動いた事象の情勢の証拠 (母集団 13,639) の無作為 100 件は、別の出来事・別の話題が 51% (41〜61%)。14 日の規則の割当 (弱い印なし 782 件) の無作為 80 件は 41% (31〜52%) が別件。そのうち nation と token は約 8 割が別件、anchor は約 3 割。関門が弱いと印を付けた行は 28 件中 24 件が本当に別件。
+- 原因: 関門を追加したとき、軽い割当の経路を変えなかった。
+- 変更:
+  1. `assessment/stateful.py:866` — `refresh_ledger_assignments` を `async def` にする。ループでは `record_assignment` せず、`new_by_sid: dict[str, list[str]]`、`assigned_by_aid: dict[str, str]`、`art_keys_by_id: dict[str, ArticleKeys]`、`sit_by_id` に集める。
+  2. ループの後に `_apply_assign_gate(new_by_sid=…, assigned_by_aid=…, unassigned=[], pool_by_id={記事 id: 記事}, situation_titles={r.situation_id: r.title}, repo=repo, art_keys=art_keys_by_id, sit_keys={k.row.situation_id: k for k in sit_keys}, store=store)` を呼ぶ。
+  3. 残った組だけを `record_assignment` し、`_reactivate_if_dormant` と `touch_situation` をその組の情勢に行う。落ちた記事は割当済みにしないので、次の総括の run で未割当として扱う。
+  4. 呼び手 `synthesis/auto_trigger.py:128` を `await` にする。
+  5. 埋込が作れないときは `_apply_assign_gate` の既定どおり割当を残す。
+  6. 影の段: 旗 `LEDGER_REFRESH_GATE` (code_default shadow、prod_expected shadow、values off|shadow|1、state shadow、decide_by 2027-01-15、evidence_source `shadow_event:ledger_refresh_gate_would_drop`、judge_cmd `manual: 本書 AN-21`。`config/runtime_flags.yaml` と `shadow_event_sink.py` の許可リストに登録)。`shadow` は関門を呼んで結果を使わず、全件を今どおり `record_assignment` し、落ちるはずの組を event `ledger_refresh_gate_would_drop` `{situation_id, article_id}` に書く。`1` のときだけ 3 のとおり落とす。
+  7. 有効化の前の測定: 影を 3 日 (約 150 件) 流し、落ちるはずの組と残る組を md5 順に 40 件ずつ、事象の情勢の題名と記事の見出しで読む。合格 = 落ちる組の 75% 以上が別件、かつ残る組の別件の率が全体より 10 ポイント以上低い。不合格なら有効にせず、nation と token の規則を外す案を同じ記録で測る。
+- データの移行: コードだけでは過去の行は変わらない。過去の分は利用者の承認の後に `docker exec -w /app kuebiko python scripts/mark_weak_evidence.py` (件数だけ) → `--apply`。戻し方は出力の時刻で `UPDATE situation_evidence SET weak_at=NULL WHERE weak_at=…`。印の最後は 11-18 なので、その後の行は未採点。
+- テスト: `tests/unit/test_stateful_ledger.py:798, :1051` を `await` にする。`::test_refresh_assignments_drop_gated_rule_match` (旗が 1 なら関門が落とす組は証拠にならない)、`::test_refresh_shadow_records_but_keeps`、`::test_refresh_keeps_assignment_when_embedding_fails`。
+- 確認: `uv run pytest tests/unit/test_stateful_ledger.py -q`。配備後、`assign_gate` のログが毎時出て、`situation_evidence` の anchor/nation/token の追加が減る。
+- 戻し方: `LEDGER_REFRESH_GATE=off`。
+- 完了の条件: 有効化の後 7 日の規則の割当から 80 件を同じ読み方で判定し、別件が 41% から 20% 以下になる。届かなければ nation と token の規則を事象の情勢から外す案を判断する (関門なしでの別件は約 8 割)。
+- 利用者の判断: 過去の行に印を付けるか。推奨は付ける (行は消さず戻せる)。
+- コミット: `feat(ledger): shadow the assignment gate on the refresh path` → `fix(ledger): apply the assignment gate on the refresh path`
+
 ## 作業の順
 | 順 | 作業 | 理由 | 配備 | DB 書込 | 旗・設定 (承認) |
 |---|---|---|---|---|---|
+| 0 | AN-21 割当の関門 (影 → 読み → 有効) | 証拠の質に直接効く。小さく独立 | 要 | (承認後) 弱い印 | `LEDGER_REFRESH_GATE` |
+| 0 | AN-20 拒否の解除 (影 → 実験 → 有効) | 独立。GPU 無しで記録が始まる | 要 | - | `EVENTNEWS_VETO_JUDGED_NAMES` |
 | 1 | AN-16 語彙の集合 | 後の作業が import する | 要 | - | - |
 | 2 | AN-07 (コード → 設定 → 収穫) | 欠落が出ている | 要 | 要 | 設定の版を保存 |
 | 3 | M9 の監視 | 以後の変更の効果を測る (jobs の M3 手順 1〜2 の後) | 要 | - | - |
 | 4 | AN-06 | 独立。早いほど記録がたまる | 要 | DDL と backfill | - |
 | 5 | AN-12、AN-08 | 画面だけで小さい | 要 | - | - |
 | 6 | AN-01 (shadow → 読む → 有効) | 再生の根拠がある | 要 | - | `DEDUP_VICTIM_CONFLICT` |
-| 7 | AN-02 の記録、AN-03 と AN-17 の測定 | アイテムの精度が 8-10 の前提 | 記録のみ要 | - | - |
 | 8 | AN-05 (列 → digest → focus → solo → search/map → public) | 列が先 | 要 | DDL と backfill | `IMPORTANCE_TIER_CONSUMERS` |
-| 9 | AN-03 の修正、AN-02 の適用 | 7 の結果で決まる | 要 | - | 旗 |
 | 10 | AN-04、AN-09a、AN-09b | アイテムの精度の後 | 要 | - | `FOLLOWUP_EVENT`、`SYNTHESIS_POOL_PER_EVENT` |
 | 11 | AN-13 (登録簿 → G1-G8)、AN-10 | 他と独立。G は content M13 の土台 (content の作業の順 5) の後。AN-10 は M9(c) と調整 | 要 | - | G ごとの旗 |
 
-ホストの変更は無い。参照のみ: AN-11 (DA-08)、AN-14 (FL-05/06/07)、AN-15 (SF-17)、AN-18 (JB-16)。
+番号 7 と 9 は欠番 (AN-02・AN-03・AN-17 は測定が終わり、変更が無い)。ホストの変更は無い。参照のみ: AN-11 (DA-08)、AN-14 (FL-05/06/07)、AN-15 (SF-17)、AN-18 (JB-16)。

@@ -1,17 +1,18 @@
 # 詳細設計: 実行時の旗と設定の食い違い (FL)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — 旗と設定。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
-> 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
+> 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 - 対象は main `e04164b4` (2026-12-27)。台帳は `data/eval/coherence_1227/ledgers/flags.md` (git 管理外)。
-- 項目は FL-01 から FL-13 の 13 件。仕組みは M1 を全部ここで定める。
+- 項目は FL-01 から FL-15 の 15 件。仕組みは M1 を全部ここで定める。
 - M3 (health finding)、M4 (deploy)、M10、M11 は各担当の定義を使う。
 - 台帳から直した点 1: `TRANSLATE_IDENTIFIER_SLOTS` は 12-12 に裁定済みで改善がない。
 - 台帳から直した点 2: `AXES_LOW_JP_BREACH` は 11-28 に裁定済みで線 3 が不合格。
 - 台帳から直した点 3: compose に既定値を書かない。既定値はコードに 1 つだけ置く。
 - 台帳から直した点 4: 既定値の一致は final だけでなく全旗に要る。
 - 利用者の判断: E2 の継続、STALE_REGEN、HOSTILE の線、削除する旗、PIR の公開 export。
-- 本番の操作 (deploy、`.env`、Opus の利用) はすべて利用者の承認の後に行う。
+- 本番の操作 (deploy、`.env`、bridge の呼び出し) はすべて利用者の承認の後に行う。
+- 本書の「Opus で裁定」「Opus の上限」は、`verification.md` 2.5 の順に読み替える: ①機械の指標で先に決める、②利用者が小さい固定の標本 (各腕 20〜40 行) を読む、③裁定が必要なときだけ bridge (`ClaudeCodeClient`、`bridge_url="http://127.0.0.1:8010"`) を、書いてある回数を上限に使う。bridge の認証が通らない (HO-05) か契約の枠が足りないときは、①②だけで決め、決められなければ期日を延ばして理由を registry に書く。
 - 順番は文末の「作業の順」に従う。
 
 ## M1 旗の読み出しと registry の一本化
@@ -403,9 +404,57 @@ compose を `${NAME:-}` にすると、実効値はコードの既定になる�
 - `OLLAMA_KEEP_ALIVE`: `tools/llm_client.py:327` を `env.flag("OLLAMA_KEEP_ALIVE", "30m")` にする。
 - `SPOTLIGHT_STAGED_TIMEOUT_SECONDS`: `tools/n20_flags.py:73` の定数を 300.0 にする。実測の最大は 169 秒。
 - 定数で既定を持つ旗は定数の値を変える。
-- `SHADOW_EVENT_SINK` を 1 にすると、テストが DB に書く。`tests/conftest.py` に autouse の fixture を足し、`monkeypatch.setenv("SHADOW_EVENT_SINK", "0")` とする。記録を試すテストは自分で 1 を入れる。
-- 他の旗は、既定を変えて `uv run pytest tests/unit` を流す。落ちたテストには `monkeypatch.setenv("<旗>", "<旧既定>")` を足す。旧挙動を試す意図のないテストは期待値を直す。どのテストが落ちるかは、実行していないので未確定である。
+- `SHADOW_EVENT_SINK`: テストは DB に書かない。`tests/conftest.py:18-19` の autouse fixture がすでに `0` を入れている。追加は要らない。
+- 落ちるテストは 12-27 に確定した。scratch の複製で 41 個の既定を新しい値に書き換え、現行との差を取った (通信と複製外への書き込みを禁じた実行)。38 file、100 件が新しく落ちる。直しは下の「既定の変更で落ちるテスト」の表。
+  - 走らせたのは、旗を読む module を直接か 1 段で import する 335 file。残りの file は走らせていない。実装のコミットで `uv run pytest tests/unit` を全部流す。
+  - e04164b4 の時点で落ちているテストは repo の RP-01 (表 T1) が持つ。その中のテストは既定の影響が隠れるので、RP-01 を先に直してから本項を入れる。
+- `semantic_gates/spec.py:33` の `gate_mode` は 3 つの関門が共有する。既定を `shadow` にするのは FL-08 8-1 (ARTICLE_SCOPE_GATE と CLAIM_DIRECTION_PROBE の削除) の後にする。先にすると、削除予定の 2 関門の既定も `shadow` になる。
 - ホストの評価 script は本番と同じ既定で動くようになる。旧腕を測る script は env を明示する。
+
+#### 既定の変更で落ちるテスト
+
+直し方は 2 つ。旧の挙動を試すテストは旧の値を `monkeypatch.setenv` で入れる。「未設定なら off」を確かめるテストは期待値を新しい既定にする (`delenv` は残す)。テスト名は `flags/r5` の実行記録にある。
+
+| テスト file (tests/unit/test_*.py) | 失敗数 | 旗 | 直し |
+|---|---|---|---|
+| calibrate_probes_script | 2 | DECISION_PROBE_GEMMA4_FORMAT | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0) |
+| claim_support_form | 3 | PIR_FOCUS_CLAIM_FORM | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (PIR_FOCUS_CLAIM_FORM=yesno)。既定を確かめる 1 件は期待値を新しい既定にする |
+| dedup_pair_probe | 2 | DEDUP_PAIR_PROBE_QUESTION | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DEDUP_PAIR_PROBE_QUESTION=v2)。既定を確かめる 1 件は期待値を新しい既定にする |
+| event_date_source_rule | 1 | EVENT_DATE_SOURCE_RULE_ONLY | 既定を確かめる 1 件は期待値を新しい既定にする |
+| event_kind_system_v2 | 2 | EVENT_KIND_SYSTEM_V2 | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENT_KIND_SYSTEM_V2=0) |
+| eventnews_entity_grounding | 3 | EVENTNEWS_SUBJECT_SCHEMA | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_SUBJECT_SCHEMA=0) |
+| eventnews_fact_anchor | 4 | EVENTNEWS_SUBJECT_SCHEMA | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_SUBJECT_SCHEMA=0) |
+| eventnews_merge_job | 1 | EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS=24) |
+| eventnews_org_identity_service | 1 | EVENTNEWS_ORG_IDENTITY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_ORG_IDENTITY=0) |
+| eventnews_solo_prompt | 3 | EVENTNEWS_SUBJECT_SCHEMA, EVENTNEWS_SPLIT_DISCREPANCY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_SUBJECT_SCHEMA=0, EVENTNEWS_SPLIT_DISCREPANCY=0) |
+| eventnews_subject_gate | 4 | EVENTNEWS_SUBJECT_SCHEMA, EVENTNEWS_SPLIT_DISCREPANCY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_SUBJECT_SCHEMA=0, EVENTNEWS_SPLIT_DISCREPANCY=0)。既定を確かめる 1 件は期待値を新しい既定にする |
+| eventnews_v9_slim | 1 | EVENTNEWS_SPLIT_DISCREPANCY, EVENTNEWS_SUBJECT_SCHEMA | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_SPLIT_DISCREPANCY=0, EVENTNEWS_SUBJECT_SCHEMA=0) |
+| eventnews_version_monotonic | 1 | EVENTNEWS_SUBJECT_SCHEMA, EVENTNEWS_SPLIT_DISCREPANCY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (EVENTNEWS_SUBJECT_SCHEMA=0, EVENTNEWS_SPLIT_DISCREPANCY=0) |
+| geo_rescue_learned | 3 | DECISION_PROBE_GEMMA4_FORMAT | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0) |
+| geo_rescue_threshold_by_model | 2 | DECISION_PROBE_GEMMA4_FORMAT | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0) |
+| geo_rescue_v2 | 1 | DECISION_PROBE_GEMMA4_FORMAT | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0) |
+| grok_link_fetch | 1 | GROK_LINK_FETCH | 既定を確かめる 1 件は期待値を新しい既定にする |
+| hostile_fetch | 3 | HOSTILE_FETCH_POLICY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (HOSTILE_FETCH_POLICY=shadow)。既定を確かめる 1 件は期待値を新しい既定にする |
+| hostile_gate_bypass_fixes | 2 | HOSTILE_FETCH_POLICY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (HOSTILE_FETCH_POLICY=shadow)。既定を確かめる 1 件は期待値を新しい既定にする |
+| hostile_review_fixes | 1 | HOSTILE_FETCH_POLICY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (HOSTILE_FETCH_POLICY=shadow) |
+| ioc_context_defang | 1 | IOC_CONTEXT_DEFANG | 既定を確かめる 1 件は期待値を新しい既定にする |
+| llm_client | 1 | OLLAMA_KEEP_ALIVE | 既定を確かめる 1 件は期待値を新しい既定にする |
+| llm_report_date | 2 | LLM_REPORT_DATE_TZ, RECAP_EVENT_DATE_NULL | 既定を確かめる 2 件は期待値を新しい既定にする |
+| org_identity | 5 | DECISION_PROBE_GEMMA4_FORMAT, ORG_IDENTITY_CONTEXT_WINDOW, EVENTNEWS_ORG_IDENTITY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0, ORG_IDENTITY_CONTEXT_WINDOW=0, EVENTNEWS_ORG_IDENTITY=0)。既定を確かめる 2 件は期待値を新しい既定にする |
+| pir_focus_claim_gate | 6 | PIR_FOCUS_CLAIM_FORM, PIR_FOCUS_CLAIM_GATE | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (PIR_FOCUS_CLAIM_FORM=yesno, PIR_FOCUS_CLAIM_GATE=0)。既定を確かめる 1 件は期待値を新しい既定にする |
+| probe_format_switch | 11 | DECISION_PROBE_GEMMA4_FORMAT, DEDUP_PAIR_PROBE_QUESTION | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0, DEDUP_PAIR_PROBE_QUESTION=v2)。既定を確かめる 1 件は期待値を新しい既定にする |
+| probe_thresholds | 4 | DECISION_PROBE_GEMMA4_FORMAT | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0) |
+| probe_thresholds_wiring | 8 | DECISION_PROBE_GEMMA4_FORMAT, PIR_FOCUS_CLAIM_FORM | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DECISION_PROBE_GEMMA4_FORMAT=0, PIR_FOCUS_CLAIM_FORM=yesno) |
+| quality_fixes_2026_06_16 | 1 | DEDUP_CLUSTER_SKIP | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (DEDUP_CLUSTER_SKIP=1) |
+| semantic_gates | 3 | SUBJECT_HARM_GATE (gate_mode の既定) | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (SUBJECT_HARM_GATE=0)。既定を確かめる 1 件は期待値を新しい既定にする |
+| severity_axes | 3 | AXES_FROM_BODY | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (AXES_FROM_BODY=0) |
+| situation_ledger | 1 | SYNTHESIS_STATE | 既定を確かめる 1 件は期待値を新しい既定にする |
+| spotlight_staged | 1 | SPOTLIGHT_STAGED_TIMEOUT_SECONDS | 既定を確かめる 1 件は期待値を新しい既定にする |
+| subject_harm_gate | 1 | SUBJECT_HARM_GATE | 既定を確かめる 1 件は期待値を新しい既定にする |
+| synthesis | 1 | SYNTHESIS_GROUNDED | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (SYNTHESIS_GROUNDED=0) |
+| synthesis_overall_render | 1 | SYNTHESIS_OVERALL_ASSESSMENT | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (SYNTHESIS_OVERALL_ASSESSMENT=0) |
+| title_translation | 8 | TITLE_TRANSLATE_VIA_N | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (TITLE_TRANSLATE_VIA_N=0) |
+| translate_retain_rules | 1 | TRANSLATE_RETAIN_LINES_V2 | 既定を確かめる 1 件は期待値を新しい既定にする |
 
 ### 移行の順
 1. `feat(env): add env.py, generated registry and generator` — yaml に追加の登録と新項目。読み出しはまだ変えない。
@@ -513,13 +562,15 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
         UNION ALL SELECT jsonb_array_elements_text(p->'e2_kept_ids'), 'kept') x
     )
     SELECT r.claim_id, b.claim, r.aid, r.decision, r.prob, a.title, a.summary
-    FROM r JOIN detect_bundles b ON b.claim_id=r.claim_id
+    FROM r LEFT JOIN detect_bundles b ON b.claim_id=r.claim_id
     JOIN LATERAL (SELECT title, summary FROM articles WHERE article_id=r.aid ORDER BY id DESC LIMIT 1) a ON true
     ORDER BY r.claim_id, r.aid LIMIT 1000;
     ```
   - 裁定。入力は claim、記事の題、要約だけにする。確率と decision は渡さない。答えは `same_event` / `downstream_victim` (同じ供給元の侵害の別の被害組織) / `other`。2 回独立で、割れた行は境界にして除く。
   - 線 (測定の前に固定する)。(1) 残した行の `other` の割合の Wilson 上限 ≤ 0.25。(2) `same_event` のうち外された割合 ≤ 0.05。`downstream_victim` は件数だけを報告する。
-  - 標本が残した行 50 未満なら、開設が増えるまで待つ (現在 54)。
+  - `detect_bundles` に claim の無い開設がある (36 件中 5 件)。claim が NULL の行は裁定に出さない。12-27 の裁定できる行は、残した行 47、外した行 72 (全体は 54 と 93)。
+  - 以後の記録に claim を残すため、FL-01 の変更で `run_seed_probe_shadow` の payload に `claim` を足し、freeze は payload の claim を先に使う。
+  - 標本が残した行 50 未満なら、開設が増えるまで待つ (現在 47)。
   - 費用は約 300 回の Opus。利用者の承認の後に行う。
   - 合格なら state final。不合格なら `.env` に `LEDGER_SEED_E2=0` を書いて kuebiko を再作成し、`code_default` を '0' にする。
 - データの移行: なし
@@ -729,19 +780,20 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 3. それまで `decide_by: 2027-01-15`。
 
 ### 8-7 HOSTILE_PROMPT_FRAMING → 線を決めて測る
-1. 新規 `scripts/judge_hostile_framing.py freeze|label|score`。freeze は `shadow_events` の `hostile_prompt_framing` の記事 id を新しい順に 30 件。
+1. 新規 `scripts/judge_hostile_framing.py freeze|label|score`。freeze は `shadow_events` の `hostile_prompt_framing` を使う。payload は `mode` と `url` だけで記事 id は無いので、`url` で `articles` を引き (同じ url は id が最大の行)、新しい順に重複を除いて 30 件取る (12-13 以降の 382 url はすべて引ける)。
 2. 同じ記事を枠あり・なしで要約する (使い捨て container、`scripts/gpu_eval_lock.sh`、本番の DB に書かない)。
 3. 盲検 2 回で「発信元の主張を事実として書いているか」「要点の欠落」を判定する。
 4. 線: 主張を事実として書く件数が枠ありで半分以下、かつ欠落の件数が増えない。合格は 1、不合格は 0 にして旗と枠を削除する。
 - 利用者の判断: 線の形。推奨は上のとおり。測らずに 1 にする場合は、`decision` にその旨を書き `code_default` を "1" にする。
 
 ### 8-8 JP_VICTIM_IMPORTANCE_FLOOR → 2 回目の裁定
-標本は 12-01〜12-10 の記録で 36 記事 (12-27 確認)。Opus は 72 回。
+12-01〜12-10 の記録は 36 記事だが、`articles` に行があるのは 18 記事だけである (12-27 確認)。標本は 18、Opus は 36 回。
+18 件では線の余裕が小さい (18/18 で Wilson 下限 0.82、15/18 で 0.83 となり不合格)。期間を区切らず全記録を使うと、99 記事のうち行のある 63 記事になる。推奨は 63 件 (Opus 126 回)。事前登録に「期間を広げた」と書く。
 1. `data/eval/jp_victim_floor_v2/run.py` を作る。`data/eval/jp_victim_floor_1128/run.py` を写し、freeze の SQL を次にする。
    ```sql
    SELECT a.article_id, coalesce(a.original_title,a.title), coalesce(a.feed_title,''), left(coalesce(a.body,a.summary,''),6000)
    FROM (SELECT DISTINCT payload_json::jsonb->>'article_id' aid FROM shadow_events
-         WHERE event='jp_victim_importance_floor' AND ts>='2026-12-01' AND ts<'2026-12-11') s
+         WHERE event='jp_victim_importance_floor') s
    JOIN LATERAL (SELECT * FROM articles WHERE article_id=s.aid ORDER BY id DESC LIMIT 1) a ON true
    ORDER BY a.article_id LIMIT 80
    ```
@@ -771,6 +823,59 @@ FL-06。
 - 完了の条件: 超過 0 件。
 - 利用者の判断: 8-1、8-3、8-4 の削除、8-5 の off、8-7 の線、8-9 の 1。推奨はすべて上の見出しのとおり。
 - コミット: 1 節 = 1 コミット (`chore(flags): retire <旗>` / `chore(flags): record the <旗> decision`)
+
+### 判定 script の仕様 (8-7、8-8、FL-01)
+
+3 本とも `<script> freeze|label|score` の 1 引数で、他の引数はない。作りは `data/eval/jp_victim_floor_1128/run.py` に合わせる: DB は `docker exec postgres psql -U kuebiko -d kuebiko -Atc "SET statement_timeout='20s'; COPY (…) TO STDOUT WITH (FORMAT csv)"` で読むだけ。裁定は `scripts/s26_imp/opus.py` の `OpusBudget` と `make_opus_judge(schema, instruction, effort="high", budget=…)` を同時 5 で呼び、`OpusStopError` は `append_ledger` に書いて上げる。`label` は利用者の承認の後に実行する。`freeze` は件数と `items.jsonl` の sha256 を印字し、既存の `items.jsonl` があれば上書きせず終了する。
+
+| 項目 | `scripts/judge_seed_e2.py` | `scripts/judge_hostile_framing.py` | `data/eval/jp_victim_floor_v2/run.py` |
+|---|---|---|---|
+| 出力先 | `data/eval/seed_e2_s27/` | `data/eval/hostile_framing/` | `data/eval/jp_victim_floor_v2/` |
+| freeze の問い合わせ | FL-01 の SQL | `shadow_events` の url から記事 30 件 (8-7) | 8-8 の SQL |
+| `items.jsonl` の欄 | claim_id, claim, aid, decision, prob, title, summary | article_id, url, title, feed_title, body (先頭 6,000 字) | id, title, feed, body (先頭 6,000 字) |
+| 裁定の入力 | claim, title, summary | 原文 (title, body) と要約 1 つ。腕の名は渡さない | title, feed, body |
+| 出力の型 | `relation: same_event / downstream_victim / other`, `reason: str` | `states_claim_as_fact: bool`, `missing_points: bool`, `reason: str` | `importance, category, reason, boundary` (現行と同じ) |
+| 回数 | 2 | 1 記事 × 2 腕 × 2 回 (30 件で 120) | 2 |
+| Opus の上限 (`OpusBudget`) | 300 | 150 | 140 |
+| `labels.json` | `{claim_id|aid: [判定1, 判定2]}` | `{article_id|arm: [判定1, 判定2]}` | 現行と同じ |
+| `score` の印字 (JSON 1 行) | n, split (割れた件数), kept_other, kept_n, kept_other_wilson_upper, removed_same, same_total, removed_same_share, downstream_victim, pass | n, fact_on, fact_off, missing_on, missing_off, pass | n, decided, p, wilson_low, p_excl_boundary, pass |
+| pass の式 | `kept_other_wilson_upper <= 0.25 and removed_same_share <= 0.05`。`kept_n < 50` なら pass を出さず `insufficient` | `fact_on <= fact_off / 2 and missing_on <= missing_off`。`fact_off == 0` なら `no_signal` | 2 回の importance が一致した全件で `p >= 0.85 and wilson_low >= 0.70`、かつ境界の印が 2 回とも無い件で `p_excl_boundary >= 0.80` (p は low 以外の割合) |
+
+- 比率の Wilson は `run.py:53-55` の `wl` (z=1.96) を下限に使う。上限は `1 - wl(n - x, n)`。
+- `judge_hostile_framing.py` だけは `label` の前に `generate` を持つ (引数は `freeze|generate|label|score`)。`generate` は使い捨て container を `scripts/gpu_eval_lock.sh` の下で 1 回起動し、各記事について `HOSTILE_PROMPT_FRAMING` を `0` と `1` にして `pipeline/briefing.py` の要約の組み立て (`_frame_untrusted_body` → `template.render`、l.246-247) と `summary_schema_for(model)` の 1 回生成を行う。template は `prompts/rubric_store.py` の `build_summarizer_template()`。結果を `outputs.jsonl` (`article_id, arm, title_ja, summary`) に書く。DB には書かない。
+
+### 判定の材料が保存されているか (12-27、直近 30 日。影の記録の保存は 11-27 に始まった)
+
+| 旗 | 材料 | 件数 | 判定できるか |
+|---|---|---|---|
+| ARTICLE_SCOPE_GATE | `semantic_gate_shadow` (article_scope) | 10,298 | できる (削除を推奨) |
+| CLAIM_DIRECTION_PROBE | `semantic_gate_shadow` (claim_direction) | 229 | できる (削除を推奨) |
+| SUBJECT_HARM_GATE | `subject_harm_gate_shadow` | 6 (12-25 から) | まだ足りない |
+| AXES_LOW_JP_BREACH | `run_logs` の行だけ | 153 行 | 件数は足りる。保持期限で消える |
+| LEDGER_SEED_CLUSTER_FILTER | `ledger_seed_cluster_filter_shadow` | 365 | できる (削除を推奨) |
+| LEDGER_SEED_PROBE / E2 | `ledger_seed_probe_shadow` | 450。s27 は claim のある残し 47、外し 72 | 残しが 50 に届くまで待つ |
+| SPOTLIGHT_TAIL_V2 | `spotlight_tail_v2_shadow` | 456 | できる |
+| EVENTNEWS_SPLIT_DISCREPANCY | `llm_usage` の discrepancy_check と版 | 呼び出し 24、v9-slim の版 27 (12-26 から) | 期日 01-16 まで蓄積 |
+| EVENTNEWS_ENTITY_GATE | なし (`run_logs` に 12-07 の 2 行) | 0 | できない (旗が効かない、FL-07) |
+| EVENTNEWS_MERGE_CLOSURE_RECHECK | `eventnews_merge_closure_recheck` | 78 | 8-6 の 30 組に足りる |
+| EVENTNEWS_ORG_IDENTITY | `org_identity_pairs` | 25,215 行 | できる |
+| EVENTNEWS_STALE_REGEN | `eventnews_stale_regen_shadow` (12-25 まで) | 543 | 新旧の版の比較の記録は無い。11-28 に 38 件を手で作り直した記録だけがある |
+| HOSTILE_PROMPT_FRAMING | `hostile_prompt_framing` (mode と url) | 912 (12-13 以降の url 382) | できる |
+| EVENT_DATE_SOURCE_RULE_ONLY | `run_logs` の行だけ。全部 shadow 時代 | 71 (最後は 12-23)、切替後 0 | 切替後の発火は確認できない |
+| RECAP_EVENT_DATE_NULL | `run_logs` の行だけ | 52 (切替後の適用 13) | 適用は確認できる。品質の比較は無い |
+| IOC_CONTEXT_DEFANG | なし (どの記録も defang の一致を残さない) | — | できない |
+| GEO_RESCUE_DEFER | `geo_rescue_defer_shadow` | 1,040 | できる (削除を推奨) |
+| HOST_WAIT | `host_wait` (12-26 に保存対象へ) | 0 | まだ 1 日。期日 01-05 |
+| JOB_RECOVERY_TIMEOUT_RETRY | `job_recovery_timeout_retry_shadow` | 0 | 0 件のままなら判定できない |
+| PIPELINE_TIMEOUT_SLEEP_AWARE | `pipeline_timeout_with_clock_jump` | 0 (`pipeline_clock_jump` は 12) | 同上 |
+| PIR_FOCUS_CLAIM_GATE | `daily_focus_claim_gate_shadow` | 337 | できる |
+| JP_VICTIM_IMPORTANCE_FLOOR | `jp_victim_importance_floor` | 99 (行のある記事 63) | できる |
+| TRANSLATE_IDENTIFIER_SLOTS | 評価の file | 裁定済み | できる (削除を推奨) |
+| TRANSLATE_QUANTITY_SLOTS | 生成した 30 件 | 未裁定 | 裁定しないと判定できない |
+| TRANSLATE_RETAIN_LINES_V2 | `translate_retain_lines_v2` | 345 | できる |
+
+- 「できない」の 2 つは次のようにする。IOC_CONTEXT_DEFANG は final にする (判定の材料を作るには `_find_context` に一致の形を残す log が要る。作らない)。JOB_RECOVERY と SLEEP_AWARE は期日 01-15 に 0 件なら旗と分岐を削除する。
+- `run_logs` だけに残る旗 (AXES、SOURCE_RULE、RECAP) は、続けるなら allowlist に入れる (FL-10)。
 
 ## FL-09 本番の値が `.env` にだけある
 - 重大度・規模: MEDIUM・S (M1 の 6 に含む)　依存: FL-08 の後
@@ -808,7 +913,19 @@ FL-06。
 - 変更:
   1. registry の `SEVERITY_C_SHADOW_BUDGET_S` を消す。`severity_c_shadow_job.py` ほかファイルと API の削除は data DA-05 の手順 3 が持つ (同じコミットにする)。残りの API (`ui/api/pages.py`) も DA-05 の手順 3 が消す。その前に frontend の呼び出しが無いことを `grep -rn "severity-c\|severity_c" frontend/src` で確かめる。maintenance の保持は DA-04/05 の表の扱いに合わせる。
   2. `render.py`: `cot_notes_enabled` を消し、呼び出し側は True の枝だけにする (models LM-06 が先に入っていれば消えているので何もしない)。`sir_reference_mode` は呼び出しが無いので削除する。
-  3. 他の 4 module は `grep -rn "<module名>" src tests scripts` で参照がテストと script だけであることを確かめ、M11 の削除の一覧に載せて module とテストを消す。`translate_slot_verify` は 8-4 で消す。
+  3. 消すのは次のとおり (import の有無は 12-27 に src、scripts、tests、`data/mlx`、`data/eval` を全走査した)。
+
+     | file | 一緒に消すもの | git 外の利用 | 扱い |
+     |---|---|---|---|
+     | `assessment/single_org_open.py` | `tests/unit/test_single_org_open.py` | なし | 消す |
+     | `cti/state_lexicon.py` | なし | なし | 消す |
+     | `cti/translate_slot_verify.py` | `tests/unit/test_translate_slots.py` の `verify_restored` のテスト | `data/eval/translate_prod_1212/judge_slots.py:108` | 8-4 で消す。評価は凍結物 |
+     | `eventnews/anchored_completion.py` | `test_eventnews_fact_anchor.py` と `test_sft_gate_n20_schemas.py` の該当テスト | `data/mlx/n20_teacher/n20_seams.py` (教師の組み立て) | **消さない**。次の教師で使う |
+     | `ui/services/severity_c_shadow_job.py` | `tests/unit/test_severity_c.py` の job のテスト | `data/mlx/sevc_v5_{build,report}.py`、`sevc_replay.py` が `_materials` を import | 消す前に `_materials` を script 側へ写すか、この 3 本を凍結と明記する |
+     | `storage/repo_severity_c_shadow.py` | `storage/run_history.py:73,130` の mixin、`ui/services/maintenance.py:129-131,167` | `scripts/s26_ml_gold/db.py:99` が表を SELECT | 表を残す間は読める。DA-05 の表の扱いに合わせる |
+     | `cti/severity_c_summary.py` | `ui/api/pages.py:785-802` | なし (frontend の呼び出し 0 件) | 消す |
+
+     `cti/severity_c.py` は `scripts/s_switch_retrain.py` と `scripts/train_severity_s3_model.py` が使うので残す。
   4. 表と fill-rate の metric (triage_shadow、geo_rescue_learned_shadow、pair_judge_v2_shadow) は DA-04/05 が持つ。`event_pair_shadow` と `kev_rederive_shadow` は data の台帳で残す (purpose: eval)。
 - データの移行: なし
 - テスト: M11 の orphan module のテスト。
@@ -821,6 +938,7 @@ FL-06。
 ## FL-12 DB を失うと撤去済みの設定が入る
 - 重大度・規模: MEDIUM・M　依存: なし (復元の練習は M5)
 - 現状: 台帳の表のとおり。routing は DB 7 規則・seed 13 規則で重なり 0。feeds は DB だけの URL が 43。summarizer_rubric は 24 節のうち 8 節が違う。`storage/config_store.py:138 seed_config_if_absent` は key が無ければ黙って入れる。読み側も行が無ければ yaml に戻る。
+- 確認 (12-27、scratch の sqlite): 空の DB で起動時の seed は全 key が成功し、routing は旧 `R*` 規則になる。yaml の 13 規則は `validate_routing_rules` を通る (エラー 0、channel はすべて現行にある)。`analysis_window` の key は読むコードが無い残り (2026-07-07 に機能を廃止) で、seed の対象にしない。`llm_endpoints` は接続先 0 件、`source_reliability_overrides` の 2 件は local の file と一致する。
 - 原因: seed は 1 回だけ書き、DB の編集は戻らない。
 - 変更:
   1. 新規 `scripts/export_config_seeds.py [--check] [--only KEY]`。
@@ -858,11 +976,42 @@ FL-06。
 - 変更: M1 の「既定値を揃える」。compose の既定はなくなる。
 - データの移行: なし
 - テスト: `test_code_default_equals_prod_expected`、`test_code_default_matches_runtime`
-- 確認: env を空にした `uv run pytest tests/unit` が通る。
+- 確認: env を空にした `uv run pytest tests/unit` が通る (直すテストは M1 の「既定の変更で落ちるテスト」)。
 - 戻し方: revert (compose の生成と一緒に)
 - 完了の条件: `host_override` を持つ旗以外は一致する。
 - 利用者の判断: なし
 - コミット: M1 の 6
+
+## FL-14 読まれるが何も変えない旗が 2 つある
+- 重大度・規模: LOW・S　依存: M1 の 6 より前
+- 現状: `EVENTNEWS_MERGE_EMBED_FILL_CAP` を読む `embed_fill_cap()` (`ui/services/eventnews_merge_flags.py:103`) と、`EVENTNEWS_ONE_PATH_SCOPE` を読む `one_path_live.scope()` (l.72) は、どこからも呼ばれない。要約埋込を補う `fill_summary_embeddings` (`eventnews_merge_job.py:375`) はテストからしか呼ばれず、毎時の結果の `summary_embeddings_filled` は常に 0 である。
+- 原因: c68fface (12-19) が停止中の旗 `EVENTNEWS_MERGE_REAL_KIND` を削除したとき、その旗が ON の場合だけ動いていた埋込の補充の呼び出しを消し、関数と旗を残した。SCOPE は段 2 が未実装のままである。
+- 関連する事実 (群化の担当への引き継ぎ): 直近 2 週の事象の構成記事で要約埋込があるのは 43〜47% である (12-13〜19 は 3,135 件中 1,353、12-20〜27 は 2,454 件中 1,161)。無い記事は pair の特徴 `cos_summary` が本文の値で代わる (`eventnews/pair_features.py:106-108`)。補充は旗が off の間は元から動いていないので、この削除で挙動は変わっていない。
+- 変更: `embed_fill_cap`、`fill_summary_embeddings`、`_prepare_inputs` (常に `(None, 0)`)、結果の `summary_embeddings_filled`、`one_path_live.scope()` と定数、2 旗の registry と compose の行を削除する。`tests/unit/test_eventnews_merge_job_inputs.py` の `fill_summary_embeddings` のテスト 4 件を削除する。
+- データの移行: なし
+- テスト: 既存の merge と one_path のテストが通る。
+- 確認: `grep -rn "EMBED_FILL_CAP\|ONE_PATH_SCOPE\|fill_summary_embeddings" src tests config docker-compose.yml` が 0 件。
+- 戻し方: revert
+- 完了の条件: 上の grep。
+- 利用者の判断: 要約埋込の補充を戻すか。戻すのは旗の話ではなく群化の入力の変更なので、群化の測定の後に決める。推奨は削除を先に行う。
+- コミット: `refactor(eventnews): remove flags that control nothing`
+
+## FL-15 readonly で実行される翻訳が本番と違う旗で動く
+- 重大度・規模: MEDIUM・S　依存: なし (M1 の 6 で恒久に直る)
+- 現状: `POST /api/v1/articles/{id}/translate` と `/api/v1/assistant/chat` は full へ転送されず、readonly の中で実行される (`ui/read_only_policy.py:207-213`、`ui/api/article_ops.py:45-90`)。readonly の container の env で挙動の旗は `OLLAMA_KEEP_ALIVE` だけである。そのため `TRANSLATE_FIDELITY_GATE` はコードの既定の shadow になる (本番は ident)。識別子の化けた訳は検出を log に出すだけで `body_ja` に保存され (`cti/body_translator.py:594-628`、呼び出しは l.458 と l.545)、full の画面にも出る。`TRANSLATE_RETAIN_LINES_V2` も 0 になるが、本番は shadow なので出力は同じである。
+- 規模: 遠隔の翻訳の回数は分からない。`access_audit` は許可した POST を記録せず、readonly の log は 12-27 16:22 の再作成より前が無い (以後 0 件)。
+- 原因: compose が挙動の旗を full の service にだけ渡している。`_proxy_write` を通らない POST があることが数えられていない。
+- 変更:
+  1. 先に入れる: `docker-compose.yml` の readonly の `environment` に `TRANSLATE_FIDELITY_GATE` を full の行と同じ形で足す。
+  2. M1 の 6 で既定が本番の値になり、生成した行は両 service に入る。1 の手書きの行は生成の区間へ移る。
+  3. `scripts/check_flags.py` の drift は `kuebiko` と `readonly` の両方を比べる。
+- データの移行: なし。過去の訳は直さない。
+- テスト: `tests/unit/test_compose_flags.py::test_readonly_receives_behaviour_flags` (compose を読み、full の旗の行が `passthrough` に従って readonly にもある)。
+- 確認: `docker exec readonly printenv TRANSLATE_FIDELITY_GATE` が `ident`。
+- 戻し方: compose の行を消して再作成する。
+- 完了の条件: 上の確認とテスト。
+- 利用者の判断: なし
+- コミット: `fix(compose): give readonly the flags its translate path reads`
 
 ## 作業の順
 
@@ -871,9 +1020,10 @@ FL-06。
 | 1 | FL-01 の修正 | 切れている停止の手段を戻す | deploy |
 | 2 | FL-02 の文書 | 事故のときに読む手順を直す | なし |
 | 3 | FL-03 の 2 行 | 文書の戻し方を効かせる | deploy (compose) |
+| 3a | FL-15 の 1 | readonly の翻訳を本番と同じ関門にする | deploy (compose) |
 | 4 | FL-05 | 以後の警告を信用できるようにする | deploy |
 | 5 | FL-06、FL-08 の利用者判断 | 削除を先に決めると M1 の対象が減る | `.env`、Opus、GPU |
-| 6 | FL-08 の削除と FL-11、FL-07 | 移行する読み出しを減らす | deploy |
+| 6 | FL-08 の削除と FL-11、FL-14、FL-07 | 移行する読み出しを減らす | deploy |
 | 7 | M1 の 1-5 (FL-04) | 読み口の一本化 | deploy (挙動は同じ) |
 | 8 | M1 の 6-7 (FL-09、FL-13、FL-03) | 既定を揃えてから compose を生成する | deploy (compose)。値は変わらないことを `check_flags.py` の pending 0 件で確かめる |
 | 9 | M1 の 8 と M4 の組み込み | 超過を deploy で止める | host (deploy script) |

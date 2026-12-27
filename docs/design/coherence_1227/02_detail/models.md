@@ -1,7 +1,7 @@
 # LLM 層 詳細設計 (models)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — モデル・step・プロンプト。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
-> 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
+> 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 ## 要約 (10 行)
 1. 項目は 14 件。LM-01、LM-01b (再試行の決まり)、LM-02〜LM-13。
@@ -106,7 +106,7 @@ SQLite: `src/storage/repo_base.py` の `_LLM_USAGE_LOCAL_COLUMNS` (:21) に `("p
 | pir/compiler.py:403 | inline:pir_compile | - |
 | pir/llm_judge.py:284 | inline:pir_llm_judge | - |
 | tools/decision_probe.py:237 | inline:decision_probe_generate | - |
-| tools/article_triage.py:94,123 | inline:article_triage | triage_rubric |
+| tools/article_triage.py:94,123 | inline:article_triage | 本番の triage は平たい rubric (コード所有、`triage_flat_rubric`) なので `-`。`force_pir` の救済の経路だけ triage_rubric |
 | spotlight/generator.py:493,518,571 | spotlight/pir_spotlight.j2 | pir_spotlight_rubric |
 | spotlight/staged.py:271 | spotlight/pir_spotlight_staged_v7.j2 | - |
 | cti/editorial_stance_classifier.py:52 | inline:editorial_stance | - |
@@ -315,7 +315,7 @@ def find_artifact_mismatches(resolve: Callable[[Step], str], *, models_dir: Path
 - 比較: `embedding_model` は `resolve_embedding_model`、それ以外は `resolve_step_model(step)`。文字列の完全一致。`trained_llm_models` は配列に含まれるか。
 - ファイルが無い: 不一致にしない。キーが無い: `built_for=""` で不一致。
 - severity_s3 は停止中の経路なので ARTIFACT_SPECS に kinds_model だけ入れる。
-- probe_thresholds: `ARTIFACT_SPECS` とは別に、`config/models/probe_thresholds.json` の「適用中の step」(shadow でない適用) に、現モデル (gemma4 形式の step は `<model>@gemma4`) の項があるかを見る。無ければ `built_for=""`。適用中の step の一覧は実装時に `src/tools/decision_probe.py` のしきい値の呼び手から作り、定数 `THRESHOLD_STEPS` に書く。
+- probe_thresholds: `ARTIFACT_SPECS` とは別に、`config/models/probe_thresholds.json` の「適用中の step」(shadow でない適用) に、現モデル (gemma4 形式の step は `<model>@gemma4`) の項があるかを見る。無ければ `built_for=""`。step と問い名の一覧は新しく作らない。`src/tools/probe_thresholds.py` の `PROBE_STEP_QUESTIONS` と `missing_entries` (今は呼び手が無い) を使い、意味の関門は `src/semantic_gates/registry.py` の `missing_thresholds` を併せて呼ぶ。適用中は旗が `1` のものだけ (2026-12-27 は thin_body_judge のみ。PIR の裏付け関門・org_identity は shadow)。`PIR_FOCUS_CLAIM_FORM=nli3` の問い名 `nli3_a` はこの一覧にも表にも無いので、`PIR_FOCUS_CLAIM_GATE=1` にすると黙って全文を通す。`PROBE_STEP_QUESTIONS` に形ごとの問い名を足し、gate=1 で項が無いときは finding を出す。
 
 ### health-status と finding
 - `src/ui/api/pages.py` `_model_end_state()` (:391) の隣に `_artifact_models()`。応答に `"model_artifacts": {"mismatches": [{file,key,built_for,assigned,allowed_until}], "error": str|null}`。60 秒キャッシュは既存のものに乗る。
@@ -350,7 +350,7 @@ LM-09、LM-12 の期限の一部。
 - 誘発の除去との関係: 誘発の除去 (IS-01) が元を直す。本節は backstop として残す。IS-01 で ATT&CK の欄が短くなるので、IS-01 の再生で長さも見る。
 - 重大度・規模: HIGH・S (測定)、M (対策)　依存: M8
 - 現状: `llm_usage` で article_summary の平均 11.9s → 21.8s、出力 p90 967 → 2001 token、4096 上限到達 0.96% → 2.6% (2026-12-27)。prompt と教師の長さは原因ではない。保存される欄は伸びていない。
-- 原因: 保存しない部分が伸びた可能性が高い。どの欄かは今のデータで分からない (PARTIAL)。
+- 原因: 伸びたのは保存しない部分。切替の前後で、呼び出しの出力は平均 965 → 2,078 字 (p90 1,990 → 5,019)、保存された要約は 645 → 524、注記 80 → 51、対処 39 → 18 字、技術の実体は 0.82 → 0.72 件 (article_id ごと、前 2,015・後 314 件)。保存されない欄は `mitre_evidence` (引用。関門に使った後に捨てる、`briefing.py` :436-440) と、関門で落ちる項目。どちらが伸びたかは保存が無いので分からない (下の変更 1 のログで決まる)。
 - 変更:
   1. M8 の `summary_output_shape` を出す。M8 の関門より先に出すときは、`src/pipeline/briefing.py` :259-261 の直後に同じ欄のログを置き、後で summarize.py に移す。
   2. 2 日後に集計する。ログは DB に無いことがあるので、`docker logs --since 48h kuebiko 2>&1 | grep summary_output_shape > <scratch>/shape.jsonl` を読み、次を出す:
@@ -421,7 +421,7 @@ LM-09、LM-12 の期限の一部。
 
 ## LM-03 他の feed の SIR タグ率の低下は構成の違いで説明できる
 - 重大度・規模: LOW・S　依存: なし
-- 現状: 同じ feed・週末どうしで 61.3% → 57.6%。大きな低下は無い。分類ラベルの変化の可能性は残る (PARTIAL)。
+- 現状: 同じ feed・週末どうしで 61.3% → 57.6%。大きな低下は無い。5 巡目 で全 feed を見た (切替後 53 時間と、前 4 週の同じ曜日・時刻。切替後 5 件以上・前 20 件以上の 11 feed、242 件対 960 件): category の incident 4.8% → 9.1% (z=+2.8)、vulnerability 6.1% → 2.9%、importance high 5.3% → 8.7% (z=+2.1)、業種の空 44% → 51%、国の空 45% → 53%。前の週どうしでも業種の空は ±15〜24 ポイント動くので空の割合は雑音の内。incident と high の増加は前の週には無いが、年末の連休と重なる。ラベルの付け方の変化かどうかは、同じ入力を両モデルで推論しないと決まらない。
 - 原因: 短い週末の窓を平日中心の基準と比べた。
 - 変更:
   1. `src/ui/services/output_drift_watch.py` の `_ARTICLES_SQL` (:41) に `category, created_at, article_id` を足す。`Row` に `category: str, weekend: bool` を足す。weekend は `created_at` を JST にして 5 時間引いた曜日が土日。
@@ -559,7 +559,7 @@ LM-09、LM-12 の期限の一部。
        --kinds-model kuebiko-sft:s27det28c --out config/models/pair_judge_v3.json.staging
      ```
      - `pair_v3_857_s27.jsonl` は `features.jsonl` の鍵を全部持つ (固有の鍵 857/857、行は 884。2026-12-27 に確認)。
-     - `prod_pause.sh` の引数は host の設計 (HO-03) の定義どおり (`--max-minutes` の既定 120・上限 240。停止窓に定時パイプラインがあると終了 6)。実装前の間は `scripts/gpu_eval_lock.sh` (毎時 :00-:20 を避ける) で代える。**本番コンテナの中で回さない。止めない (`docker stop` 禁止)**。
+     - `prod_pause.sh` の引数は host の設計 (HO-03) の定義どおり (`--max-minutes` の既定 120・上限 240。停止窓に定時パイプラインがあると終了 6)。実装前の間は `verification.md` 3.2 の `pstop.py` の手順か、止めずに `scripts/gpu_eval_lock.sh` (毎時 :00-:20 を避ける。使う前に LOCK の仮の置き場を直す) で代える。**本番コンテナの中で回さない。止めない (`docker stop` 禁止)**。
   4. 合格の線: `cv_precision_at_tau ≥ 0.90` かつ `cv_recall_at_tau ≥ 0.85` (現行 0.905 / 0.870)。合格なら現行を `data/model_backups/pair_judge_v3.json.bak_<S>_<日付>` に写し、staging を本番のファイル名へ。不合格なら差し替えず利用者に報告。
   5. `train_pair_judge_v3.py` の `--kinds-model` を必須引数にする (既定を消す)。`train_pair_judge_v2.py:139-140` の固定値も引数 `--probe-model` / `--kinds-model` (必須) にする。
   **B. assign_model_probe**: JSON に `"probe_model": "gemma4:26b"` を足す (根拠: `ml_s_dependency.py:60` 「logprob は gemma4:26b 固定」)。次のコミットで `REQUIRE_PROBE_MODEL_KEY = True`。assign の割当を変えたら検査が不一致を出す。

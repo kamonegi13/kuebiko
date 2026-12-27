@@ -1,18 +1,18 @@
 # surfaces 詳細設計 (基準: main e04164b4)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — 画面と公開面。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
-> 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
+> 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 ## 要約 (10 行)
-1. 対象は SF-01〜SF-28 の 28 項目。全項目に節がある。
+1. 対象は SF-01〜SF-34 の 34 項目。全項目に節がある。
 2. 仕組みは M6 (許可リストの投影と遠隔 write の分類) と M7 (静的版の能力と「エラーは空でない」) を全部指定した。
-3. 最初に入れるのは SF-01/02 の 1 コミット (本番の公開面に出ている項目を落とす)。デプロイ (配信) が要る。
+3. 最初に入れるのは SF-01/02 の 1 コミット (本番の公開面に出ている項目を落とす)。デプロイ (配信) が要る。並べて SF-29 (運用版の channel 絞り込みが無効) と SF-34 (写しが分析専用の行を公開) を入れる。
 4. SF-03 は「遠隔編集を撤去する」を推奨し、全部指定した。利用者の承認が要る。
-5. M6 の許可リストは付録の JSON をそのままファイルにする。空配列だった欄は報告モードの 1 回で確定する手順を書いた。
+5. M6 の許可リストは付録の JSON をそのままファイルにする。空配列だった欄は型と本番の応答で確定して付録に足した。実装時の再確認の手順も書いた。
 6. 利用者の判断は 5 件: SF-03 の方針、古い配信の削除 (SF-02)、情勢台帳と週次振り返りを公開に足すか (SF-06)、収集先名とモデル名を出し続けるか (SF-11)、CSV 出力を残すか (SF-20)。
 7. 2 巡目の調査 の訂正: `components/charts` は使われている (削除しない)。`db_stats.articles` は公開版のウィジェットが読む (残す)。
 8. 本番への配信・古い配信の削除・`.env` の行の削除は利用者の操作。SF-19 は変更なし (2 巡目の調査 の指摘が誤り)。`PIR ブリーフ` の文言は正しいので変えない (2 巡目の調査 の訂正)。
-9. 参照行番号は e04164b4 の目安である。
+9. 参照行番号は e04164b4 のもの (175 か所を行の中身と照合済み)。
 10. 全ての変更は `uv run pytest tests/unit`、`cd frontend && npx tsc --noEmit && npx vitest run` を通す。
 
 ---
@@ -98,7 +98,7 @@ def family_of(endpoint: str) -> str:  # families.json を上から照合。無�
 判定: 型の各プロパティ (再帰。`Record<string, T>` は `"*"`、union は和) が許可木にあること。無い場合は、テスト内の `OMITTED: Record<family, string[]>` に理由コメント付きで載っていること。`OMITTED` の初期値は上の表の path である。逆向き (木にあって型に無い) は失敗にしない。
 
 ### 初回の確定手順 (空だった欄)
-付録 A は 2026-12-27 の書き出し結果から作った。その時点で空だった配列や欄は `true` か欠落になっている。実装者は次を順に行う。
+付録 A は 2026-12-27 の書き出し結果から作り、空だった欄は frontend の型 40 family と本番の応答で足して確定した (付録の冒頭を参照)。実装時に欄が増えている可能性があるので、次を順に行う。
 1. 付録 A を `mirror_allow.json` / `public_allow.json` にする。
 2. 契約テストを走らせる。型にある欄が足りなければ許可木に足す (判断は不要: 型にあれば足す。上の「落とす表」の欄は足さない)。
 3. `uv run python scripts/export_mirror.py --out /tmp/mirror_probe` を本番の full instance に対して走らせる (読み取りだけ)。report の `dropped` を見る。型にあるキーは足す。型に無いキーは落としたままにし、`mirror_drop.json` に理由付きで足す。
@@ -130,7 +130,7 @@ $W pages deployment list --project-name <PAGES_PROJECT>
 # 出力の Id を、最新 (本番) の 1 件を除いて 1 件ずつ
 $W pages deployment delete <DEPLOYMENT_ID> --project-name <PAGES_PROJECT> --force
 ```
-固定した wrangler に `delete` が無い場合は (`$W pages deployment --help` で確認)、REST API を使う:
+固定している wrangler 4.147.0 には `pages deployment delete` がある (パッケージの中身で確認、2026-12-27。`--force` は有効な別名を持つ配信も消す)。版を下げていて無い場合は REST API を使う:
 `curl -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/<PAGES_PROJECT>/deployments/<DEPLOYMENT_ID>?force=true"`。
 旧ドメイン用の別 project (`<MIRROR_PROJECT>`) にも過去の写しの配信が残る可能性がある。同じ手順で list し、リダイレクトの配信 1 件以外を消す。
 確認: list の結果が現行の 1 件だけ。
@@ -246,7 +246,7 @@ export function useCapability(): Capability; // capabilityOf(useRuntimeFlags())
 | pages/ConfigPage.tsx:105,118 | read_only | `!cap.canWrite` |
 | pages/PirListPage.tsx:22,38,65 | read_only | `!cap.canWrite` |
 | pages/FlowPage.tsx:90-91 | readOnly | `!cap.canWrite` |
-| pages/jobs/JobsConsolePage.tsx:143-147 | `!read_only \|\| authenticated` | `cap.canRunJobs`。l.209,211,276,291,293 の編集系は `cap.canWrite` |
+| pages/JobsConsolePage.tsx:143-147 | `!read_only \|\| authenticated` | `cap.canRunJobs`。l.209,211,276,291,293 の編集系は `cap.canWrite` |
 | pages/HistoryPage.tsx:22,111,150 | read_only | `!cap.canWrite` |
 | pages/MapPage.tsx:176,211 | read_only | `!cap.canWrite` |
 | pages/ActorsPage.tsx:29,125,133,234 | read_only | `!cap.canWrite` |
@@ -306,6 +306,7 @@ export function QueryError({ what, error, onRetry }: { what: string; error: unkn
 | components/geo/CountryNewsPanel.tsx:120 | 国の記事 |
 | components/news/facets.tsx:295,313,330,344 | 絞り込みの選択肢 (選択肢の欄に `取得できませんでした` を 1 項目出す) |
 | components/analysis/ArticleSituations.tsx:12 | 関連する情勢 |
+| pages/channels/ProductRoutingCard.tsx:12、pages/eventnews/EventNewsDetail.tsx:286 (つながる事象)、pages/eventnews/EventNoteEditor.tsx:14、App.tsx:282 | 配信の振り分け / つながる事象 / メモ / 画面全体 |
 | components/CommandPalette.tsx:39,45 | 検索候補 (候補欄に 1 行) |
 | pages/dashboard/widgets/holdings.tsx:31,32、overview.tsx:35 | 蓄積件数 / 概況 |
 | pages/FlowPage.tsx:104,105,107 | 情報フロー |
@@ -314,6 +315,8 @@ export function QueryError({ what, error, onRetry }: { what: string; error: unkn
 | components/{AccessAuditCard:139, BriefDeliveryPanel:18, FolderSelect:21, GrokHubCard:32,37,42, GrokMailCard:18,19, GrokSessionCard:25, HostWatchdogCard:29,151, MobileTunnelCard:23, channel:42,52} | 各カードの見出し語 |
 | components/operations の EditorialView:25, TaxonomyView:24, TuningLabelsCard:40 | 運用レビュー |
 | public/PublicNewsSite.tsx:327,382,388,511 | 公開ニュース (l.664 の既存の失敗文と同じ文を使う) |
+
+実行での確認 (2026-12-27、運用画面で `/api/v1/*` の GET を全部 500 にして 27 画面を開いた。runtime-flags と vocabularies は通した): 失敗を空や未生成と表示するのは `/app/news` (「該当記事がありません」)、`/app/daily-brief` (「まだ日次ブリーフがありません」)、`?view=sir` と `/app/pir/{id}` (「まだ SIR がありません」)、`?view=basis` (「まだ状況総括が生成されていない」)、`/app/intel/threats` (0 件)、`/app/intel/operations`、`/app/subscriptions` (0/0 件)、`/app` (「読み込み中」のまま)、`/app/runs/{id}`、`/app/assistant`、`/app/config/sir/edit/{id}` (空の編集フォーム)。画面が落ちるものは 0。
 
 行番号は e04164b4 の `useQuery` の位置である。各箇所は「`QueryState` で包む」か「`if (q.error && !q.data) return <QueryError …/>` を `isLoading` の直後に足す」のどちらかにする。どちらでもよい (出力の文は同じ)。
 テスト: `frontend/src/components/QueryState.test.tsx::失敗は 0 件と表示しない` ほか 4 状態。`frontend/src/api/errorNotEmpty.test.ts`: `src/**/*.tsx` のうち `useQuery(` を含むファイルは `QueryState`・`QueryError`・`isError`・`.error`・`WidgetError` のいずれかを含むこと。例外は定数 `ALLOW` に理由付きで書く (補助の候補取得など)。
@@ -358,6 +361,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-03 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可)
 - 重大度・規模: HIGH・M　依存: M6 (write_policy)
+- 関連: 残る翻訳と分析チャットは readonly の中で実行され、挙動の旗が本番と違う。FL-15 (flags が持つ) を先か同時に入れる。
 - 現状: 本番の readonly は `remote_write=true`, `auth_available=true`。画面は `read_only` で編集を隠す。`canEditOperationalConfig` を使うのは到達できない `SynthesisTab.tsx:581` だけ。監査の記録の tier1_write は通算 4 件 (ソースの live_preview 3、ジョブ実行 1)。設定の書き込みは 0 件。拒否 1 件 (notes の PUT)。
 - 原因: 2026-08-29 にサーバ側だけ開け、画面の出し分けを作らなかった。
 - 変更 (推奨 A: 撤去する):
@@ -414,7 +418,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-06 写しの点検タブが「0 件」、週次振り返りが空白
 - 重大度・規模: HIGH・S　依存: M7
-- 現状: `/api/v1/situations?status=…` と `/api/v1/intel-graph/retrospect?weeks_ago=1` は書き出しに無く 501。`LedgerView` は「追跡中の情勢 0 件」、`WeeklyRetrospectView` は何も出ない。
+- 現状: `/api/v1/situations?status=…` と `/api/v1/intel-graph/retrospect?weeks_ago=1` は書き出しに無く 501。`LedgerView` は「追跡中の情勢 0 件」、`WeeklyRetrospectView` は何も出ない。記事のサイドピークの関連情勢 (`/api/v1/situations/by-article/…`) も 501 で欄が黙って消える。
 - 原因: 画面を写しに足すときに書き出しを足していない。失敗を空として描く。
 - 変更 (推奨: 隠す):
   1. `ThreatSituationPage.tsx`: `useCapability().mode === "static"` のとき `BASIS_ITEMS` から `review` を除き、`basisSub` を `basis` に固定する。
@@ -431,6 +435,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-07 写しのニュースで逆引き・絞り込みが「0 件」
 - 重大度・規模: HIGH・M　依存: M7
+- 追加の確認 (2026-12-27、写しの画面で全部の絞り込みを操作): `actor` と `body` も同じく 501。feed の選択肢 1,254 件のうち 696 件は写しの記事が 0 件、574 件は事象が 0 件。actor の選択肢 421 件のうち 200 件は事象が 0 件。下の変更に `actor`・`body` を含め、選択肢は写しのデータに 1 件以上ある値だけを書き出す (`export_mirror.py` が `actor-options` / `feed-options` を articles と eventnews の値で絞る)。
 - 現状: `?intent` `?pir` `?affected_vendor` は `mirrorFetch` の `ARTICLES_FALLBACK_SUPPORTED` 外で 501。`?pivot_type` は `/api/v1/pivot` が無く 501。画面は「該当記事がありません」。事象ニュースの逆引きは動く。
 - 原因: 書き出しに無い条件を、リンクと選択欄がそのまま出す。
 - 変更 (操作ごと):
@@ -511,7 +516,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
   1. M7 のスタブと `useCapability`。
   2. STIX の 4 箇所は `cap.canUseServer` のときだけ出す。
   3. `components/nav.ts` `isOutsideMirror`: `if (pathname.startsWith("/app/article/")) return false;` を先頭に足す。
-  4. 写しに無い画面へのリンク (`/app/intel/operations`、`/app/config#…`、`/app/config/sir/edit…`) は `cap.canSeeOpsPages` のときだけ出す。
+  4. 写しに無い画面へのリンク (`/app/intel/operations`、`/app/config#…`、`/app/config/sir/edit…`、ダッシュボードの `/app/history`) は `cap.canSeeOpsPages` のときだけ出す。
 - データの移行: なし。
 - テスト: `nav.mirror.test.ts::article detail is inside the mirror`、`useCapability.test.ts`。
 - 確認: 写しで記事の直リンクが開く。編集・STIX のボタンが無い。
@@ -697,15 +702,18 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-20 使われていない API が残る
 - 重大度・規模: LOW・S　依存: flags FL-11、data DA-02/04/05
-- 現状: 画面からの呼び出しが無い: `/api/v1/db-pool`、`/api/v1/export/articles.csv`、`/api/v1/semantic-search`、`/api/v1/pir/suggestions`、`/api/v1/llm-usage/local-summary`、`POST /api/v1/config/env`、`POST /api/v1/prompts/{id}/blocks/preview`、shadow の summary 4 本。
+- 現状: 画面からの呼び出しが無い: `/api/v1/db-pool`、`/api/v1/export/articles.csv`、`/api/v1/semantic-search`、`/api/v1/pir/suggestions`、`/api/v1/llm-usage/local-summary`、`POST /api/v1/config/env`、`GET`/`DELETE /api/v1/notes/{article_id}`、`GET /api/v1/runs/pipelines`・`/runs/recent`・`POST /runs/start` (`api/runs.ts` に呼ばれない wrapper だけがある)、shadow の summary 4 本。`POST /prompts/{id}/blocks/preview` は使われている (`useBlockDraft.ts`)。
 - 原因: 画面の置き換えで経路を残した。
+- 取り下げ: `POST /prompts/{id}/blocks/preview` の削除。理由: `useBlockDraft.ts` が呼んでいる。
 - 変更 (経路ごと):
 | 経路 | 扱い |
 |---|---|
 | POST /config/env (pages.py:1044) | 削除。`config_env_save` と専用の補助。`test_ui_app.py:325`、`test_read_only_middleware.py:645`、`write_policy` の行も直す (645 は別の write 経路に差し替える) |
 | GET /semantic-search (articles_feed.py:713) | 経路だけ削除 (検索の関数は他が使う)。`test_ui_app.py:574,592` |
 | GET /pir/suggestions | 経路と専用の関数を削除 |
-| POST /prompts/{id}/blocks/preview | 削除。`test_prompt_blocks_api.py:121` の節、`api/promptBlocks.ts` の型の注記 |
+| POST /prompts/{id}/blocks/preview | 残す (`useBlockDraft.ts` が呼ぶ) |
+| GET・DELETE /notes/{article_id} | 残す (PUT の空保存が削除を兼ねる。GET は CLI・調査用)。docstring に 1 行 |
+| GET /runs/pipelines・/runs/recent、POST /runs/start | 呼ばれない wrapper (`api/runs.ts` の `pipelines` / `recent` / `start`) を削除。経路は残す (`POST /runs/start` は遠隔 write の名簿にある) |
 | GET /db-pool、GET /llm-usage/local-summary | 残す (障害調査と運用の確認で CLI から読む)。module の docstring に「画面なし・CLI 用」と 1 行 |
 | GET /export/articles.csv | 利用者の判断 |
 | geo-rescue-shadow summary | DA-02 が削除 |
@@ -735,7 +743,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-22 websocket が閲覧専用の middleware を通らない
 - 重大度・規模: LOW・S　依存: なし
-- 現状: `src/ui/ws/realtime.py:77` `/ws/v1/events`。HTTP の middleware は websocket に掛からない。readonly でも接続できる。readonly は scheduler を持たないので流れる事象はほぼ無い。
+- 現状: `src/ui/ws/realtime.py:77` `/ws/v1/events`。HTTP の middleware は websocket に掛からない。readonly でも認証なしで接続できる (2026-12-27 に 8002 へ接続して `101 Switching Protocols` を確認)。readonly は scheduler を持たないので流れる事象はほぼ無い。
 - 原因: middleware の種類。
 - 変更: `src/ui/app.py:858` 付近で、`READ_ONLY` が有効な instance では `ws_router` を登録しない。`frontend/src/hooks/useWebSocket.ts` は呼び出し側を変えず、hook の中で `useRuntimeFlags().read_only` が true なら接続しない。`useCapability` の検査 (M7) の例外にこの hook を足す。
 - データの移行: なし
@@ -763,7 +771,8 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 重大度・規模: LOW・S　依存: なし
 - 現状: `src/cti/stix/facts.py` `facts_from_briefing` (l.126-167) は `tools` と `victim_orgs` を渡さない。`facts_from_db` は渡す (l.80,84)。briefing の metadata には `tools` と `victim_orgs` がある (`pipeline/persistence.py:589,712`)。
 - 原因: 欄を足したとき片方だけ直した。
-- 変更: `ArticleFacts(...)` に `tools=_meta_list(meta, "tools")`、`victim_orgs=_meta_list(meta, "victim_orgs")` を足す。`persistence.py` が保存前にこの 2 つを絞り込んでいる場合 (l.589, 712-766) は、その絞り込みの関数を `facts.py` からも使い、DB 版と同じ値にする。
+- 追加の確認 (2026-12-27): `created` と `published` も渡さないので、添付の report は `published`=生成時刻になり、同じ記事の API の書き出しと `created` が違う (docs/stix_export.md の「同じ id は同じ created」に反する)。DB 版の値は保存時の変換を通る: tool は `normalize_tool` で malware に移ることがあり、victim_org は article_type が recap / opinion / advisory なら保存せず、`normalize_victim_org_display` と `is_vendor_noise` を通る (`pipeline/persistence.py:700-766`。l.589 は別の IOC の絞り込み)。
+- 変更: `persistence.py:700-766` の変換を `src/cti/stix/facts.py` から呼べる純関数 `persisted_entities(meta, article_type) -> tuple[tools, malware, victim_orgs]` に出し、保存と `facts_from_briefing` の両方が使う。`facts_from_briefing` は `created` / `published` に記事の公開時刻 (`msg.sources[0]` の時刻。無ければ取込時刻) を渡す。
 - データの移行: なし
 - テスト: `tests/unit/test_stix_facts.py::test_briefing_and_db_facts_agree_on_tools_and_victim_orgs`
 - 確認: `uv run pytest tests/unit -k stix`
@@ -774,7 +783,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-25 Discord の見出しの候補が、存在しない `title_ja` を読む
 - 重大度・規模: LOW・S　依存: なし
-- 現状: `digest/discord_brief.py:134` が `lead.get("title_ja")`。`high_threat_digest.py` の payload にこの欄は無い (c19f627f)。
+- 現状: `digest/discord_brief.py:134` が `統合の担当.get("title_ja")`。`high_threat_digest.py` の payload にこの欄は無い (c19f627f)。
 - 原因: 欄を作る側を作らなかった。
 - 変更: `_title_candidates` から `ja` の行を消し、`japanese = [headline] if headline and not is_foreign_title(headline) else []` にする。docstring から `title_ja` を消す。欄を新しく作らない (YAGNI)。
 - データの移行: なし
@@ -842,11 +851,108 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 11. SF-17、SF-18 [デプロイ][配信]。
 12. SF-16、SF-27、SF-28 [デプロイ]。
 13. SF-20、SF-22、SF-24、SF-25、SF-26 [デプロイ]。SF-19 は変更なし。
+14. SF-29 [デプロイ] と SF-34 [配信] は 1 と並べて最初に入れてよい (独立で小さい。SF-29 は運用版でいま誤った結果を出し、SF-34 は公開面の方針違反)。SF-32 は SF-13 の後、SF-30 は M6 の後、SF-31 は SF-24 の後、SF-33 はいつでもよい。
 
 ---
 
+## SF-29 channel の絞り込みが黙って無効になる
+- 重大度・規模: HIGH・S　依存: なし
+- 現状: `GET /api/v1/articles?channel=vuln` (ops も、未知の値も) が絞り込まずに全件を返す。事象ニュースの絞り込みも同じ (`_matching_article_ids`)。画面の channel の選択肢は registry から出るので、`vuln` を選ぶと全件が「vuln」として出る。30 日で posted_channel=vuln は 289 件。vuln は 2026-10-10 に registry へ加わった。
+- 原因: `src/ui/api/articles_feed.py:84` の `_ALLOWED_CHANNELS` が registry の写しで、l.152 は未知の値を `None` (絞り込みなし) にする。同じ写しが `HistoryPage.tsx:108` のチップ、`digest/high_threat_digest.py:147` の `OTHER_CHANNELS` (l.95 は alert と vuln を除くのに「その他」に vuln が無い)、`discord_brief.py:39` の表示名にもある。
+- 変更:
+  1. `_ALLOWED_CHANNELS` を消し、`channel_registry` の全 id + 過去の値 (`grok_daily`) から作る関数 `known_channel_ids()` にする。
+  2. 未知の値は 400 (`{"detail": "unknown channel"}`)。無視して全件を返さない。
+  3. `HistoryPage` のチップは `useChannels()` から作る。`OTHER_CHANNELS` と表示名は registry の label を使う (`vuln` を含める)。
+- データの移行: なし。
+- テスト: `tests/unit/test_articles_feed.py::test_every_registry_channel_filters` (registry の各 id で、返る行の posted_channel がその id だけ)、`::test_unknown_channel_is_rejected`。
+- 確認: `curl -s 'http://127.0.0.1:8001/api/v1/articles?channel=vuln&limit=50'` の posted_channel が vuln だけ。
+- 戻し方: revert。
+- 完了の条件: 上の 2 テストが成功。
+- 利用者の判断: なし。
+- コミット: `fix(api): derive channel filter from the registry and reject unknown values`
+
+## SF-30 写しの検索とベンダー絞り込みが運用版と違う結果を出す
+- 重大度・規模: MEDIUM・M　依存: M6
+- 現状 (2026-12-27、86 組を写しの絞り込み関数と運用 API で比較): category / 重要度 / 関係 / 期間 / intent / pir / actor は写しの期間内で欠けが 0。検索は写しが見出し+要点 (平均 202 字) しか見ないため大きく欠ける (運用の上位 100 件のうち写しにある事象で: 「ransomware」85、「脆弱性」52、「中国」38、「Fortinet」47/65、「CVE-2025」49/53 が落ちる)。ベンダーは写しが部分一致、運用が完全一致で、「Linux」は写しに 19 件多い。
+- 原因: `frontend/src/api/mirrorEventsFilter.ts` `matchesSearch` は headline + preview のみ。運用は事象の全版の見出しと本文 + 構成記事の題・要約・本文 (`repo_eventnews.py:315`)。
+- 変更:
+  1. `export_mirror.py` が `data/api/eventnews_search.json` (`{id: text}`) を書き出す。中身は公開済みの欄だけ (見出し、news の本文、構成記事の題と要約)。約 31MB なので 1 ファイルでなく `shard_index` と同じ束にする。試した近似で上の 5 語は 91 / 93 / 97 / 42(65 中) / 50(53 中) まで戻る (残りは記事の本文にだけある語で、写しは本文を持たない)。
+  2. 検索欄に写しでは「本文は対象外」と 1 行出す。
+  3. ベンダーの一致を完全一致 (大文字小文字を無視) にする。
+  4. 記事の検索 (`matchesArticleSearch`) は現状のまま (本文を持たない)。
+- データの移行: なし。
+- テスト: `mirrorEventsFilter.test.ts::search matches member titles`、`::vendor match is exact`。
+- 確認: 写しで「Fortinet」を検索し、運用の結果と件数を比べる。
+- 戻し方: revert と再配信。
+- 完了の条件: 本文だけに一致する分を除いて欠けが無い。
+- 利用者の判断: 束の容量 (約 31MB) を配信に足すか。推奨は足す。
+- コミット: `feat(mirror): search the published event text`
+
+## SF-31 STIX の同じ id の中身が書き出しごとに違う
+- 重大度・規模: LOW・M　依存: SF-24
+- 現状: 本番の束 (記事 200、事象 60、情勢 40、アクター 80) は schema の誤り 0、ぶら下がり参照 0。ただし同じ id・同じ modified で中身が違うオブジェクトがある: intrusion-set / threat-actor の `primary_motivation` (記事ごとの intent)、被害組織 identity の sectors と名前の大小文字、malware / tool の名前の大小文字、indicator の `valid_from` (アクター束)。束の中では重複除去が最初の 1 件を黙って残す。主題が組織だけ (threat-actor) の報告には uses / targets / indicates が無い (11 束)。`MAX_MEMBERS` / `MAX_EVIDENCE` = 30 の打ち切りは仕様に無い。
+- 原因: 記事ごとの値を共有オブジェクト (SDO) の欄に入れている。
+- 変更 (`src/cti/stix/objects.py`、`article.py`):
+  1. `primary_motivation` を actor の SDO から外し、report の kuebiko 拡張に入れる (schema に欄を足す)。
+  2. 被害組織の identity から sectors を外す (sector の identity は別に targets されている)。
+  3. 名前は辞書の正規表記、辞書に無ければ小文字化した値から決める。
+  4. indicator の `valid_from` を固定の `REFERENCE_TS` にし、観測時刻は report 側に置く。
+  5. docs/stix_export.md に 30 件の打ち切りと、組織主題には関係を張らないことを書く。
+- データの移行: なし (書き出しは毎回生成)。
+- テスト: `tests/unit/test_stix_stable_objects.py::test_same_id_has_same_content_across_articles`。
+- 確認: `uv run pytest tests/unit -k stix`。
+- 戻し方: revert。
+- 完了の条件: 同上。
+- 利用者の判断: 組織主題 (threat-actor) にも uses / targets を張るか。推奨は今のまま (帰属が弱い) で仕様に書く。
+- コミット: `fix(stix): keep shared objects stable across exports`
+
+## SF-32 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる
+- 重大度・規模: HIGH・M　依存: M7、SF-13 (`staticEndpoints.json`)
+- 現状 (2026-12-27、写しで操作): `/app/intel/threats` の 国・系統・JP・高 を選ぶと `snapshot` / `threats` が 501 になり、アクター 0 件と表示する (失敗の表示なし)。`/app/map` は 全期間・地政学・ランサム・その他・報道・台帳・発生時刻・全件・高のみ・地域・セクター別 の 11 操作が 501 で、「地図データの取得に失敗しました: 501」と空のランキングになる。
+- 原因: 写しは書き出した URL の組だけを持つが、画面は全部の選択肢を出す。
+- 変更:
+  1. 脅威アクター: static では `mirrorFetch` が `threats?time=T` の全件を読み、`nation` / `family` はアクター行の欄でブラウザ側で絞る (`snapshot` も同じ)。`JP`・`高` は記事単位の絞り込みで再現できないので static では出さない。
+  2. 地図: `staticEndpoints.json` にある組になる選択肢だけを有効にする (`useCapability().isExported(url)`)。無い選択肢は押せない表示にし「公開版には含まれません」を添える。
+  3. どちらも M7 の `QueryState` で失敗を表示する。
+- データの移行: なし。
+- テスト: `mirrorFetch.test.ts::threats nation filter is applied client side`、`MapPage.test.tsx::static disables unexported facets`。
+- 確認: 写しで全部の操作をして 501 が 0 件。
+- 戻し方: revert と再配信。
+- 完了の条件: 同上。
+- 利用者の判断: 地図の「ランサム」「全期間」を書き出しに足すか。推奨はランサム (30 日) だけ足す。
+- コミット: `fix(mirror): filter actors client side and disable unexported map facets`
+
+## SF-33 狭い画面 (390px) で一部の画面がはみ出す
+- 重大度・規模: LOW・S　依存: なし
+- 現状 (2026-12-27、390×844): 公開の標準面は全画面で問題なし。写し: 週刊深掘りの長い URL が切れて横に動く (160px)、根拠の画面の日時が 73px はみ出す。運用: 深掘りの URL (313px)、情報フローの「削除」ボタンが画面外 (65px)、ジョブの時間軸のラベルが切れる (25px)。地図の目印は対象外。
+- 原因: 長い URL に折り返しが無い。横並びの行が縮まない。
+- 変更: markdown 本文のリンクに `break-all`、行に `flex-wrap` / `min-w-0` を足す (該当 4 画面)。
+- データの移行: なし。
+- テスト: `frontend/e2e` があれば 390px で `main.scrollWidth <= clientWidth` を見る。無ければ手で確認。
+- 確認: 上の画面を 390px で開く。
+- 戻し方: revert。
+- 完了の条件: 上の 5 箇所で横に動かない。
+- 利用者の判断: なし。
+- コミット: `fix(ui): wrap long links and rows on narrow screens`
+
+## SF-34 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない
+- 重大度・規模: MEDIUM・S　依存: SF-13
+- 現状 (2026-12-27、書き出し済みの全 `data/api/*.json` を走査): 記事一覧のファイル 185 本のうち 85 本に、詳細の束に無い行がある (2,965 行中 944 行)。874 行は写しの期間 (30 日) より古い。70 行 (30 記事) は `analysis_only` で、`export_mirror.py:640` の「配信していない分析専用の行は写さない (公開の方針)」に反して題と要約が公開されている。どちらもクリックするとサイドピークが取得に失敗する。`articles.json` (7,488 行) は欠け 0。事象の構成記事も 11,245 中 3,787 が束に無い。
+- 原因: `SCREEN_ENDPOINTS` の `/api/v1/articles?…` は API の応答をそのまま書き出し、期間と `analysis_only` の絞り込み (`_fetch_articles`) を通らない。`mirrorFetch` は全件の `articles.json` よりこのファイルを先に読む。
+- 変更:
+  1. `export_mirror.py` の `SCREEN_ENDPOINTS` から `/api/v1/articles?…` を全部消す (SF-13 の `staticEndpoints.json` にも入れない)。写しは `fallbackArticles` が `articles.json` から作る。`limit=5&include_summary=1` の widget 用も同じ (`include_summary` は対応済み)。
+  2. `fallbackArticles` が対応していない指定が残る場合は `ARTICLES_FALLBACK_SUPPORTED` に足す。
+  3. 事象の構成記事と根拠のリンクは、束に無い id では出典 URL へのリンクにする (「公開版に詳細はありません」)。
+- データの移行: なし。
+- テスト: `tests/unit/test_mirror_anonymous_export.py::test_every_listed_article_has_a_detail_and_is_not_analysis_only`、`mirrorFetch.test.ts::article facets are served from the full list`。
+- 確認: 書き出し後、全ファイルの `article_id` を束と照合して一覧の欠けが 0、`analysis_only` が 0。
+- 戻し方: revert と再配信。
+- 完了の条件: 同上。
+- 利用者の判断: なし。
+- コミット: `fix(mirror): build article facets from the filtered full list`
+
 ## 付録 A 許可リスト (family ごとの許可木)
-`public:*` は `src/export/public_allow.json`、他は `src/export/mirror_allow.json` に、`{"<family>": <下の JSON>}` の形で入れる。上の「落とす表」のキーは既に除いてある。空配列だった欄は M6「初回の確定手順」で確定する。次の 1 件だけは確定済みなのでここで直して入れる: `/api/v1/news-views` は `{"views":{"id":true,"label":true,"filters":{"*":true}}}`。
+`public:*` は `src/export/public_allow.json`、他は `src/export/mirror_allow.json` に、`{"<family>": <下の JSON>}` の形で入れる。上の「落とす表」のキーは既に除いてある。空配列だった欄は、API の型 (`frontend/src/api/*.ts`) と本番の応答 (2026-12-27、各 family の複数の id・窓) で確定し、下の木に足した。`public:news/{id}` の `generated` / `updated_at` / `follow_up_sources` / `citations[].source_tier` / `related.*.member_count` / `related.*.last_reported_at` と `index.items[].updated_at` / `follow_up_sources` は画面が読まない欄で、機微ではないので残す (落としてもよい)。次の 1 件だけは確定済みなのでここで直して入れる: `/api/v1/news-views` は `{"views":{"id":true,"label":true,"filters":{"*":true}}}`。
 
 **`/api/v1/actor-options`**
 ```json
@@ -882,7 +988,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ```
 **`/api/v1/dashboard/overview`**
 ```json
-{"actionable":{"current":true,"delta":true,"prior":true},"active_apt":{"current":true,"delta":true,"prior":true,"spiking":true},"as_of":true,"attention":{"detail":true,"href":true,"kind":true,"label":true},"importance":{"*":true},"japan_targeted":{"current":true,"delta":true,"prior":true},"kev":{"current":true,"delta":true,"new_count":true,"new_cves":true,"prior":true},"nations":{"current":true,"delta":true,"key":true,"label":true,"prior":true,"share_delta_pp":true,"share_pct":true,"share_prior_pct":true},"notable_actors":{"actor_id":true,"canonical":true,"nation":true,"sparkline":true,"tag":true,"total":true},"regions":{"current":true,"delta":true,"key":true,"label":true,"prior":true,"share_delta_pp":true,"share_pct":true,"share_prior_pct":true},"sectors":{"current":true,"delta":true,"key":true,"label":true,"prior":true,"share_delta_pp":true,"share_pct":true,"share_prior_pct":true},"source_confidence":{"news":true,"official":true,"research":true,"social":true,"unknown":true},"vulnerabilities":{"article_id":true,"created_at":true,"cve":true,"cves":true,"cvss":true,"headline":true,"is_roundup":true,"jp":true,"kev":true,"nvd_url":true,"reasons":true,"severity":true,"tier":true,"title":true,"url":true},"window_days":true}
+{"actionable":{"current":true,"delta":true,"prior":true},"active_apt":{"current":true,"delta":true,"prior":true,"spiking":true},"as_of":true,"attention":{"detail":true,"href":true,"kind":true,"label":true},"importance":{"*":true},"japan_targeted":{"current":true,"delta":true,"prior":true},"kev":{"current":true,"delta":true,"new_count":true,"new_cves":true,"prior":true},"nations":{"current":true,"delta":true,"key":true,"label":true,"prior":true,"share_delta_pp":true,"share_pct":true,"share_prior_pct":true},"notable_actors":{"actor_id":true,"canonical":true,"nation":true,"sparkline":true,"tag":true,"total":true},"regions":{"current":true,"delta":true,"key":true,"label":true,"prior":true,"share_delta_pp":true,"share_pct":true,"share_prior_pct":true},"sectors":{"current":true,"delta":true,"key":true,"label":true,"prior":true,"share_delta_pp":true,"share_pct":true,"share_prior_pct":true},"source_confidence":{"news":true,"official":true,"research":true,"social":true,"unknown":true,"*":true},"vulnerabilities":{"article_id":true,"created_at":true,"cve":true,"cves":true,"cvss":true,"headline":true,"is_roundup":true,"jp":true,"kev":true,"nvd_url":true,"reasons":true,"severity":true,"tier":true,"title":true,"url":true,"actors":{"actor_id":true,"canonical":true,"nation":true,"basis":true,"count":true}},"window_days":true}
 ```
 **`/api/v1/dashboard/summary`**
 ```json
@@ -922,15 +1028,15 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ```
 **`/api/v1/intel-graph/daily-briefs/{id}`**
 ```json
-{"brief":{"bluf":true,"generated_at":true,"id":true,"payload":{"alert_digest":{"counts":{"*":true},"event_total":true,"events":{"articles":true,"event_id":true,"headline":true,"is_japan":true}},"high_threats":{"evening_skipped":true,"items":{"article_id":true,"category":true,"category_label":true,"event_headline":true,"event_id":true,"is_japan":true,"source_tier":true,"title":true,"url":true},"total":true},"other_channels":{"alert":true,"japan_watch":true},"pir":{"high":true,"matches":{"feed":true,"importance":true,"tier":true,"title":true,"url":true},"summary":true,"title":true,"total":true},"pir_brief":{"headline":true,"moved":{"claim":true,"claim_unrevised":true,"confidence":true,"days_since_evidence":true,"fired_indicators":true,"missing_evidence":true,"moves":{"at":true,"count":true,"delta_type":true,"label":true,"reason":true},"open_indicators":true,"question":true,"situation_id":true},"moved_count":true,"still":{"claim":true,"claim_unrevised":true,"confidence":true,"days_since_evidence":true,"fired_indicators":true,"missing_evidence":true,"moves":true,"open_indicators":true,"question":true,"situation_id":true},"total":true,"unassessed":true,"window_hours":true},"synthesis":{"headline":true,"sections":{"key":true,"label":true,"text":true},"tradecraft":{"alternatives":true,"freshness_note":true,"indicators":true,"key_assumptions":true,"leading_assessment":true,"source_caveat":true}}},"period_label":true,"section_count":true,"slot":true,"sources":{"title":true,"url":true},"summary":true,"title":true}}
+{"brief":{"bluf":true,"generated_at":true,"id":true,"payload":{"alert_digest":{"counts":{"*":true},"event_total":true,"events":{"articles":true,"event_id":true,"headline":true,"is_japan":true}},"high_threats":{"evening_skipped":true,"items":{"article_id":true,"category":true,"category_label":true,"event_headline":true,"event_id":true,"is_japan":true,"source_tier":true,"title":true,"url":true},"total":true},"other_channels":{"alert":true,"japan_watch":true},"pir":{"high":true,"matches":{"feed":true,"importance":true,"tier":true,"title":true,"url":true},"summary":true,"title":true,"total":true},"pir_brief":{"headline":true,"moved":{"claim":true,"claim_unrevised":true,"confidence":true,"days_since_evidence":true,"fired_indicators":true,"missing_evidence":true,"moves":{"at":true,"count":true,"delta_type":true,"label":true,"reason":true},"open_indicators":true,"question":true,"situation_id":true},"moved_count":true,"still":{"claim":true,"claim_unrevised":true,"confidence":true,"days_since_evidence":true,"fired_indicators":true,"missing_evidence":true,"moves":{"at":true,"delta_type":true,"label":true,"reason":true,"count":true},"open_indicators":true,"question":true,"situation_id":true},"total":true,"unassessed":true,"window_hours":true},"synthesis":{"headline":true,"sections":{"key":true,"label":true,"text":true},"tradecraft":{"alternatives":true,"freshness_note":true,"indicators":true,"key_assumptions":true,"leading_assessment":true,"source_caveat":true}}},"period_label":true,"section_count":true,"slot":true,"sources":{"title":true,"url":true},"summary":true,"title":true}}
 ```
 **`/api/v1/intel-graph/pmesii`**
 ```json
-{"baseline_weeks":true,"cards":{"axis_id":true,"display":true,"is_degraded":true,"is_new":true,"is_spike":true,"recent_incidents":{"created_at":true,"feed_title":true,"importance":true,"title":true,"url":true},"related_actors":true,"spike_ratio_label":true,"top_countries":{"count":true,"label":true},"top_sectors":{"count":true,"label":true},"total_baseline_avg":true,"total_current":true},"focused_axis":true,"lookback_hours":true,"non_empty_count":true,"synthesis":{"article_count":true,"generated_at":true,"headline":true,"kind":true,"period_end":true,"period_start":true,"truncated":true,"weight_section":true}}
+{"baseline_weeks":true,"cards":{"axis_id":true,"display":true,"is_degraded":true,"is_new":true,"is_spike":true,"recent_incidents":{"created_at":true,"feed_title":true,"importance":true,"title":true,"url":true},"related_actors":true,"spike_ratio_label":true,"top_countries":{"count":true,"label":true},"top_sectors":{"count":true,"label":true},"total_baseline_avg":true,"total_current":true},"focused_axis":true,"lookback_hours":true,"non_empty_count":true,"synthesis":{"article_count":true,"generated_at":true,"headline":true,"kind":true,"period_end":true,"period_start":true,"truncated":true,"weight_section":true,"truncated_note":true}}
 ```
 **`/api/v1/intel-graph/situation`**
 ```json
-{"cyber":{"actors":{"actor_id":true,"count":true,"label":true},"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"total":true,"tracked_actor_count":true},"cyber_mention":{"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"total":true},"cyber_target":{"actors":{"actor_id":true,"count":true,"label":true},"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"sectors":{"count":true,"label":true,"sector":true},"total":true},"geopolitical":{"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"total":true},"label":true,"nation":true,"tempo":{"buckets":true,"coverage":{"dated":true,"event_in_window":true,"month_only":true,"occurred":true,"reported_only":true,"total":true,"unknown":true},"cyber":true,"cyber_event":true,"geopol":true,"geopol_event":true},"window_days":true}
+{"cyber":{"actors":{"actor_id":true,"count":true,"label":true},"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"total":true,"tracked_actor_count":true,"sectors":{"sector":true,"label":true,"count":true}},"cyber_mention":{"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"total":true,"actors":{"actor_id":true,"label":true,"count":true},"sectors":{"sector":true,"label":true,"count":true},"tracked_actor_count":true},"cyber_target":{"actors":{"actor_id":true,"count":true,"label":true},"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"sectors":{"count":true,"label":true,"sector":true},"total":true,"tracked_actor_count":true},"geopolitical":{"domains":{"axis":true,"count":true,"label":true},"intents":{"count":true,"intent":true},"recent":{"article_id":true,"date":true,"importance":true,"intent":true,"title":true,"url":true},"total":true,"actors":{"actor_id":true,"label":true,"count":true},"sectors":{"sector":true,"label":true,"count":true},"tracked_actor_count":true},"label":true,"nation":true,"tempo":{"buckets":true,"coverage":{"dated":true,"event_in_window":true,"month_only":true,"occurred":true,"reported_only":true,"total":true,"unknown":true},"cyber":true,"cyber_event":true,"geopol":true,"geopol_event":true},"window_days":true}
 ```
 **`/api/v1/intel-graph/situation/nations`**
 ```json
@@ -938,27 +1044,27 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ```
 **`/api/v1/intel-graph/snapshot`**
 ```json
-{"actor_lookup":{"*":true},"actors_count":true,"discovery":{"new_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true},"spiking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true},"unknown_bucket_count":true,"waking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true}},"families":{"*":{"description":true,"label":true,"nation":true}},"filters":{"family":true,"high_importance_only":true,"japan_targeted_only":true,"nation":true,"pir":true,"search":true},"lookback_days":true,"nations":true}
+{"actor_lookup":{"*":true},"actors_count":true,"discovery":{"new_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true,"threat":{"tier":true,"tier_rule":true,"relevance_band":true,"capability_band":true,"activity_state":true,"relevance_factors":true,"capability_factors":true,"activity_factors":true,"coverage_note":true}},"spiking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true,"threat":{"tier":true,"tier_rule":true,"relevance_band":true,"capability_band":true,"activity_state":true,"relevance_factors":true,"capability_factors":true,"activity_factors":true,"coverage_note":true}},"unknown_bucket_count":true,"waking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true,"threat":{"tier":true,"tier_rule":true,"relevance_band":true,"capability_band":true,"activity_state":true,"relevance_factors":true,"capability_factors":true,"activity_factors":true,"coverage_note":true}}},"families":{"*":{"description":true,"label":true,"nation":true}},"filters":{"family":true,"high_importance_only":true,"japan_targeted_only":true,"nation":true,"pir":true,"search":true,"*":true},"lookback_days":true,"nations":true}
 ```
 **`/api/v1/intel-graph/synthesis`**
 ```json
-{"axes_evidence":{"*":{"label":true,"summary":true,"article_ids":true,"source_basis":{"best_tier":true,"confidence":true,"has_official_authority":true,"reason":true,"social_only":true,"source_count":true}}},"has_data":true,"latest":{"article_count":true,"chain_section":true,"cog_section":true,"generated_at":true,"headline":true,"llm_model":true,"period_end":true,"period_start":true,"pir_section":true,"spillover_section":true,"truncated":true,"weight_section":true},"period_type":true,"tradecraft":{"alternatives":true,"forecast_alignment":true,"forecast_scorecard":{"claim":true,"reason":true,"verdict":true},"forecasts":{"claim":true,"confidence":true,"horizon":true},"freshness_note":true,"grounded_estimate":{"considered_count":true,"judgments":{"adversarial_note":true,"adversarial_refuted":true,"claim":true,"claim_type":true,"confidence":true,"confidence_basis":true,"delta_note":true,"delta_type":true,"domain":true,"evidence":{"article_id":true,"attribution_basis":true,"excerpt":true,"polarity":true,"source_tier":true},"fired_indicators":true,"hypotheses":{"consistent":true,"hypothesis":true,"inconsistent":true,"verdict":true},"id":true,"implication":true,"indicators":true,"japan_related":true,"key_assumptions":true,"leading_hypothesis":true,"ledger_now":{"confidence":true,"differs":true,"leading_hypothesis":true,"rev":true,"updated_at":true},"missing_evidence":true,"pir_ids":true,"unassessed_count":true},"model":true,"period_end":true,"period_start":true,"period_type":true,"relations":true},"headline_judgment_id":true,"indicators":true,"key_assumptions":true,"leading_assessment":true,"missing_evidence":true,"overall_assessment":{"comparable":true,"confidence":true,"confidence_label":true,"deltas":{"current":true,"direction":true,"label":true,"previous":true,"word":true},"entity_note":true,"history_windows":true,"japan":true,"japan_note":true,"japan_s3":true,"new_entities":{"category":true,"key":true,"label":true,"status":true},"pattern_note":true,"previous_note":true,"previous_total":true,"returning_entities":true,"s3":true,"standing_moves":{"answer":true,"confidence":true,"move":true,"question":true},"top_patterns":{"count":true,"label":true,"s3":true},"total":true,"version":true},"source_caveat":true}}
+{"axes_evidence":{"*":{"label":true,"summary":true,"article_ids":true,"source_basis":{"best_tier":true,"confidence":true,"has_official_authority":true,"reason":true,"social_only":true,"source_count":true}}},"has_data":true,"latest":{"article_count":true,"chain_section":true,"cog_section":true,"generated_at":true,"headline":true,"llm_model":true,"period_end":true,"period_start":true,"pir_section":true,"spillover_section":true,"truncated":true,"weight_section":true,"truncated_note":true},"period_type":true,"tradecraft":{"alternatives":true,"forecast_alignment":true,"forecast_scorecard":{"claim":true,"reason":true,"verdict":true},"forecasts":{"claim":true,"confidence":true,"horizon":true},"freshness_note":true,"grounded_estimate":{"considered_count":true,"judgments":{"adversarial_note":true,"adversarial_refuted":true,"claim":true,"claim_type":true,"confidence":true,"confidence_basis":true,"delta_note":true,"delta_type":true,"domain":true,"evidence":{"article_id":true,"attribution_basis":true,"excerpt":true,"polarity":true,"source_tier":true},"fired_indicators":true,"hypotheses":{"consistent":true,"hypothesis":true,"inconsistent":true,"verdict":true},"id":true,"implication":true,"indicators":true,"japan_related":true,"key_assumptions":true,"leading_hypothesis":true,"ledger_now":{"confidence":true,"differs":true,"leading_hypothesis":true,"rev":true,"updated_at":true},"missing_evidence":true,"pir_ids":true,"unassessed_count":true},"model":true,"period_end":true,"period_start":true,"period_type":true,"relations":true},"headline_judgment_id":true,"indicators":true,"key_assumptions":true,"leading_assessment":true,"missing_evidence":true,"overall_assessment":{"comparable":true,"confidence":true,"confidence_label":true,"deltas":{"current":true,"direction":true,"label":true,"previous":true,"word":true},"entity_note":true,"history_windows":true,"japan":true,"japan_note":true,"japan_s3":true,"new_entities":{"category":true,"key":true,"label":true,"status":true},"pattern_note":true,"previous_note":true,"previous_total":true,"returning_entities":{"category":true,"key":true,"label":true,"status":true},"s3":true,"standing_moves":{"answer":true,"confidence":true,"move":true,"question":true},"top_patterns":{"count":true,"label":true,"s3":true},"total":true,"version":true},"source_caveat":true}}
 ```
 **`/api/v1/intel-graph/synthesis/by-nation`**
 ```json
-{"has_data":true,"latest":{"article_count":true,"chain_section":true,"generated_at":true,"headline":true,"llm_model":true,"overall":{"comparable":true,"confidence":true,"confidence_label":true,"deltas":{"current":true,"direction":true,"label":true,"previous":true,"word":true},"entity_note":true,"history_windows":true,"japan":true,"japan_note":true,"japan_s3":true,"new_entities":{"category":true,"key":true,"label":true,"status":true},"pattern_note":true,"previous_note":true,"previous_total":true,"returning_entities":true,"s3":true,"standing_moves":{"answer":true,"confidence":true,"move":true,"question":true},"top_patterns":{"count":true,"label":true,"s3":true},"total":true,"version":true},"period_end":true,"period_start":true,"spillover_section":true},"nations":{"*":{"events":{"axis":true,"label":true,"summary":true,"article_ids":true,"matched_via":true,"source_basis":{"best_tier":true,"confidence":true,"has_official_authority":true,"reason":true,"social_only":true,"source_count":true}},"iso":true,"judgments":{"claim":true,"confidence":true,"confidence_basis":true,"domain":true,"evidence_count":true,"id":true,"indicators":true,"leading_hypothesis":true,"ledger_now":{"confidence":true,"differs":true,"leading_hypothesis":true,"rev":true,"updated_at":true},"matched_via":true,"missing_evidence":true},"label":true}},"period_type":true}
+{"has_data":true,"latest":{"article_count":true,"chain_section":true,"generated_at":true,"headline":true,"llm_model":true,"overall":{"comparable":true,"confidence":true,"confidence_label":true,"deltas":{"current":true,"direction":true,"label":true,"previous":true,"word":true},"entity_note":true,"history_windows":true,"japan":true,"japan_note":true,"japan_s3":true,"new_entities":{"category":true,"key":true,"label":true,"status":true},"pattern_note":true,"previous_note":true,"previous_total":true,"returning_entities":{"category":true,"key":true,"label":true,"status":true},"s3":true,"standing_moves":{"answer":true,"confidence":true,"move":true,"question":true},"top_patterns":{"count":true,"label":true,"s3":true},"total":true,"version":true},"period_end":true,"period_start":true,"spillover_section":true},"nations":{"*":{"events":{"axis":true,"label":true,"summary":true,"article_ids":true,"matched_via":true,"source_basis":{"best_tier":true,"confidence":true,"has_official_authority":true,"reason":true,"social_only":true,"source_count":true}},"iso":true,"judgments":{"claim":true,"confidence":true,"confidence_basis":true,"domain":true,"evidence_count":true,"id":true,"indicators":true,"leading_hypothesis":true,"ledger_now":{"confidence":true,"differs":true,"leading_hypothesis":true,"rev":true,"updated_at":true},"matched_via":true,"missing_evidence":true},"label":true}},"period_type":true}
 ```
 **`/api/v1/intel-graph/threats`**
 ```json
-{"actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"threat":{"activity_factors":true,"activity_state":true,"capability_band":true,"capability_factors":true,"coverage_note":true,"relevance_band":true,"relevance_factors":true,"tier":true,"tier_rule":true},"top_intents":true,"total_articles":true},"discovery":{"new_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true},"spiking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true},"unknown_bucket_count":true,"waking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true}}}
+{"actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"threat":{"activity_factors":true,"activity_state":true,"capability_band":true,"capability_factors":true,"coverage_note":true,"relevance_band":true,"relevance_factors":true,"tier":true,"tier_rule":true},"top_intents":true,"total_articles":true},"discovery":{"new_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true,"threat":{"tier":true,"tier_rule":true,"relevance_band":true,"capability_band":true,"activity_state":true,"relevance_factors":true,"capability_factors":true,"activity_factors":true,"coverage_note":true}},"spiking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true,"threat":{"tier":true,"tier_rule":true,"relevance_band":true,"capability_band":true,"activity_state":true,"relevance_factors":true,"capability_factors":true,"activity_factors":true,"coverage_note":true}},"unknown_bucket_count":true,"waking_actors":{"actor_id":true,"aliases":true,"canonical":true,"daily_counts":true,"family":true,"is_new":true,"is_quiet_waking":true,"is_spike":true,"japan_targeted_count":true,"kind":true,"last_seen_iso":true,"matched_pir_ids":true,"mitre_group":true,"nation":true,"sparkline":true,"spike_ratio":true,"sponsor_org":true,"top_intents":true,"total_articles":true,"threat":{"tier":true,"tier_rule":true,"relevance_band":true,"capability_band":true,"activity_state":true,"relevance_factors":true,"capability_factors":true,"activity_factors":true,"coverage_note":true}}}}
 ```
 **`/api/v1/intel-graph/threats/actor/{id}`**
 ```json
-{"activity":{"*":{"activity_factors":true,"activity_state":true,"capability_band":true,"capability_factors":true,"coverage_note":true,"relevance_band":true,"relevance_factors":true,"tier":true,"tier_rule":true}},"actor_id":true,"child_groups":true,"cve_meta":{"*":{"jp":true,"kev":true,"tier":true}},"found":true,"jpci_sectors":{"id":true,"label":true},"known_ttps":true,"recent_articles":{"article_id":true,"created_at":true,"event_date_label":true,"event_state":true,"feed_title":true,"importance":true,"posted_channel":true,"socio_political_intent":true,"technical_axis_summary":true,"title":true,"url":true},"relations":{"cooccur_actors":true,"family_members":true,"related_campaigns":true},"timeline_coverage":{"dated":true,"event_in_window":true,"month_only":true,"occurred":true,"reported_only":true,"total":true,"unknown":true},"timeline_daily":true,"timeline_event":true,"timeline_event_undated":true}
+{"activity":{"*":{"activity_factors":true,"activity_state":true,"capability_band":true,"capability_factors":true,"coverage_note":true,"relevance_band":true,"relevance_factors":true,"tier":true,"tier_rule":true}},"actor_id":true,"child_groups":true,"cve_meta":{"*":{"jp":true,"kev":true,"tier":true}},"found":true,"jpci_sectors":{"id":true,"label":true},"known_ttps":true,"recent_articles":{"article_id":true,"created_at":true,"event_date_label":true,"event_state":true,"feed_title":true,"importance":true,"posted_channel":true,"socio_political_intent":true,"technical_axis_summary":true,"title":true,"url":true,"intent_confidence":true},"relations":{"cooccur_actors":true,"family_members":true,"related_campaigns":true},"timeline_coverage":{"dated":true,"event_in_window":true,"month_only":true,"occurred":true,"reported_only":true,"total":true,"unknown":true},"timeline_daily":true,"timeline_event":true,"timeline_event_undated":true}
 ```
 **`/api/v1/jp-ci-board`**
 ```json
-{"campaigns":{"actor":true,"articles":true,"intent":true,"jp_targeted":true,"nation":true,"sector_ids":true,"sectors":true,"spike":true},"changes":{"direction":true,"driver":true,"from_stage":true,"label":true,"nisc_sector":true,"to_stage":true},"generated_at":true,"intent_labels":{"*":true},"note":true,"posture":{"assessed":true,"assessed_at":true,"claim":true,"confidence":true,"confidence_basis":true,"delta_note":true,"delta_type":true,"evidence_assigned_30d":true,"evidence_assigned_direct_30d":true,"evidence_counted_30d":true,"evidence_counted_direct_30d":true,"evidence_direct_30d":true,"evidence_proximity_30d":{"direct":true,"indirect":true,"unknown":true},"evidence_proximity_counted_30d":{"direct":true,"indirect":true,"unknown":true},"evidence_related_30d":true,"fired_indicators":true,"indicators":{"horizon_days":true,"indicator":true,"opened_at":true,"status":true},"last_evidence_at":true,"leading_hypothesis":true,"leading_label":true,"missing_evidence":true,"nation":true,"nation_label":true,"question":true,"situation_id":true,"trajectory":{"at":true,"claim_head":true,"confidence":true,"delta_type":true,"note":true,"reason":true,"rev":true}},"sectors":{"counts":{"*":true},"coverage":{"note":true,"source_count":true,"tier":true},"delta":true,"designated_observed":true,"designated_total":true,"headline":true,"label":true,"nisc_sector":true,"peripheral":{"confidence":true,"event_date":true,"id":true,"importance":true,"intent":true,"intent_confidence":true,"kind":true,"operator":true,"operator_id":true,"operator_tier":true,"operators":true,"precision":true,"report_count":true,"status":true,"system_domain":true,"systemic":true,"title":true,"url":true},"prev_stage":true,"quiet_not_safe":true,"stage":true,"stages":{"indication":{"actor":true,"allies":true,"confidence":true,"id":true,"kind":true,"nation":true,"precision":true,"status":true,"system_domain":true,"title":true},"intrusion_it":{"confidence":true,"event_date":true,"id":true,"importance":true,"intent":true,"intent_confidence":true,"kind":true,"operator":true,"operator_id":true,"operator_tier":true,"operators":true,"precision":true,"report_count":true,"status":true,"system_domain":true,"systemic":true,"title":true,"url":true},"ot_approach":{"confidence":true,"event_date":true,"id":true,"importance":true,"intent":true,"intent_confidence":true,"kind":true,"operator":true,"operator_id":true,"operator_tier":true,"operators":true,"precision":true,"report_count":true,"status":true,"system_domain":true,"systemic":true,"title":true,"url":true},"targeting":{"actor":true,"confidence":true,"id":true,"kind":true,"nation":true,"precision":true,"status":true,"system_domain":true,"title":true}},"system_domain_mix":{"boundary":true,"it":true,"ot":true,"unknown":true},"systemic_hit":true,"threat_behavior":{"actor":true,"articles":true,"ics":true,"id":true,"intent":true,"is_new":true,"jp_targeted":true,"nation":true,"spike":true},"world_active":true},"stage_labels":{"*":true},"system_domain_labels":{"*":true},"window_days":true}
+{"campaigns":{"actor":true,"articles":true,"intent":true,"jp_targeted":true,"nation":true,"sector_ids":true,"sectors":true,"spike":true},"changes":{"direction":true,"driver":true,"from_stage":true,"label":true,"nisc_sector":true,"to_stage":true},"generated_at":true,"intent_labels":{"*":true},"note":true,"posture":{"assessed":true,"assessed_at":true,"claim":true,"confidence":true,"confidence_basis":true,"delta_note":true,"delta_type":true,"evidence_assigned_30d":true,"evidence_assigned_direct_30d":true,"evidence_counted_30d":true,"evidence_counted_direct_30d":true,"evidence_direct_30d":true,"evidence_proximity_30d":{"direct":true,"indirect":true,"unknown":true},"evidence_proximity_counted_30d":{"direct":true,"indirect":true,"unknown":true},"evidence_related_30d":true,"fired_indicators":true,"indicators":{"horizon_days":true,"indicator":true,"opened_at":true,"status":true},"last_evidence_at":true,"leading_hypothesis":true,"leading_label":true,"missing_evidence":true,"nation":true,"nation_label":true,"question":true,"situation_id":true,"trajectory":{"at":true,"claim_head":true,"confidence":true,"delta_type":true,"note":true,"reason":true,"rev":true}},"sectors":{"counts":{"*":true},"coverage":{"note":true,"source_count":true,"tier":true},"delta":true,"designated_observed":true,"designated_total":true,"headline":true,"label":true,"nisc_sector":true,"peripheral":{"confidence":true,"event_date":true,"id":true,"importance":true,"intent":true,"intent_confidence":true,"kind":true,"operator":true,"operator_id":true,"operator_tier":true,"operators":true,"precision":true,"report_count":true,"status":true,"system_domain":true,"systemic":true,"title":true,"url":true,"actor":true,"nation":true,"allies":true,"cves":true,"kev":true},"prev_stage":true,"quiet_not_safe":true,"stage":true,"stages":{"indication":{"actor":true,"allies":true,"confidence":true,"id":true,"kind":true,"nation":true,"precision":true,"status":true,"system_domain":true,"title":true,"operator":true,"operators":true,"operator_tier":true,"importance":true,"event_date":true,"cves":true,"kev":true,"url":true,"report_count":true,"intent":true,"operator_id":true,"systemic":true},"intrusion_it":{"confidence":true,"event_date":true,"id":true,"importance":true,"intent":true,"intent_confidence":true,"kind":true,"operator":true,"operator_id":true,"operator_tier":true,"operators":true,"precision":true,"report_count":true,"status":true,"system_domain":true,"systemic":true,"title":true,"url":true,"actor":true,"nation":true,"allies":true,"cves":true,"kev":true},"ot_approach":{"confidence":true,"event_date":true,"id":true,"importance":true,"intent":true,"intent_confidence":true,"kind":true,"operator":true,"operator_id":true,"operator_tier":true,"operators":true,"precision":true,"report_count":true,"status":true,"system_domain":true,"systemic":true,"title":true,"url":true,"actor":true,"nation":true,"allies":true,"cves":true,"kev":true},"targeting":{"actor":true,"confidence":true,"id":true,"kind":true,"nation":true,"precision":true,"status":true,"system_domain":true,"title":true,"operator":true,"operators":true,"operator_tier":true,"allies":true,"importance":true,"event_date":true,"cves":true,"kev":true,"url":true,"report_count":true,"intent":true,"operator_id":true,"systemic":true}},"system_domain_mix":{"boundary":true,"it":true,"ot":true,"unknown":true},"systemic_hit":true,"threat_behavior":{"actor":true,"articles":true,"ics":true,"id":true,"intent":true,"is_new":true,"jp_targeted":true,"nation":true,"spike":true},"world_active":true},"stage_labels":{"*":true},"system_domain_labels":{"*":true},"window_days":true}
 ```
 **`/api/v1/jp-ci-operators`**
 ```json
@@ -982,7 +1088,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ```
 **`/api/v1/pir/{id}`**
 ```json
-{"description":true,"enabled":true,"id":true,"llm_judge":{"enabled":true,"question":true},"match":{"all":{"any":{"all":{"not":{"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"not":{"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"any":{"all":{"not":{"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"metadata":{"approved_by_user":true,"created_at":true,"updated_at":true},"spotlight":{"enabled":true,"title":true,"window":true},"strong_signals":{"actor_nations":true,"actors":true,"countries":true,"feed_titles":true,"keywords":true,"sectors":true,"signals":true},"target_importance":true,"title":true}
+{"description":true,"enabled":true,"id":true,"llm_judge":{"enabled":true,"question":true},"match":{"all":{"any":{"all":{"not":{"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"not":{"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"any":{"all":{"not":{"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"op":true,"property":true,"value":true},"op":true,"property":true,"value":true,"not":true,"always":true},"metadata":{"approved_by_user":true,"created_at":true,"updated_at":true},"spotlight":{"enabled":true,"title":true,"window":true},"strong_signals":{"actor_nations":true,"actors":true,"countries":true,"feed_titles":true,"keywords":true,"sectors":true,"signals":true},"target_importance":true,"title":true}
 ```
 **`/api/v1/pir/{id}/kpi`**
 ```json
@@ -1030,7 +1136,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ```
 **`shard:eventnews-detail`**
 ```json
-{"count":true,"items":{"id":true,"item":{"best_source_tier":true,"change_kind":true,"corroboration":{"media":true,"tier":true},"first_reported_at":true,"id":true,"importance":true,"independent_sources":true,"last_reported_at":true,"members":{"account_class":true,"article_id":true,"contributed_new_facts":true,"feed_title":true,"index":true,"joined_at":true,"published_at":true,"source_tier":true,"summary":true,"title":true,"url":true},"metadata":{"entities":{"affected":{"*":{"products":true,"vendors":true}},"cvss":{"*":{"score":true,"severity":true}},"omitted":true,"type":true,"values":{"articles":true,"value":true}},"facets":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"judgement":{"category":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"channel":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent_confidence":{"articles":true,"value":true},"pmesii":{"articles":true,"axis":true},"stance":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"texts":{"items":{"source_index":true,"text":true},"label":true},"victim_country":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"victim_sector":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true}},"subject_actors":{"articles":true,"id":true,"label":true}},"news":{"bluf":true,"caveats":{"paragraph":true,"section":true,"source_index":true,"text":true},"discrepancies":{"paragraph":true,"section":true,"source_index":true,"text":true},"facts":{"paragraph":true,"section":true,"source_index":true,"text":true},"fidelity":{"checked":true,"missing":{"type":true,"value":true}},"generated_at":true,"headline":true,"history":{"generated_at":true,"version":true},"key_points":true,"model":true,"resolved_ids":true,"unknowns":true,"version":true},"note":true,"related":{"children":true,"parent":true},"state_media_count":true,"status":true,"unclassified_sources":true}},"kind":true,"shard":true}
+{"count":true,"items":{"id":true,"item":{"best_source_tier":true,"change_kind":true,"corroboration":{"media":true,"tier":true},"first_reported_at":true,"id":true,"importance":true,"independent_sources":true,"last_reported_at":true,"members":{"account_class":true,"article_id":true,"contributed_new_facts":true,"feed_title":true,"index":true,"joined_at":true,"published_at":true,"source_tier":true,"summary":true,"title":true,"url":true},"metadata":{"entities":{"affected":{"*":{"products":true,"vendors":true}},"cvss":{"*":{"score":true,"severity":true}},"omitted":true,"type":true,"values":{"articles":true,"value":true}},"facets":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"judgement":{"category":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"channel":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent_confidence":{"articles":true,"value":true},"pmesii":{"articles":true,"axis":true},"stance":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"texts":{"items":{"source_index":true,"text":true},"label":true},"victim_country":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"victim_sector":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true}},"subject_actors":{"articles":true,"id":true,"label":true}},"news":{"bluf":true,"caveats":{"paragraph":true,"section":true,"source_index":true,"text":true},"discrepancies":{"paragraph":true,"section":true,"source_index":true,"text":true},"facts":{"paragraph":true,"section":true,"source_index":true,"text":true},"fidelity":{"checked":true,"missing":{"type":true,"value":true}},"generated_at":true,"headline":true,"history":{"generated_at":true,"version":true},"key_points":true,"model":true,"resolved_ids":true,"unknowns":true,"version":true},"note":true,"related":{"children":{"id":true,"headline":true,"member_count":true,"last_reported_at":true},"parent":{"id":true,"headline":true,"member_count":true,"last_reported_at":true}},"state_media_count":true,"status":true,"unclassified_sources":true}},"kind":true,"shard":true}
 ```
 **`public:index.json`**
 ```json

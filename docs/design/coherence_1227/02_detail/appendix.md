@@ -1,6 +1,6 @@
 # 付録 — 共有する名前と、新しく足すものの一覧
 
-> [全体の整合の立て直し](../README.md) の詳細設計 11 本を突き合わせた結果である。名前や引数が食い違っていた箇所は、仕組みの持ち主の定義に合わせて直してある。実装のとき、ここにある名前と違う名前を使わない。
+> [全体の整合の立て直し](../README.md) の詳細設計を突き合わせた結果である。名前や引数が食い違っていた箇所は、仕組みの持ち主の定義に合わせて直してある。実装のとき、ここにある名前と違う名前を使わない。
 
 ## 1. 共有名の表
 
@@ -52,17 +52,17 @@
 | `HEALTH_FINDINGS` | 0 | judging (入れた日 +14 日。後で削除) | jobs M3 |
 | `DENIED_DETERMINISTIC_FILL` | shadow | shadow (入れた日 +21 日) | jobs JB-10 |
 | `DEDUP_VICTIM_CONFLICT` | shadow | shadow (2027-01-15) | analysis AN-01 |
-| `SAME_EVENT_NEGATIVE` (40 組で 85% 以上のときだけ作る) | shadow | shadow (2027-01-31) | analysis AN-02 |
-| `EVENTNEWS_HUB_ORG` (案 B のときだけ) | off | off | analysis AN-03 |
 | `FOLLOWUP_EVENT` | shadow | shadow (2027-01-31) | analysis AN-04 |
 | `IMPORTANCE_TIER_CONSUMERS` | '' | off | analysis AN-05 |
 | `SYNTHESIS_POOL_PER_EVENT` | 0 | off | analysis AN-09b |
 | `RECAP_IDENTIFIER_CHECK`, `FOCUS_NUMBER_CHECK`, `FOCUS_REPETITION_CHECK`, `SPOTLIGHT_NUMBER_CHECK`, `LEDGER_IDENTIFIER_CHECK`, `SYNTHESIS_IDENTIFIER_CHECK` | shadow | shadow (2027-01-31) | analysis AN-13 |
-| `EVENTNEWS_COUNT_SUPERSEDE`, `EVENTNEWS_CAVEAT_ASOF`, `EVENTNEWS_HEAD_CHECK`, `EVENTNEWS_SPEAKER_CHECK` | shadow | shadow (2027-01-31) | content M13 (CT-03/06/08) |
-| `SUMMARY_EVENT_DATE_CHECK`, `SUMMARY_NOTE_JAPAN_CHECK`, `SUMMARY_VICTIM_ORG_CHECK`, `SPOTLIGHT_CITATION_CHECK`, `LEDGER_ESCALATION_EVIDENCE`, `ASSISTANT_ANSWER_CHECK` | shadow | shadow (2027-01-31) | content M13 |
+| `EVENTNEWS_COUNT_SUPERSEDE`, `EVENTNEWS_CAVEAT_ASOF` | shadow | shadow (2027-01-31) | content M13 (CT-03) |
+| `SUMMARY_EVENT_DATE_CHECK`, `LEDGER_ESCALATION_EVIDENCE`, `ASSISTANT_ANSWER_CHECK` | shadow | shadow (2027-01-31) | content M13 |
 | `CLAIM_SUPPORT_PROBE` | shadow | shadow (2027-01-31) | content CT-04 |
+| `LEDGER_REFRESH_GATE` | shadow | shadow (2027-01-15) | analysis AN-21 |
+| `EVENTNEWS_VETO_JUDGED_NAMES` | shadow | shadow (2027-01-31) | analysis AN-20 |
 
-値だけ変える既存の旗: `SUMMARY_IDENTIFIER_CHECK` (AN-13 G1 = CT-06 c)、`LEDGER_SEED_CLUSTER_FILTER` (CT-07 b は `1`、FL-08 は削除。未決 P-1)、`EVENTNEWS_CONFLICT_ROWS` (CT-02 は値を変えず読み手を増やす)。flags M1 は src が今読んでいる未登録の名前も登録する (新設ではない。一覧は flags.md)。
+値だけ変える既存の旗: `SUMMARY_IDENTIFIER_CHECK` (AN-13 G1 = CT-06 c)、`LEDGER_SEED_CLUSTER_FILTER` (FL-08 の 8-2 で削除。CT-07 (b) の有効化は取り下げ)、`EVENTNEWS_CONFLICT_ROWS` (CT-02 は値を変えず読み手を増やす)。flags M1 は src が今読んでいる未登録の名前も登録する (新設ではない。一覧は flags.md)。
 
 | 旗 (誘発の除去。欄の正は inducement.md M14) | 既定 | 定義 |
 |---|---|---|
@@ -82,6 +82,13 @@
 | `TITLE_SYSTEM` | 0 | IS-07 |
 | `JUDGMENT_RUBRIC_CANDIDATE` | 0 | IS-09 |
 | `LEDGER_RUBRIC_CANDIDATE` | 0 | IS-10 |
+| `EVENTNEWS_REWRITE_MODE` | always | IN-14 |
+| `EVENTNEWS_LEAD_CONSISTENCY` | 0 | IN-15 |
+| `EVENTNEWS_SPEAKER_COLUMN` | 0 | IN-17 |
+| `EVENTNEWS_ISOLATED_MEMBER` | 0 | IN-18 |
+| `PIR_FOCUS_JUDGE_UNJUDGED` (V08 の後) | 0 | IN-09 |
+| `SUMMARY_TTP_AXIS_FILTER` | 0 | IS-01 |
+| `LEDGER_IMPLICATION_GATE` | 0 | IS-10 |
 
 repo.md は製品の旗を足さない。テストだけの環境変数 `KUEBIKO_PG_TESTS` (registry には載せず、M11 の環境変数テストの専用一覧に入れる)。
 ホスト側の環境変数・設定キー (旗の登録簿の対象外または host 専用の一覧): `KUEBIKO_DOCKER_BIN`, `KUEBIKO_APP_URL`, `KUEBIKO_OLLAMA_URL`, `HEALTH_PING_URL`, `OLLAMA_CONTEXT_LENGTH_EXPECTED`, `BRIDGE_TOKEN_FILE`, `AGE_IDENTITY` (host)。flags FL-02 の文書テストの host 専用一覧に入れる。
@@ -100,7 +107,9 @@ repo.md は製品の旗を足さない。テストだけの環境変数 `KUEBIKO
 | 列 | `event_item_versions.invalidated_at` | data DA-11 |
 | 列 | `articles.importance_tier`, `event_items.best_level` | analysis AN-05 |
 | 列 | `articles.routing_severity`, `routing_severity_basis`, `routing_jp`, `routing_relevant` | analysis AN-06 |
-| 退避表 | `_backup_event_importance_20261227`, `_backup_stale_versions_20261227`, `_backup_gi_prompt_version_20261227`, `_backup_empty_events_20261227`, `_backup_merge_1450_20261227` | data DA-08/11/12/17/18 |
+| 退避表 | `_backup_event_importance_20261227`, `_backup_stale_versions_20261227`, `_backup_gi_prompt_version_20261227`, `_backup_empty_events_20261227`, `_backup_decision_1450_20261227` | data DA-08/11/12/17/18 |
+| 退避表 (適用済み) | `_backup_decisions_repair_20261225` | data DA-24 |
+| 列 | `event_item_versions.source_ids` | content CT-16 |
 | 列 | `event_item_versions.rows_json` | IN-07 |
 | 設定ファイル | `config/inducements.yaml`、`config/prompts/summarizer_rubric_v9_ttp.yaml`、`config/prompts/ground_incremental_rubric_empty_ok.yaml` | M14・IS-01・IS-10 |
 | 退避表 | `_backup_article_entities_ct05`, `_backup_articles_ct12`, `_backup_status_synthesis_ct01`, `_backup_victim_country_fill_<時刻>` (作るコミットで台帳に `expires` を登録) | content CT-05/12/01・訂正 3 |
@@ -144,6 +153,7 @@ repo.md は製品の旗を足さない。テストだけの環境変数 `KUEBIKO
 | `scripts/correct_situation_claim.py` | content 訂正 1 |
 | `scripts/content_audit_sample.py` | content 監査 |
 | `scripts/content_audit_score.py` | content 監査 |
+| `scripts/backfill_event_source_ids.py` | content CT-16 |
 
 作り直す既存のスクリプト: `scripts/restore_db.sh`, `scripts/orbstack_watchdog.sh` (host)、`scripts/retro_victim_country_fill.py` (`--rule`、CT-01)、`scripts/cleanup_stale_actor_entities.py` (`--actor-id`、CT-05)、`scripts/backfill_weekly_synthesis.py` (`--period daily`、訂正 3)、`scripts/check_unpushed_private_terms.sh` (`--tree`、RP-16)、`scripts/gpu_window/detect_arms.py`・`grok_link_arms.py` (RP-01)。`scripts/archive/`・`scripts/training/` への移動 (RP-14)。
 
@@ -205,10 +215,10 @@ inducement・inducement_steps が足す finding key は無い。repo.md が足�
 
 | 場所 | 順 |
 |---|---|
-| `src/eventnews/runner.py::_generate_version` | IN-01 → LM-05 → IN-05 → M8 (`record_sent`) → AN-02 / AN-05 (別の行) → CT-03・CT-06 b・CT-08 (content_checks) |
+| `src/eventnews/runner.py::_generate_version` | IN-01 → LM-05 → CT-16 (`source_ids`) → IN-05 → IN-14 → M8 (`record_sent`) → AN-05 → CT-03 → IN-16 → IN-18 |
 | `src/pipeline/briefing.py` の拒否記事の分岐 (~l.1060) | JB-10 → CT-01 b |
-| 同 要約の後処理 (`summarize_article`) | LM-01/LM-01b・LM-02 → M8 (`src/pipeline/summarize.py` へ移す) → CT-05 b・CT-09 (M8 の後は移した先に書く) → CT-12。IN-06 (注記を空にする行) は CT-09 より前、IS-04 (切れ印) は最後 |
-| `src/assessment/stateful.py` | RP-03 (指示文だけ) → FL-01 → CT-10 → FL-08 (8-2 は P-1 の後) → M1 → DA-05 → AN-05 → CT-07 a → IS-03 (抜粋の呼び手) → AN-09 |
+| 同 要約の後処理 (`summarize_article`) | LM-01/LM-01b・LM-02 → M8 (`src/pipeline/summarize.py` へ移す) → CT-09・CT-13 (M8 の後は移した先に書く) → CT-12・CT-15。IN-06 (注記を空にする行) は CT-09 より前、IS-04 (切れ印) は最後 |
+| `src/assessment/stateful.py` | RP-03 (指示文だけ) → FL-01 → AN-21 → CT-10 → FL-08 (8-2 を含む) → M1 → DA-05 → AN-05 → CT-07 a → IS-03 (抜粋の呼び手) → AN-09 |
 | `src/ui/services/semantic_gates_job.py`・`semantic_gates/registry.py` | FL-08 8-1 → CT-04 |
 | `src/ops/shadow_event_sink.py` | JB-10 → FL-06 → FL-08 → FL-10 → M13 (analysis の旗のイベント名も同じ行の追記。各項目のコミットで 1 行ずつ) |
 | `tests/conftest.py` | M12 (RP-05/21) → M1 |
@@ -392,7 +402,7 @@ inducement・inducement_steps が足す finding key は無い。repo.md が足�
 | `src/scheduler/scheduler.py` | M2 → JB-03 |
 | `src/semantic_gates/claim_direction.py` | FL-08 → CT-04 |
 | `src/semantic_gates/registry.py` | FL-08 → CT-04 |
-| `src/spotlight/generator.py` | M8 → IN-08 → CT-11 |
+| `src/spotlight/generator.py` | M8 → IN-08 → CT-14 |
 | `src/spotlight/tail_gate.py` | FL-08 → M1 |
 | `src/storage/repo_actor_profile.py` | M10 → M9 |
 | `src/storage/repo_event_edge_records.py` | M10 → M9 |
@@ -460,4 +470,20 @@ inducement・inducement_steps が足す finding key は無い。repo.md が足�
 | `src/tools/excerpt.py` | IS-03 → IN-11 → IS-04 |
 | `src/cti/judgment_classifier.py` | IS-04 → IS-09 |
 | `src/tools/identifier_match.py` | CT-06 → IN-12 |
+
+### 3.4 第 5 回で加わった項目の並び
+
+| ファイル | 項目 (着地の順) |
+|---|---|
+| `src/ui/services/fill_rate_audit.py` | RP-23 → JB-23 (別の原因。同じ配備でよい) → 以降は 8.3 の順 |
+| `src/assessment/stateful.py`・`src/synthesis/auto_trigger.py` | AN-21 を分析の段の最初に。IS-03・IS-10・IN-10 の再生は AN-21 の有効化の後の更新を標本にする |
+| `src/eventnews/citation_order.py` (新)・`event_item_versions`・`src/ui/api/public_news.py`・`src/ui/api/eventnews.py`・`src/cti/stix/event.py` | DA-11 と CT-16 は同じ配備。CT-02 → DA-14 → CT-16 → IN-16。IN-18 は CT-16 の後。SF-31 は SF-24 の後で、CT-16 とは別の欄 |
+| `src/eventnews/identity/focus.py`・`ui/services/eventnews_focus_job.py`・`eventnews_merge_job.py`・`one_path_live.py` | FL-08 → M1 → FL-14 → AN-20 |
+| `docker-compose.yml` | FL-15 の 1 (readonly の旗) は M1 の前。HO-19 (DB パスワードの既定値を外す) は M5 の控えの後。SF-03 の前に FL-15 |
+| `src/ui/app.py`・`scripts/claude_code_bridge.py` | HO-18 (Host の確認) は次のデプロイ。HO-20 (bridge の引数) と HO-05 は同じ script |
+| `src/sources/ransomware_live.py` | JB-22 (M2 手順 5 と同じ配備) |
+| `src/ui/services/eventnews_hourly_job.py`・`src/ui/api/deep_dives.py`・`src/storage/repo_knowledge.py` | M9 のヘルパ → DA-22・DA-23 |
+| `src/ui/api/articles_feed.py`・`HistoryPage.tsx`・`digest/high_threat_digest.py`・`discord_brief.py` | SF-29 は単独で先に。SF-34 は公開面の配信だけで先に |
+| `src/content_gates/`・`src/digest/pir_daily_focus.py` | IN-09 は V08 の合格の後 |
+| `scripts/export_mirror.py` | SF-34 → SF-32・SF-30 (M6 の後) |
 

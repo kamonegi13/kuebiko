@@ -1,14 +1,14 @@
 # データ層の詳細設計 (DA-01〜DA-21、M10 表の部、M9 の共有ヘルパ)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — データ。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
-> 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
+> 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 ## 要約
-- 対象は 21 項目。基準は `main` = e04164b4。行番号は目安である。本番 DB は 2026-12-27 に読み取りで確認した。
+- 対象は 24 項目 (5 巡目 で DA-22〜24 を足した)。基準は `main` = e04164b4。行番号は目安である。本番 DB は 2026-12-27 に読み取りで確認した。
 - この文書が全体を定める仕組みは 2 つ。M10 の表の部 (`config/data_registry.yaml` と purge) と、M9 のうち事象の根と記事の母集団のヘルパ。
 - 表は 99 個。内訳は通常の表 81 個と退避の表 18 個。
-- すぐ直す不具合は DA-01、DA-08、DA-19 (HIGH)。次が DA-11 (出典番号がずれる) と DA-12。
-- 本番 DB への書き込みが要るのは DA-05/08/11/12/13/16/17/18。どれも退避を先に取り、利用者の承認の後に行う。
+- すぐ直す不具合は DA-24 (手で分けた巨大事象が 2 日後に再び結ばれた。HIGH。分け直しは 12-27 に適用済みで、再発の防止と確認が残る)、DA-01、DA-08、DA-19 (HIGH)。次が DA-11 (出典番号がずれる) と DA-12。
+- 本番 DB への書き込みが要るのは DA-05/08/11/12/13/16/17/18/24。どれも退避を先に取り、利用者の承認の後に行う。
 - 未決の判断: DA-01 (復元か削除か)、DA-05 (dump して削除)、DA-09 (深刻度軸の 3 欄)、DA-13 (保持日数と古い dump)、DA-19 (Web に出すか)、DA-20、DA-21。
 - 2 巡目の調査 の訂正: DA-07、DA-09、DA-10、DA-11、DA-14 の 5 件。各節の「現状」に書いた。
 - 起動時 DDL (`src/storage/db_backend.py::ensure_pg_schema`) は `PG_SCHEMA_SQL` 全体を 1 トランザクションで流す。列の削除などの一度きりの変更はここに入れない。
@@ -43,6 +43,7 @@ tables:
     linked_flag: str | null        # この表の書き込みを左右する旗。runtime_flags.yaml に在る名前
     writers: ["path.py::Class.func", ...]
     readers: ["path.py::func", ...]   # 代表を 3 個まで。監視だけの読み取りは monitors に分ける
+    reader_scope: src | scripts | monitor | none   # 全読み手を見た結果
     monitors: ["path.py::symbol"]     # 任意
     note: str                         # 任意
 backups:
@@ -77,6 +78,7 @@ class TableEntry:
     linked_flag: str | None
     writers: tuple[str, ...]
     readers: tuple[str, ...]
+    reader_scope: Literal["src", "scripts", "monitor", "none"]
 
 def load_data_registry(path: Path = DEFAULT_PATH) -> tuple[dict[str, TableEntry], dict[str, date]]: ...
 
@@ -133,16 +135,12 @@ def purge_by_registry(
 | data.backup_table_expired | info | `backups` の `expires` が今日より前で表が在る |
 | data.purge_backlog / data.purge_failed | warn | purge ループの結果 |
 | data.event_item_without_members | warn | `merged_into IS NULL` でメンバー 0 (DA-17) |
-| data.merge_not_applied | warn | 直近 30 日の `event_merge_decisions` で `undone_at` が空なのに `absorbed_id` の `merged_into` が空 (DA-18) |
+| data.merge_not_applied | warn | 直近 30 日の `event_merge_decisions` で `undone_at` が空なのに、`target_id` と `absorbed_id` の根が違う (DA-18、DA-24) |
 | data.event_importance_empty | warn | `merged_into IS NULL` で `importance` が空 (DA-08) |
 | data.orphan_rows | warn | members→items/articles、entities→articles、evidence→situations の孤児が 1 件以上 |
 | data.shadow_queue_stale | info | `purpose: shadow` の表で 7 日の行があるのに成功が 0 (今は対象なし。新しい shadow を足すときに条件を登録する) |
 
-`data.merge_not_applied` の SQL:
-```sql
-SELECT d.id, d.absorbed_id FROM event_merge_decisions d JOIN event_items i ON i.id = d.absorbed_id
-WHERE d.decided_at >= :since AND coalesce(d.undone_at,'') = '' AND i.merged_into IS NULL LIMIT 20;
-```
+`data.merge_not_applied` は SQL だけでは書かない。直近 30 日の `undone_at` が空の決定を引き、`event_roots.item_roots` で両方の根を引いて比べる (`merged_into` を直接比べると、統合先が後で別の事象へ吸収された決定まで拾う)。
 
 ### 戻し方
 台帳の purge コミットを revert する。台帳の yaml とテストは残してよい。削除した行は `data/backups` の dump から戻す。
@@ -151,7 +149,7 @@ WHERE d.decided_at >= :since AND coalesce(d.undone_at,'') = '' AND i.merged_into
 DA-02、DA-03、DA-04、DA-05、DA-09、DA-13、DA-16 の再発。
 
 ### 初期の中身 (全 99 表)
-`writers` と `readers` は e04164b4 の SQL を機械的に拾って関数名にしたもの。`readers` は代表 3 個まで。実装者は最初にテストを流し、解決できない記号があれば直す。
+`writers` と `readers` は e04164b4 の SQL を全件拾い、動的な表名の箇所 (`source_health`、`repo_severity_axes.replace_severity_axes` など) を手で解き、呼び出しの無い関数を外したもの。`writers` は全件、`readers` は代表 3 個まで。`reader_scope` は全読み手の区分で、`none` は読み手が無い表 (`dedup_semantic_skips`、`event_item_focus_log`、`shadow_events`)、`monitor` は監視の件数だけ (`detect_candidate_records`、`pair_judge_v2_shadow`、`rss_carryover`)、`scripts` はオフラインの道具だけ (`axes_backfill_log`、`intent_backfill_log`、`detect_bundles`、`detect_ml_shadow`、`event_pair_shadow`、`situation_detection_log`)。実装時に呼び出しの無い関数も消す: `get_embedding`、`is_url_seen`、`get_article_entities`、`get_victim_orgs_ordered`、`list_event_notes`、`count_merge_decisions_since`、`purge_geo_rescue_learned_shadow`、`record_pair_judge_v2_shadow`、`delete_runs_older_than`、`count_shadow_events`、`revision_latest_created_at`、`get_translate_attempt` (テストも直す)。
 ```yaml
 tables:
   access_audit:
@@ -161,6 +159,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_dedup.py::DedupMixin.record_access_audit"]
     readers: ["src/storage/repo_dedup.py::DedupMixin.list_access_audit"]
+    reader_scope: src
   actor_alias_usage:
     purpose: prod
     disposition: keep
@@ -168,6 +167,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_actor_profile.py::ActorProfileMixin.record_alias_usage"]
     readers: ["src/storage/repo_actor_profile.py::ActorProfileMixin.alias_usage_names_by_actor", "src/storage/repo_actor_profile.py::ActorProfileMixin.alias_usage_totals"]
+    reader_scope: src
   actor_observed_profile:
     purpose: prod
     disposition: keep
@@ -175,6 +175,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_actor_profile.py::ActorProfileMixin.replace_actor_month_profiles"]
     readers: ["src/storage/repo_actor_profile.py::ActorProfileMixin.count_actor_profile_rows", "src/storage/repo_actor_profile.py::ActorProfileMixin.list_actor_month_profiles", "src/storage/repo_actor_profile.py::ActorProfileMixin.actor_profile_summaries"]
+    reader_scope: src
   actor_update_proposals:
     purpose: prod
     disposition: keep
@@ -182,6 +183,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_knowledge.py::KnowledgeMixin.insert_actor_update_proposal", "src/storage/repo_knowledge.py::KnowledgeMixin.decide_actor_update_proposal"]
     readers: ["src/ui/services/source_health.py::_build_proposals_line", "src/storage/repo_knowledge.py::KnowledgeMixin.find_actor_update_proposal", "src/storage/repo_knowledge.py::KnowledgeMixin.list_actor_update_proposals"]
+    reader_scope: src
   app_config_versions:
     purpose: prod
     disposition: keep
@@ -189,6 +191,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/config_store.py::save_config"]
     readers: ["src/ui/services/output_drift_watch.py::_collect_events", "src/storage/config_store.py::get_config", "src/storage/config_store.py::save_config"]
+    reader_scope: src
     note: "config の版履歴そのもの"
   article_embeddings:
     purpose: prod
@@ -197,6 +200,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_dedup.py::DedupMixin.add_article_embedding"]
     readers: ["src/ui/services/eventnews_hourly_job.py::_load_vectors", "src/storage/repo_dedup.py::DedupMixin.find_similar_embedding", "src/storage/repo_dedup.py::DedupMixin.find_similar_embeddings"]
+    reader_scope: src
     note: "dedup_seen_urls の削除に連動"
   article_entities:
     purpose: prod
@@ -205,14 +209,16 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_articles.py::ArticlesMixin.add_article_entities", "src/storage/repo_knowledge.py::KnowledgeMixin.promote_provisional_actor"]
     readers: ["src/ui/services/situation.py::_face_rows", "src/ui/services/situation.py::_cyber_mention_rows", "src/ui/services/situation.py::_victim_cyber_face"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_sections.py::_actor_skew_lines"]
   article_importance_v2:
     purpose: prod
     disposition: keep
     retention: {current_days: null, days: null, column: null, purge: none}
     linked_flag: IMPORTANCE_V2_RECORD
-    writers: ["src/storage/repo_importance_v2.py::ImportanceV2Mixin.save_importance_v2"]
+    writers: ["src/storage/repo_importance_v2.py::ImportanceV2Mixin.save_importance_v2", "src/storage/repo_severity_axes.py::SeverityAxesMixin.replace_severity_axes"]
     readers: ["src/ui/services/vuln_notability_query.py::_load_rows", "src/ui/services/vuln_notability_query.py::_event_jp_rows", "src/ui/services/kev_rederive_job.py::_old_values"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   article_kinds:
     purpose: prod
@@ -221,6 +227,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.set_article_kind"]
     readers: ["src/ui/services/jp_ci_board.py::_load_ci_signals", "src/ui/services/vuln_notability_query.py::_load_rows", "src/ui/services/semantic_gates_job.py::_SCOPE_SQL"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   article_notes:
     purpose: prod
@@ -229,6 +236,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_synthesis.py::SynthesisMixin.upsert_article_note"]
     readers: ["src/storage/repo_synthesis.py::SynthesisMixin.get_article_note", "src/storage/repo_synthesis.py::SynthesisMixin.list_article_notes"]
+    reader_scope: src
   article_severity_axes:
     purpose: prod
     disposition: keep
@@ -236,14 +244,16 @@ tables:
     linked_flag: SEVERITY_AXES_HOURLY
     writers: ["src/storage/repo_severity_axes.py::SeverityAxesMixin.set_severity_axes", "src/storage/repo_severity_axes.py::SeverityAxesMixin.replace_severity_axes"]
     readers: ["src/ui/services/jp_ci_board.py::_load_ci_signals", "src/ui/services/severity_axes_job.py::_SQL", "src/storage/repo_severity_axes.py::SeverityAxesMixin.get_severity_axes"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   articles:
     purpose: prod
     disposition: keep
     retention: {current_days: null, days: null, column: null, purge: custom}
     linked_flag: BODY_PURGE_DAYS
-    writers: ["src/storage/original_title_backfill.py::UPDATE_SQL", "src/storage/repo_dedup.py::DedupMixin.backfill_feed_url_by_title", "src/storage/repo_dedup.py::DedupMixin.purge_article_bodies_older_than", "src/storage/repo_articles.py::ArticlesMixin.add_article", "src/storage/repo_articles.py::ArticlesMixin.update_article_body", "src/storage/repo_articles.py::ArticlesMixin.set_linked_context", "src/storage/repo_articles.py::ArticlesMixin.mark_extraction_state", "src/storage/repo_articles.py::ArticlesMixin.record_refetch_failure", "src/storage/repo_articles.py::ArticlesMixin.reset_refetch_attempts", "src/storage/repo_articles.py::ArticlesMixin.update_article_body_ja", "src/storage/repo_articles.py::ArticlesMixin.clear_article_body_ja", "src/storage/repo_articles.py::ArticlesMixin.update_article_enrichment", "src/storage/repo_articles.py::ArticlesMixin.promote_recovered_thin_body", "src/storage/repo_articles.py::ArticlesMixin.promote_late_body", "src/storage/repo_articles.py::ArticlesMixin.set_article_status", "src/storage/repo_articles.py::ArticlesMixin.set_is_ransomware", "src/storage/repo_articles.py::ArticlesMixin.update_article_editorial_stance", "src/storage/repo_actor_profile.py::ActorProfileMixin.update_subject_actor_fields", "src/storage/event_date_precision_backfill.py::build_backfill_statements"]
+    writers: ["src/storage/original_title_backfill.py::UPDATE_SQL", "src/storage/repo_dedup.py::DedupMixin.backfill_feed_url_by_title", "src/storage/repo_dedup.py::DedupMixin.purge_article_bodies_older_than", "src/storage/repo_articles.py::ArticlesMixin.add_article", "src/storage/repo_articles.py::ArticlesMixin.update_article_body", "src/storage/repo_articles.py::ArticlesMixin.set_linked_context", "src/storage/repo_articles.py::ArticlesMixin.mark_extraction_state", "src/storage/repo_articles.py::ArticlesMixin.record_refetch_failure", "src/storage/repo_articles.py::ArticlesMixin.reset_refetch_attempts", "src/storage/repo_articles.py::ArticlesMixin.update_article_body_ja", "src/storage/repo_articles.py::ArticlesMixin.clear_article_body_ja", "src/storage/repo_articles.py::ArticlesMixin.update_article_enrichment", "src/storage/repo_articles.py::ArticlesMixin.promote_recovered_thin_body", "src/storage/repo_articles.py::ArticlesMixin.promote_late_body", "src/storage/repo_articles.py::ArticlesMixin.set_article_status", "src/storage/repo_articles.py::ArticlesMixin.set_is_ransomware", "src/storage/repo_articles.py::ArticlesMixin.update_article_editorial_stance", "src/storage/repo_actor_profile.py::ActorProfileMixin.update_subject_actor_fields", "src/storage/event_date_precision_backfill.py::build_backfill_statements", "src/storage/repo_base.py::RunHistoryRepositoryBase._apply_migrations"]
     readers: ["src/assistant/tools.py::_article_stats", "src/ui/api/deep_dives.py::_selections", "src/ui/api/situations.py::situation_detail"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_sections.py::fetch_duplicate_body_rows"]
     note: "行は消さない。本文は BODY_PURGE_DAYS (既定 0)"
   axes_backfill_log:
@@ -253,6 +263,7 @@ tables:
     linked_flag: null
     writers: ["scripts/backfill_axes.py::run"]
     readers: ["scripts/backfill_axes.py::_select_targets"]
+    reader_scope: scripts
   body_ja_chunks:
     purpose: prod
     disposition: keep
@@ -260,6 +271,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_translation.py::TranslationChunksMixin.save_body_ja_chunk"]
     readers: ["src/storage/repo_translation.py::TranslationChunksMixin.get_body_ja_chunks"]
+    reader_scope: src
     note: "翻訳の途中結果。完了時に削除"
   daily_briefs:
     purpose: prod
@@ -268,13 +280,15 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_knowledge.py::KnowledgeMixin.record_daily_brief"]
     readers: ["src/digest/brief_alert_digest.py::load_previous_evening_payload", "src/storage/repo_knowledge.py::KnowledgeMixin.list_daily_briefs", "src/storage/repo_knowledge.py::KnowledgeMixin.get_daily_brief"]
+    reader_scope: src
   dedup_seen_urls:
     purpose: prod
     disposition: keep
     retention: {current_days: 90, days: 90, column: last_seen_at, purge: custom}
     linked_flag: null
     writers: ["src/storage/repo_dedup.py::DedupMixin.filter_seen_and_touch", "src/storage/repo_dedup.py::DedupMixin.mark_url_seen"]
-    readers: ["src/storage/original_title_backfill.py::_SOURCE_TITLE", "src/storage/repo_dedup.py::DedupMixin.is_url_seen", "src/storage/repo_dedup.py::DedupMixin.get_seen_url"]
+    readers: ["src/storage/original_title_backfill.py::_SOURCE_TITLE", "src/storage/repo_dedup.py::DedupMixin.get_seen_url"]
+    reader_scope: src
   dedup_semantic_skips:
     purpose: prod
     disposition: add_reader
@@ -282,6 +296,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.record_semantic_skips"]
     readers: []
+    reader_scope: none
   detect_bundles:
     purpose: eval
     disposition: keep
@@ -289,6 +304,7 @@ tables:
     linked_flag: null
     writers: ["src/assessment/situation_store.py::SituationStore.record_detect_bundles"]
     readers: ["scripts/generation_length_report.py::_TEXT_FIELDS", "scripts/replay_seed_cluster_filter.py::_openings"]
+    reader_scope: scripts
   detect_candidate_records:
     purpose: eval
     disposition: keep
@@ -296,6 +312,7 @@ tables:
     linked_flag: null
     writers: ["src/assessment/situation_store.py::SituationStore.record_detect_candidates"]
     readers: []
+    reader_scope: monitor
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   detect_ml_shadow:
     purpose: shadow
@@ -304,6 +321,7 @@ tables:
     linked_flag: DETECT_ML_PREFILTER
     writers: ["src/assessment/situation_store.py::SituationStore.record_detect_shadow"]
     readers: ["scripts/s26_ml_gold/db.py::detect_shadow_ids"]
+    reader_scope: scripts
     note: "最終書込 11-13"
   editorial_stance_reviews:
     purpose: prod
@@ -312,6 +330,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_articles.py::ArticlesMixin.upsert_editorial_stance_review"]
     readers: ["src/storage/repo_articles.py::ArticlesMixin.get_editorial_stance_review"]
+    reader_scope: src
   event_draft_rejects:
     purpose: eval
     disposition: keep
@@ -319,6 +338,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.record_draft_reject"]
     readers: ["src/storage/repo_eventnews.py::EventNewsMixin.list_draft_rejects"]
+    reader_scope: src
   event_edge_records:
     purpose: eval
     disposition: keep
@@ -326,6 +346,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_event_edge_records.py::EventEdgeRecordsMixin.replace_event_edge_records"]
     readers: ["src/storage/repo_event_edge_records.py::EventEdgeRecordsMixin.edge_record_stats"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   event_item_focus:
     purpose: prod
@@ -334,6 +355,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_event_focus.py::EventFocusMixin.upsert_item_focus"]
     readers: ["src/storage/repo_event_focus.py::EventFocusMixin.list_focus_candidates", "src/storage/repo_event_focus.py::EventFocusMixin.get_item_focuses", "src/storage/repo_event_focus.py::EventFocusMixin.count_focus_audit"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_focus_section.py::collect_focus_audit_stats"]
   event_item_focus_log:
     purpose: prod
@@ -342,6 +364,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_event_focus.py::EventFocusMixin.append_focus_log"]
     readers: []
+    reader_scope: none
   event_item_members:
     purpose: prod
     disposition: keep
@@ -349,6 +372,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.add_event_member", "src/storage/repo_eventnews.py::EventNewsMixin.move_event_member"]
     readers: ["src/ui/services/vuln_notability_query.py::_event_roots", "src/ui/services/vuln_notability_query.py::_event_jp_rows", "src/digest/high_threat_digest.py::collect_event_info"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   event_item_notes:
     purpose: prod
@@ -356,7 +380,8 @@ tables:
     retention: {current_days: null, days: null, column: null, purge: none}
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.upsert_event_note"]
-    readers: ["src/storage/repo_eventnews.py::EventNewsMixin.get_event_note", "src/storage/repo_eventnews.py::EventNewsMixin.list_event_notes"]
+    readers: ["src/storage/repo_eventnews.py::EventNewsMixin.get_event_note"]
+    reader_scope: src
   event_item_versions:
     purpose: prod
     disposition: keep
@@ -364,6 +389,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.record_event_version"]
     readers: ["src/ui/services/vuln_notability_query.py::_headlines", "src/ui/services/source_health.py::_build_external_tier_line", "src/digest/high_threat_digest.py::_current_headlines"]
+    reader_scope: src
     note: "VERSION_CAP=20"
   event_items:
     purpose: prod
@@ -372,6 +398,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.create_event_item", "src/storage/repo_eventnews.py::EventNewsMixin.update_event_item"]
     readers: ["src/ui/services/vuln_notability_query.py::_event_roots", "src/ui/services/vuln_notability_query.py::_headlines", "src/ui/services/vuln_notability_query.py::_event_jp_rows"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   event_merge_decisions:
     purpose: prod
@@ -380,6 +407,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_merge_decisions.py::MergeDecisionsMixin.record_merge_decisions", "src/storage/repo_merge_decisions.py::MergeDecisionsMixin.mark_merge_decisions_undone"]
     readers: ["src/ui/services/recent_merge_sample.py::_SQL", "src/storage/repo_event_focus.py::EventFocusMixin.latest_merge_decision_id", "src/storage/repo_merge_decisions.py::MergeDecisionsMixin.list_merge_decisions"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_merge_section.py::collect_merge_audit_stats"]
   event_merge_vetoes:
     purpose: prod
@@ -388,6 +416,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_merge_decisions.py::MergeDecisionsMixin.record_merge_vetoes", "src/storage/repo_merge_decisions.py::MergeDecisionsMixin.mark_merge_vetoes_sampled"]
     readers: ["src/storage/repo_merge_decisions.py::MergeDecisionsMixin.list_merge_vetoes"]
+    reader_scope: src
   event_pair_probe:
     purpose: prod
     disposition: keep
@@ -395,6 +424,7 @@ tables:
     linked_flag: PAIR_MODEL_CHECK
     writers: ["src/storage/repo_pair_judge_v2.py::PairJudgeV2Mixin.put_pair_probes", "src/storage/repo_pair_judge_v2.py::PairJudgeV2Mixin.fill_failed_pair_probes"]
     readers: ["src/storage/repo_pair_judge_v2.py::PairJudgeV2Mixin.get_pair_probes"]
+    reader_scope: src
   event_pair_shadow:
     purpose: eval
     disposition: keep
@@ -402,6 +432,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_eventnews.py::EventNewsMixin.record_pair_shadow"]
     readers: ["scripts/show_pair_shadow.py::main", "scripts/pair_shift_report.py::_ROWS_SQL", "scripts/pair_same_input_control.py::fetch_shadow_features"]
+    reader_scope: scripts
   f1_selections:
     purpose: prod
     disposition: keep
@@ -409,6 +440,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_knowledge.py::KnowledgeMixin.record_f1_selections"]
     readers: ["src/ui/api/deep_dives.py::_selections", "src/storage/repo_knowledge.py::KnowledgeMixin.find_recent_f1_dedup_keys"]
+    reader_scope: src
     note: "runs の削除に連動"
   forecast_indicators:
     purpose: prod
@@ -417,6 +449,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_synthesis.py::SynthesisMixin.upsert_forecast_indicator", "src/storage/repo_synthesis.py::SynthesisMixin.mark_forecast_indicator_verified"]
     readers: ["src/assessment/context.py::build_forecast_indicators", "src/storage/repo_synthesis.py::SynthesisMixin.upsert_forecast_indicator", "src/storage/repo_synthesis.py::SynthesisMixin.list_forecast_indicators"]
+    reader_scope: src
   generation_inputs:
     purpose: eval
     disposition: keep
@@ -424,6 +457,7 @@ tables:
     linked_flag: GENERATION_INPUT_RECORD
     writers: ["src/storage/repo_generation_inputs.py::GenerationInputsMixin.record_generation_input"]
     readers: ["src/storage/repo_generation_inputs.py::GenerationInputsMixin.generation_inputs_counts"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   geo_admin1:
     purpose: prod
@@ -432,6 +466,7 @@ tables:
     linked_flag: null
     writers: ["scripts/ingest_geonames_admin1.py::main"]
     readers: ["src/cti/geocoder.py::Geocoder.admin1"]
+    reader_scope: src
     note: "静的な参照データ"
   geo_cities:
     purpose: prod
@@ -440,6 +475,7 @@ tables:
     linked_flag: null
     writers: ["scripts/ingest_geonames_cities.py::main"]
     readers: ["src/cti/geocoder.py::Geocoder.city"]
+    reader_scope: src
     note: "静的な参照データ"
   geo_orgs:
     purpose: prod
@@ -448,6 +484,7 @@ tables:
     linked_flag: null
     writers: ["scripts/ingest_wikidata_orgs.py::main"]
     readers: ["src/cti/geocoder.py::Geocoder.org"]
+    reader_scope: src
     note: "静的な参照データ"
   geo_rescue_decision_cache:
     purpose: prod
@@ -456,6 +493,7 @@ tables:
     linked_flag: null
     writers: ["src/pipeline/geo_rescue_reuse.py::GeoRescueDecisionCache.put"]
     readers: ["src/pipeline/geo_rescue_reuse.py::GeoRescueDecisionCache.get"]
+    reader_scope: src
   geo_rescue_learned_shadow:
     purpose: shadow
     disposition: drop_after_export
@@ -463,6 +501,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_geo_rescue_learned.py::GeoRescueLearnedMixin.record_geo_rescue_learned"]
     readers: ["src/storage/repo_geo_rescue_learned.py::GeoRescueLearnedMixin.list_geo_rescue_learned_shadow"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   geo_rescue_shadow:
     purpose: shadow
@@ -471,6 +510,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.record_geo_rescue_shadow", "src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.update_geo_rescue_judgement", "src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.expire_geo_rescue_shadow"]
     readers: ["src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_geo_rescue_shadow", "src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_pending_geo_rescue_shadow"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   grok_fetch_attempts:
     purpose: prod
@@ -479,6 +519,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_grok_attempts.py::GrokAttemptsMixin.record_grok_failure", "src/storage/repo_grok_attempts.py::GrokAttemptsMixin._set_grok_mark"]
     readers: ["src/storage/repo_grok_attempts.py::GrokAttemptsMixin.get_grok_attempt"]
+    reader_scope: src
   intent_backfill_log:
     purpose: eval
     disposition: drop_after_export
@@ -486,6 +527,7 @@ tables:
     linked_flag: null
     writers: ["scripts/backfill_intent.py::run"]
     readers: ["scripts/backfill_intent.py::_select_targets"]
+    reader_scope: scripts
   job_last_run:
     purpose: prod
     disposition: keep
@@ -493,6 +535,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_runs.py::RunsMixin.record_job_run", "src/storage/repo_runs.py::RunsMixin.mark_job_running", "src/storage/repo_runs.py::RunsMixin.fail_dangling_job_runs"]
     readers: ["src/scheduler/job_recovery.py::_job_history", "src/storage/repo_runs.py::RunsMixin.runs_for_job", "src/storage/repo_runs.py::RunsMixin.get_job_last_runs"]
+    reader_scope: src
   job_run_log:
     purpose: prod
     disposition: keep
@@ -500,6 +543,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_runs.py::RunsMixin.record_job_run"]
     readers: ["src/ui/services/collection_gap_watch.py::build_collection_gap_line", "src/ui/services/source_health.py::_build_chain_gap_line", "src/storage/repo_runs.py::RunsMixin.runs_for_job"]
+    reader_scope: src
   kev_observations:
     purpose: prod
     disposition: keep
@@ -507,6 +551,7 @@ tables:
     linked_flag: null
     writers: ["src/cti/kev_observation_store.py::record_observations"]
     readers: ["src/cti/kev_observation_store.py::fetch_lags"]
+    reader_scope: src
   kev_rederive_shadow:
     purpose: eval
     disposition: keep
@@ -514,6 +559,7 @@ tables:
     linked_flag: null
     writers: ["src/cti/kev_rederive_store.py::record"]
     readers: ["src/cti/kev_rederive_store.py::processed_sigs", "src/cti/kev_rederive_store.py::fetch_recent"]
+    reader_scope: src
   llm_usage:
     purpose: prod
     disposition: keep
@@ -521,6 +567,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_llm_usage.py::LlmUsageMixin.record_llm_usage", "src/storage/repo_llm_usage.py::LlmUsageMixin.record_local_llm_usage_batch"]
     readers: ["src/ui/services/token_cap_watch.py::build_token_cap_line", "src/storage/repo_llm_usage.py::LlmUsageMixin.list_local_llm_usage", "src/storage/repo_llm_usage.py::LlmUsageMixin.llm_usage_summary"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   ops_notices:
     purpose: prod
@@ -529,6 +576,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_ops_notices.py::OpsNoticesMixin.record_ops_notice"]
     readers: ["src/storage/repo_ops_notices.py::OpsNoticesMixin.list_ops_notices"]
+    reader_scope: src
   ops_notify_log:
     purpose: prod
     disposition: keep
@@ -536,6 +584,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_runs.py::RunsMixin.record_ops_notification"]
     readers: ["src/storage/repo_runs.py::RunsMixin.get_last_ops_notification"]
+    reader_scope: src
   org_alias_dict:
     purpose: prod
     disposition: keep
@@ -543,6 +592,7 @@ tables:
     linked_flag: EVENTNEWS_ORG_ALIAS_SOURCE
     writers: ["src/storage/repo_org_identity.py::OrgIdentityMixin.replace_org_alias_dict"]
     readers: ["src/storage/repo_org_identity.py::OrgIdentityMixin.load_org_alias_dict", "src/storage/repo_org_identity.py::OrgIdentityMixin.org_alias_dict_stats"]
+    reader_scope: src
     note: "現在 0 行"
   org_identity_pairs:
     purpose: prod
@@ -551,13 +601,15 @@ tables:
     linked_flag: EVENTNEWS_ORG_IDENTITY
     writers: ["src/storage/repo_org_identity.py::OrgIdentityMixin.put_org_identity_logits"]
     readers: ["src/storage/repo_org_identity.py::OrgIdentityMixin.get_org_identity_logits", "src/storage/repo_org_identity.py::OrgIdentityMixin.list_org_identity_same_pairs"]
+    reader_scope: src
   pair_judge_v2_shadow:
     purpose: shadow
     disposition: drop_after_export
     retention: {current_days: 180, days: null, column: null, purge: none}
     linked_flag: null
-    writers: ["src/storage/repo_pair_judge_v2.py::PairJudgeV2Mixin.record_pair_judge_v2_shadow"]
+    writers: []
     readers: []
+    reader_scope: monitor
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   pir_llm_judgments:
     purpose: prod
@@ -566,6 +618,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_pir.py::PirJudgmentsMixin.upsert_pir_llm_judgment"]
     readers: ["src/storage/repo_pir.py::PirJudgmentsMixin.fetch_pir_llm_state", "src/storage/repo_pir.py::PirJudgmentsMixin.pir_judgment_rates_since", "src/storage/repo_pir.py::PirJudgmentsMixin.fetch_pir_llm_confirmed"]
+    reader_scope: src
   pir_spotlight:
     purpose: prod
     disposition: keep
@@ -573,6 +626,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_synthesis.py::SynthesisMixin.upsert_pir_spotlight", "src/storage/repo_synthesis.py::SynthesisMixin.mark_spotlight_posted"]
     readers: ["src/storage/repo_synthesis.py::SynthesisMixin.upsert_pir_spotlight", "src/storage/repo_synthesis.py::SynthesisMixin.get_latest_spotlight", "src/storage/repo_synthesis.py::SynthesisMixin.get_previous_spotlight"]
+    reader_scope: src
   routing_v2_shadow:
     purpose: shadow
     disposition: keep
@@ -580,6 +634,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.record_routing_v2_shadow"]
     readers: ["src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.summarize_routing_v2_shadow", "src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.list_routing_v2_shadow_changed"]
+    reader_scope: src
   rss_carryover:
     purpose: shadow
     disposition: drop_after_export
@@ -587,6 +642,7 @@ tables:
     linked_flag: null
     writers: []
     readers: []
+    reader_scope: monitor
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
     note: "writer は f472827a で削除済"
   run_logs:
@@ -596,6 +652,7 @@ tables:
     linked_flag: RUN_LOGS_RETENTION_DAYS
     writers: ["src/storage/repo_runs.py::RunsMixin.append_log_line"]
     readers: ["src/storage/repo_runs.py::RunsMixin.get_log_lines", "src/storage/repo_knowledge.py::KnowledgeMixin.db_stats"]
+    reader_scope: src
   runs:
     purpose: prod
     disposition: keep
@@ -603,6 +660,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_runs.py::RunsMixin.start_run", "src/storage/repo_runs.py::RunsMixin.finish_run", "src/storage/repo_runs.py::RunsMixin.fail_dangling_runs", "src/storage/repo_runs.py::RunsMixin.append_log_line"]
     readers: ["src/ui/services/zero_output_watch.py::build_zero_output_line", "src/scheduler/job_recovery.py::_job_history", "src/scheduler/job_recovery.py::_timeout_failed_since_success"]
+    reader_scope: src
   runtime_change_events:
     purpose: prod
     disposition: keep
@@ -610,6 +668,7 @@ tables:
     linked_flag: null
     writers: ["src/ops/runtime_changes.py::record_runtime_change"]
     readers: ["src/ui/services/output_drift_watch.py::_collect_events", "src/ops/runtime_changes.py::_last_row", "src/ops/runtime_changes.py::build_runtime_change_line"]
+    reader_scope: src
   semantic_gate_decisions:
     purpose: prod
     disposition: keep
@@ -617,6 +676,7 @@ tables:
     linked_flag: ARTICLE_SCOPE_GATE   # flags FL-08 8-1 が旗を消すコミットで null にする (writers/readers の semantic_gates_job 分も同じコミットで直す)
     writers: ["src/semantic_gates/store.py::DecisionStore.put"]
     readers: ["src/semantic_gates/store.py::DecisionStore.get", "src/semantic_gates/store.py::DecisionStore.latest"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   severity_c_shadow:
     purpose: shadow
@@ -625,13 +685,15 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow"]
     readers: ["src/ui/services/severity_c_shadow_job.py::_SQL", "src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow", "src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.list_severity_c_shadow"]
+    reader_scope: src
   shadow_events:
     purpose: shadow
     disposition: keep
     retention: {current_days: 180, days: 180, column: ts, purge: registry}
     linked_flag: SHADOW_EVENT_SINK
     writers: ["src/storage/repo_shadow_events.py::ShadowEventsMixin.record_shadow_events"]
-    readers: ["src/storage/repo_shadow_events.py::ShadowEventsMixin.count_shadow_events"]
+    readers: []
+    reader_scope: none
   situation_detection_log:
     purpose: eval
     disposition: keep
@@ -639,13 +701,15 @@ tables:
     linked_flag: null
     writers: ["src/assessment/situation_store.py::SituationStore.log_detection"]
     readers: ["scripts/purge_replay_revisions.py::_COUNTS", "scripts/purge_replay_revisions.py::apply"]
+    reader_scope: scripts
   situation_evidence:
     purpose: prod
     disposition: keep
     retention: {current_days: null, days: null, column: null, purge: none}
     linked_flag: null
-    writers: ["src/assessment/situation_store_marks.py::SituationMarksMixin.mark_weak", "src/assessment/situation_store.py::SituationStore.merge_situation", "src/assessment/situation_store.py::SituationStore.record_assignment", "src/assessment/situation_store.py::SituationStore.record_assessment", "src/assessment/situation_store.py::SituationStore.mark_read"]
+    writers: ["src/assessment/situation_store_marks.py::SituationMarksMixin.mark_weak", "src/assessment/situation_store.py::SituationStore.merge_situation", "src/assessment/situation_store.py::SituationStore.record_assignment", "src/assessment/situation_store.py::SituationStore.record_assessment", "src/assessment/situation_store.py::SituationStore.mark_read", "src/storage/repo_base.py::RunHistoryRepositoryBase._apply_migrations"]
     readers: ["src/ui/api/situations.py::situation_detail", "src/ui/services/standing_posture.py::_window_counts", "src/ui/services/ledger_unread_watch.py::_SQL"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   situation_forecasts:
     purpose: prod
@@ -654,6 +718,7 @@ tables:
     linked_flag: null
     writers: ["src/assessment/situation_store.py::SituationStore.mark_forecasts_presented", "src/assessment/situation_store.py::SituationStore.open_forecast", "src/assessment/situation_store.py::SituationStore.score_forecast"]
     readers: ["src/ui/services/standing_posture.py::build_standing_posture", "src/assessment/situation_store.py::SituationStore.open_forecast_rows", "src/assessment/situation_store.py::SituationStore.open_indicators_for"]
+    reader_scope: src
   situation_relations:
     purpose: prod
     disposition: keep
@@ -661,6 +726,7 @@ tables:
     linked_flag: null
     writers: ["src/assessment/situation_store.py::SituationStore.add_relation"]
     readers: ["src/assessment/situation_store.py::SituationStore.relations_for"]
+    reader_scope: src
   situation_revisions:
     purpose: prod
     disposition: keep
@@ -668,6 +734,7 @@ tables:
     linked_flag: null
     writers: ["src/assessment/situation_store.py::SituationStore.add_revision"]
     readers: ["src/ui/api/situations.py::situation_detail", "src/ui/services/standing_posture.py::build_standing_posture", "src/ui/services/semantic_gates_job.py::_direction_sql"]
+    reader_scope: src
   situations:
     purpose: prod
     disposition: keep
@@ -675,6 +742,7 @@ tables:
     linked_flag: null
     writers: ["src/assessment/situation_store_marks.py::SituationMarksMixin.set_track", "src/assessment/situation_store.py::SituationStore.merge_situation", "src/assessment/situation_store.py::SituationStore.open_situation", "src/assessment/situation_store.py::SituationStore.touch_situation", "src/assessment/situation_store.py::SituationStore.update_pir_ids", "src/assessment/situation_store.py::SituationStore.update_title", "src/assessment/situation_store.py::SituationStore.set_status", "src/assessment/situation_store.py::SituationStore.reopen_situation"]
     readers: ["src/ui/services/ledger_unread_watch.py::_SQL", "src/assessment/standing_proximity.py::_WINDOW_SQL", "src/assessment/situation_store_marks.py::SituationMarksMixin.situations_for_article"]
+    reader_scope: src
   source_fetch_health:
     purpose: prod
     disposition: keep
@@ -682,6 +750,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_dedup.py::DedupMixin.upsert_source_fetch_health"]
     readers: ["src/storage/repo_dedup.py::DedupMixin.list_source_fetch_health"]
+    reader_scope: src
   status_synthesis:
     purpose: prod
     disposition: keep
@@ -689,6 +758,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_synthesis.py::SynthesisMixin.upsert_status_synthesis", "src/storage/repo_synthesis.py::SynthesisMixin.mark_synthesis_posted"]
     readers: ["src/storage/repo_synthesis.py::SynthesisMixin.upsert_status_synthesis", "src/storage/repo_synthesis.py::SynthesisMixin.get_latest_synthesis", "src/storage/repo_synthesis.py::SynthesisMixin.list_synthesis"]
+    reader_scope: src
   summary_embeddings:
     purpose: prod
     disposition: keep
@@ -696,6 +766,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_summary_embeddings.py::SummaryEmbeddingMixin.save_summary_embeddings"]
     readers: ["src/storage/repo_summary_embeddings.py::SummaryEmbeddingMixin.load_summary_embeddings"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_merge_section.py::collect_merge_audit_stats"]
   taxonomy_review_proposals:
     purpose: prod
@@ -704,13 +775,15 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_knowledge.py::KnowledgeMixin.insert_taxonomy_proposal", "src/storage/repo_knowledge.py::KnowledgeMixin.update_taxonomy_proposal_status", "src/storage/repo_knowledge.py::KnowledgeMixin.refresh_proposal_evidence"]
     readers: ["src/storage/repo_knowledge.py::KnowledgeMixin.list_taxonomy_proposals", "src/storage/repo_knowledge.py::KnowledgeMixin.get_taxonomy_proposal", "src/storage/repo_knowledge.py::KnowledgeMixin.find_pending_proposal"]
+    reader_scope: src
   translate_attempts:
     purpose: prod
     disposition: keep
     retention: {current_days: 90, days: 90, column: last_failed_at, purge: registry}
     linked_flag: null
     writers: ["src/storage/repo_translate_attempts.py::TranslateAttemptsMixin.record_translate_failure"]
-    readers: ["src/storage/repo_translate_attempts.py::TranslateAttemptsMixin.get_translate_attempt", "src/storage/repo_translate_attempts.py::TranslateAttemptsMixin.list_articles_untranslated_backoff"]
+    readers: ["src/storage/repo_translate_attempts.py::TranslateAttemptsMixin.list_articles_untranslated_backoff"]
+    reader_scope: src
   triage_decision_cache:
     purpose: prod
     disposition: keep
@@ -718,6 +791,7 @@ tables:
     linked_flag: null
     writers: ["src/pipeline/triage_reuse.py::TriageDecisionCache.put"]
     readers: ["src/pipeline/triage_reuse.py::TriageDecisionCache.get"]
+    reader_scope: src
   triage_rejections:
     purpose: prod
     disposition: keep
@@ -725,6 +799,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_triage_rejections.py::TriageRejectionsMixin.record_triage_rejections"]
     readers: ["src/storage/repo_triage_rejections.py::TriageRejectionsMixin.list_triage_rejections", "src/storage/repo_triage_rejections.py::TriageRejectionsMixin.count_triage_rejections_by_feed"]
+    reader_scope: src
   triage_shadow:
     purpose: shadow
     disposition: drop_after_export
@@ -732,6 +807,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_triage_shadow.py::TriageShadowMixin.record_triage_shadow"]
     readers: ["src/storage/repo_triage_shadow.py::TriageShadowMixin.summarize_triage_shadow", "src/storage/repo_triage_shadow.py::TriageShadowMixin.summarize_triage_shadow_v2", "src/storage/repo_triage_shadow.py::TriageShadowMixin.list_triage_shadow_disagreements"]
+    reader_scope: src
     monitors: ["src/ui/services/fill_rate_audit.py::METRICS"]
   tuning_evals:
     purpose: eval
@@ -740,6 +816,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_tuning_labels.py::TuningLabelsMixin.record_tuning_eval"]
     readers: ["src/storage/repo_tuning_labels.py::TuningLabelsMixin.find_tuning_eval", "src/storage/repo_tuning_labels.py::TuningLabelsMixin.list_tuning_evals"]
+    reader_scope: src
   tuning_labels:
     purpose: eval
     disposition: keep
@@ -747,6 +824,7 @@ tables:
     linked_flag: null
     writers: []
     readers: ["src/storage/repo_tuning_labels.py::TuningLabelsMixin.summarize_tuning_labels", "src/storage/repo_tuning_labels.py::TuningLabelsMixin.list_tuning_labels", "src/storage/repo_tuning_labels.py::TuningLabelsMixin.export_tuning_labels"]
+    reader_scope: src
     note: "writer なし。正解ラベルとして保持"
   weekly_recaps:
     purpose: prod
@@ -755,6 +833,7 @@ tables:
     linked_flag: null
     writers: ["src/storage/repo_knowledge.py::KnowledgeMixin.record_weekly_recap"]
     readers: ["src/ui/api/deep_dives.py::_recaps", "src/storage/repo_knowledge.py::KnowledgeMixin.get_weekly_recap_in_window"]
+    reader_scope: src
 backups:   # 1 件ずつ登録する。expires を過ぎたら finding data.backup_table_expired。DA-08/11/12/17/18 が作る `_backup_*_20261227` も、作るコミットでここに足す (足さないと data.unregistered_table)
   _backup_actor_fp_entities_20261219: {expires: 2027-02-17}
   _backup_digest_kind_20261122: {expires: 2027-01-31}
@@ -937,7 +1016,7 @@ def population(
   3. severity C shadow: `ui/services/severity_c_shadow_job.py`、`cti/severity_c_summary.py`、`storage/repo_severity_c_shadow.py`、`pages.py:785-805` を消す。`cti/severity_c.py` は消さない (`scripts/train_severity_s3_model.py`、`scripts/s_switch_retrain.py`、`tests/unit/test_s_switch_*.py`、`test_llm_report_date.py` が使う)。
   4. pair judge v2: `repo_pair_judge_v2.py::record_pair_judge_v2_shadow` と `PairJudgeV2ShadowRow`、同 `purge_pair_judge_v2` の shadow 側の DELETE を消す。`event_pair_probe` は現役なので残す。
   5. detect ML shadow: `assessment/detect_step.py:159` の呼び出し、`assessment/stateful.py:2597` の `_record_detect_ml_shadow`、`situation_store.py` の insert (860-882) を消す。`scripts/gpu_window/detect_arms.py:193` の patch も消す。
-  6. `ui/read_only_policy.py:66-75` の該当コメントを消す。
+  6. `ui/read_only_policy.py:66-75` の該当コメントを消す。あわせて `ops/shadow_event_sink.py:44` の `pair_judge_v2_shadow` と `.env.example:107-108` の `DETECT_ML_SHADOW` を消す。コメントだけの参照 (`cti/relevance_ml.py:9,128`、`tools/article_triage.py:117`、`storage/repo_routing_v2_shadow.py:4`) も直す。
   7. DDL の CREATE / ALTER / INDEX を `pg_schema.py` と `schema_sql.py` と `repo_base.py` から消す。対象: `triage_shadow`、`severity_c_shadow`、`pair_judge_v2_shadow`、`detect_ml_shadow`、`geo_rescue_shadow`、`geo_rescue_learned_shadow`、`rss_carryover`、`intent_backfill_log`、`axes_backfill_log`。起動時 DDL から消すだけでは表は消えない。
 - データの移行 (コードのデプロイ後に手で 1 回。利用者の承認が要る):
   ```bash
@@ -1050,6 +1129,7 @@ def population(
 | `situation_evidence.excerpt_*` 3 列 | 残す (関門の診断)。台帳の note |
 | `event_edge_records` の root_a ほか | 残す (180 日で消える写し) |
 | `event_pair_shadow`、`detect_bundles`、`situation_detection_log`、`generation_inputs` | `purpose: eval` と保持日数 (DA-13) |
+| `article_importance_v2.nations / sir_ids`、`article_severity_axes` 以外の shadow の確率欄、`org_identity_pairs.judged_at`、`llm_usage.max_tokens / structured / output_chars`、`forecast_indicators.observed_count`、`dedup_seen_urls.seen_count`、`event_item_versions.verified_at`、`event_merge_decisions.undone_reason / focus_json`、`articles.victim_country_scope` | 残す (診断と評価の材料)。src に読み手が無いことを台帳の note に書く。全列の一覧は非公開の台帳 |
 
 - 原因: 読み手を決めずに記録を始めた。
 - 変更: 上の表のとおり。指標は `FillMetric("sev_recent_action", "深刻度軸 recent_action", "EXISTS (SELECT 1 FROM article_severity_axes x WHERE x.article_id=a.article_id AND x.recent_action IS NOT NULL)", None)` と同じ形で 3 個。
@@ -1063,7 +1143,7 @@ def population(
 
 ## DA-10 事象の根を 1 段しかたどらない
 - 重大度・規模: MEDIUM・S　依存: M9
-- 現状: `vuln_notability_query.py:190-200` (`_event_roots`)、`:229` (`_event_jp_rows`)、`repo_judgment_attrs.py:40` が `COALESCE(i.merged_into, …)`。2 段以上の連鎖は約 549 件。2 巡目の調査 の訂正: 全段をたどる公開メソッド (`event_roots`、`event_roots_by_article`) は既に在る。
+- 現状: `vuln_notability_query.py:190-200` (`_event_roots`)、`:229` (`_event_jp_rows`)、`repo_judgment_attrs.py:40` が `COALESCE(i.merged_into, …)`。2 段以上の連鎖は 449 件 (2026-12-27 の再測定。統合と手直しで増減する)。吸収された事象はメンバー行を持ち続ける (5,240 行、うち 5,231 行は統合先にもある) ので、`merged_into` で絞らずに `event_item_members` を join する問い合わせは記事を重ねて数える。`repo_judgment_attrs.py` の 3 の直しでは、取得後に (根, article_id) で重複を除く。2 巡目の調査 の訂正: 全段をたどる公開メソッド (`event_roots`、`event_roots_by_article`) は既に在る。
 - 原因: 画面ごとに SQL を書いた。
 - 変更:
   1. `vuln_notability_query.py::_event_roots` を消し、356 行は `event_roots.article_roots(con, ids)` を呼ぶ。
@@ -1080,7 +1160,7 @@ def population(
 
 ## DA-11 分割の後も分割前の本文が出る
 - 重大度・規模: MEDIUM・M　依存: なし
-- 現状: 16 件が `current_version=0` で版を持つ。メンバーは各 1 件だが本文は `[2]`〜`[8]` を引く。`ui/api/eventnews.py:45-53` と `public_news.py:599-612` は先頭の版を出す。出典番号はメンバーの並び順なので、メンバーを抜くと番号が別の記事を指す (2 巡目の調査 の指摘より重い)。合流で `current_version=0` になった事象は、旧い本文が部分として正しいので出してよい。
+- 現状: 16 件が `current_version=0` で版を持つ。メンバーは各 1 件だが本文は `[2]`〜`[8]` を引く。`ui/api/eventnews.py:45-53` と `public_news.py:599-612` は先頭の版を出す。16 件は今の公開サイトとアドバンスドの書き出しには入っていない (全ファイルを検索した)。見えるのは運用画面だけである。出典番号はメンバーの並び順なので、メンバーを抜くと番号が別の記事を指す (2 巡目の調査 の指摘より重い)。合流で `current_version=0` になった事象は、旧い本文が部分として正しいので出してよい。
 - 原因: 「本文を作り直す」と「本文が無効」を同じ値で表した。
 - 変更:
   1. `pg_schema.py` に `ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS invalidated_at TEXT;`。`schema_sql.py` の CREATE と `repo_base.py` の migration にも足す。起動時に ACCESS EXCLUSIVE を一瞬取る。
@@ -1134,6 +1214,7 @@ def population(
 - コミット: `chore(db): backfill eventnews prompt_version in generation_inputs` (SQL ファイルのみ)
 
 ## DA-13 保持期間の欠けと文書との食い違い
+- 実測 (2026-12-27): DB は 2,737 MB、週の増分は合計で約 288 MB (削除で戻る分を引く前)。大きいのは `run_logs` 513 MB (30 日分、週 119 MB)、`event_edge_records` 181 MB (週 28 MB、180 日の定常で約 700 MB)、`llm_usage` 148 MB (週 18 MB、365 日で約 950 MB)、`articles` 459 MB、`summary_embeddings` 244 MB (週 6 MB)、`generation_inputs` 113 MB (週 18 MB)。全表の一覧は非公開の台帳。
 - 重大度・規模: MEDIUM・S　依存: M10
 - 現状: `generation_inputs` 113 MB、`summary_embeddings` 244 MB、`event_pair_shadow` 53 MB は削除が無い。`run_logs` は実装 30 日、AGENTS.md §11 は 180 日。`data/backups` に改名前の名前の dump が 15 個残る。
 - 原因: 保持を表ごとに手で書く。
@@ -1178,6 +1259,7 @@ def population(
 - コミット: M9 に含む。
 
 ## DA-16 使われない列
+- 全列を走査した結果 (2026-12-27): `runs.marked_read` は 12,843 行のうち 20 行が 0 以外 (すべて 2026-05-25/26)。以後は書かれていない。`situations.closed_at` は 1,664 行のうち 86 行に値があるので、消す列に入れない。
 - 重大度・規模: LOW・M　依存: M9 (束の後が楽)
 - 現状: `articles.pmesii_t` (軸は 07-16 に廃止)、`articles.duration_seconds` (INSERT しない)、`runs.marked_read` (0/977)。他の 0 の列 (`situations.closed_at` ほか) は機能があるので残す。
 - 原因: 機能を消すとき列と読み取りを残した。
@@ -1206,7 +1288,7 @@ def population(
 ## DA-17 メンバーの無い事象 3 件
 - 重大度・規模: LOW・S　依存: M10 の点検
 - 現状: メンバーの無い事象が 3 件 (id は非公開の台帳 `data/eval/coherence_1227/ledgers/`)。版は無い。
-- 原因: 確定できない。候補は 11-10 より前の非 atomic な作成。
+- 原因: 作成の呼び出しだけが成功し、メンバーの追加が行われなかった。3 件の id は起点の記事 id から決まる値と一致し、その記事はどの事象にも入っておらず、`updated_at` は作成時のまま (メンバーを抜く操作は `updated_at` を進める)。当時は 2 つの書き込みが別の取引だった。今の `eventnews/runner.py` は `repo.atomic()` で 1 取引にしているので、この経路では再発しない。止まった直接の理由はログが残っていないので分からない。
 - 変更: データの削除と finding `data.event_item_without_members`。
 - データの移行 (承認が要る):
   ```sql
@@ -1224,23 +1306,24 @@ def population(
 - 利用者の判断: なし。
 - コミット: M10 の点検のコミットに含む。
 
-## DA-18 効かなかった統合 1 件
-- 重大度・規模: LOW・S　依存: M10 の点検
-- 現状: 決定 1450 (12-15) が `<事象 id A>` を `<事象 id B>` に吸収したが (id は非公開の台帳 `data/eval/coherence_1227/ledgers/`) `merged_into` が空。2 記事とも両方の事象にある。10 月以降で 1 件だけ。
-- 原因: 不明。
-- 変更: データの直しと finding `data.merge_not_applied`。
-- データの移行 (承認が要る):
+## DA-18 決定の記録と実体の食い違い 1 件
+- 重大度・規模: LOW・S　依存: DA-24 (同じ原因)
+- 現状: 決定 1450 (12-15) の吸収側の事象は `merged_into` が空で、2 記事がそれぞれ別の生きた事象にも入っている。公開サイトにも単独の事象として出ている。
+- 原因: 12-25 の手作業の修復 (巨大な事象の分割)。統合は正しく適用されていたが、修復がメンバー行と `merged_into` を直接書き換え、決定の記録に戻した印を付けなかった。`data/backups/` に修復前の写しがある。コードの不具合ではない。同じ修復で 46 件の吸収側の行き先も書き換わっている。
+- **取り下げ: 旧い直し方「事象を統合し直す」は実行しない**。理由: 12-25 の手作業の分割を打ち消し、分けた事象を再び結ぶ。
+- 変更: 決定 1450 に戻した印を付ける (データ)。finding `data.merge_not_applied`。再発を防ぐ変更は DA-24。
+- データの移行 (承認が要る。id は非公開の台帳):
   ```sql
   SET statement_timeout='20s';
-  CREATE TABLE _backup_merge_1450_20261227 AS SELECT id, merged_into, updated_at FROM event_items WHERE id='<事象 id A>';
-  UPDATE event_items SET merged_into='<事象 id B>', updated_at=now()::text
-   WHERE id='<事象 id A>' AND merged_into IS NULL;
-  SELECT merged_into FROM event_items WHERE id='<事象 id A>';
+  CREATE TABLE _backup_decision_1450_20261227 AS SELECT * FROM event_merge_decisions WHERE id=1450;
+  UPDATE event_merge_decisions SET undone_at=now()::text, undone_reason='manual split 2026-12-25'
+   WHERE id=1450 AND undone_at IS NULL;
   ```
-- テスト: `tests/unit/test_data_integrity.py::test_reports_decision_without_merge`。
-- 戻し方: 退避の値に戻す。
-- 完了の条件: 点検が 0 件。再発したら原因を調べる (実行ログの時刻を取る)。
-- 利用者の判断: なし。
+  吸収側の事象を残すか消すかは利用者が決める (2 記事とも他の事象にある)。
+- テスト: `tests/unit/test_data_integrity.py::test_reports_decision_whose_roots_differ`。
+- 戻し方: `UPDATE event_merge_decisions SET undone_at=NULL, undone_reason=NULL WHERE id=1450;`
+- 完了の条件: 点検が 0 件 (DA-24 の移行の後)。
+- 利用者の判断: 残った事象の扱い。推奨は残す (害は重複 1 件)。
 - コミット: M10 の点検のコミットに含む。
 
 ## DA-19 Web の朝夕ブリーフに速報の節と別チャンネルの行が無い
@@ -1305,11 +1388,63 @@ def population(
 - 利用者の判断: 引用や理由を画面に出すか。推奨は出すまで保存しない。出す場合は `article_entities` に `evidence_quote` 列、`articles` に `triage_reason` 列を足し、AGENTS.md §7 の 3 点 (消費者・指標・語彙) を同じコミットで満たす。
 - コミット: なし。
 
+## DA-22 同じ記事の複数行を文字列の MAX で畳む
+- 重大度・規模: LOW・S　依存: M9
+- 現状: `ui/services/eventnews_hourly_job.py:63-80` (`_SQL_CANDIDATES`) が `MAX(importance)`、`MAX(category)`、`MAX(status)`、`MAX(body)` などを `article_id` ごとに取る。`ui/api/deep_dives.py:43` も `MAX(importance)`。文字列の順は medium > low > high。high の行があるのに high にならない記事は 8 件 (直近 14 日は 0 件)。列ごとに別の行の値が混ざる。
+- 原因: 代表の行を選ぶ規則を使わず、列ごとに集約した。
+- 変更: 両方の副問い合わせを「代表の 1 行」の join にする。代表は `status='posted'` を優先し、次に重要度の順位 (`CASE importance WHEN 'high' THEN 2 WHEN 'medium' THEN 1 ELSE 0 END`)、次に `id` の大きい行。式は M9 のヘルパに `representative_row_sql()` として置く。
+- データの移行: なし。
+- テスト: `tests/unit/test_article_population.py::test_representative_row_ranks_high_above_medium`、`tests/unit/test_eventnews_hourly.py::test_candidate_uses_one_row_per_article`。
+- 確認: 同じ入力で候補の件数が変わらず、high の件数が減らない。
+- 戻し方: revert。
+- 完了の条件: `grep -rn "MAX(importance)" src/` が 0 件。
+- 利用者の判断: なし。
+- コミット: `fix(eventnews): pick one representative article row`
+
+## DA-23 配信しなかった重複が投稿件数に入る
+- 重大度・規模: LOW・S　依存: M9
+- 現状: 重複と判定した記事は分析に残すため `status='posted'`、`posted_channel=NULL`、`duplicate_of` で保存する (`pipeline/orchestrator.py:455-467`)。直近 30 日の posted 9,258 行のうち 947 行 (10%) がこれ。`storage/repo_knowledge.py` の `daily_post_counts` と `importance_breakdown` (ダッシュボードの投稿件数と重要度の分布、`ui/api/runs.py:151,154`) は除いていない。
+- 原因: `status` の意味が「配信した」から「分析に残す」に広がったとき、件数の側を直さなかった。
+- 変更: 上の 2 関数に `duplicate_of IS NULL` を足す。分析の母集団 (PIR・台帳・被害業種の集計) は重複を含めるのが設計なので変えない。
+- データの移行: なし。
+- テスト: `tests/unit/test_repo_knowledge.py::test_dashboard_counts_exclude_duplicates`。
+- 確認: 直近 30 日の合計が 947 件前後減る。
+- 戻し方: revert。
+- 完了の条件: テスト。
+- 利用者の判断: ダッシュボードの「投稿件数」を配信した記事の数にするか。推奨はする。
+- コミット: `fix(dashboard): exclude duplicate articles from post counts`
+
+## DA-24 手で分けた巨大な事象が統合の段で再び結ばれた
+- 重大度・規模: HIGH・S　依存: なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら)
+- 現状: 12-25 に、古い事象が無関係な脆弱性の大きな事象を吸い込んだ状態を手で分けた。12-27 の毎時の統合が同じ 2 事象を再び結んだ (決定 2133)。いま公開サイトでは、10 月の別の話題の事象の URL に脆弱性の見出しと 229 記事が載っている。
+- 原因: 戻した組を結び直さない仕組み (`list_undone_merge_pairs`) は、決定の `undone_at` だけを読む。手作業の修復はメンバー行を直接書き換え、決定に印を付けなかった (関係する 75 件の決定で印は 0)。分割の正しい入口 (`scripts/undo_event_merge.py`) は印を付ける。
+- **適用済み (12-27)**: 下の変更 1 (`scripts/undo_event_merge.py` で 2 事象を分けた) と 2 (退避表 `_backup_decisions_repair_20261225` を作って決定 46 行の行き先を直した) は本番で実行した。**再実行しない**。残るのは 3 と、24 時間後の確認。退避表は M10 の台帳の `backups` に期限 (+30 日) で登録する。
+- 変更:
+  1. データ: 決定 2133 の吸収側を `scripts/undo_event_merge.py --absorbed <id>` で戻す (まず dry-run、次に `--apply`)。これで同じ組の 2 決定に印が付き、結び直しが止まる。本文の再生成はモデルを呼ぶので、時間帯は利用者が決める。
+  2. 手作業の修復で `merged_into` が書き換わった 46 件の決定は `target_id` を実体の行き先に直す (退避を取る)。直さないと 1 の後に根が食い違う。
+  3. コード: メンバー行と `merged_into` を書き換える操作は `ui/services/eventnews_merge_undo.py` と `scripts/retro_split_events.py` だけを通すと AGENTS.md に書く。点検 `data.merge_not_applied` が直接の書き換えを翌日に拾う。
+- データの移行 (承認が要る。id は非公開の台帳): **実行済み。以下は記録。**
+  ```sql
+  SET statement_timeout='20s';
+  CREATE TABLE _backup_decisions_repair_20261225 AS
+   SELECT d.* FROM event_merge_decisions d JOIN event_items i ON i.id=d.absorbed_id
+   WHERE d.target_id='<事象 id 古い方>' AND d.undone_at IS NULL AND i.merged_into='<事象 id 分けた方>';
+  UPDATE event_merge_decisions SET target_id='<事象 id 分けた方>'
+   WHERE id IN (SELECT id FROM _backup_decisions_repair_20261225);
+  ```
+- テスト: `tests/unit/test_eventnews_merge_undo.py::test_undone_pair_is_not_replanned` (既にあれば足さない)、`tests/unit/test_data_integrity.py::test_reports_decision_whose_roots_differ`。
+- 確認: 次の毎時の統合の後も 2 事象が別のまま。公開サイトの次の配信で 2 つに分かれる。
+- 戻し方: 決定の印を外す (`undone_at=NULL`)。次の毎時で再び結ばれる。
+- 完了の条件: 24 時間後も別のままで、点検が 0 件。
+- 利用者の判断: 分け直すか。推奨は分け直す (12-25 に一度決めた内容)。
+- コミット: データの操作はコミットなし。3 は `docs: event membership changes go through undo or split`
+
 ## 作業の順
 印: [D] 本番デプロイ、[W] DB 書き込み (承認)、[F] 旗や設定の変更 (承認)、[H] ホストの操作。
 
 | 順 | 項目 | 理由 | 印 |
 |---|---|---|---|
+| 0 | DA-24 の残り (変更 3 と 24 時間後の確認)、DA-18 の印 | 分け直しは 12-27 に適用済み。結び直しが起きていないことを確かめる | W |
 | 1 | DA-08 | 今の誤り。小さい | D W |
 | 2 | DA-19、DA-20 | 配信した内容が画面に無い | D |
 | 3 | DA-11 | 出典番号が別の記事を指す | D W |
@@ -1319,10 +1454,10 @@ def population(
 | 7 | M10 の purge、DA-13 | 台帳が入ってから | D |
 | 8 | DA-01 | 判断 (a/b) の後 | D |
 | 9 | M9 のヘルパ、DA-10、DA-07 | ヘルパが先 | D |
-| 10 | M9 の束 A〜E (DA-15) | 数字が変わるので 1 束ずつ読む | D |
+| 10 | M9 の束 A〜E (DA-15)、DA-22、DA-23 | 数字が変わるので 1 束ずつ読む | D |
 | 11 | DA-12 | LM-05 のデプロイの後 | W |
 | 12 | DA-06、DA-14 | 独立。DA-06 は M6 と調整 | D |
-| 13 | M10 の点検、DA-17、DA-18 | M3 の後 | D W |
+| 13 | M10 の点検、DA-17 | M3 の後 | D W |
 | 14 | DA-09 | 判断の後 | D |
 | 15 | DA-05 の DROP、DA-16 | コードが本番に出てから | W |
 | 16 | DA-13 の古い dump、退避の表 | 利用者の確認の後 | H W |

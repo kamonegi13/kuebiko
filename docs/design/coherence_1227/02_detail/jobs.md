@@ -1,19 +1,19 @@
 # Round 3 詳細設計 — 定期ジョブ・チェーン・収集から配信までの健全性 (JB-)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — ジョブと流れ。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
-> 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
+> 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 ## 要約 (10 行)
-1. 対象は 21 件 (JB-01..JB-21) と共有の仕組み 2 つ (M2・M3)。基準は main e04164b4。行番号は目安。
+1. 対象は 23 件 (JB-01..JB-23) と共有の仕組み 2 つ (M2・M3)。基準は main e04164b4。行番号は 12-27 に e04164b4 で照合した (~ は ±5 行)。
 2. M2 は `JobOutcome` と job_run_log の列追加。旧 `status` は残し、ジョブ族ごとに移行する。
 3. M3 は `health_findings` 表、監視の共通型、key の一覧、ack/resolve の API と画面。旗 `HEALTH_FINDINGS` で切り替える。
 4. 最優先は JB-10 (影の記録から)、JB-06・JB-07 (収集の欠落)、JB-04=M2、JB-01/02 のアプリ側。
 5. 2 巡目の調査 の修正案を直した点: JB-06 (正規化を変えない・dedup 行の削除は不要)、JB-07 (行の削除は不要)、JB-09 (年齢で消す)、JB-10 (影の旗が要る)、JB-18 (原因は web-only ではない)。
-6. JB-18 は追跡した。12-25 15:00 と 16:00 の 2 回だけ webhook がどこにも無かった。ops 通知も未送信。
+6. JB-18 は原因まで分かった。host の `.env` が 12-25 14:12 に別のファイルへ置き換わり、1 ファイルの bind mount が切れた。15:00 と 16:00 の 2 回は webhook が読めなかった。
 7. 秘密の値・記事本文は読んでいない。外部への取得は 3 巡目の設計 ではしていない。
 8. DB の書き込み・旗の変更・デプロイ・モデルの呼び出しを伴う項目は「作業の順」に印を付けた。
 9. 利用者の判断は 5 件: JB-02 の自動再起動、JB-10 の適用、JB-11 の代替ソース、JB-13 の廃止、JB-08 の死んだ feed の扱い。
-10. 未確認が残る点は各節の「現状」に「未確認」と書いた (GCP feed の本文量、Qualys の link の形)。
+10. 5 巡目 で残った未確認は、GCP の feed 自体の本文量だけ (外部への取得が要る)。
 
 ---
 
@@ -58,7 +58,7 @@ def legacy_status(outcome: JobOutcome) -> str: ...
 
 `legacy_status`: ok/empty/skipped → `succeeded`、degraded → `partial_failure`、failed → `failed`。既存の読み手を壊さない。
 
-DDL (`src/storage/pg_schema.py` の `job_run_log` 定義の後 ~655。`schema_sql.py` の CREATE TABLE にも列を足す):
+DDL (`src/storage/pg_schema.py` の `job_run_log` の定義と index の後 (l.653 の次)。`schema_sql.py` の CREATE TABLE にも列を足す):
 ```sql
 ALTER TABLE job_run_log ADD COLUMN IF NOT EXISTS outcome TEXT;
 ALTER TABLE job_run_log ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
@@ -96,7 +96,7 @@ CREATE INDEX IF NOT EXISTS idx_job_run_log_outcome ON job_run_log(job_id, outcom
 |---|---|---|---|
 | direct-rss-fetch / web-scraper-watchers / grok-briefing (段) | None か `{"skipped"}` | 上の pipeline 段の規則 | fetched, summarized, posted |
 | embedding-backfill | `{"skipped"}` / `{embedded, failed, skipped_empty, skipped_alias, remaining_hint}` | skipped→skipped。failed>0 かつ embedded=0→failed。failed>0→degraded。embedded=0→empty | 同左 |
-| pir-judge-hourly | `{disabled, pirs, candidates, judged, errors}` | disabled→skipped。errors>0 かつ judged=0→failed。errors>0→degraded。candidates=0→empty | candidates, judged, errors |
+| pir-judge-hourly | `{disabled, pirs, candidates, pending, judged, errors, capped_out, entities_added, aborted?}` (`disabled` は常に 0) | pirs=0→skipped。aborted→degraded。errors>0 かつ judged=0→failed。errors>0→degraded。candidates=0→empty | candidates, judged, errors |
 | eventnews-hourly | `{"skipped"}` / 窓の結果 (`BackfillStats(attempted, generated, skipped, failed)`) + `focus` | skipped→skipped。failed>0 かつ generated=0→failed。failed>0→degraded。attempted=0→empty | attempted, generated, failed |
 | eventnews-merge | `MergeOutcome.as_dict()` | `skipped=="ml_not_ready"` か `"cannot_link_unavailable"` → failed。flag_off→skipped。pairs_scored=0→empty | pairs_scored, applied_groups, regenerated, regen_pending |
 | kev-refresh-hourly | `{total, new, recorded}`。例外時も 0 を返す | `run_kev_refresh_hourly` の except で `error` を返す → failed。new=0→empty | total, new, recorded |
@@ -104,24 +104,24 @@ CREATE INDEX IF NOT EXISTS idx_job_run_log_outcome ON job_run_log(job_id, outcom
 | body-refetch-backlog | `{picked, refetched_full, still_stump, skipped, skipped_budget}` | picked=0→empty。他は ok (still_stump は失敗ではない) | 全 int |
 | severity-axes-hourly | `{"skipped"}` / `{pending, saved, importance_v2}` | `importance_v2` に `error`→degraded。pending=0→empty。saved=0 かつ pending>0→failed | pending, saved |
 | ledger-reassess-hourly | `{"skipped"}` / `{cap, judgments, moved}` | skipped (flag_off/ledger_off/ledger_busy)。judgments=0→empty | judgments, moved |
-| nvd-cvss-refresh | None (例外を飲む) | `run_cvss_refresh` を `JobOutcome` に。候補 0→empty。except→failed | candidates, updated |
-| public-reachability | dict。probe_broken / not ok | probe_broken→failed。ok=False→failed。no_public_url→skipped | status (HTTP) |
+| nvd-cvss-refresh | None (例外を飲む。1 件ごとの取得失敗は `refresh_cvss` の中で warning だけ) | `run_cvss_refresh` を `JobOutcome` に。候補 0→empty。except→failed。`refresh_cvss` は失敗数も返すようにし、失敗>0 かつ取得 0→failed、失敗>0→degraded | candidates, fetched, errors |
+| public-reachability | dict `{ok,status,elapsed_seconds,error}` / `{skipped}` / `{probe_broken,error}` | probe_broken→failed。ok=False→failed (adapter の規則では拾えないので job 側で書く)。no_public_url→skipped | status (HTTP) |
 | geo-rescue-shadow-hourly | dict | JB-14 で削除 | - |
 | semantic-gates-hourly | `{"skipped"}` / `{gate: stats\|{"error"}}` | 全 gate error→failed。一部→degraded。全 0→empty | gate ごとの件数の和 |
 | kev-rederive-shadow | `{candidates, processed, up, error?}` | error→failed。candidates=0→empty | 同左 |
-| ransomware-live-ingest | `run_ingest` の dict を捨てる | `_ransomware_ingest` が dict を返す。collected=0→empty。全件 skipped の理由が例外なら degraded | new, posted_jp, collected, skipped |
-| pir-entity-rebuild | dict。judge の失敗は飲む | judge が例外→degraded `judge_failed`。rebuild の例外→failed | judged, errors, rows |
+| ransomware-live-ingest | `run_ingest` の dict `{fetched,new,posted_jp,collected,duplicate,skipped,reconciled,news_tagged}` を捨てる。API の失敗は空の一覧になり成功扱い (JB-22) | `_ransomware_ingest` が dict を返す。fetched=0→failed (JB-22)。new=0→empty | fetched, new, posted_jp, collected, skipped |
+| pir-entity-rebuild | None (`_pir_rebuild` は judge と rebuild の結果をログに出すだけ。judge の失敗は飲む) | `_pir_rebuild` が `JobOutcome` を返す。judge が例外→degraded `judge_failed`。rebuild の例外→failed | judged, errors, rows |
 | graph-edges-daily | `{derived_at, written, ...}` | written=0→empty | written |
-| daily-maintenance | None (失敗は raise) | 内側の purge の失敗を数える。1 件以上→degraded | purge_errors, purged_rows |
-| weekly-veto-sample | dict counts | 全 0→empty。`recent_merge` の失敗→degraded | 全 int |
+| daily-maintenance | None。全部の purge が 1 つの try にあり、1 つ失敗すると残りは走らず raise | purge を 1 つずつ try に分ける。失敗 1 件以上→degraded、全件失敗→failed | purge_errors, purged_rows |
+| weekly-veto-sample | dict counts (`recent_merge` の失敗は鍵が無いだけ) | 全 0→empty。`recent_merge` の失敗は job 側で `JobOutcome("degraded")` にする | 全 int |
 | actor-history-distill | `{swept_titles, ...}` | 全 0→empty | 全 int |
 | daily-heartbeat | None (例外を飲む) | except→failed。`post_ops_message` が False→degraded `send_failed` | findings, sent |
-| weekly-fill-rate-audit | None (飲む) | except→failed | findings |
-| weekly-prompt-governance | None (飲む) | except→failed。違反あり→ok (所見は M3) | rules, violated |
-| weekly-goldset-eval | `GoldsetCronOutcome` | ran→ok。error→failed。partial→degraded (JB-05)。skipped_*→skipped。skipped_no_goldset→failed | done, total |
+| weekly-fill-rate-audit | None (飲む)。内側の 11 個の監査も失敗を warning にして続ける | except→failed。内側の監査の失敗 1 件以上→degraded | findings, section_errors |
+| weekly-prompt-governance | None (飲む)。較正と seed の差の確認の失敗も warning だけ | except→failed。内側の失敗→degraded。違反あり→ok (所見は M3) | rules, violated |
+| weekly-goldset-eval | `GoldsetCronOutcome` | ran→ok。error→failed。partial→degraded (JB-05 で追加)。skipped_no_goldset→failed。他の skipped_* と dry_run→skipped | done, total |
 | weekly-triage-drift | None | drift=None→empty。通知失敗→degraded | samples, moved |
-| ua-health-check | `{"status": ...}` | healthy/self_healed→ok。degraded_no_fix→failed。no_canaries→empty | canaries |
-| job-recovery-watchdog | 内部の結果 | 再実行なし→empty。give-up あり→degraded | triggered, gave_up |
+| ua-health-check | `{"status": ...}` | healthy/self_healed/updated→ok。degraded_no_fix→failed。no_canaries→empty | canaries |
+| job-recovery-watchdog | `list[RecoveryDecision]` (dict でないので adapter は扱えない。`app.py:_job_recovery` は捨てる) | `_job_recovery` が `JobOutcome` を作る。再実行なし→empty。give-up あり→degraded | triggered, gave_up |
 | auto-trigger-synthesis | 自分で record (`auto_trigger.py:118`) | 起動→ok、不要→empty | - |
 | weekly-recap / weekly-status-synthesis / pir-spotlight / mitre-actor-sync / morning-brief / evening-brief | pipeline (runs 表) | 変更なし | - |
 | hourly-collect / hourly-upkeep | `ChainResult` を捨てる | `_chain_runner._run` が `aggregate(...)` を返し `_tracked` が記録 | ok, empty, skipped, degraded, failed の段数 |
@@ -271,7 +271,7 @@ class Monitor:
 | `flags.overdue:<NAME>` | warn | `find_overdue` | decide_by, days | 同 |
 | `flags.runtime_change` | info | 現行 | summary | `src/ops/runtime_changes.py` |
 | `models.external_fallback:<tier>` | warn | 現行 | count | `_build_external_tier_line` |
-| `models.token_cap:<step>` | warn | 現行 | hits | `token_cap_watch` |
+| `models.token_cap:<step>` | warn | 現行。対象は製品の 5 step だけで、`article_summary` の上限到達 (24h で 7/369 件、12-27) は入らない。足す | hits | `token_cap_watch` |
 | `models.output_drift:<metric>` | info | 現行 | before, after | `output_drift_watch` |
 | `models.triage_drift` | warn | 現行の alert 条件 | moved, sample, downgraded | weekly-triage-drift |
 | `analysis.standing_stale` | warn | 現行の ⚠️ 条件 | last_evaluated | `_build_standing_line` |
@@ -285,7 +285,7 @@ class Monitor:
 | `data.duplicate_body:<feed>` | info | 現行 | count | `fill_rate_sections` |
 | `content.prompt_rule_violated:<rule>` | warn | governance が VIOLATED | rate | `prompt_governance` |
 | `content.veto_sample` | info | 未裁定あり | unjudged | `veto_sample_job` |
-| `surfaces.site_stale:<surface>` | critical | 現行 | age_hours | `site_freshness_watch` |
+| `surfaces.site_stale:<surface>` | critical | 現行 (書き出しの meta.json の古さ) **と** `data/deploy_site_last_ok.json` の古さ。今は配信の失敗を見ていない | age_hours | `site_freshness_watch` |
 | `surfaces.unreachable` | critical | probe ok=False | status | `public_reachability` |
 | `surfaces.probe_broken` | warn | probe_broken | error_type | 同 |
 | `host.webhook_missing` | critical | JB-18 (host の点検 `webhooks` は同じ欄を読んで通知する。所見はこの monitor だけが出す) | channels | 新 |
@@ -406,7 +406,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-04 見送り・内部の失敗・段の失敗が「成功」になる
 - 重大度・規模: HIGH・M　依存: M2
-- 現状: goldset の 1 件は c0060e5c で修正済。残りは M2 の表のとおり (12-27 確認)。14 日でチェーンは 306/306 と 308/308 が成功。
+- 現状: goldset の 1 件は c0060e5c で修正済。残りは M2 の表のとおり (12-27 に全 job の関数を読んで確認)。14 日でチェーンは 306/306 と 308/308 が成功。goldset は 12-26 23:12 の失敗通知と同じ時刻の `job_last_run` が succeeded。
 - 原因: 状態を「例外が出たか」で決めている。
 - 変更: M2 の移行 1〜7 がそのまま作業。ここで追加の判断は無い。
 - データの移行: なし
@@ -439,12 +439,12 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-06 URL の正規化が断片を落とし、GCP の速報が全部「既読」になる
 - 重大度・規模: HIGH・S　依存: なし (所見は M3)
-- 現状: `src/tools/url_normalizer.py:53-96` は断片を落とす。GCP の項目の link は同じページの `#gcp-2026-NNN` だけが違う。90 日で保存 0 (12-27 確認)。feed は 14 日以内の項目を持つ (2 巡目の調査)。feed の本文の量は**未確認**。
+- 現状: `src/tools/url_normalizer.py:53-96` は断片を落とす。GCP の項目の link は同じページの `#gcp-2026-NNN` だけが違う。90 日で保存 0 (12-27 確認)。feed は 14 日以内の項目を持つ (2 巡目の調査)。feed 自体の本文量は**未確認** (保存していない。外部への取得が要る)。過去に保存した GCP の本文は 100,000 字で 54 件、20,000 字で 34 件の速報 ID を含む (ページ全体)。100,000 字の行は `prefetch` なので、その時の feed の概要は 600 字未満だった。
 - 原因: 断片が項目の識別子である媒体がある。
-- 変更 (**`normalize_url` と `url_hash` は変えない**。変えると過去の全 URL の hash が動き、再投稿が起きる。呼び手は 13 か所あり、引数を足すと食い違う):
+- 変更 (**`normalize_url` と `url_hash` は変えない**。変えると過去の全 URL の hash が動き、再投稿が起きる。呼び手は src に 12 行あり (12-27)、引数を足すと食い違う):
   1. `FeedDef` (`src/tools/direct_rss_source.py` ~75) に `keep_fragment: bool = False`。
   2. `_entry_to_article` (~206): `feed.keep_fragment` かつ link に断片があるとき、link を `?kb_item=<断片を quote>` を足した URL に書き換える (既にクエリがあれば `&`)。断片は残す。`url_hash` はクエリで区別できるので、他の場所は何も変えない。定数 `FRAGMENT_ITEM_PARAM = "kb_item"`。
-  3. 同じ枝で、feed の本文を `strip_html` した長さが 200 (`FRAGMENT_BODY_MIN_CHARS`) 以上なら `Article.body_text` に入れる。ページ全体を抽出すると一覧の全項目が本文になるため。200 未満なら入れない (rss_source のログ `rss_fragment_item_short` を出し、実装者が件数を見る)。
+  3. 同じ枝で、`Article.body_text` に **必ず** 値を入れる: feed の本文を `strip_html` した文。空なら見出し。`body_text` があれば thin の先行取得 (`filters.py` ~556) と本文抽出 (`briefing.py` ~126) はページを取りに行かない。取りに行くと全項目の一覧が本文になる。短い項目は `_thin_body_probe_reason` で落ちうるので、`keep_fragment` の項目は probe を飛ばす。長さは rss_source のログ `rss_fragment_item_length` に数だけ出す。
   4. 設定: `config/sources/feeds.yaml` ~294 の GCP に `keep_fragment: true` (新規環境用)。本番は DB が正なので、コンテナ内で 1 回だけ (**DB 書き込み・承認**):
      ```python
      from src.sources.source_store import load_entries, save_entries
@@ -467,7 +467,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
   WHERE items_distinct < items_offered ORDER BY items_offered - items_distinct DESC LIMIT 30;
   ```
   JPCERT の週次報告は 1 本の頁に `#` の項目が並ぶ。今は別の article_id で保存されている。週次報告を項目に分けたいかは別の話なので旗を付けない。
-- テスト: `tests/unit/test_direct_rss_source.py::test_keep_fragment_items_hash_distinct`、`::test_default_feed_still_collapses_fragment`、`::test_fragment_item_uses_feed_body`
+- テスト: `tests/unit/test_direct_rss_source.py::test_keep_fragment_items_hash_distinct`、`::test_default_feed_still_collapses_fragment`、`::test_fragment_item_uses_feed_body`、`::test_fragment_item_with_empty_summary_uses_title`
 - 確認: 次の毎時の後、`SELECT count(*) FROM dedup_seen_urls WHERE url LIKE '%support/bulletins%kb_item=%';` が 1 以上。
 - 戻し方: DB の設定を 1 つ前の版へ (`config-history` の feeds)、コードは revert。
 - 完了の条件: GCP の新しい速報が articles か triage の落選一覧に現れる。
@@ -476,10 +476,10 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-07 Qualys の記事の URL がカテゴリの頁になる
 - 重大度・規模: MEDIUM・S　依存: なし
-- 現状: dedup_seen_urls の blog.qualys.com は `/category/*` だけ。最後の保存は 08-20 (12-27 確認)。feedparser がどの link を選ぶかは**未確認**。
+- 現状: dedup_seen_urls の blog.qualys.com は `/category/*` だけ。最後の保存は 08-20 (12-27 確認)。保存された行を見ると、feedparser が返す `link` は `/category/…` で、`id` は `https://blog.qualys.com/?p=NNN` (article_id と dedup の行で 12-27 確認)。下の条件 (b) で直る。影響が確認できた媒体は GCP と Qualys だけ (dedup 53,361 行の URL を走査。保存前に落ちた項目は行が残らないので、他が無いことまでは言えない)。
 - 原因: 項目の link が固有でないことを確かめていない。
 - 変更:
-  0. 実装前の確認 (実装者がコンテナ内で 1 回だけ取得): 各 entry の `link`・`id`・`links` を表示する。下の 2 条件で直らない形なら、ここで止めて設計を見直す。
+  0. 追加の取得は不要。
   1. `src/tools/direct_rss_source.py` `_fetch_one_feed` (~305-350): entries から link の出現数を数え、`_pick_link(entry, counts) -> str` を作る。次のどれかで `entry.id` が `http(s)` かつ link と同じ host なら `entry.id` を使う: (a) 同じ link が 2 件以上ある (b) link の path が `/category/` か `/tag/` を含む。`_entry_to_article(entry, feed, link: str)` に渡す。
   2. 置き換えた件数をログ `rss_duplicate_links` (feed, n)。
 - データの移行: なし。guid の URL は別の hash になる。`/category/*` の 4 行は害が無いので残す (2 巡目の調査 の削除は不要)。
@@ -492,7 +492,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-08 30 日成果ゼロの 21 ソースが「OK」に見える
 - 重大度・規模: MEDIUM・M　依存: M3、JB-06、JB-07
-- 現状: 「健全」は「取得して 1 件以上読めた」だけ。原因は下の表 (12-27、2 巡目の調査)。
+- 現状: 「健全」は「取得して 1 件以上読めた」だけ。原因は下の表 (2 巡目の調査 の表を 12-27 の保存データで直した)。有効な 174 ソース (rss 147・scraper 24・sitemap 3) のうち 30 日で 0 件は 21、90 日で 0 件は 7。
 - 原因: 項目の新しさ・URL の固有性・選別の結果を記録していない。
 - 変更:
   1. `source_fetch_health` に列を足す (pg_schema.py ~609、schema_sql.py ~150、repo_base の ALTER):
@@ -504,13 +504,14 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
      ```
   2. `SourceFetchOutcome` (`src/tools/source_fetch_outcome.py`) に同じ 4 フィールド (既定値つき)。`as_row()` を 9 要素にし、`upsert_source_fetch_health` (`repo_dedup.py:107`) を合わせる。`persistence.py` ~920 の後方互換の tuple も直す。RSS は entries から (日付の無い項目は newest_item_at=NULL)、`items_distinct=len({url_hash(link)})`。HTTP の失敗は status を入れる。html/sitemap は抽出した link 数。
   3. 新規 `src/ui/services/source_class.py`: `classify_source(h, last_article_at, rejections_30d, *, now) -> Literal["ok","blocked","fetch_error","parser","url_collapse","dead","quiet","filtered","no_yield"]`。上から順: 直近 30 日に保存あり→ok。status 401/403/429 かつ失敗 3 以上→blocked。失敗 3 以上→fetch_error。成功だが offered=0→parser。offered>distinct→url_collapse。newest が 90 日超→dead。newest が 30 日超→quiet。落選が 1 件以上→filtered。他→no_yield。
-  4. UI: `pages.py` ~599 の `s_row["health"]` に `class`・`newest_item_at`・`items_offered`・`items_distinct` を足す。購読ソース画面の状態の札を class で出す (語は `src/vocab/registry.py` に `source_health_class`: 正常/遮断/取得失敗/抽出失敗/URL 重複/配信停止/更新なし/選別で全落ち/原因不明)。
+  4. UI: `pages.py` ~607 の `s_row["health"]` に `class`・`newest_item_at`・`items_offered`・`items_distinct` を足す。購読ソース画面の状態の札を class で出す (語は `src/vocab/registry.py` に `source_health_class`: 正常/遮断/取得失敗/抽出失敗/URL 重複/配信停止/更新なし/選別で全落ち/原因不明)。
   5. heartbeat は「沈黙 28/144」を消し、M3 の `sources.*` にする。
 - データの移行: なし (次の取得で埋まる)
 - テスト: `tests/unit/test_source_class.py::test_each_class` (9 型)、`tests/unit/test_direct_rss_source.py::test_outcome_records_newest_and_distinct`
 - 確認: 1 日後 `SELECT name, items_offered, items_distinct, newest_item_at FROM source_fetch_health ORDER BY updated_at DESC LIMIT 10;` が埋まる。
 - 戻し方: revert (列は残す)
 - 完了の条件: 成果ゼロの全ソースに class が 1 つ付く。
+- 取り下げ: lookout の無効化 (2 巡目の調査 の「遮断・停止」の分類)。理由: 6 件を取得してすべて既知で、止まっていない。残す。
 - 利用者の判断: 死んだ feed の扱い。推奨は「移転先があれば URL を替え、無ければ無効化」。全部残す場合は `sources.dead` を ack する運用になる。
 - ソースごとの処置 (URL の差し替えと無効化は購読ソース画面で利用者が行う):
   | ソース | class | 処置 |
@@ -518,10 +519,10 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
   | GCP Security Bulletins | url_collapse | JB-06 |
   | Qualys Security Blog | url_collapse | JB-07 |
   | The Citizen Lab | filtered | 残す。落選一覧を 17 件読み、誤りがあれば選別の台帳へ |
-  | Wilson Center | fetch_error (間欠) + filtered | 残す。新列で 2 週観察 |
-  | Claroty Team82 | parser | selector を直す (購読ソースの編集で試し取得) |
-  | lookout | blocked | 無効化。回避しない |
-  | NICTER (sitemap) | parser | RSS があるなら RSS に替える。無ければ sitemap の定義を直す |
+  | Wilson Center | filtered / quiet (12-27 は 10 件を取得して全部既知。最後の新着 12-15。取得失敗は 11-03 が最後) | 残す |
+  | Claroty Team82 | quiet (9 件を取得して全部既知。最後の新着 10-14) | 残す。一覧の頁に抽出分より新しい記事が無いかを 1 回見る |
+  | lookout | quiet (6 件を取得して全部既知。最後の新着 11-09) | 残す。同上 |
+  | NICTER (sitemap) | quiet (70 URL を取得して全部既知) | 残す。RSS と重なるので 1 本にする |
   | bellingcat | filtered (日付なし) | 残す |
   | Synacktiv | filtered (日付なし) | 残す |
   | CSIS ChinaPower | quiet | 残す |
@@ -553,7 +554,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-10 遮断された媒体で、被害国の補完・SIR・alert が黙って消える
 - 重大度・規模: HIGH・M　依存: なし (所見は M3)
-- 現状: `src/pipeline/briefing.py` ~1064 `if extraction_failure_reason not in DENIED_REASONS:` が決定的な補完 `_fill_victim_country` を飛ばす。12-11 以降、その媒体の遮断記事 89 件中 SIR 4 件。純関数を遮断の投稿 41 件に当てると 14 件が JP (規則 jp_legal_form) (12-27)。短い遮断記事は `_thin_body_probe_reason` (~146) で今も落ちる。
+- 現状: `src/pipeline/briefing.py` ~1064 `if extraction_failure_reason not in DENIED_REASONS:` が決定的な補完 `_fill_victim_country` を飛ばす。12-11 以降、その媒体の遮断記事 89 件中 SIR 4 件。純関数を遮断の投稿 41 件に当てると 14 件が JP (規則 jp_legal_form) (12-27)。41 件の見出しを全部読んだ: 14 件はすべて日本の組織の被害 (誤り 0/14)。国が空のまま残る 23 件のうち 21 件も日本の組織の被害だった。**この規則で拾えるのは 35 件中 14 件 (40%)**。短い遮断記事は `_thin_body_probe_reason` (~146) で今も落ちる。
 - 原因: 推測を消す対策 (12-25) が、LLM でない補完まで止めた。
 - 変更:
   1. 旗 `DENIED_DETERMINISTIC_FILL`: `shadow` (既定) / `1` / `0`。`src/tools/env.py` の flag() (M1) で読み、`config/runtime_flags.yaml` に登録する (code_default 'shadow'、prod_expected 'shadow'、values shadow|1|0、state shadow、decide_by は入れた日の 21 日後、evidence_source `shadow_event:denied_victim_fill_shadow`、judge_cmd `uv run python scripts/replay_denied_fill.py`)。compose の行は M1 の生成。`src/ops/shadow_event_sink.py` の許可リストに `denied_victim_fill_shadow` を足す。M1 より先に入れる場合は `os.environ.get` で読み compose に 1 行足し、M1 の移行で置き換える。
@@ -567,24 +568,26 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
              article_id=article.id)
      ```
   3. `src/pipeline/denied_body_grounding.py` に `fill_denied_victim_country(summary, title, feed_text, country_iso, country_raw, *, article_id) -> tuple[str|None, str|None]`。`country_iso` があれば何もしない。`infer_victim_country` に渡すのは: `title`=元の見出し、`summary`=`feed_text` (配信元の概要。**LLM の要約は渡さない**)、`victim_orgs`=clamp 後 (原文にある組織だけ)、`article_type`/`category`=判定値、`org_history=None`。採用する規則は `DENIED_SAFE_RULES = {"jp_legal_form", "jp_notice_title"}` だけ (`org_legal_suffix`・`org_history` は影の記録のみ)。mode が `shadow` なら log `denied_victim_fill_shadow` (article_id, rule, iso) だけで値は変えない。
-  4. 短い遮断記事を落とさない: ~146 の呼び出しを `if degenerate is None and extraction_failure_reason not in DENIED_REASONS:` にする。これは旗に依らず適用 (`_degenerate_body_reason` は既に thin_body を遮断記事に当てない。probe もそろえる)。見出しと概要だけの記事の配信が増える。
-  5. 「本文未取得」の表示: `briefing.py` ~1273 の隣で `if extraction_failure_reason in DENIED_REASONS: metadata["_article_body_unavailable"] = True`。`src/tools/discord_publisher.py` `_set_footer` (~969) の bits に `"本文未取得 (見出しと配信元の概要のみ)"`。複数事象の経路 (`_build_multi_embed_webhooks`) は RSS の記事では使わないので変えない。Web: `frontend/src/components/ArticlePeek.tsx` に、`extraction_failure_reason` が `host_blocked` か `access_denied` のとき同じ文の札を出す (API は `articles_feed.py` ~616 が返している)。routing の規則は変えない。
+  4. 短い遮断記事を落とさない: ~147 の呼び出しを `if degenerate is None and extraction_failure_reason not in DENIED_REASONS:` にする。これは旗に依らず適用 (`_degenerate_body_reason` は既に thin_body を遮断記事に当てない。probe もそろえる)。見出しと概要だけの記事の配信が増える。
+  5. 「本文未取得」の表示: `briefing.py` ~1273 の隣で `if extraction_failure_reason in DENIED_REASONS: metadata["_article_body_unavailable"] = True`。`src/tools/discord_publisher.py` `_set_footer` (~969) の bits に `"本文未取得 (見出しと配信元の概要のみ)"`。複数事象の経路 (`_build_multi_embed_webhooks`) は RSS の記事では使わないので変えない。Web: `frontend/src/components/ArticlePeek.tsx` に、`extraction_failure_reason` が `host_blocked` か `access_denied` のとき同じ文の札を出す (API は `articles_feed.py` ~617 が返している)。routing の規則は変えない。
   6. 所見: `sources.body_unavailable:<feed>` (24h で遮断 3 件以上、warn、detail: n, sir_rate)、`sources.host_blocked:<host>`、`delivery.sir_drop:<feed>` (直近 7 日の SIR 付与率が前 28 日の半分未満、かつ 7 日の件数 20 以上)。
 - 影の測定と合格線:
   - `scripts/replay_denied_fill.py` (新規・読み取りのみ): `status='posted' AND extraction_failure_reason IN ('host_blocked','access_denied')` の行の `title`・`body` (=配信元の概要)・保存済みの組織で `infer_victim_country` を呼び、article_id・規則・国だけを出す。12-27 時点の 41 行から始める。
-  - 影は**最短 7 日かつ発火 30 件以上** (再生分を含む)。発火した行を利用者か裁定役 (Claude、bridge) が見出しと概要で「日本の組織が被害者か」を判定。
+  - 影は**最短 7 日かつ発火 30 件以上** (再生分を含む)。発火した行を実装の担当が見出しと概要で「日本の組織が被害者か」を判定し、利用者が固定の 20 件を読む (`verification.md` 2.5 の順。bridge の裁定は割れた行だけ)。
   - 合格: 誤りが発火の 4% 以下 (30 件で 1 件まで)。`jp_legal_form` が、報告した会社や販売元の「株式会社」で JP にした例が 2 件以上なら不合格。
 - データの移行 (旗 1 の後、**DB 書き込み・承認**): 再配信はしない。`replay_denied_fill.py --apply` が `victim_country_iso` が空の該当行だけを更新し、`victim_country_raw='inferred:<rule>'`。先に `SELECT article_id, victim_country_iso, victim_country_raw FROM articles WHERE extraction_failure_reason IN ('host_blocked','access_denied') AND created_at::timestamptz >= '2026-12-25';` を `data/eval/denied_fill_backup.csv` へ退避。その後 pir-entity-rebuild を 1 回手動実行。確認: 同じ条件で `victim_country_iso='JP'` の件数と `article_entities` の `entity_type='pir'` の件数。
 - テスト: `tests/unit/test_denied_body_grounding.py::test_fill_uses_feed_text_not_llm_summary`、`::test_shadow_does_not_change_values`、`::test_only_safe_rules_apply`、`tests/unit/test_briefing.py::test_denied_short_item_skips_thin_probe`、`tests/unit/test_discord_publisher.py::test_footer_marks_body_unavailable`、`frontend ArticlePeek.test.tsx` に札 1 件
 - 確認: `docker logs --since 24h kuebiko 2>&1 | grep -c denied_victim_fill_shadow`
 - 戻し方: `DENIED_DETERMINISTIC_FILL=0`。backfill は退避 CSV から戻す。
-- 完了の条件: 遮断記事のうち日本の組織の被害は JP と SIR が付き、alert の経路に乗り、札が出る。
+- 完了の条件: `jp_legal_form`・`jp_notice_title` が当たる遮断記事に JP と SIR が付き、alert の経路に乗る。当たらない分 (12-27 の標本で 6 割) は残る。札は全部の遮断記事に出る。残りは代替ソース (JB-11) で補う。
 - 利用者の判断: 見出しと概要だけの根拠で alert にするか。推奨は合格線を満たした規則に限り「本文未取得」を付けて alert。しない場合は旗を shadow のままにし、代替ソース (JB-11) だけ行う。遮断の回避はしない。
 - コミット: `fix: keep short denied articles` / `feat: shadow deterministic victim country for denied articles` / `feat: label articles without body` / (合格後) `chore: enable denied victim fill`
 
 ## JB-11 2 つのチャンネルが 1 つの媒体に依存する
 - 重大度・規模: HIGH (構造)・S (所見) + 利用者の作業　依存: M3、JB-10
 - 現状: 30 日で alert の 65.9%、japan_watch の 65.3% が 1 媒体。vuln は最大 13.1%、watch は 9.7% (12-27)。
+  12-25 09:07 の遮断の後 2.39 日の alert は 19 件。前の金土日と比べた期待値は 35 件で、差は 16 件。内訳: 首位の媒体の本文取得失敗 +17.9、同じ媒体で国と SIR が空 +12.0、同じ媒体の別ルール +1.1、同じ媒体の件数が多かった分 -14.3、他の媒体の件数減 +6.8、他の媒体の配信率が高かった分 -7.5 (合計 16.0)。平日を含む 14 日と比べると期待値は 65 件・差は 46 件になる。曜日の影響が大きいので、数は幅で読む。
+- 注意: この分解は、後の期間が 2.39 日で年末と重なる。alert の減少を故障のせいと断定しない。**2027-01 の中旬に平日を含む期間で測り直す**。被害国を見出しから補う決定論の直し (JB-10) は、この結果に関係なく行う。
 - 原因: 日本企業の漏えいを速く本文つきで出すのが実質 1 媒体。集中を測る行が無い。
 - 変更: `src/ops/` に monitor `delivery`: 30 日の `posted_channel` ごとに feed の首位の割合を計算。`alert`・`japan_watch` で件数 50 以上かつ 50% 超なら `delivery.concentration:<channel>` (info、detail: share_pct, n)。定数 `CONCENTRATION_SHARE=0.5`、`CONCENTRATION_MIN_N=50`。
 - データの移行: なし
@@ -612,9 +615,10 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 誘発の除去との関係: 誘発の除去 (IS-11): 被害業種の「未知の値」の信号は本節の退役で足りる。追加の変更は無い。
 - 重大度・規模: MEDIUM・M　依存: なし
 - 現状: `src/taxonomy/proposal_generator.py:128/218` は `victim_sector_canonical='uncategorized'` だけを読む。11・12 月は 0 件 (12-27)。提案の未処理は 0。
-- 原因: モデルが正規の語か "Not Found" だけを出すようになった (推定)。
+- 原因 (確定): 10-26 20:22 の fast ティアの切替 (s24ci65) の後、`uncategorized` は 0 件 (最後は同日 17:07)。業種の生の値は月 2,291 種類から 39 種類になった。教師データ (s24c 789 行、s27 884 行) の業種は正規の 21 語と null だけ。モデルは正規の語しか出さない。`sector=other` の生の値も「その他」「Other」の 2 種類しか無い。
+  国は別で、空の国コードに残る生の値は global・EU などの地域名 (12 月 327 件中 316 件) で、拾い漏れの国は無い。
 - 変更 (廃止、M11 の完了定義に従う。1 コミット):
-  - 削除: `src/taxonomy/` 全体、`config/pipelines.yaml` ~216 の `weekly-taxonomy-review`、`src/pipeline/runners.py` ~719 の `_run_taxonomy_review_default` と dispatch の分岐・main の再 export、`config_loader` の source type、`src/pipeline/summary.py` の該当、`job_registry.py` ~268、`src/ui/api/pages.py` ~1987 の承認 API、`src/ui/routers/intel_graph.py` の該当、`repo_knowledge.py` の提案の読み書き、frontend の `OperationsTab.tsx` の提案欄・`components/tabs/operations/TaxonomyView.tsx`・`api/pages.ts` の関数・`pages/jobs/categories.ts` の id、`tests/unit/test_taxonomy_review.py`・`test_taxonomy_apply.py`。`test_remote_write_policy.py`・`test_read_only_middleware.py`・`test_ui_app.py`・`test_schema_parity.py` の該当行を直す。
+  - 削除: `src/taxonomy/` 全体、`config/pipelines.yaml` ~216 の `weekly-taxonomy-review`、`src/pipeline/runners.py` ~719 の `_run_taxonomy_review_default` と dispatch の分岐・main の再 export、`config_loader` の source type、`src/pipeline/summary.py` の該当、`job_registry.py` ~268、`src/ui/api/pages.py` ~1903 の `/taxonomy-review` の API、`src/ui/routers/intel_graph.py` の該当、`repo_knowledge.py` の提案の読み書き、frontend の `OperationsTab.tsx` の提案欄・`components/tabs/operations/TaxonomyView.tsx`・`api/pages.ts` の関数・`pages/jobs/categories.ts` の id、`tests/unit/test_taxonomy_review.py`・`test_taxonomy_apply.py`。`test_remote_write_policy.py`・`test_read_only_middleware.py`・`test_ui_app.py`・`test_schema_parity.py` の該当行を直す。
   - grep: `grep -rn "taxonomy_review\|taxonomy-review\|src\.taxonomy\|TaxonomyReview\|taxonomy/proposals" src tests config frontend/src scripts` が schema と移行 script 以外 0 件。
   - 残す: `src/cti/taxonomy_normalizer.py`、`config/cti/victim_sectors.yaml`、表 `taxonomy_review_proposals` (消すのは data 台帳の M10。同じコミットで台帳の disposition を直す)。surfaces の write_policy の表・付録から `taxonomy-review` の経路と `taxonomy_proposal_status` の語を消す (語は他に使う箇所が無いことを grep で確かめる)。
   - DB の pipelines/job の設定に `weekly-taxonomy-review` の上書きがあれば、読み込みで未知 id を無視することをテストで確かめる。
@@ -623,7 +627,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 確認: `uv run pytest tests/unit` と `npx tsc --noEmit && npx vitest run`
 - 戻し方: revert
 - 完了の条件: 上の grep が 0 件、ジョブ一覧に出ない。
-- 利用者の判断: 廃止か作り直し (sector=other の抽出から語彙の不足を探す)。推奨は廃止。作り直す場合は入力を `victim_sector_canonical='other'` の見出し+組織の週次標本にし、M2 の `empty` を出す (別の設計が要る)。
+- 利用者の判断: 廃止か作り直し (sector=other の抽出から語彙の不足を探す)。推奨は廃止。作り直す場合、生の値は使えない (正規の語しか残らない) ので、入力は `other` の記事の見出しと組織の週次標本になる (別の設計が要る)。
 - コミット: `refactor: retire weekly taxonomy review`
 
 ## JB-14 地政学の影の段が誰も判定しない
@@ -647,7 +651,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-15 旗の値のずれと期日超過
 - 重大度・規模: MEDIUM・-　依存: flags 台帳 FL-05/06/08 が持ち主、M3
-- 現状: ずれ 13・期日超過 13 (12-27)。
+- 現状: ずれ 13・期日超過 13 (12-27)。ずれのうち 3 件 (`CONTENT_EXTRACTOR_*` の UA) は、compose が空文字を渡すのを「違う値」と数えた誤り (空はコードの既定が使われる)。`find_value_drift` は空文字を未設定として比べるように直す。
 - 原因: `decide_by` が知らせるだけ。
 - 変更: 中身は flags 台帳。こちらは `flags.drift:<NAME>`・`flags.overdue:<NAME>` を M3 の monitor にする (flags M1 の `flag_drift.build_flag_findings()` をそのまま monitor の check にする。`flags.contradiction` も含まれる)。
 - データの移行: なし
@@ -660,7 +664,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-16 子 pipeline の失敗通知が記録に残らず、未送信は再送されない
 - 重大度・規模: MEDIUM・S　依存: なし
-- 現状: `src/pipeline/postprocess.py:222` が `publishers.get("ops")` で直接送る (grep で 1 か所だけ)。未送信の通知が残る (12-25 の 4 件)。
+- 現状: `src/pipeline/postprocess.py:222` が `publishers.get("ops")` で直接送る (grep で 1 か所だけ)。未送信の通知が残る (08-21 以降 412 件中 22 件。12-25 の 4 件を含む)。再送する処理は無い。
 - 原因: 通知の経路が 2 本。
 - 変更:
   1. `postprocess.py` の ops 通知を `post_ops_message(title=…, body=…, importance=…)` にする。rate limit の判定はそのまま。返り値 = 送れたか。`dry_run` では呼ばない。テスト用の repo は引数 `repo=dedup_repo`。
@@ -694,33 +698,35 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 利用者の判断: なし
 - コミット: `feat: retry translation give-ups after model change` / `feat: report translation and refetch backlog`
 
-## JB-18 「no publisher for channel watch」で 8 件が配信されなかった
+## JB-18 `.env` が置き換わりコンテナが webhook を失って 10 件が配信されなかった
 - 重大度・規模: MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた)　依存: M3、M4 (deploy の事前確認)
 - 現状 (12-27 に追跡):
-  - 失敗は direct-rss-fetch の run 12755 (12-25 15:00 JST) と 12759 (16:00 JST) だけ。watch だけでなく **alert と vuln も** publisher が無い。
+  - 失敗は direct-rss-fetch の run 12755 (12-25 15:00 JST、4 件) と 12759 (16:00 JST、6 件)。`post_failed` は 10 件 (watch 8・alert 1・vuln 1)。
   - 同じ時刻の ops 通知 4 件は `sent=0`。runner (親) の通知も送れていない。
-  - 14:00 JST 以前と 17:00 JST 以降の run は正常に配信。
-  - `_build_publishers` (`src/pipeline/publish.py:38`) は `resolve_webhooks` が空の channel を作らない。
-  - 推定: この 2 時間のコンテナは webhook の値 (.env) を持っていなかった。同じ午後に旗の焼き込みのデプロイが続いた。**どのデプロイが原因かは記録が無く未確定** (当時の docker log は消えた)。
-  - 2 巡目の調査 の「watch は web-only なので食い違った」は誤り。
-- 原因: webhook が 1 つも無い状態で起動でき、run は記事ごとに失敗するだけで気づけない。通知の手段も同時に失う。
+  - 14:00 JST 以前と 17:00 JST 以降の run は正常に配信。`channels` の設定の版は 10-10 以降変わっていない。
+  - host の `.env` のファイルの作成時刻は **12-25 14:12:51 JST**。この時刻に別のファイルへ置き換わった。
+  - `kuebiko` は `.env` を 1 ファイルの bind mount で読む。置き換わると mount は切れる。再作成していない `claude-bridge` (12-05 作成) の `/app/.env` は今も `No such file` (host 台帳 HO-05 と同じ原因)。
+  - webhook は compose の環境変数では渡していない。読めるのは `/app/.env` だけ。16:16 に作ったイメージで作り直した後は直った。
+- 原因: 1 ファイルの bind mount の元を host 側で置き換えた。webhook が 1 つも無くても run が始まり、通知の手段も同時に失う。**何が `.env` を置き換えたかは記録が無く分からない**。
 - 変更:
-  1. `src/pipeline/orchestrator.py` ~1262 と ~1420: publisher の有無の確認を `save_only` の判定 (~1432) の後に移す。push=False の channel は publisher が無くても `posted` (保存のみ) にする。
+  1. `src/pipeline/orchestrator.py` ~1281 と ~1419: publisher の有無の確認を `save_only` の判定 (~1432) の後に移す。push=False の channel は publisher が無くても `posted` (保存のみ) にする。
   2. 同じ run で、push する予定の channel の publisher が 1 つも無いとき (`publishers` が空) は、記事を `post_failed` にする前に run を止める: `_dedup` の既読を付けず、errors に `no webhooks configured` を 1 行。次の run が取り直せるようにする。`dry_run` は対象外。
   3. 所見 `host.webhook_missing` (critical): 有効な channel のうち push=True で URL が空のもの。monitor は heartbeat と job-recovery-watchdog で走らせる。Discord が使えないので、health-status にも `webhooks_missing: [channel]` を足し、host watchdog が読む (M4)。
+  3b. 所見 `host.env_file_missing` (critical): app と readonly で `/app/.env` が読めない。`.env` を host で置き換えたときは `kuebiko`・`readonly`・`claude-bridge` を作り直す、と `docs/deployment.md` に書く。
+  3c. 根本の対策: `.env` を 1 ファイルではなくディレクトリの mount にする (例 `./secrets:/app/secrets`)。移動は影響が広いので利用者の判断。
   4. M4 の `scripts/deploy_app.sh` の事前確認に「`.env` が通常ファイルで `DISCORD_WEBHOOK_*` のキーが 1 つ以上ある」を足す (値は表示しない)。worktree からのデプロイを拒む。
-- データの移行: 8 件の再配信はしない (古い速報を今流さない)。
+- データの移行: 10 件の再配信はしない (古い速報を今流さない)。
   `SELECT article_id, run_id, posted_channel, status FROM articles WHERE run_id IN (12755,12759) AND status='post_failed' LIMIT 20;` で確認する。web に出すなら `UPDATE articles SET status='posted', failure_reason=NULL, posted_channel=NULL WHERE run_id IN (12755,12759) AND status='post_failed';` (**DB 書き込み・承認**。先に同じ行を CSV に退避)。
 - テスト: `tests/unit/test_orchestrator.py::test_web_only_channel_without_publisher_is_saved`、`::test_no_webhooks_keeps_articles_unseen`、`tests/unit/test_health_status_api.py::test_reports_missing_webhooks`
 - 確認: テストと、`curl -s …/health-status` の `webhooks_missing` が `[]`
 - 戻し方: revert
 - 完了の条件: webhook の無い起動で記事を失わず、host 側から分かる。
-- 利用者の判断: なし
+- 利用者の判断: `.env` の置き場所をディレクトリの mount に変えるか。推奨は、まず 1〜4 と所見を入れ、変えるのは次の保守のとき。
 - コミット: `fix: keep articles unseen when no webhook is configured` / `feat: report missing webhooks`
 
 ## JB-19 重い帯の抑止で仕事が遅れる (欠落は見つからない)
 - 重大度・規模: LOW・-　依存: M2
-- 現状: 14 日で rss 36 回・翻訳 71 回などの見送り。連続は最長 5 時間。取り直しで欠落なし (12-27)。
+- 現状: 14 日で rss 36 回・翻訳 71 回などの見送り。連続は最長 5 時間。取り直しで欠落なし (12-27)。12-19 (2 回) と 12-23 の約 2 時間の `hourly-collect` の記録の空きは収集の欠落ではない: `runs` には毎時の direct-rss-fetch が成功で残る。同じ時刻にデプロイがあり、チェーンの終わりの記録だけが失われた。見送り中に一覧から流れ出た項目があるかは、取得した link を保存していないので分からない。
 - 原因: Ollama の取り合いを避ける設計 (`job_registry.py` ~982)。
 - 変更: 抑止の条件は変えない。M2 で `skipped heavy_window` を記録する。`jobs.stale` (JB-20) の期待間隔は抑止を見込む。LLM を使わない段の除外はしない (rss の段は要約で LLM を使う)。
 - データの移行: なし
@@ -759,6 +765,36 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ---
 
+## JB-22 ransomware.live の取得失敗が「成功・0 件」になる
+- 重大度・規模: MEDIUM・S　依存: M2
+- 現状: `src/sources/ransomware_live.py:144-159` `_fetch_json` は例外をすべて空の一覧にする。`runs` の 1,304 回のうち 14 回が `total_fetched=0` で `succeeded` (中央値は 100)。直近は 12-27 09:25。
+- 原因: 失敗と「0 件」を同じ戻り値にしている。
+- 変更:
+  1. `_fetch_json` は失敗で `RansomwareFetchError` を投げる。`fetch_country` の国の指定なしの空は今のまま。
+  2. `run_ingest` は recent の失敗をそのまま上げる (run は failed になり、次の 3 時間で取り直す)。backfill の国の失敗は warning にして続け、stats に `fetch_errors` を足す。
+  3. M2 の行のとおり `fetched=0` は failed。
+- データの移行: なし
+- テスト: `tests/unit/test_ransomware_ingest.py::test_fetch_failure_fails_run`
+- 確認: `SET statement_timeout='20s'; SELECT count(*) FROM runs WHERE pipeline='ransomware-live-ingest' AND status='succeeded' AND total_fetched=0 AND started_at::timestamptz > now()-interval '30 days' LIMIT 1;` が 0。
+- 戻し方: revert
+- 完了の条件: 取得の失敗が failed で残る。
+- 利用者の判断: なし
+- コミット: `fix: fail ransomware ingest when the source fetch fails`
+
+## JB-23 消した仕組みの fill-rate の行が残り、週次監査が「沈黙」と出す
+- 重大度・規模: LOW・S　依存: なし
+- 現状: `src/ui/services/fill_rate_audit.py` ~478 の `rss_carryover` の指標は表 `rss_carryover` を読む。書き手は 12-25 の e4401881 で消えた (最後の行は 12-25 17:01 JST)。`src/` に書き込みは無い。12-21 の監査はその前。次の週次監査から 0% になる (見込み。監査はまだ走っていない)。
+- 原因: 旗と書き手を消すときに指標を消していない。
+- 別の原因との区別: RP-23 (母集団の引数の取り違え) とは別の不具合で、同じ `fill_rate_audit.py`。RP-23 → 本項の順、同じ配備でよい。持ち主は指標の表の削除が本項、引数の直しが RP-23。
+- 変更: `METRICS` から `rss_carryover` を消す。表は data 台帳の扱いにする。「指標が読む表に `src/` の書き手がある」ことを固定するテストを足す。
+- データの移行: なし
+- テスト: `tests/unit/test_fill_rate_audit.py::test_every_metric_table_has_a_writer`
+- 確認: 次の週次監査の本文に「RSSの繰り越し回数」が無い。
+- 戻し方: revert
+- 完了の条件: テストが通る。
+- 利用者の判断: なし
+- コミット: `fix: drop fill-rate metric for the removed carryover table`
+
 ## 作業の順
 印: [D]=本番デプロイ、[W]=DB 書き込み、[F]=旗・設定の変更 (承認)、[H]=host の変更。DDL の追加は起動時に走るので [D] に含む。デプロイは §7 の時間帯で app だけ。
 
@@ -780,3 +816,4 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 16. JB-13、JB-14 (DA-02 と同時) [D][W] — 削除は最後にまとめる。ただし JB-14 は data の作業の順 6 (DA-02) と同じデプロイなので、DA-02 が先に来たらその時に入れる。
 17. JB-17 [D][W]
 18. JB-21 — HO-12 と同時。
+19. JB-22 [D] (9 の M2 手順 5 と同じデプロイ)、JB-23 [D] (次の週次監査 (月曜) の前)。
