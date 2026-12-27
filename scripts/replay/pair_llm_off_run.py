@@ -40,7 +40,7 @@ from scripts.replay.pair_llm_off_core import (
 from src.eventnews import pair_model
 
 REPO = Path(__file__).resolve().parents[2]
-MAIN = Path("/Users/juzo1192/" + "git/auto-post")
+MAIN = Path(__file__).resolve().parents[2]
 F3 = MAIN / "data/eval/f3_gold_v2.jsonl"
 PAIR_INPUT = MAIN / "data/eval/pair_control/pairs_s23i.jsonl"
 CONTROL = MAIN / "data/eval/pair_control/20261103_115338_pairs.jsonl"
