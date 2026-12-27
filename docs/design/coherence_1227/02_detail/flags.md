@@ -10,8 +10,8 @@
 - 台帳から直した点 2: `AXES_LOW_JP_BREACH` は 11-28 に裁定済みで線 3 が不合格。
 - 台帳から直した点 3: compose に既定値を書かない。既定値はコードに 1 つだけ置く。
 - 台帳から直した点 4: 既定値の一致は final だけでなく全旗に要る。
-- 利用者の判断: E2 の継続、STALE_REGEN、HOSTILE の線、削除する旗、PIR の公開 export。
-- 本番の操作 (deploy、`.env`、bridge の呼び出し) はすべて利用者の承認の後に行う。
+- 利用者の判断 (E2 の継続、STALE_REGEN、HOSTILE の線、削除する旗、PIR の公開 export) は、各項目の推奨を 2026-12-27 に採用した ([04_decisions.md](../04_decisions.md) §1)。本文の「利用者の判断」「選択肢」は記録であり、聞き直さない。
+- 本番の操作 (deploy、`.env`、DB への書き込み、GPU を使う測定、bridge の呼び出し) はすべて利用者の承認の後に行う。
 - 本書の「Opus で裁定」「Opus の上限」は、`verification.md` 2.5 の順に読み替える: ①機械の指標で先に決める、②利用者が小さい固定の標本 (各腕 20〜40 行) を読む、③裁定が必要なときだけ bridge (`ClaudeCodeClient`、`bridge_url="http://127.0.0.1:8010"`) を、書いてある回数を上限に使う。bridge の認証が通らない (HO-05) か契約の枠が足りないときは、①②だけで決め、決められなければ期日を延ばして理由を registry に書く。
 - 順番は文末の「作業の順」に従う。
 
@@ -55,7 +55,7 @@ NAME_PREFIXES: Final[tuple[str, ...]] = ("PIPELINE_TIMEOUT_SECONDS_",)
 ```
 
 - 名前の型は registry の最上位 `patterns: ["PIPELINE_TIMEOUT_SECONDS_*"]` に書く。`flag()` は prefix 一致も通す。
-- `*_COMPOSER` は型にしない。15 個を 1 つずつ登録する。
+- `*_COMPOSER` は型にしない。1 つずつ登録する。コードの 15 個のうち `SUMMARIZER_COMPOSER` は登録済みで、下の表で足すのは 14 個である。
 - 未登録は本番でも例外にする。生成物とコードが同じ image に入り、テストが一致を固定するので、本番だけで落ちる経路はない。
 - 空文字は未設定と同じにする。今これで結果が変わるのは、`MODEL_TIERS_CONFIG_DB=` と `DEDUP_CLUSTER_SKIP=` のように空を明示した場合だけである。本番の container にはその指定がない (12-27 の printenv)。
 
@@ -162,7 +162,7 @@ pending の旗の値は次のとおり。
 `generation_inputs.is_enabled` は `env.flag(GENERATION_INPUT_RECORD_ENV, "1").strip().lower() not in _OFF_VALUES` にする。
 `from os import environ` があれば import も消す。
 
-箇所の一覧 (109 ファイル、163 行。AST で列挙した。名前は定数の解決ができた行だけに付けた)。
+箇所の一覧 (109 ファイル、162 行。AST で列挙した。名前は定数の解決ができた行だけに付けた)。件数と行番号は 12-27 の値である。束 1-6 (FL-08、FL-11、FL-14) で消えたファイルと旗の行は対象外にする。下の compose の表も同じ。
 
 | ファイル (src/) | 行: 規則 (名前) |
 |---|---|
@@ -198,7 +198,7 @@ pending の旗の値は次のとおり。
 | local_overlay.py | 32: R1 (KUEBIKO_LOCAL_CONFIG_DIR); 50: R3 (PYTEST_CURRENT_TEST) |
 | logging_config.py | 158: R1 (LOG_LEVEL) |
 | main.py | 241: R4 |
-| ops/flag_drift.py | 58: R1; 97: R5 |
+| ops/flag_drift.py | 97: R5 |
 | ops/generation_inputs.py | 59: R1 (GENERATION_INPUT_RECORD) |
 | ops/runtime_changes.py | 123: R5 |
 | ops/shadow_event_sink.py | 132: R1 (SHADOW_EVENT_SINK); 134: R1 (READ_ONLY) |
@@ -456,6 +456,13 @@ compose を `${NAME:-}` にすると、実効値はコードの既定になる�
 | title_translation | 8 | TITLE_TRANSLATE_VIA_N | 旧の挙動を試すテストは先頭に autouse の fixture を足し setenv (TITLE_TRANSLATE_VIA_N=0) |
 | translate_retain_rules | 1 | TRANSLATE_RETAIN_LINES_V2 | 既定を確かめる 1 件は期待値を新しい既定にする |
 
+### 束 2-1 より前に旗を足すとき
+M1 より前の束で足す旗 (`LEDGER_SEED_E2`、`SUMMARY_ANALYST_NOTE`、`DENIED_DETERMINISTIC_FILL`、`HEALTH_FINDINGS` など) は、今の仕組みで入れる。
+- 読み出しは `os.environ.get(<名前>_ENV, <既定>)`。定数名は `_ENV` で終える (今の走査器が拾う)。
+- 登録簿は今の欄で書き、`compose_default` も書く。`evidence_source` と `judge_cmd` は先に書いてよい (今のテストは無視する)。
+- `docker-compose.yml` の `kuebiko` に `NAME: ${NAME:-<compose_default>}` を手で足す。readonly が読む旗は両方に足す。
+- M1 の移行がまとめて置き換える。上の件数 (52、41) に無い旗も、同じ規則で移す。
+
 ### 移行の順
 1. `feat(env): add env.py, generated registry and generator` — yaml に追加の登録と新項目。読み出しはまだ変えない。
 2. `refactor(env): read flags through env.flag (tools, cti, eventnews)`
@@ -481,7 +488,7 @@ compose を `${NAME:-}` にすると、実効値はコードの既定になる�
 | 同 `::test_code_default_matches_runtime` | registry の `code_default` と、env を空にして呼んだ accessor の結果が一致する (accessor の表をテストに持つ) |
 | 同 `::test_pending_flags_declare_evidence_and_judge` | shadow と judging は 2 項目が必須。`shadow_event:` の名前は allowlist にある |
 
-`src/tools/flag_scan.py` と、その走査だけのテストは削除する (`grep -rn flag_scan src tests scripts` で参照はテストだけ)。
+`src/tools/flag_scan.py` と、その走査だけのテストは削除する (`grep -rn flag_scan src tests scripts` で参照はテストだけ)。`tests/unit/test_runtime_flags_registry.py` の `scan_flags` を使うテストと、`compose_default` を使うテスト (`test_compose_default_matches_docker_compose`、FL-05 で足す `test_prod_expected_set_when_compose_default_set`) は削除し、上の表のテストに置き換える。
 期日超過を日付依存の unit test にしない (M1 の決定)。今ある期日のテストがあれば残さない。
 
 ### `flag_drift.py` の変更
@@ -574,7 +581,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
   - 費用は約 300 回の Opus。利用者の承認の後に行う。
   - 合格なら state final。不合格なら `.env` に `LEDGER_SEED_E2=0` を書いて kuebiko を再作成し、`code_default` を '0' にする。
 - データの移行: なし
-- テスト: `tests/unit/test_seed_probe.py::test_e2_flag_zero_keeps_all_rows` (stateful の経路で根拠が入力のまま)、`::test_e2_default_removes_rejected_rows`、`::test_event_records_e2_applied`。`seed_probe_mode` の 2 テスト (l.60-95) は削除する。`tests/unit/test_stateful_ledger.py:48-69` の fake probe はそのまま使える。
+- テスト: `tests/unit/test_seed_probe.py::test_e2_flag_zero_keeps_all_rows` (stateful の経路で根拠が入力のまま)、`::test_e2_default_removes_rejected_rows`、`::test_event_records_e2_applied`。`seed_probe_mode` の `test_mode` は削除する。`test_fixed_measurement_constants` の `SEED_PROBE_ENV` の行は `SEED_E2_ENV == "LEDGER_SEED_E2"` に直す。他のテストは残す。`tests/unit/test_stateful_ledger.py:48-69` の fake probe はそのまま使える。
 - 確認: `uv run pytest tests/unit/test_seed_probe.py tests/unit/test_stateful_ledger.py`。deploy の後、次の開設の記録に `e2_applied: true` が出る。
 - 戻し方: コミットを revert する。
 - 完了の条件: 旗 0 で E2 が止まることがテストにあり、registry と実装が一致し、測定の結果が `docs/replay_prereg/seed_filter_combo_1204.md` に追記されている。
@@ -605,7 +612,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
   7. `ui/services/file_catalog.py:246-270` の FACT_ANCHOR の説明を削除する。今の挙動だけを 1 文で書く。
   8. `cti/routing_rules.py:10` の ROUTING_RULES_ENGINE の記述を削除する。
   9. `docs/changelog_flags.md` の表の直前に 1 段落を足す: 「`config/runtime_flags.yaml` に無い旗の行は履歴である。その名前を設定しても何も起きない。」
-  10. 削除済みの旗の名前を設定する script (DETECT_WRITER_CAP_REFILL, DETECT_WRITER_GATES, EVENTNEWS_MASKED_VICTIM_GATE, EVENTNEWS_MERGE_REPORT_PERIOD_GATE, EVENTNEWS_ORG_NORM, EVENTNEWS_SELECT_RECENT, EVENTNEWS_VERSION_EXTRACT_V2, FACT_ANCHOR, PIR_DRIVEN_TRIAGE, TRIAGE_FLAT) は `grep -rln <名前> scripts` で出し、比較の腕が同じになる script は削除する。腕が意味を持たなくなるためである。削除の一覧は M11 に載せる。
+  10. 削除済みの旗の名前を設定する script (DETECT_WRITER_CAP_REFILL, DETECT_WRITER_GATES, EVENTNEWS_MASKED_VICTIM_GATE, EVENTNEWS_MERGE_REPORT_PERIOD_GATE, EVENTNEWS_ORG_NORM, EVENTNEWS_SELECT_RECENT, EVENTNEWS_VERSION_EXTRACT_V2, FACT_ANCHOR, PIR_DRIVEN_TRIAGE, TRIAGE_FLAT) は `grep -rln <名前> scripts` で出し、比較の腕が同じになる script は削除する。腕が意味を持たなくなるためである。registry の `judge_cmd`、`AGENTS.md`、他の script が参照するもの (例 `scripts/eventnews_stale_regen.py`、`scripts/verify_pir_migration.py`) は消さず、旗の行だけを直す。削除の一覧は M11 に載せる。
   - src の残りの comment (84 の名前) は、そのファイルを触る作業で直す。テストの対象にしない。
 - データの移行: なし
 - テスト: repo M11 (`tests/unit/gates/`) の `test_env_names_in_docs.py::test_documented_env_names_are_registered` (定義はそちら。対象に `docs/pir_system.md` を含む)。本項目の文書修正はそのテストの有効化より先に入れる。
@@ -666,6 +673,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 
   2. 名簿に無い 4 つ (MODEL_REGISTRY_ENFORCE、MODEL_RESIDENT_ENFORCE、LATE_BODY_PROMOTE、REPROCESS_BODY_GATE) を足す。`prod_expected: '1'`、`compose_default` は今の compose の値 ('0','0','1','1')。走査器が `*_FLAG` 定数と `_flag()` を拾えず `test_no_stale_registry_entries` が落ちるので、M1 の 1 より前なら `flag_scan.py` の `_ENV_CONST_SUFFIX` を `("_ENV", "_FLAG")` にし、`_flag("X")` の literal も拾う枝を足す。拾いすぎた名前は excluded に理由つきで足す。
   3. `ops/flag_drift.py`: M1 の「flag_drift.py の変更」のうち、期待値の扱いと全件表示を先に入れる。M1 の前は実効値の代わりに `compose_default` を使う。
+- M3 の JB-15 (束 1-5) は、本項の後の `find_value_drift` と `find_overdue` を使う。`build_flag_findings()` と矛盾の検査は M1 で入る (jobs JB-15)。
 - データの移行: なし
 - テスト: `tests/unit/test_flag_drift.py::test_line_lists_every_value_drift`、`tests/unit/test_runtime_flags_registry.py::test_prod_expected_set_when_compose_default_set`
 - 確認: M1 の前は、container の env を渡して `find_value_drift` を呼び、結果が `EVENTNEWS_STALE_REGEN` の 1 件だけになる。
@@ -691,19 +699,19 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
      ORDER BY s.item_id, v.version DESC LIMIT 400;
      ```
      事象ごとに新しい 2 版を使う。`generated_at` と `ts` はどちらも text なので cast する。
-  2. 同じ事象の直前の版と対にし、どちらが新しい版かを伏せて 2 回裁定する。問いは「最新の事実を含むか」「誤りが増えたか」。
+  2. 同じ事象の直前の版と対にし、どちらが新しい版かを伏せて 2 回裁定する (20 組、裁定の上限 40 回。読む順は冒頭の決まり)。問いは「最新の事実を含むか」「誤りが増えたか」。
   3. 線: 新版が「誤りが増えた」と 2 回とも言われた組が 20 中 2 以下で、「最新の事実を含む」が過半。
   4. 合格なら registry を state final、`code_default: '1'`、`prod_expected: '1'`、`decision` に日付と結果を書き、`eventnews/stale_regen.py:52` の既定を "1" にする。`docs/changelog_flags.md` に 1 行足す。不合格なら `.env` を `shadow` にして kuebiko を再作成し、期日を 2 週間延ばす。
 - データの移行: なし
-- テスト: M1 の `test_code_default_equals_prod_expected`。`tests/unit/test_stale_regen.py` の既定に依存するテストは env を明示する。
-- 確認: `check_flags.py` に STALE_REGEN の行が出ない。
+- テスト: M1 の `test_code_default_equals_prod_expected`。`tests/unit/test_eventnews_stale_regen.py` の既定に依存するテストは env を明示する。
+- 確認: 日次の旗の行に STALE_REGEN が出ない。M1 の後は `check_flags.py` にも出ない。
 - 戻し方: `.env` を `shadow` に戻す。作った版は `current_version` を前の版に戻せる (版は残る)。
 - 完了の条件: registry と本番が一致し、判定が記録されている。
 - 利用者の判断: 1 を続けるか。推奨は確かめてから続ける。確かめない場合は手順 1-3 を省き、`decision` に「比較せず利用者が決定」と書く。
 - コミット: `chore(ops): persist stale regeneration picks` → `chore(flags): record the stale-regeneration decision`
 
 ## FL-07 `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない
-- 重大度・規模: LOW・S　依存: M1
+- 重大度・規模: LOW・S　依存: なし (束 1-6)。`overridden_by` を読む検査とテストは M1 (束 2-1) で入る
 - 現状: `eventnews/anchored_generator.py` ~264-330 は split と schema の経路で関門を "on" に固定する。prod は両方 1。これは v8/v9 の設計である。shadow の記録は allowlist に無く 0 件。
 - 原因: `803b4351` で経路が変わり、registry を直さなかった。
 - 変更:
@@ -711,8 +719,8 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
   2. `tools/n20_flags.py:50` の既定を "shadow" にする (本番の env と同じ)。
   3. `EVENTNEWS_SUBJECT_SCHEMA=0` に戻す場合は v7 の経路が shadow になる。今と同じ。
 - データの移行: なし
-- テスト: `tests/unit/test_flag_drift.py::test_overridden_pending_flag_is_reported`
-- 確認: `check_flags.py` に超過も矛盾の FAIL も出ない。
+- テスト: M1 の束で `tests/unit/test_flag_drift.py::test_overridden_pending_flag_is_reported` (仮の登録簿を使う。本旗は final になるので実データでは確かめない)。
+- 確認: 日次の旗の行の期日超過に出ない。M1 の後は `check_flags.py` に超過の FAIL が出ない。
 - 戻し方: revert
 - 完了の条件: 判定待ちの一覧から消える。
 - 利用者の判断: なし
@@ -728,7 +736,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 根拠: 適用 (1) は未実装。`docs/design` の semantic_gates_v2 §4.3 で article_scope の消費先は進めないと決まっている。
 1. `src/semantic_gates/article_scope.py`、`claim_direction.py` を削除する。
 2. `semantic_gates/registry.py`: import 2 行を消し `GATES = (SUBJECT_HARM,)`。
-3. `ui/services/semantic_gates_job.py`: l.96-188 の 2 関門の候補集めを削除する。content CT-04 (`claim_support`) がこの job を使うので、CT-04 を実施するなら job と `semantic-gates-hourly` は残す。実施しない場合で残る候補が無ければ job ごと削除し、`ui/app.py:293, 321` の登録と job_registry の `semantic-gates-hourly` も消す (subject_harm は配信の経路で問うので job は不要)。
+3. `ui/services/semantic_gates_job.py`: l.96-188 の 2 関門の候補集めを削除する。job と `semantic-gates-hourly` の登録は残す。content CT-04 (`claim_support`、束 4-2) がこの job を使うためである。CT-04 までの間は候補が無いので何もしない。候補が 0 件でも失敗しないことをテストで固定する。CT-04 を取りやめた場合だけ、job と `ui/app.py:293, 321` の登録と job_registry の `semantic-gates-hourly` を消す (subject_harm は配信の経路で問うので job は要らない)。
 4. `tools/model_tiers.py:193, 195, 292, 293` の Step 2 つ、`tools/task_prefix.py:100` の印、`ui/services/fill_rate_audit.py:470-473` の metric を削除する。
 5. `src/eventnews/article_scope.py` と `article_scope` という名の表・列は別物なので触らない。
 6. テスト: `tests/unit/test_semantic_gates.py` の 2 関門のテストを削除し、subject_harm のテストは残す。`scripts/semantic_gates_v1/` は削除する。
@@ -738,7 +746,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 
 ### 8-2 LEDGER_SEED_CLUSTER_FILTER → 削除
 根拠: 事前登録の線 2 が不合格 (35.2% > 23.8%)。後継の E2 が適用済み。
-決定 (統合時): 削除する。事前登録の線に届かなかったものは有効にしない。content CT-07 (b) の有効化の案は取り下げた。利用者が有効化を選ぶ場合は 04_decisions.md の該当の行に従う。
+決定 (統合時): 削除する。事前登録の線に届かなかったものは有効にしない。content CT-07 (b) の有効化の案は取り下げた (04_decisions.md §2)。
 1. `assessment/seed_cluster_filter.py`、`assessment/ledger_flags.py` (この旗だけを持つ)、`tests/unit/test_seed_cluster_filter.py`、`scripts/replay_seed_cluster_filter.py` を削除する。
 2. `assessment/stateful.py`: import (l.56, 63) と l.1649-1688 の 2 回の適用を削除する。`hist_ids = list(hist_ids)` にし、`expanded` はそのまま使う。
 3. `ops/shadow_event_sink.py:61` の名前を削除する。
@@ -777,10 +785,11 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
    SELECT count(*) FROM shadow_events WHERE event='eventnews_merge_closure_recheck' AND ts>='2026-12-25';
    ```
 2. 記録のうち closure の組 (hub でないもの) を重複を除いて 30 組まで取り、「本当に別か」を 2 回裁定する。線は元のまま 80% 以上で 1、未満で 0 にして closure の分岐 (`eventnews_merge_flags.py:46-60`、`eventnews_merge_job.py:447-480`、`one_path_live.py:205-245` の closure 引数) を削除する。
-3. それまで `decide_by: 2027-01-15`。
+3. それまで `decide_by: 2027-01-15`。裁定の上限は 60 回 (30 組 × 2)。
 
 ### 8-7 HOSTILE_PROMPT_FRAMING → 線を決めて測る
-1. 新規 `scripts/judge_hostile_framing.py freeze|label|score`。freeze は `shadow_events` の `hostile_prompt_framing` を使う。payload は `mode` と `url` だけで記事 id は無いので、`url` で `articles` を引き (同じ url は id が最大の行)、新しい順に重複を除いて 30 件取る (12-13 以降の 382 url はすべて引ける)。
+測るまで `decide_by: 2027-01-31` にする。使い捨て container を使う前に `scripts/gpu_eval_lock.sh` の `LOCK` の仮の置き場を直す。
+1. 新規 `scripts/judge_hostile_framing.py freeze|generate|label|score`。freeze は `shadow_events` の `hostile_prompt_framing` を使う。payload は `mode` と `url` だけで記事 id は無いので、`url` で `articles` を引き (同じ url は id が最大の行)、新しい順に重複を除いて 30 件取る (12-13 以降の 382 url はすべて引ける)。
 2. 同じ記事を枠あり・なしで要約する (使い捨て container、`scripts/gpu_eval_lock.sh`、本番の DB に書かない)。
 3. 盲検 2 回で「発信元の主張を事実として書いているか」「要点の欠落」を判定する。
 4. 線: 主張を事実として書く件数が枠ありで半分以下、かつ欠落の件数が増えない。合格は 1、不合格は 0 にして旗と枠を削除する。
@@ -788,7 +797,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 
 ### 8-8 JP_VICTIM_IMPORTANCE_FLOOR → 2 回目の裁定
 12-01〜12-10 の記録は 36 記事だが、`articles` に行があるのは 18 記事だけである (12-27 確認)。標本は 18、Opus は 36 回。
-18 件では線の余裕が小さい (18/18 で Wilson 下限 0.82、15/18 で 0.83 となり不合格)。期間を区切らず全記録を使うと、99 記事のうち行のある 63 記事になる。推奨は 63 件 (Opus 126 回)。事前登録に「期間を広げた」と書く。
+測るまで `decide_by: 2027-01-31` にする。18 件では線の余裕が小さい (18/18 で Wilson 下限 0.82、15/18 で 0.83 となり不合格)。期間を区切らず全記録を使うと、99 記事のうち行のある 63 記事になる。推奨は 63 件 (Opus 126 回)。事前登録に「期間を広げた」と書く。
 1. `data/eval/jp_victim_floor_v2/run.py` を作る。`data/eval/jp_victim_floor_1128/run.py` を写し、freeze の SQL を次にする。
    ```sql
    SELECT a.article_id, coalesce(a.original_title,a.title), coalesce(a.feed_title,''), left(coalesce(a.body,a.summary,''),6000)
@@ -818,7 +827,7 @@ FL-06。
 
 - データの移行: なし。
 - テスト: 各手順のとおり。全体は `test_pending_flags_declare_evidence_and_judge`。
-- 確認: `uv run python scripts/check_flags.py --strict` の overdue が 0 件。
+- 確認: `find_overdue` (日次の旗の行) の超過が 0 件。M1 の後は `uv run python scripts/check_flags.py --strict` の overdue が 0 件。
 - 戻し方: 削除はコミットの revert。値は `.env`。
 - 完了の条件: 超過 0 件。
 - 利用者の判断: 8-1、8-3、8-4 の削除、8-5 の off、8-7 の線、8-9 の 1。推奨はすべて上の見出しのとおり。
@@ -896,7 +905,7 @@ FL-06。
 - 原因: allowlist が registry とも log の呼び出しとも結ばれていない。
 - 変更:
   1. `ops/shadow_event_sink.py`: 上の 2 つの stale な名前を削除する。
-  2. 同じ module に `NOT_PERSISTED: Final[Mapping[str, str]]` (名前 → 理由) を足し、上の emit する名前を理由つきで載せる。理由は「旗が本番で shadow でない」(ci_posture、late_body、synthesis_grounded、vuln_subject_scope)、「旗が効かない (FL-07)」(entity_gate)、「off にした (FL-08 8-5)」(axes)、「DA-02 で撤去」(geo_rescue_learned、shadow_judged)、「記録を止めた」(triage_shadow)。
+  2. 同じ module に `NOT_PERSISTED: Final[Mapping[str, str]]` (名前 → 理由) を足し、上の emit する名前を理由つきで載せる。理由は「旗が本番で shadow でない」(ci_posture、late_body、synthesis_grounded、vuln_subject_scope)、「旗が効かない (FL-07)」(entity_gate)、「off にした (FL-08 8-5)」(axes)、「DA-02 (束 2-2) で撤去する」(geo_rescue_learned、shadow_judged)、「記録を止めた」(triage_shadow)。
   3. 8-5 で AXES を続ける場合は、axes を allowlist に移す。
 - データの移行: なし
 - テスト: `tests/unit/test_shadow_event_sink.py::test_every_shadow_event_is_persisted_or_explicitly_not` (src の `_log.info("..._shadow…"` の literal と `SHADOW_EVENT = "…"` の定数を AST で集める)、`::test_allowlist_names_are_emitted`。M1 の `test_pending_flags_declare_evidence_and_judge` が `shadow_event:` の名前を allowlist に縛る。
@@ -911,7 +920,7 @@ FL-06。
 - 現状: `ui/services/severity_c_shadow_job.py` は import されない。`synthesis/grounded/render.py:245 cot_notes_enabled()` と l.391 `sir_reference_mode()` は常に True。src の未参照 module は assessment/single_org_open、cti/state_lexicon、cti/translate_slot_verify、eventnews/anchored_completion。
 - 原因: 焼き込みが関門だけを消した。
 - 変更:
-  1. registry の `SEVERITY_C_SHADOW_BUDGET_S` を消す。`severity_c_shadow_job.py` ほかファイルと API の削除は data DA-05 の手順 3 が持つ (同じコミットにする)。残りの API (`ui/api/pages.py`) も DA-05 の手順 3 が消す。その前に frontend の呼び出しが無いことを `grep -rn "severity-c\|severity_c" frontend/src` で確かめる。maintenance の保持は DA-04/05 の表の扱いに合わせる。
+  1. 本項で registry の `SEVERITY_C_SHADOW_BUDGET_S` と、この旗を読む `ui/services/severity_c_shadow_job.py` (src から import されない) を同じコミットで消す。`tests/unit/test_severity_c.py` の job のテストも消す。片方だけを消すと登録簿のテストが落ちる。API (`ui/api/pages.py`)、`cti/severity_c_summary.py`、repo、表、maintenance の保持は data DA-05 の手順 3 (束 2-2) が消す。その前に frontend の呼び出しが無いことを `grep -rn "severity-c\|severity_c" frontend/src` で確かめる。
   2. `render.py`: `cot_notes_enabled` を消し、呼び出し側は True の枝だけにする (models LM-06 が先に入っていれば消えているので何もしない)。`sir_reference_mode` は呼び出しが無いので削除する。
   3. 消すのは次のとおり (import の有無は 12-27 に src、scripts、tests、`data/mlx`、`data/eval` を全走査した)。
 
@@ -922,14 +931,14 @@ FL-06。
      | `cti/translate_slot_verify.py` | `tests/unit/test_translate_slots.py` の `verify_restored` のテスト | `data/eval/translate_prod_1212/judge_slots.py:108` | 8-4 で消す。評価は凍結物 |
      | `eventnews/anchored_completion.py` | `test_eventnews_fact_anchor.py` と `test_sft_gate_n20_schemas.py` の該当テスト | `data/mlx/n20_teacher/n20_seams.py` (教師の組み立て) | **消さない**。次の教師で使う |
      | `ui/services/severity_c_shadow_job.py` | `tests/unit/test_severity_c.py` の job のテスト | `data/mlx/sevc_v5_{build,report}.py`、`sevc_replay.py` が `_materials` を import | 消す前に `_materials` を script 側へ写すか、この 3 本を凍結と明記する |
-     | `storage/repo_severity_c_shadow.py` | `storage/run_history.py:73,130` の mixin、`ui/services/maintenance.py:129-131,167` | `scripts/s26_ml_gold/db.py:99` が表を SELECT | 表を残す間は読める。DA-05 の表の扱いに合わせる |
-     | `cti/severity_c_summary.py` | `ui/api/pages.py:785-802` | なし (frontend の呼び出し 0 件) | 消す |
+     | `storage/repo_severity_c_shadow.py` | `storage/run_history.py:73,130` の mixin、`ui/services/maintenance.py:129-131,167` | `scripts/s26_ml_gold/db.py:99` が表を SELECT | 本項では消さない。DA-05 が消す |
+     | `cti/severity_c_summary.py` | `ui/api/pages.py:785-802` | なし (frontend の呼び出し 0 件) | 本項では消さない。DA-05 が route と一緒に消す |
 
      `cti/severity_c.py` は `scripts/s_switch_retrain.py` と `scripts/train_severity_s3_model.py` が使うので残す。
   4. 表と fill-rate の metric (triage_shadow、geo_rescue_learned_shadow、pair_judge_v2_shadow) は DA-04/05 が持つ。`event_pair_shadow` と `kev_rederive_shadow` は data の台帳で残す (purpose: eval)。
 - データの移行: なし
 - テスト: M11 の orphan module のテスト。
-- 確認: `grep -rn "severity_c_shadow\|cot_notes_enabled\|sir_reference_mode" src tests` が 0 件 (表の DDL を除く)。
+- 確認: `grep -rn "severity_c_shadow_job\|cot_notes_enabled\|sir_reference_mode" src tests` が 0 件。
 - 戻し方: revert
 - 完了の条件: 上の grep。
 - 利用者の判断: なし
@@ -960,7 +969,7 @@ FL-06。
      `CONFIG_SEED_ALLOW_EMPTY=1` (registry に final、既定 0) で番人を飛ばす。新しく作り直す場合に使う。
      CLI の pipeline 実行 (`src/main.py`) も最初に同じ判定をし、True なら exit 2。
   3. `prompts/registry.py:66` の summarizer の seed は `config/prompts/summarizer_rubric.yaml` のまま、export で中身を現行にする。`summarizer_rubric_v8r4.yaml`、`v8r5`、`v8r8` と `SUMMARIZER_RUBRIC_V8R4` (rubric_store.py:53 の分岐、registry、compose) を削除する。先に `grep -rn "v8r4\|v8r5\|v8r8" src tests scripts` を出し、評価 script が読むものは `data/eval/` へ写してから消す。
-  4. M3 の finding `config.seed_stale` (severity info、条件: 週次で `--check` が差を出す、detail: key と件数)。
+  4. M3 の finding `config.seed_stale` (severity info、条件: seed と DB の版に差がある、detail: key と件数)。比較の関数は新規 `src/storage/seed_export.py` に置き、script の `--check` と monitor の両方が呼ぶ。monitor は新規 `src/ops/monitors/config_seeds.py` に書き、M3 の `MONITORS` に登録する。判定は M3 の実行のたびに行う (週次に限らない。None を返すと `jobs.monitor_failed` になるため)。
 - データの移行: DB への書き込みなし。seed の上書きの前に git で差分を読む。
 - テスト: `tests/unit/test_export_config_seeds.py::test_roundtrip_loads_back_equal` (sqlite の config を export し、loader で読んで一致)、`::test_invalid_value_is_not_written`。`tests/unit/test_seed_guard.py::test_lost_when_marker_and_no_rows`、`::test_fresh_install_without_marker_seeds`、`::test_allow_empty_overrides`。
 - 確認: `uv run python scripts/export_config_seeds.py --check` が export の直後に exit 0。deploy 後に `data/config_initialized.json` がある。
@@ -1022,7 +1031,7 @@ FL-06。
 | 3 | FL-03 の 2 行 | 文書の戻し方を効かせる | deploy (compose) |
 | 3a | FL-15 の 1 | readonly の翻訳を本番と同じ関門にする | deploy (compose) |
 | 4 | FL-05 | 以後の警告を信用できるようにする | deploy |
-| 5 | FL-06、FL-08 の利用者判断 | 削除を先に決めると M1 の対象が減る | `.env`、Opus、GPU |
+| 5 | FL-06 の比較、FL-08 の測定 | 削除を先に済ませると M1 の対象が減る | `.env`、Opus、GPU |
 | 6 | FL-08 の削除と FL-11、FL-14、FL-07 | 移行する読み出しを減らす | deploy |
 | 7 | M1 の 1-5 (FL-04) | 読み口の一本化 | deploy (挙動は同じ) |
 | 8 | M1 の 6-7 (FL-09、FL-13、FL-03) | 既定を揃えてから compose を生成する | deploy (compose)。値は変わらないことを `check_flags.py` の pending 0 件で確かめる |

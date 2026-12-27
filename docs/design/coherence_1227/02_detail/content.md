@@ -3,19 +3,25 @@
 > [全体の整合の立て直し](../README.md) の詳細設計 — 出力の中身の正しさ。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
 > 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
-1. 項目は 16 件 (CT-01〜CT-16) と、くり返す監査 1 件。CT-08・CT-11 と CT-05 (b)・CT-06 (b) は 5 巡目 の空打ちで取り下げた。すべて実装できる粒度で書いた。
+1. 項目は 16 件 (CT-01〜CT-16) と、くり返す監査 1 件。CT-08・CT-11 と CT-05 (b)・CT-06 (b) は 5 巡目の空打ちで取り下げた。すべて実装できる粒度で書いた。
 2. M13 (内容の関門) を全体で定義した。登録簿・記録・検査器 7 個 (5 巡目 で 11 から減らした)・有効化の決まりを含む。
-3. 規則の候補は、12-13 以降の本番の行 (記事 4,030 行・事象 719 件・台帳 545 件) で空打ちした。結果で 2 巡目の調査 の案を直した。
+3. 規則の候補は、12-13 以降の本番の行 (記事 4,030 行・事象 719 件・台帳 545 件) で空打ちした。結果で 2 巡目の調査の案を直した。
 4. **CT-04 の語表の案は取り下げる**。出典と向きが逆という判定は 29 件当たったが、表示して読んだ 21 件のほぼ全部が誤検知だった。問いの影の判定に替える。
 5. CT-01 の国内媒体の規則は、国のある過去 2,175 行で 1,680 行に当たり、1,679 行が日本だった。空の 48 行のうち既存規則とあわせて 30 行が埋まる。
-6. CT-02 の対象は、統合されていない現行の全項目で 3,295 件・7,150 行。2 巡目の調査 の「583 件・964 行」は 12-13 以降だけの数だった。
-7. 2 巡目の調査 の案を直した点は 7 つある (CT-01・02・03・04・05・07・11 の「2 巡目の調査 の訂正」)。
+6. CT-02 の対象は、統合されていない現行の全項目で 3,295 件・7,150 行。2 巡目の調査の「583 件・964 行」は 12-13 以降だけの数だった。
+7. 2 巡目の調査の案を直した点は 7 つある (CT-01・02・03・04・05・07・11 の「2 巡目の調査の訂正」)。
 8. 新しい表は作らない。影の記録は `shadow_events` の 1 つの event 名 `content_gate_hit` に集める。
 9. 除ける誤りの見込みは 131 件中 37〜41 件。3 巡目の設計 の 45〜50 件から下げた (空打ちで取り下げた規則の分)。
-10. **CT-16 は round 6 で見つけた新しい不具合**。事象の画面の出典番号の約 20% が、別の記事を指している。
-11. 利用者の判断は 5 件: CT-01 の規則、CT-02 の非表示、CT-04 の未解決の受け入れ、CT-09 の注記を残すこと、公開済み 3 件の訂正の実行。
+10. **CT-16 は 6 回目の確認 で見つけた新しい不具合**。事象の画面の出典番号の約 20% が、別の記事を指している。
+11. 利用者の判断は、12-27 にすべて推奨を採用で決まった ([04_decisions.md](../04_decisions.md))。CT-01 (b) は入れる。CT-02 は隠す。CT-04 の型は当面受け入れる。CT-09 の注記は使わない。公開済み 3 件の訂正の文は利用者が書く。実行 (DB の書き込みと配備) の承認は別に取る。
 
 行番号は main `e04164b4` の目安。テストの例は架空の名前と数だけを使う。
+
+共通の決まり (全項目に効く):
+- 束と順番は [03_procedure.md](../03_procedure.md) が正。末尾の「作業の順」は依存の説明。
+- `psql` の SQL は、どれも先頭に `SET statement_timeout='20s';` を付ける。
+- 本番への配備・DB の書き込み・旗の変更は、実行の前に利用者の承認を取る。
+- `scripts/` は画像に焼き込まれる。足した・変えたスクリプトを `docker exec` で流すのは、配備の後。
 
 ---
 
@@ -47,6 +53,7 @@
 | `src/content_gates/article_fields.py` | CT-09・CT-12 |
 | `src/content_gates/ledger_escalation.py` | CT-07 (a) |
 | `src/content_gates/chat_answer.py` | AN-13 の ASSISTANT_CHAT の欄 |
+| `src/content_gates/generation_checks.py` | AN-13 の G2・G3・G5〜G8 (仕様は analysis の AN-13) |
 | `scripts/read_content_gate_hits.py` | 影の記録を読む表を作る |
 
 ### インターフェース
@@ -107,12 +114,14 @@ if mode != "0":
 | `event_count_supersede` | event_news・headline/bluf/key_points | superseded | 主張の人数と、各記事の人数・時刻 | rewrite → 行を drop | `EVENTNEWS_COUNT_SUPERSEDE` (shadow) | CT-03 |
 | `event_caveat_asof` | event_news・caveats | superseded | 但し書きの出典の時刻と、最新の記事の時刻 | prefix | `EVENTNEWS_CAVEAT_ASOF` (shadow) | CT-03 |
 | `summary_event_weekday` | article_summary・event_date | wrong_number | 日付の曜日と、本文に書かれた曜日 | correct (曜日が 1 つのとき) → それ以外は observe | `SUMMARY_EVENT_DATE_CHECK` (shadow) | CT-09 |
-| `summary_note_japan` | article_summary・analyst_note | unsupported | 「国内で起きている」の文と、本文の日本の手がかり | 文を drop | **作らない** (IN-06 の「注記を使わない」を採用、12-27) | CT-09 (IN-06 で注記を使わないなら作らない) |
 | `summary_title_loop` | article_summary・title_ja | repetition | 見出しの中の同じ語の 3 連続 | fallback (原題) | なし (常に有効) | CT-12 |
 | `summary_omission_remark` | article_summary・summary/analyst_note | format | 括弧内の「本文に記述がない・省略した」 | 括弧を drop | なし (常に有効) | CT-12 |
-| `ledger_escalation_evidence` | ledger・delta_type | unsupported | 「拡大」と、今回の新しい支持の証拠 | fallback (`no_change`/`claim_revised`) | `LEDGER_ESCALATION_EVIDENCE` (shadow) | CT-07 |
+| `ledger_escalation_evidence` | synthesis_analysis・delta_type | unsupported | 「拡大」と、今回の新しい支持の証拠 | fallback (`no_change`/`claim_revised`) | `LEDGER_ESCALATION_EVIDENCE` (shadow) | CT-07 |
+| `chat_answer` | assistant_chat・回答 | fabricated_id | 回答の識別子と数値と、ツールの結果と質問 | prefix (末尾に注記) | `ASSISTANT_ANSWER_CHECK` (shadow) | M13 |
 
-5 巡目 で一覧から外したもの (本番の全行の空打ちで、正しい当たりの割合が線に届かない): `event_head_unsupported` (約 4%)、`event_speaker` (約 2%)、`summary_victim_org` (10% 以下)、`spotlight_citation` (当たり 3 件、直せたもの 0 件)。旗とテストも作らない。
+`summary_note_japan` (注記の国内の一般論) は作らない。IN-06 の「注記を使わない」を採用した (12-27)。
+
+5 巡目で一覧から外したもの (本番の全行の空打ちで、正しい当たりの割合が線に届かない): `event_head_unsupported` (約 4%)、`event_speaker` (約 2%)、`summary_victim_org` (10% 以下)、`spotlight_citation` (当たり 3 件、直せたもの 0 件)。旗とテストも作らない。
 
 AN-13 が「要 (M13)」とした欄の仕様:
 - **DIGEST_DEEP_DIVE × 丸写し**: `NotApplicable("材料が自前の要約で、記事本文を渡していない")` とする。`_point_sources` は題と要約だけを持つ。丸写しの対象になる本文が無い。
@@ -131,7 +140,7 @@ AN-13 が「要 (M13)」とした欄の仕様:
   evidence_source: shadow_event:content_gate_hit
   judge_cmd: uv run python scripts/read_content_gate_hits.py --check event_count_supersede
   decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13
-  doc: docs/design/coherence_1227/content.md
+  doc: docs/design/coherence_1227/02_detail/content.md
 ```
 同じ形で `EVENTNEWS_CAVEAT_ASOF`、`SUMMARY_EVENT_DATE_CHECK`、`LEDGER_ESCALATION_EVIDENCE`、`ASSISTANT_ANSWER_CHECK`、`CLAIM_SUPPORT_PROBE` を足す。`doc` は実際に文書を置いた場所に合わせる。
 
@@ -155,14 +164,13 @@ AN-13 が「要 (M13)」とした欄の仕様:
 |---|---|---|---|
 | `event_count_supersede` | 死亡・負傷・不明・拘束の 4 種、日英 | 公的な発表が数える区分だけ。固有名詞が無い | 侵害件数・金額の更新。数え方が違うため比べない |
 | `event_caveat_asof` | 「未確認・調査中」型の 12 語 | 但し書きの文型。動きが日時の前置きだけで害が小さい | 前置きが付いても、答えが出たことは分からない |
-| `summary_note_japan` | 「国内でも〜拡散」型の文型 1 つ | 主語 2 語と動詞 9 語の組だけ | 国内以外の一般論の作り話 |
 | `summary_omission_remark` | 括弧 + 「本文・要約」 + 「無い・省略」 | モデルが自分の作業を述べる文型だけ | 括弧の外の独白は既存の `summary_meta` |
 
 一覧に語を足したくなったら、足さずに検査器の見直しとする。当たりの取りこぼしは監査 (後述) で数える。
 
 ### 既存からの移行の順
 1. `feat(content-gates): add check spec, register and shadow record` — spec・register (空)・record・許可リスト。
-2. CT-12、CT-06 (版の正規表現) を入れる。旗が要らない。
+2. CT-12 を入れる。旗が要らない。(CT-06 (a) は M13 を使わない。束 0-5 で先に入る。)
 3. CT-03、CT-09、CT-07 (a) を 1 つずつ shadow で入れる。
 4. `test(gates): …` AN-13 の `gate_register` に M13 の検査器を書き込む。
 5. 判定の後、旗ごとに 1 コミットで `1` にする。
@@ -194,7 +202,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   - `src/synthesis/grounded/patterns.py:277` `_keyed_moved` は、日本でなければすべて「海外」に入れる。国が空の事案も「海外」になる。
   - 総括の文は「海外が多い」「海外が増えた」と述べる。
 - 原因: 国が空であることを表す値が無い。国内の媒体という手がかりを補完の規則が使っていない。
-- 2 巡目の調査 の訂正: 媒体の登録簿に新しい欄は要らない。購読ソースの `folder: news_jp` が既にある。
+- 2 巡目の調査の訂正: 媒体の登録簿に新しい欄は要らない。購読ソースの `folder: news_jp` が既にある。
 - 変更 (a) 国不明を分ける:
   1. `src/synthesis/grounded/patterns.py` — 定数 `REGION_UNKNOWN: Final = "国不明"` を :48 の次に足す。関数を足す。
      ```python
@@ -261,7 +269,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - 確認: `uv run pytest tests/unit -q -k "synthesis or victim_country"` が全件成功。配備後の最初の日次総括に「海外」と「国の記載なし」が別々に出る。
 - 戻し方: (a) と (b) は別の revert。データは上の 5。
 - 完了の条件: 14 日の空の行が埋まり、国が空の事案が「海外」に数えられない。
-- 利用者の判断: (b) を入れるか。推奨は入れる。入れない場合は (a) だけにし、国内の被害は「国の記載なし」に出る。
+- 利用者の判断: (b) は入れる (12-27 に推奨を採用)。
 - コミット: `fix(synthesis): count cases without a country as unknown, not overseas` → `feat(cti): fill victim country from domestic feeds` → `feat(scripts): limit victim country backfill by rule`
 
 ## CT-02 「媒体の食い違い」に、食い違いでない行が出る
@@ -269,7 +277,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - 重大度・規模: HIGH・S　依存: なし (STIX とグラフは DA-14)
 - 現状: 分離の経路では `EVENTNEWS_CONFLICT_ROWS=0` で行を落とす。v7 以前に作った版の行は、そのまま API から出る。読んだ見本の誤りのうち 19 件がこの型。
 - 原因: `src/eventnews/discrepancy_view.py` `split_absence_rows` は v8 と v9-slim だけを扱う。旗を見ていない。
-- 2 巡目の調査 の訂正: 対象は現行の全項目で 4,286 件中 3,295 件・7,150 行 (公開面は期間で絞るので、見える数はこれより少ない)。
+- 2 巡目の調査の訂正: 対象は現行の全項目で 4,286 件中 3,295 件・7,150 行 (公開面は期間で絞るので、見える数はこれより少ない)。
 - 変更:
   1. `src/eventnews/discrepancy_view.py` `split_absence_rows` — 版の判定の分岐を次に替える。
      ```python
@@ -292,7 +300,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - 確認: 上の 2 ファイルが成功。配備後に v7 の項目の詳細 API の `discrepancies` が `[]`。公開サイトは次の毎時の書き出しで変わる。
 - 戻し方: 旗を `1` にする。v8 以降の新しい生成にも効くので、v7 だけ戻すなら revert。
 - 完了の条件: 公開面と運用画面のどちらにも v7 以前の食い違いの行が出ない。
-- 利用者の判断: 隠すか。推奨は隠す。残す場合は欄の見出しを「媒体ごとの記載の違い (未検証)」に変える。
+- 利用者の判断: 隠す (12-27 に推奨を採用)。
 - コミット: `fix(eventnews): hide unverified legacy discrepancy rows while the flag is off`
 
 ## CT-03 事象ニュースが、古くなった事実を今の状態として書く
@@ -300,7 +308,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - 重大度・規模: HIGH・M　依存: M13
 - 現状: 後の記事で死者数が増えても、見出しと BLUF に古い数が残る。「調査中」の但し書きが、何日前の記事のものか分からない。
 - 原因: `select_members` は出典の格と時刻の順に並べる。行と行の新旧を比べる処理が無い。
-- 2 巡目の調査 の訂正: 記事の並び順は変えない。N 枠のモデルは今の順で学習した。並べ替えると入力の分布が変わり、学習と本番がずれる。プロンプトの先頭も変わるのでキャッシュの一致も短くなる。生成の後で扱う。並び順は、次のモデルの教師を作るときに試す。
+- 2 巡目の調査の訂正: 記事の並び順は変えない。N 枠のモデルは今の順で学習した。並べ替えると入力の分布が変わり、学習と本番がずれる。プロンプトの先頭も変わるのでキャッシュの一致も短くなる。生成の後で扱う。並び順は、次のモデルの教師を作るときに試す。
 - 変更 (新規 `src/content_gates/event_supersede.py`):
   1. 材料:
      ```python
@@ -347,7 +355,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
      - `if eventnews_split_discrepancy_on()` の直前に `caveat_asof_hits`。旗 1 なら `gate.draft` を置き換える。
      - `dated = [DatedText(i, m.anchor_ts, texts[i]) for i, m in enumerate(selected, 1)]`
      - 順: models LM-05 (`prompt_version` の定数の直し) と M8 の `record_sent` は同じ関数の別の行を変える。LM-05 → M8 → 本節の順を推奨するが、行は重ならない。書き直しの指示は M8 の送信プロンプトの記録に含まれる。
-     - `_generate_version` は既に長い。3 か所の処理は `src/eventnews/content_checks.py` の `before_rewrite` と `after_rewrite` にまとめ、runner は 1 行ずつ呼ぶ。ほかの項目は使わない (CT-06 (b) と CT-08 は 5 巡目 で取り下げた)。
+     - `_generate_version` は既に長い。3 か所の処理は `src/eventnews/content_checks.py` の `before_rewrite` と `after_rewrite` にまとめ、runner は 1 行ずつ呼ぶ。ほかの項目は使わない (CT-06 (b) と CT-08 は 5 巡目で取り下げた)。
 - 空打ちの結果 (現行 642 件、記事 2 件以上):
   - 人数: 対象になる人数を持つのは 3 件。当たり 1 件で、正しい。
   - 但し書き: v9-slim で 23 件中 4 件 (6 行)、v7 で 619 件中 63 件 (73 行)。見本 9 行はどれも、時点を付けて害が無い。
@@ -371,11 +379,11 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 
 ## CT-04 向きや主体が逆の文が、すべての関門を通る
 - 誘発の除去との関係: 誘発の除去 (IN-07 (b)) は総括に根拠の文を渡す。本節の問いは backstop として残す。事象ニュースの読み違いは IN-14〜IN-18 が受ける。
-- round 6 の注意: 今の S に近い問い (nli3) を台帳の結論文に当てた既存の採点は AUC 0.63 で、正しい文の 5% を失う線で 59 件中 6 件しか拾わない。本節の影も合格しない見込みが高い。
+- 6 回目の確認 の注意: 今の S に近い問い (nli3) を台帳の結論文に当てた既存の採点は AUC 0.63 で、正しい文の 5% を失う線で 59 件中 6 件しか拾わない。本節の影も合格しない見込みが高い。
 - 重大度・規模: HIGH・M　依存: なし (`src/semantic_gates/` を使う)
 - 現状: 「試みた」が「侵入した」に、「否定した」が「認めた」になる型。15 件見つけた。
 - 原因: 関門は語・数・識別子の有無を比べる。向きと主体は比べない。
-- **2 巡目の調査 の訂正: 語の対の表 (認証の要否、悪用の有無、試みと成功など) は作らない。** 本番の行で空打ちした結果:
+- **2 巡目の調査の訂正: 語の対の表 (認証の要否、悪用の有無、試みと成功など) は作らない。** 本番の行で空打ちした結果:
   | 規則 | 対象 | 当たり | 内容 |
   |---|---|---|---|
   | 認証・利用者操作・悪用の向きが、行の出典と逆 | 記事 3,178 行と事象 719 件 | 29 | 表示して読んだ 21 件のほぼ全部が誤検知。出典の別の CVE の記述や、「None confirmed」型の否定を拾った |
@@ -410,8 +418,8 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - 確認: 配備の 1 日後 `SELECT label, count(*) FROM semantic_gate_decisions WHERE gate='claim_support' GROUP BY 1;` に行がある。毎時の段の時間が 120 秒以内。
 - 戻し方: 旗を 0。
 - 完了の条件: 80 件を読んだ結果が記録され、続けるか消すかが決まっている。
-- 利用者の判断: 影の測定が終わるまで、この型が残ることを受け入れるか。推奨は受け入れる。受け入れない場合の代案は外部モデルの検証だが、本番に外部を置かない決まりに反する。
-- 期待する除去: 今は 0 件。2 巡目の調査 の「約 5 件」は取り下げる。
+- 利用者の判断: 影の測定が終わるまで、この型が残ることを受け入れる (12-27 に推奨を採用)。
+- 期待する除去: 今は 0 件。2 巡目の調査の「約 5 件」は取り下げる。
 - コミット: `feat(semantic-gates): shadow probe for claims that contradict their excerpts`
 
 ## CT-05 記事に誤った被害者と主体が付く
@@ -422,7 +430,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   - 国の機関が「主体」として、別々の事案を結ぶ共通点に数えられる。
   - 本文に無い組織が被害者に入る。
 - 原因: 別名ごとの条件を書けない。`ActorAliasRegistry._matched_name` は大文字と小文字を区別しない。
-- 2 巡目の調査 の訂正:
+- 2 巡目の調査の訂正:
   - 期間は 12-13 ではなく 12-03 以降。
   - `aliases` の要素を object にしない。文字列として読む場所が多い (`mitre_sync` :366・:423・:576、`actor_editor` :117・:293、`ui/routers/pages.py` :1269・:1302・:1508、`taxonomy/apply.py`、`scripts/enrich_actors_from_mitre.py` ほか)。別の欄 `alias_rules` を足す。
   - 別名を消す案も使えない。MITRE の週次同期が翌週に足し直す。
@@ -479,8 +487,14 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   2. 退避: `CREATE TABLE _backup_article_entities_ct05 AS SELECT * FROM article_entities WHERE entity_type='actor' AND value='sandworm';` (135 行)
   3. dry-run: `docker exec kuebiko python scripts/cleanup_stale_actor_entities.py --actor-id sandworm`。候補を全部読む。
   4. `--apply`。
-  5. 確認: `SELECT count(*) FROM article_entities WHERE id IN (<誤りの entity 行 id 8 件>);` が 0 (id は非公開の台帳 `data/eval/coherence_1227/ledgers/`)。
-  6. `articles.subject_actor_ids` に残る分: `SELECT id FROM articles WHERE created_at >= '2026-12-03' AND subject_actor_ids LIKE '%sandworm%' LIMIT 50;` を読み、誤りは `scripts/` の既存の再判定 (`actor_reattribution`) で直す。
+  5. 確認: 3 の dry-run で出た削除候補の行 id を控える。適用の後に `SELECT count(*) FROM article_entities WHERE id IN (<控えた id>);` が 0。
+  6. `articles.subject_actor_ids` (カンマ区切りの文字列) に残る分: `SELECT id, title, subject_actor_ids FROM articles WHERE created_at >= '2026-12-03' AND subject_actor_ids LIKE '%sandworm%' LIMIT 50;` を読み、誤りの id を決める。`reattribute_actor` は id を足すだけで消さないので使わない。SQL で直す。
+   ```sql
+   CREATE TABLE _backup_articles_ct05 AS SELECT id, subject_actor_ids FROM articles WHERE id IN (<誤りの id>);
+   UPDATE articles SET subject_actor_ids = trim(both ',' from replace(',' || subject_actor_ids || ',', ',sandworm,', ','))
+    WHERE id IN (<誤りの id>);
+   ```
+   戻し方: 退避の表の値を書き戻す。
   7. 戻す: `INSERT INTO article_entities SELECT * FROM _backup_article_entities_ct05 b WHERE NOT EXISTS (SELECT 1 FROM article_entities e WHERE e.id=b.id);`
 - テスト:
   - `tests/unit/test_actor_alias_rules.py::test_case_sensitive_alias_ignores_title_case`
@@ -533,10 +547,10 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 
 ## CT-07 別々の出来事が 1 つの話になる
 - 誘発の除去との関係: 誘発の除去 (IN-04・IN-10) が元を直す。本節は backstop として残す。
-- 重大度・規模: HIGH・S　依存: M13、DA-01 系の群化は analysis が持つ
+- 重大度・規模: HIGH・S　依存: M13。群化の混入は本項で扱わない (AN-01・IN-04・IN-18)
 - 現状: 台帳で、結論文が動いていないのに「拡大」と出る。開設のときに、別件の記事が根拠に入る。
 - 原因: `stateful._final_delta` (:836) は、モデルの `scope_expanded` だけで `escalated` にする。証拠を見ない。seed の絞り込み `LEDGER_SEED_CLUSTER_FILTER` は shadow のまま、期日 12-12 を過ぎた。
-- 5 巡目 の注意: 「拡大」に支持の証拠を求める条件は、証拠の極性の質に頼る。S 枠の教師は支持の証拠を「中立」と付けることが多い (IN-13)。本番も 12-13 以降の証拠 1,687 件のうち 1,428 件 (85%) が中立。shadow の当たりを読むとき、中立だが結論を支えている証拠があれば wrong に数える。
+- 5 巡目の注意: 「拡大」に支持の証拠を求める条件は、証拠の極性の質に頼る。S 枠の教師は支持の証拠を「中立」と付けることが多い (IN-13)。本番も 12-13 以降の証拠 1,687 件のうち 1,428 件 (85%) が中立。shadow の当たりを読むとき、中立だが結論を支えている証拠があれば wrong に数える。
 - 変更 (a) 「拡大」に証拠を求める:
   1. `src/content_gates/ledger_escalation.py`:
      ```python
@@ -557,8 +571,8 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   - 空打ち: 12-13 以降の `escalated` 83 件のうち、同じ時刻に評価した支持・反証の証拠が 0 件なのは 48 件。`assessed_at` と改訂の時刻が一致する行だけを数えたので、この数は多めに出ている可能性がある。だから shadow から始める。
 - 変更 (b) seed の絞り込み `LEDGER_SEED_CLUSTER_FILTER`: **有効にしない。旗と経路を削除する (flags FL-08 の 8-2 が仕様を持つ)**。
   - 統合時の決定である。線 1 (外した記事が本当に無関係) は 91.8% で合格したが、事前登録の線 2 (外したことで根拠が薄くなる開設の割合) は 35.2% > 23.8% で不合格だった。どこかが悪くなる変更は入れない。同じねらいの後継 (E2) が適用済みで、その測定は FL-01 が持つ。
-  - 別件の混入は、変更 (a) と AN-01・AN-03 で扱う。
-- 事象ニュースと総括の混ざり (残り) は、群化と台帳の統合の問題。AN-01・AN-03 が持つ。ここでは足さない。
+  - 別件の混入は、本項では扱わない (上の「残り」と同じ持ち主)。
+- 事象ニュースと総括の混ざり (残り) は、群化と台帳の統合の問題。AN-01 と IN-04・IN-18 が持つ (AN-03 は測定済みで対応なし)。ここでは足さない。
 - データの移行: なし。
 - テスト:
   - `tests/unit/test_stateful_ledger.py::test_scope_expansion_without_new_support_is_not_escalated`
@@ -590,11 +604,11 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - コミット: なし
 
 ## CT-09 日付の役割の誤りと、根拠のない注記
-- 誘発の除去との関係: 誘発の除去 (IN-06) が元を直す。本節の日付の検査と切り方は残す。**注記 (`analyst_note`) の部分は置き換わる**: 現在の推奨は IN-06 (使わない)。
+- 誘発の除去との関係: 誘発の除去 (IN-06) が元を直す。本節の日付の検査と切り方は残す。**注記 (`analyst_note`) の検査は作らない**: IN-06 (使わない) に決まった。
 - 重大度・規模: MEDIUM・S　依存: M13、M8、CT-13
 - 現状: 発表日や更新日が「発生日」に入る。`analyst_note` に「国内でも広がっている」など本文に無い文が出る。`remediation` が 300 字で文の途中から切れる。
 - 原因: 日付は形だけを検査する。注記は検査しない。`briefing.py:1172` は字数で切る。
-- 5 巡目 の訂正: 「本文に無い日付」と「発表の語の近くの日付」の 2 つの規則は取り下げる。
+- 5 巡目の訂正: 「本文に無い日付」と「発表の語の近くの日付」の 2 つの規則は取り下げる。
   - 発表の語の近く: 当たり 80 件を全部読み、正しいものは約 7 件 (9%、95% 区間 4〜17%)。
   - 本文に無い: 当たり 186 件のうち 100 件を読み、誤った日付は 8〜14 件。残りは月だけの日付、日が先の英語の日付 (CT-13)、曜日からの正しい計算。
   - 誤りの多くは 1 つの型だった。本文が「木曜日」と書き、保存した日付が次の日 (公開日) になる。これだけを直す。
@@ -609,26 +623,14 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
      - 曜日の語は 7 個 × 日英。増えない。
      - 呼び出し: `briefing.py` の `apply_source_rule_event_date` の直後。`_rule_filled` が True なら判定しない。
      - 空打ち: 12-13 以降の全行で当たり 17 件。15 件が本当の誤り (88%、95% 区間 64〜99%)。1 件は不明。
-  2. 注記の国内の一般論:
-     ```python
-     _JP_CLAIM = re.compile(r"(?:国内|日本)(?:でも|では|において|の[^。]{0,12}(?:で|が))[^。]*"
-         r"(?:拡散|確認され|発生し|観測され|報告され|被害が(?:出|生)|広がっ|増えて|増加し)")
-     def note_japan_hits(note: str, body: str) -> list[CheckHit]: ...
-     ```
-     - 文は `(?<=。)` で分ける。本文に `日本|国内|Japan|JP(?:CERT)?` も、`ingest_relevance._PREFECTURES` も無いときだけ判定する。
-     - 旗 1 の動き: その文を落とす。残りが 10 字未満なら注記を None。
-     - 呼び出し: `analyst_note_clean` (:1334) の直後。
-     - 空打ち: 記事 4,030 行で 3 件。3 件とも本文に無い一般論だった。
-  3. `remediation` の切り方: `briefing.py` :1166-1172 の `[:300]` を、既にある `src/tools/text_budget.py` の `cut_at_sentence(text, 300)` に替える。新しい関数は作らない (5 巡目 の訂正)。文末が無いときは字数で切れる。旗は要らない。
+  2. 注記の国内の一般論の検査は **作らない** (IN-06 の「注記を使わない」を採用、12-27。`SUMMARY_ANALYST_NOTE=0` は IN-06 が持つ)。
+  3. `remediation` の切り方: `briefing.py` :1166-1172 の `[:300]` を、既にある `src/tools/text_budget.py` の `cut_at_sentence(text, 300)` に替える。新しい関数は作らない (5 巡目の訂正)。文末が無いときは字数で切れる。旗は要らない。
 - データの移行: なし。
-- テスト (`tests/unit/test_content_gate_article_fields.py`): `test_sole_weekday_is_resolved_before_publication`、`test_two_weekdays_are_only_recorded`、`test_yesterday_word_is_skipped`、`test_matching_weekday_passes`、`test_note_about_japan_without_support_hits`、`test_note_kept_when_body_mentions_prefecture`。`tests/unit/test_text_budget.py::test_cut_at_sentence_keeps_versions_whole`
+- テスト (`tests/unit/test_content_gate_article_fields.py`): `test_sole_weekday_is_resolved_before_publication`、`test_two_weekdays_are_only_recorded`、`test_yesterday_word_is_skipped`、`test_matching_weekday_passes`。`tests/unit/test_text_budget.py::test_cut_at_sentence_keeps_versions_whole`
 - 確認: テスト成功。shadow を読む。
 - 戻し方: 旗を 0。切り方は revert。
-- 完了の条件: 2 つの検査器の判定が済んでいる ((A) の場合は日付の検査器だけ)。
-- 利用者の判断: `analyst_note` を残すか。
-  - (A) 使わない (**採用、12-27。IN-06**): 旗 `SUMMARY_ANALYST_NOTE=0` で欄を空にする。本節の変更 2 (注記の検査 `summary_note_japan`、旗 `SUMMARY_NOTE_JAPAN_CHECK`) は作らない。次の教師で消す。
-  - (B) 残す: 本節の変更 2 の検査を付けて残す (以前の推奨)。
-  - 推奨を改めた根拠は IN-06 の数字 (注記 94 件のうち 40 件が、本文に日本の語が無いのに日本に触れる)。
+- 完了の条件: 曜日の検査器の判定が済み、`remediation` の切り方が本番にある。
+- 利用者の判断: `analyst_note` は使わない (12-27 に推奨を採用。IN-06)。根拠は、注記 94 件のうち 40 件が、本文に日本の語が無いのに日本に触れること。
 - コミット: `fix(summary): cut remediation at a sentence end` → `feat(content-gates): record event dates that contradict the weekday in the body (shadow)`
 
 ## CT-10 常設の問いの答えが、書き直しの後で自分と矛盾する
@@ -649,7 +651,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
          held = replace(j, leading_hypothesis=prev.leading_hypothesis, confidence=prev.confidence, claim=prev.claim)
          return held, "低確度で claim と見立てが食い違い、前回の見立てと claim を保持"
      ```
-     見立て・確度・結論文を 3 つとも戻す。`_hold_unconfirmed_flip` と同じ考え方。結論文だけを戻すと矛盾が残る。この点は 2 巡目の調査 の案 (表示だけ保持) を具体にした。
+     見立て・確度・結論文を 3 つとも戻す。`_hold_unconfirmed_flip` と同じ考え方。結論文だけを戻すと矛盾が残る。この点は 2 巡目の調査の案 (表示だけ保持) を具体にした。
      ただし、確かな出所の反証がある反転は戻さない。条件に `not has_strong_contradiction(j)` を足す。`stateful._hold_unconfirmed_flip` の中の `any(e.polarity == "contradicts" and e.attribution_basis in STRONG_ATTRIBUTION …)` を `claim_guard.has_strong_contradiction(j)` に移し、両方から呼ぶ。
   3. `guard_claim` の最後 (返す直前) で `drop_conflicting_implication` を呼び、注記を `notes` に足す。書き直しの有無にかかわらず通す。
   4. `prev is None` の経路 (`stateful.py` の「初回判定」) でも `apply_subject_gate` の後に `drop_conflicting_implication` を呼ぶ。
@@ -702,11 +704,11 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   3. 旗は付けない。記録は `record_hits(…, applied=True)`。
 - 空打ち (記事 4,030 行): 見出しの当たり 1 件、独り言の当たり 1 件。どちらも正しい。誤検知 0 件。
 - M8 との関係: M8 の `summarize_article` に反復の検査がまとまったら、見出しの検査もそこへ移す。
-- データの移行: 誤った見出しの 1 行 (`<記事 A>`)。記事の行 id は非公開の台帳 `data/eval/coherence_1227/ledgers/` にある:
+- データの移行: 見出しの反復の 1 行 (`<記事 A>`) と、独り言の 1 行 (`<記事 B>`)。id は非公開の台帳 `data/eval/coherence_1227/ledgers/content.md` の CT-12 節にある:
   1. 退避: `CREATE TABLE _backup_articles_ct12 AS SELECT id, title, summary FROM articles WHERE id IN (<記事 A>, <記事 B>);`
   2. 更新: `UPDATE articles SET title = original_title WHERE id = <記事 A> AND COALESCE(original_title,'') <> '';`
   3. 確認: `SELECT id, length(title) FROM articles WHERE id = <記事 A>;` が原題の長さ。
-  4. `<記事 B>` の要約は、括弧の部分を消すだけ。`strip_omission_remarks` を通す 1 回きりの実行で直す。
+  4. `<記事 B>` の要約は、括弧の部分を消すだけ。`SELECT summary FROM articles WHERE id = <記事 B>;` で括弧の文を写し、`UPDATE articles SET summary = replace(summary, '<括弧の文>', '') WHERE id = <記事 B>;`。
   5. Discord に出た投稿は直せない。
 - テスト (`tests/unit/test_content_gate_article_fields.py`): `test_repeated_word_title_falls_back_to_original`、`test_laughter_is_not_a_loop`、`test_repeated_digits_are_not_a_loop`、`test_omission_remark_is_removed`、`test_ordinary_parenthesis_is_kept`、`test_text_is_never_emptied`
 - 確認: テスト成功。配備後の `content_gate_hit` を 7 日分読む。
@@ -749,7 +751,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   1. `def _short_title(title: str, limit: int = _TITLE_SHOWN) -> str` を足す。`limit` 以下ならそのまま。超えるなら、`limit` の位置が英数字・`.`・`-` の連続の中なら、その連続の先頭まで戻って切り、「…」を付ける。戻ると 10 字未満になるときは、連続の終わりまで残す。
   2. `source_caveats` で使う。
 - データの移行: なし。誤った番号の 1 文は公開面に残る。その日の Spotlight を作り直すと文全体が変わるので、直さない。
-- テスト: `tests/unit/test_staged_render.py::test_title_is_not_cut_inside_cve`、`…::test_cut_title_has_ellipsis`、`…::test_short_title_unchanged`
+- テスト: `tests/unit/test_spotlight_staged.py::test_title_is_not_cut_inside_cve`、`…::test_cut_title_has_ellipsis`、`…::test_short_title_unchanged`
 - 確認: 配備の次の日の Spotlight で、但し書きの題が番号の途中で終わらない。
 - 戻し方: revert。
 - 完了の条件: 上の確認。
@@ -766,10 +768,10 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   2. `broken_translation_reason` の最後に足す: `if has_char_loop(output) and not has_char_loop(source): return "同じ語のくり返し"`。壊れた訳として扱われ、保存されない。再試行は今の仕組みに従う。
   - 空打ち: 12-13 以降の訳 3,000 件で当たり 17 件。全部が本当のくり返しで、誤検知は 0 件。
 - データの移行:
-  1. 当たる記事の id を `scripts/` の dry-run で一覧にする (約 69 件。罫線などの記号は読んで外す)。
-  2. `reprocess` と同じ `clear_article_body_ja` と `clear_body_ja_chunks` で訳を消す。翻訳の待ち行列が作り直す。
-  3. 戻す: 消す前に `CREATE TABLE _backup_body_ja_ct15 AS SELECT id, body_ja FROM articles WHERE id IN (…)`。
-- テスト: `tests/unit/test_body_translator.py::test_word_loop_is_broken`、`…::test_loop_in_source_is_allowed`
+  1. 新規 `scripts/retro_body_ja_loop.py` (引数なしは dry-run、`--ids` と `--apply` で書く)。`has_char_loop(body_ja) and not has_char_loop(body)` の記事の id と訳の長さを出す (約 69 件。罫線などの記号は読んで外す)。
+  2. `--apply` は先に `CREATE TABLE _backup_body_ja_ct15 AS SELECT id, body_ja FROM articles WHERE id IN (…)` を作る。次に `reprocess` と同じ `clear_article_body_ja` と `clear_body_ja_chunks` で訳を消す。翻訳の待ち行列が作り直す。
+  3. 戻す: 退避の表の `body_ja` を書き戻す。
+- テスト: `tests/unit/test_body_translator.py::test_word_loop_is_broken`、`…::test_loop_in_source_is_allowed`。`tests/unit/test_retro_body_ja_loop.py::test_dry_run_writes_nothing`
 - 確認: 配備の 7 日後、新しい訳で当たりが 0 件。
 - 戻し方: revert。訳は退避の表から戻す。
 - 完了の条件: 上の確認と、古い訳の作り直し。
@@ -799,7 +801,8 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
   1. 対象は現行の版 4,310 件。`generation_inputs` がある 1,768 件は `input_json` の `members[n].article_id` から埋める。
   2. 残りは `prompt_text` の `[N] **題` と構成記事の題を照合する (`scripts/backfill_event_source_ids.py`、既定は dry-run)。1 つに決まらない番号が 1 つでもある版は埋めず、今の順のままにして件数を出す。標本では、番号 2,112 個のうち照合できないのは 7 個だった。
   3. 書くのは `source_ids IS NULL` の行だけ。`UPDATE` は 500 件ずつ。
-- テスト: `tests/unit/test_eventnews_citation_order.py::test_generation_order_comes_first`、`…::test_later_members_are_appended`、`…::test_empty_source_ids_keeps_member_order`、`…::test_removed_member_leaves_a_gap`、`tests/unit/test_public_news_api.py::test_citation_index_matches_generation_order`、`tests/unit/test_stix_event.py::test_source_index_maps_by_source_ids`、`tests/unit/test_eventnews_runner.py::test_version_stores_source_ids`
+  4. 実行: `docker exec kuebiko python scripts/backfill_event_source_ids.py` (dry-run。埋める版と埋めない版の件数が出る) → 読む → `--apply`。戻し方: `UPDATE event_item_versions SET source_ids = NULL;` (列は新しいので、他の値は失われない)。
+- テスト: `tests/unit/test_eventnews_citation_order.py::test_generation_order_comes_first`、`…::test_later_members_are_appended`、`…::test_empty_source_ids_keeps_member_order`、`…::test_removed_member_leaves_a_gap`、`tests/unit/test_public_news_api.py::test_citation_index_matches_generation_order`、`tests/unit/test_stix_event.py::test_source_index_maps_by_source_ids`、`tests/unit/test_eventnews_runner.py` (新規)`::test_version_stores_source_ids`
 - 学習との関係: 変えない (保存と表示だけ)。教師は生成時の番号と文面の対なので影響しない。
 - 確認: 移行の後、食い違う項目の割合が 0 (照合できなかった版を除く)。食い違っていた 20 件を開き、番号の記事に文の中身がある。
 - 戻し方: revert。列は残してよい。
@@ -834,11 +837,11 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - 戻し方: `UPDATE event_items SET current_version = 4 WHERE id = '<事象 id>';`
 
 ### 訂正 3 (日次の総括 2 行。A が古い方、B が新しい方)
-- 前提: CT-01 (a)(b) が本番にあり、14 日の補完が済んでいる。
+- 前提: CT-01 (a)(b) が本番にあり、14 日の補完が済んでいる。(b) は束 4-1 なので、この訂正は束 0-9 の時点では流さない。束 4-1 の後に流す。訂正 1・2 は束 0-9。
 - 変更: `scripts/backfill_weekly_synthesis.py` の `--period` の選択肢に `"daily"` を足す。ほかは変えない。`_resolve_period` は `daily` を扱える。
 - 退避: `CREATE TABLE _backup_status_synthesis_ct01 AS SELECT * FROM status_synthesis WHERE id IN (<総括 A>, <総括 B>);`
 - 実行の前に、`SELECT id, period_end, generated_at FROM status_synthesis WHERE id IN (<総括 A>,<総括 B>);` を見る。B は 12-27 (日本時間) の行。同じ日の後の実行で上書きされ、`period_end` が変わっていることがある。変わっていて、新しい規則で作られていれば、作り直さない。
-- 実行: `docker exec kuebiko python scripts/backfill_weekly_synthesis.py --period daily --as-of 2026-12-25T22:12:01+00:00 --dry-run` → 読む → `--dry-run` を外す。B は `--as-of` に、その行の `period_end` を使う。
+- 実行: `docker exec kuebiko python scripts/backfill_weekly_synthesis.py --period daily --as-of <その行の period_end> --dry-run` → 読む → `--dry-run` を外す。A・B とも `--as-of` はその行の `period_end` (設計時の A の値は 2026-12-25T22:12:01+00:00。違っていたら止めて利用者に知らせる)。
 - 限界: 台帳の改訂は当時の時刻までを使う。1 の訂正は、この 2 行には入らない。Discord に出た文は直らない。
 - 確認: `headline` と `weight_section` に、国の無い事案を「海外」とする文が無い。
 - 戻し方: `UPDATE status_synthesis s SET headline=b.headline, weight_section=b.weight_section, chain_section=b.chain_section, cog_section=b.cog_section, spillover_section=b.spillover_section, pir_section=b.pir_section, axes_evidence=b.axes_evidence, tradecraft=b.tradecraft, article_count=b.article_count, period_end=b.period_end, llm_model=b.llm_model, generated_at=b.generated_at FROM _backup_status_synthesis_ct01 b WHERE s.id=b.id;`
@@ -873,7 +876,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 | D1 日次の総括 | `status_synthesis` `daily` | 新しい順 | 5 |
 | D2 週次の総括 | 同 `weekly` | 新しい順 | 1 |
 | D3 Spotlight | `pir_spotlight` | `md5(id::text)`。`llm_model` ごと | 各 5 |
-| D4 PIR の要点 | `generation_inputs` の該当 step | `md5(id::text)`。モデルごと | 各 5 |
+| D4 PIR の要点 | `generation_inputs` の `step='pir_daily_focus'` | `md5(id::text)`。モデルごと | 各 5 |
 | D5 朝のブリーフ | 朝の配信 | 新しい順 | 3 |
 | E 本文の翻訳 | 訳のある記事 | `md5(id::text)` | 15 |
 
@@ -883,6 +886,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 - `severity`: `major` (読み手の判断が変わる)、`mid` (事実が違うが判断は変わらない)、`minor` (書き方)。決められないものは `unclear` とし、割合に入れない。
 - `type` は次の 15 個に固定する: `false_discrepancy, polarity, superseded, merged_events, number_or_id, wrong_entity, speaker, date_role, self_contradiction, unsupported_note, omission, region, provenance, label, garbled`。
 - `description` には型の説明だけを書く。記事の文を写さない。
+- 読み手は実装の担当 (Antigravity)。外部のモデルは、[verification.md](verification.md) 2.5 の順と上限に従い、利用者の承認があるときだけ使う。
 - 読むときは、出力 → 出典の順に読む。前回の結果を先に見ない。
 
 ### `scripts/content_audit_score.py`
@@ -906,7 +910,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
 
 ## 除ける誤りの見込み (131 件のうち)
 
-| 項目 | 2 巡目の調査 | 3 巡目の設計 | 5 巡目 | 5 巡目 で変えた理由 |
+| 項目 | 2 巡目の調査 | 3 巡目の設計 | 5 巡目 | 5 巡目で変えた理由 |
 |---|---|---|---|---|
 | CT-01 | 4 | 4 | 4 | - |
 | CT-02 | 19 | 19 | 19 | - |

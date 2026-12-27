@@ -9,7 +9,7 @@
 4. 監視はホスト側の Python (`scripts/host_checks.py`) に置く。アプリが落ちても通知する。
 5. 外部バックアップはホストの新しいスクリプト。復元は月 1 回、使い捨てのコンテナで確かめる。
 6. 第 2 回の修正案を 6 点直した (各項目の「第 2 回からの訂正」)。
-7. 未決の利用者の判断は 13 件 (末尾の一覧)。どれも推奨を付けた。
+7. 利用者の判断 13 件 (末尾の一覧) は、2026-12-27 にすべて推奨を採用した ([04_decisions.md](../04_decisions.md) §1)。実行の承認は別に取る。
 8. M3 (health_findings) と M1 (check_flags) の本体は他の台帳が持つ。ここではキー・条件・呼び方だけを固定する。
 9. 本番のデプロイ、ホストの設定、削除は利用者の承認の後に行う。
 10. 前提は main = e04164b4、確認日は 2026-12-27。本文の `<repo>` は本番の作業ツリー、`<home>` はホーム。
@@ -218,6 +218,8 @@ SQL
 17. 成功したら `pre-*` タグを作成日の新しい 10 個だけ残す。`docker image rm` は `^kuebiko:pre-` に一致するものだけ。
 18. `data/deploy_app_last.json` `{"ts_epoch":0,"sha":"","tag_prev":"","result":"ok"}`。
 
+`deploy_app.sh` ができる前 (束 0-6、1-2) は、本書の `deploy_app.sh --with-X` を次の手の命令に読み替える。承認の後、03_procedure.md §1.5 の事前確認をしてから実行する: `--with-bridge` は `docker compose up -d --build --force-recreate claude-bridge`、`--with-backup` は `docker compose up -d --force-recreate backup`、引数なしは `docker compose up -d --build kuebiko readonly`。
+
 `--rollback TAG`: タグの存在を確認 → 3・4・5 → `docker tag TAG kuebiko:latest` → `docker compose up -d --no-build kuebiko readonly` → 11〜15。
 
 ### Ollama の設定 (HO-09)
@@ -259,7 +261,7 @@ M3 が入るまでの間は、`src/ui/services/source_health.py` の `extra_line
 1. `feat: add host checks to watchdog` (host_checks.py、watchdog の 1 行、テスト)
 2. `feat: add verify mode to watchdog installer`
 3. `feat: add prod_pause with guaranteed restore` (prod_pause.sh、pause_jobs.py)
-4. `refactor: remove pstop` (pstop.py と `tests/unit/test_gpu_window_tools.py` の pstop 関係のテストだけを削除し、同じ内容を test_pause_jobs.py へ移す (ファイル内の pstop の言及は 27 行)。参照は `docs/replay_prereg/` の 2 文書だけで、過去の記録なので変えない。確認した grep: `pstop` を py/md/sh/yaml 全体)
+4. `refactor: remove pstop` (pstop.py と `tests/unit/test_gpu_window_tools.py` の pstop 関係のテストだけを削除し、同じ内容を test_pause_jobs.py へ移す (ファイル内の pstop の言及は 27 行)。参照は `pyproject.toml` の mypy の module の一覧 (`"pstop"` を `"pause_jobs"` に替える) と `docs/replay_prereg/` の 2 文書 (過去の記録なので変えない)。確認した grep: `pstop` を py/md/sh/yaml 全体)
 5. `feat: add deploy_app script`
 6. `feat: pin ollama settings with launch agent`
 7. `feat: surface host findings in heartbeat`
@@ -301,6 +303,8 @@ HO-02 (空き容量の監視)、HO-03、HO-04、HO-06 (鮮度の監視)、HO-09�
 ## M5 外部バックアップと復元の訓練の仕様
 
 目的: この Mac の内蔵ディスクが壊れても、DB・設定・正解データ・常駐モデルが戻ること。
+
+本節のスクリプトが `psql` を呼ぶときは `PGOPTIONS='-c statement_timeout=60s'` を付ける (`pg_dump`・`pg_restore` には付けない)。
 
 ### 構成
 | ファイル | 役割 |
@@ -364,7 +368,7 @@ LaunchAgent `io.kuebiko.offsite-backup`: `StartCalendarInterval={Minute:20}` (�
 推奨: `<home>/git` の除外は変えない。必要なものは `<home>/Backups` で運ぶ。
 他の案: 除外を `data/mlx` `data/cloud-*` `.claude/worktrees` に絞る。作業ツリー全体が TM に入るが、稼働中の dump と大量の小ファイルが入り、除外の一覧の維持が要る。
 
-### 今日できる応急処置 (利用者、1 行)
+### 応急処置 (利用者、1 行。2026-12-27 に利用者が先送り)
 ```bash
 cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 ```
@@ -446,7 +450,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 - 確認: `cat data/offsite_backup_ok.json` の時刻が新しい。`tmutil isexcluded <DEST>` が `[Included]`。
 - 戻し方: agent を `--uninstall`。
 - 完了の条件: 外部に 2 日分あり、訓練が 1 回合格し、利用者が別端末で 1 回復号できた。
-- 利用者の判断: 保存先・鍵・TM の除外 (M5 に推奨と代案)。今日の応急処置も M5。
+- 利用者の判断: 保存先・鍵・TM の除外 (M5 の推奨を採用)。手での応急の写し (M5) は先送り。
 - コミット: `feat: add off-host backup script and agent` / `chore: remove manual local-file backup script`
 
 ## HO-02 ディスクが 2027 年 1 月下旬から 3 月中旬に尽きる
@@ -467,10 +471,10 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 
 | # | 対象 | 目安 | 戻し方 | 承認 |
 |---|---|---|---|---|
-| 1 | `docker builder prune --filter until=168h` | 36 GB | 次のビルドで作り直る | 不要 (安全) |
-| 2 | `kuebiko:pre-*` を新しい 10 個にする (`docker image rm`。現在 100 タグ) | 最大約 100 GB (回収可能 121 GB の内数) | git の過去の版から再ビルド | 不要 |
-| 2b | `uv cache prune` | 最大 28 GB | 次の `uv sync` で再取得 | 不要 |
-| 3 | `<home>/.ollama/logs/server-[0-9].log` | 0.8 GB | 戻せない (ログ) | 不要 |
+| 1 | `docker builder prune --filter until=168h` | 36 GB | 次のビルドで作り直る | 要 (束 0-7。危険は小) |
+| 2 | `kuebiko:pre-*` を新しい 10 個にする (`docker image rm`。現在 100 タグ) | 最大約 100 GB (回収可能 121 GB の内数) | git の過去の版から再ビルド | 要 (束 0-7) |
+| 2b | `uv cache prune` | 最大 28 GB | 次の `uv sync` で再取得 | 要 (束 0-7) |
+| 3 | `<home>/.ollama/logs/server-[0-9].log` | 0.8 GB | 戻せない (ログ) | 要 (束 0-7) |
 | 4 | 7 月の `cti_briefing_*.dump` 15 個と `pre_purge_20260914` | 2.7 GB | 先に USB へ移す | 要 |
 | 5 | 使っていないモデル `kuebiko-sft:{s23i,s24ci65,i58,n19,n20,n20r,n21a11,n21b_v2}` を `ollama rm` (最後の読み込みは 11-15〜12-26、i58 は記録なし) | 約 134 GB | 先に M5 と同じ方法で manifest と blob を USB へ写す | 要 |
 | 6 | `gpt-oss:120b` 65.4・`Swallow-8B` 16.1・`nomic` 1.0・`embeddinggemma` 0.6 (読み込みの記録は無いか 11-21 の 2〜10 回) | 約 83 GB | 再 pull | 要 |
@@ -488,7 +492,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 - 確認: 1〜3 の後に空きが 300 GB 以上。`ollama list` に残すモデルがある。`check_model_end_state.py` が 0。
 - 戻し方: 表の「戻し方」。
 - 完了の条件: 空き 400 GB 以上。監視が動いている。
-- 利用者の判断: 表の「要」の行。推奨は 4・5・7・9 を USB へ移してから消す。承認しない場合に空くのは約 170 GB (1〜3) に留まり、合計の空き約 390 GB は週 20〜59 GB の増加で 7〜20 週で尽きる。
+- 利用者の判断: 表の 4〜13 の行 (1〜3 は実行の承認だけ)。推奨は 4・5・7・9 を USB へ移してから消す。承認しない場合に空くのは約 170 GB (1〜3) に留まり、合計の空き約 390 GB は週 20〜59 GB の増加で 7〜20 週で尽きる。
 - コミット: `docs: require removing retired models on switch`
 
 ## HO-03 本番が止まったまま気付かない
@@ -726,7 +730,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 - 現状: `data/data` は `data/` 自身への symlink。停止中のコンテナ 3、dangling volume 96。LaunchAgent は作業ツリーを直接実行。ホスト版の bridge (8010) は動いているが `docs/deployment.md` は置き換え済みと書く。認証は無く、全コンテナから `host.docker.internal:8010` で届く (HO-18)。
 - 原因: 手作業の残り。
 - 変更:
-  1. `rm data/data` (symlink だけを消す。`-r` と末尾の `/` は付けない)。先に `test -L data/data`。
+  1. (承認の後) `rm data/data` (symlink だけを消す。`-r` と末尾の `/` は付けない)。先に `test -L data/data`。
   2. コンテナと volume は HO-02 の表の 10。
   3. 作業ツリーの実行は変えない。`checkout` 点検で知らせる。
   4. `docs/deployment.md` に「ホスト版の bridge は AGENTS.md §14 の開発用として残す。アプリはコンテナ版を使う」と書く。
@@ -745,7 +749,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 - 影響: Cloudflare の ingress を 1 欄間違えて `host.docker.internal:8001` にすると書き込み画面が公開される。公開側のコンテナが乗っ取られると書き込みに届く。network の分離 (HO-11) では防げない。
 - 変更:
   1. `src/ui/app.py:create_app` (middleware を足す l.789 の近く) — `READ_ONLY_FLAG` でないときだけ `app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(FULL_ALLOWED_HOSTS))`。定数 `FULL_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "kuebiko", "testserver")`。`kuebiko` は readonly の転送 (`FULL_INSTANCE_URL`)、`testserver` は TestClient。
-  2. 同じ判定をホスト版 bridge にも入れる: `scripts/claude_code_bridge.py` で `--host` が 127.0.0.1 のときだけ `allowed_hosts=["127.0.0.1","localhost","testserver"]`。サイドカー (`--host 0.0.0.0`) は `["claude-bridge","127.0.0.1","localhost"]`。
+  2. 同じ判定をホスト版 bridge にも入れる (`app` はモジュールの先頭で作るので、`main()` の `--host` を読んだ後に middleware を足す。これでコンテナから `host.docker.internal:8010` は使えなくなる。app の接続先をホスト版へ戻す手順は使えない): `scripts/claude_code_bridge.py` で `--host` が 127.0.0.1 のときだけ `allowed_hosts=["127.0.0.1","localhost","testserver"]`。サイドカー (`--host 0.0.0.0`) は `["claude-bridge","127.0.0.1","localhost"]`。
   3. 8765 は別の用途なので利用者に知らせるだけ。
 - データの移行: なし
 - テスト: `tests/unit/test_trusted_hosts.py::test_full_rejects_docker_internal_host` (Host: `host.docker.internal` が 400) / `::test_full_accepts_proxy_host` / `::test_readonly_has_no_host_filter`
@@ -765,7 +769,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
   2. `scripts/setup.sh` — `.env` に `POSTGRES_PASSWORD` が無ければ `openssl rand -hex 24` を追記する (URL に使える文字だけ)。
 - データの移行 (承認の後、安全な分):
   1. 新しい値を `.env` に `POSTGRES_PASSWORD=` で入れる (画面に出さない: `printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env`)。
-  2. `docker exec -i postgres psql -U kuebiko -d kuebiko` に `ALTER ROLE kuebiko PASSWORD '<値>';` を標準入力で渡す (`log_statement` は none)。
+  2. `docker exec -i postgres psql -U kuebiko -d kuebiko` に `SET statement_timeout='10s'; ALTER ROLE kuebiko PASSWORD '<値>';` を標準入力で渡す (`log_statement` は none)。
   3. すぐに `scripts/deploy_app.sh --with-backup` (postgres も環境変数の変化で再作成される。volume は残る)。
   4. ホストの測定スクリプトは、実行時に `.env` の値を環境変数で渡す (今も `${POSTGRES_PASSWORD}` を参照している)。
 - テスト: `tests/unit/test_compose_hardening.py::test_db_password_has_no_default`
@@ -794,6 +798,8 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 ---
 
 ## 利用者の判断の一覧
+2026-12-27、すべて推奨を採用した (04_decisions.md §1)。各項目の「利用者の判断」の欄は採用の理由として読む。デプロイ・DB の書き込み・ホストの変更の承認は実行のときに別に取る。
+
 1. 外部の保存先 (推奨: `<home>/Backups/kuebiko` → Time Machine)
 2. 暗号化と鍵 (推奨: age。秘密鍵は Mac の外)
 3. Time Machine の除外 (推奨: 変えない)
@@ -809,23 +815,23 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 13. bridge の記録の削除 (HO-20。推奨: 消す)
 
 ## 実装の深さに達していないもの
-- M3 の登録関数の名前と、jobs の health-status の欄・一時停止 API は、他の設計が正。ここでは代わりの経路 (`/api/v1/jobs`、toggle) で今のまま実装できる。
+- M3 の登録先と health-status の欄は jobs の設計が正。一時停止の API は作らない (印と `POST /api/v1/jobs/{id}/toggle` で行う)。欄がまだ無い間は `/api/v1/jobs` で代える。
 - `check_flags.py` の中身は flags の設計が持つ。
 - コンテナ内の非 root の tunnel が `data/mobile_tunnel` に書けるかは、実機で確かめる必要がある。
 - age の導入、訓練、readonly の mount の変更は実行していない (読み取りだけの作業のため)。
 
 ## 作業の順
-印: [配]=本番のデプロイか再作成、[DB]=DB への書き込み、[承]=旗・設定の承認、[ホ]=ホストの変更
+印: [配]=本番のデプロイか再作成、[DB]=DB への書き込み、[承]=旗・設定の承認、[ホ]=ホストの変更。どの印も実行の前に利用者の承認を取る。束の順は [03_procedure.md](../03_procedure.md) が正で、下は本書の中の依存の順。
 
-1. M5 の応急処置 (dump を 1 回写す) — 今の損失の危険が最大。[ホ][承]
+1. M5 の応急処置 (dump を 1 回写す、束 0-1) — 利用者が 2026-12-27 に先送りした。後の作業の前提にしない。[ホ][承]
 2. HO-02 の片付け 1〜3 — 承認が軽く、時間を稼げる。[ホ]
 3. HO-05 の再作成 (応急) — 2 日以上の認証切れ。[配]
 4. HO-20 — 小さく、記録の増加がすぐ止まる。[配][ホ]
 5. HO-18 — 次のデプロイに載せる。HO-11 より先。[配]
 6. M5 の backup_loop (HO-06, HO-08) — 外へ写す元を確かにする。[配]
 7. M5 の offsite (HO-01) と保存先・鍵の決定 — 6 の `last_ok.json` を使う。[ホ][承]
-8. HO-19 — 7 の控えの後。[配][DB][承]
-9. M5 の訓練と restore_db (HO-06, HO-07) — 写しが戻せることを確かめる。[ホ]
+8. M5 の訓練と restore_db (HO-06, HO-07) — 写しが戻せることを確かめる。[ホ]
+9. HO-19 — 7 の控えと 8 の後。[配][DB][承]
 10. M4 の host_checks と installer (HO-03, HO-04, HO-13, HO-16) — 停止の検知。[ホ][承]
 11. M4 の prod_pause (HO-03) — 10 の後。監視が後始末を受け持つ。[ホ]
 12. M4 の deploy_app (HO-14, HO-15) — 以後の配る作業の道具。
@@ -835,4 +841,4 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 16. HO-09 — 11 の一時停止の中で測る。[ホ][承]
 17. M4 の所見 (M3 の後) と文書 (AGENTS.md、deployment.md) — 名前が固まってから。[配]
 18. HO-02 の片付け 4〜13 と HO-17 — 外部の保存先ができてから消す。[ホ][承]
-DB への書き込みは 8 (パスワードの変更) だけ (一時停止の toggle は設定の版を書く。[承])。
+DB への書き込みは 9 (パスワードの変更) だけ (一時停止の toggle は設定の版を書く。[承])。

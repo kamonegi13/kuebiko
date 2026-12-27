@@ -7,11 +7,11 @@
 1. 対象は SF-01〜SF-34 の 34 項目。全項目に節がある。
 2. 仕組みは M6 (許可リストの投影と遠隔 write の分類) と M7 (静的版の能力と「エラーは空でない」) を全部指定した。
 3. 最初に入れるのは SF-01/02 の 1 コミット (本番の公開面に出ている項目を落とす)。デプロイ (配信) が要る。並べて SF-29 (運用版の channel 絞り込みが無効) と SF-34 (写しが分析専用の行を公開) を入れる。
-4. SF-03 は「遠隔編集を撤去する」を推奨し、全部指定した。利用者の承認が要る。
+4. SF-03 は「遠隔編集を撤去する」で決定し (2026-12-27)、全部指定した。
 5. M6 の許可リストは付録の JSON をそのままファイルにする。空配列だった欄は型と本番の応答で確定して付録に足した。実装時の再確認の手順も書いた。
-6. 利用者の判断は 5 件: SF-03 の方針、古い配信の削除 (SF-02)、情勢台帳と週次振り返りを公開に足すか (SF-06)、収集先名とモデル名を出し続けるか (SF-11)、CSV 出力を残すか (SF-20)。
-7. 2 巡目の調査 の訂正: `components/charts` は使われている (削除しない)。`db_stats.articles` は公開版のウィジェットが読む (残す)。
-8. 本番への配信・古い配信の削除・`.env` の行の削除は利用者の操作。SF-19 は変更なし (2 巡目の調査 の指摘が誤り)。`PIR ブリーフ` の文言は正しいので変えない (2 巡目の調査 の訂正)。
+6. 利用者の判断は決定済み (2026-12-27、[04_decisions.md](../04_decisions.md) §1)。配備・配信・削除・`.env` の変更の承認は実行のときに別に取る。
+7. 2 巡目の調査の訂正: `components/charts` は使われている (削除しない)。`db_stats.articles` は公開版のウィジェットが読む (残す)。
+8. 本番への配信・古い配信の削除・`.env` の行の削除は利用者の操作。SF-19 は変更なし (2 巡目の調査の指摘が誤り)。`PIR ブリーフ` の文言は正しいので変えない (2 巡目の調査の訂正)。
 9. 参照行番号は e04164b4 のもの (175 か所を行の中身と照合済み)。
 10. 全ての変更は `uv run pytest tests/unit`、`cd frontend && npx tsc --noEmit && npx vitest run` を通す。
 
@@ -68,7 +68,7 @@ def family_of(endpoint: str) -> str:  # families.json を上から照合。無�
 `families.json` の内容 (正規表現、上から照合)。`/api/v1/intel-graph/threats/actor/{id}` のような `{id}` の family は `^/api/v1/intel-graph/threats/actor/[^?]+` で引く。順序は具体的なものを先に置く: `…/daily-briefs/\d+` → `…/daily-briefs`、`/api/v1/pir/dashboard/overview`、`/api/v1/pir/options`、`/api/v1/pir/[^/?]+/kpi`、`/api/v1/pir/[^/?]+`、`/api/v1/pir`、`/api/v1/actors/observed-summary`、`/api/v1/actors/[^/?]+/history`、`/api/v1/actors/[^/?]+/situations`、`/api/v1/actors`、`/api/v1/spotlight/[^/?]+`、`/api/v1/spotlight`、`/api/v1/geo/country/[^/?]+`、`/api/v1/intel-graph/synthesis/by-nation`、`…/synthesis`、`…/situation/nations`、`…/situation`。残りは `^<family>(\?|$)`。
 
 ### 未知キーの扱い
-落とす。件数を数える。書き出しの最後に 1 行ずつ出す: `export_unknown_key family=… path=… count=…` (stderr)。`data/export_report_<mirror|public>.json` に `{"generated_at", "dropped": {...}}` を書く (配信しない場所)。M3 の finding `surfaces.export_unknown_key` を出す。severity は `warn`、条件は `dropped` が空でないこと、detail は `family:path` の先頭 10 件と件数だけ (値は入れない)。書き出しはホストで動くので、finding はホストから直接 DB に書かない。report ファイルを full instance の日次ハートビートが読んで finding を出す (`data/` はコンテナにマウント済み)。空になれば `resolved_at` を入れる。
+落とす。件数を数える。書き出しの最後に 1 行ずつ出す: `export_unknown_key family=… path=… count=…` (stderr)。`data/export_report_<mirror|public>.json` に `{"generated_at", "dropped": {...}}` を書く (配信しない場所)。M3 の finding `surfaces.export_unknown_key` を出す。severity は `warn`、条件は `dropped` が空でないこと、detail は `family:path` の先頭 10 件と件数だけ (値は入れない)。書き出しはホストで動くので、finding はホストから直接 DB に書かない。report ファイルを full instance の monitor (`src/ops/monitors/surfaces.py`、新規。jobs M3 の `Monitor`) が日次ハートビートで読んで finding を出す (`data/` はコンテナにマウント済み)。空になれば `resolved_at` を入れる。
 
 意図して落とすキー (下の表) は `intentional` として数えない。`src/export/mirror_drop.json` に `{"family": ["path", …]}` で持ち、`dropped` から除く。
 
@@ -96,6 +96,7 @@ def family_of(endpoint: str) -> str:  # families.json を上から照合。無�
 - overview.ts: OverviewData / runs.ts: DashboardSummary / channels.ts: ChannelsResponse / articles.ts: ArticleFeedResponse / article.ts: ArticleDetailResponse / eventnews.ts: EventNewsDetail, EventNewsListItem / publicNews.ts: PublicNewsDetail, PublicMapResponse / search.ts: ActorOption, FeedOption
 
 判定: 型の各プロパティ (再帰。`Record<string, T>` は `"*"`、union は和) が許可木にあること。無い場合は、テスト内の `OMITTED: Record<family, string[]>` に理由コメント付きで載っていること。`OMITTED` の初期値は上の表の path である。逆向き (木にあって型に無い) は失敗にしない。
+後の項目が型に欄を足すときは、同じコミットで許可木に足すか、`OMITTED` と `mirror_drop.json` に理由付きで足す。
 
 ### 初回の確定手順 (空だった欄)
 付録 A は 2026-12-27 の書き出し結果から作り、空だった欄は frontend の型 40 family と本番の応答で足して確定した (付録の冒頭を参照)。実装時に欄が増えている可能性があるので、次を順に行う。
@@ -143,7 +144,7 @@ WRITE_ROUTES: Mapping[tuple[str, str], WriteClass]   # (method, route.path)
 def classify(method: str, path: str) -> WriteClass   # template は segment 照合。`{x}`=1 segment、`{x:path}`=残り全部。未登録は LOCAL_ONLY
 ```
 テスト `tests/unit/test_write_policy.py::test_every_write_route_is_classified`: `create_app()` の `app.routes` から `methods & {"POST","PUT","PATCH","DELETE"}` の `(method, path)` を全部取り、`WRITE_ROUTES` のキー集合と一致すること (足りない・余る の両方で失敗)。`::test_remote_allowed_is_exactly_three`: 3 本の集合が固定であること。
-middleware (`build_read_only_middleware`) は `classify` を読む。`is_read_only_allowed_post` / `is_job_trigger_path` は残し、テストで `classify` と一致させる。
+middleware (`build_read_only_middleware`) を `classify` に切り替えるのは SF-03 のコミットである (それまでは分類表とテストだけ。先に切り替えると遠隔 write の挙動が変わる)。切り替えた後は `classify` を読む。`is_read_only_allowed_post` / `is_job_trigger_path` は残し、テストで `classify` と一致させる。
 
 分類表 (81 本。SF-04/SF-20 で削除する経路は、削除と同じコミットで表からも消す)。
 
@@ -159,7 +160,7 @@ middleware (`build_read_only_middleware`) は `classify` を読む。`is_read_on
 - model_tiers.py: `POST /api/v1/model-tiers/anthropic-key`, `POST /api/v1/model-tiers/claudecode-token`, `POST /api/v1/model-tiers/endpoint-key`, `POST /api/v1/model-tiers/ollama-url`
 - pages.py: `POST /api/v1/config/env`, `POST /api/v1/mobile-tunnel/named-config`, `POST /api/v1/mobile-tunnel/named-config/clear`
 
-**local_only** (68。jobs M3 の `POST /api/v1/health-findings/ack`・`/resolve` は入れるコミットでここに足す。jobs JB-13 は `taxonomy-review` の経路を消す)
+**local_only** (68。jobs M3 の `POST /api/v1/health-findings/ack`・`/resolve` は束 1-5 で先に入るので、分類表を作るコミット (束 2-6) で local_only に含める。表の本数はその分増える。jobs JB-13 は `taxonomy-review` の経路を消す)
 - channels.py: `POST /api/v1/channels`
 - config_history.py: `POST /api/v1/config-history/{key}/revert`
 - dashboard_layout.py: `PUT /api/v1/dashboard/layout`
@@ -183,12 +184,12 @@ middleware (`build_read_only_middleware`) は `classify` を読む。`is_read_on
 websocket `/ws/v1/events` は write ではない。SF-22 で扱う。
 
 ### 移行の順
-1. `fix: drop private note and Discord ids from mirror article shards` (上の 1 コミット)
-2. `feat(export): allow-list projection for mirror export` (`src/export/*`、`export_mirror.py`、テスト)
-3. `feat(export): allow-list projection for public site export`
-4. `test(frontend): static export contract test`
-5. `feat(ui): write route classification table` (`write_policy.py`、テスト。挙動は変えない)
-6. SF-03 の撤去 (下の SF-03 節)
+1. `fix: drop private note and Discord ids from mirror article shards` (上の 1 コミット、束 0-2)
+2. `feat(export): allow-list projection for mirror export` (`src/export/*`、`export_mirror.py`、テスト。束 2-4)
+3. `feat(export): allow-list projection for public site export` (束 2-4)
+4. `test(frontend): static export contract test` (束 2-4)
+5. `feat(ui): write route classification table` (`write_policy.py`、テスト。挙動は変えない。束 2-6 の最初、SF-04 の前)
+6. SF-03 の撤去 (下の SF-03 節、束 2-6)
 
 ### テスト (M6)
 - `tests/unit/test_export_projection.py::test_unknown_key_is_dropped_and_counted` — 未知キーは出ず、数えられる。
@@ -278,7 +279,7 @@ export function QueryError({ what, error, onRetry }: { what: string; error: unkn
 - この版に無い (静的版で失敗): `この版では{what}を表示できません。` (ボタンなし)
 - 0 件: `emptyText`
 
-静的版の判定は `useCapability().mode === "static"`。`pages/dashboard/shared.tsx` の `WidgetError` は `QueryError` を使う形にする。`api/queryClient.ts` は `VITE_MIRROR === "1"` のとき `retry: false` にする (書き出しに無いものは何度引いても無い)。
+静的版の判定は `useCapability().mode === "static"`。ただし `QueryState` は束 0-12 で先に入り、その時点では `useCapability` が無い。0-12 では `import.meta.env.VITE_MIRROR === "1"` で判定し、束 2-5 で `useCapability` に置き換える。`pages/dashboard/shared.tsx` の `WidgetError` は `QueryError` を使う形にする。`api/queryClient.ts` は `VITE_MIRROR === "1"` のとき `retry: false` にする (書き出しに無いものは何度引いても無い)。
 
 ### 失敗が空に見える場所 (全部直す)
 表の「what」は `QueryState`/`QueryError` に渡す語である。`isLoading` だけを見て `data?.x ?? []` を出している箇所が対象である。
@@ -322,7 +323,9 @@ export function QueryError({ what, error, onRetry }: { what: string; error: unkn
 テスト: `frontend/src/components/QueryState.test.tsx::失敗は 0 件と表示しない` ほか 4 状態。`frontend/src/api/errorNotEmpty.test.ts`: `src/**/*.tsx` のうち `useQuery(` を含むファイルは `QueryState`・`QueryError`・`isError`・`.error`・`WidgetError` のいずれかを含むこと。例外は定数 `ALLOW` に理由付きで書く (補助の候補取得など)。
 
 ### 移行の順
-1. `feat(ui): query state component` → 2. `fix(ui): show failures on ledger/news/retrospect/brief` (公開版に見える面を先に) → 3. 残りの画面 → 4. `feat(ui): capability hook` → 5. `fix(mirror): static runtime stub` (4 の後。先に入れると `read_only:true` で運用者向けの着地画面になる)。
+- 束 0-12: `feat(ui): query state component` (部品、テスト、`queryClient.ts` の `retry: false`。使うのは SF-32 の画面だけ)。
+- 束 2-5: `feat(ui): capability hook` (`useCapability`、`shouldHideFullOnly` の直し) → `fix(mirror): static runtime stub` (hook の後。先に入れると `read_only:true` で運用者向けの着地画面になる) → SF-06、SF-07 と `fix(ui): show failures on ledger/news/retrospect/brief` (公開版に見える面を先に) → 残りの画面 → SF-10、SF-14、SF-15。
+- SF-06・SF-07 は static の判定を使うので、hook と stub より後にする。
 
 ### 戻し方
 コミットの revert と再ビルド・再配信。
@@ -340,7 +343,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
   2. 後続の M6 投影でも `items.item.note` は許可木に無い。
 - データの移行: なし。配信済みは M6「配信済みの削除」。
 - テスト: `tests/unit/test_mirror_anonymous_export.py::test_article_detail_drops_note_and_discord_ids` — note に値があっても出ない。
-- 確認: `bash scripts/deploy_mirror.sh` の後、`data/mirror_dist` の記事の束に `"note"` が 0 件。事象の束の `note` (定型文) は残る。
+- 確認: `bash scripts/deploy_mirror.sh` (配信。利用者の承認の後) の後、`data/mirror_dist` の記事の束に `"note"` が 0 件。事象の束の `note` (定型文) は残る。
 - 戻し方: コミットの revert と再配信。
 - 完了の条件: 配信後の束に記事の `note` が無い。
 - 利用者の判断: なし (削除の実行は SF-02 と同じ手順で利用者)。
@@ -356,7 +359,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 確認: 束の中の 2 キーが 0 件。
 - 戻し方: revert と再配信。
 - 完了の条件: 現行の配信に無く、古い配信が消えている。
-- 利用者の判断: 古い配信を削除するか。推奨は削除。しない場合、配信ごとの URL から id が読める状態が残る。
+- 利用者の判断: 決定 (2026-12-27): 古い配信を削除する。削除の実行は利用者の操作 (M6「配信済みの削除」)。
 - コミット: SF-01 と同じ。
 
 ## SF-03 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可)
@@ -364,24 +367,25 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 関連: 残る翻訳と分析チャットは readonly の中で実行され、挙動の旗が本番と違う。FL-15 (flags が持つ) を先か同時に入れる。
 - 現状: 本番の readonly は `remote_write=true`, `auth_available=true`。画面は `read_only` で編集を隠す。`canEditOperationalConfig` を使うのは到達できない `SynthesisTab.tsx:581` だけ。監査の記録の tier1_write は通算 4 件 (ソースの live_preview 3、ジョブ実行 1)。設定の書き込みは 0 件。拒否 1 件 (notes の PUT)。
 - 原因: 2026-08-29 にサーバ側だけ開け、画面の出し分けを作らなかった。
-- 変更 (推奨 A: 撤去する):
+- 変更 (A: 撤去する。2026-12-27 に決定):
   1. `src/ui/read_only_policy.py`: `REMOTE_WRITE_ALLOWLIST`、`is_remote_writable`、`CREDENTIAL_WRITE_PATHS`、`is_credential_write`、`_remote_write_enabled` と `if method in WRITE_METHODS:` の中の遠隔分岐 (l.~440-474) を消す。分岐は `return _forbidden("read-only instance: write operations are blocked", request)` だけにする。認証済みの write は拒否の記録を残す: `_record_audit(request, event="rejected", subject_hash=identity.subject_hash, detail=f"write_blocked:{method} {path}")`。`_proxy_write` は `_proxy_job_run` が使うので残す。module の docstring (l.12-13) を直す。
   2. `src/ui/api/pages.py:210-231`: runtime-flags の応答から `remote_write` を消す。
   3. `docker-compose.yml:352-356`、`.env.example:212`、`config/runtime_flags.yaml:927` の `READ_ONLY_ALLOW_REMOTE_WRITE` の行を消す。
   4. `scripts/export_mirror.py:264` のスタブから `remote_write` を消す。
-  5. `frontend/src/hooks/useRuntimeFlags.ts`: `remote_write` と `canEditOperationalConfig` を消す。`useRuntimeFlags.test.ts`・`OpsLoginLanding.test.tsx`・`useNewsViews.test.ts`・`useNewsViews.ts` の参照を消す (`forceLocal` は `!capabilityOf(flags).canWrite`)。
+  5. `frontend/src/hooks/useRuntimeFlags.ts`: `remote_write` と `canEditOperationalConfig` を消す。`useRuntimeFlags.test.ts`・`OpsLoginLanding.test.tsx`・`useNewsViews.test.ts`・`useNewsViews.ts` の参照を消す (`forceLocal` は `!capabilityOf(flags).canWrite`)。`components/tabs/SynthesisTab.tsx:581` の `canEditOperationalConfig` も同じコミットで `useCapability().canWrite` にする (本体の削除は後の SF-09。先に消さないと `tsc` が失敗する)。
+  5b. `scripts/export_mirror.py` の投影 (M6) の許可木 `/api/v1/runtime-flags` から `remote_write` を消す。
   6. `src/ui/api/news_views.py:10`、`src/ui/api/model_tiers.py:14` のコメントを直す。
   7. テスト: `tests/unit/test_remote_write_policy.py` を削除し、`test_write_policy.py` に置き換える。`test_read_only_middleware.py` の l.381, 556-669 の遠隔 write の試験は「認証済みでも 403」に書き換える。`test_news_views_api.py:114-118`、`test_mirror_anonymous_export.py:193` を直す。
   8. 文書: `AGENTS.md` §2 の「緊急の戻しは遠隔からも使える」(l.169) と §12 の「遠隔 write」の項 (l.698-719) を「遠隔から書けるのはジョブの即時実行・分析チャット・翻訳の 3 つ」に置き換える。`docs/local_overlay.md:91`、`docs/settings_consolidation_plan.md:103,165,169`、`docs/design/feature_consolidation_1218.md:67` は記録なので「2026-12-xx に撤去」を 1 行足す。
 - データの移行: なし。本番の `.env` の行は利用者が消す。
 - テスト: `test_read_only_middleware.py::test_authenticated_config_write_is_rejected`、`::test_job_run_still_proxied`。
-- 確認: `uv run pytest tests/unit`。デプロイ後、認証済みで設定の POST が 403、ジョブ実行は 200。
+- 確認: `uv run pytest tests/unit`。デプロイ (利用者の承認の後) の後、認証済みで設定の POST が 403、ジョブ実行は 200。
 - 戻し方: コミットの revert と `.env` の行の復帰。
 - 完了の条件: `grep -rn "remote_write\|REMOTE_WRITE" src frontend/src config docker-compose.yml` が 0 件。
-- 利用者の判断: 選択肢 A 撤去 (推奨) / B 完成させる。B の場合に変わる点: 撤去せず、M7 の表の viewer の `canWrite` を `flags.remote_write` にする。そのうえで画面の部品ごとに「遠隔で書ける経路か」を判定する `canWriteTo(path)` を作り、`write_policy` の分類を API で配る。資格情報・ファイル書き込みの欄は隠す。版履歴の無い書き込み (メモ、履歴の削除、アクター辞書) は個別に可否を決める。全編集画面の遠隔の試験が要る。使われた実績が無いので費用に見合わない。
+- 利用者の判断: 決定 (2026-12-27): A (撤去)。
 - コミット: `refactor(ui): remove remote editing from the readonly instance` / `docs: update remote write policy`
 
-## SF-04 画面の無い `/api/v1/schedule/*` の write 11 本が残り、遠隔から設定ファイルを書ける
+## SF-04 画面の無い `/api/v1/schedule/*` の write 10 本と `/api/v1/runs/start` が残り、遠隔から設定ファイルを書ける
 - 重大度・規模: HIGH・M　依存: なし (SF-03 より先でもよい)
 - 現状: `pages.py` l.1588-1900。`update_*` と scraper の toggle は `src/ui/services/pipelines_editor.py` で `config/pipelines.yaml` を書く。画面からの呼び出しは無い。計画の正は DB の job_schedules。
 - 原因: ジョブ画面の置き換えで旧 API と client を消さなかった。
@@ -420,7 +424,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 重大度・規模: HIGH・S　依存: M7
 - 現状: `/api/v1/situations?status=…` と `/api/v1/intel-graph/retrospect?weeks_ago=1` は書き出しに無く 501。`LedgerView` は「追跡中の情勢 0 件」、`WeeklyRetrospectView` は何も出ない。記事のサイドピークの関連情勢 (`/api/v1/situations/by-article/…`) も 501 で欄が黙って消える。
 - 原因: 画面を写しに足すときに書き出しを足していない。失敗を空として描く。
-- 変更 (推奨: 隠す):
+- 変更 (隠す。2026-12-27 に決定):
   1. `ThreatSituationPage.tsx`: `useCapability().mode === "static"` のとき `BASIS_ITEMS` から `review` を除き、`basisSub` を `basis` に固定する。
   2. `DailyBriefPage.tsx`: static では日次/週次の切替を出さない。`#weekly` は日次に落とす。
   3. `ArticleSituations.tsx` と `ActorDetail.tsx` の関連情勢は static ではリンクにせず文字で出す。
@@ -430,7 +434,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 確認: ローカルで写しを開き、2 つの面が出ないこと。
 - 戻し方: revert と再配信。
 - 完了の条件: 写しに 0 件・空白の面が無い。
-- 利用者の判断: 台帳と週次振り返りを公開に足すか。推奨は足さない (公開する内容が増える)。足す場合に変わる点: `staticEndpoints.json` に `/api/v1/situations?status=active%2Cdormant` と `/api/v1/intel-graph/retrospect?weeks_ago={w}` (w=1..8)、`export_mirror.py` に台帳の詳細の per-id ループ、許可木に family 3 つ。上の 1-3 は不要。
+- 利用者の判断: 決定 (2026-12-27): 出さず、タブを隠す。
 - コミット: `fix(mirror): hide views that are not exported`
 
 ## SF-07 写しのニュースで逆引き・絞り込みが「0 件」
@@ -489,7 +493,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-09 到達できないコードが残る
 - 重大度・規模: MEDIUM・M　依存: SF-08 の後
-- 現状: `pages/QuestionsPage.tsx` (import 0)。`components/Shell.tsx` の `synthesis`/`pmesii` は route が無い (`INTEL_TABS` は threats と operations だけ)。よって `SynthesisTab` 本体・`ReadView`・`GlobalSynthesisView`・`SpotlightView`・`SpotlightCard`・`PMESIITab` 本体に到達できない。`src/ui/templates/base.html` と `static/style.css` は描画されない (`TemplateResponse` 0 件)。`App.tsx` の `effectiveRoute` は直前の `OpsLoginLanding` で常に偽の枝。2 巡目の調査 の「`components/charts` が未使用」は誤りで、3 箇所が import している。
+- 現状: `pages/QuestionsPage.tsx` (import 0)。`components/Shell.tsx` の `synthesis`/`pmesii` は route が無い (`INTEL_TABS` は threats と operations だけ)。よって `SynthesisTab` 本体・`ReadView`・`GlobalSynthesisView`・`SpotlightView`・`SpotlightCard`・`PMESIITab` 本体に到達できない。`src/ui/templates/base.html` と `static/style.css` は描画されない (`TemplateResponse` 0 件)。`App.tsx` の `effectiveRoute` は直前の `OpsLoginLanding` で常に偽の枝。2 巡目の調査の「`components/charts` が未使用」は誤りで、3 箇所が import している。
 - 原因: 置き換え時に旧側を消さない。
 - 変更 (削除):
   1. `frontend/src/pages/QuestionsPage.tsx`。
@@ -501,7 +505,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
   7. `App.tsx` の `effectiveRoute` (`route` を直接使う) と `components/nav.ts` の `isFullOnlyPath`。`fullOnly` と `hideFullOnly` は Sidebar/CommandPalette が使うので残す。
   8. `src/ui/templates/`、`src/ui/static/style.css`、`src/ui/app.py` の `Jinja2Templates`、`TEMPLATES_DIR`、`_register_local_tz_filter`、`app.state.templates` (l.34,61,74-101,793-800)。`static/picker-overlay.js` と `/static` の mount は残す。
 - データの移行: なし。
-- テスト: `npx knip` を `frontend/package.json` の `test:dead` に足し、未使用の export が 0 (M11)。
+- テスト: `cd frontend && npm i -D knip` (今は入っていない) の後、`frontend/package.json` の `scripts` に `"test:dead": "knip"` を足し、未使用の export が 0 (M11)。
 - 確認: `npx tsc --noEmit && npx vitest run && npm run build`、`uv run pytest tests/unit`。
 - 戻し方: revert。
 - 完了の条件: 上が成功し、削除した記号の grep が 0 件。
@@ -535,7 +539,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 確認: report の `dropped` が空 (意図した落としを除く)。書き出しに表のキーが 0 件。
 - 戻し方: `mirror_drop.json` から外し許可木に足す。
 - 完了の条件: 同上。
-- 利用者の判断: 収集先の名前とモデル名を出し続けるか。推奨は出す (出典と AI 生成の開示)。出さない場合は `/api/v1/feed-options` を `staticEndpoints` から外し、facet を static で隠し、`feed_title` と `llm_model`・`model` を許可木から消す。
+- 利用者の判断: 決定 (2026-12-27): 収集先の名前とモデル名は出し続ける (出典と AI 生成の開示)。
 - コミット: M6 の 2 番目。
 
 ## SF-12 関門が「禁止を列挙する」方式 (SF-01/02/11 の根)
@@ -559,7 +563,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
   1. `frontend/src/api/staticEndpoints.json` を新規に作る (全部):
 ```json
 {"version":1,"endpoints":[
-{"template":"/api/v1/intel-graph/synthesis?period_type={p}","params":{"p":["daily","weekly"]}},
+{"template":"/api/v1/intel-graph/synthesis?period_type={p}","params":{"p":["daily","weekly","monthly"]}},
 {"template":"/api/v1/intel-graph/synthesis/by-nation?period_type={p}","params":{"p":["daily","weekly"]}},
 {"template":"/api/v1/intel-graph/snapshot?time={t}","params":{"t":["7","30","90","365"]}},
 {"template":"/api/v1/intel-graph/threats?time={t}","params":{"t":["7","30","90","365"]}},
@@ -574,10 +578,6 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 {"template":"/api/v1/news-views","params":{}},
 {"template":"/api/v1/actors","params":{}},
 {"template":"/api/v1/actors/observed-summary","params":{}},
-{"template":"/api/v1/articles?status=posted&limit=30","params":{}},
-{"template":"/api/v1/articles?category={c}&status=posted&limit=30","params":{"c":["vuln","threat","incident_breach","vulnerability","breach","malware","apt","geopolitical","policy","research","advisory"]}},
-{"template":"/api/v1/articles?{q}&status=posted&limit=30","params":{"q":["min_severity=S3","min_severity=S2","min_severity=S1","relevant_only=1","min_severity=S2&include_strategic=1","min_severity=S1&relevant_only=1"]}},
-{"template":"/api/v1/articles?status=posted&limit=5&include_summary=1","params":{}},
 {"template":"/api/v1/questions","params":{}},
 {"template":"/api/v1/pir","params":{}},
 {"template":"/api/v1/spotlight?period_type=rolling7","params":{}},
@@ -592,10 +592,11 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ],
 "reference":["/api/v1/vocabularies","/api/v1/feed-options","/api/v1/actor-options","/api/v1/affected-vendors","/api/v1/pir/options"]}
 ```
-  2. `scripts/export_mirror.py`: `SCREEN_ENDPOINTS` と `REFERENCE_ENDPOINTS` の定数を、この JSON を読む `_load_endpoints()` に置き換える (params の直積を順に展開)。`_ARTICLE_CATEGORIES`, `_ARTICLE_SEVERITY_QUERIES`, `_DEEPDIVE_WEEKS` は削除。`_TIMES` / `_DASHBOARD_TIMES` は per-id ループが使うので残す。id ごとのループは Python のまま。
+  この JSON には `/api/v1/articles?…` を入れない。SF-34 (束 0-11、本項より先) が `SCREEN_ENDPOINTS` から消し、写しは `articles.json` から絞るからである。`monthly` は今の一覧のまま入れ、SF-21 で外す。
+  2. `scripts/export_mirror.py`: `SCREEN_ENDPOINTS` と `REFERENCE_ENDPOINTS` の定数を、この JSON を読む `_load_endpoints()` に置き換える (params の直積を順に展開)。`_ARTICLE_CATEGORIES`, `_ARTICLE_SEVERITY_QUERIES`, `_DEEPDIVE_WEEKS` は削除 (前の 2 つは SF-34 で先に消えていれば何もしない)。`_TIMES` / `_DASHBOARD_TIMES` は per-id ループが使うので残す。id ごとのループは Python のまま。
   3. `ThreatSituationPage` は変えない。
 - データの移行: なし。
-- テスト: `frontend/src/api/staticEndpoints.test.ts::screens request only exported urls` — `fetch` を差し替え、`api.synthesis` / `fetchCyberMap` / `articlesApi.list` / `dashboardApi.*` / `spotlightApi.list` などを既定の引数と JSON の各 params で呼び、要求 URL が展開結果に含まれること。脅威状況の引数の組を 1 件として入れる。`tests/unit/test_mirror_anonymous_export.py::test_endpoints_load_from_shared_definition`。
+- テスト: `frontend/src/api/staticEndpoints.test.ts::screens request only exported urls` — `fetch` を差し替え、`api.synthesis` / `fetchCyberMap` / `dashboardApi.*` / `spotlightApi.list` などを既定の引数と JSON の各 params で呼び、要求 URL が展開結果に含まれること。脅威状況の引数の組を 1 件として入れる。`tests/unit/test_mirror_anonymous_export.py::test_endpoints_load_from_shared_definition`。
 - 確認: 写しの脅威状況に日本向けランサムの欄が出る。
 - 戻し方: revert と再配信。
 - 完了の条件: 同上。
@@ -648,7 +649,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-17 利用者に見える語で SIR が「PIR」と出る
 - 重大度・規模: MEDIUM・M　依存: M9(e) (本節が語の定義元)
-- 現状: 2026-09-16 の改名で、コードの `pir` は SIR、常設の問いが PIR。下の「旧→新」が残る。2 巡目の調査 の一覧のうち `PIR ブリーフ` の系統 (`pir_brief.py:251,264`、`discord_brief.py:248`、`PirBriefSection.tsx:80`) は常設の問いなので正しい。変えない。
+- 現状: 2026-09-16 の改名で、コードの `pir` は SIR、常設の問いが PIR。下の「旧→新」が残る。2 巡目の調査の一覧のうち `PIR ブリーフ` の系統 (`pir_brief.py:251,264`、`discord_brief.py:248`、`PirBriefSection.tsx:80`) は常設の問いなので正しい。変えない。
 - 原因: 語を各所に直接書いている。
 - 変更:
   1. `src/pir/labels.py` (新規): `SIR_NAME = "SIR"`、`PIR_NAME = "PIR"`、`SIR_FOCUS_TITLE = "SIR Daily Focus"`、`SIR_ACHIEVEMENT_TITLE = "SIR 達成度"`。
@@ -661,7 +662,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 | 同 660 | `{n} PIR で match あり` | `{n} 件の SIR に該当あり` |
 | src/digest/discord_brief.py:357,363 | `**PIR Daily Focus**` | `**{SIR_FOCUS_TITLE}**` |
 | src/synthesis/discord.py:31 | `■ PIR 達成度` | `■ SIR 達成度` (`brief_payload.py` はこの定数を読むので追従) |
-| src/pir/integration.py:154 とプロンプトに入る節名 `PIR 達成度` | | `SIR 達成度` |
+| src/pir/integration.py:154 (docstring だけ) | `PIR 達成度` | `SIR 達成度` |
 | src/pipeline/runners.py:235 | `PIR {n} 領域` | `SIR {n} 領域` |
 | src/forecast/burst.py:278 | ` ⚑PIR` | ` ⚑SIR` |
 | src/ui/api/pir.py:315,324,402,405,453,479,498、spotlight.py:142,160 | `PIR が…` / `PIR の` | `SIR …` |
@@ -674,7 +675,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 | frontend DailyBriefPage.tsx:226 | `PIR Daily Focus — N 領域 (24h)` | `SIR Daily Focus — N 領域 (24h)` |
 | LedgerView.tsx:151 | `PIR {n}` | `SIR {n}` |
 | FlowPage.tsx:1025 | `クリックで PIR を編集` | `クリックで SIR を開く` (行き先は閲覧面) |
-  LLM への指示文 (`src/pir/llm_judge.py:77,82`) は利用者に見えないので変えない。識別子・環境変数・API path は変えない。
+  LLM への指示文 (`src/pir/llm_judge.py:77,82` と `prompts/` の全部) は変えない。学習した入力が変わるため。識別子・環境変数・API path は変えない。
 - データの移行: なし (過去の投稿の文は残る)。
 - テスト: `tests/unit/test_requirement_labels.py::test_sir_surfaces_do_not_say_pir` — 上の表の Python ファイルの文字列定数 (AST。docstring と log を除く) に `PIR ` が無いこと。対象外は定数 `ALLOW` (pir_brief.py、discord_brief.py:248、llm_judge.py)。既存の `test_intel_discord_delivery.py:93,244`、`test_main.py:2271-2321` の期待値を直す。
 - 確認: `uv run pytest tests/unit`。朝の投稿の見出しが `SIR Daily Focus`。
@@ -685,7 +686,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-18 事象ニュースの既定で隠れる事象があることが分からない
 - 重大度・規模: MEDIUM・S　依存: なし
-- 現状: `EventNewsPage.tsx:32` の既定は「注意以上」。933 件中 153 件が隠れる (2 巡目の調査 の測定)。
+- 現状: `EventNewsPage.tsx:32` の既定は「注意以上」。933 件中 153 件が隠れる (2 巡目の調査の測定)。
 - 原因: 既定の絞り込みを画面が言わない。
 - 変更: `EventNewsPage.tsx` の一覧の上 (`{error && …}` の前) に、`isDefaultSeverity(query.severity)` のとき次の 1 行を出す (`text-[13px] text-fg-subtle`): `深刻さ「注意以上」の事象を表示しています。参考程度の事象は含みません。` と、ボタン `すべて表示` (押すと `severity.minSeverity=""`)。件数は出さない (別の問い合わせが要る)。
 - データの移行: なし
@@ -698,7 +699,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-19 SIR の詳細 (閲覧) で承認と有効化ができる
 - 重大度・規模: LOW・S　依存: なし
-- 現状: 変更不要。`PirDetailPage.tsx:89-113` は設定への**リンク**だけで、`pirApi.approve` / `toggle` の呼び出しは無い (grep、2026-12-27)。2 巡目の調査 の指摘は誤り。l.222 の Spotlight 再生成は閲覧面に残す決まり (出し分けは M7 の `cap.canWrite`)。
+- 現状: 変更不要。`PirDetailPage.tsx:89-113` は設定への**リンク**だけで、`pirApi.approve` / `toggle` の呼び出しは無い (grep、2026-12-27)。2 巡目の調査の指摘は誤り。l.222 の Spotlight 再生成は閲覧面に残す決まり (出し分けは M7 の `cap.canWrite`)。
 
 ## SF-20 使われていない API が残る
 - 重大度・規模: LOW・S　依存: flags FL-11、data DA-02/04/05
@@ -713,9 +714,9 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 | GET /pir/suggestions | 経路と専用の関数を削除 |
 | POST /prompts/{id}/blocks/preview | 残す (`useBlockDraft.ts` が呼ぶ) |
 | GET・DELETE /notes/{article_id} | 残す (PUT の空保存が削除を兼ねる。GET は CLI・調査用)。docstring に 1 行 |
-| GET /runs/pipelines・/runs/recent、POST /runs/start | 呼ばれない wrapper (`api/runs.ts` の `pipelines` / `recent` / `start`) を削除。経路は残す (`POST /runs/start` は遠隔 write の名簿にある) |
+| GET /runs/pipelines・/runs/recent、POST /runs/start | SF-04 (束 2-6、本項より先) で経路と wrapper を削除済み。本項では何もしない |
 | GET /db-pool、GET /llm-usage/local-summary | 残す (障害調査と運用の確認で CLI から読む)。module の docstring に「画面なし・CLI 用」と 1 行 |
-| GET /export/articles.csv | 利用者の判断 |
+| GET /export/articles.csv | 削除 (2026-12-27 に決定)。`pages.py:474` の `export_articles_csv`、`test_ui_app.py:675-700`、`test_public_news_api.py:37` を直す |
 | geo-rescue-shadow summary | DA-02 が削除 |
 | triage / severity-c の shadow summary | data DA-05 が経路ごと削除 |
 | routing-v2 の shadow summary | 残す (`routing_v2_shadow` は data の台帳で残る) |
@@ -725,14 +726,14 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 確認: `uv run pytest tests/unit`
 - 戻し方: revert
 - 完了の条件: 表の「削除」が 404
-- 利用者の判断: CSV の出力を残すか。推奨は削除 (`pages.py:474` の `export_articles_csv`、`test_ui_app.py:675-700`、`test_public_news_api.py:37`)。手で使っている場合は残し、docstring に書く。
+- 利用者の判断: 決定 (2026-12-27): CSV の出力は削除する。
 - コミット: `refactor(ui): remove unused API routes`
 
 ## SF-21 廃止した月次の状況総括が書き出しと画面に残る
 - 重大度・規模: LOW・S　依存: SF-13 (一覧の JSON)
 - 現状: `SCREEN_ENDPOINTS` に monthly。`v1.py:474,480` が monthly を受ける。`widgets/situational.tsx:102,198` に monthly の枝。最終生成は 2026-08-31。
 - 原因: 2026-09-29 の廃止で読み側を残した。
-- 変更: SF-13 の JSON は daily/weekly だけ。`v1.py:474,480` の許可を `("daily","weekly")` にする (それ以外は weekly)。`situational.tsx` の monthly の枝と型を消し、保存された widget 設定 `period="monthly"` は `auto` 扱いにする。`api/types.ts:343,436` と `state/filters.ts:4` の `"monthly"` を消す (`filters.ts:66` の読み替えは残す)。DB の過去行は残す。
+- 変更: SF-13 の JSON の `synthesis` の `p` から `monthly` を外す。`v1.py:474,480` の許可を `("daily","weekly")` にする (それ以外は weekly)。`situational.tsx` の monthly の枝と型を消し、保存された widget 設定 `period="monthly"` は `auto` 扱いにする。`api/types.ts:343,436` と `state/filters.ts:4` の `"monthly"` を消す (`filters.ts:66` の読み替えは残す)。DB の過去行は残す。
 - データの移行: なし
 - テスト: `tests/unit/test_ui_app.py::test_synthesis_monthly_falls_back_to_weekly`
 - 確認: `grep -rn "monthly" frontend/src` が読み替えの 1 箇所だけ。
@@ -774,7 +775,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 追加の確認 (2026-12-27): `created` と `published` も渡さないので、添付の report は `published`=生成時刻になり、同じ記事の API の書き出しと `created` が違う (docs/stix_export.md の「同じ id は同じ created」に反する)。DB 版の値は保存時の変換を通る: tool は `normalize_tool` で malware に移ることがあり、victim_org は article_type が recap / opinion / advisory なら保存せず、`normalize_victim_org_display` と `is_vendor_noise` を通る (`pipeline/persistence.py:700-766`。l.589 は別の IOC の絞り込み)。
 - 変更: `persistence.py:700-766` の変換を `src/cti/stix/facts.py` から呼べる純関数 `persisted_entities(meta, article_type) -> tuple[tools, malware, victim_orgs]` に出し、保存と `facts_from_briefing` の両方が使う。`facts_from_briefing` は `created` / `published` に記事の公開時刻 (`msg.sources[0]` の時刻。無ければ取込時刻) を渡す。
 - データの移行: なし
-- テスト: `tests/unit/test_stix_facts.py::test_briefing_and_db_facts_agree_on_tools_and_victim_orgs`
+- テスト: `tests/unit/test_stix_facts.py` (新規)`::test_briefing_and_db_facts_agree_on_tools_and_victim_orgs`
 - 確認: `uv run pytest tests/unit -k stix`
 - 戻し方: revert
 - 完了の条件: 同上
@@ -783,11 +784,11 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-25 Discord の見出しの候補が、存在しない `title_ja` を読む
 - 重大度・規模: LOW・S　依存: なし
-- 現状: `digest/discord_brief.py:134` が `統合の担当.get("title_ja")`。`high_threat_digest.py` の payload にこの欄は無い (c19f627f)。
+- 現状: `digest/discord_brief.py:134` が `lead.get("title_ja")`。`high_threat_digest.py` の payload にこの欄は無い (c19f627f)。
 - 原因: 欄を作る側を作らなかった。
 - 変更: `_title_candidates` から `ja` の行を消し、`japanese = [headline] if headline and not is_foreign_title(headline) else []` にする。docstring から `title_ja` を消す。欄を新しく作らない (YAGNI)。
 - データの移行: なし
-- テスト: 既存の見出しの試験が成功。`title_ja` を使う fixture があれば消す。
+- テスト: 既存の見出しの試験が成功。`tests/unit/test_discord_brief_v3.py` の `test_english_title_replaced_by_title_ja_field` (l.141) は消す。
 - 確認: `uv run pytest tests/unit -k discord_brief`
 - 戻し方: revert
 - 完了の条件: `grep -rn "title_ja" src/digest` が 0 件
@@ -816,7 +817,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
   2. `revert_config` の引数に `request: Request` を足し、`_invalidate(key)` の後、`key == "job_schedules"` かつ `request.app.state.scheduler` があれば `apply_job_registry(scheduler, load_jobs())` を呼ぶ (失敗は `_log.warning("job_registry_apply_failed")` と応答の `"applied": False`)。
   3. 戻す前の値を検証する: `JobDef.model_validate` を全件に通し、失敗なら 400。
 - データの移行: なし
-- テスト: `tests/unit/test_config_history_api.py::test_job_schedules_revert_reapplies_scheduler`、`::test_every_config_key_is_registered` (`src` の `save_config(` に渡る定数の一覧が `_KNOWN_KEYS` に含まれる。例外は理由付きで列挙)。
+- テスト: `tests/unit/test_config_history_api.py` (新規)`::test_job_schedules_revert_reapplies_scheduler`、`::test_every_config_key_is_registered` (`src` の `save_config(` に渡る定数の一覧が `_KNOWN_KEYS` に含まれる。例外は理由付きで列挙)。
 - 確認: ローカルで時刻を変えて戻すと、`GET /api/v1/jobs` の next_run_at が元になる。
 - 戻し方: revert
 - 完了の条件: 同上
@@ -829,7 +830,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 原因: キーが名前に結び付き、URL に結び付かない。
 - 変更: `save_llm_endpoints_api` で保存の前に、現行の `load_llm_endpoints()` と名前で突き合わせる。`urlsplit` の `(scheme, hostname, port)` が変わり、`endpoint_api_key(name)` が空でないなら 400: `接続先「{name}」の URL を変えるには、先に API キーを削除してください` 。`validate_llm_endpoints` は変えない。
 - データの移行: なし
-- テスト: `tests/unit/test_model_tiers_api.py::test_changing_endpoint_host_with_stored_key_is_rejected`、`::test_same_host_path_change_is_allowed`
+- テスト: `tests/unit/test_model_tiers_api.py` (新規)`::test_changing_endpoint_host_with_stored_key_is_rejected`、`::test_same_host_path_change_is_allowed`
 - 確認: `uv run pytest tests/unit -k endpoint`
 - 戻し方: revert
 - 完了の条件: 同上
@@ -837,21 +838,22 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - コミット: `fix(security): do not forward a stored endpoint key to a new host`
 
 ## 作業の順
-印: [配信]=公開面の配信、[デプロイ]=本番の app の入れ替え、[承認]=旗・設定の変更、[ホスト]=ホスト側の操作、[DB]=DB への書き込み。DB への書き込みは無い。
-1. SF-01/02 の 1 コミット [配信] — いま公開面に出ている。
-2. SF-01/02 の古い配信の削除 [ホスト][承認] — 1 の配信の後でないと現行を消せない。
-3. SF-12 の投影と契約テスト (M6 の 2-5)、SF-11 [配信] — 次の漏れを止める。
-4. SF-13 の一覧の共有、SF-21 [配信][デプロイ] — 書き出しの定義を 1 つにする。
-5. SF-05、SF-08 (`resolveRoute` とリンク歩行) [デプロイ][配信] — 独立で小さい。
-6. M7: `QueryState` → SF-06、SF-07 の表示 [デプロイ][配信]。
-7. M7: `useCapability` → スタブ、SF-10、SF-14、SF-15 [デプロイ][配信] — この順でないと静的版が運用者向けの着地画面になる。
-8. SF-04 [デプロイ] — SF-03 の前に経路を減らす。
-9. SF-03 [デプロイ][承認] (`.env` の行の削除は [ホスト])、SF-23。
-10. SF-09 [デプロイ] — 5 と 9 の後 (参照が減ってから消す)。
-11. SF-17、SF-18 [デプロイ][配信]。
-12. SF-16、SF-27、SF-28 [デプロイ]。
-13. SF-20、SF-22、SF-24、SF-25、SF-26 [デプロイ]。SF-19 は変更なし。
-14. SF-29 [デプロイ] と SF-34 [配信] は 1 と並べて最初に入れてよい (独立で小さい。SF-29 は運用版でいま誤った結果を出し、SF-34 は公開面の方針違反)。SF-32 は SF-13 の後、SF-30 は M6 の後、SF-31 は SF-24 の後、SF-33 はいつでもよい。
+正は [03_procedure.md](../03_procedure.md) の束の表である。下は本書の項目を束に対応させたもの。
+配備 (D)・配信 (P)・`.env` の変更・古い配信の削除は、どれも利用者の承認の後に行う (03_procedure §1.4)。配備は `kuebiko` と `readonly` だけで、本番のコンテナは止めない。DB への書き込みは無い。
+
+| 束 | 本書の項目と順 | 印 |
+|---|---|---|
+| 0-2 | SF-01・SF-02 の 1 コミット → 配信 → 古い配信の削除 (利用者) | P、ホスト |
+| 0-11 | SF-29、SF-34 (CT-16・DA-11 と同じ束) | D、P |
+| 0-12 | SF-13 → `QueryState` (M7) → SF-32 | D、P |
+| 2-4 | SF-12 (M6 の 2〜4)、SF-11 → SF-21、SF-30 | D、P |
+| 2-5 | `useCapability` と静的スタブ → SF-06、SF-07 → SF-10、SF-14、SF-15 | D、P |
+| 2-6 | `write_policy.py` → SF-04 → SF-03 → SF-23、SF-27、SF-28 | D、ホスト (`.env`) |
+| 2-7 | SF-05、SF-08 → SF-09 | D、P |
+| 5-4 | SF-16〜SF-18、SF-20、SF-22、SF-24 → SF-31、SF-25、SF-26、SF-33 | D (画面の分は P も) |
+
+SF-19 は変更なし。
+`utils/intelNav.ts`・`App.tsx`・`DailyBriefPage.tsx` は束 2-5 と 2-7 の両方が触る。後の束が取り込み直す。
 
 ---
 
@@ -860,11 +862,11 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 現状: `GET /api/v1/articles?channel=vuln` (ops も、未知の値も) が絞り込まずに全件を返す。事象ニュースの絞り込みも同じ (`_matching_article_ids`)。画面の channel の選択肢は registry から出るので、`vuln` を選ぶと全件が「vuln」として出る。30 日で posted_channel=vuln は 289 件。vuln は 2026-10-10 に registry へ加わった。
 - 原因: `src/ui/api/articles_feed.py:84` の `_ALLOWED_CHANNELS` が registry の写しで、l.152 は未知の値を `None` (絞り込みなし) にする。同じ写しが `HistoryPage.tsx:108` のチップ、`digest/high_threat_digest.py:147` の `OTHER_CHANNELS` (l.95 は alert と vuln を除くのに「その他」に vuln が無い)、`discord_brief.py:39` の表示名にもある。
 - 変更:
-  1. `_ALLOWED_CHANNELS` を消し、`channel_registry` の全 id + 過去の値 (`grok_daily`) から作る関数 `known_channel_ids()` にする。
+  1. `_ALLOWED_CHANNELS` を消し、`src/tools/channel_registry.py` の既存の `known_channel_ids()` に過去の値 `{"grok_daily"}` を足した集合で判定する。判定は `_build_facets` の中で行う (browse・検索・事象ニュースが共有する)。
   2. 未知の値は 400 (`{"detail": "unknown channel"}`)。無視して全件を返さない。
   3. `HistoryPage` のチップは `useChannels()` から作る。`OTHER_CHANNELS` と表示名は registry の label を使う (`vuln` を含める)。
 - データの移行: なし。
-- テスト: `tests/unit/test_articles_feed.py::test_every_registry_channel_filters` (registry の各 id で、返る行の posted_channel がその id だけ)、`::test_unknown_channel_is_rejected`。
+- テスト: `tests/unit/test_articles_feed.py` (新規)`::test_every_registry_channel_filters` (registry の各 id で、返る行の posted_channel がその id だけ)、`::test_unknown_channel_is_rejected`。
 - 確認: `curl -s 'http://127.0.0.1:8001/api/v1/articles?channel=vuln&limit=50'` の posted_channel が vuln だけ。
 - 戻し方: revert。
 - 完了の条件: 上の 2 テストが成功。
@@ -876,7 +878,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 現状 (2026-12-27、86 組を写しの絞り込み関数と運用 API で比較): category / 重要度 / 関係 / 期間 / intent / pir / actor は写しの期間内で欠けが 0。検索は写しが見出し+要点 (平均 202 字) しか見ないため大きく欠ける (運用の上位 100 件のうち写しにある事象で: 「ransomware」85、「脆弱性」52、「中国」38、「Fortinet」47/65、「CVE-2025」49/53 が落ちる)。ベンダーは写しが部分一致、運用が完全一致で、「Linux」は写しに 19 件多い。
 - 原因: `frontend/src/api/mirrorEventsFilter.ts` `matchesSearch` は headline + preview のみ。運用は事象の全版の見出しと本文 + 構成記事の題・要約・本文 (`repo_eventnews.py:315`)。
 - 変更:
-  1. `export_mirror.py` が `data/api/eventnews_search.json` (`{id: text}`) を書き出す。中身は公開済みの欄だけ (見出し、news の本文、構成記事の題と要約)。約 31MB なので 1 ファイルでなく `shard_index` と同じ束にする。試した近似で上の 5 語は 91 / 93 / 97 / 42(65 中) / 50(53 中) まで戻る (残りは記事の本文にだけある語で、写しは本文を持たない)。
+  1. `export_mirror.py` が事象ごとの検索用の文 (`{id: text}`) を作る。中身は公開済みの欄だけ (見出し、news の本文、構成記事の題と要約)。1 件ずつ `_gate` に通し、`_write_shards(out, "eventnews-search", texts, 64)` で `shards/eventnews-search/<NNN>.json` に書く (`SHARD_COUNTS` に `"eventnews-search": 64`。約 31MB)。`mirrorShards.ts` の `ShardKind` に足し、画面は最初の検索のときに全束を読む。M6 に family `shard:eventnews-search` (木は `{"kind":true,"shard":true,"count":true,"items":{"id":true,"item":true}}`) を `families.json` と `mirror_allow.json` に足す。試した近似で上の 5 語は 91 / 93 / 97 / 42(65 中) / 50(53 中) まで戻る (残りは記事の本文にだけある語で、写しは本文を持たない)。
   2. 検索欄に写しでは「本文は対象外」と 1 行出す。
   3. ベンダーの一致を完全一致 (大文字小文字を無視) にする。
   4. 記事の検索 (`matchesArticleSearch`) は現状のまま (本文を持たない)。
@@ -885,7 +887,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 確認: 写しで「Fortinet」を検索し、運用の結果と件数を比べる。
 - 戻し方: revert と再配信。
 - 完了の条件: 本文だけに一致する分を除いて欠けが無い。
-- 利用者の判断: 束の容量 (約 31MB) を配信に足すか。推奨は足す。
+- 利用者の判断: 決定 (2026-12-27): 束 (約 31MB) を配信に足す。
 - コミット: `feat(mirror): search the published event text`
 
 ## SF-31 STIX の同じ id の中身が書き出しごとに違う
@@ -903,32 +905,37 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - 確認: `uv run pytest tests/unit -k stix`。
 - 戻し方: revert。
 - 完了の条件: 同上。
-- 利用者の判断: 組織主題 (threat-actor) にも uses / targets を張るか。推奨は今のまま (帰属が弱い) で仕様に書く。
+- 利用者の判断: 決定 (2026-12-27): 組織主題には張らない (今のまま)。仕様に書く。
 - コミット: `fix(stix): keep shared objects stable across exports`
 
 ## SF-32 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる
-- 重大度・規模: HIGH・M　依存: M7、SF-13 (`staticEndpoints.json`)
+- 重大度・規模: HIGH・M　依存: M7 の `QueryState`、SF-13 (`staticEndpoints.json`)。束 0-12 で入り、`useCapability` はまだ無い
 - 現状 (2026-12-27、写しで操作): `/app/intel/threats` の 国・系統・JP・高 を選ぶと `snapshot` / `threats` が 501 になり、アクター 0 件と表示する (失敗の表示なし)。`/app/map` は 全期間・地政学・ランサム・その他・報道・台帳・発生時刻・全件・高のみ・地域・セクター別 の 11 操作が 501 で、「地図データの取得に失敗しました: 501」と空のランキングになる。
 - 原因: 写しは書き出した URL の組だけを持つが、画面は全部の選択肢を出す。
 - 変更:
   1. 脅威アクター: static では `mirrorFetch` が `threats?time=T` の全件を読み、`nation` / `family` はアクター行の欄でブラウザ側で絞る (`snapshot` も同じ)。`JP`・`高` は記事単位の絞り込みで再現できないので static では出さない。
-  2. 地図: `staticEndpoints.json` にある組になる選択肢だけを有効にする (`useCapability().isExported(url)`)。無い選択肢は押せない表示にし「公開版には含まれません」を添える。
+  2. 地図: `staticEndpoints.json` にある組になる選択肢だけを有効にする。判定は新規 `frontend/src/api/isExported.ts` の `isExported(url: string): boolean` (JSON を params の直積に展開した集合に含まれるか)。`import.meta.env.VITE_MIRROR === "1"` のときだけ使う。無い選択肢は押せない表示にし「公開版には含まれません」を添える。
+  2b. ランサム (30 日) を書き出しに足す。`staticEndpoints.json` に次の 3 本を足す (`params` は `{}`)。引数の順は `frontend/src/api/geo.ts` の組み立てと同じにする。
+      `/api/v1/geo/cyber-map?days=30&threat_class=ransomware&source_status=all&min_importance=medium_up&pmesii=all&time_basis=report`
+      `/api/v1/geo/sub-country-points?days=30&threat_class=ransomware&source_status=all&min_importance=medium_up&time_basis=report`
+      `/api/v1/geo/trend?days=30&threat_class=ransomware&group_by=country&domain=cyber&source_status=all&min_importance=medium_up&pmesii=all`
+      ランサム選択中の国の記事とセクター別の推移は書き出さない (`QueryState` が「この版では…表示できません」を出す)。
   3. どちらも M7 の `QueryState` で失敗を表示する。
 - データの移行: なし。
-- テスト: `mirrorFetch.test.ts::threats nation filter is applied client side`、`MapPage.test.tsx::static disables unexported facets`。
+- テスト: `mirrorFetch.test.ts::threats nation filter is applied client side`、`MapPage.test.tsx::static disables unexported facets`、`isExported.test.ts::ransomware 30 days is exported`。
 - 確認: 写しで全部の操作をして 501 が 0 件。
 - 戻し方: revert と再配信。
 - 完了の条件: 同上。
-- 利用者の判断: 地図の「ランサム」「全期間」を書き出しに足すか。推奨はランサム (30 日) だけ足す。
+- 利用者の判断: 決定 (2026-12-27): ランサム (30 日) だけ書き出しに足す。「全期間」は足さない。
 - コミット: `fix(mirror): filter actors client side and disable unexported map facets`
 
 ## SF-33 狭い画面 (390px) で一部の画面がはみ出す
 - 重大度・規模: LOW・S　依存: なし
 - 現状 (2026-12-27、390×844): 公開の標準面は全画面で問題なし。写し: 週刊深掘りの長い URL が切れて横に動く (160px)、根拠の画面の日時が 73px はみ出す。運用: 深掘りの URL (313px)、情報フローの「削除」ボタンが画面外 (65px)、ジョブの時間軸のラベルが切れる (25px)。地図の目印は対象外。
 - 原因: 長い URL に折り返しが無い。横並びの行が縮まない。
-- 変更: markdown 本文のリンクに `break-all`、行に `flex-wrap` / `min-w-0` を足す (該当 4 画面)。
+- 変更: markdown 本文のリンクに `break-all`、行に `flex-wrap` / `min-w-0` を足す。対象は `pages/DeepDivePage.tsx` (URL)、`components/tabs/SynthesisTab.tsx` の根拠の画面 (日時)、`pages/FlowPage.tsx` (ルールの「削除」の行)、`pages/jobs/JobTimeline.tsx`・`timelineParts.tsx` (ラベル)。
 - データの移行: なし。
-- テスト: `frontend/e2e` があれば 390px で `main.scrollWidth <= clientWidth` を見る。無ければ手で確認。
+- テスト: 自動の試験は足さない (`frontend/e2e` は無い)。手で確認する。
 - 確認: 上の画面を 390px で開く。
 - 戻し方: revert。
 - 完了の条件: 上の 5 箇所で横に動かない。
@@ -936,13 +943,13 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - コミット: `fix(ui): wrap long links and rows on narrow screens`
 
 ## SF-34 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない
-- 重大度・規模: MEDIUM・S　依存: SF-13
+- 重大度・規模: MEDIUM・S　依存: なし (束 0-11 で SF-13 より先に入る。`SCREEN_ENDPOINTS` を直接直す)
 - 現状 (2026-12-27、書き出し済みの全 `data/api/*.json` を走査): 記事一覧のファイル 185 本のうち 85 本に、詳細の束に無い行がある (2,965 行中 944 行)。874 行は写しの期間 (30 日) より古い。70 行 (30 記事) は `analysis_only` で、`export_mirror.py:640` の「配信していない分析専用の行は写さない (公開の方針)」に反して題と要約が公開されている。どちらもクリックするとサイドピークが取得に失敗する。`articles.json` (7,488 行) は欠け 0。事象の構成記事も 11,245 中 3,787 が束に無い。
 - 原因: `SCREEN_ENDPOINTS` の `/api/v1/articles?…` は API の応答をそのまま書き出し、期間と `analysis_only` の絞り込み (`_fetch_articles`) を通らない。`mirrorFetch` は全件の `articles.json` よりこのファイルを先に読む。
 - 変更:
-  1. `export_mirror.py` の `SCREEN_ENDPOINTS` から `/api/v1/articles?…` を全部消す (SF-13 の `staticEndpoints.json` にも入れない)。写しは `fallbackArticles` が `articles.json` から作る。`limit=5&include_summary=1` の widget 用も同じ (`include_summary` は対応済み)。
-  2. `fallbackArticles` が対応していない指定が残る場合は `ARTICLES_FALLBACK_SUPPORTED` に足す。
-  3. 事象の構成記事と根拠のリンクは、束に無い id では出典 URL へのリンクにする (「公開版に詳細はありません」)。
+  1. `export_mirror.py` の `SCREEN_ENDPOINTS` から `/api/v1/articles?…` を全部消し、使われなくなる `_ARTICLE_CATEGORIES`・`_ARTICLE_SEVERITY_QUERIES` も消す (後の SF-13 の `staticEndpoints.json` にも入れない)。写しは `fallbackArticles` が `articles.json` から作る。`limit=5&include_summary=1` の widget 用も同じ (`include_summary` は対応済み)。
+  2. 消す URL の指定 (category、min_severity、relevant_only、include_strategic、limit、include_summary) は `ARTICLES_FALLBACK_SUPPORTED` に全部ある。足さない。
+  3. 事象の構成記事: `export_mirror.py` が事象の詳細の `members[]` に `has_detail: bool` (記事の束に id があるか) を足す。`frontend/src/api/eventnews.ts` の `EventNewsMember` に `has_detail?: boolean` を足し、`false` なら出典 URL へのリンクと「公開版に詳細はありません」にする。ほかの根拠のリンクは変えない。
 - データの移行: なし。
 - テスト: `tests/unit/test_mirror_anonymous_export.py::test_every_listed_article_has_a_detail_and_is_not_analysis_only`、`mirrorFetch.test.ts::article facets are served from the full list`。
 - 確認: 書き出し後、全ファイルの `article_id` を束と照合して一覧の欠けが 0、`analysis_only` が 0。
@@ -1100,7 +1107,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ```
 **`/api/v1/runtime-flags`**
 ```json
-{"auth_available":true,"authenticated":true,"read_only":true,"remote_write":true}
+{"auth_available":true,"authenticated":true,"read_only":true,"remote_write":true,"static":true,"public_site_origin":true}
 ```
 **`/api/v1/spotlight`**
 ```json
@@ -1136,7 +1143,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 ```
 **`shard:eventnews-detail`**
 ```json
-{"count":true,"items":{"id":true,"item":{"best_source_tier":true,"change_kind":true,"corroboration":{"media":true,"tier":true},"first_reported_at":true,"id":true,"importance":true,"independent_sources":true,"last_reported_at":true,"members":{"account_class":true,"article_id":true,"contributed_new_facts":true,"feed_title":true,"index":true,"joined_at":true,"published_at":true,"source_tier":true,"summary":true,"title":true,"url":true},"metadata":{"entities":{"affected":{"*":{"products":true,"vendors":true}},"cvss":{"*":{"score":true,"severity":true}},"omitted":true,"type":true,"values":{"articles":true,"value":true}},"facets":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"judgement":{"category":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"channel":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent_confidence":{"articles":true,"value":true},"pmesii":{"articles":true,"axis":true},"stance":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"texts":{"items":{"source_index":true,"text":true},"label":true},"victim_country":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"victim_sector":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true}},"subject_actors":{"articles":true,"id":true,"label":true}},"news":{"bluf":true,"caveats":{"paragraph":true,"section":true,"source_index":true,"text":true},"discrepancies":{"paragraph":true,"section":true,"source_index":true,"text":true},"facts":{"paragraph":true,"section":true,"source_index":true,"text":true},"fidelity":{"checked":true,"missing":{"type":true,"value":true}},"generated_at":true,"headline":true,"history":{"generated_at":true,"version":true},"key_points":true,"model":true,"resolved_ids":true,"unknowns":true,"version":true},"note":true,"related":{"children":{"id":true,"headline":true,"member_count":true,"last_reported_at":true},"parent":{"id":true,"headline":true,"member_count":true,"last_reported_at":true}},"state_media_count":true,"status":true,"unclassified_sources":true}},"kind":true,"shard":true}
+{"count":true,"items":{"id":true,"item":{"best_source_tier":true,"change_kind":true,"corroboration":{"media":true,"tier":true},"first_reported_at":true,"id":true,"importance":true,"independent_sources":true,"last_reported_at":true,"members":{"account_class":true,"article_id":true,"contributed_new_facts":true,"feed_title":true,"has_detail":true,"index":true,"joined_at":true,"published_at":true,"source_tier":true,"summary":true,"title":true,"url":true},"metadata":{"entities":{"affected":{"*":{"products":true,"vendors":true}},"cvss":{"*":{"score":true,"severity":true}},"omitted":true,"type":true,"values":{"articles":true,"value":true}},"facets":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"judgement":{"category":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"channel":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"intent_confidence":{"articles":true,"value":true},"pmesii":{"articles":true,"axis":true},"stance":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"texts":{"items":{"source_index":true,"text":true},"label":true},"victim_country":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true},"victim_sector":{"key":true,"label":true,"values":{"articles":true,"value":true},"vocab":true}},"subject_actors":{"articles":true,"id":true,"label":true}},"news":{"bluf":true,"caveats":{"paragraph":true,"section":true,"source_index":true,"text":true},"discrepancies":{"paragraph":true,"section":true,"source_index":true,"text":true},"facts":{"paragraph":true,"section":true,"source_index":true,"text":true},"fidelity":{"checked":true,"missing":{"type":true,"value":true}},"generated_at":true,"headline":true,"history":{"generated_at":true,"version":true},"key_points":true,"model":true,"resolved_ids":true,"unknowns":true,"version":true},"note":true,"related":{"children":{"id":true,"headline":true,"member_count":true,"last_reported_at":true},"parent":{"id":true,"headline":true,"member_count":true,"last_reported_at":true}},"state_media_count":true,"status":true,"unclassified_sources":true}},"kind":true,"shard":true}
 ```
 **`public:index.json`**
 ```json

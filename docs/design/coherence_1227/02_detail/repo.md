@@ -4,7 +4,7 @@
 > 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
 ## 要約 (10 行)
-- 対象: RP-01〜RP-25 (25 件。23〜25 は 5 巡目 で追加。付録 A〜E は全数調査の表)。行番号は main e04164b4 (2026-12-27 確認)。
+- 対象: RP-01〜RP-25 (25 件。23〜25 は 5 巡目で追加。付録 A〜E は全数調査の表)。行番号は main e04164b4 (2026-12-27 確認)。
 - 仕組み: M11 (置き換えの完了の定義) と M12 (緑の基準線) を全部書いた。
 - main の単体テストは 45 件が本当に失敗し、6 件が環境依存で失敗する。全件の直し方を下の表に書いた。
 - 多くは 12-25 の「旗の焼き込み」でテストと script を直さなかったもの。
@@ -13,7 +13,8 @@
 - AGENTS.md は節番号 (§1〜§14) を変えずに短くする。
 - ブランチの掃除は bundle を作ってから行う (戻せる)。
 - ファイルの分割は計画しない。大きさが増えないことだけをテストする。
-- 利用者の判断: 7 件 (末尾の一覧)。充足率の監視 2 本が 12-23 から止まっている (RP-23)。
+- 利用者の判断: 7 件 (末尾の一覧)。12-27 にすべて推奨を採用で決定。充足率の監視 2 本が 12-23 から止まっている (RP-23)。
+- 束と順番は [03_procedure.md](../03_procedure.md) が正。末尾の「作業の順」は依存の説明。
 
 ## M11 置き換えの完了の定義 の仕様
 ### 目的
@@ -218,6 +219,7 @@ ruff: `uv run ruff format src tests`、`uv run ruff check --fix src tests` の�
 | flags FL-02 | §13 | 統合の表の triage の fallback の欄と「緊急 rollback」の節を FL-02 の文に置き換える。新しい rollback の文は §13 に残す (下の表の「旧 rollback」は移さない) |
 | flags FL-03 / models LM-12 | §2 | モデル割当の段落: 上の訂正表 187-193 の文。`MODEL_TIERS_CONFIG_DB=0` の記述は残る (FL-03 が container に渡す) |
 | models LM-12 | §2 | 同上 (モデル名を書かない) |
+| data DA-24 | §7 | 「事象のメンバー行と `merged_into` を書き換える操作は `ui/services/eventnews_merge_undo.py` と `scripts/retro_split_events.py` だけを通す」 |
 | data DA-13 | §11 | 上の訂正表 633 の文。§11 の「画面の一覧」を移すときもこの 1 文は残す |
 | jobs M3 | §7 | 「新しい見張りは heartbeat の文字列を足さない。`src/ops/findings.py` の Monitor として key・重要度・条件・直し方を書いて登録する。」 |
 | jobs JB-01 / host M4 | §7・§14 | JB-01 の段落 (§7)。§14 は 1 行の参照 |
@@ -293,7 +295,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 確認: 同 test が成功
 - 戻し方: revert
 - 完了の条件: 成功
-- 利用者の判断: (a) hunk を戻す (推奨) / (b) skeleton・seed rubric に条件つきの文を足し、DB に新しい版を作る (DB write の承認が要る)
+- 利用者の判断: hunk を戻す (12-27 に推奨を採用)。DB の版は作らない
 - コミット: `fix(prompts): restore ground_incremental seed parity`
 
 ## RP-04 自動の関門が無い
@@ -306,7 +308,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 確認: わざと失敗する test を stage して commit が止まる
 - 戻し方: `git config --unset core.hooksPath`、workflow を削除
 - 完了の条件: hook 有効・CI 成功
-- 利用者の判断: CI を有効にするか (推奨: はい。公開リポなので無料) / hook だけ
+- 利用者の判断: CI を有効にする (12-27 に推奨を採用)。hook の有効化と push は実行の時に承認を取る
 - コミット: `ci: add git hooks and workflow`
 
 ## RP-05 テストが外部と通信する
@@ -397,7 +399,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 確認: `wc -l AGENTS.md` ≤ 350
 - 戻し方: revert
 - 完了の条件: 同左
-- 利用者の判断: 上限 350 行 (推奨) / 500 行
+- 利用者の判断: 上限 350 行 (12-27 に推奨を採用)
 - コミット: `docs: restructure AGENTS.md`
 
 ## RP-12 置き換えた物が残る
@@ -422,14 +424,14 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
   1. `git bundle create <リポ外の場所>/kuebiko-refs-1227.bundle --all` と `git bundle verify`。stash は `git branch archive/stash-geo-v2 stash@{0}` を作ってから bundle する。
   2. 各 worktree で `git -C <path> status --porcelain` が空であることを確かめる。`data/`・`.env` があれば中身を確かめる (ignore されるので status に出ない)。
   3. `git worktree unlock` (locked のみ) → `git worktree remove <path>` (`--force` は使わない) → `git worktree prune`。
-  4. ledger T7 の verdict ごと:「superseded」「merged before history rewrite」→ `git branch -D <name>`。「research archive」→ `git tag archive/<name> <name>` の後に `git branch -D <name>`。「keep」は残す。
+  4. 付録 E の「判定」ごと:「superseded」と「bundle の後に削除」→ `git branch -D <name>`。「research archive」→ `git tag archive/<name> <name>` の後に `git branch -D <name>`。「keep」は残す。付録 E は 12-27 の値なので、実行の前に枝の一覧と ahead を数え直す。表に無い枝は消さない。
   5. `backup/pre-sanitize-*` は bundle の確認後、30 日たったら消す。push しない。archive タグも push しない。
 - データの移行: なし
 - テスト: —
 - 確認: `git branch | wc -l` が 5 前後、`git worktree list` が 1-2 行
 - 戻し方: `git fetch <bundle> <ref>:<ref>`
 - 完了の条件: 同左
-- 利用者の判断: 掃除するか (推奨: 上の手順で実施)
+- 利用者の判断: 掃除する (12-27 に推奨を採用)。実行の時に承認を取る
 - コミット: commit なし
 
 ## RP-14 使われていない script
@@ -441,12 +443,13 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
   2. 移す前に 1 本ずつ `grep -rn "<stem>" src tests config scripts docs AGENTS.md` を行う。test が import していれば import path も直す。src の docstring の言及は path を直す。
   3. shell・compose・LaunchAgent が呼ぶ path は動かさない。
   4. `pyproject.toml` の ruff と script 検査の対象から `scripts/archive/` を外す。
+  5. 束 0〜4 の項目が使う script (`retro_victim_country_fill.py`、`backfill_weekly_synthesis.py`、`replay_seed_cluster_filter.py` ほか設計書に出る名前) は、使い終わるまで動かさない。移したら設計書と `docs/` の path も直す。
 - データの移行: なし
 - テスト: M11 の script 検査
 - 確認: `uv run pytest tests/unit`、`bash -n scripts/*.sh`
 - 戻し方: revert
 - 完了の条件: top-level は運用と test 対象だけ
-- 利用者の判断: 移すか (推奨: はい。消さずに移す)
+- 利用者の判断: 移す。消さない (12-27 に推奨を採用)
 - コミット: `chore(scripts): archive one-off scripts`
 
 ## RP-15 文書の状態が実装と違う・リンク切れ
@@ -473,7 +476,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 確認: `--tree` の件数が 0
 - 戻し方: revert
 - 完了の条件: 0 件
-- 利用者の判断: 公開履歴の書き換え: (a) しない。今後だけ直す (推奨。語句だけでは弱い) / (b) 書き換えて force push
+- 利用者の判断: 公開履歴は書き換えない。今後だけ直す (12-27 に推奨を採用)
 - コミット: `fix(docs): use neutral wording`
 
 ## RP-17 home の path が 2 行
@@ -493,13 +496,13 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 重大度・規模: LOW・S　依存: なし
 - 現状: script 16 本と `*.bak`・`.env.bak.*` (12-27)。
 - 原因: 作業場所が決まっていない。
-- 変更: 1. 利用者の確認後、script を `data/scratch/1227/` へ移す。2. `*.bak` は中身を確認して消す。`prompts/_persona_local.j2` は残す。3. §14 に「使い捨ての script は `data/scratch/` に置く」を足す。
+- 変更: 1. 利用者の確認後、script を `data/scratch/1227/` へ移す。2. `*.bak` は利用者の確認後に消す。`.env.bak.*` は秘密を含むので開かない (中身を出力しない)。利用者が消す。`prompts/_persona_local.j2` は残す。3. §14 に「使い捨ての script は `data/scratch/` に置く」を足す。
 - データの移行: なし
 - テスト: —
 - 確認: `git status --porcelain` が意図したものだけ
 - 戻し方: 移したファイルを戻す (消した .bak は戻らないので先に bundle か copy)
 - 完了の条件: 同左
-- 利用者の判断: 16 本を残すか (推奨: 全部 data/scratch/ へ)
+- 利用者の判断: 16 本は全部 `data/scratch/` へ移す (12-27 に推奨を採用)
 - コミット: commit は AGENTS.md の 1 行のみ: `docs: add scratch script rule`
 
 ## RP-19 大きいファイル
@@ -543,14 +546,14 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 
 ## RP-22 利用者の判断待ちが散らばる
 - 重大度・規模: LOW・S　依存: 全台帳
-- 現状: ledger T9b。
+- 現状: 判断待ちが次の文書に散らばる (12-27): ledger_semantic_grounding_design (11-18、未実装)、ledger_upstream_fixes §11 の掃除の承認、sir_pir_s26_decisions (11-10)、event_identity_reading_v3_proposal (11-28)、accuracy_targets §7、design/structure_redesign_1212、design/feature_consolidation_1218 (配備の承認)、intelligence_requirements_layering §5、dashboard_redesign の残り、pir_brief_design §7、handoff/antigravity_migration_1219 §5、design/coherence_1227、s27_teacher_plan、pir_concept_llm_judge D、overdue_shadow_flags_1212、replay_prereg の各線。付録 C の「pending decision」の行も同じ。
 - 原因: 一覧が無い。
 - 変更: 1. `docs/open_decisions.md` を作る。列 = 日付・問い・推奨・元の文書。2. 決まったら行を消し、元の文書に結果を書く。3. §14 の引き継ぎの項にこの file を足す。
 - データの移行: なし
 - テスト: `test_md_links`
 - 確認: file がある
 - 戻し方: revert
-- 完了の条件: T9b の全項目が載る
+- 完了の条件: 上の一覧の全項目が、載るか、決定済みとして元の文書に結果がある。本設計で決めたもの ([04_decisions.md](../04_decisions.md)、flags FL-01・FL-08) は載せない
 - 利用者の判断: なし
 - コミット: `docs: add open decisions list`
 
@@ -565,7 +568,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 確認: test が直す前は失敗、直した後は成功。次の週次監査で 2 指標の母集団が 0 でない。
 - 戻し方: revert
 - 完了の条件: 同上
-- 利用者の判断: なし (反映は次の deploy。承認)
+- 利用者の判断: なし (束 0-0 はリポの中だけで終わる。本番への反映は束 0-5 の配備。承認。「次の週次監査」の確認もその後)
 - コミット: `fix(audit): pass fill-rate population as keyword`
 
 ## RP-24 運用の文書の記述が実装と違う
@@ -585,13 +588,13 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 重大度・規模: MEDIUM・S　依存: なし
 - 現状: main の全 commit の作者と committer が gmail.com のアドレス (値はここに書かない)。origin/main にも出ている。
 - 原因: git の `user.email` が個人のアドレスのまま公開に切り替えた。
-- 変更: 1. このリポの `git config user.email` を GitHub の noreply アドレスにする (ホストの設定・利用者が行う)。2. pre-push の検査 (RP-04) に、push する commit の author/committer が `@users.noreply.github.com` でなければ止める行を足す。3. GitHub の設定「Block command line pushes that expose my email」を入れる (利用者)。
+- 変更: 1. このリポの `git config user.email` を GitHub の noreply アドレスにする (ホストの設定・利用者が行う)。これは 2 の検査を有効にする前に行う。設定の前に作った未 push の commit があると 2 が止めるので、先に push する (承認) か作者を直す。2. pre-push の検査 (RP-04) に、push する commit の author/committer が `@users.noreply.github.com` でなければ止める行を足す。3. GitHub の設定「Block command line pushes that expose my email」を入れる (利用者)。
 - データの移行: なし
 - テスト: `tests/unit/test_push_guard_tree.py::test_rejects_non_noreply_author` (一時 repo)
 - 確認: `git log -1 --format=%ae` が noreply
 - 戻し方: config を戻す
 - 完了の条件: 以後の commit が noreply
-- 利用者の判断: 過去の履歴: (a) そのまま (推奨。アドレスは既に公開され、取り消せない) / (b) 書き換えて force push
+- 利用者の判断: 過去の履歴はそのまま (12-27 に推奨を採用)
 - コミット: `chore: require noreply author on push`
 
 ## 作業の順
@@ -606,17 +609,19 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | 7 | 他の台帳の削除 (M11) → RP-12, 14, 11 | 消してから文書を縮める | なし |
 | 8 | RP-13, 18 | 全部 main に入った後 | ホスト (承認) |
 
-## 利用者の判断 (7 件)
-0. commit のメールアドレス (RP-25)。推奨: 今後だけ noreply にする。
-1. CI を有効にする (RP-04)。推奨: はい。
-2. AGENTS.md の上限 (RP-11)。推奨: 350 行。
-3. ブランチ掃除 (RP-13)。推奨: bundle の後に実施。
-4. script の移動と未追跡 16 本 (RP-14, 18)。推奨: 移す。消さない。
-5. 公開済みの語句の履歴書き換え (RP-16)。推奨: しない。
-6. ground_incremental (RP-03)。推奨: hunk を戻す。
+## 利用者の判断 (7 件、12-27 にすべて推奨を採用で決定)
+0. commit のメールアドレス (RP-25): 今後だけ noreply にする。
+1. CI を有効にする (RP-04)。
+2. AGENTS.md の上限 (RP-11): 350 行。
+3. ブランチ掃除 (RP-13): bundle の後に実施。
+4. script の移動と未追跡 16 本 (RP-14, 18): 移す。消さない。
+5. 公開済みの語句の履歴書き換え (RP-16): しない。
+6. ground_incremental (RP-03): hunk を戻す。
 
-## 2 巡目の調査 からの訂正
-- AGENTS.md §12 の read の関門名 `READ_ONLY_GET_DENYLIST` は存在しない (実際は allowlist)。2 巡目の調査 の後に確認し、ledger T4 に追記した。
+利用者が自分で行う操作: `git config user.email` を noreply にする、GitHub の「Block command line pushes that expose my email」を入れる (RP-25)。hook の有効化・push・枝と worktree の削除は、実行の時に承認を取る。
+
+## 2 巡目の調査からの訂正
+- AGENTS.md §12 の read の関門名 `READ_ONLY_GET_DENYLIST` は存在しない (実際は allowlist)。2 巡目の調査の後に確認し、ledger T4 に追記した。
 - RP-12: `tail_gate.MAX_RESAMPLES` は eventnews 側だけ未使用。spotlight の同名の定数は使用中で残す。
 
 ## 付録 A: AGENTS.md の誤り・古い記述 (行番号は main e04164b4)
@@ -721,7 +726,6 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 ## 付録 B: 運用の文書の誤り・古い記述 (RP-24)
 | 文書 | 行 | 記述 | 判定 | 直し方・根拠 |
 |---|---|---|---|---|
-|  | 文書 | rows | false | unverifiable |
 | README.md | 19 | 解析は既定ローカル。外部(Anthropic)は明示割当時のみ、embeddingは常にローカル | outdated | 外部は anthropic:/claudecode:/登録接続先。割当は API (POST /api/v1/model-tiers) |
 | README.md | 37 | fast=要約/triage/抽出、reasoning=総括ナラティブやACH、embedding | outdated | ティアは5つ (reasoning/narrative/fast/dialog/embedding)。ナラティブはnarrative |
 | README.md | 52 | synthesisは日次/週次/月次 | outdated | 日次/週次。月次は2026-09-29廃止 |
@@ -836,6 +840,8 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | model_tier_architecture.md | 236 | PREFIX_TRAINED_MODELS / EVIDENCE_TRAINED_MODELSに追加 | outdated | 追加先は model_registry |
 
 ## 付録 C: 状態を直す文書 (RP-15)
+「pending decision」の行のうち、本設計で処置が決まった旗 (flags FL-01・FL-08。例: `LEDGER_SEED_CLUSTER_FILTER` は削除) は、判断待ちにせず結果の行を足す。
+
 | 行うこと | 文書 | 根拠 |
 |---|---|---|
 | add result line | assign_noprobe.md | ASSIGN_PROBE_FEATURE removed 12-19 (was prod 0) |
@@ -966,7 +972,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | pending decision (=1 adoption check left open) | summary_embed_fill_replay.md | SUMMARY_EMBED_FILL absent from code env reads |
 | pending decision (AXES_LOW_JP_BREACH; coherence flags.md says line 3 failed, set off) | delivery_audit_fixes_1128.md | DEDUP_VICTIM_PRIMARY/ROOT_DELIVERED unified always-on 12-25; AXES_LOW_JP_BREACH shadow, 12-05 passed |
 | pending decision (I-4 reconfirm with committed line) | dedup_rule_i2_i4.md | DEDUP_RULE_SHADOW baked (was prod 1); I-4 not applied |
-| pending decision (P1 14-day judgement due today) | vuln_notability_1213.md | no flag; live in src/cti/vuln_notability.py |
+| pending decision (P1 14-day judgement due 12-27) | vuln_notability_1213.md | no flag; live in src/cti/vuln_notability.py |
 | pending decision (adopt v5 as teacher/record; doc asks user) | per_org_record_v5_pilot.md | not productionised |
 | pending decision (both overdue) | semantic_gates_v1.md | ARTICLE_SCOPE_GATE, CLAIM_DIRECTION_PROBE shadow, 12-12 passed |
 | pending decision (first round 12-01 passed, not run) | geo_leadlag_monthly.md | HOSTILE_FETCH_POLICY prod 1; only a dry run 11-06 in data/eval |
@@ -978,7 +984,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | pending decision (overdue) | seed_probe_confirm_1203.md | LEDGER_SEED_PROBE shadow 12-12 passed |
 | pending decision (overdue) | semantic_gates_v2.md | ARTICLE_SCOPE_GATE shadow 12-12 passed |
 | pending decision (overdue) | translate_slots_1212.md | TRANSLATE_IDENTIFIER_SLOTS / QUANTITY_SLOTS prod 0 shadow, 12-19 passed |
-| pending decision (replay due tomorrow) | o3_alerts.md | no flag; O3-ALERT-REPLAY planned, due 12-28 |
+| pending decision (replay due 12-28) | o3_alerts.md | no flag; O3-ALERT-REPLAY planned, due 12-28 |
 | pending decision (round-2 judging overdue) | jp_victim_importance_floor.md | JP_VICTIM_IMPORTANCE_FLOOR shadow, judging, 12-12 passed |
 | pending decision (run or drop; date passed) | cnru_translate.md | TRANSLATE_FIDELITY_GATE ident final; no run found (plan ledger planned, due 12-11) |
 | pending decision (run or mark superseded) | thin_body_s.md | SW to s26/s27 done |

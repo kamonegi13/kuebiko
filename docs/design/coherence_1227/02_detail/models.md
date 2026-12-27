@@ -13,7 +13,7 @@
 7. 利用者の判断: S 枠の維持 (LM-01)、古い render の削除 (LM-06)、救済の再判定の省略 (LM-08)、pair_judge_v3 の学び直し (LM-09)、判断分類器の文面 (LM-10)、モデルの削除 (LM-12)。
 8. DB への追加は llm_usage の 2 列だけ (追加のみ、NULL 可)。
 9. 前提: M4 の `scripts/prod_pause.sh` は host の設計 (HO-03) が定める: `prod_pause.sh [--max-minutes N] [--reason TEXT] [--allow-skip JOB_ID]... [--dry-run] -- CMD`。
-10. 実装の順は末尾。本番への反映はすべて利用者の承認の後。
+10. 実装の順は末尾。本番への反映はすべて利用者の承認の後。各項目の「利用者の判断」は推奨を 2026-12-27 に採用した ([04_decisions.md](../04_decisions.md) §1)。聞き直さない。
 
 ---
 
@@ -90,7 +90,7 @@ ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS prompt_ref TEXT;
 ```
 SQLite: `src/storage/repo_base.py` の `_LLM_USAGE_LOCAL_COLUMNS` (:21) に `("prompt_sha","TEXT")`, `("prompt_ref","TEXT")` を追加。索引は作らない。
 
-対象外: `decision_probe` の logprob の問いは `LLMClient` を通らず `llm_usage` も書かない。この設計では変えない。
+対象外: `decision_probe` の logprob の問いは `LLMClient` を通らない。`record_probe_usage` が `llm_usage` に行を書く (`provider='ollama-probe'`) が、`prompt_sha` と `prompt_ref` は付けない。この設計では変えない。
 
 ### 呼び出し元ごとの prompt_ref
 各呼び出しを `with prompt_scope(...)` で囲む。行番号は目安。行の中の実際の template 名が下と違うときは、コードが `_render` / `get_template` に渡す名前を使う (名前の規則は同じ)。
@@ -143,6 +143,8 @@ SQLite: `src/storage/repo_base.py` の `_LLM_USAGE_LOCAL_COLUMNS` (:21) に `("p
 | eventnews/discrepancy_check.py:255 | eventnews/discrepancy_check.j2 | - |
 
 `llm_fallback.py` の包み (97/111/233/262/283/312) は内側へ渡すだけなので囲まない。
+
+LM-06・LM-07 で消す呼び出しがコミットの時点で残っている場合は、`test_prompt_scope_coverage` の許可リストに入れ、削除のコミットで外す。
 
 ### generation_inputs は送ったものを残す
 - 各 recorder は呼び出しを `with capture_sent() as sent:` で囲む。
@@ -245,7 +247,7 @@ def summary_caps_for(model: str) -> SummaryCaps
 ```sql
 SET statement_timeout='20s';
 SELECT step, count(*) n, count(prompt_sha) sha, count(prompt_ref) ref
-FROM llm_usage WHERE ts >= '<デプロイ時刻 ISO>' GROUP BY step ORDER BY 1 LIMIT 100;
+FROM llm_usage WHERE ts >= '<デプロイ時刻 ISO>' AND provider <> 'ollama-probe' GROUP BY step ORDER BY 1 LIMIT 100;
 ```
 完了: すべての step で n = sha = ref。
 
@@ -421,7 +423,7 @@ LM-09、LM-12 の期限の一部。
 
 ## LM-03 他の feed の SIR タグ率の低下は構成の違いで説明できる
 - 重大度・規模: LOW・S　依存: なし
-- 現状: 同じ feed・週末どうしで 61.3% → 57.6%。大きな低下は無い。5 巡目 で全 feed を見た (切替後 53 時間と、前 4 週の同じ曜日・時刻。切替後 5 件以上・前 20 件以上の 11 feed、242 件対 960 件): category の incident 4.8% → 9.1% (z=+2.8)、vulnerability 6.1% → 2.9%、importance high 5.3% → 8.7% (z=+2.1)、業種の空 44% → 51%、国の空 45% → 53%。前の週どうしでも業種の空は ±15〜24 ポイント動くので空の割合は雑音の内。incident と high の増加は前の週には無いが、年末の連休と重なる。ラベルの付け方の変化かどうかは、同じ入力を両モデルで推論しないと決まらない。
+- 現状: 同じ feed・週末どうしで 61.3% → 57.6%。大きな低下は無い。5 巡目で全 feed を見た (切替後 53 時間と、前 4 週の同じ曜日・時刻。切替後 5 件以上・前 20 件以上の 11 feed、242 件対 960 件): category の incident 4.8% → 9.1% (z=+2.8)、vulnerability 6.1% → 2.9%、importance high 5.3% → 8.7% (z=+2.1)、業種の空 44% → 51%、国の空 45% → 53%。前の週どうしでも業種の空は ±15〜24 ポイント動くので空の割合は雑音の内。incident と high の増加は前の週には無いが、年末の連休と重なる。ラベルの付け方の変化かどうかは、同じ入力を両モデルで推論しないと決まらない。
 - 原因: 短い週末の窓を平日中心の基準と比べた。
 - 変更:
   1. `src/ui/services/output_drift_watch.py` の `_ARTICLES_SQL` (:41) に `category, created_at, article_id` を足す。`Row` に `category: str, weekend: bool` を足す。weekend は `created_at` を JST にして 5 時間引いた曜日が土日。
@@ -473,13 +475,13 @@ LM-09、LM-12 の期限の一部。
   3. `render.py`: `record_generation_input` (:801-819)、`legacy = lambda` (:820)、`_llm_sections` (:695-720)、`_degraded_if_on` (:723-733)、`_WireSectionsCoT`、`cot_notes_enabled` (:245) と `_render_prompt` (:612) を削除する。`build_render_plan` は残し、`prompt=""`・`template` 引数・`cot_notes` 引数を消して `RenderPlan.prompt` 欄も削除する。削除の前に各名前を grep し、残る呼び手があれば消さない:
      `grep -rn "_llm_sections\|_degraded_if_on\|_WireSectionsCoT\|cot_notes\|_render_prompt\|plan\.prompt\|SYNTHESIS_COT_NOTES" src tests scripts config docker-compose.yml`
      (`_render_prompt` は他のモジュールに同名がある。render.py のものだけ。)
-     `SYNTHESIS_COT_NOTES` を消すなら `config/runtime_flags.yaml` の項と compose も消す。
+     `SYNTHESIS_COT_NOTES` は登録簿と compose に無い (`.env.example` の行は flags FL-02 が消す)。`cot_notes_enabled` は flags FL-11 (束 1-6) が先に消していれば対象外。
   4. `src/prompts/registry.py:184-200` の `synthesis_render` の spec、`src/prompts/sample_context.py:299-316,370` の `_SYNTHESIS_RENDER`、`src/ui/services/file_catalog.py:212-228,531-540` の 3 項、`src/synthesis/grounded/passes.py:45` の対応表の行を削除。
   5. `prompts/synthesis/render.j2`、`prompts/synthesis/render_skeleton.j2`、`config/prompts/synthesis_render_rubric.yaml` を削除。
-  6. `env_flag="SYNTHESIS_RENDER_COMPOSER"` が registry 以外に無いことを grep で確認し、あれば消す。
+  6. `env_flag="SYNTHESIS_RENDER_COMPOSER"` が registry 以外に無いことを grep で確認し、あれば消す。M1 (flags) が先に入っていれば、`config/runtime_flags.yaml` の `SYNTHESIS_RENDER_COMPOSER` の項も消し、`scripts/gen_compose_env.py` を実行し直す。
   7. `render_v9.j2` の冒頭コメント「SLOT_RENDER が on のとき」を「常時」に直す。
 - データの移行: なし。`app_config_versions` の `synthesis_render_rubric` の行は残す。
-- テスト: `tests/unit/test_slot_render_provenance.py::test_recorded_render_prompt_equals_prompt_sent`、`tests/unit/test_prompt_inventory.py::test_every_registry_spec_reaches_a_call_site`。`test_synthesis_pattern_render.py` は `render_sections` の署名が変わらなければそのまま。
+- テスト: `tests/unit/test_slot_render_provenance.py::test_recorded_render_prompt_equals_prompt_sent`、`tests/unit/test_prompt_inventory.py::test_every_registry_spec_reaches_a_call_site`。`test_synthesis_pattern_render.py` は `render_sections` の署名が変わらなければそのまま。`tests/unit/test_synthesis_cot_notes.py` の `_WireSectionsCoT` と `cot_notes` を使うテストは削除する (他のテストは残す)。
 - 確認: `uv run pytest tests/unit`、`cd frontend && npx tsc --noEmit && npx vitest run`。次の総括の後、記録の `prompt_text` の長さと sha が `llm_usage.prompt_sha` に一致する:
   ```sql
   SET statement_timeout='20s';
@@ -501,7 +503,7 @@ LM-09、LM-12 の期限の一部。
      確認: `grep -rn "eventnews/refine\.j2\|refine\.j2" src tests scripts config` が 0 件 (refine_v7.j2 の中のコメントは除く)。
   2. **detect_new_v2.j2**: `file_catalog.py:130` と `scripts/replay_detect_prefilter.py:250` だけが参照。script の `--mode prompt` の v2 の腕を消し、template と catalog の項を消す。
   3. **relevance_jp_cascade**: `dispatch.py:161,210`、`orchestrator.py:486,715,1648`、`filters.py:182,212,372` の引数 `relevance_cascade_llm`、`src/tools/triage_shadow.py` の `_relevance_jp_cascade` (:69) と関連の引数、`triage_shadow_deferred.py:53,83`、`src/cti/relevance_ml.py` のうち cascade の LLM の部分、`model_tiers.py:163-166,281,283` の step、`task_prefix.py` の該当行、`ml_s_dependency.py:61,333`、`tests/fixtures/model_tiers_current.json:15`、`model_registry_golden.json` の行、`test_relevance_ml.py` / `test_triage_shadow*.py` / `test_dispatch_triage_tier.py` の該当。
-     先に確認: `grep -rn "run_triage_shadow\|predict_jp\|load_relevance_jp_model" src scripts` で ML (LLM なし) の部分に生きた呼び手があるか。あれば ML は残し、LLM の段だけ消す。`triage_shadow.py`・`triage_shadow_deferred.py` は data DA-05 がファイルごと消し、表 `triage_shadow` も DA-05 が DROP する。DA-05 が先なら上の 2 ファイルは対象外。本節だけ先に入れる場合は表を残す。
+     先に確認: `grep -rn "run_triage_shadow\|predict_jp\|load_relevance_jp_model" src scripts` で ML (LLM なし) の部分に生きた呼び手があるか。あれば ML は残し、LLM の段だけ消す。12-27 の呼び手は `tools/triage_shadow.py` だけなので、DA-05 の後は呼び手が無い。その場合は `config/models/relevance_jp_model.json`、`ml_s_dependency.py` の項、M10 の `ARTIFACT_SPECS` の行も消す。`triage_shadow.py`・`triage_shadow_deferred.py` は data DA-05 がファイルごと消し、表 `triage_shadow` も DA-05 が DROP する。DA-05 が先なら上の 2 ファイルは対象外。本節だけ先に入れる場合は表を残す。
      DB の `model_tiers` に `step:relevance_jp_cascade` が残っていると読み込みで警告が出る。`GET /api/v1/model-tiers` で確認し、あれば利用者の承認の上で §2 の手順で外す (残す step: は全部送る)。
   4. **VICTIM_RECORD step**: 本番の呼び手は無い。`src/cti/victim_record.py` と `scripts/build_sft_teacher_victim_record*.py` は教師作りが使う。**step とモジュールは残し**、`STEP_REGISTRY` の行に「本番の呼び手なし (教師用)」のコメントと、テストの許可リストに入れるだけ。
 - 原因: 旗を焼き込んだとき分岐を残した。参照の有無を見るテストが無い。
@@ -547,9 +549,11 @@ LM-09、LM-12 の期限の一部。
   3. 実行:
      ```bash
      export TZ=Asia/Tokyo
+     # DATABASE_URL は実行者が環境に入れる。host からは 127.0.0.1:5433 の kuebiko。
+     # 末尾に ?options=-c%20statement_timeout%3D60s を付ける。パスワードは文書とログに書かない。
      E=data/eval/pair_judge_v2
      uv run python scripts/restamp_pair_features.py ids --base $E/features.jsonl --out $E/ids.json
-     scripts/prod_pause.sh --max-minutes 30 -- env DATABASE_URL="<読み取りの接続>" PYTHONPATH=. \
+     scripts/prod_pause.sh --max-minutes 30 -- env DATABASE_URL="$DATABASE_URL" OLLAMA_BASE_URL=http://127.0.0.1:11434 PYTHONPATH=. \
        uv run python scripts/restamp_pair_features.py kinds --ids $E/ids.json \
        --model kuebiko-sft:s27det28c --out $E/kinds_s27det28c.jsonl
      uv run python scripts/restamp_pair_features.py apply --base $E/features.jsonl \
@@ -566,7 +570,7 @@ LM-09、LM-12 の期限の一部。
   **C. seed probe**: しきい値を s27 に足さない。旗は flags 台帳 FL-01 が扱う (`LEDGER_SEED_PROBE` を削除し `LEDGER_SEED_E2`、既定 1、判定期日 2027-01-15)。問いの記録は常に行い、判定は FL-01 の手順に従う。本節では何も変えない。`SEED_PROBE_THRESHOLDS` (s26r だけ) は「外すはず」の記録用で、E2 の除外 (`e2_split`) には使わない。
   **D.** `config/models/pair_model.v1.bak.json` を削除 (`grep -rn "pair_model.v1" src scripts` が 0 件であること)。
   **E.** `docs/s_switch_retrain.md` §5 に「差し替えの後 `uv run pytest tests/unit/test_artifact_models.py`」を足す。
-- データの移行: なし (DB は読むだけ)
+- データの移行: なし。DB は読むが、種別の分類は `llm_usage` に利用量の行を書く (承認の対象)
 - テスト: `tests/unit/test_restamp_pair_features.py::test_replaces_only_kind_columns`、`…::test_fails_on_missing_kind`、M10 のテスト 3 本。
 - 確認: M10 の CI テストが通る。health-status の `model_artifacts.mismatches` が許可分だけ。
 - 戻し方: backup を戻してコミット。
@@ -587,13 +591,13 @@ LM-09、LM-12 の期限の一部。
   - 一致 = その印を持つ行の user 文のうち `--min-ratio` 以上に含まれる。triage は条件つきの節があるので `--min-ratio` を section 単位で 0.05 にする (引数 `--task-ratio triage=0.05`)。
   - 出力: 課題ごとに「一致/全体」と欠けた行の先頭 40 字。欠けがあるか、対象の行が 0 件なら終了コード 1。
   - `docs/s_switch_retrain.md` §4 の関門に足す。
-- judgment の文面: 版 4 を保存する。article_type の節を教師の文 (長い定義 + 「recap にしないもの」) にし、time_axes に「recap は null」の 1 行、subject_actor は版 3 のまま (教師と一致)。time_axes の「例外 3 種」は教師に無いが、`EVENT_DATE_SOURCE_RULE_ONLY=1` でコードが出所を決めるので**消さない**。これは利用者の承認の後、`PUT /api/v1/prompts/judgment_classifier/blocks` (`prompt_blocks.py:136`、または画面) で保存する。`config/prompts/judgment_rubric.yaml` も同じ文にする。
+- judgment の文面: 版 4 を作り、**V13 の腕 B4 が線を満たしたとき (束 4-12) だけ**保存する。article_type の節を教師の文 (長い定義 + 「recap にしないもの」) にし、time_axes に「recap は null」の 1 行、subject_actor は版 3 のまま (教師と一致)。time_axes の「例外 3 種」は教師に無いが、`EVENT_DATE_SOURCE_RULE_ONLY=1` でコードが出所を決めるので**消さない**。これは利用者の承認の後、`PUT /api/v1/prompts/judgment_classifier/blocks` (`prompt_blocks.py:136`、または画面) で保存する。`config/prompts/judgment_rubric.yaml` も同じ文にする。
 - データの移行: なし (設定の版が 1 つ増える)
 - テスト: `tests/unit/test_prompt_parity_gate.py::test_prompt_parity_gate_fails_on_missing_line` (小さな jsonl と rubric の代役)
-- 確認: `uv run python scripts/check_prompt_parity.py --train data/mlx/dataset_s27_rb8_det28c/train.jsonl` が、版 4 の後は「例外」の 3 行だけを欠けとして出す。
+- 確認: `uv run python scripts/check_prompt_parity.py --train data/mlx/dataset_s27_rb8_det28c/train.jsonl` が、版 3 では教師に無い 7 行を、版 4 を保存した後は「例外」の 3 行だけを欠けとして出す。どちらの行も許可リストに理由つきで載せる。
 - 戻し方: `POST /api/v1/config-history/judgment_rubric/revert` `{"version":3}`。
 - 完了の条件: script が切替の手順に入り、文面の判断が記録された。
-- 利用者の判断: judgment の版 4 を保存するか。推奨 = 保存 (教師の定義にそろえる)。保存しない場合は script の許可リストに理由つきで載せる。
+- 利用者の判断: judgment の版 4 を保存するか。決定: V13 の腕 B4 の結果で決める (合格なら承認を取って保存)。保存しない場合は script の許可リストに理由つきで載せる。
 - コミット: `test(prompts): add prompt and teacher parity gate` / `fix(judgment): align the article type definition with the trained text`
 
 ## LM-11 S 枠が学習していない step を受け持つ
@@ -626,7 +630,7 @@ LM-09、LM-12 の期限の一部。
 - 確認: `uv run pytest tests/unit`、`du -sh ~/.ollama/models`。
 - 戻し方: revert。削除したモデルは作り直しが要る (GGUF の元があるものだけ)。
 - 完了の条件: テストと文書の一致。
-- 利用者の判断: 消すモデル。12-30 の期限を延ばすか。推奨 = 上書きを外せるなら外し、外せないものだけ 2027-02-15 まで延ばす。
+- 利用者の判断 (決定済み、04 の #3 と #34): 12-30 の上書きは、外せるものは外し (`GET /api/v1/model-tiers` で現値を見て、§2 の切替手順で API から。承認が要る)、外せないものだけ `src/tools/model_registry.py` の日付を 2027-02-15 にする。消すモデルは上の手順 5 のとおり。
 - コミット: `test(models): fail on expired model exceptions` / `docs: stop hardcoding builtin model names` / `fix(spotlight): apply task prefix to model override`
 
 ## LM-13 来歴を残す 1 か所が無い
@@ -643,18 +647,18 @@ LM-09、LM-12 の期限の一部。
 ---
 
 ## 作業の順
-印: [D] 本番デプロイ、[W] DB 書き込み、[C] 旗・設定の変更 (利用者の承認)、[H] ホストの作業。デプロイは app service 限定・安全な時間帯で、承認の後。
+印は [03_procedure.md](../03_procedure.md) §1.4 と同じ: [D] 本番デプロイ、[W] DB 書き込み、[F] 旗・設定・モデル割当の変更、[H] ホストの作業、[G] GPU を使う作業。どれも利用者の承認の後。デプロイは app service 限定・安全な時間帯。束をまたぐ順は 03_procedure §2 が正。下はこの文書の中の依存の順である。
 
-1. LM-12 の 1 と判断 (期限が 12-30) [C]
+1. LM-12 の 1 と期限の処理 (期限が 12-30) [F][D]
 2. LM-05 [D] — 小さく独立。早いほど誤った記録が減る。
 3. LM-01 の測定ログ [D] — 2 日の記録が要るので先に。
 4. LM-02 + LM-01b (M8 の要約の関門) [D]
 5. M8 の包み・列・prompt_scope (LM-13) [D][W: DDL は起動時] — 起動前に長い取引が無いことを確認。
 6. LM-06 [D] — record_sent を使う。
 7. LM-01 の判定表の対策 [D] — 3 の 2 日後。
-8. LM-09 の学び直し → M10 の検査とテスト [H: GPU 約 6 分][D]
+8. LM-09 の学び直し → M10 の検査とテスト [G: 約 6 分][D]
 9. LM-08 [D] — data DA-02 / jobs JB-14 と同じ週に。順はこちらが後でもよい。
-10. LM-07 [D] — 5 の後 (削除する呼び出しを囲まない)。
-11. LM-10 [C: judgment の版 4][W: 版の保存]
+10. LM-07 [D] — 5 と 6 の後 (束 3-1)。
+11. LM-10 [F: judgment の版 4][W: 版の保存]
 12. LM-11、LM-03 [D]、LM-12 の残り [H: モデル削除]
 13. LM-04 は確認だけ。

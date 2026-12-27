@@ -1,4 +1,4 @@
-# データ層の詳細設計 (DA-01〜DA-21、M10 表の部、M9 の共有ヘルパ)
+# データ層の詳細設計 (DA-01〜DA-24、M10 表の部、M9 の共有ヘルパ)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — データ。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
 > 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
@@ -6,11 +6,11 @@
 ## 要約
 - 対象は 24 項目 (5 巡目 で DA-22〜24 を足した)。基準は `main` = e04164b4。行番号は目安である。本番 DB は 2026-12-27 に読み取りで確認した。
 - この文書が全体を定める仕組みは 2 つ。M10 の表の部 (`config/data_registry.yaml` と purge) と、M9 のうち事象の根と記事の母集団のヘルパ。
-- 表は 99 個。内訳は通常の表 81 個と退避の表 18 個。
+- 表は 100 個。内訳は通常の表 81 個と退避の表 19 個 (DA-24 の退避表を含む)。
 - すぐ直す不具合は DA-24 (手で分けた巨大事象が 2 日後に再び結ばれた。HIGH。分け直しは 12-27 に適用済みで、再発の防止と確認が残る)、DA-01、DA-08、DA-19 (HIGH)。次が DA-11 (出典番号がずれる) と DA-12。
-- 本番 DB への書き込みが要るのは DA-05/08/11/12/13/16/17/18/24。どれも退避を先に取り、利用者の承認の後に行う。
-- 未決の判断: DA-01 (復元か削除か)、DA-05 (dump して削除)、DA-09 (深刻度軸の 3 欄)、DA-13 (保持日数と古い dump)、DA-19 (Web に出すか)、DA-20、DA-21。
-- 2 巡目の調査 の訂正: DA-07、DA-09、DA-10、DA-11、DA-14 の 5 件。各節の「現状」に書いた。
+- 本番 DB への書き込みが要るのは DA-05/08/09/11/12/16/17/18/24。どれも退避を先に取り、利用者の承認の後に行う。
+- 各節の「利用者の判断」は、[04_decisions.md](../04_decisions.md) §1 で推奨どおりに決定済み。DB への書き込みと削除の実行の承認は、そのつど別に取る。
+- 2 巡目の調査の訂正: DA-07、DA-09、DA-10、DA-11、DA-14 の 5 件。各節の「現状」に書いた。
 - 起動時 DDL (`src/storage/db_backend.py::ensure_pg_schema`) は `PG_SCHEMA_SQL` 全体を 1 トランザクションで流す。列の削除などの一度きりの変更はここに入れない。
 - `ALTER TABLE` は列が既にあっても ACCESS EXCLUSIVE ロックを取る。デプロイ前に長いトランザクションが無いことを確認する (M4 の preflight)。
 - テストは実行していない。コード、DB、コンテナは変更していない。
@@ -127,7 +127,7 @@ def purge_by_registry(
 - `tests/unit/test_registry_purge.py::test_purge_deletes_only_older_rows_in_batches`、`::test_purge_rejects_bad_identifier`、`::test_purge_continues_after_table_error`。
 
 ### 点検の finding (`src/ops/data_integrity.py`)
-`def check_data_integrity(repo) -> list[Finding]`。`Finding` の型は M3 が定める。key は jobs の予約表に載せた。`MONITORS` に `data_integrity` として登録する (M3 の形)。`health_findings` 表を足すコミット (M3) で台帳に `health_findings` (prod・keep・保持は M3 の「解消から 90 日」・purge custom) を登録する。すべて SELECT だけで、`SET statement_timeout='20s'` の中で流す。`detail` は件数と id の先頭 5 個だけにする。
+`def check_data_integrity(repo, now) -> list[Finding] | None` (M3 の `Monitor.check` の形。確かめられなければ None)。`Finding` の型は M3 が定める。key は jobs の予約表に載せた。`MONITORS` に `data_integrity` として登録する (M3 の形)。`health_findings` 表を足すコミット (M3) で台帳に `health_findings` (prod・keep・保持は M3 の「解消から 90 日」・purge custom) を登録する。すべて SELECT だけで、`SET statement_timeout='20s'` の中で流す。`detail` は件数と id の先頭 5 個 (カンマ区切りの 1 つの文字列) だけにする。
 
 | key | severity | 条件 |
 |---|---|---|
@@ -148,7 +148,9 @@ def purge_by_registry(
 ### この仕組みで構造的に解決する項目
 DA-02、DA-03、DA-04、DA-05、DA-09、DA-13、DA-16 の再発。
 
-### 初期の中身 (全 99 表)
+### 初期の中身 (全 100 表)
+下の yaml は e04164b4 と 12-27 の本番の状態である。台帳を作る束 2-2 の時点では、先に入った項目の変化を反映する: `health_findings` (M3) の登録、`source_fetch_health` の保持 (JB-09)、`semantic_gate_decisions` の `linked_flag` (FL-08)、本番に増えた `_backup_*` 表 (DA-08/17/18、CT、訂正 3。`SELECT relname FROM pg_stat_user_tables WHERE relname LIKE '%bak%' OR relname LIKE '\_backup%';` で確かめる)。
+
 `writers` と `readers` は e04164b4 の SQL を全件拾い、動的な表名の箇所 (`source_health`、`repo_severity_axes.replace_severity_axes` など) を手で解き、呼び出しの無い関数を外したもの。`writers` は全件、`readers` は代表 3 個まで。`reader_scope` は全読み手の区分で、`none` は読み手が無い表 (`dedup_semantic_skips`、`event_item_focus_log`、`shadow_events`)、`monitor` は監視の件数だけ (`detect_candidate_records`、`pair_judge_v2_shadow`、`rss_carryover`)、`scripts` はオフラインの道具だけ (`axes_backfill_log`、`intent_backfill_log`、`detect_bundles`、`detect_ml_shadow`、`event_pair_shadow`、`situation_detection_log`)。実装時に呼び出しの無い関数も消す: `get_embedding`、`is_url_seen`、`get_article_entities`、`get_victim_orgs_ordered`、`list_event_notes`、`count_merge_decisions_since`、`purge_geo_rescue_learned_shadow`、`record_pair_judge_v2_shadow`、`delete_runs_older_than`、`count_shadow_events`、`revision_latest_created_at`、`get_translate_attempt` (テストも直す)。
 ```yaml
 tables:
@@ -684,7 +686,7 @@ tables:
     retention: {current_days: 180, days: null, column: null, purge: none}
     linked_flag: null
     writers: ["src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow"]
-    readers: ["src/ui/services/severity_c_shadow_job.py::_SQL", "src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow", "src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.list_severity_c_shadow"]
+    readers: ["src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow", "src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.list_severity_c_shadow"]
     reader_scope: src
   shadow_events:
     purpose: shadow
@@ -836,6 +838,7 @@ tables:
     reader_scope: src
 backups:   # 1 件ずつ登録する。expires を過ぎたら finding data.backup_table_expired。DA-08/11/12/17/18 が作る `_backup_*_20261227` も、作るコミットでここに足す (足さないと data.unregistered_table)
   _backup_actor_fp_entities_20261219: {expires: 2027-02-17}
+  _backup_decisions_repair_20261225: {expires: 2027-01-26}
   _backup_digest_kind_20261122: {expires: 2027-01-31}
   _backup_entity_norm_20261219: {expires: 2027-02-17}
   _backup_ithome_published_20261120: {expires: 2027-01-31}
@@ -980,7 +983,7 @@ def population(
   9. 旗の行は flags の台帳 (FL) が扱う。
 - データの移行: 表の削除は DA-05 の手順。
 - テスト: `tests/unit/test_orchestrator_geo_rescue.py::test_run_does_not_record_shadow_rows` (新規。repo の mock に shadow のメソッドが呼ばれない)。
-- 確認: `grep -rn "geo_rescue_shadow\|GeoRescueCandidate" src/` が DDL (`pg_schema.py`, `schema_sql.py`) だけになる。DDL の CREATE も同じコミットで消す。
+- 確認: DDL (`pg_schema.py`, `schema_sql.py`) の CREATE も同じコミットで消したうえで、`grep -rn "record_geo_rescue_shadow\|GeoRescueCandidate\|geo_rescue_shadow_job" src/` が 0 件。台帳の `geo_rescue_shadow` と `geo_rescue_learned_shadow` は、表を DROP するまで `writers`・`readers` を空にして残す。
 - 戻し方: revert。表が残っていればそのまま動く。
 - 完了の条件: 収集 1 回の後に `geo_rescue_shadow` の行が増えない。
 - 利用者の判断: なし。
@@ -1013,11 +1016,12 @@ def population(
 - 変更:
   1. 指標 6 個と `_RETIRED_SHADOW_METRIC_KEYS` を消す (M10 の節)。
   2. triage shadow: `pipeline/triage_shadow_deferred.py`、`tools/triage_shadow.py`、`storage/repo_triage_shadow.py` を消す。`pipeline/orchestrator.py:69` の import とその呼び出し、`pipeline/filters.py:354-380` の同期の経路、`ui/api/pages.py:664-738` の `/triage-shadow/summary` を消す。実装前に `grep -rn "triage_shadow\|TriageShadow" src tests` を取り、出た行がすべて上の一覧か DDL であることを確かめる。配信の判定に使う行が出たら止めて報告する。
-  3. severity C shadow: `ui/services/severity_c_shadow_job.py`、`cti/severity_c_summary.py`、`storage/repo_severity_c_shadow.py`、`pages.py:785-805` を消す。`cti/severity_c.py` は消さない (`scripts/train_severity_s3_model.py`、`scripts/s_switch_retrain.py`、`tests/unit/test_s_switch_*.py`、`test_llm_report_date.py` が使う)。
+  3. severity C shadow (`ui/services/severity_c_shadow_job.py` は束 1-6 の FL-11 で削除済み): `cti/severity_c_summary.py`、`storage/repo_severity_c_shadow.py`、`pages.py:785-805` を消す。`cti/severity_c.py` は消さない (`scripts/train_severity_s3_model.py`、`scripts/s_switch_retrain.py`、`tests/unit/test_s_switch_*.py`、`test_llm_report_date.py` が使う)。
   4. pair judge v2: `repo_pair_judge_v2.py::record_pair_judge_v2_shadow` と `PairJudgeV2ShadowRow`、同 `purge_pair_judge_v2` の shadow 側の DELETE を消す。`event_pair_probe` は現役なので残す。
   5. detect ML shadow: `assessment/detect_step.py:159` の呼び出し、`assessment/stateful.py:2597` の `_record_detect_ml_shadow`、`situation_store.py` の insert (860-882) を消す。`scripts/gpu_window/detect_arms.py:193` の patch も消す。
   6. `ui/read_only_policy.py:66-75` の該当コメントを消す。あわせて `ops/shadow_event_sink.py:44` の `pair_judge_v2_shadow` と `.env.example:107-108` の `DETECT_ML_SHADOW` を消す。コメントだけの参照 (`cti/relevance_ml.py:9,128`、`tools/article_triage.py:117`、`storage/repo_routing_v2_shadow.py:4`) も直す。
   7. DDL の CREATE / ALTER / INDEX を `pg_schema.py` と `schema_sql.py` と `repo_base.py` から消す。対象: `triage_shadow`、`severity_c_shadow`、`pair_judge_v2_shadow`、`detect_ml_shadow`、`geo_rescue_shadow`、`geo_rescue_learned_shadow`、`rss_carryover`、`intent_backfill_log`、`axes_backfill_log`。起動時 DDL から消すだけでは表は消えない。
+  8. 台帳はこのコミットでは項目を消さない。9 表の `writers`・`readers`・`monitors` を空にする (消した関数を指すと `test_every_registered_symbol_exists` が落ちる。項目を消すと DROP まで `data.unregistered_table` が出る)。DROP を実行した後に項目を消す。
 - データの移行 (コードのデプロイ後に手で 1 回。利用者の承認が要る):
   ```bash
   docker exec postgres pg_dump -U kuebiko -d kuebiko -Fc \
@@ -1025,7 +1029,7 @@ def population(
     -t geo_rescue_shadow -t geo_rescue_learned_shadow -t rss_carryover \
     -t intent_backfill_log -t axes_backfill_log > data/backups/dropped_shadow_20261227.dump
   ```
-  `pg_restore -l` で 9 表があることを確かめてから:
+  `docker exec -i postgres pg_restore -l < data/backups/dropped_shadow_20261227.dump` で 9 表があることを確かめてから:
   ```sql
   SET lock_timeout='3s'; SET statement_timeout='30s';
   DROP TABLE IF EXISTS triage_shadow, severity_c_shadow, pair_judge_v2_shadow, detect_ml_shadow,
@@ -1039,7 +1043,7 @@ def population(
   - `test_severity_c.py` は job と repo と集計を使う部分を消し、`cti/severity_c.py` の部分を残す。
   - `scripts/s26_ml_gold/db.py` は表を SQL で読む。DROP の後は動かないので、冒頭に「dump から復元した DB で使う」と書く。
 - 確認: `uv run mypy src/ tests/` と `uv run pytest tests/unit` が通る。`/api/v1/triage-shadow/summary` が 404。
-- 戻し方: revert と `pg_restore`。
+- 戻し方: revert と `docker exec -i postgres pg_restore -U kuebiko -d kuebiko < data/backups/dropped_shadow_20261227.dump` (承認が要る)。
 - 完了の条件: 9 表と 6 指標が無い。台帳から 9 項目を消した。
 - 利用者の判断: 表を残すか消すか。推奨は dump して消す。残す場合は台帳を `purpose: eval`、`disposition: keep`、writers 空の許可リストにする。
 - コミット: `chore(metrics): …` → `refactor: remove stopped shadow writers, routes and repos` → `chore(db): drop shadow tables` (記録のみ。SQL は `scripts/db_migrations/20261227_drop_shadow_tables.sql` に置く)
@@ -1070,14 +1074,14 @@ def population(
 - 確認: デプロイ後の新しい版の `body_json->'facts'->0` に `date` がある。
 - 戻し方: revert (読み手は `.get` なので旧新どちらも読める)。
 - 完了の条件: 上の SELECT と、schema のテスト。
-- 利用者の判断: anchor も保存するか。推奨は保存しない (2 巡目の調査 の推奨を改めた。原文の逐語が版・書き出し・教師データに広がるため)。保存する場合は欄 2 個を足し、全ての書き出しで除く。
+- 利用者の判断: anchor も保存するか。推奨は保存しない (2 巡目の調査の推奨を改めた。原文の逐語が版・書き出し・教師データに広がるため)。保存する場合は欄 2 個を足し、全ての書き出しで除く。
 - コミット: `feat(eventnews): persist fact dates and discrepancy sources`
 
 ## DA-07 entity を書いた時刻で窓を切る
 - 重大度・規模: MEDIUM・M　依存: M9
 - 現状: `rubric_field_stats.py:318,342`、`repo_knowledge.py:308` が `article_entities.created_at` を使う。`repo_synthesis.py:407` の `recent_cve_values` も同じ。
 - 原因: 共有のヘルパを使う義務が無い。
-- 変更: M9 の表の束 F。2 巡目の調査 の訂正: `rubric_field_stats` は抽出の品質の集計なので、事象時刻ではなく記事の取込時刻が正しい。entity 側の条件を消すだけにする。
+- 変更: M9 の表の束 F。2 巡目の調査の訂正: `rubric_field_stats` は抽出の品質の集計なので、事象時刻ではなく記事の取込時刻が正しい。entity 側の条件を消すだけにする。
 - データの移行: なし。
 - テスト: M9 の `test_no_entity_created_at_window_in_analysis_modules`。`tests/unit/test_rubric_field_stats.py::test_backfilled_entity_rows_count_for_their_article_window`。
 - 確認: 上のテストが通る。
@@ -1124,8 +1128,8 @@ def population(
 |---|---|
 | `article_severity_axes.recent_action / recoverability / credential_compromise` | 生成は続ける (学習済みの出力の形を変えない)。fill-rate に 3 指標を足す。台帳の note に「評価の材料」と書く |
 | `dedup_semantic_skips` | 読み手を足す: `fill_rate_merge_section.py` の週次の節に「意味の重複で落とした件数 (7 日)」の 1 行 |
-| `event_item_focus_log` | 書き込みを止める: `repo_event_focus.py:137` の INSERT と `purge_focus_log`、`eventnews_focus_job.py:268`。表は DA-05 と同じ手順で消す |
-| `articles.linked_context` | 残す。2 巡目の調査 の訂正: `scripts/gpu_window/` の評価が読む。台帳の note に書く |
+| `event_item_focus_log` | 書き込みを止める: `repo_event_focus.py:137` の INSERT と `purge_focus_log`、`eventnews_focus_job.py:268`。表は DA-05 と同じ手順 (dump → 確認 → DROP、承認) で消す。ただし DA-05 の DROP とは別に、本項のコードが本番に出て 1 週間の後に行う (先に消すと INSERT が失敗する) |
+| `articles.linked_context` | 残す。2 巡目の調査の訂正: `scripts/gpu_window/` の評価が読む。台帳の note に書く |
 | `situation_evidence.excerpt_*` 3 列 | 残す (関門の診断)。台帳の note |
 | `event_edge_records` の root_a ほか | 残す (180 日で消える写し) |
 | `event_pair_shadow`、`detect_bundles`、`situation_detection_log`、`generation_inputs` | `purpose: eval` と保持日数 (DA-13) |
@@ -1133,7 +1137,7 @@ def population(
 
 - 原因: 読み手を決めずに記録を始めた。
 - 変更: 上の表のとおり。指標は `FillMetric("sev_recent_action", "深刻度軸 recent_action", "EXISTS (SELECT 1 FROM article_severity_axes x WHERE x.article_id=a.article_id AND x.recent_action IS NOT NULL)", None)` と同じ形で 3 個。
-- データの移行: `event_item_focus_log` の dump と DROP (DA-05 の SQL に表名を足す)。
+- データの移行: `event_item_focus_log` の dump と DROP (承認が要る。DA-05 と同じ形で、ファイルは `data/backups/dropped_focus_log_20261227.dump`、`SET lock_timeout='3s'; SET statement_timeout='30s';` の後に `DROP TABLE IF EXISTS event_item_focus_log;`)。起動時 DDL の CREATE は書き込みを止めるコミットで消す。
 - テスト: `tests/unit/test_fill_rate_merge_section.py::test_reports_semantic_skip_count`、`tests/unit/test_eventnews_focus_job.py::test_focus_job_does_not_write_log`。
 - 確認: 週次の監査の文面に新しい行が出る。
 - 戻し方: revert。
@@ -1143,7 +1147,7 @@ def population(
 
 ## DA-10 事象の根を 1 段しかたどらない
 - 重大度・規模: MEDIUM・S　依存: M9
-- 現状: `vuln_notability_query.py:190-200` (`_event_roots`)、`:229` (`_event_jp_rows`)、`repo_judgment_attrs.py:40` が `COALESCE(i.merged_into, …)`。2 段以上の連鎖は 449 件 (2026-12-27 の再測定。統合と手直しで増減する)。吸収された事象はメンバー行を持ち続ける (5,240 行、うち 5,231 行は統合先にもある) ので、`merged_into` で絞らずに `event_item_members` を join する問い合わせは記事を重ねて数える。`repo_judgment_attrs.py` の 3 の直しでは、取得後に (根, article_id) で重複を除く。2 巡目の調査 の訂正: 全段をたどる公開メソッド (`event_roots`、`event_roots_by_article`) は既に在る。
+- 現状: `vuln_notability_query.py:190-200` (`_event_roots`)、`:229` (`_event_jp_rows`)、`repo_judgment_attrs.py:40` が `COALESCE(i.merged_into, …)`。2 段以上の連鎖は 449 件 (2026-12-27 の再測定。統合と手直しで増減する)。吸収された事象はメンバー行を持ち続ける (5,240 行、うち 5,231 行は統合先にもある) ので、`merged_into` で絞らずに `event_item_members` を join する問い合わせは記事を重ねて数える。`repo_judgment_attrs.py` の 3 の直しでは、取得後に (根, article_id) で重複を除く。2 巡目の調査の訂正: 全段をたどる公開メソッド (`event_roots`、`event_roots_by_article`) は既に在る。
 - 原因: 画面ごとに SQL を書いた。
 - 変更:
   1. `vuln_notability_query.py::_event_roots` を消し、356 行は `event_roots.article_roots(con, ids)` を呼ぶ。
@@ -1160,7 +1164,7 @@ def population(
 
 ## DA-11 分割の後も分割前の本文が出る
 - 重大度・規模: MEDIUM・M　依存: なし
-- 現状: 16 件が `current_version=0` で版を持つ。メンバーは各 1 件だが本文は `[2]`〜`[8]` を引く。`ui/api/eventnews.py:45-53` と `public_news.py:599-612` は先頭の版を出す。16 件は今の公開サイトとアドバンスドの書き出しには入っていない (全ファイルを検索した)。見えるのは運用画面だけである。出典番号はメンバーの並び順なので、メンバーを抜くと番号が別の記事を指す (2 巡目の調査 の指摘より重い)。合流で `current_version=0` になった事象は、旧い本文が部分として正しいので出してよい。
+- 現状: 16 件が `current_version=0` で版を持つ。メンバーは各 1 件だが本文は `[2]`〜`[8]` を引く。`ui/api/eventnews.py:45-53` と `public_news.py:599-612` は先頭の版を出す。16 件は今の公開サイトとアドバンスドの書き出しには入っていない (全ファイルを検索した)。見えるのは運用画面だけである。出典番号はメンバーの並び順なので、メンバーを抜くと番号が別の記事を指す (2 巡目の調査の指摘より重い)。合流で `current_version=0` になった事象は、旧い本文が部分として正しいので出してよい。
 - 原因: 「本文を作り直す」と「本文が無効」を同じ値で表した。
 - 変更:
   1. `pg_schema.py` に `ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS invalidated_at TEXT;`。`schema_sql.py` の CREATE と `repo_base.py` の migration にも足す。起動時に ACCESS EXCLUSIVE を一瞬取る。
@@ -1234,7 +1238,7 @@ def population(
 
 ## DA-14 不在の行が食い違いとして書き出される
 - 重大度・規模: MEDIUM・S　依存: なし
-- 現状: `eventnews/discrepancy_view.py::split_absence_rows` は v8 と v9-slim の行を分ける。画面と公開面は通す。`cti/stix/event.py:89-91` は通さない。2 巡目の調査 の訂正: `graph/context.py` は discrepancies を読まないので対象外。
+- 現状: `eventnews/discrepancy_view.py::split_absence_rows` は v8 と v9-slim の行を分ける。画面と公開面は通す。`cti/stix/event.py:89-91` は通さない。2 巡目の調査の訂正: `graph/context.py` は discrepancies を読まないので対象外。
 - 原因: 直しを読み手の一部にだけ入れた。
 - 変更:
   1. `cti/stix/event.py`: `body` を読んだ後で `conflicts, unknowns = split_absence_rows(latest.prompt_version if latest else "", body)`。`"discrepancies": _sourced(conflicts, member_ids)`、`"unknowns": [str(u) for u in unknowns if u]`。
@@ -1264,10 +1268,15 @@ def population(
 - 現状: `articles.pmesii_t` (軸は 07-16 に廃止)、`articles.duration_seconds` (INSERT しない)、`runs.marked_read` (0/977)。他の 0 の列 (`situations.closed_at` ほか) は機能があるので残す。
 - 原因: 機能を消すとき列と読み取りを残した。
 - 変更 (順序は「読みを止める → デプロイ → 列を消す」):
-  1. `pmesii_t`: `ui/api/eventnews.py:224`、`ui/api/articles_feed.py:653` の `"t"`、`ui/services/situation.py:98`、`geo_cyber_map.py:271`、`synthesis/generator.py:136,158`、`persistence.py:335`、`reprocess.py:305`、`repo_articles.py:84,126,404`、`row_mappers.py:184`、`records.py:132`、`repo_base.py:293`、`pg_schema.py:80,104`、`schema_sql.py`、`scripts/{sample_pmesii_for_label,evaluate_pmesii,reclassify_pmesii}.py`、`scripts/gpu_window/detect_snapshot.py:49,94`、`tests/unit/test_run_history.py:292`。`frontend` に `.t` を読む箇所が無いことを `grep -rn "pmesii" frontend/src` で確かめる。
+  1. `pmesii_t`: (`ui/services/intel_graph_analytics.py` の注記も直す) `ui/api/eventnews.py:224`、`ui/api/articles_feed.py:653` の `"t"`、`ui/services/situation.py:98`、`geo_cyber_map.py:271`、`synthesis/generator.py:136,158`、`persistence.py:335`、`reprocess.py:305`、`repo_articles.py:84,126,404`、`row_mappers.py:184`、`records.py:132`、`repo_base.py:293`、`pg_schema.py:80,104`、`schema_sql.py`、`scripts/{sample_pmesii_for_label,evaluate_pmesii,reclassify_pmesii}.py`、`scripts/gpu_window/detect_snapshot.py:49,94`、`tests/unit/test_run_history.py:292`。`frontend` に `.t` を読む箇所が無いことを `grep -rn "pmesii" frontend/src` で確かめる。
   2. `duration_seconds`: `records.py:116`、`row_mappers.py:172`、`pg_schema.py:56`、`schema_sql.py:45`、`test_run_history.py:132` のテスト。LLM クライアントの同名の欄は別物で触らない。
   3. `marked_read`: `pipeline/result.py:17`、`orchestrator.py:1108,1575,1591`、`runners.py` の 5 か所、`dispatch.py:299,310`、`postprocess.py:254`、`main.py:261`、`sources/ransomware_ingest.py:405`、`ui/services/pipeline_runner.py:217,234,501,528,557,632,732,748,759,788`、`ui/api/runs.py:41`、`repo_runs.py:39,53,75,88,99`、`records.py:84`、`row_mappers.py:130`、`pg_schema.py:30`、`schema_sql.py:21`、`frontend/src/api/runs.ts:14`。`records.py:36` と `vocab/registry.py:177` の `"marked_read"` は記事の状態の値なので残す。
-- データの移行 (コードのデプロイ後。承認が要る)。`scripts/db_migrations/20261227_drop_dead_columns.sql`:
+- データの移行 (コードのデプロイ後。承認が要る)。先に 3 列の値を書き出す:
+  ```bash
+  docker exec postgres psql -U kuebiko -d kuebiko -c "SET statement_timeout='60s';" -c "COPY (SELECT id, pmesii_t, duration_seconds FROM articles WHERE pmesii_t IS NOT NULL OR duration_seconds IS NOT NULL) TO STDOUT CSV HEADER" > data/backups/dropped_columns_articles_20261227.csv
+  docker exec postgres psql -U kuebiko -d kuebiko -c "SET statement_timeout='60s';" -c "COPY (SELECT id, marked_read FROM runs WHERE marked_read<>0) TO STDOUT CSV HEADER" > data/backups/dropped_columns_runs_20261227.csv
+  ```
+  次に `scripts/db_migrations/20261227_drop_dead_columns.sql`:
   ```sql
   SET lock_timeout='3s'; SET statement_timeout='30s';
   DROP INDEX IF EXISTS idx_articles_pmesii_t;
@@ -1280,13 +1289,13 @@ def population(
   `runs.marked_read` は `NOT NULL DEFAULT 0` なので、コードのデプロイから DROP までの間の INSERT は成功する。
 - テスト: 既存の全テスト。
 - 確認: 上の SELECT と `uv run mypy src/ tests/`、`cd frontend && npx tsc --noEmit`。
-- 戻し方: `ALTER TABLE … ADD COLUMN` (値は元々無い) と revert。
+- 戻し方: `ALTER TABLE … ADD COLUMN` と revert。値は上の CSV を一時表に読み込んで `UPDATE` で戻す。
 - 完了の条件: 3 列が無い。
 - 利用者の判断: 3 列を消すか。推奨は消す。`marked_read` は変更箇所が多いので、残す場合は台帳の note だけにする。
 - コミット: `refactor(articles): stop using pmesii_t and duration_seconds`、`refactor(runs): remove marked_read`、`chore(db): drop dead columns`
 
 ## DA-17 メンバーの無い事象 3 件
-- 重大度・規模: LOW・S　依存: M10 の点検
+- 重大度・規模: LOW・S　依存: なし (データの削除は DA-08 より先。束 0-5。finding は M10 の点検と一緒に後で入れる)
 - 現状: メンバーの無い事象が 3 件 (id は非公開の台帳 `data/eval/coherence_1227/ledgers/`)。版は無い。
 - 原因: 作成の呼び出しだけが成功し、メンバーの追加が行われなかった。3 件の id は起点の記事 id から決まる値と一致し、その記事はどの事象にも入っておらず、`updated_at` は作成時のまま (メンバーを抜く操作は `updated_at` を進める)。当時は 2 つの書き込みが別の取引だった。今の `eventnews/runner.py` は `repo.atomic()` で 1 取引にしているので、この経路では再発しない。止まった直接の理由はログが残っていないので分からない。
 - 変更: データの削除と finding `data.event_item_without_members`。
@@ -1294,8 +1303,9 @@ def population(
   ```sql
   SET statement_timeout='20s';
   CREATE TABLE _backup_empty_events_20261227 AS SELECT * FROM event_items
-   WHERE id IN ('<事象 id 1>','<事象 id 2>','<事象 id 3>')
+   WHERE merged_into IS NULL
      AND NOT EXISTS (SELECT 1 FROM event_item_members m WHERE m.item_id=event_items.id);
+  SELECT count(*) FROM _backup_empty_events_20261227;  -- 3。違えば DELETE せず、退避表を消して調べる
   DELETE FROM event_items WHERE id IN (SELECT id FROM _backup_empty_events_20261227);
   SELECT count(*) FROM event_items i WHERE merged_into IS NULL
      AND NOT EXISTS (SELECT 1 FROM event_item_members m WHERE m.item_id=i.id);  -- 0
@@ -1308,20 +1318,20 @@ def population(
 
 ## DA-18 決定の記録と実体の食い違い 1 件
 - 重大度・規模: LOW・S　依存: DA-24 (同じ原因)
-- 現状: 決定 1450 (12-15) の吸収側の事象は `merged_into` が空で、2 記事がそれぞれ別の生きた事象にも入っている。公開サイトにも単独の事象として出ている。
+- 現状: 12-15 の決定 1 件 の吸収側の事象は `merged_into` が空で、2 記事がそれぞれ別の生きた事象にも入っている。公開サイトにも単独の事象として出ている。
 - 原因: 12-25 の手作業の修復 (巨大な事象の分割)。統合は正しく適用されていたが、修復がメンバー行と `merged_into` を直接書き換え、決定の記録に戻した印を付けなかった。`data/backups/` に修復前の写しがある。コードの不具合ではない。同じ修復で 46 件の吸収側の行き先も書き換わっている。
 - **取り下げ: 旧い直し方「事象を統合し直す」は実行しない**。理由: 12-25 の手作業の分割を打ち消し、分けた事象を再び結ぶ。
-- 変更: 決定 1450 に戻した印を付ける (データ)。finding `data.merge_not_applied`。再発を防ぐ変更は DA-24。
-- データの移行 (承認が要る。id は非公開の台帳):
+- 変更: この決定に戻した印を付ける (データ)。finding `data.merge_not_applied`。再発を防ぐ変更は DA-24。
+- データの移行 (承認が要る。決定 id は、非公開の台帳 `ledgers/data.md` の DA-18 の節にある。台帳が無いときは、点検 `data.merge_not_applied` の条件 (下の表) で DA-24 の適用の後に残る 1 件を引く。1 件でなければ止めて聞く):
   ```sql
   SET statement_timeout='20s';
-  CREATE TABLE _backup_decision_1450_20261227 AS SELECT * FROM event_merge_decisions WHERE id=1450;
+  CREATE TABLE _backup_decision_mismatch_20261227 AS SELECT * FROM event_merge_decisions WHERE id=<決定 id>;
   UPDATE event_merge_decisions SET undone_at=now()::text, undone_reason='manual split 2026-12-25'
-   WHERE id=1450 AND undone_at IS NULL;
+   WHERE id=<決定 id> AND undone_at IS NULL;
   ```
   吸収側の事象を残すか消すかは利用者が決める (2 記事とも他の事象にある)。
 - テスト: `tests/unit/test_data_integrity.py::test_reports_decision_whose_roots_differ`。
-- 戻し方: `UPDATE event_merge_decisions SET undone_at=NULL, undone_reason=NULL WHERE id=1450;`
+- 戻し方: `UPDATE event_merge_decisions SET undone_at=NULL, undone_reason=NULL WHERE id=<決定 id>;`
 - 完了の条件: 点検が 0 件 (DA-24 の移行の後)。
 - 利用者の判断: 残った事象の扱い。推奨は残す (害は重複 1 件)。
 - コミット: M10 の点検のコミットに含む。
@@ -1416,11 +1426,11 @@ def population(
 
 ## DA-24 手で分けた巨大な事象が統合の段で再び結ばれた
 - 重大度・規模: HIGH・S　依存: なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら)
-- 現状: 12-25 に、古い事象が無関係な脆弱性の大きな事象を吸い込んだ状態を手で分けた。12-27 の毎時の統合が同じ 2 事象を再び結んだ (決定 2133)。いま公開サイトでは、10 月の別の話題の事象の URL に脆弱性の見出しと 229 記事が載っている。
+- 現状: 12-25 に、古い事象が無関係な脆弱性の大きな事象を吸い込んだ状態を手で分けた。12-27 の毎時の統合が同じ 2 事象を再び結んだ。いま公開サイトでは、10 月の別の話題の事象の URL に脆弱性の見出しと 229 記事が載っている。
 - 原因: 戻した組を結び直さない仕組み (`list_undone_merge_pairs`) は、決定の `undone_at` だけを読む。手作業の修復はメンバー行を直接書き換え、決定に印を付けなかった (関係する 75 件の決定で印は 0)。分割の正しい入口 (`scripts/undo_event_merge.py`) は印を付ける。
 - **適用済み (12-27)**: 下の変更 1 (`scripts/undo_event_merge.py` で 2 事象を分けた) と 2 (退避表 `_backup_decisions_repair_20261225` を作って決定 46 行の行き先を直した) は本番で実行した。**再実行しない**。残るのは 3 と、24 時間後の確認。退避表は M10 の台帳の `backups` に期限 (+30 日) で登録する。
 - 変更:
-  1. データ: 決定 2133 の吸収側を `scripts/undo_event_merge.py --absorbed <id>` で戻す (まず dry-run、次に `--apply`)。これで同じ組の 2 決定に印が付き、結び直しが止まる。本文の再生成はモデルを呼ぶので、時間帯は利用者が決める。
+  1. データ: 再び結んだ決定の吸収側を `scripts/undo_event_merge.py --absorbed <id>` で戻す (まず dry-run、次に `--apply`)。これで同じ組の 2 決定に印が付き、結び直しが止まる。本文の再生成はモデルを呼ぶので、時間帯は利用者が決める。
   2. 手作業の修復で `merged_into` が書き換わった 46 件の決定は `target_id` を実体の行き先に直す (退避を取る)。直さないと 1 の後に根が食い違う。
   3. コード: メンバー行と `merged_into` を書き換える操作は `ui/services/eventnews_merge_undo.py` と `scripts/retro_split_events.py` だけを通すと AGENTS.md に書く。点検 `data.merge_not_applied` が直接の書き換えを翌日に拾う。
 - データの移行 (承認が要る。id は非公開の台帳): **実行済み。以下は記録。**
@@ -1436,7 +1446,7 @@ def population(
 - 確認: 次の毎時の統合の後も 2 事象が別のまま。公開サイトの次の配信で 2 つに分かれる。
 - 戻し方: 決定の印を外す (`undone_at=NULL`)。次の毎時で再び結ばれる。
 - 完了の条件: 24 時間後も別のままで、点検が 0 件。
-- 利用者の判断: 分け直すか。推奨は分け直す (12-25 に一度決めた内容)。
+- 利用者の判断: なし (分け直しは決定済みで適用済み。04_decisions #52)。
 - コミット: データの操作はコミットなし。3 は `docs: event membership changes go through undo or split`
 
 ## 作業の順
@@ -1445,11 +1455,11 @@ def population(
 | 順 | 項目 | 理由 | 印 |
 |---|---|---|---|
 | 0 | DA-24 の残り (変更 3 と 24 時間後の確認)、DA-18 の印 | 分け直しは 12-27 に適用済み。結び直しが起きていないことを確かめる | W |
-| 1 | DA-08 | 今の誤り。小さい | D W |
+| 1 | DA-17 のデータの削除 → DA-08 | 今の誤り。小さい (束 0-5) | D W |
 | 2 | DA-19、DA-20 | 配信した内容が画面に無い | D |
-| 3 | DA-11 | 出典番号が別の記事を指す | D W |
-| 4 | DA-04、DA-05 の指標 | 次の週次監査の前に偽の警告を止める | D |
-| 5 | M10 の台帳とテスト | 以後の削除を台帳で追う | (なし) |
+| 3 | DA-11 (content CT-16 と同じ配備。束 0-11) | 出典番号が別の記事を指す | D W |
+| 4 | M10 の台帳とテスト | 以後の削除を台帳で追う (束 2-2) | (なし) |
+| 5 | DA-04、DA-05 の指標 | 偽の警告を止める。テストが台帳を使う | D |
 | 6 | DA-02、DA-05 のコード | 書き手と読み手を消す | D |
 | 7 | M10 の purge、DA-13 | 台帳が入ってから | D |
 | 8 | DA-01 | 判断 (a/b) の後 | D |
@@ -1457,7 +1467,7 @@ def population(
 | 10 | M9 の束 A〜E (DA-15)、DA-22、DA-23 | 数字が変わるので 1 束ずつ読む | D |
 | 11 | DA-12 | LM-05 のデプロイの後 | W |
 | 12 | DA-06、DA-14 | 独立。DA-06 は M6 と調整 | D |
-| 13 | M10 の点検、DA-17 | M3 の後 | D W |
+| 13 | M10 の点検 (DA-17・DA-18・DA-24 の finding) | M3 の後 | D |
 | 14 | DA-09 | 判断の後 | D |
 | 15 | DA-05 の DROP、DA-16 | コードが本番に出てから | W |
 | 16 | DA-13 の古い dump、退避の表 | 利用者の確認の後 | H W |

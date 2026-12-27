@@ -7,12 +7,12 @@
 1. 対象は AN-01〜AN-21 の 21 件と、仕組み M9 の (a) 同一事象・(b) 重要度・(d) 語彙の集合。
 2. M9(a) は「事象ニュースのアイテムが同一事象の記録」とし、古い判定は参照するか、役割を限って残す。
 3. M9(b) は重要度を「上げるだけ」で統一する。下げる変更は入れない。
-4. 2 巡目の調査 の訂正が 4 件ある。AN-01: victim_org 層は 12-25 の変更で主たる被害組織どうしの一致に限られた。最初の変更は content_dedup 層にする。
+4. 2 巡目の調査の訂正が 4 件ある。AN-01: victim_org 層は 12-25 の変更で主たる被害組織どうしの一致に限られた。最初の変更は content_dedup 層にする。
 5. AN-06: 配信時の値は `decision.signals_snapshot` に既にある。AN-10: 台帳の割当プールは取込時刻のままにする。
 6. AN-19: `malware_type` は記事・事象の詳細の entity 一覧が読む。書き込み専用ではないので変更しない。
 7. 新しい表は作らない (影の記録は `shadow_events`)。列は `articles` に 5 本、`event_items` に 1 本。
 8. 本番に入れる順は「記録 → 読んで確かめる → 有効化」。配信と公開に効くものは旗の既定を off か shadow にする。
-9. 利用者の判断: AN-05 (昇格の範囲と公開面)、AN-01 (抑止の解除)、AN-07 (critical_infra を含める)、AN-08 (表示の言い換えか宣言か)、AN-21 (過去の証拠に弱い印を付けるか)、AN-20 (線を満たしたら拒否の解除を有効にするか)。
+9. 利用者の判断は [04_decisions.md](../04_decisions.md) §1 で推奨どおりに決定済み: AN-05 (level 1 を high に上げ、公開面にも出す)、AN-01 (記録を読んで解除を有効にする)、AN-07 (critical_infra を含める)、AN-08 (言い換え)、AN-21 (過去の証拠に戻せる印を付ける)、AN-20 (線を満たしたら有効にする)。DB への書き込みと旗の変更の承認は、そのつど別に取る。
 9a. 12-27 の全件確認で結論が変わった: AN-02 と AN-03 は規則を変えない。AN-21 (台帳の自動割当が関門を通らない) を追加した。これを最初に直す。
 10. 旗はすべて M1 の `flag()` で読み、`config/runtime_flags.yaml` に登録する。監視は M3 の finding で出す。
 11. 旗の登録の欄 (M1)。詳細は次の表。shadow の旗のイベント名は `src/ops/shadow_event_sink.py` の許可リストに同じコミットで足す (`dedup_victim_conflict`、`followup_event_candidate`、`synthesis_pool_capped`、`content_gate_hit`、`merge_veto_name_lift`、`ledger_refresh_gate_would_drop`)。`IMPORTANCE_TIER_CONSUMERS` (既定 '') と `SYNTHESIS_POOL_PER_EVENT` (既定 '0') は state off。`SUMMARY_IDENTIFIER_CHECK` は登録済みで値だけ変える。
@@ -72,6 +72,7 @@ def effective_tier(triage: str, severity: str | None, relevant: bool) -> str:
 
 ### 監視 (M9a の手順 i)
 `run_sameness_monitor(repo, now) -> list[Finding] | None` (jobs M3 の `Monitor.check` の形。`Monitor(name="sameness", …)` を `MONITORS` に登録する)。`run_weekly_fill_rate_audit` (`fill_rate_audit.py:855`) の後段で呼ぶ。key は jobs の予約表に載せた。
+SQL は `SET statement_timeout='20s';` を流した接続で実行する。失敗したら `check` は None を返す。
 共通の CTE:
 ```sql
 WITH lm AS (SELECT DISTINCT ON (m.article_id) m.article_id, i.id AS item_id
@@ -122,7 +123,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - 現状 (12-27 再確認):
   - 抑止 957 行 (30 日) を被害組織で分類した。両方に被害組織があり重ならないのは content_dedup 47 件で、45 件が別アイテム。victim_org 層は 17 件 (14 件が別)、すべて 12-25 より前。cve 層は 0 件。
   - 12-25 以降は `DedupStrictOptions.victim_primary=True` (`src/cti/dedup_strict.py:45`) が常時有効で、victim_org 層は主たる被害組織が一致する場合だけ抑止する。食い違いは構造上起きない。
-  - 2 巡目の調査 の「22%」は大半が変更前の行である。status は PARTIAL に訂正する。
+  - 2 巡目の調査の「22%」は大半が変更前の行である。status は PARTIAL に訂正する。
 - 原因: `check_content_duplicate` (`src/cti/identity_dedup.py:227`) は見出し署名の Jaccard と勧告 ID だけを見て、被害組織を見ない。定型のリーク掲載は別の被害者でも一致する。
 - 変更:
   1. `src/eventnews/same_event.py` — `victims_conflict` を追加する (上の仕様)。鍵は `src/cti/dedup_v2.py:25 org_keys`。
@@ -183,7 +184,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - 次に判断する条件: 統合の関門に使える新しい特徴 (記事ごとの「主題の CVE」の判定など) ができたとき。測定は本節の数え方を使う。
 
 ## AN-04 同じ出来事が 2 回通知される
-- 重大度・規模: MEDIUM・M　依存: AN-03 (アイテムの精度)、AN-01
+- 重大度・規模: MEDIUM・M　依存: AN-01 (`victims_conflict`)。AN-03 は測定だけで、待つ変更は無い
 - 現状: 48 時間内の重複通知は alert 22 件 (30 日)。全通知チャンネルで 48 時間内に同じアイテムの記事が 2 通出た組は 199 組。無作為 100 組を読むと同じ出来事が 74 (95% 区間 65〜82%)、誤結合 18、まとめ記事 8。同じ出来事の再通知は 30 日で約 147 件。24 時間を超えた同じ被害者の続報が多い。続報の印は `followup_detection.annotate_followup` (`:38`) が dedup_key の一致か cos 0.88 で付ける。
 - 原因: 配信前に事象を参照しない。新しい記事は配信時点でどのアイテムにも入っていない。
 - 変更:
@@ -234,7 +235,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 | 分析の母集団 | `synthesis/generator.py::_build_high_importance_cross_axis:139`、`synthesis/grounded/pipeline.py:38`、`assessment/stateful.py:141`、`ui/services/severity_axes_job.py:32`、`cti/importance_v2_inline.py:38`、`fill_rate_audit.py:168` | triage high/medium | **変えない**。実効は high/medium を増やさない範囲で、level 1-3 の triage low は 0 件 | - |
 | ML の列 | `synthesis/grounded/detect_features.py:155`、`detect_ml.py:147`、`assessment/ledger.py:375`、`deep_dive_selector.py:131`、`llm_digest.py:138` | triage | **変えない** (再学習なしで列の意味を変えない) | - |
 | 配信 | `cti/router.py:241,317`、`routing_rules.py:239`、`publish.py:32` | triage と V2 | **変えない** (M3b で V2 を使用済み) | - |
-| 安全網 | `jp_victim_floor.py:56`、`pipeline/filters.py:296,501`、`geo_rescue_v2.py`、`triage_shadow.py`、`triage_reuse.py` | 取込時の triage | **変えない** (この時点で V2 が無い) | - |
+| 安全網 | `jp_victim_floor.py:56`、`pipeline/filters.py:296,501`、`geo_rescue_v2.py`、`triage_reuse.py` (`triage_shadow.py` は DA-05 が先に消す) | 取込時の triage | **変えない** (この時点で V2 が無い) | - |
 | 群化 | `eventnews/runner.py::_max_importance:148`、`state.py::decide_arrival:172`、`ci_posture.py:220` | triage | **変えない** (空文字の不具合は AN-11) | - |
 | 保持 | `storage/repo_dedup.py:688` (本文の削除で、根の記事が high の行を残す) | triage | **実効** (`digest` の名前で切り替える。level 1 の medium の本文が先に消えないようにする) | 1 |
 | 順 | `storage/repo_articles.py:857` (本文の取り直しの順) | triage | 変えない | - |
@@ -243,9 +244,10 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 | 書き手 | triage、`grok/jsonl_to_briefings.py:339`、`ransomware_ingest`、`briefing.py`、`persistence.py:149` | - | 変えない | - |
 | 対象外 | 運用通知の重要度 (`source_health`、`prompt_governance`、`repo_ops_notices`)、SIR の `target_importance` (`pir/compiler.py`) | 別の概念 | 変えない | - |
 
-  6. `tests/unit/test_importance_consumers.py::test_every_importance_reader_is_classified` — 上の grep の式で `src/` を走査し、`tests/fixtures/importance_consumers.yaml` に無い「ファイル::関数」があれば失敗する。
-- データの移行: 退避は不要 (新しい列)。
+  6. `tests/unit/test_importance_consumers.py::test_every_importance_reader_is_classified` — `src/**/*.py` を `ast` で走査し、docstring とコメントを除いた本文に単語 `importance` (正規表現 `\bimportance\b`。SQL の文字列を含む) がある関数を「ファイル::関数」で集める。`tests/fixtures/importance_consumers.yaml` (新規。`"ファイル::関数": 上の表の分類`) に無いものがあれば失敗する。
+- データの移行 (列ができた後。利用者の承認が要る): 退避は不要 (新しい列。戻しは旗を外すか、列を NULL にする)。
   ```sql
+  SET statement_timeout='120s'; SET lock_timeout='3s';
   UPDATE articles a SET importance_tier = CASE
      WHEN a.importance='high' OR (v.severity='S3' AND v.relevant=1) THEN 'high'
      WHEN a.importance='medium' OR v.severity='S3' OR (v.severity='S2' AND v.relevant=1) THEN 'medium'
@@ -287,8 +289,9 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   4. `storage/records.py:193`、`repo_articles.py:91,140`、`row_mappers.py:201` に 4 列を足す。
   5. `ui/api/articles_feed.py::get_article_detail` (`:521`、`routing_reason` は `:609`) — `"routing_snapshot": {"severity":…, "relevant":…, "jp":…, "level": importance_level(…)}` (値が無ければ null)。公開面の書き出し (M6 の許可リスト) には入れない (手順 6 で型を足すので、surfaces の契約テストの `OMITTED` と `mirror_drop.json` に理由つきで載せる)。
   6. `frontend/src/api/article.ts` に型を足す。`pages/article/ArticleReadView.tsx:254` の配信理由の行に、`routing_snapshot.level` が現在の `level` と違うときだけ「配信時: <levelLabel>」を出す。
-- データの移行:
+- データの移行 (列ができた後。利用者の承認が要る。新しい列なので退避は不要。戻しは 4 列を NULL にする):
   ```sql
+  SET statement_timeout='120s'; SET lock_timeout='3s';
   UPDATE articles a SET routing_severity=s.severity, routing_severity_basis=s.severity_basis,
          routing_jp=s.jp, routing_relevant=s.relevant
   FROM (SELECT DISTINCT ON (article_id) * FROM routing_v2_shadow ORDER BY article_id, id DESC) s
@@ -296,7 +299,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   SELECT count(*), count(*) FILTER (WHERE routing_severity<>'') FROM articles WHERE routing_severity IS NOT NULL;
   -- 12-27 時点の元データは 21,035 記事 (深刻さが空でないもの 10,091)。同程度になれば完了
   ```
-- テスト: `tests/unit/test_persistence_routing_snapshot.py::test_snapshot_saved_with_article`、`ArticleReadView.test.tsx` の「違うときだけ出る」。
+- テスト: `tests/unit/test_persistence_routing_snapshot.py::test_snapshot_saved_with_article`、`frontend/src/pages/article/ArticleReadView.test.tsx` (新規) の「違うときだけ出る」。
 - 確認: 配備後の新しい alert の行で 4 列が非 NULL。
 - 戻し方: コミットの revert。列は残してよい。
 - 完了の条件: alert の新規行の 100% に値がある。
@@ -319,7 +322,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   5. `scripts/update_standing_ci_sectors.py` (新規、`--apply` なしは差分の表示のみ): `get_config("standing_questions")` の各問いの `evidence_condition` を再帰で辿り、`property=="victim_sector" and op=="in"` の葉の `value` を上の 8 値 (この順) にして `save_config(…, note="CI 分野に critical_infra を追加、transportation を削除")`。`frame_id` と `slots` は変えないので situation_id は同じ。
      新しい版の条件の例 (`<情勢 id>`。id は非公開の台帳 `data/eval/coherence_1227/ledgers/`): 3 つの腕のうち分野の腕が `{"all":[{"property":"actor_nation","op":"in","value":["cn"]},{"property":"victim_sector","op":"in","value":["critical_infra","defense","energy","financial","government","healthcare","national_security","telecom"]}]}`。他の 2 腕 (被害国 JP、意図) は変えない。他の 5 件も分野の葉だけが同じ 8 値になる。
   6. 30 日の収穫: `standing.py` の `_record_matches` と `harvest_standing_evidence` に `cap: int = _HARVEST_CAP_PER_SITUATION` を足し、`_fetch_candidates` に `limit: int | None = None` と `sector: str | None = None` を足す。`scripts/backfill_standing_ci.py` は `sector="critical_infra"`、`lookback_hours=720`、`cap=200` で呼ぶ。`--apply` なしは件数だけ出す。
-- データの移行: 退避 `SELECT value_json FROM app_config_versions WHERE config_key='standing_questions' ORDER BY version DESC LIMIT 1;` をファイルに保存 → 5 → 6。確認 `SELECT situation_id, count(*) FROM situation_evidence WHERE added_at::timestamptz>now()-interval '1 hour' GROUP BY 1;`。
+- データの移行 (設定の版の保存と証拠の追加は、利用者の承認の後。`psql` は `SET statement_timeout='20s';` を先に流す): 退避 `SELECT value_json FROM app_config_versions WHERE config_key='standing_questions' ORDER BY version DESC LIMIT 1;` をファイルに保存 → 5 → 6。確認 `SELECT situation_id, count(*) FROM situation_evidence WHERE added_at::timestamptz>now()-interval '1 hour' GROUP BY 1;`。
 - 注意: 趨勢型の問いの集約の母集団も同じ生成関数から作るので広がる。反映の前後で集約の割合を記録する。
 - テスト: `tests/unit/test_vocab_sets.py::test_ci_sectors_are_canonical` (victim_sectors.yaml と照合)、`tests/unit/test_question_frame.py::test_all_ci_scope_includes_critical_infra`、`tests/unit/test_standing_proximity.py` の隣に `test_standing.py::test_critical_infra_victim_matches_r2`。
 - 確認: `python scripts/update_standing_ci_sectors.py` の差分が 6 件で分野の葉だけ。
@@ -337,7 +340,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   1. `frontend/src/pages/config/SirDefinitionsView.tsx:105` — 「証拠が重なる問い {n} 件」にする。`:139` の確認文も「この SIR に該当する記事を証拠にしている問いが {n} 件ある」にする。
   2. `cti/definition_usage.py::sir_usage` の docstring を「参照」でなく「証拠の重なり」に直す。
 - データの移行: なし。
-- テスト: `SirDefinitionsView.test.tsx` に文言の確認を 1 件足す。
+- テスト: `frontend/src/pages/config/SirDefinitionsView.test.tsx` (新規) に文言の確認を 1 件書く。
 - 確認: `cd frontend && npx tsc --noEmit && npx vitest run`。
 - 戻し方: revert。
 - 完了の条件: 画面に「参照している問い」が無い。
@@ -345,7 +348,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - コミット: `fix(ui): describe SIR-question link as evidence overlap`
 
 ## AN-09 台帳・事象・総括が同じ記事を別々に数える
-- 重大度・規模: MEDIUM・S/M/L (3 作業)　依存: AN-03
+- 重大度・規模: MEDIUM・S/M/L (3 作業)　依存: M9 の `event_roots` (data)。AN-03 は測定だけで、待つ変更は無い
 - 現状: active な情勢の証拠 10,636 件中 9,410 件がアイテムに属する。アイテムの 12% が 2 本以上の情勢に入る。総括の pool (`synthesis/generator.py:105-175`) は 4,630 行で約 2,698 事象。
 - 全件の数え直し (30 日に証拠が動いた事象の情勢 858 件): 記事 13,639、別々の事象 10,504 (1.30 倍)、出版社の枠 6,796。2 倍以上の情勢は 167 件。情勢どうしの重複は、記事の重なりが大きい 96 組を読んで約 6 組 (3〜13%) で、全情勢の 1% 未満。情勢の統合は扱わない。
 - 原因: 台帳は事象の層より前に作られ、事象を参照しない。
@@ -354,14 +357,14 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - 変更:
   1. `synthesis/grounded/estimate.py:125` 付近の `Estimate` に `event_by_article: Mapping[str, str] = field(default_factory=dict)` を足し、組み立て (`stateful.py:1184` を含む `build_estimate_stateful`) で `repo.event_roots_by_article(証拠の id)` を入れる。
   2. `render.py:76 _source_caveat` — 「接地証拠 N 件」を「接地証拠 N 件 (M 事象)」にする。M は `count_events`。確度の計算は変えない。
-  3. `ui/api/situations.py:76` — `event_count` を足す。画面は `evidence_count` の横に出す。 型に欄を足すので M6 の許可木にも足す。
+  3. `ui/api/situations.py:76` — `event_count` を足す。画面は `evidence_count` の横に出す。 情勢の台帳は公開面へ書き出していない (SF-06) ので、M6 の許可木には足さない。型の契約テストが欄を挙げたときだけ `OMITTED` に書く。
 - テスト: `tests/unit/test_synthesis_render.py::test_source_caveat_reports_event_count`。
 - 戻し方: revert。
 - コミット: `feat(synthesis): report distinct events next to evidence count`
 
 ### AN-09b 総括の pool を事象あたり 3 件にする (M)
 - 変更: `_build_high_importance_cross_axis` — `SYNTHESIS_POOL_PER_EVENT` (int、既定 0 = 無効、有効値 3) が正なら、SQL の LIMIT を 2 倍にして取り、`cap_per_event(..., per_event=3)` の後に `limit` 件へ切る。落とした件数を event `synthesis_pool_capped` `{input, kept}` に書く。呼び手 (`ledger.py:455`、`stateful.py:887,1184`、`grounded/pipeline.py:83`、`generator.py:632`) は変えない。重複記事は捨てない (10-02 の方針: 続報の新事実を分析に残す)。
-- 測定: 同じ週の総括を有効と無効で 2 回作り (本番の外)、主要判定の数・確度・引用した媒体数を並べて読む。事象の欠落が無ければ 3 にする。
+- 測定: 同じ週の総括を有効と無効で 2 回作り (使い捨てコンテナ。本番のコンテナの中では回さない。GPU を使うので利用者の承認と停止の窓が要る)、主要判定の数・確度・引用した媒体数を並べて読む。事象の欠落が無ければ 3 にする。
 - テスト: `tests/unit/test_synthesis_pool.py::test_pool_caps_articles_per_event`。
 - 戻し方: 旗を 0。
 - コミット: `feat(synthesis): cap pool articles per event (flag)`
@@ -375,7 +378,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - 重大度・規模: MEDIUM・M　依存: M9(c) (data)
 - 現状: 事象時刻を使うのは `repo_synthesis` だけ。公開と取込の差が 1 日超は 9,307 件中 249 件。
 - 原因: 共通の母集団の関数が無い。
-- 変更: M9 の「M9(c) への要求」の表に合わせる。2 巡目の調査 の訂正: 台帳の割当と standing の収穫は取込時刻のままにする。事象時刻にすると遅れて届いた記事が割り当てられない。変える対象は集計の面 (`digest/trend_aggregator.py:108`) で、data の `population()` を使う。
+- 変更: M9 の「M9(c) への要求」の表に合わせる。2 巡目の調査の訂正: 台帳の割当と standing の収穫は取込時刻のままにする。事象時刻にすると遅れて届いた記事が割り当てられない。変える対象は集計の面 (`digest/trend_aggregator.py:108`) で、data の `population()` を使う。コードの変更は data の M9 の束 B が行う (束 3-4)。本項で別の変更はしない。上の表の「事象ごとに 1」は、今回は重複記事 (`duplicate_of`) を除いて 1 記事 1 行にするところまでで、事象単位への 1 行化は入れない。
 - データの移行: なし。
 - テスト: `tests/unit/test_event_time_anchor.py` に `trend_aggregator` の関数を追加する。
 - 確認: `uv run pytest tests/unit/test_event_time_anchor.py -q`。
@@ -383,7 +386,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - 確認した他の reader (12-27): `digest/brief_alert_digest.py:52-89` は dedup_key と事象で束ねる。深掘りの新規性は事象の根を見る (`digest/runner.py:81`)。事象で束ねないのは `trend_aggregator` (記事を数える、`:99-115`)。
 - 完了の条件: 表の 4 分類のどれかに全 reader が入る。
 - 利用者の判断: なし。
-- コミット: `fix(digest): anchor trend counts on event time`
+- コミット: data の M9 の束 B のコミットに含む (テストの追加も同じコミット)。
 
 ## AN-11 重要度が空の事象
 - 重大度・規模: LOW・S　依存: DA-08 (data が仕様を持つ)
@@ -410,7 +413,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 ## AN-13 生成物ごとの関門がそろっていない
 - 誘発の除去との関係: 誘発の除去 (M14) が元を直す。本節の登録簿は backstop の一覧として残す。元の直しの台帳は `config/inducements.yaml` (別のファイル)。
 - 重大度・規模: MEDIUM・M (登録簿) + 各 S　依存: content M13 の土台 (新しい検査器の枠は content が持つ)。事象ニュース・要約・Spotlight・台帳の content の検査器は M13 の移行の順 4 でこの登録簿に書き込む
-- 現状: 関門は失敗が起きた生成物の中に作られた。登録簿は無い。2 巡目の調査 の訂正: Grok の要約は `_summarize_and_build` (`grok_convert.py:26`) を通るので記事の要約と同じ関門を通る。
+- 現状: 関門は失敗が起きた生成物の中に作られた。登録簿は無い。2 巡目の調査の訂正: Grok の要約は `_summarize_and_build` (`grok_convert.py:26`) を通るので記事の要約と同じ関門を通る。
 - 登録簿 (記号: 済 = 既存の関門、要 = 不足、- = 対象外):
 
 | Step | 識別子の捏造 | 数値・日付 | 裏付けのない主張 | 主語 | 反復 | 丸写し | 言語・形式 |
@@ -426,13 +429,12 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 | ASSISTANT_CHAT | 要 (content M13 `chat_answer`) | 要 (content M13 `chat_answer`) | - (content M13 が対象外と定める) | - | - | - | - |
 
 - 不足の埋め方。記録・旗の読み方・有効化の線は content M13 に従う (`CheckSpec` を `src/content_gates/register.py` の `CHECKS` に宣言し、event は `content_gate_hit`。線は M13 の「有効化の線」)。content が定義する検査器はそちらが正で、ここには書かない。下の G2・G3・G5〜G8 は本節が仕様を持つ。関数は `src/content_gates/generation_checks.py` に置き、`CheckHit` の並びを返す。記録の間の `action` は `observe` (記録だけ)。有効にした後の動きは次のとおり (統合時の決定)。G2・G3・G6・G8 は当たった文を落とす (その結果、欄が空になるときは欄ごと落とす)。G5 は反復の始まりで切る (`cut_repetition_tail` と同じ動き)。G7 は当たった結論文を前回の版の文に戻し、戻したことを記録する。どの検査も、有効化の前に M13 の線 (当たりを読んで、落として困る文が無い) を通す。
-  - 有効にした後の動き (決定。影の読みでは「落として困る文が無いか」を見る): G2・G3・G6・G8 は該当の文を落とす、G5 は反復を切る、G7 は前回の結論文に戻す。
   - G1: 既存の `record_summary_identifier_shadow` を `SUMMARY_IDENTIFIER_CHECK=shadow` にする (旗の変更のみ。event は既存のまま。content CT-06 (c) と同じ作業)。
   - G2: `recap_identifier` (旗 `RECAP_IDENTIFIER_CHECK`、step DIGEST_DEEP_DIVE、fabricated_id)。`llm_digest.py:386` の後で `find_unsupported_identifiers(point.text, 元記事の連結)`。
   - G3: `focus_number` (`FOCUS_NUMBER_CHECK`、PIR_DAILY_FOCUS、wrong_number)。`pir_daily_focus.py:467` の隣で `translation_fidelity.find_suspicious_numbers(prompt, text)`。
   - G4: 既存の `PIR_FOCUS_CLAIM_GATE` の shadow 150 件を読んで判定する (event と旗は既存のまま。期日は flags が管理)。
   - G5: `focus_repetition` (`FOCUS_REPETITION_CHECK`、PIR_DAILY_FOCUS、repetition)。`summary_repetition.find_repetition(text)`。
-  - G6: `spotlight_number` (`SPOTLIGHT_NUMBER_CHECK`、PIR_SPOTLIGHT、wrong_number)。`generator.py:564` の隣で `find_suspicious_numbers(prompt, generated_text)`。(content CT-11 は 5 巡目 で取り下げたので、これだけで足す) 呼び出し位置の近くに置く。
+  - G6: `spotlight_number` (`SPOTLIGHT_NUMBER_CHECK`、PIR_SPOTLIGHT、wrong_number)。`generator.py:564` の隣で `find_suspicious_numbers(prompt, generated_text)`。(content CT-11 は 5 巡目で取り下げたので、待つ項目は無い。)
   - G7: `ledger_identifier` (`LEDGER_IDENTIFIER_CHECK`、DETECT_CLAIM_WRITE、fabricated_id)。`stateful.py:1882` の `guard_claim` の前で `find_unsupported_identifiers(claim, 証拠の見出しと要約)`。
   - G8: `synthesis_identifier` (`SYNTHESIS_IDENTIFIER_CHECK`、SYNTHESIS_NARRATIVE、fabricated_id)。`overall_gates.gate_one` で `find_unsupported_identifiers(raw, "\n".join(source_corpus(inp)))`。
   - 「要 (M13)」の欄 (ASSISTANT_CHAT、DIGEST の丸写し) は content M13 が仕様を持つ。
@@ -500,10 +502,11 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 
 ## AN-19 entity_type `malware_type` の読み手
 - 重大度・規模: LOW・対応なし
-- 2 巡目の調査 の訂正: 記事詳細と事象詳細の entity 一覧が表示する (`fill_rate_audit.py:329` の注、10-29 の調査)。書き込み専用ではないので変更しない。
+- 2 巡目の調査の訂正: 記事詳細と事象詳細の entity 一覧が表示する (`fill_rate_audit.py:329` の注、10-29 の調査)。書き込み専用ではないので変更しない。
 
 ## AN-20 事象の統合の拒否 (被害組織の食い違い) が半分近く誤る
 - 重大度・規模: MEDIUM・S　依存: なし
+- 束: コードと影の記録は束 3-5。実験と有効化は束 4-12。
 - 現状: 統合の拒否の記録 (`event_merge_vetoes`、10-25〜12-27、組の一意の数) は、`conflict` で止めたもの 241 組 (被害組織 194・CVE 47)、`lineage` (関係の候補) 84、`hub_split` で止めたもの 80 (`kind` 57・`drifted_hub` 19・`rescued` 4)、人が戻した組 10 前後。読んだのは `conflict` だけで、ほかの出所の正しさは分からない。
 - 読み (conflict の無作為 100 組): 誤り (同じ出来事を止めた) 44%、正しい 46%、判断不能 10%。内訳は被害組織 81 組が 誤り 41・正しい 33・不能 7、CVE 19 組が 誤り 3・正しい 13・不能 3。直すのは被害組織の拒否だけ。
 - 誤りと正しい拒否を分ける特徴 (被害組織の 81 組):
@@ -559,7 +562,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   5. 埋込が作れないときは `_apply_assign_gate` の既定どおり割当を残す。
   6. 影の段: 旗 `LEDGER_REFRESH_GATE` (code_default shadow、prod_expected shadow、values off|shadow|1、state shadow、decide_by 2027-01-15、evidence_source `shadow_event:ledger_refresh_gate_would_drop`、judge_cmd `manual: 本書 AN-21`。`config/runtime_flags.yaml` と `shadow_event_sink.py` の許可リストに登録)。`shadow` は関門を呼んで結果を使わず、全件を今どおり `record_assignment` し、落ちるはずの組を event `ledger_refresh_gate_would_drop` `{situation_id, article_id}` に書く。`1` のときだけ 3 のとおり落とす。
   7. 有効化の前の測定: 影を 3 日 (約 150 件) 流し、落ちるはずの組と残る組を md5 順に 40 件ずつ、事象の情勢の題名と記事の見出しで読む。合格 = 落ちる組の 75% 以上が別件、かつ残る組の別件の率が全体より 10 ポイント以上低い。不合格なら有効にせず、nation と token の規則を外す案を同じ記録で測る。
-- データの移行: コードだけでは過去の行は変わらない。過去の分は利用者の承認の後に `docker exec -w /app kuebiko python scripts/mark_weak_evidence.py` (件数だけ) → `--apply`。戻し方は出力の時刻で `UPDATE situation_evidence SET weak_at=NULL WHERE weak_at=…`。印の最後は 11-18 なので、その後の行は未採点。
+- データの移行: コードだけでは過去の行は変わらない。過去の分は利用者の承認の後 (`psql` には `SET statement_timeout='20s';` を先に流す) に `docker exec -w /app kuebiko python scripts/mark_weak_evidence.py` (件数だけ) → `--apply`。戻し方は出力の時刻で `UPDATE situation_evidence SET weak_at=NULL WHERE weak_at=…`。印の最後は 11-18 なので、その後の行は未採点。
 - テスト: `tests/unit/test_stateful_ledger.py:798, :1051` を `await` にする。`::test_refresh_assignments_drop_gated_rule_match` (旗が 1 なら関門が落とす組は証拠にならない)、`::test_refresh_shadow_records_but_keeps`、`::test_refresh_keeps_assignment_when_embedding_fails`。
 - 確認: `uv run pytest tests/unit/test_stateful_ledger.py -q`。配備後、`assign_gate` のログが毎時出て、`situation_evidence` の anchor/nation/token の追加が減る。
 - 戻し方: `LEDGER_REFRESH_GATE=off`。

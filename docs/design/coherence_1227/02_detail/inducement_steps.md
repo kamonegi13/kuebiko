@@ -7,10 +7,10 @@
 - `STEP_REGISTRY` の 38 step をすべて棚卸しした。
 - 影響が大きいもの: (1) 悪用の語が本文に無い脆弱性の公表の 42% に攻撃手法 T1190 が付く (181 件中 76)。(2) 値を持つ intent の 43% が確度 low。(3) 台帳の証拠評価は本文の先頭 4000 字しか読まない (本文の 34% が超える)。(4) 翻訳は上限で切れた訳を完訳として保存する。
 - 学習と本番の違いで新しく見つけたもの: 見出し翻訳は、教師にある system 文を本番が送っていない。
-- 再生は [inducement.md](inducement.md) の M14「再生の手順」を使う (`scripts/replay_generation.py`、`scripts/prod_pause.sh` の中で実行、結果は `data/eval/replay/<日付>_<名前>/report.json`、旗の `evidence_source=file:…/report.json`)。ここでは定義しない。各項目の「合格」は M14 の合格の線に足す条件で、標本は各項目の指定を使う。旗の登録の欄は M14 の表。
+- 再生は [inducement.md](inducement.md) の M14「再生の手順」を使う (`scripts/replay_generation.py`、`scripts/prod_pause.sh` の中で実行、結果は `data/eval/replay/<日付>_<名前>/report.json`、旗の `evidence_source=file:…/report.json`)。ここでは定義しない。各項目の「合格」は M14 の合格の線に足す条件である。標本の数は [verification.md](verification.md) のカードが正で、項目の値と違うときはカードに従う。旗の登録の欄は M14 の表。
 - 学習した入力を変える直しは、すべて旗 (既定 off、state=judging、decide_by、evidence_source、judge_cmd) で入れる。
 - モデル名の略: S = kuebiko-sft:s27det28c、N = kuebiko-sft:n21b_sft、D = 外部 (claudecode:haiku)。
-- 3 巡目の設計 の設計 (`02_detail/models.md`) の M8・LM-01・LM-02・LM-07・LM-10 を前提にする。
+- 3 巡目の設計 (`02_detail/models.md`) の M8・LM-01・LM-02・LM-07・LM-10 を前提にする。
 
 ## 棚卸し表
 列: 型の必須欄は出力欄。「切り」= 字数で切る場所 (詳細は下の台帳)。「学習」= いまのモデルの教師にあるか。「一致」= 本番の入力と教師の一致。`-` は該当なし。`未照合` はバイト単位では見ていない。
@@ -128,8 +128,8 @@ content が担当する step (★) は、切り・上限・後処理・学習・
   3. `config/runtime_flags.yaml` に項目 (欄は M14 の旗の表)。
 - データの移行: なし。過去の T1190 は消さない (消すなら data 台帳で別に決める)。
 - 学習との関係: 指示文が変わる = 学習した入力が変わる。**replay が要る**。
-  - 標本: disclosed_only 100 件、exploited_in_wild 50 件、攻撃の事案 50 件。
-  - 合格 (M14 の線に足す条件): disclosed_only の TTP 付与が半分以下。事案の記事の正しい手法が減らない (人が読む 40 件)。形式の失敗・長さ・暴走が悪化しない。
+  - 標本: V12 のとおり (公表だけ 70、悪用あり 30、脆弱性以外 20)。
+  - 合格 (M14 の線に足す条件): V12 の守りのとおり。T1190 が 15% 以下。悪用ありの 30 件で T1190 の減りが 2 件以下。重要度の一致 95% 以上。
 - テスト: `tests/unit/test_rubric_candidate.py::test_flag_off_uses_db_rubric`、`…::test_v9_ttp_has_no_low_confidence_instruction`、`…::test_v9_differs_from_v8_only_in_mitre_sections`
 - 確認: 旗 on の 7 日後、次が 25% 以下:
   ```sql
@@ -164,7 +164,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 
 ## IS-03 台帳の証拠評価が本文の先頭しか読まない
 - 重大度・規模: HIGH・M　依存: replay　型: I4
-- 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。
+- 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。有効にならなかったときは、関門が落とすはずの割当を含む更新を除いて標本にする。
 - 現状: `src/synthesis/grounded/passes.py:434` `truncate_body` は先頭 4000 字 (過去ソースは `pipeline.py:48` の 1500)。呼び手 `pipeline.py:114-116`、`stateful.py:443-445`。本文の 34% が 4000 を超え、151 件は CVE が、40 件は更新・訂正の行が後ろにだけある (30 日、2026-12-27)。引用の照合は全文で行うので、読ませていない所の証拠は出てこないだけで気付けない。
 - 原因: prompt の長さを字数で抑えた (b7deec8d)。
 - 変更:
@@ -212,7 +212,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
   2. 題: template の `|truncate(80|90)` を `|truncate(200)` に (題が 200 を超えることはほぼ無い)。`detect_cluster_claim.j2` は旗で分岐できるよう、描画の引数 `title_limit` を足し、既定 90。
   3. assign の問いはしきい値つきの logprob。変えるなら `SEED_PROBE_QUESTION_SHA` と測り直しが要る。**今回は変えない**。
 - データの移行: なし
-- 学習との関係: **replay が要る** (event_kind の教師は 400 で切れた形。detect_claim の教師も題を切った形)。event_kind は pair_model・relation の特徴なので、種別の一致率が 98% 以上のときだけ採る (下がるなら ML の学び直しが要る)。
+- 学習との関係: **replay が要る** (event_kind の教師は 400 で切れた形。detect_claim の教師も題を切った形)。event_kind は pair_model・relation の特徴なので、種別の一致率が V15 の線 (A 対 A2 の一致 − 1 ポイント以上) を満たすときだけ採る (下がるなら ML の学び直しが要る)。
 - テスト: `tests/unit/test_text_budget.py::test_trim_ends_at_sentence`、`tests/unit/test_detect_prompt_titles.py::test_title_not_cut_at_90_when_enabled`
 - 確認: replay。
 - 戻し方: 旗を空。
@@ -258,7 +258,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - 重大度・規模: LOW・S　依存: なし　型: I1
 - 現状: `src/cti/ioc_extractor.py:695-760` `extract_iocs_with_context` は正規表現が 0 件のときに「崩れた CVE・ハッシュ」や通称を出させる。呼び手は無い。`config_loader.py:367` に同名の欄。
 - 原因: 使われなくなった経路の残り。
-- 変更: 関数と、それだけが使う補助関数を削除。`config_loader.py:367` の欄と、yaml の同名の行 (`grep -rn extract_iocs_with_context config src tests`) を削除。pydantic が未知の欄を拒まないことを確認。LM-07 の削除の列に入れる。
+- 変更: 関数と、それだけが使う補助関数を削除。`config_loader.py:367` の欄と、yaml の同名の行 (`grep -rn extract_iocs_with_context config src tests`) を削除。pydantic が未知の欄を拒まないことを確認。LM-07 と同じ束 (3-1) で行う。
 - データの移行: なし
 - テスト: `uv run pytest tests/unit` が通る。
 - 確認: grep が 0 件。
@@ -285,14 +285,14 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 
 ## IS-10 台帳の更新で欄を必ず埋めさせる
 - 重大度・規模: LOW・S　依存: IS-03 と同じ replay　型: I1、I6
-- 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。
+- 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。有効にならなかったときは、関門が落とすはずの割当を含む更新を除いて標本にする。
 - 現状: ground_incremental の「key_assumptions / missing_evidence / indicators を各 1-3 件」と「implication: 日本の防衛・運用への意味」。欄が空でも正しい道が無い (implication は空可)。indicators は予測の元になる。教師 (S の ach 155 行、全件) は 3 欄を必ず 2〜3 件で埋め (0 件・1 件の行は無い)、implication も 155/155 で非空。implication が日本に触れる 102 行のうち 78 行は新着の証拠に日本の語が無い (43 行は前回の判定にも無い)。**教師がこの行動を教えている: はい**。
 - 原因: 分析の形をそろえる指示。
 - 変更の順 (V11): 含意は**決定論の腕を本命**とする。旗 `LEDGER_IMPLICATION_GATE` (`0`|`1`、既定 0)。`src/synthesis/grounded/incremental.py` の組み立てで、新着ソースと前回の抜粋に日本の語 (verification.md の `J`) が無いときは、含意の指示文を消し、形からも `implication` を外して空文字で保存する。3 欄の「0-3 件」は下の指示文の案 (V11 の文言の腕)。
 - 変更 (指示文の案): DB の ground_incremental_rubric の節 `closing_fields_instruction` を「各 0-3 件。書くことが無ければ空配列」に。`confidence_fields_*` の implication を「証拠に日本の組織・制度・利害が書かれているときだけ書く。無ければ空」に。IS-03 と同じ replay に候補の版として入れる (腕は分ける)。旗 `LEDGER_RUBRIC_CANDIDATE` (値 `0`|`empty_ok`、既定 0。IS-01 と同じ候補 override。候補の文は `config/prompts/ground_incremental_rubric_empty_ok.yaml`)。
 - データの移行: なし
 - 学習との関係: **replay が要る**。
-- テスト: rubric の版の差が 3 節だけであること。
+- テスト: `tests/unit/test_rubric_candidate.py::test_ledger_empty_ok_differs_only_in_three_sections`、`tests/unit/test_ground_incremental_prompt.py::test_implication_removed_without_japan_evidence`、`…::test_implication_gate_off_is_unchanged`
 - 確認: replay で空が許され、引用と判定が悪化しない。
 - 戻し方: 旗を 0。採用して DB の版に焼き込んだ後は、設定の版を戻す。
 - 完了の条件: 採否。 実験カード: verification.md V11。
@@ -373,7 +373,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - コミット: `test(prompts): assert training frames match production prompts per step`
 - 出力の質への影響は測っていない (対の生成が要る)。
 
-## 3 巡目の設計 の設計との関係
+## 3 巡目の設計との関係
 - LM-01: 出力の形の測定はそのまま。IS-01 で mitre の欄が短くなるので、先に IS-01 の replay で長さも見る。
 - LM-02 / M8: 変更なし。IS-06 が M8 に「救済は step ごとの明示」を足す。
 - LM-07: 削除の列に IS-08 を足す。
@@ -383,11 +383,12 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 一覧は [inducement.md](inducement.md) の「次の教師に必ず入れること」に統合した (本書の分は 13〜19)。
 
 ## 作業の順
+束の割り当てと順の正は [03_procedure.md](../03_procedure.md)。
 印: [D] デプロイ、[W] DB 書き込み、[C] 旗・設定 (利用者の承認)、[H] ホスト (GPU を使う replay)。
 1. IS-02 [D] — 学習に触れず、欠けた訳が今も保存される。
 2. IS-06 [D] — M8 の包みの後。
 3. IS-08 [D] — LM-07 と同じ週。
-4. 再生の仕組み (M14、`scripts/replay_generation.py`) [D]。`prod_pause.sh` (host M4) が先
+4. 再生の仕組み (M14、`scripts/replay_generation.py`)。リポジトリの中だけ。`prod_pause.sh` (host M4) が出来る前は `pstop.py` (verification.md 3.2)
 5. IS-01 [D][H][C]
 6. IS-03 → IS-04 → IS-05 [D][H][C]
 7. IS-07 [D][H][C]

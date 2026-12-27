@@ -3,17 +3,19 @@
 > [全体の整合の立て直し](../README.md) の詳細設計 — ジョブと流れ。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
 > 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
 
+本書の SQL はすべて、先頭に `SET statement_timeout='20s';` を付けて実行する。
+
 ## 要約 (10 行)
 1. 対象は 23 件 (JB-01..JB-23) と共有の仕組み 2 つ (M2・M3)。基準は main e04164b4。行番号は 12-27 に e04164b4 で照合した (~ は ±5 行)。
 2. M2 は `JobOutcome` と job_run_log の列追加。旧 `status` は残し、ジョブ族ごとに移行する。
 3. M3 は `health_findings` 表、監視の共通型、key の一覧、ack/resolve の API と画面。旗 `HEALTH_FINDINGS` で切り替える。
 4. 最優先は JB-10 (影の記録から)、JB-06・JB-07 (収集の欠落)、JB-04=M2、JB-01/02 のアプリ側。
-5. 2 巡目の調査 の修正案を直した点: JB-06 (正規化を変えない・dedup 行の削除は不要)、JB-07 (行の削除は不要)、JB-09 (年齢で消す)、JB-10 (影の旗が要る)、JB-18 (原因は web-only ではない)。
+5. 2 巡目の調査の修正案を直した点: JB-06 (正規化を変えない・dedup 行の削除は不要)、JB-07 (行の削除は不要)、JB-09 (年齢で消す)、JB-10 (影の旗が要る)、JB-18 (原因は web-only ではない)。
 6. JB-18 は原因まで分かった。host の `.env` が 12-25 14:12 に別のファイルへ置き換わり、1 ファイルの bind mount が切れた。15:00 と 16:00 の 2 回は webhook が読めなかった。
-7. 秘密の値・記事本文は読んでいない。外部への取得は 3 巡目の設計 ではしていない。
+7. 秘密の値・記事本文は読んでいない。外部への取得は 3 巡目の設計ではしていない。
 8. DB の書き込み・旗の変更・デプロイ・モデルの呼び出しを伴う項目は「作業の順」に印を付けた。
-9. 利用者の判断は 5 件: JB-02 の自動再起動、JB-10 の適用、JB-11 の代替ソース、JB-13 の廃止、JB-08 の死んだ feed の扱い。
-10. 5 巡目 で残った未確認は、GCP の feed 自体の本文量だけ (外部への取得が要る)。
+9. 利用者の判断 (JB-02 の自動再起動、JB-10 の適用、JB-11 の代替ソース、JB-13 の廃止、JB-08 の死んだ feed の扱いなど) は、2026-12-27 にすべて推奨を採用した (04_decisions.md §1)。代替ソースを選ぶ操作は未実施。
+10. 5 巡目で残った未確認は、GCP の feed 自体の本文量だけ (外部への取得が要る)。
 
 ---
 
@@ -175,8 +177,8 @@ JB-04、JB-13 の「0 件で成功」、JB-14 の「空で緑」、JB-19 の見�
 警告を文字列ではなく記録にする。初めて出た日・続いた日数・確認済みかを持つ。
 
 ### 構成
-- 新規 `src/ops/findings.py` (型)、`src/storage/repo_findings.py`、`src/ops/finding_runner.py` (実行と解消)、`src/ops/finding_render.py` (heartbeat の文面)、`src/ui/api/health_findings.py`
-- 表 `health_findings`。旗 `HEALTH_FINDINGS` (0=今の文面のまま記録だけ、1=新しい文面)。`config/runtime_flags.yaml` に登録 (code_default '0'、prod_expected '0'、values 0|1、state judging、decide_by は入れた日の 14 日後、evidence_source `table:health_findings`、judge_cmd `manual: jobs M3 移行の順 5`。1 に切り替える手順 6 の後は旗ごと削除)
+- 新規 `src/ops/findings.py` (型)、`src/storage/repo_findings.py`、`src/ops/finding_runner.py` (実行と解消。監視の一覧 `MONITORS: tuple[Monitor, ...]` もここに置く)、`src/ops/finding_render.py` (heartbeat の文面)、`src/ui/api/health_findings.py`
+- 表 `health_findings`。旗 `HEALTH_FINDINGS` (0=今の文面のまま記録だけ、1=新しい文面)。`config/runtime_flags.yaml` に登録 (code_default '0'、prod_expected '0'、values 0|1、state judging、decide_by は入れた日の 14 日後、evidence_source `table:health_findings`、judge_cmd `manual: jobs M3 移行の順 5`。1 に切り替える手順 6 の後は旗ごと削除)。M3 (束 1-5) は flags M1 (束 2-1) より先に出る。それまで旗は `os.environ.get("HEALTH_FINDINGS", "0")` で読み、compose の kuebiko に 1 行足す。M1 の移行で `flag()` に置き換える
 
 ### DDL (pg_schema.py と schema_sql.py の両方)
 ```sql
@@ -295,7 +297,7 @@ class Monitor:
 | key | 重要度 | 条件 | 定義 |
 |---|---|---|---|
 | `flags.contradiction:<NAME>` | info | `requires` / `overridden_by` の矛盾 | flags M1 |
-| `config.seed_stale` | info | 週次の seed 差分あり | flags FL-12 |
+| `config.seed_stale` | info | seed と DB の版に差がある (毎回の点検で比べる) | flags FL-12 |
 | `models.artifact_mismatch` | warn | 許可期限内でない不一致が 1 件以上 | models M10 |
 | `data.unregistered_table` | warn | 台帳に無い表 | data M10 |
 | `data.backup_table_expired` | info | 期限切れの退避表 | data M10 |
@@ -317,6 +319,7 @@ class Monitor:
 | `site.deploy_stale` | warn | 配信の印が古い (`surfaces.site_stale` は公開面の meta の古さ。別の条件) | host HO-12 |
 | `surfaces.export_unknown_key` | warn | 書き出しで未知の欄を落とした | surfaces M6 |
 | `content.gate_silent` | info | 旗が 0 でない検査器の対象の生成が 7 日で 100 件以上あるのに `content_gate_failed` が 10 件以上 | content M13 |
+| `content.default_value_share:<field>` | info | 既定値の割合がしきい値を超えた (article_type・editorial_stance・triage_fallback) | inducement_steps IS-12 |
 
 `host.*` と `backup.*` は host の監視が自分で通知する。M3 の投稿と段上げには `host.webhook_missing` だけを含める (上の heartbeat の文面の例外)。
 
@@ -357,7 +360,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 原因: 評価のためにアプリごと止めた。禁止の規則が無い。止まらず待つ仕組みが無い。
 - 変更:
   1. 新規 `src/ops/maintenance_pause.py`: `active_pause(now: datetime, path: Path = Path("data/maintenance_pause.json")) -> PauseInfo | None`。`PauseInfo(until: datetime, reason: str)`。印の書式の正は host の設計 (M4): `{"version":1,"mode":"jobs"|"container","since_epoch","until_epoch","reason","token","stopped_jobs"}`。アプリが読むのは `since_epoch`・`until_epoch`・`reason` (`until` は `until_epoch` から作る)。ファイルが無い・壊れている・期限切れは None (壊れは warning)。`until_epoch - since_epoch` が 14400 秒 (4 時間) を超える分は `since_epoch + 14400` に切る (定数 `MAX_PAUSE_SECONDS=14400`)。
-  2. `src/ui/app.py` `_heavy_aware` と `run_named_pipeline`: 手動でない起動で pause があれば走らせない。outcome は skipped `maintenance` (M2 の on_skip は `maintenance`)。cron の bespoke ジョブは `_tracked` の先頭で同じ判定。`daily-heartbeat` と `public-reachability` は止めない。
+  2. `src/ui/app.py` `_heavy_aware` と `run_named_pipeline`: 手動でない起動で pause があれば走らせない。outcome は skipped `maintenance` (M2 の on_skip は `maintenance`)。本項 (束 1-3) は M2 (束 1-5) より先に出るので、それまで段は今の形 `{"skipped": "maintenance"}` を返し、単独の bespoke ジョブは `record_job_run(status="succeeded", detail="skipped maintenance")` で残す。M2 で outcome に置き換える。テストと確認もこの時点の形で見る。cron の bespoke ジョブは `_tracked` の先頭で同じ判定。`daily-heartbeat` と `public-reachability` は止めない。
   3. `GET /api/v1/health-status` (`src/ui/api/pages.py` ~421) の返り値に `collection: {last_success_at: str|null, age_minutes: int|null, maintenance_until: str|null}` を足す。`runs` 表の `pipeline='direct-rss-fetch' AND status IN ('succeeded','partial_failure') AND dry_run=false` の最新 `started_at`。60 秒の SWR は今のまま。`load_error` の枝にも入れる。repo に `last_successful_run_at(pipeline: str) -> datetime | None` を足す。
   4. AGENTS.md §7 に次の文をそのまま足す (repo M12: `prod_pause.sh`・`deploy_app.sh` ができる前に入れる場合は、script 名の文を除き、できた時に足す):
      > **本番コンテナ (kuebiko) を `docker stop` / `docker compose stop` しない。** GPU を空けるときは `scripts/prod_pause.sh` (M4。`pstop.py` を置き換える) でジョブだけを止める。停止には必ず期限が付く (`data/maintenance_pause.json` の `until_epoch`、最長 4 時間)。デプロイは `scripts/deploy_app.sh`。コンテナの停止が要る作業は利用者の承認を取り、終わりの時刻を先に伝える。
@@ -394,7 +397,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
   5. `src/ui/services/pipeline_runner.py` `start_subprocess_run(..., deadline=None, scheduled_for=None)` → `_subprocess_lifecycle(..., scheduled_for)` → `args.extend(["--scheduled-for", scheduled_for.isoformat()])`。
   6. `src/main.py` に `--scheduled-for` (`type=datetime.fromisoformat`、既定 None)。`run_default(..., scheduled_for=None)` → `src/pipeline/dispatch.py` ~131 → `_run_daily_brief_default(..., scheduled_for: datetime | None = None)`。
   7. `runners.py`: `now = datetime.now(UTC)`。`slot_at = scheduled_for or now`。`period_label = slot_at.astimezone(JST).strftime("%Y-%m-%d")`。`late_hours = max(0, ceil((now - slot_at)/1h))`。`late_hours >= 2` なら message.title の末尾に ` (遅延生成 MM-DD HH:MM。内容は生成時点まで)`。`collect_pir_focus_sections(lookback_hours=24 + late)`、`collect_high_threats` / `_safe_other_channels` / `_safe_alert_digest` の lookback は `(24 if is_morning else 13) + late` (late は 2 未満なら 0)。
-  - **状況総括 (`generate_synthesis`) には過去の時刻を渡さない。** 台帳を書き換えるため。2 巡目の調査 の「now を通す」は採らない。
+  - **状況総括 (`generate_synthesis`) には過去の時刻を渡さない。** 台帳を書き換えるため。2 巡目の調査の「now を通す」は採らない。
   8. 追い越し: `job_recovery` で、夕版は次の朝版の予定時刻が、朝版は次の夕版の予定時刻が過ぎていれば起動せず、`record_job_run(job.id, status="succeeded", outcome=JobOutcome("skipped", reason="superseded"))`。同じ欠落を毎回記録しないよう、直近の記録が同じ予定時刻の superseded なら書かない (detail に予定時刻を入れて比べる)。
 - データの移行: なし (過去の 2 行は直さない)
 - テスト: `tests/unit/test_daily_brief_runner.py::test_late_evening_keeps_slot_date`、`::test_late_lookback_covers_slot_window`、`tests/unit/test_job_recovery.py::test_recovery_passes_scheduled_for`、`::test_superseded_brief_is_skipped`、`tests/unit/test_main_args.py::test_scheduled_for_parsed`
@@ -411,7 +414,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 変更: M2 の移行 1〜7 がそのまま作業。ここで追加の判断は無い。
 - データの移行: なし
 - テスト: M2 の一覧
-- 確認: `SET statement_timeout='20s'; SELECT job_id, outcome, count(*) FROM job_run_log WHERE ran_at > (now() - interval '24 hours')::text AND outcome IS NOT NULL GROUP BY 1,2 ORDER BY 1,2 LIMIT 100;` で `empty`/`skipped` が出る。`ran_at` は text なので比較は `ran_at::timestamptz > now() - interval '24 hours'` を使う。
+- 確認: `SET statement_timeout='20s'; SELECT job_id, outcome, count(*) FROM job_run_log WHERE ran_at::timestamptz > now() - interval '24 hours' AND outcome IS NOT NULL GROUP BY 1,2 ORDER BY 1,2 LIMIT 100;` で `empty`/`skipped` が出る (`ran_at` は text なので型を変えて比べる)。
 - 戻し方: revert
 - 完了の条件: 全 job_id の直近の行に outcome がある。
 - 利用者の判断: なし
@@ -453,7 +456,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
      save_entries("rss", new, note="keep_fragment for GCP bulletins")
      ```
   5. `_source_manager.py` の保存が未知のキーを落とさないことをテストで固定。
-- データの移行: なし。新しい URL は hash が別になるので、旧 dedup 行は消さない (2 巡目の調査 の「1 行削除」は不要)。取り戻すのは直近 14 日の項目だけ (`DEFAULT_UNSEEN_MAX_AGE_DAYS`)。
+- データの移行: なし。新しい URL は hash が別になるので、旧 dedup 行は消さない (2 巡目の調査の「1 行削除」は不要)。取り戻すのは直近 14 日の項目だけ (`DEFAULT_UNSEEN_MAX_AGE_DAYS`)。
 - 他の該当の探し方: 失われた項目は DB に残らないので、取得時の指標で見つける (JB-08 の `items_offered` と `items_distinct`)。保存済みの確認は:
   ```sql
   SET statement_timeout='20s';
@@ -482,7 +485,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
   0. 追加の取得は不要。
   1. `src/tools/direct_rss_source.py` `_fetch_one_feed` (~305-350): entries から link の出現数を数え、`_pick_link(entry, counts) -> str` を作る。次のどれかで `entry.id` が `http(s)` かつ link と同じ host なら `entry.id` を使う: (a) 同じ link が 2 件以上ある (b) link の path が `/category/` か `/tag/` を含む。`_entry_to_article(entry, feed, link: str)` に渡す。
   2. 置き換えた件数をログ `rss_duplicate_links` (feed, n)。
-- データの移行: なし。guid の URL は別の hash になる。`/category/*` の 4 行は害が無いので残す (2 巡目の調査 の削除は不要)。
+- データの移行: なし。guid の URL は別の hash になる。`/category/*` の 4 行は害が無いので残す (2 巡目の調査の削除は不要)。
 - テスト: `::test_duplicate_entry_links_fall_back_to_guid`、`::test_category_link_falls_back_to_guid`、`::test_non_url_guid_is_not_used`
 - 確認: 次の毎時の後、`dedup_seen_urls` に blog.qualys.com の `/category/` でない行が増える。
 - 戻し方: revert
@@ -492,7 +495,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-08 30 日成果ゼロの 21 ソースが「OK」に見える
 - 重大度・規模: MEDIUM・M　依存: M3、JB-06、JB-07
-- 現状: 「健全」は「取得して 1 件以上読めた」だけ。原因は下の表 (2 巡目の調査 の表を 12-27 の保存データで直した)。有効な 174 ソース (rss 147・scraper 24・sitemap 3) のうち 30 日で 0 件は 21、90 日で 0 件は 7。
+- 現状: 「健全」は「取得して 1 件以上読めた」だけ。原因は下の表 (2 巡目の調査の表を 12-27 の保存データで直した)。有効な 174 ソース (rss 147・scraper 24・sitemap 3) のうち 30 日で 0 件は 21、90 日で 0 件は 7。
 - 原因: 項目の新しさ・URL の固有性・選別の結果を記録していない。
 - 変更:
   1. `source_fetch_health` に列を足す (pg_schema.py ~609、schema_sql.py ~150、repo_base の ALTER):
@@ -511,7 +514,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 確認: 1 日後 `SELECT name, items_offered, items_distinct, newest_item_at FROM source_fetch_health ORDER BY updated_at DESC LIMIT 10;` が埋まる。
 - 戻し方: revert (列は残す)
 - 完了の条件: 成果ゼロの全ソースに class が 1 つ付く。
-- 取り下げ: lookout の無効化 (2 巡目の調査 の「遮断・停止」の分類)。理由: 6 件を取得してすべて既知で、止まっていない。残す。
+- 取り下げ: lookout の無効化 (2 巡目の調査の「遮断・停止」の分類)。理由: 6 件を取得してすべて既知で、止まっていない。残す。
 - 利用者の判断: 死んだ feed の扱い。推奨は「移転先があれば URL を替え、無ければ無効化」。全部残す場合は `sources.dead` を ack する運用になる。
 - ソースごとの処置 (URL の差し替えと無効化は購読ソース画面で利用者が行う):
   | ソース | class | 処置 |
@@ -543,7 +546,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 重大度・規模: LOW・S　依存: なし
 - 現状: 行 194 に対し有効 174 (12-27)。
 - 原因: key が URL。変更で新しい key ができる。
-- 変更: 2 巡目の調査 の「登録に無い key を消す」はやめ、年齢で消す (内蔵の bespoke scraper を誤って消さないため)。`repo_dedup.py` に `purge_stale_source_health(days: int = 30) -> int` (`DELETE FROM source_fetch_health WHERE updated_at < ?`)。`maintenance.run_daily_maintenance` から呼ぶ。M10 の data registry ができたらそこに 30 日で登録する。
+- 変更: 2 巡目の調査の「登録に無い key を消す」はやめ、年齢で消す (内蔵の bespoke scraper を誤って消さないため)。`repo_dedup.py` に `purge_stale_source_health(days: int = 30) -> int` (`DELETE FROM source_fetch_health WHERE updated_at < ?`)。`maintenance.run_daily_maintenance` から呼ぶ。M10 の data registry ができたらそこに 30 日で登録する。
 - データの移行: 初回の daily-maintenance が行う。退避は日次 pg_dump。確認: `SELECT count(*) FROM source_fetch_health WHERE updated_at::timestamptz < now() - interval '30 days';` が 0。
 - テスト: `tests/unit/test_maintenance.py::test_purges_stale_source_health`
 - 確認: 上の SELECT
@@ -575,7 +578,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
   - `scripts/replay_denied_fill.py` (新規・読み取りのみ): `status='posted' AND extraction_failure_reason IN ('host_blocked','access_denied')` の行の `title`・`body` (=配信元の概要)・保存済みの組織で `infer_victim_country` を呼び、article_id・規則・国だけを出す。12-27 時点の 41 行から始める。
   - 影は**最短 7 日かつ発火 30 件以上** (再生分を含む)。発火した行を実装の担当が見出しと概要で「日本の組織が被害者か」を判定し、利用者が固定の 20 件を読む (`verification.md` 2.5 の順。bridge の裁定は割れた行だけ)。
   - 合格: 誤りが発火の 4% 以下 (30 件で 1 件まで)。`jp_legal_form` が、報告した会社や販売元の「株式会社」で JP にした例が 2 件以上なら不合格。
-- データの移行 (旗 1 の後、**DB 書き込み・承認**): 再配信はしない。`replay_denied_fill.py --apply` が `victim_country_iso` が空の該当行だけを更新し、`victim_country_raw='inferred:<rule>'`。先に `SELECT article_id, victim_country_iso, victim_country_raw FROM articles WHERE extraction_failure_reason IN ('host_blocked','access_denied') AND created_at::timestamptz >= '2026-12-25';` を `data/eval/denied_fill_backup.csv` へ退避。その後 pir-entity-rebuild を 1 回手動実行。確認: 同じ条件で `victim_country_iso='JP'` の件数と `article_entities` の `entity_type='pir'` の件数。
+- データの移行 (旗 1 の後、**DB 書き込み・承認**): 再配信はしない。`replay_denied_fill.py --apply` が `victim_country_iso` が空の該当行だけを更新し、`victim_country_raw='inferred:<rule>'`。先に、更新の対象になりうる行を全部 (期間で絞らない)、`SELECT article_id, victim_country_iso, victim_country_raw FROM articles WHERE extraction_failure_reason IN ('host_blocked','access_denied') AND coalesce(victim_country_iso,'')='';` で `data/eval/denied_fill_backup.csv` へ退避。その後 pir-entity-rebuild を 1 回手動実行。確認: 同じ条件で `victim_country_iso='JP'` の件数と `article_entities` の `entity_type='pir'` の件数。
 - テスト: `tests/unit/test_denied_body_grounding.py::test_fill_uses_feed_text_not_llm_summary`、`::test_shadow_does_not_change_values`、`::test_only_safe_rules_apply`、`tests/unit/test_briefing.py::test_denied_short_item_skips_thin_probe`、`tests/unit/test_discord_publisher.py::test_footer_marks_body_unavailable`、`frontend ArticlePeek.test.tsx` に札 1 件
 - 確認: `docker logs --since 24h kuebiko 2>&1 | grep -c denied_victim_fill_shadow`
 - 戻し方: `DENIED_DETERMINISTIC_FILL=0`。backfill は退避 CSV から戻す。
@@ -618,7 +621,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 原因 (確定): 10-26 20:22 の fast ティアの切替 (s24ci65) の後、`uncategorized` は 0 件 (最後は同日 17:07)。業種の生の値は月 2,291 種類から 39 種類になった。教師データ (s24c 789 行、s27 884 行) の業種は正規の 21 語と null だけ。モデルは正規の語しか出さない。`sector=other` の生の値も「その他」「Other」の 2 種類しか無い。
   国は別で、空の国コードに残る生の値は global・EU などの地域名 (12 月 327 件中 316 件) で、拾い漏れの国は無い。
 - 変更 (廃止、M11 の完了定義に従う。1 コミット):
-  - 削除: `src/taxonomy/` 全体、`config/pipelines.yaml` ~216 の `weekly-taxonomy-review`、`src/pipeline/runners.py` ~719 の `_run_taxonomy_review_default` と dispatch の分岐・main の再 export、`config_loader` の source type、`src/pipeline/summary.py` の該当、`job_registry.py` ~268、`src/ui/api/pages.py` ~1903 の `/taxonomy-review` の API、`src/ui/routers/intel_graph.py` の該当、`repo_knowledge.py` の提案の読み書き、frontend の `OperationsTab.tsx` の提案欄・`components/tabs/operations/TaxonomyView.tsx`・`api/pages.ts` の関数・`pages/jobs/categories.ts` の id、`tests/unit/test_taxonomy_review.py`・`test_taxonomy_apply.py`。`test_remote_write_policy.py`・`test_read_only_middleware.py`・`test_ui_app.py`・`test_schema_parity.py` の該当行を直す。
+  - 削除: `src/taxonomy/` 全体、`config/pipelines.yaml` ~216 の `weekly-taxonomy-review`、`src/pipeline/runners.py` ~719 の `_run_taxonomy_review_default` と dispatch の分岐・main の再 export、`config_loader` の source type、`src/pipeline/summary.py` の該当、`job_registry.py` ~268、`src/ui/api/pages.py` ~1903 の `/taxonomy-review` の API、`src/ui/routers/intel_graph.py` の該当、`repo_knowledge.py` の提案の読み書き、frontend の `OperationsTab.tsx` の提案欄・`components/tabs/operations/TaxonomyView.tsx`・`api/pages.ts` の関数・`pages/jobs/categories.ts` の id、`tests/unit/test_taxonomy_review.py`・`test_taxonomy_apply.py`。`test_write_policy.py`・`test_read_only_middleware.py`・`test_ui_app.py`・`test_schema_parity.py` の該当行を直す。
   - grep: `grep -rn "taxonomy_review\|taxonomy-review\|src\.taxonomy\|TaxonomyReview\|taxonomy/proposals" src tests config frontend/src scripts` が schema と移行 script 以外 0 件。
   - 残す: `src/cti/taxonomy_normalizer.py`、`config/cti/victim_sectors.yaml`、表 `taxonomy_review_proposals` (消すのは data 台帳の M10。同じコミットで台帳の disposition を直す)。surfaces の write_policy の表・付録から `taxonomy-review` の経路と `taxonomy_proposal_status` の語を消す (語は他に使う箇所が無いことを grep で確かめる)。
   - DB の pipelines/job の設定に `weekly-taxonomy-review` の上書きがあれば、読み込みで未知 id を無視することをテストで確かめる。
@@ -629,6 +632,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 完了の条件: 上の grep が 0 件、ジョブ一覧に出ない。
 - 利用者の判断: 廃止か作り直し (sector=other の抽出から語彙の不足を探す)。推奨は廃止。作り直す場合、生の値は使えない (正規の語しか残らない) ので、入力は `other` の記事の見出しと組織の週次標本になる (別の設計が要る)。
 - コミット: `refactor: retire weekly taxonomy review`
+- 補足: SF-03 (束 2-6) が先に入り、`test_remote_write_policy.py` は `test_write_policy.py` に変わっている。`src/ui/write_policy.py` の taxonomy-review の経路の行も同じコミットで消す。
 
 ## JB-14 地政学の影の段が誰も判定しない
 - 重大度・規模: LOW・S　依存: data 台帳 DA-02 (producer・表・指標の削除)、models LM-08
@@ -653,7 +657,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 重大度・規模: MEDIUM・-　依存: flags 台帳 FL-05/06/08 が持ち主、M3
 - 現状: ずれ 13・期日超過 13 (12-27)。ずれのうち 3 件 (`CONTENT_EXTRACTOR_*` の UA) は、compose が空文字を渡すのを「違う値」と数えた誤り (空はコードの既定が使われる)。`find_value_drift` は空文字を未設定として比べるように直す。
 - 原因: `decide_by` が知らせるだけ。
-- 変更: 中身は flags 台帳。こちらは `flags.drift:<NAME>`・`flags.overdue:<NAME>` を M3 の monitor にする (flags M1 の `flag_drift.build_flag_findings()` をそのまま monitor の check にする。`flags.contradiction` も含まれる)。
+- 変更: 中身は flags 台帳。こちらは `flags.drift:<NAME>`・`flags.overdue:<NAME>` を M3 の monitor にする。M3 (束 1-5) の時点では flags M1 (束 2-1) がまだ無いので、今ある `find_value_drift`・`find_overdue` (`src/ops/flag_drift.py`) の結果を Finding に包む。M1 で `flag_drift.build_flag_findings()` を monitor の check に置き換える (`flags.contradiction` はその時に加わる)。
 - データの移行: なし
 - テスト: `tests/unit/test_flag_drift.py::test_findings_per_flag`
 - 確認: health-findings に旗ごとの行と日数
@@ -669,7 +673,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 変更:
   1. `postprocess.py` の ops 通知を `post_ops_message(title=…, body=…, importance=…)` にする。rate limit の判定はそのまま。返り値 = 送れたか。`dry_run` では呼ばない。テスト用の repo は引数 `repo=dedup_repo`。
   2. `ops_notices` に `attempts INTEGER NOT NULL DEFAULT 1` を足す (ALTER、pg_schema ~803 と schema_sql)。`repo_ops_notices.py` に `list_unsent_ops_notices(since: datetime, limit: int = 20)` と `mark_ops_notice_retry(notice_id: int, *, sent: bool)`。
-  3. `ops_notify.py` に `retry_unsent(repo) -> JobOutcome`: 直近 24 時間・`importance in (high, medium)`・`attempts<5` を古い順に送る (新しい行は作らない。題の頭に「(再送) 」)。`hourly-upkeep` の段にせず、`job-recovery-watchdog` の実行の末尾で呼ぶ (30 分ごと)。
+  3. `ops_notify.py` に `retry_unsent(repo) -> JobOutcome` (束 1-4 は M2 より先なので、入れる時点では送れた件数の `int` を返し、M2 で `JobOutcome` にする): 直近 24 時間・`importance in (high, medium)`・`attempts<5` を古い順に送る (新しい行は作らない。題の頭に「(再送) 」)。`hourly-upkeep` の段にせず、`job-recovery-watchdog` の実行の末尾で呼ぶ (30 分ごと)。
   4. 24 時間を超えた未送信は `notify.unsent` (warn)。
   5. 禁止テスト: `publishers.get("ops")` が `src/` に無いこと。
 - データの移行: なし (過去の未送信は 24h 超なので再送しない)
@@ -699,7 +703,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - コミット: `feat: retry translation give-ups after model change` / `feat: report translation and refetch backlog`
 
 ## JB-18 `.env` が置き換わりコンテナが webhook を失って 10 件が配信されなかった
-- 重大度・規模: MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた)　依存: M3、M4 (deploy の事前確認)
+- 重大度・規模: MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた)　依存: M3 (所見だけ。変更 1・2・4 と health-status の欄は束 1-4 で先に出し、所見の monitor は束 1-5 で足す)、M4 (deploy の事前確認)
 - 現状 (12-27 に追跡):
   - 失敗は direct-rss-fetch の run 12755 (12-25 15:00 JST、4 件) と 12759 (16:00 JST、6 件)。`post_failed` は 10 件 (watch 8・alert 1・vuln 1)。
   - 同じ時刻の ops 通知 4 件は `sent=0`。runner (親) の通知も送れていない。
@@ -712,7 +716,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
   1. `src/pipeline/orchestrator.py` ~1281 と ~1419: publisher の有無の確認を `save_only` の判定 (~1432) の後に移す。push=False の channel は publisher が無くても `posted` (保存のみ) にする。
   2. 同じ run で、push する予定の channel の publisher が 1 つも無いとき (`publishers` が空) は、記事を `post_failed` にする前に run を止める: `_dedup` の既読を付けず、errors に `no webhooks configured` を 1 行。次の run が取り直せるようにする。`dry_run` は対象外。
   3. 所見 `host.webhook_missing` (critical): 有効な channel のうち push=True で URL が空のもの。monitor は heartbeat と job-recovery-watchdog で走らせる。Discord が使えないので、health-status にも `webhooks_missing: [channel]` を足し、host watchdog が読む (M4)。
-  3b. 所見 `host.env_file_missing` (critical): app と readonly で `/app/.env` が読めない。`.env` を host で置き換えたときは `kuebiko`・`readonly`・`claude-bridge` を作り直す、と `docs/deployment.md` に書く。
+  3b. app で `/app/.env` が読めないときは、新しい key を作らず `host.webhook_missing` の detail に `env_file="missing"` を入れる。`.env` を host で置き換えたときは `kuebiko`・`readonly`・`claude-bridge` を作り直す、と `docs/deployment.md` に書く。
   3c. 根本の対策: `.env` を 1 ファイルではなくディレクトリの mount にする (例 `./secrets:/app/secrets`)。移動は影響が広いので利用者の判断。
   4. M4 の `scripts/deploy_app.sh` の事前確認に「`.env` が通常ファイルで `DISCORD_WEBHOOK_*` のキーが 1 つ以上ある」を足す (値は表示しない)。worktree からのデプロイを拒む。
 - データの移行: 10 件の再配信はしない (古い速報を今流さない)。
@@ -796,12 +800,12 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - コミット: `fix: drop fill-rate metric for the removed carryover table`
 
 ## 作業の順
-印: [D]=本番デプロイ、[W]=DB 書き込み、[F]=旗・設定の変更 (承認)、[H]=host の変更。DDL の追加は起動時に走るので [D] に含む。デプロイは §7 の時間帯で app だけ。
+印: [D]=本番デプロイ、[W]=DB 書き込み、[F]=旗・設定の変更 (承認)、[H]=host の変更。どの印も実行の前に利用者の承認を取る。DDL の追加は起動時に走るので [D] に含む。デプロイは §7 の時間帯で app だけ。束の順は [03_procedure.md](../03_procedure.md) が正で、下は本書の中の依存の順。
 
 1. JB-01 (規則の文・停止の印・収集の経過) [D] — 同じ停止を繰り返さない。JB-02 の host 側の前提。
 2. JB-02 [H] — 止まったことが外から分かる。
 3. JB-18 [D] (一部 [H][W]) — 記事の喪失と無通知を塞ぐ。所見 `host.webhook_missing` の monitor だけは 8 (M3) の後に足す。
-4. JB-06、JB-07 [D][F] — 収集の欠落。毎日増える。
+4. JB-06、JB-07 [D][F][W] — 収集の欠落。毎日増える。
 5. JB-10 の影 (短い遮断記事の保持と札を含む) [D][F] — 測定に日数が要る。
 6. M2 手順 1〜3 (JB-04、JB-19) [D] — 以後の所見の土台。
 7. JB-16 [D] — 通知の経路を 1 本に。M3 の前に直す。
@@ -810,7 +814,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 10. M3 手順 3 (JB-15、JB-20、JB-09) [D] — 監視を移す。
 11. JB-08、JB-11 [D] + 利用者の購読の操作 [W]
 12. M3 手順 4〜6 [D][F]
-13. JB-10 の適用と backfill [F][W] — 合格線の後 (5 から 7 日以上)。
+13. JB-10 の適用と backfill [F][W] — 合格線の後 (5 の開始から 7 日以上、かつ発火 30 件以上)。
 14. JB-05 [D] — 土曜の前。
 15. JB-03 [D] — 独立。朝夕のブリーフの時間を避ける。
 16. JB-13、JB-14 (DA-02 と同時) [D][W] — 削除は最後にまとめる。ただし JB-14 は data の作業の順 6 (DA-02) と同じデプロイなので、DA-02 が先に来たらその時に入れる。

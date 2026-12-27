@@ -55,7 +55,7 @@
 | FL-04 | 走査器が 4 種類の読み方を見落とす | MEDIUM・M | M1 |  | [flags](flags.md) |
 | FL-05 | 日次の drift 警告の大半が誤り | MEDIUM・S | なし。M1 より先に単独で入れる |  | [flags](flags.md) |
 | FL-06 | `EVENTNEWS_STALE_REGEN=1` に判定の記録がない | MEDIUM・S | なし | 要 | [flags](flags.md) |
-| FL-07 | `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない | LOW・S | M1 |  | [flags](flags.md) |
+| FL-07 | `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない | LOW・S | なし (テストは M1 と一緒に) |  | [flags](flags.md) |
 | FL-08 | 期日超過の shadow と judging | MEDIUM・L | FL-01、FL-05、FL-06 | 要 | [flags](flags.md) |
 | FL-09 | 本番の値が `.env` にだけある | MEDIUM・S (M1 の 6 に含む) | FL-08 の後 | 要 | [flags](flags.md) |
 | FL-10 | shadow の記録が残らない | MEDIUM・S | M1、FL-08 |  | [flags](flags.md) |
@@ -80,7 +80,7 @@
 | DA-14 | 不在の行が食い違いとして書き出される | MEDIUM・S | なし | 要 | [data](data.md) |
 | DA-15 | `article_id` が一意でない | LOW・S | M9 |  | [data](data.md) |
 | DA-16 | 使われない列 | LOW・M | M9 (束の後が楽) | 要 | [data](data.md) |
-| DA-17 | メンバーの無い事象 3 件 | LOW・S | M10 の点検 |  | [data](data.md) |
+| DA-17 | メンバーの無い事象 3 件 | LOW・S | なし (DA-08 の前) |  | [data](data.md) |
 | DA-18 | 決定の記録と実体の食い違い 1 件 | LOW・S | DA-24 (同じ原因) | 要 | [data](data.md) |
 | DA-19 | Web の朝夕ブリーフに速報の節と別チャンネルの行が無い | HIGH・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) |
 | DA-20 | 状況総括の留保が brief に来ない | LOW・S | DA-19 (同じ画面) | 要 | [data](data.md) |
@@ -91,7 +91,7 @@
 | SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) |
 | SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) |
 | SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) |
-| SF-04 | 画面の無い `/api/v1/schedule/*` の write 11 本が残り、遠隔から設定ファイルを書ける | HIGH・M | なし (SF-03 より先でもよい) |  | [surfaces](surfaces.md) |
+| SF-04 | 画面の無い `/api/v1/schedule/*` の write が残り、遠隔から設定ファイルを書ける | HIGH・M | なし (SF-03 より先) |  | [surfaces](surfaces.md) |
 | SF-05 | 「この情勢を見る」リンクが行き先を失う | HIGH・S | SF-08 と同じ部品 |  | [surfaces](surfaces.md) |
 | SF-06 | 写しの点検タブが「0 件」、週次振り返りが空白 | HIGH・S | M7 | 要 | [surfaces](surfaces.md) |
 | SF-07 | 写しのニュースで逆引き・絞り込みが「0 件」 | HIGH・M | M7 |  | [surfaces](surfaces.md) |
@@ -119,12 +119,12 @@
 | SF-29 | channel の絞り込みが黙って無効になる | HIGH・S | なし |  | [surfaces](surfaces.md) |
 | SF-30 | 写しの検索とベンダー絞り込みが運用版と違う結果を出す | MEDIUM・M | M6 | 要 | [surfaces](surfaces.md) |
 | SF-31 | STIX の同じ id の中身が書き出しごとに違う | LOW・M | SF-24 | 要 | [surfaces](surfaces.md) |
-| SF-32 | 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる | HIGH・M | M7、SF-13 (`staticEndpoints.json`) | 要 | [surfaces](surfaces.md) |
+| SF-32 | 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる | HIGH・M | M7 の `QueryState`、SF-13 | 要 | [surfaces](surfaces.md) |
 | SF-33 | 狭い画面 (390px) で一部の画面がはみ出す | LOW・S | なし |  | [surfaces](surfaces.md) |
-| SF-34 | 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない | MEDIUM・S | SF-13 |  | [surfaces](surfaces.md) |
+| SF-34 | 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
 | LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) |
 | LM-01b | 再試行の決まり (c0060e5c は不足) | MEDIUM・S | M8 |  | [models](models.md) |
-| LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | **MEDIUM** (2 巡目の調査 の HIGH を訂正)・S | M8 |  | [models](models.md) |
+| LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | MEDIUM・S | M8 |  | [models](models.md) |
 | LM-03 | 他の feed の SIR タグ率の低下は構成の違いで説明できる | LOW・S | なし |  | [models](models.md) |
 | LM-04 | pir_daily_focus が短くなった (意図どおり) | LOW・- | なし |  | [models](models.md) |
 | LM-05 | 事象ニュースの prompt_version の記録が常に v6 | MEDIUM・S | なし (M8 より先に出せる) |  | [models](models.md) |
@@ -139,12 +139,12 @@
 | AN-01 | 投稿直前の重複判定と群化が食い違う | HIGH・M | M9, M1 | 要 | [analysis](analysis.md) |
 | AN-02 | pair probe が解除した組を群化が同じアイテムにする | LOW・対応なし | なし |  | [analysis](analysis.md) |
 | AN-03 | 群化が共有の CVE や委託先で別の被害者を束ねる | LOW・対応なし (測定は完了) | なし |  | [analysis](analysis.md) |
-| AN-04 | 同じ出来事が 2 回通知される | MEDIUM・M | AN-03 (アイテムの精度)、AN-01 |  | [analysis](analysis.md) |
+| AN-04 | 同じ出来事が 2 回通知される | MEDIUM・M | AN-01 |  | [analysis](analysis.md) |
 | AN-05 | 重要度の語彙が面ごとに違う | HIGH・L | M9, M1 | 要 | [analysis](analysis.md) |
 | AN-06 | 配信時の重要度が保存されない | MEDIUM・M | なし |  | [analysis](analysis.md) |
 | AN-07 | 重要インフラ (critical_infra) が常設の問いの証拠から漏れる | HIGH・M | AN-16 | 要 | [analysis](analysis.md) |
 | AN-08 | 問いの SIR 欄が定義でなく証拠のタグから来る | MEDIUM・S | なし | 要 | [analysis](analysis.md) |
-| AN-09 | 台帳・事象・総括が同じ記事を別々に数える | MEDIUM・S/M/L (3 作業) | AN-03 |  | [analysis](analysis.md) |
+| AN-09 | 台帳・事象・総括が同じ記事を別々に数える | MEDIUM・S/M/L (3 作業) | M9 |  | [analysis](analysis.md) |
 | AN-10 | 面ごとに時刻の錨と重複の扱いが違う | MEDIUM・M | M9(c) (data) |  | [analysis](analysis.md) |
 | AN-11 | 重要度が空の事象 | LOW・S | DA-08 (data が仕様を持つ) |  | [analysis](analysis.md) |
 | AN-12 | 材料不足の SIR の Spotlight が古いまま最新に見える | MEDIUM・S | なし |  | [analysis](analysis.md) |
@@ -184,7 +184,7 @@
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) |
 | IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03・IS-10 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
 | IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
-| IN-12 | 正規化が事実を変える | HIGH・S | CT-01・CT-05・CT-06 が実装を持つ。型: I7 |  | [inducement](inducement.md) |
+| IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) |
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
 | IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) |
 | IN-15 | 見出しと要点が、自分の事実の行と矛盾しないかを問う (影) | MEDIUM・S | V20。`src/semantic_gates/`。型: 読み違い |  | [inducement](inducement.md) |
@@ -198,8 +198,8 @@
 | IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) |
 | IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) |
 | IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) |
-| IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし　型: I1 |  | [inducement_steps](inducement_steps.md) |
-| IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | replay、LM-10 の版 4　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし (LM-07 と同じ束) |  | [inducement_steps](inducement_steps.md) |
+| IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | replay、LM-10 の版 4 (V13 の中で一緒に測る)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | IS-03 と同じ replay　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-11 | 被害業種の「未知の値」の信号が死んでいる | LOW・S (作業は jobs JB-13 に含む) | jobs JB-13　型: I1、I8 |  | [inducement_steps](inducement_steps.md) |
 | IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) |
