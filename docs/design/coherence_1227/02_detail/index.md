@@ -74,7 +74,7 @@
 | DA-08 | low だけの事象の重要度が空になる | HIGH・S | なし (AN-11 はこの節を参照) |  | [data](data.md) (済: 97bac3c6, 移行済 2026-12-27) |
 | DA-09 | 書くだけで読まれないデータ | MEDIUM・M | M10 | 要 | [data](data.md) |
 | DA-10 | 事象の根を 1 段しかたどらない | MEDIUM・S | M9 |  | [data](data.md) |
-| DA-11 | 分割の後も分割前の本文が出る | MEDIUM・M | なし |  | [data](data.md) |
+| DA-11 | 分割の後も分割前の本文が出る | MEDIUM・M | なし |  | [data](data.md) (済: a010dc65, 16 事象移行済 2026-12-27) |
 | DA-12 | `generation_inputs` の版名が違う (データの直し) | MEDIUM・S | LM-05 (コードの修正) |  | [data](data.md) |
 | DA-13 | 保持期間の欠けと文書との食い違い | MEDIUM・S | M10 | 要 | [data](data.md) |
 | DA-14 | 不在の行が食い違いとして書き出される | MEDIUM・S | なし | 要 | [data](data.md) |
@@ -116,12 +116,12 @@
 | SF-26 | アクターの要約にモデルの生トークン `<0xE5>…` が残る | LOW・S | なし (M13 があればその関門を使う) |  | [surfaces](surfaces.md) |
 | SF-27 | ジョブ計画は版が残るのに、履歴の画面から戻せない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
 | SF-28 | 接続先の URL を変えると、保存済みの API キーが新しい先へ送られる | MEDIUM・S | なし (SF-03 で遠隔の口は閉じる) |  | [surfaces](surfaces.md) |
-| SF-29 | channel の絞り込みが黙って無効になる | HIGH・S | なし |  | [surfaces](surfaces.md) |
+| SF-29 | channel の絞り込みが黙って無効になる | HIGH・S | なし |  | [surfaces](surfaces.md) (済: 7edafe75, 配備済 2026-12-27) |
 | SF-30 | 写しの検索とベンダー絞り込みが運用版と違う結果を出す | MEDIUM・M | M6 | 要 | [surfaces](surfaces.md) |
 | SF-31 | STIX の同じ id の中身が書き出しごとに違う | LOW・M | SF-24 | 要 | [surfaces](surfaces.md) |
 | SF-32 | 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる | HIGH・M | M7 の `QueryState`、SF-13 | 要 | [surfaces](surfaces.md) |
 | SF-33 | 狭い画面 (390px) で一部の画面がはみ出す | LOW・S | なし |  | [surfaces](surfaces.md) |
-| SF-34 | 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
+| SF-34 | 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: 18e85864, 配信済 2026-12-27) |
 | LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) (測定ログ配備済: 91f15150; 2 日後集計と対策は 3-1) |
 | LM-01b | 再試行の決まり (c0060e5c は不足) | MEDIUM・S | M8 |  | [models](models.md) |
 | LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | MEDIUM・S | M8 |  | [models](models.md) |
@@ -172,7 +172,7 @@
 | CT-13 | 日が先に来る英語の日付を、根拠なしと判定する | MEDIUM・S | なし (CT-09 の前提) |  | [content](content.md) (済: 9e15282b, 配備済 2026-12-27) |
 | CT-14 | Spotlight の但し書きが、題を識別子の途中で切る | MEDIUM・S | なし |  | [content](content.md) (済: 6fe14b07, 配備済 2026-12-27) |
 | CT-15 | 同じ語を延々とくり返す訳文が保存され、表示される | MEDIUM・S | なし |  | [content](content.md) (済: a726cc11, 移行済 2026-12-27) |
-| CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) |
+| CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) (済: 4f7d26d3/8a478a4b/843cefa7, V21 第1段 100% 合格・4,836 版移行済 2026-12-27) |
 | IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (済: 00d8bed6, 配備済 2026-12-27; 1 日後確認待ち) |
 | IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) |
 | IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) |
