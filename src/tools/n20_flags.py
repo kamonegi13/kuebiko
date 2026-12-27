@@ -47,7 +47,7 @@ def _mode(env: str, default: str = "0") -> FlagMode:
 
 
 def eventnews_entity_gate_mode() -> FlagMode:
-    return _mode(EVENTNEWS_ENTITY_GATE_ENV)
+    return _mode(EVENTNEWS_ENTITY_GATE_ENV, "shadow")
 
 
 def eventnews_subject_schema_on() -> bool:
