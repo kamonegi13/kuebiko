@@ -163,7 +163,9 @@ UI の「.env タブ」は廃止。**接続を持つ設定は対象画面で設�
 **`.env` ファイル自体は保存層として存続** (書込は従来どおり allowlist + `.bak` + atomic
 rename、シークレットは常にマスク表示)。UI が使えない障害時はホストで `.env` を直接
 編集してよい — AppConfig は request ごとに再読込するため多くのキーは再起動不要で反映
-される (例外は §7.4)。
+される (例外は §7.4)。ただし **ホスト側で `.env` を別ファイルへ置き換えた (mv / エディタの
+atomic save 等で inode が変わった) ときは、1 ファイル bind mount が切れるため
+`kuebiko`・`readonly`・`claude-bridge` を作り直す** (`scripts/deploy_app.sh --with-bridge`)。
 
 ### 7.2 `config/*.yaml`
 Web UI の `/config` (yaml タブ) から編集。pydantic スキーマで検証してから保存。

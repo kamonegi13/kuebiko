@@ -260,9 +260,23 @@ if [ -n "$ROLLBACK_TAG" ]; then
 fi
 
 # --- Preflight (steps 1-6) ---
-# 1. docker info, git branch/clean, .env
+# 1. docker info, worktree 拒否, git branch/clean, .env (JB-18)
 if ! "$DOCKER" info >/dev/null 2>&1; then
   echo "[deploy] docker info failed" >&2
+  exit 2
+fi
+
+if [ -f "${REPO}/.git" ]; then
+  echo "[deploy] refused: deploying from a git worktree is not allowed" >&2
+  exit 10
+fi
+
+if [ ! -f "${REPO}/.env" ] || [ -L "${REPO}/.env" ]; then
+  echo "[deploy] refused: .env must be a regular file in repo root" >&2
+  exit 2
+fi
+if ! grep -qE '^[[:space:]]*DISCORD_WEBHOOK_[A-Z0-9_]+=.+' "${REPO}/.env" 2>/dev/null; then
+  echo "[deploy] refused: .env has no DISCORD_WEBHOOK_* key configured" >&2
   exit 2
 fi
 

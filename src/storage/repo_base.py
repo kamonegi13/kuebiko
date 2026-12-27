@@ -577,3 +577,8 @@ class RunHistoryRepositoryBase:
             conn.execute("ALTER TABLE event_item_versions ADD COLUMN invalidated_at TEXT")
         if existing_ev_ver and "source_ids" not in existing_ev_ver:
             conn.execute("ALTER TABLE event_item_versions ADD COLUMN source_ids TEXT")
+
+        # JB-16: ops 通知の再送回数 (既存 DB への追加)
+        existing_ops = {row["name"] for row in conn.execute("PRAGMA table_info(ops_notices)")}
+        if existing_ops and "attempts" not in existing_ops:
+            conn.execute("ALTER TABLE ops_notices ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1")

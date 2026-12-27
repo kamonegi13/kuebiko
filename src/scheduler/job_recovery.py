@@ -329,6 +329,18 @@ async def run_job_recovery(scheduler: Any, db_path: Any) -> list[RecoveryDecisio
     for d in decisions:
         counts[d.action] = counts.get(d.action, 0) + 1
     _log.info("job_recovery_checked", **counts)
+
+    # JB-16: 未送信 ops 通知の再送を 30 分ごとの watchdog 末尾で実行する
+    try:
+        from src.storage.run_history import RunHistoryRepository
+        from src.ui.services.ops_notify import retry_unsent
+
+        retried = await retry_unsent(RunHistoryRepository(db_path=db_path))
+        if retried:
+            _log.info("ops_notices_retried", sent=retried)
+    except Exception as e:  # noqa: BLE001 — 再送失敗で watchdog 自体は止めない
+        _log.warning("ops_notices_retry_failed", error=str(e))
+
     return decisions
 
 

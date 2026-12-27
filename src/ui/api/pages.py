@@ -441,6 +441,22 @@ def _collection_status() -> dict[str, Any]:
     }
 
 
+def _missing_webhooks(config: Any | None) -> list[str]:
+    """有効かつ push=True なのに webhook URL が空のチャンネル id 一覧 (JB-18)。"""
+    from src.tools.channel_registry import load_channels, resolve_webhooks
+
+    try:
+        builtin = getattr(config, "discord_webhooks", {}) if config is not None else {}
+        resolved = resolve_webhooks(builtin)
+        return [
+            ch.id
+            for ch in load_channels()
+            if ch.enabled and ch.push and not (resolved.get(ch.id) or "").strip()
+        ]
+    except Exception:  # noqa: BLE001 — health-status 全体を落とさない
+        return []
+
+
 @pages_api.get("/health-status")
 async def health_status() -> dict[str, Any]:
     """run_all_checks の結果を JSON で返す (SWR キャッシュ付き)。
@@ -456,6 +472,7 @@ async def health_status() -> dict[str, Any]:
         try:
             config = load_app_config()
             checks = await run_all_checks(config)
+            webhooks_missing = _missing_webhooks(config)
         except Exception as e:  # noqa: BLE001
             return {
                 "load_error": str(e),
@@ -463,6 +480,7 @@ async def health_status() -> dict[str, Any]:
                 "write_failures": failures,
                 "model_end_state": end_state,
                 "collection": collection,
+                "webhooks_missing": _missing_webhooks(None),
             }
         return {
             "checks": [c.model_dump() for c in checks],
@@ -470,6 +488,7 @@ async def health_status() -> dict[str, Any]:
             "write_failures": failures,
             "model_end_state": end_state,
             "collection": collection,
+            "webhooks_missing": webhooks_missing,
         }
 
     return await _health_status_cache.get_or_compute("status", _compute)

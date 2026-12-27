@@ -249,3 +249,93 @@ class TestOpsNoticeSecretMasking:
             assert "admin@kuebiko.example" not in rows[0][field]
             assert "<masked-webhook-url>" in rows[0][field]
             assert "<masked-email>" in rows[0][field]
+
+
+# ---------- 未送信 ops 通知の再送 (JB-16) ----------
+
+
+@pytest.mark.asyncio
+async def test_retry_marks_sent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """直近 24h の high/medium 未送信が古い順に再送され、新規行を増やさず sent=1 になる。"""
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("CTI_DISABLE_OPS_NOTIFY", raising=False)
+    monkeypatch.delenv("READ_ONLY", raising=False)
+    monkeypatch.setattr("src.config_loader.load_app_config", lambda: _DummyConfig())
+    monkeypatch.setattr(
+        "src.tools.channel_registry.resolve_webhooks",
+        lambda _webhooks: {"ops": "https://discord.com/api/webhooks/1/x"},
+    )
+
+    posted_titles: list[str] = []
+
+    async def _ok_post(self: object, message: object, *, attachments: object = None) -> None:
+        posted_titles.append(str(getattr(message, "title", "")))
+
+    monkeypatch.setattr("src.tools.discord_publisher.DiscordPublisher.post", _ok_post)
+
+    repo = RunHistoryRepository(db_path=tmp_path / "retry.db")
+    now = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+    repo.record_ops_notice(
+        title="first", body="b1", importance="high", sent=False, when=now - timedelta(hours=2)
+    )
+    repo.record_ops_notice(
+        title="second", body="b2", importance="medium", sent=False, when=now - timedelta(hours=1)
+    )
+    # low と 24h 超は再送対象外
+    repo.record_ops_notice(
+        title="low-one", body="b3", importance="low", sent=False, when=now - timedelta(minutes=30)
+    )
+    repo.record_ops_notice(
+        title="old-high", body="b4", importance="high", sent=False, when=now - timedelta(hours=25)
+    )
+
+    sent = await ops_notify.retry_unsent(repo, now=now)
+    assert sent == 2
+    assert posted_titles == ["(再送) first", "(再送) second"]
+    # 新しい行は作らない (計 4 行のまま)
+    all_rows = repo.list_ops_notices(limit=20)
+    assert len(all_rows) == 4
+    by_title = {r["title"]: r for r in all_rows}
+    assert by_title["first"]["sent"] is True
+    assert by_title["second"]["sent"] is True
+    assert by_title["low-one"]["sent"] is False
+    assert by_title["old-high"]["sent"] is False
+    # もう 1 回呼んでも再送対象は 0 件
+    assert await ops_notify.retry_unsent(repo, now=now) == 0
+
+
+@pytest.mark.asyncio
+async def test_retry_stops_after_five(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """送信失敗が続くと attempts が増え、5 回に達したら再送対象から外れる。"""
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("CTI_DISABLE_OPS_NOTIFY", raising=False)
+    monkeypatch.delenv("READ_ONLY", raising=False)
+    monkeypatch.setattr("src.config_loader.load_app_config", lambda: _DummyConfig())
+    monkeypatch.setattr(
+        "src.tools.channel_registry.resolve_webhooks",
+        lambda _webhooks: {"ops": "https://discord.com/api/webhooks/1/x"},
+    )
+
+    calls = 0
+
+    async def _fail_post(self: object, message: object, *, attachments: object = None) -> None:
+        nonlocal calls
+        calls += 1
+        raise RuntimeError("discord 500")
+
+    monkeypatch.setattr("src.tools.discord_publisher.DiscordPublisher.post", _fail_post)
+
+    repo = RunHistoryRepository(db_path=tmp_path / "retry5.db")
+    now = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+    repo.record_ops_notice(
+        title="flaky", body="b", importance="high", sent=False, when=now - timedelta(minutes=10)
+    )
+
+    # 初期 attempts=1 なので、4 回の再送 (計 5 回) の後に止まる
+    for _ in range(6):
+        assert await ops_notify.retry_unsent(repo, now=now) == 0
+
+    assert calls == 4
+    assert repo.list_unsent_ops_notices(since=now - timedelta(hours=24)) == []
+    assert len(repo.list_ops_notices()) == 1
+    assert repo.list_ops_notices()[0]["sent"] is False

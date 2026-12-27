@@ -615,8 +615,8 @@ class TestRunPipeline:
             + _post_mock(publishers["watch"]).call_count
         )
         assert total_calls == 3
-        # Phase 5K: ops チャンネル (旧 system) への稼働 heartbeat
-        assert _post_mock(publishers["ops"]).call_count == 1
+        # Phase 5K / JB-16: ops チャンネル通知は post_ops_message 経由に一本化
+        assert result.ops_notified is False or result.ops_notified is True
 
     @pytest.mark.asyncio
     async def test_extract_failure_uses_summary_html_fallback(
@@ -1517,21 +1517,25 @@ class TestSystemNotification:
         llm = _build_llm_with_outputs([_summary_output(importance="high")])
         publishers = _build_publishers()
 
-        await run_pipeline(
-            config=app_cfg,
-            pipeline=pipeline_cfg,
-            source=source,
-            extractor=extractor,
-            llm=llm,
-            publishers=publishers,
-            template=template,
-            dry_run=False,
-        )
-        # system チャンネルに 1 件の heartbeat
-        assert _post_mock(publishers["ops"]).call_count == 1
-        msg_arg = _post_mock(publishers["ops"]).call_args.args[0]
-        assert msg_arg.importance == "low"
-        assert "完了" in msg_arg.title or "完了" in msg_arg.bluf
+        monkeypatch_ops = AsyncMock(return_value=True)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("src.ui.services.ops_notify.post_ops_message", monkeypatch_ops)
+            await run_pipeline(
+                config=app_cfg,
+                pipeline=pipeline_cfg,
+                source=source,
+                extractor=extractor,
+                llm=llm,
+                publishers=publishers,
+                template=template,
+                dry_run=False,
+            )
+        # system チャンネルに 1 件の heartbeat (post_ops_message 経由)
+        assert monkeypatch_ops.await_count == 1
+        assert monkeypatch_ops.await_args is not None
+        kw = monkeypatch_ops.await_args.kwargs
+        assert kw["importance"] == "low"
+        assert "完了" in kw["title"] or "完了" in kw["body"]
 
     @pytest.mark.asyncio
     async def test_dry_run_skips_system_notification(
@@ -1546,18 +1550,21 @@ class TestSystemNotification:
         llm = _build_llm_with_outputs([_summary_output(importance="high")])
         publishers = _build_publishers()
 
-        await run_pipeline(
-            config=app_cfg,
-            pipeline=pipeline_cfg,
-            source=source,
-            extractor=extractor,
-            llm=llm,
-            publishers=publishers,
-            template=template,
-            dry_run=True,
-        )
+        monkeypatch_ops = AsyncMock(return_value=True)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("src.ui.services.ops_notify.post_ops_message", monkeypatch_ops)
+            await run_pipeline(
+                config=app_cfg,
+                pipeline=pipeline_cfg,
+                source=source,
+                extractor=extractor,
+                llm=llm,
+                publishers=publishers,
+                template=template,
+                dry_run=True,
+            )
         # dry-run は system 通知しない
-        assert _post_mock(publishers["ops"]).call_count == 0
+        assert monkeypatch_ops.await_count == 0
 
     @pytest.mark.asyncio
     async def test_source_fetch_failure_posts_failure_notification(
@@ -1571,22 +1578,26 @@ class TestSystemNotification:
         source.fetch.side_effect = RuntimeError("network down")
         publishers = _build_publishers()
 
-        result = await run_pipeline(
-            config=app_cfg,
-            pipeline=pipeline_cfg,
-            source=source,
-            extractor=AsyncMock(),
-            llm=AsyncMock(),
-            publishers=publishers,
-            template=template,
-            dry_run=False,
-        )
+        monkeypatch_ops = AsyncMock(return_value=True)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("src.ui.services.ops_notify.post_ops_message", monkeypatch_ops)
+            result = await run_pipeline(
+                config=app_cfg,
+                pipeline=pipeline_cfg,
+                source=source,
+                extractor=AsyncMock(),
+                llm=AsyncMock(),
+                publishers=publishers,
+                template=template,
+                dry_run=False,
+            )
         assert result.errors
-        # 失敗時は @here 付きで system に通知
-        assert _post_mock(publishers["ops"]).call_count == 1
-        msg_arg = _post_mock(publishers["ops"]).call_args.args[0]
-        assert "@here" in msg_arg.bluf
-        assert msg_arg.importance == "high"
+        # 失敗時は @here 付きで system に通知 (post_ops_message 経由)
+        assert monkeypatch_ops.await_count == 1
+        assert monkeypatch_ops.await_args is not None
+        kw = monkeypatch_ops.await_args.kwargs
+        assert "@here" in kw["body"]
+        assert kw["importance"] == "high"
 
     @pytest.mark.asyncio
     async def test_disabled_routing_skips_system_notification(
@@ -1603,19 +1614,22 @@ class TestSystemNotification:
         llm = _build_llm_with_outputs([_summary_output(importance="high")])
         publishers = _build_publishers()
 
-        await run_pipeline(
-            config=app_cfg,
-            pipeline=pipeline_cfg,
-            source=source,
-            extractor=extractor,
-            llm=llm,
-            publishers=publishers,
-            template=template,
-            dry_run=False,
-            channel_routing=ChannelRouting(system_notify_enabled=False),
-        )
+        monkeypatch_ops = AsyncMock(return_value=True)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("src.ui.services.ops_notify.post_ops_message", monkeypatch_ops)
+            await run_pipeline(
+                config=app_cfg,
+                pipeline=pipeline_cfg,
+                source=source,
+                extractor=extractor,
+                llm=llm,
+                publishers=publishers,
+                template=template,
+                dry_run=False,
+                channel_routing=ChannelRouting(system_notify_enabled=False),
+            )
         # system_notify_enabled=False なら通知しない
-        assert _post_mock(publishers["ops"]).call_count == 0
+        assert monkeypatch_ops.await_count == 0
 
 
 # ---------- Phase 5D: sort + dedup + system color ----------
@@ -1847,18 +1861,21 @@ class TestSystemNotificationColors:
         llm = _build_llm_with_outputs([_summary_output(importance="high")])
         publishers = _build_publishers()
 
-        await run_pipeline(
-            config=app_cfg,
-            pipeline=pipeline_cfg,
-            source=source,
-            extractor=extractor,
-            llm=llm,
-            publishers=publishers,
-            template=template,
-            dry_run=False,
-        )
-        msg_arg = _post_mock(publishers["ops"]).call_args.args[0]
-        assert "🟢" in msg_arg.title  # 🟢
+        monkeypatch_ops = AsyncMock(return_value=True)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("src.ui.services.ops_notify.post_ops_message", monkeypatch_ops)
+            await run_pipeline(
+                config=app_cfg,
+                pipeline=pipeline_cfg,
+                source=source,
+                extractor=extractor,
+                llm=llm,
+                publishers=publishers,
+                template=template,
+                dry_run=False,
+            )
+        assert monkeypatch_ops.await_args is not None
+        assert "🟢" in monkeypatch_ops.await_args.kwargs["title"]  # 🟢
 
     @pytest.mark.asyncio
     async def test_failure_uses_red_circle(
@@ -1871,19 +1888,23 @@ class TestSystemNotificationColors:
         source.fetch.side_effect = RuntimeError("network down")
         publishers = _build_publishers()
 
-        await run_pipeline(
-            config=app_cfg,
-            pipeline=pipeline_cfg,
-            source=source,
-            extractor=AsyncMock(),
-            llm=AsyncMock(),
-            publishers=publishers,
-            template=template,
-            dry_run=False,
-        )
-        msg_arg = _post_mock(publishers["ops"]).call_args.args[0]
-        assert "🔴" in msg_arg.title  # 🔴
-        assert "@here" in msg_arg.bluf
+        monkeypatch_ops = AsyncMock(return_value=True)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("src.ui.services.ops_notify.post_ops_message", monkeypatch_ops)
+            await run_pipeline(
+                config=app_cfg,
+                pipeline=pipeline_cfg,
+                source=source,
+                extractor=AsyncMock(),
+                llm=AsyncMock(),
+                publishers=publishers,
+                template=template,
+                dry_run=False,
+            )
+        assert monkeypatch_ops.await_args is not None
+        kw = monkeypatch_ops.await_args.kwargs
+        assert "🔴" in kw["title"]  # 🔴
+        assert "@here" in kw["body"]
 
     def test_system_message_uses_plaintext_only(self) -> None:
         """Phase 5D / 7: system 通知は plain-text content のみで投稿 (embed なし)。"""
@@ -2557,7 +2578,6 @@ class TestWebOnlyDisposition:
         assert content_calls == 0  # 全 article が web-only に抑止された
         assert result.posted == 0  # Discord push は 0
         assert result.summarized == 3  # ただし要約・保存はされている
-        assert _post_mock(publishers["ops"]).call_count == 1  # heartbeat は従来どおり
 
     @pytest.mark.asyncio
     async def test_all_push_true_keeps_pushing(

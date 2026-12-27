@@ -66,6 +66,47 @@ class OpsNoticesMixin(RunHistoryRepositoryBase):
             for r in rows
         ]
 
+    def list_unsent_ops_notices(self, since: datetime, limit: int = 20) -> list[dict[str, Any]]:
+        """再送対象の未送信 ops 通知を古い順に返す (JB-16)。
+
+        直近 ``since`` 以降・importance が high/medium・試行回数 5 未満が対象。
+        """
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, created_at, title, body, importance, sent, attempts"
+                " FROM ops_notices"
+                " WHERE sent = 0"
+                "   AND importance IN ('high', 'medium')"
+                "   AND attempts < 5"
+                "   AND created_at >= ?"
+                " ORDER BY created_at ASC, id ASC"
+                " LIMIT ?",
+                (_to_iso(since), int(limit)),
+            ).fetchall()
+        return [
+            {
+                "id": int(r["id"]),
+                "created_at": str(r["created_at"]),
+                "title": str(r["title"]),
+                "body": str(r["body"]),
+                "importance": str(r["importance"]),
+                "sent": bool(r["sent"]),
+                "attempts": int(r["attempts"]),
+            }
+            for r in rows
+        ]
+
+    def mark_ops_notice_retry(self, notice_id: int, *, sent: bool) -> None:
+        """再送の試行回数を 1 増やし、成功時は sent=1 に更新する (JB-16)。"""
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE ops_notices"
+                " SET attempts = attempts + 1,"
+                "     sent = CASE WHEN ? = 1 THEN 1 ELSE sent END"
+                " WHERE id = ?",
+                (1 if sent else 0, int(notice_id)),
+            )
+
     def purge_old_ops_notices(self, days: int = 180) -> int:
         """N 日より古い ops 通知を削除する (access_audit と同じ 180 日水準)。"""
         with self._connect() as conn:

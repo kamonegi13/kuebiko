@@ -96,3 +96,50 @@ async def test_collection_age_from_latest_rss_run(
     res_err = await pages.health_status()
     assert res_err["load_error"] == "cfg boom"
     assert res_err["collection"]["age_minutes"] in (44, 45, 46)
+
+
+@pytest.mark.asyncio
+async def test_reports_missing_webhooks(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.tools.channel_registry import ChannelDef
+
+    fake_channels = (
+        ChannelDef(
+            id="alert",
+            label="Alert",
+            webhook_env_key="DISCORD_WEBHOOK_ALERT",
+            enabled=True,
+            push=True,
+        ),
+        ChannelDef(
+            id="watch",
+            label="Watch",
+            webhook_env_key="DISCORD_WEBHOOK_WATCH",
+            enabled=True,
+            push=False,
+        ),
+        ChannelDef(
+            id="ops", label="Ops", webhook_env_key="DISCORD_WEBHOOK_OPS", enabled=True, push=True
+        ),
+        ChannelDef(
+            id="off", label="Off", webhook_env_key="DISCORD_WEBHOOK_OFF", enabled=False, push=True
+        ),
+    )
+
+    class _Cfg:
+        discord_webhooks = {"ops": "https://discord.example/ops"}
+
+    async def _fake_checks(_cfg: Any) -> list[Any]:
+        return []
+
+    monkeypatch.setattr(pages, "load_app_config", lambda: _Cfg())
+    monkeypatch.setattr(pages, "run_all_checks", _fake_checks)
+    monkeypatch.setattr("src.tools.channel_registry.load_channels", lambda **_k: fake_channels)
+    monkeypatch.setattr(
+        "src.tools.channel_registry.resolve_webhooks",
+        lambda builtin, **_k: dict(builtin),
+    )
+    pages._health_status_cache.invalidate()
+
+    res = await pages.health_status()
+    # alert is enabled+push=True and missing URL; watch is push=False; off is disabled; ops ok
+    assert res["webhooks_missing"] == ["alert"]

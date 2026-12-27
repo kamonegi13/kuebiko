@@ -16,6 +16,7 @@ webhook 不達・未設定の警告が痕跡なく消えていた (access_audit 
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from src.logging_config import get_logger
@@ -145,3 +146,60 @@ async def notify_pipeline_partial(pipeline_name: str, run_id: int, errors: list[
         importance="medium",
         analyst_note=first_error,
     )
+
+
+async def retry_unsent(
+    repo: RunHistoryRepository | None = None,
+    *,
+    now: datetime | None = None,
+    limit: int = 20,
+) -> int:
+    """直近 24 時間の未送信 ops 通知 (high/medium, attempts<5) を古い順に再送する (JB-16)。
+
+    新しい ops_notices 行は作らず、既存行の attempts/sent を更新する。
+    返り値は再送に成功した件数 (M2 導入時に JobOutcome へ差し替える)。
+    """
+    if _is_read_only() or _is_notify_suppressed():
+        return 0
+
+    from src.config_loader import load_app_config
+    from src.storage.run_history import RunHistoryRepository as _Repo
+    from src.tools.channel_registry import resolve_webhooks
+    from src.tools.discord_publisher import BriefingMessage, DiscordPublisher
+
+    target_repo = repo or _Repo()
+    since = (now or datetime.now(UTC)) - timedelta(hours=24)
+    pending = target_repo.list_unsent_ops_notices(since=since, limit=limit)
+    if not pending:
+        return 0
+
+    config = load_app_config()
+    url = resolve_webhooks(config.discord_webhooks).get("ops")
+    if not url:
+        _log.info("ops_retry_skipped_no_webhook", pending=len(pending))
+        return 0
+
+    publisher = DiscordPublisher(webhook_url=url)
+    sent_count = 0
+    for notice in pending:
+        raw_title = str(notice["title"])
+        title = raw_title if raw_title.startswith("(再送) ") else f"(再送) {raw_title}"
+        body = str(notice["body"])
+        importance = str(notice["importance"])
+        ok = False
+        try:
+            msg = BriefingMessage(
+                title=title,
+                bluf=body,
+                importance=importance,  # type: ignore[arg-type]
+                category="system",
+                summary=body,
+                metadata={"target_channel": "ops"},
+            )
+            await publisher.post(msg)
+            ok = True
+            sent_count += 1
+        except Exception as e:  # noqa: BLE001 — 1 件の送信失敗で残りの再送を止めない
+            _log.warning("ops_retry_failed", notice_id=notice["id"], error=str(e))
+        target_repo.mark_ops_notice_retry(int(notice["id"]), sent=ok)
+    return sent_count
