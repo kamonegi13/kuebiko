@@ -99,3 +99,47 @@ def test_member_catalog_uses_v2_extractor() -> None:
 def test_v2_sentence_final_ip_is_ip_not_version() -> None:
     idents = extract_identifiers("Attacks came from 192.0.2.10.", version_v2=True)
     assert {(i.kind, i.raw) for i in idents} == {("ip", "192.0.2.10")}
+
+
+def test_build_suffix_is_kept() -> None:
+    text = "Fixed in 7.8.9-04052, 12.1.2-90sv, 7.8.9-rc1, and 1.2.3-hotfix2."
+    assert _versions(text, v2=True) == {
+        "7.8.9-04052",
+        "12.1.2-90sv",
+        "7.8.9-rc1",
+        "1.2.3-hotfix2",
+    }
+
+
+def test_range_is_split() -> None:
+    assert _versions("Affected versions 1.2.3-4.5.6.", v2=True) == {"1.2.3", "4.5.6"}
+    assert _versions("Affected versions 1.2-1.5 and version 3.1-3.4.", v2=True) == {
+        "1.2",
+        "1.5",
+        "3.1",
+        "3.4",
+    }
+
+
+def test_word_suffix_is_dropped() -> None:
+    assert _versions("Release 2.0.1-beta and version 5.10-based.", v2=True) == {"2.0.1", "5.10"}
+
+
+def test_two_part_version_has_no_suffix() -> None:
+    assert _versions("Fixed in version 5.10-rc1 and version 3.1-3.4.", v2=True) == {
+        "5.10",
+        "3.1",
+        "3.4",
+    }
+
+
+def test_v1_unchanged() -> None:
+    assert _versions("Fixed in 7.8.9-04052 and 12.1.2-90sv.", v2=False) == {"7.8.9", "12.1.2"}
+    assert _versions("IP 10.20.30.40 is unchanged.", v2=True) == set()
+
+
+def test_catalog_keeps_full_build_version() -> None:
+    cat = build_catalog(["The vendor fixed the flaw in build 7.8.9-04052."], version_v2=True)
+    values = {e.identifier.raw for e in cat.entries if e.identifier.kind == "version"}
+    assert "7.8.9-04052" in values
+    assert "7.8.9" not in values
