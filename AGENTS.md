@@ -195,7 +195,7 @@ CrewAI 化 (エージェント協調) は現要件で明確な ROI がないた�
 6. AGENTS.md §2 の記述を新モデル名に同期
 7. `uv run pytest tests/unit/test_llm_client.py` でホワイトリスト検証 (中華系排除) 通過確認
 8. **Web UI の即時実行で 1 件 dry-run** し品質を目視確認 — 特に per-article main model 変更時は 1 件あたりの応答時間も計測 (40s 超なら daily-briefing が timeout する)
-9. 必要に応じて旧モデルを `ollama rm <old-model>` で削除
+9. 戻し先より古いモデルは `ollama rm <old-model>` で削除する（必須）
 
 **禁止事項**: コード内 (`src/tools/llm_client.py` など) のデフォルトモデル名を直接書き換えない。上記 API (DB の版保存) で割り当てること。
 
