@@ -430,7 +430,7 @@ class TestApi:
         assert is_read_only_blocked_get("/api/v1/severity-c-shadow/summary") is True
 
 
-def test_fill_rate_metric_registered() -> None:
+def test_fill_rate_metric_retired() -> None:
     from src.ui.services.fill_rate_audit import METRICS
 
-    assert "severity_c_shadow" in {m.key for m in METRICS}
+    assert "severity_c_shadow" not in {m.key for m in METRICS}

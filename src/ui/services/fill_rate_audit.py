@@ -62,7 +62,6 @@ _RETIRED_SHADOW_METRIC_KEYS: frozenset[str] = frozenset(
     {
         "triage_shadow",
         "geo_rescue_learned_shadow",
-        "severity_c_shadow",
         "pair_judge_v2_shadow",
     }
 )
@@ -495,15 +494,8 @@ METRICS: tuple[FillMetric, ...] = (
         " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
-    # 深刻さ C の影の記録 (2026-10-22)。配信済みの記事に毎時付く (外す記事は理由だけ)。
-    # 消費者は GET /api/v1/severity-c-shadow/summary。監視対象は**完全な沈黙**
-    # (問いの段・モデルの断線)。モデル JSON が無い間は 0% が正常
-    FillMetric(
-        "severity_c_shadow",
-        "深刻さC影の記録",
-        "EXISTS (SELECT 1 FROM severity_c_shadow s WHERE s.article_id = a.article_id)",
-        None,
-    ),
+    # 深刻さ C の影の記録 (severity_c_shadow) は 2026-11-28 に停止・旗撤去済。
+    # 稼働監視と停止を混同しないよう METRICS からは外した (過去記録は閲覧 API と保持期限のみ)。
     # 導いた事象の線の日次の写し (2026-11-02 GRAPH-G0、EVENT_EDGES_RECORD=1)。列ではないので
     # 「その日 (UTC) の写しが 1 件でもあるか」を日の代理にする。消費者は線の tier の定数
     # (graph/edge_tiers) と G1 の点検。監視対象は**完全な沈黙** (日次の段の断線)。

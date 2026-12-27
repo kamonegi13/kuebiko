@@ -115,14 +115,30 @@ async def _run_render() -> Any:
 async def _run_digest(monkeypatch: pytest.MonkeyPatch) -> str:
     from src.digest import llm_digest as mod
     from src.digest.db_filter import DigestCandidate
-    from src.digest.recap_render import RecapOutput, RecapSection
+    from src.digest.recap_points import RecapPoint, RecapPointSection, RecapPointsOutput
 
-    async def fake(llm: Any, prompt: str, *, max_tokens: int, think: Any) -> RecapOutput:
-        return RecapOutput(
-            sections=[RecapSection(heading="節", body="あ" * 600, article_ids=["a1"])]
-        )
+    class _FakeLLM:
+        model = "fake-model"
 
-    monkeypatch.setattr(mod, "_generate_sections", fake)
+        async def generate_structured(
+            self,
+            *,
+            prompt: str,
+            schema: Any,
+            temperature: float,
+            max_tokens: int,
+            think: Any = None,
+        ) -> RecapPointsOutput:
+            assert schema is RecapPointsOutput
+            return RecapPointsOutput(
+                sections=[
+                    RecapPointSection(
+                        heading="節",
+                        points=[RecapPoint(text="あ" * 600, article_ids=["a1"])],
+                    )
+                ]
+            )
+
     monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "DIGEST PROMPT")
     cand = DigestCandidate(
         article_id="a1",
@@ -139,7 +155,7 @@ async def _run_digest(monkeypatch: pytest.MonkeyPatch) -> str:
         discord_message_id=None,
     )
     return await mod.generate_digest(
-        llm=object(),  # type: ignore[arg-type]
+        llm=_FakeLLM(),  # type: ignore[arg-type]
         candidates=[cand],
         template_name="digest/weekly_recap.j2",
         period_label="P",
@@ -494,19 +510,37 @@ def test_conftest_disables_recording_by_default() -> None:
 async def test_deep_dive_retry_prompt_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.digest import llm_digest as mod
     from src.digest.db_filter import DigestCandidate
-    from src.digest.recap_render import RecapOutput, RecapSection
+    from src.digest.recap_points import RecapPoint, RecapPointSection, RecapPointsOutput
 
     monkeypatch.delenv("GENERATION_INPUT_RECORD", raising=False)
     spy = _Spy()
     spy.install(monkeypatch)
     sent: list[str] = []
 
-    async def fake(llm: Any, prompt: str, *, max_tokens: int, think: Any) -> RecapOutput:
-        sent.append(prompt)
-        ids = ["a1"] if len(sent) == 1 else ["a1", "a2"]
-        return RecapOutput(sections=[RecapSection(heading="節", body="あ" * 600, article_ids=ids)])
+    class _FakeRetryLLM:
+        model = "fake-model"
 
-    monkeypatch.setattr(mod, "_generate_sections", fake)
+        async def generate_structured(
+            self,
+            *,
+            prompt: str,
+            schema: Any,
+            temperature: float,
+            max_tokens: int,
+            think: Any = None,
+        ) -> RecapPointsOutput:
+            assert schema is RecapPointsOutput
+            sent.append(prompt)
+            ids = ["a1"] if len(sent) == 1 else ["a1", "a2"]
+            return RecapPointsOutput(
+                sections=[
+                    RecapPointSection(
+                        heading="節",
+                        points=[RecapPoint(text="あ" * 600, article_ids=ids)],
+                    )
+                ]
+            )
+
     monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "DIGEST PROMPT")
 
     def cand(i: str) -> DigestCandidate:
@@ -526,7 +560,7 @@ async def test_deep_dive_retry_prompt_is_recorded(monkeypatch: pytest.MonkeyPatc
         )
 
     await mod.generate_digest(
-        llm=object(),  # type: ignore[arg-type]
+        llm=_FakeRetryLLM(),  # type: ignore[arg-type]
         candidates=[cand("a1"), cand("a2")],
         template_name="digest/weekly_recap.j2",
         period_label="P",
