@@ -1,0 +1,175 @@
+# 全項目の一覧
+
+> [全体の整合の立て直し](../README.md) の詳細設計の索引。167 項目。進める順は [03_procedure.md](../03_procedure.md)。
+> 「重大度・規模」の規模は S（半日以内）/ M（1〜2 日）/ L（それ以上）の目安。「利用者の判断」が「要」の項目は [04_decisions.md](../04_decisions.md) に選択肢と推奨がある。
+> 束が終わったら、該当する行の末尾に済みの印とコミットを書き足す（03_procedure.md §4）。
+
+| 項目 | 題 | 重大度・規模 | 依存 | 利用者の判断 | 文書 |
+|---|---|---|---|---|---|
+| HO-01 | DB の控えが DB と同じディスクにしかない | HIGH・M | M5 | 要 | [host](host.md) |
+| HO-02 | ディスクが 2027 年 2 月ごろに尽きる | HIGH・M | M4 | 要 | [host](host.md) |
+| HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) |
+| HO-04 | ホストの外から死活を見ていない | MEDIUM・S | M4 | 要 | [host](host.md) |
+| HO-05 | claude-bridge が .env を読めないまま「稼働」と出る | HIGH・M | M4 (deploy_app)、M1 |  | [host](host.md) |
+| HO-06 | 控えを誰も確かめていない | MEDIUM・S | M5 |  | [host](host.md) |
+| HO-07 | restore_db.sh が危ない | MEDIUM・S | HO-06 |  | [host](host.md) |
+| HO-08 | 古い名前の dump が残り、控えの時刻がずれる | LOW・S | M5 | 要 | [host](host.md) |
+| HO-09 | Ollama の設定が再起動で消える | MEDIUM・M | M4 | 要 | [host](host.md) |
+| HO-10 | 公開側の readonly が data/ 全部を書き込み可能で持つ | MEDIUM・M | M4 (deploy_app) | 要 | [host](host.md) |
+| HO-11 | tunnel が書き込み可能な instance と同じ network にいる | MEDIUM・S | HO-10 |  | [host](host.md) |
+| HO-12 | 配信の失敗が見えない | MEDIUM・S | M3、M4 (JB-21 はここを参照) |  | [host](host.md) |
+| HO-13 | ホストのログが回らない | LOW・S | M4 |  | [host](host.md) |
+| HO-14 | デプロイの時間帯が守られていない | LOW・S | M4 |  | [host](host.md) |
+| HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) |
+| HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) |
+| HO-17 | 小さな残り物 | LOW・S | M4 | 要 | [host](host.md) |
+| JB-01 | 開発ツールが本番コンテナを止めたままにした (収集の空白) | HIGH・S | JB-02 (M4)、M2 |  | [jobs](jobs.md) |
+| JB-02 | アプリが止まると見張りも止まる | HIGH・M | M4 (host 台帳 HO-03/04 が持ち主)、JB-01 | 要 | [jobs](jobs.md) |
+| JB-03 | 遅れて作ったブリーフが生成した日の名前になる | MEDIUM・M | M2 |  | [jobs](jobs.md) |
+| JB-04 | 見送り・内部の失敗・段の失敗が「成功」になる | HIGH・M | M2 |  | [jobs](jobs.md) |
+| JB-05 | goldset の週次評価が 30 分の打ち切りで終わらない | MEDIUM・M | M2、M3 |  | [jobs](jobs.md) |
+| JB-06 | URL の正規化が断片を落とし、GCP の速報が全部「既読」になる | HIGH・S | なし (所見は M3) |  | [jobs](jobs.md) |
+| JB-07 | Qualys の記事の URL がカテゴリの頁になる | MEDIUM・S | なし |  | [jobs](jobs.md) |
+| JB-08 | 30 日成果ゼロの 21 ソースが「OK」に見える | MEDIUM・M | M3、JB-06、JB-07 | 要 | [jobs](jobs.md) |
+| JB-09 | 古い URL・名前の健全性の行が消えない | LOW・S | なし |  | [jobs](jobs.md) |
+| JB-10 | 遮断された媒体で、被害国の補完・SIR・alert が黙って消える | HIGH・M | なし (所見は M3) | 要 | [jobs](jobs.md) |
+| JB-11 | 2 つのチャンネルが 1 つの媒体に依存する | HIGH (構造)・S (所見) + 利用者の作業 | M3、JB-10 | 要 | [jobs](jobs.md) |
+| JB-12 | 続く警告が段上げされず、誰も持たない | HIGH・L | M2、M3 | 要 | [jobs](jobs.md) |
+| JB-13 | 週次の分類見直しに入力が無い | MEDIUM・M | なし | 要 | [jobs](jobs.md) |
+| JB-14 | 地政学の影の段が誰も判定しない | LOW・S | data 台帳 DA-02 (producer・表・指標の削除)、models LM-08 | 要 | [jobs](jobs.md) |
+| JB-15 | 旗の値のずれと期日超過 | MEDIUM・- | flags 台帳 FL-05/06/08 が持ち主、M3 | 要 | [jobs](jobs.md) |
+| JB-16 | 子 pipeline の失敗通知が記録に残らず、未送信は再送されない | MEDIUM・S | なし |  | [jobs](jobs.md) |
+| JB-17 | 翻訳の打ち切りがたまり、再試行も件数も見えない | LOW・S | M3 |  | [jobs](jobs.md) |
+| JB-18 | 「no publisher for channel watch」で 8 件が配信されなかった | MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた) | M3、M4 (deploy の事前確認) |  | [jobs](jobs.md) |
+| JB-19 | 重い帯の抑止で仕事が遅れる (欠落は見つからない) | LOW・- | M2 |  | [jobs](jobs.md) |
+| JB-20 | 復旧の見張りは interval とチェーンを見ない | MEDIUM・S | M2、M3 |  | [jobs](jobs.md) |
+| JB-21 | 停止中の公開の書き出し・配信の失敗が host のログだけにある | LOW・- | host 台帳 HO-12 が持ち主 |  | [jobs](jobs.md) |
+| FL-01 | `LEDGER_SEED_PROBE` が何も切り替えず、E2 が止められない | HIGH・S (修正) と M (測定) | なし。M1 より先に単独で入れる | 要 | [flags](flags.md) |
+| FL-02 | 文書の戻し方 `PIR_DRIVEN_TRIAGE=0` が効かない | HIGH・S (文書) と M (掃除) | テストは M1 と M11 |  | [flags](flags.md) |
+| FL-03 | 52 の旗が container に渡らない | HIGH・M | M1 | 要 | [flags](flags.md) |
+| FL-04 | 走査器が 4 種類の読み方を見落とす | MEDIUM・M | M1 |  | [flags](flags.md) |
+| FL-05 | 日次の drift 警告の大半が誤り | MEDIUM・S | なし。M1 より先に単独で入れる |  | [flags](flags.md) |
+| FL-06 | `EVENTNEWS_STALE_REGEN=1` に判定の記録がない | MEDIUM・S | なし | 要 | [flags](flags.md) |
+| FL-07 | `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない | LOW・S | M1 |  | [flags](flags.md) |
+| FL-08 | 期日超過の shadow と judging | MEDIUM・L | FL-01、FL-05、FL-06 | 要 | [flags](flags.md) |
+| FL-09 | 本番の値が `.env` にだけある | MEDIUM・S (M1 の 6 に含む) | FL-08 の後 | 要 | [flags](flags.md) |
+| FL-10 | shadow の記録が残らない | MEDIUM・S | M1、FL-08 |  | [flags](flags.md) |
+| FL-11 | 撤去した shadow の残り (旗の側) | LOW・S | 表と metric は DA-04/05 |  | [flags](flags.md) |
+| FL-12 | DB を失うと撤去済みの設定が入る | MEDIUM・M | なし (復元の練習は M5) | 要 | [flags](flags.md) |
+| FL-13 | コードの既定が出荷の挙動と違う | LOW・M (M1 の 6 に含む) | M1、FL-08 |  | [flags](flags.md) |
+| DA-01 | `axes_evidence` が常に `{}` で、2 画面が空のまま | HIGH・M | なし | 要 | [data](data.md) |
+| DA-02 | 地政学の救済の shadow が積まれるだけで判定されない | MEDIUM・S | JB-14 (毎時の段の撤去)。再 triage の skip は LM-08。 |  | [data](data.md) |
+| DA-03 | severity_c shadow の指標 (修正済み) | LOW・S | なし |  | [data](data.md) |
+| DA-04 | `rss_carryover` の指標が偽の崩落を出す | MEDIUM・S | なし |  | [data](data.md) |
+| DA-05 | 止まった書き手の指標・API・表が残る | LOW・M | DA-02、DA-04、FL-11 (旗と登録の側) | 要 | [data](data.md) |
+| DA-06 | 事象ニュースの日付・根拠の欄が保存で落ちる | MEDIUM・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) |
+| DA-07 | entity を書いた時刻で窓を切る | MEDIUM・M | M9 |  | [data](data.md) |
+| DA-08 | low だけの事象の重要度が空になる | HIGH・S | なし (AN-11 はこの節を参照) |  | [data](data.md) |
+| DA-09 | 書くだけで読まれないデータ | MEDIUM・M | M10 | 要 | [data](data.md) |
+| DA-10 | 事象の根を 1 段しかたどらない | MEDIUM・S | M9 |  | [data](data.md) |
+| DA-11 | 分割の後も分割前の本文が出る | MEDIUM・M | なし |  | [data](data.md) |
+| DA-12 | `generation_inputs` の版名が違う (データの直し) | MEDIUM・S | LM-05 (コードの修正) |  | [data](data.md) |
+| DA-13 | 保持期間の欠けと文書との食い違い | MEDIUM・S | M10 | 要 | [data](data.md) |
+| DA-14 | 不在の行が食い違いとして書き出される | MEDIUM・S | なし | 要 | [data](data.md) |
+| DA-15 | `article_id` が一意でない | LOW・S | M9 |  | [data](data.md) |
+| DA-16 | 使われない列 | LOW・M | M9 (束の後が楽) | 要 | [data](data.md) |
+| DA-17 | メンバーの無い事象 3 件 | LOW・S | M10 の点検 |  | [data](data.md) |
+| DA-18 | 効かなかった統合 1 件 | LOW・S | M10 の点検 |  | [data](data.md) |
+| DA-19 | Web の朝夕ブリーフに速報の節と別チャンネルの行が無い | HIGH・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) |
+| DA-20 | 状況総括の留保が brief に来ない | LOW・S | DA-19 (同じ画面) | 要 | [data](data.md) |
+| DA-21 | 記事の処理で落ちる構造の値 | LOW・S | なし | 要 | [data](data.md) |
+| SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) |
+| SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) |
+| SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) |
+| SF-04 | 画面の無い `/api/v1/schedule/*` の write 11 本が残り、遠隔から設定ファイルを書ける | HIGH・M | なし (SF-03 より先でもよい) |  | [surfaces](surfaces.md) |
+| SF-05 | 「この情勢を見る」リンクが行き先を失う | HIGH・S | SF-08 と同じ部品 |  | [surfaces](surfaces.md) |
+| SF-06 | 写しの点検タブが「0 件」、週次振り返りが空白 | HIGH・S | M7 | 要 | [surfaces](surfaces.md) |
+| SF-07 | 写しのニュースで逆引き・絞り込みが「0 件」 | HIGH・M | M7 |  | [surfaces](surfaces.md) |
+| SF-08 | 旧画面を指す内部リンク (404 や別画面に着く) | HIGH (`/app/synthesis` は 404)・他 LOW・M | M11 |  | [surfaces](surfaces.md) |
+| SF-09 | 到達できないコードが残る | MEDIUM・M | SF-08 の後 |  | [surfaces](surfaces.md) |
+| SF-10 | 写しに編集ボタンと動かないリンクが出る | MEDIUM・M | M7 |  | [surfaces](surfaces.md) |
+| SF-11 | 運用の値が匿名公開に出る | MEDIUM・S | M6 | 要 | [surfaces](surfaces.md) |
+| SF-12 | 関門が「禁止を列挙する」方式 (SF-01/02/11 の根) | HIGH・L | M6 |  | [surfaces](surfaces.md) |
+| SF-13 | 写しの脅威状況で日本を狙うランサムの欄が出ない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
+| SF-14 | 写しのアクター画面に運用画面へのリンク | LOW・S | M7 |  | [surfaces](surfaces.md) |
+| SF-15 | 写しのアクター表が書き出していない承認待ちを呼ぶ | LOW・S | M7 |  | [surfaces](surfaces.md) |
+| SF-16 | SIR の「集計期間」の設定が何も効かない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
+| SF-17 | 利用者に見える語で SIR が「PIR」と出る | MEDIUM・M | M9(e) (本節が語の定義元) |  | [surfaces](surfaces.md) |
+| SF-18 | 事象ニュースの既定で隠れる事象があることが分からない | MEDIUM・S | なし | 要 | [surfaces](surfaces.md) |
+| SF-19 | SIR の詳細 (閲覧) で承認と有効化ができる | LOW・S | なし |  | [surfaces](surfaces.md) |
+| SF-20 | 使われていない API が残る | LOW・S | flags FL-11、data DA-02/04/05 | 要 | [surfaces](surfaces.md) |
+| SF-21 | 廃止した月次の状況総括が書き出しと画面に残る | LOW・S | SF-13 (一覧の JSON) |  | [surfaces](surfaces.md) |
+| SF-22 | websocket が閲覧専用の middleware を通らない | LOW・S | なし |  | [surfaces](surfaces.md) |
+| SF-23 | 文書が存在しない denylist を指す | LOW・S | SF-03 の文書の修正と同じコミット可 |  | [surfaces](surfaces.md) |
+| SF-24 | 配信に添える STIX に tool と被害組織が無い | LOW・S | なし |  | [surfaces](surfaces.md) |
+| SF-25 | Discord の見出しの候補が、存在しない `title_ja` を読む | LOW・S | なし |  | [surfaces](surfaces.md) |
+| SF-26 | アクターの要約にモデルの生トークン `<0xE5>…` が残る | LOW・S | なし (M13 があればその関門を使う) |  | [surfaces](surfaces.md) |
+| SF-27 | ジョブ計画は版が残るのに、履歴の画面から戻せない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
+| SF-28 | 接続先の URL を変えると、保存済みの API キーが新しい先へ送られる | MEDIUM・S | なし (SF-03 で遠隔の口は閉じる) |  | [surfaces](surfaces.md) |
+| LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) |
+| LM-01b | 再試行の決まり (c0060e5c は不足) | MEDIUM・S | M8 |  | [models](models.md) |
+| LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | **MEDIUM** (2 巡目の調査 の HIGH を訂正)・S | M8 |  | [models](models.md) |
+| LM-03 | 他の feed の SIR タグ率の低下は構成の違いで説明できる | LOW・S | なし |  | [models](models.md) |
+| LM-04 | pir_daily_focus が短くなった (意図どおり) | LOW・- | なし |  | [models](models.md) |
+| LM-05 | 事象ニュースの prompt_version の記録が常に v6 | MEDIUM・S | なし (M8 より先に出せる) |  | [models](models.md) |
+| LM-06 | synthesis_render の来歴が「送っていない prompt」。編集できる rubric が効かない | MEDIUM・M | M8 | 要 | [models](models.md) |
+| LM-07 | 本番が通らない版の分岐の残り | LOW・M | LM-05、LM-06 |  | [models](models.md) |
+| LM-08 | 平たい地政学の再判定がほとんど何も救わない | MEDIUM・S | data DA-02 (影の記録の削除)、jobs JB-14 (段の削除) | 要 | [models](models.md) |
+| LM-09 | 判定モデルのファイルが、いま特徴を出すモデルと違うモデル向け | MEDIUM・M | M10、host の `scripts/prod_pause.sh` | 要 | [models](models.md) |
+| LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) |
+| LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) |
+| LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) |
+| LM-13 | 来歴を残す 1 か所が無い | MEDIUM・M | なし |  | [models](models.md) |
+| AN-01 | 投稿直前の重複判定と群化が食い違う | HIGH・M | M9, M1 | 要 | [analysis](analysis.md) |
+| AN-02 | pair probe が解除した組を群化が同じアイテムにする | MEDIUM・M | AN-03 の測定 |  | [analysis](analysis.md) |
+| AN-03 | 群化が共有の CVE や委託先で別の被害者を束ねる | HIGH・L (測定は S) | なし |  | [analysis](analysis.md) |
+| AN-04 | 同じ出来事が 2 回通知される | MEDIUM・M | AN-03 (アイテムの精度)、AN-01 |  | [analysis](analysis.md) |
+| AN-05 | 重要度の語彙が面ごとに違う | HIGH・L | M9, M1 | 要 | [analysis](analysis.md) |
+| AN-06 | 配信時の重要度が保存されない | MEDIUM・M | なし |  | [analysis](analysis.md) |
+| AN-07 | 重要インフラ (critical_infra) が常設の問いの証拠から漏れる | HIGH・M | AN-16 | 要 | [analysis](analysis.md) |
+| AN-08 | 問いの SIR 欄が定義でなく証拠のタグから来る | MEDIUM・S | なし | 要 | [analysis](analysis.md) |
+| AN-09 | 台帳・事象・総括が同じ記事を別々に数える | MEDIUM・S/M/L (3 作業) | AN-03 |  | [analysis](analysis.md) |
+| AN-10 | 面ごとに時刻の錨と重複の扱いが違う | MEDIUM・M | M9(c) (data) |  | [analysis](analysis.md) |
+| AN-11 | 重要度が空の事象 | LOW・S | DA-08 (data が仕様を持つ) |  | [analysis](analysis.md) |
+| AN-12 | 材料不足の SIR の Spotlight が古いまま最新に見える | MEDIUM・S | なし |  | [analysis](analysis.md) |
+| AN-13 | 生成物ごとの関門がそろっていない | MEDIUM・M (登録簿) + 各 S | content M13 の土台 (新しい検査器の枠は content が持つ)。事象ニュース・要約・Spotlight・台帳の content の検査器は M13 の移行の順 4 でこの登録簿に書き込む |  | [analysis](analysis.md) |
+| AN-14 | 旗が登録簿と違う・効かない | MEDIUM・S | FL-05/06/07 (flags が持つ) |  | [analysis](analysis.md) |
+| AN-15 | PIR と SIR の呼び方が混ざる | LOW・S | SF-17 (surfaces が持つ) |  | [analysis](analysis.md) |
+| AN-16 | 注視国の集合が複数の場所にある | LOW・S | なし |  | [analysis](analysis.md) |
+| AN-17 | ML の群化と LLM の影の判定の不一致 | MEDIUM・S (測定) | AN-03 |  | [analysis](analysis.md) |
+| AN-18 | 送れなかった運用通知が再送されない | LOW・S | JB-16 (jobs が持つ) |  | [analysis](analysis.md) |
+| AN-19 | entity_type `malware_type` の読み手 | LOW・対応なし |  |  | [analysis](analysis.md) |
+| CT-01 | 国内企業の被害が「海外」に数えられ、傾向の文が誤る | HIGH・M | JB-10 (拒否記事の補完。`briefing.py` :1062-1065 を持つ) | 要 | [content](content.md) |
+| CT-02 | 「媒体の食い違い」に、食い違いでない行が出る | HIGH・S | なし (STIX とグラフは DA-14) | 要 | [content](content.md) |
+| CT-03 | 事象ニュースが、古くなった事実を今の状態として書く | HIGH・M | M13 |  | [content](content.md) |
+| CT-04 | 向きや主体が逆の文が、すべての関門を通る | HIGH・M | なし (`src/semantic_gates/` を使う) | 要 | [content](content.md) |
+| CT-05 | 記事に誤った被害者と主体が付く | HIGH・M | M13 (b)、AN-01 (`victim_org` を重複判定に使う側) |  | [content](content.md) |
+| CT-06 | 版の番号が途中で切れる。先頭の欄に数と識別子の検査が無い | HIGH・S (a)・M (b) | M13 (b) |  | [content](content.md) |
+| CT-07 | 別々の出来事が 1 つの話になる | HIGH・S (a)・S (b) | M13 (a)、DA-01 系の群化は analysis が持つ | 要 | [content](content.md) |
+| CT-08 | 記事自身の意見が、書かれた組織の発言になる | MEDIUM・S | M13 |  | [content](content.md) |
+| CT-09 | 日付の役割の誤りと、根拠のない注記 | MEDIUM・M | M13、M8 | 要 | [content](content.md) |
+| CT-10 | 常設の問いの答えが、書き直しの後で自分と矛盾する | MEDIUM・S | なし |  | [content](content.md) |
+| CT-11 | Spotlight が情報の出所を誤る | LOW・S | M13、AN-13 の G6 (同じ場所に数の検査を足す) |  | [content](content.md) |
+| CT-12 | 同じ語をくり返す見出しと、モデルの独り言が配信された | MEDIUM・S | M13 |  | [content](content.md) |
+| RP-01 | main のテストが赤い | HIGH・M | M12 の隔離 |  | [repo](repo.md) |
+| RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) |
+| RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) |
+| RP-04 | 自動の関門が無い | HIGH・M | RP-01, 05-08 | 要 | [repo](repo.md) |
+| RP-05 | テストが外部と通信する | MEDIUM・S | なし |  | [repo](repo.md) |
+| RP-06 | テストが git 管理外の data に依存 | MEDIUM・S | なし |  | [repo](repo.md) |
+| RP-07 | mypy 33 件 | MEDIUM・S | RP-01 |  | [repo](repo.md) |
+| RP-08 | ruff と format の残り | LOW・S | なし |  | [repo](repo.md) |
+| RP-09 | frontend の不安定な test と未使用の依存 | LOW・S | なし |  | [repo](repo.md) |
+| RP-10 | AGENTS.md に誤りがある | HIGH・M | FL-02, host M4 |  | [repo](repo.md) |
+| RP-11 | AGENTS.md が長い | MEDIUM・M | RP-10 | 要 | [repo](repo.md) |
+| RP-12 | 置き換えた物が残る | MEDIUM・M | 各台帳 |  | [repo](repo.md) |
+| RP-13 | ブランチ 86・worktree 64 | MEDIUM・S | RP-04 の後 | 要 | [repo](repo.md) |
+| RP-14 | 使われていない script | LOW・M | RP-01, M11 の script 検査 | 要 | [repo](repo.md) |
+| RP-15 | 文書の状態が実装と違う・リンク切れ | LOW・S | なし |  | [repo](repo.md) |
+| RP-16 | push 前の検査の対象語が公開済みの 2 ファイルにある | HIGH・S | なし | 要 | [repo](repo.md) |
+| RP-17 | home の path が 2 行 | LOW・S | なし |  | [repo](repo.md) |
+| RP-18 | 本体 checkout の未追跡ファイル | LOW・S | なし | 要 | [repo](repo.md) |
+| RP-19 | 大きいファイル | LOW・S | M11 gates |  | [repo](repo.md) |
+| RP-20 | source の文字列を調べる test | MEDIUM・S | M11 gates |  | [repo](repo.md) |
+| RP-21 | テストが docker を動かし data/ に書く | LOW・S | なし |  | [repo](repo.md) |
+| RP-22 | 利用者の判断待ちが散らばる | LOW・S | 全台帳 |  | [repo](repo.md) |
