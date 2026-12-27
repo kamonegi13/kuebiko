@@ -24,7 +24,7 @@ from src.eventnews.models import MemberArticle
 from src.eventnews.runner import _max_importance
 from src.eventnews.state import compute_source_breakdown
 from src.logging_config import get_logger
-from src.storage.repo_merge_decisions import MAX_ROOT_HOPS
+from src.storage.event_roots import MAX_ROOT_HOPS
 from src.storage.run_history import RunHistoryRepository
 from src.ui.services.eventnews_merge_job import JOIN_SIGNAL
 

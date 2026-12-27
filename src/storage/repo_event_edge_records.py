@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
+from src.storage.event_roots import item_roots
 from src.storage.repo_base import RunHistoryRepositoryBase
-from src.storage.repo_merge_decisions import _follow, _merged_into_map
 from src.storage.row_mappers import _to_iso
 
 DEFAULT_RETENTION_DAYS = 180
@@ -119,12 +119,10 @@ class EventEdgeRecordsMixin(RunHistoryRepositoryBase):
 
     def event_roots(self: Any, item_ids: Sequence[str]) -> dict[str, str]:
         """事象 id → ``merged_into`` をたどった根。"""
-        ids = list(dict.fromkeys(item_ids))
-        if not ids:
+        if not item_ids:
             return {}
         with self._connect() as conn:
-            parent = _merged_into_map(conn, set(ids))
-        return {i: _follow(parent, i) for i in ids}
+            return item_roots(conn, item_ids)
 
 
 __all__ = ["DEFAULT_RETENTION_DAYS", "EventEdgeRecordsMixin"]

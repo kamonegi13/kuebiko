@@ -15,6 +15,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from src.storage.event_roots import (
+    MAX_ROOT_HOPS,
+    _follow,
+    _merged_into_map,
+    article_roots,
+)
 from src.storage.repo_base import RunHistoryRepositoryBase
 from src.storage.row_mappers import _from_iso, _to_iso
 
@@ -48,8 +54,6 @@ ACTION_RELATION_CANDIDATE = "relation_candidate"
 ACTION_HUB_SPLIT_BLOCKED = "hub_split_blocked"
 #: 人が戻した統合の組を自動の統合が結び直そうとして止めた組 (2026-12-12)
 ACTION_CANNOT_LINK_UNDONE = "cannot_link_undone"
-#: 吸収の連鎖 (A→B→C…) をたどる上限。循環の保険でもある
-MAX_ROOT_HOPS = 8
 
 
 @dataclass(frozen=True)
@@ -330,62 +334,17 @@ class MergeDecisionsMixin(RunHistoryRepositoryBase):
         return removed
 
     def event_roots_by_article(self: Any, article_ids: Sequence[str]) -> dict[str, str]:
-        """記事 → 属する事象の根 (``merged_into`` をたどった先)。事象に入っていない記事は欠ける。
-
-        同じ記事が複数の行 (吸収側と統合先) に載るが、根へたどれば同じ事象になる。
-        食い違うときは ID の小さい方 (決定論)。
-        """
-        ids = list(dict.fromkeys(article_ids))
-        if not ids:
+        """記事 → 属する事象の根 (``merged_into`` をたどった先)。事象に入っていない記事は欠ける。"""
+        if not article_ids:
             return {}
-        item_of: dict[str, set[str]] = {}
         with self._connect() as conn:
-            for i in range(0, len(ids), _CHUNK):
-                chunk = ids[i : i + _CHUNK]
-                ph = ",".join("?" for _ in chunk)
-                for r in conn.execute(
-                    "SELECT article_id, item_id FROM event_item_members"  # noqa: S608
-                    f" WHERE article_id IN ({ph})",
-                    chunk,
-                ).fetchall():
-                    item_of.setdefault(str(r["article_id"]), set()).add(str(r["item_id"]))
-            parent = _merged_into_map(conn, {i for s in item_of.values() for i in s})
-        return {aid: min(_follow(parent, it) for it in items) for aid, items in item_of.items()}
+            return article_roots(conn, article_ids)
 
 
-def _merged_into_map(conn: Any, start: set[str]) -> dict[str, str]:
-    """``start`` から ``merged_into`` を ``MAX_ROOT_HOPS`` 段まで引いた item → 親の対応。"""
-    parent: dict[str, str] = {}
-    frontier = set(start)
-    for _ in range(MAX_ROOT_HOPS):
-        todo = sorted(frontier - parent.keys())
-        if not todo:
-            break
-        nxt: set[str] = set()
-        for i in range(0, len(todo), _CHUNK):
-            chunk = todo[i : i + _CHUNK]
-            ph = ",".join("?" for _ in chunk)
-            for r in conn.execute(
-                f"SELECT id, merged_into FROM event_items WHERE id IN ({ph})",  # noqa: S608
-                chunk,
-            ).fetchall():
-                if r["merged_into"]:
-                    parent[str(r["id"])] = str(r["merged_into"])
-                    nxt.add(str(r["merged_into"]))
-                else:
-                    parent.setdefault(str(r["id"]), "")
-        frontier = nxt
-    return parent
-
-
-def _follow(parent: dict[str, str], item_id: str) -> str:
-    cur = item_id
-    for _ in range(MAX_ROOT_HOPS):
-        nxt = parent.get(cur, "")
-        if not nxt:
-            return cur
-        cur = nxt
-    return cur
-
-
-__all__ = ["MAX_ROOT_HOPS", "MergeDecisionRow", "MergeDecisionsMixin"]
+__all__ = [
+    "MAX_ROOT_HOPS",
+    "MergeDecisionRow",
+    "MergeDecisionsMixin",
+    "_follow",
+    "_merged_into_map",
+]

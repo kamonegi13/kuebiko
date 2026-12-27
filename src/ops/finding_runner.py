@@ -89,6 +89,12 @@ def _check_config_seeds(repo: RunHistoryRepository, now: datetime) -> list[Findi
     return check_config_seeds(repo, now)
 
 
+def _check_data_integrity(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.data_integrity import check_data_integrity
+
+    return check_data_integrity(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -105,6 +111,7 @@ MONITORS: tuple[Monitor, ...] = (
     WEBHOOK_MONITOR,
     Monitor(name="host", check=_check_host),
     Monitor(name="config_seeds", check=_check_config_seeds),
+    Monitor(name="data_integrity", check=_check_data_integrity),
 )
 
 
