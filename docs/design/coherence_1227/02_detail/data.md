@@ -966,6 +966,7 @@ def population(
 - コミット: `chore(metrics): …` → `refactor: remove stopped shadow writers, routes and repos` → `chore(db): drop shadow tables` (記録のみ。SQL は `scripts/db_migrations/20261227_drop_shadow_tables.sql` に置く)
 
 ## DA-06 事象ニュースの日付・根拠の欄が保存で落ちる
+- 誘発の除去との関係: 誘発の除去 (IN-07 (a)) は別の列 `rows_json` に `subject` と `status` を足して保存する。本節は残る (`body_json` の `date`・`date_role` の正)。anchor はどちらも保存しない。順は本節が先。
 - 重大度・規模: MEDIUM・M　依存: M6 (書き出しの許可一覧)
 - 現状: `v8_rows.py::DiscrepancyV8.to_plain` (94-100) と `fact_anchor.py::SubjectFactItem.to_plain` (305-311) が `FactItem` の 4 欄だけを返す。`identifier_gate.py:145-200` は `FactItem(...)` を作り直すので、足した欄はここでも落ちる。
 - 原因: 新しい生成の形を、旧い保存の形に変換して合わせた。

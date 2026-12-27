@@ -19,6 +19,8 @@
 
 ## M8 呼び出しの来歴と要約の関門 の仕様
 
+誘発の除去との関係: 誘発の除去 (IS-06) が、切れた構造化出力の救済を step ごとの明示 (`StepSpec.salvage`) にする。`ProvenanceClient` の手順に IS-06 の 2〜4 を足す。本節の残りは変えない。
+
 ### 目的
 - すべての生成呼び出しについて、送った prompt の sha256 と出どころを 1 か所で残す。
 - 記事ごとの要約は、通常・取得拒否・再試行のどれも同じ関門を通る。
@@ -345,6 +347,7 @@ LM-09、LM-12 の期限の一部。
 ---
 
 ## LM-01 S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい
+- 誘発の除去との関係: 誘発の除去 (IS-01) が元を直す。本節は backstop として残す。IS-01 で ATT&CK の欄が短くなるので、IS-01 の再生で長さも見る。
 - 重大度・規模: HIGH・S (測定)、M (対策)　依存: M8
 - 現状: `llm_usage` で article_summary の平均 11.9s → 21.8s、出力 p90 967 → 2001 token、4096 上限到達 0.96% → 2.6% (2026-12-27)。prompt と教師の長さは原因ではない。保存される欄は伸びていない。
 - 原因: 保存しない部分が伸びた可能性が高い。どの欄かは今のデータで分からない (PARTIAL)。
@@ -396,6 +399,7 @@ LM-09、LM-12 の期限の一部。
 - コミット: LM-02 と同じコミット。
 
 ## LM-02 取得拒否の記事の要約が 800 token で切れ、関門を通らない
+- 誘発の除去との関係: 変更なし。IS-06 は `article_summary` に救済を許す。
 - 重大度・規模: **MEDIUM** (2 巡目の調査 の HIGH を訂正)・S　依存: M8
 - 現状: 切替後の 27 呼び出し中 6 件が上限 (2026-12-27)。`denied_body_grounding.py:29` = 800。briefing.py:248-258 は暴走・繰り返し・メタ文の関門を通らない。
   訂正: 後段の `clamp_denied_summary` (denied_body_grounding.py:112-183、briefing.py:357-367) が summary を本文で置き換え、bluf・analyst_note・remediation を消し、実体を本文で絞る。切れた文は公開されない。失うのは schema の後ろの分類欄 (victim_*、involved_countries、日付)。
@@ -489,6 +493,7 @@ LM-09、LM-12 の期限の一部。
 - コミット: `fix(synthesis): record the slot render prompt` → `refactor(synthesis): remove the unreachable legacy render path`
 
 ## LM-07 本番が通らない版の分岐の残り
+- 誘発の除去との関係: 誘発の除去 (IS-08) の削除 (呼び手の無い IOC の補完) を本節の削除の列に足す。
 - 重大度・規模: LOW・M　依存: LM-05、LM-06
 - 現状と削除の一覧 (2026-12-27 に grep)。安全な順:
   1. **refine.j2 (v6)**: `src/eventnews/generator.py:30` `_PROMPT_TEMPLATE` (他の参照が無いことを `grep -rn "_PROMPT_TEMPLATE\b" src scripts tests` で確認)、`build_prompt` の docstring、`file_catalog.py:299` の項、`prompts/eventnews/refine.j2`。
@@ -570,6 +575,7 @@ LM-09、LM-12 の期限の一部。
 - コミット: `chore(models): stamp the assign probe model` / `chore(models): require the probe model key` / `fix(models): retrain pair judge v3 with s27 event kinds`
 
 ## LM-10 本番の prompt と教師の入力の一致を見る仕組みが無い
+- 誘発の除去との関係: 誘発の除去 (IS-07・IS-09) が足すもの: system 文の一致と、印の位置 (system / user) の確認。版 4 と判断分類の候補は IS-09 の再生に合わせる。
 - 重大度・規模: LOW・S　依存: なし
 - 現状: summary 229/229 行など大部分は一致。judgment_rubric v3 の 7 行が教師に無く、教師は article_type の長い定義と「recap は event_date=null」を持つ。seed yaml は v3 と同じ。DB の版は 1 (08-21)、2 (10-26)、3 (12-25)。版 2 の article_type の節は教師に全部ある。版 2 の time_axes は版 3 と同じで、教師には「例外 3 種」の 3 行が無い (2026-12-27)。
 - 原因: 教師の行は `s27_transforms.py` で直し、DB の v3 は別の元から保存した。

@@ -91,7 +91,7 @@ pending の旗の値は次のとおり。
 | LEDGER_SEED_CLUSTER_FILTER | `shadow_event:ledger_seed_cluster_filter_shadow` | uv run python scripts/replay_seed_cluster_filter.py --audit-dir data/eval/output_audit_1128 | 削除 (FL-08) |
 | LEDGER_SEED_PROBE | `shadow_event:ledger_seed_probe_shadow` | — | LEDGER_SEED_E2 に置換 (FL-01) |
 | SPOTLIGHT_TAIL_V2 | `shadow_event:spotlight_tail_v2_shadow` | manual: 本書 FL-08 の SQL | 1 に確定 (FL-08) |
-| EVENTNEWS_SPLIT_DISCREPANCY | `table:llm_usage (step=discrepancy_check)` | manual: docs/design/discrepancy_check_redesign_1226.md §5.9 | judging のまま (期日 2027-01-16) |
+| EVENTNEWS_SPLIT_DISCREPANCY | `table:llm_usage (step=discrepancy_check)` | manual: docs/design/discrepancy_check_redesign_1226.md §5.9 | judging のまま (期日 2027-01-16)。IN-01 を実施すると `discrepancy_check` の呼び出しが 0 件になる。その場合は値 1 のまま final にする (分離の文面に使うので削除しない)。`EVENTNEWS_CONFLICT_ROWS` は変えない |
 | EVENTNEWS_ENTITY_GATE | `none` | none | overridden_by を付ける (FL-07) |
 | EVENTNEWS_MERGE_CLOSURE_RECHECK | `shadow_event:eventnews_merge_closure_recheck` | manual: docs/replay_prereg/shadow_flags_review_1128.md §3-3 | 期日を延長 (FL-08) |
 | EVENTNEWS_ORG_IDENTITY | `table:org_identity_pairs` | manual: docs/replay_prereg/org_identity_s26_eval.md | 期日 2027-01-31 のまま |

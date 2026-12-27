@@ -1,6 +1,6 @@
 # 全項目の一覧
 
-> [全体の整合の立て直し](../README.md) の詳細設計の索引。167 項目。進める順は [03_procedure.md](../03_procedure.md)。
+> [全体の整合の立て直し](../README.md) の詳細設計の索引。191 項目。進める順は [03_procedure.md](../03_procedure.md)。
 > 「重大度・規模」の規模は S（半日以内）/ M（1〜2 日）/ L（それ以上）の目安。「利用者の判断」が「要」の項目は [04_decisions.md](../04_decisions.md) に選択肢と推奨がある。
 > 束が終わったら、該当する行の末尾に済みの印とコミットを書き足す（03_procedure.md §4）。
 
@@ -151,6 +151,30 @@
 | CT-10 | 常設の問いの答えが、書き直しの後で自分と矛盾する | MEDIUM・S | なし |  | [content](content.md) |
 | CT-11 | Spotlight が情報の出所を誤る | LOW・S | M13、AN-13 の G6 (同じ場所に数の検査を足す) |  | [content](content.md) |
 | CT-12 | 同じ語をくり返す見出しと、モデルの独り言が配信された | MEDIUM・S | M13 |  | [content](content.md) |
+| IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) |
+| IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) |
+| IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) |
+| IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
+| IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) |
+| IN-06 | 日本の視点の注記を求めている | MEDIUM・S | CT-09。型: I6・I8 | 要 | [inducement](inducement.md) |
+| IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) |
+| IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) |
+| IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | なし。型: I1・I8 |  | [inducement](inducement.md) |
+| IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03・IS-10 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
+| IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
+| IN-12 | 正規化が事実を変える | HIGH・S | CT-01・CT-05・CT-06 が実装を持つ。型: I7 |  | [inducement](inducement.md) |
+| IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) |
+| IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-04 | triage・判断分類・PIR 判定の先頭切り | MEDIUM・S | IS-03　型: I4 |  | [inducement_steps](inducement_steps.md) |
+| IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) |
+| IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) |
+| IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) |
+| IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし　型: I1 |  | [inducement_steps](inducement_steps.md) |
+| IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | replay、LM-10 の版 4　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | IS-03 と同じ replay　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-11 | 被害業種の「未知の値」の信号が死んでいる | LOW・S (作業は jobs JB-13 に含む) | jobs JB-13　型: I1、I8 |  | [inducement_steps](inducement_steps.md) |
+| IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) |
 | RP-01 | main のテストが赤い | HIGH・M | M12 の隔離 |  | [repo](repo.md) |
 | RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) |
 | RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) |

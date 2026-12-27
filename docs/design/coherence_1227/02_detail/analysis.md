@@ -423,6 +423,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - コミット: `feat(spotlight): show why a spotlight is stale`
 
 ## AN-13 生成物ごとの関門がそろっていない
+- 誘発の除去との関係: 誘発の除去 (M14) が元を直す。本節の登録簿は backstop の一覧として残す。元の直しの台帳は `config/inducements.yaml` (別のファイル)。
 - 重大度・規模: MEDIUM・M (登録簿) + 各 S　依存: content M13 の土台 (新しい検査器の枠は content が持つ)。事象ニュース・要約・Spotlight・台帳の content の検査器は M13 の移行の順 4 でこの登録簿に書き込む
 - 現状: 関門は失敗が起きた生成物の中に作られた。登録簿は無い。2 巡目の調査 の訂正: Grok の要約は `_summarize_and_build` (`grok_convert.py:26`) を通るので記事の要約と同じ関門を通る。
 - 登録簿 (記号: 済 = 既存の関門、要 = 不足、- = 対象外):

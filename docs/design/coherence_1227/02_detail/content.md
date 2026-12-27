@@ -1,4 +1,4 @@
-# 公開内容の正しさ — 詳細設計 (詳細設計)
+# 公開内容の正しさ — 詳細設計 (3 巡目の設計)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — 出力の中身の正しさ。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
 > 状態: 設計の提案（未承認）。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
@@ -111,7 +111,7 @@ if mode != "0":
 | `event_head_unsupported` | event_news・headline/bluf/key_points | wrong_number | 数・識別子と、全記事の文 | rewrite → 文を drop・見出しは fallback | `EVENTNEWS_HEAD_CHECK` (shadow) | CT-06 |
 | `event_speaker` | event_news・facts/caveats | wrong_subject | 発話の主体と、出典の文 | rewrite → 行を drop | `EVENTNEWS_SPEAKER_CHECK` (shadow) | CT-08 |
 | `summary_event_date` | article_summary・event_date | wrong_number | 日付と、本文でその日付の前後 40 字 | drop | `SUMMARY_EVENT_DATE_CHECK` (shadow) | CT-09 |
-| `summary_note_japan` | article_summary・analyst_note | unsupported | 「国内で起きている」の文と、本文の日本の手がかり | 文を drop | `SUMMARY_NOTE_JAPAN_CHECK` (shadow) | CT-09 |
+| `summary_note_japan` | article_summary・analyst_note | unsupported | 「国内で起きている」の文と、本文の日本の手がかり | 文を drop | `SUMMARY_NOTE_JAPAN_CHECK` (shadow) | CT-09 (IN-06 で注記を使わないなら作らない) |
 | `summary_victim_org` | article_summary・victim_orgs | unsupported | 組織名と、題・本文 | 値を drop | `SUMMARY_VICTIM_ORG_CHECK` (shadow) | CT-05 |
 | `summary_title_loop` | article_summary・title_ja | repetition | 見出しの中の同じ語の 3 連続 | fallback (原題) | なし (常に有効) | CT-12 |
 | `summary_omission_remark` | article_summary・summary/analyst_note | format | 括弧内の「本文に記述がない・省略した」 | 括弧を drop | なし (常に有効) | CT-12 |
@@ -192,6 +192,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 ---
 
 ## CT-01 国内企業の被害が「海外」に数えられ、傾向の文が誤る
+- 誘発の除去との関係: 誘発の除去 (IN-12) が元を直す。本節は backstop として残す。(a) の実装は本節が持つ。
 - 重大度・規模: HIGH・M　依存: JB-10 (拒否記事の補完。`briefing.py` :1062-1065 を持つ)
 - 現状:
   - 12-25 03Z 以降の breach/incident で被害国が空の行は 48 件ある。37 件は国内の媒体の記事。
@@ -269,6 +270,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `fix(synthesis): count cases without a country as unknown, not overseas` → `feat(cti): fill victim country from domestic feeds` → `feat(scripts): limit victim country backfill by rule`
 
 ## CT-02 「媒体の食い違い」に、食い違いでない行が出る
+- 誘発の除去との関係: 誘発の除去 (IN-01) が元を直す。本節は backstop として残す。IN-01 は食い違いの step を呼ばないので、新しい版には行が生まれない。本節は古い版の表示だけを受け持つ。
 - 重大度・規模: HIGH・S　依存: なし (STIX とグラフは DA-14)
 - 現状: 分離の経路では `EVENTNEWS_CONFLICT_ROWS=0` で行を落とす。v7 以前に作った版の行は、そのまま API から出る。読んだ見本の誤りのうち 19 件がこの型。
 - 原因: `src/eventnews/discrepancy_view.py` `split_absence_rows` は v8 と v9-slim だけを扱う。旗を見ていない。
@@ -299,6 +301,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `fix(eventnews): hide unverified legacy discrepancy rows while the flag is off`
 
 ## CT-03 事象ニュースが、古くなった事実を今の状態として書く
+- 誘発の除去との関係: 誘発の除去 (IN-03) が元を直す。本節は backstop として残す。IN-03 は時点の表を旗つきで足す (並び順は変えない)。
 - 重大度・規模: HIGH・M　依存: M13
 - 現状: 後の記事で死者数が増えても、見出しと BLUF に古い数が残る。「調査中」の但し書きが、何日前の記事のものか分からない。
 - 原因: `select_members` は出典の格と時刻の順に並べる。行と行の新旧を比べる処理が無い。
@@ -372,6 +375,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `feat(eventnews): record superseded casualty counts and undated caveats (shadow)`
 
 ## CT-04 向きや主体が逆の文が、すべての関門を通る
+- 誘発の除去との関係: 誘発の除去 (IN-07 (b)) は総括に根拠の文を渡す。本節の問いは backstop として残す。
 - 重大度・規模: HIGH・M　依存: なし (`src/semantic_gates/` を使う)
 - 現状: 「試みた」が「侵入した」に、「否定した」が「認めた」になる型。15 件見つけた。
 - 原因: 関門は語・数・識別子の有無を比べる。向きと主体は比べない。
@@ -415,6 +419,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `feat(semantic-gates): shadow probe for claims that contradict their excerpts`
 
 ## CT-05 記事に誤った被害者と主体が付く
+- 誘発の除去との関係: 誘発の除去 (IN-12) が元を直す。本節は backstop として残す。(a) の実装は本節が持つ。
 - 重大度・規模: HIGH・M　依存: M13 (b)、AN-01 (`victim_org` を重複判定に使う側)
 - 現状:
   - 12-03 以降に `sandworm` が付いた記事 14 件のうち 10 件が誤り。8 件は別名 `ELECTRUM` が財布ソフトの名前に当たった。
@@ -499,6 +504,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `feat(cti): per-alias match rules` → `fix(cti): require context for an ambiguous alias` → `fix(synthesis): do not link cases through state agencies` → `feat(content-gates): record victim orgs absent from the body (shadow)` → `feat(scripts): limit actor cleanup by actor id`
 
 ## CT-06 版の番号が途中で切れる。先頭の欄に数と識別子の検査が無い
+- 誘発の除去との関係: 誘発の除去 (IN-05・IN-12) が元を直す。本節は backstop として残す。IN-05 は識別子だけが理由の書き直しを止める旗を足す。版の番号の直し (a) は本節が持ち、IN-05 の前提。IN-12 の試験を (a) に足す。
 - 重大度・規模: HIGH・S (a)・M (b)　依存: M13 (b)
 - 現状: 「7.8.9-04052」型の版が「7.8.9」に切れてカタログに入る。モデルは後ろを書けず、別の版の後ろを付ける。見出し・BLUF・要点の数は、出典と比べない。
 - 原因: `src/tools/identifier_match.py:53` `_VERSION_RE_V2` がハイフンの後ろを読まない。
@@ -536,6 +542,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `fix(identifiers): keep build suffix of three-part versions` → `feat(eventnews): record unsupported values in headline and BLUF (shadow)`
 
 ## CT-07 別々の出来事が 1 つの話になる
+- 誘発の除去との関係: 誘発の除去 (IN-04・IN-10) が元を直す。本節は backstop として残す。
 - 重大度・規模: HIGH・S (a)・S (b)　依存: M13 (a)、DA-01 系の群化は analysis が持つ
 - 現状: 台帳で、結論文が動いていないのに「拡大」と出る。開設のときに、別件の記事が根拠に入る。
 - 原因: `stateful._final_delta` (:836) は、モデルの `scope_expanded` だけで `escalated` にする。証拠を見ない。seed の絞り込み `LEDGER_SEED_CLUSTER_FILTER` は shadow のまま、期日 12-12 を過ぎた。
@@ -574,6 +581,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `feat(ledger): record escalations without new supporting evidence (shadow)` → `chore(flags): enable seed cluster filter`
 
 ## CT-08 記事自身の意見が、書かれた組織の発言になる
+- 誘発の除去との関係: 誘発の除去に、この型の元の直しは無い。本節は変えない。
 - 重大度・規模: MEDIUM・S　依存: M13
 - 現状: 記者や媒体の助言が「〇〇社は〜を呼びかけている」になる。6 件。
 - 原因: `subject_gate` は、行の主語と anchor の食い違いを見る。その組織が本当に発言したかは見ない。
@@ -602,6 +610,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `feat(eventnews): record statements credited to an organisation that did not speak (shadow)`
 
 ## CT-09 日付の役割の誤りと、根拠のない注記
+- 誘発の除去との関係: 誘発の除去 (IN-06) が元を直す。本節の日付の検査と切り方は残す。**注記 (`analyst_note`) の部分は置き換わる**: 現在の推奨は IN-06 (使わない)。
 - 重大度・規模: MEDIUM・M　依存: M13、M8
 - 現状: 発表日や更新日が「発生日」に入る。`analyst_note` に「国内でも広がっている」など本文に無い文が出る。`remediation` が 300 字で文の途中から切れる。
 - 原因: 日付は形だけを検査する。注記は検査しない。`briefing.py:1172` は字数で切る。
@@ -637,11 +646,15 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - テスト (`tests/unit/test_content_gate_article_fields.py`): `test_publication_date_as_event_is_flagged`、`test_reported_basis_is_skipped`、`test_absent_date_is_flagged`、`test_note_about_japan_without_support_hits`、`test_note_kept_when_body_mentions_prefecture`。`tests/unit/test_sentences.py::test_cut_at_sentence_keeps_versions_whole`、`…::test_cut_without_boundary_adds_ellipsis`
 - 確認: テスト成功。shadow を読む。
 - 戻し方: 旗を 0。切り方は revert。
-- 完了の条件: 2 つの検査器の判定が済んでいる。
-- 利用者の判断: `analyst_note` を残すか。推奨は検査を付けて残す。残さない場合は、欄を画面と通知から外し、`analyst_note` の生成を次のモデルの教師で消す。
+- 完了の条件: 2 つの検査器の判定が済んでいる ((A) の場合は日付の検査器だけ)。
+- 利用者の判断: `analyst_note` を残すか。
+  - (A) 使わない (**現在の推奨、IN-06**): 旗 `SUMMARY_ANALYST_NOTE=0` で欄を空にする。本節の変更 2 (注記の検査 `summary_note_japan`、旗 `SUMMARY_NOTE_JAPAN_CHECK`) は作らない。次の教師で消す。
+  - (B) 残す: 本節の変更 2 の検査を付けて残す (以前の推奨)。
+  - 推奨を改めた根拠は IN-06 の数字 (注記 94 件のうち 40 件が、本文に日本の語が無いのに日本に触れる)。
 - コミット: `fix(summary): cut remediation at a sentence end` → `feat(content-gates): record misplaced event dates and unsupported notes (shadow)`
 
 ## CT-10 常設の問いの答えが、書き直しの後で自分と矛盾する
+- 誘発の除去との関係: 誘発の除去 (IN-10) が元を直す。本節は backstop として残す。
 - 重大度・規模: MEDIUM・S　依存: なし
 - 現状: 結論文は「悪化」、続く意味合いの文は「悪化とは言えない」。見立ての確度は低い。
 - 原因: `claim_guard.apply_direction_gate` (:335) は `claim` だけを書き直す。`implication` は古い向きのまま残る。
@@ -672,6 +685,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 - コミット: `fix(ledger): hold low-confidence direction conflicts and drop conflicting implication`
 
 ## CT-11 Spotlight が情報の出所を誤る
+- 誘発の除去との関係: 誘発の除去 (IN-08) が元を直す。本節は backstop として残す。IN-08 (a) は種別の言い間違いの一部を受ける。番号の照合は本節だけが持つ。
 - 重大度・規模: LOW・S　依存: M13、AN-13 の G6 (同じ場所に数の検査を足す)
 - 現状: [N] の番号が、その内容を含まない候補を指す。公的機関の発表を未検証の投稿と書く。
 - 原因: `identifier_check` はプロンプト全体と比べる。候補ごとには比べない。
@@ -832,7 +846,7 @@ CT-03、CT-05 (b)、CT-06、CT-07 (a)、CT-08、CT-09、CT-11、CT-12、AN-13 �
 
 ## 除ける誤りの見込み (131 件のうち)
 
-| 項目 | 2 巡目の調査 | 詳細設計 | 変えた理由 |
+| 項目 | 2 巡目の調査 | 3 巡目の設計 | 変えた理由 |
 |---|---|---|---|
 | CT-01 | 4 | 4 | - |
 | CT-02 | 19 | 19 | - |
