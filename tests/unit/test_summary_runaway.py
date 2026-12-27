@@ -116,9 +116,13 @@ class _FakeLLM:
     def __init__(self, outputs: list[SummaryOutput]) -> None:
         self._outputs = list(outputs)
         self.calls = 0
+        self.temperatures: list[float | None] = []
 
-    async def generate_structured(self, prompt: str, *, schema: Any, think: bool) -> Any:
+    async def generate_structured(
+        self, prompt: str, *, schema: Any, think: bool, temperature: float | None = None
+    ) -> Any:
         self.calls += 1
+        self.temperatures.append(temperature)
         return self._outputs.pop(0)
 
 
@@ -131,6 +135,8 @@ async def test_runaway_is_regenerated_once() -> None:
     got = await _summarize_without_runaway(llm, "p", think=False, url="u")  # type: ignore[arg-type]
 
     assert llm.calls == 2
+    assert llm.temperatures[0] is None
+    assert llm.temperatures[1] is not None and llm.temperatures[1] > 0.0
     assert runaway_reasons(got) == []
 
 

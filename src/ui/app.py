@@ -296,6 +296,11 @@ def _register_bespoke_jobs(
     from src.ui.services.ua_health import run_ua_health_check
     from src.ui.services.veto_sample_job import run_weekly_veto_sample
 
+    async def _run_goldset_eval() -> None:
+        outcome = await run_weekly_goldset_eval()
+        if outcome.status == "error":
+            raise RuntimeError(outcome.detail or "weekly-goldset-eval failed")
+
     async def _job_recovery() -> None:
         from src.scheduler.job_recovery import run_job_recovery
 
@@ -325,7 +330,7 @@ def _register_bespoke_jobs(
         "daily-heartbeat": run_daily_heartbeat,
         "weekly-fill-rate-audit": run_weekly_fill_rate_audit,
         "weekly-prompt-governance": run_weekly_prompt_governance,
-        "weekly-goldset-eval": run_weekly_goldset_eval,
+        "weekly-goldset-eval": _run_goldset_eval,
         "weekly-triage-drift": run_weekly_triage_drift,
         "actor-history-distill": run_actor_history_distill,
         "job-recovery-watchdog": _job_recovery,

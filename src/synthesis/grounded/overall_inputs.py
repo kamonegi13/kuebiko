@@ -37,6 +37,8 @@ TREND_MIN_RATIO = 1.5
 SMALL_SAMPLE_CASES = 5
 #: 前期間と今期の集計の長さ (時間) の比がこれ未満なら件数を比べない
 COMPARABLE_HOURS_RATIO = 0.67
+#: 前期間・今期のどちらかがこれ未満 (時間) の不完全な窓は件数を比べない
+MIN_COMPARABLE_HOURS: Mapping[str, float] = {"daily": 16.0, "weekly": 120.0}
 #: 新規 / 再出現を判定するために遡る期間の数
 HISTORY_WINDOWS: Mapping[str, int] = {"daily": 7, "weekly": 4, "monthly": 3}
 DEFAULT_HISTORY_WINDOWS = 4
@@ -249,6 +251,11 @@ def comparable_previous(
         return None, (
             f"集計の長さが違う (前期間 {prev.hours:.0f} 時間・今期 {current.hours:.0f} 時間)"
             " ため比べない"
+        )
+    min_hours = MIN_COMPARABLE_HOURS.get(period_type)
+    if min_hours is not None and (prev.hours < min_hours or current.hours < min_hours):
+        return None, (
+            f"集計が短い (前期間 {prev.hours:.0f} 時間・今期 {current.hours:.0f} 時間) ため比べない"
         )
     day = prev.period_start.astimezone(_JST).date().isoformat()
     return prev, f"前期間 = {day} からの {prev.hours:.0f} 時間分"

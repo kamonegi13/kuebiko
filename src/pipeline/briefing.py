@@ -910,7 +910,9 @@ async def _summarize_without_runaway(
     作り直しても暴走したら繰り返しを畳んで使う。検出と修復は src/pipeline/summary_runaway.py。
     """
     from src.pipeline.summary import summary_schema_for
+    from src.pipeline.summary_repetition import RETRY_TEMPERATURE_DELTA
     from src.pipeline.summary_runaway import repair, runaway_reasons
+    from src.tools.llm_client import DEFAULT_TEMPERATURE
 
     schema = summary_schema_for(getattr(llm, "model", ""))
     summary: SummaryOutput = await llm.generate_structured(prompt, schema=schema, think=think)
@@ -918,7 +920,12 @@ async def _summarize_without_runaway(
     if not reasons:
         return summary
     _log.warning("summary_runaway_retry", url=url, reasons=reasons, model=getattr(llm, "model", ""))
-    retried: SummaryOutput = await llm.generate_structured(prompt, schema=schema, think=think)
+    retried: SummaryOutput = await llm.generate_structured(
+        prompt,
+        schema=schema,
+        think=think,
+        temperature=DEFAULT_TEMPERATURE + RETRY_TEMPERATURE_DELTA,
+    )
     still = runaway_reasons(retried)
     if not still:
         return retried

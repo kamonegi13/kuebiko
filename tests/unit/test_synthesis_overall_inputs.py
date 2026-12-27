@@ -106,6 +106,13 @@ def test_same_length_previous_day_is_comparable() -> None:
     assert prev is not None
 
 
+def test_two_short_partial_days_are_not_comparable() -> None:
+    cur = _snap(DAY0, hours=10.7)
+    prev, note = comparable_previous(cur, (_snap(DAY0 - timedelta(days=1), hours=7.2),), "daily")
+    assert prev is None
+    assert "集計が短い" in note
+
+
 # --- snapshot / entities ----------------------------------------------------
 
 
