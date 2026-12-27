@@ -1247,6 +1247,7 @@ async def run_pipeline(
     from src.grok.backfill import grok_backfill_enabled
 
     grok_backfill = grok_backfill_enabled()
+    aborted_no_webhooks = False
     for art_id, msg in briefings:
         outcome = outcome_by_msg_id.get(id(msg))
         channel = _resolve_channel(msg, importance_map)
@@ -1267,8 +1268,13 @@ async def run_pipeline(
                 kept_duplicate_ids.append(art_id)
             continue
         publisher = publishers.get(channel)
-        # Phase 5K fallback: webhook 未設定の新規 ch は fallback ch に流す
-        if publisher is None and channel in channel_fallbacks:
+        # Phase 5K fallback: webhook 未設定の push 対象 ch のみ fallback ch へ (JB-18)
+        if (
+            publisher is None
+            and not web_only_all
+            and channel_push.get(channel, True)
+            and channel in channel_fallbacks
+        ):
             fallback = channel_fallbacks[channel]
             _log.info(
                 "channel_fallback",
@@ -1278,13 +1284,6 @@ async def run_pipeline(
             )
             channel = fallback
             publisher = publishers.get(channel)
-        if publisher is None:
-            errors.append(f"{art_id}: no publisher for channel {channel}")
-            _log.error("no_publisher_for_channel", channel=channel, article_id=art_id)
-            if outcome is not None:
-                outcome["status"] = "post_failed"
-                outcome["failure_reason"] = f"no publisher for channel {channel}"
-            continue
         # 投稿直前 dedup 4 層 (dedup_key 完全一致 → CVE 正規化 → content 署名 →
         # victim_org、2026-08-19 統合) を 1 ゲートに集約 (src/cti/identity_dedup.py)。
         # Phase 5L-8: skip された article id も既読化対象に加える
@@ -1416,13 +1415,6 @@ async def run_pipeline(
                 # (channel=alert 時の reason) が残ってしまう。
                 if outcome is not None:
                     outcome["msg"] = msg
-                if publisher is None:
-                    errors.append(f"{art_id}: no publisher for channel {channel}")
-                    _log.error("no_publisher_for_channel", channel=channel, article_id=art_id)
-                    if outcome is not None:
-                        outcome["status"] = "post_failed"
-                        outcome["failure_reason"] = f"no publisher for channel {channel}"
-                    continue
 
         # 通知再設計: web-only disposition。channel レジストリで push=False の tier (情報フローで
         # 設定。既定は全 tier push=True) は Discord push をスキップし DB 保存のみ (status='posted'
@@ -1458,6 +1450,21 @@ async def run_pipeline(
             _persist_grok_post_now(art_id, outcome)
             web_only_ids.append(art_id)
             _log.info("web_only_suppressed", article_id=art_id, channel=channel)
+            continue
+
+        # JB-18: push 対象の channel に送ろうとしたが publisher が 1 つも無い (例: .env mount 切れ)
+        # 場合は記事を post_failed / 既読にせず run を止めて次の run で取り直せるようにする。
+        if not dry_run and not publishers:
+            errors.append("no webhooks configured")
+            _log.error("no_webhooks_configured", article_id=art_id, channel=channel)
+            aborted_no_webhooks = True
+            break
+        if publisher is None:
+            errors.append(f"{art_id}: no publisher for channel {channel}")
+            _log.error("no_publisher_for_channel", channel=channel, article_id=art_id)
+            if outcome is not None:
+                outcome["status"] = "post_failed"
+                outcome["failure_reason"] = f"no publisher for channel {channel}"
             continue
 
         # Phase 4.5: IOC / actor / technique がある briefing には STIX bundle を添付
@@ -1554,14 +1561,20 @@ async def run_pipeline(
     # skip 経路 (cross-ch / CVE / content dedup) は全て skipped_for_mark_read に集約済のため
     # ここで一括担保する。将来の新 skip 層も append 先が同じなら自動でカバーされる。詳細は
     # _mark_skipped_urls_seen の docstring 参照。
-    if not dry_run and dedup_repo is not None:
+    if not dry_run and not aborted_no_webhooks and dedup_repo is not None:
         _mark_skipped_urls_seen(
             skipped_for_mark_read, articles_by_id, dedup_repo, semantic_embeddings
         )
 
     # 投稿結果が確定したので articles テーブルに永続化 (Phase 5A: dashboard 用)
+    outcomes_to_persist = [
+        o
+        for o in article_outcomes
+        if o["article_id"] not in persisted_early
+        and not (aborted_no_webhooks and o.get("status") == "summarized")
+    ]
     _persist_article_outcomes(
-        outcomes=[o for o in article_outcomes if o["article_id"] not in persisted_early],
+        outcomes=outcomes_to_persist,
         articles_by_id=articles_by_id_local,
         dedup_repo=dedup_repo,
         run_id=run_id,
