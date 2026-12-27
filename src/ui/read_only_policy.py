@@ -2,9 +2,9 @@
 
 3 層の到達範囲を 1 箇所で決める (2026-08-01 Tier1 認証を追加):
 
-- **Tier0 匿名**: 閲覧系 read API と SPA。既定の公開面。
-- **Tier1 認証済み** (Cloudflare Access): ``READ_ONLY_GET_DENYLIST`` の運用系 read API
-  (ジョブ計画 / 設定 / プロンプト / ルーティング / レビューキュー) の閲覧と、
+- **Tier0 匿名**: ``PUBLIC_GET_ALLOWLIST`` にある path の GET と SPA (default-deny)。既定の公開面。
+- **Tier1 認証済み** (Cloudflare Access): ``PUBLIC_GET_ALLOWLIST`` 外の運用系 read API
+  (ジョブ計画 / 設定 / プロンプト / ルーティング / レビューキュー等) の閲覧と、
   ジョブの即時実行 (full instance へ narrow proxy)。分析チャット・記事翻訳の
   LLM 消費もこの層に上げる (Access 設定時のみ。未設定なら従来どおり匿名可)。
 - **Tier2 ローカル専用**: 上記以外の write。認証の有無に関わらず 403。

@@ -10,7 +10,7 @@
 となり、「DB は暇なのにアプリだけ止まる」ように見える。**判断は
 ``pool.get_stats()`` で行う** — pg_stat_activity だけを見ると原因を取り違える。
 
-運用情報なので公開面には出さない (``READ_ONLY_GET_DENYLIST``)。
+運用情報なので匿名の公開面には出さない (``PUBLIC_GET_ALLOWLIST`` 外 = default-deny)。
 """
 
 from __future__ import annotations

@@ -12,7 +12,7 @@ Grok のスケジュールタスク (プロンプト・実行頻度・対象窓)
 
 セキュリティ:
 - 収集関心の詳細 (プロンプト本文) を含むため、公開 readonly 面には出さない
-  (``READ_ONLY_GET_DENYLIST`` に ``/api/v1/grok/tasks`` を登録)。
+  (``PUBLIC_GET_ALLOWLIST`` 外 = default-deny で匿名 403)。
 - write は READ_ONLY middleware が 403 で block (個別ガード不要)。
 - 版履歴/revert は config-history (key=grok_tasks) に乗る。
 """

@@ -1050,9 +1050,9 @@ def create_app() -> FastAPI:
     # 週次深掘りの閲覧 (GET のみ。匿名の公開面には出さない = read_only_policy の許可リスト外)
     app.include_router(deep_dives_api)
     app.include_router(actor_history_api)
-    # 事象単位ニュース (Tier0 = 匿名で閲覧可)。GET のみで readonly でもそのまま動く。
-    # 公開判断: 公開記事から生成した読み物であり、運用系の情報を含まないため
-    # READ_ONLY_GET_DENYLIST には入れない (2026-08-24 利用者決定)。
+    # 事象単位ニュース。GET のみで readonly でもそのまま動く。
+    # 公開サイト向け endpoint は /api/v1/public/news で PUBLIC_GET_ALLOWLIST に登録済。
+    # /api/v1/eventnews 自体は allowlist 外 (default-deny、認証済み Tier1 / ローカル向け)。
     app.include_router(eventnews_api)
     app.include_router(sources_api)
     app.include_router(dashboard_layout_api)

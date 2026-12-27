@@ -134,8 +134,8 @@ def history_purge(request: Request, days: int = Form(default=180)) -> dict[str, 
 def access_audit(limit: int = 200) -> dict[str, Any]:
     """Cloudflare Access (Tier1) の認証イベントを新しい順に返す。
 
-    公開 instance からは READ_ONLY_GET_DENYLIST で遮断され、ローカル full instance と
-    認証済み Tier1 からのみ読める (監査証跡自体が公開面に出ないようにする)。
+    公開 instance では PUBLIC_GET_ALLOWLIST 外 (default-deny) で匿名から遮断され、
+    ローカル full instance と認証済み Tier1 のみ読める (監査証跡の公開面露出を防ぐ)。
     email は保存していないため、識別は subject_hash (SHA-256 先頭 12 桁)。
     """
     from src.storage.run_history import RunHistoryRepository
@@ -164,7 +164,8 @@ def ops_notices(request: Request, limit: int = 50) -> dict[str, Any]:
     """post_ops_message が送った ops 通知を新しい順に返す (設定 → 履歴・監査タブ用)。
 
     webhook 不達・未設定でも DB には必ず 1 行残る (src/ui/services/ops_notify.py)。
-    運用系の観測データのため公開 instance からは READ_ONLY_GET_DENYLIST で遮断される。
+    運用系の観測データのため公開 instance では PUBLIC_GET_ALLOWLIST 外 (default-deny) で
+    匿名から遮断される。
     """
     repo: RunHistoryRepository = request.app.state.repo
     try:

@@ -1,8 +1,8 @@
 """block 方式プロンプト (status_synthesis 以降) の REST API (層分けの一般化、2026-08-20)。
 
 summarizer 専用の ``prompt_rubric.py`` と同じ責務の spec 汎用版。**新しい path prefix は
-作らない** — ``/api/v1/prompts`` 配下に置くことで ``READ_ONLY_GET_DENYLIST`` の前方一致
-遮断を自動継承する (CLAUDE.md §12 I9)。保存は config_store のみ (.j2 へ書き戻さない、I8)。
+作らない** — ``/api/v1/prompts`` 配下に置く (``PUBLIC_GET_ALLOWLIST`` 外 = default-deny で
+匿名の公開面には出ない、AGENTS.md §12)。保存は config_store のみ (.j2 へ書き戻さない、I8)。
 
 endpoint:
 - GET  /api/v1/prompts/managed                     … 管理対象プロンプトの一覧 (UI メニュー)

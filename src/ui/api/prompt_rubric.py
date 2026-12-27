@@ -2,8 +2,8 @@
 
 ``src/prompts/`` (WP1) が持つ DB SSoT + 合成ロジックを Web UI から編集できるように
 する 4 endpoint (GET/PUT/preview/test)。**新しい path prefix は作らない** —
-``/api/v1/prompts`` 配下に置くことで ``READ_ONLY_GET_DENYLIST`` の前方一致遮断を
-自動継承する (公開面に判定基準の詳細を出さない、CLAUDE.md §12 I9)。
+``/api/v1/prompts`` 配下に置く (``PUBLIC_GET_ALLOWLIST`` 外 = default-deny で
+匿名の公開面には出ない、AGENTS.md §12)。
 
 保存は ``config_store`` のみ行い、``.j2`` ファイルへは一切書き戻さない (I8)。
 LLM dry-run (``/rubric/test``) はプロンプト本文・記事本文・LLM 出力をログに
