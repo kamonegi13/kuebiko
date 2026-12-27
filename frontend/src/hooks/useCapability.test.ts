@@ -6,7 +6,6 @@ const base = (overrides: Partial<RuntimeFlags> = {}): RuntimeFlags => ({
   read_only: false,
   authenticated: false,
   auth_available: false,
-  remote_write: false,
   ...overrides,
 });
 

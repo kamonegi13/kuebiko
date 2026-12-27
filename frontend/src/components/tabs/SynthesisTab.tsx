@@ -13,7 +13,7 @@ import type {
   GroundedEstimate,
   GroundedJudgment,
 } from "../../api/types";
-import { canEditOperationalConfig, useRuntimeFlags } from "../../hooks/useRuntimeFlags";
+import { useCapability } from "../../hooks/useCapability";
 import { ConfidenceBadge } from "../ConfidenceBadge";
 import { KeyEventList } from "../spotlight/KeyEventList";
 import { SectionHeading } from "../SectionHeading";
@@ -540,7 +540,7 @@ function SkeletonRows() {
 
 function SpotlightView() {
   const qc = useQueryClient();
-  const flags = useRuntimeFlags();
+  const cap = useCapability();
   const { data, isLoading } = useQuery({
     queryKey: ["spotlight-list", SPOTLIGHT_DEFAULT_PERIOD],
     queryFn: () => spotlightApi.list(SPOTLIGHT_DEFAULT_PERIOD),
@@ -576,7 +576,7 @@ function SpotlightView() {
               key={s.pir_id}
               spotlight={s}
               qc={qc}
-              readOnly={!canEditOperationalConfig(flags)}
+              readOnly={!cap.canWrite}
             />
           ))}
         </div>

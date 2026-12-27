@@ -1,6 +1,6 @@
 // read-only / 403 フォールバックの回帰テスト (2026-10-04 追補)。
 // 公開 read-only instance は ops ビルドで動くため VITE_MIRROR では判定できず、
-// PUT /api/v1/news-views は REMOTE_WRITE_ALLOWLIST 未登録で常に 403 になる。
+// PUT /api/v1/news-views はローカル専用で常に 403 になる。
 // 保存をサイレントに失わないこと (localStorage へ退避 + notice) を確認する。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,7 +39,7 @@ describe("useNewsViews — read-only instance の PUT 403 フォールバック"
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/api/v1/runtime-flags")) {
-        return jsonResponse({ read_only: false, authenticated: false, auth_available: false, remote_write: false });
+        return jsonResponse({ read_only: false, authenticated: false, auth_available: false });
       }
       if (url.includes("/api/v1/news-views")) {
         if (init?.method === "PUT") return jsonResponse({ detail: "forbidden" }, false, 403);
@@ -69,7 +69,7 @@ describe("useNewsViews — read-only instance の PUT 403 フォールバック"
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/api/v1/runtime-flags")) {
-        return jsonResponse({ read_only: true, authenticated: false, auth_available: true, remote_write: false });
+        return jsonResponse({ read_only: true, authenticated: false, auth_available: true });
       }
       if (url.includes("/api/v1/news-views") && init?.method === "PUT") {
         throw new Error("PUT should not be attempted when read_only=true");

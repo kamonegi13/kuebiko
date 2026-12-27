@@ -1770,7 +1770,6 @@
     "authenticated": true,
     "public_site_origin": true,
     "read_only": true,
-    "remote_write": true,
     "static": true
   },
   "/api/v1/spotlight": {

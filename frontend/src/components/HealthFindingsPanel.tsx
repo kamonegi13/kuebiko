@@ -7,7 +7,7 @@ import {
   resolveHealthFinding,
   type HealthFindingItem,
 } from "../api/pages";
-import { canEditOperationalConfig, useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { QueryState } from "./QueryState";
 import { THEAD } from "./tableChrome";
 
@@ -31,8 +31,7 @@ function isAcked(item: HealthFindingItem): boolean {
 
 export function HealthFindingsPanel() {
   const qc = useQueryClient();
-  const flags = useRuntimeFlags();
-  const canEdit = canEditOperationalConfig(flags);
+  const canEdit = useCapability().canWrite;
 
   const query = useQuery({
     queryKey: ["health-findings", "open"],

@@ -4,7 +4,7 @@ import { OpsLoginLanding } from "./OpsLoginLanding";
 
 afterEach(() => cleanup());
 
-const base = { read_only: true, authenticated: false, auth_available: true, remote_write: false };
+const base = { read_only: true, authenticated: false, auth_available: true };
 
 describe("運用画面の未ログインの入口", () => {
   it("ログインと公開版 (拡張) の 2 つだけを出し、標準 / 拡張の切り替えは出さない", () => {

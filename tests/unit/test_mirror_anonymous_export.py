@@ -200,7 +200,6 @@ class TestStubs:
             "read_only": True,
             "authenticated": False,
             "auth_available": False,
-            "remote_write": False,
             "public_site_origin": "",
         }
 

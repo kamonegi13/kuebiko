@@ -1,6 +1,6 @@
 // 利用者保存ビューの読み書き。ops (full instance) = DB (news-views API, 版履歴あり)。
 // 写し (VITE_MIRROR=1 ビルド) と公開 read-only instance (ops ビルドだが
-// READ_ONLY=1、news_views は REMOTE_WRITE_ALLOWLIST 未登録なので PUT は常に 403) は
+// READ_ONLY=1、news_views はローカル専用なので PUT は常に 403) は
 // 端末の localStorage のみ (docs/news_filter_ux.md §3)。
 //
 // read_only 判定は起動時の runtime-flags で先に分かるので事前に localStorage へ倒すが、
