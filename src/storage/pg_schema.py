@@ -652,6 +652,15 @@ CREATE TABLE IF NOT EXISTS job_run_log (
 );
 CREATE INDEX IF NOT EXISTS idx_job_run_log_job ON job_run_log(job_id, ran_at DESC);
 
+-- M2: ジョブ結果の契約 (outcome / reason / counts_json)
+ALTER TABLE job_run_log ADD COLUMN IF NOT EXISTS outcome TEXT;
+ALTER TABLE job_run_log ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE job_run_log ADD COLUMN IF NOT EXISTS counts_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE job_last_run ADD COLUMN IF NOT EXISTS outcome TEXT;
+ALTER TABLE job_last_run ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE job_last_run ADD COLUMN IF NOT EXISTS counts_json TEXT NOT NULL DEFAULT '{}';
+CREATE INDEX IF NOT EXISTS idx_job_run_log_outcome ON job_run_log(job_id, outcome, ran_at DESC);
+
 -- 日次ブリーフ構造化 payload (2026-07-12): Web はテキストでなく構造から描画する。
 -- 既存 DB への新列は末尾 ALTER (本体 CREATE に index を足すと既存 DB で crash する既知 gotcha)。
 ALTER TABLE daily_briefs ADD COLUMN IF NOT EXISTS payload TEXT;

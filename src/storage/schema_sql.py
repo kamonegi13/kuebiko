@@ -508,21 +508,28 @@ CREATE INDEX IF NOT EXISTS idx_situation_detection_run
 CREATE TABLE IF NOT EXISTS job_last_run (
     job_id      TEXT NOT NULL PRIMARY KEY,
     last_run_at TEXT NOT NULL,
-    status      TEXT NOT NULL,  -- succeeded / failed
-    detail      TEXT NOT NULL DEFAULT ''
+    status      TEXT NOT NULL,  -- succeeded / failed / partial_failure / running
+    detail      TEXT NOT NULL DEFAULT '',
+    outcome     TEXT,           -- ok / empty / skipped / degraded / failed (M2)
+    reason      TEXT NOT NULL DEFAULT '',
+    counts_json TEXT NOT NULL DEFAULT '{}'
 );
 
 -- 背景ジョブの実行履歴 (2026-07-07 実行状況一覧性)。bespoke/reactive ジョブの
 -- 複数実行記録を append で残す (K1 pipeline は runs テーブルが履歴を持つ)。
 -- 詳細パネルの実行履歴表示用。30 日超は起動時 purge。
 CREATE TABLE IF NOT EXISTS job_run_log (
-    id       INTEGER PRIMARY KEY AUTOINCREMENT,
-    job_id   TEXT NOT NULL,
-    ran_at   TEXT NOT NULL,
-    status   TEXT NOT NULL,  -- succeeded / failed
-    detail   TEXT NOT NULL DEFAULT ''
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id      TEXT NOT NULL,
+    ran_at      TEXT NOT NULL,
+    status      TEXT NOT NULL,  -- succeeded / failed / partial_failure
+    detail      TEXT NOT NULL DEFAULT '',
+    outcome     TEXT,           -- ok / empty / skipped / degraded / failed (M2)
+    reason      TEXT NOT NULL DEFAULT '',
+    counts_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_job_run_log_job ON job_run_log(job_id, ran_at DESC);
+CREATE INDEX IF NOT EXISTS idx_job_run_log_outcome ON job_run_log(job_id, outcome, ran_at DESC);
 
 -- 概念 PIR の LLM 主題判定 verdict (2026-07-23、docs/pir_concept_llm_judge_design.md)。
 -- 負の verdict も保存する (不適合候補を毎日再判定しないための要)。

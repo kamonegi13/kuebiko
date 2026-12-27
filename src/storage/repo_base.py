@@ -582,3 +582,20 @@ class RunHistoryRepositoryBase:
         existing_ops = {row["name"] for row in conn.execute("PRAGMA table_info(ops_notices)")}
         if existing_ops and "attempts" not in existing_ops:
             conn.execute("ALTER TABLE ops_notices ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1")
+
+        # M2: job_run_log / job_last_run に outcome / reason / counts_json を追加
+        for tbl in ("job_run_log", "job_last_run"):
+            existing_j = {row["name"] for row in conn.execute(f"PRAGMA table_info({tbl})")}
+            if existing_j:
+                if "outcome" not in existing_j:
+                    conn.execute(f"ALTER TABLE {tbl} ADD COLUMN outcome TEXT")
+                if "reason" not in existing_j:
+                    conn.execute(f"ALTER TABLE {tbl} ADD COLUMN reason TEXT NOT NULL DEFAULT ''")
+                if "counts_json" not in existing_j:
+                    conn.execute(
+                        f"ALTER TABLE {tbl} ADD COLUMN counts_json TEXT NOT NULL DEFAULT '{{}}'"
+                    )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_job_run_log_outcome"
+            " ON job_run_log(job_id, outcome, ran_at DESC)"
+        )

@@ -220,25 +220,35 @@ def _register_bespoke_jobs(
     def _tracked(job_id: str, fn: Callable[[], Awaitable[Any]]) -> Callable[[], Awaitable[None]]:
         async def _run() -> None:
             from src.ops.maintenance_pause import PAUSE_EXEMPT_JOBS, active_pause
+            from src.scheduler.job_outcome import JobOutcome, legacy_status, outcome_from_result
 
             if job_id not in PAUSE_EXEMPT_JOBS and active_pause() is not None:
                 _log.info("bespoke_job_skipped_maintenance", job_id=job_id)
+                paused = JobOutcome("skipped", reason="maintenance")
                 with contextlib.suppress(Exception):
-                    repo.record_job_run(job_id, status="succeeded", detail="skipped maintenance")
+                    repo.record_job_run(
+                        job_id,
+                        status=legacy_status(paused),
+                        detail="skipped maintenance",
+                        outcome=paused,
+                    )
                 return
             # 2026-07-06 堅牢化: 記録は finally で必ず行う (旧実装は record 前に
             # BaseException=CancelledError 等が抜けると job_last_run に何も残らず、
             # bespoke daily job の失敗が完全に不可視だった)。cancellation は伝播させる。
-            status = "succeeded"
+            outcome: JobOutcome = JobOutcome("ok", reason="untyped")
             detail = ""
             # 走り始めを記録 (画面の「実行中」表示。完了時に下の record_job_run が上書き)
             with contextlib.suppress(Exception):
                 repo.mark_job_running(job_id)
             try:
-                await fn()
+                result = await fn()
+                outcome = outcome_from_result(result)
+                if outcome.reason and not detail:
+                    detail = outcome.reason
             except BaseException as e:  # noqa: BLE001 — cancellation 含め記録してから伝播
-                status = "failed"
                 detail = f"{type(e).__name__}: {e}"
+                outcome = JobOutcome("failed", reason=detail[:200])
                 _log.error("bespoke_job_failed", job_id=job_id, error=str(e))
                 # 失敗を ops に可視化 (bespoke ジョブは runs 経路の失敗通知に載らないため、
                 # ここで明示通知しないと silently 死ぬ)。テスト/READ_ONLY は seam が抑止。
@@ -254,7 +264,12 @@ def _register_bespoke_jobs(
                 raise
             finally:
                 with contextlib.suppress(Exception):
-                    repo.record_job_run(job_id, status=status, detail=detail)
+                    repo.record_job_run(
+                        job_id,
+                        status=legacy_status(outcome),
+                        detail=detail,
+                        outcome=outcome,
+                    )
 
         return _run
 

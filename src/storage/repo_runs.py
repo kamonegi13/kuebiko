@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from src.logging_config import mask_text
+
+if TYPE_CHECKING:
+    from src.scheduler.job_outcome import JobOutcome
 from src.storage.records import (
     MAX_LOG_LINES_PER_RUN,
     LogLine,
@@ -372,26 +376,68 @@ class RunsMixin(RunHistoryRepositoryBase):
     # ----- job_last_run (統一ジョブ制御 2026-07-06) -----
 
     def record_job_run(
-        self, job_id: str, *, status: str, detail: str = "", when: datetime | None = None
+        self,
+        job_id: str,
+        *,
+        status: str,
+        detail: str = "",
+        when: datetime | None = None,
+        outcome: JobOutcome | None = None,
     ) -> None:
         """bespoke/reactive ジョブの最終実行を記録する (1 行/job、upsert)。"""
+        import json as _json
+
         ts = _to_iso(when or datetime.now(UTC))
+        masked_detail = mask_text(detail)[:500]
+        outcome_status: str | None = None
+        outcome_reason = ""
+        outcome_counts_json = "{}"
+        if outcome is not None:
+            outcome_status = str(outcome.status)
+            outcome_reason = mask_text(str(outcome.reason))[:200]
+            outcome_counts_json = _json.dumps(
+                {str(k): int(v) for k, v in outcome.counts.items()},
+                ensure_ascii=False,
+                sort_keys=True,
+            )
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO job_last_run (job_id, last_run_at, status, detail)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO job_last_run
+                  (job_id, last_run_at, status, detail, outcome, reason, counts_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(job_id) DO UPDATE SET
                   last_run_at = excluded.last_run_at,
                   status = excluded.status,
-                  detail = excluded.detail
+                  detail = excluded.detail,
+                  outcome = excluded.outcome,
+                  reason = excluded.reason,
+                  counts_json = excluded.counts_json
                 """,
-                (job_id, ts, status, mask_text(detail)[:500]),
+                (
+                    job_id,
+                    ts,
+                    status,
+                    masked_detail,
+                    outcome_status,
+                    outcome_reason,
+                    outcome_counts_json,
+                ),
             )
             # 履歴として append (最新 upsert とは別。詳細パネルの実行履歴表示用)。
             conn.execute(
-                "INSERT INTO job_run_log (job_id, ran_at, status, detail) VALUES (?, ?, ?, ?)",
-                (job_id, ts, status, mask_text(detail)[:500]),
+                "INSERT INTO job_run_log"
+                " (job_id, ran_at, status, detail, outcome, reason, counts_json)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    job_id,
+                    ts,
+                    status,
+                    masked_detail,
+                    outcome_status,
+                    outcome_reason,
+                    outcome_counts_json,
+                ),
             )
 
     def mark_job_running(self, job_id: str, *, when: datetime | None = None) -> None:
@@ -404,12 +450,16 @@ class RunsMixin(RunHistoryRepositoryBase):
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO job_last_run (job_id, last_run_at, status, detail)
-                VALUES (?, ?, 'running', '')
+                INSERT INTO job_last_run
+                  (job_id, last_run_at, status, detail, outcome, reason, counts_json)
+                VALUES (?, ?, 'running', '', NULL, '', '{}')
                 ON CONFLICT(job_id) DO UPDATE SET
                   last_run_at = excluded.last_run_at,
                   status = 'running',
-                  detail = ''
+                  detail = '',
+                  outcome = NULL,
+                  reason = '',
+                  counts_json = '{}'
                 """,
                 (job_id, ts),
             )
