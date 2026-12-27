@@ -21,6 +21,7 @@ import {
 import { JudgementCard, type Judgement } from "../../components/analysis/JudgementCard";
 import { EntitySection } from "../../components/analysis/EntitySection";
 import { ArticleSituations } from "../../components/analysis/ArticleSituations";
+import { levelLabel } from "../../components/news/facets";
 
 // 関数として評価する (module 定数にすると import 時点の env に固定され、テストで
 // VITE_MIRROR を切り替えても反映されない)。
@@ -263,6 +264,15 @@ export function ArticleReadView({
               {a.posted_channel ? `— ${routingDetail}` : routingDetail}
             </span>
           )}
+          {(() => {
+            const snapLevel = a.routing_snapshot?.level ?? null;
+            const curLevel = a.level ?? null;
+            const snapLabel =
+              snapLevel != null && snapLevel !== curLevel ? levelLabel(snapLevel) : null;
+            return snapLabel ? (
+              <span className="ml-2 text-fg-muted">配信時: {snapLabel}</span>
+            ) : null;
+          })()}
         </>
       ) : null,
     pmesii: activePmesii.map((p) => ({ label: p.label })),

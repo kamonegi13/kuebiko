@@ -598,6 +598,27 @@ def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
     note_rec = repo.get_article_note(aid)
     note = note_to_dict(note_rec) if note_rec else None
 
+    iv2_info = repo.importance_v2_by_article([aid]).get(aid)
+    current_level = (
+        importance_level(iv2_info["severity"], iv2_info["relevant"])
+        if iv2_info is not None
+        else None
+    )
+    routing_snapshot = (
+        {
+            "severity": a.routing_severity,
+            "relevant": bool(a.routing_relevant) if a.routing_relevant is not None else None,
+            "jp": a.routing_jp,
+            "level": importance_level(a.routing_severity, bool(a.routing_relevant)),
+        }
+        if (
+            a.routing_severity is not None
+            or a.routing_relevant is not None
+            or a.routing_jp is not None
+        )
+        else None
+    )
+
     return {
         "article": {
             "article_id": a.article_id,
@@ -605,6 +626,7 @@ def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
             "url": a.url,
             "feed_title": a.feed_title,
             "importance": a.importance,
+            "level": current_level,
             "category": a.category,
             "status": a.status,
             "posted_channel": a.posted_channel,
@@ -614,6 +636,7 @@ def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
             "routing_rule_id": a.routing_rule_id,
             "routing_rule_label": _routing_rule_label(a.routing_rule_id),
             "routing_reason": a.routing_reason,
+            "routing_snapshot": routing_snapshot,
             "summary": a.summary,
             "body": body,
             # 本文オンデマンド日本語訳キャッシュ (2026-07-25)。未訳なら null —

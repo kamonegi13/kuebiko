@@ -106,6 +106,7 @@ const OMITTED: Record<string, Record<string, string>> = {
     "items.item.article.routing_rule_id": "operational: 配信ルール内部 id",
     "items.item.article.routing_rule_label": "operational: 配信ルール名",
     "items.item.article.routing_reason": "operational: 配信判定理由",
+    "items.item.article.routing_snapshot": "operational: 配信時点の深刻さスナップショット (AN-06)",
     "items.item.article.extraction_failure_reason": "operational: 抽出失敗理由",
     "items.item.article.body_source": "operational: 本文取得元",
   },

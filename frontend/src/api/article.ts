@@ -11,12 +11,20 @@ export interface ArticlePmesii {
   t: boolean;
 }
 
+export interface RoutingSnapshot {
+  severity: string | null;
+  relevant: boolean | null;
+  jp: string | null;
+  level: number | null;
+}
+
 export interface ArticleDetail {
   article_id: string;
   title: string;
   url: string;
   feed_title: string | null;
   importance: string | null;
+  level?: number | null;
   category: string | null;
   status: string | null;
   posted_channel: string | null;
@@ -25,6 +33,7 @@ export interface ArticleDetail {
   // 現行ルールセットで解決した表示名 (2026-08-15)。削除済みルール由来なら null。
   routing_rule_label: string | null;
   routing_reason: string | null;
+  routing_snapshot?: RoutingSnapshot | null;
   summary: string | null;
   body: string | null;
   // 本文オンデマンド日本語訳キャッシュ (2026-07-25)。null=未訳 (翻訳ボタンを出す)。

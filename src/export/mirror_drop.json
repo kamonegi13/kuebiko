@@ -9,6 +9,7 @@
     "items.item.article.routing_rule_id",
     "items.item.article.routing_rule_label",
     "items.item.article.routing_reason",
+    "items.item.article.routing_snapshot",
     "items.item.article.extraction_failure_reason",
     "items.item.article.body_source"
   ],

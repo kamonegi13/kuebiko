@@ -2228,6 +2228,7 @@
           "feed_title": true,
           "importance": true,
           "intent_confidence": true,
+          "level": true,
           "pmesii": {
             "e": true,
             "i_cyber": true,
