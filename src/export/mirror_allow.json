@@ -447,8 +447,7 @@
           "total": true
         },
         "other_channels": {
-          "alert": true,
-          "japan_watch": true
+          "*": true
         },
         "pir": {
           "high": true,
