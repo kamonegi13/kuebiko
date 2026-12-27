@@ -114,7 +114,16 @@ def test_purge_drops_only_old_days(repo: RunHistoryRepository) -> None:
     repo.replace_event_edge_records(
         new, records_from_relations(_rels(), derived_at=new, model_sha="")
     )
-    assert repo.purge_event_edge_records(180) == 2
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry
+
+    tables, _ = load_data_registry()
+    res = purge_by_registry(
+        {"event_edge_records": tables["event_edge_records"]},
+        now=datetime.now(UTC),
+        db_path=repo.db_path,
+    )
+    assert res["event_edge_records"] == 2
     assert repo.edge_record_stats(old) == {}
     assert sum(repo.edge_record_stats(new).values()) == 2
 

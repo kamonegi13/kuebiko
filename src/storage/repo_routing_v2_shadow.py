@@ -123,14 +123,6 @@ class RoutingV2ShadowMixin(RunHistoryRepositoryBase):
             for r in rows
         ]
 
-    def purge_routing_v2_shadow(self: Any, days: int = DEFAULT_RETENTION_DAYS) -> int:
-        """``days`` 日より古い影子記録を削除する。"""
-        with self._connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM routing_v2_shadow WHERE created_at < ?", (_cutoff(days),)
-            )
-            return int(cur.rowcount or 0)
-
 
 __all__ = [
     "DEFAULT_LIST_LIMIT",

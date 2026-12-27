@@ -898,15 +898,33 @@ class TestSemanticSkips:
             repo.record_semantic_skips([{"not": "a SemanticSkip"}])
 
     def test_purge_semantic_skips_keeps_recent_rows(self, repo: RunHistoryRepository) -> None:
+        from src.storage.data_registry import load_data_registry
+        from src.storage.registry_purge import purge_by_registry
+
         repo.record_semantic_skips([_skip()])
-        assert repo.purge_semantic_skips(days=90) == 0
+        tables, _ = load_data_registry()
+        res = purge_by_registry(
+            {"dedup_semantic_skips": tables["dedup_semantic_skips"]},
+            now=datetime.now(UTC),
+            db_path=repo.db_path,
+        )
+        assert res["dedup_semantic_skips"] == 0
 
     def test_purge_semantic_skips_removes_old_rows(self, repo: RunHistoryRepository) -> None:
+        from src.storage.data_registry import load_data_registry
+        from src.storage.registry_purge import purge_by_registry
+
         repo.record_semantic_skips([_skip()])
         # ts を強制的に古くする (repo に古い ts を書く公開 API が無いため直接 SQL)
         with repo._connect() as conn:  # noqa: SLF001 — 他の repo テストと同型
-            conn.execute("UPDATE dedup_semantic_skips SET ts = datetime('now', '-100 days')")
-        assert repo.purge_semantic_skips(days=90) == 1
+            conn.execute("UPDATE dedup_semantic_skips SET ts = datetime('now', '-400 days')")
+        tables, _ = load_data_registry()
+        res = purge_by_registry(
+            {"dedup_semantic_skips": tables["dedup_semantic_skips"]},
+            now=datetime.now(UTC),
+            db_path=repo.db_path,
+        )
+        assert res["dedup_semantic_skips"] == 1
 
 
 class TestLatestVersionsBulk:

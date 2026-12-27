@@ -103,9 +103,18 @@ def test_clear_removes_mark(repo: RunHistoryRepository) -> None:
 
 
 def test_purge_removes_old_rows(repo: RunHistoryRepository) -> None:
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry
+
     _fail(repo, "old", 1, datetime.now(UTC) - timedelta(days=100))
     _fail(repo, "new", 1, datetime.now(UTC))
-    assert repo.purge_translate_attempts(days=90) == 1
+    tables, _ = load_data_registry()
+    res = purge_by_registry(
+        {"translate_attempts": tables["translate_attempts"]},
+        now=datetime.now(UTC),
+        db_path=repo.db_path,
+    )
+    assert res["translate_attempts"] == 1
     assert repo.get_translate_attempt("old") is None
     assert repo.get_translate_attempt("new") is not None
 

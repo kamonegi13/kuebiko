@@ -43,7 +43,6 @@ def test_contract_passes_for_existing_table(tmp_path: Path) -> None:
         tmp_path=tmp_path,
         written=written,
         read_back=read_back,
-        purge_method="purge_old_ops_notices",
         api_path="/api/v1/ops-notices",
     )
 
@@ -55,7 +54,6 @@ def test_contract_fails_for_missing_table(tmp_path: Path) -> None:
             tmp_path=tmp_path,
             written={},
             read_back={},
-            purge_method="purge_old_ops_notices",
         )
 
 
@@ -97,6 +95,5 @@ def test_public_api_path_is_detected(tmp_path: Path) -> None:
             tmp_path=tmp_path,
             written=written,
             read_back=read_back,
-            purge_method="purge_old_ops_notices",
             api_path="/api/health",
         )

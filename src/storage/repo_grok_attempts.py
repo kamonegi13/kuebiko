@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from src.storage.repo_base import RunHistoryRepositoryBase
@@ -90,14 +90,6 @@ class GrokAttemptsMixin(RunHistoryRepositoryBase):
         """成功したら記録を消す (数え直し)。"""
         with self._connect() as conn:
             conn.execute("DELETE FROM grok_fetch_attempts WHERE email_uid = ?", (email_uid,))
-
-    def purge_grok_fetch_attempts(self: Any, days: int = DEFAULT_RETENTION_DAYS) -> int:
-        cutoff = _to_iso(datetime.now(UTC) - timedelta(days=days))
-        with self._connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM grok_fetch_attempts WHERE last_failed_at < ?", (cutoff,)
-            )
-            return int(cur.rowcount or 0)
 
 
 __all__ = ["DEFAULT_RETENTION_DAYS", "GrokAttempt", "GrokAttemptsMixin"]

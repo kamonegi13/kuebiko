@@ -66,11 +66,19 @@ def test_counts_by_feed_key_within_window(tmp_path: Path) -> None:
 
 
 def test_purge_drops_old_rows(tmp_path: Path) -> None:
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry
+
     repo = RunHistoryRepository(db_path=tmp_path / "t.db")
     repo.record_triage_rejections([_row(1)], when=datetime.now(UTC) - timedelta(days=200))
     repo.record_triage_rejections([_row(2)])
 
-    purged = repo.purge_triage_rejections(days=180)
+    tables, _ = load_data_registry()
+    purged = purge_by_registry(
+        {"triage_rejections": tables["triage_rejections"]},
+        now=datetime.now(UTC),
+        db_path=repo.db_path,
+    )["triage_rejections"]
 
     assert purged == 1
     assert [r.article_id for r in repo.list_triage_rejections(days=365)] == ["rss:2"]

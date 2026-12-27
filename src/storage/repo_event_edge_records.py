@@ -117,13 +117,6 @@ class EventEdgeRecordsMixin(RunHistoryRepositoryBase):
             ).fetchall()
         return {str(r["edge_type"]): int(r["n"]) for r in rows}
 
-    def purge_event_edge_records(self: Any, days: int = DEFAULT_RETENTION_DAYS) -> int:
-        with self._connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM event_edge_records WHERE derived_at < ?", (_cutoff_date(days),)
-            )
-            return int(cur.rowcount or 0)
-
     def event_roots(self: Any, item_ids: Sequence[str]) -> dict[str, str]:
         """事象 id → ``merged_into`` をたどった根。"""
         ids = list(dict.fromkeys(item_ids))

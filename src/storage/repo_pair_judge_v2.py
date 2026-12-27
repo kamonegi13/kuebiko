@@ -2,7 +2,7 @@
 """群化の対の判定 v2 の記録 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
 
 - ``event_pair_probe``: 対の問いの確率の使い回し (同じ組・同じ問いの版・同じモデルは 1 回だけ問う)。本文・題は持たない。
-retention は 180 日 (``purge_pair_judge_v2``)。
+retention は 180 日 (``config/data_registry.yaml`` の台帳 purge)。
 """
 
 from __future__ import annotations
@@ -117,11 +117,3 @@ class PairJudgeV2Mixin(RunHistoryRepositoryBase):
             for r in rows
             if r["article_id"] != r["duplicate_of"]
         ]
-
-    def purge_pair_judge_v2(self: Any, days: int) -> int:
-        cutoff = _to_iso(datetime.now(UTC) - timedelta(days=days))
-        with self._connect() as conn:
-            n1 = conn.execute(
-                "DELETE FROM event_pair_probe WHERE created_at < ?", (cutoff,)
-            ).rowcount
-        return int(n1 or 0)

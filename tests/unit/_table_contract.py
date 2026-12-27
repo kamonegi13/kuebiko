@@ -71,8 +71,19 @@ def assert_roundtrip(
     assert not mismatched, f"書いた値と読み戻した値が違う列: {mismatched}"
 
 
-def assert_purge_registered(purge_method: str) -> None:
-    """repo に purge の method があり、定期保守から呼ばれている。"""
+def assert_purge_registered(purge_method: str | None = None, *, table: str | None = None) -> None:
+    """purge が custom メソッド (repo + maintenance) か台帳 (purge: registry) で登録されている。"""
+    if purge_method is None:
+        assert table is not None, "purge_method と table のどちらかを指定してください"
+        from src.storage.data_registry import load_data_registry
+
+        tables, _ = load_data_registry()
+        assert table in tables, f"data_registry に {table} が無い"
+        entry = tables[table]
+        assert entry.retention.purge == "registry" and entry.retention.days is not None, (
+            f"{table} は data_registry で purge: registry (days 指定あり) になっていない"
+        )
+        return
     assert hasattr(RunHistoryRepository, purge_method), f"repo に {purge_method} が無い"
     source = _MAINTENANCE_SOURCE.read_text(encoding="utf-8")
     assert f".{purge_method}(" in source, f"{purge_method} が maintenance から呼ばれていない"
@@ -84,7 +95,7 @@ def assert_table_contract(
     tmp_path: Path,
     written: Mapping[str, object],
     read_back: Mapping[str, object],
-    purge_method: str,
+    purge_method: str | None = None,
     api_path: str | None = None,
     auto_columns: Collection[str] = _DEFAULT_AUTO_COLUMNS,
 ) -> None:
@@ -99,7 +110,7 @@ def assert_table_contract(
         f"PG のみ {sorted(pg_cols - sqlite_cols)})"
     )
     assert_roundtrip(sqlite_cols, written, read_back, auto_columns=auto_columns)
-    assert_purge_registered(purge_method)
+    assert_purge_registered(purge_method, table=table)
     if api_path is not None:
         assert is_read_only_blocked_get(api_path), (
             f"{api_path} が匿名で読める (allowlist に入っている)"

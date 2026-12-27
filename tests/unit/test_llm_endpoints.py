@@ -186,7 +186,19 @@ class TestUsageStore:
         summary = repo.llm_usage_summary()
         assert summary["lmstudio"]["window_5h"]["output_tokens"] == 20
         assert summary["anthropic"]["days7"]["calls"] == 1
-        assert repo.purge_old_llm_usage(retention_days=0) == 2
+        from datetime import UTC, datetime, timedelta
+
+        from src.storage.data_registry import load_data_registry
+        from src.storage.registry_purge import purge_by_registry
+
+        tables, _ = load_data_registry()
+        future = datetime.now(UTC) + timedelta(days=400)
+        assert (
+            purge_by_registry({"llm_usage": tables["llm_usage"]}, now=future, db_path=repo.db_path)[
+                "llm_usage"
+            ]
+            == 2
+        )
 
     def test_claudecode_cache_and_cost_recorded(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

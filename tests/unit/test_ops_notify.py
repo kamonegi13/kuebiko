@@ -205,7 +205,14 @@ class TestOpsNoticeRetention:
         )
         assert len(repo.list_ops_notices()) == 2
 
-        assert repo.purge_old_ops_notices(days=180) == 1
+        from src.storage.data_registry import load_data_registry
+        from src.storage.registry_purge import purge_by_registry
+
+        tables, _ = load_data_registry()
+        res = purge_by_registry(
+            {"ops_notices": tables["ops_notices"]}, now=now, db_path=repo.db_path
+        )
+        assert res["ops_notices"] == 1
         remaining = repo.list_ops_notices()
         assert [n["title"] for n in remaining] == ["recent"]
 

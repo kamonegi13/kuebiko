@@ -85,12 +85,6 @@ class TranslateAttemptsMixin(RunHistoryRepositoryBase):
             ).fetchall()
         return [str(r["article_id"]) for r in rows]
 
-    def purge_translate_attempts(self: Any, days: int = DEFAULT_RETENTION_DAYS) -> int:
-        cutoff = _to_iso(datetime.now(UTC) - timedelta(days=days))
-        with self._connect() as conn:
-            cur = conn.execute("DELETE FROM translate_attempts WHERE last_failed_at < ?", (cutoff,))
-            return int(cur.rowcount or 0)
-
 
 __all__ = [
     "BACKOFF_HOURS_BY_FAILS",

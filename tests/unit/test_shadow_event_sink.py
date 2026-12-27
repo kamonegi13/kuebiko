@@ -142,7 +142,14 @@ def test_repo_roundtrip_count_and_purge(tmp_path: Path) -> None:
 
     assert repo.count_shadow_events("a", now - timedelta(days=1)) == 2
     assert repo.count_shadow_events("a", old - timedelta(days=1)) == 3
-    assert repo.purge_shadow_events(days=180) == 1
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry
+
+    tables, _ = load_data_registry()
+    purged = purge_by_registry(
+        {"shadow_events": tables["shadow_events"]}, now=now, db_path=repo.db_path
+    )
+    assert purged["shadow_events"] == 1
     assert repo.count_shadow_events("a", old - timedelta(days=1)) == 2
     assert repo.record_shadow_events([]) == 0
 

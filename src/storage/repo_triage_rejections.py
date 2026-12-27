@@ -131,11 +131,5 @@ class TriageRejectionsMixin(RunHistoryRepositoryBase):
             ).fetchall()
         return {str(r["k"]): int(r["n"]) for r in rows if r["k"]}
 
-    def purge_triage_rejections(self, days: int = 180) -> int:
-        """``days`` 日より古い落選記録を削除する。"""
-        with self._connect() as conn:
-            cur = conn.execute("DELETE FROM triage_rejections WHERE ts < ?", (_cutoff(days),))
-            return int(cur.rowcount or 0)
-
 
 __all__ = ["DEFAULT_LIST_LIMIT", "TriageRejectionRow", "TriageRejectionsMixin"]

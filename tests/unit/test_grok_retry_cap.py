@@ -178,7 +178,16 @@ def test_repo_roundtrip_and_purge(repo: RunHistoryRepository) -> None:
     got = repo.get_grok_attempt("7")
     assert got is not None and got.expiry_warned_at
     repo.record_grok_failure("old", NOW, "x", when=datetime.now(UTC) - timedelta(days=60))
-    assert repo.purge_grok_fetch_attempts(days=30) == 1
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry
+
+    tables, _ = load_data_registry()
+    res = purge_by_registry(
+        {"grok_fetch_attempts": tables["grok_fetch_attempts"]},
+        now=datetime.now(UTC),
+        db_path=repo.db_path,
+    )
+    assert res["grok_fetch_attempts"] == 1
     repo.clear_grok_attempt("7")
     assert repo.get_grok_attempt("7") is None
 

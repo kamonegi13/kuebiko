@@ -265,7 +265,6 @@ def record_focuses(
     """
     when = now or datetime.now(UTC)
     dropped = repo.delete_focus_of_merged()
-    repo.purge_focus_log(before=when - timedelta(days=LOG_RETENTION_DAYS))
     item_ids = repo.list_focus_candidates(rule_version=DEFAULT_RULE.version, limit=limit)
     if not item_ids:
         return FocusRecordStats(dropped_merged=dropped)

@@ -8,7 +8,7 @@ payload は機密キー・長い文字列を除いた JSON。retention は maint
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from src.storage.repo_base import RunHistoryRepositoryBase
@@ -40,12 +40,6 @@ class ShadowEventsMixin(RunHistoryRepositoryBase):
                 (event, _to_iso(since)),
             ).fetchone()
         return int(row["n"]) if row else 0
-
-    def purge_shadow_events(self: Any, days: int) -> int:
-        cutoff = _to_iso(datetime.now(UTC) - timedelta(days=days))
-        with self._connect() as conn:
-            cur = conn.execute("DELETE FROM shadow_events WHERE ts < ?", (cutoff,))
-            return int(cur.rowcount or 0)
 
 
 __all__ = ["ShadowEventRow", "ShadowEventsMixin"]

@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from src.cti.importance_v2 import legacy_level_filter_to_severity
@@ -1092,15 +1092,6 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 values,
             )
         return len(values)
-
-    def purge_semantic_skips(self, days: int = 365) -> int:
-        """N 日より古い dedup_semantic_skips を削除する (§11 retention、dedup と連動)。"""
-        with self._connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM dedup_semantic_skips WHERE ts < ?",
-                (_to_iso(datetime.now(UTC) - timedelta(days=days)),),
-            )
-            return int(cur.rowcount or 0)
 
 
 def _row_to_event_note(row: object) -> EventNoteRecord:

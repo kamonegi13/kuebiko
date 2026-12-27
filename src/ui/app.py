@@ -574,12 +574,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from src.ops.runtime_changes import record_at_startup
 
         record_at_startup(repo, project_root)
-    purged = repo.purge_old_logs()
-    if purged > 0:
-        _log.info("purged_old_logs", count=purged)
-    purged_job_runs = repo.purge_old_job_run_log()
-    if purged_job_runs > 0:
-        _log.info("purged_old_job_run_log", count=purged_job_runs)
     # Phase 0 F3: orphan article_entities (実在しない article 分) を掃除して集計 skew を防ぐ
     orphans = repo.cleanup_orphan_article_entities()
     if orphans > 0:

@@ -634,19 +634,6 @@ class DedupMixin(RunHistoryRepositoryBase):
             for r in rows
         ]
 
-    def purge_old_access_audit(self, days: int = 180) -> int:
-        """N 日より古い監査証跡を削除する。
-
-        retention は 180 日 (run_logs と同水準) — 監査は「後から遡って
-        調べる」ためのもので、事故の発覚が遅れる前提で保持する必要がある。
-        """
-        with self._connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM access_audit WHERE at < ?",
-                (_to_iso(datetime.now(UTC) - timedelta(days=days)),),
-            )
-            return int(cur.rowcount or 0)
-
     def purge_old_logs(self, days: int = DEFAULT_LOG_RETENTION_DAYS) -> int:
         """N 日より古い run_logs を削除し、件数を返す。"""
         with self._connect() as conn:

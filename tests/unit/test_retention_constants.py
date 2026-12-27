@@ -1,48 +1,43 @@
-"""replay の材料として延ばした retention の既定値を固定する (2026-10-29)。"""
+"""replay の材料として延ばした retention の既定値を台帳で固定する (2026-10-29 / M10)。"""
 
 from __future__ import annotations
-
-import inspect
 
 from src.assessment import ledger
 from src.storage import (
     repo_event_edge_records,
-    repo_eventnews,
     repo_routing_v2_shadow,
-    repo_runs,
 )
+from src.storage.data_registry import load_data_registry
 from src.storage.records import DEFAULT_LOG_RETENTION_DAYS
 from src.ui.services import maintenance
 
 
-def _default_days(func: object) -> int:
-    return int(inspect.signature(func).parameters["days"].default)  # type: ignore[arg-type]
-
-
 def test_detection_log_and_semantic_skips_keep_365_days() -> None:
+    tables, _ = load_data_registry()
     assert ledger._DETECTION_LOG_RETENTION_DAYS == 365  # noqa: SLF001
     assert not hasattr(maintenance, "_DETECTION_LOG_RETENTION_DAYS")
-    assert maintenance._SEMANTIC_SKIPS_RETENTION_DAYS == 365  # noqa: SLF001
-    assert _default_days(repo_eventnews.EventNewsMixin.purge_semantic_skips) == 365
+    assert tables["dedup_semantic_skips"].retention.days == 365
 
 
-def test_run_logs_and_job_run_log_keep_180_days() -> None:
+def test_run_logs_and_job_run_log_retention() -> None:
+    tables, _ = load_data_registry()
     assert DEFAULT_LOG_RETENTION_DAYS == 180
-    assert _default_days(repo_runs.RunsMixin.purge_old_job_run_log) == 180
+    assert tables["job_run_log"].retention.days == 180
 
 
 def test_shadow_tables_keep_180_days() -> None:
+    tables, _ = load_data_registry()
     assert repo_routing_v2_shadow.DEFAULT_RETENTION_DAYS == 180
-    assert maintenance._ROUTING_V2_SHADOW_RETENTION_DAYS == 180  # noqa: SLF001
+    assert tables["routing_v2_shadow"].retention.days == 180
+    assert tables["shadow_events"].retention.days == 180
 
 
 def test_llm_usage_keeps_365_days() -> None:
-    assert maintenance._LLM_USAGE_RETENTION_DAYS == 365  # noqa: SLF001
+    tables, _ = load_data_registry()
+    assert tables["llm_usage"].retention.days == 365
 
 
 def test_event_edge_records_keep_180_days() -> None:
+    tables, _ = load_data_registry()
     assert repo_event_edge_records.DEFAULT_RETENTION_DAYS == 180
-    assert maintenance._EVENT_EDGE_RECORDS_RETENTION_DAYS == 180  # noqa: SLF001
-    assert (
-        _default_days(repo_event_edge_records.EventEdgeRecordsMixin.purge_event_edge_records) == 180
-    )
+    assert tables["event_edge_records"].retention.days == 180

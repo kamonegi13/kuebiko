@@ -197,10 +197,3 @@ class LlmUsageMixin(RunHistoryRepositoryBase):
                     except ValueError:
                         out[prov]["last_call_at"] = None
         return out
-
-    def purge_old_llm_usage(self, retention_days: int = _RETENTION_DAYS) -> int:
-        """保持期間を超えた記録を削除する (起動時ハウスキーピング)。返り値=削除行数。"""
-        cutoff = (datetime.now(UTC) - timedelta(days=retention_days)).isoformat()
-        with self._connect() as conn:
-            cur = conn.execute("DELETE FROM llm_usage WHERE ts < ?", (cutoff,))
-            return int(cur.rowcount or 0)

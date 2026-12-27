@@ -1573,9 +1573,15 @@ class TestJobRunHistory:
         assert runs[0]["detail"] == "old"
 
     def test_purge_old_job_run_log(self, repo: RunHistoryRepository) -> None:
-        old = _now() - timedelta(days=40)
+        from src.storage.data_registry import load_data_registry
+        from src.storage.registry_purge import purge_by_registry
+
+        old = _now() - timedelta(days=200)
         repo.record_job_run("daily-heartbeat", status="succeeded", when=old)
         repo.record_job_run("daily-heartbeat", status="succeeded")  # 今
-        purged = repo.purge_old_job_run_log(days=30)
+        tables, _ = load_data_registry()
+        purged = purge_by_registry(
+            {"job_run_log": tables["job_run_log"]}, now=_now(), db_path=repo.db_path
+        )["job_run_log"]
         assert purged == 1
         assert len(repo.runs_for_job("daily-heartbeat", limit=10)) == 1

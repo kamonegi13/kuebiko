@@ -79,10 +79,19 @@ def test_fields_round_trip(tmp_path: Path) -> None:
 
 
 def test_purge_removes_old_rows(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry
+
     repo = RunHistoryRepository(db_path=tmp_path / "t.db")
     repo.record_routing_v2_shadow(_row(1))
 
-    purged = repo.purge_routing_v2_shadow(days=0)
+    tables, _ = load_data_registry()
+    future = datetime.now(UTC) + timedelta(days=200)
+    purged = purge_by_registry(
+        {"routing_v2_shadow": tables["routing_v2_shadow"]}, now=future, db_path=repo.db_path
+    )["routing_v2_shadow"]
 
     assert purged == 1
     assert repo.summarize_routing_v2_shadow(days=7) == []

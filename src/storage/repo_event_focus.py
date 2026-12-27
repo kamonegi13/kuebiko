@@ -166,13 +166,6 @@ class EventFocusMixin(RunHistoryRepositoryBase):
             )
             return int(cur.rowcount or 0)
 
-    def purge_focus_log(self: Any, *, before: datetime) -> int:
-        with self._connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM event_item_focus_log WHERE changed_at < ?", (_to_iso(before),)
-            )
-            return int(cur.rowcount or 0)
-
     def count_focus_audit(self: Any, *, outsider_ratio: float) -> tuple[int, int, int]:
         """(複数記事の生きた事象数, 焦点が空でないもの, 外れが ``outsider_ratio`` 以上のもの)。"""
         with self._connect() as conn:

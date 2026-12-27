@@ -190,10 +190,22 @@ class TestRepository:
         assert set(summary) == {"anthropic"}
 
     def test_purge_removes_local_rows(self, tmp_path: Path) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        from src.storage.data_registry import load_data_registry
+        from src.storage.registry_purge import purge_by_registry
+
         repo = RunHistoryRepository(db_path=tmp_path / "u.db")
         repo.record_local_llm_usage_batch([_rec()])
 
-        assert repo.purge_old_llm_usage(retention_days=0) == 1
+        tables, _ = load_data_registry()
+        future = datetime.now(UTC) + timedelta(days=400)
+        assert (
+            purge_by_registry({"llm_usage": tables["llm_usage"]}, now=future, db_path=repo.db_path)[
+                "llm_usage"
+            ]
+            == 1
+        )
 
 
 class TestSummary:

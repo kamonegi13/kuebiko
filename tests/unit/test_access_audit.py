@@ -161,8 +161,15 @@ class TestRetention:
         repo.record_access_audit(event="rejected", subject_hash="", when=now - timedelta(days=200))
         assert len(repo.list_access_audit()) == 2
 
-        # 180 日 retention: 古い方だけ落ちる
-        assert repo.purge_old_access_audit(days=180) == 1
+        # 180 日 retention: 台帳駆動 purge で古い方だけ落ちる
+        from src.storage.data_registry import load_data_registry
+        from src.storage.registry_purge import purge_by_registry
+
+        tables, _ = load_data_registry()
+        res = purge_by_registry(
+            {"access_audit": tables["access_audit"]}, now=now, db_path=repo.db_path
+        )
+        assert res["access_audit"] == 1
         remaining = repo.list_access_audit()
         assert [e["subject_hash"] for e in remaining] == ["recent"]
 
@@ -171,19 +178,12 @@ class TestTextColumnRetentionSqlOnPg:
     """TEXT の時刻列は NOW()/interval と比べない (PG で text < timestamptz になり毎回失敗した)。"""
 
     def test_purge_sql_has_no_pg_time_arithmetic_after_translation(self) -> None:
-        import inspect
-
         from src.storage.db_backend import translate_sql
-        from src.storage.repo_eventnews import EventNewsMixin
-        from src.storage.repo_ops_notices import OpsNoticesMixin
 
-        sources = [
-            inspect.getsource(RunHistoryRepository.purge_old_access_audit),
-            inspect.getsource(OpsNoticesMixin.purge_old_ops_notices),
-            inspect.getsource(EventNewsMixin.purge_semantic_skips),
-        ]
-        for src in sources:
-            sql = next(s for s in src.split('"') if s.startswith("DELETE FROM"))
-            translated = translate_sql(sql)
-            assert "NOW()" not in translated and "interval" not in translated
-            assert translated.endswith("< %s")
+        sql = (
+            "DELETE FROM access_audit WHERE ctid IN "
+            "(SELECT ctid FROM access_audit WHERE at < ? LIMIT ?)"
+        )
+        translated = translate_sql(sql)
+        assert "NOW()" not in translated and "interval" not in translated
+        assert "< %s LIMIT %s)" in translated

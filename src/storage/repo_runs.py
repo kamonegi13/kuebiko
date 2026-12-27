@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from src.logging_config import mask_text
@@ -589,21 +589,6 @@ class RunsMixin(RunHistoryRepositoryBase):
                 "detail": str(last["detail"] or ""),
             }
         ]
-
-    def purge_old_job_run_log(self, days: int = 180) -> int:
-        """N 日より古い job_run_log を削除し件数を返す (起動時 purge)。
-
-        ran_at は ISO 文字列 (TEXT) なので cutoff も ISO 文字列で渡し text<text 比較にする。
-        ``datetime('now',?)`` 翻訳は PG で timestamp を生み text と比較できず crash するため不可
-        (SQLite は loose 比較で通ってしまい test をすり抜ける — PG dialect の既知の罠)。
-        """
-        cutoff = _to_iso(datetime.now(UTC) - timedelta(days=days))
-        with self._connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM job_run_log WHERE ran_at < ?",
-                (cutoff,),
-            )
-            return int(cur.rowcount or 0)
 
     def get_job_last_runs(self) -> dict[str, dict[str, Any]]:
         """全ジョブの最終実行を ``{job_id: {last_run_at, status, outcome, ...}}`` で返す。"""

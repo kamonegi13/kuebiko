@@ -146,7 +146,15 @@ def test_repo_probe_cache_and_purge(tmp_path: Path) -> None:
 
     assert list(got) == ["a|b"] and got["a|b"].p_def == {"同一": 0.9}
     assert repo.get_pair_probes(["a|b"], question_version="v2", model="m") == {}
-    assert repo.purge_pair_judge_v2(days=0) >= 0
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry
+
+    tables, _ = load_data_registry()
+    future = datetime.now(UTC) + timedelta(days=200)
+    res = purge_by_registry(
+        {"event_pair_probe": tables["event_pair_probe"]}, now=future, db_path=repo.db_path
+    )
+    assert res["event_pair_probe"] == 1
 
 
 def test_recent_duplicate_pairs_reads_layer(tmp_path: Path) -> None:

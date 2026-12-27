@@ -67,39 +67,52 @@ def run_logs_retention_days() -> int:
     return days
 
 
-# 認証の監査証跡 (2026-08-02)。run_logs より長い 180 日 — 不正アクセスの発覚は
-# 遅れる前提で、遡って調べられる期間を確保する。
-_ACCESS_AUDIT_RETENTION_DAYS = 180
-# ops 通知の永続化 (2026-08-21)。access_audit と同じ 180 日水準 — 運用上の警告も
-# 「後から遡って調べる」ためのものなので同じ保持期間にする。
-_OPS_NOTICES_RETENTION_DAYS = 180
-# 意味 dedup の skip 記録 (2026-08-23、docs/event_news_design.md §8b/§11)。replay の
-# 材料として 365 日残す (2026-10-29、dedup 本体の 90 日とは切り離す)。
-_SEMANTIC_SKIPS_RETENTION_DAYS = 365
-# triage の落選記録 (2026-10-02)。誤った落選は発覚が遅れる (媒体を後から見直したとき)
-# ので、監査証跡と同水準の 180 日保つ。
-_TRIAGE_REJECTIONS_RETENTION_DAYS = 180
-# 影の記録の構造化ログ (2026-11-27、SHADOW_EVENT_SINK)。旗を on にする判断の材料なので 180 日。
-_SHADOW_EVENTS_RETENTION_DAYS = 180
-# routing v2 の影子記録 (2026-10-10、M3b 段1)。triage_shadow と同じ go/no-go 用の
-# 短命な観察データなので同水準の 60 日。
-_ROUTING_V2_SHADOW_RETENTION_DAYS = 180
-#: 群化の対の判定 v2 の記録 (問いの確率・影の記録、2026-11-27)
-_PAIR_JUDGE_V2_RETENTION_DAYS = 180
-# 導いた線の日次の写し (2026-11-02 GRAPH-G0)。replay の材料として 180 日
-_EVENT_EDGE_RECORDS_RETENTION_DAYS = 180
-# 翻訳キューの失敗の印 (2026-10-29 P0-24)。最長のバックオフ (7 日) より十分長い 90 日
-_TRANSLATE_ATTEMPTS_RETENTION_DAYS = 90
-# Grok の取り直しの記録 (2026-10-29 P0-25)。取得窓 (24h) より十分長い 30 日
-_GROK_ATTEMPTS_RETENTION_DAYS = 30
-# llm_usage (外部の消費 + ローカルの step 別、P0-16) の保持。費用と使用量の履歴を
-# 残すため 365 日 (2026-10-30、replay の材料の保持の延長に合わせる)
-_LLM_USAGE_RETENTION_DAYS = 365
+def _record_registry_purge_findings(
+    repo: RunHistoryRepository,
+    *,
+    backlog: tuple[str, ...],
+    failed: dict[str, str],
+    now: datetime,
+) -> None:
+    """台帳 purge の上限到達・失敗を health_findings へ反映し、解消済みは閉じる (M10)。"""
+    from src.ops.findings import Finding
+    from src.storage.registry_purge import PURGE_MAX_BATCHES
+
+    active_keys: set[str] = set()
+    for table in backlog:
+        key = f"data.purge_backlog:{table}"
+        active_keys.add(key)
+        repo.upsert_finding(
+            monitor="registry_purge",
+            finding=Finding(
+                key=key,
+                severity="warn",
+                title=f"台帳 purge が上限バッチに到達: {table}",
+                detail={"table": table, "max_batches": PURGE_MAX_BATCHES},
+            ),
+            now=now,
+        )
+    for table, err in failed.items():
+        key = f"data.purge_failed:{table}"
+        active_keys.add(key)
+        repo.upsert_finding(
+            monitor="registry_purge",
+            finding=Finding(
+                key=key,
+                severity="warn",
+                title=f"台帳 purge が失敗: {table}",
+                detail={"table": table, "error": err[:120]},
+            ),
+            now=now,
+        )
+    repo.resolve_missing_findings(monitor="registry_purge", active_keys=active_keys, now=now)
 
 
 async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> JobOutcome:
-    """日次 DB 衛生: retention purge 一式。purge を 1 つずつ分離して失敗数を JobOutcome に返す。"""
+    """日次 DB 衛生: custom purge + 台帳駆動バッチ purge 一式 (M10)。"""
     from src.ops.findings import RESOLVED_RETENTION_DAYS
+    from src.storage.data_registry import load_data_registry
+    from src.storage.registry_purge import purge_by_registry_detailed
     from src.storage.run_history import RunHistoryRepository
     from src.ui.app import DEDUP_RETENTION_DAYS  # 既存の retention 定数を単一 SSoT で流用
 
@@ -107,50 +120,6 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
     purge_tasks: list[tuple[str, Any]] = [
         ("purged_logs", lambda: repo.purge_old_logs(days=run_logs_retention_days())),
         ("purged_dedup", lambda: repo.purge_old_dedup_entries(days=DEDUP_RETENTION_DAYS)),
-        (
-            "purged_access_audit",
-            lambda: repo.purge_old_access_audit(days=_ACCESS_AUDIT_RETENTION_DAYS),
-        ),
-        (
-            "purged_ops_notices",
-            lambda: repo.purge_old_ops_notices(days=_OPS_NOTICES_RETENTION_DAYS),
-        ),
-        (
-            "purged_semantic_skips",
-            lambda: repo.purge_semantic_skips(days=_SEMANTIC_SKIPS_RETENTION_DAYS),
-        ),
-        (
-            "purged_triage_rejections",
-            lambda: repo.purge_triage_rejections(days=_TRIAGE_REJECTIONS_RETENTION_DAYS),
-        ),
-        (
-            "purged_routing_v2_shadow",
-            lambda: repo.purge_routing_v2_shadow(days=_ROUTING_V2_SHADOW_RETENTION_DAYS),
-        ),
-        (
-            "purged_pair_judge_v2",
-            lambda: repo.purge_pair_judge_v2(days=_PAIR_JUDGE_V2_RETENTION_DAYS),
-        ),
-        (
-            "purged_shadow_events",
-            lambda: repo.purge_shadow_events(days=_SHADOW_EVENTS_RETENTION_DAYS),
-        ),
-        (
-            "purged_event_edge_records",
-            lambda: repo.purge_event_edge_records(days=_EVENT_EDGE_RECORDS_RETENTION_DAYS),
-        ),
-        (
-            "purged_translate_attempts",
-            lambda: repo.purge_translate_attempts(days=_TRANSLATE_ATTEMPTS_RETENTION_DAYS),
-        ),
-        (
-            "purged_grok_attempts",
-            lambda: repo.purge_grok_fetch_attempts(days=_GROK_ATTEMPTS_RETENTION_DAYS),
-        ),
-        (
-            "purged_llm_usage",
-            lambda: repo.purge_old_llm_usage(retention_days=_LLM_USAGE_RETENTION_DAYS),
-        ),
         (
             "purged_health_findings",
             lambda: repo.purge_old_resolved_findings(days=RESOLVED_RETENTION_DAYS),
@@ -180,6 +149,36 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
                 first_error = f"{name}: {type(e).__name__}: {e}"
             _log.error("daily_maintenance_purge_failed", step=name, error=str(e))
             purged[name] = 0
+
+    now = datetime.now(UTC)
+    registry_steps = 1
+    try:
+        entries, _ = load_data_registry()
+        outcome = purge_by_registry_detailed(entries, now=now, db_path=repo.db_path)
+        registry_steps = max(1, len(outcome.deleted))
+        for table, count in outcome.deleted.items():
+            purged[f"purged_{table}"] = count
+        for table, err in outcome.failed.items():
+            purge_errors += 1
+            step_name = f"registry:{table}"
+            error_names.append(step_name)
+            if not first_error:
+                first_error = f"{step_name}: {err}"
+        try:
+            _record_registry_purge_findings(
+                repo,
+                backlog=outcome.backlog,
+                failed=outcome.failed,
+                now=now,
+            )
+        except Exception as e:  # noqa: BLE001 — finding 記録失敗で衛生バッチを止めない
+            _log.warning("registry_purge_findings_failed", error=str(e))
+    except Exception as e:  # noqa: BLE001
+        purge_errors += 1
+        error_names.append("registry_purge")
+        if not first_error:
+            first_error = f"registry_purge: {type(e).__name__}: {e}"
+        _log.error("daily_maintenance_purge_failed", step="registry_purge", error=str(e))
 
     purged.setdefault("purged_bodies", 0)
     purged["purged_detection_log"] = _purge_detection_log(repo)
@@ -213,7 +212,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
         degraded_feeds=degraded_feeds,
     )
     counts = {"purge_errors": purge_errors, "purged_rows": purged_rows}
-    if purge_errors >= len(purge_tasks):
+    if purge_errors >= len(purge_tasks) + registry_steps:
         return JobOutcome("failed", counts=counts, reason=first_error[:200])
     if purge_errors > 0:
         return JobOutcome(
