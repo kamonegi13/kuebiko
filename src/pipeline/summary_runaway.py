@@ -43,7 +43,7 @@ def _repeated_sentences(text: str) -> int:
     return counts.most_common(1)[0][1] if counts else 0
 
 
-def _has_char_loop(text: str) -> bool:
+def has_char_loop(text: str) -> bool:
     """空白だけの型 (転載本文の字下げ等) は数えない。"""
     return any(m.group(1).strip() for m in _CHAR_LOOP.finditer(text))
 
@@ -57,7 +57,7 @@ def _has_segment_loop(text: str) -> bool:
 def _is_runaway_text(text: str) -> bool:
     return (
         _repeated_sentences(text) >= SENTENCE_REPEAT_MIN
-        or _has_char_loop(text)
+        or has_char_loop(text)
         or _has_segment_loop(text)
     )
 

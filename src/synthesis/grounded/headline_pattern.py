@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from src.synthesis.grounded.patterns import PatternPlan
+from src.synthesis.grounded.patterns import PatternPlan, region_label
 
 
 def count_sentence(plan: PatternPlan) -> str:
@@ -14,7 +14,7 @@ def count_sentence(plan: PatternPlan) -> str:
     if not plan.patterns:
         return ""
     parts = [
-        f"{p.region}の{p.kind_label} {p.count} 件"
+        f"{region_label(p.region, p.kind_label)} {p.count} 件"
         + (f" (うち S3 {p.s3_count})" if p.s3_count else "")
         for p in plan.patterns
     ]

@@ -126,7 +126,7 @@ services:
       # 統合の辺に許す記事対の時間差の上限 (日、2026-10-22)。0 で無制限。判定が緩む方向 (ML のずれ・ハブ) の歯止め
       EVENTNEWS_MERGE_MAX_GAP_DAYS: ${EVENTNEWS_MERGE_MAX_GAP_DAYS:-60}
       LEDGER_SEED_CLUSTER_FILTER: ${LEDGER_SEED_CLUSTER_FILTER:-shadow}
-      LEDGER_SEED_PROBE: ${LEDGER_SEED_PROBE:-shadow}
+      LEDGER_SEED_E2: ${LEDGER_SEED_E2:-1}
       SYNTHESIS_OVERALL_ASSESSMENT: ${SYNTHESIS_OVERALL_ASSESSMENT:-shadow}  # 冒頭の総括 (docs/synthesis_overall_assessment.md)
       SPOTLIGHT_TAIL_V2: ${SPOTLIGHT_TAIL_V2:-shadow}
       # スリープ復帰の時計の飛びを timeout の持ち時間から除く。off=従来 / shadow=飛びの検知をログに出すだけ(打ち切りは従来どおり) / on=延長
@@ -278,6 +278,9 @@ services:
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-0}
       SUMMARY_IDENTIFIER_CHECK: ${SUMMARY_IDENTIFIER_CHECK:-0}
       MODEL_REGISTRY_ENFORCE: ${MODEL_REGISTRY_ENFORCE:-0}
+      # 緊急 rollback 旗 (AGENTS.md §2: 0 で YAML / 既定へ戻す)
+      SOURCES_CONFIG_DB: ${SOURCES_CONFIG_DB:-1}
+      MODEL_TIERS_CONFIG_DB: ${MODEL_TIERS_CONFIG_DB:-1}
       # 多段 Spotlight の全体の上限 (秒)。空 = 3,000 秒 (設計 D、11-05 利用者判断)
       SPOTLIGHT_STAGED_TIMEOUT_SECONDS: ${SPOTLIGHT_STAGED_TIMEOUT_SECONDS:-}
 
@@ -354,6 +357,9 @@ services:
       #    ・実行主体は full へ転送 (readonly は口だけ持ち能力は持たない)
       #    ・すべて access_audit に記録してから通す
       READ_ONLY_ALLOW_REMOTE_WRITE: ${READ_ONLY_ALLOW_REMOTE_WRITE:-0}
+      SOURCES_CONFIG_DB: ${SOURCES_CONFIG_DB:-1}
+      MODEL_TIERS_CONFIG_DB: ${MODEL_TIERS_CONFIG_DB:-1}
+      TRANSLATE_FIDELITY_GATE: ${TRANSLATE_FIDELITY_GATE:-ident}
     volumes:
       # readonly side は config / prompts / .env を :ro でマウント (改変防止の二重防御)
       # data は SQLite WAL を共有のため :rw (read のみだが lock 用)

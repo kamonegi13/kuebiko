@@ -76,13 +76,38 @@ def recommendations(chosen: Sequence[Mapping[str, Any]]) -> list[str]:
     return out
 
 
+def _is_ident_char(ch: str) -> bool:
+    return ch.isascii() and (ch.isalnum() or ch in ".-")
+
+
+def _short_title(title: str, limit: int = _TITLE_SHOWN) -> str:
+    """但し書きに載せる題を ``limit`` 字前後で切る。英数字・``.``・``-`` の連続の途中で切らない。"""
+    if len(title) <= limit:
+        return title
+    cut = limit
+    if _is_ident_char(title[limit - 1]) and _is_ident_char(title[limit]):
+        start = limit - 1
+        while start > 0 and _is_ident_char(title[start - 1]):
+            start -= 1
+        if start >= 10:
+            cut = start
+        else:
+            end = limit
+            while end < len(title) and _is_ident_char(title[end]):
+                end += 1
+            if end >= len(title):
+                return title
+            cut = end
+    return title[:cut].rstrip() + "…"
+
+
 def source_caveats(chosen: Sequence[tuple[int, Mapping[str, Any]]]) -> list[str]:
     """情報源の階層の留保 (候補の ``reliability`` から)。``chosen`` は (index, 候補)。"""
     out: list[str] = []
     for index, c in chosen:
         label = TIER_CAVEAT.get(str(c.get("reliability", "")))
         if label:
-            title = str(c.get("title", ""))[:_TITLE_SHOWN]
+            title = _short_title(str(c.get("title", "")))
             out.append(f"[{index}]「{title}」は{label}に基づく (裏付けは未確認)。")
     return out
 

@@ -50,6 +50,27 @@ _MD_EN_RE = re.compile(
     r"\b(" + "|".join(_EN_MONTHS) + r")[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?",
     re.IGNORECASE,
 )
+_DM_EN_RE = re.compile(
+    r"(?<![\d.])(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?"
+    r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?,?\s*(\d{4})?",
+    re.IGNORECASE,
+)
+
+
+def _en_dates(text: str) -> list[tuple[int, int, int | None]]:
+    out: list[tuple[int, int, int | None]] = []
+    for hit in _MD_EN_RE.finditer(text):
+        hm = _EN_MONTHS[hit.group(1).lower()[:3]]
+        hd = int(hit.group(2))
+        hy = int(hit.group(3)) if hit.group(3) else None
+        out.append((hm, hd, hy))
+    for hit in _DM_EN_RE.finditer(text):
+        hd = int(hit.group(1))
+        hm = _EN_MONTHS[hit.group(2).lower()[:3]]
+        hy = int(hit.group(3)) if hit.group(3) else None
+        out.append((hm, hd, hy))
+    return out
 
 
 def _norm(text: str) -> str:
@@ -100,10 +121,7 @@ def is_date_grounded(value: str | None, source: str) -> bool:
     for hit in _MD_JA_RE.finditer(norm_src):
         if (int(hit.group(1)), int(hit.group(2))) == (month, day):
             return True
-    for hit in _MD_EN_RE.finditer(norm_src):
-        hm = _EN_MONTHS[hit.group(1).lower()[:3]]
-        hd = int(hit.group(2))
-        hy = int(hit.group(3)) if hit.group(3) else None
+    for hm, hd, hy in _en_dates(norm_src):
         if (hm, hd) == (month, day) and (hy is None or hy == year):
             return True
     return False

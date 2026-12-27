@@ -27,6 +27,7 @@ from src.assessment.claim_grounding import extract_terms
 from src.assessment.name_relevance import is_usable_name, normalize_name
 from src.synthesis.grounded.overall_inputs import CONF_JA, OverallInputs
 from src.synthesis.grounded.pattern_gates import grounding_violation, has_banned, split_sentences
+from src.synthesis.grounded.patterns import REGION_UNKNOWN
 
 FIELDS = ("overall", "change", "japan")
 MAX_SENTENCES: dict[str, int] = {"overall": 2, "change": 2, "japan": 1}
@@ -199,9 +200,10 @@ def allowed_numbers(inp: OverallInputs) -> set[int]:
 def fallback_overall(inp: OverallInputs) -> str:
     if inp.total.current == 0:
         return "今期は動いた事案が無かった。"
-    if inp.patterns:
-        max_count = max(p.count for p in inp.patterns)
-        tops = [p for p in inp.patterns if p.count == max_count]
+    known_patterns = [p for p in inp.patterns if p.region != REGION_UNKNOWN]
+    if known_patterns:
+        max_count = max(p.count for p in known_patterns)
+        tops = [p for p in known_patterns if p.count == max_count]
         if len(tops) == 1:
             return (
                 f"今期は動いた事案 {inp.total.current} 件のうち、{tops[0].label}が {max_count} 件で"

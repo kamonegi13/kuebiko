@@ -51,7 +51,12 @@ _VERSION_WINDOW = 14
 # 識別子を番号でしか書けない事象ニュースが、カタログに在った別の CVE の修正版 3.3 を
 # 書いた (11-28 監査 P6)。後ろの「.」は直後が英数字でないとき (= 文末) だけ許す。
 _VERSION_RE_V2 = re.compile(
-    r"(?<![0-9A-Za-z_.])\d{1,4}\.\d{1,4}(?:\.\d{1,5}){0,2}(?![0-9A-Za-z_])(?!\.[0-9A-Za-z_])"
+    r"(?<![0-9A-Za-z_.])"
+    r"(?:\d{1,4}\.\d{1,4}\.\d{1,5}(?:\.\d{1,5})?"
+    r"(?:-(?=[0-9A-Za-z]*\d)[0-9A-Za-z]{1,12}(?![0-9A-Za-z.]*\.\d))?"
+    r"|\d{1,4}\.\d{1,4}-\d{2,5}\.\d{1,5}"
+    r"|\d{1,4}\.\d{1,4})"
+    r"(?![0-9A-Za-z_])(?!\.[0-9A-Za-z_])"
 )
 _VERSION_CONTEXT_RE_V2 = re.compile(
     _VERSION_CONTEXT_RE.pattern + r"|before|prior to|earlier|later|firmware|fixed|修正|まで|より前",

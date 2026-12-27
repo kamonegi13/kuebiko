@@ -11,7 +11,13 @@ from src.synthesis.grounded.occurrence_display import case_confidence_text
 from src.synthesis.grounded.pattern_case import PatternCase
 from src.synthesis.grounded.pattern_fallback import NO_MOVE_HEADLINE
 from src.synthesis.grounded.pattern_gates import GatedTexts
-from src.synthesis.grounded.patterns import NO_CHANGE_TYPES, Pattern, PatternPlan, StandingItem
+from src.synthesis.grounded.patterns import (
+    NO_CHANGE_TYPES,
+    Pattern,
+    PatternPlan,
+    StandingItem,
+    region_label,
+)
 from src.synthesis.grounded.render import _DELTA_JA, _pir_titles, _WireSections
 from src.synthesis.grounded.slot_render import (
     NO_PIR,
@@ -37,7 +43,7 @@ def _case_line(c: PatternCase) -> str:
 
 
 def _pattern_block(p: Pattern, text: str) -> str:
-    head = f"【{p.region}の{p.kind_label}】"
+    head = f"【{region_label(p.region, p.kind_label)}】"
     marks = "、".join(f"{m.label} ({m.cases}/{p.count} 件)" for m in p.common_marks)
     method = [f"共通の手口: {marks}"] if marks else []
     return "\n".join([f"{head}{text}", *method, *(_case_line(c) for c in p.cases)])
@@ -74,7 +80,7 @@ def chain_section(plan: PatternPlan) -> str:
     ]
     sharing = [(p, p.s3_count) for p in plan.patterns if p.s3_count > 0]
     if len(sharing) >= 2:
-        detail = "、".join(f"{p.region}の{p.kind_label} {n} 件" for p, n in sharing)
+        detail = "、".join(f"{region_label(p.region, p.kind_label)} {n} 件" for p, n in sharing)
         lines.append(f"- 深刻度 S3 の事案を含むパターン: {detail}。")
     return "\n".join(lines) or RELATIONS_NOT_USED
 

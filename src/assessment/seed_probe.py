@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (日本語の文は幅 2 で数えられ長く見える)
-"""開設時の seed の結び付きを Jev 型の問いで確かめる影の記録 (``LEDGER_SEED_PROBE``、2026-11-29)。
+"""開設時の seed の結び付きを Jev 型の問いで確かめ、E2 で絞り込む (``LEDGER_SEED_E2``、2026-11-29 / 12-27)。
 
 事前登録 docs/replay_prereg/evidence_link_probe.md の結果 (§9): 台帳の根拠のうち開設の seed の層では、
 assign の問い (``assign_probe_question``、``Step.ASSIGN_EVIDENCE_JUDGE``、Gemma 3 の形式) + しきい値が
@@ -7,7 +7,7 @@ assign の問い (``assign_probe_question``、``Step.ASSIGN_EVIDENCE_JUDGE``、G
 (``LEDGER_SEED_CLUSTER_FILTER``) は別事案を 35% 残した。anchor・token・nation の層は満たさず対象外、学習器は採らない。
 
 この module は開設の seed 候補 (塊 + 拡張 + 過去文脈) の各行に問いを 1 回当て、P(Yes) を
-``ledger_seed_probe_shadow`` に記録するだけ (**開設の出力は変えない**)。入力は測定と同じ:
+``ledger_seed_probe_shadow`` に記録する。問いは常に記録する。``LEDGER_SEED_E2=1`` (既定) で E2 の行を開設の根拠から外す。入力は測定と同じ:
 情勢の題 = 開設する claim、固有名詞 = 開設の anchors (強い entity + 国)、記事の題と要約 (先頭 600 字は問いの側で切る)。
 しきい値は測定の分割なしの全件の値 (``pick_t`` = 関係ありを外す割合 ≤ 0.05 の中で別事案の残りが最小、
 780 行) で、s26r × Gemma 3 の形式にだけ在る。他のモデルでは確率だけを残し「外すはず」の判定はしない。
@@ -24,7 +24,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from src.assessment.assign_probe import assign_probe_question
 from src.logging_config import get_logger
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 
-SEED_PROBE_ENV = "LEDGER_SEED_PROBE"
+SEED_E2_ENV = "LEDGER_SEED_E2"
 SEED_PROBE_EVENT = "ledger_seed_probe_shadow"
 SEED_PROBE_STEP = Step.ASSIGN_EVIDENCE_JUDGE
 #: 測定した問いの文面の sha256 先頭 16 桁 (``assign_probe_question`` を変えたらこの測定は無効)
@@ -61,12 +61,9 @@ _ORIGINS = (ORIGIN_CLUSTER, ORIGIN_EXPANDED, ORIGIN_PAST_CONTEXT)
 _PROB_DIGITS = 4
 _LOGGED_IDS_MAX = 60
 
-SeedProbeMode = Literal["off", "shadow"]
-
-
-def seed_probe_mode() -> SeedProbeMode:
-    """``LEDGER_SEED_PROBE``。``shadow`` だけが有効 (``1`` は未実装 = off)。"""
-    return "shadow" if os.environ.get(SEED_PROBE_ENV, "0").strip().lower() == "shadow" else "off"
+def seed_e2_enabled() -> bool:
+    """``LEDGER_SEED_E2`` (既定 1)。``0`` のとき E2 の除外を止める (問いの記録は続ける)。"""
+    return os.environ.get(SEED_E2_ENV, "1").strip() != "0"
 
 
 @dataclass(frozen=True)
@@ -207,6 +204,7 @@ async def run_seed_probe_shadow(
     clock: Callable[[], float] = time.monotonic,
     origin_by_id: Mapping[str, str] | None = None,
     cos_by_id: Mapping[str, float] | None = None,
+    e2_applied: bool = True,
 ) -> SeedProbeResult:
     """各 seed 行に問いを 1 回当てて記録する。失敗は数えて握る (例外は上げない)。"""
     resolved = model or resolve_step_model(SEED_PROBE_STEP)
@@ -260,15 +258,24 @@ async def run_seed_probe_shadow(
     result = SeedProbeResult(
         resolved, threshold, probs, drop, failed, skipped, origins, kept, removed
     )
-    _log_result(result, situation_ref, len(ids))
+    _log_result(result, situation_ref, len(ids), e2_applied=e2_applied, claim=claim)
     return result
 
 
-def _log_result(r: SeedProbeResult, situation_ref: str, rows: int) -> None:
-    """記事 id と確率と件数だけ (題・本文・claim・要約は出さない)。"""
+def _log_result(
+    r: SeedProbeResult,
+    situation_ref: str,
+    rows: int,
+    *,
+    e2_applied: bool = True,
+    claim: str = "",
+) -> None:
+    """記事 id・確率・件数・claim・e2_applied を記録 (記事の題・本文・要約は出さない)。"""
     _log.info(
         SEED_PROBE_EVENT,
         situation=situation_ref,
+        claim=claim,
+        e2_applied=e2_applied,
         model=r.model,
         threshold=r.threshold,
         rows=rows,
@@ -287,7 +294,7 @@ def _log_result(r: SeedProbeResult, situation_ref: str, rows: int) -> None:
 
 
 __all__ = [
-    "SEED_PROBE_ENV",
+    "SEED_E2_ENV",
     "SEED_PROBE_EVENT",
     "SEED_PROBE_MAX_ROWS",
     "SEED_PROBE_QUESTION_SHA",
@@ -300,8 +307,8 @@ __all__ = [
     "e2_split",
     "e2_would_keep",
     "run_deadline",
+    "seed_e2_enabled",
     "seed_origins",
     "run_seed_probe_shadow",
     "seed_probe_anchors",
-    "seed_probe_mode",
 ]

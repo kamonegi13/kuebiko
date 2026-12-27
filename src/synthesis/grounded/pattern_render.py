@@ -26,7 +26,7 @@ from src.synthesis.grounded.pattern_case import PatternCase, first_full_sentence
 from src.synthesis.grounded.pattern_fallback import fallback_headline
 from src.synthesis.grounded.pattern_gates import GatedTexts, GateStats, gate_patterns
 from src.synthesis.grounded.pattern_sections import assemble_pattern_sections
-from src.synthesis.grounded.patterns import STANDING_MAX, PatternPlan, build_patterns
+from src.synthesis.grounded.patterns import STANDING_MAX, PatternPlan, build_patterns, region_label
 from src.synthesis.grounded.render import (
     _DELTA_JA,
     _MAX_TOKENS,
@@ -87,6 +87,7 @@ def build_prompt(plan: PatternPlan, period_label: str) -> str:
             "id": p.pattern_id,
             "region": p.region,
             "kind_label": p.kind_label,
+            "label": region_label(p.region, p.kind_label),
             "count": p.count,
             "s3": p.s3_count,
             "cases": [_case_view(c) for c in p.cases],

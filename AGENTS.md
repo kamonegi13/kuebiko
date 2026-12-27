@@ -459,6 +459,7 @@ kuebiko/
   **時間尺度を変えてデータ源を再利用するときは、必ず時刻意味論を再検証する** —
   週次 8 週窓では均されて見えない歪みが、日次窓では支配的になる。
 - **本番コンテナ (kuebiko) を `docker stop` / `docker compose stop` しない。** GPU を空けるときはジョブだけを止める (`scripts/gpu_window/pstop.py`、停止には必ず期限を付ける)。コンテナの停止が要る作業は利用者の承認を取り、終わりの時刻を先に伝える。
+- **事象のメンバー行 (`event_item_members`) と `event_items.merged_into` を書き換える操作は `src/ui/services/eventnews_merge_undo.py` と `scripts/retro_split_events.py` だけを通す** (SQL で直接書き換えると `event_merge_decisions.undone_at` に印が付かず、毎時の統合で再び結ばれる)。
 - **デプロイは app service 限定で** (2026-07-05): `docker compose up -d --build` を全 service に
   かけると **tunnel が毎回再作成され quick tunnel の URL が変わる** (→ 毎デプロイ ops に
   新 URL 投稿 = 「URL が頻繁に変わる」の正体)。app のみ更新するときは

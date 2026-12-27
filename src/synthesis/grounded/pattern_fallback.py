@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from src.synthesis.grounded.pattern_case import PatternCase, first_full_sentence
-from src.synthesis.grounded.patterns import NotableCase, Pattern, PatternPlan
+from src.synthesis.grounded.patterns import NotableCase, Pattern, PatternPlan, region_label
 
 QUIET_HEADLINE = "確度をもって報告できる横断の動きはない。"
 NO_MOVE_HEADLINE = "本期間に確度ある主要判定は得られなかった。"
@@ -40,7 +40,7 @@ def _sentence_of(claim: str) -> str:
 def _pattern_label(plan: PatternPlan, case: PatternCase) -> str:
     for p in plan.patterns:
         if case in p.cases:
-            return f"{p.region}の{p.kind_label}: "
+            return f"{region_label(p.region, p.kind_label)}: "
     return "注目の単独事案: "
 
 

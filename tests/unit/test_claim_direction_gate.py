@@ -341,3 +341,78 @@ def test_rewrite_prompts_guard_empty_evidence() -> None:
         evidence=[],
     )
     assert "証拠の抜粋なし" in stuck
+
+
+@pytest.mark.asyncio
+async def test_low_confidence_conflict_holds_previous_judgment() -> None:
+    from dataclasses import replace
+
+    low_j = replace(_j(DENY), confidence="low")
+    llm = _llm(GOOD)
+    held, note = await _gate(llm, low_j, flip=True)
+    assert held.leading_hypothesis == "trend_flat"
+    assert held.confidence == "moderate"
+    assert held.claim == PREV_CLAIM
+    assert "低確度" in note and "保持" in note
+
+
+@pytest.mark.asyncio
+async def test_no_llm_call_when_held() -> None:
+    from dataclasses import replace
+
+    low_j = replace(_j(DENY), confidence="low")
+    llm = _llm(GOOD)
+    await _gate(llm, low_j, flip=True)
+    llm.generate_structured.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_strong_contradiction_is_not_held() -> None:
+    from dataclasses import replace
+
+    from src.synthesis.grounded.estimate import EvidenceItem
+
+    ev = (EvidenceItem("a1", "official", "govt_confirmed", "反証", "contradicts"),)
+    low_j = replace(_j(DENY), confidence="low", evidence=ev)
+    llm = _llm(GOOD)
+    out, note = await _gate(llm, low_j, flip=True)
+    assert out.claim == GOOD
+    assert out.leading_hypothesis == "trend_worsening"
+    assert "書き直し" in note
+    assert llm.generate_structured.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_conflicting_implication_sentence_is_dropped() -> None:
+    from dataclasses import replace
+
+    from src.assessment.claim_guard import drop_conflicting_implication
+
+    j = replace(
+        _j(GOOD),
+        implication=(
+            "監視の優先度を上げる必要がある。"
+            "日本の重要インフラに対する諜報・情報窃取が悪化していると判断する直接的な証拠は乏しい。"
+        ),
+    )
+    cleaned, note = drop_conflicting_implication(j)
+    assert cleaned.implication == "監視の優先度を上げる必要がある。"
+    assert "1 文" in note and "削除" in note
+
+    res = await guard_claim(
+        llm=_llm(), j=j, prev=_prev(), question=QUESTION, title="T", flip_confirmed=True
+    )
+    assert res.judgment.implication == "監視の優先度を上げる必要がある。"
+    assert any("意味合いの 1 文" in n for n in res.notes)
+
+
+def test_consistent_implication_is_kept() -> None:
+    from dataclasses import replace
+
+    from src.assessment.claim_guard import drop_conflicting_implication
+
+    imp = "監視の優先度を上げる必要がある。重要インフラ事業者の防御点検を進めるべきだ。"
+    j = replace(_j(GOOD), implication=imp)
+    cleaned, note = drop_conflicting_implication(j)
+    assert cleaned.implication == imp
+    assert note == ""

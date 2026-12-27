@@ -1,4 +1,4 @@
-"""開設時の seed の問い (LEDGER_SEED_PROBE、shadow のみ)。
+"""開設時の seed の問いと E2 除外スイッチ (LEDGER_SEED_E2)。
 
 事前登録 docs/replay_prereg/evidence_link_probe.md §9: seed の層で問い + しきい値が線 1 を満たした。
 問いの文面・しきい値・形式は測定と同じ値で固定する。
@@ -62,7 +62,7 @@ def _run(**kw: Any) -> Any:
 
 
 def test_fixed_measurement_constants() -> None:
-    assert sp.SEED_PROBE_ENV == "LEDGER_SEED_PROBE"
+    assert sp.SEED_E2_ENV == "LEDGER_SEED_E2"
     assert sp.SEED_PROBE_EVENT == "ledger_seed_probe_shadow"
     assert sp.SEED_PROBE_THRESHOLDS == {S26R: 0.2018132270610754}
     assert sp.SEED_PROBE_STEP is Step.ASSIGN_EVIDENCE_JUDGE
@@ -81,15 +81,37 @@ def test_event_is_in_shadow_allowlist() -> None:
     assert sp.SEED_PROBE_EVENT in SHADOW_EVENT_ALLOWLIST
 
 
-@pytest.mark.parametrize(
-    ("raw", "mode"), [(None, "off"), ("0", "off"), ("shadow", "shadow"), ("1", "off"), ("x", "off")]
-)
-def test_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, mode: str) -> None:
-    if raw is None:
-        monkeypatch.delenv(sp.SEED_PROBE_ENV, raising=False)
-    else:
-        monkeypatch.setenv(sp.SEED_PROBE_ENV, raw)
-    assert sp.seed_probe_mode() == mode
+def test_e2_flag_zero_keeps_all_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(sp.SEED_E2_ENV, "0")
+    assert sp.seed_e2_enabled() is False
+    e2_on = sp.seed_e2_enabled()
+    applied = sp.apply_e2(["c1", "e1"], ["h1"], ("e1", "h1") if e2_on else ())
+    assert applied.expanded == ("c1", "e1")
+    assert applied.hist_ids == ("h1",)
+    assert applied.removed_count == 0
+
+
+def test_e2_default_removes_rejected_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(sp.SEED_E2_ENV, raising=False)
+    assert sp.seed_e2_enabled() is True
+    e2_on = sp.seed_e2_enabled()
+    applied = sp.apply_e2(["c1", "e1"], ["h1"], ("e1", "h1") if e2_on else ())
+    assert applied.expanded == ("c1",)
+    assert applied.hist_ids == ()
+    assert applied.removed_count == 2
+
+
+def test_event_records_e2_applied(monkeypatch: pytest.MonkeyPatch) -> None:
+    import structlog
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logs:
+        monkeypatch.setattr(sp, "_log", structlog.get_logger(sp.__name__))
+        _run(probe=_Probe({"題0": 0.9, "題1": 0.1, "題2": 0.5}), e2_applied=False)
+    ev = [x for x in logs if x["event"] == sp.SEED_PROBE_EVENT]
+    assert len(ev) == 1
+    assert ev[0]["e2_applied"] is False
+    assert ev[0]["claim"] == CLAIM
 
 
 def test_uses_measured_question_and_threshold() -> None:
@@ -147,8 +169,10 @@ def test_logs_ids_and_probabilities_only(monkeypatch: pytest.MonkeyPatch) -> Non
     ev = [x for x in logs if x["event"] == sp.SEED_PROBE_EVENT]
     assert len(ev) == 1
     blob = repr(ev[0])
-    for text in (CLAIM, "題0", "要約0", "アクメ"):
+    for text in ("題0", "要約0"):
         assert text not in blob
+    assert ev[0]["claim"] == CLAIM
+    assert ev[0]["e2_applied"] is True
     assert ev[0]["probabilities"] == {"a0": 0.9, "a1": 0.1, "a2": 0.5}
     assert ev[0]["would_drop_ids"] == ["a1"]
     assert ev[0]["rows"] == 3

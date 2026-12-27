@@ -535,7 +535,7 @@ def apply_merge_group(
         group.target,
         {
             "current_version": 0,  # 版を作り直させる (メンバーが変わったので本文が古い)
-            "importance": importance,
+            "importance": importance or "low",
             "best_source_tier": breakdown.best_tier,
             "independent_sources": breakdown.independent,
             "state_media_count": breakdown.state_media,

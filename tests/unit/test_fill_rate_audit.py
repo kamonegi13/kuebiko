@@ -576,3 +576,29 @@ def test_severity_axes_and_stance_count_rows(tmp_path: Path) -> None:
             m = next(x for x in METRICS if x.key == key)
             rows = fetch_daily_rows(con, m, "2026-12-20")
             assert rows and sum(n for _d, n, _f in rows) >= 1, f"{key}: rows={rows}"
+
+
+def test_every_metric_table_has_a_writer() -> None:
+    """JB-23: 指標が読む表には src/ に書き手があること (書き手撤去後の指標残置を防ぐ)。"""
+    import re
+
+    from src.ui.services.fill_rate_audit import _RETIRED_SHADOW_METRIC_KEYS
+
+    src_root = Path(__file__).resolve().parents[2] / "src"
+    all_src = "\n".join(p.read_text(encoding="utf-8") for p in src_root.rglob("*.py"))
+    table_re = re.compile(r"\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)\b", re.IGNORECASE)
+
+    missing: list[tuple[str, str]] = []
+    for m in METRICS:
+        if m.key in _RETIRED_SHADOW_METRIC_KEYS:
+            continue
+        sql = f"{m.condition} {m.population or ''}"
+        for table in sorted(set(table_re.findall(sql))):
+            writer_re = re.compile(
+                rf"\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|REPLACE\s+INTO)\s+{re.escape(table)}\b",
+                re.IGNORECASE,
+            )
+            if not writer_re.search(all_src):
+                missing.append((m.key, table))
+    assert not any(m.key == "rss_carryover" for m in METRICS)
+    assert missing == [], f"書き手の無い表を読む指標: {missing}"

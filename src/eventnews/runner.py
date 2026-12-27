@@ -56,23 +56,18 @@ from src.tools.task_prefix import client_for_step
 _log = get_logger(__name__)
 
 _IMPORTANCE_RANK = {"low": 0, "medium": 1, "high": 2}
-# v2 (2026-08-24): 「[N] のみが報じる」と「text に [N] を書かない」が矛盾していた
-# v3 (2026-08-24): 掲載場所/URL を事実として書かせない + 裏取り状態を単独行にしない
-# v4: 本文を節 (what/scope/how/response/context/action) に分ける (2026-08-25)
-# ⚠ **プロンプトを変えたら上げる**。版を据え置くと、モデル別・版別の比較で
-# 「どの指示のときの出力か」が分からなくなる。2026-08-26 の実測で v3→v4 の
-# 比較ができたのは版が分かれていたからで、当日の複数回の変更はすべて v4 の
-# ままだった (分量の下限を落とした影響を切り分けられなくなる寸前だった)。
-_PROMPT_VERSION = "eventnews-v6"
+PROMPT_VERSION_V7 = anchored_generator.PROMPT_VERSION_V7
+PROMPT_VERSION_V8 = anchored_generator.PROMPT_VERSION_V8
+PROMPT_VERSION_V9_SLIM = anchored_generator.PROMPT_VERSION_V9_SLIM
 
 
 def _prompt_version() -> str:
     """版に記録するプロンプトの版 (v7 常時 ON、v8/v9-slim は旗)。"""
     if eventnews_split_discrepancy_on():
-        return anchored_generator.PROMPT_VERSION_V9_SLIM
+        return PROMPT_VERSION_V9_SLIM
     if eventnews_subject_schema_on():
-        return anchored_generator.PROMPT_VERSION_V8
-    return anchored_generator.PROMPT_VERSION_V7
+        return PROMPT_VERSION_V8
+    return PROMPT_VERSION_V7
 
 
 # これ以上の事実行があるのに節が 1 種類なら、割り当てが効いていないとみなす
@@ -145,7 +140,7 @@ def _driver_entities(members: list[MemberArticle]) -> dict[str, frozenset[str]]:
 
 
 def _max_importance(a: str, b: str) -> str:
-    return a if _IMPORTANCE_RANK.get(a, 0) >= _IMPORTANCE_RANK.get(b, 0) else b
+    return a if _IMPORTANCE_RANK.get(a, -1) >= _IMPORTANCE_RANK.get(b, -1) else b
 
 
 def _allowed_identifiers_text(members: list[MemberArticle]) -> str:
@@ -338,7 +333,7 @@ def rewrite_regressed(*, before: EventNewsDraft, after: EventNewsDraft) -> bool:
 
 
 def _generation_input_data(
-    item: _LiveItem, selected: list[MemberArticle], version: int
+    item: _LiveItem, selected: list[MemberArticle], version: int, prompt_version: str
 ) -> dict[str, Any]:
     """prompt の元になった入力 (P0-18 の input_json)。本文そのものは持たず長さとハッシュだけ。"""
     snap = item.snapshot
@@ -346,7 +341,7 @@ def _generation_input_data(
     return {
         "item_id": snap.item_id,
         "version": version,
-        "prompt_version": _PROMPT_VERSION,
+        "prompt_version": prompt_version,
         "importance": snap.importance,
         "status": snap.status,
         "first_reported_at": snap.first_reported_at,
@@ -514,6 +509,7 @@ async def _generate_version(
             sources=len(selected),
             facts=len(gate.draft.facts),
         )
+    pv = _prompt_version()
     with repo.atomic():
         version = target_version if target_version is not None else _next_event_version(repo, item)
         repo.record_event_version(
@@ -521,7 +517,7 @@ async def _generate_version(
             version=version,
             generated_at=now,
             model=llm.model,
-            prompt_version=_prompt_version(),
+            prompt_version=pv,
             headline=gate.draft.headline,
             body_json=body_json,
             new_facts_json=new_facts_json,
@@ -542,7 +538,7 @@ async def _generate_version(
         product_id=f"{item.snapshot.item_id}:v{version}",
         prompt_text=prompt_text,
         repo=repo,
-        input_data=lambda: _generation_input_data(item, selected, version),
+        input_data=lambda: _generation_input_data(item, selected, version, pv),
     )
     if rejected_json is not None:
         # ⭐ 関門に落ちた草稿と書き直し理由を捨てない (2026-09-03)。同じ入力の

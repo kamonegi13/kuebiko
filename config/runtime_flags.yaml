@@ -204,15 +204,17 @@ flags:
   decide_by: '2026-12-12'
   decision: '事前登録 docs/replay_prereg/ledger_seed_cluster_filter.md: 線 1 合格 (外す行の無関係 91.8%)・線 2 不合格 (残す行の無関係 35.2% > 23.8%)。shadow の記録で外す行を読み、供給元と下流 (P4) の扱いを決めてから 1'
   doc: CLAUDE.md §7 (11-28)
-- name: LEDGER_SEED_PROBE
-  code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
-  values: 0|shadow
-  state: shadow
-  decide_by: '2026-12-12'
-  decision: '事前登録 docs/replay_prereg/evidence_link_probe.md §9: seed の層で問い + しきい値が線 1 合格 (別事案の残り 0.122・関連の行を失う 0.045)。shadow の新しい記録から Opus で確かめ、しきい値を決め直してから適用 (適用は未実装)'
-  doc: CLAUDE.md §7 (11-29)
+- name: LEDGER_SEED_E2
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: judging
+  decide_by: '2027-01-15'
+  evidence_source: shadow_event:ledger_seed_probe_shadow
+  judge_cmd: uv run python scripts/judge_seed_e2.py score
+  decision: '開設時の seed 根拠から E2 (p2<0.15 または cos<0.5 の拡張/過去文脈) を外すスイッチ。問いの記録は常に行い、s27 の記録で judge_seed_e2.py により裁定する'
+  doc: docs/replay_prereg/seed_filter_combo_1204.md
 - name: SPOTLIGHT_TAIL_V2
   code_default: '0'
   compose_default: 'shadow'
@@ -764,7 +766,7 @@ flags:
   doc: コード (docstring)
 - name: MODEL_TIERS_CONFIG_DB
   code_default: '1'
-  compose_default: null
+  compose_default: '1'
   prod_expected: null
   values: 0|1
   state: final
@@ -998,7 +1000,7 @@ flags:
   doc: コード (docstring)
 - name: SOURCES_CONFIG_DB
   code_default: '1'
-  compose_default: null
+  compose_default: '1'
   prod_expected: null
   values: 0|1
   state: final

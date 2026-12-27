@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import numpy as np
+import pytest
 
 from src.eventnews.hourly import hydrate_open_items, run_hourly
 from src.eventnews.models import ItemState, MemberArticle
@@ -580,3 +581,32 @@ def test_headline_grounding_counts_the_source_name() -> None:
     assert ungrounded_title_tokens(title, body) == ["cisa"]
     # 媒体名を材料に含めれば接地する
     assert ungrounded_title_tokens(title, f"@CISACyber {body}") == []
+
+
+@pytest.mark.parametrize(
+    ("split_flag", "subject_flag", "expected_pv"),
+    [
+        ("0", "0", "eventnews-v7"),
+        ("0", "1", "eventnews-v8"),
+        ("1", "1", "eventnews-v9-slim"),
+    ],
+)
+def test_generation_input_prompt_version_equals_saved_version(
+    monkeypatch: pytest.MonkeyPatch,
+    split_flag: str,
+    subject_flag: str,
+    expected_pv: str,
+) -> None:
+    from src.eventnews.runner import _generation_input_data, _LiveItem, _prompt_version
+
+    monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", split_flag)
+    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", subject_flag)
+    member = _member("a-1")
+    snap = _state("ev-1", hours_ago=0, members=("a-1",))
+    item = _LiveItem(snapshot=snap, members=[member])
+    pv = _prompt_version()
+
+    data = _generation_input_data(item, [member], 1, pv)
+
+    assert pv == expected_pv
+    assert data["prompt_version"] == expected_pv

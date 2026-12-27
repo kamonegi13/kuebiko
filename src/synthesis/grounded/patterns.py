@@ -24,6 +24,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations
+from typing import Final
 from zoneinfo import ZoneInfo
 
 from src.assessment.name_relevance import entity_names
@@ -46,6 +47,19 @@ KIND_LABEL: Mapping[str, str] = {
 }
 REGION_JAPAN = "日本"
 REGION_OVERSEAS = "海外"
+REGION_UNKNOWN: Final = "国不明"
+
+
+def region_label(region: str, kind_label: str) -> str:
+    return (
+        f"{kind_label} (国の記載なし)" if region == REGION_UNKNOWN else f"{region}の{kind_label}"
+    )
+
+
+def _region_of(case: PatternCase) -> str:
+    if case.is_japan:
+        return REGION_JAPAN
+    return REGION_OVERSEAS if case.has_country else REGION_UNKNOWN
 #: パターンになる最小の事案数
 MIN_PATTERN_CASES = 2
 #: 注目の単独事案の上限と、なれる最小の重さ (S3 = 2、大規模 + 万の位の件数 = 2)
@@ -274,7 +288,7 @@ def _keyed_moved(
     out: list[tuple[PatternCase, str, str | None]] = []
     for members in _root_groups(moved, attrs):
         case, kind = make_case(members, attrs, order[members[0].id])
-        out.append((case, REGION_JAPAN if case.is_japan else REGION_OVERSEAS, kind))
+        out.append((case, _region_of(case), kind))
     return out
 
 
@@ -310,7 +324,8 @@ def build_patterns(
         else:
             rest.extend(cases)
     rest, notable = _split_notable(rest)
-    drafts.sort(key=lambda d: (d[0] != REGION_JAPAN, -(len(d[2]) + sum(c.weight for c in d[2]))))
+    _region_order = {REGION_JAPAN: 0, REGION_OVERSEAS: 1, REGION_UNKNOWN: 2}
+    drafts.sort(key=lambda d: (_region_order[d[0]], -(len(d[2]) + sum(c.weight for c in d[2]))))
     numbered, notable, rest = _number_cases(drafts, notable, rest)
     names = technique_names or {}
     patterns = tuple(

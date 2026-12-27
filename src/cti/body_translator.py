@@ -54,6 +54,7 @@ from src.cti.translate_slots import (
 )
 from src.cti.translation_fidelity import GarbleReport, detect_garbling
 from src.logging_config import get_logger
+from src.pipeline.summary_runaway import has_char_loop
 from src.tools.llm_client import LLMClient, LLMError
 from src.tools.script_leak import (
     find_cjk_residue,
@@ -295,6 +296,8 @@ def broken_translation_reason(source: str, output: str) -> str | None:
         return "JSON の形が混ざっている"
     if find_echo_match(source, output) is not None:
         return ECHO_REASON
+    if has_char_loop(output) and not has_char_loop(source):
+        return "同じ語のくり返し"
     return None
 
 

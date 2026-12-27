@@ -38,7 +38,9 @@ from src.assessment.assignment import (
 from src.assessment.claim_guard import (
     CLAIM_RESET_PLACEHOLDER,
     apply_subject_gate,
+    drop_conflicting_implication,
     guard_claim,
+    has_strong_contradiction,
     internal_claim_text,
     log_internal_claim,
 )
@@ -66,6 +68,7 @@ from src.assessment.seed_probe import (
     claim_cosines,
     run_deadline,
     run_seed_probe_shadow,
+    seed_e2_enabled,
     seed_origins,
     seed_probe_anchors,
 )
@@ -101,7 +104,6 @@ from src.synthesis.grounded.detect_ml import (
 )
 from src.synthesis.grounded.estimate import (
     _CONF_RANK,
-    STRONG_ATTRIBUTION,
     Confidence,
     Estimate,
     EvidenceItem,
@@ -1590,8 +1592,9 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     bundle_outcomes: dict[str, tuple[Outcome, str | None, str]] = {}
     # まとめ記事 (article_kinds) の判定に使う種別
     seed_kinds = _load_seed_kinds(repo, pool_ids)
-    # E2 (確定済み): 問いの結果で拡張・過去文脈の行を開設の根拠から外す (probe も常時走る)
+    # E2 (LEDGER_SEED_E2、既定 1): 拡張・過去文脈の不要行を外す (probe は常時記録)
     seed_probe_deadline = run_deadline()
+    e2_on = seed_e2_enabled()
     for c in detected.open:
         cid = _safe_claim_id(now_iso, bundle_variant, c.article_ids, c.claim)
         # 重複ガード: 既存 Situation に照合したら開設せず割当扱い (NetNut 型重複の根治)
@@ -1696,9 +1699,10 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             repo=repo,
             situation_ref=cid,
             run_deadline=seed_probe_deadline,
+            e2_applied=e2_on,
         )
-        # 問えなかった行・塊の行は外さない (e2_removed に入らない)
-        applied = apply_e2(expanded, hist_ids, probe_result.e2_removed)
+        # LEDGER_SEED_E2=0 なら外さない (問えなかった行・塊の行は既定でも残す)
+        applied = apply_e2(expanded, hist_ids, probe_result.e2_removed if e2_on else ())
         expanded = list(applied.expanded)
         hist_ids = list(applied.hist_ids)
         e2_removed_count = applied.removed_count
@@ -1873,9 +1877,11 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             if prev is None:
                 delta, note = "opened", "初回判定"
                 j, gate_note = apply_subject_gate(j, None, _standing_question(sid, row.title))
+                j, imp_note = drop_conflicting_implication(j)
                 log_internal_claim(j)
-                if gate_note:
-                    note = f"{note} / {gate_note}"
+                for extra in (gate_note, imp_note):
+                    if extra:
+                        note = f"{note} / {extra}"
             else:
                 j, hold_note = _hold_unconfirmed_flip(j, prev, was_dormant=bool(p["was_dormant"]))
                 # 反転確定時の claim 書き直し + 問いの主語の関門 (claim_guard)
@@ -2326,10 +2332,7 @@ def _hold_unconfirmed_flip(
     """
     if was_dormant or j.leading_hypothesis == prev.leading_hypothesis or j.confidence != "low":
         return j, ""
-    if any(
-        e.polarity == "contradicts" and e.attribution_basis in STRONG_ATTRIBUTION
-        for e in j.evidence
-    ):
+    if has_strong_contradiction(j):
         return j, ""
     pending = _PENDING_FLIP_RE.search(prev.delta_note or "")
     if pending and pending.group(1) == j.leading_hypothesis:

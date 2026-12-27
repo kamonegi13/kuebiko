@@ -619,3 +619,13 @@ def test_frequent_entity_pairs_recent_gap_skips_digest_articles() -> None:
 
     assert frequent_entity_pairs(**kwargs) == {("a", "b")}  # type: ignore[arg-type]
     assert frequent_entity_pairs(**kwargs, digests={"a"}) == set()  # type: ignore[arg-type]
+
+
+def test_max_importance_prefers_low_over_empty() -> None:
+    from src.eventnews.runner import _max_importance
+
+    assert _max_importance("", "low") == "low"
+    assert _max_importance("low", "") == "low"
+    assert _max_importance("", "") == ""
+    assert _max_importance("low", "medium") == "medium"
+    assert _max_importance("medium", "high") == "high"

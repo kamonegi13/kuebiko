@@ -61,6 +61,7 @@ class PatternCase:
     confidence: str
     is_s3: bool
     is_japan: bool
+    has_country: bool = False
     #: salience 順での位置 (小さいほど重い)
     rank: int = 0
     #: プロンプトで渡す安定 id (C1…)。パターン → 注目 → そのほかの順
@@ -178,6 +179,7 @@ def make_case(
         confidence=rep.confidence,
         is_s3=SEVERITY_S3 in merged.severities,
         is_japan=_has_japan_country(merged) or any(j.japan_related for j in members),
+        has_country=bool(merged.countries),
         rank=rank,
         title_from_event=bool(event_title),
         large_magnitude=merged.large_magnitude,
