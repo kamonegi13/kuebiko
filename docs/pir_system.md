@@ -7,40 +7,39 @@
 > 改名はしていない (config key / API path / UI へ波及するため。概念の分離と改名は別の決定)。
 
 CTI doctrine の中心概念 PIR を tool の first-class entity として扱うシステム。
-`config/pir.yaml` を single source of truth とし、triage / routing / synthesis /
-Spotlight を PIR-driven にする。
+**DB (`config_store`, key=`pir`) を single source of truth** とし (`config/delivery/pir.yaml` は初回 seed 専用)、
+synthesis / Spotlight / daily focus / KPI を駆動する (routing への直接注入は無し)。
 
 ## 設計原則
 
 1. **PIR is canonical intent**: description (自然文) が user の意図、structured
    fields は LLM compile された中間表現。description 編集で再 compile 可能。
-2. **Behavior preservation**: migration 直後は全 PIR が `target_channel: auto` /
-   `target_importance: auto` で挿入され、既存挙動 (R1-R5b routing、hardcoded
-   triage prompt) が保たれる。user が編集して explicit channel 設定をして
-   初めて PIR-driven 挙動が活性化。
-3. **Shadow mode**: 期間限定 / tag / weak/exclude signals / 自動提案 etc. の
-   高度機能は UI のみで入力可、logic は未注入 (観察期間で必要性判断)。
+2. **役割分離 (PIR=関心の定義と評価 / routing=配信)**: 配信チャンネルの決定権は routing rules が専属で持つ (`target_channel` は 2026-06-13 に撤去済)。主経路の triage は平らな基準 (`triage_rubric`) を使い、PIR 注入は `force_pir` (geo rescue) のみ。
+3. **Shadow mode**: 期間限定 / tag / weak・exclude signals は 2026-07-23 に撤去済。自動提案など未採用の高度機能のみ据え置き。
 
 ## アーキテクチャ
 
 ```
-config/pir.yaml (yaml SSoT)
+DB config_store (key=pir; config/delivery/pir.yaml は初回 seed 専用)
    │
-   ├─ src/pir/loader.py        yaml ↔ Pydantic (PirConfig, Pir)
-   ├─ src/pir/models.py        schema (Level 2 + Shadow fields)
+   ├─ src/pir/loader.py        yaml/DB ↔ Pydantic (PirConfig, Pir)
+   ├─ src/pir/models.py        schema (match + llm_judge + spotlight)
    ├─ src/pir/compiler.py      LLM 経由 description → structured fields
    ├─ src/pir/evaluator.py     article × PIR の match logic (preview / KPI 共有)
-   ├─ src/pir/integration.py   triage/routing/synthesis への注入 helper
+   ├─ src/pir/integration.py   triage (force_pir) / synthesis への注入 helper
+   ├─ src/pir/article_facts.py 記事ファクトの抽出・正規化
+   ├─ src/pir/signal_match.py  述語ツリーによる signal-first 照合
+   ├─ src/pir/llm_judge.py     概念 PIR の LLM 主題判定層
+   ├─ src/pir/persist.py       DB (config_store) 永続化・版管理
    │
-   ├→ src/tools/article_triage.py: PIR-driven prompt template
-   ├→ src/cti/router.py: R0 (PIR override) 追加
+   ├→ src/tools/article_triage.py: force_pir 時の PIR-driven prompt template
    ├→ src/synthesis/generator.py: prompt に pir_context 注入
    │
    ├─ src/ui/api/pir.py        CRUD + KPI + preview + compile API
-   └─ frontend/src/pages/Pir*.tsx  一覧 / 詳細 / 編集 + Dashboard widget
+   └─ frontend/src/pages/ConfigPage.tsx (SIR タブ) / 脅威状況ページ
 ```
 
-## yaml schema (Level 2 + Shadow)
+## yaml schema (初回 seed / DB 保存形式)
 
 ```yaml
 version: 1
@@ -52,34 +51,25 @@ priorities:
       中国系 APT (Volt Typhoon, ...) の動向を最優先で検知。
     enabled: true                           # on/off
 
-    # Level 2 main: filter
-    strong_signals:
-      keywords: []
-      actors: [Volt Typhoon, APT41, ...]
-      sectors: []
-      countries: [CN]
-      feed_titles: []
+    # signal-first 述語ツリー (match)
+    match:
+      any:
+        - actors: [Volt Typhoon, APT41, ...]
+        - countries: [CN]
 
-    # Level 2: routing (auto = 既存 R1-R5b に委ねる)
+    # 概念 PIR 用 LLM 主題判定 (任意)
+    llm_judge:
+      enabled: false
+      criteria: ""
+
+    # 重要度目安 (配信チャンネルは routing rules が専属決定)
     target_importance: high                 # high | medium | low | auto
-    target_channel: auto                    # alert | brief | watch | japan_watch | grok_daily | auto
 
-    # Level 2: Spotlight
+    # Spotlight
     spotlight:
       enabled: false                        # true で自動 Spotlight 生成
       title: "🇨🇳 中国 APT 動向"
-      window: weekly                        # daily | weekly | monthly
-
-    # Shadow F1: 期間限定 (UI 入力可、logic 未注入)
-    valid_from: null
-    valid_until: null
-
-    # Shadow F2: tag
-    tags: []
-
-    # Shadow F3: weak / exclude signals
-    weak_signals: { keywords: [], actors: [], ... }
-    exclude_signals: { keywords: [], article_types: [] }
+      window: daily                         # 毎日・直近 7 日窓
 
     # 自動メタデータ
     metadata:
@@ -95,28 +85,27 @@ priorities:
 ### 新規 PIR 作成 (UI)
 
 ```
-/app/pir/edit
+/app/config/sir/edit (旧 URL /app/pir/edit は転送)
   Step 1: description 入力 (Level 1、自然文)
   Step 2: [🤖 AI で構造化] click
-  Step 3: LLM (gemma4:26b) が 10-60 秒で structured 生成
+  Step 3: LLM (dialog ティア。既定 gemma4:26b、本番は claudecode:haiku) で structured 生成
   Step 4: 6 カテゴリ別に提示 (検索語彙 / 攻撃主体 / 業界 / 国 / 情報源 / Spotlight)
   Step 5: user が review / chip 追加削除 / confidence dot で確信度確認
   Step 6: [👀 Preview] click で過去 7d match 件数 + サンプル表示
-  Step 7: [Save] → /app/pir/{id} へ遷移
+  Step 7: [Save] → DB (config_store) に版保存し、SIR 管理画面 (`/app/config/sir` 等) へ戻る
 ```
 
-### 既存 hardcoded PIR の migration
+### 既存 hardcoded PIR の migration (歴史記録・現在は DB SSoT のため役目終了)
 
 ```bash
 # preview (実行されない)
 uv run python scripts/migrate_existing_pir.py
 
-# 本実行 (config/pir.yaml に書込み、既存 id は skip)
+# 本実行 (当時の初期投入用。現在は DB SSoT のため新規運用では使わない)
 uv run python scripts/migrate_existing_pir.py --apply
 ```
 
-13 high + 4 medium = 17 PIR が draft として投入され、UI で順次 [承認] 可能。
-全 PIR は `target_channel: auto` なので tool 挙動は変わらない。
+(歴史記録) 当時は 13 high + 4 medium = 17 PIR が draft として初期投入された。現在は DB (`config_store`, key=`pir`) が SSoT。
 
 ### Behavior preservation verification
 
@@ -158,7 +147,7 @@ uv run python scripts/verify_pir_migration.py --n 300    # 本格 (300 件)
 
 ## 関連
 
-- CLAUDE.md §13 "PIR-driven architecture"
+- AGENTS.md §13 "PIR-driven architecture"
 - [pir_signal_first_matching_design.md](pir_signal_first_matching_design.md) —
   照合の signal-first 再設計 (2026-07-22〜23。keyword OR → 意味プロパティ述語ツリー)
 - [pir_concept_llm_judge_design.md](pir_concept_llm_judge_design.md) —

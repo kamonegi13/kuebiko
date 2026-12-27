@@ -16,8 +16,8 @@ Discord に BLUF 形式で投稿する個人運用パイプライン。常駐 We
 - **利用者**: 単独運用 (single-analyst, single-Mac)
 - **稼働環境**: MacBook Pro を常駐サーバとし、ホストネイティブ Ollama (Metal 加速) +
   Docker コンテナ (FastAPI + APScheduler + PostgreSQL) のハイブリッド構成
-- **原則**: 解析・要約・翻訳は**既定でローカル LLM** で完結。外部 LLM (Anthropic) は利用者が
-  モデルティアへ明示割当した場合のみ使用 (ツールが勝手に外部送信しない。embedding は常にローカル)。
+- **原則**: 解析・要約・翻訳は**既定でローカル LLM** で完結。外部 LLM (`anthropic:` / `claudecode:` / 登録接続先) は利用者が
+  ローカル API (`POST /api/v1/model-tiers`) で明示割当した場合のみ使用 (ツールが勝手に外部送信しない。embedding は常にローカル)。
   **中国系 LLM / Embedding は不使用** (中華系 APT を主要監視対象とする CTI 業務の
   サプライチェーン要件)
 
@@ -33,9 +33,10 @@ Grok レポート (IMAP+Playwright) ┘  (trafilatura)   (URL hash +      (能�
 配信は channel の `push` 属性で分岐する: **アラート / 日次ブリーフは Discord push**、
 watch 等の高頻度チャンネルは **Web UI 閲覧専用** (保存のみ)。
 
-LLM は**能力ティア**で使い分ける (下記「モデル設定」):
-per-article 要約・triage・抽出は **fast ティア (MoE, 高速)**、状況総括ナラティブや ACH 等の
-深い推論は **reasoning ティア (Dense, 高品質)**、意味的重複排除は **embedding ティア**。
+LLM は **5 つの能力ティア** で使い分ける (下記「モデル設定」):
+per-article 要約・triage・抽出は **fast ティア**、ACH 等の推論は **reasoning ティア**、
+状況総括・事象ニュース・Spotlight・本文翻訳は **narrative ティア**、分析チャット・検索は **dialog ティア**、
+意味的重複排除は **embedding ティア**。
 
 ---
 
@@ -50,17 +51,18 @@ per-article 要約・triage・抽出は **fast ティア (MoE, 高速)**、状�
 - **PIR 駆動**: Priority Intelligence Requirements を first-class entity として扱い、
   triage の重要度評価・状況総括・PIR スポットライト/デイリーフォーカスを駆動
 - **状況総括 (synthesis)**: 証拠接地 → ACH → 対称 adversarial → 較正確度 → narrative の
-  台帳駆動アセスメント (日次 / 週次 / 月次)
-- **情勢分析 UI**: Intel Graph (状況総括・地図・タイムライン・アクターグラフ)、
+  台帳駆動アセスメント (日次 / 週次。月次は 2026-09-29 廃止)
+- **情勢分析 UI**: 脅威状況・脅威マップ・アクター等の独立画面、
   サイバー×地政学相関、被害状況コレクタ
 - **本文の日本語全訳**: 記事詳細のオンデマンド翻訳 + 毎時の自動バックログ翻訳。
   チャンク単位の resumable 設計で長文・失敗・時間切れから続きを再開
 - **運用コンソール**: 実行履歴・ライブログ (SSE)、背景ジョブの統一制御面、
   死活監視 (各対象画面 + ダッシュボード widget に統合)、
   情報フロー (ルーティング/配信) の可視化と調整
-- **モバイル閲覧**: 閲覧専用インスタンス (write は middleware で 403) を Cloudflare Tunnel で
-  公開。公開面は 3 層 — 匿名=閲覧のみ / Cloudflare Access 認証=運用系 read + ジョブ即時実行 /
-  それ以外の write=ローカル専用 (認証イベントは DB に監査記録)
+- **モバイル閲覧**: 閲覧専用インスタンス (`readonly`, `READ_ONLY=1`) を Cloudflare Tunnel で
+  公開。匿名 GET は `PUBLIC_GET_ALLOWLIST` の 4 系統のみ (default-deny) / Cloudflare Access 認証で
+  全 GET + ジョブ即時実行 + 分析チャット・翻訳 (`READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は DB 系 write も full へ転送、既定 0) /
+  資格情報・モデル割当・ファイル系はローカル専用 (認証イベントは DB に監査記録)
 
 ---
 
@@ -74,9 +76,10 @@ per-article 要約・triage・抽出は **fast ティア (MoE, 高速)**、状�
   │     └─ FastAPI (React SPA を serve) + APScheduler (TZ=Asia/Tokyo)
   ├── Docker: readonly (閲覧専用, READ_ONLY=1)  ← 127.0.0.1:8002 → :8000
   │     └─ write API は middleware が 403 で block
-  ├── Docker: postgres        (PostgreSQL 16, named volume)
+  ├── Docker: postgres        (PostgreSQL 16, named volume `kuebiko_pgdata`)
   ├── Docker: backup          (日次 pg_dump, 14 日 rotation)
-  └── Docker: tunnel   (Cloudflare quick/named tunnel → :8002)
+  ├── Docker: claude-bridge   (Claude Code CLI HTTP sidecar)
+  └── Docker: tunnel          (Cloudflare quick/named tunnel → http://readonly:8000)
 ```
 
 - **UI**: React SPA (`frontend/`, Vite build → `frontend/dist`) + FastAPI JSON API (`src/ui/api/`)
@@ -86,7 +89,7 @@ per-article 要約・triage・抽出は **fast ティア (MoE, 高速)**、状�
   (稼働アプリが開発 git にコミットする anti-pattern は廃止)
 - 非 root 実行 (`USER 1001:1001`)、シークレットは `.env` + 機密マスク
 
-詳細は [CLAUDE.md](./CLAUDE.md) と [docs/](./docs/) を参照。
+詳細は [AGENTS.md](./AGENTS.md) と [docs/](./docs/) を参照。
 
 ---
 
@@ -132,7 +135,7 @@ flowchart TB
 
     subgraph PRODUCT["⑤ 製品層 (射影 / src.digest ほか)"]
         BRIEF["朝・夕ブリーフ<br/>高脅威安全網 + 総括要点 + PIR focus"]
-        WK["週次/月次総括 · recap · PIR spotlight<br/>· 予測 I&amp;W · タクソノミ提案"]
+        WK["週次総括 · recap · PIR spotlight<br/>· 予測 I&amp;W · タクソノミ提案"]
     end
 
     subgraph OUT["⑥ 提示層"]
@@ -170,16 +173,16 @@ flowchart TB
 | 収集 | `src/grok` | Grok レポート取込 (メール URL → DOM 抽出 → JSONL → tweet 単位 briefing) | メール → `Article` → `BriefingMessage` |
 | 収集 | `src/sources` | ソース宣言の SSoT seam (yaml seed → DB config_store) + ransomware.live ingest | yaml/DB → 有効ソース一覧 |
 | 取込 | `src/pipeline` | 取込の一本道 (orchestrator): 取得 → dedup → triage → 要約 → enrich → routing → 投稿 → 永続化。dispatch が pipeline 種別を振り分け | `Article` → `articles` 行 + Discord 投稿 |
-| 意味付け | `src/cti` | CTI ドメイン知識 (約 40 モジュール): triage/routing 規則・IOC 抽出+LLM 検証・actor 正規化+MITRE 同期・主題アクター判定 (subject_actor、言及≠主題)・国家系 doctrine (日本標的/事前配置/非国家系 family)・分析軸 (intent/技術/日付)・japan_relevance・victim/sector 正規化・STIX 2.1・dedup_key・地理 geocoder | 記事本文 → 構造化メタデータ |
+| 意味付け | `src/cti` | CTI ドメイン知識 (約 100 モジュール): triage/routing 規則・IOC 抽出+LLM 検証・actor 正規化+MITRE 同期・主題アクター判定 (subject_actor、言及≠主題)・国家系 doctrine (日本標的/事前配置/非国家系 family)・分析軸 (intent/技術/日付)・japan_relevance・victim/sector 正規化・STIX 2.1・dedup_key・地理 geocoder | 記事本文 → 構造化メタデータ |
 | 意味付け | `src/pir` | PIR (情報要求) の compile (自然文→構造) / 記事×PIR 評価 (inline + 夜間 rebuild、actors/actor_nations は主題ゲート + 国家系限定) / synthesis への文脈供給 | PIR 定義 → `article_entities(pir)` |
 | 状態・評価 | `src/assessment` | **情勢台帳** (situations/revisions/evidence): 決定論割当 → 未読キュー → 増分 ACH → 対称検証 → revision 永続化 → Estimate 射影。常設情報要求 (standing posture)・salience・予測 I&W lifecycle | `articles` → 台帳 → `Estimate` |
 | 状態・評価 | `src/synthesis` | 状況総括の生成: grounded (証拠接地 ACH / adversarial / 較正確度 / narrative 射影) + 収集完了後の auto-trigger | 台帳/記事 → `status_synthesis` |
 | 製品 | `src/digest` | 朝・夕ブリーフ合成 (高脅威 Recall 安全網 + 総括要点 + PIR daily focus + Web リンク)・週次 recap (deep-dive) | DB 集約 → `daily_briefs` + Discord 1 通 |
-| 製品 | `src/spotlight` / `src/taxonomy` / `src/forecast` | PIR 縦断 narrative (週次) / 分類辞書の改善提案 (人承認キュー) / 予測分析の API サービス | DB → 各テーブル |
+| 製品 | `src/spotlight` / `src/taxonomy` / `src/forecast` | PIR 縦断 narrative (毎日・直近 7 日窓) / 分類辞書の改善提案 (人承認キュー) / 予測分析の API サービス | DB → 各テーブル |
 | 対話 | `src/assistant` / `src/search` | 分析チャット (plan→接地回答、read-only ツール) / entity facet 検索 | 質問 → 接地回答 / 検索結果 |
-| 提示 | `src/ui` + `frontend/` | FastAPI (30+ JSON API + WebSocket) + React SPA (ダッシュボード / News / Intel Graph / 台帳 / 情報フロー / ジョブ管理 / 設定編集)。脅威アクターのミッション脅威評価 (関連度×能力の透明ティア、90d 決定論) + 週次供給網監査 (fill-rate / routing ルール発火) | DB → 画面 |
+| 提示 | `src/ui` + `frontend/` | FastAPI (30+ JSON API + WebSocket) + React SPA (ダッシュボード / News / 脅威状況・脅威マップ・アクター / 台帳 / 情報フロー / ジョブ管理 / 設定編集)。脅威アクターのミッション脅威評価 (関連度×能力の透明ティア、90d 決定論) + 週次供給網監査 (fill-rate / routing ルール発火) | DB → 画面 |
 | 基盤 | `src/storage` | PG16 (SQLite fallback) への統一アクセス: run_history facade (runs/articles/dedup/synthesis/knowledge) + config_store (運用 config の DB SSoT・版履歴) + dialect 自動翻訳 | — |
-| 基盤 | `src/scheduler` | APScheduler ラッパ + JobDef registry (pipeline/bespoke/reactive の統一制御面、メタ=コード所有・schedule=DB) | — |
+| 基盤 | `src/scheduler` | APScheduler ラッパ + JobDef registry (pipeline / bespoke / reactive / chain (`hourly-collect` / `hourly-upkeep`) の統一制御面、メタ=コード所有・schedule=DB) | — |
 
 ### ① 取込パイプラインのステップ (`run_pipeline` — 収集系 3 pipeline が通る唯一の経路)
 
@@ -187,9 +190,9 @@ flowchart TB
 |---|---|---|---|
 | 1 | 取得 | `source_router` → 各 `ArticleSource` | → `list[Article]`。RSS は取得段階で seen URL を除外 (収集飢餓防止)。feed 死活を `source_fetch_health` に記録 |
 | 2 | URL dedup | `pipeline/filters` + `dedup_seen_urls` | URL 正規化 SHA-256 のバルク照合。重複は終端 |
-| 3 | 意味的 dedup | `filters` + `article_embeddings` | hard (0.92/168h) → cluster (0.82/48h) → batch 内。embedding 未設定時は graceful 無効 |
-| 4 | triage | `tools/article_triage` (fast LLM) | PIR 定義を動的注入して high/medium/low。keep 対象外は既読化=終端。**LLM 失敗は medium fail-open (Recall 優先)** |
-| 5 | 記事処理 | `pipeline/briefing` | 本文抽出 → 要約・翻訳 (`SummaryOutput`) → 論調・分析軸・IOC (regex+LLM 検証、LLM 経由の IOC にも本文経路の関門)・**TTP は本文で裏付けられるものだけ** (`cti/ttp_evidence`、`TTP_EVIDENCE_GATE`)・actor 辞書照合 → `BriefingMessage` |
+| 3 | 意味的 dedup | `filters` + `article_embeddings` | hard (0.92/168h) → cluster (0.79 または 0.82、pipeline 別。本番は入口の cluster skip をしない) → batch 内。embedding 未設定時は graceful 無効 |
+| 4 | triage | `tools/article_triage` (fast LLM) | 平らな基準 (`triage_rubric`) で high/medium/low。keep 対象外は既読化=終端。**LLM 失敗は medium fail-open (Recall 優先)** |
+| 5 | 記事処理 | `pipeline/briefing` | 本文抽出 → 要約・翻訳 (`SummaryOutput`) → 論調・分析軸・IOC (regex+LLM 検証、LLM 経由の IOC にも本文経路の関門)・**TTP は本文で裏付けられるものだけ** (`cti/ttp_evidence`、常時適用)・actor 辞書照合 → `BriefingMessage` |
 | 6 | routing | `cti/routing_signals` → `cti/router` | `RoutingSignals` → `RoutingDecision` (channel + rule_id + 理由)。優先層 (japan/KEV/APT) → 衛生層 → importance 層 |
 | 7 | 投稿 | `pipeline/publish` + `discord_publisher` | 投稿前 dedup ゲート (dedup_key / CVE / content) → **channel の `push=false` なら Discord せず DB のみ (web-only)**。過去分の取り直しは `PIPELINE_WEB_ONLY=1` で全 channel を web-only に → STIX 2.1 添付 (`cti/stix`)・続報アノテート |
 | 8 | 永続化 | `pipeline/persistence` | 永続化直前に**主題アクター判定** (title 決定論 + summarizer 既存 primary_actor の辞書解決、言及≠主題。LLM 経路では機関を主題にしない) を一元実行 → `articles` (importance/routing 判定/分析軸/victim/subject_actor…) + `article_entities` (actor/cve/ioc/malware/pir/mention…) + 本文 |
@@ -248,35 +251,32 @@ flowchart LR
 - 分類 (importance) と配信 (channel/push) の断絶は高脅威安全網が保証する
   (high は必ず日次通読に載る)。
 
-### 背景ジョブ一覧 (JobDef registry が SSoT / UI「実行管理」で制御)
+### 背景ジョブ一覧 (JobDef registry が SSoT / UI「ジョブ管理」で制御)
 
-> **実行時刻の SSoT は DB (UI「実行管理」の schedule)** — 本表は既定サイクルの目安のみ記す
-> (時刻を文書に複製すると実スケジュールと乖離するため)。
+> **実行時刻の SSoT は DB (UI「ジョブ管理」の schedule)** — 本表は既定サイクルの目安のみ記す
+> (時刻を文書に複製すると実スケジュールと乖離するため)。毎時系ジョブは `hourly-collect` / `hourly-upkeep` チェーンの段として直列実行される (単独発火は OFF)。
 
 | ジョブ | 種別 | 既定サイクル | 実体 | 出力先 |
 |---|---|---|---|---|
-| direct-rss-fetch | pipeline | 毎時 | run_pipeline (rss) | articles + 即時 Discord |
-| web-scraper-watchers | pipeline | 毎時 | run_pipeline (scraper cluster) | 同上 |
-| body-refetch-backlog | bespoke | 毎時 | 切り株本文の全文再取得 + 再エンリッチ | articles (body 差替え) |
-| body-translate-backlog | bespoke | 毎時 | 未訳本文の自動日本語訳 (チャンク resumable) | articles.body_ja |
-| pir-judge-hourly | bespoke | 毎時 | PIR 主題判定の増分評価 | article_entities (pir) |
-| grok-briefing | pipeline | 朝 | run_pipeline (grok_email) | articles + Discord |
+| hourly-collect | chain | 毎時 (:00) | `direct-rss-fetch` → `web-scraper-watchers` → `grok-briefing` → `eventnews-hourly` → `eventnews-merge` 等を直列実行 | articles / event_items + 即時 Discord |
+| hourly-upkeep | chain | 毎時 (:30) | `body-refetch-backlog` / `body-translate-backlog` / `pir-judge-hourly` / `severity-axes` / `ledger-reassess` / `embedding-backfill` 等を直列実行 | articles / situation_revisions |
 | morning-brief | pipeline (heavy) | 朝 06:30 帯 | 総括 + PIR focus + 高脅威 → 1 通 | status_synthesis / daily_briefs / #brief |
 | evening-brief | pipeline (heavy) | 夕 19:30 帯 | 総括 + 高脅威 (PIR なし) | 同上 |
 | ransomware-live-ingest | bespoke | 3h 毎 | 被害公表 ingest | articles (JP は #japan_watch) |
+| kev-refresh | bespoke | 日次 | CISA KEV 更新 | vulnerabilities |
+| graph-edges-daily | bespoke | 日次 (深夜帯) | 関係グラフエッジ更新 | graph_edges |
 | daily-maintenance | bespoke | 日次 (深夜帯) | retention purge (本文は既定で消さない、`BODY_PURGE_DAYS`) ほか DB 保守 | — |
 | pir-entity-rebuild | bespoke | 日次 (深夜帯) | 記事×PIR の夜間 reconcile | article_entities (pir) |
-| ledger-deep-review | bespoke | 日次 (深夜帯) | 台帳 ACH の夜間精査 (再評価飢餓の解消) | situation_revisions |
-| actor-history-distill | bespoke | 日次 (深夜帯) | アクター行動史の月次期間行を蒸留 | actor_observed_profile |
+| pir-spotlight | pipeline | 毎日 (直近 7 日窓) | PIR 縦断 narrative | pir_spotlight (web-only) |
+| actor-history-distill | bespoke | 週次 (月) | アクター行動史の月次期間行を蒸留 | actor_observed_profile |
 | ua-health-check | bespoke | 日次 (深夜帯) | 取得 UA の自己修復 (block されたソースの再試験) | fetch_policy 状態 |
-| daily-heartbeat | bespoke | 朝 | 稼働サマリ + 沈黙 feed + 被覆番兵 | #ops (dead-man's switch) |
+| daily-heartbeat | bespoke | 朝 | 稼働サマリ + 所見 / 沈黙 feed / 被覆番兵 | #ops (dead-man's switch) |
 | weekly-recap | pipeline | 週次 (深夜帯) | deep-dive digest (168h) | weekly_recaps / #brief |
 | weekly-status-synthesis | pipeline | 週次 (深夜帯) | 週次総括 + 予測 indicator snapshot | status_synthesis / forecast_indicators / #brief |
-| monthly-status-synthesis | pipeline | 月次 (深夜帯) | 月次総括 | status_synthesis / #brief |
-| pir-spotlight | pipeline | 週次 (深夜帯) | PIR 縦断 narrative | pir_spotlight (web-only) |
 | weekly-taxonomy-review | pipeline | 週次 (深夜帯) | 分類辞書の改善提案 | taxonomy_review_proposals (UI 承認) |
 | mitre-actor-sync | pipeline | 週次 (深夜帯) | MITRE → actor 辞書同期 (追加=自動 / 衝突=人承認) | actor_aliases.yaml + actor_update_proposals |
 | weekly-fill-rate-audit | bespoke | 週次 (朝) | タグ被覆 + routing ルール発火の急落・空振り検知 (決定論) | #ops (必ず 1 通) |
+| weekly-goldset-eval | bespoke | 週次 | 固定正解セットの定期評価 | eval_runs |
 | job-recovery-watchdog | bespoke | 30 分毎 | 周期ジョブの成功実績を検査し自動再実行 (3 回 cap) | — |
 | auto-trigger-synthesis | reactive | 収集完了後 (debounce 6h) | daily 総括の near-realtime 更新 | status_synthesis |
 
@@ -309,12 +309,11 @@ readonly インスタンスは scheduler を起動しない (二重発火防止)
    高脅威安全網 (分類と配信の意味的整合)。
 5. **正直さの強制**: 接地件数・未評価件数・確度上限・落選理由・沈黙 feed を隠さず開示。
    最終保証は「機械が客観」ではなく**推論の可視化** (証拠・ACH 行列を UI で人間が検められる)。
-6. **物理的な安全境界**: 認証ではなく構造で守る — 127.0.0.1 バインド、write 不能な
-   readonly インスタンスのみ外部公開、LLM は全てローカル。
+6. **安全境界**: 127.0.0.1 バインド、`readonly` インスタンス + Cloudflare Access JWT 検証 (`PUBLIC_GET_ALLOWLIST` default-deny、`READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は許可された DB 系 write のみ full へ転送)、LLM は既定ローカル・明示割当時のみ外部。
 
 既知の限界 (意図的な受容):
 単一ノード運用 (PG / Ollama が単一障害点、日次 pg_dump で回復) / LLM 処理は
-30 分 timeout 予算内の直列実行 / 認証なし (境界防御のみ) / robots.txt 未尊重 (個人利用・
+pipeline 別 timeout 予算 (既定 1800s、override: synthesis 2400s / recap 2700s / spotlight 6000s) 内の直列実行 / robots.txt 未尊重 (個人利用・
 要約+引用 URL のみ配信)。
 
 ---
@@ -333,13 +332,18 @@ readonly インスタンスは scheduler を起動しない (二重発火防止)
 
 ### 推奨モデル (能力ティア既定)
 
-| ティア | 既定モデル | 用途 |
+コード既定 (`BUILTIN_MODEL_TIERS`) は `src/tools/model_registry.py` の `RESIDENT_SLOTS` (S 枠 / N 枠) から導かれる。
+
+| ティア | 既定モデル (BUILTIN) | 用途 |
 |---|---|---|
-| `reasoning` | `gemma4:31b` (Dense) | 状況総括 narrative / ACH / adversarial / PIR spotlight |
-| `fast` | `gemma4:26b` (MoE) | 記事要約・翻訳 / triage / detect-new / 抽出 / 対話系 |
+| `reasoning` | S 枠 (`kuebiko-sft:s27det28c` 相当、公開モデルでは `gemma4:31b` 等) | ACH / adversarial |
+| `narrative` | N 枠 (`kuebiko-sft:n21b_sft` 相当、公開モデルでは `gemma4:31b` 等) | 状況総括 / 事象ニュース / PIR spotlight / 本文翻訳 |
+| `fast` | S 枠 (`kuebiko-sft:s27det28c` 相当、公開モデルでは `gemma4:26b` 等) | 記事要約 / triage / detect-new / 抽出 |
+| `dialog` | `gemma4:26b` (本番は `claudecode:haiku` 等を外部割当可) | 分析チャット / 検索 / PIR compile |
 | `embedding` | `snowflake-arctic-embed2` | 意味的重複排除・検索 |
 
-> 中国系モデル (Qwen / DeepSeek / GLM / bge- / m3e 等) は 3 層 whitelist で除外 (CLAUDE.md §4)。
+> 中国系モデル (Qwen / DeepSeek / GLM / bge- / m3e 等) は 3 層 whitelist で除外 (AGENTS.md §4)。
+> 自製 SFT モデル (`kuebiko-sft:*`) は公開 pull できないため、初回導入時は公開モデル (`gemma4:31b` / `gemma4:26b` / `snowflake-arctic-embed2`) を pull し、起動後にローカル API (`POST /api/v1/model-tiers`) で各ティアに割り当てる。
 
 ---
 
@@ -350,7 +354,7 @@ readonly インスタンスは scheduler を起動しない (二重発火防止)
 git clone https://github.com/kamonegi13/kuebiko.git kuebiko
 cd kuebiko
 
-# 2. ホスト側 Ollama とモデル
+# 2. ホスト側 Ollama とモデル (初回導入用の公開モデル)
 brew install ollama && brew services start ollama
 ollama pull gemma4:31b
 ollama pull gemma4:26b
@@ -367,15 +371,20 @@ vim .env
 # 5. ビルド & 起動 (app + readonly のみ。tunnel を触らない = URL 安定)
 docker compose up -d --build kuebiko readonly
 
-# 6. 管理画面
+# 6. 初回モデル割当 (自製 SFT モデルが無い環境では pull した公開モデルを API で割当)
+curl -s -X POST http://127.0.0.1:8001/api/v1/model-tiers \
+  -H 'Content-Type: application/json' \
+  -d '{"tiers":{"reasoning":"gemma4:31b","narrative":"gemma4:31b","fast":"gemma4:26b","dialog":"gemma4:26b","embedding":"snowflake-arctic-embed2"}}'
+
+# 7. 管理画面
 open http://127.0.0.1:8001/
 
-# 7. (任意) Grok 取得の認証 cookie を普段使い Chrome から抽出
+# 8. (任意) Grok 取得の認証 cookie を普段使い Chrome から抽出
 #    ※ Playwright ログインは Cloudflare に弾かれるため cookie 抽出が正解
 uv run python scripts/grok_extract_cookies.py
 ```
 
-- モデルの変更は **Web UI「設定 → モデル」タブ** で行う (DB 版履歴つき、再起動不要)。
+- モデルの割当変更は評価の後に **ローカル API (`POST /api/v1/model-tiers`)** で行う (DB 版履歴つき、再起動不要。Web UI「設定 → モデル」タブは表示専用、接続先のみ画面編集可)。
   初回起動時はコードの既定 (BUILTIN) から DB に seed される。
 - PostgreSQL / バックアップ / モバイルトンネルの詳細は
   [docs/deployment.md](./docs/deployment.md) と [docs/mobile-access.md](./docs/mobile-access.md)。
@@ -391,12 +400,12 @@ uv run python scripts/grok_extract_cookies.py
 | ダッシュボード | 実行成否・投稿件数・LLM 応答時間・PIR カバレッジ等の KPI 概観 |
 | ニュース / 検索 | 記事の閲覧と entity facet 検索 (CVE / actor / PIR / vendor 等) |
 | 週次深掘り | 速報で扱わなかったが知っておくべき記事を週ごとに主題で束ねた解説 + 選んだ記事と得点 (`/app/deep-dive`) |
-| Intel Graph | 状況総括 (synthesis) / 地図 / タイムライン / アクターグラフ |
-| PIR 管理 | Priority Intelligence Requirements の CRUD + KPI + LLM 支援 compile |
+| 脅威状況 / アクター / 脅威マップ | 状況総括 (synthesis)・PIR スポットライト・脅威アクター・地理マップの独立ページ |
+| SIR 管理 | 情報要求 (内部キー `pir`) の閲覧は脅威状況、編集は `/app/config/sir/edit` (KPI + LLM 支援 compile) |
 | ソース管理 | RSS / sitemap / HTML スクレイパの追加・有効化 (ビジュアルセレクタ付き) |
 | 情報フロー | ルーティング規則・チャンネル・プロダクト配信の可視化と編集 |
-| 実行管理 | 背景ジョブの統一コンソール (スケジュール / 有効化 / 手動実行 / 実行履歴) |
-| 設定 | **接続タブ (既定)** = webhook/IMAP/LLM/tunnel の初期設定ワンストップ。ほか `config/*.yaml`・プロンプト・**モデルティア/接続先**・システム (ログレベル/TZ) |
+| ジョブ管理 | 背景ジョブの統一コンソール (`/app/schedule`: スケジュール / 有効化 / 手動実行 / 実行履歴) |
+| 設定 | **接続タブ (既定)** = webhook/IMAP/LLM/tunnel の初期設定ワンストップ。ほか `config/*.yaml`・プロンプト・**モデル (表示専用 / 接続先のみ編集可)**・システム (ログレベル/TZ) |
 | 死活監視 | 各対象画面に統合 — チャンネル疎通=情報フロー / IMAP=購読ソース / LLM=モデルタブ + ダッシュボード widget (専用ページは廃止) |
 
 編集は allowlist + pydantic 検証 + atomic write。運用 config は DB に版保存され、`.bak` /
@@ -408,14 +417,15 @@ config-history から revert 可能。
 
 APScheduler + JobDef registry が駆動する。**全ジョブの一覧・スケジュール・データ源は
 上記「[ツールの構造](#ツールの構造-モジュールと情報フロー)」の背景ジョブ表を参照**
-(スケジュールは UI「実行管理」で調整可、既定は JST)。
+(スケジュールは UI「ジョブ管理」で調整可、既定は JST)。
 
 ---
 
 ## モデル設定 (能力ティア)
 
 `src/tools/model_tiers.py` が **step → 能力ティア** を決め (コード所有)、ユーザは
-**ティア → 実モデル** を UI で割り当てる。per-step のモデル割当は UI に出さない (誤設定防止)。
+**ローカル API (`POST /api/v1/model-tiers`)** で **ティア → 実モデル** (および必要時の step 上書き) を割り当てる。
+Web UI「設定 → モデル」タブは解決済み割当の表示専用 (接続先のみ編集可)。
 
 - runtime の SSoT は DB (`config_store` key `model_tiers`)、bootstrap 既定はコードの
   `BUILTIN_MODEL_TIERS`。`.env` はモデル選択に関与しない。
@@ -445,15 +455,15 @@ cd frontend && npx tsc --noEmit     # 型チェック
 uv run uvicorn src.ui.app:app --host 127.0.0.1 --port 8001 --reload
 ```
 
-コーディング規約・テスト方針・セキュリティ要件は [CLAUDE.md](./CLAUDE.md) を参照
+コーディング規約・テスト方針・セキュリティ要件は [AGENTS.md](./AGENTS.md) を参照
 (型ヒント必須 / immutable 優先 / 80% カバレッジ目標 / 中国系モデル禁止 等)。
 
 ---
 
 ## セキュリティ
 
-- **認証は実装しない**。防御は境界 (127.0.0.1 バインド + network 隔離) で行う (CLAUDE.md §12)
-- 閲覧専用インスタンス (`:8002`, `READ_ONLY=1`) の write API は middleware が **403** で構造的に block
+- **127.0.0.1 バインド + Cloudflare Access JWT 検証** (`readonly` 公開面、AGENTS.md §12)
+- 閲覧専用インスタンス (`:8002`, `READ_ONLY=1`) は匿名 GET を `PUBLIC_GET_ALLOWLIST` に限定し、write API は例外 (分析チャット・記事翻訳・認証済みジョブ即時実行 proxy、および `READ_ONLY_ALLOW_REMOTE_WRITE=1` 時の許可 DB 系 write 転送) を除き **403** で遮断
 - シークレットはコードにハードコードせず `.env` (gitignore)。ログ / UI レスポンスは機密マスク
 - 記事本文・認証情報・webhook URL 等をログ・コミットに出さない
 

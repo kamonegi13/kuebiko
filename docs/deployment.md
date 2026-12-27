@@ -12,14 +12,13 @@ CTI Briefing Pipeline の Docker ベース運用ガイド。
 
 - macOS (Intel / Apple Silicon どちらでも可)
 - **Ollama がホストネイティブで稼働** (`brew services start ollama`)
-  - `ollama list` で `gemma4:31b` (または暫定 `gemma3:27b`) が見える
+  - `ollama list` で常駐モデル (S 枠 / N 枠、`src/tools/model_registry.py` の `RESIDENT_SLOTS`)、`gemma4:26b`、`snowflake-arctic-embed2` が見える
   - Metal 加速のためコンテナ化はしない
 - **Docker ランタイム** のいずれか:
   - **OrbStack** (推奨): Apple Silicon ネイティブ、起動 2 秒、メモリ ~200MB
   - **Colima**: `brew install colima && colima start`
   - **Docker Desktop**: 商用ライセンスに注意
 - `.env` が記入済み (`.env.example` からコピー。Discord webhook 5 本 + `POSTGRES_PASSWORD` が必須)
-- ホストに `git` (UI からの auto-commit 用)
 
 ### Claude Code サブスク連携 (任意、2026-07-24 sidecar 化)
 
@@ -114,8 +113,8 @@ curl -s http://127.0.0.1:8001/api/health | jq
 
 ### 5.3 即時実行 (UI から)
 
-ブラウザで `/runs` → 「dry-run」をチェックして「実行」。
-ライブログがそのまま画面に流れる。dry-run で内容を確認してから本番投稿する。
+ブラウザで `/app/schedule` (ジョブ管理) → 対象ジョブの「今すぐ実行」を押す。
+ライブログがそのまま画面に流れる。dry-run で内容を確認したい場合は下の CLI を使う。
 
 ### 5.4 即時実行 (CLI から、コンテナ外で開発時)
 
@@ -140,7 +139,7 @@ docker compose logs kuebiko | jq 'select(.event=="pipeline_complete")'
 docker compose logs kuebiko | jq 'select(.event=="ollama_response") | {duration: .duration_seconds, tokens: .output_tokens}'
 ```
 
-履歴の検索性は **PostgreSQL (`postgres` コンテナ、named volume `kuebiko_pgdata`)** で確保。Web UI の `/history` タブから閲覧。
+履歴の検索性は **PostgreSQL (`postgres` コンテナ、named volume `kuebiko_pgdata`)** で確保。Web UI の `/app/history` から閲覧。
 
 ---
 
@@ -168,19 +167,19 @@ atomic save 等で inode が変わった) ときは、1 ファイル bind mount 
 `kuebiko`・`readonly`・`claude-bridge` を作り直す** (`scripts/deploy_app.sh --with-bridge`)。
 
 ### 7.2 `config/*.yaml`
-Web UI の `/config` (yaml タブ) から編集。pydantic スキーマで検証してから保存。
+Web UI の `/app/config` (設定ファイルタブ) から編集。なお主要な運用 config (routing / channels / PIR / sources / model_tiers 等) は **DB (`config_store`) が SSoT** で、YAML は初回 seed 専用 (初回 seed 後の YAML 直編集は対象キーに反映されない)。
 
 ### 7.3 `prompts/*.j2`
-Web UI の `/config#prompts` から編集。保存前に dry-run プレビューが可能。
+Web UI の `/app/config#prompts` から編集。保存時は atomic write + `.bak` が作られる。
 
 ### 7.4 反映タイミング
 - `.env`: **原則 即時反映** (AppConfig が request ごとに再読込)。例外:
   `LOG_LEVEL` はアプリ本体のログ出力にはコンテナ再起動まで反映されない (保存後に
   起動するパイプライン subprocess には反映される)。`TIMEZONE` は表示系のみ即時、
   スケジューラの cron 解釈は Asia/Tokyo 固定
-- `config/*.yaml`: 次回 `run_pipeline()` 呼び出し時に再ロード
-- `prompts/*.j2`: 次回 `run_pipeline()` 呼び出し時に再ロード
-- スケジュール (cron 時刻): UI の `/schedule` から即時反映
+- `config/*.yaml`: DB SSoT 以外のファイル (bespoke 設定等) は次回実行時に再ロード。DB SSoT の対象キーは初回 seed 専用のため UI / API 経由で変更する
+- `prompts/*.j2`: 次回実行時に再ロード
+- スケジュール (実行時刻): UI の `/app/schedule` から即時反映
 
 ---
 
@@ -198,8 +197,8 @@ APScheduler は `coalesce=True` + `misfire_grace_time=3600` で **1 時間以内
 - `pmset repeat wake` は AC 接続で常時通電している環境では不要（持ち出しやスリープ運用で定時起床させたい場合のみ任意で設定）。
 
 ```bash
-# (任意: スリープ運用時のみ) 毎日 04:55 に Mac を Wake させる (要 sudo)
-sudo pmset repeat wake MTWRFSU 04:55:00
+# (任意: スリープ運用時のみ) 毎日 06:25 に Mac を Wake させる例 (朝ブリーフ 06:30 前、毎時収集あり。要 sudo)
+sudo pmset repeat wake MTWRFSU 06:25:00
 pmset -g sched   # 確認
 ```
 
@@ -209,12 +208,10 @@ pmset -g sched   # 確認
 
 ```bash
 git pull
-docker compose build
-docker compose up -d
+bash scripts/deploy_app.sh
 ```
 
-依存関係に変更があった場合は build が走る。Phase 5 の責務別パッケージ
-再構成までは API 互換性は保たれる想定。
+依存関係に変更があった場合は自動でイメージ build が走る (`kuebiko` と `readonly` のみ更新し、`tunnel` を再作成しない)。
 
 ---
 
@@ -243,14 +240,9 @@ docker compose logs kuebiko | tail -50
 ### 10.4 Discord 投稿が `webhook 投稿失敗: HTTP 401`
 - webhook URL が再生成された可能性
 - Discord チャンネル設定 → 連携サービス → ウェブフックで URL を確認
-- Web UI の `/config` で `.env` を更新
+- Web UI の「情報フロー」または「設定 → 接続」タブで webhook URL を更新
 
-### 10.5 git auto-commit が失敗 (UI からの設定編集後)
-- `.git` ボリュームがマウントされているか確認
-- コンテナ内の git ユーザ設定: `docker compose exec kuebiko git config --global user.email cti@local`
-  (デフォルトは UID 1001 のホスト側 git config を継承)
-
-### 10.6 文字化け (CJK)
+### 10.5 文字化け (CJK)
 - compose の `LANG=ja_JP.UTF-8` が有効か `docker compose exec kuebiko locale` で確認
 
 ### 10.7 Phase 2: Grok pipeline で「matched: 0」になる
@@ -379,7 +371,7 @@ Cloudflare の Block は ASN/IP reputation に基づくことが多い:
 
 ```bash
 docker compose down
-docker rmi kuebiko:latest
+docker rmi kuebiko:latest kuebiko-claude-bridge:latest kuebiko-tunnel:latest
 rm -rf data/ logs/  # 履歴も全削除する場合のみ
 ```
 
@@ -389,9 +381,9 @@ rm -rf data/ logs/  # 履歴も全削除する場合のみ
 
 ## 12. 注意
 
-- **失敗時の自動リトライはしない** (誤投稿リスク回避)。失敗した日は次の cron に持ち越し
+- **周期ジョブの復旧**: 失敗・取りこぼし時は `job-recovery-watchdog` による自動再実行 (上限あり) が働く。単発の誤投稿リスク回避は URL/本文重複排除と dedup ゲートで担保する
 - **構造化ログは stdout のみ**。ファイルに書かない (12-Factor、Docker logs に流れる)
-- **編集 allowlist**: `prompts/*.j2`, `config/*.yaml`, `.env` 以外は Web UI から編集不可 (CLAUDE.md §12)
+- **編集 allowlist**: `prompts/*.j2`, `config/*.yaml`, `.env` 以外は Web UI から編集不可 (AGENTS.md §12)
 - **127.0.0.1 のみバインド**。LAN/外部公開は `docker-compose.yml` の `ports` を変更しない限り発生しない
 
 ## OrbStack 無応答の自動復旧 watchdog (2026-08-02)
@@ -422,7 +414,7 @@ tail -f data/host_watchdog/watchdog.log                           # ログ
 ゼロ (Docker イメージにも compose にもジョブレジストリにも入っていない)。
 
 5 分間隔で `docker ps` の応答性を見る。誤爆すると in-flight のパイプラインを殺すため、
-安全弁を 4 つ持つ:
+安全弁を 6 つ持つ:
 
 | 安全弁 | 目的 |
 |---|---|

@@ -12,21 +12,22 @@
 
 本再設計で:
 - step → ティアの写像を **1 レジストリ** (`STEP_REGISTRY`) に集約 (散在参照を撲滅)。
-- ティア → 実モデルは **DB (config_store) を SSoT** とし UI で編集可 (再起動不要)。
-- ユーザに「どの処理がどのモデルを使うか」を意識させない (per-step 割当は UI に出さない)。
+- ティア → 実モデルは **DB (config_store) を SSoT** としローカル API (`POST /api/v1/model-tiers`) で編集 (再起動不要。UI「設定 → モデル」タブは 2026-10-24 から表示専用)。
+- 必要時の step 別上書き (`step:<step名>`) も API で指定でき、`GET /api/v1/model-tiers` と画面で処理ごとの解決済みモデルを表示する。
 
-## 2. ティアは 3 つ (reasoning / fast / embedding)
+## 2. ティアは 5 つ (reasoning / narrative / fast / dialog / embedding)
 
-| ティア | 実体 (現) | 担う step | 根拠 |
+| ティア | 既定 (BUILTIN) | 担う step | 根拠 |
 |---|---|---|---|
-| `reasoning` | Dense 31B | status synthesis narrative / 台帳 ACH / adversarial (`SYNTHESIS_NARRATIVE`) + PIR spotlight (`PIR_SPOTLIGHT`, 本番 31b 踏襲) | 深い多段推論・低頻度・品質律速 |
-| `fast` | MoE 26B | 記事要約・翻訳, triage, detect-new, 抽出, digest deep-dive, PIR focus/compile, actor訳, 対話系 (検索/selector) | 高スループット・大量入力・実用品質 |
-| `embedding` | snowflake-arctic-embed2 | 意味的重複排除・検索 (`EMBED`) | 別モダリティ |
+| `reasoning` | S 枠 (`kuebiko-sft:s27det28c`、`RESIDENT_SLOTS["S"]`) | 台帳 ACH / adversarial 等の推論 | 構造化推論 |
+| `narrative` | N 枠 (`kuebiko-sft:n21b_sft`、`RESIDENT_SLOTS["N"]`) | 状況総括 / 事象ニュース / PIR spotlight / 本文・見出し翻訳 | 長文・日本語品質律速 |
+| `fast` | S 枠 (`kuebiko-sft:s27det28c`、`RESIDENT_SLOTS["S"]`) | 記事要約, triage, detect-new, 抽出, PIR focus | 高スループット・大量入力 |
+| `dialog` | `gemma4:26b` (本番は `claudecode:haiku` 等) | PIR compile, selector 提案, 精密検索, 分析チャット | 対話・低頻度 |
+| `embedding` | `snowflake-arctic-embed2` | 意味的重複排除・検索 (`EMBED`) | 別モダリティ |
 
-### 「3 で十分か」の検討 (4 ティア案を steelman して却下)
+### (歴史記録) 導入時の 3 ティア検討 (2026-07-08)
 
-全 step→model バインディング (バッチ 11 + 対話 4) を実データで棚卸しした結果、能力クラスは実質この
-3 つに収束する。`fast` を「要約 (品質重視) / triage (選別のみ)」に割る 4 ティア案を検討したが:
+初期導入時は 3 ティア (`reasoning` / `fast` / `embedding`) で開始し、その後の運用需要により `dialog` (2026-07-19) と `narrative` を分離して現行の 5 ティアへ拡張した。以下は当時の検討記録:
 
 - (a) 現状 triage も要約も同じ 26B で運用され、**分離要求の実シグナルが無い**。
 - (b) detect-new を極小モデル (8B 等) に落とすと本プロジェクトの核心 **Recall** を毀損する。
@@ -78,10 +79,8 @@ telechat/xverse) を追加して網羅性を上げた (より制限的な方向�
 
 - config key `model_tiers` (config_store DB、版履歴)。`channels` / `product_routing` と同型
   (BUILTIN を base に DB で上書き、`.env`/yaml を runtime の正にしない)。
-- **bootstrap 既定 = コードの `BUILTIN_MODEL_TIERS`** (`reasoning=gemma4:31b` / `fast=gemma4:26b` /
-  `embedding=snowflake-arctic-embed2`)。**`.env` はモデル選択に一切関与しない** (2026-07-08 に
-  MAIN/SYNTHESIS/EMBED/EXTRACT/SPOTLIGHT スロットを config_loader・env_editor・.env・.env.example
-  から完全撤去)。
+- **bootstrap 既定 = コードの `BUILTIN_MODEL_TIERS`** (`src/tools/model_registry.py` の `RESIDENT_SLOTS` から導出: S 枠=`kuebiko-sft:s27det28c` (fast/reasoning)、N 枠=`kuebiko-sft:n21b_sft` (narrative)、`dialog=gemma4:26b`、`embedding=snowflake-arctic-embed2`)。**`.env` はモデル選択に一切関与しない** (2026-07-08 に
+  旧スロット env を完全撤去)。
 - **起動時 seed** (`seed_model_tiers_if_absent`): DB 未投入なら `BUILTIN_MODEL_TIERS` を version 1 に。
 - **解決順** (`resolve_tier_model`): DB → `BUILTIN_MODEL_TIERS`。DB に当該ティアが無くても BUILTIN に
   fallback するため seed 前でも壊れない。
@@ -101,7 +100,7 @@ telechat/xverse) を追加して網羅性を上げた (より制限的な方向�
 | `OLLAMA_EMBED_QUERY_PREFIX` | 埋込 query prefix (直接参照 live、UI 非露出) | **残す** |
 | `OLLAMA_*_MODEL` (main/synthesis/embed/extract/spotlight) | ティア方式へ移行、bootstrap はコード BUILTIN | **全撤去** |
 
-運用中に `.env` を編集する必要は無い。モデル変更は Web UI「設定 → モデル」タブ (DB 版履歴付き) のみ。
+運用中に `.env` を編集する必要は無い。モデル変更は評価の後にローカル API (`POST /api/v1/model-tiers`) および `config-history` の revert で行う (UI「設定 → モデル」タブは表示専用、接続先のみ画面編集可)。
 
 ## 6. 主要ファイル
 
@@ -120,25 +119,21 @@ telechat/xverse) を追加して網羅性を上げた (より制限的な方向�
 
 - **新しい LLM step を足す**: `Step` enum に 1 行 + `STEP_REGISTRY` に `{tier, timeout}` を 1 行。
   呼び出し側は `build_llm_for(Step.X, config)`。(`test_every_step_registered` が漏れを検出)
-- **4 ティア目を足す (将来 fast を triage/workhorse に割る等)**: `Tier` enum に 1 行 + `TIER_NUM_CTX`
-  に 1 行 + 該当 step の `STEP_REGISTRY` の tier を差し替え + seed の `derive_tiers_from_legacy` に
-  導出を 1 行 + UI `TIER_META` / `TIER_ORDER` に 1 行。
 
-## やらないこと (確定・再提案不可)
+## やらないこと (確定)
 
-- **per-step のモデル割当を UI に出さない** (粒度過多・誤設定の温床)。ティア粒度が正。
+- **UI からモデル割当を直接編集させない** (2026-10-24 に表示専用化。変更は評価の後にローカル API で行い、step 上書きを含む解決済みの値は画面に表示する)。
 - **step→tier を散在させない** (`STEP_REGISTRY` 1 箇所集約)。
 - **中華系 denylist を config 化しない / 外さない** (§4 セキュリティ)。
 - **timeout をティア属性にしない** (step の入力量で変わるため step 属性が正)。
 
 ## ⑦ 外部 LLM プロバイダ (2026-07-18 開放)
 
-CLAUDE.md §4 改訂により、ティア割当に **`anthropic:<model>`** (例:
-`anthropic:claude-sonnet-5`) を指定すると当該ティアの処理を Anthropic Messages API で
+AGENTS.md §4 改訂により、ティア割当に **`anthropic:<model>`** / **`claudecode:<model>`** / 登録接続先 を指定すると当該ティアの処理を外部プロバイダで
 実行できる。原則は次の通り:
 
 - **既定はローカル Ollama のまま** (`BUILTIN_MODEL_TIERS` は変更しない)。外部送信は
-  利用者が `.env` に `ANTHROPIC_API_KEY` を設定し、かつ UI「モデル」タブで明示割当した
+  利用者が `.env` に `ANTHROPIC_API_KEY` 等を設定し、かつローカル API (`POST /api/v1/model-tiers`) で明示割当した
   ティアのみで発生する (ツールが勝手に外部へ送らない)。
 - **dispatch は `build_llm_for` の prefix 判定 1 箇所** — `anthropic:` なら
   `src/tools/anthropic_client.py` の `AnthropicClient` (httpx 直・SDK 非依存、構造化出力は
@@ -147,7 +142,7 @@ CLAUDE.md §4 改訂により、ティア割当に **`anthropic:<model>`** (例:
   ような prefix 越しの禁止系も弾く (3層防御は従来通り)。
 - **埋込ティアは外部不可** (`validate_model_tiers` が拒否。Anthropic に embedding API が
   無く、埋込は大量呼出でローカル前提)。
-- UI dropdown の外部選択肢は `ANTHROPIC_MODEL_CHOICES` (model_tiers.py) が SSoT。
+- 外部選択肢は Anthropic Models API から動的取得する (`ANTHROPIC_MODEL_CHOICES` は取得失敗時の fallback 定数)。
   API キー未設定時は選択肢に出ない = 従来のローカルのみ画面。
 
 ### API キーの UI 完結管理 (2026-07-19)
@@ -161,77 +156,60 @@ CLAUDE.md §4 改訂により、ティア割当に **`anthropic:<model>`** (例:
 (06:30 run で初めて壊れる事故を設定時に防ぐ)。API レスポンスにキー平文は返さない
 (マスクのみ、readonly instance 対策)。
 
-## ⑧ dialog ティア新設 (2026-07-19 — §2「3で十分」の予約拡張を発動)
+## ⑧ dialog / narrative ティア拡張 (現行 5 ティア体制)
 
 外部 LLM 開放 (⑦) により「**対話系だけ外部 (Claude)、収集系バッチはローカルのまま**」という
-割当が実需になった (fast 全体の外部化は月 2 億入力トークン級でコスト不成立、対話系のみなら
-~1% 未満)。§2 で予約していた「enum 1 行 + step 再マップ数行」の拡張を発動し 4 ティア化:
+割当が実需になったため `dialog` を分離し、さらに長文生成・翻訳を `narrative` として分離して現行の **5 ティア** (`reasoning` / `narrative` / `fast` / `dialog` / `embedding`) となった:
 
 - ``dialog`` = PIR_COMPILE / SELECTOR_PROPOSAL / PRECISE_SEARCH / ASSISTANT_CHAT
   (user-facing・低頻度。timeout は従来値を踏襲)
-- BUILTIN は ``gemma4:26b`` (fast と同モデル = 分離時の挙動保存)。既存 DB 設定に
+- BUILTIN は ``gemma4:26b``。既存 DB 設定に
   dialog キーが無くても resolve が BUILTIN に fallback するため **migration 不要**
-- 推奨割当例: dialog=``anthropic:claude-haiku-4-5`` (または sonnet)、
-  reasoning=``anthropic:claude-sonnet-5``、fast/embedding=ローカル継続
 
-## ⑨ Claude Code サブスク経由 (2026-07-19)
+## ⑨ Claude Code サブスク経由 (2026-07-19、2026-07-24 sidecar 化)
 
 API クレジットでなく **Claude サブスクリプション (Pro/Max)** の枠で外部推論する第 3 の経路。
-ホスト側 bridge (`scripts/claude_code_bridge.py`、127.0.0.1:8010) が `claude -p` を HTTP 化し、
-コンテナの `ClaudeCodeClient` が `host.docker.internal` 経由で呼ぶ (Ollama と同じパターン)。
+既定は docker compose の `claude-bridge` sidecar (`http://claude-bridge:8010`) が `claude -p` を HTTP 化する (ホスト側 bridge `127.0.0.1:8010` + `host.docker.internal` は旧方式 / rollback 経路)。
 
 - ティア割当: `claudecode:sonnet` / `claudecode:haiku` / `claudecode:opus`
-  (UI には **bridge 疎通時のみ** 表示。opus は Max プランのみ)
-- 前提: ホストに standalone CLI (`curl -fsSL https://claude.ai/install.sh | bash`) +
-  サブスク認証。bridge 起動: `uv run python scripts/claude_code_bridge.py`
-- **サブスクのレート上限 (5h 窓) を共有** — reasoning/dialog 向け。fast は不成立
+  (bridge 疎通時のみ利用可。opus は Max プランのみ)
+- 旧方式 (ホスト側 CLI + `uv run python scripts/claude_code_bridge.py`) は sidecar が使えないときの rollback 手順として維持。
+- **サブスクのレート上限 (5h 窓) を共有** — dialog 向け。fast は不成立
 - 構造化出力は schema 同梱プロンプト + pydantic 検証 + リトライ (tool 強制なし)
-- bridge は 127.0.0.1 bind・model 引数許可リスト・空 cwd・--max-turns 1 で
-  純テキスト生成に限定。denylist はここでもプロバイダ横断
+- bridge は model 引数許可リスト・空 cwd・--max-turns 1 で純テキスト生成に限定。denylist はここでもプロバイダ横断
 
-### bridge の使用状況可視化 + 常用化 (2026-07-19)
+### bridge の使用状況可視化 + rollback 手順
 
-- サブスクの**レート残量 API は存在しない**ため、bridge が全 call を自己記録
-  (`data/claude_bridge_usage.jsonl`、7日 rotation) し、/health に 5h窓 (レート律速の
-  単位) / 今日 / 7日 の集計 + **API 換算コスト** (total_cost_usd、サブスクでは非請求) を
-  同梱。UI「設定 → モデル」の Claude Code カードに表示される
-- 常用化: `bash scripts/install_claude_bridge_launchagent.sh` で LaunchAgent 化
-  (ログイン時自動起動 + KeepAlive、log は ~/Library/Logs/claude-bridge.log)。
-  §9 の「launchd 不使用」はスケジューラ用途の話 — ホスト補助サービスの常駐は本方式が正
+- 使用状況の UI 表示元は DB (`llm_usage`)。bridge の `/health` も 5h 窓 / 今日 / 7 日の集計を返す
+- 旧ホスト方式へ戻す場合 (rollback 手順): `bash scripts/install_claude_bridge_launchagent.sh` で LaunchAgent 化
+  (ログイン時自動起動 + KeepAlive、log は ~/Library/Logs/claude-bridge.log)
 
 ## ⑩ 外部 → ローカル自動フォールバック (2026-07-19)
 
 外部経路 (anthropic:/claudecode:) はレート制限・残高不足・bridge 停止・認証切れで
 **利用できない瞬間がある**。`build_llm_for` は外部 ref を `FallbackLLMClient`
-(src/tools/llm_fallback.py) で包み、可用性系の失敗時に**当該ティアのローカル既定
-(BUILTIN_MODEL_TIERS) へ自動切替**して step を継続する。
+(src/tools/llm_fallback.py) で包み、可用性系の失敗時に**`fallback:<tier>` 上書き → `BUILTIN_MODEL_TIERS` のローカル受け皿へ自動切替**して step を継続する。
 
 - 発動対象 = LLMError 系全般。**LLMForbiddenModelError (中華系ゲート) だけは絶対に
   迂回しない** (そのまま raise)
-- **cooldown 10 分**: 一度失敗したら外部を試さず直接ローカルへ (レート制限中の
-  夜間バッチが毎 call 失敗を待つ無駄を排除)。primary モデル別に process 内共有
-- **記録の正直さ**: fallback 発動後の `model` は `"claudecode:sonnet→gemma4:31b"` 表記
-  (synthesis の llm_model 記録が実態と乖離しない)。発動は WARNING `llm_fallback_engaged`
+- **cooldown 10 分**: 到達不能は即 cooldown に入り、個別失敗は 1 回再試行して 3 回連続失敗で cooldown に入る (primary モデル別に process 内共有)
+- **記録の正直さ**: fallback が実際に発動した呼出のみ `"<primary>→<local_fallback>"` 表記になる (発動時は WARNING `llm_fallback_engaged`)
 - 構築段階の失敗 (API キー未設定等) もローカルで継続
 - rollback: `LLM_LOCAL_FALLBACK=0` で旧挙動 (外部失敗 = step 失敗)
 
 ## ⑪ 学習モデルの命名規則 (2026-10-10)
 
-`kuebiko-sft:s<世代><種別>` の形にする。世代は学習の系統、種別は派生の仕方。
+基本形は `kuebiko-sft:s<世代><種別>` (例: `s21` / `n19`) だが、検証・派生タグとして `s27det28c` / `n20rd` / `n21b_sft` のような規則外の具体タグも運用する。世代は学習の系統、種別は派生の仕方。
 
 | 名前 | 意味 |
 |---|---|
-| `s21` `s22` `s23` | 学習で得た素のモデル (fast 系)。`n19` は narrative 系 |
-| `s23i` | s22 と s23 の LoRA 差分 (ΔW) を補間した版。**現行の fast / ACH / detect の本番**。旧名 `i58` (s22/s23 の t=0.58) |
-| `s24i` (将来) | s24 と、直近の本番版 `s23i` の補間 |
+| `s21` `s22` `s23` | (歴史) 初期学習で得た素のモデル (fast 系)。`n19` は narrative 系 |
+| `s23i` | (歴史) s22 と s23 の LoRA 差分 (ΔW) 補間版 (例外期限 2026-12-30)。現行の本番 S 枠は `kuebiko-sft:s27det28c` (`RESIDENT_SLOTS["S"]`) |
+| `s27det28c` / `n21b_sft` | 現行の本番 2 枠 (`src/tools/model_registry.py` の `RESIDENT_SLOTS` が SSoT) |
 
 - 補間の係数 t は名前に入れない (評価で決める調整値で、変えるたびに名前が変わるため)。
   元の 2 つと t は評価記録とこの表に残す。係数違いの試行は `i25` `i50` のような一時タグで評価し、
-  採用したものだけを `s<世代>i` に改名する。
+  採用したものだけを改名する。
 - ΔW の再現元は `data/cloud-runs/<世代>/out/adapter`。**これを消すと補間を作り直せない**。
-  補間は `scripts/cloud_train/merge_interp.py` と `data/mlx/import_interp.sh` (a=s22, b=s23 を固定で
-  持つので、s24i を作るときは a / b を直す)。
-- 新しい学習を補間する目的は、新モデルの退行 (s23 では暴走) を実績ある側へ引き戻すこと。
-  そのため引き戻す先は直近の本番版にする。
-- 許可リスト (`task_prefix.PREFIX_TRAINED_MODELS` / `summary.EVIDENCE_TRAINED_MODELS`) には
-  タグ名で入れるので、改名・新規追加のたびに両方を直す。
+- 新しい学習を補間する目的は、新モデルの退行を実績ある側へ引き戻すこと。
+- 学習済みモデルの登録先 SSoT は `src/tools/model_registry.py` (タスク印・根拠形式・常駐枠・例外期限を一元管理する)。

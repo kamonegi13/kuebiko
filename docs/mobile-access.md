@@ -10,11 +10,11 @@
 [ローカル Mac]
   ├── kuebiko (port 8001, full mode)     ← PC からのみアクセス、write 可
   ├── readonly (port 8002, READ_ONLY=1)
-  │     └── 全 POST/PUT/PATCH/DELETE を 403 で block (アプリ層 middleware)
+  │     └── 例外 (assistant/chat・記事翻訳・認証済みの jobs/{id}/run・旗 ON 時の DB 系 write proxy) を除く POST/PUT/PATCH/DELETE を 403 で block
   │     └── /api/v1/runtime-flags が read_only=true を返す → frontend が write button を hide
   └── tunnel (container、自動起動)
-        ├── supervisor loop が data/.mobile_tunnel_enabled (flag file) を 2 秒間隔で監視
-        ├── flag file あり: cloudflared quick tunnel 起動 → 8002 を外部公開 → URL を data/.mobile_tunnel_url に出力
+        ├── supervisor loop が data/mobile_tunnel/.mobile_tunnel_enabled (flag file) を 2 秒間隔で監視
+        ├── flag file あり: cloudflared quick tunnel 起動 → 8002 を外部公開 → URL を data/mobile_tunnel/.mobile_tunnel_url に出力
         ├── 初回 URL 検出時に DISCORD_WEBHOOK_OPS に notify
         └── UI の POST /api/v1/mobile-tunnel/{enable,disable} で flag file 操作 → real-time on/off
 
@@ -24,10 +24,10 @@
 
 ## なぜ 2 instance ?
 
-- **構造的に write 不可** を保証するため。認証ゲートだけでは「認証を突破すれば write 可能」になるが、本構成は **物理的に write API が 403 で固定**。
+- **公開プロセス側の関門で write を制限**するため。既定 (`READ_ONLY_ALLOW_REMOTE_WRITE=0`) では設定・ファイル系の write が 403 で遮断される (旗を 1 にしたときは Cloudflare Access の認証設定が防御の前提になる。なお DB・config ボリュームは full instance と共有しているため物理的隔離ではない)。
 - 一方の PC ローカル運用 (127.0.0.1:8001) は従来通り全機能利用可能。
 
-詳細な設計判断は CLAUDE.md §12 を参照。
+詳細な設計判断は AGENTS.md §12 を参照。
 
 ## 到達範囲の 3 層 (2026-08-01)
 
@@ -35,14 +35,14 @@
 
 | 層 | 誰が | 何ができるか |
 |---|---|---|
-| **Tier0 匿名** | 公開 URL を知る全員 | 閲覧系 read API と SPA (ブリーフ / ニュース / アクター / PIR / 地図 / 履歴 等) |
-| **Tier1 認証済み** | Cloudflare Access を通過した利用者 | 上記 + 運用系 read API の閲覧 (ジョブ計画 / 設定 / プロンプト / ルーティング / レビューキュー) + **ジョブ即時実行** + 分析チャット・記事翻訳 |
-| **Tier2 ローカル専用** | 127.0.0.1:8001 の full instance のみ | 設定保存 / API キー / プロンプト保存 / モデルティア / ソース編集 / tunnel 管理 / レビュー承認 |
+| **Tier0 匿名** | 公開 URL を知る全員 | `PUBLIC_GET_ALLOWLIST` の GET API (`/api/health`, `runtime-flags`, `vocabularies`, `public/news`) と SPA のみ (default-deny) |
+| **Tier1 認証済み** | Cloudflare Access を通過した利用者 | 全 GET API の閲覧 + **ジョブ即時実行** + 分析チャット・記事翻訳 (`READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は `REMOTE_WRITE_ALLOWLIST` の DB 系 write も full へ転送、既定 0) |
+| **Tier2 ローカル専用** | 127.0.0.1:8001 の full instance のみ | 資格情報 (API キー / webhook / tunnel) / モデル割当 / プロンプト・ファイル系編集 (DB 系のソース/PIR 等は `READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は遠隔可) |
 
-- Tier0/Tier1 の境界は `READ_ONLY_GET_DENYLIST` (path-prefix)。フロントの `nav.ts` の
+- Tier0/Tier1 の境界は **`PUBLIC_GET_ALLOWLIST` (default-deny)**。匿名に出すものだけ allowlist に足し、未登録の GET は認証が必要。フロントの `nav.ts` の
   `fullOnly` は表示上の隠蔽で、**遮断の実体は常にサーバ側**。
-- Tier1 の write は **ジョブ即時実行 1 つだけ**。readonly コンテナは scheduler を起動しない
-  ため、認証済みの `POST /api/v1/jobs/{id}/run` を docker 内部ネットワーク経由で
+- 既定 (`READ_ONLY_ALLOW_REMOTE_WRITE=0`) での Tier1 の write はジョブ即時実行 (`POST /api/v1/jobs/{id}/run`)・分析チャット・記事翻訳のみ。`READ_ONLY_ALLOW_REMOTE_WRITE=1` で `REMOTE_WRITE_ALLOWLIST` に列挙された DB 系 write まで拡張できる (既定 0)。readonly コンテナは scheduler を起動しない
+  ため、認証済みの write は docker 内部ネットワーク経由で
   full instance (`FULL_INSTANCE_URL`、既定 `http://kuebiko:8000`) へ転送する。
   **write の実行主体は常に full instance** なので §12 の境界は保たれる。
 - **Access 未設定なら Tier1 は存在しない** (匿名 = Tier0 のみ)。ただし段階導入のため、
@@ -58,8 +58,8 @@ Tier1 の認証イベントは DB (`access_audit`) に永続化される。**成
 | 事象 | 記録タイミング |
 |---|---|
 | `authenticated` | 認証済みで運用系 API に到達 (同一 subject は 10 分間隔に集約) |
-| `rejected` | 資格情報を提示したが検証に失敗 (期限切れ / 偽造) |
-| `tier1_write` | 認証済みのジョブ即時実行 (集約せず必ず記録) |
+| `rejected` | 資格情報を提示したが検証に失敗 (期限切れ / 偽造)、または資格情報 write・名簿外 write の拒否 |
+| `tier1_write` | 認証済みのジョブ即時実行および遠隔 write (集約せず必ず記録) |
 
 トークン無しの匿名アクセスは記録しない (公開 URL には bot が来るため証跡が埋もれる)。
 **email は保存しない** (§4) — 識別は subject の SHA-256 先頭 12 桁。異常な所在地の検知の
@@ -72,7 +72,7 @@ Tier1 の認証イベントは DB (`access_audit`) に永続化される。**成
 curl -s http://127.0.0.1:8001/api/v1/access-audit | python3 -m json.tool
 ```
 
-この endpoint は `READ_ONLY_GET_DENYLIST` に登録済みで、公開 instance からは匿名で読めない
+この endpoint は `PUBLIC_GET_ALLOWLIST` 外なので匿名からは 403 で読めない
 (監査証跡自体を公開面に出さない)。
 
 ### Cloudflare Access の設定手順 (Tier1 を有効化する場合)
@@ -112,7 +112,7 @@ curl -s http://127.0.0.1:8001/api/v1/access-audit | python3 -m json.tool
 6. 反映確認 (`auth_available` が true になる):
    ```bash
    curl -s https://kuebiko.example/api/v1/runtime-flags
-   # {"read_only":true,"authenticated":false,"auth_available":true}
+   # {"read_only":true,"authenticated":false,"auth_available":true,"remote_write":false,"public_site_origin":"..."}
    ```
 7. スマホで `https://kuebiko.example/app/` → サイドバー下部の **ログイン** → OTP → 戻ると
    運用ページが表示され、ジョブ詳細に「今すぐ実行」が出る。
@@ -134,11 +134,11 @@ docker compose up -d
 - `readonly` (port 8002) が READ_ONLY=1 で起動
 - `tunnel` が cloudflared quick tunnel を起動
 - 取得した URL が Discord `DISCORD_WEBHOOK_OPS` ch に投稿される
-  - 例: `🌐 CTI mobile read-only URL ready https://xxx.trycloudflare.com/app/`
+  - 例: `🌐 Kuebiko 閲覧専用 URL ready https://xxx.trycloudflare.com/app/`
 - UI の Schedule page 上部に "🌐 Mobile Tunnel" card が表示され、現在 URL の確認 + ▶ 起動 / ⏸ 停止 が real-time でできる
   - 停止: flag file 削除 → ~2 秒で cloudflared 停止
   - 起動: flag file 作成 → ~15 秒で新 URL 発行 + Discord 再通知
-- toggle 状態は flag file (`data/.mobile_tunnel_enabled`) で永続化、Mac 再起動でも保持
+- toggle 状態は flag file (`data/mobile_tunnel/.mobile_tunnel_enabled`) で永続化、Mac 再起動でも保持
 
 `MOBILE_TUNNEL_DEFAULT_ENABLED=0` を `.env` で設定すると、**初回 deploy 時のみ** OFF で起動 (それ以降は UI toggle の状態を尊重)。
 
@@ -175,8 +175,8 @@ URL を再起動でも一切変えたくない場合は named tunnel を使う (
 
 **セキュリティ**: token は **API から生値が返らない** (状態は「設定済み」boolean のみ)。書き込みは
 full instance 限定 (公開 readonly instance は write を 403 で遮断)。token は compose の env 注入を
-廃し `--token` 引数で渡すため **docker logs にも出ない**。旧来 `.env` に `CLOUDFLARE_TUNNEL_TOKEN`
-を書く方式は廃止 (env に置いても不発・秘密残留のため)。token 未設定なら quick tunnel に自動 fall back。
+廃し `--token` 引数で渡すため **docker logs にも出ない**。なお `.env` の `CLOUDFLARE_TUNNEL_TOKEN`
+は移行用フォールバックとして compose が渡す場合は今も効く (通常は UI から設定する)。token 未設定なら quick tunnel に自動 fall back。
 
 ---
 
@@ -203,7 +203,7 @@ curl -s http://127.0.0.1:8001/api/v1/runtime-flags  # → {"read_only": false}
 curl -s http://127.0.0.1:8002/api/v1/runtime-flags  # → {"read_only": true}
 
 # Write 系 API は readonly 側で 403
-curl -s -X POST http://127.0.0.1:8002/api/v1/schedule/daily-briefing/pause
+curl -s -X POST http://127.0.0.1:8002/api/v1/jobs/morning-brief/toggle
 # → {"detail": "read-only instance: ...", "method": "POST", "path": "..."}
 ```
 
@@ -276,8 +276,8 @@ cloudflared tunnel run cti-mobile
 
 確認:
 - AppHeader の「設定」を click → 「read-only mode」メッセージが表示される
-- 「実行管理」を click → table 表示、操作 button は出ない (詳細は `👁` で閲覧可)
-- Intel Graph → Threats tab → actor list (mobile では 1 列)、tap で詳細 view 切替
+- 「ジョブ管理」は匿名 (Tier0) では非表示。認証済み (Tier1) では一覧表示・即時実行が可能
+- 「アクター」(`/app/threats`) → actor list (mobile では 1 列)、tap で詳細 view 切替
 
 ## ホーム画面アプリ化 (PWA、2026-08-19)
 
@@ -323,7 +323,7 @@ iOS のホーム画面 Web アプリは Safari と別のストレージ領域を
 
 | 動作 | 確認方法 |
 |---|---|
-| Write 全 403 | スマホで `/api/v1/schedule/daily-briefing/pause` を curl してみる |
+| Write 403 確認 | スマホで `/api/v1/jobs/morning-brief/toggle` へ POST して 403 を確認 |
 | Frontend で write button 非表示 | 各 page を見て pause/resume/trigger/編集 button がないこと |
 | Mobile hamburger menu | `<md` (768px) で右上に `☰` が表示される |
 | Threats tab mobile | actor list 1 列表示、actor tap で詳細に切替、← back で list に戻る |
@@ -356,8 +356,8 @@ docker exec readonly env | grep READ_ONLY
 
 ## セキュリティ留意点
 
-CLAUDE.md §12 参照。要約:
+AGENTS.md §12 参照。要約:
 
-- 外部公開する場合でも **write API は構造的に 403**、コンテンツの読み取りのみ可能
-- 万一 Cloudflare account を奪われた場合の damage は **閲覧のみ**
-- 重大事象 (config 改竄 / pipeline 妨害) は readonly instance では不可能
+- 既定 (`READ_ONLY_ALLOW_REMOTE_WRITE=0`) では、分析チャット・記事翻訳・認証済みジョブ即時実行を除く write API は 403 で遮断される
+- `READ_ONLY_ALLOW_REMOTE_WRITE=1` を有効化すると `REMOTE_WRITE_ALLOWLIST` の DB 系 write が認証済みで可能になるため、Access ポリシーと Cloudflare アカウント管理が防御の前提になる
+- 資格情報 (`CREDENTIAL_WRITE_PATHS`)・モデル割当・ファイル系編集は旗に関わらず readonly instance からは不可 (ローカル専用)

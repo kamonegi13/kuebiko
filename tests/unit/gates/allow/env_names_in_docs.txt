@@ -1,0 +1,34 @@
+# tests/unit/gates/test_env_names_in_docs.py の例外一覧 (形式: 値  # 理由)
+# 消えた旗名はここに書かず文書から消すこと。
+
+# Python / Frontend コード定数 (環境変数ではない)
+BUILTIN_MODEL_TIERS  # src/tools/model_tiers.py の Python 定数
+CREDENTIAL_WRITE_PATHS  # src/ui/read_only_policy.py の Python 定数
+DEDUP_ARTICLES  # src/storage/event_time.py の SQL 定数
+EVENT_TS_EXPR  # src/storage/event_time.py の SQL 定数
+FORBIDDEN_MODEL_PREFIXES  # src/tools/llm_client.py の Python 定数
+NAV_GROUPS  # frontend/src/components/nav.ts の TS 定数
+PIR_DAILY_FOCUS  # src/tools/model_tiers.py Step enum メンバ名
+PIR_SPOTLIGHT  # src/tools/model_tiers.py Step enum メンバ名
+PUBLIC_GET_ALLOWLIST  # src/ui/read_only_policy.py の Python 定数
+REMOTE_WRITE_ALLOWLIST  # src/ui/read_only_policy.py の Python 定数
+RESIDENT_EXCEPTIONS  # src/tools/model_registry.py の Python 定数
+RESIDENT_SLOTS  # src/tools/model_registry.py の Python 定数
+RESIDENT_STEP_EXCEPTIONS  # src/tools/model_registry.py の Python 定数
+STEP_REGISTRY  # src/tools/model_tiers.py の Python 定数
+UPPER_SNAKE_CASE  # AGENTS.md §3 命名規約の用語
+
+# ホスト・sidecar・テスト・M1 移行前の運用環境変数 (runtime_flags.yaml 対象外または M1 で統合予定)
+CLAUDE_CODE_OAUTH_TOKEN  # claude-bridge sidecar 用の .env 資格情報
+CLOUDFLARE_TUNNEL_TOKEN  # cloudflared/launcher.sh の移行用フォールバック環境変数
+HEALTH_PING_URL  # scripts/host_checks.py のホスト外部死活監視 URL (.env)
+HOSTILE_GEOIP_DB  # src/tools/hostile_fetch.py の GeoIP DB パス (M1 で登録簿追加予定)
+HOSTILE_INLINE_WAIT_SECONDS  # src/tools/hostile_fetch.py の待機秒数 (M1 で登録簿追加予定)
+HOSTILE_MAX_WAIT_SECONDS  # src/tools/hostile_fetch.py の最大待機秒数 (M1 で登録簿追加予定)
+HOSTILE_MIN_INTERVAL_SECONDS  # src/tools/hostile_fetch.py の最小間隔秒数 (M1 で登録簿追加予定)
+KUEBIKO_PG_TESTS  # tests/unit/test_fill_rate_audit_sql_pg.py のテスト専用 opt-in 変数
+KUEBIKO_SCHEDULED_MIRROR  # scripts/deploy_site.sh (LaunchAgent) のホスト専用変数
+OLLAMA_NUM_PARALLEL  # ホストネイティブ Ollama の並列スロット環境変数
+OPERATOR_ORIGIN  # scripts/build_public_site.sh のホスト配信用 .env 変数
+PIPELINE_TIMEOUT_SECONDS  # src/ui/services/pipeline_runner.py の timeout 環境変数 (M1 で登録簿追加予定)
+PUBLIC_SITE_ORIGIN  # scripts/deploy_mirror_redirect.sh のホスト配信用 .env 変数
