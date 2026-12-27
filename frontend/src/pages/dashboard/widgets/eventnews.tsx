@@ -164,7 +164,7 @@ export function EventNewsWidget({ config, mobile }: WidgetProps) {
         // ⚠ ドロワーの題に見出しを入れない。中身の側にも見出しが出るので
         //    同じ文が 2 回並ぶ (公開ページは「記事」と総称にしている)。
         title="事象ニュース"
-        widthClass="md:w-[46rem]"
+        widthClass="md:w-[min(92vw,72rem)]"
         mobileGutter
         swipeToClose
       >

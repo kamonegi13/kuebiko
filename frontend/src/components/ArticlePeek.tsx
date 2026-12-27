@@ -155,7 +155,7 @@ export function ArticlePeekHost() {
       isOpen={articleId !== null}
       onClose={requestClose}
       title="記事プレビュー"
-      widthClass="md:w-[46rem]"
+      widthClass="md:w-[min(92vw,72rem)]"
       mobileGutter
       swipeToClose
       headerExtra={

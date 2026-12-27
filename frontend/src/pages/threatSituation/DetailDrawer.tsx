@@ -1,10 +1,10 @@
 // 「脅威状況」の右スライドオーバードロワー。
 // 姿勢ボード・問いカード・Spotlight・現況の判定・SIR 一覧からページ遷移なしで詳細を開く。
-import { useEffect } from "react";
-import { X } from "lucide-react";
+// 共通 Drawer (grabber 追従・開閉アニメーション・右フリック close・広い表示幅) を再利用する。
 import type { PostureCard } from "../../api/jpci";
 import type { SpotlightSummary } from "../../api/spotlight";
 import type { SynthesisByNationJudgment } from "../../api/types";
+import { Drawer } from "../../components/Drawer";
 import { SynthesisProse } from "../../components/SynthesisProse";
 import { KeyEventList } from "../../components/spotlight/KeyEventList";
 import { POSTURE_CONF_TONE } from "../../components/jpci/Badges";
@@ -278,52 +278,24 @@ interface DetailDrawerProps {
 }
 
 export function DetailDrawer({ content, onClose }: DetailDrawerProps) {
-  useEffect(() => {
-    if (!content) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [content, onClose]);
-
-  if (!content) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="absolute inset-0 bg-black/50"
-        onClick={onClose}
-        aria-hidden
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={drawerTitle(content)}
-        className="relative z-10 w-full max-w-[680px] h-full bg-bg border-l border-border-default shadow-2xl flex flex-col animate-slide-in-right"
-      >
-        <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border-default bg-surface-1 shrink-0">
-          <h2 className="m-0 text-[15px] font-bold text-fg truncate">{drawerTitle(content)}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="詳細を閉じる"
-            className="rounded-md p-1.5 text-fg-muted hover:text-fg hover:bg-surface-2 cursor-pointer"
-          >
-            <X className="size-4" />
-          </button>
-        </header>
-        <div className="flex-1 overflow-y-auto p-4">
-          {content.kind === "question" && (
-            <QuestionDrawerBody card={content.card} moved={content.moved} />
-          )}
-          {content.kind === "spotlight" && (
-            <SpotlightDrawerBody item={content.item} note={content.note} />
-          )}
-          {content.kind === "judgment" && <JudgmentDrawerBody judgment={content.judgment} />}
-          {content.kind === "sir" && <PirDetailPage pirId={content.pirId} embedded />}
-        </div>
-      </aside>
-    </div>
+    <Drawer
+      isOpen={content !== null}
+      onClose={onClose}
+      title={content ? drawerTitle(content) : ""}
+      widthClass="md:w-[min(92vw,72rem)]"
+      closeLabel="詳細を閉じる"
+      mobileGutter
+      swipeToClose
+    >
+      {content?.kind === "question" && (
+        <QuestionDrawerBody card={content.card} moved={content.moved} />
+      )}
+      {content?.kind === "spotlight" && (
+        <SpotlightDrawerBody item={content.item} note={content.note} />
+      )}
+      {content?.kind === "judgment" && <JudgmentDrawerBody judgment={content.judgment} />}
+      {content?.kind === "sir" && <PirDetailPage pirId={content.pirId} embedded />}
+    </Drawer>
   );
 }

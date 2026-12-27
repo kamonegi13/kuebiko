@@ -21,18 +21,29 @@ import {
   startsInsideScrollRoom,
 } from "./swipeGeometry";
 
-const CLOSE_RATIO_THRESHOLD = 0.3; // パネル幅に対する移動量の閾値 (30%)
-const CLOSE_VELOCITY_PX_MS = 0.5; // 離す瞬間の速度閾値 (px/ms)
+const CLOSE_RATIO_THRESHOLD = 0.28; // パネル幅に対する移動量の閾値 (28%)
+const CLOSE_VELOCITY_PX_MS = 0.45; // 離す瞬間の速度閾値 (px/ms)
+const VELOCITY_WINDOW_MS = 80; // 速度平滑化ウィンドウ (1 サンプルのノイズ対策)
 const SNAP_BACK_TRANSITION_MS = 200;
+const EXIT_TRANSITION_MS = 200;
+const SNAP_BACK_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
+const EXIT_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 export interface UseSwipeToCloseOptions {
   /** 閾値を超えて指を離したときに呼ぶ */
   onClose: () => void;
   /** true の間は判定・追従を一切行わない (パネル非表示時など)。default false */
   disabled?: boolean;
+  /** ドラッグ量に連動して不透明度を下げる背景 backdrop 要素 (任意) */
+  backdropRef?: RefObject<HTMLElement>;
 }
 
 type DragPhase = "idle" | "pending" | "swiping" | "rejected";
+
+interface TouchSample {
+  x: number;
+  t: number;
+}
 
 export function useSwipeToClose<T extends HTMLElement>(
   options: UseSwipeToCloseOptions,
@@ -40,6 +51,7 @@ export function useSwipeToClose<T extends HTMLElement>(
   const ref = useRef<T>(null);
   const onCloseRef = useRef(options.onClose);
   onCloseRef.current = options.onClose;
+  const backdropRef = options.backdropRef;
   const disabled = options.disabled ?? false;
 
   useEffect(() => {
@@ -51,17 +63,41 @@ export function useSwipeToClose<T extends HTMLElement>(
     let startY = 0;
     let panelWidth = 0;
     let lastX = 0;
-    let lastTime = 0;
     let velocity = 0; // px/ms、正 = 右向き
+    let samples: TouchSample[] = [];
+
+    const getBackdrop = () => backdropRef?.current ?? null;
 
     const applyFollow = (dx: number) => {
-      el.style.transition = "";
+      el.style.transition = "none";
       el.style.transform = `translateX(${dx}px)`;
+      const backdrop = getBackdrop();
+      if (backdrop && panelWidth > 0) {
+        const progress = Math.min(1, Math.max(0, dx / panelWidth));
+        backdrop.style.transition = "none";
+        backdrop.style.opacity = String(1 - progress);
+      }
     };
 
     const snapBack = () => {
-      el.style.transition = `transform ${SNAP_BACK_TRANSITION_MS}ms ease-out`;
+      el.style.transition = `transform ${SNAP_BACK_TRANSITION_MS}ms ${SNAP_BACK_EASING}`;
       el.style.transform = "translateX(0px)";
+      const backdrop = getBackdrop();
+      if (backdrop) {
+        backdrop.style.transition = `opacity ${SNAP_BACK_TRANSITION_MS}ms ease-out`;
+        backdrop.style.opacity = "1";
+      }
+    };
+
+    const slideOutAndClose = () => {
+      el.style.transition = `transform ${EXIT_TRANSITION_MS}ms ${EXIT_EASING}`;
+      el.style.transform = "translateX(100%)";
+      const backdrop = getBackdrop();
+      if (backdrop) {
+        backdrop.style.transition = `opacity ${EXIT_TRANSITION_MS}ms ease-out`;
+        backdrop.style.opacity = "0";
+      }
+      onCloseRef.current();
     };
 
     const onTouchStart = (e: TouchEvent) => {
@@ -78,11 +114,12 @@ export function useSwipeToClose<T extends HTMLElement>(
         phase = "rejected";
         return;
       }
+      const now = Date.now();
       startX = touch.clientX;
       startY = touch.clientY;
       lastX = startX;
-      lastTime = Date.now();
       velocity = 0;
+      samples = [{ x: startX, t: now }];
       panelWidth = el.getBoundingClientRect().width || el.offsetWidth;
       phase = "pending";
     };
@@ -110,10 +147,14 @@ export function useSwipeToClose<T extends HTMLElement>(
       e.preventDefault();
 
       const now = Date.now();
-      const dt = now - lastTime;
-      if (dt > 0) velocity = (touch.clientX - lastX) / dt;
+      samples.push({ x: touch.clientX, t: now });
+      while (samples.length > 2 && now - samples[0].t > VELOCITY_WINDOW_MS) {
+        samples.shift();
+      }
+      const oldest = samples[0];
+      const dt = now - oldest.t;
+      velocity = dt > 0 ? (touch.clientX - oldest.x) / dt : 0;
       lastX = touch.clientX;
-      lastTime = now;
 
       applyFollow(Math.max(0, dx));
     };
@@ -131,7 +172,7 @@ export function useSwipeToClose<T extends HTMLElement>(
       const shouldClose = ratio > CLOSE_RATIO_THRESHOLD || velocity > CLOSE_VELOCITY_PX_MS;
       phase = "idle";
       if (shouldClose) {
-        onCloseRef.current();
+        slideOutAndClose();
         return;
       }
       snapBack();
@@ -148,14 +189,14 @@ export function useSwipeToClose<T extends HTMLElement>(
     el.addEventListener("touchcancel", onTouchCancel, { passive: true });
 
     return () => {
+      // exit アニメーション中に transform / opacity を消さないよう、リスナのみ解除する
+      // (最終的な位置・表示は Drawer 側の phase 遷移が管理する)。
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchCancel);
-      el.style.transition = "";
-      el.style.transform = "";
     };
-  }, [disabled]);
+  }, [disabled, backdropRef]);
 
   return ref;
 }

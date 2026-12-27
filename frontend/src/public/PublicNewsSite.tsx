@@ -173,7 +173,7 @@ export function PublicNewsSite() {
         isOpen={route.kind === "detail"}
         onClose={() => window.history.back()}
         title="記事"
-        widthClass="md:w-[48rem]"
+        widthClass="md:w-[min(92vw,72rem)]"
         mobileGutter
         swipeToClose
       >

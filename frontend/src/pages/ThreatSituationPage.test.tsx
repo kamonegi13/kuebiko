@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreatSituationPage } from "./ThreatSituationPage";
 
@@ -400,8 +400,8 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     fireEvent.click(screen.getByRole("button", { name: "詳細・推移 →" }));
     expect(await screen.findByRole("dialog", { name: "問いの詳細" })).toBeTruthy();
     expect(screen.getByText("前日比で確度上昇。")).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     // 金銭目的カードに脅威マップ由来の日本被害上位アクターが表示されること
     expect(await screen.findByText("Qilin 8")).toBeTruthy();
