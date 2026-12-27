@@ -488,3 +488,36 @@ class TestTailV2:
         )
         assert out is notes
         assert counts["tail_resamples"] == 0
+
+
+def test_title_is_not_cut_inside_cve() -> None:
+    from src.spotlight.staged_render import _short_title, source_caveats
+
+    # 40 字目が CVE-2026-12345 の途中に当たる題 (40 字目は "12" と "345" の間)
+    title = "重大な認証バイパスの脆弱性に関する緊急の注意喚起について CVE-2026-12345 を悪用する動き"
+    assert title[:40].endswith("CVE-2026-12")
+    short = _short_title(title, limit=40)
+    assert "CVE-2026-12345" not in short and "CVE-2026" not in short
+    assert short.endswith("…")
+
+    # 戻ると 10 字未満になる長い識別子は終わりまで残す
+    early = "緊急: CVE-2026-123456789012345678901234567890 に関する注意喚起"
+    early_short = _short_title(early, limit=20)
+    assert "CVE-2026-123456789012345678901234567890" in early_short
+
+    caveats = source_caveats([(1, {"reliability": "social", "title": title})])
+    assert len(caveats) == 1 and "CVE-2026-" not in caveats[0]
+
+
+def test_cut_title_has_ellipsis() -> None:
+    from src.spotlight.staged_render import _short_title
+
+    long_title = "あ" * 45
+    assert _short_title(long_title, limit=40) == "あ" * 40 + "…"
+
+
+def test_short_title_unchanged() -> None:
+    from src.spotlight.staged_render import _short_title
+
+    exact = "CVE-2026-12345 の悪用確認"
+    assert _short_title(exact, limit=40) == exact
