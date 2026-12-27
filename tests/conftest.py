@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import socket
 from pathlib import Path
 from typing import Any
@@ -44,7 +45,15 @@ def _block_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
             port_num = int(port)
         else:
             port_num = 0
-        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port_num))]
+        try:
+            ip = ipaddress.ip_address(host_str)
+        except ValueError:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port_num))]
+        fam = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
+        sockaddr: tuple[Any, ...] = (
+            (str(ip), port_num, 0, 0) if ip.version == 6 else (str(ip), port_num)
+        )
+        return [(fam, socket.SOCK_STREAM, 6, "", sockaddr)]
 
     def _check_addr(sock: socket.socket, address: Any) -> None:
         if sock.family not in (socket.AF_INET, socket.AF_INET6):
@@ -78,7 +87,7 @@ def _isolate_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _isolate_data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """テストが既定の data/ 配下へ書き込まないように隔離する。"""
-    db_file = tmp_path / "run_history.db"
+    db_file = tmp_path / "data" / "run_history.db"
     monkeypatch.setattr(RunHistoryRepository.__init__, "__defaults__", (db_file,))
     monkeypatch.setattr("src.ui.services.jp_ci_board.DEFAULT_DB_PATH", db_file)
     monkeypatch.setattr("src.ui.services.situation.DEFAULT_DB_PATH", db_file)

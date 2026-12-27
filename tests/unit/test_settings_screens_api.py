@@ -52,6 +52,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     project = _bootstrap_project(tmp_path)
     monkeypatch.setenv("CTI_PROJECT_ROOT", str(project))
     monkeypatch.chdir(project)
+    from src.config_loader import AppConfig
+
+    monkeypatch.setitem(AppConfig.model_config, "env_file", ".env")
     monkeypatch.setenv("DISCORD_WEBHOOK_ALERT", "https://discord.com/api/webhooks/1/a")
     monkeypatch.setenv("DISCORD_WEBHOOK_BRIEF", "https://discord.com/api/webhooks/2/b")
     # config/system・ollama-url 保存が os.environ に同期するため、restore 対象として

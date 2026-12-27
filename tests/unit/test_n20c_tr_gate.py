@@ -37,7 +37,7 @@ def test_faithful_translation_with_retained_url_passes_refined_gate() -> None:
     res = check_translation(src, out)
 
     assert res.passed, res.reasons
-    assert res.prod_echo_only  # 本番の判定だけは発火する (URL 行の保持)
+    assert not res.prod_echo_only  # 392fa4ae で本番も URL 行の保持を常時許可
 
 
 def test_prose_echo_is_rejected() -> None:
