@@ -11,10 +11,10 @@ s26r が自社公表の小さな情報漏えいを low にする型 (段 2 で 4
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 
+from src.tools import env
 from src.tools.discord_publisher import Importance
 
 MODE_ENV = "JP_VICTIM_IMPORTANCE_FLOOR"
@@ -36,7 +36,7 @@ class FloorResult:
 
 
 def mode() -> str:
-    v = os.environ.get(MODE_ENV, "0").strip().lower()
+    v = env.flag(MODE_ENV, "0").strip().lower()
     return v if v in ("shadow", "1") else "0"
 
 

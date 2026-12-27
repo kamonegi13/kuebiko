@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from types import FrameType
 
 from src.ops.write_failures import record_failure
+from src.tools import env
 
 LOCAL_PROVIDER = "ollama"
 PROBE_PROVIDER = "ollama-probe"
@@ -74,7 +75,7 @@ BatchWriter = Callable[[Sequence[LocalUsageRecord]], None]
 
 
 def local_usage_enabled() -> bool:
-    return os.environ.get(LLM_USAGE_LOCAL_ENV, "1").strip().lower() not in _OFF_VALUES
+    return env.flag(LLM_USAGE_LOCAL_ENV, "1").strip().lower() not in _OFF_VALUES
 
 
 def _default_writer(batch: Sequence[LocalUsageRecord]) -> None:

@@ -20,11 +20,11 @@ high/medium のみ) が、ここでの追加のカテゴリ絞りは inline 版�
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from src.logging_config import get_logger
+from src.tools import env
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -45,7 +45,7 @@ LOW_JP_BREACH_CATEGORIES: frozenset[str] = frozenset({"breach", "incident"})
 
 def low_jp_breach_mode() -> str:
     """``0`` / ``shadow`` (対象になる件数をログに出すだけ、LLM は呼ばない) / ``1``。"""
-    raw = os.environ.get(LOW_JP_BREACH_FLAG, "0").strip().lower()
+    raw = env.flag(LOW_JP_BREACH_FLAG, "0").strip().lower()
     if raw in ("1", "on", "true"):
         return "1"
     return "shadow" if raw == "shadow" else "0"

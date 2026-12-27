@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
@@ -25,6 +24,7 @@ from typing import Literal
 
 from src.cti.nisc_sectors import NON_CI_CANONICALS
 from src.logging_config import get_logger
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -784,7 +784,7 @@ _RECOVERY_HARM_IMPACTS: frozenset[str] = frozenset({"data_leak", "destructive"})
 
 def recovery_summary_v2_enabled() -> bool:
     """``IMPORTANCE_RECOVERY_SUMMARY_V2`` (既定 ``0``)。``1`` のみ有効。"""
-    return os.environ.get(_RECOVERY_SUMMARY_V2_ENV, "0").strip() == "1"
+    return env.flag(_RECOVERY_SUMMARY_V2_ENV, "0").strip() == "1"
 
 
 def is_recovery_only(

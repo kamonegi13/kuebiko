@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import os
 import re
 from datetime import datetime
 from types import TracebackType
@@ -29,7 +28,7 @@ import trafilatura
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
-from src.tools import hostile_fetch
+from src.tools import env, hostile_fetch
 from src.tools.block_page import is_block_page
 from src.tools.boilerplate_trim import strip_trailing_boilerplate
 from src.tools.fetch_policy import BLOCK_ESCALATION_STATUSES, looks_like_js_challenge
@@ -133,7 +132,7 @@ _PLAYWRIGHT_CAP_DEFAULT = 10
 
 def _playwright_cap_from_env() -> int:
     """Playwright 試行 cap を解決する (env PLAYWRIGHT_EXTRACT_CAP → 既定値)。"""
-    raw = os.environ.get("PLAYWRIGHT_EXTRACT_CAP", "").strip()
+    raw = env.flag("PLAYWRIGHT_EXTRACT_CAP", "").strip()
     if raw:
         try:
             return int(raw)
@@ -201,7 +200,7 @@ def _dns_reason(url: str, legacy: str) -> str:
     1 = ``dns_error`` (再取得の試行回数を消費しない一時失敗)。shadow = 従来の理由のまま
     ログだけ。0 = 従来どおり (恒久の unsafe_url / unsafe_redirect)。
     """
-    mode = os.environ.get("DNS_ERROR_SPLIT", "0").strip()
+    mode = env.flag("DNS_ERROR_SPLIT", "0").strip()
     if mode == "1":
         return "dns_error"
     if mode == "shadow":

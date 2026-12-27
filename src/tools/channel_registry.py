@@ -12,7 +12,6 @@ webhook URL は秘密のためレジストリには置かず、各チャンネ�
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -21,6 +20,7 @@ from typing import Any
 
 from src.logging_config import get_logger
 from src.storage.db_backend import raise_if_infrastructure
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -340,6 +340,6 @@ def resolve_webhooks(
         if builtin_id is not None and builtin_id in builtin_env:
             resolved[ch.id] = builtin_env[builtin_id]
             continue
-        url = os.environ.get(ch.webhook_env_key) or dotenv_vals.get(ch.webhook_env_key) or ""
+        url = env.secret(ch.webhook_env_key) or dotenv_vals.get(ch.webhook_env_key) or ""
         resolved[ch.id] = url.strip()
     return resolved

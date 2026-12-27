@@ -1,7 +1,7 @@
 """src/ 配下が読む環境変数名の AST 走査 (runtime flag registry の検査用)。
 
 拾うもの:
-- ``os.environ.get("X")`` / ``os.getenv("X")`` / ``environ.get("X")`` / ``os.environ["X"]``
+- ``env.flag("X")`` / ``env.flag("X")`` / ``environ.get("X")`` / ``os.environ["X"]``
 - 上記の引数がモジュール定数 (``FOO_ENV = "X"``) の Name のとき、その文字列
 - ``*_ENV`` で終わるモジュール定数の文字列 (別の関数へ渡して読む型)
 """

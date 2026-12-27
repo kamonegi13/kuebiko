@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import os
 import random
 import threading
 import time
@@ -33,6 +32,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.hostile_hosts import (
     PROFILE_HOSTILE,
     REASON_CLASSIFIER_ERROR,
@@ -104,7 +104,7 @@ class HostileFetchSkipped(httpx.RequestError):
 
 def policy_mode() -> PolicyMode:
     """``HOSTILE_FETCH_POLICY`` (既定 shadow)。解釈できない値は shadow に倒す。"""
-    raw = (os.environ.get(ENV_POLICY) or "shadow").strip().lower()
+    raw = env.flag(ENV_POLICY, "shadow").strip().lower()
     if raw in ("0", "off", "false"):
         return "off"
     if raw in ("1", "on", "true"):
@@ -113,11 +113,11 @@ def policy_mode() -> PolicyMode:
 
 
 def is_paused() -> bool:
-    return (os.environ.get(ENV_PAUSE) or "").strip() == "1"
+    return env.flag(ENV_PAUSE, "").strip() == "1"
 
 
 def _env_float(name: str, default: float) -> float:
-    raw = (os.environ.get(name) or "").strip()
+    raw = env.flag(name, "").strip()
     try:
         value = float(raw) if raw else default
     except ValueError:
@@ -205,7 +205,7 @@ GEOIP_CACHE_TTL_SECONDS = 3600.0
 
 
 def geoip_configured() -> bool:
-    return bool((os.environ.get(ENV_GEOIP_DB) or "").strip()) and not _geoip_failed
+    return bool(env.flag(ENV_GEOIP_DB, "").strip()) and not _geoip_failed
 
 
 def resolve_ip_countries(host: str) -> frozenset[str]:
@@ -215,7 +215,7 @@ def resolve_ip_countries(host: str) -> frozenset[str]:
     プロキシ越しに秘匿したい運用では使わない。
     """
     global _geoip_reader, _geoip_failed  # noqa: PLW0603
-    db_path = (os.environ.get(ENV_GEOIP_DB) or "").strip()
+    db_path = env.flag(ENV_GEOIP_DB, "").strip()
     if not db_path or _geoip_failed:
         return frozenset()
     cached = _geoip_cache.get(host)

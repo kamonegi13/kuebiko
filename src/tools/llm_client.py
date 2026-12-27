@@ -16,7 +16,6 @@ Phase 1 着手時の暫定: Gemma 4 31B が Ollama に未公開の間は
 from __future__ import annotations
 
 import json
-import os
 import time
 from abc import ABC, abstractmethod
 from typing import Any, Protocol, TypeVar
@@ -26,6 +25,7 @@ import ollama
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.llm_truncation import note_hit_cap, note_observed, note_response_stats, note_salvaged
 from src.tools.local_usage import LocalUsageRecord, LocalUsageRecorder
 from src.tools.ollama_timing import extract_timing, timing_log_fields
@@ -324,7 +324,7 @@ class OllamaClient(LLMClient):
         if keep_alive is not None:
             self._keep_alive: str | int | None = keep_alive
         else:
-            env_ka = os.environ.get("OLLAMA_KEEP_ALIVE", "").strip()
+            env_ka = env.flag("OLLAMA_KEEP_ALIVE", "").strip()
             self._keep_alive = env_ka or None
         if client is None:
             self._client = ollama.AsyncClient(host=base_url, timeout=timeout_seconds)

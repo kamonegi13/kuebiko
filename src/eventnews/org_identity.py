@@ -19,7 +19,6 @@ rollback: ``EVENTNEWS_ORG_IDENTITY`` を "0" (既定) に戻す。"shadow" は�
 from __future__ import annotations
 
 import math
-import os
 import re
 import unicodedata
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -31,6 +30,7 @@ import numpy.typing as npt
 
 from src.cti.org_normalizer import org_match_key
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.decision_probe import probe_choice
 from src.tools.model_tiers import Step, resolve_step_model
 from src.tools.probe_thresholds import effective_threshold
@@ -90,7 +90,7 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[。.!?！？\n])\s*")
 
 
 def _flag_on(name: str) -> bool:
-    return os.environ.get(name, "0").strip() == "1"
+    return env.flag(name, "0").strip() == "1"
 
 
 def sft_judge_allowed(model: str) -> bool:
@@ -100,7 +100,7 @@ def sft_judge_allowed(model: str) -> bool:
 
 def org_identity_mode() -> Mode:
     """``EVENTNEWS_ORG_IDENTITY``: "0"/未設定=off、"shadow"、"1"=on。それ以外は off。"""
-    raw = os.environ.get(ORG_IDENTITY_ENV, "0").strip().lower()
+    raw = env.flag(ORG_IDENTITY_ENV, "0").strip().lower()
     if raw == "shadow":
         return "shadow"
     return "on" if raw == "1" else "off"

@@ -42,6 +42,7 @@ def _collect_code_flag_names(src_root: Path) -> set[str]:
         if path.name == "env_registry.py":
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        consts: dict[str, str] = {}
         for stmt in tree.body:
             if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
                 target, value = stmt.targets[0], stmt.value
@@ -53,21 +54,27 @@ def _collect_code_flag_names(src_root: Path) -> set[str]:
                 isinstance(target, ast.Name)
                 and isinstance(value, ast.Constant)
                 and isinstance(value.value, str)
-                and (target.id.endswith(("_ENV", "_FLAG")) or target.id.startswith("ENV_"))
             ):
-                names.add(value.value)
+                consts[target.id] = value.value
+                if target.id.endswith(("_ENV", "_FLAG")) or target.id.startswith("ENV_"):
+                    names.add(value.value)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not node.args:
                 continue
             first = node.args[0]
-            if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+            resolved: str | None = None
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                resolved = first.value
+            elif isinstance(first, ast.Name):
+                resolved = consts.get(first.id)
+            if not resolved:
                 continue
             fn = node.func
             if isinstance(fn, ast.Attribute) and fn.attr in {"flag", "is_set", "set_runtime"}:
                 if isinstance(fn.value, ast.Name) and fn.value.id == "env":
-                    names.add(first.value)
+                    names.add(resolved)
             elif isinstance(fn, ast.Name) and fn.id in _HELPER_CALL_NAMES:
-                names.add(first.value)
+                names.add(resolved)
     return names
 
 

@@ -20,11 +20,12 @@ macOS 固有の事象 (OrbStack VM の sleep/wake 失敗) が対象なので、L
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
-_DATA_DIR = Path(os.environ.get("HOST_WATCHDOG_DATA_DIR", "/app/data/host_watchdog"))
+from src.tools import env
+
+_DATA_DIR = Path(env.flag("HOST_WATCHDOG_DATA_DIR", "/app/data/host_watchdog"))
 
 ENABLED_FLAG_FILE = _DATA_DIR / ".orbstack_watchdog_enabled"
 STATE_FILE = _DATA_DIR / "state.json"

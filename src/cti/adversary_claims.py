@@ -10,10 +10,10 @@
 
 from __future__ import annotations
 
-import os
 from typing import Literal
 
 from src.cti.source_basis import adversary_official_matches, classify_source_tier
+from src.tools import env
 
 GateMode = Literal["off", "shadow", "on"]
 
@@ -22,7 +22,7 @@ _FRAMED_TIERS: frozenset[str] = frozenset({"adversary_official", "state_media"})
 
 
 def _mode(env_name: str) -> GateMode:
-    raw = (os.environ.get(env_name) or "shadow").strip().lower()
+    raw = env.flag(env_name, "shadow").strip().lower()
     if raw in ("0", "off", "false"):
         return "off"
     if raw in ("1", "on", "true"):

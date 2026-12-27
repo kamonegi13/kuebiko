@@ -19,8 +19,9 @@ tier/importance の上昇・新しい数値) で参加したとき、(2) 統合 
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
+
+from src.tools import env
 
 MODE_ENV = "EVENTNEWS_STALE_REGEN"
 MIN_NEW_ENV = "EVENTNEWS_STALE_MIN_NEW_MEMBERS"
@@ -49,12 +50,12 @@ class StaleRow:
 
 
 def mode() -> str:
-    v = os.environ.get(MODE_ENV, "0").strip().lower()
+    v = env.flag(MODE_ENV, "0").strip().lower()
     return v if v in ("shadow", "1") else "0"
 
 
 def _int_env(name: str, default: int) -> int:
-    raw = os.environ.get(name, "").strip()
+    raw = env.flag(name, "").strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else default
 
 

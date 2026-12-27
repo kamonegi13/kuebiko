@@ -14,8 +14,9 @@
 
 from __future__ import annotations
 
-import os
 from typing import Literal
+
+from src.tools import env
 
 FlagMode = Literal["off", "shadow", "on"]
 
@@ -37,8 +38,8 @@ _ON = frozenset({"1", "on", "true"})
 _SHADOW = frozenset({"shadow"})
 
 
-def _mode(env: str, default: str = "0") -> FlagMode:
-    raw = os.environ.get(env, default).strip().lower()
+def _mode(env_name: str, default: str = "0") -> FlagMode:
+    raw = env.flag(env_name, default).strip().lower()
     if raw in _ON:
         return "on"
     if raw in _SHADOW:
@@ -76,7 +77,7 @@ SPOTLIGHT_STAGED_TIMEOUT_DEFAULT_SECONDS = 3000.0
 def spotlight_staged_timeout_seconds() -> float:
     """多段 Spotlight の全体の上限。未設定・不正・0 以下は既定の 3,000 秒。"""
     default = SPOTLIGHT_STAGED_TIMEOUT_DEFAULT_SECONDS
-    raw = os.environ.get(SPOTLIGHT_STAGED_TIMEOUT_ENV, "").strip()
+    raw = env.flag(SPOTLIGHT_STAGED_TIMEOUT_ENV).strip()
     try:
         value = float(raw) if raw else default
     except ValueError:

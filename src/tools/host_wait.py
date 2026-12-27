@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -26,6 +25,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.host_block import Admission, host_of, write_state_file
 
 _log = get_logger(__name__)
@@ -46,7 +46,7 @@ Mode = Literal["0", "shadow", "1"]
 
 
 def wait_mode() -> Mode:
-    value = os.environ.get("HOST_WAIT", "0").strip()
+    value = env.flag("HOST_WAIT", "0").strip()
     if value == "1":
         return "1"
     return "shadow" if value == "shadow" else "0"

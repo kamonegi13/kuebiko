@@ -14,11 +14,10 @@
 
 from __future__ import annotations
 
-import os
-
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.llm_client import LLMClient
 
 _log = get_logger(__name__)
@@ -112,7 +111,7 @@ EVENT_KIND_SYSTEM_V2_ENV = "EVENT_KIND_SYSTEM_V2"
 
 def system_prompt() -> str:
     """分類の system。旗 ``EVENT_KIND_SYSTEM_V2=1`` なら教師と同じ roundup 版、それ以外は旧文面。"""
-    if os.environ.get(EVENT_KIND_SYSTEM_V2_ENV, "0").strip() == "1":
+    if env.flag(EVENT_KIND_SYSTEM_V2_ENV, "0").strip() == "1":
         return SYSTEM_V2
     return SYSTEM
 

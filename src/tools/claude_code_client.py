@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from typing import Any, TypeVar
 
@@ -25,6 +24,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.llm_client import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
@@ -181,10 +181,10 @@ class ClaudeCodeClient(LLMClient):
             body["system"] = system
         if think is not None:
             body["think"] = think
-        effort = os.environ.get(_EFFORT_ENV, "").strip()
+        effort = env.flag(_EFFORT_ENV, "").strip()
         if effort in _EFFORT_LEVELS:
             body["effort"] = effort
-        tag = os.environ.get(_USAGE_TAG_ENV, "").strip()
+        tag = env.flag(_USAGE_TAG_ENV, "").strip()
         if _USAGE_TAG_RE.match(tag):
             body["tag"] = tag
         try:

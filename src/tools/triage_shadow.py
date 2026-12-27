@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from collections.abc import Sequence
 
@@ -28,6 +27,7 @@ from src.cti.relevance_ml import (
 )
 from src.logging_config import get_logger
 from src.storage.repo_triage_shadow import TriageShadowRow
+from src.tools import env
 from src.tools.article_model import Article
 from src.tools.article_triage import ArticleTriage
 from src.tools.embedding_client import EmbeddingClient
@@ -51,7 +51,7 @@ def shadow_sample_size() -> int:
 
 
 def _budget_seconds() -> float:
-    raw = os.environ.get(_BUDGET_ENV, "").strip()
+    raw = env.flag(_BUDGET_ENV, "").strip()
     if not raw:
         return _DEFAULT_BUDGET_SECONDS
     try:

@@ -12,12 +12,11 @@
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from src.tools import mobile_tunnel_files
+from src.tools import env, mobile_tunnel_files
 
 ENV_HOST = "CLOUDFLARE_TUNNEL_HOSTNAME"
 
@@ -63,7 +62,7 @@ def collect_runtime_ops_hosts() -> tuple[str, ...]:
     return collect_ops_hosts(
         hostname_file=mobile_tunnel_files.HOSTNAME_FILE,
         url_file=mobile_tunnel_files.URL_FILE,
-        env_host=os.environ.get(ENV_HOST),
+        env_host=env.flag(ENV_HOST) or None,
     )
 
 

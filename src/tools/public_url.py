@@ -14,8 +14,9 @@ Discord 投稿に載せる Web リンクの base URL を決める。優先順:
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
+
+from src.tools import env
 
 # URL file 定数の SSoT は mobile_tunnel_files (専用サブディレクトリ配下)。ui/api/pages.py も
 # ここ経由で参照する。
@@ -28,7 +29,7 @@ _NAMED_TUNNEL_ENV = "CLOUDFLARE_TUNNEL_HOSTNAME"
 def resolve_public_base_url(*, url_file: Path = MOBILE_TUNNEL_URL_FILE) -> str | None:
     """外部到達可能な base URL (末尾 ``/`` なし) を返す。解決できなければ None。"""
     # 1. data/ ファイル (UI 管理の named tunnel hostname) → 2. env fallback
-    hostname = read_hostname() or os.environ.get(_NAMED_TUNNEL_ENV, "").strip()
+    hostname = read_hostname() or env.flag(_NAMED_TUNNEL_ENV, "").strip()
     if hostname:
         host = hostname.removeprefix("https://").removeprefix("http://").strip("/")
         if host:

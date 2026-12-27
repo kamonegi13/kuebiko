@@ -21,7 +21,6 @@ detect_model.json の ``axes_model`` と照合し、食い違えば警告する�
 from __future__ import annotations
 
 import math
-import os
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, get_args
@@ -29,6 +28,7 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.llm_client import LLMClient
 
 _log = get_logger(__name__)
@@ -289,7 +289,7 @@ _AXES_FROM_BODY_FLAG = "AXES_FROM_BODY"
 
 def axes_from_body_enabled() -> bool:
     """``AXES_FROM_BODY=1`` のときだけ本文入力の prompt を使う (既定 0 = 要約のまま)。"""
-    return os.environ.get(_AXES_FROM_BODY_FLAG, "0") == "1"
+    return env.flag(_AXES_FROM_BODY_FLAG, "0") == "1"
 
 
 def fetch_bodies(repo: Any, article_ids: Sequence[str]) -> dict[str, str]:

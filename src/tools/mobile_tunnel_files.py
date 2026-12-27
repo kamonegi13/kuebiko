@@ -27,10 +27,12 @@ import os
 import tempfile
 from pathlib import Path
 
+from src.tools import env
+
 # tunnel 契約ファイルの専用ディレクトリ。tunnel コンテナはここ **だけ** を bind mount する
 # (least-privilege)。app コンテナは ./data 全体を mount するのでこの subdir も見える。
 # テストは MOBILE_TUNNEL_DATA_DIR 環境変数か、モジュール定数の monkeypatch で差し替える。
-_DATA_DIR = Path(os.environ.get("MOBILE_TUNNEL_DATA_DIR", "/app/data/mobile_tunnel"))
+_DATA_DIR = Path(env.flag("MOBILE_TUNNEL_DATA_DIR", "/app/data/mobile_tunnel"))
 
 ENABLED_FLAG_FILE = _DATA_DIR / ".mobile_tunnel_enabled"
 URL_FILE = _DATA_DIR / ".mobile_tunnel_url"

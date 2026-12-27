@@ -14,9 +14,10 @@
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Sequence
+
+from src.tools import env
 
 RETAIN_LINES_V2_ENV = "TRANSLATE_RETAIN_LINES_V2"
 
@@ -114,7 +115,7 @@ _NEIGHBOR_REACH = 1
 
 def retain_lines_v2_mode() -> str:
     """``TRANSLATE_RETAIN_LINES_V2`` (0 / shadow / 1、既定 0)。未知の値は 0。"""
-    raw = os.environ.get(RETAIN_LINES_V2_ENV, "0").strip().lower()
+    raw = env.flag(RETAIN_LINES_V2_ENV, "0").strip().lower()
     if raw in ("1", "true", "on"):
         return "1"
     if raw == "shadow":

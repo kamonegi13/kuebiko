@@ -12,7 +12,6 @@ OpenAI / Gemini / LM Studio / リモート Ollama 等の OpenAI 互換 API を
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -21,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
 from src.storage.db_backend import raise_if_infrastructure
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -144,7 +144,7 @@ def endpoint_api_key(name: str, *, env_path: Path | str = ".env") -> str:
     pydantic-settings は既知フィールドしか読まないため、動的キーは dotenv を直接読む。
     """
     key_name = endpoint_key_env(name)
-    value = os.environ.get(key_name, "")
+    value = env.secret(key_name)
     if value:
         return value.strip()
     try:

@@ -34,7 +34,6 @@ whitelist の位置づけ: 中華系 denylist は **コード所有のセキュ�
 
 from __future__ import annotations
 
-import os
 import time
 from dataclasses import dataclass
 from enum import StrEnum
@@ -43,6 +42,7 @@ from typing import TYPE_CHECKING
 
 from src.logging_config import get_logger
 from src.storage.db_backend import raise_if_infrastructure
+from src.tools import env
 from src.tools.model_registry import builtin_local_tiers
 
 if TYPE_CHECKING:
@@ -346,7 +346,7 @@ _FAILURE_RETRY_SECONDS = 60.0
 
 def _db_enabled() -> bool:
     """DB を runtime SSoT とするか (既定 True)。``MODEL_TIERS_CONFIG_DB=0`` で BUILTIN 直行。"""
-    return os.environ.get(_DB_FLAG_ENV, "1").strip() not in ("0", "false", "False", "")
+    return env.flag(_DB_FLAG_ENV, "1").strip() not in ("0", "false", "False", "")
 
 
 def _load_tier_map(*, db_path: Path | None) -> dict[str, str]:
@@ -549,7 +549,7 @@ _FALLBACK_FLAG_ENV = "LLM_LOCAL_FALLBACK"
 
 
 def _local_fallback_enabled() -> bool:
-    return os.environ.get(_FALLBACK_FLAG_ENV, "1").strip() not in ("0", "false", "False")
+    return env.flag(_FALLBACK_FLAG_ENV, "1").strip() not in ("0", "false", "False")
 
 
 def build_llm_for(step: Step, config: AppConfig, *, db_path: Path | None = None) -> LLMClient:
@@ -798,8 +798,8 @@ def invalidate_model_tiers_cache() -> None:
     _FAILED_AT.clear()
 
 
-def _flag_on(env: str) -> bool:
-    return os.environ.get(env, "0").strip() in ("1", "true", "True")
+def _flag_on(env_name: str) -> bool:
+    return env.flag(env_name, "0").strip() in ("1", "true", "True")
 
 
 def _check_resident(

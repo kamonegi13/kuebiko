@@ -19,11 +19,12 @@ judgment LLM は reported を出さない (プロンプトは例外 3 種を dis
 
 from __future__ import annotations
 
-import os
 from typing import Literal
 from urllib.parse import urlparse
 
 import structlog
+
+from src.tools import env
 
 _log = structlog.get_logger(__name__)
 
@@ -116,7 +117,7 @@ _UNDATED_BASES = frozenset({None, "relative"})
 
 
 def source_rule_mode() -> str:
-    raw = os.environ.get(SOURCE_RULE_ENV, "0").strip().lower()
+    raw = env.flag(SOURCE_RULE_ENV, "0").strip().lower()
     return raw if raw in ("shadow", "1") else "0"
 
 

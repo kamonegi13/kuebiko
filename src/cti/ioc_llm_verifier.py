@@ -12,7 +12,6 @@ regex で抽出した IoC 候補を LLM に文脈付きで verify させ、
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Mapping
 from typing import Literal
@@ -21,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.cti.ioc_extractor import ExtractedIocs
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.reason_trim import trim_reason_logged
 
@@ -50,7 +50,7 @@ _CVE_VERIFY_CAP_DEFAULT = 50
 
 def _cve_verify_cap() -> int:
     """CVE verify cap を解決する (env override → 既定値)。"""
-    raw = os.environ.get("IOC_CVE_VERIFY_CAP", "").strip()
+    raw = env.flag("IOC_CVE_VERIFY_CAP", "").strip()
     if raw:
         try:
             value = int(raw)
@@ -237,7 +237,7 @@ def _find_context(body: str, needle: str, window: int) -> str:
     if idx >= 0:
         start, end = idx, idx + len(needle)
     else:
-        span = _defang_span(body, needle) if os.environ.get(_DEFANG_ENV, "0") == "1" else None
+        span = _defang_span(body, needle) if env.flag(_DEFANG_ENV, "0") == "1" else None
         if span is None:
             return ""
         start, end = span

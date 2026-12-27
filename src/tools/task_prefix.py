@@ -24,12 +24,12 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from typing import TypeVar
 
 from pydantic import BaseModel
 
+from src.tools import env
 from src.tools.llm_client import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
@@ -207,7 +207,7 @@ def is_prefix_trained(model: str) -> bool:
     SFT 判定の唯一の入口。org_identity・decision_probe など「SFT か」を見る所はここを使う
     (完全一致だけで見ると s24 系の補間タグが素通りする)。
     """
-    extra = {m.strip() for m in os.environ.get(_EXTRA_MODELS_ENV, "").split(",") if m.strip()}
+    extra = {m.strip() for m in env.flag(_EXTRA_MODELS_ENV, "").split(",") if m.strip()}
     name = str(model.strip())
     return name in PREFIX_TRAINED_MODELS | extra or name.startswith(PREFIX_TRAINED_FAMILIES)
 
@@ -276,7 +276,7 @@ def _trained_only_active(step: Step) -> bool:
     """
     if not is_trained_only_step(step):
         return True
-    extra = {m.strip() for m in os.environ.get(_EXTRA_MODELS_ENV, "").split(",") if m.strip()}
+    extra = {m.strip() for m in env.flag(_EXTRA_MODELS_ENV, "").split(",") if m.strip()}
     registered = extra | PREFIX_TRAINED_MODELS | set(PREFIX_TRAINED_FAMILIES)
     return any(_model_matches_only(step, name) for name in registered)
 

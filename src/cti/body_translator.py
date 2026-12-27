@@ -26,7 +26,6 @@ ident = 識別子の化けだけで同様に保存しない (語・数字はロ�
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import time
 from collections.abc import Callable
@@ -46,6 +45,7 @@ from src.cti.translate_retain_rules import classify_lines, retain_lines_v2_mode
 from src.cti.translation_fidelity import GarbleReport, detect_garbling
 from src.logging_config import get_logger
 from src.pipeline.summary_runaway import has_char_loop
+from src.tools import env
 from src.tools.llm_client import LLMClient, LLMError
 from src.tools.llm_truncation import watch_truncation
 from src.tools.script_leak import (
@@ -304,7 +304,7 @@ def fidelity_gate_mode() -> str:
     重い問題の回収は 24/46 に留まる (軽微のみの記事 13/64・問題なしの 2/40 も巻き込む)。
     本番の発火の内訳を見てから on / ident を判断する。
     """
-    raw = os.environ.get(TRANSLATE_FIDELITY_GATE_ENV, "shadow").strip().lower()
+    raw = env.flag(TRANSLATE_FIDELITY_GATE_ENV, "shadow").strip().lower()
     if raw in ("0", "false", "off"):
         return "off"
     if raw in ("1", "true", "on"):

@@ -14,10 +14,11 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from datetime import date
 from typing import Final, Literal
+
+from src.tools import env
 
 MatchKind = Literal["exact", "prefix"]
 Slot = Literal["S", "N"]
@@ -250,7 +251,7 @@ EVAL_TAGS_ENV: Final = "SFT_TASK_PREFIX_MODELS"
 
 
 def eval_tag_models() -> frozenset[str]:
-    return frozenset(m.strip() for m in os.environ.get(EVAL_TAGS_ENV, "").split(",") if m.strip())
+    return frozenset(m.strip() for m in env.flag(EVAL_TAGS_ENV, "").split(",") if m.strip())
 
 
 #: 評価で未登録のモデルをその場だけ許可する (カンマ区切り)。接頭辞は付けない
@@ -259,7 +260,7 @@ EVAL_ALLOW_ENV: Final = "MODEL_EVAL_ALLOW"
 
 
 def eval_allowed_models() -> frozenset[str]:
-    return frozenset(m.strip() for m in os.environ.get(EVAL_ALLOW_ENV, "").split(",") if m.strip())
+    return frozenset(m.strip() for m in env.flag(EVAL_ALLOW_ENV, "").split(",") if m.strip())
 
 
 def is_override_allowed(model: str) -> bool:

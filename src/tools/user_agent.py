@@ -22,7 +22,7 @@ docs/body_extraction_and_entity_integrity_redesign.md §2.2。
 
 from __future__ import annotations
 
-import os
+from src.tools import env
 
 ENV_USER_AGENT = "CONTENT_EXTRACTOR_USER_AGENT"
 ENV_FIREFOX_USER_AGENT = "CONTENT_EXTRACTOR_FIREFOX_UA"
@@ -79,25 +79,25 @@ def browser_user_agent() -> str:
     **呼出時**に env を読む — 自己修復ジョブ (ua_health) が .env + os.environ を更新すると、
     以後の fetch がすべて新 UA を拾う (再起動不要)。
     """
-    override = (os.environ.get(ENV_USER_AGENT) or "").strip()
+    override = env.flag(ENV_USER_AGENT, "").strip()
     return override or _DEFAULT_CHROME_UA
 
 
 def firefox_user_agent() -> str:
     """代替用 Firefox UA を解決 (CONTENT_EXTRACTOR_FIREFOX_UA があれば優先)。"""
-    override = (os.environ.get(ENV_FIREFOX_USER_AGENT) or "").strip()
+    override = env.flag(ENV_FIREFOX_USER_AGENT, "").strip()
     return override or format_firefox_ua(DEFAULT_FIREFOX_MAJOR)
 
 
 def safari_user_agent() -> str:
     """代替用 Safari UA を解決 (CONTENT_EXTRACTOR_SAFARI_UA があれば優先)。"""
-    override = (os.environ.get(ENV_SAFARI_USER_AGENT) or "").strip()
+    override = env.flag(ENV_SAFARI_USER_AGENT, "").strip()
     return override or format_safari_ua(DEFAULT_SAFARI_VERSION)
 
 
 def bot_ua_neutral_enabled() -> bool:
     """中立ボット UA を使うか (``BOT_UA_NEUTRAL``、既定 1)。呼出時に env を読む。"""
-    return (os.environ.get(ENV_BOT_UA_NEUTRAL) or "1").strip() != "0"
+    return env.flag(ENV_BOT_UA_NEUTRAL, "1").strip() != "0"
 
 
 def bot_user_agent(role: str = "rss-fetcher") -> str:

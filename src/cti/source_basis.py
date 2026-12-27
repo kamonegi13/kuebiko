@@ -30,6 +30,7 @@ from src.local_overlay import local_path, log_layers_loaded
 from src.logging_config import get_logger
 from src.storage.db_backend import raise_if_infrastructure
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -175,7 +176,7 @@ def _overrides_path() -> Path:
 
 def is_overrides_db_mode() -> bool:
     """overrides の SSoT を DB にするか (既定 ON)。``=0`` でファイル (ローカル層) 旧挙動。"""
-    return os.environ.get(_OVERRIDES_ENV_FLAG, "1") != "0"
+    return env.flag(_OVERRIDES_ENV_FLAG, "1") != "0"
 
 
 # UI で選べる明示ティア (override 値の検証用)。

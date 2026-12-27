@@ -15,12 +15,12 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.tree_forest import forest_probability
 
 _log = get_logger(__name__)
@@ -92,7 +92,7 @@ def warn_on_pair_llm_mismatch(model: PairModel) -> None:
 
 
 def _check_mode() -> str:
-    return os.environ.get(PAIR_MODEL_CHECK_ENV, "warn").strip().lower()
+    return env.flag(PAIR_MODEL_CHECK_ENV, "warn").strip().lower()
 
 
 def llm_allowed(model: PairModel | None) -> bool:

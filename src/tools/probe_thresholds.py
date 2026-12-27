@@ -20,12 +20,12 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.model_tiers import Step, resolve_step_model
 from src.tools.probe_format import format_key, probe_format_for
 
@@ -113,7 +113,7 @@ def probe_threshold(
 
 def table_enabled() -> bool:
     """表を本番の判定に使うか (``PROBE_THRESHOLDS_TABLE``、既定 on。"0" で off)。"""
-    return os.environ.get(PROBE_THRESHOLDS_TABLE_ENV, "1").strip() != "0"
+    return env.flag(PROBE_THRESHOLDS_TABLE_ENV, "1").strip() != "0"
 
 
 _WARNED_MISSING: set[tuple[str, str]] = set()

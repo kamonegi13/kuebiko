@@ -17,10 +17,10 @@ UA 2 段止まりだった — ISW が Cloudflare で恒久 403 のまま残っ�
 
 from __future__ import annotations
 
-import os
 import time
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.fetch_policy import looks_like_js_challenge
 from src.tools.hostile_fetch import should_skip_playwright
 from src.tools.user_agent import browser_user_agent
@@ -37,7 +37,7 @@ _attempts: list[float] = []
 
 
 def _cap_from_env() -> int:
-    raw = os.environ.get("PLAYWRIGHT_LISTING_CAP", "").strip()
+    raw = env.flag("PLAYWRIGHT_LISTING_CAP", "").strip()
     try:
         return int(raw) if raw else _DEFAULT_CAP_PER_HOUR
     except ValueError:

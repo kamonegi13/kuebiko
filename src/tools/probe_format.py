@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-import os
+from src.tools import env
 
 #: raw の組み方を Gemma 4 の区切りにする旗 (既定 0 = 従来の Gemma 3 の区切り)。
 GEMMA4_FORMAT_ENV = "DECISION_PROBE_GEMMA4_FORMAT"
@@ -38,7 +38,7 @@ FORMAT_KEY_SUFFIX: dict[str, str] = {PROBE_FORMAT_GEMMA3: "", PROBE_FORMAT_GEMMA
 
 def gemma4_format_enabled() -> bool:
     """``DECISION_PROBE_GEMMA4_FORMAT`` が ``1`` か (呼ぶたびに読む)。"""
-    return os.environ.get(GEMMA4_FORMAT_ENV, "0").strip() == "1"
+    return env.flag(GEMMA4_FORMAT_ENV, "0").strip() == "1"
 
 
 def current_probe_format() -> str:

@@ -7,9 +7,9 @@ shadow はログ ``recap_event_date_null`` (記事 id・元の basis。本文な
 
 from __future__ import annotations
 
-import os
-
 import structlog
+
+from src.tools import env
 
 _log = structlog.get_logger(__name__)
 
@@ -18,7 +18,7 @@ RECAP_TYPE = "recap"
 
 
 def recap_gate_mode() -> str:
-    raw = os.environ.get(ENV, "0").strip().lower()
+    raw = env.flag(ENV, "0").strip().lower()
     return raw if raw in ("shadow", "1") else "0"
 
 

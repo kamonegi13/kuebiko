@@ -14,13 +14,13 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from src.logging_config import get_logger
 from src.storage.repo_grok_attempts import GrokAttempt
+from src.tools import env
 from src.tools.imap_client import EmailMessage
 
 _log = get_logger(__name__)
@@ -46,7 +46,7 @@ class GrokAttemptStore(Protocol):
 
 def grok_summary_every() -> int:
     """``GROK_UNRENDERED_SUMMARY_EVERY`` (既定 6、0 以下 = 毎回通知)。数値でなければ既定。"""
-    raw = os.environ.get(GROK_SUMMARY_EVERY_ENV, "").strip()
+    raw = env.flag(GROK_SUMMARY_EVERY_ENV, "").strip()
     if not raw:
         return DEFAULT_GROK_SUMMARY_EVERY
     try:
