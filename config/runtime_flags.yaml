@@ -685,6 +685,14 @@ flags:
   decide_by: null
   decision: Phase 1 で層化評価合格後に 1 化＋RULE_VERSION 更新 (docs/design/s27_structural_gates_design_1225.md §2.B)
   doc: docs/design/s27_structural_gates_design_1225.md
+- name: IMPORTANCE_TIER_CONSUMERS
+  code_default: ''
+  prod_expected: ''
+  values: str
+  state: 'off'
+  decide_by: null
+  decision: 実効重要度 (COALESCE(importance_tier, importance)) へ切り替えた利用側のカンマ区切り名簿 (AN-05)
+  doc: docs/design/coherence_1227/02_detail/analysis.md#AN-05
 - name: IMPORTANCE_V2_RECORD
   code_default: '1'
   prod_expected: '1'

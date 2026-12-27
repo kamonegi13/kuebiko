@@ -1378,6 +1378,10 @@ ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_severity TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_severity_basis TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_jp TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_relevant INTEGER;
+
+-- AN-05: 実効重要度ティアと事象最良レベル (M9b)
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS importance_tier TEXT;
+ALTER TABLE event_items ADD COLUMN IF NOT EXISTS best_level INTEGER;
 """
 
 

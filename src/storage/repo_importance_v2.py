@@ -17,7 +17,10 @@ from src.cti.importance_v2 import (
     build_inputs,
     legacy_level_filter_to_severity,
 )
-from src.storage.importance_level_sql import severity_relevance_sql
+from src.storage.importance_level_sql import (
+    min_level_subquery_for_event,
+    severity_relevance_sql,
+)
 
 _CHUNK = 400
 _ENTITY_TYPES = ("cve", "involved_country", "mentioned_country", "pir")
@@ -292,3 +295,62 @@ class ImportanceV2Mixin:
             }
             for r in rows
         ]
+
+    def update_importance_tiers(self: Any, article_ids: Sequence[str]) -> tuple[int, int]:
+        """対象記事の ``importance_tier`` と該当事象の ``best_level`` を更新する (AN-05)。
+
+        戻り値: ``(更新した記事 id 数, 更新した事象 id 数)``。
+        """
+        from src.cti.importance_tier import effective_tier
+
+        ids = list(dict.fromkeys(str(aid) for aid in article_ids if aid))
+        if not ids:
+            return (0, 0)
+        articles_updated = 0
+        affected_items: set[str] = set()
+        with self._connect() as conn:
+            for i in range(0, len(ids), _CHUNK):
+                chunk = ids[i : i + _CHUNK]
+                ph = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    "SELECT a.id, a.article_id, a.importance, v.severity, v.relevant"  # noqa: S608
+                    " FROM articles a"
+                    " LEFT JOIN article_importance_v2 v ON v.article_id = a.article_id"
+                    f" WHERE a.article_id IN ({ph})",
+                    tuple(chunk),
+                ).fetchall()
+                updates: list[tuple[str, int]] = []
+                updated_aids: set[str] = set()
+                for r in rows:
+                    tier = effective_tier(
+                        str(r["importance"] or ""),
+                        r["severity"],
+                        bool(r["relevant"]),
+                    )
+                    if tier:
+                        updates.append((tier, int(r["id"])))
+                        updated_aids.add(str(r["article_id"]))
+                if updates:
+                    conn.executemany(
+                        "UPDATE articles SET importance_tier = ? WHERE id = ?",
+                        updates,
+                    )
+                    articles_updated += len(updated_aids)
+                for mr in conn.execute(
+                    f"SELECT DISTINCT item_id FROM event_item_members WHERE article_id IN ({ph})",  # noqa: S608
+                    tuple(chunk),
+                ).fetchall():
+                    affected_items.add(str(mr["item_id"]))
+
+            item_list = sorted(affected_items)
+            events_updated = 0
+            best_sql = min_level_subquery_for_event("event_items.id")
+            for i in range(0, len(item_list), _CHUNK):
+                chunk = item_list[i : i + _CHUNK]
+                ph = ",".join("?" for _ in chunk)
+                cur = conn.execute(
+                    f"UPDATE event_items SET best_level = {best_sql} WHERE id IN ({ph})",  # noqa: S608
+                    tuple(chunk),
+                )
+                events_updated += int(cur.rowcount or 0)
+        return (articles_updated, events_updated)

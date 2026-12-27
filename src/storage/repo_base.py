@@ -381,6 +381,7 @@ class RunHistoryRepositoryBase:
             "routing_severity",
             "routing_severity_basis",
             "routing_jp",
+            "importance_tier",
         ):
             if col not in existing_articles:
                 conn.execute(f"ALTER TABLE articles ADD COLUMN {col} TEXT")
@@ -564,6 +565,13 @@ class RunHistoryRepositoryBase:
             conn.execute(
                 "ALTER TABLE event_merge_decisions ADD COLUMN focus_json TEXT NOT NULL DEFAULT ''"
             )
+
+        # AN-05: 事象の最良 level (M9b)
+        existing_event_items = {
+            row["name"] for row in conn.execute("PRAGMA table_info(event_items)")
+        }
+        if existing_event_items and "best_level" not in existing_event_items:
+            conn.execute("ALTER TABLE event_items ADD COLUMN best_level INTEGER")
 
         # DA-11 / CT-16: 版の無効化時刻と生成時の出典記事 id の順を保存する
         existing_ev_ver = {

@@ -39,5 +39,7 @@ def record_importance_v2(repo: Any, *, now: datetime | None = None) -> dict[str,
     )
     for aid, inp in inputs.items():
         repo.save_importance_v2(aid, derive(inp))
+    if inputs and hasattr(repo, "update_importance_tiers"):
+        repo.update_importance_tiers(list(inputs))
     _log.info("importance_v2_recorded", count=len(inputs), rule_version=RULE_VERSION)
     return {"recorded": len(inputs), "rule_version": RULE_VERSION}

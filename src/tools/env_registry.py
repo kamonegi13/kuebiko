@@ -89,6 +89,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "HOST_WAIT",
         "HOST_WATCHDOG_DATA_DIR",
         "IMPORTANCE_RECOVERY_SUMMARY_V2",
+        "IMPORTANCE_TIER_CONSUMERS",
         "IMPORTANCE_V2_RECORD",
         "IOC_CONTEXT_DEFANG",
         "IOC_CVE_VERIFY_CAP",
