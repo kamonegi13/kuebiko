@@ -152,4 +152,5 @@ pythonpath = ["."]
 markers = [
     "integration: live Ollama/RSS/Discord/IMAP に接続するテスト (CI では除外可)",
     "e2e: full pipeline スモーク (要 Ollama 稼働)",
+    "pg: needs a docker postgres",
 ]

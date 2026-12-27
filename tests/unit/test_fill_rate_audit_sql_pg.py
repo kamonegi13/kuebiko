@@ -6,6 +6,7 @@ TEXT の表では PG で失敗し、9 指標が 4 週間 (通知なしで) 沈�
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import time
@@ -19,6 +20,11 @@ import pytest
 from src.storage.db_backend import translate_sql
 from src.ui.services import fill_rate_audit as fra
 from src.ui.services.fill_rate_audit import METRICS, collect_weekly_cells, fetch_daily_rows
+
+pytestmark = [
+    pytest.mark.pg,
+    pytest.mark.skipif(os.environ.get("KUEBIKO_PG_TESTS") != "1", reason="set KUEBIKO_PG_TESTS=1"),
+]
 
 
 class _Recorder:
