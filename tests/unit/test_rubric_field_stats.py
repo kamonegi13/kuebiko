@@ -439,3 +439,20 @@ class TestVictimSectorScope:
         # Assert: advisory は分母に入らない
         cov = _field(stats, "victim_sector")["coverage"]
         assert (cov["filled"], cov["total"], cov["rate"]) == (1, 2, 0.5)
+
+
+def test_backfilled_entity_rows_count_for_their_article_window(
+    repo: RunHistoryRepository,
+) -> None:
+    """記事の窓より後にバックフィル書込された entity 行も、その記事の窓で数える (DA-07)。"""
+    # 20 日前の記事に、今日 (窓の外) entity 行を書いたケース
+    _add(repo, article_id="a-old", hours_ago=20 * 24, category="breach")
+    repo.add_article_entities("a-old", [("victim_org", "Acme Corp")], when=datetime.now(UTC))
+
+    # 30 日窓〜10 日前 (= 20 日前の記事を含むが、今日の entity 書込時刻は until より後)
+    until = datetime.now(UTC) - timedelta(days=10)
+    stats = build_field_stats(20, db_path=repo.db_path, until=until)
+
+    assert stats["denominator"]["count"] == 1
+    cov = _field(stats, "victim_orgs")["coverage"]
+    assert (cov["filled"], cov["total"], cov["rate"]) == (1, 1, 1.0)

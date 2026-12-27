@@ -324,7 +324,9 @@ class KnowledgeMixin(RunHistoryRepositoryBase):
         )
         params: list[object] = []
         if since is not None:
-            sql += " AND ae.created_at >= ?"
+            from src.storage.event_time import event_ts_dt_sql
+
+            sql += f" AND {event_ts_dt_sql('a.')} >= datetime(?)"
             params.append(_to_iso(since))
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()

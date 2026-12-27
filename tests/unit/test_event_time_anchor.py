@@ -355,3 +355,58 @@ class TestArticleGroundingAnchor:
 
         assert g is not None
         assert abs((datetime.fromisoformat(str(g["reported_at"])) - old).total_seconds()) < 3600
+
+
+def test_no_entity_created_at_window_in_analysis_modules() -> None:
+    """分析モジュールの SQL で article_entities の別名の created_at を WHERE に使わない (DA-07)。"""
+    import ast
+    import re
+
+    src_root = Path(__file__).resolve().parents[2] / "src"
+    sql_keywords = {
+        "WHERE",
+        "JOIN",
+        "LEFT",
+        "INNER",
+        "RIGHT",
+        "ON",
+        "GROUP",
+        "ORDER",
+        "LIMIT",
+        "SET",
+        "VALUES",
+    }
+    alias_re = re.compile(
+        r"\b(?:FROM|JOIN)\s+article_entities(?:\s+(?:AS\s+)?([a-zA-Z_][a-zA-Z0-9_]*))?\b",
+        re.IGNORECASE,
+    )
+    # 許可リストは purge と書き込みのみ (DA-07 完了条件)
+    allowed_write_or_purge: set[tuple[str, str]] = {
+        ("storage/repo_articles.py", "add_article_entities"),
+        ("storage/repo_knowledge.py", "promote_provisional_actor"),
+    }
+    offenders: list[str] = []
+    for sub in ("ui/services", "storage", "digest", "assistant", "assessment"):
+        for path in sorted((src_root / sub).rglob("*.py")):
+            rel = path.relative_to(src_root).as_posix()
+            text = path.read_text(encoding="utf-8")
+            tree = ast.parse(text)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    continue
+                if (rel, node.name) in allowed_write_or_purge:
+                    continue
+                seg = ast.get_source_segment(text, node) or ""
+                if "article_entities" not in seg or "created_at" not in seg:
+                    continue
+                if "DELETE FROM article_entities" in seg or "INSERT INTO article_entities" in seg:
+                    continue
+                for m in alias_re.finditer(seg):
+                    alias = m.group(1)
+                    if not alias or alias.upper() in sql_keywords:
+                        continue
+                    pat = rf"(?:WHERE|AND)\s+(?:datetime\()?\b{re.escape(alias)}\.created_at\b"
+                    if re.search(pat, seg, re.IGNORECASE):
+                        offenders.append(f"{rel}:{node.name} ({alias}.created_at)")
+                        break
+    assert offenders == [], f"article_entities.created_at による窓切りを検出: {offenders}"

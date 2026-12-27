@@ -324,14 +324,9 @@ def _fetch_entity_counts(
         "SELECT e.entity_type AS etype, COUNT(DISTINCT e.article_id) AS n_articles,"
         " COUNT(*) AS n_values"
         " FROM article_entities e"
-        " WHERE e.created_at >= ?"
-        + _until_clause(until_iso, "e")
-        + " AND "
-        + exists_cond
-        + " GROUP BY e.entity_type"
+        " WHERE " + exists_cond + " GROUP BY e.entity_type"
     )
     params: list[str] = [
-        *_window_params(since_iso, until_iso),
         *_window_params(since_iso, until_iso),
         *cat_params,
     ]
@@ -354,15 +349,12 @@ def _fetch_entity_top(
     sql = (
         "SELECT e.entity_type AS etype, e.value AS val, COUNT(DISTINCT e.article_id) AS n"
         " FROM article_entities e"
-        " WHERE e.created_at >= ?"
-        + _until_clause(until_iso, "e")
-        + f" AND e.entity_type IN ({type_placeholders}) AND "
+        f" WHERE e.entity_type IN ({type_placeholders}) AND "
         + exists_cond
         + " GROUP BY e.entity_type, e.value"
         f" HAVING COUNT(*) >= {_MIN_TOP_COUNT}"
     )
     params: list[str] = [
-        *_window_params(since_iso, until_iso),
         *entity_types,
         *_window_params(since_iso, until_iso),
         *cat_params,

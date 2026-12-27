@@ -409,9 +409,11 @@ class SynthesisMixin(RunHistoryRepositoryBase):
         since_iso = _to_iso(datetime.now(UTC) - timedelta(days=days))
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT value, COUNT(*) AS n FROM article_entities "
-                "WHERE entity_type='cve' AND created_at >= ? "
-                "GROUP BY value ORDER BY n DESC LIMIT ?",
+                "SELECT e.value AS value, COUNT(DISTINCT e.article_id) AS n"
+                " FROM article_entities e"
+                " JOIN articles a ON a.article_id = e.article_id"
+                " WHERE e.entity_type = 'cve' AND a.created_at >= ?"
+                " GROUP BY e.value ORDER BY n DESC LIMIT ?",
                 (since_iso, limit),
             ).fetchall()
         return [str(r["value"]).upper() for r in rows]
