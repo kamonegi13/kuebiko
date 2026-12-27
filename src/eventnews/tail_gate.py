@@ -12,7 +12,6 @@ from __future__ import annotations
 from src.eventnews.models import EventNewsDraft
 
 TAIL_FIELDS: tuple[str, ...] = ("discrepancies", "caveats", "unknowns")
-MAX_RESAMPLES = 2
 
 
 def tail_score(draft: EventNewsDraft) -> int:

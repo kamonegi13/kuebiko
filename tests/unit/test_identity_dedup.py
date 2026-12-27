@@ -309,14 +309,37 @@ class TestCheckVictimOrgDuplicate:
 
         # Assert
         assert isinstance(result, DedupGateResult)
-        assert "Acme Corp" in result.failure_reason
+        assert "org=acme" in result.failure_reason
         assert "prev" in result.failure_reason
         assert result.prior_article_id == "prev"
 
     def test_prior_that_is_itself_a_duplicate_points_to_root(
         self, repo: RunHistoryRepository
     ) -> None:
-        """一致先が重複として残った記事なら、その重複元 (根) を指す — 連鎖を 1 段にたたむ。"""
+        """配信されていない先行記事 (posted_channel=None) は抑止の根拠にしない。"""
+        _seed_article(
+            repo,
+            article_id="dup",
+            victim_org="Acme Corp",
+            hours_ago=1,
+            posted_channel=None,
+            duplicate_of="root",
+        )
+        msg = _msg(category="breach", metadata={"victim_orgs": ["Acme Corp"]})
+
+        result = check_victim_org_duplicate(msg=msg, art_id="new", channel="brief", dedup_repo=repo)
+
+        assert result is None
+
+    def test_prior_with_posted_root_is_skipped(self, repo: RunHistoryRepository) -> None:
+        """配信済みの根記事が 24h 以内にあればその根記事を指して抑止する。"""
+        _seed_article(
+            repo,
+            article_id="root",
+            victim_org="Acme Corp",
+            hours_ago=2,
+            posted_channel="brief",
+        )
         _seed_article(
             repo,
             article_id="dup",
@@ -352,7 +375,7 @@ class TestCheckVictimOrgDuplicate:
         _seed_article(
             repo, article_id="prev", victim_org="Acme Corp", category="breach", hours_ago=1
         )
-        msg = _msg(category="breach", metadata={"victim_orgs": ["Acme Corporation"]})
+        msg = _msg(category="breach", metadata={"victim_orgs": ["Globex"]})
 
         # Act
         result = check_victim_org_duplicate(msg=msg, art_id="new", channel="brief", dedup_repo=repo)

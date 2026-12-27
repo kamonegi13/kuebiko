@@ -7,12 +7,10 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
 from typing import Any, cast
 
-from src.eventnews.generator import generate_draft
 from src.eventnews.list_dedup import dedup_draft, dedup_items
-from src.eventnews.models import EventNewsDraft, FactItem, MemberArticle
+from src.eventnews.models import EventNewsDraft, FactItem
 from src.tools.llm_client import LLMClient
 
 
@@ -58,42 +56,18 @@ class TestDedupDraft:
         assert out.headline == "h"  # 他欄は不変
 
 
-class _FakeLLM:
-    def __init__(self, draft: EventNewsDraft) -> None:
-        self._draft = draft
-
-    async def generate_structured(self, prompt: str, schema: type, **_kw: Any) -> EventNewsDraft:
-        return self._draft
-
-
-def _member(article_id: str) -> MemberArticle:
-    return MemberArticle(
-        article_id=article_id,
-        title=f"title-{article_id}",
-        url=f"https://kuebiko.example/{article_id}",
-        feed_title="feed",
-        feed_url="https://kuebiko.example/feed",
-        host="kuebiko.example",
-        importance="medium",
-        category="apt",
-        status="posted",
-        anchor_ts=datetime(2026, 9, 1, tzinfo=UTC),
-        summary="Actor abused CVE-2024-1234",
-        body="",
-        entities=frozenset(),
-    )
-
-
-class TestGenerateDraftWiring:
+class TestDedupDraftContract:
     def test_looped_unknowns_are_collapsed(self) -> None:
         draft = EventNewsDraft(headline="h", bluf="b", unknowns=["u1"] * 300 + ["u2"])
-        result = asyncio.run(generate_draft([_member("a1")], "", cast(LLMClient, _FakeLLM(draft))))
+        result, removed = dedup_draft(draft)
         assert result.unknowns == ["u1", "u2"]
+        assert removed == {"unknowns": 299}
 
     def test_clean_draft_passes_through_unchanged(self) -> None:
         draft = EventNewsDraft(headline="h", bluf="b", unknowns=["u1", "u2"])
-        result = asyncio.run(generate_draft([_member("a1")], "", cast(LLMClient, _FakeLLM(draft))))
+        result, removed = dedup_draft(draft)
         assert result is draft
+        assert removed == {}
 
 
 class TestNearDuplicates:

@@ -128,6 +128,9 @@ async def test_cluster_skip_flag_off_keeps_hard_and_passes_cluster_and_intra_clu
                 return ("h_cluster", 0.85)
             return None
 
+        def get_seen_url(self, url_hash: str) -> None:
+            return None
+
     def _art(aid: str, title: str) -> Article:
         return Article(
             id=aid,

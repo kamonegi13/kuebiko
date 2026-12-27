@@ -131,18 +131,9 @@ def test_event_roots_follow_merged_into(repo: RunHistoryRepository) -> None:
     assert repo.event_roots(["x", "y", "z"]) == {"x": "y", "y": "y", "z": "z"}
 
 
-def test_daily_job_is_noop_when_flag_off(
-    monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
-) -> None:
-    monkeypatch.delenv(graph_edges_daily.FLAG, raising=False)
-    assert asyncio.run(graph_edges_daily.run_graph_edges_daily(repo)) == {"skipped": "flag_off"}
-    assert repo.edge_record_stats(datetime.now(UTC).date().isoformat()) == {}
-
-
 def test_daily_job_writes_and_rerun_replaces(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 ) -> None:
-    monkeypatch.setenv(graph_edges_daily.FLAG, "1")
     index: dict[str, list[DerivedRelation]] = {"e1": _rels()[:1], "e2": _rels()[:1]}
     monkeypatch.setattr(graph_edges_daily, "relations_by_event", lambda r: index)
     first = asyncio.run(graph_edges_daily.run_graph_edges_daily(repo))

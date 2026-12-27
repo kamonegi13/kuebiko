@@ -590,7 +590,7 @@ class TestWiring:
 
         store, db = await _run(monkeypatch, tmp_path, "1", llm)
 
-        assert [r.title for r in store.load_situations()] == [
+        assert [r.title for r in store.load_situations() if r.kind != "standing"] == [
             "新種ワイパーが欧州の電力会社を破壊した"
         ]
         assert _WireDetectResult not in llm.schemas_seen
@@ -608,7 +608,7 @@ class TestWiring:
 
         store, db = await _run(monkeypatch, tmp_path, "1", llm)
 
-        assert [r.title for r in store.load_situations()] == [
+        assert [r.title for r in store.load_situations() if r.kind != "standing"] == [
             "新種ワイパーによる欧州電力への破壊活動"
         ]
         assert [r[0] for r in _bundles(db)] == ["current"]
@@ -621,7 +621,7 @@ class TestWiring:
 
         store, db = await _run(monkeypatch, tmp_path, "1", llm, with_scores=False)
 
-        assert [r.title for r in store.load_situations()] == [
+        assert [r.title for r in store.load_situations() if r.kind != "standing"] == [
             "新種ワイパーによる欧州電力への破壊活動"
         ]
         assert [r[0] for r in _bundles(db)] == ["current"]
@@ -637,7 +637,7 @@ class TestWiring:
 
         store, _ = await _run(monkeypatch, tmp_path, None, _llm(_DecomposeLLM), with_scores=False)
 
-        assert [r.title for r in store.load_situations()] == [
+        assert [r.title for r in store.load_situations() if r.kind != "standing"] == [
             "新種ワイパーによる欧州電力への破壊活動"
         ]
 
@@ -652,7 +652,7 @@ class TestWiring:
 
         store, _ = await _run(monkeypatch, tmp_path, None, _llm(_DecomposeLLM), with_scores=False)
 
-        assert len(store.load_situations()) == 1
+        assert len([r for r in store.load_situations() if r.kind != "standing"]) == 1
 
 
 class TestMergeJoinsTheSameRunEvaluation:

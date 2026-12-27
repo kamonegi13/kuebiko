@@ -18,7 +18,7 @@ _REF = date(2026, 6, 27)
     [
         ("2026-03", "occurred", "month"),
         ("2026-03-10", "disclosed", "day"),
-        ("2026-03-01", "occurred", "unknown"),
+        ("2026-03-01", "occurred", "day"),
         ("2026-03-20", "relative", "relative"),
         ("3ヶ月前", "occurred", None),
     ],
