@@ -468,7 +468,20 @@ class TestConfigHistoryIntegration:
         assert before is not None
         assert before.intro == "v2 の導入文"
 
-        config_history.revert_config("summarizer_rubric", RevertRequest(version=1))
+        from types import SimpleNamespace
+
+        from starlette.requests import Request
+
+        fake_req = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/v1/config-history/summarizer_rubric/revert",
+                "headers": [],
+                "app": SimpleNamespace(state=SimpleNamespace(scheduler=None)),
+            }
+        )
+        config_history.revert_config(fake_req, "summarizer_rubric", RevertRequest(version=1))
 
         after = rubric_store.load_rubric()
         assert after is not None
