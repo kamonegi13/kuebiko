@@ -359,6 +359,7 @@ services:
       READ_ONLY_ALLOW_REMOTE_WRITE: ${READ_ONLY_ALLOW_REMOTE_WRITE:-0}
       SOURCES_CONFIG_DB: ${SOURCES_CONFIG_DB:-1}
       MODEL_TIERS_CONFIG_DB: ${MODEL_TIERS_CONFIG_DB:-1}
+      TRANSLATE_FIDELITY_GATE: ${TRANSLATE_FIDELITY_GATE:-ident}
     volumes:
       # readonly side は config / prompts / .env を :ro でマウント (改変防止の二重防御)
       # data は SQLite WAL を共有のため :rw (read のみだが lock 用)
