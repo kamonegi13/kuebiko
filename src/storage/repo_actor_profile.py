@@ -103,13 +103,16 @@ class ActorProfileMixin(RunHistoryRepositoryBase):
         run 横断で同一 article_id が複数行あり得る — dedup は蒸留側
         (actor_observed_history._dedupe_by_article) が行う。
         """
-        sql = (
+        from src.storage.event_time import event_ts_dt_sql
+
+        ts = event_ts_dt_sql("")
+        sql = (  # noqa: S608
             "SELECT article_id, created_at, subject_actor_ids, victim_sector_canonical, "
             "victim_country_iso, posted_channel, feed_url, title, url, feed_title, importance, "
             "subject_actor_source, subject_actor_confidence "
             "FROM articles "
             "WHERE subject_actor_ids IS NOT NULL AND subject_actor_ids != '' "
-            "AND created_at >= ? AND created_at < ?"
+            f"AND {ts} >= datetime(?) AND {ts} < datetime(?)"
         )
         with self._connect() as conn:
             rows = conn.execute(sql, (_to_iso(since), _to_iso(before))).fetchall()

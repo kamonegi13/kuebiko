@@ -504,10 +504,14 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         flat: list[object] = []
         for t, v in pairs:
             flat.extend((t, v))
+        from src.storage.event_time import event_ts_dt_sql
+
+        ts = event_ts_dt_sql("a.")
         sql = (  # noqa: S608 — clause は ? 固定、値はパラメータバインド
-            "SELECT ae.article_id AS aid, MAX(a.created_at) AS ts "
+            f"SELECT ae.article_id AS aid, MAX({ts}) AS ts "
             "FROM article_entities ae JOIN articles a ON a.article_id = ae.article_id "
-            "WHERE a.created_at >= ? AND a.created_at < ? AND (" + clause + ") "
+            f"WHERE a.duplicate_of IS NULL AND {ts} >= datetime(?) AND {ts} < datetime(?)"
+            " AND (" + clause + ") "
             "GROUP BY ae.article_id ORDER BY ts DESC LIMIT ?"
         )
         params = [_to_iso(since), _to_iso(before), *flat, limit]
