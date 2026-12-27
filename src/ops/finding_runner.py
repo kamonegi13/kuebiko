@@ -83,6 +83,12 @@ def _check_host(repo: RunHistoryRepository, now: datetime) -> list[Finding] | No
     return check_host(repo, now)
 
 
+def _check_config_seeds(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.config_seeds import check_config_seeds
+
+    return check_config_seeds(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -98,6 +104,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="jobs", check=_check_jobs),
     WEBHOOK_MONITOR,
     Monitor(name="host", check=_check_host),
+    Monitor(name="config_seeds", check=_check_config_seeds),
 )
 
 
