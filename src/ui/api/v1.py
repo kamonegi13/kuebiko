@@ -370,6 +370,8 @@ def get_synthesis_by_nation(period_type: str = "weekly") -> dict[str, Any]:
     """脅威状況画面 (段 2): 現況の判定と関連事案を注視 4 カ国 + 横断に構造化して返す (SWR)。"""
     from src.ui.services.synthesis_by_nation import build_synthesis_by_nation
 
+    if period_type not in ("daily", "weekly"):
+        period_type = "weekly"
     return _synthesis_by_nation_cache.get_or_compute(
         period_type,
         lambda: build_synthesis_by_nation(RunHistoryRepository(), period_type=period_type),
@@ -477,7 +479,7 @@ def _compute_synthesis(period_type: str) -> dict[str, Any]:
 @api.get("/synthesis")
 def get_synthesis(period_type: str = "weekly") -> dict[str, Any]:
     """Synthesis tab data (SWR キャッシュ付き、情報欠損なし)。"""
-    if period_type not in ("daily", "weekly", "monthly"):
+    if period_type not in ("daily", "weekly"):
         period_type = "weekly"
     return _synthesis_cache.get_or_compute(period_type, lambda: _compute_synthesis(period_type))
 

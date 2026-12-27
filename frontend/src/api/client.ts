@@ -88,10 +88,10 @@ export const api = {
   situation(nation = "", time: string | number = "90") {
     return get<SituationResponse>(`${BASE}/situation${qs({ nation, time })}`);
   },
-  synthesis(periodType: "daily" | "weekly" | "monthly" = "weekly") {
+  synthesis(periodType: "daily" | "weekly" = "weekly") {
     return get<SynthesisResponse>(`${BASE}/synthesis${qs({ period_type: periodType })}`);
   },
-  synthesisByNation(periodType: "daily" | "weekly" | "monthly" = "weekly") {
+  synthesisByNation(periodType: "daily" | "weekly" = "weekly") {
     return get<SynthesisByNationResponse>(`${BASE}/synthesis/by-nation${qs({ period_type: periodType })}`);
   },
   retrospect(weeksAgo: number = 1) {

@@ -1304,3 +1304,14 @@ def test_api_jobs_run_refused_while_same_job_runs(client: TestClient) -> None:
         assert "実行中" in resp.json()["detail"]
     finally:
         job_running._RUNNING.pop("daily-heartbeat", None)
+
+
+def test_synthesis_monthly_falls_back_to_weekly(client: TestClient) -> None:
+    """SF-21: 廃止した月次の状況総括を指定しても weekly にフォールバックする。"""
+    resp = client.get("/api/v1/intel-graph/synthesis?period_type=monthly")
+    assert resp.status_code == 200
+    assert resp.json()["period_type"] == "weekly"
+
+    resp_nation = client.get("/api/v1/intel-graph/synthesis/by-nation?period_type=monthly")
+    assert resp_nation.status_code == 200
+    assert resp_nation.json()["period_type"] == "weekly"

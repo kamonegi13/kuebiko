@@ -340,7 +340,7 @@ export interface GroundedEstimate {
 }
 
 export interface SynthesisResponse {
-  period_type: "daily" | "weekly" | "monthly";
+  period_type: "daily" | "weekly";
   has_data: boolean;
   latest?: SynthesisLatest;
   axes_evidence?: Record<string, SynthesisEvent[]>;
@@ -433,7 +433,7 @@ export interface SynthesisOverall {
 }
 
 export interface SynthesisByNationResponse {
-  period_type: "daily" | "weekly" | "monthly";
+  period_type: "daily" | "weekly";
   has_data: boolean;
   latest?: {
     headline: string;

@@ -103,13 +103,11 @@ function GlobalSynthesisView() {
 
       {!isLoading && data && !data.has_data && (
         <div className="bg-surface-1 border border-dashed border-border-default rounded-lg p-10 text-center text-fg-muted">
-          <p>まだ <strong className="text-fg">{f.period_type === "daily" ? "日次" : f.period_type === "monthly" ? "月次" : "週次"}</strong>の状況総括が生成されていません</p>
+          <p>まだ <strong className="text-fg">{f.period_type === "daily" ? "日次" : "週次"}</strong>の状況総括が生成されていません</p>
           <p className="text-xs mt-2">
             {f.period_type === "daily"
               ? "次回の自動実行 (07:30 / 19:30 JST) または処理完了後に自動生成"
-              : f.period_type === "monthly"
-                ? "次回の自動実行 (月末 20:00 JST) で生成"
-                : "次回の自動実行 (日曜 18:30 JST) で生成"}
+              : "次回の自動実行 (日曜 18:30 JST) で生成"}
           </p>
         </div>
       )}

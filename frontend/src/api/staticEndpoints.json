@@ -4,7 +4,7 @@
     {
       "template": "/api/v1/intel-graph/synthesis?period_type={p}",
       "params": {
-        "p": ["daily", "weekly", "monthly"]
+        "p": ["daily", "weekly"]
       }
     },
     {

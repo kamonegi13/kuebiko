@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 export type Tab = "synthesis" | "pmesii" | "threats" | "operations";
-export type PeriodType = "daily" | "weekly" | "monthly";
+export type PeriodType = "daily" | "weekly";
 export type OperationsView = "taxonomy" | "editorial";
 // 現況の 3 面 (2026-08-29 に再編)。**役割で分ける** — 利用者が何をしているかで切る。
 //   read   = 読む   (全体総括 + SIR ごとの Spotlight を 1 本に)

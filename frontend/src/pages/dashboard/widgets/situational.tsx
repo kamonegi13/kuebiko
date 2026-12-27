@@ -94,13 +94,12 @@ function dashNewEntitiesLabel(ov: SynthesisOverall): string {
 }
 
 export function StandingAssessmentWidget({ config }: WidgetProps) {
-  // 対象期間は概観の共有窓に連動 (24h→日次 / 7日→週次 / 30・90日→月次)。
-  // 遷移先は daily/weekly なら統合先の「脅威状況」へ直行し、表示と着地画面を一致させる。
+  // 対象期間は概観の共有窓に連動 (24h→日次 / 7日以上→週次)。
   const period = synthesisPeriodForWindow(useWidgetWindow(config));
   const { data, isError } = useQuery({ queryKey: ["dash-synthesis", period], queryFn: () => api.synthesis(period), refetchInterval: 5 * 60_000 });
   const ov = data?.tradecraft?.overall_assessment;
-  const href = period === "monthly" ? `${INTEL}#period_type=monthly` : `/app/threat-situation?period=${period}`;
-  const linkLabel = period === "monthly" ? "状況総括 全文 →" : "脅威状況 →";
+  const href = `/app/threat-situation?period=${period}`;
+  const linkLabel = "脅威状況 →";
   const newEntText = ov ? dashNewEntitiesLabel(ov) : "";
 
   return (
@@ -193,11 +192,10 @@ const SECTION_META: Record<string, { label: string; field: "cog_section" | "spil
 export function SynthesisSectionWidget({ config }: WidgetProps) {
   const which = cfgStr(config, "section", "cog");
   const shared = useWidgetWindow(config);
-  // period 未設定/auto は共有窓に連動、明示 (daily/weekly/monthly) は固定。
+  // period 未設定/auto (および廃止済みの月次設定) は共有窓に連動、明示 (daily/weekly) は固定。
   const raw = cfgStr(config, "period", "auto");
-  const period = (raw === "daily" || raw === "weekly" || raw === "monthly"
-    ? raw
-    : synthesisPeriodForWindow(shared)) as "daily" | "weekly" | "monthly";
+  const period: "daily" | "weekly" =
+    raw === "daily" || raw === "weekly" ? raw : synthesisPeriodForWindow(shared);
   const meta = SECTION_META[which] ?? SECTION_META.cog;
   const { data, isError } = useQuery({ queryKey: ["dash-synthesis", period], queryFn: () => api.synthesis(period), refetchInterval: 5 * 60_000 });
   const text = data?.latest?.[meta.field] ?? "";

@@ -52,10 +52,9 @@ export function useOverviewWindow(): WindowDays {
 }
 
 // ── 共有窓 → synthesis 期間の写像 ──
-// synthesis の render 軸は daily/weekly/monthly の 3 種 (四半期はない) のため、
-// 30日/90日はともに monthly に落とす。ダッシュボードから synthesis へ遷移する
-// リンクと窓連動 widget が同じ写像を使う (遷移先と表示内容の一致)。
-export type SynthesisPeriod = "daily" | "weekly" | "monthly";
+// synthesis の render 軸は daily/weekly の 2 種 (月次は 2026-09-29 に廃止)。
+// ダッシュボードから synthesis へ遷移するリンクと窓連動 widget が同じ写像を使う。
+export type SynthesisPeriod = "daily" | "weekly";
 
 export function synthesisPeriodForWindow(days: number): SynthesisPeriod {
   if (days <= 1) return "daily";
