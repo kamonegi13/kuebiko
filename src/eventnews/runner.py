@@ -457,16 +457,26 @@ async def _generate_version(
     except LLMError as exc:
         _log.warning("eventnews_generation_failed", item_id=item.snapshot.item_id, error=str(exc))
         return None, None
-    if eventnews_split_discrepancy_on() and discrepancy_check.has_distinct_outlets(selected):
-        disc_llm = client_for_step(llm, Step.DISCREPANCY_CHECK)
-        disc_items = await discrepancy_check.check_discrepancies(
-            selected,
-            disc_llm,
-            subject_gate=anchored_generator._entity_gate(selected, "on"),  # noqa: SLF001
-            item_id=item.snapshot.item_id,
-        )
-        if disc_items:
-            gate = replace(gate, draft=gate.draft.model_copy(update={"discrepancies": disc_items}))
+    if eventnews_split_discrepancy_on():
+        if not discrepancy_check.should_check(selected):
+            _log.info(
+                "eventnews_discrepancy_skipped",
+                item_id=item.snapshot.item_id,
+                reason=discrepancy_check.skip_reason(selected),
+                articles=len(selected),
+            )
+        else:
+            disc_llm = client_for_step(llm, Step.DISCREPANCY_CHECK)
+            disc_items = await discrepancy_check.check_discrepancies(
+                selected,
+                disc_llm,
+                subject_gate=anchored_generator._entity_gate(selected, "on"),  # noqa: SLF001
+                item_id=item.snapshot.item_id,
+            )
+            if disc_items:
+                gate = replace(
+                    gate, draft=gate.draft.model_copy(update={"discrepancies": disc_items})
+                )
     body_json = gate.draft.model_dump_json()
     # 節が 1 種類だけ = 割り当てが効いていない疑い。実測 (2026-08-25): JSON 例が
     # `"section": "what"` の 1 行だけだったとき、モデルが写して全文 what になった。

@@ -239,6 +239,22 @@ def filter_discrepancies(
     return kept, dropped, counts
 
 
+def skip_reason(selected: Sequence[MemberArticle]) -> str | None:
+    """IN-01: 食い違い step を呼ばない理由を返す (呼ぶべきなら None)。"""
+    if not eventnews_conflict_rows_on():
+        return "rows_off"
+    if not has_distinct_outlets(selected):
+        return "one_outlet"
+    if not extract_diff_candidates(selected).as_lines():
+        return "no_candidate"
+    return None
+
+
+def should_check(selected: Sequence[MemberArticle]) -> bool:
+    """conflict の行を出さない間は呼ばない。出すときも、比べる値が無ければ呼ばない。"""
+    return skip_reason(selected) is None
+
+
 async def check_discrepancies(
     selected: Sequence[MemberArticle],
     llm: LLMClient,
@@ -247,7 +263,14 @@ async def check_discrepancies(
     item_id: str = "",
 ) -> list[FactItem]:
     """異媒体の 2+ 記事事象でのみ相違チェックを実行する (fail-open)。"""
-    if not has_distinct_outlets(selected):
+    reason = skip_reason(selected)
+    if reason is not None:
+        _log.info(
+            "eventnews_discrepancy_skipped",
+            item_id=item_id,
+            reason=reason,
+            articles=len(selected),
+        )
         return []
     texts = prompt_member_texts(selected)
     prompt = build_discrepancy_prompt(selected, texts=texts)
