@@ -1,0 +1,2 @@
+# M11 test_prompts_referenced の例外 (形式: `<prompts からの相対パス>  # 理由と消す期日`)
+synthesis/detect_new_v2.j2  # models LM-07 で消すまで (2027-02-01 まで)
