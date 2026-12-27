@@ -467,3 +467,36 @@ def test_surfaces_monitor_reports_stale_and_unreachable(tmp_path: Path) -> None:
     assert "surfaces.site_stale:public" in keys
     assert "surfaces.site_stale:deploy_site" in keys
     assert "surfaces.unreachable" in keys
+
+
+def test_webhooks_monitor_reports_missing_and_env_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from src.ops.monitors.webhooks import check_webhooks
+    from src.tools.channel_registry import ChannelDef
+
+    monkeypatch.setattr(
+        "src.config_loader.load_app_config",
+        lambda: SimpleNamespace(discord_webhooks={"alert": "https://discord.com/api/webhooks/1/a"}),
+    )
+    monkeypatch.setattr(
+        "src.tools.channel_registry.resolve_webhooks",
+        lambda _w: {"alert": "https://discord.com/api/webhooks/1/a", "watch": ""},
+    )
+    monkeypatch.setattr(
+        "src.tools.channel_registry.load_channels",
+        lambda **_k: [
+            ChannelDef(id="alert", label="Alert", enabled=True, push=True),
+            ChannelDef(id="watch", label="Watch", enabled=True, push=True),
+            ChannelDef(id="web_only", label="Web", enabled=True, push=False),
+        ],
+    )
+    repo = RunHistoryRepository(db_path=tmp_path / "wh_mon.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    findings = check_webhooks(repo, now, env_path=tmp_path / "missing.env")
+    assert len(findings) == 1
+    assert findings[0].key == "host.webhook_missing"
+    assert findings[0].severity == "critical"
+    assert findings[0].detail == {"channels": "watch", "env_file": "missing"}

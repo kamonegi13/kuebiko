@@ -71,6 +71,14 @@ def _check_jobs(repo: RunHistoryRepository, now: datetime) -> list[Finding] | No
     return check_jobs(repo, now)
 
 
+def _check_webhooks(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.webhooks import check_webhooks
+
+    return check_webhooks(repo, now)
+
+
+WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
+
 #: 日次 heartbeat で実行する常設監視のレジストリ (W-1-5-12〜24 で順次登録)
 MONITORS: tuple[Monitor, ...] = (
     Monitor(name="brief", check=_check_brief),
@@ -82,6 +90,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="analysis_data", check=_check_analysis_data),
     Monitor(name="surfaces", check=_check_surfaces),
     Monitor(name="jobs", check=_check_jobs),
+    WEBHOOK_MONITOR,
 )
 
 

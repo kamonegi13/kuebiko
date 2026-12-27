@@ -352,6 +352,15 @@ async def run_job_recovery(scheduler: Any, db_path: Any) -> list[RecoveryDecisio
     except Exception as e:  # noqa: BLE001 — 再送失敗で watchdog 自体は止めない
         _log.warning("ops_notices_retry_failed", error=str(e))
 
+    # JB-18: webhook 欠落所見 (host.webhook_missing) も 30 分ごとに検査する
+    try:
+        from src.ops.finding_runner import WEBHOOK_MONITOR, run_monitors
+        from src.storage.run_history import RunHistoryRepository
+
+        run_monitors(RunHistoryRepository(db_path=db_path), [WEBHOOK_MONITOR], now=now)
+    except Exception as e:  # noqa: BLE001 — 監視失敗で watchdog 自体は止めない
+        _log.warning("webhook_monitor_watchdog_failed", error=str(e))
+
     return decisions
 
 
