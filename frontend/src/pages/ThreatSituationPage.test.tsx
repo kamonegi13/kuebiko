@@ -488,8 +488,16 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     renderPage();
 
     expect(await screen.findByText("動いた事案")).toBeTruthy();
-    const overallHeading = screen.getByText("現況評価");
-    expect(overallHeading.parentElement?.className).toContain("sticky");
+    for (const heading of [
+      "現況評価",
+      "姿勢ボード",
+      "日本に対する脅威タイプ別 (横断)",
+      "今週見る兆候",
+      "国別の相関 (中国)",
+      "全体の動き (連鎖・波及)",
+    ]) {
+      expect(screen.getByText(heading).parentElement?.className).toContain("sticky");
+    }
     expect(screen.getByText("確度中央値")).toBeTruthy();
     expect(screen.getByText("海外の侵害・情報漏えい")).toBeTruthy();
     expect(screen.getByText("9→2 ↓")).toBeTruthy();

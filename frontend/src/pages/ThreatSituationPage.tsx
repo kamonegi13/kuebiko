@@ -210,7 +210,7 @@ export function ThreatSituationPage() {
 
             {/* ④ 今週見る兆候 */}
             <section>
-              <SectionHeading title="今週見る兆候" />
+              <SectionHeading title="今週見る兆候" sticky />
               {topIndicators.length === 0 ? (
                 <p className="m-0 text-[13px] text-fg-subtle">
                   現在、表示できる監視指標はありません。
@@ -297,7 +297,7 @@ export function ThreatSituationPage() {
 
             {/* ⑥ 全体の動き (連鎖・波及をそのまま表示) */}
             <section className="space-y-3">
-              <SectionHeading title="全体の動き (連鎖・波及)" />
+              <SectionHeading title="全体の動き (連鎖・波及)" sticky />
               {latestSyn ? (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   <div className="bg-surface-1 border border-border-subtle rounded-lg p-4 space-y-2">

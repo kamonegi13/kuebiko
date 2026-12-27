@@ -7,14 +7,17 @@
 // - entering / open / closing の状態機械で開閉アニメーションと backdrop フェードを統一し、
 //   × / backdrop / Esc / スワイプ / popstate のいずれで閉じても直前の内容のまま滑らかに畳む。
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSwipeToClose } from "../hooks/useSwipeToClose";
+import {
+  DRAWER_SHEET_EASING,
+  useSwipeToClose,
+  type SwipeExitInfo,
+} from "../hooks/useSwipeToClose";
 
-const ENTER_MS = 220;
-const EXIT_MS = 200;
-const ENTER_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
-const EXIT_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const ENTER_MS = 280;
+const EXIT_MS = 240;
+const EXIT_UNMOUNT_BUFFER_MS = 24;
 
 type DrawerPhase = "closed" | "entering" | "open" | "closing";
 
@@ -59,9 +62,10 @@ export function Drawer({
   const [phase, setPhase] = useState<DrawerPhase>(() => (isOpen ? "entering" : "closed"));
   const backdropRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const swipeExitRef = useRef<SwipeExitInfo | null>(null);
 
   // isOpen が false に変わった瞬間、呼び出し側が children を null/false にしても
-  // slide-out の 200ms の間は直前の内容を描画し続ける (真っ白な板が閉じるのを防ぐ)。
+  // slide-out の間は直前の内容を描画し続ける (真っ白な板が閉じるのを防ぐ)。
   const lastTitleRef = useRef(title);
   const lastHeaderExtraRef = useRef(headerExtra);
   const lastChildrenRef = useRef(children);
@@ -71,10 +75,15 @@ export function Drawer({
     lastChildrenRef.current = children;
   }
 
-  const mounted = isOpen || phase === "closing";
+  const mounted = isOpen || phase !== "closed";
+
+  const handleSwipeExitStart = useCallback((info: SwipeExitInfo) => {
+    swipeExitRef.current = info;
+  }, []);
 
   const panelRef = useSwipeToClose<HTMLDivElement>({
     onClose,
+    onExitStart: handleSwipeExitStart,
     disabled: !swipeToClose || !isOpen,
     backdropRef,
   });
@@ -87,6 +96,7 @@ export function Drawer({
     }
 
     if (isOpen) {
+      swipeExitRef.current = null;
       if (prefersReducedMotion()) {
         setPhase("open");
         return;
@@ -110,14 +120,17 @@ export function Drawer({
 
     if (phase === "closed") return;
     if (prefersReducedMotion()) {
+      swipeExitRef.current = null;
       setPhase("closed");
       return;
     }
+    const exitDurationMs = swipeExitRef.current?.durationMs ?? EXIT_MS;
     setPhase("closing");
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
+      swipeExitRef.current = null;
       setPhase("closed");
-    }, EXIT_MS);
+    }, exitDurationMs + EXIT_UNMOUNT_BUFFER_MS);
     return () => {
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
@@ -158,18 +171,22 @@ export function Drawer({
   const displayHeaderExtra = isOpen ? headerExtra : lastHeaderExtraRef.current;
   const displayChildren = isOpen ? children : lastChildrenRef.current;
 
+  const swipeExit = phase === "closing" ? swipeExitRef.current : null;
+  const closedTransform = swipeExit ? `translateX(${swipeExit.targetPx}px)` : "translateX(100%)";
+  const exitMs = swipeExit?.durationMs ?? EXIT_MS;
+
   const panelTransition =
     reduced || phase === "entering"
       ? "none"
       : phase === "closing"
-        ? `transform ${EXIT_MS}ms ${EXIT_EASING}`
-        : `transform ${ENTER_MS}ms ${ENTER_EASING}`;
+        ? `transform ${exitMs}ms ${DRAWER_SHEET_EASING}`
+        : `transform ${ENTER_MS}ms ${DRAWER_SHEET_EASING}`;
 
   const backdropTransition =
     reduced || phase === "entering"
       ? "none"
       : phase === "closing"
-        ? `opacity ${EXIT_MS}ms ease-out`
+        ? `opacity ${exitMs}ms ease-out`
         : `opacity ${ENTER_MS}ms ease-out`;
 
   // body 直下に portal で描画する。ページ内に置くと親の space-y-* の margin が
@@ -189,6 +206,7 @@ export function Drawer({
         style={{
           opacity: isVisible ? 1 : 0,
           transition: backdropTransition,
+          willChange: "opacity",
         }}
         className={`absolute inset-0 bg-black/45 backdrop-blur-sm ${
           phase === "closing" ? "pointer-events-none" : ""
@@ -199,8 +217,9 @@ export function Drawer({
         ref={panelRef}
         data-drawer-phase={phase}
         style={{
-          transform: isVisible ? "translateX(0px)" : "translateX(100%)",
+          transform: isVisible ? "translateX(0px)" : closedTransform,
           transition: panelTransition,
+          willChange: "transform",
         }}
         className={`relative z-10 flex flex-col overflow-hidden ${
           mobileGutter ? "w-[calc(100%-12px)] rounded-l-xl md:rounded-none" : "w-full"

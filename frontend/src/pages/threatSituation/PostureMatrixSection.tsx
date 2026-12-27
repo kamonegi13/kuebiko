@@ -176,6 +176,7 @@ export function PostureMatrixSection({
         <section>
           <SectionHeading
             title="日本に対する脅威タイプ別 (横断)"
+            sticky
           />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {crossThreats.map(({ card: q, categoryLabel }) => {

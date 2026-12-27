@@ -48,7 +48,7 @@ describe("Drawer", () => {
     expect(panel.style.transform).toBe("translateX(100%)");
 
     act(() => {
-      vi.advanceTimersByTime(220);
+      vi.advanceTimersByTime(300);
     });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -79,9 +79,9 @@ describe("Drawer", () => {
     expect(screen.getByText("内容 B")).toBeTruthy();
   });
 
-  it("スワイプで閾値を超えると slide-out を開始して onClose を呼ぶ", () => {
+  it("スワイプで閾値を超えると px 単位の同一ターゲットで slide-out を開始し closing 中も上書きしない", () => {
     const onClose = vi.fn();
-    render(
+    const { rerender } = render(
       <Drawer isOpen onClose={onClose} title="記事" mobileGutter swipeToClose>
         <p>本文</p>
       </Drawer>,
@@ -101,7 +101,17 @@ describe("Drawer", () => {
 
     fireEvent.touchEnd(panel, { touches: [] });
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(panel.style.transform).toBe("translateX(100%)");
+    expect(panel.style.transform).toBe("translateX(300px)");
+    expect(panel.style.transition).toContain("cubic-bezier(0.32, 0.72, 0, 1)");
     expect(backdrop.style.opacity).toBe("0");
+
+    // 親が isOpen=false に切り替えても px ターゲットを維持し、% に書き換えて飛ばさない
+    rerender(
+      <Drawer isOpen={false} onClose={onClose} title="記事" mobileGutter swipeToClose>
+        {null}
+      </Drawer>,
+    );
+    expect(panel.getAttribute("data-drawer-phase")).toBe("closing");
+    expect(panel.style.transform).toBe("translateX(300px)");
   });
 });
