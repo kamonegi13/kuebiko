@@ -19,14 +19,20 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
 from src.assessment.name_relevance import entity_names, normalize_name
 from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded.estimate import KeyJudgment
 from src.synthesis.grounded.pattern_case import PatternCase, first_full_sentence
-from src.synthesis.grounded.patterns import KIND_LABEL, PatternPlan, moved_case_keys
+from src.synthesis.grounded.patterns import (
+    KIND_LABEL,
+    REGION_UNKNOWN,
+    PatternPlan,
+    moved_case_keys,
+    region_label,
+)
 
 #: 「増加・減少」と呼ぶ最小の決まり: 大きい方が TREND_MIN_BASE 件以上、差が TREND_MIN_DIFF 件以上、
 #: 比が TREND_MIN_RATIO 倍以上 (小さい方が 0 なら比は問わない)
@@ -39,6 +45,8 @@ SMALL_SAMPLE_CASES = 5
 COMPARABLE_HOURS_RATIO = 0.67
 #: 前期間・今期のどちらかがこれ未満 (時間) の不完全な窓は件数を比べない
 MIN_COMPARABLE_HOURS: Mapping[str, float] = {"daily": 16.0, "weekly": 120.0}
+#: 国が判明している事案の割合が前後でこれ以上ずれたら、地域別の増減を比べない
+REGION_SHARE_GAP: Final = 0.20
 #: 新規 / 再出現を判定するために遡る期間の数
 HISTORY_WINDOWS: Mapping[str, int] = {"daily": 7, "weekly": 4, "monthly": 3}
 DEFAULT_HISTORY_WINDOWS = 4
@@ -83,6 +91,7 @@ class WindowSnapshot:
     key_counts: tuple[tuple[str, int], ...] = ()
     entities: frozenset[str] = frozenset()
     claim_text: str = ""
+    known_country: int = 0
 
     @property
     def hours(self) -> float:
@@ -135,6 +144,7 @@ class PatternLine:
     label: str
     count: int
     s3: int
+    region: str = ""
 
 
 @dataclass(frozen=True)
@@ -176,7 +186,14 @@ class OverallInputs:
 
 
 def key_label(region: str, kind: str) -> str:
-    return f"{region}の{KIND_LABEL[kind]}"
+    return region_label(region, KIND_LABEL[kind])
+
+
+def region_comparable(cur: WindowSnapshot, prev: WindowSnapshot | None) -> bool:
+    """国が判明している割合の差が ``REGION_SHARE_GAP`` 未満なら地域別の比較を許す。"""
+    if prev is None or cur.total == 0 or prev.total == 0:
+        return False
+    return abs(cur.known_country / cur.total - prev.known_country / prev.total) < REGION_SHARE_GAP
 
 
 def _entity_keys(
@@ -218,6 +235,7 @@ def snapshot(
         key_counts=tuple(sorted(keys.items())),
         entities=frozenset(entities),
         claim_text="\n".join(j.claim for j in judgments if j.claim),
+        known_country=sum(c.is_japan or c.has_country for c, _, _ in cases),
     )
 
 
@@ -440,8 +458,10 @@ def build_overall_inputs(
     actor_names: Mapping[str, str] | None = None,
 ) -> OverallInputs:
     prev, note = comparable_previous(current, history, period_type)
+    reg_prev = prev if region_comparable(current, prev) else None
+    unknown_labels = {key_label(REGION_UNKNOWN, k) for k in KIND_LABEL}
     prev_keys = {k for k, _ in prev.key_counts} if prev else set()
-    keys = sorted({k for k, _ in current.key_counts} | prev_keys)
+    keys = sorted(({k for k, _ in current.key_counts} | prev_keys) - unknown_labels)
     ordered = _ordered_cases(plan)
     small = current.total < SMALL_SAMPLE_CASES
     tnames = technique_names or {}
@@ -454,11 +474,14 @@ def build_overall_inputs(
         previous_note=note,
         history_windows=len(history),
         total=classify("動いた事案の総数", current.total, prev.total if prev else None),
-        keys=tuple(classify(k, current.count(k), prev.count(k) if prev else None) for k in keys),
+        keys=tuple(
+            classify(k, current.count(k), reg_prev.count(k) if reg_prev else None) for k in keys
+        ),
         s3=classify("深刻度 S3 の事案", current.s3, prev.s3 if prev else None),
-        japan=classify("日本の事案", current.japan, prev.japan if prev else None),
+        japan=classify("日本の事案", current.japan, reg_prev.japan if reg_prev else None),
         patterns=tuple(
-            PatternLine(f"{p.region}の{p.kind_label}", p.count, p.s3_count) for p in plan.patterns
+            PatternLine(region_label(p.region, p.kind_label), p.count, p.s3_count, p.region)
+            for p in plan.patterns
         ),
         s3_cases=tuple(c.title for c in s3_list),
         japan_cases=tuple(c.title for c in jp_list),

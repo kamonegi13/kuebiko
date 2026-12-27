@@ -360,3 +360,30 @@ def test_redundant_entity_echo_is_dropped_while_insight_passes() -> None:
     assert out.replaced["change"] == "echo"
     assert out.overall_note == GOOD_OVERALL
     assert out.japan_note == GOOD_JAPAN
+
+
+def test_unknown_region_is_never_most_frequent() -> None:
+    from dataclasses import replace
+
+    from src.synthesis.grounded.overall_gates import fallback_overall
+    from src.synthesis.grounded.overall_inputs import PatternLine
+    from src.synthesis.grounded.patterns import REGION_JAPAN, REGION_UNKNOWN
+
+    mixed = replace(
+        _inp(),
+        patterns=(
+            PatternLine("侵害・情報漏えい (国の記載なし)", 9, 1, REGION_UNKNOWN),
+            PatternLine("日本の侵害・情報漏えい", 3, 1, REGION_JAPAN),
+        ),
+    )
+    text_mixed = fallback_overall(mixed)
+    assert "日本の侵害・情報漏えい" in text_mixed
+    assert "国の記載なし" not in text_mixed
+
+    only_unknown = replace(
+        _inp(),
+        patterns=(PatternLine("侵害・情報漏えい (国の記載なし)", 5, 0, REGION_UNKNOWN),),
+    )
+    text_unknown = fallback_overall(only_unknown)
+    assert "同じ地域・種別にまとまる動きは無かった" in text_unknown
+    assert "国の記載なし" not in text_unknown

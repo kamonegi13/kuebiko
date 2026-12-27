@@ -30,6 +30,7 @@ def _snap(
     total: int = 4,
     keys: tuple[tuple[str, int], ...] = (),
     entities: frozenset[str] = frozenset(),
+    known_country: int | None = None,
 ) -> WindowSnapshot:
     return WindowSnapshot(
         period_start=start,
@@ -39,6 +40,7 @@ def _snap(
         japan=0,
         key_counts=keys,
         entities=entities,
+        known_country=total if known_country is None else known_country,
     )
 
 
@@ -121,7 +123,7 @@ def test_snapshot_counts_cases_by_region_and_kind() -> None:
     at = {
         "a": attrs(countries=JP, kinds=BREACH, s3=True),
         "b": attrs(countries=JP, kinds=BREACH, links=frozenset({"actor:Fox Kitten"})),
-        "c": attrs(kinds=EXPLOIT, techniques=frozenset({"T1190"})),
+        "c": attrs(countries=frozenset({"US"}), kinds=EXPLOIT, techniques=frozenset({"T1190"})),
     }
     s = snapshot(js, at, period_start=DAY0, period_end=DAY0 + timedelta(days=1))
     assert s.total == 3 and s.s3 == 1 and s.japan == 2
@@ -280,3 +282,29 @@ def test_build_overall_inputs_marks_small_sample_and_comparison() -> None:
     assert inp.japan.previous == 0
     assert inp.has_trend and inp.trend_directions() == frozenset({"down"})
     assert inp.patterns[0].count == 2
+
+
+def test_region_trend_suppressed_when_known_share_moves() -> None:
+    js = (j("a", "アルファで漏えい。"), j("b", "ベータで漏えい。"))
+    at = {"a": attrs(countries=JP, kinds=BREACH), "b": attrs(countries=JP, kinds=BREACH)}
+    plan = build_patterns(js, at)
+    cur = _snap(DAY0, total=10, keys=(("日本の侵害・情報漏えい", 6),), known_country=6)
+    prev = _snap(
+        DAY0 - timedelta(days=1),
+        total=10,
+        keys=(("日本の侵害・情報漏えい", 2),),
+        known_country=9,
+    )
+    inp = build_overall_inputs(
+        plan=plan,
+        current=cur,
+        history=(prev,),
+        standing=(),
+        standing_total=0,
+        period_type="daily",
+        period_label="ラベル",
+    )
+    assert inp.comparable
+    assert inp.total.previous == 10
+    assert all(k.previous is None for k in inp.keys)
+    assert inp.japan.previous is None

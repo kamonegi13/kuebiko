@@ -31,7 +31,7 @@
 
 {% endif %}
 {% for p in patterns %}
-## パターン {{ p.id }}: {{ p.region }}の{{ p.kind_label }} ({{ p.count }} 件、深刻度 S3 {{ p.s3 }} 件)
+## パターン {{ p.id }}: {{ p.label }} ({{ p.count }} 件、深刻度 S3 {{ p.s3 }} 件)
 {% if p.marks %}
 共通の手口 (本文で裏付けられた手がかり、各語の後ろは共有する事案の件数 / パターンの件数): {{ p.marks|join('、') }}
 {% endif %}

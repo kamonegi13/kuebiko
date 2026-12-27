@@ -281,3 +281,23 @@ async def test_relation_lines_name_cases_by_event_headline_when_available() -> N
         "- アルファ証券の不正アクセス事案 と ベータ銀行で委託先のシステム経由の漏えいがあった:"
         " 共通 = ベータ運輸"
     )
+
+
+def test_prompt_unchanged_for_japan_and_overseas() -> None:
+    from src.synthesis.grounded.patterns import build_patterns
+
+    us = frozenset({"US"})
+    js = [j(f"s-{n}", f"事案{n}。") for n in range(1, 7)]
+    at = {
+        "s-1": attrs(countries=JP, kinds=BREACH),
+        "s-2": attrs(countries=JP, kinds=BREACH),
+        "s-3": attrs(countries=us, kinds=frozenset({"exploitation"})),
+        "s-4": attrs(countries=us, kinds=frozenset({"exploitation"})),
+        "s-5": attrs(kinds=BREACH),
+        "s-6": attrs(kinds=BREACH),
+    }
+    plan = build_patterns(js, at)
+    prompt = pattern_render.build_prompt(plan, LABEL)
+    assert "## パターン P1: 日本の侵害・情報漏えい (2 件、深刻度 S3 0 件)" in prompt
+    assert "## パターン P2: 海外の脆弱性の悪用・攻撃活動 (2 件、深刻度 S3 0 件)" in prompt
+    assert "## パターン P3: 侵害・情報漏えい (国の記載なし) (2 件、深刻度 S3 0 件)" in prompt

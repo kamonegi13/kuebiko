@@ -70,14 +70,15 @@ def test_judgments_sharing_event_root_merge_into_one_case() -> None:
 
 
 def test_japan_first_then_weight() -> None:
+    us = frozenset({"US"})
     js = [j(f"s-{n}", f"事案{n}") for n in range(1, 7)]
     at = {
         "s-1": attrs(countries=JP, kinds=BREACH),
         "s-2": attrs(countries=JP, kinds=BREACH),
-        "s-3": attrs(kinds=BREACH, s3=True),
-        "s-4": attrs(kinds=BREACH, s3=True),
-        "s-5": attrs(kinds=EXPLOIT),
-        "s-6": attrs(kinds=EXPLOIT),
+        "s-3": attrs(countries=us, kinds=BREACH, s3=True),
+        "s-4": attrs(countries=us, kinds=BREACH, s3=True),
+        "s-5": attrs(countries=us, kinds=EXPLOIT),
+        "s-6": attrs(countries=us, kinds=EXPLOIT),
     }
     plan = build_patterns(js, at)
     assert [(p.region, p.kind) for p in plan.patterns] == [
@@ -324,3 +325,45 @@ def test_links_drop_products_generic_words_and_short_names() -> None:
     at = {k: attrs(kinds=BREACH, links=shared) for k in ("s-1", "s-2")}
     links = build_patterns(js, at).links
     assert [link.shared for link in links] == [("ShadowOps",)]
+
+
+def test_case_without_country_is_unknown_region() -> None:
+    from src.synthesis.grounded.patterns import REGION_UNKNOWN
+
+    js = [j("s-1", "甲社で漏えい。"), j("s-2", "乙社で漏えい。")]
+    at = {"s-1": attrs(kinds=BREACH), "s-2": attrs(kinds=BREACH)}
+    plan = build_patterns(js, at)
+    assert len(plan.patterns) == 1
+    assert plan.patterns[0].region == REGION_UNKNOWN
+    assert all(not c.has_country for c in plan.patterns[0].cases)
+
+
+def test_unknown_region_sorts_last() -> None:
+    from src.synthesis.grounded.patterns import REGION_JAPAN, REGION_OVERSEAS, REGION_UNKNOWN
+
+    us = frozenset({"US"})
+    js = [j(f"s-{n}", f"事案{n}。") for n in range(1, 7)]
+    at = {
+        "s-1": attrs(kinds=BREACH, s3=True),
+        "s-2": attrs(kinds=BREACH, s3=True),
+        "s-3": attrs(countries=us, kinds=BREACH),
+        "s-4": attrs(countries=us, kinds=BREACH),
+        "s-5": attrs(countries=JP, kinds=BREACH),
+        "s-6": attrs(countries=JP, kinds=BREACH),
+    }
+    plan = build_patterns(js, at)
+    assert [p.region for p in plan.patterns] == [REGION_JAPAN, REGION_OVERSEAS, REGION_UNKNOWN]
+
+
+def test_overseas_requires_a_country() -> None:
+    from src.synthesis.grounded.patterns import REGION_OVERSEAS, REGION_UNKNOWN
+
+    js = [j("s-1", "A社。"), j("s-2", "B社。"), j("s-3", "C社。"), j("s-4", "D社。")]
+    at = {
+        "s-1": attrs(countries=frozenset({"US"}), kinds=BREACH),
+        "s-2": attrs(countries=frozenset({"GB"}), kinds=BREACH),
+        "s-3": attrs(kinds=BREACH),
+        "s-4": attrs(kinds=BREACH),
+    }
+    plan = build_patterns(js, at)
+    assert [p.region for p in plan.patterns] == [REGION_OVERSEAS, REGION_UNKNOWN]
