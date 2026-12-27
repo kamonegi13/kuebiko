@@ -232,11 +232,9 @@ tables:
       column: null
       purge: none
     linked_flag: null
-    writers:
-    - scripts/backfill_axes.py::run
-    readers:
-    - scripts/backfill_axes.py::_select_targets
-    reader_scope: scripts
+    writers: []
+    readers: []
+    reader_scope: none
   body_ja_chunks:
     purpose: prod
     disposition: keep
@@ -336,9 +334,8 @@ tables:
       purge: none
     linked_flag: DETECT_ML_PREFILTER
     writers: []
-    readers:
-    - scripts/s26_ml_gold/db.py::detect_shadow_ids
-    reader_scope: scripts
+    readers: []
+    reader_scope: none
     note: 最終書込 11-13
   editorial_stance_reviews:
     purpose: prod
@@ -724,11 +721,9 @@ tables:
       column: null
       purge: none
     linked_flag: null
-    writers:
-    - scripts/backfill_intent.py::run
-    readers:
-    - scripts/backfill_intent.py::_select_targets
-    reader_scope: scripts
+    writers: []
+    readers: []
+    reader_scope: none
   job_last_run:
     purpose: prod
     disposition: keep

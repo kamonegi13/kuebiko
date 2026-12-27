@@ -712,38 +712,10 @@ CREATE TABLE IF NOT EXISTS org_alias_dict (
     updated_at    TEXT NOT NULL                 -- ISO8601 UTC
 );
 
--- triage 影子記録 (2026-10-08、M4、docs/importance_relevance_redesign.md §6)。s23 投入前に
--- 「平たい triage (TRIAGE_FLAT) + 取り込み時ヒント (src.cti.ingest_relevance)」の新しい
--- 取り込み判定を、本番 (現行 triage) の判定と並べて記録する安全網。本番の判定は変えない
--- (記録のみ)。1 run あたりの件数上限あり (停止・旗撤去済)。retention 60 日。
--- title/feed_title は articles 行に依存しない (落選記事は articles 行が無い、
--- triage_rejections と同じ理由で直接保存する)。
-CREATE TABLE IF NOT EXISTS triage_shadow (
-    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-    article_id          TEXT    NOT NULL,
-    url                 TEXT    NOT NULL,
-    title               TEXT    NOT NULL,
-    feed_title          TEXT    NOT NULL,
-    feed_url            TEXT    NOT NULL,
-    current_importance  TEXT    NOT NULL,
-    current_kept        INTEGER NOT NULL,       -- 0/1
-    flat_importance      TEXT    NOT NULL,
-    hint_fired          INTEGER NOT NULL,       -- 0/1
-    hint_reasons        TEXT    NOT NULL,       -- 発火理由をカンマ区切りで保存 (空文字=未発火)
-    new_kept            INTEGER NOT NULL,       -- 0/1 (flat_importance>=medium OR hint_fired)
-    created_at          TEXT    NOT NULL,               -- ISO8601 UTC
-    -- 日本関連性 ML カスケード (M4、2026-10-08)。既存 DB への追加は _apply_migrations で行う。
-    jp_prob             REAL,       -- src.cti.relevance_ml の y_jp 確率 (モデル不在/失敗=NULL)
-    jp_ml_fired         INTEGER,    -- 0/1/NULL (99%-recall 閾値、カスケード前)
-    jp_cascade          INTEGER,    -- 0/1/NULL (帯外=LLM 未呼出、NULL)
-    new_kept_v2         INTEGER     -- 0/1/NULL (flat>=medium OR jp_final OR 決定論ヒント)
-);
-CREATE INDEX IF NOT EXISTS idx_triage_shadow_created_at ON triage_shadow(created_at);
-
 -- routing v2 の shadow 記録 (2026-10-10、M3b 段1、docs/importance_relevance_redesign.md)。
 -- 重要度の再設計ベースの新ルール (M3B_RULES) を、本番の投稿先 (現行 v12 ルール) と並べて
 -- 記録する安全網。本番の投稿先は変えない (記録のみ)。1 記事 = route() 時点の 1 回のみ記録。
--- retention は triage_shadow と同じ 60 日。
+-- retention は 180 日。
 CREATE TABLE IF NOT EXISTS routing_v2_shadow (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     article_id      TEXT    NOT NULL,
@@ -786,26 +758,6 @@ CREATE TABLE IF NOT EXISTS translate_attempts (
 );
 CREATE INDEX IF NOT EXISTS idx_translate_attempts_last_failed ON translate_attempts(last_failed_at);
 
--- 深刻さ C (Jev 型の問い + ML) の影の記録 (2026-10-22)。配信・重要度は変えない (記録のみ)。
--- 1 記事 1 行 (article_id UNIQUE)。skip_reason あり = A の決まりごとが外した記事
--- (問いは当てていない)。
-CREATE TABLE IF NOT EXISTS severity_c_shadow (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    article_id     TEXT    NOT NULL UNIQUE,
-    created_at     TEXT    NOT NULL,       -- ISO8601 UTC
-    skip_reason    TEXT,                   -- non_cyber / derivative / roundup / NULL (問いを当てた)
-    p_s3           REAL,                   -- RF の P(S3)。skip 時は NULL
-    would_s3       INTEGER,                -- 0/1 (p_s3 >= threshold)。skip 時は NULL
-    threshold      REAL,
-    probe_model    TEXT,                   -- 問いを当てたモデル (その時の fast ティアの割当)
-    trained_model  TEXT,                   -- RF を学習したときのモデル
-    model_match    INTEGER,                -- 0/1 (probe_model == trained_model)
-    probs_json     TEXT,                   -- {問い id: P(はい)} (欠測は null)
-    a_severity     TEXT,                   -- そのときの A (決まりごと) の S1〜S3 / NULL
-    a_basis        TEXT                    -- A の根拠名 (SEVERITY_BASES)
-);
-CREATE INDEX IF NOT EXISTS idx_severity_c_shadow_created_at ON severity_c_shadow(created_at);
-
 -- 事象どうしの導いた線の日次の観測の写し (2026-11-02 GRAPH-G0)。導出 (relations.py・焦点の
 -- 照合) が SSoT で、これは作り直せる写し。1 日 1 回、同じ日の再実行は derived_at の行を置き換える。
 -- 記録だけ (EVENT_EDGES_RECORD)。本文は持たない。retention 180 日。
@@ -833,7 +785,7 @@ CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_a ON event_edge_records(i
 CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_b ON event_edge_records(item_b);
 
 -- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
--- 問いの確率の使い回しと、新旧の判定の影の記録。
+-- 問いの確率の使い回し。
 CREATE TABLE IF NOT EXISTS event_pair_probe (
     pair_key          TEXT    NOT NULL,
     question_version  TEXT    NOT NULL,
@@ -844,20 +796,6 @@ CREATE TABLE IF NOT EXISTS event_pair_probe (
     PRIMARY KEY (pair_key, question_version, model)
 );
 CREATE INDEX IF NOT EXISTS idx_event_pair_probe_ts ON event_pair_probe(created_at);
-CREATE TABLE IF NOT EXISTS pair_judge_v2_shadow (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    observed_at  TEXT    NOT NULL,
-    a            TEXT    NOT NULL,
-    b            TEXT    NOT NULL,
-    item_a       TEXT    NOT NULL,
-    item_b       TEXT    NOT NULL,
-    source       TEXT    NOT NULL,
-    p_old        REAL,
-    approve_old  INTEGER NOT NULL,
-    p_new        REAL    NOT NULL,
-    approve_new  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_pair_judge_v2_shadow_ts ON pair_judge_v2_shadow(observed_at);
 
 -- 影の記録の構造化ログ (SHADOW_EVENT_SINK、2026-11-27)。コンテナ再作成で stdout が消えるため、
 -- 許可リストの shadow イベントだけを payload (機密キー除外) つきで残す。retention 180 日。
@@ -1075,17 +1013,6 @@ CREATE TABLE IF NOT EXISTS article_importance_v2 (
     created_at        TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_article_importance_v2_version ON article_importance_v2(rule_version);
-
--- detect ML の shadow 記録 (2026-09-17、SYNTHESIS §47)。ML が「開設する」と判定した候補を
--- 記録するだけで開設は現行 (LLM detect) のまま。切替判断の差分比較に使う。
-CREATE TABLE IF NOT EXISTS detect_ml_shadow (
-    run_at       TEXT    NOT NULL,
-    article_id   TEXT    NOT NULL,
-    probability  REAL    NOT NULL,
-    kind         TEXT    NOT NULL,
-    llm_opened   INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (run_at, article_id)
-);
 
 -- detect ML の候補ごとの確率の記録 (P0-17、DETECT_SCORE_RECORD=1)。採点した全候補の確率と
 -- 前段 (上位 K + 下限保証) の扱い。記録だけで開設は変えない。本文は持たない。

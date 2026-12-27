@@ -63,17 +63,11 @@ PUBLIC_GET_ALLOWLIST: tuple[str, ...] = (
     "/api/v1/public/news",
 )
 
-# 運用系 read API の例 (2026-10-08、M4): GET /api/v1/triage-shadow/summary は
-# 落選記事のタイトル・判定理由を含むため、意図的にここへ追加しない (= 既定で
-# Tier1 認証済みのみ到達可能。is_public_get の default-deny が実体)。
-# 新しい運用系 read API を足すときは、ここに入れるべきでないことを 1 行で記録する
-# (「書き忘れて露出した」のか「意図して出していない」のかを後から判別できるように)。
+# 運用系 read API の例: 新しい運用系 read API を足すときは、ここに入れるべきでないことを
+# 1 行で記録する (「書き忘れて露出した」のか「意図して出していない」のかを後から判別できるように)。
 #
-# 同様に GET /api/v1/routing-v2-shadow/summary (2026-10-10、M3b 段1) も意図的に
-# ここへ追加しない。記事 id・投稿先の食い違いを含む運用系の観察データのため。
-#
-# GET /api/v1/severity-c-shadow/summary (2026-10-22) も同様に追加しない。
-# 記事 id と深刻さの判定の食い違いを含む運用系の観察データのため (default-deny)。
+# GET /api/v1/routing-v2-shadow/summary (2026-10-10、M3b 段1) は意図的に
+# ここへ追加しない。記事 id・投稿先の食い違いを含む運用系の観察データのため (default-deny)。
 #
 # GET /api/v1/llm-usage/local-summary (2026-10-29、P0-16) も同様に追加しない。
 # step 別のモデル割当・負荷を含む運用系の観察データのため (default-deny)。

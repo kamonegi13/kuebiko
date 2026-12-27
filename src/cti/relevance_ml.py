@@ -1,12 +1,11 @@
-"""日本関連性 (y_jp) の ML 分類器 — triage shadow 専用 (M4、2026-10-08)。
+"""日本関連性 (y_jp) の ML 分類器 (M4、2026-10-08)。
 
 ``data/mlx/relevance_ml_train_v2.py`` のオフライン実験 (dataset_v2, test split recall
 98.3%/fire-rate 20.2%) で y_jp に最良だった構成 (embedding + feed_prior + gazetteer、
 tfidf/hint は外す) をそのまま本番へ移す。モデル本体は ``config/models/relevance_jp_model.json``
 (コード所有の学習済み資産、``config/models/detect_model.json`` と同じ扱い)。
 
-**影子記録専用**: ``jp_probability`` / ``cascade_japan_involved`` の結果は
-``triage_shadow`` に記録するだけで、本番の取り込み判定・配信は一切変えない。
+本番の取り込み判定・配信は変えない。
 
 学習時の embedding モデルと本番の埋込ティア割当が食い違うと特徴量の意味が変わるため、
 ``jp_probability`` は構築時に一致を確認し、不一致なら ``None`` を返して警告する
@@ -125,7 +124,7 @@ async def jp_probability(
 ) -> float | None:
     """y_jp (日本関連性) の確率。embedding 失敗 / モデル不在 / モデル不一致で ``None``。
 
-    ``embedder`` は呼び出し側 (triage_shadow) が構築した本番埋込ティアのクライアント。
+    ``embedder`` は呼び出し側が構築した本番埋込ティアのクライアント。
     学習時の embedding モデル (``model.embedding_model``) と不一致なら特徴量の意味が
     崩れるため使わない (構築ではなく呼び出し側 object の ``model`` 属性で確認する —
     ``EmbeddingClient`` Protocol には model 名が無いため、呼び出し側が渡した

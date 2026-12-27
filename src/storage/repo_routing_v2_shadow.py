@@ -1,8 +1,8 @@
 """M3b 段1: routing v2 (重要度の再設計ベース) の shadow 記録 (``routing_v2_shadow`` テーブル)。
 
 本番の投稿先 (v12 現行ルール) は変えない。「現行ルール (old) と M3B_RULES (new) が
-食い違う件数」を追跡する安全網。``triage_shadow`` (2026-10-08) と同じ append-only +
-retention の形。詳細設計: docs/importance_relevance_redesign.md。
+食い違う件数」を追跡する安全網 (append-only + retention)。
+詳細設計: docs/importance_relevance_redesign.md。
 """
 
 from __future__ import annotations

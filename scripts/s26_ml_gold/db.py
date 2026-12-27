@@ -1,5 +1,8 @@
 """S26-ML-GOLD の DB の読み出し (すべて read-only)。
 
+NOTE: ``detect_ml_shadow`` / ``severity_c_shadow`` 等は本番 DB から DROP される (DA-05)。
+DROP 後に本スクリプトを使う場合は ``data/backups/dropped_shadow_*.dump`` から復元した DB に対して実行する。
+
 - SQL は ``docker exec postgres psql`` を read-only セッションで (THIN-GOLD・DETECT-REJUDGE と同じ)
 - relation の事象と deep_dive の候補は本番の関数を使うため、ホストの Python から read-only の接続で読む
   (``DATABASE_URL`` を 127.0.0.1:5433 に向ける。ctor の DDL を避け、接続を read-only にして SHOW で確かめる)

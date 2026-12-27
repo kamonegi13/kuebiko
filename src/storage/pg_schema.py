@@ -855,29 +855,6 @@ CREATE TABLE IF NOT EXISTS org_alias_dict (
     updated_at    TEXT NOT NULL
 );
 
--- triage 影子記録 (2026-10-08、M4、SQLite _SCHEMA と対)。詳細コメントは schema_sql.py の同表。
-CREATE TABLE IF NOT EXISTS triage_shadow (
-    id                  BIGSERIAL PRIMARY KEY,
-    article_id          TEXT      NOT NULL,
-    url                 TEXT      NOT NULL,
-    title               TEXT      NOT NULL,
-    feed_title          TEXT      NOT NULL,
-    feed_url            TEXT      NOT NULL,
-    current_importance  TEXT      NOT NULL,
-    current_kept        SMALLINT  NOT NULL,
-    flat_importance     TEXT      NOT NULL,
-    hint_fired          SMALLINT  NOT NULL,
-    hint_reasons        TEXT      NOT NULL,
-    new_kept            SMALLINT  NOT NULL,
-    created_at          TEXT      NOT NULL
-);
--- 日本関連性 ML カスケード (M4、2026-10-08)。SQLite _SCHEMA と対。
-ALTER TABLE triage_shadow ADD COLUMN IF NOT EXISTS jp_prob REAL;
-ALTER TABLE triage_shadow ADD COLUMN IF NOT EXISTS jp_ml_fired SMALLINT;
-ALTER TABLE triage_shadow ADD COLUMN IF NOT EXISTS jp_cascade SMALLINT;
-ALTER TABLE triage_shadow ADD COLUMN IF NOT EXISTS new_kept_v2 SMALLINT;
-CREATE INDEX IF NOT EXISTS idx_triage_shadow_created_at ON triage_shadow(created_at);
-
 -- routing v2 の shadow 記録 (2026-10-10、M3b 段1、SQLite _SCHEMA と対)。詳細コメントは
 -- schema_sql.py の同表を参照。
 CREATE TABLE IF NOT EXISTS routing_v2_shadow (
@@ -924,24 +901,6 @@ CREATE TABLE IF NOT EXISTS translate_attempts (
 );
 CREATE INDEX IF NOT EXISTS idx_translate_attempts_last_failed ON translate_attempts(last_failed_at);
 
--- 深刻さ C の影の記録 (2026-10-22、SQLite _SCHEMA と対)。詳細は schema_sql.py。
-CREATE TABLE IF NOT EXISTS severity_c_shadow (
-    id             BIGSERIAL        PRIMARY KEY,
-    article_id     TEXT             NOT NULL UNIQUE,
-    created_at     TEXT             NOT NULL,
-    skip_reason    TEXT,
-    p_s3           DOUBLE PRECISION,
-    would_s3       SMALLINT,
-    threshold      DOUBLE PRECISION,
-    probe_model    TEXT,
-    trained_model  TEXT,
-    model_match    SMALLINT,
-    probs_json     TEXT,
-    a_severity     TEXT,
-    a_basis        TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_severity_c_shadow_created_at ON severity_c_shadow(created_at);
-
 -- 事象どうしの導いた線の日次の観測の写し (2026-11-02 GRAPH-G0)。
 -- SQLite _SCHEMA と対、詳細は schema_sql.py。
 CREATE TABLE IF NOT EXISTS event_edge_records (
@@ -968,7 +927,7 @@ CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_a ON event_edge_records(i
 CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_b ON event_edge_records(item_b);
 
 -- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
--- 問いの確率の使い回しと、新旧の判定の影の記録。
+-- 問いの確率の使い回し。
 CREATE TABLE IF NOT EXISTS event_pair_probe (
     pair_key          TEXT    NOT NULL,
     question_version  TEXT    NOT NULL,
@@ -979,20 +938,6 @@ CREATE TABLE IF NOT EXISTS event_pair_probe (
     PRIMARY KEY (pair_key, question_version, model)
 );
 CREATE INDEX IF NOT EXISTS idx_event_pair_probe_ts ON event_pair_probe(created_at);
-CREATE TABLE IF NOT EXISTS pair_judge_v2_shadow (
-    id           BIGSERIAL PRIMARY KEY,
-    observed_at  TEXT    NOT NULL,
-    a            TEXT    NOT NULL,
-    b            TEXT    NOT NULL,
-    item_a       TEXT    NOT NULL,
-    item_b       TEXT    NOT NULL,
-    source       TEXT    NOT NULL,
-    p_old        DOUBLE PRECISION,
-    approve_old  SMALLINT NOT NULL,
-    p_new        DOUBLE PRECISION    NOT NULL,
-    approve_new  SMALLINT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_pair_judge_v2_shadow_ts ON pair_judge_v2_shadow(observed_at);
 
 -- 影の記録の構造化ログ (SHADOW_EVENT_SINK、2026-11-27)。コンテナ再作成で stdout が消えるため、
 -- 許可リストの shadow イベントだけを payload (機密キー除外) つきで残す。retention 180 日。
@@ -1204,17 +1149,6 @@ CREATE TABLE IF NOT EXISTS article_importance_v2 (
     created_at        TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_article_importance_v2_version ON article_importance_v2(rule_version);
-
--- detect ML の shadow 記録 (2026-09-17、SYNTHESIS §47)。ML が「開設する」と判定した候補を
--- 記録するだけで開設は現行 (LLM detect) のまま。切替判断の差分比較に使う。
-CREATE TABLE IF NOT EXISTS detect_ml_shadow (
-    run_at       TEXT    NOT NULL,
-    article_id   TEXT    NOT NULL,
-    probability  REAL    NOT NULL,
-    kind         TEXT    NOT NULL,
-    llm_opened   INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (run_at, article_id)
-);
 
 -- detect ML の候補ごとの確率の記録 (P0-17、DETECT_SCORE_RECORD=1)。採点した全候補の確率と
 -- 前段 (上位 K + 下限保証) の扱い。記録だけで開設は変えない。本文は持たない。
