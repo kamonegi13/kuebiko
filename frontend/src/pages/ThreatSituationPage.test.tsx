@@ -352,7 +352,7 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     mockResponses();
     renderPage();
 
-    expect(await screen.findByText("今週は重要インフラへの探りが続いた。")).toBeTruthy();
+    expect(await screen.findByText("本日は国内 VPN 機器への探索が増えた。")).toBeTruthy();
     expect(screen.getByText("姿勢ボード")).toBeTruthy();
     // 横断 3 問が独立セクションとして種別ラベル付きで出ること
     expect(screen.getByText("日本に対する脅威タイプ別 (横断)")).toBeTruthy();
@@ -373,9 +373,12 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
       expect(links.some((h) => h === forbidden || h.startsWith(`${forbidden}/`))).toBe(false);
     }
 
-    // 日次 / 週次切替
-    fireEvent.click(screen.getByText("日次"));
+    // 既定は日次、週次へ切り替えると URL に period=weekly が付く
     expect(await screen.findByText("本日は国内 VPN 機器への探索が増えた。")).toBeTruthy();
+    expect(window.location.search).not.toContain("period=");
+    fireEvent.click(screen.getByText("週次"));
+    expect(await screen.findByText("今週は重要インフラへの探りが続いた。")).toBeTruthy();
+    expect(window.location.search).toContain("period=weekly");
 
     // イラン選択時の注記
     fireEvent.click(screen.getByRole("tab", { name: "イラン" }));

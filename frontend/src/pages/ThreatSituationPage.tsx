@@ -57,14 +57,14 @@ function parseInitialParams(): {
   pirId: string | null;
 } {
   if (typeof window === "undefined") {
-    return { view: "overview", period: "weekly", nationIso: "CN", pirId: null };
+    return { view: "overview", period: "daily", nationIso: "CN", pirId: null };
   }
   const sp = new URLSearchParams(window.location.search);
   const rawView = sp.get("view");
   const view: ViewMode =
     rawView === "basis" || rawView === "sir" || rawView === "overview" ? rawView : "overview";
   const rawPeriod = sp.get("period");
-  const period: ActivePeriod = rawPeriod === "daily" ? "daily" : "weekly";
+  const period: ActivePeriod = rawPeriod === "weekly" ? "weekly" : "daily";
   const rawNation = (sp.get("nation") || "CN").trim().toUpperCase();
   return { view, period, nationIso: rawNation || "CN", pirId: sp.get("pir") || null };
 }
@@ -84,7 +84,7 @@ export function ThreatSituationPage() {
     const sp = new URLSearchParams(window.location.search);
     if (view === "overview") sp.delete("view");
     else sp.set("view", view);
-    if (period === "weekly") sp.delete("period");
+    if (period === "daily") sp.delete("period");
     else sp.set("period", period);
     if (selectedIso === "CN") sp.delete("nation");
     else sp.set("nation", selectedIso);
