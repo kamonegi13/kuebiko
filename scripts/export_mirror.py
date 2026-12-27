@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import re
 import sys
@@ -112,110 +113,44 @@ _COUNTRY_DRILLDOWN_CAP = 80
 #: 少なく返す** 実装になり、利用者からは違いが見えない。写せる組み合わせだけを
 #: そのまま持ち、外れたら 501 = 「写しに含まれていません」と出す。
 #: ⚠ 語彙 (vocabularies) の値ではなく、**画面の選択肢** に合わせる。
-#: 期間の選択肢 (frontend/src/state/filters.ts の FilterState と対)。
+#: 期間の選択肢 (frontend/src/state/filters.ts の FilterState と対)。per-id ループで使用。
 _TIMES = ("7", "30", "90", "365")
 
-#: ダッシュボードの対象期間 (frontend/src/pages/dashboard/overviewWindow.ts の
-#: WINDOW_CHOICES と対)。14 は日次投稿推移 widget の既定 (DAYS_OPTION、7/14/30)。
-_DASHBOARD_DAYS = ("1", "7", "14", "30", "90")
-
-#: ダッシュボードの国家情勢・脅威マップ widget は共有窓 (1/7/30/90) に連動するが、
-#: メインの News/脅威マップ画面は "1" (24h) を選択肢に持たない (frontend/src/state/
-#: filters.ts)。_TIMES を汚さずダッシュボード側だけ "1" を足す。
+#: ダッシュボードの国家情勢・脅威マップの per-id ループ用。
 _DASHBOARD_TIMES = ("1", *_TIMES)
 
-#: 週次深掘りの取得本数。DeepDivePage の初期表示 (8) + 「さらに前の週を表示」
-#: (8 刻み) + backend 上限 (deep_dives_api._MAX_WEEKS=52)。
-_DEEPDIVE_WEEKS = ("8", "16", "26", "52")
-
-#: 画面ごとの取得。**稼働中の運用画面を実際に開いて記録した** ものに基づく
-#: (推測で並べると、足りない 1 本が「読み込み中で固まる」形で表に出る)。
-#:
-#: 絞り込みは既定の組み合わせだけを写す。地図の脅威種別・出典状態のような facet は
-#: 掛け合わせると爆発するので持たない — 写しで動かすと 501 になり、画面に
-#: 「写しに含まれていません」と出る (黙って固まるよりよい)。
-SCREEN_ENDPOINTS: tuple[str, ...] = (
-    # 現況 (総括)
-    *(f"/api/v1/intel-graph/synthesis?period_type={p}" for p in ("daily", "weekly", "monthly")),
-    "/api/v1/intel-graph/synthesis/by-nation?period_type=daily",
-    "/api/v1/intel-graph/synthesis/by-nation?period_type=weekly",
-    *(f"/api/v1/intel-graph/snapshot?time={t}" for t in _TIMES),
-    # 脅威アクター
-    *(f"/api/v1/intel-graph/threats?time={t}" for t in _TIMES),
-    # 国家情勢 (国家情勢タブは _TIMES、ダッシュボード widget は共有窓の "1" も要る)
-    *(f"/api/v1/intel-graph/situation?time={t}" for t in _TIMES),
-    *(f"/api/v1/intel-graph/situation/nations?time={t}" for t in _DASHBOARD_TIMES),
-    # 重要インフラ脅威 ("0"=JPCI_DAYS_OPTION の全期間、"1"=共有窓の 24h 固定)
-    *(f"/api/v1/jp-ci-board?days={d}" for d in (*_DASHBOARD_TIMES, "0")),
-    # 脅威マップ (facet は既定のみ。ダッシュボードの mini_map/geo_ranking widget が
-    # 共有窓の "1" も叩くため _DASHBOARD_TIMES を使う)
-    *(
-        f"/api/v1/geo/cyber-map?days={d}&threat_class=all&source_status=all"
-        "&min_importance=medium_up&pmesii=all&time_basis=report"
-        for d in _DASHBOARD_TIMES
-    ),
-    *(
-        f"/api/v1/geo/sub-country-points?days={d}&threat_class=all&source_status=all"
-        "&min_importance=medium_up&time_basis=report"
-        for d in _DASHBOARD_TIMES
-    ),
-    *(
-        f"/api/v1/geo/trend?days={d}&threat_class=all&group_by=country&domain=cyber"
-        "&source_status=all&min_importance=medium_up&pmesii=all"
-        for d in _TIMES
-    ),
-    # 重要インフラ (事業者一覧)
-    "/api/v1/jp-ci-operators",
-    # ニュースの絞り込みビュー (利用者保存。既定ビューは frontend の定数で持つ)
-    "/api/v1/news-views",
-    # コンテンツ: アクター辞書
-    # ⚠ ブックマーク・メモ (/notes) / 購読ソース一覧 (/subscriptions) / Grok 関連
-    # (/grok/tasks, /grok/session, /grok-mail/health) / アクター承認待ち提案
-    # (/actors/sync、レビューキュー) は匿名公開のため書き出さない (2026-10-04)。
-    "/api/v1/actors",
-    "/api/v1/actors/observed-summary",
-    # ⚠ 記事一覧 (/api/v1/articles?...) は SF-34 で SCREEN_ENDPOINTS から撤去。
-    # 期間外と analysis_only の混入を防ぐため、写しは articles.json (絞り込み済み全件) から
-    # mirrorFetch の fallbackArticles が組み立てる。
-    # ⚠ 事象ニュース (/api/v1/eventnews) は exact-query キャッシュを持たない。
-    # 写しでは fetchEventNews() が MIRROR 時に fetchEventNewsStatic() (eventnews.json
-    # 全件 + filterMirrorEvents のブラウザ内絞り込み) へ直接分岐し、この一覧 API を
-    # 経由しない (frontend/src/api/eventnews.ts)。
-    # PIR (常設の問い) — 画面「PIR (問い)」が読む一覧 (2026-10-04、写しに無く読み込みに失敗していた)
-    "/api/v1/questions",
-    # PIR / Spotlight
-    "/api/v1/pir",
-    # frontend/src/api/spotlight.ts の spotlightApi.list() 既定 (period_type=rolling7)。
-    # bare "/api/v1/spotlight" は実際には送られないクエリなので別に持つ。
-    "/api/v1/spotlight?period_type=rolling7",
-    # ブリーフ・振り返り (一覧。本体は最新から数本を別途たどる)
-    "/api/v1/intel-graph/daily-briefs?limit=60&meta_only=1",
-    "/api/v1/intel-graph/brief-context",
-    # ダッシュボード (概観 + KPI)。dashboard/summary の recent_runs / next_run_at
-    # はジョブ実行という「いま」の状態なので書き出し時に落とす (main() 側で処理)。
-    *(f"/api/v1/dashboard/overview?days={d}" for d in _DASHBOARD_DAYS),
-    *(f"/api/v1/dashboard/summary?days={d}" for d in _DASHBOARD_DAYS),
-    "/api/v1/intel-graph/pmesii?time=30",
-    # 注目すべき脆弱性 (専用ページ。記事の題・URL・id のみで本文なし)
-    "/api/v1/vulnerabilities/notable",
-    "/api/v1/pir/dashboard/overview",
-    # 週次深掘り (読み取り専用。本文を伴わない記事選定の根拠 + narrative)
-    *(f"/api/v1/deep-dives?weeks={w}" for w in _DEEPDIVE_WEEKS),
+#: 画面と書き出しで共有する静的 URL 定義 (SF-13)。
+_STATIC_ENDPOINTS_PATH = (
+    Path(__file__).resolve().parents[1] / "frontend" / "src" / "api" / "staticEndpoints.json"
 )
+
+
+def _load_endpoints(
+    path: Path = _STATIC_ENDPOINTS_PATH,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``staticEndpoints.json`` の params 直積を展開し ``(screen, reference)`` を返す。"""
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    screen: list[str] = []
+    for entry in spec.get("endpoints", []):
+        template = str(entry["template"])
+        params: dict[str, list[str]] = entry.get("params") or {}
+        if not params:
+            screen.append(template)
+            continue
+        keys = list(params.keys())
+        for combo in itertools.product(*(params[k] for k in keys)):
+            screen.append(template.format(**dict(zip(keys, combo, strict=True))))
+    reference = tuple(str(u) for u in spec.get("reference", []))
+    return tuple(screen), reference
+
+
+#: 画面ごとの取得・参照データ一覧。定義元は ``frontend/src/api/staticEndpoints.json`` (SF-13)。
+#: ⚠ `/api/v1/runtime-flags` と `/api/v1/channels` は稼働中の値を写さず、
+#: main() が同形の空スタブを別途書く。
+SCREEN_ENDPOINTS, REFERENCE_ENDPOINTS = _load_endpoints()
 
 #: 日次ブリーフの本体を何本たどるか。1 本 ~77KB。
 BRIEF_DETAILS = 30
-
-#: ⚠ `/api/v1/runtime-flags` と `/api/v1/channels` はここから外している。
-#: どちらも画面の起動関門が引くが、稼働中の値 (webhook env key・認証状態) を
-#: そのまま写すと運用情報が匿名公開に乗る。main() が同形の空スタブを別途書く。
-REFERENCE_ENDPOINTS = (
-    "/api/v1/vocabularies",
-    "/api/v1/feed-options",
-    "/api/v1/actor-options",
-    "/api/v1/affected-vendors",
-    "/api/v1/pir/options",
-)
 
 #: runtime-flags の空スタブ。匿名公開では認証状態そのものが無意味 (常時未認証)
 #: なので、画面の ANONYMOUS 既定 (frontend/src/hooks/useRuntimeFlags.ts) と同じ形を
