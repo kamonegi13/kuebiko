@@ -171,7 +171,8 @@ def detect_screen_notice(text: str) -> bool:
 
 # MCP サーバーを一切読まない旗 (--mcp-config を渡さない = 空)。claude.ai コネクタ
 # (Gmail 等の未認証) のお知らせが応答に混ざるのを防ぐ。
-CLI_ISOLATION_ARGS = ["--strict-mcp-config"]
+# --no-session-persistence で毎回の本文入り会話ログ (.jsonl) の蓄積も止める (HO-20)。
+CLI_ISOLATION_ARGS = ["--strict-mcp-config", "--no-session-persistence"]
 
 
 def parse_cli_output(stdout: str) -> dict[str, Any]:
