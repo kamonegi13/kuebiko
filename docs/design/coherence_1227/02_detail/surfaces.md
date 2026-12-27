@@ -376,7 +376,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
   5b. `scripts/export_mirror.py` の投影 (M6) の許可木 `/api/v1/runtime-flags` から `remote_write` を消す。
   6. `src/ui/api/news_views.py:10`、`src/ui/api/model_tiers.py:14` のコメントを直す。
   7. テスト: `tests/unit/test_remote_write_policy.py` を削除し、`test_write_policy.py` に置き換える。`test_read_only_middleware.py` の l.381, 556-669 の遠隔 write の試験は「認証済みでも 403」に書き換える。`test_news_views_api.py:114-118`、`test_mirror_anonymous_export.py:193` を直す。
-  8. 文書: `AGENTS.md` §2 の「緊急の戻しは遠隔からも使える」(l.169) と §12 の「遠隔 write」の項 (l.698-719) を「遠隔から書けるのはジョブの即時実行・分析チャット・翻訳の 3 つ」に置き換える。`docs/local_overlay.md:91`、`docs/settings_consolidation_plan.md:103,165,169`、`docs/design/feature_consolidation_1218.md:67` は記録なので「2026-12-xx に撤去」を 1 行足す。
+  8. 文書: `AGENTS.md` §2 の「緊急の戻しは遠隔からも使える」(l.185)（12-27 再計算） と §12 の「遠隔 write」の項 (l.698-719) を「遠隔から書けるのはジョブの即時実行・分析チャット・翻訳の 3 つ」に置き換える。`docs/local_overlay.md:91`、`docs/settings_consolidation_plan.md:103,165,169`、`docs/design/feature_consolidation_1218.md:67` は記録なので「2026-12-xx に撤去」を 1 行足す。
 - データの移行: なし。本番の `.env` の行は利用者が消す。
 - テスト: `test_read_only_middleware.py::test_authenticated_config_write_is_rejected`、`::test_job_run_still_proxied`。
 - 確認: `uv run pytest tests/unit`。デプロイ (利用者の承認の後) の後、認証済みで設定の POST が 403、ジョブ実行は 200。
@@ -458,7 +458,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 - コミット: `fix(mirror): remove unsupported pivots and facets from the static news view`
 
 ## SF-08 旧画面を指す内部リンク (404 や別画面に着く)
-- 重大度・規模: HIGH (`/app/synthesis` は 404)・他 LOW・M　依存: M11
+- 重大度・規模: HIGH (`/app/synthesis` は 404)・他 LOW・M　依存: SF-05 と同じ部品
 - 現状: 下の表。
 - 原因: 画面の統合で転送だけを足し、作る側を直さなかった。内部リンクを検査する仕組みが無い。
 - 変更:
@@ -686,7 +686,7 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 
 ## SF-18 事象ニュースの既定で隠れる事象があることが分からない
 - 重大度・規模: MEDIUM・S　依存: なし
-- 現状: `EventNewsPage.tsx:32` の既定は「注意以上」。933 件中 153 件が隠れる (2 巡目の調査の測定)。
+- 現状: `EventNewsPage.tsx:32` の既定は「注意以上」。933 件中 153 件が隠れる (2 巡目の調査の測定)。（12-27 再計算: 分母は写しの期間内で公開面にもある事象。今日の値は 927 件中 151 件。写しの事象全体では割合がずっと高い）
 - 原因: 既定の絞り込みを画面が言わない。
 - 変更: `EventNewsPage.tsx` の一覧の上 (`{error && …}` の前) に、`isDefaultSeverity(query.severity)` のとき次の 1 行を出す (`text-[13px] text-fg-subtle`): `深刻さ「注意以上」の事象を表示しています。参考程度の事象は含みません。` と、ボタン `すべて表示` (押すと `severity.minSeverity=""`)。件数は出さない (別の問い合わせが要る)。
 - データの移行: なし
@@ -847,9 +847,9 @@ SF-06, SF-07 の「0 件」表示, SF-10, SF-14, SF-15、今後の export 漏れ
 | 0-11 | SF-29、SF-34 (CT-16・DA-11 と同じ束) | D、P |
 | 0-12 | SF-13 → `QueryState` (M7) → SF-32 | D、P |
 | 2-4 | SF-12 (M6 の 2〜4)、SF-11 → SF-21、SF-30 | D、P |
-| 2-5 | `useCapability` と静的スタブ → SF-06、SF-07 → SF-10、SF-14、SF-15 | D、P |
+| 2-5 | SF-05、SF-08 → `useCapability` と静的スタブ → SF-06、SF-07 → SF-10、SF-14、SF-15 | D、P |
 | 2-6 | `write_policy.py` → SF-04 → SF-03 → SF-23、SF-27、SF-28 | D、ホスト (`.env`) |
-| 2-7 | SF-05、SF-08 → SF-09 | D、P |
+| 2-7 | SF-09 (2-5 の SF-05・SF-08 の後) | D、P |
 | 5-4 | SF-16〜SF-18、SF-20、SF-22、SF-24 → SF-31、SF-25、SF-26、SF-33 | D (画面の分は P も) |
 
 SF-19 は変更なし。
@@ -875,10 +875,10 @@ SF-19 は変更なし。
 
 ## SF-30 写しの検索とベンダー絞り込みが運用版と違う結果を出す
 - 重大度・規模: MEDIUM・M　依存: M6
-- 現状 (2026-12-27、86 組を写しの絞り込み関数と運用 API で比較): category / 重要度 / 関係 / 期間 / intent / pir / actor は写しの期間内で欠けが 0。検索は写しが見出し+要点 (平均 202 字) しか見ないため大きく欠ける (運用の上位 100 件のうち写しにある事象で: 「ransomware」85、「脆弱性」52、「中国」38、「Fortinet」47/65、「CVE-2025」49/53 が落ちる)。ベンダーは写しが部分一致、運用が完全一致で、「Linux」は写しに 19 件多い。
+- 現状 (2026-12-27、86 組を写しの絞り込み関数と運用 API で比較): category / 重要度 / 関係 / 期間 / intent / pir / actor は写しの期間内で欠けが 0。検索は写しが見出し+要点 (平均 202 字) しか見ないため大きく欠ける (運用の上位 100 件のうち写しにある事象で: 「ransomware」85、「脆弱性」52、「中国」38、「Fortinet」47/65、「CVE-2025」49/53 が落ちる)。ベンダーは写しが部分一致、運用が完全一致で、「Linux」は写しに 36 件多い（12-27 再計算）。
 - 原因: `frontend/src/api/mirrorEventsFilter.ts` `matchesSearch` は headline + preview のみ。運用は事象の全版の見出しと本文 + 構成記事の題・要約・本文 (`repo_eventnews.py:315`)。
 - 変更:
-  1. `export_mirror.py` が事象ごとの検索用の文 (`{id: text}`) を作る。中身は公開済みの欄だけ (見出し、news の本文、構成記事の題と要約)。1 件ずつ `_gate` に通し、`_write_shards(out, "eventnews-search", texts, 64)` で `shards/eventnews-search/<NNN>.json` に書く (`SHARD_COUNTS` に `"eventnews-search": 64`。約 31MB)。`mirrorShards.ts` の `ShardKind` に足し、画面は最初の検索のときに全束を読む。M6 に family `shard:eventnews-search` (木は `{"kind":true,"shard":true,"count":true,"items":{"id":true,"item":true}}`) を `families.json` と `mirror_allow.json` に足す。試した近似で上の 5 語は 91 / 93 / 97 / 42(65 中) / 50(53 中) まで戻る (残りは記事の本文にだけある語で、写しは本文を持たない)。
+  1. `export_mirror.py` が事象ごとの検索用の文 (`{id: text}`) を作る。中身は公開済みの欄だけ (見出し、news の本文、構成記事の題と要約)。1 件ずつ `_gate` に通し、`_write_shards(out, "eventnews-search", texts, 64)` で `shards/eventnews-search/<NNN>.json` に書く (`SHARD_COUNTS` に `"eventnews-search": 64`。約 31MB)。`mirrorShards.ts` の `ShardKind` に足し、画面は最初の検索のときに全束を読む。M6 に family `shard:eventnews-search` (木は `{"kind":true,"shard":true,"count":true,"items":{"id":true,"item":true}}`) を `families.json` と `mirror_allow.json` に足す。試した近似で上の 5 語は 91 / 93 / 97 / 42(65 中) / 50(53 中) まで戻る (残りは記事の本文にだけある語で、写しは本文を持たない)。（12-27 再計算: この 5 値と約 31MB は、事象の metadata (判断の文・エンティティ) も含めた場合の値。上に挙げた欄だけなら約 23MB で 90 / 86 / 93 / 39 / 35。metadata を含めるかは実装で決める）
   2. 検索欄に写しでは「本文は対象外」と 1 行出す。
   3. ベンダーの一致を完全一致 (大文字小文字を無視) にする。
   4. 記事の検索 (`matchesArticleSearch`) は現状のまま (本文を持たない)。

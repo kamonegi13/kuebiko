@@ -77,6 +77,7 @@
 4. 次の step へ渡すとき、試行か成功か・誰の主張か・日付の役割・出典の種別を落とさない。
 5. 文字数で切るときは文の終わりで切り、切ったことを書く。
 6. 書き直しは、直す行だけを対象にする。
+7. 学習済みの欄を形から外さない。外すと、出力の上限到達や隣の欄への移動が起きる (12-27 の試し)。空にしたいときは、生成の後に機械で落とす。
 
 ### 構成
 | ファイル | 中身 |
@@ -131,7 +132,7 @@ REPLAY_STEPS: dict[str, ReplayStep]
    | pir_spotlight | SIR ごとに順に 1 件 | 30 |
    | synthesis の描画 | 日次 25・週次 5 | 30 |
    - article_summary は `generation_inputs` に無い。記事の本文から組み立てる。
-   - IS の項目の標本も verification.md のカードが正 (IS-01 は V12、IS-03 は V10、IS-07 は V16、IS-09 は V13)。`REPLAY_STEPS` に triage・judgment・pir_llm_judge・synthesis_analysis・event_kind・detect_claim_write・見出し翻訳を足す。`generation_inputs` に無い step は記事と状況から組み立てる。
+   - IS の項目の標本も verification.md のカードが正 (IS-01 は V12、IS-03 は V10、IS-07 は V16、IS-10 は V11、LM-10 の版 4 は V13)。`REPLAY_STEPS` に triage・judgment・pir_llm_judge・synthesis_analysis・event_kind・detect_claim_write・見出し翻訳を足す。`generation_inputs` に無い step は記事と状況から組み立てる。
    - 旗の組の例: IS-04 は `--b "EXCERPT_MODE_STEPS=triage"`。
 3. 再現の確認: A の設定で組み立てた文面が、保存した `prompt_text` と一致する項目だけを使う。一致が 80% 未満なら中止し、原因を直す。
 4. 生成: 項目ごとに A と B を続けて流す。奇数番目は B を先にする。温度と上限は本番と同じ。A をもう 1 回流した A2 も 20 件作り、同じ設定での揺れを測る。
@@ -162,7 +163,7 @@ REPLAY_STEPS: dict[str, ReplayStep]
 
 | 旗 | code_default | values | 項目 | evidence_source / judge_cmd の違い |
 |---|---|---|---|---|
-| `EVENTNEWS_UNKNOWNS_STATED` | 0 | 0\|1 | IN-02 | 共通 |
+| `EVENTNEWS_UNKNOWNS_STATED` | 0 | 0\|gate\|1 | IN-02 | 共通 |
 | `EVENTNEWS_TIMELINE_BLOCK` | 0 | 0\|1 | IN-03 | 共通 |
 | `EVENTNEWS_MIXED_HINT` | 0 | 0\|1 | IN-04 | 共通 |
 | `EVENTNEWS_COVERAGE_REWRITE` | 1 | 0\|1 | IN-05 | `file:data/eval/coverage_rewrite_<日付>/report.json` / `manual: 本書 IN-05` |
@@ -183,14 +184,13 @@ REPLAY_STEPS: dict[str, ReplayStep]
 | `EXCERPT_MODE_STEPS` | (空) | csv: triage,pir_judge,judgment,summary | IS-04 | step ごとに 1 report |
 | `SUMMARY_TRIM_BOUNDARY` | (空) | csv: step 名 | IS-05 | step ごとに 1 report |
 | `TITLE_SYSTEM` | 0 | 0\|1 | IS-07 | 共通 (合わせるだけの線) |
-| `JUDGMENT_RUBRIC_CANDIDATE` | 0 | 0\|候補名 | IS-09 | 共通 |
-| `LEDGER_RUBRIC_CANDIDATE` | 0 | 0\|empty_ok | IS-10 | 共通 |
 
 `report.json` が無い間の判定日超過は、M1 の超過の扱いに従う。
 
 ### 既存からの移行の順
+束は 4-10 の先頭 (実験より前)。3 つともリポジトリの中だけで終わる。
 1. 台帳のファイルを入れ、IN と IS の項目を全部書く。
-2. 再生の仕組みを event_news だけで動かす。A と A で流し、差が出ないことを確かめる。
+2. 再生の仕組みを event_news だけで動かす。A と A で文面を組み立て、バイトで同じことを確かめる (生成はしない。GPU は使わない)。
 3. ほかの step を足す。
 
 ### テスト
@@ -272,22 +272,26 @@ IN-01〜IN-18、IS-01〜IS-13 ([inducement_steps.md](inducement_steps.md))。CT-
 
 ## IN-02 不明点を必ず書かせている
 
-> **12-27 の試しの結果で、この項目の進め方が変わった。先に [pilot_result.md](pilot_result.md) の「設計への反映」を読む。食い違うときは pilot_result.md を優先する。**
+> 12-27 の試しの結果（[pilot_result.md](pilot_result.md) の「設計への反映」）を、この節に反映してある。
 
 - 重大度・規模: HIGH・S　依存: M14 の再生。型: I1・I8
 - 現状: `refine_v9_slim.j2:82` は「どの記事にも書かれていない不明点」を最大 10 件求める。空でよいとは書いていない。但し書きの欄には「無ければ `[]`」がある。
 - 原因: 書かれていないことは、いくらでも作れる。教師は 850 件中 849 件で埋めた。同じ入力の評価 60 件で、記事に答えがある不明点が 8 件あった。教師の不明点そのものは正しい (読んだ 60 行で誤り 0)。教えているのは「必ず埋める」ことと定型で、「日本への影響」は教師の 62%、本番の v7 の 73% (946 版中 689)、v9 の 27 版中 17 にある。
-- 変更 (腕は V01 の結果で決める。旗の値 1 は V01 で採った腕。文言の腕 B と引用を必須にする腕 C の正確な置換は verification.md 3.3 の実験 1a):
-  1. 旗 `EVENTNEWS_UNKNOWNS_STATED` (0/1、既定 0)。`build_prompt` が `unknowns_stated` として渡す。
-  2. 82 行目を分ける。1 のとき: 「**unknowns**: 記事が『不明』『未公表』『調査中』『確認できていない』と書いている点だけ。ほかの記事に答えがあれば書かない。最大 5 件。無ければ `[]`。日本への影響など、記事が触れていない問いを足さない。」
-  3. JSON の例の行も 1 のときは `"unknowns": []` にする。
+- 変更 (V01 に進めるのは、引用を必須にして後段の関門で落とす形だけ。正確な置換は verification.md 3.3 の実験 1a の置換 3・4):
+  1. 旗 `EVENTNEWS_UNKNOWNS_STATED` (`0`|`gate`|`1`、既定 0)。`build_prompt` が `unknowns_stated` として渡す (`1` のときだけ文面と形が変わる)。
+  2. `1` の文面: 82 行目を置換 4 に、JSON の例の行を置換 3 に分ける。「`anchor` にその原文を逐語で写す。最大 5 件。無ければ `[]`」。
+  3. `1` の形: `EventNewsDraftV9Slim` を継ぎ、`unknowns` を `{text, anchor}` の行にする (`src/eventnews/v8_rows.py`)。件数の上限 5 は `json_schema_extra={"maxItems": 5}` で形に入れる。**文字列の `maxLength` は入れない** (09-26 に暴走を誘発した。`src/pipeline/summary.py` の注記)。
+  4. `1` の関門 (`src/eventnews/v8_gate.py`): `anchor` が 12〜160 字で、原文にあり (空白と全半角をそろえて照合)、不明を示す語 (3.3 の `U`) に当たる行だけを残す。保存と表示は今までどおり `text` だけの一覧にする。
+  5. `gate` の動き (下げる形): 生成は今のまま変えず、入力の本文に日本の語 (3.3 の `J`) が無いのに日本を書いた不明点の行だけを落とす。
+- 進め方: 先に `maxItems` 5 が実際に効いているかを確かめ、試しと同じ 16 件を流し直す。上限到達が 0 件なら V01 の本実験へ進む。1 件でも残れば `1` は作らず、`gate` だけにする。
+- 採らない (12-27 の試し): 文面だけで条件と空を書く案 (空になったのは 2/10 で、日本への言及は減らない)、機械で抜き出した箇所を渡す案 (3/10)、欄を頼まない案 (但し書きの欄が上限まで膨らむ)。
 - データの移行: なし。
-- テスト (`tests/unit/test_eventnews_prompt_v9.py`): `test_unknowns_text_unchanged_when_flag_off` (文面が 1 字も変わらない)、`test_unknowns_empty_allowed_when_flag_on`
+- テスト (`tests/unit/test_eventnews_prompt_v9.py`): `test_unknowns_text_unchanged_when_flag_off` (文面が 1 字も変わらない)、`test_unknowns_rows_need_anchor_when_flag_on`、`test_unknowns_schema_caps_items_without_max_length`。`tests/unit/test_eventnews_unknowns_gate.py`: `test_row_without_matching_anchor_is_dropped`、`test_gate_mode_drops_only_ungrounded_japan_rows`
 - 学習との関係: **変える**。再生が要る。狙う型は「答えがある不明点」。
-- 確認: 再生の `report.json`。空の割合も見る。空が 0% のままなら、文面では学習した癖を変えられない。旗を消し、次の教師へ回す。
+- 確認: 再生の `report.json`。空の割合も見る。生の出力と関門の後を分けて出す (試しでは、生の出力で空は 0 件だった。モデルの癖は変わらず、落とせる形になるだけ)。
 - 戻し方: 旗を 0。
-- 完了の条件: 合格して 1、または旗を削除。 実験カード: verification.md V01。
-- 後段: なし。語の一致では、答えの有無を判定できない。
+- 完了の条件: 合格して 1、下げて `gate`、または旗を削除。 実験カード: verification.md V01。
+- 後段: 上の 4 と 5 の関門。別の記事に答えがある不明点は、語の一致では判定できないので残る。
 - 利用者の判断: 「日本への影響は不明」の行を無くしてよいか。推奨は無くす。
 - コミット: `feat(eventnews): ask only for unknowns the articles state (default off)`
 
@@ -487,7 +491,7 @@ IN-01〜IN-18、IS-01〜IS-13 ([inducement_steps.md](inducement_steps.md))。CT-
 - コミット: `fix(focus): judge unjudged articles before summarising a requirement`
 
 ## IN-10 台帳が前回の結論文に引きずられる
-- 重大度・規模: MEDIUM・S　依存: IS-03・IS-10 (同じ再生に入れる)、CT-10。型: I3・I1
+- 重大度・規模: MEDIUM・S　依存: IS-03 (同じ再生に入れる)、CT-10。型: I3・I1
 - 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。有効にならなかったときは、関門が落とすはずの割当を含む更新を除いて標本にする。
 - 現状: 増分の文面は、前回の結論文を時点なしで先頭に置く。結論文が 5 か月前の状態のまま残る例と、法案の進展を書かない例があった。
 - 原因: 「変えない」が最も楽な答えになる。前回の文がいつのものか、書いていない。
@@ -496,10 +500,10 @@ IN-01〜IN-18、IS-01〜IS-13 ([inducement_steps.md](inducement_steps.md))。CT-
   2. `ground_incremental_skeleton.j2` の `- claim: {{ prior.claim }}` を、1 のとき `- claim ({{ prior.asof }} の時点): {{ prior.claim }}` にする。`prior.asof` は、結論文が最後に変わった改訂の日付 (日本時間)。
   3. 1 のとき、抜粋の一覧の後に足す: 「前回の claim は上の時点のもの。新着ソースが状態の変化 (可決・復旧・確認・件数の更新) を書いていれば、claim に反映する。変化が無ければそのまま残す。」
   4. `claim_guard._EXCERPT_CHARS` の切り方も、1 のとき `trim_to_boundary(…, 300)` にする。
-  5. 意味合いの欄を空にできるようにする変更は IS-10 が持つ。
+  5. 含意を落とす処理は IS-10 が持つ (生成の後。この再生には影響しない)。
 - データの移行: なし。
 - テスト (`tests/unit/test_ground_incremental_prompt.py`): `test_prompt_unchanged_when_flag_off`、`test_prior_claim_has_date_when_on`
-- 学習との関係: **変える**。IS-03・IS-10 と同じ再生に入れるが、腕は分ける。
+- 学習との関係: **変える**。IS-03 と同じ再生に入れるが、腕は分ける。
 - 確認: 再生。結論文を書き換えすぎないことも見る。証拠が無い書き換えが A より 2 件以上多ければ不合格。
 - 戻し方: 旗を 0。
 - 完了の条件: 判定済み。 実験カード: verification.md V09。
@@ -789,11 +793,11 @@ IN-01〜IN-18、IS-01〜IS-13 ([inducement_steps.md](inducement_steps.md))。CT-
 12c. 組み立てで記事の番号が消えた行 (10 行) を通さない。CTI と関係の無い行を外す。
 12d. 訳文と事象の出力に、同じ語のくり返しと別の言語の漢字が無いことを検査する。
 13. ATT&CK は観測した行動だけ。公表だけの脆弱性は空配列の行を十分に入れる (IS-01)。
-14. intent は根拠が無ければ unknown (利用者が IS-09 の (b) を選んだ場合)。
+14. intent は根拠が無ければ unknown (IS-09。04 の #46。今の指示の文はここで直す)。
 15. 台帳と判定の入力は抜粋の関数で作った形 (`(中略)` を含む) にする (IS-03・IS-04。事象の本文は 11 の IN-11)。
 16. 要約は文の境界で切った形、題は切らない (IS-05)。
 17. 見出し翻訳は本番と同じ system の有無。教師は本番の組み立て関数で作り、手で system を足さない (IS-07)。
-18. 台帳の欄は 0 件の行を入れる (IS-10)。
+18. 台帳の欄は 0 件の行と、含意が空の行を入れる (IS-10)。
 19. 学習に無い組を埋める: ACH の初回の行、render_v9 の行、判断分類の版 4 の文面 (LM-06・LM-10)、印の無い step (LM-11)。
 
 12e. Spotlight: 公的機関の公式アカウントを「公的機関」と書いた入力で作る。要約は文の終わりで切る。
@@ -833,6 +837,6 @@ IN-01〜IN-18、IS-01〜IS-13 ([inducement_steps.md](inducement_steps.md))。CT-
 | 7b | IN-18 を影で開始、V20 の試験 (IN-15) | 数え始めを早くする。V20 は 20 分以内 | D・F・H |
 | 8 | IN-02 の再生 | 最もはっきりした証拠がある | H |
 | 9 | IN-11、IN-03、IN-04 と IN-18 (V23 で一緒に)、IN-17 (V22) の再生 | IN-11 は IS-03 の抜粋の関数の後。1 つずつ。合格したものを A にして次を測る | H |
-| 10 | IN-10 (IS-03・IS-10 と)、IN-08 (b)、IN-07 (b) の再生 | step を足してから。台帳の 3 件は AN-21 が有効になった後の更新を標本にする | H |
+| 10 | IN-10 (IS-03 と)、IN-08 (b)、IN-07 (b) の再生 | step を足してから。台帳の実験 (IS-10 の確認を含む) は AN-21 が有効になった後の更新を標本にする | H |
 | 11 | 合格した旗を 1、落ちた旗を削除 | 期日は配備の 21 日後 | D・F |
 | 12 | 2 回目の監査 | 効果を測る。版を伏せて読む | なし |

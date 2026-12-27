@@ -185,7 +185,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 
 ## AN-04 同じ出来事が 2 回通知される
 - 重大度・規模: MEDIUM・M　依存: AN-01 (`victims_conflict`)。AN-03 は測定だけで、待つ変更は無い
-- 現状: 48 時間内の重複通知は alert 22 件 (30 日)。全通知チャンネルで 48 時間内に同じアイテムの記事が 2 通出た組は 199 組。無作為 100 組を読むと同じ出来事が 74 (95% 区間 65〜82%)、誤結合 18、まとめ記事 8。同じ出来事の再通知は 30 日で約 147 件。24 時間を超えた同じ被害者の続報が多い。続報の印は `followup_detection.annotate_followup` (`:38`) が dedup_key の一致か cos 0.88 で付ける。
+- 現状: 48 時間内の重複通知は alert で 72 組・50 アイテム (30 日)（12-27 再計算）。全通知チャンネルで 48 時間内に同じアイテムの記事が 2 通出た組は 199 組。無作為 100 組を読むと同じ出来事が 74 (95% 区間 65〜82%)、誤結合 18、まとめ記事 8。同じ出来事の再通知は 30 日で約 147 件。24 時間を超えた同じ被害者の続報が多い。続報の印は `followup_detection.annotate_followup` (`:38`) が dedup_key の一致か cos 0.88 で付ける。
 - 原因: 配信前に事象を参照しない。新しい記事は配信時点でどのアイテムにも入っていない。
 - 変更:
   1. `src/storage/repo_dedup.py` — 追加する。
@@ -525,7 +525,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 | R5 | 現在の別名で照合をやり直すだけ | 約 57% | 約 70% | - | 不採用 |
 | R6 | 拒否をやめる | 誤り 44 対 正しい 46 | - | - | 不採用 (過剰統合が増える) |
 
-- 見込み: 被害組織の拒否 194 組のうち R1 で解けるのは 50 組 (うち 11 は今すでに同じアイテム)。14 日で約 25 組。
+- 見込み: 被害組織の拒否 194 組のうち R1 で解けるのは 50 組 (うち 11 は今すでに同じアイテム)。14 日で約 44 組（12-27 再計算）。
 - 変更:
   1. `ui/services/eventnews_focus_job.py::build_link_veto` — 引数 `same_names: frozenset[frozenset[str]] = frozenset()` と `name_mode: str = "off"` を足す。判定が `conflict` で `conflicts == ("victim_org",)` のとき、両側のメンバー全員の `("victim_org", key)` を集める (`MemberArticle.entities` の値は `grouping.py:60` で照合キー)。`not (ka & kb)` かつ `any(frozenset((x, y)) in same_names for x in ka for y in kb)` なら「解除の候補」。`shadow` は拒否したまま `record_shadow_events` に event `merge_veto_name_lift` `{item_a, item_b}` を書く。`1` は `None` を返す。名前は記録しない。
   2. `ui/services/eventnews_merge_job.py:444` の隣で `same_names = frozenset(frozenset(p) for p in repo.list_org_identity_same_pairs(form=current_form_version()))` を作り、`:465` の呼びに渡す。`ui/services/one_path_live.py:208` も同じ。失敗は空集合 (拒否は今のまま)。推移閉包は使わない。
@@ -533,7 +533,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 - 実験カード (verification.md の形式。事前登録 `docs/replay_prereg/veto_judged_names.md`):
   - **仮説**: R1 の解除は 90% 以上が同じ出来事で、過剰統合の率 (今 約 3.4%) は上がらない。
   - **腕**: A (今の拒否)、R1、R2、R3。R1 は決定論。R2・R3 は同じ組に対して実行する。
-  - **標本**: ① 事前登録の後に shadow で記録した解除の候補を全部 (14 日で約 25 組、40 組になるまで最長 28 日)。② 解除の候補でない被害組織の拒否を md5 順に 100 組 (R2・R3 の対象)。今回読んだ 100 組は使わない。
+  - **標本**: ① 事前登録の後に shadow で記録した解除の候補を全部 (14 日で約 44 組（12-27 再計算）、40 組になるまで最長 28 日)。② 解除の候補でない被害組織の拒否を md5 順に 100 組 (R2・R3 の対象)。今回読んだ 100 組は使わない。
   - **件数の根拠**: 40 組で誤り 1 なら下限 87%、2 なら 83%。100 組で誤り 40% のうち半分を拾う腕は区間 ±14 ポイントで測れる。
   - **主指標**: 解除した組のうち同じ出来事の率。R2・R3 は、R1 に足したときに増える正しい解除の数と、その正しい率。
   - **守り**: 有効にした後の 14 日の統合から md5 順に 100 件を読み、過剰統合が 6 件以下 (今の 3.4% の区間の上側)。正しい拒否を解いた数が解除の 10% 未満。
@@ -542,7 +542,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
   - **費用**: R1 は GPU 0。R2 は未判定の名前の組 (組 1 つに 2 回の問い) で 5 分以内、R3 は 100 組で 5 分以内。読み 3 時間。
 - データの移行: なし。過去の拒否はやり直さない。以後の統合の計画で対象になる組に効く。
 - テスト: `tests/unit/test_eventnews_merge_focus_gate.py::test_judged_same_member_names_lift_victim_veto`、`::test_exact_shared_name_does_not_lift`、`::test_cve_conflict_is_never_lifted`、`::test_shadow_keeps_veto_and_records`。
-- 確認: `uv run pytest tests/unit/test_eventnews_merge_focus_gate.py -q`。配備後 `SELECT count(*) FROM shadow_events WHERE event='merge_veto_name_lift'` が 1 日 1〜2 件で増える。
+- 確認: `uv run pytest tests/unit/test_eventnews_merge_focus_gate.py -q`。配備後 `SELECT count(*) FROM shadow_events WHERE event='merge_veto_name_lift'` が 1 日約 3 件（12-27 再計算）で増える。
 - 戻し方: `EVENTNEWS_VETO_JUDGED_NAMES=off`。有効の間に統合した組は、統合の戻し (`eventnews_merge_undo`) で戻せる。
 - 完了の条件: 実験の線を満たして `1` にし、守りを満たすこと。満たさなければ `off` にして、この節に結果を書いて閉じる。
 - 利用者の判断: 線を満たしたら有効にするか。推奨は有効にする。

@@ -12,7 +12,7 @@
 - 台帳から直した点 4: 既定値の一致は final だけでなく全旗に要る。
 - 利用者の判断 (E2 の継続、STALE_REGEN、HOSTILE の線、削除する旗、PIR の公開 export) は、各項目の推奨を 2026-12-27 に採用した ([04_decisions.md](../04_decisions.md) §1)。本文の「利用者の判断」「選択肢」は記録であり、聞き直さない。
 - 本番の操作 (deploy、`.env`、DB への書き込み、GPU を使う測定、bridge の呼び出し) はすべて利用者の承認の後に行う。
-- 本書の「Opus で裁定」「Opus の上限」は、`verification.md` 2.5 の順に読み替える: ①機械の指標で先に決める、②利用者が小さい固定の標本 (各腕 20〜40 行) を読む、③裁定が必要なときだけ bridge (`ClaudeCodeClient`、`bridge_url="http://127.0.0.1:8010"`) を、書いてある回数を上限に使う。bridge の認証が通らない (HO-05) か契約の枠が足りないときは、①②だけで決め、決められなければ期日を延ばして理由を registry に書く。
+- 本書の「Opus で裁定」「Opus の上限」は、`verification.md` 2.5 の順に読み替える: ①機械の指標で先に決める、②利用者が小さい固定の標本 (各実験 10〜20 件) を読む（12-27 再計算）、③裁定が必要なときだけ bridge (`ClaudeCodeClient`、`bridge_url="http://127.0.0.1:8010"`) を、書いてある回数を上限に使う。bridge の認証が通らない (HO-05) か契約の枠が足りないときは、①②だけで決め、決められなければ期日を延ばして理由を registry に書く。
 - 順番は文末の「作業の順」に従う。
 
 ## M1 旗の読み出しと registry の一本化
@@ -638,7 +638,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 
 ## FL-04 走査器が 4 種類の読み方を見落とす
 - 重大度・規模: MEDIUM・M　依存: M1
-- 現状: AST の全走査は 150 名、`flag_scan.py` は 143 名。名簿に無いのは M1 の「追加する登録」の 27 名と型 1 つ。
+- 現状: AST の全走査は 170 名、`flag_scan.py` は 143 名（12-27 再計算）。名簿に無いのは M1 の「追加する登録」の 27 名と型 1 つ。
 - 原因: 形の一致で拾う走査器は、知らない読み方を黙って通す (`c126a4ad`)。
 - 変更: M1 の env.py、置き換え、禁止テスト。`flag_scan.py` を削除する。
 - データの移行: なし
@@ -733,7 +733,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 - 変更: M1 の `evidence_source` / `judge_cmd` と deploy の検査で構造化する。個々の手順は次のとおり。
 
 ### 8-1 ARTICLE_SCOPE_GATE と CLAIM_DIRECTION_PROBE → 削除
-根拠: 適用 (1) は未実装。`docs/design` の semantic_gates_v2 §4.3 で article_scope の消費先は進めないと決まっている。
+根拠: 適用 (1) は未実装。`docs/replay_prereg/semantic_gates_v2.md` §4.3 で article_scope の消費先は進めないと決まっている。
 1. `src/semantic_gates/article_scope.py`、`claim_direction.py` を削除する。
 2. `semantic_gates/registry.py`: import 2 行を消し `GATES = (SUBJECT_HARM,)`。
 3. `ui/services/semantic_gates_job.py`: l.96-188 の 2 関門の候補集めを削除する。job と `semantic-gates-hourly` の登録は残す。content CT-04 (`claim_support`、束 4-2) がこの job を使うためである。CT-04 までの間は候補が無いので何もしない。候補が 0 件でも失敗しないことをテストで固定する。CT-04 を取りやめた場合だけ、job と `ui/app.py:293, 321` の登録と job_registry の `semantic-gates-hourly` を消す (subject_harm は配信の経路で問うので job は要らない)。
@@ -865,7 +865,7 @@ FL-06。
 | LEDGER_SEED_PROBE / E2 | `ledger_seed_probe_shadow` | 450。s27 は claim のある残し 47、外し 72 | 残しが 50 に届くまで待つ |
 | SPOTLIGHT_TAIL_V2 | `spotlight_tail_v2_shadow` | 456 | できる |
 | EVENTNEWS_SPLIT_DISCREPANCY | `llm_usage` の discrepancy_check と版 | 呼び出し 24、v9-slim の版 27 (12-26 から) | 期日 01-16 まで蓄積 |
-| EVENTNEWS_ENTITY_GATE | なし (`run_logs` に 12-07 の 2 行) | 0 | できない (旗が効かない、FL-07) |
+| EVENTNEWS_ENTITY_GATE | なし (`run_logs` にも記録が無い（12-27 再計算）) | 0 | できない (旗が効かない、FL-07) |
 | EVENTNEWS_MERGE_CLOSURE_RECHECK | `eventnews_merge_closure_recheck` | 78 | 8-6 の 30 組に足りる |
 | EVENTNEWS_ORG_IDENTITY | `org_identity_pairs` | 25,215 行 | できる |
 | EVENTNEWS_STALE_REGEN | `eventnews_stale_regen_shadow` (12-25 まで) | 543 | 新旧の版の比較の記録は無い。11-28 に 38 件を手で作り直した記録だけがある |
@@ -883,7 +883,14 @@ FL-06。
 | TRANSLATE_QUANTITY_SLOTS | 生成した 30 件 | 未裁定 | 裁定しないと判定できない |
 | TRANSLATE_RETAIN_LINES_V2 | `translate_retain_lines_v2` | 345 | できる |
 
-- 「できない」の 2 つは次のようにする。IOC_CONTEXT_DEFANG は final にする (判定の材料を作るには `_find_context` に一致の形を残す log が要る。作らない)。JOB_RECOVERY と SLEEP_AWARE は期日 01-15 に 0 件なら旗と分岐を削除する。
+- 「できない」の 2 つは次のようにする。IOC_CONTEXT_DEFANG は final にする (判定の材料を作るには `_find_context` に一致の形を残す log が要る。作らない)。JOB_RECOVERY と SLEEP_AWARE は期日 01-15 に 0 件なら旗と分岐を削除する。**1 件以上なら消さず、有効にもしない** (shadow のまま)。全件を読み、スリープからの復帰による誤った timeout か、本当の暴走かを分け、件数と読みを利用者に報告する。1 にするか、消すか、新しい期日を置くかは利用者が決める。
+- **HOST_WAIT の読み方** (期日 01-05。束の行は無く、日付で行う)。記録は 12-26 に始まった。01-05 に次を数える。
+  ```sql
+  SET statement_timeout='20s';
+  SELECT payload_json::jsonb->>'decision' AS decision, payload_json::jsonb->>'outcome' AS outcome, count(*), count(DISTINCT payload_json::jsonb->>'host') AS hosts
+  FROM shadow_events WHERE event='host_wait' GROUP BY 1, 2 ORDER BY 3 DESC;
+  ```
+  見る数は `decision=skip` のうち `outcome=success` の割合 (待っていたら取り逃した記事)。有効・削除・期日の延長は**利用者が決める**。数と、取り逃したサイトの一覧を示して聞く。それまでは shadow のままにする。`decision=skip` が 30 件に届かなければ、件数を示して新しい期日を聞く。
 - `run_logs` だけに残る旗 (AXES、SOURCE_RULE、RECAP) は、続けるなら allowlist に入れる (FL-10)。
 
 ## FL-09 本番の値が `.env` にだけある

@@ -223,6 +223,7 @@ def summary_caps_for(model: str) -> SummaryCaps
 - `len_technical_total` は 0 固定にせず欄ごと出さない (SummaryOutput に該当欄は無い)。
 
 ### 移行の順 (1 コミットずつ)
+束 3-1 では 1 → 5 → 2 → 3 → 4 の順に入れる (5 は 1 の `prompt_scope` を使う)。6 は束 0-8 で先に入れる。
 1. `feat(llm): add call provenance context and wrapper` — provenance.py、ProvenanceClient、build_llm_for / build_llm_for_ref。テストの `_inner` 外し 3 か所 (test_model_tiers.py:44、test_model_tiers_step_override.py:41、test_llm_endpoints.py:33) を 2 段外すように直す。`scripts/replay_detect_prefilter.py:203` は `_inner` が ProvenanceClient になるだけで動く。
 2. `feat(storage): add prompt_sha and prompt_ref to llm_usage`
 3. `refactor(llm): label every generation call with prompt_scope`
@@ -352,7 +353,7 @@ LM-09、LM-12 の期限の一部。
 - 誘発の除去との関係: 誘発の除去 (IS-01) が元を直す。本節は backstop として残す。IS-01 で ATT&CK の欄が短くなるので、IS-01 の再生で長さも見る。
 - 重大度・規模: HIGH・S (測定)、M (対策)　依存: M8
 - 現状: `llm_usage` で article_summary の平均 11.9s → 21.8s、出力 p90 967 → 2001 token、4096 上限到達 0.96% → 2.6% (2026-12-27)。prompt と教師の長さは原因ではない。保存される欄は伸びていない。
-- 原因: 伸びたのは保存しない部分。切替の前後で、呼び出しの出力は平均 965 → 2,078 字 (p90 1,990 → 5,019)、保存された要約は 645 → 524、注記 80 → 51、対処 39 → 18 字、技術の実体は 0.82 → 0.72 件 (article_id ごと、前 2,015・後 314 件)。保存されない欄は `mitre_evidence` (引用。関門に使った後に捨てる、`briefing.py` :436-440) と、関門で落ちる項目。どちらが伸びたかは保存が無いので分からない (下の変更 1 のログで決まる)。
+- 原因: 伸びたのは保存しない部分。切替の前後で、呼び出しの出力は平均 約 1,390 → 約 2,100 字 (p90 1,990 → 5,019)（12-27 再計算）、保存された要約は 645 → 524、注記 80 → 51、対処 39 → 18 字、技術の実体は 0.82 → 0.72 件 (article_id ごと、前 2,015・後 314 件)。保存されない欄は `mitre_evidence` (引用。関門に使った後に捨てる、`briefing.py` :436-440) と、関門で落ちる項目。どちらが伸びたかは保存が無いので分からない (下の変更 1 のログで決まる)。
 - 変更:
   1. M8 の `summary_output_shape` を出す。M8 の関門より先に出すときは、`src/pipeline/briefing.py` :259-261 の直後に同じ欄のログを置き、後で summarize.py に移す。
   2. 2 日後に集計する。ログは DB に無いことがあるので、`docker logs --since 48h kuebiko 2>&1 | grep summary_output_shape > <scratch>/shape.jsonl` を読み、次を出す:
@@ -579,7 +580,7 @@ LM-09、LM-12 の期限の一部。
 - コミット: `chore(models): stamp the assign probe model` / `chore(models): require the probe model key` / `fix(models): retrain pair judge v3 with s27 event kinds`
 
 ## LM-10 本番の prompt と教師の入力の一致を見る仕組みが無い
-- 誘発の除去との関係: 誘発の除去 (IS-07・IS-09) が足すもの: system 文の一致と、印の位置 (system / user) の確認。版 4 と判断分類の候補は IS-09 の再生に合わせる。
+- 誘発の除去との関係: 誘発の除去 (IS-07・IS-09) が足すもの: system 文の一致と、印の位置 (system / user) の確認。版 4 は V13 で測る (IS-09 の指示の文の変更は採らない)。
 - 重大度・規模: LOW・S　依存: なし
 - 現状: summary 229/229 行など大部分は一致。judgment_rubric v3 の 7 行が教師に無く、教師は article_type の長い定義と「recap は event_date=null」を持つ。seed yaml は v3 と同じ。DB の版は 1 (08-21)、2 (10-26)、3 (12-25)。版 2 の article_type の節は教師に全部ある。版 2 の time_axes は版 3 と同じで、教師には「例外 3 種」の 3 行が無い (2026-12-27)。
 - 原因: 教師の行は `s27_transforms.py` で直し、DB の v3 は別の元から保存した。
@@ -619,6 +620,7 @@ LM-09、LM-12 の期限の一部。
 - 重大度・規模: LOW・S　依存: M8 (spotlight の行は M8 の後が楽)
 - 現状: 期限は 2026-12-30 (あと 3 日)、2027-02-15、2027-02-28。日付を比べる CI は無い。AGENTS.md :187-189 は s24ci65 / n19 のまま (`RESIDENT_SLOTS` は s27det28c / n21b_sft)。`~/.ollama/models` 368G。`src/ui/api/spotlight.py:171` は `OllamaClient` を直に作り印を通らない。
 - 変更:
+  束: 1 は 0-3、2 は 1-8 (RP-10 と同じ直し。`test_docs_facts` が前提にする)、3〜5 は 5-2 (3・4 はコードなので、配備は 5-4 に載せる)。
   1. `tests/unit/test_model_registry.py::test_no_expired_model_exception` — `RESIDENT_EXCEPTIONS` と `RESIDENT_STEP_EXCEPTIONS` の日付 ≥ `date.today()`。
      **注意**: 12-31 から落ちる。先に s23i・gemma4 の上書きの状態を確認し、まだ使うなら期限の延長を利用者が決める。
   2. AGENTS.md :187-189 を「fast/reasoning=`RESIDENT_SLOTS["S"]`、narrative=`RESIDENT_SLOTS["N"]` (値は `src/tools/model_registry.py`)」に直す。モデル名を書かない。`:186` の「コード既定は s24ci65 / n19」も同じ直しに含める (flags FL-03 はここを参照する)。
@@ -647,18 +649,18 @@ LM-09、LM-12 の期限の一部。
 ---
 
 ## 作業の順
-印は [03_procedure.md](../03_procedure.md) §1.4 と同じ: [D] 本番デプロイ、[W] DB 書き込み、[F] 旗・設定・モデル割当の変更、[H] ホストの作業、[G] GPU を使う作業。どれも利用者の承認の後。デプロイは app service 限定・安全な時間帯。束をまたぐ順は 03_procedure §2 が正。下はこの文書の中の依存の順である。
+印は [03_procedure.md](../03_procedure.md) §1.4 と同じ: [D] 本番デプロイ、[W] DB 書き込み、[F] 旗・設定・モデル割当の変更、[H] ホストの作業、[G] GPU を使う作業。どれも利用者の承認の後。デプロイは app service 限定・安全な時間帯。束をまたぐ順は [05_worklist.md](../05_worklist.md) (03_procedure §2 と一致) が正。下はこの文書の中の依存の順である。
 
 1. LM-12 の 1 と期限の処理 (期限が 12-30) [F][D]
 2. LM-05 [D] — 小さく独立。早いほど誤った記録が減る。
 3. LM-01 の測定ログ [D] — 2 日の記録が要るので先に。
-4. LM-02 + LM-01b (M8 の要約の関門) [D]
-5. M8 の包み・列・prompt_scope (LM-13) [D][W: DDL は起動時] — 起動前に長い取引が無いことを確認。
+4. M8 の移行 1 (来歴の文脈と包み。LM-13) → LM-02 + LM-01b (M8 の 5。`prompt_scope` を使うので 1 の後) [D]
+5. M8 の移行 2〜4 (列・prompt_scope・記録。LM-13) [D][W: DDL は起動時] — 起動前に長い取引が無いことを確認。
 6. LM-06 [D] — record_sent を使う。
-7. LM-01 の判定表の対策 [D] — 3 の 2 日後。
+7. LM-01 の判定表の対策 [D][G] — 3 の 2 日後。V18 の表の LM-01 の行を束 3-1 の中で確かめてから入れる。
 8. LM-09 の学び直し → M10 の検査とテスト [G: 約 6 分][D]
 9. LM-08 [D] — data DA-02 / jobs JB-14 と同じ週に。順はこちらが後でもよい。
 10. LM-07 [D] — 5 と 6 の後 (束 3-1)。
 11. LM-10 [F: judgment の版 4][W: 版の保存]
-12. LM-11、LM-03 [D]、LM-12 の残り [H: モデル削除]
+12. LM-11、LM-03 [D]、LM-12 の 3〜5 [D][H: モデル削除] (2 は束 1-8 で RP-10 と一緒に)
 13. LM-04 は確認だけ。

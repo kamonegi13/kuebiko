@@ -237,7 +237,7 @@ class Monitor:
 - `POST /api/v1/health-findings/ack` body `{key, days: 1..90, note}`。
 - `POST /api/v1/health-findings/resolve` body `{key}` (手で閉じる。次の実行でまた出れば再開)。
 - 匿名公開しない。`read_only_policy.PUBLIC_GET_ALLOWLIST` に足さない (既定で拒否)。`REMOTE_WRITE_ALLOWLIST` にも足さない (ローカルのみ)。`tests/unit/test_read_only_middleware.py` に 2 件足す。
-- 画面: `frontend/src/components/tabs/OperationsTab.tsx` (`/app/intel/operations`) の先頭に `HealthFindingsPanel` (新規 `frontend/src/components/HealthFindingsPanel.tsx`、props なし)。列は重要度・内容・日数・操作 (「7 日確認済みにする」「閉じる」)。`api/pages.ts` に `fetchHealthFindings` / `ackHealthFinding` / `resolveHealthFinding`。 取得の表示は surfaces の `QueryState` を使い、操作ボタンは `useCapability()` で出し分ける (surfaces の `errorNotEmpty` / `capabilityUsage` テスト)。2 つの POST は surfaces の `write_policy` の local_only の表に同じコミットで足す。
+- 画面: `frontend/src/components/tabs/OperationsTab.tsx` (`/app/intel/operations`) の先頭に `HealthFindingsPanel` (新規 `frontend/src/components/HealthFindingsPanel.tsx`、props なし)。列は重要度・内容・日数・操作 (「7 日確認済みにする」「閉じる」)。`api/pages.ts` に `fetchHealthFindings` / `ackHealthFinding` / `resolveHealthFinding`。 取得の表示は surfaces の `QueryState` を使い、操作ボタンは `useCapability()` で出し分ける (surfaces の `errorNotEmpty` / `capabilityUsage` テスト)。2 つの POST は surfaces の `write_policy` の local_only の表に同じコミットで足す。 **束 1-5 の時点では `useCapability` と `write_policy` がまだ無い**。画面は今の `canEditOperationalConfig` で出し分け、POST は `REMOTE_WRITE_ALLOWLIST` に足さないことで遠隔を拒否する。`useCapability` には束 2-5、`write_policy` には束 2-6 で置き換える。
 
 ### key の一覧 (既存の監視・heartbeat の行)
 条件の欄の「現行」は、今の関数の判定をそのまま使う意味。文字列を返す関数は `check_*(…) -> list[Finding]` を足し、移行後に旧 `build_*_line` を消す。
@@ -376,7 +376,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - 重大度・規模: HIGH・M　依存: M4 (host 台帳 HO-03/04 が持ち主)、JB-01
 - 現状: 見張りはすべてアプリ内。`scripts/orbstack_watchdog.sh` は docker の応答だけを見る (12-27 確認)。
 - 原因: 「コンテナが止まった」を見る持ち主がいない。
-- 変更: host 側の本体は host の設計に従う。アプリ側は JB-01 の 3 (`collection.age_minutes`) を提供する。host への要件: 収集の経過の閾値は **240 分**以上にする (重い帯の見送りは rss で最長 3 時間、JB-19)。保守の印の扱いは host の定義に従う (`mode=container` の印だけが通知と自動起動を止める。`mode=jobs` は止めない)。host の点検表の閾値も 240 分。
+- 変更: host 側の本体は host の設計に従う。アプリ側は JB-01 の 3 (`collection.age_minutes`) を提供する。host への要件: 収集の経過の閾値は **240 分**以上にする (重い帯の見送りは rss で最長 3 時間、JB-19。成功した run どうしの間隔は最長 4 時間 = 240 分で、次の run が終わるまでの所要が加わるので 240 分を超えうる（12-27 再計算）)。保守の印の扱いは host の定義に従う (`mode=container` の印だけが通知と自動起動を止める。`mode=jobs` は止めない)。host の点検表の閾値も 240 分。
 - データの移行: なし
 - テスト: JB-01 に含む
 - 確認: host の設計の確認に従う
@@ -686,7 +686,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 
 ## JB-17 翻訳の打ち切りがたまり、再試行も件数も見えない
 - 重大度・規模: LOW・S　依存: M3
-- 現状: 3 回以上失敗 273 件、全部 TranslationEchoError。1 日 4〜12 件。pending_refetch 51 件 (最古 10-28) (12-27)。
+- 現状: 3 回以上失敗 273 件、全部 TranslationEchoError。1 日 4〜12 件。pending_refetch 51 件 (最古 08-04) (12-27)（12-27 再計算）。
 - 原因: 打ち切りが永久。モデルを替えても試さない。
 - 変更:
   1. `translate_attempts` に `model TEXT NOT NULL DEFAULT ''` (ALTER、pg_schema ~907)。`record_translate_failure(article_id, reason, *, when=None, model: str = "")`。`body_translate_backlog._record_failure` は `llm.model` を渡す。
@@ -800,7 +800,7 @@ JB-12 (本体)。JB-08・09・11・15・17・20 の表示。他の台帳の見�
 - コミット: `fix: drop fill-rate metric for the removed carryover table`
 
 ## 作業の順
-印: [D]=本番デプロイ、[W]=DB 書き込み、[F]=旗・設定の変更 (承認)、[H]=host の変更。どの印も実行の前に利用者の承認を取る。DDL の追加は起動時に走るので [D] に含む。デプロイは §7 の時間帯で app だけ。束の順は [03_procedure.md](../03_procedure.md) が正で、下は本書の中の依存の順。
+印: [D]=本番デプロイ、[W]=DB 書き込み、[F]=旗・設定の変更 (承認)、[H]=host の変更。どの印も実行の前に利用者の承認を取る。DDL の追加は起動時に走るので [D] に含む。デプロイは §7 の時間帯で app だけ。束の順は [05_worklist.md](../05_worklist.md) (03_procedure.md と一致) が正で、下は本書の中の依存の順。
 
 1. JB-01 (規則の文・停止の印・収集の経過) [D] — 同じ停止を繰り返さない。JB-02 の host 側の前提。
 2. JB-02 [H] — 止まったことが外から分かる。

@@ -66,7 +66,7 @@
 
 | 旗 (誘発の除去。欄の正は inducement.md M14) | 既定 | 定義 |
 |---|---|---|
-| `EVENTNEWS_UNKNOWNS_STATED` | 0 | IN-02 |
+| `EVENTNEWS_UNKNOWNS_STATED` (値 0・gate・1) | 0 | IN-02 |
 | `EVENTNEWS_TIMELINE_BLOCK` | 0 | IN-03 |
 | `EVENTNEWS_MIXED_HINT` | 0 | IN-04 |
 | `EVENTNEWS_COVERAGE_REWRITE` | 1 | IN-05 |
@@ -80,8 +80,6 @@
 | `EXCERPT_MODE_STEPS` | 空 | IS-04 |
 | `SUMMARY_TRIM_BOUNDARY` | 空 | IS-05 |
 | `TITLE_SYSTEM` | 0 | IS-07 |
-| `JUDGMENT_RUBRIC_CANDIDATE` | 0 | IS-09 |
-| `LEDGER_RUBRIC_CANDIDATE` | 0 | IS-10 |
 | `EVENTNEWS_REWRITE_MODE` | always | IN-14 |
 | `EVENTNEWS_LEAD_CONSISTENCY` | 0 | IN-15 |
 | `EVENTNEWS_SPEAKER_COLUMN` | 0 | IN-17 |
@@ -111,7 +109,7 @@ repo.md は製品の旗を足さない。テストだけの環境変数 `KUEBIKO
 | 退避表 (適用済み) | `_backup_decisions_repair_20261225` | data DA-24 |
 | 列 | `event_item_versions.source_ids` | content CT-16 |
 | 列 | `event_item_versions.rows_json` | IN-07 |
-| 設定ファイル | `config/inducements.yaml`、`config/prompts/summarizer_rubric_v9_ttp.yaml`、`config/prompts/ground_incremental_rubric_empty_ok.yaml` | M14・IS-01・IS-10 |
+| 設定ファイル | `config/inducements.yaml`、`config/prompts/summarizer_rubric_v9_ttp.yaml` | M14・IS-01 |
 | 退避表 | `_backup_article_entities_ct05`, `_backup_articles_ct12`, `_backup_status_synthesis_ct01`, `_backup_victim_country_fill_<時刻>` (作るコミットで台帳に `expires` を登録) | content CT-05/12/01・訂正 3 |
 | 設定ファイルの欄 (DB の列ではない) | `actor_aliases.yaml` の `alias_rules` | content CT-05 |
 | DROP (表) | `triage_shadow`, `severity_c_shadow`, `pair_judge_v2_shadow`, `detect_ml_shadow`, `geo_rescue_shadow`, `geo_rescue_learned_shadow`, `rss_carryover`, `intent_backfill_log`, `axes_backfill_log`, `event_item_focus_log` | data DA-02/04/05/09 |
@@ -209,7 +207,7 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 - M9 のヘルパ → DA-10・DA-07・DA-15 → AN の利用側。content M13 の土台 → CT-12・CT-05・AN-13 の G。
 - SF-04 → SF-03。SF-05・SF-08 → SF-09 → pre-push/CI の `test:dead`。
 - script (`prod_pause.sh`・`deploy_app.sh`) ができる → AGENTS.md の停止・デプロイの文。
-- 停止の手段 (束 1-3 の前は `pstop.py`、後は `prod_pause.sh`) → M14 の再生 → IN・IS の旗の採否。M8 → IS-06。IS-03 の抜粋の関数 → IN-11・IS-04。CT-06 a・IN-12 → IN-05。DA-06 → IN-07 (a)。
+- 停止の手段 (束 1-3 の前は `pstop.py`、後は `prod_pause.sh`) → M14 の再生 → IN・IS の旗の採否。M14 の仕組みは束 4-10 の先頭。M8 → IS-06。IS-03 の抜粋の関数 → IN-11・IS-04。CT-06 a・IN-12 → IN-05。DA-06 → IN-07 (a)。
 
 ### 3.2 関数・衝突の多い箇所
 
@@ -217,26 +215,26 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 |---|---|
 | `src/eventnews/runner.py::_generate_version` | LM-05 (0-5) → IN-01 (0-10) → CT-16 (`source_ids`、0-11) → M8 (`record_sent`、3-1) → AN-05 (3-6) → CT-03 (記録、4-2) → IN-05・IN-14・IN-16・IN-18 の記録 (4-7) |
 | `src/pipeline/briefing.py` の拒否記事の分岐 (~l.1060) | JB-10 → CT-01 b |
-| 同 要約の後処理 (`summarize_article`) | LM-01/LM-01b・LM-02 → M8 (`src/pipeline/summarize.py` へ移す) → CT-12・CT-09 (移した先に書く)。CT-13 (0-5) と IN-06 (0-10、注記を空にする行) は M8 より前に今の場所へ書き、M8 が一緒に移す。CT-15 は `body_translator.py` (別のファイル)。IS-04 (切れ印) は最後 |
+| 同 要約の後処理 (`summarize_article`) | M8 の移行 1 (来歴の包み) → LM-02・LM-01b (M8 の 5。`src/pipeline/summarize.py` へ移す) → LM-01 の対策 → CT-12・CT-09 (移した先に書く)。CT-13 (0-5) と IN-06 (0-10、注記を空にする行) は M8 より前に今の場所へ書き、M8 が一緒に移す。CT-15 は `body_translator.py` (別のファイル)。IS-04 (切れ印) は最後 |
 | `src/assessment/stateful.py` | RP-03 (指示文だけ、0-0) → FL-01 → CT-10 (0-5) → FL-08 (8-2 を含む、1-6) → M1 (2-1) → DA-05 (2-2) → AN-21 (3-0) → AN-09 (3-5) → AN-05 (3-6) → CT-07 a (4-2) → IS-03 (抜粋の呼び手、4-12)。AN-21 の記録だけを前倒しするときは CT-10 の後 |
 | `src/ui/services/semantic_gates_job.py`・`semantic_gates/registry.py` | FL-08 8-1 → CT-04 |
 | `src/ops/shadow_event_sink.py` | JB-10 → FL-06 → FL-08 → FL-10 → M13 (analysis の旗のイベント名も同じ行の追記。各項目のコミットで 1 行ずつ) |
 | `tests/conftest.py` | M12 (RP-05/21) → M1 |
 | `cti/stix/event.py`・`discrepancy_view.py` | DA-14 と CT-02 はどちらが先でもよい (別のファイル) |
 | `src/eventnews/generator.py` (`build_prompt`・本文の切り方) | LM-07 (v6 の削除) と IN-02・IN-03・IN-04・IN-11 は別の行。IN の旗は 1 つずつ再生して合格順に入れる (IN-11 → IN-03 → IN-04) |
-| `prompts/synthesis/ground_incremental_skeleton.j2`・台帳の rubric | RP-03 (旧 `.j2` のみ) / IN-10 → 再生は IS-03・IS-10 と同じ回で腕を分ける |
+| `prompts/synthesis/ground_incremental_skeleton.j2`・台帳の rubric | RP-03 (旧 `.j2` のみ) / IN-10 → 再生は IS-03 と同じ回で腕を分ける (IS-10 は指示の文を変えない) |
 | `src/tools/model_tiers.py` `StepSpec` | FL-08 8-1 (step の削除) → M8 → IS-06 (`salvage`) → CT-04 (step の追加)。CT-04・IS-06 の順は自由 |
-| `AGENTS.md` | LM-12 → FL-02・JB-01 → 段 1 までの追記 → RP-10 → RP-11 (追記を残して縮める)。1-8 より後の束の追記は、縮めた後の節に入れる |
+| `AGENTS.md` | FL-02・JB-01 → 段 1 までの追記 → RP-10 (LM-12 の 2 を含む) → RP-11 (追記を残して縮める)。1-8 より後の束の追記は、縮めた後の節に入れる |
 
 ### 3.3 ファイル別
 
-並びは [03_procedure.md](../03_procedure.md) の束の順から作り直した (12-27)。**食い違うときは 03_procedure.md が正**。括弧は束。1 つの項目が 2 つの束に分かれるときは、先の束を書いた。M9 は 3-3 (監視) と 3-4 (ヘルパ)、M7 は 0-12 (`QueryState`) と 2-5 に分かれる。同じ束の中は書いた順。
+並びは [03_procedure.md](../03_procedure.md) の束の順から作り直した (12-27)。03_procedure.md と [05_worklist.md](../05_worklist.md) は 12-27 に一致させた。**食い違うときの順は 05_worklist.md に従う**。括弧は束。1 つの項目が 2 つの束に分かれるときは、先の束を書いた。M9 は 3-3 (監視) と 3-4 (ヘルパ)、M7 は 0-12 (`QueryState`) と 2-5 に分かれる。同じ束の中は書いた順。
 
 | ファイル | 項目 (着地の順) |
 |---|---|
-| `AGENTS.md` | M12 (0-0) → LM-12 (0-3) → FL-02 (0-4) → JB-01 (0-4) → FL-03 (0-5) → HO-02 (0-7) → HO-01 (1-2) → HO-03 (1-3) → HO-14 (1-3) → M3 (1-5) → DA-13 (2-2) → SF-03 (2-6) → SF-23 (2-6) → M11 (2-7) → HO-17 (5-2) → RP-14 (5-3) |
+| `AGENTS.md` | M12 (0-0) → FL-02 (0-4) → JB-01 (0-4) → FL-03 (0-5) → HO-02 (0-7) → HO-01 (1-2) → HO-03 (1-3) → HO-14 (1-3) → M3 (1-5) → LM-12 の 2 (1-8、RP-10 と同じコミット) → DA-13 (2-2) → SF-03 (2-6) → SF-23 (2-6) → M11 (2-7) → HO-17 (5-2) → RP-14 (5-3) |
 | `src/ui/app.py` | M12 (0-0) → JB-01 (0-4) → M2 (1-5) → FL-08 (1-6) → M1 (2-1) → FL-12 (2-1) → M10 (2-2) → DA-02 (2-2) → JB-14 (2-2) → SF-09 (2-7) → JB-03 (4-4) → HO-05 (4-5) → HO-10 (4-5) → SF-22 (5-4) |
-| `config/runtime_flags.yaml` | FL-02 (0-4) → FL-01 (0-5) → JB-10 (0-8) → IN-06 (0-10) → FL-05 (1-5) → M3 (1-5) → M1 (2-1) → M10 (2-2) → SF-03 (2-6) → M11 (2-7) → LM-06 (3-1) → AN-01 (3-5) → M13 (4-2) → CT-07 (4-2) → IN-05 (4-7) → IN-07 (4-7) → IN-08 (4-7) → IN-02 (4-12) → IS-03 (4-12) → IN-11 (4-12) → IN-03 (4-12) → IN-04 (4-12) → IS-01 (4-12) → IS-04 (4-12) → IS-05 (4-12) → IS-07 (4-12) → IS-09 (4-12) → IS-10 (4-12) → IN-10 (4-12) |
+| `config/runtime_flags.yaml` | FL-02 (0-4) → FL-01 (0-5) → JB-10 (0-8) → IN-06 (0-10) → FL-05 (1-5) → M3 (1-5) → M1 (2-1) → M10 (2-2) → SF-03 (2-6) → M11 (2-7) → LM-06 (3-1) → AN-01 (3-5) → M13 (4-2) → CT-07 (4-2) → IN-05 (4-7) → IN-07 (4-7) → IN-08 (4-7) → IN-02 (4-12) → IS-03 (4-12) → IN-11 (4-12) → IN-03 (4-12) → IN-04 (4-12) → IS-01 (4-12) → IS-04 (4-12) → IS-05 (4-12) → IS-07 (4-12) → IS-10 (4-12) → IN-10 (4-12) |
 | `src/ui/api/pages.py` | JB-01 (0-4) → FL-11 (1-6) → M1 (2-1) → M10 (2-2) → DA-02 (2-2) → DA-05 (2-2) → M6 (2-4) → SF-04 (2-6) → SF-03 (2-6) → AN-05 (3-6) → JB-08 (4-1) → JB-13 (4-4) → SF-20 (5-4) |
 | `src/pipeline/briefing.py` | CT-01 (0-5) → LM-01 (0-8) → JB-10 (0-8) → IN-06 (0-10) → M8 (3-1) → AN-06 (3-3) → AN-05 (3-6) → M13 (4-2) → CT-12 (4-2) → CT-05 (4-2) → CT-09 (4-2) → IS-04 (4-12) |
 | `src/storage/pg_schema.py` | DA-11 (0-11) → M2 (1-5) → M3 (1-5) → M10 (2-2) → DA-04 (2-2) → DA-05 (2-2) → M8 (3-1) → DA-16 (3-4) → AN-05 (3-6) → JB-08 (4-1) → IN-07 (4-7) |
@@ -259,7 +257,7 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 | `src/pipeline/persistence.py` | AN-06 (3-3) → DA-16 (3-4) → AN-05 (3-6) → JB-08 (4-1) → SF-24 (5-4) |
 | `src/storage/repo_articles.py` | M10 (2-2) → AN-06 (3-3) → M9 (3-4) → DA-16 (3-4) → AN-05 (3-6) |
 | `src/ui/read_only_policy.py` | M12 (0-0) → M1 (2-1) → DA-02 (2-2) → DA-05 (2-2) → SF-03 (2-6) |
-| `src/ui/services/file_catalog.py` | LM-12 (0-3) → FL-02 (0-4) → M11 (2-7) → LM-06 (3-1) → SF-17 (5-4) |
+| `src/ui/services/file_catalog.py` | FL-02 (0-4) → M11 (2-7) → LM-06 (3-1) → LM-12 (5-2) → SF-17 (5-4) |
 | synthesis の `render.py` (grounded) | FL-11 (1-6) → M8 (3-1) → LM-06 (3-1) → AN-09 (3-5) → DA-01 (3-7) |
 | `docs/deployment.md` | M5 (1-2) → HO-04 (1-3) → M11 (2-7) → HO-17 (5-2) |
 | `frontend/src/App.tsx` | SF-05 (2-5) → SF-08 (2-5) → M7 (2-5) → SF-09 (2-7) |
@@ -278,7 +276,7 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 | `src/storage/repo_knowledge.py` | M10 (2-2) → M9 (3-4) → AN-05 (3-6) → JB-13 (4-4) |
 | `src/synthesis/generator.py` | M8 (3-1) → M9 (3-4) → DA-16 (3-4) → AN-05 (3-6) |
 | `src/ui/api/eventnews.py` | CT-02 (0-5) → CT-16 (0-11) → DA-10 (3-4) → DA-16 (3-4) → AN-05 (3-6) → IN-05 (4-7) → IN-07 (4-7) |
-| `src/ui/api/spotlight.py` | LM-12 (0-3) → M6 (2-4) → AN-12 (3-3) → SF-17 (5-4) |
+| `src/ui/api/spotlight.py` | M6 (2-4) → AN-12 (3-3) → LM-12 (5-2) → SF-17 (5-4) |
 | `src/ui/services/eventnews_hourly_job.py` | M1 (2-1) → M10 (2-2) → AN-05 (3-6) |
 | `src/ui/services/severity_c_shadow_job.py` | FL-11 (1-6) でファイルごと消える |
 | `src/vocab/registry.py` | M2 (1-5) → DA-16 (3-4) → JB-08 (4-1) → SF-16 (5-4) |
@@ -358,7 +356,7 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 | `prompts/synthesis/ground_incremental.j2` | RP-03 (0-0) → M8 (3-1) |
 | `prompts/synthesis/render_patterns.j2` | CT-01 (0-5) → M8 (3-1) → IN-07 (4-7) |
 | `prompts/synthesis/render_v9.j2` | M8 (3-1) → LM-06 (3-1) |
-| `prompts/synthesis/status_synthesis.j2` | LM-12 (0-3) → M8 (3-1) |
+| `prompts/synthesis/status_synthesis.j2` | M8 (3-1) → LM-12 (5-2) |
 | `pyproject.toml` | M12 (0-0) → RP-14 (5-3) |
 | `scripts/check_unpushed_private_terms.sh` | M12 (0-0) → RP-16 (1-1) |
 | `scripts/deploy_site.sh` | M6 (2-4) → HO-12 (4-4) |
@@ -400,7 +398,7 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 | `src/pipeline/title_translation.py` | IS-02 (0-10) → M1 (2-1) → M8 (3-1) → IS-07 (4-12) |
 | `src/pipeline/triage_reuse.py` | M10 (2-2) → AN-05 (3-6) |
 | `src/pir/llm_judge.py` | M8 (3-1) → IS-04 (4-12) → SF-17 (5-4) |
-| `src/prompts/rubric_store.py` | M1 (2-1) → FL-12 (2-1) → IS-01 (4-12) → IS-09 (4-12) → IS-10 (4-12) |
+| `src/prompts/rubric_store.py` | M1 (2-1) → FL-12 (2-1) → IS-01 (4-12) |
 | `src/scheduler/scheduler.py` | M2 (1-5) → JB-03 (4-4) |
 | `src/semantic_gates/claim_direction.py` | FL-08 (1-6) → CT-04 (4-2) |
 | `src/semantic_gates/registry.py` | FL-08 (1-6) → CT-04 (4-2) |
@@ -469,7 +467,7 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 | `prompts/eventnews/refine_v9_slim.j2` | IN-02 (4-12) → IN-03 (4-12) → IN-04 (4-12) |
 | `src/eventnews/discrepancy_check.py` | IN-01 (0-10) → LM-07 (3-1) |
 | `src/tools/excerpt.py` | IS-03 (4-12) → IN-11 (4-12) → IS-04 (4-12) |
-| `src/cti/judgment_classifier.py` | IS-04 (4-12) → IS-09 (4-12) |
+| `src/cti/judgment_classifier.py` | IS-04 (4-12) |
 | `src/tools/identifier_match.py` | CT-06 (0-5) → IN-12 (0-5) |
 
 ### 3.4 第 5 回で加わった項目の並び
@@ -526,7 +524,7 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 | jobs JB-13 / surfaces SF-03 | JB-13 が、先に消えるテストを直すと書く | `test_write_policy.py` を使う |
 | surfaces SF-17 | LLM の指示に入る節名を変えると書く。実際は docstring だけ | 指示文は変えないと明記 |
 | appendix 1 章 | 「未決 (O-1〜O-5)」が残る。本文では決着済み | 値を書いた (240 分、ホストが通知、期日は 03 の 1.6、取込時刻) |
-| appendix 3.2〜3.4 | 並びが束の順と約 100 か所で違う | 束の順から作り直し、括弧に束を付けた。食い違うときは 03 が正 |
+| appendix 3.2〜3.4 | 並びが束の順と約 100 か所で違う | 束の順から作り直し、括弧に束を付けた |
 | appendix 2.3・2.4 | 仕様の無い `measure_overmerge.py` がある。`retro_body_ja_loop.py`、退避の表 2 つ、所見 1 つが無い | 消した、足した |
 | 03 (4-2、4-12) | 「出力の関門は 4-12 の後に読む」と、期日 01-31 が両立しない | 期日で判定し、元の修正の後に数え直す |
 | 03 (4-3) | 期日 01-15 の測定が段 4 にある | 段を待たずに行うと書いた |
@@ -534,3 +532,25 @@ inducement.md が足す finding key は無い。inducement_steps.md は次の 1 
 | 全部の束 | 後の束で作る仕組み (M1・M3・M4・M6・M8・M10) を、前の束の項目が使う | 03 の 1.5b に、入る前の書き方を決めた |
 | 03 / 01 (段 0) | 完了の条件が、利用者の先送りした外の写しを要る | 0-1 か 1-2 で満たすとした。戻せない削除は写しの後 |
 | 01 / README | 項目 191、束 41、判断 47、HIGH 59 が実際と違う | 数え直した: 223、50、62、58 |
+| 03 / verification V21 と IN-16 | 第 2 段は束 4-10、IN-16 は束 4-7 の「第 2 段の後」で、順が循環する (作業の一覧を作る途中で見つけた) | 第 2 段を 4-7 の IN-16 の直前に置いた。直した場所: 03・引き継ぎの 4-7 と 4-10、verification V21、04 §2.1 |
+| host M4 の所見と jobs M3 | 前提が「M3 の移行完了」だが、M3 の移行の最後は 3 日の観察で、配備の後になる (作業の一覧を作る途中で見つけた) | M3 の移行 3（型と監視の登録）の後に置き、同じ配備に載せる。直した場所: 03・引き継ぎの 1-5、host「M3 への所見」 |
+| 03 (3-1) と models M8 | LM-02 が包み（M8 の移行 1）より先だが、`summarize_article` は `prompt_scope` を使う (作業の一覧を作る途中で見つけた) | M8 の移行 1 を先にした。直した場所: 03・引き継ぎの 3-1、models の M8 の移行の順と作業の順、appendix 3.2 |
+| 03 (3-1) と verification V18 | LM-01 の対策に V18 の表の確認が要るが、V18 は束 4-10 (作業の一覧を作る途中で見つけた) | LM-01 の行の確認だけを 3-1 で行う。直した場所: 03・引き継ぎの 3-1、models の作業の順 |
+| pilot_result と IS-10・V11 | 仕様は含意の欄を指示文と形から外すが、試しの結果は「形から外さず生成の後に落とす」 (作業の一覧を作る途中で見つけた) | 試しの結果に従う。生成を変えないので、V11 は保存済みの出力に当てるだけにし、GPU を使わない（この一覧の元の行は GPU の印だった。変えた）。直した場所: inducement_steps IS-10、verification V11・5.0・3.1、inducement M14 の旗の表、appendix §2、04 の #47 |
+| pilot_result と V13・IS-09 | 試しの結果は「low を下流で使わない腕」を V13 に求めるが、カードと IS-09 は行わないと書く (作業の一覧を作る途中で見つけた) | どちらの腕も行わない。IS-09 は現状維持で、見張りだけを足し、次の教師の条件に入れる。V13 は LM-10 の版 4 だけを測る。直した場所: pilot_result、inducement_steps IS-09・IS-12、verification V13・5.0、03・引き継ぎの 4-7 と 4-12、04 の #46 と §2.1 |
+| pilot_result と IN-02・V01 | 仕様は文言・抜き出し・欄を頼まない腕を残し、引用の長さもスキーマで縛るとしていた (作業の一覧を作る途中で見つけた) | 引用必須 + 関門だけを進め、だめなら今の出力に関門だけを当てる。件数は `maxItems` で縛り、長さは関門で見る（文字列の `maxLength` は暴走を誘発したので使わない。この一覧の元の行も変えた）。直した場所: pilot_result、inducement IN-02、verification V01・5.0 |
+| 03 (M14) | M14 の台帳と再生の仕組みに束が無い (作業の一覧を作る途中で見つけた) | 束 4-10 の先頭に置いた。直した場所: 03・引き継ぎの 4-10、inducement M14 の移行の順 |
+| 03 (4-2) と V03 | V03 の合格で有効にする CT-03 の旗は、前の束 4-2 で判定する (作業の一覧を作る途中で見つけた) | `EVENTNEWS_CAVEAT_ASOF` の判定は V03 の後に行う。直した場所: 03・引き継ぎの 4-2 |
+| 03 (0-9) と content | 印は W だけだが、訂正のスクリプトは配備が要る (作業の一覧を作る途中で見つけた) | 0-9 に配備の行を足した。直した場所: 03・引き継ぎの 0-9 |
+| 引き継ぎ (0-4) と FL-02 | 「文書だけ」だが、FL-02 の手順はコメントと script を変える (作業の一覧を作る途中で見つけた) | FL-02 のまま。動きを変えないコードの変更を含める。直した場所: 03・引き継ぎの 0-4 |
+| 03 (1-6) と FL-08 8-7 | 束の印に G が無いが、生成に GPU を使う (作業の一覧を作る途中で見つけた) | 行に G を付けた。直した場所: 03・引き継ぎの 1-6 |
+| host HO-19 と 03 (1-2) | `deploy_app.sh --with-backup` は束 1-3 より後にできる (作業の一覧を作る途中で見つけた) | 1-2 では手の命令で行う。直した場所: host HO-08・HO-19 と M5 の移行、03 §1.5b、引き継ぎの 1-2 |
+| 03 (2-7) と repo (1-8) | 1-8 の確認が使うテストは 2-7 と 5-4 の項目 (作業の一覧を作る途中で見つけた) | 1-8 で先に作る。直した場所: 03・引き継ぎの 1-8、03 の 2-7、repo M11・M12 の移行の順 |
+| repo RP-17 | 指定のテストは束 5-4 の RP-19 の一部 (作業の一覧を作る途中で見つけた) | 0-0 では grep で確かめる。直した場所: repo RP-17、03 §1.5b |
+| jobs M3 の画面 | `useCapability` と `write_policy` は束 2-5・2-6 で入る (作業の一覧を作る途中で見つけた) | 1-5 では今の `canEditOperationalConfig` で出し分け、POST は遠隔の許可の名簿に足さない（未登録は拒否。元の行の「遮断の名簿に足す」は、名簿が許可の一覧なので直した）。直した場所: jobs M3、03 §1.5b、引き継ぎの 1-5 |
+| models LM-12 と appendix | appendix は 0-3、03 は「残り」を 5-2 に置く (作業の一覧を作る途中で見つけた) | 3〜5 は 5-2。2（AGENTS.md）だけは 1-8 に移した。1-8 で作る `test_docs_facts` が、モデル名の無いことを求めるため。直した場所: models LM-12、appendix 3.2・3.3、03・引き継ぎの 1-8 と 5-2 |
+| surfaces と 03 (5-4) | 束の印に P が無いが、画面の分は配信が要る (作業の一覧を作る途中で見つけた) | 配信の行を足した。直した場所: 03・引き継ぎの 5-4 |
+| surfaces・index と 03 | SF-05・SF-08 の束と依存の書き方が違う (作業の一覧を作る途中で見つけた) | 03 に合わせて 2-5 に置いた。直した場所: surfaces の作業の順と SF-08、index |
+| flags FL-08 | 2027-01-15 に記録が 1 件以上あるときの扱いが無い (作業の一覧を作る途中で見つけた) | 消さず、有効にもせず、読んで利用者に報告する。直した場所: flags FL-08、04 の (iv)、引き継ぎ §9 |
+| flags `HOST_WAIT` | 期日 01-05 で判定は manual だが、行う手順の節が無い (作業の一覧を作る途中で見つけた) | 数える SQL と見る数を書いた。決めるのは利用者。束の行は無い。直した場所: flags FL-08、04 の (iv)、引き継ぎ §9、この文書の「使い方」の期日 |
+| 03 / 引き継ぎ (1-5、1-6、2-3、2-4、3-1、4-4、4-5) | 束の印に、作業の一覧の行にある W・F・H・G・P が欠けている | 行の印に合わせて足した。直した場所: 03・引き継ぎの表と指示文 |

@@ -35,7 +35,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | pir_daily_focus ★ | S | digest/pir_daily_focus.j2 / rubric v6.3 | pir_daily_focus.py | 節ごとの短文 | 段落の抜粋 | 1536 | claim の関門 (shadow) | 176 | content が確認 |
 | pir_llm_judge | S | llm_judge.compose_judge_prompt | build_judge_prompt:120 | matched, reason | 本文 2000 (先頭) | 400 | 失敗は翌日 | 399 | 4/4 行。教師も 2000 |
 | pir_spotlight ★ | N | spotlight/*.j2 / pir_spotlight_rubric | spotlight/generator.py | headline ほか | 要約 300、前回 600 | 3072/6144 | staged の検査 | 265 | 47% (中央値) |
-| actor_sync | N | inline | mitre_sync 系 | 提案 | MITRE の参照数 | 4096 | 人の承認 | 118 | 固定部は一致 (教師の全行、5 巡目) |
+| actor_sync | N | inline | mitre_sync 系 | 提案 | MITRE の参照数 | 2000（12-27 再計算） | 人の承認 | 118 | 固定部は一致 (教師の全行、5 巡目) |
 | relevance_jp_cascade | - | inline | - | bool | 400 | 400 | - | なし | 呼び手なし (LM-07) |
 | thin_body_judge | S | logprob | briefing の薄い本文 | 確率 | 600 未満だけ | 1 | しきい値 | 印なし | - |
 | pir_focus_claim_judge ★ | S | logprob | pir_daily_focus:157 | 確率 | - | 1 | shadow | 525 | 固定部は一致 (教師の全行、5 巡目) |
@@ -58,7 +58,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | embed | arctic | - | 各所 | ベクトル | geo 2000 ほか | - | - | - | - |
 
 ## 切り詰めの台帳 (I4)
-本文の分布 (30 日、本文あり 7,674 件): 中央値 2,323 字、90% 点 7,741、99% 点 24,042。
+本文の分布 (30 日、本文あり 7,674 件): 中央値 2,995 字、90% 点 8,657、99% 点 25,710（12-27 再計算）。
 「CVE 喪失」= 切った後ろにだけ CVE がある件数。「更新喪失」= 切った後ろに更新・訂正の行がある件数。
 
 | 上限 | 使う場所 | 切れる割合 | CVE 喪失 / 更新喪失 | 方針違反 | 置き換え |
@@ -67,7 +67,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | 1500 | triage の概要、editorial_stance | 71% (保存本文で) | 507 / 98 | はい | IS-04。教師も 65% がここで切れている |
 | 1500 | 台帳の過去ソース | 同上 | 同上 | **はい** | IS-03 |
 | 2000 | pir_llm_judge、geo の埋め込み | 66% | 397 / 90 | はい | IS-04 |
-| 2600〜12000 | event news の本文 (body_cap) | 5.5〜66% | - | はい (先頭のみ) | content の担当。抜粋の関数は IS-03 を使う |
+| 2600〜12000 | event news の本文 (body_cap) | 5.5〜56%（12-27 再計算） | - | はい (先頭のみ) | content の担当。抜粋の関数は IS-03 を使う |
 | 3000 | ioc_extractor の LLM (呼び手なし) | - | - | - | IS-08 で削除 |
 | 4000 | 台帳の新着ソース | 34% | 151 / 40 | **はい (証拠を字数で切る)** | IS-03 |
 | 8000 | judgment_classify | 12% | 66 / 10 | はい | IS-04 (日付・主体が後ろにある記事) |
@@ -80,7 +80,7 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | Discord の欄の上限 | 表示 | - | - | 表示の制約 | surfaces の担当 |
 
 ## 前のモデル向けの上限と、途中の出力の公開
-- 上限に当たった割合 (14 日): 要約 1.1%、翻訳 6144 で 0.6%、event news 0.7%、拒否要約 22%、pir_daily_focus 2.2%、他は 0.5% 以下。上限の引き上げが要るのは拒否要約だけ (LM-02)。
+- 上限に当たった割合 (14 日): 要約 1.1%、翻訳 6144 で 0.6%、event news 0.7%、拒否要約 22%、pir_daily_focus 2.2%、他は 0.5% 以下（ほかに digest_deep_dive が 4 回中 1 回）（12-27 再計算）。上限の引き上げが要るのは拒否要約だけ (LM-02)。
 - **構造化出力の救済** (`_repair_truncated_json`) は全 step で働く。到達を見ているのは総括の 2 か所だけ。→ IS-06。
 - **自由文の生成** (翻訳) は切れた出力をそのまま保存する。→ IS-02。
 
@@ -95,8 +95,8 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 | IS-06 | I9 | 全構造化 step | 件数は少ない | 救済を許す step を明示 | いいえ | 不要 | M8 の記録 |
 | IS-07 | I8 | 見出し翻訳 | 全 via_n 呼び出し | 教師と同じ system を送る | はい (教師へ戻す) | 要る | 化けの関門 |
 | IS-08 | I1/I6 | IOC の LLM 補完 | 呼び手なし | 削除 | いいえ | 不要 | - |
-| IS-09 | I1/I6 | judgment の intent | 値の 43% が low | 弱い推定を出させない | はい | 要る | - |
-| IS-10 | I1/I6 | 台帳の更新の欄 | 構造のみ | 0 件を許す、日本の含意は根拠がある時だけ | はい | 要る | - |
+| IS-09 | I1/I6 | judgment の intent | 値の 43% が low | 今は変えない。見張りだけ。次の教師で直す | いいえ | 不要 | - |
+| IS-10 | I1/I6 | 台帳の更新の欄 | 構造のみ | 生成は変えない。入力に日本の語が無ければ、含意を生成の後に落とす | いいえ | 不要 (V11 は保存済みの出力に当てる) | 含意の決定論の処理 |
 | IS-11 | I1/I8 | 被害業種の「未知」 | 未知の印が 0/1404 | 使う側を退役 (JB-13) | いいえ | 不要 | - |
 | IS-12 | I1 | 既定値の寄せ (article_type→breaking、stance→factual、triage 失敗→medium) | 型 46% が breaking。題で 60 件読むと約 10% が別の型 | 直さない。測るだけ | - | - | - |
 | IS-13 | I8 | 学習した 8 step の固定部 | 教師の文が本番の今の prompt と違う | 一致の検査に登録、次の教師で直す | - | 次の教師 | - |
@@ -108,10 +108,10 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 
 ## IS-01 脆弱性の公表に攻撃手法を付けさせている
 
-> **12-27 の試しの結果で、この項目の進め方が変わった。先に [pilot_result.md](pilot_result.md) の「設計への反映」を読む。食い違うときは pilot_result.md を優先する。**
+> 12-27 の試しの結果（[pilot_result.md](pilot_result.md) の「設計への反映」）を、この節に反映してある。
 
 - 重大度・規模: HIGH・M　依存: M8、replay の仕組み　型: I1、I6
-- 現状: summarizer_rubric v8 の `mitre_techniques` の節が「低信頼度でも候補は列挙してよい」「明示が無くても挙動が読み取れれば mapping」「公開アプリ脆弱性悪用 → T1190」と指示する。14 日の category=vulnerability で、深刻さの軸が disclosed_only の 237 件中 136 件 (57%) に T1190 が保存されている (2026-12-27)。ただしこの中には本文が悪用に触れる記事が含まれる。悪用の語が無い 181 件に絞ると 76 件 (42%)、悪用の語がある 97 件では 75 件。教師 (S の summary 884 行) は、脆弱性・注意喚起で T1190 の 46 行を全部読むと公表だけの行は約 7 行で、公表だけの行に対する付与は約 8% (3〜15%)。教師はこの癖を強くは持たない。元は指示の文と汎化。引用の関門は「引用が本文にあるか」を見るので、脆弱性の説明文を引けば通る。
+- 現状: summarizer_rubric v8 の `mitre_techniques` の節が「低信頼度でも候補は列挙してよい」「明示が無くても挙動が読み取れれば mapping」「公開アプリ脆弱性悪用 → T1190」と指示する。14 日の category=vulnerability で、深刻さの軸が disclosed_only の 237 件中 136 件 (57%) に T1190 が保存されている (2026-12-27)。ただしこの中には本文が悪用に触れる記事が含まれる。語の有無で分けた値は category が advisory の記事も含む投稿済みの disclosed_only 278 件が母集団で (上の 237 件の内訳ではない)、悪用の語が無い 181 件では 76 件 (42%)、悪用の語がある 97 件では 75 件。category=vulnerability の投稿済みに限ると、語が無い 151 件中 67 件 (44%)、ある 86 件中 69 件。語は本文に大文字小文字を区別せず当てる `exploited|in the wild|actively|under attack|zero[- ]?day|0day|KEV(単語)|悪用(が|を|された|されて|されている)?(確認|観測|中)|実際に悪用|ゼロデイ|在野利用|已被利用` （12-27 再計算）。教師 (S の summary 884 行) は、脆弱性・注意喚起で T1190 の 46 行を全部読むと公表だけの行は約 7 行で、公表だけの行に対する付与は約 8% (3〜15%)。教師はこの癖を強くは持たない。元は指示の文と汎化。引用の関門は「引用が本文にあるか」を見るので、脆弱性の説明文を引けば通る。
 - 原因: 「後処理で絞る」前提の指示。公開版の最初のコミット b7deec8d より前の経緯は追えない。教師も同じ指示で作られている (I8)。
 - 変更の順 (V12): **先に決定論の腕を測り、線 (外した 40 件のうち実際の悪用を書くものが 2 件以下) を満たせば、それを出して下の指示文の変更は行わない**。
   - 決定論の腕: 旗 `SUMMARY_TTP_AXIS_FILTER` (`0`|`shadow`|`1`、既定 0)。`src/ui/services/severity_axes_job.py` が軸を保存した後、`exploitation='disclosed_only'` の記事の `article_entities` から `ttp` の T1190 を外す (repo に消す関数を足す)。`shadow` は消さず event `ttp_axis_filter_would_drop` `{article_id}` を書く。`1` でも同じ event を書き、戻すときはそこから入れ直す。許可リストは `src/ops/shadow_event_sink.py`。
@@ -272,41 +272,50 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 
 ## IS-09 弱い根拠でも intent を書かせている
 
-> **12-27 の試しの結果で、この項目の進め方が変わった。先に [pilot_result.md](pilot_result.md) の「設計への反映」を読む。食い違うときは pilot_result.md を優先する。**
+> 12-27 の試しの結果（[pilot_result.md](pilot_result.md) の「設計への反映」）を、この節に反映してある。
 
-- 重大度・規模: MEDIUM・S　依存: replay、LM-10 の版 4　型: I1、I6
+- 重大度・規模: MEDIUM・S　依存: IS-12 (見張り)　型: I1、I6
 - 現状: judgment_rubric v3 の intent の節が「弱い証拠を unknown に倒さない」。14 日で値のある 1,818 件のうち low が 780 件 (43%)、high は 126 件。geopolitical は 1,177 件中 549 件に付く。画面と件数の集計は low も同じに数える。
 - 原因: 意図して入れた指示 (過剰確信だけを禁じ、弱い根拠を unknown にしない)。判断分類の rubric と軸分類の prompt の両方にある。理由の記録はこのリポジトリに無い (この指示は公開版の最初の commit から在る)。
-- 変更 (候補の文): 該当の文 (`config/prompts/judgment_rubric.yaml:66-70` と同じ内容の DB の節) を次に置き換える。`cti/analysis_axes_classifier.py:89` の同じ文は、呼び手があれば同じ旗で直す:
-  「記事に動機を推定できる具体的な事実 (標的の選び方、盗んだ物、要求、声明、当局の帰属) が無ければ unknown。unknown は正しい答え。事実が 1 つだけで弱いときは confidence=low。」
-  版は LM-10 の版 4 と同じ形で保存の前に replay する。旗は `JUDGMENT_RUBRIC_CANDIDATE` (IS-01 と同じ型の override)。
+- 変更: **現状維持**。指示の文も、画面と集計での `low` の扱いも変えない。旗もコードも作らない。
+  1. `low` の割合を見張る。IS-12 の見張りに `intent_low` を足す (束 4-7)。
+  2. 次の教師の条件に「根拠が無ければ unknown」を入れる ([inducement.md](inducement.md) の「次の教師に必ず入れること」の 14)。
+- 採らない (12-27):
+  - 指示の文を「具体的な事実が無ければ unknown」に替える案。試しの 12 件で、unknown は 6 → 7 件しか増えず、high の 1 件が medium に下がり、線 (high が 1 件も動かない) を満たさなかった。旗 `JUDGMENT_RUBRIC_CANDIDATE` は作らない。
+  - `low` を表示や集計から外す案。読み手の列挙と画面の設計が別に要る。
 - データの移行: なし
-- 学習との関係: **replay が要る** (200 件: low 100、medium/high 50、unknown 50)。合格 (M14 の線に足す条件) = low の付け過ぎが減り、high/medium の正しい値が減らない (人が読む 60 件)。
-- テスト: `tests/unit/test_rubric_candidate.py::test_judgment_candidate_off_by_default`
-- 確認: on の 14 日後、low の割合。
-- 戻し方: 旗 0。
-- 完了の条件: 採否の記録。 実験カード: verification.md V13。 表示や集計から `low` を外す腕は本設計では実装しない (読み手の列挙が要る。次の教師の課題)。
-- 利用者の判断: **要る**。(a) 弱い推定も欲しい (現状。直さない)、(b) 根拠がある時だけ。推奨 = (b)。ただし現行は意図した指示なので、replay の結果を見て決める。
-- コミット: `feat(prompts): candidate judgment rubric that allows unknown intent`
+- 学習との関係: 変えない。次の教師で直す。
+- テスト: IS-12 の `test_finding_per_field_at_threshold` に `intent_low` を含める。
+- 確認: `content.default_value_share:intent_low` の所見が、しきい値を超えたときだけ出る。
+- 戻し方: なし (変更が無い)。
+- 完了の条件: 見張りが動き、次の教師の一覧に載っている。
+- 利用者の判断: 04 の #46 (根拠があるときだけ書かせる) は、次の教師で行う。
+- コミット: IS-12 に含める。
 
 ## IS-10 台帳の更新で欄を必ず埋めさせる
 
-> **12-27 の試しの結果で、この項目の進め方が変わった。先に [pilot_result.md](pilot_result.md) の「設計への反映」を読む。食い違うときは pilot_result.md を優先する。**
+> 12-27 の試しの結果（[pilot_result.md](pilot_result.md) の「設計への反映」）を、この節に反映してある。
 
-- 重大度・規模: LOW・S　依存: IS-03 と同じ replay　型: I1、I6
+- 重大度・規模: LOW・S　依存: AN-21 (標本)　型: I1、I6
 - 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。有効にならなかったときは、関門が落とすはずの割当を含む更新を除いて標本にする。
 - 現状: ground_incremental の「key_assumptions / missing_evidence / indicators を各 1-3 件」と「implication: 日本の防衛・運用への意味」。欄が空でも正しい道が無い (implication は空可)。indicators は予測の元になる。教師 (S の ach 155 行、全件) は 3 欄を必ず 2〜3 件で埋め (0 件・1 件の行は無い)、implication も 155/155 で非空。implication が日本に触れる 102 行のうち 78 行は新着の証拠に日本の語が無い (43 行は前回の判定にも無い)。**教師がこの行動を教えている: はい**。
 - 原因: 分析の形をそろえる指示。
-- 変更の順 (V11): 含意は**決定論の腕を本命**とする。旗 `LEDGER_IMPLICATION_GATE` (`0`|`1`、既定 0)。`src/synthesis/grounded/incremental.py` の組み立てで、新着ソースと前回の抜粋に日本の語 (verification.md の `J`) が無いときは、含意の指示文を消し、形からも `implication` を外して空文字で保存する。3 欄の「0-3 件」は下の指示文の案 (V11 の文言の腕)。
-- 変更 (指示文の案): DB の ground_incremental_rubric の節 `closing_fields_instruction` を「各 0-3 件。書くことが無ければ空配列」に。`confidence_fields_*` の implication を「証拠に日本の組織・制度・利害が書かれているときだけ書く。無ければ空」に。IS-03 と同じ replay に候補の版として入れる (腕は分ける)。旗 `LEDGER_RUBRIC_CANDIDATE` (値 `0`|`empty_ok`、既定 0。IS-01 と同じ候補 override。候補の文は `config/prompts/ground_incremental_rubric_empty_ok.yaml`)。
-- データの移行: なし
-- 学習との関係: **replay が要る**。
-- テスト: `tests/unit/test_rubric_candidate.py::test_ledger_empty_ok_differs_only_in_three_sections`、`tests/unit/test_ground_incremental_prompt.py::test_implication_removed_without_japan_evidence`、`…::test_implication_gate_off_is_unchanged`
-- 確認: replay で空が許され、引用と判定が悪化しない。
-- 戻し方: 旗を 0。採用して DB の版に焼き込んだ後は、設定の版を戻す。
-- 完了の条件: 採否。 実験カード: verification.md V11。
-- 利用者の判断: implication を日本の意味に限り続けるか。推奨 = 上の条件つき。
-- コミット: `feat(prompts): let ledger update fields be empty`
+- 変更: **生成は変えない**。指示の文も出力の形もそのままで、生成の後に決定論で落とす。
+  1. 旗 `LEDGER_IMPLICATION_GATE` (`0`|`1`、既定 0)。
+  2. `src/synthesis/grounded/incremental.py` の `incremental_ground_and_score` で、`ClaimAnalysis` を組み立てるときに見る。1 で、その回にモデルへ渡した新着ソースと前回の抜粋のどちらにも日本の語 (verification.md 3.3 の `J`) が無ければ、`implication` を空文字にする。保存されないので、画面・総括・Spotlight・STIX にも出ない。前回の含意で埋め戻さない。
+  3. 落とした回数をログ `ledger_implication_dropped` に出す (情勢の id と文字数だけ。本文は出さない)。
+  4. key_assumptions・missing_evidence・indicators は今のまま変えない。空の行は次の教師で教える。
+- 採らない (12-27 の試し):
+  - 含意の指示文を消し、形からも `implication` を外す案。9 件中 3 件で出力の上限に達して壊れた。
+  - 指示の文で空を許す案 (0〜3 件、「無ければ空」)。書くべき 5 件のうち 3 件まで空にした。旗 `LEDGER_RUBRIC_CANDIDATE` と `ground_incremental_rubric_empty_ok.yaml` は作らない。
+- データの移行: なし。過去の改訂は直さない。
+- 学習との関係: 変えない (入力も出力の形も同じ)。含意が空の例は次の教師に入れる。
+- テスト (`tests/unit/test_ground_incremental_prompt.py`): `test_implication_dropped_without_japan_evidence`、`test_implication_kept_with_japan_evidence`、`test_implication_gate_does_not_change_prompt_or_schema`、`test_implication_gate_off_is_unchanged`
+- 確認: 保存済みの出力に当てて、落ちる行を読む (V11)。on の後、含意が空の判定で、画面と総括の描画が壊れない。総括の描画は判定ごとに含意の節 (`implication_clause`) を必ず書かせるので、空のときに新しい日本への影響を作っていないかも 10 件読む。作っていれば on にしない。
+- 戻し方: 旗を 0。落とした値は戻らない (次の更新から書かれる)。
+- 完了の条件: V11 の判定と採否の記録。 実験カード: verification.md V11。
+- 利用者の判断: 04 の #47 のとおり (根拠があるときだけ日本の含意を書く)。on の前に承認を取る。
+- コミット: `feat(synthesis): drop ledger implications without japan evidence`
 
 ## IS-11 被害業種の「未知の値」の信号が死んでいる
 - 重大度・規模: LOW・S (作業は jobs JB-13 に含む)　依存: jobs JB-13　型: I1、I8
@@ -327,23 +336,25 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - 現状: prompt は「難しければ breaking」「迷ったら factual_report」と指示する。14 日の記事 (article_id ごとに最新の 1 行) で、article_type は 3,702 件中 breaking 1,987 件 (54%)、editorial_stance は 2,816 件中 factual_report 2,432 件 (86%) (2026-12-27。上の表の 46% は行単位の値)。triage の失敗は medium、event_kind の失敗は `other` になる。5 巡目: 本番の breaking 60 件を題だけで読み (article_id の md5 順)、明らかに別の型は 6 件 (10%、95% 区間 5〜20%)。論評・分析が中心。
 - 原因: 値を必ず入れるための既定の指示と、失敗時に処理を止めないための既定値。
 - 変更: 生成は直さない。測るだけを足す。
-  1. 新 `src/ops/default_value_share.py`: `check_default_value_share(repo, now) -> list[Finding] | None`。jobs M3 の型を使う。`MONITORS` に `default_value_share` として登録する。finding key は `content.default_value_share:<field>` (`article_type`、`editorial_stance`、`triage_fallback`)。
+  1. 新 `src/ops/default_value_share.py`: `check_default_value_share(repo, now) -> list[Finding] | None`。jobs M3 の型を使う。`MONITORS` に `default_value_share` として登録する。finding key は `content.default_value_share:<field>` (`article_type`、`editorial_stance`、`triage_fallback`、`intent_low`)。
   2. 値は 14 日の窓で次の SELECT で取る (先頭に `SET statement_timeout='20s';`。repo の既存の接続で実行)。
      ```sql
      WITH r AS (
-       SELECT DISTINCT ON (article_id) article_type, editorial_stance FROM articles
+       SELECT DISTINCT ON (article_id) article_type, editorial_stance, socio_political_intent, intent_confidence FROM articles
        WHERE created_at::timestamptz > now() - interval '14 days'
        ORDER BY article_id, created_at DESC)
      SELECT count(*) FILTER (WHERE coalesce(article_type,'') <> ''),
             count(*) FILTER (WHERE article_type = 'breaking'),
             count(*) FILTER (WHERE coalesce(editorial_stance,'') <> ''),
-            count(*) FILTER (WHERE editorial_stance = 'factual_report')
+            count(*) FILTER (WHERE editorial_stance = 'factual_report'),
+            count(*) FILTER (WHERE coalesce(socio_political_intent,'') NOT IN ('','unknown')),
+            count(*) FILTER (WHERE coalesce(socio_political_intent,'') NOT IN ('','unknown') AND intent_confidence = 'low')
      FROM r;
      SELECT coalesce(sum(triage_error_count),0), coalesce(sum(total_fetched),0) FROM runs
      WHERE started_at::timestamptz > now() - interval '14 days';
      ```
      triage の割合は「失敗の件数 ÷ 取得件数」で、下限の目安。
-  3. 所見の detail に割合と分母を入れる。しきい値を超えたときだけ severity `info` で出す。しきい値: breaking 70% 以上、factual_report 95% 以上、triage_fallback 2% 以上 (定数にする)。分母が 100 未満なら `None` (判定しない)。
+  3. 所見の detail に割合と分母を入れる。しきい値を超えたときだけ severity `info` で出す。しきい値: breaking 70% 以上、factual_report 95% 以上、triage_fallback 2% 以上、intent_low 60% 以上 (12-27 は 43%。IS-09) (定数にする)。分母が 100 未満なら `None` (判定しない)。
   4. event_kind の失敗は DB に残らない (ログ `event_kind_classify_failed` だけ)。今回は測らない。
 - 直す項目にする条件: 所見が 2 週続けて出たら、その欄の値が既定値の記事を 50 件読む。20% 以上が別の値であるべきなら、直しの項目を起こす (IS-09 と同じ「分からない」を許す形、replay を通す)。
 - データの移行: なし
@@ -401,5 +412,5 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 5. IS-01 [D][H][C]
 6. IS-03 → IS-04 → IS-05 [D][H][C]
 7. IS-07 [D][H][C]
-8. IS-09、IS-10 [H][C][W: rubric の版] — 利用者の判断の後。
+8. IS-10 [D][C] — V11 の後。IS-09 は IS-12 の見張りに含める (生成は変えない)。
 9. IS-11 は jobs の JB-13 で。IS-12 は M3 の見張り (`content.default_value_share`) だけを足す。

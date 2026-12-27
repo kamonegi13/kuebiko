@@ -95,7 +95,7 @@
 | SF-05 | 「この情勢を見る」リンクが行き先を失う | HIGH・S | SF-08 と同じ部品 |  | [surfaces](surfaces.md) |
 | SF-06 | 写しの点検タブが「0 件」、週次振り返りが空白 | HIGH・S | M7 | 要 | [surfaces](surfaces.md) |
 | SF-07 | 写しのニュースで逆引き・絞り込みが「0 件」 | HIGH・M | M7 |  | [surfaces](surfaces.md) |
-| SF-08 | 旧画面を指す内部リンク (404 や別画面に着く) | HIGH (`/app/synthesis` は 404)・他 LOW・M | M11 |  | [surfaces](surfaces.md) |
+| SF-08 | 旧画面を指す内部リンク (404 や別画面に着く) | HIGH (`/app/synthesis` は 404)・他 LOW・M | SF-05 と同じ部品 |  | [surfaces](surfaces.md) |
 | SF-09 | 到達できないコードが残る | MEDIUM・M | SF-08 の後 |  | [surfaces](surfaces.md) |
 | SF-10 | 写しに編集ボタンと動かないリンクが出る | MEDIUM・M | M7 |  | [surfaces](surfaces.md) |
 | SF-11 | 運用の値が匿名公開に出る | MEDIUM・S | M6 | 要 | [surfaces](surfaces.md) |
@@ -182,7 +182,7 @@
 | IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) |
 | IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) |
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) |
-| IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03・IS-10 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
+| IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
 | IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
 | IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) |
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
@@ -199,8 +199,8 @@
 | IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) |
 | IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) |
 | IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし (LM-07 と同じ束) |  | [inducement_steps](inducement_steps.md) |
-| IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | replay、LM-10 の版 4 (V13 の中で一緒に測る)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
-| IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | IS-03 と同じ replay　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | 現状維持 (見張りだけ。IS-12)。次の教師で直す　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | AN-21 (標本)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-11 | 被害業種の「未知の値」の信号が死んでいる | LOW・S (作業は jobs JB-13 に含む) | jobs JB-13　型: I1、I8 |  | [inducement_steps](inducement_steps.md) |
 | IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) |
 | IS-13 | 教師の固定部が本番の今の prompt と違う step がある | MEDIUM・M | LM-10　型: I8 |  | [inducement_steps](inducement_steps.md) |

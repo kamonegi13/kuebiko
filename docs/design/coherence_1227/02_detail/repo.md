@@ -14,7 +14,7 @@
 - ブランチの掃除は bundle を作ってから行う (戻せる)。
 - ファイルの分割は計画しない。大きさが増えないことだけをテストする。
 - 利用者の判断: 7 件 (末尾の一覧)。12-27 にすべて推奨を採用で決定。充足率の監視 2 本が 12-23 から止まっている (RP-23)。
-- 束と順番は [03_procedure.md](../03_procedure.md) が正。末尾の「作業の順」は依存の説明。
+- 束は [03_procedure.md](../03_procedure.md)、順番は [05_worklist.md](../05_worklist.md) に従う (両者は一致させてある)。末尾の「作業の順」は依存の説明。
 
 ## M11 置き換えの完了の定義 の仕様
 ### 目的
@@ -48,6 +48,7 @@ AGENTS.md §7 に次の文をそのまま入れる:
 - `src/eventnews/tail_gate.py` の `MAX_RESAMPLES` (根拠: `grep -rn "MAX_RESAMPLES" src` は spotlight 側の別定数と定義だけ)。
 - 参照: flags FL-02 の項目 10 (消えた旗名を設定する script)、flags の orphan module の節、surfaces SF-09、jobs JB-13、data DA-02。削除の手順は各台帳が持つ。
 ### 既存からの移行の順
+3 と 4 と `test_docs_facts` は束 1-8 (RP-10・RP-15・RP-24 の確認が使う)、残りは束 2-7。
 1. `test: add gate for script imports` (RP-01 の script 2 件を直したあと)
 2. `test: add prompt and step reference gates`
 3. `docs: fix broken relative links` → `test: add markdown link gate`
@@ -192,7 +193,7 @@ ruff: `uv run ruff format src tests`、`uv run ruff check --fix src tests` の�
 | 14,34,543 | 「収集と速報は毎時。定時のまとめは朝夕 (時刻の SSoT は DB の job 定義)」 |
 | 55-57 | 一覧に `src/ops/`・`src/semantic_gates/`・`src/local_overlay.py` を足す |
 | 187-193 | 「コード既定は `src/tools/model_registry.py` の `RESIDENT_SLOTS` (S 枠・N 枠) から導く。モデル名はここに書かない。現値は `GET /api/v1/model-tiers`」(models LM-12 と同じ直し。§2 冒頭の「現在の割当」の要約のモデル名も消す) |
-| 232-233,317 | 「`tests/unit/` のみ。pg の test は `KUEBIKO_PG_TESTS=1`」 |
+| 229,232-233,326-329（12-27 再計算） | 「`tests/unit/` のみ。pg の test は `KUEBIKO_PG_TESTS=1`」 |
 | 343,379,593 | 「編集は DB の版保存か atomic write + `.bak`。git commit はしない」 |
 | 487 | `.env.example` の名前 (ALERT/BRIEF/WATCH/OPS/JAPAN_WATCH) に合わせる |
 | 537 | 「アプリはローカル常駐。公開サイトの静的配信だけ Cloudflare Pages」 |
@@ -249,7 +250,7 @@ data の「引用や理由を画面に出す」場合は §7 の 3 点の規約�
 4. `fix(detect): keep non-claim marks record-only in shadow` / `fix(prompts): restore ground_incremental seed parity`
 5. `chore: fix mypy errors` / `style: apply ruff format` / `chore: remove unused dependencies`
 6. `ci: add git hooks and workflow`
-7. `test: add ratchet and hygiene gates`
+7. `test: add ratchet and hygiene gates` (AGENTS.md の行数の上限だけは束 1-8 の RP-11 で足す。残りは束 5-4 の RP-19)
 8. `docs: restructure AGENTS.md`
 9. ブランチ掃除 (commit なし)
 ### テスト
@@ -328,7 +329,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 重大度・規模: MEDIUM・S　依存: なし
 - 現状: 5 件失敗 + 収集 error 1。
 - 原因: fixture を data/ に置いた。
-- 変更: M12 の表の E の 2 行。
+- 変更: M12 の表の E の 6 行 (2 ファイル)（12-27 再計算）。
 - データの移行: なし
 - テスト: 同左
 - 確認: clean clone で error 0
@@ -365,7 +366,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 
 ## RP-09 frontend の不安定な test と未使用の依存
 - 重大度・規模: LOW・S　依存: なし
-- 現状: 393 中 1 件が負荷時に timeout。依存 4 つが未使用。
+- 現状: 393 中 1 件が負荷時に timeout。依存 5 つが未使用（12-27 再計算）。
 - 原因: timeout が短い。画面の置き換えで依存が残った。
 - 変更: M12 (testTimeout と依存の削除)。
 - データの移行: なし
@@ -485,8 +486,8 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 - 原因: 絶対 path の直書き。
 - 変更: 1. 9 行目を `cd <repo>` にする。2. 43 行目を `MAIN = Path(__file__).resolve().parents[2]` にする。
 - データの移行: なし
-- テスト: `test_no_home_directory_paths`
-- 確認: test 成功
+- テスト: `test_no_home_directory_paths` (RP-19、束 5-4 で入る)
+- 確認: 束 0-0 では、追跡ファイルを `git grep` してホームの絶対パスが 0 件。5-4 の後は test 成功
 - 戻し方: revert
 - 完了の条件: 0 件
 - 利用者の判断: なし
@@ -559,7 +560,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 
 ## RP-23 充足率の監視 2 本が 12-23 から母集団 0 で止まっている
 - 重大度・規模: HIGH・S　依存: なし
-- 現状: `src/ui/services/fill_rate_audit.py` の `severity_axes` と `editorial_stance` は、母集団の SQL 文字列を `FillMetric` の 4 番目の引数 `categories` に渡している (commit 1749ff38)。`fetch_daily_rows` が 1 文字を 1 つの category として `IN (...)` に入れるので母集団は常に 0。監視は異常を出せない。12-20 以降の対象の記事は 841 件ある (DB の読み取りで確認)。
+- 現状: `src/ui/services/fill_rate_audit.py` の `severity_axes` と `editorial_stance` は、母集団の SQL 文字列を `FillMetric` の 4 番目の引数 `categories` に渡している (commit 1749ff38)。`fetch_daily_rows` が 1 文字を 1 つの category として `IN (...)` に入れるので母集団は常に 0。監視は異常を出せない。監査の意図する母集団 (status=posted、created_at が 2026-12-20 以降) は、`severity_axes` の条件 (high/medium・analysis_only なし・duplicate_of なし) で 765 件、`editorial_stance` の条件 (analysis_only なし・duplicate_of なし) で 1,348 件ある (DB の読み取りで確認)（12-27 再計算）。
 - 原因: `FillMetric` の位置引数の取り違え。mypy は報告していたが、関門が無いので main に残った (RP-04, 07)。
 - 別の原因との区別: JB-23 (書き手を消した表 `rss_carryover` の指標) とは別。同じファイルなので本項を先にする。
 - 変更: 2 箇所とも 4 番目の引数を `None` にし、SQL は `population=` の keyword で渡す。`FillMetric.__post_init__` は足さない (test で固定する)。
@@ -641,7 +642,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | 117 | ui/ is FastAPI+HTMX+Jinja2 | outdated | JSON API + React SPA |
 | 119 | config/ holds pipelines, agents, actor_aliases | false | Remove agents (contradicts line 126) |
 | 120 | data/ holds SQLite and Playwright state | outdated | DB is a PG named volume; data/ holds backups, state, dists |
-| 129 | Process finishes within 7 minutes | false | Morning brief measured 10-13 min; Spotlight up to 100 min |
+| 129 | Process finishes within 7 minutes | false | Morning brief measured 10-13 min; Spotlight budget 100 min, measured max 43 min since 11-01（12-27 再計算） |
 | 146 | Fast tier does per-article summary/translation/triage; design assumed gemma4 26B | outdated | Article translation is narrative tier; fast model is s27det28c |
 | 147 | daily-briefing calls LLM per article; 26B 5-15 s, 31B 40-100 s; 30 min timeout | outdated | Rename or drop; timings not checkable |
 | 150 | One call per run, ~21k chars, Dense 31B; local fallback for external | outdated | Now n21b_sft with many calls; fallback part true |
@@ -787,14 +788,14 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | mobile-access.md | 62 | rejectedは検証失敗 | outdated | 資格情報write・名簿外writeの拒否も記録 |
 | mobile-access.md | 63 | tier1_writeは即時実行 | outdated | 遠隔writeも記録 |
 | mobile-access.md | 75 | access-auditはREAD_ONLY_GET_DENYLISTに登録済 | false | 「allowlist外なので匿名403」 |
-| mobile-access.md | 125 | runtime-flagsの応答が3キー | outdated | remote_write, public_site_origin も返る |
+| mobile-access.md | 115（12-27 再計算） | runtime-flagsの応答が3キー | outdated | remote_write, public_site_origin も返る |
 | mobile-access.md | 137 | 通知文例「CTI mobile read-only URL ready」 | outdated | 「🌐 Kuebiko 閲覧専用 URL ready」 |
 | mobile-access.md | 141 | flag file data/.mobile_tunnel_enabledで永続 | outdated | data/mobile_tunnel/配下 |
 | mobile-access.md | 178 | .envのCLOUDFLARE_TUNNEL_TOKEN方式は廃止(envに置いても不発) | false | envは移行用フォールバックとして今も効く (composeが渡す場合) |
 | mobile-access.md | 206 | POST /api/v1/schedule/daily-briefing/pause が403 | outdated | POST /api/v1/jobs/morning-brief/toggle 等を例示 |
 | mobile-access.md | 279 | 「実行管理」table、操作buttonなし | outdated | 匿名には非表示 |
 | mobile-access.md | 280 | Intel Graph→Threats tab | outdated | /app/threats 相当の「アクター」項目 |
-| mobile-access.md | 330 | Write全403をschedule pauseで確認 | outdated | route例を更新 |
+| mobile-access.md | 326（12-27 再計算） | Write全403をschedule pauseで確認 | outdated | route例を更新 |
 | mobile-access.md | 363 | write APIは構造的に403、閲覧のみ | false | 旗/Access次第でwriteあり |
 | mobile-access.md | 364 | CFアカウント奪取でも閲覧のみ・config改竄不可 | false | 旗の状態を前提として書く |
 | pir_system.md | 9 | config/pir.yamlがSSoTでtriage/routing/synthesis/Spotlightを駆動 | false | SSoTはDB config_store(key=pir)。routingへの直接注入なし |
@@ -806,7 +807,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | pir_system.md | 46 | yaml schema (Level2+Shadow): valid_from/tags/weak/exclude/target_channel | false | target_channel/valid_*/tags/weak_signals/exclude_signalsを削除、match と llm_judge を追加 |
 | pir_system.md | 95 | /app/pir/edit で作成 | outdated | /app/config/sir/edit (旧URLは転送) |
 | pir_system.md | 98 | compileはgemma4:26b | outdated | dialogティア (既定gemma4:26b、本番はclaudecode:haiku) |
-| pir_system.md | 100 | preview過去7d、Save後 /app/pir/{id} | outdated | 遷移先を更新 |
+| pir_system.md | 104（12-27 再計算） | preview過去7d、Save後 /app/pir/{id} | outdated | 遷移先を更新 |
 | pir_system.md | 108 | migrate_existing_pir.py preview/--apply (config/pir.yamlへ) | outdated | 現在はDB SSoTのため役目終了 |
 | pir_system.md | 115 | 13+4=17 PIRがdraft投入、全てtarget_channel auto | outdated | 歴史記述と明記 |
 | pir_system.md | 138 | PIR_DRIVEN_TRIAGE=0 でlegacyにfallback | false | この旗は効かない。legacyはenabled PIRが空/high基準が空のときのみ |
@@ -906,7 +907,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | fix status | docs/design/discrepancy_check_redesign_1226.md | conflict-row gate shipped (8c142a86; EVENTNEWS_CONFLICT_ROWS off=0); split step live (EVENTNEWS_SPLIT_DISCREPANCY judging, prod 1) |
 | fix status | docs/design/eventnews_v8_reintegration_1212.md | merged 3396ba21 (12-20); refine_v8.j2, subject_gate.py in tree; EVENTNEWS_SUBJECT_SCHEMA prod 1 |
 | fix status | docs/design/feature_consolidation_1218.md | nav grouped, 17 off flags removed (27a0649b), threat-situation page exists; scripts/archive and docs split not done |
-| fix status | docs/design/flag_ledger_1218.md | many retired/unified 12-25 (07f1ae72, d656aea8, 2038aee7, 25304d45); 17 named flags gone from registry, 15 shadow + 2 judging remain, several past date |
+| fix status | docs/design/flag_ledger_1218.md | many retired/unified 12-25 (07f1ae72, d656aea8, 2038aee7, 25304d45); 16 named flags gone from registry（12-27 再計算）, 15 shadow + 2 judging remain, several past date |
 | fix status | docs/design/kuebiko_holistic_pipeline_redesign_1225.md | implemented: 86696cd8 (entry dedup, title translate), 83bb5df4 (v9-slim + discrepancy step), 803b4351 (n21b_sft). No DPO-named N model registered |
 | fix status | docs/design/per_org_record.md | partly: src/cti/victim_record.py, Step.VICTIM_RECORD, SUBJECT_HARM_GATE (flag off, decide_by 12-25); no VICTIM_RECORD* flags or consumers |
 | fix status | docs/design/pir_focus_short_answer_teacher.md | v6.3 rubric yaml + focus_v63 on s27 entry in model_registry; teacher used |
@@ -916,7 +917,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 | fix status | docs/research/llm_training/README.md | listed files exist; omits SYNTHESIS and 5 notes; s24/n20/two-family listed as designs though executed |
 | fix status | docs/research/llm_training/SYNTHESIS.md | sections run to 65 (09-21); models described are long superseded |
 | history | docs/design/n21_quality_targets_1220.md | N slot now n21b_sft; memo is past its switch |
-| history | docs/design/overdue_shadow_flags_1212.md | superseded by flag_ledger_1218 and 12-25 retirements; 35 names no longer in registry |
+| history | docs/design/overdue_shadow_flags_1212.md | superseded by flag_ledger_1218 and 12-25 retirements; 20 of its 38 flags no longer in registry（12-27 再計算） |
 | history | docs/design/s27_upstream_first_plan_1217.md | s27det28c trained and in RESIDENT_SLOTS (bdc87b8c); IOC defang flag prod 1 |
 | history | docs/handoff/n21_stage1_findings_1224.md | teacher built, n21b trained; N switched (803b4351) |
 | history | docs/handoff/n21_stage2_1224.md | n21a11 then n21b trained; n21b_sft in prod registry |

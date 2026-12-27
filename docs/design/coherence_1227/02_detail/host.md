@@ -1,4 +1,4 @@
-# ホストと運用の詳細設計 (HO-01〜HO-17、M4・M5)
+# ホストと運用の詳細設計 (HO-01〜HO-20、M4・M5)
 
 > [全体の整合の立て直し](../README.md) の詳細設計 — ホストと運用。概要は [01_overview.md](../01_overview.md)、進める順は [03_procedure.md](../03_procedure.md)、全項目の一覧は [index.md](index.md)、共有する名前と新しい旗・表・スクリプト・所見のキーは [appendix.md](appendix.md)。
 > 状態: 設計の提案。基準は main `e04164b4`、確認日は 2026-12-27。行番号は目安で、関数名で探す。
@@ -235,7 +235,7 @@ def check_host(repo: RunHistoryRepository, now: datetime) -> list[Finding] | Non
 # Monitor(name="host", check=check_host) を MONITORS に登録する。
 # Finding(key, severity, title (日本語 1 行), detail: Mapping)。
 ```
-解決は `run_monitors` が行う (戻り値に無い key は resolved)。状態ファイルが読めないときは None を返す (解決させない)。M3 が入るまでは登録しない。
+解決は `run_monitors` が行う (戻り値に無い key は resolved)。状態ファイルが読めないときは None を返す (解決させない)。M3 が入るまでは登録しない。登録は M3 の移行 3 (型と監視の登録) の後で、M3 の残り (画面・文面・旧い行の削除) は待たず、同じ配備に載せる (束 1-5)。
 
 | key | severity | 条件 |
 |---|---|---|
@@ -420,7 +420,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 13. `scripts/deploy_app.sh --check`、`scripts/restore_rehearsal.sh`、`scripts/offsite_backup.sh --force` が 0。
 
 ### 移行の順
-1. `fix: verify dumps before rotating` (backup_loop.sh。反映は `deploy_app.sh --with-backup`)
+1. `fix: verify dumps before rotating` (backup_loop.sh。反映は `deploy_app.sh --with-backup`。束 1-2 では M4 の読み替えの手の命令)
 2. `feat: add off-host backup script and agent`
 3. `feat: add monthly restore rehearsal`
 4. `fix: restore into a new database and swap`
@@ -567,7 +567,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 - データの移行: なし
 - テスト: `test_backup_loop.py`、`test_restore_scripts.py::test_rehearsal_fails_on_row_shortfall`
 - 確認: `cat data/backups/last_ok.json`。`docker logs backup` に検証の結果。
-- 戻し方: revert して `deploy_app.sh --with-backup`。
+- 戻し方: revert して `deploy_app.sh --with-backup` (束 1-2 では M4 の読み替えの手の命令)。
 - 完了の条件: `last_ok.json` が 2 日続けて更新され、訓練が 1 回合格。
 - 利用者の判断: なし
 - コミット: M5 の 1・3
@@ -770,7 +770,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 - データの移行 (承認の後、安全な分):
   1. 新しい値を `.env` に `POSTGRES_PASSWORD=` で入れる (画面に出さない: `printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env`)。
   2. `docker exec -i postgres psql -U kuebiko -d kuebiko` に `SET statement_timeout='10s'; ALTER ROLE kuebiko PASSWORD '<値>';` を標準入力で渡す (`log_statement` は none)。
-  3. すぐに `scripts/deploy_app.sh --with-backup` (postgres も環境変数の変化で再作成される。volume は残る)。
+  3. すぐに `scripts/deploy_app.sh --with-backup` (束 1-2 ではまだ無いので、`docker compose up -d --force-recreate backup` と `docker compose up -d --build kuebiko readonly`。postgres も環境変数の変化で再作成される。volume は残る)。
   4. ホストの測定スクリプトは、実行時に `.env` の値を環境変数で渡す (今も `${POSTGRES_PASSWORD}` を参照している)。
 - テスト: `tests/unit/test_compose_hardening.py::test_db_password_has_no_default`
 - 確認: health が healthy。`docker logs backup` に認証の失敗が無い。古い値での接続が失敗する。
@@ -805,7 +805,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 3. Time Machine の除外 (推奨: 変えない)
 4. 自動起動 (推奨: 30 分後にする。一時停止の上限 4 時間)
 5. 外部の死活監視 (推奨: 使う)
-6. 片付けの承認 (HO-02 の表の 4〜11)
+6. 片付けの承認 (HO-02 の表の 4〜13)（12-27 再計算）
 7. context を 65536 にするか (推奨: 測定の条件を満たせば)
 8. `.env` の写しの削除 (推奨: 消す)
 9. colima の plist の削除 (推奨: 消す)
@@ -821,7 +821,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 - age の導入、訓練、readonly の mount の変更は実行していない (読み取りだけの作業のため)。
 
 ## 作業の順
-印: [配]=本番のデプロイか再作成、[DB]=DB への書き込み、[承]=旗・設定の承認、[ホ]=ホストの変更。どの印も実行の前に利用者の承認を取る。束の順は [03_procedure.md](../03_procedure.md) が正で、下は本書の中の依存の順。
+印: [配]=本番のデプロイか再作成、[DB]=DB への書き込み、[承]=旗・設定の承認、[ホ]=ホストの変更。どの印も実行の前に利用者の承認を取る。束の順は [05_worklist.md](../05_worklist.md) (03_procedure.md と一致) が正で、下は本書の中の依存の順。
 
 1. M5 の応急処置 (dump を 1 回写す、束 0-1) — 利用者が 2026-12-27 に先送りした。後の作業の前提にしない。[ホ][承]
 2. HO-02 の片付け 1〜3 — 承認が軽く、時間を稼げる。[ホ]
@@ -839,6 +839,6 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 14. HO-12 — 配信の印。[配][ホ]
 15. HO-10 → HO-11 — mount の後に network。[配][承]
 16. HO-09 — 11 の一時停止の中で測る。[ホ][承]
-17. M4 の所見 (M3 の後) と文書 (AGENTS.md、deployment.md) — 名前が固まってから。[配]
+17. M4 の所見 (M3 の移行 3 の後) と文書 (AGENTS.md、deployment.md) — 名前が固まってから。[配]
 18. HO-02 の片付け 4〜13 と HO-17 — 外部の保存先ができてから消す。[ホ][承]
 DB への書き込みは 9 (パスワードの変更) だけ (一時停止の toggle は設定の版を書く。[承])。
