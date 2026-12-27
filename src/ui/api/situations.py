@@ -75,6 +75,8 @@ def list_situations(status: str = "active,dormant") -> dict[str, Any]:
                     "last_evidence_at": r.last_evidence_at,
                     "evidence_count": counts.get("total", 0),
                     "assessed_count": counts.get("assessed", 0),
+                    "read_not_cited_count": counts.get("read_not_cited", 0),
+                    "unread_count": counts.get("unread", 0),
                     "salience": round(sal, 2),
                     "latest": _rev_dict(latest) if latest else None,
                 }
@@ -129,8 +131,8 @@ def situation_detail(situation_id: str) -> dict[str, Any]:
             "SELECT * FROM situation_revisions WHERE situation_id=? ORDER BY rev",
             (situation_id,),
         ).fetchall()
-        # 評価済み (ACH 引用) を先頭に、未評価の割当は added_at 降順で続ける。
-        # UI は assessed_at の有無で「接地証拠」と「未評価の割当」を分けて描画する。
+        # 引用済み (ACH 採用) を先頭に、未引用の割当 (未読 / 読了・未引用) は added_at 降順。
+        # UI は read_at / assessed_at の有無で 3 状態に分けて描画する。
         ev_rows = conn.execute(
             "SELECT article_id, polarity, attribution_basis, excerpt, source_tier,"
             " added_at, assigned_by, read_at, assessed_at"
@@ -141,7 +143,7 @@ def situation_detail(situation_id: str) -> dict[str, Any]:
             (situation_id,),
         ).fetchall()
         # 記事 title/url の一括解決 (article_id は run 横断で重複しうるため GROUP BY)。
-        # 未評価の割当行は excerpt を持たない — title が無いと UI で内容が示せない。
+        # 未引用の割当行は excerpt を持たない — title が無いと UI で内容が示せない。
         aids = sorted({str(e["article_id"]) for e in ev_rows if e["article_id"]})
         article_meta: dict[str, dict[str, str]] = {}
         if aids:

@@ -470,7 +470,7 @@ function GroundedJudgmentCard({ j }: { j: GroundedJudgment }) {
         )}
         {unassessedCount > 0 && (
           <div className="text-[13px] text-fg-subtle">
-            ほかに未評価の割当記事 {unassessedCount} 件 — ACH は未読/未引用 (情勢台帳の証拠台帳で確認可能)
+            ほかに未引用の割当記事 {unassessedCount} 件（未読または読了・未引用。情勢台帳の証拠台帳で確認可能）
           </div>
         )}
 

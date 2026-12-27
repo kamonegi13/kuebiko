@@ -133,8 +133,18 @@ function SituationCard({
             <span className={confTone}>{vocabLabel("confidence", s.latest?.confidence)}</span>
             <span>
               証拠 {s.assessed_count ?? 0} 件
-              {s.evidence_count - (s.assessed_count ?? 0) > 0 &&
-                ` (+未評価 ${s.evidence_count - (s.assessed_count ?? 0)})`}
+              {(() => {
+                const unread = s.unread_count ?? 0;
+                const readNotCited = s.read_not_cited_count ?? 0;
+                if (unread > 0 || readNotCited > 0) {
+                  const parts: string[] = [];
+                  if (unread > 0) parts.push(`未読 ${unread}`);
+                  if (readNotCited > 0) parts.push(`読了未引用 ${readNotCited}`);
+                  return ` (+${parts.join("・")})`;
+                }
+                const rem = s.evidence_count - (s.assessed_count ?? 0);
+                return rem > 0 ? ` (+未引用 ${rem})` : "";
+              })()}
             </span>
             <span>改訂 {s.latest?.rev ?? 0}</span>
             <span>最終 {fmtDate(s.last_evidence_at)}</span>
@@ -224,10 +234,12 @@ function RelationsList({ detail }: { detail: SituationDetail }) {
 }
 
 // 観測と判断は別状態: ACH が引用した「接地証拠」(polarity/抜粋が有意) と、
-// 割当だけで未評価の記事 (title のみ・読了状態を明示) を分けて開示する。
+// 未引用の割当記事 (未読 / 読了・未引用を明示) を分けて開示する。
 function EvidenceList({ detail }: { detail: SituationDetail }) {
   const assessed = detail.evidence.filter((e) => e.assessed_at || e.excerpt);
   const unassessed = detail.evidence.filter((e) => !e.assessed_at && !e.excerpt);
+  const unreadRows = unassessed.filter((e) => !e.read_at).length;
+  const readNotCitedRows = unassessed.length - unreadRows;
   return (
     <div className="space-y-2">
       <div>
@@ -276,7 +288,7 @@ function EvidenceList({ detail }: { detail: SituationDetail }) {
       {unassessed.length > 0 && (
         <div>
           <h5 className="text-[12px] text-fg-subtle uppercase tracking-wider font-semibold mb-1.5">
-            未評価の割当記事 ({unassessed.length} 件) — ACH は未引用 (中立の証拠ではない)
+            未引用の割当記事 ({unassessed.length} 件: 未読 {unreadRows}・読了未引用 {readNotCitedRows}) — 中立の証拠ではない
           </h5>
           <ul className="text-[13px] space-y-1">
             {unassessed.slice(0, 10).map((e, i) => (

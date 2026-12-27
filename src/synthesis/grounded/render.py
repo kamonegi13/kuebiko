@@ -75,10 +75,10 @@ def _counter(j: KeyJudgment) -> str:
 
 def _source_caveat(est: Estimate) -> str:
     # 状態分離 (2026-07-16): evidence は ACH 評価済みのみ (割当だけの行は混ざらない)。
-    # 未評価の割当分は件数として正直に併記する (接地証拠に水増ししない)。
+    # 未引用の割当分 (未読または読了・未引用) は件数として正直に併記する (接地証拠に水増ししない)。
     evidence = [e for j in est.judgments for e in j.evidence]
     unassessed = sum(j.unassessed_count for j in est.judgments)
-    unassessed_note = f"、ほかに未評価の割当記事 {unassessed} 件" if unassessed else ""
+    unassessed_note = f"、ほかに未引用の割当記事 {unassessed} 件" if unassessed else ""
     if not evidence:
         return f"本評価は接地証拠が乏しく、確度は保守的に較正した{unassessed_note}。"
     strong_tier = sum(1 for e in evidence if e.source_tier in ("official", "research"))

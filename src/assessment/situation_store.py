@@ -733,8 +733,9 @@ class SituationStore(SituationMarksMixin):
     def evidence_items(self, situation_id: str, *, limit: int = 5) -> list[dict[str, str]]:
         """射影/週次 sweep 用: **評価済み** 証拠行を EvidenceItem 互換 dict で返す (新しい順)。
 
-        未評価の割当行 (assessed_at IS NULL) は返さない — polarity/excerpt が無意味な行を
-        EvidenceItem に化けさせない (観測と判断は別状態)。割当件数は evidence_state_counts。
+        未引用の割当行 (assessed_at IS NULL、未読および読了・未引用) は返さない —
+        polarity/excerpt が無意味な行を EvidenceItem に化けさせない (観測と判断は別状態)。
+        割当件数の内訳は evidence_state_counts。
         """
         with self._repo._connect() as conn:  # noqa: SLF001
             rows = conn.execute(
@@ -755,9 +756,9 @@ class SituationStore(SituationMarksMixin):
         ]
 
     def evidence_state_counts(self, situation_ids: list[str]) -> dict[str, dict[str, int]]:
-        """複数 Situation の証拠状態別件数 ({sid: {total, assessed, unread}})。
+        """複数 Situation の証拠状態別件数 ({sid: {total, assessed, read_not_cited, unread}})。
 
-        UI / 射影の正直な件数表示用 (「接地証拠 N / 未評価の割当 M」)。
+        UI / 射影の正直な件数表示用 (「引用済み N / 読了・未引用 M / 未読 K」)。
         """
         if not situation_ids:
             return {}
@@ -767,6 +768,8 @@ class SituationStore(SituationMarksMixin):
                 "SELECT situation_id,"
                 " COUNT(*) AS total,"
                 " SUM(CASE WHEN assessed_at IS NOT NULL THEN 1 ELSE 0 END) AS assessed,"
+                " SUM(CASE WHEN read_at IS NOT NULL AND assessed_at IS NULL"
+                " THEN 1 ELSE 0 END) AS read_not_cited,"
                 " SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread"
                 f" FROM situation_evidence WHERE situation_id IN ({ph}) AND {_NOT_WEAK}"  # noqa: S608
                 " GROUP BY situation_id",
@@ -776,6 +779,7 @@ class SituationStore(SituationMarksMixin):
             str(r["situation_id"]): {
                 "total": int(r["total"] or 0),
                 "assessed": int(r["assessed"] or 0),
+                "read_not_cited": int(r["read_not_cited"] or 0),
                 "unread": int(r["unread"] or 0),
             }
             for r in rows

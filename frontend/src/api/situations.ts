@@ -39,8 +39,10 @@ export interface SituationSummary {
   opened_at: string;
   last_evidence_at: string;
   evidence_count: number;
-  // ACH が評価済み (引用済み) の証拠件数。evidence_count との差 = 割当のみの未評価。
+  // ACH が引用した証拠件数。未引用は read_not_cited_count (読了・未引用) と unread_count (未読) に分ける。
   assessed_count?: number;
+  read_not_cited_count?: number;
+  unread_count?: number;
   salience: number;
   latest: SituationRevision | null;
 }
@@ -53,8 +55,8 @@ export interface SituationEvidence {
   source_tier: string;
   added_at: string;
   assigned_by: string;
-  // 状態分離 (2026-07-16): 空文字 = 未読 / 未評価。polarity/excerpt は assessed_at
-  // が入っている行でのみ有意 (割当だけの行を「中立の証拠」と混同しない)。
+  // 状態分離: 未読 (read_at 空) / 読了・未引用 (read_at あり・assessed_at 空) / 引用済み (assessed_at あり)。
+  // polarity/excerpt は assessed_at が入っている行でのみ有意 (割当だけの行を「中立の証拠」と混同しない)。
   read_at?: string;
   assessed_at?: string;
   article_title?: string;

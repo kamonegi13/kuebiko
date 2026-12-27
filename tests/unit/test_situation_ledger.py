@@ -364,7 +364,11 @@ class TestSituationStore:
         # 割当は観測のみ: 評価済み扱いにならない (中立の証拠に化けない)
         assert store.evidence_items(sit.situation_id) == []
         counts = store.evidence_state_counts([sit.situation_id])[sit.situation_id]
-        assert counts == {"total": 1, "assessed": 0, "unread": 1}
+        assert counts == {"total": 1, "assessed": 0, "read_not_cited": 0, "unread": 1}
+        # 読了したが引用されなかった場合: unread ではなく read_not_cited として区別する
+        store.mark_read(situation_id=sit.situation_id, article_ids=["a1"], read_at=now)
+        counts = store.evidence_state_counts([sit.situation_id])[sit.situation_id]
+        assert counts == {"total": 1, "assessed": 0, "read_not_cited": 1, "unread": 0}
 
     def test_record_assessment_upgrades_prior_assignment(self, store: SituationStore) -> None:
         """割当が先行した記事の ACH 評価が失われない (旧 add_evidence skip の regression)。"""
@@ -395,7 +399,7 @@ class TestSituationStore:
         assert items[0]["polarity"] == "supports"
         assert items[0]["excerpt"] == "ベンダが帰属を確認した"
         counts = store.evidence_state_counts([sit.situation_id])[sit.situation_id]
-        assert counts == {"total": 1, "assessed": 1, "unread": 0}
+        assert counts == {"total": 1, "assessed": 1, "read_not_cited": 0, "unread": 0}
 
     def test_record_assessment_inserts_when_absent(self, store: SituationStore) -> None:
         now = _now().isoformat()
