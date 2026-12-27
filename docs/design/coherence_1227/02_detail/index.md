@@ -19,51 +19,51 @@
 | HO-11 | tunnel が書き込み可能な instance と同じ network にいる | MEDIUM・S | HO-10、HO-18 (network を分けても host 経由の到達は残る) |  | [host](host.md) |
 | HO-12 | 配信の失敗が見えない | MEDIUM・S | M3、M4 (JB-21 はここを参照) |  | [host](host.md) |
 | HO-13 | ホストのログが回らない | LOW・S | M4 |  | [host](host.md) (切り詰め済: 365a9a66; ollama_env 側は 4-5) |
-| HO-14 | デプロイの時間帯が守られていない | LOW・S | M4 |  | [host](host.md) (実装済: e5d49e9f, 64589033; 初回配備 W-1-3-14 は安全帯で実施) |
-| HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) (実装済: e5d49e9f) |
+| HO-14 | デプロイの時間帯が守られていない | LOW・S | M4 |  | [host](host.md) (済: e5d49e9f, 64589033; 初回配備済 2026-12-28 ed2caf11) |
+| HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) (済: e5d49e9f; `data/logs/deploy/*.log.gz` 保存確認済 2026-12-28) |
 | HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) (済: 8b5b0504, 再導入・colima plist 削除・--verify 0 確認 2026-12-28) |
 | HO-17 | 小さな残り物 | LOW・S | M4 | 要 | [host](host.md) |
 | HO-18 | どのコンテナからも、ホストの 127.0.0.1 のサービスに届く | MEDIUM・S | HO-11 | 要 | [host](host.md) (済: 3ae129a0, 配備済 2026-12-27) |
 | HO-19 | 本番の DB のパスワードが公開リポの既定値のまま | MEDIUM・S | M5 (控えを先に取る) | 要 | [host](host.md) |
 | HO-20 | bridge が呼び出しのたびに本文入りの記録を残す | MEDIUM・S | なし | 要 | [host](host.md) (済: 68c891ad, 反映済 2026-12-27) |
-| JB-01 | 開発ツールが本番コンテナを止めたままにした (収集の空白) | HIGH・S | JB-02 (M4)、M2 |  | [jobs](jobs.md) (実装済: bab51934, 7221762d, 064c08c3, 64589033; 配備は安全帯で実施) |
-| JB-02 | アプリが止まると見張りも止まる | HIGH・M | M4 (host 台帳 HO-03/04 が持ち主)、JB-01 | 要 | [jobs](jobs.md) (実装・watchdog 導入済: 02bc9412, 064c08c3) |
+| JB-01 | 開発ツールが本番コンテナを止めたままにした (収集の空白) | HIGH・S | JB-02 (M4)、M2 |  | [jobs](jobs.md) (済: bab51934, 7221762d, 064c08c3, 64589033; 配備済 2026-12-28) |
+| JB-02 | アプリが止まると見張りも止まる | HIGH・M | M4 (host 台帳 HO-03/04 が持ち主)、JB-01 | 要 | [jobs](jobs.md) (済: 02bc9412, 064c08c3; 配備済 2026-12-28) |
 | JB-03 | 遅れて作ったブリーフが生成した日の名前になる | MEDIUM・M | M2 |  | [jobs](jobs.md) |
-| JB-04 | 見送り・内部の失敗・段の失敗が「成功」になる | HIGH・M | M2 |  | [jobs](jobs.md) (実装済: 0da91f46..0c74992f; 配備は安全帯で実施) |
+| JB-04 | 見送り・内部の失敗・段の失敗が「成功」になる | HIGH・M | M2 |  | [jobs](jobs.md) (済: 0da91f46..0c74992f; 配備済 2026-12-28) |
 | JB-05 | goldset の週次評価が 30 分の打ち切りで終わらない | MEDIUM・M | M2、M3 |  | [jobs](jobs.md) |
 | JB-06 | URL の正規化が断片を落とし、GCP の速報が全部「既読」になる | HIGH・S | なし (所見は M3) |  | [jobs](jobs.md) (済: 98822689, DB feeds v97, 配備済 2026-12-27) |
 | JB-07 | Qualys の記事の URL がカテゴリの頁になる | MEDIUM・S | なし |  | [jobs](jobs.md) (済: 57d9e13e, 配備済 2026-12-27; 次毎時確認待ち) |
 | JB-08 | 30 日成果ゼロの 21 ソースが「OK」に見える | MEDIUM・M | M3、JB-06、JB-07 | 要 | [jobs](jobs.md) |
-| JB-09 | 古い URL・名前の健全性の行が消えない | LOW・S | なし |  | [jobs](jobs.md) (実装済: d2226c03; 配備は安全帯で実施) |
+| JB-09 | 古い URL・名前の健全性の行が消えない | LOW・S | なし |  | [jobs](jobs.md) (済: d2226c03; 配備済 2026-12-28) |
 | JB-10 | 遮断された媒体で、被害国の補完・SIR・alert が黙って消える | HIGH・M | なし (所見は M3) | 要 | [jobs](jobs.md) (shadow・表示・短記事保持済: db746687, 98e350d9, a11ee318; 有効化は 4-1, 期日 2027-01-17) |
 | JB-11 | 2 つのチャンネルが 1 つの媒体に依存する | HIGH (構造)・S (所見) + 利用者の作業 | M3、JB-10 | 要 | [jobs](jobs.md) |
-| JB-12 | 続く警告が段上げされず、誰も持たない | HIGH・L | M2、M3 | 要 | [jobs](jobs.md) (実装済: 46d40e26..47b70f6c; 配備・HEALTH_FINDINGS=1 は安全帯、3日後掃除は W-1-5-29) |
+| JB-12 | 続く警告が段上げされず、誰も持たない | HIGH・L | M2、M3 | 要 | [jobs](jobs.md) (済: 46d40e26..47b70f6c, ed2caf11; `HEALTH_FINDINGS=1` 配備済 2026-12-28, 3 日後掃除 W-1-5-29) |
 | JB-13 | 週次の分類見直しに入力が無い | MEDIUM・M | なし | 要 | [jobs](jobs.md) |
 | JB-14 | 地政学の影の段が誰も判定しない | LOW・S | data 台帳 DA-02 (producer・表・指標の削除)、models LM-08 | 要 | [jobs](jobs.md) |
-| JB-15 | 旗の値のずれと期日超過 | MEDIUM・- | flags 台帳 FL-05/06/08 が持ち主、M3 | 要 | [jobs](jobs.md) (実装済: 6d09fb3e, 69ad43d4; 配備は安全帯) |
-| JB-16 | 子 pipeline の失敗通知が記録に残らず、未送信は再送されない | MEDIUM・S | なし |  | [jobs](jobs.md) (実装済: 9cd6d839, cde20ce8, 855c3696; 配備は安全帯) |
+| JB-15 | 旗の値のずれと期日超過 | MEDIUM・- | flags 台帳 FL-05/06/08 が持ち主、M3 | 要 | [jobs](jobs.md) (済: 6d09fb3e, 69ad43d4, e34675ee; 配備済 2026-12-28) |
+| JB-16 | 子 pipeline の失敗通知が記録に残らず、未送信は再送されない | MEDIUM・S | なし |  | [jobs](jobs.md) (済: 9cd6d839, cde20ce8, 855c3696; 配備済 2026-12-28) |
 | JB-17 | 翻訳の打ち切りがたまり、再試行も件数も見えない | LOW・S | M3 |  | [jobs](jobs.md) |
-| JB-18 | `.env` が置き換わりコンテナが webhook を失って 10 件が配信されなかった | MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた) | M3、M4 (deploy の事前確認) | 要 | [jobs](jobs.md) (実装済: 37f768b8, 90c64853, ca5c20df, 341b821b; 配備は安全帯) |
-| JB-19 | 重い帯の抑止で仕事が遅れる (欠落は見つからない) | LOW・- | M2 |  | [jobs](jobs.md) (実装済: b09a3cbf, 0c74992f; 配備は安全帯) |
-| JB-20 | 復旧の見張りは interval とチェーンを見ない | MEDIUM・S | M2、M3 |  | [jobs](jobs.md) (実装済: 9b26bef4; 配備は安全帯) |
+| JB-18 | `.env` が置き換わりコンテナが webhook を失って 10 件が配信されなかった | MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた) | M3、M4 (deploy の事前確認) | 要 | [jobs](jobs.md) (済: 37f768b8, 90c64853, ca5c20df, 341b821b; 配備済 2026-12-28, `webhooks_missing=[]`) |
+| JB-19 | 重い帯の抑止で仕事が遅れる (欠落は見つからない) | LOW・- | M2 |  | [jobs](jobs.md) (済: b09a3cbf, 0c74992f; 配備済 2026-12-28) |
+| JB-20 | 復旧の見張りは interval とチェーンを見ない | MEDIUM・S | M2、M3 |  | [jobs](jobs.md) (済: 9b26bef4; 配備済 2026-12-28) |
 | JB-21 | 停止中の公開の書き出し・配信の失敗が host のログだけにある | LOW・- | host 台帳 HO-12 が持ち主 |  | [jobs](jobs.md) |
-| JB-22 | ransomware.live の取得失敗が「成功・0 件」になる | MEDIUM・S | M2 |  | [jobs](jobs.md) (実装済: 04aaefc2; 配備は安全帯) |
+| JB-22 | ransomware.live の取得失敗が「成功・0 件」になる | MEDIUM・S | M2 |  | [jobs](jobs.md) (済: 04aaefc2; 配備済 2026-12-28) |
 | JB-23 | 消した仕組みの fill-rate の行が残り、週次監査が「沈黙」と出す | LOW・S | なし |  | [jobs](jobs.md) (済: 5bb9ff29, 配備済 2026-12-27) |
 | FL-01 | `LEDGER_SEED_PROBE` が何も切り替えず、E2 が止められない | HIGH・S (修正) と M (測定) | なし。M1 より先に単独で入れる | 要 | [flags](flags.md) (修正・配備済: 8e9f45ed; 測定は 4-3, 期日 2027-01-15) |
 | FL-02 | 文書の戻し方 `PIR_DRIVEN_TRIAGE=0` が効かない | HIGH・S (文書) と M (掃除) | テストは M1 と M11 |  | [flags](flags.md) (済: 45e3b482, 8394e5d1) |
-| FL-03 | 52 の旗が container に渡らない | HIGH・M | M1 | 要 | [flags](flags.md) (急ぎ 2 行済: d1cc2c2c; 全体は 2-1) |
-| FL-04 | 走査器が 4 種類の読み方を見落とす | MEDIUM・M | M1 |  | [flags](flags.md) |
-| FL-05 | 日次の drift 警告の大半が誤り | MEDIUM・S | なし。M1 より先に単独で入れる |  | [flags](flags.md) (実装済: 6d09fb3e; 本番 env で drift が EVENTNEWS_STALE_REGEN の 1 件のみ確認済) |
-| FL-06 | `EVENTNEWS_STALE_REGEN=1` に判定の記録がない | MEDIUM・S | なし | 要 | [flags](flags.md) (手順0済: de4eabba; 配備後 3 日待って盲検裁定) |
-| FL-07 | `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない | LOW・S | なし (テストは M1 と一緒に) |  | [flags](flags.md) (済: 679e561a) |
-| FL-08 | 期日超過の shadow と judging | MEDIUM・L | FL-01、FL-05、FL-06 | 要 | [flags](flags.md) (削除・延長・確定済: bdffecb7..efd52867; 残超過は EVENTNEWS_STALE_REGEN のみ; .env/裁定は安全帯以降) |
-| FL-09 | 本番の値が `.env` にだけある | MEDIUM・S (M1 の 6 に含む) | FL-08 の後 | 要 | [flags](flags.md) |
-| FL-10 | shadow の記録が残らない | MEDIUM・S | M1、FL-08 |  | [flags](flags.md) |
+| FL-03 | 52 の旗が container に渡らない | HIGH・M | M1 | 要 | [flags](flags.md) (済: d1cc2c2c, c6a800fa; 配備・確認済 2026-12-28) |
+| FL-04 | 走査器が 4 種類の読み方を見落とす | MEDIUM・M | M1 |  | [flags](flags.md) (済: b5e22629..43c98a4d; `flag_scan.py` 削除・AST 禁止テスト導入済) |
+| FL-05 | 日次の drift 警告の大半が誤り | MEDIUM・S | なし。M1 より先に単独で入れる |  | [flags](flags.md) (済: 6d09fb3e, e34675ee; 配備済 2026-12-28) |
+| FL-06 | `EVENTNEWS_STALE_REGEN=1` に判定の記録がない | MEDIUM・S | なし | 要 | [flags](flags.md) (手順0配備済: de4eabba, 2026-12-28; 3 日待ち → 2026-12-31 裁定) |
+| FL-07 | `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない | LOW・S | なし (テストは M1 と一緒に) |  | [flags](flags.md) (済: 679e561a, e34675ee) |
+| FL-08 | 期日超過の shadow と judging | MEDIUM・L | FL-01、FL-05、FL-06 | 要 | [flags](flags.md) (削除・延長・確定・配備済: bdffecb7..efd52867, 2026-12-28; 残は個別測定・日待ち) |
+| FL-09 | 本番の値が `.env` にだけある | MEDIUM・S (M1 の 6 に含む) | FL-08 の後 | 要 | [flags](flags.md) (済: aa8dc260, e34675ee; `.env` 冗長 30 行削除・drift=0 確認 2026-12-28) |
+| FL-10 | shadow の記録が残らない | MEDIUM・S | M1、FL-08 |  | [flags](flags.md) (済: 69944f47) |
 | FL-11 | 撤去した shadow の残り (旗の側) | LOW・S | 表と metric は DA-04/05 |  | [flags](flags.md) (済: 12acdd47; data/mlx/sevc_v5_* は凍結扱い) |
-| FL-12 | DB を失うと撤去済みの設定が入る | MEDIUM・M | なし (復元の練習は M5) | 要 | [flags](flags.md) |
-| FL-13 | コードの既定が出荷の挙動と違う | LOW・M (M1 の 6 に含む) | M1、FL-08 |  | [flags](flags.md) |
+| FL-12 | DB を失うと撤去済みの設定が入る | MEDIUM・M | なし (復元の練習は M5) | 要 | [flags](flags.md) (済: 09dfe83b, 11feae6d, 12d5d218; `data/config_initialized.json` 確認済 2026-12-28) |
+| FL-13 | コードの既定が出荷の挙動と違う | LOW・M (M1 の 6 に含む) | M1、FL-08 |  | [flags](flags.md) (済: aa8dc260, c6a800fa) |
 | FL-14 | 読まれるが何も変えない旗が 2 つある | LOW・S | M1 の 6 より前 | 要 | [flags](flags.md) (済: 6861ea3b) |
-| FL-15 | readonly で実行される翻訳が本番と違う旗で動く | MEDIUM・S | なし (M1 の 6 で恒久に直る) |  | [flags](flags.md) (手順1済: 110dbdb1, 配備済 2026-12-27) |
+| FL-15 | readonly で実行される翻訳が本番と違う旗で動く | MEDIUM・S | なし (M1 の 6 で恒久に直る) |  | [flags](flags.md) (済: 110dbdb1, c6a800fa, e34675ee; `readonly` `ident` 確認済 2026-12-28) |
 | DA-01 | `axes_evidence` が常に `{}` で、2 画面が空のまま | HIGH・M | なし | 要 | [data](data.md) |
 | DA-02 | 地政学の救済の shadow が積まれるだけで判定されない | MEDIUM・S | JB-14 (毎時の段の撤去)。再 triage の skip は LM-08。 |  | [data](data.md) |
 | DA-03 | severity_c shadow の指標 (修正済み) | LOW・S | なし |  | [data](data.md) |
@@ -82,8 +82,8 @@
 | DA-16 | 使われない列 | LOW・M | M9 (束の後が楽) | 要 | [data](data.md) |
 | DA-17 | メンバーの無い事象 3 件 | LOW・S | なし (DA-08 の前) |  | [data](data.md) (済: 2026-12-27) |
 | DA-18 | 決定の記録と実体の食い違い 1 件 | LOW・S | DA-24 (同じ原因) | 要 | [data](data.md) (印済: 2026-12-27; 点検確認は 2-2 後) |
-| DA-19 | Web の朝夕ブリーフに速報の節と別チャンネルの行が無い | HIGH・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) (実装済: 8fa32c67, d0eaaaf6; 配備は安全帯で実施) |
-| DA-20 | 状況総括の留保が brief に来ない | LOW・S | DA-19 (同じ画面) | 要 | [data](data.md) (実装済: 5c10cd4e; 配備は安全帯で実施) |
+| DA-19 | Web の朝夕ブリーフに速報の節と別チャンネルの行が無い | HIGH・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) (済: 8fa32c67, d0eaaaf6; 配備済 2026-12-28) |
+| DA-20 | 状況総括の留保が brief に来ない | LOW・S | DA-19 (同じ画面) | 要 | [data](data.md) (済: 5c10cd4e; 配備済 2026-12-28) |
 | DA-21 | 記事の処理で落ちる構造の値 | LOW・S | なし | 要 | [data](data.md) |
 | DA-22 | 同じ記事の複数行を文字列の MAX で畳む | LOW・S | M9 |  | [data](data.md) |
 | DA-23 | 配信しなかった重複が投稿件数に入る | LOW・S | M9 | 要 | [data](data.md) |
