@@ -23,9 +23,8 @@ DEFAULT_MODEL_PATH = Path("config/models/assign_model.json")
 #: 無ければ呼び出し側は base モデル (``load_assign_model``) にそのまま退避する。
 PROBE_MODEL_PATH = Path("config/models/assign_model_probe.json")
 #: probe モデル JSON の ``probe_model`` (特徴量を作った判定器) が無いときの扱い。
-#: 段 1 (False) = 照合せず従来どおり使う + 警告。JSON にキーを足した次のデプロイで True に
-#: 締める (キー無し = None = base へ退避)。コードを先に出して JSON を後にするための 2 段。
-REQUIRE_PROBE_MODEL_KEY = False
+#: assign_model_probe.json へ probe_model を刻印済みのため True に固定 (LM-09 B-2)。
+REQUIRE_PROBE_MODEL_KEY = True
 
 
 @dataclass(frozen=True)

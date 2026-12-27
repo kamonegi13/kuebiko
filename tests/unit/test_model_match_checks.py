@@ -76,21 +76,22 @@ class TestAssignProbeModelMatch:
         _assign_to(monkeypatch, "kuebiko-sft:s23i")
         assert assign_model.load_assign_model_probe(str(path)) is None
 
-    def test_missing_key_is_used_as_before_in_stage_one(
+    def test_missing_key_is_used_when_flag_disabled(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _assign_to(monkeypatch, "kuebiko-sft:s24ci65")
+        monkeypatch.setattr(assign_model, "REQUIRE_PROBE_MODEL_KEY", False)
         path = _write_probe_json(tmp_path / "p.json", probe_model=None)
 
         assert assign_model.load_assign_model_probe(str(path)) is not None
 
-    def test_missing_key_is_refused_once_required(
+    def test_missing_key_is_refused_by_default(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _assign_to(monkeypatch, "gemma4:26b")
-        monkeypatch.setattr(assign_model, "REQUIRE_PROBE_MODEL_KEY", True)
         path = _write_probe_json(tmp_path / "p.json", probe_model=None)
 
+        assert assign_model.REQUIRE_PROBE_MODEL_KEY is True
         assert assign_model.load_assign_model_probe(str(path)) is None
 
     def test_resolve_failure_does_not_stop_assignment(

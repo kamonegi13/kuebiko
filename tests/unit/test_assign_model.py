@@ -150,12 +150,25 @@ class TestModelProbe:
             "proba": [0.0, 0.2, 0.95],
         }
         p = tmp_path / "assign_model_probe.json"
-        p.write_text(json.dumps({"feature_names": names, "threshold": threshold, "trees": [tree]}))
+        p.write_text(
+            json.dumps(
+                {
+                    "feature_names": names,
+                    "threshold": threshold,
+                    "probe_model": "gemma4:26b",
+                    "trees": [tree],
+                }
+            )
+        )
         return p
 
-    def test_probability_reads_the_probe_column(self, tmp_path: Path) -> None:
+    def test_probability_reads_the_probe_column(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.assessment import assign_model
         from src.assessment.assign_model import load_assign_model_probe
 
+        monkeypatch.setattr(assign_model, "resolve_step_model", lambda *_a, **_kw: "gemma4:26b")
         path = self._write(
             tmp_path, list(FEATURE_NAMES_WITH_PROBE), split_on="probe_logit_gemma4_26b"
         )
