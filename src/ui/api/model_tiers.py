@@ -546,9 +546,12 @@ def save_llm_endpoints_api(req: SaveEndpointsRequest) -> dict[str, Any]:
 
     削除ガード: いずれかのティアに割当中の接続先は削除できない (400)。
     """
+    from urllib.parse import urlsplit
+
     from src.storage.config_store import save_config
     from src.tools.llm_endpoints import (
         LLM_ENDPOINTS_CONFIG_KEY,
+        endpoint_api_key,
         invalidate_llm_endpoints_cache,
         load_llm_endpoints,
         validate_llm_endpoints,
@@ -562,7 +565,24 @@ def save_llm_endpoints_api(req: SaveEndpointsRequest) -> dict[str, Any]:
 
     new_names = {str(e.get("name")) for e in req.endpoints}
     invalidate_llm_endpoints_cache()
-    removed = {e.name for e in load_llm_endpoints()} - new_names
+    existing = load_llm_endpoints()
+    existing_by_name = {e.name: e for e in existing}
+    for entry in req.endpoints:
+        name = str(entry.get("name") or "")
+        prev = existing_by_name.get(name)
+        if prev is None:
+            continue
+        old_p = urlsplit(prev.base_url)
+        new_p = urlsplit(str(entry.get("base_url") or ""))
+        old_origin = (old_p.scheme, old_p.hostname, old_p.port)
+        new_origin = (new_p.scheme, new_p.hostname, new_p.port)
+        if old_origin != new_origin and endpoint_api_key(name):
+            raise HTTPException(
+                status_code=400,
+                detail=f"接続先「{name}」の URL を変えるには、先に API キーを削除してください",
+            )
+
+    removed = set(existing_by_name) - new_names
     if removed:
         invalidate_model_tiers_cache()
         in_use = {
