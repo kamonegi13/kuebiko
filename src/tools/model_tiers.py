@@ -564,12 +564,17 @@ def build_llm_for(step: Step, config: AppConfig, *, db_path: Path | None = None)
             f"{step.value} は埋込 step です。resolve_embedding_model を使ってください",
         )
     model_ref = resolve_step_model(step, db_path=db_path)
-    client = _build_client_for_ref(
-        model_ref,
-        spec,
-        config,
-        local_fallback=resolve_local_fallback_model(spec.tier, db_path=db_path),
-        step=step,
+    from src.tools.provenance_client import ProvenanceClient  # 遅延 import (循環回避)
+
+    client: LLMClient = ProvenanceClient(
+        _build_client_for_ref(
+            model_ref,
+            spec,
+            config,
+            local_fallback=resolve_local_fallback_model(spec.tier, db_path=db_path),
+            step=step,
+        ),
+        step,
     )
     # narrative ティアの think 方針 (外部モデル割当 + 設定 auto のときだけ ON)。
     # ローカル割当時は wrapper を掛けない = call site の think=False がそのまま効く。
@@ -629,14 +634,18 @@ def build_llm_for_ref(
     validate_model_name(bare)
     validate_model_name(model_ref)
     _require_allowed_override(model_ref)
+    from src.tools.provenance_client import ProvenanceClient  # 遅延 import (循環回避)
     from src.tools.task_prefix import TaskPrefixClient, prefix_for  # 遅延 import (循環回避)
 
-    built = _build_client_for_ref(
-        model_ref,
-        spec,
-        config,
-        local_fallback=resolve_local_fallback_model(spec.tier),
-        step=step,
+    built: LLMClient = ProvenanceClient(
+        _build_client_for_ref(
+            model_ref,
+            spec,
+            config,
+            local_fallback=resolve_local_fallback_model(spec.tier),
+            step=step,
+        ),
+        step,
     )
     # ⭐ 明示 ref の経路 (評価・教師収穫) も本番と同じ形にする — でないと測った形と
     #    動かす形が食い違う (2026-09-22)。

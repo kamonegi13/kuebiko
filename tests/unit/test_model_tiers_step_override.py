@@ -41,10 +41,13 @@ def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _unwrap(client: Any) -> Any:
-    """課題の接頭辞 wrapper を剥がす (2026-09-22)。どの client が組まれたかを見るため。"""
+    """課題の接頭辞・来歴 wrapper を剥がして内側の client を取り出す。"""
+    from src.tools.provenance_client import ProvenanceClient
     from src.tools.task_prefix import TaskPrefixClient
 
-    return client._inner if isinstance(client, TaskPrefixClient) else client  # noqa: SLF001
+    while isinstance(client, (TaskPrefixClient, ProvenanceClient)):
+        client = client._inner  # noqa: SLF001
+    return client
 
 
 def _cfg() -> Any:

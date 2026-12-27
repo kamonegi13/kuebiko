@@ -22,15 +22,17 @@ from src.tools.openai_compat_client import OpenAICompatClient
 
 
 def _unwrap(client: Any) -> Any:
-    """課題の接頭辞 wrapper を剥がす (2026-09-22)。
+    """課題の接頭辞・来歴 wrapper を剥がす (2026-09-22 / M8)。
 
-    ⭐ `build_llm_for` は SFT 済み step のプロンプトへ課題の印を付けるため
-    `TaskPrefixClient` で包む (src/tools/task_prefix.py)。**どの client が組まれたか**を
-    見るテストは、その 1 枚を剥がしてから判定する。
+    ⭐ `build_llm_for` は `TaskPrefixClient` と `ProvenanceClient` で包む。
+    **どの client が組まれたか**を見るテストは、それらの wrapper を剥がしてから判定する。
     """
+    from src.tools.provenance_client import ProvenanceClient
     from src.tools.task_prefix import TaskPrefixClient
 
-    return client._inner if isinstance(client, TaskPrefixClient) else client  # noqa: SLF001
+    while isinstance(client, (TaskPrefixClient, ProvenanceClient)):
+        client = client._inner  # noqa: SLF001
+    return client
 
 
 def _register(monkeypatch: pytest.MonkeyPatch, *endpoints: LlmEndpoint) -> None:

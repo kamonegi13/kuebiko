@@ -1,0 +1,141 @@
+"""M8 / LM-13: 呼び出しの来歴 (provenance.py / ProvenanceClient) のテスト。"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import TypeVar
+
+import pytest
+from pydantic import BaseModel
+
+from src.storage import config_store
+from src.storage.db_backend import connect as _real_connect
+from src.tools.llm_client import LLMClient, LLMResponse
+from src.tools.model_tiers import Step
+from src.tools.provenance import (
+    CallProvenance,
+    capture_sent,
+    compute_prompt_sha,
+    current_call,
+    invalidate_rubric_version_cache,
+    last_response_stats,
+    prompt_scope,
+    record_response_stats,
+    watch_response_stats,
+)
+from src.tools.provenance_client import ProvenanceClient
+from src.tools.task_prefix import TaskPrefixClient, with_task_prefix
+
+_T = TypeVar("_T", bound=BaseModel)
+
+
+class _DummyOut(BaseModel):
+    value: str
+
+
+class _RecordingLLM(LLMClient):
+    def __init__(self, model_name: str = "kuebiko-sft:s27det28c") -> None:
+        self._model = model_name
+        self.seen_calls: list[CallProvenance | None] = []
+        self.prompts: list[tuple[str, str | None]] = []
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    async def generate(
+        self,
+        prompt: str,
+        system: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 100,
+        think: bool | None = None,
+    ) -> LLMResponse:
+        self.seen_calls.append(current_call())
+        self.prompts.append((prompt, system))
+        record_response_stats("hello world  ")
+        return LLMResponse(text="ok", model=self._model)
+
+    async def generate_structured(
+        self,
+        prompt: str,
+        schema: type[_T],
+        system: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 100,
+        think: bool | None = None,
+        max_attempts: int = 1,
+    ) -> _T:
+        self.seen_calls.append(current_call())
+        self.prompts.append((prompt, system))
+        return schema.model_validate({"value": "ok"})
+
+
+@pytest.mark.asyncio
+async def test_sha_includes_task_marker() -> None:
+    """TaskPrefixClient の内側に ProvenanceClient があり、sha は印付与後の値になる。"""
+    inner = _RecordingLLM("kuebiko-sft:s27det28c")
+    prov_client = ProvenanceClient(inner, Step.ARTICLE_SUMMARY)
+    wrapped = TaskPrefixClient(prov_client, Step.ARTICLE_SUMMARY)
+
+    raw_prompt = "記事を要約してください"
+    expected_sent = with_task_prefix(raw_prompt, Step.ARTICLE_SUMMARY, inner.model)
+    assert expected_sent != raw_prompt  # 印が付く前提
+
+    with prompt_scope("briefing/summarizer.j2"), capture_sent() as sent:
+        await wrapped.generate(raw_prompt)
+
+    assert len(sent) == 1
+    assert sent[0].prompt == expected_sent
+    assert sent[0].provenance.prompt_sha == compute_prompt_sha(expected_sent)
+    assert sent[0].provenance.prompt_sha != compute_prompt_sha(raw_prompt)
+    assert sent[0].provenance.prompt_ref == "briefing/summarizer.j2"
+    assert sent[0].provenance.step == Step.ARTICLE_SUMMARY.value
+    assert inner.seen_calls == [sent[0].provenance]
+    assert current_call() is None
+
+
+@pytest.mark.asyncio
+async def test_capture_sent_collects_calls_across_gather() -> None:
+    """asyncio.gather / wait_for 越しの並列呼び出しでも同じ capture_sent list に集まる。"""
+    inner = _RecordingLLM("gemma4:26b")
+    client = ProvenanceClient(inner, Step.TRIAGE)
+
+    async def _one(i: int) -> None:
+        await asyncio.wait_for(client.generate(f"p-{i}", system=f"sys-{i}"), timeout=5.0)
+
+    with prompt_scope("inline:article_triage"), capture_sent() as sent:
+        await asyncio.gather(_one(1), _one(2), _one(3))
+
+    assert len(sent) == 3
+    assert {s.prompt for s in sent} == {"p-1", "p-2", "p-3"}
+    assert all(s.provenance.prompt_ref == "inline:article_triage" for s in sent)
+    for s in sent:
+        assert s.provenance.prompt_sha == compute_prompt_sha(s.prompt, s.system)
+
+
+@pytest.mark.asyncio
+async def test_prompt_scope_resolves_rubric_version_and_response_stats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "prov.db"
+    monkeypatch.setattr(config_store, "_backend_connect", lambda _p=None: _real_connect(db))
+    invalidate_rubric_version_cache()
+    v1 = config_store.save_config("summarizer_rubric", {"v": 1}, note="v1", db_path=db)
+
+    inner = _RecordingLLM("gemma4:26b")
+    client = ProvenanceClient(inner, Step.ARTICLE_SUMMARY)
+    with (
+        prompt_scope("briefing/summarizer.j2", "summarizer_rubric"),
+        capture_sent() as sent,
+        watch_response_stats(),
+    ):
+        await asyncio.wait_for(client.generate("body"), timeout=5.0)
+        stats = last_response_stats()
+
+    assert sent[0].provenance.prompt_ref == f"briefing/summarizer.j2|summarizer_rubric:v{v1}"
+    assert stats is not None
+    assert stats.raw_chars == len("hello world  ")
+    assert stats.whitespace_chars == 3
+    assert current_call() is None

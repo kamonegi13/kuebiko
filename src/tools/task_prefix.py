@@ -322,11 +322,17 @@ class TaskPrefixClient(LLMClient):
             return self
         cached = self._by_step.get(step)
         if cached is None:
-            cached = (
-                self._rebuild(step)
-                if self._rebuild is not None
-                else TaskPrefixClient(self._inner, step)
-            )
+            if self._rebuild is not None:
+                cached = self._rebuild(step)
+            else:
+                from src.tools.provenance_client import ProvenanceClient
+
+                inner = (
+                    self._inner.with_step(step)
+                    if isinstance(self._inner, ProvenanceClient)
+                    else self._inner
+                )
+                cached = TaskPrefixClient(inner, step)
             self._by_step[step] = cached
         return cached
 
