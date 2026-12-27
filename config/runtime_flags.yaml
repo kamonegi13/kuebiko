@@ -586,12 +586,12 @@ flags:
   decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
   doc: コード (src/prompts/registry.py)
 - name: HEALTH_FINDINGS
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
   state: judging
   decide_by: '2027-01-11'
-  decision: 'M3 移行完了後に 1 へ切替、3 日 #ops 確認のうえ旧 heartbeat 文字列と旗を削除 (jobs M3 移行の順 5-6)'
+  decision: '2026-12-28 W-1-5-28 で 1 へ切替。3 日 #ops 確認のうえ旧 heartbeat 文字列と旗を削除 (jobs M3 移行の順 5-6)'
   evidence_source: table:health_findings
   judge_cmd: 'manual: jobs M3 移行の順 5'
   doc: docs/design/coherence_1227/02_detail/jobs.md (M3)

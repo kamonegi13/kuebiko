@@ -129,7 +129,7 @@ def test_ack_manual_resolve_and_purge(tmp_path: Path) -> None:
 
 def test_health_findings_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HEALTH_FINDINGS", raising=False)
-    assert health_findings_enabled() is False
+    assert health_findings_enabled() is True
     monkeypatch.setenv("HEALTH_FINDINGS", "1")
     assert health_findings_enabled() is True
     monkeypatch.setenv("HEALTH_FINDINGS", "0")

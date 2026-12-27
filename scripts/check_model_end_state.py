@@ -14,8 +14,13 @@ import json
 import sys
 import urllib.request
 from datetime import date
+from pathlib import Path
 
-from src.tools.model_end_state import find_violations
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from src.tools.model_end_state import find_violations  # noqa: E402
 
 _TIMEOUT_SECONDS = 10
 

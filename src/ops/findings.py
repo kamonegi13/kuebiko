@@ -33,8 +33,8 @@ RESOLVED_RETENTION_DAYS = 90
 
 
 def health_findings_enabled() -> bool:
-    """heartbeat の文面を M3 の所見から生成するか (HEALTH_FINDINGS=1)。"""
-    return env.flag("HEALTH_FINDINGS", "0").strip().lower() in ("1", "true", "yes", "on")
+    """heartbeat の文面を M3 の所見から生成するか (HEALTH_FINDINGS=1、W-1-5-28 で 1 に切替)。"""
+    return env.flag("HEALTH_FINDINGS", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def source_sid(source_key: str) -> str:
