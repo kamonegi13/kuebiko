@@ -459,7 +459,7 @@ kuebiko/
   不変条件は `tests/unit/test_event_time_anchor.py` が固定する。
   **時間尺度を変えてデータ源を再利用するときは、必ず時刻意味論を再検証する** —
   週次 8 週窓では均されて見えない歪みが、日次窓では支配的になる。
-- **本番コンテナ (kuebiko) を `docker stop` / `docker compose stop` しない。** GPU を空けるときはジョブだけを止める (`scripts/gpu_window/pstop.py`、停止には必ず期限を付ける)。コンテナの停止が要る作業は利用者の承認を取り、終わりの時刻を先に伝える。
+- **本番コンテナ (kuebiko) を `docker stop` / `docker compose stop` しない。** GPU を空けるときは `scripts/prod_pause.sh` (M4。`pstop.py` を置き換える) でジョブだけを止める。停止には必ず期限が付く (`data/maintenance_pause.json` の `until_epoch`、最長 4 時間)。デプロイは `scripts/deploy_app.sh`。コンテナの停止が要る作業は利用者の承認を取り、終わりの時刻を先に伝える。
 - **事象のメンバー行 (`event_item_members`) と `event_items.merged_into` を書き換える操作は `src/ui/services/eventnews_merge_undo.py` と `scripts/retro_split_events.py` だけを通す** (SQL で直接書き換えると `event_merge_decisions.undone_at` に印が付かず、毎時の統合で再び結ばれる)。
 - **デプロイは app service 限定で** (2026-07-05): `docker compose up -d --build` を全 service に
   かけると **tunnel が毎回再作成され quick tunnel の URL が変わる** (→ 毎デプロイ ops に
@@ -853,6 +853,6 @@ PIR each に section + 上位 3 article + LLM 1-2 文要点 で集約、brief ch
 - **引き継ぎ**: 作業の途中でツールを替えるときは、進捗・次の一手・未決を `docs/handoff/` か `data/eval/` の進捗ファイルに書いてから替える。口頭の合意で済ませない。
 - **競合の回避**: 同じファイルを両方のツールで同時に編集しない。**他者の未コミットの変更 (`git status` の `M` / `??`) は触らない・`git add` しない**。コミットは自分が変えたファイルだけを名指しで add する。
 - **コミット**: `<type>: <description>` (feat / fix / refactor / docs / test / chore / perf / ci)。末尾に実際に書いたツールとモデル名の `Co-Authored-By` を付ける。**秘密・`data/`・`.env` を含めない**。
-- **本番への操作** (デプロイ・旗の値・モデル割当・push・外部への送信) は、利用者の承認の後に行う。デプロイは §7 の「app service 限定」「安全な時間帯」に従う。
+- **本番への操作** (デプロイ・旗の値・モデル割当・push・外部への送信) は、利用者の承認の後に行う。停止とデプロイの規則は §7。
 - **検証**: コミット前に `uv run ruff check` / `uv run mypy src/` / `uv run pytest tests/unit`、フロントは `cd frontend && npx tsc --noEmit && npx vitest run`。
 - **DB の読み取り**: `docker exec postgres psql -U kuebiko -d kuebiko` で読むときは**必ず先頭に `SET statement_timeout='20s';`** を付ける (重い SELECT が起動時の DDL と収集を止めた事故あり)。本番の DB・設定は、依頼がない限り読み取りだけにする。
