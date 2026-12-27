@@ -92,7 +92,7 @@ function matchesEvent(
   if (q.pir && !includesCi(item.entities?.pir, q.pir)) return false;
   if (q.affected_vendor) {
     const n = q.affected_vendor.trim().toLowerCase();
-    if (!item.vendors?.some((v) => v.toLowerCase().includes(n))) return false;
+    if (n && !item.vendors?.some((v) => v.toLowerCase() === n)) return false;
   }
   if (q.entity_type && q.entity_value) {
     if (!includesCi(item.entities?.[q.entity_type], q.entity_value)) return false;

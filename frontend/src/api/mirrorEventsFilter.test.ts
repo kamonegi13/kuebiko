@@ -75,13 +75,15 @@ describe("filterMirrorEvents", () => {
     expect(filterMirrorEvents(items, { cve: "cve-2026-1" }).items.map((i) => i.id)).toEqual(["a"]);
   });
 
-  it("affected_vendor は vendor/product の部分一致", () => {
+  it("vendor match is exact", () => {
     const items = [
       item({ id: "a", vendors: ["Fortinet", "FortiOS"] }),
-      item({ id: "b", vendors: ["Cisco"] }),
+      item({ id: "b", vendors: ["Linux"] }),
+      item({ id: "c", vendors: ["Linux Kernel"] }),
     ];
-    const { items: out } = filterMirrorEvents(items, { affected_vendor: "forti" });
-    expect(out.map((i) => i.id)).toEqual(["a"]);
+    expect(filterMirrorEvents(items, { affected_vendor: "fortinet" }).items.map((i) => i.id)).toEqual(["a"]);
+    expect(filterMirrorEvents(items, { affected_vendor: "forti" }).items).toEqual([]);
+    expect(filterMirrorEvents(items, { affected_vendor: "linux" }).items.map((i) => i.id)).toEqual(["b"]);
   });
 
   it("min_independent_sources は下限として効く", () => {
