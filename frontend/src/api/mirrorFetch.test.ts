@@ -433,6 +433,26 @@ describe("一覧の全件ファイル", () => {
     const r = await fetch("/api/v1/articles?status=draft&limit=30");
     expect(r.status).toBe(501);
   });
+
+  test("article facets are served from the full list", async () => {
+    served["/data/articles.json"] = {
+      articles: [
+        fixtureArticle({ id: 1, title: "CVE advisory", category: "vulnerability", summary: "s1" }),
+        fixtureArticle({ id: 2, title: "Breach report", category: "breach", summary: "s2" }),
+      ],
+      count: 2,
+    };
+    const byCat = await fetch("/api/v1/articles?category=vuln&status=posted&limit=30");
+    expect(byCat.status).toBe(200);
+    const catBody = (await byCat.json()) as { articles: Array<{ id: number }> };
+    expect(catBody.articles.map((a) => a.id)).toEqual([1]);
+
+    const widget = await fetch("/api/v1/articles?status=posted&limit=5&include_summary=1");
+    expect(widget.status).toBe(200);
+    const widgetBody = (await widget.json()) as { articles: Array<{ id: number; summary?: string }> };
+    expect(widgetBody.articles.map((a) => a.id)).toEqual([1, 2]);
+    expect(widgetBody.articles[0].summary).toBe("s1");
+  });
 });
 
 async function hashOf(s: string): Promise<string> {

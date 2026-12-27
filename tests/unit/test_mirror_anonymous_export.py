@@ -218,14 +218,12 @@ class TestFrontendQueryStringParity:
     (2026-10-04 に news_feed widget と SIR Spotlight 一覧がこの不一致で壊れていた)。
     """
 
-    def test_news_feed_widget_default_query_is_exported(self) -> None:
-        # Arrange — frontend/src/pages/dashboard/widgets/articles.tsx の
-        # ArticleFeedWidget は status="posted" 固定、config 未指定時は defaultConfig
-        # ({mode: "summary", per: 5}) により limit=5 + include_summary=1 を送る。
+    def test_news_feed_widget_default_query_is_served_from_articles_json(self) -> None:
+        # SF-34: /api/v1/articles?... は SCREEN_ENDPOINTS に置かず、絞り込み済みの
+        # articles.json から mirrorFetch (fallbackArticles) が組み立てる。
         from export_mirror import SCREEN_ENDPOINTS
 
-        # Act / Assert
-        assert "/api/v1/articles?status=posted&limit=5&include_summary=1" in SCREEN_ENDPOINTS
+        assert "/api/v1/articles?status=posted&limit=5&include_summary=1" not in SCREEN_ENDPOINTS
 
     def test_spotlight_list_default_query_is_exported(self) -> None:
         # Arrange — frontend/src/api/spotlight.ts の spotlightApi.list() 既定は
@@ -485,3 +483,24 @@ def test_article_detail_drops_note_and_discord_ids() -> None:
     # 入力 dict は変更しない (immutable)
     assert "note" in raw
     assert "discord_message_id" in raw["article"]
+
+
+def test_every_listed_article_has_a_detail_and_is_not_analysis_only() -> None:
+    """SF-34: SCREEN_ENDPOINTS drops /api/v1/articles?... and members carry has_detail."""
+    import export_mirror as em
+
+    assert not any(ep.startswith("/api/v1/articles") for ep in em.SCREEN_ENDPOINTS)
+    assert not hasattr(em, "_ARTICLE_CATEGORIES")
+    assert not hasattr(em, "_ARTICLE_SEVERITY_QUERIES")
+
+    detail = {
+        "id": "ev-1",
+        "members": [
+            {"article_id": "a-in-window", "title": "In"},
+            {"article_id": "a-old-or-analysis", "title": "Out"},
+        ],
+    }
+    annotated = em._annotate_event_member_details(detail, {"a-in-window"})
+    assert [m["has_detail"] for m in annotated["members"]] == [True, False]
+    # 入力 dict は変更しない
+    assert "has_detail" not in detail["members"][0]

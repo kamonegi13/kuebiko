@@ -112,36 +112,6 @@ _COUNTRY_DRILLDOWN_CAP = 80
 #: 少なく返す** 実装になり、利用者からは違いが見えない。写せる組み合わせだけを
 #: そのまま持ち、外れたら 501 = 「写しに含まれていません」と出す。
 #: ⚠ 語彙 (vocabularies) の値ではなく、**画面の選択肢** に合わせる。
-#: 画面はカテゴリ群 (vuln / threat / incident_breach) も同じ引数で送るため、
-#: 語彙だけ見て並べると実際に押される値と噛み合わない (実測でずれた)。
-#: SSoT は frontend/src/components/news/facets.tsx の useFacetOptions。
-_ARTICLE_CATEGORIES = (
-    "vuln",
-    "threat",
-    "incident_breach",
-    "vulnerability",
-    "breach",
-    "malware",
-    "apt",
-    "geopolitical",
-    "policy",
-    "research",
-    "advisory",
-)
-#: 深刻さ・関連性・戦略上の重みの 3 独立 facet (2026-10-04)。旧 _ARTICLE_LEVEL_FILTERS
-#: (level_filter=top/notable/relevant の 1 本化 facet) は画面側がもう送らないため
-#: 置き換えた (SSoT は frontend/src/components/news/facets.tsx の MIN_SEVERITY_OPTS /
-#: SeverityFacetControls)。単独選択の組み合わせだけを写す (爆発を避ける):
-#: 深刻さ単独 (S3/S2/S1) / 関連性ありのみ単独 / 旧 notable・relevant 相当の 2 facet 組み合わせ。
-_ARTICLE_SEVERITY_QUERIES = (
-    "min_severity=S3",
-    "min_severity=S2",
-    "min_severity=S1",
-    "relevant_only=1",
-    "min_severity=S2&include_strategic=1",  # 旧 level_filter=notable 相当
-    "min_severity=S1&relevant_only=1",  # 旧 level_filter=relevant 相当
-)
-
 #: 期間の選択肢 (frontend/src/state/filters.ts の FilterState と対)。
 _TIMES = ("7", "30", "90", "365")
 
@@ -204,16 +174,9 @@ SCREEN_ENDPOINTS: tuple[str, ...] = (
     # (/actors/sync、レビューキュー) は匿名公開のため書き出さない (2026-10-04)。
     "/api/v1/actors",
     "/api/v1/actors/observed-summary",
-    # ニュース検索 (既定 + 列挙できる facet 1 段)
-    "/api/v1/articles?status=posted&limit=30",
-    *(f"/api/v1/articles?category={c}&status=posted&limit=30" for c in _ARTICLE_CATEGORIES),
-    *(f"/api/v1/articles?{qs}&status=posted&limit=30" for qs in _ARTICLE_SEVERITY_QUERIES),
-    # ダッシュボードの「記事フィード」widget (news_feed) の既定設定 (defaultConfig:
-    # {mode: "summary", per: 5}、絞り込みは未指定) が実際に送る query。他の facet
-    # 組み合わせとは limit/include_summary だけが違うため別行で持つ
-    # (frontend/src/pages/dashboard/widgets/articles.tsx の articlesApi.list 呼び出しと
-    # 一字一句同じ順序・値でなければハッシュが合わない)。
-    "/api/v1/articles?status=posted&limit=5&include_summary=1",
+    # ⚠ 記事一覧 (/api/v1/articles?...) は SF-34 で SCREEN_ENDPOINTS から撤去。
+    # 期間外と analysis_only の混入を防ぐため、写しは articles.json (絞り込み済み全件) から
+    # mirrorFetch の fallbackArticles が組み立てる。
     # ⚠ 事象ニュース (/api/v1/eventnews) は exact-query キャッシュを持たない。
     # 写しでは fetchEventNews() が MIRROR 時に fetchEventNewsStatic() (eventnews.json
     # 全件 + filterMirrorEvents のブラウザ内絞り込み) へ直接分岐し、この一覧 API を
@@ -627,6 +590,22 @@ def _eventnews_filter_tags(detail: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _annotate_event_member_details(
+    detail: dict[str, Any], detail_ids: set[str] | frozenset[str]
+) -> dict[str, Any]:
+    """SF-34: 事象の構成記事に articles shards 内の有無 (has_detail) を付ける。"""
+    members = detail.get("members")
+    if not isinstance(members, list):
+        return dict(detail)
+    annotated = [
+        {**m, "has_detail": str(m.get("article_id") or "") in detail_ids}
+        if isinstance(m, dict)
+        else m
+        for m in members
+    ]
+    return {**detail, "members": annotated}
+
+
 def _fetch_articles(client: httpx.Client, days: int, cap: int) -> list[dict[str, Any]]:
     """記事一覧を窓のぶん全件集める (offset で辿る)。
 
@@ -945,6 +924,7 @@ def main() -> int:
                 continue
             # 焦点 (2026-10-24 F0) は運用画面だけの内部表現。匿名公開の写しには出さない
             public_detail = {k: v for k, v in detail.items() if k != "focus"}
+            public_detail = _annotate_event_member_details(public_detail, set(article_details))
             event_details[eid] = _gate(public_detail, f"eventnews/{eid}")
             enriched.append({**e, **_eventnews_filter_tags(detail)})
 
