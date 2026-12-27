@@ -499,3 +499,19 @@ async def test_ident_mode_resumable_saves_no_garbled_chunk(
             FakeLLM(responses=[_CVE_OUT]), _CVE_SRC, article_id="a", store=store
         )
     assert store.rows == {}
+
+
+def test_word_loop_is_broken() -> None:
+    from src.cti.body_translator import broken_translation_reason
+
+    src = "The legacy product has been retired by the vendor."
+    looped = "この旧製品はベンダーにより" + ("退役" * 25)
+    assert broken_translation_reason(src, looped) == "同じ語のくり返し"
+
+
+def test_loop_in_source_is_allowed() -> None:
+    from src.cti.body_translator import broken_translation_reason
+
+    src = "Banner line:\n" + ("=-" * 25) + "\nEnd."
+    out = "バナー行:\n" + ("=-" * 25) + "\n終了。"
+    assert broken_translation_reason(src, out) is None
