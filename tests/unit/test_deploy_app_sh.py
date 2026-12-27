@@ -28,6 +28,9 @@ def _init_main_repo(repo: Path) -> None:
         ["git", "config", "user.email", "t@e"], cwd=repo, check=True, capture_output=True
     )
     (repo / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    (repo / ".env").write_text(
+        "DISCORD_WEBHOOK_OPS=https://discord.example/fake-ops-token\n", encoding="utf-8"
+    )
     subprocess.run(["git", "add", "docker-compose.yml"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
 
@@ -224,5 +227,42 @@ def test_captures_logs_before_up(tmp_path: Path) -> None:
         gz_files = list((repo / "data" / "logs" / "deploy").glob("*.log.gz"))
         assert len(gz_files) == 1
         assert (repo / "data" / "deploy_app_last.json").is_file()
+    finally:
+        app.close()
+
+
+def test_refuses_missing_webhook_key_in_dotenv(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_main_repo(repo)
+    (repo / ".env").write_text("OTHER_SECRET=do-not-print-me\n", encoding="utf-8")
+    dock = _make_fake_docker(tmp_path / "bin")
+    app = _FakeApp()
+    try:
+        res = _run_deploy(repo, dock, app.url, "--check")
+        assert res.returncode == 2
+        combined = res.stdout + res.stderr
+        assert "DISCORD_WEBHOOK_" in combined
+        assert "do-not-print-me" not in combined
+    finally:
+        app.close()
+
+
+def test_refuses_deploy_from_worktree(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_main_repo(repo)
+    wt = tmp_path / "wt"
+    subprocess.run(
+        ["git", "worktree", "add", "-b", "wt-branch", str(wt)],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    (wt / ".env").write_text("DISCORD_WEBHOOK_OPS=https://discord.example/x\n", encoding="utf-8")
+    dock = _make_fake_docker(tmp_path / "bin")
+    app = _FakeApp()
+    try:
+        res = _run_deploy(wt, dock, app.url, "--check", "--allow-dirty")
+        assert res.returncode == 10
+        assert "worktree" in (res.stdout + res.stderr)
     finally:
         app.close()
