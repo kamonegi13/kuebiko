@@ -97,6 +97,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "LATE_BODY_PROMOTE",
         "LEDGER_REASSESS_HOURLY",
         "LEDGER_REASSESS_HOURLY_CAP",
+        "LEDGER_REFRESH_GATE",
         "LEDGER_SEED_E2",
         "LLM_LOCAL_FALLBACK",
         "LLM_REPORT_DATE_TZ",

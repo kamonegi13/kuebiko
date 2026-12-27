@@ -763,7 +763,8 @@ class TestStageD:
 
 
 class TestRefreshLedgerAssignments:
-    def test_assignment_only_no_llm_no_revision(self, tmp_path: Path) -> None:
+    @pytest.mark.asyncio
+    async def test_assignment_only_no_llm_no_revision(self, tmp_path: Path) -> None:
         # auto-trigger 用の軽量リフレッシュ: 証拠は載るが revision は増えない (評価は定時のみ)
         from src.assessment.stateful import refresh_ledger_assignments
 
@@ -793,13 +794,119 @@ class TestRefreshLedgerAssignments:
 
         store.add_revision(_rev(sit.situation_id, delta="opened", created_at=_now().isoformat()))
 
-        assigned = refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now())
+        assigned = await refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now())
 
         assert assigned == 1
         assert "a-new" in store.evidence_ids_by_situation([sit.situation_id])[sit.situation_id]
         latest = store.latest_revision(sit.situation_id)
         assert latest is not None
         assert latest.rev == 1  # revision は増えない (LLM 評価なし)
+
+    @staticmethod
+    def _seed_rule_match(tmp_path: Path) -> tuple[Path, RunHistoryRepository, SituationStore, str]:
+        from tests.unit.test_situation_ledger import _rev
+
+        db = tmp_path / "rf_gate.db"
+        repo = RunHistoryRepository(db_path=db)
+        store = SituationStore(db_path=db)
+        run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="t", dry_run=True))
+        repo.add_article(
+            ArticleRecord(
+                run_id=run_id,
+                article_id="a-mismatch",
+                title="全く無関係な話題だが同じアンカーを持つ記事",
+                url="https://x/a-mismatch",
+                importance="high",
+                status="posted",
+                summary="別の話題の要約。",
+            )
+        )
+        repo.add_article_entities("a-mismatch", [("cve", "CVE-2026-9999")])
+        sit = store.open_situation(
+            title="SharePoint RCE の悪用",
+            domain="cyber_incident",
+            anchors=frozenset({"cve:CVE-2026-9999"}),
+            pir_ids=(),
+            now_iso=_now().isoformat(),
+        )
+        store.add_revision(_rev(sit.situation_id, delta="opened", created_at=_now().isoformat()))
+        return db, repo, store, sit.situation_id
+
+    @pytest.mark.asyncio
+    async def test_refresh_assignments_drop_gated_rule_match(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.assessment import stateful as stateful_mod
+        from src.assessment.stateful import refresh_ledger_assignments
+
+        db, repo, store, sid = self._seed_rule_match(tmp_path)
+        monkeypatch.setenv("LEDGER_REFRESH_GATE", "1")
+
+        async def _drop_all(
+            **kwargs: Any,
+        ) -> tuple[dict[str, list[str]], dict[str, str], list[Any]]:
+            return {}, {}, []
+
+        monkeypatch.setattr(stateful_mod, "_apply_assign_gate", _drop_all)
+
+        assigned = await refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now())
+
+        assert assigned == 0
+        assert "a-mismatch" not in store.evidence_ids_by_situation([sid]).get(sid, set())
+
+    @pytest.mark.asyncio
+    async def test_refresh_shadow_records_but_keeps(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.assessment import stateful as stateful_mod
+        from src.assessment.stateful import refresh_ledger_assignments
+
+        db, repo, store, sid = self._seed_rule_match(tmp_path)
+        monkeypatch.setenv("LEDGER_REFRESH_GATE", "shadow")
+
+        async def _drop_all(
+            **kwargs: Any,
+        ) -> tuple[dict[str, list[str]], dict[str, str], list[Any]]:
+            return {}, {}, []
+
+        monkeypatch.setattr(stateful_mod, "_apply_assign_gate", _drop_all)
+        recorded: list[tuple[str, dict[str, Any]]] = []
+        real_info = stateful_mod._log.info
+
+        def _capture(event: str, **kw: Any) -> Any:
+            recorded.append((event, kw))
+            return real_info(event, **kw)
+
+        monkeypatch.setattr(stateful_mod._log, "info", _capture)
+
+        assigned = await refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now())
+
+        assert assigned == 1
+        assert "a-mismatch" in store.evidence_ids_by_situation([sid])[sid]
+        would_drop = [kw for ev, kw in recorded if ev == "ledger_refresh_gate_would_drop"]
+        assert len(would_drop) == 1
+        assert would_drop[0]["situation_id"] == sid
+        assert would_drop[0]["article_id"] == "a-mismatch"
+
+    @pytest.mark.asyncio
+    async def test_refresh_keeps_assignment_when_embedding_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.assessment import stateful as stateful_mod
+        from src.assessment.stateful import refresh_ledger_assignments
+
+        db, repo, store, sid = self._seed_rule_match(tmp_path)
+        monkeypatch.setenv("LEDGER_REFRESH_GATE", "1")
+
+        async def _boom(*_a: Any, **_kw: Any) -> Any:
+            raise RuntimeError("ollama down")
+
+        monkeypatch.setattr(stateful_mod, "_gate_vectors", _boom)
+
+        assigned = await refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now())
+
+        assert assigned == 1
+        assert "a-mismatch" in store.evidence_ids_by_situation([sid])[sid]
 
 
 class TestRehydrateForProjection:
@@ -1073,7 +1180,7 @@ class TestReassessmentQueue:
             now_iso=_now().isoformat(),
         )
         store.add_revision(_rev(sit.situation_id, delta="opened", created_at=_now().isoformat()))
-        assert refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now()) == 1
+        assert await refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now()) == 1
 
         inc = _WireIncremental(
             evidence=[
@@ -1153,7 +1260,7 @@ class TestReassessmentQueue:
             now_iso=_now().isoformat(),
         )
         store.add_revision(_rev(newer.situation_id, delta="opened", created_at=_now().isoformat()))
-        assert refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now()) == 2
+        assert await refresh_ledger_assignments(repo=repo, store=store, db_path=db, now=_now()) == 2
 
         inc = _WireIncremental(
             evidence=[_WireIncEvidence(article_id="a-1", excerpt="拡大", polarity="supports")],

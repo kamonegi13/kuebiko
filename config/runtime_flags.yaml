@@ -740,6 +740,16 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: LEDGER_REFRESH_GATE
+  code_default: shadow
+  prod_expected: shadow
+  values: off|shadow|1
+  state: shadow
+  decide_by: '2027-01-15'
+  evidence_source: shadow_event:ledger_refresh_gate_would_drop
+  judge_cmd: 'manual: docs/design/coherence_1227/02_detail/analysis.md AN-21'
+  decision: 毎時 refresh_ledger_assignments での規則割当に assign_gate を影で当て、3 日 (約 150 件) 観察後に 1 を判定 (AN-21)
+  doc: docs/design/coherence_1227/02_detail/analysis.md
 - name: LEDGER_SEED_E2
   code_default: '1'
   prod_expected: '1'

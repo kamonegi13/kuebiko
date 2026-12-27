@@ -132,7 +132,7 @@ async def maybe_trigger_daily_synthesis(
             from src.assessment.stateful import refresh_ledger_assignments
 
             db = Path("data/run_history.db")
-            assigned = refresh_ledger_assignments(
+            assigned = await refresh_ledger_assignments(
                 repo=repo, store=SituationStore(db_path=db), db_path=db, now=base_now
             )
             _log.info("synthesis_auto_trigger_ledger_only", assigned=assigned)

@@ -80,6 +80,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "host_wait",
     # 12-27: JB-10 遮断記事の決定論の被害国補完 (DENIED_DETERMINISTIC_FILL)
     "denied_victim_fill_shadow",
+    # 12-28: AN-21 毎時 refresh での割当関門 (LEDGER_REFRESH_GATE=shadow)
+    "ledger_refresh_gate_would_drop",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

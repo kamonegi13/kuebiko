@@ -863,7 +863,20 @@ def _final_delta(
     return base
 
 
-def refresh_ledger_assignments(
+_REFRESH_GATE_ENV = "LEDGER_REFRESH_GATE"
+
+
+def _refresh_gate_mode() -> str:
+    """毎時 refresh_ledger_assignments の assign_gate モード (off | shadow | 1)。"""
+    raw = env.flag(_REFRESH_GATE_ENV, "shadow").strip().lower()
+    if raw in ("0", "off", "false", "no"):
+        return "off"
+    if raw in ("1", "on", "true", "yes"):
+        return "1"
+    return "shadow"
+
+
+async def refresh_ledger_assignments(
     *,
     repo: RunHistoryRepository,
     store: SituationStore,
@@ -897,9 +910,16 @@ def refresh_ledger_assignments(
     # 吸着の再発防止 (段A、収穫は harvest_standing_evidence 専用経路)。
     sit_keys = [build_situation_keys(r) for r in situations if r.kind != STANDING_KIND]
     already = store.assigned_article_ids()
-    assigned = 0
-    reopened_seen: set[str] = set()
     anchor_run = StrongAnchorRun(store)
+
+    new_by_sid: dict[str, list[str]] = {}
+    assigned_by_aid: dict[str, str] = {}
+    art_keys_by_id: dict[str, ArticleKeys] = {}
+    sit_by_id: dict[str, SituationRow] = {r.situation_id: r for r in situations}
+    pool_by_id: dict[str, Mapping[str, object]] = {
+        str(a.get("article_id", "")): a for a in pool if a.get("article_id")
+    }
+
     for a in pool:
         aid = str(a.get("article_id", ""))
         if not aid or aid in already:
@@ -917,16 +937,59 @@ def refresh_ledger_assignments(
         if matched is None:
             continue
         sit, by = matched
-        if store.record_assignment(
-            situation_id=sit.row.situation_id, article_id=aid, added_at=now_iso, assigned_by=by
-        ):
-            assigned += 1
+        new_by_sid.setdefault(sit.row.situation_id, []).append(aid)
+        assigned_by_aid[aid] = by
+        art_keys_by_id[aid] = art
+
+    final_by_sid = new_by_sid
+    final_by_aid = assigned_by_aid
+    gate_mode = _refresh_gate_mode()
+    if new_by_sid and gate_mode != "off":
+        gated_by_sid, gated_by_aid, _ = await _apply_assign_gate(
+            new_by_sid=new_by_sid,
+            assigned_by_aid=assigned_by_aid,
+            unassigned=[],
+            pool_by_id=pool_by_id,
+            situation_titles={r.situation_id: r.title for r in situations},
+            repo=repo,
+            art_keys=art_keys_by_id,
+            sit_keys={k.row.situation_id: k for k in sit_keys},
+            store=store,
+        )
+        if gate_mode == "shadow":
+            for sid, aids in new_by_sid.items():
+                kept_set = set(gated_by_sid.get(sid, ()))
+                for aid in aids:
+                    if aid not in kept_set:
+                        _log.info(
+                            "ledger_refresh_gate_would_drop",
+                            situation_id=sid,
+                            article_id=aid,
+                            assigned_by=assigned_by_aid.get(aid, ""),
+                        )
+        else:
+            final_by_sid = gated_by_sid
+            final_by_aid = gated_by_aid
+
+    assigned = 0
+    reopened_seen: set[str] = set()
+    for sid, aids in final_by_sid.items():
+        if not aids:
+            continue
+        for aid in aids:
+            if store.record_assignment(
+                situation_id=sid,
+                article_id=aid,
+                added_at=now_iso,
+                assigned_by=final_by_aid[aid],  # type: ignore[arg-type]
+            ):
+                assigned += 1
         # 監査 backlog 2026-07-05: dormant→active の無言反転で reopened シグナルが
         # 喪失していた (auto-trigger 軽量経路)。revision として可視化してから反転する。
         _reactivate_if_dormant(
-            store=store, sit_row=sit.row, now_iso=now_iso, reopened_seen=reopened_seen
+            store=store, sit_row=sit_by_id[sid], now_iso=now_iso, reopened_seen=reopened_seen
         )
-        store.touch_situation(sit.row.situation_id, last_evidence_at=now_iso, status="active")
+        store.touch_situation(sid, last_evidence_at=now_iso, status="active")
     # 常設情報要求 (段A、常時 ON): 開設 (冪等) + 専用収穫 R1-R3。
     ensure_standing_situations(store=store, now_iso=now_iso)
     standing_added = harvest_standing_evidence(
@@ -940,6 +1003,7 @@ def refresh_ledger_assignments(
         standing=standing_added,
         dormant=dormant,
         closed=closed,
+        gate_mode=gate_mode,
     )
     return assigned
 
