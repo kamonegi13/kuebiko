@@ -5,6 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { importanceV2Api, type ImportanceV2Cell } from "../../api/flow";
 import { vocabLabel } from "../../hooks/useVocab";
+import { QueryError } from "../../components/QueryState";
 
 const PERIOD_DAYS = 30;
 const ROWS = ["high", "medium", "low"] as const;
@@ -37,11 +38,12 @@ function sum(cells: ImportanceV2Cell[]): { total: number; relevant: number } {
 }
 
 export function ImportanceV2Section() {
-  const { data, error } = useQuery({
+  const impQ = useQuery({
     queryKey: ["flow-importance-v2", PERIOD_DAYS],
     queryFn: () => importanceV2Api.get(PERIOD_DAYS),
   });
-  if (error) return <p className="text-sm text-critical">新しい重要度の記録を読めませんでした。</p>;
+  const { data, error } = impQ;
+  if (error) return <QueryError what="新しい重要度の記録" error={error} onRetry={() => void impQ.refetch()} />;
   if (!data) return null;
   const rows = ROWS.filter((imp) => data.cells.some((c) => c.importance === imp));
 

@@ -4,6 +4,7 @@ import { Save } from "lucide-react";
 import { pagesApi } from "../api/pages";
 import { useChannelMeta } from "./channel";
 import { vocabLabel } from "../hooks/useVocab";
+import { QueryError } from "./QueryState";
 
 // brief チャンネルの配信調整 (source_quality: DB config_store・版履歴あり)。
 // brief_cap_24h と high_threat カテゴリは「brief チャンネルへの配信制御」= Flow の領域。
@@ -15,10 +16,11 @@ export function BriefDeliveryPanel({ readOnly }: { readOnly: boolean }) {
   const chMeta = useChannelMeta();
   const briefLabel = chMeta("brief").label;
   const watchLabel = chMeta("watch").label;
-  const { data } = useQuery({
+  const qualityQ = useQuery({
     queryKey: ["source-quality"],
     queryFn: () => pagesApi.getSourceQuality(),
   });
+  const { data } = qualityQ;
   const [cap, setCap] = useState<number | null>(null);
   const [cats, setCats] = useState<string[] | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -38,6 +40,13 @@ export function BriefDeliveryPanel({ readOnly }: { readOnly: boolean }) {
     onError: (e: unknown) => setMsg(`保存失敗: ${e instanceof Error ? e.message : String(e)}`),
   });
 
+  if (qualityQ.error && !data) {
+    return (
+      <section className="bg-surface-1 border border-border-subtle rounded-lg p-4">
+        <QueryError what="配信調整" error={qualityQ.error} onRetry={() => void qualityQ.refetch()} />
+      </section>
+    );
+  }
   if (!data || cap === null || cats === null) return null;
 
   const dirty =

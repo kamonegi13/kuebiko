@@ -6,17 +6,25 @@ import { vocabLabel } from "../../hooks/useVocab";
 import { useCapability } from "../../hooks/useCapability";
 import { situationHref } from "../../utils/intelNav";
 import { situationsApi } from "../../api/situations";
+import { QueryError } from "../QueryState";
 
 const TRACK_LABELS: Record<string, string> = { actor: "アクター追跡", campaign: "キャンペーン" };
 
 export function ArticleSituations({ articleId }: { articleId: string }) {
   const isStatic = useCapability().mode === "static";
-  const { data } = useQuery({
+  const sitQ = useQuery({
     queryKey: ["situationsByArticle", articleId],
     queryFn: () => situationsApi.byArticle(articleId),
     enabled: !isStatic,
   });
-  const items = data?.situations ?? [];
+  if (sitQ.error && !sitQ.data) {
+    return (
+      <div className="bg-surface-1 border border-border-subtle rounded-lg p-3.5">
+        <QueryError what="関連する情勢" error={sitQ.error} onRetry={() => void sitQ.refetch()} />
+      </div>
+    );
+  }
+  const items = sitQ.data?.situations ?? [];
   if (items.length === 0) return null;
   return (
     <div className="bg-surface-1 border border-border-subtle rounded-lg p-3.5">

@@ -4,6 +4,7 @@ import { api } from "./api/client";
 import { useFilters } from "./state/filters";
 import { AppShell } from "./components/AppShell";
 import { Shell } from "./components/Shell";
+import { QueryError } from "./components/QueryState";
 import { basisHref, goToIntel, nationHref } from "./utils/intelNav";
 import { resolveRoute, type IntelTab, type Route } from "./routes";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -127,7 +128,7 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  const { data: snapshot } = useQuery({
+  const snapshotQ = useQuery({
     queryKey: ["snapshot", f.time, f.nation, f.family, f.japan_only, f.high_only, f.search],
     queryFn: () => api.snapshot({
       time: f.time, nation: f.nation, family: f.family,
@@ -135,6 +136,7 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
     }),
     enabled: tab !== "threats",
   });
+  const snapshot = snapshotQ.data;
 
   useWebSocket((ev) => {
     if (ev.type === "article_posted") {
@@ -174,5 +176,12 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
   }, []);
 
   if (tab === "threats") return <ThreatsPage />;
+  if (snapshotQ.error && !snapshot) {
+    return (
+      <div className="p-4">
+        <QueryError what="画面全体" error={snapshotQ.error} onRetry={() => void snapshotQ.refetch()} />
+      </div>
+    );
+  }
   return <Shell snapshot={snapshot} tab={tab} />;
 }

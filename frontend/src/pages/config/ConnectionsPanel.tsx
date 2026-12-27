@@ -14,6 +14,7 @@ import { GrokMailCard } from "../../components/GrokMailCard";
 import { MobileTunnelCard } from "../../components/MobileTunnelCard";
 import { AccessStatusLine } from "../../components/AccessAuditCard";
 import { ChannelWebhookField } from "../channels/ChannelWebhookField";
+import { QueryError } from "../../components/QueryState";
 
 function SetupChip({ label, ok, detail }: { label: string; ok: boolean | null; detail: string }) {
   const tone =
@@ -29,15 +30,19 @@ function SetupChip({ label, ok, detail }: { label: string; ok: boolean | null; d
 }
 
 export function ConnectionsPanel({ onOpenModels }: { onOpenModels: () => void }) {
-  const { data: reg } = useQuery({ queryKey: ["channels"], queryFn: channelsApi.get });
-  const { data: chHealth } = useQuery({
+  const regQ = useQuery({ queryKey: ["channels"], queryFn: channelsApi.get });
+  const reg = regQ.data;
+  const chHealthQ = useQuery({
     queryKey: ["channels-health"],
     queryFn: channelsApi.health,
     refetchInterval: 120_000,
   });
-  const { data: grokMail } = useQuery({ queryKey: ["grok-mail"], queryFn: grokMailApi.get });
+  const chHealth = chHealthQ.data;
+  const grokMailQ = useQuery({ queryKey: ["grok-mail"], queryFn: grokMailApi.get });
+  const grokMail = grokMailQ.data;
   // ollama 疎通/外部 LLM の状況はモデルタブと同じ API から (編集はモデルタブで)
-  const { data: tiers } = useQuery({ queryKey: ["model-tiers"], queryFn: pagesApi.getModelTiers });
+  const tiersQ = useQuery({ queryKey: ["model-tiers"], queryFn: pagesApi.getModelTiers });
+  const tiers = tiersQ.data;
 
   const channels = reg?.channels ?? [];
   const enabledChannels = channels.filter((c) => c.enabled);
@@ -45,6 +50,13 @@ export function ConnectionsPanel({ onOpenModels }: { onOpenModels: () => void })
 
   return (
     <div className="space-y-4">
+      {(regQ.error || chHealthQ.error || grokMailQ.error || tiersQ.error) && !reg && !tiers && (
+        <QueryError
+          what="設定"
+          error={regQ.error ?? chHealthQ.error ?? grokMailQ.error ?? tiersQ.error}
+          onRetry={() => { void regQ.refetch(); void tiersQ.refetch(); }}
+        />
+      )}
       {/* セットアップ状況サマリ */}
       <div className="flex flex-wrap items-center gap-2">
         <SetupChip

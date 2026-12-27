@@ -9,6 +9,7 @@ import { useCapability } from "../../../hooks/useCapability";
 import { formatJstShort } from "../../../utils/date";
 import { vocabLabel } from "../../../hooks/useVocab";
 import { THEAD } from "../../tableChrome";
+import { QueryError } from "../../QueryState";
 
 // proposal_type (src/taxonomy/proposal_generator.py の GeneratedProposal.proposal_type) →
 // 日本語ラベル。内部コード (pattern_N) をそのまま出さない。未知キーは原値 fallback。
@@ -21,13 +22,17 @@ const PROPOSAL_TYPE_JA: Record<string, string> = {
 export function TaxonomyView() {
   const qc = useQueryClient();
   const [historyOpen, setHistoryOpen] = useState(false);
-  const { data } = useQuery({
+  const taxQ = useQuery({
     queryKey: ["taxonomy"],
     queryFn: () => pagesApi.taxonomyReview(),
   });
+  const { data } = taxQ;
 
   return (
     <div className="space-y-3">
+      {taxQ.error && !data && (
+        <QueryError what="運用レビュー" error={taxQ.error} onRetry={() => void taxQ.refetch()} />
+      )}
       <p className="text-fg-muted text-sm m-0">
         週次提案される 分野 / アクター別名 の誤字・候補をレビュー。採用すると対象辞書 (victim_sectors / actor_aliases) へ即時適用されます。
       </p>

@@ -14,6 +14,7 @@ import { SectionHeading } from "../components/SectionHeading";
 import { ControlBar, Seg } from "../components/Shell";
 import { SynthesisProse } from "../components/SynthesisProse";
 import { useCapability } from "../hooks/useCapability";
+import { QueryError } from "../components/QueryState";
 import { BasisView, ReviewView } from "../components/tabs/SynthesisTab";
 import { PirListPage } from "./PirListPage";
 import { DetailDrawer, type DrawerContent } from "./threatSituation/DetailDrawer";
@@ -117,27 +118,32 @@ export function ThreatSituationPage() {
     }
   }, [view, effectiveBasisSub, period, selectedIso, drawer]);
 
-  const { data: qData, isLoading: qLoading, error: qError } = useQuery({
+  const questionsQ = useQuery({
     queryKey: ["questions"],
     queryFn: questionsApi.list,
     refetchInterval: 120_000,
   });
-  const { data: spotData } = useQuery({
+  const { data: qData, isLoading: qLoading, error: qError } = questionsQ;
+  const spotQ = useQuery({
     queryKey: ["spotlight", SPOTLIGHT_DEFAULT_PERIOD],
     queryFn: () => spotlightApi.list(SPOTLIGHT_DEFAULT_PERIOD),
   });
-  const { data: byNationData } = useQuery({
+  const { data: spotData } = spotQ;
+  const byNationQ = useQuery({
     queryKey: ["synthesis-by-nation", period],
     queryFn: () => api.synthesisByNation(period),
   });
-  const { data: nationsData } = useQuery({
+  const { data: byNationData } = byNationQ;
+  const nationsQ = useQuery({
     queryKey: ["situation-nations", "30"],
     queryFn: () => api.situationNations("30"),
   });
-  const { data: mapData } = useQuery({
+  const { data: nationsData } = nationsQ;
+  const mapQ = useQuery({
     queryKey: ["cyber-map", 30, "all", "all", "all", "all", "report"],
     queryFn: () => fetchCyberMap(30, "all", "all", "all", "all", "report"),
   });
+  const { data: mapData } = mapQ;
 
   const jpRansomActors: JpRansomActor[] = (mapData?.actors ?? [])
     .map((a) => {
@@ -197,7 +203,19 @@ export function ThreatSituationPage() {
           <div className="text-fg-muted text-sm py-12 text-center">読み込み中…</div>
         )}
         {view === "overview" && qError && (
-          <div className="text-critical text-sm py-12 text-center">読み込みに失敗しました</div>
+          <QueryError what="問いの一覧" error={qError} onRetry={() => void questionsQ.refetch()} />
+        )}
+        {view === "overview" && spotQ.error && !spotData && (
+          <QueryError what="Spotlight" error={spotQ.error} onRetry={() => void spotQ.refetch()} />
+        )}
+        {view === "overview" && byNationQ.error && !byNationData && (
+          <QueryError what="国別の総括" error={byNationQ.error} onRetry={() => void byNationQ.refetch()} />
+        )}
+        {view === "overview" && nationsQ.error && !nationsData && (
+          <QueryError what="国の一覧" error={nationsQ.error} onRetry={() => void nationsQ.refetch()} />
+        )}
+        {view === "overview" && mapQ.error && !mapData && (
+          <QueryError what="脅威マップ" error={mapQ.error} onRetry={() => void mapQ.refetch()} />
         )}
 
         {view === "overview" && !qLoading && !qError && (

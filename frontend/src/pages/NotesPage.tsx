@@ -4,6 +4,7 @@ import { pageContainer } from "../components/Page";
 import { formatJst } from "../utils/date";
 import { fetchNotes, type NoteListItem } from "../api/article";
 import { vocabLabel } from "../hooks/useVocab";
+import { QueryError } from "../components/QueryState";
 
 const IMPORTANCE_TONE: Record<string, string> = {
   high: "text-critical",
@@ -15,10 +16,11 @@ export function NotesPage() {
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [tag, setTag] = useState("");
 
-  const { data, isFetching, error } = useQuery({
+  const notesQ = useQuery({
     queryKey: ["notes", bookmarkedOnly, tag],
     queryFn: () => fetchNotes({ bookmarkedOnly, tag: tag.trim() || undefined }),
   });
+  const { data, isFetching, error } = notesQ;
 
   return (
     <div className={`${pageContainer("wide")} space-y-5`}>
@@ -50,7 +52,7 @@ export function NotesPage() {
       </div>
 
       {isFetching && <div className="text-fg-subtle text-sm">読み込み中…</div>}
-      {error && <div className="text-critical text-sm">エラー: {String(error)}</div>}
+      {error && <QueryError what="メモ" error={error} onRetry={() => void notesQ.refetch()} />}
 
       {data && (
         <div className="bg-surface-1 border border-border-subtle rounded-lg overflow-hidden">

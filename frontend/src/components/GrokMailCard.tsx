@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Mail, RefreshCw, X } from "lucide-react";
 import { grokMailApi } from "../api/grokMail";
+import { QueryError } from "./QueryState";
 
 export function GrokMailCard({ readOnly }: { readOnly: boolean }) {
   const qc = useQueryClient();
@@ -15,7 +16,8 @@ export function GrokMailCard({ readOnly }: { readOnly: boolean }) {
   );
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
-  const { data: state } = useQuery({ queryKey: ["grok-mail"], queryFn: grokMailApi.get });
+  const stateQ = useQuery({ queryKey: ["grok-mail"], queryFn: grokMailApi.get });
+  const state = stateQ.data;
   const health = useQuery({
     queryKey: ["grok-mail-health"],
     queryFn: grokMailApi.health,
@@ -45,6 +47,11 @@ export function GrokMailCard({ readOnly }: { readOnly: boolean }) {
 
   return (
     <div className="bg-surface-1 border border-border-subtle rounded-lg p-4">
+      {(stateQ.error || health.error) && !state && !health.data && (
+        <div className="mb-2">
+          <QueryError what="Grok メール受信" error={stateQ.error ?? health.error} onRetry={() => { void stateQ.refetch(); void health.refetch(); }} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Mail className="h-4 w-4 text-fg-muted" />

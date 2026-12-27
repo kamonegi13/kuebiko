@@ -292,60 +292,67 @@ export function useFacetOptions(): FacetOptions {
   ];
 
   // 情報源は実データ由来 (購読一覧だと Grok 等の購読外経路が選べない — 2026-08-15)
-  const { data: feedList } = useQuery({
+  const feedQ = useQuery({
     queryKey: ["facet-feeds"],
     queryFn: () => fetchFeedOptions(),
     staleTime: 10 * 60_000,
   });
+  const feedList = feedQ.data;
   const feed = useMemo(
     () => [
-      { value: "", label: "全サイト" },
+      { value: "", label: feedQ.error && !feedList ? "サイト: 取得できませんでした" : "全サイト" },
       ...(feedList ?? [])
         .map((f) => ({ value: f.title, label: f.title }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     ],
-    [feedList],
+    [feedList, feedQ.error],
   );
 
   // ⚠ `pirApi.list()` は KPI 付き (30 日 × 15,000 記事の走査、cold 1.9 秒、DB 接続を
   // 1 本占有)。dropdown から呼ぶと全ページ読み込みで走り、接続プールを使い切る
   // (2026-08-25 に実際にアプリ全体を停止させた)。選択肢は軽量経路から取る。
-  const { data: pirList } = useQuery({
+  const pirQ = useQuery({
     queryKey: ["facet-pir-options"],
     queryFn: () => pirApi.options(),
     staleTime: 10 * 60_000,
   });
+  const pirList = pirQ.data;
   const pir = useMemo(
     () => [
-      { value: "", label: "全SIR" },
+      { value: "", label: pirQ.error && !pirList ? "SIR: 取得できませんでした" : "全SIR" },
       ...(pirList ?? []).filter((p) => p.enabled).map((p) => ({ value: p.id, label: p.title })),
     ],
-    [pirList],
+    [pirList, pirQ.error],
   );
   const pirLabel = useMemo(
     () => new Map((pirList ?? []).map((p) => [p.id, p.title])),
     [pirList],
   );
 
-  const { data: actorList } = useQuery({
+  const actorQ = useQuery({
     queryKey: ["facet-actors"],
     queryFn: () => fetchActorOptions(),
     staleTime: 30 * 60_000,
   });
+  const actorList = actorQ.data;
   const actor = useMemo(
-    () => [{ value: "", label: "全アクター" }, ...(actorList ?? []).map((a) => ({ value: a.id, label: a.name }))],
-    [actorList],
+    () => [
+      { value: "", label: actorQ.error && !actorList ? "アクター: 取得できませんでした" : "全アクター" },
+      ...(actorList ?? []).map((a) => ({ value: a.id, label: a.name })),
+    ],
+    [actorList, actorQ.error],
   );
   const actorLabel = useMemo(
     () => new Map((actorList ?? []).map((a) => [a.id, a.name])),
     [actorList],
   );
 
-  const { data: vendorOpts } = useQuery({
+  const vendorQ = useQuery({
     queryKey: ["facet-vendors"],
     queryFn: () => fetchAffectedVendors(),
     staleTime: 30 * 60_000,
   });
+  const vendorOpts = vendorQ.data;
 
   return { category, channel, feed, intent, pir, actor, vendor: vendorOpts ?? [], pirLabel, actorLabel };
 }

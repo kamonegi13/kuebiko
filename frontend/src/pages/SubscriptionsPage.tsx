@@ -23,6 +23,7 @@ import { Spinner } from "../components/Spinner";
 import { formatJstDate } from "../utils/date";
 import { vocabLabel } from "../hooks/useVocab";
 import { THEAD } from "../components/tableChrome";
+import { QueryError } from "../components/QueryState";
 
 // ⚠ 既定で開くのは **対処が要る群だけ**。高貢献 (うまく回っている群) を開いて
 // おくと、実測でページの 66% (1,934px) を占め、対処の要る取得エラーが下に押し
@@ -45,11 +46,12 @@ export function SubscriptionsPage() {
   const cap = useCapability();
   const readOnly = !cap.canWrite;
   const qc = useQueryClient();
-  const { data } = useQuery({
+  const subsQ = useQuery({
     queryKey: ["subscriptions"],
     queryFn: () => pagesApi.subscriptions(),
     staleTime: 5 * 60_000,
   });
+  const { data } = subsQ;
   useWebSocket((ev) => {
     if (ev.type === "article_posted") qc.invalidateQueries({ queryKey: ["subscriptions"] });
   });
@@ -201,6 +203,10 @@ export function SubscriptionsPage() {
           )}
         </div>
       </div>
+
+      {subsQ.error && !data && (
+        <QueryError what="購読ソース" error={subsQ.error} onRetry={() => void subsQ.refetch()} />
+      )}
 
       {data?.sources_error && (
         <div className="bg-critical-soft border border-critical rounded-md px-4 py-3 text-critical text-sm flex items-center gap-1.5">

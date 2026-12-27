@@ -13,6 +13,7 @@ import { formatJstShort } from "../utils/date";
 import { sirHref } from "../utils/intelNav";
 import { vocabLabel } from "../hooks/useVocab";
 import { THEAD } from "../components/tableChrome";
+import { QueryError } from "../components/QueryState";
 
 // SIR 固有の値 "auto" は共通 SSoT に無い (SIR 以外では使わない値のため)。
 function importanceOrAuto(v: string): string {
@@ -21,11 +22,12 @@ function importanceOrAuto(v: string): string {
 
 export function PirListPage({ onSelectPir }: { onSelectPir?: (pirId: string) => void } = {}) {
   const cap = useCapability();
-  const { data, isLoading } = useQuery({
+  const pirQ = useQuery({
     queryKey: ["pir-list"],
     queryFn: () => pirApi.list(),
     refetchInterval: 60_000,
   });
+  const { data, isLoading } = pirQ;
 
   const items = data?.priorities || [];
   const pendingDraft = data?.pending_draft_count || 0;
@@ -54,13 +56,17 @@ export function PirListPage({ onSelectPir }: { onSelectPir?: (pirId: string) => 
         </div>
       )}
 
+      {pirQ.error && !data && (
+        <QueryError what="SIR の一覧" error={pirQ.error} onRetry={() => void pirQ.refetch()} />
+      )}
+
       {isLoading && (
         <div className="bg-surface-1 border border-border-subtle rounded-lg p-6 text-fg-muted text-sm text-center">
           読み込み中...
         </div>
       )}
 
-      {!isLoading && items.length === 0 && (
+      {!isLoading && !pirQ.error && items.length === 0 && (
         <div className="bg-surface-1 border border-dashed border-border-default rounded-lg p-10 text-center text-fg-muted">
           <p className="m-0">まだ SIR がありません。</p>
           {cap.canWrite && (

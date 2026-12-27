@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useCapability } from "../hooks/useCapability";
+import { QueryError } from "../components/QueryState";
 import GridLayout, { verticalCompactor } from "react-grid-layout";
 import type { Layout, LayoutItem } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
@@ -119,12 +120,13 @@ export function DashboardPage() {
   const cap = useCapability();
   const qc = useQueryClient();
   const isMobile = useIsMobile();
-  const { data: serverLayout } = useQuery({
+  const layoutQ = useQuery({
     queryKey: ["dashboard-layout"],
     queryFn: () => dashboardLayoutApi.get(),
     // 写しには layout API が無い (GET もしない。保存も localStorage のみ)。
     enabled: !MIRROR,
   });
+  const serverLayout = layoutQ.data;
   // モバイル専用レイアウト (localStorage)。PC (server) とは独立に保存・編集できる。
   // 初回 (localStorage 未設定) は server レイアウトを起点にする。
   // 写しは server が無いので起点は MIRROR_LAYOUT (rawLayout 側で ?? する)。保存済みの写し
@@ -317,7 +319,16 @@ export function DashboardPage() {
     setDragNewId(null);
   }
 
-  if (!layout) return <div className="p-8 text-fg-muted">読み込み中...</div>;
+  if (!layout) {
+    if (layoutQ.error) {
+      return (
+        <div className="p-8">
+          <QueryError what="ダッシュボード" error={layoutQ.error} onRetry={() => void layoutQ.refetch()} />
+        </div>
+      );
+    }
+    return <div className="p-8 text-fg-muted">読み込み中...</div>;
+  }
 
   // 不明 id (registry に無い) は描画しない (draft には温存され保存で失われない)。
   const visible = (editing ? draft : (isMobile ? sortByPos(layout.widgets) : layout.widgets))

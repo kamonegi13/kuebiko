@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { pagesApi } from "../../../api/pages";
 import { formatJstShort } from "../../../utils/date";
 import { THEAD } from "../../tableChrome";
+import { QueryError } from "../../QueryState";
 
 // 内部コード → 日本語 (生 enum 直接表示禁止の規約)。未知キーは原値 fallback。
 const FIELD_JA: Record<string, string> = {
@@ -37,10 +38,11 @@ const VERDICT_TONE: Record<string, string> = {
 };
 
 export function TuningLabelsCard() {
-  const { data } = useQuery({
+  const labelsQ = useQuery({
     queryKey: ["tuning-labels"],
     queryFn: () => pagesApi.tuningLabels(),
   });
+  const { data } = labelsQ;
 
   return (
     <div className="bg-surface-1 border border-border-subtle rounded-lg overflow-hidden">
@@ -50,7 +52,12 @@ export function TuningLabelsCard() {
           週次収穫 — 後日確定した事実との突合。プロンプト評価と few-shot の恒久資産
         </span>
       </div>
-      {(!data || data.summary.length === 0) && (
+      {labelsQ.error && !data && (
+        <div className="p-3">
+          <QueryError what="運用レビュー" error={labelsQ.error} onRetry={() => void labelsQ.refetch()} />
+        </div>
+      )}
+      {!labelsQ.error && (!data || data.summary.length === 0) && (
         <div className="px-4 py-4 text-fg-subtle text-sm">
           まだラベルがありません (週次収穫は水曜深夜。人手操作なしでも蓄積されます)
         </div>

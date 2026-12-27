@@ -21,13 +21,14 @@ export function ConfigOptionEditor({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const { data: dynamic } = useQuery({
+  const dynQ = useQuery({
     // key+label で識別 (同名 key の別 option が将来出ても choices が衝突しない)
     queryKey: ["widget-config-choices", opt.key, opt.label],
     queryFn: () => opt.loadChoices!(),
     enabled: !!opt.loadChoices,
     staleTime: 5 * 60_000,
   });
+  const dynamic = dynQ.data;
   // kind="text": 列挙できない自由入力 (区切り widget の見出し文字列など)。select とは
   // 無関係に早期 return する (loadChoices の query 自体は hook 順序を保つため呼んだままで良い)。
   if (opt.kind === "text") {
@@ -56,7 +57,12 @@ export function ConfigOptionEditor({
         onChange={(e) => onChange(e.target.value)}
         className="bg-surface-2 border border-border-subtle rounded px-1 py-0.5 text-[13px] max-w-[180px]"
       >
-        {opt.loadChoices && !dynamic && <option value={current}>{value || "読み込み中…"}</option>}
+        {opt.loadChoices && dynQ.error && !dynamic && (
+          <option value={current}>取得できませんでした</option>
+        )}
+        {opt.loadChoices && !dynQ.error && !dynamic && (
+          <option value={current}>{value || "読み込み中…"}</option>
+        )}
         {choices.map((ch) => (
           <option key={ch.value} value={ch.value}>
             {ch.label}

@@ -10,6 +10,7 @@ import { pirApi } from "../api/pir";
 import { visibleNavFlat } from "./nav";
 import { actorHref, sirHref } from "../utils/intelNav";
 import { useRuntimeFlags, shouldHideFullOnly } from "../hooks/useRuntimeFlags";
+import { QueryError } from "./QueryState";
 
 interface CmdItem {
   key: string;
@@ -36,18 +37,20 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   // アクター辞書 (YAML のみで軽量)。queryKey "actors" は辞書ページと共有キャッシュ。
   // 旧実装の api.snapshot({time:"90"}) は記事全走査を誘発しパレット表示が数秒詰まっていた。
-  const { data: actorsDict } = useQuery({
+  const actorsQ = useQuery({
     queryKey: ["actors"],
     queryFn: () => pagesApi.getActors(),
     enabled: open,
     staleTime: 5 * 60_000,
   });
-  const { data: pirOptions } = useQuery({
+  const actorsDict = actorsQ.data;
+  const pirQ = useQuery({
     queryKey: ["palette-pir"],
     queryFn: () => pirApi.options(),
     enabled: open,
     staleTime: 5 * 60_000,
   });
+  const pirOptions = pirQ.data;
 
   // open になったら reset + focus
   useEffect(() => {
@@ -133,6 +136,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         </div>
 
         <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-1.5">
+          {(actorsQ.error || pirQ.error) && (
+            <div className="px-3.5 py-1.5">
+              <QueryError
+                what="検索候補"
+                error={actorsQ.error ?? pirQ.error}
+                onRetry={() => { void actorsQ.refetch(); void pirQ.refetch(); }}
+              />
+            </div>
+          )}
           {items.length === 0 ? (
             <div className="px-4 py-6 text-center text-fg-subtle text-sm">該当なし</div>
           ) : (

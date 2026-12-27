@@ -28,6 +28,7 @@ import {
   type ConfidenceLevel,
 } from "../api/pir";
 import { pagesApi } from "../api/pages";
+import { QueryError } from "../components/QueryState";
 
 // F1 (アクター辞書 Phase2): SIR actors の辞書解決チェック。評価側
 // (src/pir/evaluator.py _resolve_pir_actor_names) の双方向 word-boundary 照合の
@@ -65,11 +66,12 @@ export function PirEditPage({ pirId }: { pirId: string | null }) {
   const [matchJsonError, setMatchJsonError] = useState<string | null>(null);
 
   // Load existing SIR for edit
-  const { data: existing } = useQuery({
+  const existingQ = useQuery({
     queryKey: ["pir-edit-load", pirId],
     queryFn: () => pirApi.get(pirId!),
     enabled: !isNew,
   });
+  const existing = existingQ.data;
 
   // F1 (アクター辞書 Phase2): 攻撃主体入力の辞書補完 + 解決チェック用。
   // ["actors"] は辞書ページ/CommandPalette と共有キャッシュ。
@@ -159,6 +161,10 @@ export function PirEditPage({ pirId }: { pirId: string | null }) {
           {isNew ? "新規 SIR 作成" : `SIR 編集: ${pir.id}`}
         </h2>
       </div>
+
+      {!isNew && existingQ.error && !existing && (
+        <QueryError what="SIR の定義" error={existingQ.error} onRetry={() => void existingQ.refetch()} />
+      )}
 
       {/* Step 1: 基本情報 */}
       <Section title="ステップ1: 基本情報 (説明文から作成)">

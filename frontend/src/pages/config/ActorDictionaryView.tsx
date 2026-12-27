@@ -21,16 +21,19 @@ import { useCapability } from "../../hooks/useCapability";
 import { Drawer } from "../../components/Drawer";
 import { ActorEditForm } from "../actors/ActorDetail";
 import { ActorSyncPanel } from "../actors/ActorSyncPanel";
+import { QueryError } from "../../components/QueryState";
 
 export function ActorDictionaryView() {
   const cap = useCapability();
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
-  const { data: sync } = useQuery({
+  const actorsQ = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
+  const { data, isLoading } = actorsQ;
+  const syncQ = useQuery({
     queryKey: ["actor-sync"],
     queryFn: () => pagesApi.getActorSync(),
     enabled: cap.canSeeOpsPages,
   });
+  const { data: sync } = syncQ;
   const [editing, setEditing] = useState<ActorRecord | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
   const [filter, setFilter] = useState("");
@@ -48,6 +51,9 @@ export function ActorDictionaryView() {
   }, [data, filter]);
 
   if (isLoading) return <div className="text-sm text-fg-subtle">読み込み中…</div>;
+  if (actorsQ.error && !data) {
+    return <QueryError what="アクター辞書" error={actorsQ.error} onRetry={() => void actorsQ.refetch()} />;
+  }
 
   if (editing) {
     return (

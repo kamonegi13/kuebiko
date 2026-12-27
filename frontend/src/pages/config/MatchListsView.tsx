@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { matchListsApi, type MatchList } from "../../api/matchLists";
 import { useCapability } from "../../hooks/useCapability";
+import { QueryError } from "../../components/QueryState";
 
 // 語彙拡張② user 定義マッチリストの管理。運用者が「名前付きキーワード集合」を
 // コードなしで定義し、配信ルールの keyword_list 条件から参照できるようにする。
@@ -12,7 +13,8 @@ import { useCapability } from "../../hooks/useCapability";
 export function MatchListsView({ onOpenHistory }: { onOpenHistory?: () => void }) {
   const cap = useCapability();
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["match-lists"], queryFn: matchListsApi.get });
+  const matchQ = useQuery({ queryKey: ["match-lists"], queryFn: matchListsApi.get });
+  const { data, isLoading } = matchQ;
   const [draft, setDraft] = useState<MatchList[] | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
@@ -51,6 +53,9 @@ export function MatchListsView({ onOpenHistory }: { onOpenHistory?: () => void }
         (記事のタイトル・本文に語が含まれるか)。コード変更なしで関心の語彙を増やせます。
       </p>
 
+      {matchQ.error && !data && (
+        <QueryError what="設定" error={matchQ.error} onRetry={() => void matchQ.refetch()} />
+      )}
       {isLoading && <div className="text-fg-subtle text-sm">読み込み中…</div>}
 
       <div className="space-y-3">

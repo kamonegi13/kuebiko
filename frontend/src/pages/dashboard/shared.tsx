@@ -3,9 +3,9 @@
 // shared は registry / widgets に依存しない (循環回避)。
 
 import type { ReactNode } from "react";
-import { AlertTriangle } from "lucide-react";
 import { useVocabMap } from "../../hooks/useVocab";
 import { SectionHeading } from "../../components/SectionHeading";
+import { QueryError } from "../../components/QueryState";
 
 export const INTEL = "/app/intel"; // Intel Graph (深掘り) へのドリルダウン先
 
@@ -171,12 +171,8 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 // fetch 失敗を「データ無し」と区別して明示する (silent failure 防止)。
 // CTI 用途で「異常なし」と「監視系ダウン」の誤認を防ぐため必須。
-export function WidgetError() {
-  return (
-    <div className="text-critical text-sm italic flex items-center gap-1.5">
-      <AlertTriangle className="h-3.5 w-3.5" /> データ取得に失敗しました (バックエンド/DB 要確認)
-    </div>
-  );
+export function WidgetError({ what = "データ", error, onRetry }: { what?: string; error?: unknown; onRetry?: () => void } = {}) {
+  return <QueryError what={what} error={error} onRetry={onRetry} />;
 }
 
 // ── 小物 ──

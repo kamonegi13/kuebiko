@@ -324,13 +324,20 @@ function CategoryNav({
   home: boolean;
   latest: boolean;
 }) {
-  const { data } = useQuery({
+  const catQ = useQuery({
     queryKey: ["public-news-categories"],
     queryFn: () => fetchPublicNews({ limit: 1 }),
     staleTime: 30 * 60 * 1000,
     refetchInterval: REFETCH_MS,
   });
-  const keys = data?.categories ?? [];
+  const keys = catQ.data?.categories ?? [];
+  if (catQ.error && keys.length === 0) {
+    return (
+      <p className="text-xs text-critical py-2">
+        読み込みに失敗しました。時間をおいてお試しください。
+      </p>
+    );
+  }
   if (keys.length === 0) return null;
   return (
     /* ⚠ `flex-wrap` と `overflow-x-auto` を併用しない。CSS では片方の軸が visible で
@@ -379,23 +386,33 @@ function CategoryTab({ href, label, active }: { href: string; label: string; act
  * 並べ、それぞれの一覧へ送る (参照サイト cyber.nexsight.co と同じ構成)。
  */
 function Portal({ openedId }: { openedId?: string }) {
-  const { data: featured } = useQuery({
+  const featuredQ = useQuery({
     queryKey: ["public-news-featured"],
     queryFn: () => fetchPublicNews({ limit: FEATURED_COUNT, featured: true }),
     staleTime: 10 * 60 * 1000,
     refetchInterval: REFETCH_MS,
   });
-  const { data: latest } = useQuery({
+  const latestQ = useQuery({
     queryKey: ["public-news-portal-latest"],
     queryFn: () => fetchPublicNews({ limit: PORTAL_LATEST_COUNT + FEATURED_COUNT }),
     staleTime: 5 * 60 * 1000,
     refetchInterval: REFETCH_MS,
   });
+  const featured = featuredQ.data;
+  const latest = latestQ.data;
 
   const featuredItems = featured?.items ?? [];
   const seen = new Set(featuredItems.map((i) => i.id));
   const latestItems = (latest?.items ?? []).filter((i) => !seen.has(i.id)).slice(0, PORTAL_LATEST_COUNT);
   const categories = latest?.categories ?? [];
+
+  if ((featuredQ.error || latestQ.error) && featuredItems.length === 0 && latestItems.length === 0) {
+    return (
+      <p className="text-sm text-critical">
+        読み込みに失敗しました。時間をおいてお試しください。
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-12">
@@ -508,13 +525,20 @@ function CategoryTeaser({
   openedId?: string;
   excludeIds?: Set<string>;
 }) {
-  const { data } = useQuery({
+  const teaserQ = useQuery({
     queryKey: ["public-news-teaser", categoryKey],
     queryFn: () => fetchPublicNews({ limit: PORTAL_CATEGORY_COUNT + 4, category: categoryKey }),
     staleTime: 5 * 60 * 1000,
     refetchInterval: REFETCH_MS,
   });
-  const raw = data?.items ?? [];
+  if (teaserQ.error && !teaserQ.data) {
+    return (
+      <p className="text-sm text-critical">
+        読み込みに失敗しました。時間をおいてお試しください。
+      </p>
+    );
+  }
+  const raw = teaserQ.data?.items ?? [];
   // 注目枠と重複する事案を除き、内容カテゴリ棚では代表カテゴリが一致する記事を優先して
   // 異なるカテゴリ棚どうしの重複表示 (例: incident_breach と threat 両方に同じ記事) を防ぐ。
   const notFeatured = excludeIds ? raw.filter((i) => !excludeIds.has(i.id)) : raw;

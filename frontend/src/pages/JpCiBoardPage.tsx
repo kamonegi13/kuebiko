@@ -5,6 +5,7 @@ import { pageContainer } from "../components/Page";
 import { usePersistedState } from "../utils/usePersistedState";
 import { vocabLabel } from "../hooks/useVocab";
 import { basisHref } from "../utils/intelNav";
+import { QueryError } from "../components/QueryState";
 import {
   MATRIX_COLUMNS,
   jpciApi,
@@ -52,11 +53,12 @@ const SECTOR_GROUPS: { label: string; sectors: string[] }[] = [
 export function JpCiBoardPage() {
   const [days, setDays] = usePersistedState<number>("jpci.days", 30);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const { data, error, isLoading } = useQuery({
+  const boardQ = useQuery({
     queryKey: ["jpci-board", days],
     queryFn: () => jpciApi.board(days),
     staleTime: 60_000, // backend の TTL cache (60s) と揃える
   });
+  const { data, error, isLoading } = boardQ;
 
   const byId = new Map((data?.sectors ?? []).map((s) => [s.nisc_sector, s]));
 
@@ -123,9 +125,7 @@ export function JpCiBoardPage() {
       )}
 
       {error && (
-        <div className="p-3 bg-critical/10 text-critical rounded text-sm">
-          {error instanceof Error ? error.message : String(error)}
-        </div>
+        <QueryError what="日本重要インフラ 脅威ボード" error={error} onRetry={() => void boardQ.refetch()} />
       )}
       {isLoading && <div className="text-center py-8 text-fg-muted text-sm">読み込み中…</div>}
 

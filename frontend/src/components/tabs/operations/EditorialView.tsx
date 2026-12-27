@@ -10,6 +10,7 @@ import { useCapability } from "../../../hooks/useCapability";
 import { formatJstShort } from "../../../utils/date";
 import { useChannelMeta } from "../../channel";
 import { vocabLabel } from "../../../hooks/useVocab";
+import { QueryError } from "../../QueryState";
 
 interface EditorialViewProps {
   /** Phase 2 (Drawer 連動): 特定 actor の関連 article のみ表示する場合に指定 */
@@ -22,7 +23,7 @@ export function EditorialView({ actorFilter }: EditorialViewProps = {}) {
   const [feedFilter, setFeedFilter] = useState("");
   const [lookback, setLookback] = useState(14);
 
-  const { data } = useQuery({
+  const edQ = useQuery({
     queryKey: ["editorial", lookback, stanceFilter, feedFilter, actorFilter],
     queryFn: () => pagesApi.editorialQuality({
       lookback_days: lookback,
@@ -30,9 +31,13 @@ export function EditorialView({ actorFilter }: EditorialViewProps = {}) {
       feed_filter: feedFilter,
     }),
   });
+  const { data } = edQ;
 
   return (
     <div className="space-y-3">
+      {edQ.error && !data && (
+        <QueryError what="運用レビュー" error={edQ.error} onRetry={() => void edQ.refetch()} />
+      )}
       <p className="text-fg-muted text-sm m-0">
         LLM が判定した論調をフィード別に集計し、誤分類を手動で印付け。分類精度の観察用。
         {actorFilter && <span className="ml-2 text-accent">(アクター: {actorFilter} に限定)</span>}

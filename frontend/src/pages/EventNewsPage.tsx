@@ -25,6 +25,7 @@ import { EMPTY_FILTERS, type NewsFilters } from "../components/news/views";
 import { EventNewsDetailBody, SourceChip } from "./eventnews/EventNewsDetail";
 import { fetchEventNews, type EventNewsQuery } from "../api/eventnews";
 import { PAGE_TITLE } from "../components/headings";
+import { QueryError } from "../components/QueryState";
 
 // 深刻さ・関連性・戦略上の重み (2026-10-04)。既定は「注意以上 + 政策・地政学を含める」
 // (旧既定 level_filter="notable"、さらにその前の high+medium を引き継ぐ) —
@@ -134,7 +135,7 @@ export function EventNewsPage() {
     writeQuery(q);
   }, [q]);
 
-  const { data, isFetching, error } = useQuery({
+  const listQ = useQuery({
     queryKey: ["eventnews-list", q, page],
     queryFn: () => {
       const { severity, ...rest } = q;
@@ -149,6 +150,7 @@ export function EventNewsPage() {
     // ページ送りで一覧が消えないように前ページを保持する
     placeholderData: keepPreviousData,
   });
+  const { data, isFetching, error } = listQ;
 
   const items = data?.items ?? [];
   const set = (patch: Partial<typeof q>) => setQ((prev) => ({ ...prev, ...patch }));
@@ -328,7 +330,7 @@ export function EventNewsPage() {
       )}
 
       {isFetching && !data && <div className="text-fg-subtle text-sm">読み込み中…</div>}
-      {error && <div className="text-critical text-sm">エラー: {String(error)}</div>}
+      {error && <QueryError what="事象ニュース" error={error} onRetry={() => void listQ.refetch()} />}
       {data && items.length === 0 && (
         <div className="text-fg-muted text-sm border border-dashed border-border-default rounded-lg p-6 text-center">
           該当する事象がありません。

@@ -8,6 +8,7 @@ import { useCapability } from "../hooks/useCapability";
 import { vocabLabel } from "../hooks/useVocab";
 import { ActorDetail, NationBadge } from "./actors/ActorDetail";
 import { TABLE_SCROLL, THEAD_STICKY } from "../components/tableChrome";
+import { QueryError } from "../components/QueryState";
 
 type ViewMode = "table" | "cards";
 type SortKey = "canonical" | "nation" | "family" | "last_seen";
@@ -28,17 +29,20 @@ export function ActorsPage({ embedded = false, onSelectActor }: ActorsPageProps 
   const qc = useQueryClient();
   const cap = useCapability();
   const readOnly = !cap.canWrite;
-  const { data, isLoading } = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
-  const { data: sync } = useQuery({
+  const actorsQ = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
+  const { data, isLoading } = actorsQ;
+  const syncQ = useQuery({
     queryKey: ["actor-sync"],
     queryFn: () => pagesApi.getActorSync(),
     enabled: cap.canSeeOpsPages,
   });
+  const { data: sync } = syncQ;
   // P2-S8: 鮮度 (最終観測月) と照合実績のバッチ取得 (表の保守列 + 並び替え用)
-  const { data: observed } = useQuery({
+  const observedQ = useQuery({
     queryKey: ["actors-observed-summary"],
     queryFn: () => pagesApi.actorsObservedSummary(),
   });
+  const { data: observed } = observedQ;
   const summaries = observed?.summaries ?? {};
   const [search, setSearch] = useState("");
   const [nationFilter, setNationFilter] = useState<string | null>(null);
@@ -221,13 +225,22 @@ export function ActorsPage({ embedded = false, onSelectActor }: ActorsPageProps 
         </div>
       </div>
 
+      {actorsQ.error && !data && (
+        <QueryError what="アクター辞書" error={actorsQ.error} onRetry={() => void actorsQ.refetch()} />
+      )}
+      {observedQ.error && !observed && (
+        <QueryError what="観測の概況" error={observedQ.error} onRetry={() => void observedQ.refetch()} />
+      )}
+      {cap.canSeeOpsPages && syncQ.error && !sync && (
+        <QueryError what="承認待ち" error={syncQ.error} onRetry={() => void syncQ.refetch()} />
+      )}
       {isLoading && <div className="text-fg-muted text-sm">読み込み中…</div>}
 
-      {view === "table" ? (
+      {!(actorsQ.error && !data) && (view === "table" ? (
         <ActorTable actors={filtered} summaries={summaries} onSelect={handleSelect} />
       ) : (
         <ActorCardGrid actors={filtered} onSelect={handleSelect} />
-      )}
+      ))}
 
       {!onSelectActor && (
         <Drawer isOpen={editing !== null} onClose={() => setEditing(null)} title={editing?.canonical ?? ""}>

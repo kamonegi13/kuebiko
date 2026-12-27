@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { sourcesV2Api } from "../api/sources_v2";
+import { QueryError } from "./QueryState";
 
 const NEW_FOLDER = "__new__";
 
@@ -18,12 +19,12 @@ export function FolderSelect({
   onChange: (folder: string) => void;
   className?: string;
 }) {
-  const { data } = useQuery({
+  const foldersQ = useQuery({
     queryKey: ["source-folders"],
     queryFn: () => sourcesV2Api.folders(),
     staleTime: 60_000,
   });
-  const folders = data?.folders ?? [];
+  const folders = foldersQ.data?.folders ?? [];
   const [creating, setCreating] = useState(false);
   // 新設を選んだ / 現在値が一覧に無い (削除済みフォルダ等) なら入力欄を開く。
   const isNew = creating || (value !== "" && !folders.includes(value));
@@ -52,6 +53,11 @@ export function FolderSelect({
         ))}
         <option value={NEW_FOLDER}>＋ 新しいフォルダ…</option>
       </select>
+      {foldersQ.error && !foldersQ.data && (
+        <div className="mt-1">
+          <QueryError what="フォルダ一覧" error={foldersQ.error} onRetry={() => void foldersQ.refetch()} />
+        </div>
+      )}
       {isNew && (
         <input
           autoFocus

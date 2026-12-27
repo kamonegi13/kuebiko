@@ -11,6 +11,7 @@ import { Drawer } from "./Drawer";
 import { GrokMailCard } from "./GrokMailCard";
 import { GrokSessionCard } from "./GrokSessionCard";
 import { GrokTasksCard } from "./GrokTasksCard";
+import { QueryError } from "./QueryState";
 
 type DotLevel = "ok" | "warning" | "error";
 
@@ -63,8 +64,12 @@ export function GrokHubCard({ readOnly }: { readOnly: boolean }) {
 
   const taskCount = tasks.data?.tasks.length ?? null;
 
+  const anyError = mailHealth.error ?? session.error ?? tasks.error;
   return (
     <>
+      {anyError && !mailHealth.data && !session.data && (
+        <QueryError what="Grok 状態" error={anyError} onRetry={() => { void mailHealth.refetch(); void session.refetch(); }} />
+      )}
       <div
         role="button"
         tabIndex={0}

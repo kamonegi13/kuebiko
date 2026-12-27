@@ -8,6 +8,7 @@ import { MarkdownText } from "../components/MarkdownText";
 import { fetchDeepDives, type DeepDiveWeek } from "../api/deepDives";
 import { formatJst } from "../utils/date";
 import { vocabLabel } from "../hooks/useVocab";
+import { QueryError } from "../components/QueryState";
 
 const IMPORTANCE_TONE: Record<string, string> = {
   high: "text-critical",
@@ -66,10 +67,11 @@ function WeekCard({ week }: { week: DeepDiveWeek }) {
 
 export function DeepDivePage() {
   const [weeks, setWeeks] = useState(8);
-  const { data, isFetching, error } = useQuery({
+  const deepQ = useQuery({
     queryKey: ["deep-dives", weeks],
     queryFn: () => fetchDeepDives(weeks),
   });
+  const { data, isFetching, error } = deepQ;
 
   return (
     <div className={`${pageContainer("narrow")} space-y-5`}>
@@ -78,7 +80,7 @@ export function DeepDivePage() {
         subtitle="速報では扱わなかったが知っておくべき記事を、週ごとに主題で束ねて解説したもの。"
       />
       {isFetching && !data && <div className="text-fg-subtle text-sm">読み込み中…</div>}
-      {error && <div className="text-critical text-sm">読み込みに失敗しました。</div>}
+      {error && <QueryError what="週次深掘り" error={error} onRetry={() => void deepQ.refetch()} />}
       {data && data.items.length === 0 && (
         <div className="text-fg-subtle text-sm p-10 text-center bg-surface-1 border border-border-subtle rounded-lg">
           まだ深掘りはありません。

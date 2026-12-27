@@ -7,6 +7,7 @@ import type { TrendResponse } from "../../api/geo";
 import { Seg } from "../../components/Shell";
 import { TrendChart } from "../../components/geo/TrendChart";
 import { FacePanel } from "../../components/tabs/PMESIITab";
+import { QueryError } from "../../components/QueryState";
 import { goToActor } from "../../utils/intelNav";
 import { OCCURRED_MODE_LABEL, TIME_VOCAB, formatTimeCoverage } from "../../utils/timeVocab";
 
@@ -25,10 +26,11 @@ export function NationSituationInline({ iso }: NationSituationInlineProps) {
   const [days, setDays] = useState<string>("30");
   const [basis, setBasis] = useState<"report" | "event">("report");
 
-  const { data, isLoading } = useQuery({
+  const sitQ = useQuery({
     queryKey: ["situation", iso, days],
     queryFn: () => api.situation(iso, days),
   });
+  const { data, isLoading } = sitQ;
 
   const isEvent = basis === "event";
   const tempo: TrendResponse | null = data
@@ -61,6 +63,8 @@ export function NationSituationInline({ iso }: NationSituationInlineProps) {
 
       {isLoading ? (
         <div className="text-fg-muted text-sm py-8 text-center">読み込み中…</div>
+      ) : sitQ.error && !data ? (
+        <QueryError what="国家情勢" error={sitQ.error} onRetry={() => void sitQ.refetch()} />
       ) : !data ? (
         <div className="text-fg-subtle text-sm py-6 text-center">国家情勢データがありません。</div>
       ) : (

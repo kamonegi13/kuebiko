@@ -15,6 +15,7 @@ import { useCapability } from "../hooks/useCapability";
 import { formatJst, formatJstShort } from "../utils/date";
 import { useChannelMeta } from "../components/channel";
 import { vocabLabel } from "../hooks/useVocab";
+import { QueryError } from "../components/QueryState";
 
 // SIR 固有の値 "auto" は共通 SSoT に無い (SIR 以外では使わない値のため)。
 function importanceOrAuto(v: string): string {
@@ -27,19 +28,21 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
   const chMeta = useChannelMeta();
   const [showDetails, setShowDetails] = useState(false);
 
-  const { data: pir, isLoading } = useQuery({
+  const pirQ = useQuery({
     queryKey: ["pir-detail", pirId],
     queryFn: () => pirApi.get(pirId),
   });
-  const { data: kpi } = useQuery({
+  const { data: pir, isLoading } = pirQ;
+  const kpiQ = useQuery({
     queryKey: ["pir-kpi", pirId],
     queryFn: () => pirApi.kpi(pirId),
     enabled: !!pir,
   });
+  const kpi = kpiQ.data;
 
 
   const spotlightEnabled = !!pir?.spotlight.enabled;
-  const { data: latestSpotlight } = useQuery({
+  const spotlightQ = useQuery({
     queryKey: ["spotlight-detail", pirId],
     // ⚠ "weekly" 固定は 2026-08-29 の日次化に取り残され 18 日前を出していた。
     // 既定 (rolling7) に委ねる — 既定が決定を持つ。
@@ -47,6 +50,7 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
     enabled: spotlightEnabled,
     retry: false,
   });
+  const latestSpotlight = spotlightQ.data;
   const regenSpotlight = useMutation({
     mutationFn: (model?: string) =>
       spotlightApi.regenerate(pirId, SPOTLIGHT_DEFAULT_PERIOD, model),
@@ -59,6 +63,13 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
   const wrapCls = embedded ? "space-y-4" : `${pageContainer("wide")} space-y-4`;
 
   if (isLoading) return <div className={embedded ? "text-fg-muted" : `${pageContainer("wide")} text-fg-muted`}>読み込み中...</div>;
+  if (pirQ.error && !pir) {
+    return (
+      <div className={wrapCls}>
+        <QueryError what="SIR" error={pirQ.error} onRetry={() => void pirQ.refetch()} />
+      </div>
+    );
+  }
   if (!pir) return <div className={embedded ? "text-fg-muted" : `${pageContainer("wide")} text-fg-muted`}>SIR が見つかりません: {pirId}</div>;
 
   return (

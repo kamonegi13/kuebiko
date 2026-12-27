@@ -21,6 +21,7 @@ import { sectorColor } from "./sectorColors";
 import { intentHex, intentLabel } from "../../utils/diamond";
 import { formatJst } from "../../utils/date";
 import { vocabLabel } from "../../hooks/useVocab";
+import { QueryError } from "../QueryState";
 
 function ArticleRow({ a }: { a: CountryArticle }) {
   // MapPage.tsx の ArticleRow と同じ行表示 (セクターの縦バー + 台帳タグ + 動機チップ)。
@@ -117,10 +118,11 @@ export function CountryNewsPanel({
   onClose,
   fallbackLabel,
 }: CountryNewsPanelProps) {
-  const { data, isFetching } = useQuery({
+  const countryQ = useQuery({
     queryKey: ["geo-country-widget", iso, days, threatClass, domain, sourceStatus, minImportance, pmesii],
     queryFn: () => fetchCountryArticles(iso, days, threatClass, domain, sourceStatus, minImportance, pmesii),
   });
+  const { data, isFetching } = countryQ;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle pb-1.5">
@@ -131,7 +133,13 @@ export function CountryNewsPanel({
         <span className="shrink-0 text-xs text-fg-subtle">{data?.count ?? 0} 件</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <CountryNewsList articles={data?.articles} loading={isFetching} />
+        {countryQ.error && !data ? (
+          <div className="p-2">
+            <QueryError what="国の記事" error={countryQ.error} onRetry={() => void countryQ.refetch()} />
+          </div>
+        ) : (
+          <CountryNewsList articles={data?.articles} loading={isFetching} />
+        )}
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import { Drawer } from "../components/Drawer";
 import { useChannelMeta, useChannels } from "../components/channel";
 import { vocabLabel } from "../hooks/useVocab";
 import { THEAD } from "../components/tableChrome";
+import { QueryError } from "../components/QueryState";
 
 const PAGE_SIZE = 30;
 
@@ -29,10 +30,11 @@ export function HistoryPage() {
   const [page, setPage] = useState(1);
   const [openArticle, setOpenArticle] = useState<HistoryArticle | null>(null);
 
-  const { data } = useQuery({
+  const historyQ = useQuery({
     queryKey: ["history", importance, status],
     queryFn: () => pagesApi.history({ importance, status, limit: 500 }),
   });
+  const { data } = historyQ;
 
   useWebSocket((ev) => {
     if (ev.type === "article_posted" || ev.type === "pipeline_running" || ev.type === "pipeline_complete") {
@@ -78,6 +80,10 @@ export function HistoryPage() {
         </div>
         <span className="text-fg-subtle text-xs tnum">{filtered.length} / {data?.articles.length || 0} 件（ページ {currentPage}/{totalPages}）</span>
       </div>
+
+      {historyQ.error && !data && (
+        <QueryError what="取込の履歴" error={historyQ.error} onRetry={() => void historyQ.refetch()} />
+      )}
 
       {/* Sticky filter bar */}
       <div className={`md:sticky md:top-12 z-20 bg-surface-1/95 backdrop-blur-md border border-border-subtle rounded-md p-2.5 flex flex-wrap items-center gap-2`}>

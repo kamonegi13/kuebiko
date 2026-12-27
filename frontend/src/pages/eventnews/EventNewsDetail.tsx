@@ -19,6 +19,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { formatJst } from "../../utils/date";
 import { buildSections } from "../../public/sections";
+import { QueryError } from "../../components/QueryState";
 import { vocabLabel } from "../../hooks/useVocab";
 import { ArticleReadView, IMPORTANCE_TONE } from "../article/ArticleReadView";
 import {
@@ -284,12 +285,20 @@ function DerivedRelationsCard({
   itemId: string;
   onOpenItem?: (id: string) => void;
 }) {
-  const { data } = useQuery({
+  const relQ = useQuery({
     queryKey: ["eventRelations", itemId],
     queryFn: () => fetchEventRelations(itemId),
     staleTime: 10 * 60 * 1000,
   });
-  const rels = data?.relations ?? [];
+  if (relQ.error && !relQ.data) {
+    return (
+      <div className={CARD}>
+        <p className={CARD_LABEL}>つながる事象</p>
+        <QueryError what="つながる事象" error={relQ.error} onRetry={() => void relQ.refetch()} />
+      </div>
+    );
+  }
+  const rels = relQ.data?.relations ?? [];
   if (rels.length === 0) return null;
   const incident = rels.filter((r) => r.rel_type !== "same_actor");
   const sameActor = rels.filter((r) => r.rel_type === "same_actor");

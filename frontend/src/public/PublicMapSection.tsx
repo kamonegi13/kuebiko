@@ -7,6 +7,7 @@
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchPublicMap } from "../api/publicNews";
+import { QueryError } from "../components/QueryState";
 
 // 基図 (Natural Earth geojson 1.4MB) は地図を開いたときにだけ取りに行く
 const PublicMap = lazy(() =>
@@ -14,14 +15,15 @@ const PublicMap = lazy(() =>
 );
 
 export function PublicMapSection({ onCountry }: { onCountry: (iso: string) => void }) {
-  const { data, isFetching, error } = useQuery({
+  const mapQ = useQuery({
     queryKey: ["public-map"],
     queryFn: () => fetchPublicMap(30),
     staleTime: 10 * 60 * 1000,
   });
+  const { data, isFetching, error } = mapQ;
 
   if (error) {
-    return <p className="text-sm text-critical">地図を読み込めませんでした。</p>;
+    return <QueryError what="脅威マップ" error={error} onRetry={() => void mapQ.refetch()} />;
   }
   if (!data) {
     return <p className="text-sm text-fg-subtle">{isFetching ? "読み込み中…" : ""}</p>;

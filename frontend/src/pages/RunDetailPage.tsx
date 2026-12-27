@@ -5,14 +5,16 @@ import { runsApi, type LogLine } from "../api/runs";
 import { StatusBadge } from "./DashboardPage";
 import { formatJst } from "../utils/date";
 import { vocabLabel } from "../hooks/useVocab";
+import { QueryError } from "../components/QueryState";
 
 export function RunDetailPage({ runId }: { runId: number }) {
   const qc = useQueryClient();
-  const { data: run } = useQuery({
+  const runQ = useQuery({
     queryKey: ["run", runId],
     queryFn: () => runsApi.get(runId),
     refetchInterval: (q) => (q.state.data?.status === "running" ? 2_000 : false),
   });
+  const run = runQ.data;
 
   const [lines, setLines] = useState<LogLine[]>([]);
   const [autoScroll, setAutoScroll] = useState(true);
@@ -88,6 +90,13 @@ export function RunDetailPage({ runId }: { runId: number }) {
   }, [lines, autoScroll]);
 
   if (!run) {
+    if (runQ.error) {
+      return (
+        <div className="p-8">
+          <QueryError what="実行ログ" error={runQ.error} onRetry={() => void runQ.refetch()} />
+        </div>
+      );
+    }
     return <div className="p-8 text-fg-muted">読み込み中...</div>;
   }
 

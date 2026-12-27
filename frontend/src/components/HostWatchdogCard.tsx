@@ -14,6 +14,7 @@ import { HeartPulse, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { pagesApi } from "../api/pages";
 import { formatJst } from "../utils/date";
+import { QueryError } from "./QueryState";
 
 const STATUS_META: Record<string, { text: string; cls: string }> = {
   healthy: { text: "正常", cls: "bg-success/15 text-success" },
@@ -26,11 +27,12 @@ const STATUS_META: Record<string, { text: string; cls: string }> = {
 export function HostWatchdogCard({ readOnly }: { readOnly: boolean }) {
   const qc = useQueryClient();
   const [showLog, setShowLog] = useState(false);
-  const { data } = useQuery({
+  const wdQ = useQuery({
     queryKey: ["host-watchdog"],
     queryFn: pagesApi.hostWatchdogStatus,
     refetchInterval: 60_000,
   });
+  const { data } = wdQ;
 
   const toggleMut = useMutation({
     mutationFn: (enable: boolean) =>
@@ -77,7 +79,10 @@ export function HostWatchdogCard({ readOnly }: { readOnly: boolean }) {
         止めません (収集は復帰後の追い付きで自己回復し、遅れるのは配信時刻だけです)。
       </p>
 
-      {!installed && (
+      {wdQ.error && !data && (
+        <QueryError what="ホスト復旧 watchdog" error={wdQ.error} onRetry={() => void wdQ.refetch()} />
+      )}
+      {!wdQ.error && !installed && (
         <div className="bg-surface-2 rounded p-2.5 text-[13px] text-fg-muted space-y-1">
           <div className="text-fg">未導入です (この端末では動いていません)。</div>
           <div>
@@ -148,11 +153,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 // 「Docker が固まっていた / 自動復旧した」と分かることに価値がある。
 // 正常時は何も描画しない (常設カードにすると本当に見るべき異常が埋もれる)。
 export function HostWatchdogBanner() {
-  const { data } = useQuery({
+  const wdQ = useQuery({
     queryKey: ["host-watchdog"],
     queryFn: pagesApi.hostWatchdogStatus,
     refetchInterval: 60_000,
   });
+  if (wdQ.error && !wdQ.data) return null;
+  const { data } = wdQ;
 
   if (!data?.installed || !data.enabled) return null;
   const abnormal =

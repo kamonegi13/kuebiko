@@ -15,6 +15,7 @@ import { CheckCircle2, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCapability } from "../../hooks/useCapability";
 import { pirApi } from "../../api/pir";
 import { sirListHref } from "../../utils/intelNav";
+import { QueryError } from "../../components/QueryState";
 
 function fmtDate(iso: string | null): string {
   return iso ? iso.slice(0, 10) : "—";
@@ -23,7 +24,8 @@ function fmtDate(iso: string | null): string {
 export function SirDefinitionsView() {
   const cap = useCapability();
   const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery({ queryKey: ["pir-list"], queryFn: pirApi.list });
+  const pirQ = useQuery({ queryKey: ["pir-list"], queryFn: pirApi.list });
+  const { data, isLoading, error } = pirQ;
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["pir-list"] });
@@ -39,7 +41,7 @@ export function SirDefinitionsView() {
   });
 
   if (isLoading) return <div className="text-sm text-fg-subtle">読み込み中…</div>;
-  if (error) return <div className="text-sm text-warning">SIR 一覧の取得に失敗しました</div>;
+  if (error) return <QueryError what="SIR 一覧" error={error} onRetry={() => void pirQ.refetch()} />;
 
   const items = data?.priorities ?? [];
 
