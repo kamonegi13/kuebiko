@@ -6,7 +6,7 @@
 //
 // 移設の前提条件 (docs/settings_consolidation_plan.md §4) を満たすため、この画面は
 //   ①効果  … 編集画面の preview (pirApi.preview) が担う
-//   ②参照関係 … used_by_questions (この SIR を参照している常設情報要求)
+//   ②証拠の重なり … used_by_questions (この SIR に該当する記事を証拠にしている常設情報要求)
 //   ③成績  … match_7d / 30d / last_match
 // を揃えて出す。揃えずに移すと、旧基準と同じ「理屈だけ」の状態を設定側に再現する。
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -106,12 +106,12 @@ export function SirDefinitionsView() {
                   該当 7日 {p.match_count_7d} / 30日 {p.match_count_30d} · 最終{" "}
                   {fmtDate(p.last_match_at)}
                 </div>
-                {/* ②参照関係: 消すと孤児になる先。⚠ 空でも「消してよい」ではない */}
+                {/* ②証拠の重なり: この SIR に該当する記事を証拠にしている問いの件数。⚠ 空でも「消してよい」ではない */}
                 <div className="mt-0.5 text-[12px] text-fg-subtle">
                   {p.used_by_questions && p.used_by_questions.length > 0 ? (
-                    <>参照している問い {p.used_by_questions.length} 件</>
+                    <>証拠が重なる問い {p.used_by_questions.length} 件</>
                   ) : (
-                    <>どの問いからも参照されていません</>
+                    <>証拠が重なる問いはありません</>
                   )}
                 </div>
               </div>
@@ -142,11 +142,12 @@ export function SirDefinitionsView() {
                   )}
                   <button
                     onClick={() => {
-                      // 参照している問いがあるなら件数を示してから確認する
-                      // (消すと SIR リンクが孤児になる)。
+                      // 証拠が重なる問いがあるなら件数を示してから確認する。
                       const refs = p.used_by_questions?.length ?? 0;
                       const note =
-                        refs > 0 ? `\n\n⚠ ${refs} 件の問いがこの SIR を参照しています。` : "";
+                        refs > 0
+                          ? `\n\n⚠ この SIR に該当する記事を証拠にしている問いが ${refs} 件あります。`
+                          : "";
                       if (confirm(`SIR「${p.title}」を削除します。${note}`)) remove.mutate(p.id);
                     }}
                     disabled={remove.isPending}

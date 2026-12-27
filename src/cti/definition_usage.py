@@ -84,14 +84,14 @@ def match_list_usage(names: list[str], rules: list[Any]) -> dict[str, list[str]]
 
 
 def sir_usage(pir_ids: list[str], standing_rows: list[Any]) -> dict[str, list[str]]:
-    """SIR id → それを参照している常設情報要求 (問い) の situation_id (昇順)。
+    """SIR id → その SIR に該当する記事を証拠にしている常設情報要求 (問い) の situation_id (昇順)。
 
-    SIR を消すと、参照していた問いの SIR リンクが孤児になる。編集画面で
-    「この SIR は N 件の問いから参照されている」が見えることが移設の前提条件。
+    ``situations.pir_ids`` は問いの定義ではなく、その問いの証拠記事に付いた SIR タグの頻度から
+    導かれる「証拠の重なり」を表す (``ledger.py::_pir_ids_for_articles``)。
+    編集画面では「証拠が重なる問い N 件」として表示する (AN-08)。
 
     ⚠ **配信ルールは SIR を参照しない** (R0 撤去済、CLAUDE.md §13 設計原則 2)。
-    参照元は常設情報要求であって routing ではない — ここを取り違えると
-    「参照ゼロ」と誤表示する。
+    集計対象は常設情報要求の証拠の重なりであって routing ではない。
 
     ⚠ ``situations.pir_ids`` は **JSON 文字列**で保持される (text 列)。
     list が来る経路 (射影済み) と両方を受ける。
