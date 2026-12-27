@@ -8,8 +8,8 @@
 |---|---|---|---|---|---|
 | HO-01 | DB の控えが DB と同じディスクにしかない | HIGH・M | M5 | 要 | [host](host.md) (スクリプト・age 導入済: 84f33071, 317749c7; 鍵保管と offsite.conf は利用者待ち) |
 | HO-02 | ディスクが 2027 年 1 月下旬から 3 月中旬に尽きる | HIGH・M | M4 | 要 | [host](host.md) (変更3・片付け1-3済: f2a11954, 2026-12-27; 4-13は 5-2) |
-| HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) |
-| HO-04 | ホストの外から死活を見ていない | MEDIUM・S | M4 | 要 | [host](host.md) |
+| HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) (実装・watchdog 導入済: 02bc9412, 3524205e, 2d12ac7b, 64589033; 実地確認 W-1-3-12 は深夜バッチ明け) |
+| HO-04 | ホストの外から死活を見ていない | MEDIUM・S | M4 | 要 | [host](host.md) (実装済: 17a3158c; 外部監視登録 W-1-3-09 は利用者待ち) |
 | HO-05 | claude-bridge が .env を読めないまま「稼働」と出る | HIGH・M | M4 (deploy_app)、M1 |  | [host](host.md) (応急再作成済: 2026-12-27, token_set=true; 恒久修正は 4-5) |
 | HO-06 | 控えを誰も確かめていない | MEDIUM・S | M5 |  | [host](host.md) (済: 1940ff31, a140d1e8, 3ab6932a; 復元訓練 100 tables 合格・rehearsal agent 導入済 2026-12-28) |
 | HO-07 | restore_db.sh が危ない | MEDIUM・S | HO-06 |  | [host](host.md) (済: 57422d20) |
@@ -18,16 +18,16 @@
 | HO-10 | 公開側の readonly が data/ 全部を書き込み可能で持つ | MEDIUM・M | M4 (deploy_app) | 要 | [host](host.md) |
 | HO-11 | tunnel が書き込み可能な instance と同じ network にいる | MEDIUM・S | HO-10、HO-18 (network を分けても host 経由の到達は残る) |  | [host](host.md) |
 | HO-12 | 配信の失敗が見えない | MEDIUM・S | M3、M4 (JB-21 はここを参照) |  | [host](host.md) |
-| HO-13 | ホストのログが回らない | LOW・S | M4 |  | [host](host.md) |
-| HO-14 | デプロイの時間帯が守られていない | LOW・S | M4 |  | [host](host.md) |
-| HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) |
-| HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) |
+| HO-13 | ホストのログが回らない | LOW・S | M4 |  | [host](host.md) (切り詰め済: 365a9a66; ollama_env 側は 4-5) |
+| HO-14 | デプロイの時間帯が守られていない | LOW・S | M4 |  | [host](host.md) (実装済: e5d49e9f, 64589033; 初回配備 W-1-3-14 は安全帯で実施) |
+| HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) (実装済: e5d49e9f) |
+| HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) (済: 8b5b0504, 再導入・colima plist 削除・--verify 0 確認 2026-12-28) |
 | HO-17 | 小さな残り物 | LOW・S | M4 | 要 | [host](host.md) |
 | HO-18 | どのコンテナからも、ホストの 127.0.0.1 のサービスに届く | MEDIUM・S | HO-11 | 要 | [host](host.md) (済: 3ae129a0, 配備済 2026-12-27) |
 | HO-19 | 本番の DB のパスワードが公開リポの既定値のまま | MEDIUM・S | M5 (控えを先に取る) | 要 | [host](host.md) |
 | HO-20 | bridge が呼び出しのたびに本文入りの記録を残す | MEDIUM・S | なし | 要 | [host](host.md) (済: 68c891ad, 反映済 2026-12-27) |
-| JB-01 | 開発ツールが本番コンテナを止めたままにした (収集の空白) | HIGH・S | JB-02 (M4)、M2 |  | [jobs](jobs.md) (手順4済: bab51934; 本体は1-3) |
-| JB-02 | アプリが止まると見張りも止まる | HIGH・M | M4 (host 台帳 HO-03/04 が持ち主)、JB-01 | 要 | [jobs](jobs.md) |
+| JB-01 | 開発ツールが本番コンテナを止めたままにした (収集の空白) | HIGH・S | JB-02 (M4)、M2 |  | [jobs](jobs.md) (実装済: bab51934, 7221762d, 064c08c3, 64589033; 配備は安全帯で実施) |
+| JB-02 | アプリが止まると見張りも止まる | HIGH・M | M4 (host 台帳 HO-03/04 が持ち主)、JB-01 | 要 | [jobs](jobs.md) (実装・watchdog 導入済: 02bc9412, 064c08c3) |
 | JB-03 | 遅れて作ったブリーフが生成した日の名前になる | MEDIUM・M | M2 |  | [jobs](jobs.md) |
 | JB-04 | 見送り・内部の失敗・段の失敗が「成功」になる | HIGH・M | M2 |  | [jobs](jobs.md) |
 | JB-05 | goldset の週次評価が 30 分の打ち切りで終わらない | MEDIUM・M | M2、M3 |  | [jobs](jobs.md) |
