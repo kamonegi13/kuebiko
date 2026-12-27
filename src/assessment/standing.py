@@ -8,7 +8,7 @@
 
 収穫は汎用 assignment matcher に相乗りしない (国 anchor による戦線バケット吸着の
 再発防止、設計 §3.1)。R1-R3 はすべて辞書ゲート済み帰属のみを使う (確定原則)。
-flag ``STANDING_SITUATIONS`` (既定 off)。rollback = flag off (収穫停止、データは残る)。
+2026-12-25 に常時 ON へ焼き込み済 (``0bd6ead7``)。``STANDING_SITUATIONS`` 旗は撤去済。
 """
 
 from __future__ import annotations

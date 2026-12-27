@@ -18,7 +18,9 @@ from src.assessment.assignment import (
     match_claim,
     match_situation,
 )
+from src.assessment.detect_decompose import ClusterClaimWire
 from src.assessment.situation_store import SituationRow, SituationStore, situation_id_for
+from src.assessment.standing import STANDING_KIND, STANDING_SEEDS
 from src.assessment.stateful import _final_delta, build_estimate_stateful
 from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
 from src.synthesis.grounded.estimate import KeyJudgment
@@ -34,6 +36,37 @@ from src.synthesis.grounded.incremental import (
     incremental_ground_and_score,
 )
 from src.synthesis.grounded.passes import _WireAnalysis, _WireEvidence, _WireHypothesis
+from src.tools.embedding_client import EmbeddingResponse
+
+
+@pytest.fixture(autouse=True)
+def _stub_ollama_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
+    """単体テストで Ollama (埋込・probe) に実通信させず、決定的な経路を通す。"""
+    import hashlib
+    import math
+
+    from src.assessment import seed_probe
+    from src.tools import decision_probe
+    from src.tools.embedding_client import OllamaEmbeddingClient
+
+    async def _fake_embed(self: Any, text: str, *, kind: str = "document") -> EmbeddingResponse:
+        # 同じ話題 (同一の語) は cos=1.0、別話題は直交させて決定的にする。
+        topics = ("SharePoint", "ワイパー", "X 社")
+        for idx, token in enumerate(topics):
+            if token in text:
+                vec = tuple(1.0 if i == idx else 0.0 for i in range(len(topics) + 32))
+                return EmbeddingResponse(vector=vec, model="fake-embed", dim=len(vec))
+        raw = [b - 127.5 for b in hashlib.sha256(text.encode("utf-8")).digest()]
+        norm = math.sqrt(sum(v * v for v in raw)) or 1.0
+        vec = (0.0,) * len(topics) + tuple(v / norm for v in raw)
+        return EmbeddingResponse(vector=vec, model="fake-embed", dim=len(vec))
+
+    async def _fake_probe(*a: Any, **k: Any) -> Any:
+        return None
+
+    monkeypatch.setattr(OllamaEmbeddingClient, "embed", _fake_embed)
+    monkeypatch.setattr(decision_probe, "probe_choice", _fake_probe)
+    monkeypatch.setattr(seed_probe, "probe_choice", _fake_probe)
 
 
 def _now() -> datetime:
@@ -49,11 +82,13 @@ class FakeLLM:
         detect: _WireDetectResult | None = None,
         analysis: _WireAnalysis | None = None,
         adversarial: Any | None = None,
+        cluster_claim: ClusterClaimWire | None = None,
     ) -> None:
         self._inc = incremental
         self._det = detect
         self._ana = analysis
         self._adv = adversarial
+        self._cluster = cluster_claim
         self.model = "fake"
         self.schemas_seen: list[type] = []  # どの schema で呼ばれたか (fast_llm ルーティング検証用)
 
@@ -65,6 +100,8 @@ class FakeLLM:
         if schema is _WireIncremental:
             assert self._inc is not None
             return self._inc
+        if schema is ClusterClaimWire:
+            return self._cluster or ClusterClaimWire()
         if schema is _WireDetectResult:
             return self._det or _WireDetectResult()
         if schema is _WireAnalysis:
@@ -301,9 +338,8 @@ class TestClaimMatching:
 class TestDetectFastLlmRouting:
     """detect-new (入力の多い triage) は fast_llm があればそちらへ回す (2026-07-07)。"""
 
-    @pytest.mark.asyncio
-    async def test_detect_uses_fast_llm_not_main(self, tmp_path: Path) -> None:
-        db = tmp_path / "r.db"
+    @staticmethod
+    def _seed_unassigned(db: Path) -> tuple[RunHistoryRepository, SituationStore]:
         repo = RunHistoryRepository(db_path=db)
         store = SituationStore(db_path=db)
         run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="t", dry_run=True))
@@ -319,17 +355,19 @@ class TestDetectFastLlmRouting:
                 summary="本文相当の要約テキスト。",
             )
         )
-        det = _WireDetectResult(
-            open=[
-                _WireOpenClaim(
-                    claim="新種ワイパーによる欧州電力への破壊活動",
-                    domain="cyber_incident",
-                    article_ids=["a-new"],
-                )
-            ]
+        return repo, store
+
+    @pytest.mark.asyncio
+    async def test_detect_uses_fast_llm_not_main(self, tmp_path: Path) -> None:
+        db = tmp_path / "r.db"
+        repo, store = self._seed_unassigned(db)
+        claim = ClusterClaimWire(
+            claim="新種ワイパーによる欧州電力への破壊活動",
+            domain="cyber_incident",
+            article_ids=["a-new"],
         )
         slow = FakeLLM()  # 主 (31B 相当)。detect は渡さない
-        fast = FakeLLM(detect=det)  # 高速 (26B 相当)
+        fast = FakeLLM(cluster_claim=claim)  # 高速 (26B 相当)
         await build_estimate_stateful(
             llm=slow,  # type: ignore[arg-type]
             fast_llm=fast,  # type: ignore[arg-type]
@@ -339,7 +377,44 @@ class TestDetectFastLlmRouting:
             now=_now(),
             db_path=db,
         )
-        # detect (_WireDetectResult) は fast_llm へ、slow には行かない
+        # 現行の主経路 (DETECT_DECOMPOSE 常時 ON): ClusterClaimWire が fast_llm へ行く
+        assert ClusterClaimWire in fast.schemas_seen
+        assert ClusterClaimWire not in slow.schemas_seen
+        assert _WireDetectResult not in fast.schemas_seen
+        assert _WireDetectResult not in slow.schemas_seen
+
+    @pytest.mark.asyncio
+    async def test_detect_fallback_uses_fast_llm_not_main(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.assessment import detect_step
+
+        async def _fail_decompose(*a: Any, **k: Any) -> Any:
+            return None
+
+        monkeypatch.setattr(detect_step, "_decomposed_safe", _fail_decompose)
+        db = tmp_path / "fb.db"
+        repo, store = self._seed_unassigned(db)
+        det = _WireDetectResult(
+            open=[
+                _WireOpenClaim(
+                    claim="新種ワイパーによる欧州電力への破壊活動",
+                    domain="cyber_incident",
+                    article_ids=["a-new"],
+                )
+            ]
+        )
+        slow = FakeLLM()
+        fast = FakeLLM(detect=det)
+        await build_estimate_stateful(
+            llm=slow,  # type: ignore[arg-type]
+            fast_llm=fast,  # type: ignore[arg-type]
+            period_type="daily",
+            repo=repo,
+            store=store,
+            now=_now(),
+            db_path=db,
+        )
         assert _WireDetectResult in fast.schemas_seen
         assert _WireDetectResult not in slow.schemas_seen
 
@@ -480,6 +555,11 @@ class TestBuildEstimateStateful:
                 )
             ]
         )
+        cluster_claim = ClusterClaimWire(
+            claim="新種ワイパーによる欧州電力への破壊活動",
+            domain="cyber_incident",
+            article_ids=["a-new"],
+        )
         ana = _WireAnalysis(
             evidence=[_WireEvidence(article_id="a-new", excerpt="破壊を確認", polarity="supports")],
             hypotheses=[_WireHypothesis(hypothesis="organized_state_op", consistent=1)],
@@ -487,7 +567,7 @@ class TestBuildEstimateStateful:
             confidence="low",
             claim_type="ongoing_activity",
         )
-        llm = FakeLLM(incremental=inc, detect=det, analysis=ana)
+        llm = FakeLLM(incremental=inc, detect=det, analysis=ana, cluster_claim=cluster_claim)
 
         # Act
         est = await build_estimate_stateful(
@@ -508,7 +588,10 @@ class TestBuildEstimateStateful:
         assert latest.delta_type == "claim_revised"
         assert latest.claim == "SharePoint RCE の悪用被害が拡大している"
         situations = store.load_situations()
-        assert len(situations) == 2  # 既存 + 新規開設
+        events = [s for s in situations if s.kind != STANDING_KIND]
+        standing = [s for s in situations if s.kind == STANDING_KIND]
+        assert len(events) == 2  # 既存 + 新規開設
+        assert len(standing) == len(STANDING_SEEDS)  # 常設情勢 (常時 ON) と分離して確認
 
     @pytest.mark.asyncio
     async def test_quiet_day_falls_back_to_standing(self, tmp_path: Path) -> None:
