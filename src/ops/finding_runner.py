@@ -16,8 +16,15 @@ from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
 
+
+def _check_brief(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ui.services.brief_silence import check_brief_silence
+
+    return check_brief_silence(repo, now)  # type: ignore[return-value]
+
+
 #: 日次 heartbeat で実行する常設監視のレジストリ (W-1-5-12〜24 で順次登録)
-MONITORS: tuple[Monitor, ...] = ()
+MONITORS: tuple[Monitor, ...] = (Monitor(name="brief", check=_check_brief),)
 
 
 def run_monitors(

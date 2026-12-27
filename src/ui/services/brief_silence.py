@@ -97,11 +97,12 @@ def _load_jobs() -> list[JobDef]:
     return load_jobs()
 
 
-def _load_briefs(since: datetime) -> list[BriefRecord]:
+def _load_briefs(since: datetime, repo: object | None = None) -> list[BriefRecord]:
     from src.storage.run_history import RunHistoryRepository
 
+    store = repo if repo is not None else RunHistoryRepository()
     out: list[BriefRecord] = []
-    for row in RunHistoryRepository().list_daily_briefs(limit=_RECENT_BRIEFS_LIMIT):
+    for row in store.list_daily_briefs(limit=_RECENT_BRIEFS_LIMIT):  # type: ignore[attr-defined]
         raw = str(row.get("generated_at") or "")
         if not raw:
             continue
@@ -117,6 +118,26 @@ def _load_briefs(since: datetime) -> list[BriefRecord]:
             )
         )
     return out
+
+
+def check_brief_silence(repo: object, now: datetime) -> list[object]:
+    """M3 監視: 未投稿の日次ブリーフを `brief.missing:<slot>` (critical) で返す。"""
+    from src.ops.findings import Finding
+
+    since = now - timedelta(days=_LOOKBACK_DAYS + 1)
+    missing = detect_missing_briefs(_load_jobs(), _load_briefs(since, repo=repo), now=now)
+    return [
+        Finding(
+            key=f"brief.missing:{m.slot}",
+            severity="critical",
+            title=(
+                f"日次ブリーフ未投稿: {m.label} "
+                f"(予定 {m.scheduled_at.astimezone(_JST):%m/%d %H:%M} JST)"
+            ),
+            detail={"scheduled_at": m.scheduled_at.isoformat()},
+        )
+        for m in missing
+    ]
 
 
 def build_brief_silence_line(*, now: datetime | None = None) -> str | None:

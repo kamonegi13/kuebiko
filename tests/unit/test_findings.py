@@ -268,3 +268,34 @@ def test_escalation_after_seven_days_once_per_week(tmp_path: Path) -> None:
     assert select_escalations(repo.list_findings(state="open"), now=t0 + timedelta(days=13)) == []
     picked2 = select_escalations(repo.list_findings(state="open"), now=t0 + timedelta(days=14))
     assert [f.key for f in picked2] == ["flags.overdue:X"]
+
+
+def test_brief_monitor_reports_missing_brief(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.ops.finding_runner import run_monitors
+    from src.ops.findings import Monitor
+    from src.scheduler.job_registry import JobDef
+    from src.ui.services import brief_silence
+
+    repo = RunHistoryRepository(db_path=tmp_path / "brief_mon.db")
+    morning = JobDef(
+        id="morning-brief",
+        kind="pipeline",
+        title="朝ブリーフ",
+        description="",
+        schedule_type="cron",
+        hour=6,
+        minute=30,
+        enabled=True,
+    )
+    monkeypatch.setattr(brief_silence, "_load_jobs", lambda: [morning])
+
+    now = datetime(2026, 12, 28, 0, 0, tzinfo=UTC)  # 09:00 JST (> 06:30 + 2h)
+    diff = run_monitors(
+        repo,
+        [Monitor(name="brief", check=brief_silence.check_brief_silence)],  # type: ignore[arg-type]
+        now=now,
+    )
+    assert [f.key for f in diff.new] == ["brief.missing:morning"]
+    assert diff.new[0].severity == "critical"
