@@ -421,6 +421,7 @@ kuebiko/
     `./data/backups/` に出力 (14 日 rotation)。`docker compose up -d backup` で起動、
     `docker logs backup` で成否確認。復元は `scripts/restore_db.sh <dump>`。
     named volume は corruption は防ぐが volume 削除/disk 障害は防げないため別 backup が必須
+    (外部の写しは `scripts/offsite_backup.sh`)
 - **scheduler 起動時刻前後でのコンテナリビルドを避ける**:
   - cron 起動時刻の直前 / 実行中の `docker compose up -d --build` は in-flight
     subprocess を `cancelled by shutdown` で殺す。
