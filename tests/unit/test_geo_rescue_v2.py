@@ -51,14 +51,27 @@ def _decisions(title: str) -> list[tuple[Article, str, bool, str]]:
 class _Fake:
     """flat と pir の判定 (importance) と問いの P(Yes) を固定する。"""
 
-    def __init__(self, mp: pytest.MonkeyPatch, *, flat: str, pir: str, q: dict[str, float | None]):
+    def __init__(
+        self,
+        mp: pytest.MonkeyPatch,
+        *,
+        flat: str,
+        pir: str,
+        q: dict[str, float | None],
+        model: str = "kuebiko-sft:s27",
+    ):
         self.calls: list[str] = []
+        self.flat_calls = 0
         self.pir_calls = 0
         self.llm: Any = AsyncMock()
+        self.llm.model = model
 
         async def _triage(this: ArticleTriage, article: Article) -> TriageDecision:
             is_pir = bool(getattr(this, "_force_pir", False))
-            self.pir_calls += int(is_pir)
+            if is_pir:
+                self.pir_calls += 1
+            else:
+                self.flat_calls += 1
             return TriageDecision(importance=cast(Any, pir if is_pir else flat), reason="r")
 
         async def _probe(step: Any, prompt: str, choices: Any, *, config: Any) -> Any:
@@ -170,3 +183,46 @@ async def test_low_budget_falls_back_to_flat(monkeypatch: pytest.MonkeyPatch) ->
     _out, rescued = await _run(_NO_CUE_TITLE, llm=fake.llm, v2_remaining=lambda: 5.0)
     assert rescued == {"a"}
     assert fake.calls == []
+
+
+@pytest.mark.asyncio
+async def test_flat_rescue_skipped_when_same_model_and_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _Fake(monkeypatch, flat="medium", pir="low", q={}, model="kuebiko-sft:s27")
+    out, rescued = await _run(_NO_CUE_TITLE, llm=fake.llm, triage_model="kuebiko-sft:s27")
+    assert fake.flat_calls == 0
+    assert rescued == set() and out[0][1] == "low"
+
+
+@pytest.mark.asyncio
+async def test_v2_stages_still_run_after_skip(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _Fake(
+        monkeypatch,
+        flat="low",
+        pir="medium",
+        q={"qw": 0.9, "qc": 0.1},
+        model="kuebiko-sft:s27",
+    )
+    out, rescued = await _run(_GEO_TITLE, llm=fake.llm, triage_model="kuebiko-sft:s27")
+    assert fake.flat_calls == 0
+    assert fake.pir_calls == 1
+    assert fake.calls == ["qw", "qc"]
+    assert rescued == {"a"} and out[0][1] == "medium"
+
+
+@pytest.mark.asyncio
+async def test_flat_rescue_runs_when_models_differ(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _Fake(monkeypatch, flat="high", pir="low", q={}, model="gemma4:26b")
+    out, rescued = await _run(_GEO_TITLE, llm=fake.llm, triage_model="kuebiko-sft:s27")
+    assert fake.flat_calls == 1
+    assert rescued == {"a"} and out[0][1] == "medium"
+
+
+@pytest.mark.asyncio
+async def test_flat_rescue_runs_in_pir_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEO_RESCUE_PROMPT", "pir")
+    fake = _Fake(monkeypatch, flat="low", pir="medium", q={"qw": 0.9, "qc": 0.1}, model="m")
+    _out, rescued = await _run(_GEO_TITLE, llm=fake.llm, triage_model="m")
+    assert fake.pir_calls >= 1
+    assert rescued == {"a"}

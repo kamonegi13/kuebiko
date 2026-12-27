@@ -128,10 +128,7 @@ class Step(StrEnum):
     # を撤去したのと同じ理由)。復活させるならスケルトンから書き直すこと。
     TRIAGE = "triage"  # 重要度 pre-filter (per-article。dispatch が本 step で解決する)
     # 地政学の救済 (2026-10-02): triage が地政学・軍事・外交を理由に落とした記事だけを
-    # 同じ基準で判定し直す。**triage と別のモデルを割り当てるための step** — triage の
-    # SFT モデルは「一般地政学 = low」を学習しており、同じモデルでは救えない (別モデルを割当。
-    # 設計時は素の 26B を想定したが、本番の割当は ``kuebiko-sft:26b`` = N1 (n 系の初版) で、
-    # 素の 26B (``gemma4:26b``) ではない)
+    # 同じ基準で判定し直す。別モデルを割り当てると再判定が走る。同じモデルなら省く (LM-08)。
     TRIAGE_GEO_RESCUE = "triage_geo_rescue"
     # 地政学の救済の意味の判定 (GEO-RESCUE-JUDGED v2)。影の記録 ``GEO_RESCUE_JUDGED_SHADOW=1`` で
     # pir が救った記事のうち語の関門の手掛かりがある記事にだけ、手掛かりの種類に応じた問い

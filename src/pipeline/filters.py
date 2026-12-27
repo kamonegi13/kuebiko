@@ -278,6 +278,8 @@ async def _filter_by_triage(
             think=think,
             v2_config=geo_v2_config,
             v2_remaining=geo_v2_remaining,
+            triage_model=model_name,
+            first_prompt_path=triage.prompt_path,
         )
         geo_rescued = set(rescued)
 
@@ -368,6 +370,8 @@ async def _rescue_geopolitical(
     think: bool,
     v2_config: AppConfig | None = None,
     v2_remaining: Callable[[], float | None] | None = None,
+    triage_model: str = "",
+    first_prompt_path: str = "flat",
 ) -> tuple[list[tuple[Article, str, bool, str]], set[str]]:
     """地政学を理由に落ちた記事を、救済用のモデルで同じ基準のまま判定し直す (2026-10-02)。
 
@@ -377,7 +381,7 @@ async def _rescue_geopolitical(
     救った記事は **medium に抑える** (サイバー要素のない軍事は high にしない、09-29 の
     利用者決定)。救済の判定に失敗したら元の判定 (low) のまま。
     """
-    from src.tools.article_triage import ArticleTriage  # 遅延インポート (循環回避)
+    from src.tools.article_triage import ArticleTriage, TriageDecision  # 遅延インポート (循環回避)
 
     targets = [
         i
@@ -388,6 +392,15 @@ async def _rescue_geopolitical(
         return decisions, set()
     prompt_mode = geo_rescue_prompt_mode()
     triage = ArticleTriage(rescue_llm, think=think, force_pir=prompt_mode == "pir")
+    rescue_model = str(getattr(rescue_llm, "model", ""))
+    skip_flat = (
+        v2_config is not None
+        and prompt_mode == "flat"
+        and first_prompt_path == "flat"
+        and triage.prompt_path == "flat"
+        and triage_model != ""
+        and rescue_model == triage_model
+    )
     sem = asyncio.Semaphore(_triage_concurrency())
 
     cache = open_rescue_cache()
@@ -420,7 +433,11 @@ async def _rescue_geopolitical(
                     reused[i] = hit
                     _log.info("geo_rescue_reused", article_id=article.id, rescued=hit.rescued)
                     return i, None, None
-            d = await triage.triage(article)
+            if skip_flat:
+                d = TriageDecision(importance="low", reason=decisions[i][3])
+                _log.info("geo_rescue_flat_skipped", article_id=article.id)
+            else:
+                d = await triage.triage(article)
             if v2_config is None:
                 return i, d, None
             outcome = await decide_v2(
