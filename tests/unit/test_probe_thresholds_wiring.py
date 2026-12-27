@@ -98,7 +98,7 @@ def test_compose_passes_the_flag() -> None:
     compose = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text(
         encoding="utf-8"
     )
-    assert "PROBE_THRESHOLDS_TABLE: ${PROBE_THRESHOLDS_TABLE:-1}" in compose
+    assert "PROBE_THRESHOLDS_TABLE: ${PROBE_THRESHOLDS_TABLE:-}" in compose
 
 
 def test_underscore_keys_are_ignored(tmp_path: Path) -> None:

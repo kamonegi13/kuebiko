@@ -171,7 +171,7 @@ Phase 1〜5A (RSS・Web UI・Grok・重複排除・CTI・PostgreSQL 移行・Rea
 - **統合**: triage (主経路は平らな基準、`force_pir` で PIR 注入、PIR 空時は legacy fallback) / synthesis (`pir_context` 注入) / Spotlight (DB `spotlight.enabled=true` の PIR に対し毎日・直近 7 日窓で生成し脅威状況・SIR 詳細に表示) / Daily Focus (`morning-brief` に統合、enabled PIR の 24h match >= 1 件を brief ch へ)
 - **緊急 rollback**: 環境変数の切り替えはない (2026-12-25 に撤去)。原因ごとに戻す。
   - PIR の編集が原因: `GET /api/v1/config-history/pir` → `POST /api/v1/config-history/pir/revert` (`{"version": <戻し先>}`)
-  - triage 指示文の編集が原因: 同じ手順を key `triage_rubric` で行う
+  - triage 指示文の編集が原因: 同じ手順を key `triage_rubric` で行う。層分けそのものを外すときは `.env` に `TRIAGE_COMPOSER=0` を書き kuebiko を再作成する
   - モデルが原因: §2 の「LLM モデルの切替手順」の 4
 
 ---

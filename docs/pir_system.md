@@ -127,6 +127,7 @@ uv run python scripts/verify_pir_migration.py --n 300    # 本格 (300 件)
 - PIR の編集が原因: `GET /api/v1/config-history/pir` で版を確かめ、
   `POST /api/v1/config-history/pir/revert` に `{"version": <戻し先>}` を送る。次の実行から反映。
 - triage の指示文の編集が原因: 同じ手順を key `triage_rubric` で行う。
+  層分けそのものを外すときは `.env` に `TRIAGE_COMPOSER=0` を書き kuebiko を再作成する。
 - モデルが原因: AGENTS.md §2 の「LLM モデルの切替手順」の 5。
 
 ## Shadow features の観察結果 (2026-07-23 クローズ)

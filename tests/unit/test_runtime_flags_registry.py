@@ -105,9 +105,9 @@ def compose_env() -> dict[str, str | None]:
     return out
 
 
-def test_env_registry_is_generated() -> None:
+def test_env_registry_and_compose_are_generated() -> None:
     gen = _load_gen_module()
-    assert gen.run(check=True, registry_only=True) == 0
+    assert gen.run(check=True, registry_only=False) == 0
 
 
 def test_every_env_constant_is_registered(registry: dict[str, Any], src_flags: set[str]) -> None:
@@ -130,17 +130,6 @@ def test_registry_has_no_duplicates_or_excluded_overlap(registry: dict[str, Any]
     names = [f["name"] for f in registry["flags"]]
     assert len(names) == len(set(names))
     assert set(names).isdisjoint(registry["excluded"])
-
-
-def test_compose_default_matches_docker_compose(
-    registry: dict[str, Any], compose_env: dict[str, str | None]
-) -> None:
-    mismatches = [
-        (f["name"], f["compose_default"], compose_env.get(f["name"]))
-        for f in registry["flags"]
-        if f.get("compose_default") != compose_env.get(f["name"])
-    ]
-    assert mismatches == []
 
 
 def test_states_are_valid_and_pending_entries_have_decide_by(registry: dict[str, Any]) -> None:
@@ -171,16 +160,6 @@ def test_pending_flags_declare_evidence_and_judge(registry: dict[str, Any]) -> N
                 bad_shadow.append(f"{f['name']}->{ev_name}")
     assert missing_fields == []
     assert bad_shadow == []
-
-
-def test_prod_expected_set_when_compose_default_set(registry: dict[str, Any]) -> None:
-    """FL-05: compose_default が設定された旗は prod_expected も null にしない。"""
-    missing = [
-        f["name"]
-        for f in registry["flags"]
-        if f.get("compose_default") is not None and f.get("prod_expected") is None
-    ]
-    assert missing == []
 
 
 def test_code_default_equals_prod_expected(registry: dict[str, Any]) -> None:

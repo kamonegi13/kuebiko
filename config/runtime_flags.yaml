@@ -13,7 +13,6 @@
 #
 # 欄:
 #   code_default    コードが読むときの既定 (文字列。読まない/無ければ null)
-#   compose_default docker-compose.yml の kuebiko service の ${NAME:-x} の x (無ければ null)
 #   prod_expected   本番コンテナの現在値 (未設定 = null)。ずれの検知に使う
 #   state           final / shadow / off / judging。shadow・judging は decide_by 必須
 #   decide_by       判定の期日 (ISO)。期日の記載が無いものは 2026-12-04 (暫定)
@@ -46,7 +45,6 @@ excluded:
 flags:
 - name: ACH_COUNT_INVARIANT
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|shadow
   state: 'off'
@@ -55,7 +53,6 @@ flags:
   doc: docs/design/s27_upstream_first_plan_1217.md §3
 - name: ADVERSARIAL_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -64,7 +61,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: ARTICLE_CONCURRENCY
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -73,7 +69,6 @@ flags:
   doc: コード (docstring)
 - name: ARTICLE_TIMEOUT_BUDGET_CAP
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -82,7 +77,6 @@ flags:
   doc: CLAUDE.md §7 (10-31)
 - name: AXES_FROM_BODY
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -91,7 +85,6 @@ flags:
   doc: CLAUDE.md §7 (10-27)
 - name: AXES_LOW_JP_BREACH
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|shadow|1
   state: 'off'
@@ -100,7 +93,6 @@ flags:
   doc: docs/replay_prereg/delivery_audit_fixes_1128.md §E
 - name: BODY_PURGE_DAYS
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|1
   state: 'off'
@@ -109,7 +101,6 @@ flags:
   doc: CLAUDE.md §7 (10-24)
 - name: BOT_UA_NEUTRAL
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -118,7 +109,6 @@ flags:
   doc: CLAUDE.md §7 (10-30)
 - name: CI_POSTURE_SIGNAL_V2
   code_default: '0'
-  compose_default: null
   prod_expected: '0'
   values: 0|shadow|1
   state: 'off'
@@ -127,7 +117,6 @@ flags:
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: CLAUDECODE_EFFORT
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -136,7 +125,6 @@ flags:
   doc: コード (docstring)
 - name: CLAUDECODE_USAGE_TAG
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -145,7 +133,6 @@ flags:
   doc: コード (docstring)
 - name: CONTENT_EXTRACTOR_FIREFOX_UA
   code_default: ''
-  compose_default: ''
   prod_expected: ''
   values: str
   state: final
@@ -154,7 +141,6 @@ flags:
   doc: コード (docstring)
 - name: CONTENT_EXTRACTOR_SAFARI_UA
   code_default: ''
-  compose_default: ''
   prod_expected: ''
   values: str
   state: final
@@ -163,7 +149,6 @@ flags:
   doc: コード (docstring)
 - name: CONTENT_EXTRACTOR_USER_AGENT
   code_default: ''
-  compose_default: ''
   prod_expected: ''
   values: str
   state: final
@@ -172,7 +157,6 @@ flags:
   doc: コード (docstring)
 - name: CTI_DISABLE_OPS_NOTIFY
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -181,7 +165,6 @@ flags:
   doc: コード (docstring)
 - name: DECISION_PROBE_GEMMA4_FORMAT
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -190,7 +173,6 @@ flags:
   doc: docs/replay_prereg/probe_format_gemma4.md
 - name: DEDUP_CLUSTER_SKIP
   code_default: '0'
-  compose_default: '1'
   prod_expected: '0'
   values: 0|1
   state: final
@@ -199,7 +181,6 @@ flags:
   doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: DEDUP_PAIR_PROBE_QUESTION
   code_default: v3
-  compose_default: v2
   prod_expected: v3
   values: v2|v3
   state: final
@@ -210,7 +191,6 @@ flags:
   doc: docs/replay_prereg/dedup_suppression_1212.md §5
 - name: DEEPDIVE_ML_PREFILTER
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -219,7 +199,6 @@ flags:
   doc: コード (docstring)
 - name: DEEP_DIVE_RUBRIC_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -228,7 +207,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: DENIED_DETERMINISTIC_FILL
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: shadow|1|0
   state: shadow
@@ -240,7 +218,6 @@ flags:
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/jobs.md JB-10'
 - name: DETECT_ML_PREFILTER
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -249,7 +226,6 @@ flags:
   doc: コード (docstring)
 - name: DETECT_ML_UNION
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -258,7 +234,6 @@ flags:
   doc: コード (docstring)
 - name: DETECT_NEW_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -267,7 +242,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: DETECT_NONCLAIM_GATE
   code_default: '0'
-  compose_default: null
   prod_expected: '0'
   values: 0|shadow|1
   state: 'off'
@@ -277,7 +251,6 @@ flags:
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: DNS_ERROR_SPLIT
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -286,7 +259,6 @@ flags:
   doc: CLAUDE.md §7 (11-20)
 - name: EMBEDDING_BACKFILL
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -295,7 +267,6 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_CONFLICT_ROWS
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|1
   state: 'off'
@@ -307,7 +278,6 @@ flags:
   - EVENTNEWS_SPLIT_DISCREPANCY=1
 - name: EVENTNEWS_ENTITY_GATE
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: final
@@ -318,7 +288,6 @@ flags:
   doc: docs/eventnews_attribution_gate.md
 - name: EVENTNEWS_HOURLY
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -327,7 +296,6 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_MERGE
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -336,7 +304,6 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_MERGE_CLOSURE_RECHECK
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -347,7 +314,6 @@ flags:
   judge_cmd: 'manual: docs/replay_prereg/shadow_flags_review_1128.md §3-3'
 - name: EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS
   code_default: '72'
-  compose_default: ''
   prod_expected: '72'
   values: float
   state: final
@@ -356,7 +322,6 @@ flags:
   doc: docs/replay_prereg/merge_frequent_recent.md
 - name: EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P
   code_default: '0.85'
-  compose_default: ''
   prod_expected: '0.85'
   values: float
   state: final
@@ -365,7 +330,6 @@ flags:
   doc: docs/replay_prereg/merge_frequent_recent.md
 - name: EVENTNEWS_MERGE_MAX_GAP_DAYS
   code_default: '60'
-  compose_default: '60'
   prod_expected: '60'
   values: int
   state: final
@@ -374,7 +338,6 @@ flags:
   doc: CLAUDE.md §7 (10-22)
 - name: EVENTNEWS_MERGE_REGEN_BUDGET_SECONDS
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -383,7 +346,6 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_MERGE_REGEN_CAP
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -392,7 +354,6 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_ORG_ALIAS_SOURCE
   code_default: pairs
-  compose_default: pairs
   prod_expected: pairs
   values: str
   state: final
@@ -403,7 +364,6 @@ flags:
   - EVENTNEWS_ORG_IDENTITY=1
 - name: EVENTNEWS_ORG_IDENTITY
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -414,7 +374,6 @@ flags:
   judge_cmd: 'manual: docs/replay_prereg/org_identity_s26_eval.md'
 - name: EVENTNEWS_SPLIT_DISCREPANCY
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -425,7 +384,6 @@ flags:
   - EVENTNEWS_SUBJECT_SCHEMA=1
 - name: EVENTNEWS_STALE_MIN_NEW_MEMBERS
   code_default: '3'
-  compose_default: null
   prod_expected: '3'
   values: int
   state: final
@@ -434,7 +392,6 @@ flags:
   doc: src/eventnews/stale_regen.py
 - name: EVENTNEWS_STALE_REGEN
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -445,7 +402,6 @@ flags:
   judge_cmd: uv run python scripts/eventnews_stale_regen.py
 - name: EVENTNEWS_STALE_REGEN_PER_RUN
   code_default: '2'
-  compose_default: null
   prod_expected: '2'
   values: int
   state: final
@@ -454,7 +410,6 @@ flags:
   doc: src/eventnews/stale_regen.py
 - name: EVENTNEWS_SUBJECT_SCHEMA
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -463,7 +418,6 @@ flags:
   doc: docs/eventnews_attribution_gate.md
 - name: EVENT_DATE_SOURCE_RULE_ONLY
   code_default: '1'
-  compose_default: shadow
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -472,7 +426,6 @@ flags:
   doc: CLAUDE.md §7 (11-28) / docs/article_time_contract.md T8
 - name: EVENT_KIND_SYSTEM_V2
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -481,7 +434,6 @@ flags:
   doc: docs/design/s27_upstream_first_plan_1217.md
 - name: GENERATION_INPUT_RECORD
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -490,7 +442,6 @@ flags:
   doc: CLAUDE.md §7 (11-02)
 - name: GEO_RESCUE_LEARNED_TIMEOUT_SECONDS
   code_default: '60'
-  compose_default: null
   prod_expected: '60'
   values: int
   state: final
@@ -499,7 +450,6 @@ flags:
   doc: CLAUDE.md §7 (11-17)
 - name: GEO_RESCUE_MODE
   code_default: analysis
-  compose_default: deliver
   prod_expected: analysis
   values: str
   state: final
@@ -508,7 +458,6 @@ flags:
   doc: CLAUDE.md §7 (10-30)
 - name: GEO_RESCUE_PROMPT
   code_default: flat
-  compose_default: flat
   prod_expected: flat
   values: str
   state: final
@@ -517,7 +466,6 @@ flags:
   doc: CLAUDE.md §7 (10-30)
 - name: GEO_RESCUE_SHADOW_BUDGET_SECONDS
   code_default: '150'
-  compose_default: '150'
   prod_expected: '150'
   values: int
   state: final
@@ -526,7 +474,6 @@ flags:
   doc: CLAUDE.md §7 (10-31)
 - name: GEO_RESCUE_V2_MIN_REMAINING_SECONDS
   code_default: '150'
-  compose_default: null
   prod_expected: '150'
   values: int
   state: final
@@ -535,7 +482,6 @@ flags:
   doc: CLAUDE.md §7 (11-16)
 - name: GEO_RESCUE_V2_TIMEOUT_SECONDS
   code_default: '90'
-  compose_default: null
   prod_expected: '90'
   values: int
   state: final
@@ -544,7 +490,6 @@ flags:
   doc: CLAUDE.md §7 (11-16)
 - name: GROK_BACKFILL
   code_default: '0'
-  compose_default: null
   prod_expected: '0'
   values: 0|1
   state: 'off'
@@ -553,7 +498,6 @@ flags:
   doc: CLAUDE.md §7 (11-19)
 - name: GROK_BACKFILL_LOOKBACK_MINUTES
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -562,7 +506,6 @@ flags:
   doc: CLAUDE.md §7 (11-19)
 - name: GROK_BACKFILL_UNTIL
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -571,7 +514,6 @@ flags:
   doc: CLAUDE.md §7 (11-19)
 - name: GROK_LINK_BUDGET_S
   code_default: '120'
-  compose_default: null
   prod_expected: '120'
   values: int
   state: final
@@ -580,7 +522,6 @@ flags:
   doc: コード
 - name: GROK_LINK_FETCH
   code_default: 'on'
-  compose_default: shadow
   prod_expected: 'on'
   values: 0|shadow|1
   state: final
@@ -589,7 +530,6 @@ flags:
   doc: CLAUDE.md §7 (10-24)
 - name: GROK_LINK_MAX_CHARS
   code_default: '3000'
-  compose_default: null
   prod_expected: '3000'
   values: int
   state: final
@@ -598,7 +538,6 @@ flags:
   doc: コード
 - name: GROK_LINK_MAX_LINKS
   code_default: '2'
-  compose_default: null
   prod_expected: '2'
   values: int
   state: final
@@ -607,7 +546,6 @@ flags:
   doc: コード
 - name: GROK_LINK_TIMEOUT_S
   code_default: '25'
-  compose_default: null
   prod_expected: '25'
   values: int
   state: final
@@ -616,7 +554,6 @@ flags:
   doc: コード
 - name: GROK_UNRENDERED_SUMMARY_EVERY
   code_default: '6'
-  compose_default: '6'
   prod_expected: '6'
   values: int
   state: final
@@ -625,7 +562,6 @@ flags:
   doc: CLAUDE.md §7 (10-29)
 - name: GROUND_ACH_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -634,7 +570,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: GROUND_INCREMENTAL_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -643,7 +578,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: HEALTH_FINDINGS
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|1
   state: judging
@@ -654,7 +588,6 @@ flags:
   doc: docs/design/coherence_1227/02_detail/jobs.md (M3)
 - name: HOSTILE_FETCH_PAUSE
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|1
   state: 'off'
@@ -663,7 +596,6 @@ flags:
   doc: CLAUDE.md §7 (10-30)
 - name: HOSTILE_FETCH_POLICY
   code_default: '1'
-  compose_default: shadow
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -672,7 +604,6 @@ flags:
   doc: CLAUDE.md §7 (11-05)
 - name: HOSTILE_INLINE_WAIT_SECONDS
   code_default: '15'
-  compose_default: null
   prod_expected: '15'
   values: int
   state: final
@@ -681,7 +612,6 @@ flags:
   doc: コード
 - name: HOSTILE_MAX_WAIT_SECONDS
   code_default: '300'
-  compose_default: null
   prod_expected: '300'
   values: int
   state: final
@@ -690,7 +620,6 @@ flags:
   doc: コード
 - name: HOSTILE_MIN_INTERVAL_SECONDS
   code_default: '120'
-  compose_default: null
   prod_expected: '120'
   values: int
   state: final
@@ -699,7 +628,6 @@ flags:
   doc: コード
 - name: HOSTILE_PROMPT_FRAMING
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -710,7 +638,6 @@ flags:
   doc: CLAUDE.md §7 (10-30)
 - name: HOST_WAIT
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -721,7 +648,6 @@ flags:
   judge_cmd: 'manual: src/tools/host_wait.py の条件'
 - name: IMPORTANCE_RECOVERY_SUMMARY_V2
   code_default: '0'
-  compose_default: null
   prod_expected: '0'
   values: 0|1
   state: 'off'
@@ -730,7 +656,6 @@ flags:
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: IMPORTANCE_V2_RECORD
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -739,7 +664,6 @@ flags:
   doc: コード (docstring)
 - name: IOC_CONTEXT_DEFANG
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -748,7 +672,6 @@ flags:
   doc: CLAUDE.md §7 (12-17)
 - name: IOC_CVE_VERIFY_CAP
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -757,7 +680,6 @@ flags:
   doc: コード (docstring)
 - name: IOC_LLM_VERIFIER_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -766,7 +688,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: JOB_RECOVERY_TIMEOUT_RETRY
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -778,7 +699,6 @@ flags:
   judge_cmd: 'manual: docs/design/flag_ledger_1218.md D'
 - name: JP_VICTIM_IMPORTANCE_FLOOR
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: judging
@@ -789,7 +709,6 @@ flags:
   judge_cmd: uv run python data/eval/jp_victim_floor_v2/run.py score
 - name: JUDGMENT_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -798,7 +717,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: LATE_BODY_PROMOTE
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -807,7 +725,6 @@ flags:
   doc: src/pipeline/reprocess.py
 - name: LEDGER_REASSESS_HOURLY
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -816,7 +733,6 @@ flags:
   doc: コード (docstring)
 - name: LEDGER_REASSESS_HOURLY_CAP
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -825,7 +741,6 @@ flags:
   doc: コード (docstring)
 - name: LEDGER_SEED_E2
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: judging
@@ -836,7 +751,6 @@ flags:
   doc: docs/replay_prereg/seed_filter_combo_1204.md
 - name: LLM_LOCAL_FALLBACK
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -845,7 +759,6 @@ flags:
   doc: コード (docstring)
 - name: LLM_REPORT_DATE_TZ
   code_default: jst
-  compose_default: utc
   prod_expected: jst
   values: utc|jst
   state: final
@@ -854,7 +767,6 @@ flags:
   doc: docs/article_time_contract.md T5
 - name: LLM_USAGE_LOCAL
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -863,7 +775,6 @@ flags:
   doc: CLAUDE.md §7 (10-29)
 - name: MODEL_EVAL_ALLOW
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -872,7 +783,6 @@ flags:
   doc: コード (docstring)
 - name: MODEL_REGISTRY_ENFORCE
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -881,7 +791,6 @@ flags:
   doc: src/tools/model_end_state.py
 - name: MODEL_RESIDENT_ENFORCE
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -890,7 +799,6 @@ flags:
   doc: src/tools/model_end_state.py
 - name: MODEL_TIERS_CONFIG_DB
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -899,7 +807,6 @@ flags:
   doc: コード (docstring)
 - name: NOMINATE_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -908,7 +815,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: OLLAMA_KEEP_ALIVE
   code_default: 30m
-  compose_default: 30m
   prod_expected: 30m
   values: str
   state: final
@@ -917,7 +823,6 @@ flags:
   doc: src/tools/llm_client.py
 - name: ORG_IDENTITY_CONTEXT_WINDOW
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -926,7 +831,6 @@ flags:
   doc: CLAUDE.md §7 (11-28)
 - name: PAIR_MODEL_CHECK
   code_default: warn
-  compose_default: warn
   prod_expected: warn
   values: str
   state: final
@@ -935,7 +839,6 @@ flags:
   doc: コード (docstring)
 - name: PER_ARTICLE_TIMEOUT_SECONDS
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -944,7 +847,6 @@ flags:
   doc: コード (docstring)
 - name: PIPELINE_SHUTDOWN_GRACE_SECONDS
   code_default: '30'
-  compose_default: null
   prod_expected: '30'
   values: int
   state: final
@@ -953,7 +855,6 @@ flags:
   doc: コード
 - name: PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS
   code_default: '150'
-  compose_default: '150'
   prod_expected: '150'
   values: int
   state: final
@@ -962,7 +863,6 @@ flags:
   doc: CLAUDE.md §7 (10-31)
 - name: PIPELINE_TIMEOUT_SECONDS
   code_default: '1800'
-  compose_default: null
   prod_expected: '1800'
   values: int
   state: final
@@ -971,7 +871,6 @@ flags:
   doc: コード
 - name: PIPELINE_TIMEOUT_SLEEP_AWARE
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -983,7 +882,6 @@ flags:
   judge_cmd: 'manual: docs/design/flag_ledger_1218.md D'
 - name: PIPELINE_TIME_BUDGET_SECONDS
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -992,7 +890,6 @@ flags:
   doc: コード (docstring)
 - name: PIPELINE_WEB_ONLY
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1001,7 +898,6 @@ flags:
   doc: コード (docstring)
 - name: PIR_DAILY_FOCUS_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1010,7 +906,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: PIR_FOCUS_CLAIM_FORM
   code_default: nli3
-  compose_default: yesno
   prod_expected: nli3
   values: yesno|nli3
   state: final
@@ -1021,7 +916,6 @@ flags:
   - PIR_FOCUS_CLAIM_GATE=shadow|1
 - name: PIR_FOCUS_CLAIM_GATE
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -1033,7 +927,6 @@ flags:
   judge_cmd: 'manual: docs/claim_support_probe_v2_result.md'
 - name: PIR_FOCUS_PROMPT_V6
   code_default: ''
-  compose_default: ''
   prod_expected: ''
   values: str
   state: final
@@ -1042,7 +935,6 @@ flags:
   doc: コード (docstring)
 - name: PIR_SPOTLIGHT_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1051,7 +943,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: PLAYWRIGHT_EXTRACT_CAP
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1060,7 +951,6 @@ flags:
   doc: コード (docstring)
 - name: PLAYWRIGHT_LISTING_CAP
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1069,7 +959,6 @@ flags:
   doc: コード (docstring)
 - name: PROBE_THRESHOLDS_TABLE
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1078,7 +967,6 @@ flags:
   doc: コード (docstring)
 - name: READ_ONLY
   code_default: '0'
-  compose_default: null
   prod_expected: '0'
   values: 0|1
   state: 'off'
@@ -1088,7 +976,6 @@ flags:
   passthrough: []
 - name: READ_ONLY_ALLOW_REMOTE_WRITE
   code_default: '0'
-  compose_default: null
   prod_expected: '0'
   values: 0|1
   state: 'off'
@@ -1099,7 +986,6 @@ flags:
   - readonly
 - name: RECAP_EVENT_DATE_NULL
   code_default: '1'
-  compose_default: shadow
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -1108,7 +994,6 @@ flags:
   doc: docs/article_time_contract.md T6
 - name: REPROCESS_BODY_GATE
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -1117,7 +1002,6 @@ flags:
   doc: src/pipeline/reprocess.py
 - name: RUN_LOGS_RETENTION_DAYS
   code_default: '30'
-  compose_default: null
   prod_expected: '30'
   values: int
   state: final
@@ -1126,7 +1010,6 @@ flags:
   doc: src/ui/services/maintenance.py
 - name: SEVERITY_AXES_HOURLY
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1135,7 +1018,6 @@ flags:
   doc: コード (docstring)
 - name: SEVERITY_AXES_HOURLY_CAP
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1144,7 +1026,6 @@ flags:
   doc: コード (docstring)
 - name: SFT_EVIDENCE_MODELS
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1153,7 +1034,6 @@ flags:
   doc: コード (docstring)
 - name: SFT_TASK_PREFIX_MODELS
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1162,7 +1042,6 @@ flags:
   doc: CLAUDE.md §7 (11-02)
 - name: SHADOW_EVENT_SINK
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1171,7 +1050,6 @@ flags:
   doc: CLAUDE.md §7 (11-27)
 - name: SNAPSHOT_WARMUP
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1180,7 +1058,6 @@ flags:
   doc: コード (docstring)
 - name: SOURCES_CONFIG_DB
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1189,7 +1066,6 @@ flags:
   doc: コード (docstring)
 - name: SOURCE_RELIABILITY_OVERRIDES_DB
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1198,7 +1074,6 @@ flags:
   doc: CLAUDE.md §7 (10-30)
 - name: SPOTLIGHT_STAGED_TIMEOUT_SECONDS
   code_default: '300'
-  compose_default: ''
   prod_expected: '300'
   values: int
   state: final
@@ -1207,7 +1082,6 @@ flags:
   doc: CLAUDE.md §7 (11-02)
 - name: SPOTLIGHT_TAIL_V2
   code_default: '1'
-  compose_default: '1'
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -1216,7 +1090,6 @@ flags:
   doc: CLAUDE.md §7 (11-28)
 - name: STANDING_RESERVE
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1225,7 +1098,6 @@ flags:
   doc: コード (docstring)
 - name: SUBJECT_HARM_GATE
   code_default: shadow
-  compose_default: '0'
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -1237,7 +1109,6 @@ flags:
   judge_cmd: 'manual: docs/design/per_org_record.md §7'
 - name: SUMMARIZER_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1246,7 +1117,6 @@ flags:
   doc: コード (docstring)
 - name: SUMMARIZER_RUBRIC_V8R4
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|1
   state: final
@@ -1255,7 +1125,6 @@ flags:
   doc: コード (docstring)
 - name: SUMMARY_ANALYST_NOTE
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|1
   state: final
@@ -1264,7 +1133,6 @@ flags:
   doc: docs/design/coherence_1227/02_detail/inducement.md IN-06
 - name: SUMMARY_IDENTIFIER_CHECK
   code_default: '0'
-  compose_default: '0'
   prod_expected: '0'
   values: 0|shadow
   state: 'off'
@@ -1273,7 +1141,6 @@ flags:
   doc: docs/design/s27_upstream_first_plan_1217.md §3
 - name: SYNTHESIS_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1282,7 +1149,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: SYNTHESIS_GEO_RESERVE
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1291,7 +1157,6 @@ flags:
   doc: コード (docstring)
 - name: SYNTHESIS_GROUNDED
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1300,7 +1165,6 @@ flags:
   doc: コード (docstring)
 - name: SYNTHESIS_OVERALL_ASSESSMENT
   code_default: '1'
-  compose_default: shadow
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -1310,7 +1174,6 @@ flags:
   doc: docs/synthesis_overall_assessment.md
 - name: SYNTHESIS_REASSESS_CAP
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1319,7 +1182,6 @@ flags:
   doc: コード (docstring)
 - name: SYNTHESIS_RENDER_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1328,7 +1190,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: SYNTHESIS_STATE
   code_default: '1'
-  compose_default: '0'
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1337,7 +1198,6 @@ flags:
   doc: コード (docstring)
 - name: TITLE_TRANSLATE_VIA_N
   code_default: all
-  compose_default: '0'
   prod_expected: all
   values: 0|retry|all
   state: final
@@ -1346,7 +1206,6 @@ flags:
   doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: TITLE_ZH_RETRY
   code_default: '1'
-  compose_default: shadow
   prod_expected: '1'
   values: 0|shadow|1
   state: final
@@ -1355,7 +1214,6 @@ flags:
   doc: CLAUDE.md §7 (11-28)
 - name: TRANSLATE_FIDELITY_GATE
   code_default: ident
-  compose_default: ident
   prod_expected: ident
   values: str
   state: final
@@ -1364,7 +1222,6 @@ flags:
   doc: CLAUDE.md §7 (10-12)
 - name: TRANSLATE_RETAIN_LINES_V2
   code_default: shadow
-  compose_default: shadow
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
@@ -1376,7 +1233,6 @@ flags:
   judge_cmd: 'manual: docs/changelog_flags.md 11-18'
 - name: TRIAGE_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
@@ -1385,7 +1241,6 @@ flags:
   doc: コード (src/prompts/registry.py)
 - name: TRIAGE_CONCURRENCY
   code_default: '5'
-  compose_default: '5'
   prod_expected: '5'
   values: int
   state: final
@@ -1394,7 +1249,6 @@ flags:
   doc: コード (docstring)
 - name: TRIAGE_SHADOW_BUDGET_SECONDS
   code_default: ''
-  compose_default: null
   prod_expected: ''
   values: str
   state: final
@@ -1403,7 +1257,6 @@ flags:
   doc: コード (docstring)
 - name: VULN_SUBJECT_SCOPE_V2
   code_default: '0'
-  compose_default: null
   prod_expected: '0'
   values: 0|shadow|1
   state: 'off'
@@ -1412,7 +1265,6 @@ flags:
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: WEEKLY_RECAP_COMPOSER
   code_default: '1'
-  compose_default: null
   prod_expected: '1'
   values: 0|1
   state: final
