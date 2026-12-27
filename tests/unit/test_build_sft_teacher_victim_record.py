@@ -22,6 +22,14 @@ sys.modules[_spec.name] = b
 _spec.loader.exec_module(b)
 
 MARKER = "[task: victim_record]\n"
+_INSTRUCTION_V5 = (
+    Path(__file__).resolve().parents[2]
+    / "data"
+    / "eval"
+    / "per_org_gold_1212"
+    / "instruction_v5.txt"
+)
+_SKIP_LOCAL_DATA = pytest.mark.skipif(not _INSTRUCTION_V5.exists(), reason="needs local data/eval")
 
 
 def _v(name: str, role: str = "subject", **kw: Any) -> dict[str, Any]:
@@ -82,6 +90,7 @@ def test_resolve_all_different_is_unclear() -> None:
     assert b.resolve(outs) == ("unclear", None)
 
 
+@_SKIP_LOCAL_DATA
 def test_adopt_builds_row_with_marker_and_exact_prompt() -> None:
     outs = [_out(_v("Acme", count_expr="約 1 万件", count_scope="own"))] * 3
     built = b.build_row(ARTICLE, outs)
@@ -95,6 +104,7 @@ def test_adopt_builds_row_with_marker_and_exact_prompt() -> None:
     VictimRecord.model_validate_json(built.row["completion"])  # スキーマに通る
 
 
+@_SKIP_LOCAL_DATA
 def test_completion_is_deterministic_json() -> None:
     outs = [_out(_v("Acme"))] * 3
     row = b.build_row(ARTICLE, outs).row
@@ -111,6 +121,7 @@ def test_subject_name_missing_excludes_article() -> None:
     assert built.row is None and built.excluded == "name_check_failed"
 
 
+@_SKIP_LOCAL_DATA
 def test_non_subject_name_missing_drops_row_only() -> None:
     outs = [_out(_v("Acme"), _v("Ghost", role="other"))] * 3
     built = b.build_row(ARTICLE, outs)
@@ -119,6 +130,7 @@ def test_non_subject_name_missing_drops_row_only() -> None:
     assert names == ["Acme"]
 
 
+@_SKIP_LOCAL_DATA
 def test_unverbatim_count_is_nulled_not_excluded() -> None:
     outs = [_out(_v("Acme", count_expr="9 万件", count_scope="own"))] * 3
     built = b.build_row(ARTICLE, outs)
@@ -126,6 +138,7 @@ def test_unverbatim_count_is_nulled_not_excluded() -> None:
     assert json.loads(built.row["completion"])["victims"][0]["count_expr"] is None
 
 
+@_SKIP_LOCAL_DATA
 def test_empty_subject_record_is_adopted() -> None:
     built = b.build_row(ARTICLE, [_out()] * 3)
     assert built.row is not None
