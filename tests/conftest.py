@@ -2,7 +2,98 @@
 
 from __future__ import annotations
 
+import ipaddress
+import socket
+from pathlib import Path
+from typing import Any
+
 import pytest
+
+from src.config_loader import AppConfig
+from src.storage.asset_export import export_eval_assets
+from src.storage.run_history import RunHistoryRepository
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_BLOCKED_LOOPBACK_PORTS = frozenset({11434, 5432, 5433, 8001, 8002, 8010})
+
+
+@pytest.fixture(autouse=True)
+def _block_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """単体テストからの外部通信および本番ローカルポートへの接続を遮断する。"""
+    if request.node.get_closest_marker("pg") is not None:
+        return
+
+    orig_getaddrinfo = socket.getaddrinfo
+    orig_connect = socket.socket.connect
+    orig_connect_ex = socket.socket.connect_ex
+
+    def _safe_getaddrinfo(
+        host: Any,
+        port: Any,
+        family: int = 0,
+        type: int = 0,  # noqa: A002
+        proto: int = 0,
+        flags: int = 0,
+    ) -> list[Any]:
+        if isinstance(host, bytes):
+            host_str = host.decode("ascii", errors="ignore")
+        else:
+            host_str = str(host) if host is not None else ""
+        if host_str in _LOOPBACK_HOSTS:
+            return orig_getaddrinfo(host, port, family, type, proto, flags)
+        if isinstance(port, int) or (isinstance(port, str) and port.isdigit()):
+            port_num = int(port)
+        else:
+            port_num = 0
+        try:
+            ip = ipaddress.ip_address(host_str)
+        except ValueError:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port_num))]
+        fam = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
+        sockaddr: tuple[Any, ...] = (
+            (str(ip), port_num, 0, 0) if ip.version == 6 else (str(ip), port_num)
+        )
+        return [(fam, socket.SOCK_STREAM, 6, "", sockaddr)]
+
+    def _check_addr(sock: socket.socket, address: Any) -> None:
+        if sock.family not in (socket.AF_INET, socket.AF_INET6):
+            return
+        if not isinstance(address, tuple) or len(address) < 2:
+            return
+        host, port = address[0], address[1]
+        if host not in _LOOPBACK_HOSTS or port in _BLOCKED_LOOPBACK_PORTS:
+            raise ConnectionRefusedError("network blocked in unit tests")
+
+    def _safe_connect(self: socket.socket, address: Any) -> None:
+        _check_addr(self, address)
+        orig_connect(self, address)
+
+    def _safe_connect_ex(self: socket.socket, address: Any) -> int:
+        _check_addr(self, address)
+        return orig_connect_ex(self, address)
+
+    monkeypatch.setattr(socket, "getaddrinfo", _safe_getaddrinfo)
+    monkeypatch.setattr(socket.socket, "connect", _safe_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", _safe_connect_ex)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """テストがホストの .env や DATABASE_URL を読まないように隔離する。"""
+    monkeypatch.setitem(AppConfig.model_config, "env_file", None)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """テストが既定の data/ 配下へ書き込まないように隔離する。"""
+    db_file = tmp_path / "data" / "run_history.db"
+    monkeypatch.setattr(RunHistoryRepository.__init__, "__defaults__", (db_file,))
+    monkeypatch.setattr("src.ui.services.jp_ci_board.DEFAULT_DB_PATH", db_file)
+    monkeypatch.setattr("src.ui.services.situation.DEFAULT_DB_PATH", db_file)
+    monkeypatch.setattr("src.storage.records.DEFAULT_DB_PATH", db_file)
+    if export_eval_assets.__kwdefaults__ is not None:
+        monkeypatch.setitem(export_eval_assets.__kwdefaults__, "backup_dir", tmp_path / "backups")
 
 
 @pytest.fixture(autouse=True)

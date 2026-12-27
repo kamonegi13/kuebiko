@@ -363,6 +363,7 @@ class TestPipelineAttachesStix:
 
         class _Cfg:
             ollama_main_model = "x"
+            ollama_base_url = "http://127.0.0.1:9"
 
         source = AsyncMock()
         source.fetch.return_value = [article]
@@ -467,6 +468,7 @@ class TestPipelineAttachesStix:
 
         class _Cfg:
             ollama_main_model = "x"
+            ollama_base_url = "http://127.0.0.1:9"
 
         source = AsyncMock()
         source.fetch.return_value = [article]

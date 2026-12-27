@@ -217,7 +217,7 @@ def test_frequency_cap_denominator_covers_the_window(tmp_path: object) -> None:
     """
     # Arrange — 同じ被害組織名を 15 記事が持つ (cap 超え)。
     # 型は cap 対象のものを使う (CVE は 2026-08-25 から cap 免除)。
-    from src.assessment.evidence_verify import normalize_for_match
+    from src.eventnews.grouping import join_entity_key
     from src.eventnews.models import ENTITY_FREQ_CAP
     from src.storage.run_history import RunHistoryRepository
     from src.ui.services.eventnews_hourly_job import _entity_counts, _join_entities_for
@@ -225,7 +225,7 @@ def test_frequency_cap_denominator_covers_the_window(tmp_path: object) -> None:
     repo = RunHistoryRepository(db_path=tmp_path / "cap.db")  # type: ignore[operator]
     now = datetime.now(UTC).isoformat()
     total = ENTITY_FREQ_CAP + 3
-    normalized = normalize_for_match("Common Corp.")
+    normalized = join_entity_key("victim_org", "Common Corp.")[1]
     with repo._connect() as conn:  # noqa: SLF001
         _seed_run(conn)
         for i in range(total):

@@ -58,6 +58,9 @@ def client(
     project = _bootstrap_project(tmp_path)
     monkeypatch.setenv("CTI_PROJECT_ROOT", str(project))
     monkeypatch.chdir(project)
+    from src.config_loader import AppConfig
+
+    monkeypatch.setitem(AppConfig.model_config, "env_file", ".env")
     # ``.env`` をプロジェクト内のものに切り替え
     monkeypatch.setenv("DISCORD_WEBHOOK_ALERT", "https://discord.com/api/webhooks/1/a")
     monkeypatch.setenv("DISCORD_WEBHOOK_BRIEF", "https://discord.com/api/webhooks/2/b")

@@ -6,7 +6,7 @@ assign_strong_anchor.should_drop_assignment) を既存の行に当てて JSONL �
 ルールは出力に合わせて調整しない。
 
 usage (使い捨てコンテナ。DATABASE_URL が compose 内でのみ解決するため):
-  cd /Users/juzo1192/git/auto-post && docker compose run --rm --no-deps -T \
+  cd <repo> && docker compose run --rm --no-deps -T \
     -v <worktree>/src:/app/src:ro -v <worktree>/scripts:/app/scripts:ro \
     -v $PWD/data/eval:/app/data/eval kuebiko python scripts/ledger_assign_fixes_replay.py \
     --out data/eval/ledger_fix_1117

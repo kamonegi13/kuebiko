@@ -248,7 +248,7 @@ async def test_backlog_partial_saves_progress_and_next_cycle_resumes(
 ) -> None:
     # 4000 字 x 2 段落 = 2 チャンク。予算 0.2 秒 < 1 チャンク 0.3 秒 → 1 周期目は
     # chunk0 訳了後のチャンク境界判定で中断され partial になる
-    long_body = "\n\n".join("b" * 4000 for _ in range(2))
+    long_body = "\n\n".join("bravo port. " * 333 for _ in range(2))
     _add(repo, "long", long_body, age_minutes=1)
     llm = SlowLLM()
 

@@ -204,28 +204,11 @@ class TestEvening:
         assert not out.startswith("🌆")
 
 
-@pytest.mark.parametrize("val,expected", [("0", False), ("1", True), ("", True)])
-def test_flag(monkeypatch: pytest.MonkeyPatch, val: str, expected: bool) -> None:
-    monkeypatch.setenv(db.ENV_FLAG, val)
-    assert db.is_enabled() is expected
-
-
-def test_runner_uses_legacy_when_flag_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    from src.pipeline.runners import _compose_discord_summary
-
-    monkeypatch.setenv(db.ENV_FLAG, "0")
-    out = _compose_discord_summary(
-        slot="morning", payload=_payload(), bursts=[], base_url=None, legacy=lambda: "LEGACY"
-    )
-    assert out == "LEGACY"
-
-
 def test_runner_evening_short_line_uses_prior_morning_headline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from src.pipeline import runners
 
-    monkeypatch.delenv(db.ENV_FLAG, raising=False)
     monkeypatch.setattr(runners, "_latest_morning_headline", lambda: "見出しの一文目。二文目。")
     out = runners._compose_discord_summary(
         slot="evening",

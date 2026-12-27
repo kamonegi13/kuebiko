@@ -137,10 +137,12 @@ def test_row_cap_and_run_deadline() -> None:
     assert res.n_skipped == 3
 
 
-def test_logs_ids_and_probabilities_only(capfd: pytest.CaptureFixture[str]) -> None:
+def test_logs_ids_and_probabilities_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    import structlog
     from structlog.testing import capture_logs
 
     with capture_logs() as logs:
+        monkeypatch.setattr(sp, "_log", structlog.get_logger(sp.__name__))
         _run(probe=_Probe({"題0": 0.9, "題1": 0.1, "題2": 0.5}), situation_ref="cid1")
     ev = [x for x in logs if x["event"] == sp.SEED_PROBE_EVENT]
     assert len(ev) == 1

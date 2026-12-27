@@ -151,7 +151,5 @@ def test_limit_techniques_keeps_ics_and_mobile_ids_with_merged_catalog() -> None
         parse_technique_catalog(_ICS_OBJECTS),
         parse_technique_catalog(_MOBILE_OBJECTS),
     )
-    kept = limit_techniques(
-        ["T1566", "T0836", "T1418", "T0999"], [], "", mode="on", catalog=cat.keys()
-    )
+    kept = limit_techniques(["T1566", "T0836", "T1418", "T0999"], [], "", catalog=cat.keys())
     assert kept == ["T1566", "T0836", "T1418"]  # 実在しない T0999 だけ落ちる

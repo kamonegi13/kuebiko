@@ -204,12 +204,12 @@
 | IS-11 | 被害業種の「未知の値」の信号が死んでいる | LOW・S (作業は jobs JB-13 に含む) | jobs JB-13　型: I1、I8 |  | [inducement_steps](inducement_steps.md) |
 | IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) |
 | IS-13 | 教師の固定部が本番の今の prompt と違う step がある | MEDIUM・M | LM-10　型: I8 |  | [inducement_steps](inducement_steps.md) |
-| RP-01 | main のテストが赤い | HIGH・M | M12 の隔離 |  | [repo](repo.md) |
-| RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) |
-| RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) |
+| RP-01 | main のテストが赤い | HIGH・M | M12 の隔離 |  | [repo](repo.md) (済: 9fe4be33, e9827b18, 321162ce) |
+| RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) (済: 9ee01807 / 配備は 0-5) |
+| RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) (済: 9550abf6 / 配備は 0-5) |
 | RP-04 | 自動の関門が無い | HIGH・M | RP-01, 05-08 | 要 | [repo](repo.md) |
-| RP-05 | テストが外部と通信する | MEDIUM・S | なし |  | [repo](repo.md) |
-| RP-06 | テストが git 管理外の data に依存 | MEDIUM・S | なし |  | [repo](repo.md) |
+| RP-05 | テストが外部と通信する | MEDIUM・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
+| RP-06 | テストが git 管理外の data に依存 | MEDIUM・S | なし |  | [repo](repo.md) (済: d830eb0a) |
 | RP-07 | mypy 33 件 | MEDIUM・S | RP-01 |  | [repo](repo.md) |
 | RP-08 | ruff と format の残り | LOW・S | なし |  | [repo](repo.md) |
 | RP-09 | frontend の不安定な test と未使用の依存 | LOW・S | なし |  | [repo](repo.md) |
@@ -220,12 +220,12 @@
 | RP-14 | 使われていない script | LOW・M | RP-01, M11 の script 検査 | 要 | [repo](repo.md) |
 | RP-15 | 文書の状態が実装と違う・リンク切れ | LOW・S | なし |  | [repo](repo.md) |
 | RP-16 | push 前の検査の対象語が公開済みの 2 ファイルにある | HIGH・S | なし | 要 | [repo](repo.md) |
-| RP-17 | home の path が 2 行 | LOW・S | なし |  | [repo](repo.md) |
+| RP-17 | home の path が 2 行 | LOW・S | なし |  | [repo](repo.md) (済: 1235a754) |
 | RP-18 | 本体 checkout の未追跡ファイル | LOW・S | なし | 要 | [repo](repo.md) |
 | RP-19 | 大きいファイル | LOW・S | M11 gates |  | [repo](repo.md) |
 | RP-20 | source の文字列を調べる test | MEDIUM・S | M11 gates |  | [repo](repo.md) |
-| RP-21 | テストが docker を動かし data/ に書く | LOW・S | なし |  | [repo](repo.md) |
+| RP-21 | テストが docker を動かし data/ に書く | LOW・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
 | RP-22 | 利用者の判断待ちが散らばる | LOW・S | 全台帳 |  | [repo](repo.md) |
-| RP-23 | 充足率の監視 2 本が 12-23 から母集団 0 で止まっている | HIGH・S | なし |  | [repo](repo.md) |
+| RP-23 | 充足率の監視 2 本が 12-23 から母集団 0 で止まっている | HIGH・S | なし |  | [repo](repo.md) (済: f34ca3e4 / 配備は 0-5) |
 | RP-24 | 運用の文書の記述が実装と違う | MEDIUM・M | FL-01, FL-02, RP-10 |  | [repo](repo.md) |
 | RP-25 | 公開リポの commit に個人のメールアドレスが入っている | MEDIUM・S | なし | 要 | [repo](repo.md) |

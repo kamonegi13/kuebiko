@@ -512,7 +512,6 @@ def tiers_version(conn: Any) -> int | None:
 
 def run_step(args: argparse.Namespace) -> int:
     from src.config_loader import load_app_config
-    from src.grok.link_relevance import link_relevance_gate_enabled
     from src.pipeline.dispatch import _load_template
     from src.tools.model_tiers import Step, build_llm_for, resolve_step_model
 
@@ -577,7 +576,7 @@ def run_step(args: argparse.Namespace) -> int:
         "digest_end": after.get(EXPECTED_MODEL, ""),
         "flags": {
             "GROK_SUMMARY_GROUNDING": os.environ["GROK_SUMMARY_GROUNDING"],
-            "GROK_LINK_RELEVANCE_GATE": "on" if link_relevance_gate_enabled() else "off",
+            "GROK_LINK_RELEVANCE_GATE": "on",
         },
         "started_at": started_at,
         "finished_at": datetime.now(UTC).isoformat(),

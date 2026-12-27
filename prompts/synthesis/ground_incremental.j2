@@ -51,11 +51,8 @@
    **一覧は直近だけでなく追跡中の全指標**なので、古い指標にも必ず目を通す
    (件数の上限はない — 該当するものはすべて挙げる)。発火は「観測されたか」だけで
    判断し、指標の古さを理由に見送らない。
-{% if question is defined and question %}
-4) 拡大判定: **問いの対象自身** (他国・無関係な別の標的ではなく) の被害・標的・事前配置の拡大が確認されたか (scope_expanded: true/false)。問いの答えが変わらず背景・他国の動きだけ増えた場合は false。
-{% else %}
-4) 拡大判定: 新着が**被害・標的・地理・手口の拡大**を示すか (scope_expanded: true/false)。単なる続報・再報道は false。
-{% endif %}
+4) 拡大判定: 新着が**被害・標的・地理・手口の拡大**を示すか (scope_expanded: true/false)。
+   単なる続報・再報道は false。
 {% if question is defined and question %}
 5) confidence / claim / claim_type / implication:
    - confidence: 更新後 leading の確度 (high/moderate/low)。証拠が薄いままなら上げない。

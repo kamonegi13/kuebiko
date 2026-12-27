@@ -17,12 +17,12 @@ from typing import Any
 
 import pytest
 
+from src.synthesis.grounded import render
 from src.synthesis.grounded.estimate import Estimate, EvidenceItem, HypothesisScore, KeyJudgment
 from src.synthesis.grounded.render import (
     _WireSections,
     _WireSectionsCoT,
     build_render_plan,
-    render_sections,
 )
 
 _OK_HEADLINE = (
@@ -116,7 +116,9 @@ class TestRenderSections:
     @pytest.mark.asyncio
     async def test_uses_cot_schema_always(self) -> None:
         llm = RecordingLLM()
-        out = await render_sections(llm=llm, est=_estimate(), period_label="L")  # type: ignore[arg-type]
+        est = _estimate()
+        plan = build_render_plan(est=est, period_label="L", cot_notes=True)
+        out = await render._llm_sections(llm, plan, est, cot=True)  # type: ignore[arg-type]
         assert llm.schema is _WireSectionsCoT
         # 下流 (射影・保存) は CoT 欄を知らない = 返り値は常に _WireSections
         assert type(out) is _WireSections

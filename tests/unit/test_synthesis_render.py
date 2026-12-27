@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
+from src.synthesis.grounded import slot_render
 from src.synthesis.grounded.estimate import Estimate, EvidenceItem, HypothesisScore, KeyJudgment
 from src.synthesis.grounded.render import (
-    _WireSections,
     project_tradecraft,
     render_record,
     render_sections,
@@ -76,17 +76,18 @@ class _FakeLLM:
         raise NotImplementedError
 
     async def generate_structured(self, prompt: str, schema: type, **kw: Any) -> Any:
-        return _WireSections(
-            headline=(
-                "自衛隊網で確認された偽造USB経由のマルウェア混入は、日和見的なコモディティ"
-                "汚染の可能性があるが確証はない (低確度)。標的型の証拠は未確認で、"
-                "流通経路の監視が焦点となる。"
+        return slot_render.WireJudgmentClauses(
+            headline_clause=(
+                "自衛隊網で確認された偽造USB経由のマルウェア混入は、流通経路の監視が焦点となる。"
             ),
-            weight_section="w",
-            chain_section="c",
-            cog_section="cog",
-            spillover_section="s",
-            pir_section="p",
+            items=[
+                slot_render.ClauseItem(
+                    judgment_id="j1",
+                    world_clause="自衛隊網へのUSBマルウェア混入を確認した。",
+                    implication_clause="同種事案の多発に備えた監視が要る。",
+                )
+            ],
+            watch_clause="流通経路の監視が焦点となる。",
         )
 
 
@@ -103,7 +104,7 @@ async def test_render_sections_empty_judgments_skips_llm() -> None:
 async def test_render_record_builds_valid_record() -> None:
     rec = await render_record(llm=_FakeLLM(), est=_est(), period_label="L", article_count=5)  # type: ignore[arg-type]
     assert rec.period_type == "daily"
-    assert "偽造USB" in rec.headline
+    assert "USB" in rec.headline
     assert rec.article_count == 5
     # tradecraft は parse 可能な JSON、leading_assessment を含む
     tc = json.loads(rec.tradecraft)

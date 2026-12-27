@@ -76,11 +76,13 @@ class TestGenerateDigestCoverage:
             ),
         ]
 
-        async def fake(llm: Any, prompt: str, *, max_tokens: int, think: Any) -> RecapOutput:
+        async def fake(
+            llm: Any, prompt: str, *, max_tokens: int, think: Any, **_: Any
+        ) -> RecapOutput:
             prompts.append(prompt)
             return outs[len(prompts) - 1]
 
-        monkeypatch.setattr(mod, "_generate_sections", fake)
+        monkeypatch.setattr(mod, "_generate_point_sections", fake)
         monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "PROMPT")
 
         md = await mod.generate_digest(
@@ -101,14 +103,16 @@ class TestGenerateDigestCoverage:
 
         calls = 0
 
-        async def fake(llm: Any, prompt: str, *, max_tokens: int, think: Any) -> RecapOutput:
+        async def fake(
+            llm: Any, prompt: str, *, max_tokens: int, think: Any, **_: Any
+        ) -> RecapOutput:
             nonlocal calls
             calls += 1
             return RecapOutput(
                 sections=[RecapSection(heading="節", body="あ" * 600, article_ids=["a1"])]
             )
 
-        monkeypatch.setattr(mod, "_generate_sections", fake)
+        monkeypatch.setattr(mod, "_generate_point_sections", fake)
         monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "PROMPT")
 
         await mod.generate_digest(
@@ -134,10 +138,12 @@ class TestGenerateDigestCoverage:
         worse = RecapOutput(sections=[RecapSection(heading="", body="", article_ids=[])])
         outs = [good, worse]
 
-        async def fake(llm: Any, prompt: str, *, max_tokens: int, think: Any) -> RecapOutput:
+        async def fake(
+            llm: Any, prompt: str, *, max_tokens: int, think: Any, **_: Any
+        ) -> RecapOutput:
             return outs.pop(0)
 
-        monkeypatch.setattr(mod, "_generate_sections", fake)
+        monkeypatch.setattr(mod, "_generate_point_sections", fake)
         monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "PROMPT")
 
         md = await mod.generate_digest(
@@ -159,13 +165,15 @@ class TestGenerateDigestCoverage:
 
         prompts: list[str] = []
 
-        async def fake(llm: Any, prompt: str, *, max_tokens: int, think: Any) -> RecapOutput:
+        async def fake(
+            llm: Any, prompt: str, *, max_tokens: int, think: Any, **_: Any
+        ) -> RecapOutput:
             prompts.append(prompt)
             return RecapOutput(
                 sections=[RecapSection(heading="既存の節", body="あ" * 600, article_ids=["a1"])]
             )
 
-        monkeypatch.setattr(mod, "_generate_sections", fake)
+        monkeypatch.setattr(mod, "_generate_point_sections", fake)
         monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "PROMPT")
 
         await mod.generate_digest(
@@ -185,10 +193,12 @@ class TestGenerateDigestCoverage:
         from src.digest import llm_digest as mod
         from src.digest.recap_render import RecapOutput, RecapSection
 
-        async def fake(llm: Any, prompt: str, *, max_tokens: int, think: Any) -> RecapOutput:
+        async def fake(
+            llm: Any, prompt: str, *, max_tokens: int, think: Any, **_: Any
+        ) -> RecapOutput:
             return RecapOutput(sections=[RecapSection(heading="節", body="", article_ids=[])])
 
-        monkeypatch.setattr(mod, "_generate_sections", fake)
+        monkeypatch.setattr(mod, "_generate_point_sections", fake)
         monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "PROMPT")
 
         md = await mod.generate_digest(

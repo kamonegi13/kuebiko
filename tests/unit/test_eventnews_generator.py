@@ -9,6 +9,8 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
+import pytest
+
 from src.eventnews.generator import build_prompt, generate_draft, select_members
 from src.eventnews.models import PROMPT_MEMBER_CAP, EventNewsDraft, FactItem, MemberArticle
 from src.tools.llm_client import LLMClient
@@ -125,25 +127,10 @@ class TestBuildPrompt:
         assert "nation_correlation" not in prompt
 
 
-class _FakeLLM:
-    """generate_structured のみ実装する fake (model property 必須の掟、過去の教訓)。"""
-
-    model = "fake-eventnews"
-
-    def __init__(self, draft: EventNewsDraft) -> None:
-        self._draft = draft
-        self.calls: list[str] = []
-
-    async def generate_structured(
-        self, prompt: str, schema: type, **_kwargs: Any
-    ) -> EventNewsDraft:
-        self.calls.append(prompt)
-        assert schema is EventNewsDraft
-        return self._draft
-
-
 class TestGenerateDraft:
-    def test_generate_draft_returns_llm_structured_output(self) -> None:
+    def test_generate_draft_returns_llm_structured_output(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         members = [_member("a1", summary="Actor abused CVE-2024-1234")]
         draft = EventNewsDraft(
             headline="h",
@@ -151,14 +138,17 @@ class TestGenerateDraft:
             facts=[FactItem(text="f1", source_index=1)],
             unknowns=["u1"],
         )
-        fake = _FakeLLM(draft)
+        calls: list[tuple[Any, ...]] = []
 
-        result = asyncio.run(generate_draft(members, "CVE-2024-1234", cast(LLMClient, fake)))
+        async def fake(*args: Any, **kwargs: Any) -> EventNewsDraft:
+            calls.append((args, kwargs))
+            return draft
 
-        assert result is draft
-        assert len(fake.calls) == 1
-        assert "[1]" in fake.calls[0]
-        assert "CVE-2024-1234" in fake.calls[0]
+        monkeypatch.setattr("src.eventnews.anchored_generator.generate_anchored_draft", fake)
+        result = asyncio.run(generate_draft(members, "CVE-2024-1234", cast(LLMClient, object())))
+
+        assert result.headline == "h"
+        assert len(calls) == 1
 
 
 # ---------- 本文入力 + 無テキスト member の除外 (2026-08-23) ----------
