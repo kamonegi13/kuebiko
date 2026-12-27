@@ -463,7 +463,7 @@ def _load_posted_rows(
     with repo_inst._connect() as conn:  # noqa: SLF001 (intra-package)
         rows = conn.execute(
             """
-            SELECT article_id, title, url, feed_title, feed_url, importance,
+            SELECT article_id, title, url, feed_title, feed_url, importance, importance_tier,
                    posted_channel, created_at, published_at, summary, body,
                    victim_sector_canonical, victim_country_iso,
                    subject_actor_ids, subject_actor_source,
@@ -546,13 +546,20 @@ def _iso_text(value: object) -> str:
 
 
 def _to_pir_match(row: sqlite3.Row, matched_via: tuple[str, ...]) -> PirMatch:
+    from src.cti.importance_tier import tier_consumer_enabled
+
+    imp = row["importance"] or ""
+    if tier_consumer_enabled("focus"):
+        eff = row_value(row, "importance_tier")
+        if eff:
+            imp = str(eff)
     return PirMatch(
         article_id=row["article_id"],
         title=row["title"] or "",
         url=row["url"] or "",
         feed_title=row["feed_title"] or "",
         feed_url=row["feed_url"] or "",
-        importance=row["importance"] or "",
+        importance=imp,
         posted_channel=row["posted_channel"],
         # PG datetime → ISO str に統一 (PirMatch.created_at は str 型)
         created_at=(
