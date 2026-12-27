@@ -83,8 +83,8 @@ class TestCheckAndRender:
         res = staged.check_and_render(_merged(), _cands())
         assert res.key_event_indexes == (1, 2)
         assert res.caveats[0].startswith("[2]")  # 情報源の留保が先
-        assert "影響範囲は限定的とされる。" in res.caveats
-        assert res.unknowns == ("侵入の経路は不明。",)
+        assert "[1] 影響範囲は限定的とされる。" in res.caveats
+        assert res.unknowns == ("[2] 侵入の経路は不明。",)
         assert "(a) 今期のパターン" in res.outlook and "(c) 推奨" in res.outlook
         assert res.counts["note_dropped"] == 0 and res.counts["point_dropped"] == 0
 
@@ -323,6 +323,7 @@ class TestStagedGates:
     async def test_tail_gate_resamples_notes_and_takes_the_fuller(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setenv("SPOTLIGHT_TAIL_V2", "0")
         monkeypatch.setattr(
             "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
         )
@@ -378,6 +379,7 @@ class TestStagedGates:
     async def test_tail_resample_exception_keeps_best_so_far(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setenv("SPOTLIGHT_TAIL_V2", "0")
         monkeypatch.setattr(
             "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
         )
@@ -462,7 +464,7 @@ class TestTailV2:
         assert "[1] 影響範囲は限定的とされる。" in res.caveats
 
     def test_notes_unchanged_when_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("SPOTLIGHT_TAIL_V2", raising=False)
+        monkeypatch.setenv("SPOTLIGHT_TAIL_V2", "0")
         res = staged.check_and_render(_merged(), _cands())
         assert res.unknowns == ("侵入の経路は不明。",)
 

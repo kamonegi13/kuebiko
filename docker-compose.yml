@@ -133,7 +133,7 @@ services:
       # M3: 健全性の所見 (health_findings) から heartbeat 文面を生成するか (0=記録のみ / 1=新文面)
       HEALTH_FINDINGS: ${HEALTH_FINDINGS:-0}
       SYNTHESIS_OVERALL_ASSESSMENT: ${SYNTHESIS_OVERALL_ASSESSMENT:-shadow}  # 冒頭の総括 (docs/synthesis_overall_assessment.md)
-      SPOTLIGHT_TAIL_V2: ${SPOTLIGHT_TAIL_V2:-shadow}
+      SPOTLIGHT_TAIL_V2: ${SPOTLIGHT_TAIL_V2:-1}
       # スリープ復帰の時計の飛びを timeout の持ち時間から除く。off=従来 / shadow=飛びの検知をログに出すだけ(打ち切りは従来どおり) / on=延長
       PIPELINE_TIMEOUT_SLEEP_AWARE: ${PIPELINE_TIMEOUT_SLEEP_AWARE:-shadow}
       # timeout で失敗した当日の日次ジョブの自動再実行。0=off / shadow=該当をログに出すだけ(再実行しない) / 1=再実行

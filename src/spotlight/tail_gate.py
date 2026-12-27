@@ -48,7 +48,7 @@ TAIL_V2_ENV = "SPOTLIGHT_TAIL_V2"
 
 
 def tail_v2_mode() -> str:
-    """``SPOTLIGHT_TAIL_V2=0|shadow|1`` (出力監査 11-28 P7、コードの既定 0)。
+    """``SPOTLIGHT_TAIL_V2=0|shadow|1`` (出力監査 11-28 P7、コードの既定 1、FL-08 8-9 確定)。
 
     多段の Spotlight (``SPOTLIGHT_STAGED=1``) の但し書き・未解明点について
     1 = 最小件数の再サンプルをしない (件数を揃えさせる関門が、入力記事に書いてあることを
@@ -56,5 +56,5 @@ def tail_v2_mode() -> str:
     を付ける (主要事象の番号と対応し、どの事案の留保かが読める)。
     shadow = ログ ``spotlight_tail_v2_shadow`` (再サンプルの回数・項目数) のみ。
     """
-    v = os.environ.get(TAIL_V2_ENV, "0").strip().lower()
-    return v if v in ("shadow", "1") else "0"
+    v = os.environ.get(TAIL_V2_ENV, "1").strip().lower()
+    return v if v in ("0", "shadow", "1") else "1"
