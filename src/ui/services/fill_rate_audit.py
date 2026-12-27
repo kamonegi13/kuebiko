@@ -1103,9 +1103,14 @@ async def run_weekly_fill_rate_audit() -> Any:
                         detail={"count": cnt},
                     )
                 )
+            from src.ui.services.sameness_monitor import run_sameness_monitor
+
             run_monitors(
                 RunHistoryRepository(),
-                [Monitor(name="weekly_fill_rate", check=lambda _r, _n: weekly_findings)],
+                [
+                    Monitor(name="weekly_fill_rate", check=lambda _r, _n: weekly_findings),
+                    Monitor(name="sameness", check=run_sameness_monitor),
+                ],
                 now=now,
             )
         except Exception as fe:  # noqa: BLE001 — 所見記録の失敗で週次監査を落とさない
