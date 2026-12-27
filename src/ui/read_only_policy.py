@@ -80,6 +80,10 @@ PUBLIC_GET_ALLOWLIST: tuple[str, ...] = (
 #
 # GET /api/v1/llm-usage/local-summary (2026-10-29、P0-16) も同様に追加しない。
 # step 別のモデル割当・負荷を含む運用系の観察データのため (default-deny)。
+#
+# GET /api/v1/health-findings (M3) も同様に追加しない。未解消の運用異常・確認メモを含む
+# 運用系データのため (default-deny)。POST /api/v1/health-findings/{ack,resolve} も
+# REMOTE_WRITE_ALLOWLIST に入れずローカル専用 (Tier2) とする。
 
 # Tier1 の唯一の write: ジョブ即時実行。job_id の文字種を絞り、proxy 先で別 endpoint に
 # 化けないよう完全一致で判定する (path traversal / endpoint すり替えの排除)。

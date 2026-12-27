@@ -830,3 +830,46 @@ export interface EditorialResponse {
   feed_filter: string;
   total_articles: number;
 }
+
+// 健全性の所見 (M3)
+export interface HealthFindingItem {
+  key: string;
+  monitor: string;
+  severity: "info" | "warn" | "critical";
+  title: string;
+  detail: Record<string, string | number>;
+  first_seen: string;
+  last_seen: string;
+  age_days: number;
+  resolved_at: string | null;
+  ack_until: string | null;
+  ack_note: string;
+  reopen_count: number;
+}
+
+export interface HealthFindingsResponse {
+  items: HealthFindingItem[];
+}
+
+export function fetchHealthFindings(
+  state: "open" | "resolved" | "all" = "open",
+): Promise<HealthFindingsResponse> {
+  return getJson<HealthFindingsResponse>(
+    `/api/v1/health-findings?state=${encodeURIComponent(state)}`,
+  );
+}
+
+export function ackHealthFinding(
+  key: string,
+  days = 7,
+  note = "",
+): Promise<{ ok: boolean; key: string; ack_until: string }> {
+  return postJson<{ ok: boolean; key: string; ack_until: string }>(
+    "/api/v1/health-findings/ack",
+    { key, days, note },
+  );
+}
+
+export function resolveHealthFinding(key: string): Promise<{ ok: boolean; key: string }> {
+  return postJson<{ ok: boolean; key: string }>("/api/v1/health-findings/resolve", { key });
+}

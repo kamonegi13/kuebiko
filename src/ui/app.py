@@ -994,6 +994,7 @@ def create_app() -> FastAPI:
     from src.ui.api.grok_mail import grok_mail_api
     from src.ui.api.grok_session import grok_session_api
     from src.ui.api.grok_tasks import grok_tasks_api
+    from src.ui.api.health_findings import health_findings_api
     from src.ui.api.jobs import jobs_api
     from src.ui.api.jp_ci_board import jp_ci_board_api
     from src.ui.api.jp_ci_operators import jp_ci_operators_api
@@ -1027,6 +1028,7 @@ def create_app() -> FastAPI:
     app.include_router(prompt_rubric_api)
     app.include_router(prompt_blocks_api)
     app.include_router(pir_api)
+    app.include_router(health_findings_api)
     app.include_router(jobs_api)
     app.include_router(routing_rules_api)
     app.include_router(channels_api)

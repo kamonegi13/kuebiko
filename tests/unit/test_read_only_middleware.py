@@ -678,3 +678,25 @@ def test_model_tiers_get_is_not_public() -> None:
     from src.ui.read_only_policy import is_public_get
 
     assert not is_public_get("/api/v1/model-tiers")
+
+
+def test_health_findings_get_is_not_public() -> None:
+    """GET /api/v1/health-findings は匿名公開しない (M3)。"""
+    from src.ui.read_only_policy import is_public_get
+
+    assert not is_public_get("/api/v1/health-findings")
+    assert is_read_only_blocked_get("/api/v1/health-findings") is True
+
+
+def test_health_findings_writes_are_local_only(
+    access_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """POST /api/v1/health-findings/{ack,resolve} は遠隔 write 開放時でも 403 (M3)。"""
+    monkeypatch.setenv("READ_ONLY_ALLOW_REMOTE_WRITE", "1")
+    monkeypatch.setenv("FULL_INSTANCE_URL", "http://kuebiko:8000")
+    for path, payload in (
+        ("/api/v1/health-findings/ack", {"key": "jobs.failed:x", "days": 7, "note": ""}),
+        ("/api/v1/health-findings/resolve", {"key": "jobs.failed:x"}),
+    ):
+        res = access_client.post(path, json=payload, headers=_auth())
+        assert res.status_code == 403
