@@ -130,17 +130,28 @@ def test_restores_when_command_fails(tmp_path: Path) -> None:
 def test_timer_restores_after_parent_killed(tmp_path: Path) -> None:
     api = _FakeJobsAPI()
     try:
+        ready_file = tmp_path / "cmd_started"
         env = _base_env(tmp_path, api.url, PROD_PAUSE_TIMER_SECONDS="2")
         proc = subprocess.Popen(
-            ["/bin/bash", str(SCRIPT), "--max-minutes", "10", "--", "sleep", "30"],
+            [
+                "/bin/bash",
+                str(SCRIPT),
+                "--max-minutes",
+                "10",
+                "--",
+                "sh",
+                "-c",
+                f"touch '{ready_file}' && sleep 30",
+            ],
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
-        # Wait until jobs are actually stopped
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline and api.jobs["hourly-collect"]["enabled"]:
-            time.sleep(0.1)
+        # Wait until stop, lock release, and detached timer launch have all completed
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and not ready_file.exists():
+            time.sleep(0.05)
+        assert ready_file.exists()
         assert not api.jobs["hourly-collect"]["enabled"]
 
         # SIGKILL parent prod_pause.sh so its trap cannot run
@@ -148,7 +159,7 @@ def test_timer_restores_after_parent_killed(tmp_path: Path) -> None:
         proc.wait(timeout=5)
 
         # Detached timer must restore jobs within a few seconds
-        deadline2 = time.monotonic() + 8.0
+        deadline2 = time.monotonic() + 10.0
         while time.monotonic() < deadline2 and not all(j["enabled"] for j in api.jobs.values()):
             time.sleep(0.1)
         assert all(j["enabled"] for j in api.jobs.values())
