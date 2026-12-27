@@ -134,7 +134,7 @@
 | LM-09 | 判定モデルのファイルが、いま特徴を出すモデルと違うモデル向け | MEDIUM・M | M10、host の `scripts/prod_pause.sh` | 要 | [models](models.md) |
 | LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) |
 | LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) |
-| LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) |
+| LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) (手順1済: 4d39e8ff; 2は1-8, 3-5は5-2) |
 | LM-13 | 来歴を残す 1 か所が無い | MEDIUM・M | なし |  | [models](models.md) |
 | AN-01 | 投稿直前の重複判定と群化が食い違う | HIGH・M | M9, M1 | 要 | [analysis](analysis.md) |
 | AN-02 | pair probe が解除した組を群化が同じアイテムにする | LOW・対応なし | なし |  | [analysis](analysis.md) |
