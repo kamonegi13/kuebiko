@@ -41,12 +41,19 @@ def _check_sources(repo: RunHistoryRepository, now: datetime) -> list[Finding] |
     return check_sources(repo, now)
 
 
+def _check_queue(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.queue import check_queue
+
+    return check_queue(repo, now)
+
+
 #: 日次 heartbeat で実行する常設監視のレジストリ (W-1-5-12〜24 で順次登録)
 MONITORS: tuple[Monitor, ...] = (
     Monitor(name="brief", check=_check_brief),
     Monitor(name="collect", check=_check_collect),
     Monitor(name="flags", check=_check_flags),
     Monitor(name="sources", check=_check_sources),
+    Monitor(name="queue", check=_check_queue),
 )
 
 

@@ -390,3 +390,20 @@ def test_sources_monitor_reports_fetch_error_denied_and_host_block(tmp_path: Pat
     assert f"sources.fetch_error:{source_sid('https://dead.example/rss')}" in keys
     assert "sources.body_unavailable:BlockedFeed" in keys
     assert "sources.host_blocked:blk.example" in keys
+
+
+def test_queue_monitor_reports_unsent_notices(tmp_path: Path) -> None:
+    from src.ops.monitors.queue import check_queue
+
+    repo = RunHistoryRepository(db_path=tmp_path / "queue_mon.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    repo.record_ops_notice(
+        title="old fail", body="b", importance="high", sent=False, when=now - timedelta(hours=30)
+    )
+    repo.record_ops_notice(
+        title="recent fail", body="b", importance="high", sent=False, when=now - timedelta(hours=2)
+    )
+    findings = check_queue(repo, now)
+    assert [f.key for f in findings] == ["notify.unsent"]
+    assert findings[0].severity == "warn"
+    assert findings[0].detail == {"count": 1}
