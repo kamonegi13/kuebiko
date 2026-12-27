@@ -55,14 +55,12 @@ from src.assessment.ledger import (
     _sweep_lifecycle,
     compute_delta_type,
 )
-from src.assessment.ledger_flags import seed_cluster_filter_mode
 from src.assessment.occurrence_floor import apply_occurrence_floor
 from src.assessment.question_store import hypotheses_for_standing
 from src.assessment.revision_grounding import (
     build_gate_owners,
     gate_analysis,
 )
-from src.assessment.seed_cluster_filter import apply_seed_cluster_filter
 from src.assessment.seed_probe import (
     apply_e2,
     claim_cosines,
@@ -1649,23 +1647,8 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             kind_by_id=seed_kinds,
             situation_ref=cid,
         )
-        # LEDGER_SEED_CLUSTER_FILTER (出力監査 11-28 P1): claim に名前の出ない塊・拡張の記事を外す。
-        # on は過去文脈のアンカーを絞った後の根拠から作る (汚れたアンカーで過去文脈が汚れない)
-        seed_mode = seed_cluster_filter_mode()
-        if seed_mode == "on":
-            expanded = list(
-                apply_seed_cluster_filter(
-                    mode="on",
-                    repo=repo,
-                    claim=c.claim,
-                    expanded=expanded,
-                    hist_ids=(),
-                    pool_titles=title_by_id,
-                    pool_entities=entities_by_id,
-                ).expanded
-            )
         anchors_hist = anchor_entities(entities_by_id, tuple(expanded))
-        hist_ids = (
+        hist_ids = list(
             repo.articles_for_entity_keys(
                 anchors_hist,
                 since=context_start,
@@ -1675,17 +1658,6 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             if anchors_hist
             else []
         )
-        seeds = apply_seed_cluster_filter(
-            mode=seed_mode,
-            repo=repo,
-            claim=c.claim,
-            expanded=expanded,
-            hist_ids=hist_ids,
-            pool_titles=title_by_id,
-            pool_entities=entities_by_id,
-            situation_ref=cid,
-        )
-        hist_ids = list(seeds.hist_ids)
         e2_removed_count = 0
         probe_ids = [*expanded, *hist_ids]
         origins = seed_origins(c.article_ids, expanded, hist_ids)
@@ -1745,7 +1717,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 "scope_expanded": False,
                 "was_dormant": False,
                 "bundle_cid": cid,
-                "seed_dropped": len(seeds.dropped) + e2_removed_count,
+                "seed_dropped": e2_removed_count,
             }
         )
         opened_count += 1

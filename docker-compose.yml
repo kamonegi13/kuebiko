@@ -125,7 +125,6 @@ services:
       EVENTNEWS_ORG_ALIAS_SOURCE: ${EVENTNEWS_ORG_ALIAS_SOURCE:-pairs}
       # 統合の辺に許す記事対の時間差の上限 (日、2026-10-22)。0 で無制限。判定が緩む方向 (ML のずれ・ハブ) の歯止め
       EVENTNEWS_MERGE_MAX_GAP_DAYS: ${EVENTNEWS_MERGE_MAX_GAP_DAYS:-60}
-      LEDGER_SEED_CLUSTER_FILTER: ${LEDGER_SEED_CLUSTER_FILTER:-shadow}
       LEDGER_SEED_E2: ${LEDGER_SEED_E2:-1}
       # JB-10: 遮断記事の決定論の被害国補完 (shadow=記録のみ / 1=適用 / 0=無効)
       DENIED_DETERMINISTIC_FILL: ${DENIED_DETERMINISTIC_FILL:-shadow}
