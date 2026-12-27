@@ -441,3 +441,29 @@ def test_analysis_data_monitor_reports_stale_products(tmp_path: Path) -> None:
     findings = check_analysis_data(repo, now)
     keys = {f.key for f in findings}
     assert any(k.startswith("analysis.product_stale:") for k in keys)
+
+
+def test_surfaces_monitor_reports_stale_and_unreachable(tmp_path: Path) -> None:
+    import json
+
+    from src.ops.monitors.surfaces import check_surfaces
+    from src.scheduler.job_outcome import JobOutcome, legacy_status
+
+    repo = RunHistoryRepository(db_path=tmp_path / "surf_mon.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    data_dir = tmp_path / "data"
+    (data_dir / "public_site_dist" / "data").mkdir(parents=True)
+    (data_dir / "public_site_dist" / "data" / "meta.json").write_text(
+        json.dumps({"generated_at": (now - timedelta(hours=5)).isoformat()}), encoding="utf-8"
+    )
+    (data_dir / "deploy_site_last_ok.json").write_text(
+        json.dumps({"ts": (now - timedelta(hours=6)).isoformat()}), encoding="utf-8"
+    )
+    out = JobOutcome("failed", counts={"status": 502}, reason="http_502")
+    repo.record_job_run("public-reachability", status=legacy_status(out), outcome=out)
+
+    findings = check_surfaces(repo, now, data_dir=data_dir)
+    keys = {f.key for f in findings}
+    assert "surfaces.site_stale:public" in keys
+    assert "surfaces.site_stale:deploy_site" in keys
+    assert "surfaces.unreachable" in keys
