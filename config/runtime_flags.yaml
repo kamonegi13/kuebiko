@@ -347,8 +347,8 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-04'
-  decision: '線 (11-28 固定): 12-04 までのイベントが closure・hub の合計 5 組未満なら off。5 組以上なら全件を Opus で裁定 (本当に別 ≥ 80%)'
+  decide_by: '2027-01-15'
+  decision: 12-25 以降の closure 単独 (hub を除く) 最大 30 組を Opus 2 回裁定し、本当に別 >= 80% なら 1、未満なら 0 にして closure 分岐を削除 (FL-08 8-6)
   doc: CLAUDE.md §7 (11-20)、docs/replay_prereg/shadow_flags_review_1128.md §3-3
 - name: EVENTNEWS_MERGE_EMBED_FILL_CAP
   code_default: null
