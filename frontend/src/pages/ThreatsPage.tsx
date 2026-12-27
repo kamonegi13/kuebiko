@@ -99,7 +99,7 @@ export function ThreatsPage() {
   };
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col" data-has-control-bar="">
       <ControlBar>
         <Seg items={LIST_MODE_ITEMS} value={mode} onChange={setMode} />
         {mode === "rail" && (

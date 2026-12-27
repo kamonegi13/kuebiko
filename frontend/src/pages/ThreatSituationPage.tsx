@@ -150,14 +150,14 @@ export function ThreatSituationPage() {
   const selectedBucket = focusMatch ? byNationData?.nations?.[focusMatch.code] : undefined;
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col" data-has-control-bar="">
       {/* Shell.tsx と同一の全幅フラット ControlBar + Seg */}
       <ControlBar>
         <Seg items={MODE_ITEMS} value={view} onChange={setView} />
         {view !== "sir" && <Seg items={PERIOD_ITEMS} value={period} onChange={setPeriod} />}
         {view === "basis" && <Seg items={BASIS_ITEMS} value={basisSub} onChange={setBasisSub} />}
         {latestSyn && view === "overview" && (
-          <span className="ml-auto text-[12px] text-fg-subtle tnum">
+          <span className="hidden sm:inline ml-auto text-[12px] text-fg-subtle tnum">
             {period === "daily" ? "日次" : "週次"}現況 {latestSyn.period_start.slice(0, 10)} 〜{" "}
             {latestSyn.period_end.slice(0, 10)} (記事 {latestSyn.article_count} 件)
           </span>
@@ -165,6 +165,12 @@ export function ThreatSituationPage() {
       </ControlBar>
 
       <div className={`${pageContainer("wide")} space-y-6`}>
+        {latestSyn && view === "overview" && (
+          <div className="sm:hidden -mb-3 text-[11.5px] text-fg-subtle tnum">
+            {period === "daily" ? "日次" : "週次"}現況 {latestSyn.period_start.slice(0, 10)} 〜{" "}
+            {latestSyn.period_end.slice(0, 10)} (記事 {latestSyn.article_count} 件)
+          </div>
+        )}
         {view === "overview" && qLoading && (
           <div className="text-fg-muted text-sm py-12 text-center">読み込み中…</div>
         )}
@@ -176,7 +182,7 @@ export function ThreatSituationPage() {
           <div className="space-y-6">
             {/* ① 現況評価 (構造化カード / 過去レコードは SynthesisProse) */}
             <section>
-              <SectionHeading title="現況評価" />
+              <SectionHeading title="現況評価" sticky />
               <OverallSummaryCard
                 totalQuestions={summary?.total ?? 0}
                 windowHours={summary?.window_hours ?? 24}

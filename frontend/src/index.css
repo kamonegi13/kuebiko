@@ -185,3 +185,10 @@
     animation: none;
   }
 }
+
+/* ControlBar (sticky top-12, 1 行約 44px) があるページだけ、sticky SectionHeading の
+   天井を TopBar (48px) + ControlBar (44px) = 92px (5.75rem) に下げる。
+   ControlBar の無いページ (QuestionsPage 等) は TopBar 直下 (3rem) のまま保つ。 */
+[data-has-control-bar] {
+  --section-sticky-top: 5.75rem;
+}

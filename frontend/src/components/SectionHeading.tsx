@@ -25,10 +25,11 @@ export function SectionHeading({
     <div
       className={
         "flex flex-wrap items-center gap-x-2 gap-y-1 mb-3 " +
-        // sticky の天井は TopBar (h-12)。デスクトップはさらに ControlBar (md:top-12
-        // で貼り付く) の下 = 92px。地色を敷かないと本文が透けて重なる。
+        // sticky の天井は TopBar (h-12 = 3rem)。ControlBar があるページは
+        // [data-has-control-bar] が --section-sticky-top: 5.75rem を供給する。
+        // 地色を敷かないと本文が透けて重なる。
         (sticky
-          ? "sticky top-12 md:top-[5.75rem] z-10 -mx-1 px-1 py-2 bg-bg/95 backdrop-blur-md"
+          ? "sticky top-[var(--section-sticky-top,3rem)] md:top-[5.75rem] z-10 -mx-1 px-1 py-2 bg-bg/95 backdrop-blur-md"
           : "")
       }
     >

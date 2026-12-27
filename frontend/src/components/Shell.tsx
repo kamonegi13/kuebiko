@@ -49,7 +49,7 @@ export function Shell({ snapshot, tab }: { snapshot?: SnapshotResponse; tab: Tab
   const controls = renderTabControls(tab, f, nations, families);
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col" data-has-control-bar={controls ? "" : undefined}>
       {controls && <ControlBar>{controls}</ControlBar>}
 
       {/* コンテンツは中央 container 内 (バーのみ全幅、本文は従来の幅・余白) */}
@@ -125,7 +125,7 @@ function renderTabControls(
 // 制約し、下のコンテンツと左右端を揃える (ワイド画面でのズレ解消)。
 export function ControlBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="md:sticky md:top-12 z-20 backdrop-blur-md bg-bg/95 border-b border-border-subtle">
+    <div className="sticky top-12 z-20 backdrop-blur-md bg-bg/95 border-b border-border-subtle">
       <div className="mx-auto w-full max-w-[1680px] px-4 md:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-1.5 md:gap-2.5">
         {children}
       </div>
