@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import sys
 import time
 from collections import defaultdict
@@ -190,7 +189,6 @@ async def _eval_eventnews(
     max_tokens: int = EVENT_NEWS_MAX_TOKENS,
     respect_quiet: bool = True,
 ) -> list[dict[str, Any]]:
-    os.environ["EVENTNEWS_VERSION_EXTRACT_V2"] = "1"
     use_v8 = model.startswith("kuebiko-sft:n21")
     client = _client_for(base_url, model, Step.EVENT_NEWS)
     out: list[dict[str, Any]] = []

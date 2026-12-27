@@ -156,8 +156,7 @@ class ArticleTriage:
             既存挙動との互換は migration 時の PIR yaml 内容で担保 (verify_pir_migration.py)。
 
         legacy path:
-            env var PIR_DRIVEN_TRIAGE=0 or PIR yaml が空のとき、Phase 5T 時点の
-            hardcoded 13 high criteria を使用 (緊急 rollback 経路)。
+            有効な PIR が無いとき、hardcoded の基準を使う。
         """
         # s23: 平たい (関連性なし) prompt (TRIAGE_FLAT=1)。PIR-driven / legacy の分岐より先に
         # 判定する — 既定 (0) なら素通りして以下の既存分岐のみが効く (挙動不変)。
@@ -223,7 +222,7 @@ class ArticleTriage:
         ⚠ 編集禁止: DB 編集層 (blocks) の内容と独立させるため、この関数は他のどこからも
         import されない自己完結コピーとして維持する (block 方式の legacy .j2 / ioc の
         ``_build_prompt_legacy`` / judgment の ``_build_prompt_legacy`` と同じ役割)。
-        ``_build_prompt_legacy_hardcoded`` (env `PIR_DRIVEN_TRIAGE=0` の rollback 実体) とは
+        ``_build_prompt_legacy_hardcoded`` (PIR が無いときの経路) とは
         別物 — こちらは PIR-driven 経路の中の python_block 層分けの rollback。
         """
         body_preview = self._triage_content(article)
@@ -346,10 +345,7 @@ class ArticleTriage:
 #
 # 層分けは PIR-driven 経路 (_build_prompt_pir_driven) のみが対象。high/medium 基準は PIR レイヤ
 # (src/pir/integration.py の build_triage_high_criteria 等) が既に動的注入しユーザ編集可能な
-# ため触らない (code 所有のまま)。_build_prompt_legacy_hardcoded (env PIR_DRIVEN_TRIAGE=0 の
-# rollback 実体) は一切変更しない — フラグ入れ子は独立 (PIR_DRIVEN_TRIAGE=0 なら
-# TRIAGE_COMPOSER の状態によらず hardcoded prompt が出る。_build_prompt の分岐がそもそも
-# _build_prompt_pir_driven を呼ばないため構造的に保証される)。
+# ため触らない (code 所有のまま)。
 #
 # ioc_llm_verifier と同じ設計判断: .j2 を持たず Python コードが構造を所有する動的プロンプト
 # (記事データは実行時に決まるため Jinja ループで表現しない)。編集可能な指示散文は 3 block に

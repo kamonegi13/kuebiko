@@ -37,9 +37,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-# 本番の既定 (compose)。import 前に置く — 結合信号の名前の作り方 (法人格の畳み・伏字の除外) が変わる
-os.environ.setdefault("EVENTNEWS_ORG_NORM", "1")
-os.environ.setdefault("EVENTNEWS_MASKED_VICTIM_GATE", "1")
 _APPLY = "--apply" in sys.argv
 if not _APPLY:
     os.environ.setdefault("PGOPTIONS", "-c default_transaction_read_only=on")

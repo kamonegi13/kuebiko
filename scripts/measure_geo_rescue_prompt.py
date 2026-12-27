@@ -110,7 +110,6 @@ async def judge(triage: ArticleTriage, articles: list[Article], conc: int) -> di
 
 
 async def run(args: argparse.Namespace) -> None:
-    os.environ["TRIAGE_FLAT"] = "1"  # 本番と同じ条件 (flat 側の再現。pir 側は force_pir で上書き)
     summaries = {o["id"]: o["summary"] for o in load_jsonl(args.summaries) if o.get("summary")}
     cands = [r for r in load_candidates(args.since) if r["id"] in summaries]
     if not cands:
