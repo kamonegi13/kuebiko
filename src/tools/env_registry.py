@@ -150,7 +150,6 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "STANDING_RESERVE",
         "SUBJECT_HARM_GATE",
         "SUMMARIZER_COMPOSER",
-        "SUMMARIZER_RUBRIC_V8R4",
         "SUMMARY_ANALYST_NOTE",
         "SUMMARY_IDENTIFIER_CHECK",
         "SYNTHESIS_COMPOSER",

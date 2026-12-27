@@ -7,6 +7,7 @@ ladder (_route_legacy) と同じ決定 (channel + rule_id) を返すこと (brie
 from __future__ import annotations
 
 import itertools
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +20,12 @@ from src.cti.routing_rules import (
     validate_routing_rules,
 )
 from src.cti.routing_signals import RoutingSignals
+
+_LEGACY_V1_SEED = Path(__file__).resolve().parents[1] / "fixtures" / "legacy_routing_rules_v1.yaml"
+
+
+def _load_legacy_v1_rules() -> list[dict[str, object]]:
+    return load_seed_from_yaml(_LEGACY_V1_SEED)
 
 
 def _sig(**kwargs: object) -> RoutingSignals:
@@ -35,23 +42,19 @@ class TestRulesLoad:
     def test_seed_loads_with_expected_rule_ids(self) -> None:
         rules = load_seed_from_yaml()
         ids = [r["id"] for r in rules]
-        # 現行 ladder の rule_id がすべて seed に存在
+        # FL-12: 現行本番 DB の V2 ルール群が seed に存在する
         for rid in [
-            "R8.alert_apt_leak",
-            "R2.alert_japan_critical_apt",
-            "R2.alert_breaking_kev",
-            "R3.japan_watch",
-            "R3.5.high_threat_brief",
-            "R4.watch_article_type_demote",
-            "R5.watch_low_confidence",
-            "R5b.propaganda_demote",
-            "R6.cap_demote",
-            "R6.brief_importance",
-            "R7.fallback",
+            "V2.alert_defense_targeted",
+            "V2.alert",
+            "V2.alert_jp_urgent",
+            "V2.vuln",
+            "V2.vuln_extra",
+            "V2.japan_watch",
+            "V2.fallback",
         ]:
             assert rid in ids
-        # R7 が末尾 (fallback)
-        assert ids[-1] == "R7.fallback"
+        # V2.fallback が末尾
+        assert ids[-1] == "V2.fallback"
 
 
 class TestEngineEquivalence:
@@ -59,7 +62,7 @@ class TestEngineEquivalence:
 
     def test_equivalence_over_matrix(self) -> None:
         sq = get_source_quality()
-        seed = load_seed_from_yaml()  # DB でなく yaml seed と legacy の等価性を検証
+        seed = _load_legacy_v1_rules()  # 凍結した v1 seed と legacy の等価性を検証
         snap: dict[str, object] = {}
         importances = ["high", "medium", "low"]
         article_types = ["breaking", "recap", "research", "opinion"]
@@ -128,7 +131,7 @@ class TestEngineEquivalence:
     def test_equivalence_brief_cap(self) -> None:
         """R6.cap_demote (量制御) の境界も一致すること。"""
         sq = get_source_quality()
-        seed = load_seed_from_yaml()
+        seed = _load_legacy_v1_rules()
         snap: dict[str, object] = {}
         for imp in ["high", "medium"]:
             for cnt in [0, sq.brief_cap_24h, sq.brief_cap_24h + 5]:
@@ -152,7 +155,7 @@ class TestEngineEquivalence:
         埋めなくても決定が変わらないことを確認する (既存ルールの挙動保存)。
         """
         sq = get_source_quality()
-        seed = load_seed_from_yaml()
+        seed = _load_legacy_v1_rules()
         snap: dict[str, object] = {}
         importances = ["high", "medium", "low"]
         article_types = ["breaking", "recap", "opinion"]
@@ -191,10 +194,15 @@ class TestEngineEquivalence:
 class TestRuleValidation:
     """Stage 2: 保存前検証 (silent typo 防止)。"""
 
-    def test_seed_is_valid(self) -> None:
+    def test_seed_is_valid(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from src.config_loader import KNOWN_ARTICLE_CATEGORIES
         from src.cti.routing_rules import validate_routing_rules
 
+        # 本番 DB の custom channel (vuln) を含めて V2 seed を検証する
+        monkeypatch.setattr(
+            "src.cti.routing_rules.valid_channels",
+            lambda: {"alert", "brief", "japan_watch", "watch", "vuln"},
+        )
         errs = validate_routing_rules(load_seed_from_yaml(), set(KNOWN_ARTICLE_CATEGORIES))
         assert errs == []
 
@@ -304,12 +312,11 @@ class TestPreviewDiff:
         from src.cti.routing_rules import (
             PREVIEW_SCENARIOS,
             evaluate_routing_rules,
-            load_seed_from_yaml,
         )
         from src.cti.routing_signals import RoutingSignals
 
         sq = get_source_quality()
-        seed = load_seed_from_yaml()
+        seed = _load_legacy_v1_rules()
         for _name, kw in PREVIEW_SCENARIOS:
             base = {"source": "briefing", "importance": "medium", "article_type": "breaking"}
             base.update(kw)
@@ -320,11 +327,11 @@ class TestPreviewDiff:
 
     def test_modified_rule_changes_recap_scenario(self) -> None:
         from src.cti.router import get_source_quality
-        from src.cti.routing_rules import evaluate_routing_rules, load_seed_from_yaml
+        from src.cti.routing_rules import evaluate_routing_rules
         from src.cti.routing_signals import RoutingSignals
 
         # R4 (article_type recap → watch) を brief に書き換えた提案
-        proposed = [dict(r) for r in load_seed_from_yaml()]
+        proposed = [dict(r) for r in _load_legacy_v1_rules()]
         for r in proposed:
             if r.get("id") == "R4.watch_article_type_demote":
                 r["channel"] = "brief"
@@ -356,7 +363,7 @@ class TestLoadRoutingRulesDbFirst:
         invalidate_rules_cache()
         monkeypatch.setattr(cstore, "get_config", lambda key, **kw: None)
         ids = [r["id"] for r in load_routing_rules(force_reload=True)]
-        assert "R7.fallback" in ids  # yaml seed に degrade
+        assert "V2.fallback" in ids  # yaml seed に degrade
         invalidate_rules_cache()
 
 
@@ -392,7 +399,7 @@ class TestEarlyWarningRules:
     """
 
     def _rules(self) -> list[dict[str, object]]:
-        return load_seed_from_yaml()
+        return _load_legacy_v1_rules()
 
     def _decide(self, sig: RoutingSignals) -> str:
         sq = get_source_quality()
@@ -465,7 +472,7 @@ class TestAlertQualifier:
         kw.setdefault("article_type", "breaking")
         kw.setdefault("importance", "high")
         sig = _sig(is_security_relevant=True, **kw)
-        d = evaluate_routing_rules(sig, get_source_quality(), {}, rules=load_seed_from_yaml())
+        d = evaluate_routing_rules(sig, get_source_quality(), {}, rules=_load_legacy_v1_rules())
         return d.channel if d else "なし"
 
     def test_japan_related_exploit_alerts(self) -> None:
@@ -494,7 +501,7 @@ class TestEmergencyDirective:
     def _decide(self, **kw: object) -> str:
         kw.setdefault("importance", "high")
         sig = _sig(is_security_relevant=True, **kw)
-        d = evaluate_routing_rules(sig, get_source_quality(), {}, rules=load_seed_from_yaml())
+        d = evaluate_routing_rules(sig, get_source_quality(), {}, rules=_load_legacy_v1_rules())
         return d.channel if d else "なし"
 
     def test_ed_without_japan_mention_alerts(self) -> None:
@@ -554,7 +561,7 @@ class TestLegacyRuleIdAliases:
         assert canonical_rule_id("R99.custom") == "R99.custom"
 
     def test_alias_targets_exist_in_seed(self) -> None:
-        # 別名の指す先が seed から消えていたら、過去記事の配信理由が名前解決できなくなる。
-        seed_ids = {r["id"] for r in load_seed_from_yaml()}
+        # 別名の指す先が v1 ルール群に存在する。
+        seed_ids = {r["id"] for r in _load_legacy_v1_rules()}
         missing = [v for v in LEGACY_RULE_ID_ALIASES.values() if v not in seed_ids]
         assert not missing, f"別名の解決先が seed に無い: {missing}"

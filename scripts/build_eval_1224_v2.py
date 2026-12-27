@@ -406,8 +406,8 @@ def _render_summary_prompt(tpl: Any, art: dict[str, Any]) -> str:
 
 def _build_s27_summary() -> list[dict[str, Any]]:
     base_path = ROOT / "prompts/briefing/summarizer.j2"
-    r4 = load_seed_rubric(ROOT / "config/prompts/summarizer_rubric_v8r4.yaml")
-    r8 = load_seed_rubric(ROOT / "config/prompts/summarizer_rubric_v8r8.yaml")
+    r4 = load_seed_rubric(ROOT / "data/eval/rubrics/summarizer_rubric_v8r4.yaml")
+    r8 = load_seed_rubric(ROOT / "data/eval/rubrics/summarizer_rubric_v8r8.yaml")
     assert r4 is not None and r8 is not None
     tpl4 = build_template(r4, path=base_path)
     tpl8 = build_template(r8, path=base_path)

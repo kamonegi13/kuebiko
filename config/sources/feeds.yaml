@@ -1,6 +1,4 @@
-# 初回 seed 専用 (ツール同梱の既定購読リスト)。
-# runtime SSoT は DB (config_store, key=feeds)。UI 編集は DB に版保存され、このファイルは
-# 更新されない。SOURCES_CONFIG_DB=0 で yaml 直読み/直書きの旧挙動に rollback 可。
+# export_config_seeds.py が DB の版 97 から生成 (2026-12-27)
 feeds:
 - name: BleepingComputer
   url: https://www.bleepingcomputer.com/feed/
@@ -8,10 +6,6 @@ feeds:
   folder: news_sec
 - name: Krebs on Security
   url: https://krebsonsecurity.com/feed/
-  enabled: true
-  folder: news_sec
-- name: DataBreaches.net
-  url: https://databreaches.net/feed/
   enabled: true
   folder: news_sec
 - name: The Hacker News
@@ -44,7 +38,7 @@ feeds:
   folder: vendor_research
 - name: Bunnie Studios
   url: https://www.bunniestudios.com/blog/?feed=rss2
-  enabled: true
+  enabled: false
   folder: research
 - name: ASPI Strategist
   url: https://www.aspistrategist.org.au/feed/
@@ -102,10 +96,6 @@ feeds:
   url: https://breakingdefense.com/feed/
   enabled: true
   folder: defense_media
-- name: Securelist - Kaspersky
-  url: https://securelist.com/feed/
-  enabled: true
-  folder: vendor_research
 - name: Cloudflare Blog
   url: https://blog.cloudflare.com/rss/
   enabled: true
@@ -170,18 +160,10 @@ feeds:
   url: https://www.lowyinstitute.org/the-interpreter/rss.xml
   enabled: true
   folder: thinktank
-- name: Global Times (China)
-  url: https://www.globaltimes.cn/rss/outbrain.xml
-  enabled: true
-  folder: state_media
 - name: GBHackers On Security
   url: https://gbhackers.com/feed/
-  enabled: false
-  folder: news_sec
-- name: iHLS
-  url: https://i-hls.com/feed
   enabled: true
-  folder: defense_media
+  folder: news_sec
 - name: NK News
   url: https://www.nknews.org/feed
   enabled: true
@@ -263,10 +245,6 @@ feeds:
   url: https://asec.ahnlab.com/en/feed/
   enabled: true
   folder: vendor_research
-- name: Team T5
-  url: https://teamt5.org/jp/posts/rss.xml
-  enabled: false
-  folder: vendor_research
 - name: ESTsecurity ESRC (Korea, DPRK)
   url: https://blog.alyac.co.kr/rss
   enabled: true
@@ -296,17 +274,13 @@ feeds:
   enabled: true
   folder: advisory
   keep_fragment: true
-- name: Symantec Enterprise Blogs
-  url: https://sed-cms.broadcom.com/rss/v1/blogs/rss.xml/221
-  enabled: true
-  folder: vendor_research
 - name: Labs – SentinelOne
   url: https://www.sentinelone.com/labs/feed/
   enabled: true
   folder: vendor_research
 - name: CISA Alerts
   url: https://www.cisa.gov/uscert/ncas/alerts.xml
-  enabled: true
+  enabled: false
   folder: advisory
 - name: セキュリティ研究センターブログ
   url: https://security.macnica.co.jp/atom.xml
@@ -320,7 +294,7 @@ feeds:
   url: https://www.rusi.org/rss/latest-commentary.xml
   enabled: true
   folder: thinktank
-- name: Research, News, and Perspective
+- name: Trend Micro Research (日本語)
   url: https://www.trendmicro.com/ja_jp/research.tagSearch.xml
   enabled: true
   folder: vendor_research
@@ -354,7 +328,7 @@ feeds:
   folder: thinktank
 - name: Ransomware.live
   url: https://ransomware.live/rss
-  enabled: true
+  enabled: false
   folder: osint
 - name: Chainalysis
   url: https://www.chainalysis.com/feed/
@@ -408,7 +382,7 @@ feeds:
   url: https://www.scmp.com/rss/feed/
   enabled: true
   folder: defense_media
-  url_exclude_pattern: "/(?:magazines|lifestyle|sport|news/people-culture|opinion/letters)/"
+  url_exclude_pattern: /(?:magazines|lifestyle|sport|news/people-culture|opinion/letters)/
 - name: The Insider (Russia, 英)
   url: https://theins.ru/en/feed
   enabled: true
@@ -441,11 +415,192 @@ feeds:
   url: https://thedfirreport.com/feed/
   enabled: true
   folder: research
-- name: FortiGuard Labs Threat Research
-  url: https://feeds.feedblitz.com/fortinet/blog/threat-research
-  enabled: true
-  folder: vendor_research
 - name: watchTowr Labs
   url: https://labs.watchtowr.com/rss/
   enabled: true
   folder: research
+- name: DataBreaches.Net
+  url: https://databreaches.net/feed/
+  enabled: true
+  folder: news_sec
+- name: The Codebook（machinarecord）
+  url: https://codebook.machinarecord.com/feed/
+  enabled: true
+  folder: news_jp
+- name: WIRED Security
+  url: https://www.wired.com/category/security/feed/
+  enabled: true
+  folder: news_sec
+- name: The Register
+  url: https://api.theregister.com/api/v1/article?orderBy=published&site_id=2&remapper=rss&query=tag%3Asecurity+OR+tag%3Acyber-crime+OR+tag%3Acybercrime+OR+tag%3Aransomware
+  enabled: true
+  folder: news_sec
+- name: 404 Media
+  url: https://www.404media.co/rss/
+  enabled: true
+  folder: news_sec
+- name: Security Affairs
+  url: https://securityaffairs.com/rss/
+  enabled: true
+  folder: news_sec
+- name: SecurityWeek
+  url: https://www.securityweek.com/feed/
+  enabled: true
+  folder: news_sec
+- name: Silent Push
+  url: https://www.silentpush.com/feed/
+  enabled: true
+  folder: vendor_research
+- name: Menlo Security Blog
+  url: https://www.menlosecurity.com/blog/rss.xml
+  enabled: true
+  folder: vendor_research
+- name: The Cyber Express
+  url: https://thecyberexpress.com/feed/
+  enabled: true
+  folder: news_sec
+- name: CyberScoop
+  url: https://cyberscoop.com/feed/
+  enabled: true
+  folder: news_sec
+- name: DataBreachToday
+  url: https://www.databreachtoday.com/rss-feeds
+  enabled: true
+  folder: news_sec
+- name: Google Online Security Blog
+  url: https://blog.google/security/rss/
+  enabled: true
+  folder: vendor_research
+- name: Wordfence
+  url: https://www.wordfence.com/blog/feed/
+  enabled: true
+  folder: vendor_research
+- name: Malwarebytes
+  url: https://www.malwarebytes.com/blog/feed/
+  enabled: true
+  folder: vendor_research
+- name: securityonline.info
+  url: https://securityonline.info/rss/
+  enabled: true
+  folder: news_sec
+- name: Help Net Security
+  url: https://www.helpnetsecurity.com/feed/
+  enabled: true
+  folder: news_sec
+- name: Security Joes Intelligence Blog
+  url: https://securityjoes.com/blog/feed.xml
+  enabled: true
+  folder: vendor_research
+- url: https://i-hls.com/feed
+  name: iHLS
+  folder: defense_media
+  enabled: true
+- name: PortSwigger Research
+  url: https://portswigger.net/research/rss
+  enabled: true
+  folder: research
+- name: CrowdStrike Threat Intel Blog
+  url: https://www.crowdstrike.com/en-us/blog/feed/
+  enabled: true
+  folder: vendor_research
+- name: The GreyNoise Blog
+  url: https://www.greynoise.io/blog/rss.xml
+  enabled: true
+  folder: vendor_research
+- name: bellingcat
+  url: https://www.bellingcat.com/rss/
+  enabled: true
+  folder: osint
+- name: The Citizen Lab
+  url: https://citizenlab.ca/feed/
+  enabled: true
+  folder: research
+- name: Industrial Cyber
+  url: https://industrialcyber.co/feed/
+  enabled: true
+  folder: news_sec
+- name: Permiso Security Blog
+  url: https://permiso.io/blog/rss.xml
+  enabled: true
+  folder: vendor_research
+- name: ReversingLabs Blog
+  url: https://www.reversinglabs.com/blog/rss.xml
+  enabled: true
+  folder: vendor_research
+- name: Jamf Blog
+  url: https://www.jamf.com/blog/rss/
+  enabled: true
+  folder: vendor_research
+- name: Synacktiv
+  url: https://www.synacktiv.com/en/feed/lastblog.xml
+  enabled: true
+  folder: research
+- name: OODAloop
+  url: https://oodaloop.com/feed/
+  enabled: true
+  folder: news_sec
+- name: Binarly Blog
+  url: https://www.binarly.io/blog/rss.xml
+  enabled: true
+  folder: research
+- name: Malware-Traffic-Analysis.net - Blog
+  url: https://malware-traffic-analysis.net/blog-entries.rss
+  enabled: true
+  folder: research
+- name: OPSWAT Blog
+  url: https://japanese.opswat.com/rss/
+  enabled: true
+  folder: vendor_research
+- name: Qualys Security Blog
+  url: https://blog.qualys.com/feed
+  enabled: true
+  folder: vendor_research
+- name: Silverfort
+  url: https://www.silverfort.com/feed/
+  enabled: true
+  folder: vendor_research
+- name: Palo Alto Networks Blog
+  url: https://www.paloaltonetworks.com/blog/rss/
+  enabled: true
+  folder: vendor_research
+- name: Securelist
+  url: https://securelist.com/feed/
+  enabled: true
+  folder: vendor_research
+- name: Intrusion Truth
+  url: https://intrusiontruth.wordpress.com/feed/
+  enabled: true
+  folder: research
+- name: iThome資安頻道
+  url: https://www.ithome.com.tw/rss/security
+  enabled: true
+  folder: news_sec
+  published_tz: Asia/Taipei
+- name: Research, News, and Perspective
+  url: https://www.trendmicro.com/en_us/research.tagSearch.xml
+  enabled: true
+  folder: vendor_research
+- name: Push Security Blog
+  url: https://pushsecurity.com/rss.xml
+  enabled: true
+  folder: vendor_research
+- name: Elastic Security Labs
+  url: https://www.elastic.co/security-labs/rss.xml
+  enabled: true
+  folder: vendor_research
+- name: SECURITY.COM
+  url: https://www.security.com/rss/v1/blogs/rss.xml
+  enabled: true
+  folder: vendor_research
+- name: Risky Bulletin
+  url: https://news.risky.biz/rss/
+  enabled: true
+  folder: research
+- name: Tracking People's Daily
+  url: https://trackingpeoplesdaily.substack.com/feed
+  enabled: true
+  folder: research
+- name: Sputnik 日本
+  url: https://sputniknews.jp/export/rss2/archive/index.xml
+  enabled: true
+  folder: state_media

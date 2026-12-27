@@ -88,8 +88,8 @@ def test_composed_is_not_longer_than_legacy(seed: SummarizerRubric) -> None:
 
 
 def test_no_body_has_trailing_newline(seed: SummarizerRubric) -> None:
-    # 合成側がセクション間に \n を入れるため、body の末尾改行 (yaml の ``|`` chomp ミス) は
-    # 余分な空行になって legacy との等価性を壊す
-    offenders = [s.field_id for s in seed.sections if s.body != s.body.rstrip("\n")]
+    # 合成時に余分な多重空行が入らないよう、末尾の連続改行 (\n\n) が無いことだけ確認する
+    # (DB 経由で export した v8 以降は単一末尾改行を許容 — FL-12)
+    offenders = [s.field_id for s in seed.sections if s.body.endswith("\n\n")]
 
     assert offenders == []

@@ -1,36 +1,6 @@
-# 初回 seed 専用。runtime SSoT は DB (config_store, key=watchers)。UI 編集は DB に版保存され、
-# このファイルは更新されない。SOURCES_CONFIG_DB=0 で yaml 直読み/直書きの旧挙動に rollback 可。
+# export_config_seeds.py が DB の版 11 から生成 (2026-12-27)
 watchers:
-- name: enisa
-  folder: advisory
-  type: sitemap
-  enabled: true
-  sitemap_urls:
-  - https://www.enisa.europa.eu/sitemap.xml
-  url_include_pattern: ^https://www\.enisa\.europa\.eu/(news|publications)/[\w\-]+
-  feed_title: ENISA (EU Cybersecurity Agency)
-  max_posts_per_run: 8
-- name: ccdcoe
-  folder: thinktank
-  type: sitemap
-  enabled: true
-  sitemap_urls:
-  - https://ccdcoe.org/sitemap.xml
-  url_include_pattern: ^https://ccdcoe\.org/(news|library/publications|exercises)/[\w\-/]+
-  feed_title: NATO CCDCOE
-  max_posts_per_run: 8
-- name: isw
-  folder: thinktank
-  type: sitemap
-  enabled: true
-  sitemap_urls:
-  - https://understandingwar.org/sitemap_index.xml
-  url_include_pattern: ^https://understandingwar\.org/(research|backgrounder|publication|analysis)/[\w\-/]+
-  url_exclude_pattern: /wp-content/|/feed/|/category/|/tag/|/author/
-  feed_title: ISW (Institute for the Study of War)
-  max_posts_per_run: 10
 - name: acled
-  folder: thinktank
   type: sitemap
   enabled: true
   sitemap_urls:
@@ -39,9 +9,10 @@ watchers:
   url_include_pattern: ^https://acleddata\.com/update/[\w\-]+
   url_exclude_pattern: https://acleddata\.com/(am|ar|fr|es|pt|zh)/
   feed_title: ACLED
+  language: en
   max_posts_per_run: 10
-- name: orf-india
   folder: thinktank
+- name: orf-india
   type: sitemap
   enabled: true
   sitemap_urls:
@@ -49,23 +20,16 @@ watchers:
   - https://www.orfonline.org/research-sitemap.xml
   url_include_pattern: ^https://www\.orfonline\.org/(expert-speak|research)/[\w\-]+
   feed_title: ORF India
+  language: en
   max_posts_per_run: 10
+  folder: thinktank
 - name: nicter-blog
-  folder: research
   type: sitemap
   enabled: true
   sitemap_urls:
   - https://blog.nicter.jp/sitemap.xml
   url_include_pattern: ^https://blog\.nicter\.jp/\d{4}/\d{1,2}/[\w\-]+/?$
   feed_title: NICTER blog
+  language: ja
   max_posts_per_run: 8
-- name: hudson
-  folder: thinktank
-  type: sitemap
-  enabled: false
-  sitemap_urls:
-  - https://www.hudson.org/sitemap.xml
-  url_include_pattern: ^https?://www\.hudson\.org/(national-security-defense|foreign-policy|defense-strategy|security-alliances|terrorism|missile-defense|arms-control-nonproliferation|technology)/[\w\-/]+
-  url_exclude_pattern: /(events|experts|node)/
-  feed_title: Hudson Institute
-  max_posts_per_run: 8
+  folder: research

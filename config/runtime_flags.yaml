@@ -1123,14 +1123,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: SUMMARIZER_RUBRIC_V8R4
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 12-25 v8r8 切替で 0 確定 (48h 監視後に撤去)
-  doc: コード (docstring)
 - name: SUMMARY_ANALYST_NOTE
   code_default: '0'
   prod_expected: '0'

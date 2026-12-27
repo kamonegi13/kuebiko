@@ -73,11 +73,17 @@ def strip_legacy_pir_keys(raw: dict[str, object]) -> dict[str, object]:
 
 
 def load_pir_config(path: Path | None = None) -> PirConfig:
-    """config/delivery/pir.yaml を読み込んで PirConfig に validate。
+    """PIR seed YAML を読み込んで PirConfig に validate。
 
+    ``path`` 未指定時は ``config/local/pir.yaml`` があればそちらを優先し、
+    無ければ ``config/delivery/pir.yaml`` を読む (FL-12)。
     ファイル不在時は空 PirConfig を返す (default behavior 互換性)。
     """
-    path = path or DEFAULT_PIR_YAML_PATH
+    if path is None:
+        from src.local_overlay import local_path
+
+        local_pir = local_path("pir.yaml")
+        path = local_pir if local_pir.exists() else DEFAULT_PIR_YAML_PATH
     if not path.exists():
         return PirConfig()
 

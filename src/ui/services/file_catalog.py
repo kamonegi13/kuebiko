@@ -468,23 +468,6 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "model_registry の focus_v63 を立てたモデルにだけ使う文面 "
         "(DB は介さない。v6.2 の 3 節の置き換え、2026-12-11)",
     ),
-    "config/prompts/summarizer_rubric_v8r4.yaml": FileInfo(
-        "プロンプト",
-        "記事要約の判定基準 v8r4 (s24c 用)",
-        "SUMMARIZER_RUBRIC_V8R4=1 のとき DB より優先して使う写し (DB は書かない。2026-10-22)",
-    ),
-    "config/prompts/summarizer_rubric_v8r5.yaml": FileInfo(
-        "プロンプト",
-        "記事要約の判定基準 v8r5 (s27 の教師用)",
-        "v8r4 の写しで importance 節だけ変更 (日本の組織の被害を攻撃か否かで分ける)。"
-        "本番の要約は読まない (2026-11-28)",
-    ),
-    "config/prompts/summarizer_rubric_v8r8.yaml": FileInfo(
-        "プロンプト",
-        "記事要約の判定基準 v8r8 (s27 の教師用)",
-        "v8r7 に日本の組織の被害の節と優先の 1 文を足したもの。s27 の切替で DB へ保存してから"
-        " SUMMARIZER_RUBRIC_V8R4=0 にする。それまで本番の要約は読まない (2026-11-28)",
-    ),
     "config/prompts/deep_dive_rubric.yaml": FileInfo(
         "プロンプト",
         "深掘り選定ルーブリックの編集層 (blocks)",

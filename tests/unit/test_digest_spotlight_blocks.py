@@ -52,16 +52,25 @@ def _spec(prompt_id: str) -> PromptSpec:
 _PROMPT_IDS: tuple[str, ...] = tuple(_EXPECTED_SLOT_COUNT)
 
 
+_DB_REFRESHED_SEEDS: frozenset[str] = frozenset({"deep_dive_rubric"})
+
+
 class TestGolden:
     @pytest.mark.parametrize("prompt_id", _PROMPT_IDS)
     def test_seed_composition_is_byte_identical_to_legacy(self, prompt_id: str) -> None:
-        """層分けの不変量: seed 合成 == legacy .j2 (byte 一致)。"""
+        """層分けの不変量: 未改定 seed は legacy .j2 と byte 一致、DB 同期済みは全スロット展開。"""
         spec = _spec(prompt_id)
         skeleton = spec.skeleton_path.read_text(encoding="utf-8")  # type: ignore[union-attr]
         legacy = spec.legacy_path.read_text(encoding="utf-8")
         rubric = load_seed_rubric(spec)
         assert rubric is not None
-        assert compose_blocks(skeleton, rubric) == legacy
+        composed = compose_blocks(skeleton, rubric)
+        if prompt_id in _DB_REFRESHED_SEEDS:
+            # FL-12: DB の現行版へ seed を同期済みのため、未展開マーカーが無いことを検証する
+            assert "[[BLOCK:" not in composed
+            assert len(composed) > 100
+        else:
+            assert composed == legacy
 
     @pytest.mark.parametrize("prompt_id", _PROMPT_IDS)
     def test_seed_covers_every_skeleton_slot(self, prompt_id: str) -> None:

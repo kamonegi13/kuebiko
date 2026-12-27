@@ -1,26 +1,28 @@
-# 初回 seed 専用。runtime SSoT は DB (config_store, key=scrapers)。UI 編集は DB に版保存され、
-# このファイルは更新されない。SOURCES_CONFIG_DB=0 で yaml 直読み/直書きの旧挙動に rollback 可。
+# export_config_seeds.py が DB の版 41 から生成 (2026-12-27)
 scrapers:
 - name: merics-org
   enabled: true
-  folder: thinktank
   listing_url: https://merics.org/en/analysis
   article_link_selector: .field--name-title a
   feed_title: MERICS
+  language: en
   max_posts_per_run: 8
+  folder: thinktank
 - name: seculligence-com
   enabled: true
   listing_url: https://seculligence.com/news/all/
   article_link_selector: article.c-card a.c-card__link
   feed_title: Seculligence
+  language: en
   max_posts_per_run: 8
   title_selector: .c-card__title
   folder: vendor_research
 - name: ifri-org
-  enabled: true
+  enabled: false
   listing_url: https://www.ifri.org/fr
   article_link_selector: .flux-item a[rel='bookmark']
   feed_title: IFRI
+  language: en
   max_posts_per_run: 8
   title_selector: span
   folder: thinktank
@@ -29,6 +31,7 @@ scrapers:
   listing_url: https://ja.nozominetworks.com/blog
   article_link_selector: .w-dyn-item a.blog-page-link-block
   feed_title: Nozomi Networks (OT ブログ)
+  language: en
   max_posts_per_run: 8
   title_selector: h2.resource-page-resource-block-item-header
   folder: vendor_research
@@ -37,6 +40,7 @@ scrapers:
   listing_url: https://claroty.com/team82/research
   article_link_selector: a.entry-card
   feed_title: Claroty Team82
+  language: en
   max_posts_per_run: 8
   title_selector: h2
   folder: vendor_research
@@ -45,6 +49,7 @@ scrapers:
   listing_url: https://www.dragos.com/blog
   article_link_selector: .SearchResultsModule-results .SearchResultsModule-results-item
   feed_title: Dragos
+  language: en
   max_posts_per_run: 8
   title_selector: .PagePromo-title a
   folder: vendor_research
@@ -53,6 +58,7 @@ scrapers:
   listing_url: https://www.csa.gov.sg/alerts-and-advisories
   article_link_selector: a.group.flex.border-b
   feed_title: Cyber Security Agency of Singapore
+  language: en
   max_posts_per_run: 8
   title_selector: h3 span
   folder: advisory
@@ -61,21 +67,15 @@ scrapers:
   listing_url: https://www.wilsoncenter.org/insight-analysis?_page=1&keywords=&_tab=insight-analysis&_limit=10&_order=desc&_sort=date
   article_link_selector: a.js-link-event-link
   feed_title: Wilson Center
+  language: en
   max_posts_per_run: 8
   folder: thinktank
-- name: bsi-bund-de
-  enabled: true
-  listing_url: https://www.bsi.bund.de/SiteGlobals/Forms/Suche/BSI/Sicherheitswarnungen/Sicherheitswarnungen_Formular.html?nn=133020&cl2Categories_DocType=callforbids
-  article_link_selector: ul.c-search-results__list li.c-teaser-wrapper a
-  feed_title: BSI  -  Sicherheitshinweise
-  max_posts_per_run: 8
-  title_selector: .c-security-alert__headline
-  folder: advisory
 - name: ncsc-govt-nz
   enabled: true
   listing_url: https://www.ncsc.govt.nz/news/
   article_link_selector: a.card__link
   feed_title: NCSC
+  language: en
   max_posts_per_run: 8
   folder: advisory
 - name: lookout-com
@@ -83,5 +83,130 @@ scrapers:
   listing_url: https://www.lookout.com/threat-intelligence
   article_link_selector: a.threats_filter_link-wrap
   feed_title: lookout
+  language: en
   max_posts_per_run: 8
+  folder: vendor_research
+- name: krcert-or-kr
+  enabled: true
+  listing_url: https://www.krcert.or.kr/kr/bbs/list.do?menuNo=205020&bbsId=B0000133
+  article_link_selector: .sbj a
+  feed_title: '보안공지 > 알림마당 :  KISA 보호나라&KrCERT/CC'
+  language: en
+  max_posts_per_run: 8
+  folder: advisory
+- name: team-cymru-com
+  enabled: true
+  listing_url: https://www.team-cymru.com/blog
+  article_link_selector: .blog-post-list-item a.blog-post-link-block
+  feed_title: Team Cymru
+  max_posts_per_run: 8
+  title_selector: .blog-post-title
+  folder: vendor_research
+- name: ccdcoe-org
+  enabled: true
+  listing_url: https://ccdcoe.org/news/
+  article_link_selector: .common-item
+  feed_title: CCDCOE
+  max_posts_per_run: 8
+  title_selector: .common-item__title
+  folder: thinktank
+- name: huntress-blog
+  enabled: true
+  listing_url: https://www.huntress.com/blog
+  article_link_selector: a[href^="/blog/"]
+  title_selector: ''
+  feed_title: Huntress
+  max_posts_per_run: 8
+  url_include_pattern: /blog/[a-z0-9-]+$
+  url_exclude_pattern: /blog/(page|category|tag|author)/
+  folder: vendor_research
+- name: enisa-europa-eu
+  enabled: true
+  listing_url: https://www.enisa.europa.eu/news
+  article_link_selector: .publication-image a
+  feed_title: ENISA
+  max_posts_per_run: 8
+  folder: advisory
+- name: research-checkpoint-com
+  enabled: true
+  listing_url: https://research.checkpoint.com/
+  article_link_selector: a.post-wrapper
+  feed_title: CPR - Check Point Research
+  max_posts_per_run: 8
+  folder: vendor_research
+- name: chathamhouse-org
+  enabled: true
+  listing_url: https://www.chathamhouse.org/
+  article_link_selector: .teaser--default a
+  feed_title: Chatham House – International Affairs Think Tank
+  max_posts_per_run: 8
+  folder: thinktank
+- name: janes-com
+  enabled: true
+  listing_url: https://www.janes.com/defence-intelligence-insights/defence-news
+  article_link_selector: a.redesign-general-card
+  feed_title: Janes | Latest defence and security news
+  max_posts_per_run: 8
+  folder: defense_media
+- name: understandingwar-org
+  enabled: false
+  listing_url: https://understandingwar.org/research/
+  article_link_selector: .research-card-title a
+  feed_title: Research Library | Analysis | ISW
+  max_posts_per_run: 8
+  folder: thinktank
+- name: globaltimes-cn
+  enabled: true
+  listing_url: https://www.globaltimes.cn/china/index.html
+  article_link_selector: .level01_list li
+  feed_title: GlobalTimes - CHINA
+  max_posts_per_run: 8
+  title_selector: a.new_title_ms
+  folder: state_media
+- name: kelacyber-com
+  enabled: true
+  listing_url: https://www.kelacyber.com/blog/
+  article_link_selector: a.kb-card__title
+  feed_title: KELA Actionable Cyber Threat Intelligence Blog
+  max_posts_per_run: 8
+  folder: vendor_research
+- name: eclypsium-com
+  enabled: true
+  listing_url: https://eclypsium.com/blog/
+  article_link_selector: a.noHover
+  feed_title: Eclypsium Blog
+  max_posts_per_run: 8
+  folder: vendor_research
+- name: bsi-bund-de-sicherheitshinweise
+  enabled: true
+  listing_url: https://www.bsi.bund.de/SiteGlobals/Forms/Suche/BSI/Sicherheitswarnungen/Sicherheitswarnungen_Formular.html?nn=133020&cl2Categories_DocType=callforbids
+  article_link_selector: a.c-security-alert
+  feed_title: BSI  -  Sicherheitshinweise
+  max_posts_per_run: 8
+  folder: advisory
+- name: bsi-bund-de-pressemitteilungen
+  enabled: true
+  listing_url: https://www.bsi.bund.de/SiteGlobals/Forms/Suche/Expertensuche_Pressemitteilungen_Formular.html?nn=520690&cl2Categories_DocType=news+pressrelease&sortOrder=dateOfIssue_dt+desc
+  article_link_selector: li.c-search-result-teaser a.c-search-result-teaser__link
+  feed_title: BSI  -  Pressemitteilungen
+  max_posts_per_run: 8
+  title_selector: h4.c-search-result-teaser__headline
+  url_include_pattern: ^https?://www\.bsi\.bund\.de/DE/Service-Navi/Presse/
+  folder: thinktank
+- name: fortinet-com
+  enabled: true
+  listing_url: https://www.fortinet.com/blog/threat-research
+  article_link_selector: .b3-blog-list__title a
+  feed_title: FortiGuard Labs Threat Research
+  max_posts_per_run: 8
+  url_include_pattern: /blog
+  folder: vendor_research
+- name: teamt5-org
+  enabled: true
+  listing_url: https://teamt5.org/jp/blog
+  article_link_selector: .cs-card, .cs-featured
+  feed_title: TeamT5
+  max_posts_per_run: 8
+  title_selector: strong, .cs-featured__title
+  url_include_pattern: /jp/blog
   folder: vendor_research

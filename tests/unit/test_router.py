@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from src.cti import routing_rules
 from src.cti.router import route
 from src.cti.routing_decision import RoutingDecision
 from src.cti.routing_signals import RoutingSignals
+
+_LEGACY_V1_SEED = Path(__file__).resolve().parents[1] / "fixtures" / "legacy_routing_rules_v1.yaml"
+
+
+@pytest.fixture(autouse=True)
+def _use_legacy_v1_routing_seed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """本テスト群は旧 R* ラダーの等価性を検証するため凍結した v1 seed を使用する (FL-12)。"""
+    orig = routing_rules.load_seed_from_yaml
+    monkeypatch.setattr(routing_rules, "load_seed_from_yaml", lambda _p=None: orig(_LEGACY_V1_SEED))
+    routing_rules.invalidate_rules_cache()
 
 
 def _signals(**kwargs: object) -> RoutingSignals:

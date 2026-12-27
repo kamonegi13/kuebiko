@@ -36,7 +36,9 @@ from src.prompts.rubric_store import load_seed_rubric  # noqa: E402
 from src.prompts.summarizer_composer import compose  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_SEED_PATH = _REPO_ROOT / "config" / "prompts" / "summarizer_rubric.yaml"
+# config/prompts/summarizer_rubric.yaml は FL-12 で現行 DB (v8r8) へ同期済みのため、
+# legacy .j2 との等価性検証は凍結した v1 fixture を対象にする。
+_SEED_PATH = _REPO_ROOT / "tests" / "fixtures" / "summarizer_rubric_v1_legacy.yaml"
 # LEGACY_PATH は mypy override (ignore_missing_imports) 対象の scripts/ 由来で Any に
 # なるため、Path を明示して Any 伝播 (no-any-return) を断つ。
 _LEGACY_PATH: Path = _REPO_ROOT / str(LEGACY_PATH)
