@@ -38,7 +38,9 @@ from src.assessment.assignment import (
 from src.assessment.claim_guard import (
     CLAIM_RESET_PLACEHOLDER,
     apply_subject_gate,
+    drop_conflicting_implication,
     guard_claim,
+    has_strong_contradiction,
     internal_claim_text,
     log_internal_claim,
 )
@@ -102,7 +104,6 @@ from src.synthesis.grounded.detect_ml import (
 )
 from src.synthesis.grounded.estimate import (
     _CONF_RANK,
-    STRONG_ATTRIBUTION,
     Confidence,
     Estimate,
     EvidenceItem,
@@ -1876,9 +1877,11 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             if prev is None:
                 delta, note = "opened", "初回判定"
                 j, gate_note = apply_subject_gate(j, None, _standing_question(sid, row.title))
+                j, imp_note = drop_conflicting_implication(j)
                 log_internal_claim(j)
-                if gate_note:
-                    note = f"{note} / {gate_note}"
+                for extra in (gate_note, imp_note):
+                    if extra:
+                        note = f"{note} / {extra}"
             else:
                 j, hold_note = _hold_unconfirmed_flip(j, prev, was_dormant=bool(p["was_dormant"]))
                 # 反転確定時の claim 書き直し + 問いの主語の関門 (claim_guard)
@@ -2329,10 +2332,7 @@ def _hold_unconfirmed_flip(
     """
     if was_dormant or j.leading_hypothesis == prev.leading_hypothesis or j.confidence != "low":
         return j, ""
-    if any(
-        e.polarity == "contradicts" and e.attribution_basis in STRONG_ATTRIBUTION
-        for e in j.evidence
-    ):
+    if has_strong_contradiction(j):
         return j, ""
     pending = _PENDING_FLIP_RE.search(prev.delta_note or "")
     if pending and pending.group(1) == j.leading_hypothesis:

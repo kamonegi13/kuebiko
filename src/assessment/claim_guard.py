@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel
 
 from src.logging_config import get_logger
+from src.synthesis.grounded.estimate import STRONG_ATTRIBUTION, Confidence
 
 if TYPE_CHECKING:
     from src.assessment.situation_store import RevisionRow
@@ -332,6 +333,30 @@ async def rewrite_claim_on_flip(
     return revised
 
 
+def has_strong_contradiction(j: KeyJudgment) -> bool:
+    """確かな出所 (政府・ベンダー・研究者・被害組織) の反証が根拠に含まれるか。"""
+    return any(
+        e.polarity == "contradicts" and e.attribution_basis in STRONG_ATTRIBUTION
+        for e in j.evidence
+    )
+
+
+def drop_conflicting_implication(j: KeyJudgment) -> tuple[KeyJudgment, str]:
+    """見立ての向きと食い違う文を implication から外す。返り値 = (判定, 注記)。"""
+    raw = (j.implication or "").strip()
+    if not raw:
+        return j, ""
+    sentences = [s for s in re.split(r"(?<=。)", raw) if s.strip()]
+    kept = [s for s in sentences if not direction_conflict(j.leading_hypothesis, s)]
+    dropped = len(sentences) - len(kept)
+    if dropped == 0:
+        return j, ""
+    return (
+        replace(j, implication="".join(kept).strip()),
+        f"意味合いの {dropped} 文が見立ての向きと食い違い削除",
+    )
+
+
 async def apply_direction_gate(
     *,
     llm: LLMClient,
@@ -348,6 +373,19 @@ async def apply_direction_gate(
     term = direction_conflict(j.leading_hypothesis, j.claim)
     if not term:
         return j, ""
+    if (
+        j.confidence == "low"
+        and not direction_conflict(prev.leading_hypothesis, prev.claim)
+        and not has_strong_contradiction(j)
+    ):
+        prev_conf = prev.confidence if prev.confidence in ("high", "moderate", "low") else "low"
+        held = replace(
+            j,
+            leading_hypothesis=prev.leading_hypothesis,
+            confidence=cast(Confidence, prev_conf),
+            claim=prev.claim,
+        )
+        return held, "低確度で claim と見立てが食い違い、前回の見立てと claim を保持"
     if flip_confirmed:
         revised = await rewrite_claim_on_flip(
             llm=llm, j=j, prev=prev, title=title, question=question, with_direction=True
@@ -384,7 +422,13 @@ async def guard_claim(
         title=title,
         flip_confirmed=flip_confirmed,
     )
-    return GuardResult(j2, (*result.notes, note) if note else result.notes)
+    notes = [*result.notes]
+    if note:
+        notes.append(note)
+    j3, imp_note = drop_conflicting_implication(j2)
+    if imp_note:
+        notes.append(imp_note)
+    return GuardResult(j3, tuple(notes))
 
 
 async def _guard_subject_and_rewrite(
