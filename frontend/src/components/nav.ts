@@ -210,13 +210,6 @@ export function visibleNavFlat(hideFullOnly: boolean): NavLink[] {
   return visibleNavGroups(hideFullOnly).flatMap((g) => g.items);
 }
 
-// readonly instance で遮断する fullOnly ページの path 判定 (App.tsx のルートガード用)。
-// メニュー非表示 (visibleNavGroups) と同じ fullOnly 宣言を SSoT とし、直 URL でも
-// ページを描画しない。API 側はサーバの PUBLIC_GET_ALLOWLIST (default-deny) が 403 で防御の実体。
-export function isFullOnlyPath(pathname: string): boolean {
-  return NAV_FLAT.some((it) => it.fullOnly && isActive(it, pathname));
-}
-
 // モバイル ボトムタブバー: 高頻度の 4 項目 + 「メニュー」(全 nav を drawer で開く)。
 // 「メニュー」は href なし (onOpenMenu コールバックで sidebar drawer を開く)。
 export const BOTTOM_NAV: NavLink[] = [
@@ -241,11 +234,6 @@ export function isActive(item: NavLink, pathname: string): boolean {
   if (item.exact?.some((e) => normalize(e) === p)) return true;
   if (item.prefixes?.some((pre) => p === normalize(pre) || p.startsWith(`${normalize(pre)}/`))) return true;
   return false;
-}
-
-// 現在地に対応する nav item (TopBar の現在地ラベル用)。
-export function findActive(pathname: string): NavLink | undefined {
-  return NAV_FLAT.find((it) => isActive(it, pathname));
 }
 
 // 現在地の (グループ見出し, item)。breadcrumb 用。

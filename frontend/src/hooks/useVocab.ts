@@ -81,11 +81,3 @@ export function vocabLabel(name: string, value: string | null | undefined): stri
   const item = data?.[name]?.find((i) => i.value === value);
   return item?.label ?? value;
 }
-
-/** snake_case / slug → 可読 (未知値の humanizer、Phase 4 の D 用途)。生トークンを直出ししない。 */
-export function humanize(value: string): string {
-  if (!value) return "";
-  return value
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}

@@ -1,52 +1,13 @@
 // 過去参照 (retrospection) + 運用 (ops) 系 widget。
-// RecentIncidents / DailyPostsTrend / Health / RecentRuns。
+// DailyPostsTrend / Health / RecentRuns。
 
 import { useQuery } from "@tanstack/react-query";
 import { dashboardApi } from "../../../api/runs";
 import { pagesApi } from "../../../api/pages";
 import { formatJst, formatJstCompact } from "../../../utils/date";
 import {
-  WidgetCard, Loading, Empty, WidgetError, ImportanceDot, StatusBadge, cfgStr, cfgNum, type WidgetProps,
+  WidgetCard, Loading, Empty, WidgetError, StatusBadge, cfgNum, type WidgetProps,
 } from "../shared";
-
-// ── 直近インシデント (フラット list、重要度フィルタ) ──
-export function RecentIncidentsWidget({ config }: WidgetProps) {
-  const importance = cfgStr(config, "importance", ""); // ""=all
-  const per = cfgNum(config, "per", 8);
-  const { data, isError } = useQuery({
-    queryKey: ["dash-history", importance],
-    queryFn: () => pagesApi.history({ importance: importance || undefined, status: "posted", limit: 40 }),
-    refetchInterval: 2 * 60_000,
-  });
-  const arts = (data?.articles ?? []).slice(0, per);
-  const label = importance === "high" ? " (高)" : importance === "medium" ? " (中以上)" : "";
-  const href = importance ? `/app/news?importance=${importance}` : "/app/news";
-  return (
-    <WidgetCard title={`直近インシデント${label}`} href={href} linkLabel="記事一覧 →">
-      {isError ? <WidgetError /> : !data ? <Loading /> : arts.length === 0 ? <Empty>該当インシデントなし。</Empty> : (
-        <ul className="divide-y divide-border-subtle/50">
-          {arts.map((a) => (
-            <li key={a.id} className="flex items-start gap-2 py-2 first:pt-0">
-              <ImportanceDot importance={a.importance} className="mt-[6px] w-1.5 h-1.5" />
-              <div className="flex-1 min-w-0">
-                <a href={`/app/article/${encodeURIComponent(a.article_id)}`}
-                  className="block text-[14px] font-semibold leading-[1.55] text-fg hover:text-accent hover:underline line-clamp-2" title={a.title}>{a.title}</a>
-                <div className="text-[12px] text-fg-subtle flex gap-2 mt-1">
-                  <span className="truncate">{a.feed_title}</span>
-                  {(a.published_at ?? a.created_at) && (
-                    <span className="shrink-0 ml-auto tnum" title={a.published_at ? "公開時刻" : "取得時刻 (公開時刻不明)"}>
-                      {formatJstCompact(a.published_at ?? a.created_at)}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </WidgetCard>
-  );
-}
 
 // ── 日次投稿推移 (棒グラフ) ──
 export function DailyPostsTrendWidget({ config }: WidgetProps) {

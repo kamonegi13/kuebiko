@@ -15,10 +15,6 @@ const SECTION_LABELS: Record<string, string> = {
   action: "利用者が取るべき対応",
 };
 
-export function sectionLabel(key: string): string {
-  return SECTION_LABELS[key] ?? "";
-}
-
 export interface SectionFact {
   text: string;
   source_index: number;

@@ -16,8 +16,6 @@ const ERROR_TOKENS = ["QueryState", "QueryError", "isError", ".error", "WidgetEr
 
 const ALLOW: Record<string, string> = {
   "components/channel.tsx": "チャンネル表示名解決用の補助フック (取得失敗時は id そのままを返す)",
-  "components/tabs/PMESIITab.tsx": "SF-09 (束 2-7) で本体削除予定の旧到達不能タブ",
-  "pages/QuestionsPage.tsx": "SF-09 (束 2-7) で削除予定の旧到達不能ページ",
 };
 
 function walkTsx(dir: string, out: string[] = []): string[] {

@@ -9,7 +9,7 @@ import { formatJst, formatJstCompact } from "../../../utils/date";
 import { synthesisPeriodForWindow, useWidgetWindow } from "../overviewWindow";
 import { basisHref } from "../../../utils/intelNav";
 import {
-  WidgetCard, WidgetShell, Loading, Empty, WidgetError, Stat, StatusBadge, HBar, cfgStr, type WidgetProps,
+  WidgetCard, WidgetShell, Empty, WidgetError, Stat, StatusBadge, cfgStr, type WidgetProps,
 } from "../shared";
 import { vocabLabel } from "../../../hooks/useVocab";
 import { TruncatedNote } from "../../../components/TruncatedNote";
@@ -213,32 +213,6 @@ export function SynthesisSectionWidget({ config }: WidgetProps) {
           <TruncatedNote note={data.latest?.truncated_note} />
           <div className="text-sm text-fg whitespace-pre-wrap break-words leading-relaxed">{text}</div>
         </>
-      )}
-    </WidgetCard>
-  );
-}
-
-// ── 重要度分布 (今日 / 期間の high/medium/low) ──
-export function ImportanceMixWidget() {
-  const { data, isError } = useQuery({ queryKey: ["dashboard"], queryFn: () => dashboardApi.summary(7), refetchInterval: 60_000 });
-  const imp = data?.summary.importance ?? {};
-  const rows: [string, number, "critical" | "warning" | "accent"][] = [
-    ["high", imp.high ?? 0, "critical"],
-    ["medium", imp.medium ?? 0, "warning"],
-    ["low", imp.low ?? 0, "accent"],
-  ];
-  const max = Math.max(...rows.map(([, v]) => v), 1);
-  const total = rows.reduce((s, [, v]) => s + v, 0);
-  return (
-    <WidgetCard title="サイバー脅威 重要度分布 (7日)" href="/app/news?since=168" linkLabel="記事一覧 →">
-      {isError ? <WidgetError /> : !data ? <Loading /> : total === 0 ? <Empty>投稿データなし。</Empty> : (
-        <div className="space-y-1.5">
-          {rows.map(([key, value, tone]) => (
-            <HBar key={key} label={vocabLabel("importance", key)} value={value} max={max} tone={tone}
-              suffix={<span className="text-[12px] text-fg-subtle w-9 text-right shrink-0">{total > 0 ? `${Math.round((value / total) * 100)}%` : ""}</span>} />
-          ))}
-          <div className="text-[12px] text-fg-subtle text-right">直近7日 · 脅威カテゴリ計 {total} 件 (地政/研究は除外)</div>
-        </div>
       )}
     </WidgetCard>
   );

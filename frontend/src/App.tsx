@@ -31,7 +31,6 @@ import { useWebSocket } from "./hooks/useWebSocket";
 import { useRuntimeFlags, shouldHideFullOnly } from "./hooks/useRuntimeFlags";
 import { isOutsideMirror } from "./components/nav";
 import { OutsideMirror } from "./components/OutsideMirror";
-import { isFullOnlyPath } from "./components/nav";
 import { ArticlePeekHost } from "./components/ArticlePeek";
 import { OpsLoginLanding } from "./components/OpsLoginLanding";
 
@@ -77,38 +76,32 @@ export default function App() {
     );
   }
 
-  // readonly instance かつ未認証では fullOnly ページを直 URL でも描画しない
-  // (nav.ts fullOnly が SSoT)。API はサーバ側 PUBLIC_GET_ALLOWLIST (default-deny) が 403 で遮断する
-  // ため、ここは UI の整合 (壊れた画面を見せない) が目的。認証済み (Tier1) は閲覧可。
-  const effectiveRoute: Route =
-    shouldHideFullOnly(flags) && isFullOnlyPath(pathname) ? { kind: "unknown" } : route;
-
   return (
     <>
     {/* 記事サイドピーク: /app/article/ リンクのクリックを捕捉して遷移なしでプレビュー */}
     <ArticlePeekHost />
     <AppShell pathname={pathname}>
-      {effectiveRoute.kind === "dashboard" && <DashboardPage />}
-      {effectiveRoute.kind === "news" && <NewsPage />}
-      {effectiveRoute.kind === "intel" && <IntelGraphRoute tab={effectiveRoute.tab} />}
-      {effectiveRoute.kind === "run-detail" && <RunDetailPage runId={effectiveRoute.runId} />}
-      {effectiveRoute.kind === "history" && <HistoryPage />}
-      {effectiveRoute.kind === "article" && <ArticleDetailPage articleId={effectiveRoute.articleId} />}
-      {effectiveRoute.kind === "eventnews" && <EventNewsPage />}
-      {effectiveRoute.kind === "notes" && <NotesPage />}
-      {effectiveRoute.kind === "daily-brief" && <DailyBriefPage />}
-      {effectiveRoute.kind === "deep-dive" && <DeepDivePage />}
-      {effectiveRoute.kind === "vulnerabilities" && <VulnerabilitiesPage />}
-      {effectiveRoute.kind === "assistant" && <AssistantPage />}
-      {effectiveRoute.kind === "subscriptions" && <SubscriptionsPage />}
-      {effectiveRoute.kind === "config" && <ConfigPage />}
-      {effectiveRoute.kind === "flow" && <FlowPage />}
-      {effectiveRoute.kind === "map" && <MapPage />}
-      {effectiveRoute.kind === "threat-situation" && <ThreatSituationPage />}
-      {effectiveRoute.kind === "jpci" && <JpCiBoardPage />}
-      {effectiveRoute.kind === "schedule" && <JobsConsolePage />}
-      {effectiveRoute.kind === "pir-edit" && <PirEditPage pirId={effectiveRoute.pirId} />}
-      {effectiveRoute.kind === "unknown" && (
+      {route.kind === "dashboard" && <DashboardPage />}
+      {route.kind === "news" && <NewsPage />}
+      {route.kind === "intel" && <IntelGraphRoute tab={route.tab} />}
+      {route.kind === "run-detail" && <RunDetailPage runId={route.runId} />}
+      {route.kind === "history" && <HistoryPage />}
+      {route.kind === "article" && <ArticleDetailPage articleId={route.articleId} />}
+      {route.kind === "eventnews" && <EventNewsPage />}
+      {route.kind === "notes" && <NotesPage />}
+      {route.kind === "daily-brief" && <DailyBriefPage />}
+      {route.kind === "deep-dive" && <DeepDivePage />}
+      {route.kind === "vulnerabilities" && <VulnerabilitiesPage />}
+      {route.kind === "assistant" && <AssistantPage />}
+      {route.kind === "subscriptions" && <SubscriptionsPage />}
+      {route.kind === "config" && <ConfigPage />}
+      {route.kind === "flow" && <FlowPage />}
+      {route.kind === "map" && <MapPage />}
+      {route.kind === "threat-situation" && <ThreatSituationPage />}
+      {route.kind === "jpci" && <JpCiBoardPage />}
+      {route.kind === "schedule" && <JobsConsolePage />}
+      {route.kind === "pir-edit" && <PirEditPage pirId={route.pirId} />}
+      {route.kind === "unknown" && (
         <div className="max-w-[800px] mx-auto p-10 text-center">
           <h2 className="text-fg text-xl mb-4">404 — Not Found</h2>
           <a href="/app/" className="text-accent hover:underline">→ ダッシュボードに戻る</a>

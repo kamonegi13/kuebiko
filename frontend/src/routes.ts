@@ -2,7 +2,7 @@
 
 import { situationHref } from "./utils/intelNav";
 
-export type IntelTab = "synthesis" | "pmesii" | "threats" | "operations";
+export type IntelTab = "threats" | "operations";
 
 export type Route =
   | { kind: "dashboard" }

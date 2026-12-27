@@ -2,14 +2,10 @@ import {
   useFilters,
   type Tab,
   type FilterState,
-  type PeriodType,
   type OperationsView,
-  type SynthesisView,
 } from "../state/filters";
 import { pageContainer } from "./Page";
 import type { SnapshotResponse } from "../api/types";
-import { SynthesisTab } from "./tabs/SynthesisTab";
-import { PMESIITab } from "./tabs/PMESIITab";
 import { ThreatsTab } from "./tabs/ThreatsTab";
 import { OperationsTab } from "./tabs/OperationsTab";
 import { DiscoveryPanel } from "./DiscoveryPanel";
@@ -22,16 +18,6 @@ export const TIMES: { v: string; label: string }[] = [
   { v: "30", label: "30d" },
   { v: "90", label: "90d" },
   { v: "365", label: "1y" },
-];
-const PERIODS: { v: PeriodType; label: string }[] = [
-  { v: "daily", label: "日次" },
-  { v: "weekly", label: "週次" },
-  // 月次は 2026-09-29 に廃止 (長期の軌跡は PIR の問いの面の 30 日推移で読む)。
-];
-const VIEWS: { v: SynthesisView; label: string }[] = [
-  { v: "read", label: "読む" },
-  { v: "basis", label: "根拠" },
-  { v: "review", label: "点検" },
 ];
 const OPS: { v: OperationsView; label: string }[] = [
   { v: "taxonomy", label: "分類語彙" },
@@ -55,8 +41,6 @@ export function Shell({ snapshot, tab }: { snapshot?: SnapshotResponse; tab: Tab
       {/* コンテンツは中央 container 内 (バーのみ全幅、本文は従来の幅・余白) */}
       <div className={`${pageContainer("wide")} space-y-2`}>
         <div className="animate-fade-in pt-1 min-h-[480px]">
-          {tab === "synthesis" && <SynthesisTab />}
-          {tab === "pmesii" && <PMESIITab />}
           {tab === "threats" && <ThreatsTab actorLookup={snapshot?.actor_lookup || {}} />}
           {tab === "operations" && <OperationsTab />}
         </div>
@@ -76,28 +60,6 @@ function renderTabControls(
   families: SnapshotResponse["families"],
 ): React.ReactNode {
   switch (tab) {
-    case "synthesis":
-      // 現況: 面 (読む/根拠/点検) と期間が本質。time/国/family 等は効かないので出さない。
-      return (
-        <>
-          <Seg items={VIEWS} value={f.synthesisView} onChange={f.setSynthesisView} />
-          {/* ⚠ 読む面では期間をここに置かない。期間で変わるのは全体総括だけで、
-              SIR 別の動向は常に直近 7 日 — 画面上部に置くと「全部が切り替わる」と
-              読めてしまう (2026-08-29 利用者指摘)。全体の節見出しへ移した。
-              根拠・点検は面ぜんぶが期間に従うので、ここで切り替える。 */}
-          {f.synthesisView !== "read" && (
-            <Seg items={PERIODS} value={f.period_type} onChange={f.setPeriodType} />
-          )}
-        </>
-      );
-    case "pmesii":
-      // 国家情勢: 期間 + 国 のみ効く。
-      return (
-        <>
-          <Seg items={TIMES} value={f.time} onChange={(v) => f.setFilter("time", v)} />
-          <NationSelect f={f} nations={nations} />
-        </>
-      );
     case "threats": {
       const isStatic = import.meta.env.VITE_MIRROR === "1";
       return (

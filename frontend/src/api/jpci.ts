@@ -14,13 +14,6 @@ export type ItemKind = "observed" | "potential" | "actor" | "readacross";
 export type StageId = "quiet" | "indication" | "targeting" | "intrusion_it" | "ot_approach";
 export type ActiveStageId = Exclude<StageId, "quiet">;
 
-export const STAGE_ORDER: StageId[] = [
-  "quiet",
-  "indication",
-  "targeting",
-  "intrusion_it",
-  "ot_approach",
-];
 /** マトリクス列 (左→右にエスカレーション)。 */
 export const MATRIX_COLUMNS: ActiveStageId[] = [
   "indication",

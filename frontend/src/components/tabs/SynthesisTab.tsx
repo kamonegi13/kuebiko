@@ -1,174 +1,19 @@
-import { useState } from "react";
-import { RefreshCw } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useFilters, type PeriodType } from "../../state/filters";
 import { SynthesisProse } from "../SynthesisProse";
-import { TruncatedNote } from "../TruncatedNote";
-import { formatJst, formatJstDate } from "../../utils/date";
-import { spotlightApi, type SpotlightSummary, type SourceBasis, SPOTLIGHT_DEFAULT_PERIOD } from "../../api/spotlight";
+import { formatJstDate } from "../../utils/date";
+import type { SourceBasis } from "../../api/spotlight";
 import { LedgerView } from "./LedgerView";
 import type {
   Tradecraft,
   GroundedEstimate,
   GroundedJudgment,
 } from "../../api/types";
-import { useCapability } from "../../hooks/useCapability";
 import { ConfidenceBadge } from "../ConfidenceBadge";
-import { KeyEventList } from "../spotlight/KeyEventList";
-import { SectionHeading } from "../SectionHeading";
-import { Seg } from "../Shell";
-import { useHorizontalSwipe } from "../../hooks/useHorizontalSwipe";
-import { nationHref, sirHref } from "../../utils/intelNav";
+import { QueryError } from "../QueryState";
+import { nationHref } from "../../utils/intelNav";
 import { vocabLabel } from "../../hooks/useVocab";
-
-export function SynthesisTab() {
-  // 面 (読む / 根拠 / 点検) の切替は上部コントロールバー (Shell) が担う。ここは読むだけ。
-  const view = useFilters((s) => s.synthesisView);
-  if (view === "basis") return <BasisView />;
-  if (view === "review") return <ReviewView />;
-  return <ReadView />;
-}
-
-/** 読む面: 全体総括を先頭に固定し、SIR ごとの Spotlight を続ける。
- *
- *  ⭐ **根拠と点検はここに置かない。** 旧構成は読み物・根拠・点検を 1 本に縦積みして
- *  おり、実測でページ 16,165px のうち読むものは 1,283px (8%) しかなかった。
- *  「なぜそう言えるか」(根拠) と「当たっているか」(点検) は、読むこととは別の行為。
- */
-function ReadView() {
-  return (
-    <div className="space-y-6">
-      <GlobalSynthesisView />
-      <SpotlightView />
-    </div>
-  );
-}
-
-//: 期間の並び (フリックの前後もこの順)。
-const PERIODS: { v: PeriodType; label: string }[] = [
-  { v: "daily", label: "日次" },
-  { v: "weekly", label: "週次" },
-  // 月次は 2026-09-29 に廃止 (長期の軌跡は PIR の問いの面の 30 日推移で読む)。
-];
-
-function GlobalSynthesisView() {
-  const f = useFilters();
-  const { data, isLoading } = useQuery({
-    queryKey: ["synthesis", f.period_type],
-    queryFn: () => api.synthesis(f.period_type),
-  });
-
-  // 切り替わる向き。滑り込む方向を決めるためだけに持つ。
-  const [dir, setDir] = useState<1 | -1>(1);
-  const setPeriod = (v: PeriodType) => {
-    const from = PERIODS.findIndex((p) => p.v === f.period_type);
-    const to = PERIODS.findIndex((p) => p.v === v);
-    if (to === from) return;
-    setDir(to > from ? 1 : -1);
-    f.setPeriodType(v);
-  };
-  // モバイルは左右フリックでも切り替える (小さい画面で切替を探させない)。
-  const step = (d: 1 | -1) => {
-    const i = PERIODS.findIndex((p) => p.v === f.period_type);
-    const next = PERIODS[Math.min(PERIODS.length - 1, Math.max(0, i + d))];
-    if (next) setPeriod(next.v);
-  };
-  const swipeRef = useHorizontalSwipe<HTMLDivElement>({
-    onNext: () => step(1),
-    onPrev: () => step(-1),
-  });
-
-  const periodLabel = PERIODS.find((p) => p.v === f.period_type)?.label ?? "";
-
-  return (
-    <div ref={swipeRef}>
-      {/* 期間 (日/週/月) の切替は上部コントロールバー (Shell) が担う。 */}
-      {/* 目次は撤去 (2026-08-29)。飛び先の 3/5 は別の面へ移った — 面をまたぐ
-          アンカーは無言で効かなくなるので、残さず消す。 */}
-      {/* 期間の切替は **この節の中** に置く。変わるのは全体総括だけで、
-          SIR 別の動向は常に直近 7 日 — 画面上部に置くと全部が切り替わると読める。 */}
-      <SectionHeading
-        title={`SIR ${periodLabel}総括`}
-        note={
-          data?.latest
-            ? `${formatJstDate(data.latest.period_start)} 〜 ${formatJstDate(data.latest.period_end)}`
-            : undefined
-        }
-        action={<Seg items={PERIODS} value={f.period_type} onChange={setPeriod} />}
-        sticky
-      />
-
-      {isLoading && <SkeletonRows />}
-
-      {!isLoading && data && !data.has_data && (
-        <div className="bg-surface-1 border border-dashed border-border-default rounded-lg p-10 text-center text-fg-muted">
-          <p>まだ <strong className="text-fg">{f.period_type === "daily" ? "日次" : "週次"}</strong>の状況総括が生成されていません</p>
-          <p className="text-xs mt-2">
-            {f.period_type === "daily"
-              ? "次回の自動実行 (07:30 / 19:30 JST) または処理完了後に自動生成"
-              : "次回の自動実行 (日曜 18:30 JST) で生成"}
-          </p>
-        </div>
-      )}
-
-      {data?.has_data && data.latest && (
-        // ⚠ key に期間を入れて **要素を作り直す** — 同じ要素のままだと
-        //    animation が再生されず、いきなり差し替わったように見える。
-        <div key={f.period_type} className={dir > 0 ? "period-in-next" : "period-in-prev"}>
-          {/* リード。公開ページの「注目」と同じ扱い — ラベルを付けず、見出しそのものを
-              大きく出す。素性 (件数・生成時刻) は下に小さく添える。 */}
-          <div className="mb-5">
-            <p className="m-0 text-[19px] leading-[1.75] font-bold text-fg">{data.latest.headline}</p>
-            <div className="mt-2 text-[12px] text-fg-subtle flex flex-wrap gap-x-3 gap-y-1">
-              <span>
-                根拠 {data.latest.article_count} 記事
-                {data.tradecraft?.grounded_estimate?.considered_count
-                  ? ` / 考慮 ${data.tradecraft.grounded_estimate.considered_count}`
-                  : ""}
-              </span>
-              <span>{formatJst(data.latest.generated_at)}</span>
-              <span>{data.latest.llm_model}</span>
-            </div>
-            <TruncatedNote note={data.latest.truncated_note} />
-          </div>
-
-          {/* Sections — 2 カラム grid。行内のカード高さは stretch で揃える (隙間ガタつき防止)。
-              奇数個の最後 (6. SIR) は全幅 + 内部 2 段組で空きスロットを作らない。 */}
-          <div id="syn-narrative" className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-1 mb-5 scroll-mt-24">
-            <Section title="主な変化" body={data.latest.weight_section} />
-            <Section title="軸間連鎖の解釈" body={data.latest.chain_section} />
-            <Section title="継続中の判定" body={data.latest.cog_section} />
-            <Section title="波及解釈 (中期予想)" body={data.latest.spillover_section} />
-            <Section title="SIR 達成度" body={data.latest.pir_section} className="lg:col-span-2" columns />
-          </div>
-
-          {/* 根拠と点検はここに置かない (面が違う)。主張から辿れる導線だけ残す。 */}
-          <BasisLink tc={data.tradecraft} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 読み物から根拠へ降りる導線。**根拠が読み物と同居しないことと、根拠へ辿れないことは別**
- *  なので、何件の判定に裏付けがあるかを示して 1 クリックで渡す。 */
-function BasisLink({ tc }: { tc?: Tradecraft }) {
-  const n = tc?.grounded_estimate?.judgments?.length ?? 0;
-  const setView = useFilters((s) => s.setSynthesisView);
-  if (!tc) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => setView("basis")}
-      className="w-full text-left bg-surface-1 border border-border-subtle rounded-lg px-4 py-3 text-sm text-fg-muted hover:border-border-default hover:text-fg cursor-pointer"
-    >
-      根拠を見る
-      {n > 0 && <span className="ml-2 text-fg-subtle">競合仮説と証拠 {n} 件</span>}
-      <span className="ml-2 text-accent">→</span>
-    </button>
-  );
-}
 
 /** 根拠の面: なぜそう言えるか。ACH (競合仮説と証拠) / 分析トレードクラフト / 軸別の証拠。
  *
@@ -180,11 +25,12 @@ export function BasisView({
 } = {}) {
   const f = useFilters();
   const periodType = periodTypeOverride ?? f.period_type;
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["synthesis", periodType],
     queryFn: () => api.synthesis(periodType),
   });
   if (isLoading) return <SkeletonRows />;
+  if (error) return <QueryError what="状況総括の根拠" error={error} onRetry={() => void refetch()} />;
   if (!data?.has_data || !data.latest) return <EmptyBasis />;
   return (
     <div>
@@ -242,22 +88,6 @@ function EmptyBasis() {
   return (
     <div className="bg-surface-1 border border-dashed border-border-default rounded-lg p-10 text-center text-fg-muted">
       まだ状況総括が生成されていないため、根拠もありません
-    </div>
-  );
-}
-
-function Section({ title, body, className = "", columns = false }: {
-  title: string;
-  body: string;
-  className?: string;
-  columns?: boolean;
-}) {
-  return (
-    // 枠を並べるのではなく **区切り線で節を切る** (公開ページと同じ)。箱が 5 つ
-    // 並ぶと、どれも同じ重さに見えて読み進む手掛かりが無くなる。
-    <div className={`border-t border-border-subtle pt-3 ${className}`}>
-      <h4 className="m-0 mb-2 text-[13px] text-fg-muted font-semibold tracking-wide">{title}</h4>
-      <SynthesisProse text={body} columns={columns} />
     </div>
   );
 }
@@ -532,173 +362,6 @@ function SkeletonRows() {
       {[1, 2, 3].map((i) => (
         <div key={i} className="h-24 bg-gradient-to-r from-surface-1 via-surface-3 to-surface-1 bg-[length:200%_100%] animate-shimmer rounded-lg" />
       ))}
-    </div>
-  );
-}
-
-// ===== Phase Diamond verify-spotlight: SIR Spotlight view =====
-
-function SpotlightView() {
-  const qc = useQueryClient();
-  const cap = useCapability();
-  const { data, isLoading } = useQuery({
-    queryKey: ["spotlight-list", SPOTLIGHT_DEFAULT_PERIOD],
-    queryFn: () => spotlightApi.list(SPOTLIGHT_DEFAULT_PERIOD),
-  });
-
-  // 並びは **該当件数の多い順**。今どこが動いているかが、並びそのもので分かる
-  // (2026-08-29 利用者判断)。元配列は触らない。
-  const items = [...(data?.items ?? [])].sort((a, b) => b.article_count - a.article_count);
-
-  return (
-    <div>
-      {/* 期間の切替に従わないことを、節の側で明示する
-          (上で日次/週次を選んでもここは変わらない — 黙って据え置くと故障に見える)。 */}
-      <SectionHeading title="SIR 別の動向" note="直近 7 日で固定 · 該当の多い順" sticky />
-
-      {isLoading && <SkeletonRows />}
-
-      {!isLoading && items.length === 0 && (
-        <div className="bg-surface-1 border border-dashed border-border-default rounded-lg p-10 text-center text-fg-muted">
-          <p className="m-0">まだ Spotlight が生成されていません</p>
-          <p className="text-xs mt-2">
-            次回の自動実行 (毎日 04:50 JST) で生成。すぐ作るには各 SIR の詳細画面の「Spotlight 手動実行」から
-          </p>
-        </div>
-      )}
-
-      {items.length > 0 && (
-        // 2 カラムの格子 (公開ページと同じ密度)。1 カラムで縦に積むと、
-        // 20 件では「並べているだけ」になり全体を見渡せない。
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
-          {items.map((s) => (
-            <SpotlightCard
-              key={s.pir_id}
-              spotlight={s}
-              qc={qc}
-              readOnly={!cap.canWrite}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SpotlightCard({
-  spotlight: s,
-  qc,
-  readOnly,
-}: {
-  spotlight: SpotlightSummary;
-  qc: ReturnType<typeof useQueryClient>;
-  readOnly: boolean;
-}) {
-  const [showCompare, setShowCompare] = useState(false);
-  // ⚠ **全件畳んだ状態が既定** (2026-08-29 利用者指示)。1 枚だけ開いて置くと、
-  //   その 1 件だけ扱いが違って見え、格子の並びも崩れる。
-  //   見出しは 150-280 字あるので、畳んでいても中身は分かる。
-  const [open, setOpen] = useState(false);
-
-  const regenMain = useMutation({
-    mutationFn: (model?: string) => spotlightApi.regenerate(s.pir_id, SPOTLIGHT_DEFAULT_PERIOD, model),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["spotlight-list"] }),
-  });
-
-  return (
-    // 公開ページの記事カードと同じ組み立て: 小さなラベル → 太い見出し → 灰色の本文。
-    <div className="bg-surface-1 border border-border-subtle rounded-lg p-4 hover:border-border-default">
-      {/* ラベル行 (公開ページの「● カテゴリ」に相当) */}
-      <div className="flex items-center gap-2 mb-1.5 text-[12px]">
-        <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden />
-        <a
-          href={sirHref(s.pir_id)}
-          className="font-semibold text-accent hover:text-accent-hover no-underline"
-        >
-          {s.pir_title}
-        </a>
-        <span className="flex-1" />
-        <span className="text-fg-subtle tnum">該当 {s.article_count} 件</span>
-      </div>
-
-      {/* 見出し — 畳んでいても常に出す。これが一覧の中身。 */}
-      <p className="m-0 mb-2 text-[15px] font-bold leading-[1.7] text-fg">{s.headline}</p>
-
-      <div className="flex items-baseline gap-2 text-[12px] mb-3">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="text-accent hover:text-accent-hover bg-transparent border-0 p-0 cursor-pointer"
-        >
-          {open ? "閉じる" : `続きを読む · 主要事象 ${s.key_events.length} 件`}
-        </button>
-        <span className="flex-1" />
-        <span className="text-fg-subtle">{formatJst(s.generated_at)}</span>
-      </div>
-
-      {open && (
-        <>
-
-      {/* Key events — 直近 24 時間を先に (窓 7 日 × 毎日の生成のずれを表示で吸収) */}
-      <KeyEventList events={s.key_events} />
-
-      {/* Outlook — (a)〜(d) 構造の長文。読了幅 + 再段落化 + 折りたたみで表示 */}
-      <div>
-        <div className="text-[12px] text-fg-subtle uppercase tracking-wider font-semibold mb-1.5">見通し</div>
-        <SynthesisProse text={s.outlook} />
-      </div>
-
-      {/* schema 整合 (2026-09-07): 不確実性の明示欄。空なら出さない (正しく空 = 正常) */}
-      {(s.caveats?.length ?? 0) > 0 && (
-        <div className="mt-3">
-          <div className="text-[12px] text-fg-subtle uppercase tracking-wider font-semibold mb-1.5">留保</div>
-          <ul className="space-y-1 text-[13px] text-fg-muted list-disc pl-5">
-            {s.caveats!.map((c, i) => (<li key={i}>{c}</li>))}
-          </ul>
-        </div>
-      )}
-      {(s.unknowns?.length ?? 0) > 0 && (
-        <div className="mt-3">
-          <div className="text-[12px] text-fg-subtle uppercase tracking-wider font-semibold mb-1.5">不明点</div>
-          <ul className="space-y-1 text-[13px] text-fg-muted list-disc pl-5">
-            {s.unknowns!.map((u, i) => (<li key={i}>{u}</li>))}
-          </ul>
-        </div>
-      )}
-        </>
-      )}
-
-      {/* 再生成は運用操作。読み物の一覧で毎カード見えると邪魔なので、開いたときだけ出す。 */}
-      {!readOnly && open && (
-        <div className="mt-3 pt-3 border-t border-border-subtle flex items-center gap-2 text-xs">
-          <button
-            onClick={() => setShowCompare((v) => !v)}
-            className="inline-flex items-center gap-1 text-fg-muted hover:text-fg"
-          ><RefreshCw className="h-3.5 w-3.5" />再生成 / モデル比較</button>
-          {showCompare && (
-            <>
-              <span className="text-fg-subtle">→</span>
-              <button
-                onClick={() => regenMain.mutate(undefined)}
-                disabled={regenMain.isPending}
-                className="bg-surface-2 border border-border-subtle hover:bg-surface-3 rounded px-2 py-1 text-fg disabled:opacity-50"
-              >同じモデルで再生成</button>
-              <button
-                onClick={() => regenMain.mutate("gemma4:26b")}
-                disabled={regenMain.isPending}
-                className="bg-surface-2 border border-border-subtle hover:bg-surface-3 rounded px-2 py-1 text-fg disabled:opacity-50"
-              >26B で再生成</button>
-              <button
-                onClick={() => regenMain.mutate("gemma4:31b")}
-                disabled={regenMain.isPending}
-                className="bg-surface-2 border border-border-subtle hover:bg-surface-3 rounded px-2 py-1 text-fg disabled:opacity-50"
-              >31B で再生成</button>
-              {regenMain.isPending && <span className="text-fg-muted">処理中 (~5-10 分)...</span>}
-              {regenMain.isError && <span className="text-critical">エラー: {(regenMain.error as Error).message}</span>}
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

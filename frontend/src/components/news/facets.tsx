@@ -4,7 +4,7 @@
 // 複製しない (CLAUDE.md §7: ラベルは SSoT を参照)。選択肢はすべて backend 配信の
 // 語彙 / live registry / 実データ由来で、ここは組み立てるだけ。
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { pirApi } from "../../api/pir";
 import { fetchActorOptions, fetchAffectedVendors, fetchFeedOptions } from "../../api/search";
@@ -25,13 +25,6 @@ export const SINCE_OPTS: Opt[] = [
   { value: "168", label: "7日" },
   { value: "720", label: "30日" },
   { value: "2160", label: "90日" },
-];
-
-/** 記事側の重要度 (単一値)。事象側は "high,medium" のような複数指定を使うため別定義。 */
-export const IMPORTANCE_OPTS: Opt[] = [
-  { value: "", label: "全重要度" },
-  { value: "high", label: "High" },
-  { value: "medium", label: "Medium" },
 ];
 
 /** 深刻さ・関連性・戦略上の重みの 3 独立 facet (2026-10-04、利用者決定)。
@@ -175,22 +168,6 @@ export function severityFacetQueryParams(s: SeverityFacetState): {
     include_strategic: s.minSeverity && s.includeStrategic ? true : undefined,
   };
 }
-
-/** 本文由来フィルタ: 全文取得できた記事 / 切り株 (フィード抜粋のみ)。記事画面専用。 */
-export const BODY_OPTS: Opt[] = [
-  { value: "", label: "本文: 全て" },
-  { value: "full", label: "全文取得済" },
-  { value: "stump", label: "切り株のみ" },
-];
-
-/** 日本との関係 (2026-10-04、article_importance_v2.jp 由来)。チャンネルより上位の絞り込みとして
- *  ニュース検索・事象ニュース・ダッシュボード「最新ニュース」の 3 画面が共有する。
- *  生の enum (targeted/affected/mentioned/none) は画面に出さない (CLAUDE.md §UI文言規約)。 */
-export const JP_OPTS: Opt[] = [
-  { value: "", label: "日本との関係: すべて" },
-  { value: "targeted_affected", label: "日本が標的・被害" },
-  { value: "mentioned", label: "日本に触れるもの" },
-];
 
 /** 並び順。ニュース検索・事象ニュースが共有する (2026-10-04)。
  *  "level" = 重要度 6 段階 (深刻さ×関連性、src/cti/importance_v2.py)。 */
@@ -380,76 +357,6 @@ export function Sel({
     >
       {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
-  );
-}
-
-/** on/off トグル。select と違い「効いている状態」が一目で分かる (事象ニュースの
- *  複数媒体/統合済み/新事実あり と同じ見た目)。``disabled`` は深刻さ無指定時に
- *  「政策・地政学を含める」を無効化するために使う。 */
-export function FacetToggle({
-  on,
-  onClick,
-  title,
-  disabled,
-  children,
-}: {
-  on: boolean;
-  onClick: () => void;
-  title: string;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      aria-pressed={on}
-      disabled={disabled}
-      className={`text-xs px-3 py-1.5 rounded border transition-colors ${
-        disabled
-          ? "border-border-subtle text-fg-subtle opacity-50 cursor-not-allowed"
-          : on
-            ? "border-accent text-accent bg-accent/10"
-            : "border-border-default text-fg-muted hover:text-fg"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** 深刻さ・関連性・戦略上の重みの 3 独立コントロール。ニュース検索・事象ニュースが
- *  共有する (2026-10-04)。select + 2 トグルの並びを両画面で揃える。 */
-export function SeverityFacetControls({
-  state,
-  onChange,
-}: {
-  state: SeverityFacetState;
-  onChange: (next: SeverityFacetState) => void;
-}) {
-  return (
-    <>
-      <Sel
-        value={state.minSeverity}
-        onChange={(v) => onChange({ ...state, minSeverity: v as SeverityFacetState["minSeverity"] })}
-        opts={MIN_SEVERITY_OPTS}
-      />
-      <FacetToggle
-        on={state.relevantOnly}
-        onClick={() => onChange({ ...state, relevantOnly: !state.relevantOnly })}
-        title="日本 (標的・被害)・注視国 (中国・ロシア・北朝鮮・イラン)・SIR の該当がある記事だけ"
-      >
-        関連性ありのみ
-      </FacetToggle>
-      <FacetToggle
-        on={state.includeStrategic}
-        disabled={!state.minSeverity}
-        onClick={() => onChange({ ...state, includeStrategic: !state.includeStrategic })}
-        title="深刻さを絞り込み中、政策・地政学 (注視国が主体) の記事も合わせて含める"
-      >
-        政策・地政学を含める
-      </FacetToggle>
-    </>
   );
 }
 

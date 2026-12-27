@@ -71,14 +71,6 @@ export function currentJstMinutes(now: Date = new Date()): number {
   return jstFields(now).minutesOfDay;
 }
 
-// next_run_at (ISO UTC) → JST のその日の分。パース不能なら null。
-export function isoToJstMinutes(iso: string | null): number | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return jstFields(d).minutesOfDay;
-}
-
 // 分 (0..1439) → "HH:MM"。
 export function minutesToHhmm(minutes: number): string {
   const clamped = Math.max(0, Math.min(MINUTES_PER_DAY - 1, Math.round(minutes)));
