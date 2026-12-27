@@ -101,7 +101,11 @@ async def test_shadow_judges_and_stores_but_does_not_apply(
     monkeypatch.setenv(oi.ORG_IDENTITY_ENV, "shadow")
     new_c, _ = await _run(repo)
     assert new_c[0].entities == frozenset({("victim_org", "timescar")})
-    assert repo.get_org_identity_logits([oi.pair_key("Times Car", "タイムズカー")])
+    from src.storage.repo_org_identity import current_form_version
+
+    assert repo.get_org_identity_logits(
+        [oi.pair_key("Times Car", "タイムズカー")], form=current_form_version()
+    )
 
 
 @pytest.mark.asyncio

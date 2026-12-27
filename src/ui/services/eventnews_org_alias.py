@@ -14,6 +14,7 @@ import os
 
 from src.eventnews.org_identity import build_alias_map
 from src.logging_config import get_logger
+from src.storage.repo_org_identity import current_form_version
 from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
@@ -34,7 +35,9 @@ def load_org_alias(repo: RunHistoryRepository) -> dict[str, str]:
     try:
         if org_alias_source() == SOURCE_DICT:
             return repo.load_org_alias_dict()
-        return dict(build_alias_map(repo.list_org_identity_same_pairs()).mapping)
+        return dict(
+            build_alias_map(repo.list_org_identity_same_pairs(form=current_form_version())).mapping
+        )
     except Exception as e:  # noqa: BLE001 — 補助。別名が無くても照合は成り立つ
         _log.warning("eventnews_focus_org_alias_failed", error=str(e)[:160])
         return {}

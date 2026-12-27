@@ -52,7 +52,7 @@ def test_flag_off_key_is_model_name() -> None:
     assert current_probe_format() == PROBE_FORMAT_GEMMA3
     assert probe_format_for(Step.THIN_BODY_JUDGE) == PROBE_FORMAT_GEMMA3
     assert format_key(f" {S26R} ", PROBE_FORMAT_GEMMA3) == S26R
-    assert current_form_version() == FORM_VERSION
+    assert current_form_version(model=S26R) == f"{FORM_VERSION}#{S26R}"
 
 
 @pytest.mark.usefixtures("flag_on")
@@ -61,7 +61,7 @@ def test_flag_on_key_has_suffix() -> None:
     assert probe_format_for(Step.THIN_BODY_JUDGE) == PROBE_FORMAT_GEMMA4
     assert format_key(S26R, PROBE_FORMAT_GEMMA4) == f"{S26R}@gemma4"
     assert format_key(S26R, PROBE_FORMAT_GEMMA3) == S26R
-    assert current_form_version() == f"{FORM_VERSION}@gemma4"
+    assert current_form_version(model=S26R) == f"{FORM_VERSION}@gemma4#{S26R}"
 
 
 # ---------- しきい値の表 ----------

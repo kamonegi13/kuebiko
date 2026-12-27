@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from pathlib import Path
 
 from src.logging_config import get_logger
 from src.storage.repo_base import RunHistoryRepositoryBase
@@ -21,12 +22,20 @@ _log = get_logger(__name__)
 FORM_VERSION = "and_event12_org-4_v2"
 
 
-def current_form_version() -> str:
-    """本番の probe の形式の問いの版。Gemma 4 の区切り (旗 ``DECISION_PROBE_GEMMA4_FORMAT=1``) は
-    確率の目盛りが違うので別の行 (``<版>@gemma4``) にする。旗 0 は ``FORM_VERSION`` そのもの。"""
+def current_form_version(*, model: str | None = None, db_path: Path | None = None) -> str:
+    """本番の probe の形式 + 判定モデルを含む問いの版。
+
+    Gemma 4 の区切り (``@gemma4``) や判定モデル (``#<model>``) が変われば別の行にして、
+    確率の目盛り・モデル世代の違う判定を混ぜない。
+    """
+    from src.tools.model_tiers import Step, resolve_step_model
     from src.tools.probe_format import format_key, probe_format_for
 
-    return format_key(FORM_VERSION, probe_format_for("org_identity_judge"))
+    base = format_key(FORM_VERSION, probe_format_for("org_identity_judge"))
+    resolved = (
+        model if model is not None else resolve_step_model(Step.ORG_IDENTITY_JUDGE, db_path=db_path)
+    ).strip()
+    return f"{base}#{resolved}" if resolved else base
 
 
 _KEY_MAX = 200

@@ -21,6 +21,7 @@ from src.eventnews.identity.focus import (
 )
 from src.eventnews.models import ItemState, MemberArticle
 from src.eventnews.org_alias_dict import build_dict_mapping, diff_mapping, masked_keys
+from src.storage.repo_org_identity import current_form_version
 from src.storage.run_history import RunHistoryRepository
 from src.ui.services import eventnews_org_identity as svc
 from src.ui.services.eventnews_org_alias import (
@@ -36,7 +37,7 @@ _SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "build_org_alias_dic
 @pytest.fixture
 def repo(tmp_path: Path) -> RunHistoryRepository:
     r = RunHistoryRepository(db_path=tmp_path / "t.db")
-    r.put_org_identity_logits(_PAIRS)
+    r.put_org_identity_logits(_PAIRS, form=current_form_version())
     return r
 
 
@@ -63,7 +64,9 @@ def test_pairs_source_equals_legacy_mapping(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository
 ) -> None:
     monkeypatch.delenv(ALIAS_SOURCE_ENV, raising=False)
-    legacy = dict(oi.build_alias_map(repo.list_org_identity_same_pairs()).mapping)
+    legacy = dict(
+        oi.build_alias_map(repo.list_org_identity_same_pairs(form=current_form_version())).mapping
+    )
     assert load_org_alias(repo) == legacy == {"aa": "aa", "bb": "aa", "cc": "aa"}
 
 
@@ -202,7 +205,9 @@ async def test_shadow_with_dict_source_still_judges_and_records(
     assert calls
     assert new_c[0].entities == cand.entities
     assert new_ex[0][1][0].entities == member.entities
-    assert repo.get_org_identity_logits([oi.pair_key("Fake Corp", "フェイク社")])
+    assert repo.get_org_identity_logits(
+        [oi.pair_key("Fake Corp", "フェイク社")], form=current_form_version()
+    )
 
 
 @pytest.mark.asyncio
@@ -239,7 +244,9 @@ def test_refresh_excludes_masked_victim_from_real_entity_table(tmp_path: Path) -
     repo = RunHistoryRepository(db_path=tmp_path / "m.db")
     masked_name = "Sample Corp ****"
     key = org_match_key(masked_name)
-    repo.put_org_identity_logits({(key, "zz"): 13.0, ("aa", "bb"): 13.0})
+    repo.put_org_identity_logits(
+        {(key, "zz"): 13.0, ("aa", "bb"): 13.0}, form=current_form_version()
+    )
     with repo._connect() as conn:
         conn.execute(
             "INSERT INTO article_entities (article_id, entity_type, value, created_at)"
@@ -288,3 +295,20 @@ def test_alias_only_removes_conflicts_never_adds_them() -> None:
     b = compute_focus([_fa("b", ("victim_org", "orgy"))])
     assert match_focus(a, b).klass == CLASS_CONFLICT
     assert match_focus(a, b, org_alias=alias).klass != CLASS_CONFLICT
+
+
+def test_pairs_source_isolates_by_model(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv(ALIAS_SOURCE_ENV, raising=False)
+    repo = RunHistoryRepository(db_path=tmp_path / "m.db")
+    old_form = current_form_version(model="kuebiko-sft:s26r")
+    new_form = current_form_version(model="kuebiko-sft:s27det28c")
+    repo.put_org_identity_logits({("aa", "bb"): 13.0}, form=old_form)
+    repo.put_org_identity_logits({("cc", "dd"): 13.0}, form=new_form)
+
+    import src.tools.model_tiers as mt
+
+    monkeypatch.setattr(mt, "resolve_step_model", lambda *a, **k: "kuebiko-sft:s27det28c")
+    assert load_org_alias(repo) == {"cc": "cc", "dd": "cc"}
+    _script().refresh(repo, apply=True, form=old_form)
+    monkeypatch.setenv(ALIAS_SOURCE_ENV, "dict")
+    assert load_org_alias(repo) == {"aa": "aa", "bb": "aa"}

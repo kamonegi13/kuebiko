@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from src.eventnews.org_alias_dict import DICT_SOURCE_PAIRS, build_dict_mapping, diff_mapping
+from src.storage.repo_org_identity import current_form_version
 from src.storage.run_history import RunHistoryRepository
 from src.ui.services.eventnews_org_alias import SOURCE_DICT, org_alias_source
 
@@ -30,9 +31,9 @@ class OrgAliasStats:
 def collect_org_alias_stats(repo: RunHistoryRepository) -> OrgAliasStats:
     rows, last = repo.org_alias_dict_stats(source=DICT_SOURCE_PAIRS)
     current = repo.load_org_alias_dict()
-    # 伏字の除外は script 側の仕事。ここでは素の pairs との差を目安として出す
+    # 伏字の除外は script 側の仕事。ここでは現行モデル・形式の pairs との差を目安として出す
     added, changed, removed = diff_mapping(
-        current, build_dict_mapping(repo.list_org_identity_same_pairs())
+        current, build_dict_mapping(repo.list_org_identity_same_pairs(form=current_form_version()))
     )
     return OrgAliasStats(rows, last, len(added), len(changed), len(removed))
 

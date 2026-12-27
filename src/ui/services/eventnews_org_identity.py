@@ -36,14 +36,16 @@ Existing = Sequence[tuple[ItemState, Sequence[MemberArticle]]]
 class _RepoVerdictStore:
     """``VerdictStore`` の DB 実装 (org_identity_pairs)。"""
 
-    def __init__(self, repo: RunHistoryRepository) -> None:
+    def __init__(self, repo: RunHistoryRepository, *, form: str | None = None) -> None:
         self._repo = repo
+        # 1 run 内の読み書きを同一バケット (形式 + モデル) に固定する
+        self._form = form if form is not None else current_form_version()
 
     def get_many(self, keys: list[tuple[str, str]]) -> dict[tuple[str, str], float]:
-        return self._repo.get_org_identity_logits(keys, form=current_form_version())
+        return self._repo.get_org_identity_logits(keys, form=self._form)
 
     def put_many(self, rows: dict[tuple[str, str], float]) -> None:
-        self._repo.put_org_identity_logits(rows, form=current_form_version())
+        self._repo.put_org_identity_logits(rows, form=self._form)
 
 
 def _victim_names(repo: RunHistoryRepository, article_ids: Sequence[str]) -> dict[str, list[str]]:

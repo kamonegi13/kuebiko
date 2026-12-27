@@ -29,6 +29,7 @@ from src.eventnews.org_alias_dict import (  # noqa: E402
     diff_mapping,
     masked_keys,
 )
+from src.storage.repo_org_identity import current_form_version  # noqa: E402
 from src.storage.run_history import RunHistoryRepository  # noqa: E402
 
 _SQL_MASKED_NAMES = (
@@ -42,9 +43,10 @@ def _masked_names(repo: RunHistoryRepository) -> list[str]:
         return [str(r[0]) for r in conn.execute(_SQL_MASKED_NAMES).fetchall()]
 
 
-def refresh(repo: RunHistoryRepository, *, apply: bool) -> dict[str, int]:
+def refresh(repo: RunHistoryRepository, *, apply: bool, form: str | None = None) -> dict[str, int]:
     """辞書を作り直す。戻り値は件数の要約 (pairs / keys / masked_dropped / 差分 3 種)。"""
-    pairs = repo.list_org_identity_same_pairs()
+    resolved_form = form if form is not None else current_form_version()
+    pairs = repo.list_org_identity_same_pairs(form=resolved_form)
     masked = masked_keys(_masked_names(repo))
     new = build_dict_mapping(pairs, masked)
     dropped = len(build_dict_mapping(pairs)) - len(new)
@@ -68,8 +70,13 @@ def refresh(repo: RunHistoryRepository, *, apply: bool) -> dict[str, int]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--apply", action="store_true", help="書く (既定は dry-run)")
+    parser.add_argument(
+        "--form",
+        default=None,
+        help="材料にする org_identity_pairs.form (既定: 現行の形式 + 判定モデル)",
+    )
     args = parser.parse_args(argv)
-    summary = refresh(RunHistoryRepository(), apply=args.apply)
+    summary = refresh(RunHistoryRepository(), apply=args.apply, form=args.form)
     mode = "APPLIED" if args.apply else "DRY-RUN (書いていない)"
     print(f"[{mode}] " + " ".join(f"{k}={v}" for k, v in summary.items()))
     return 0
