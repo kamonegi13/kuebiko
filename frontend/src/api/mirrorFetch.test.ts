@@ -453,6 +453,58 @@ describe("一覧の全件ファイル", () => {
     expect(widgetBody.articles.map((a) => a.id)).toEqual([1, 2]);
     expect(widgetBody.articles[0].summary).toBe("s1");
   });
+
+  test("threats nation filter is applied client side", async () => {
+    const baseThreats = "/api/v1/intel-graph/threats?time=30";
+    served[`/data/api/${await hashOf(baseThreats)}.json`] = {
+      actors: [
+        { actor_id: "apt-cn", nation: "CN", family: "pla" },
+        { actor_id: "apt-ru", nation: "RU", family: "gru" },
+      ],
+      discovery: {
+        new_actors: [{ actor_id: "apt-cn", nation: "CN", family: "pla" }],
+        spiking_actors: [{ actor_id: "apt-ru", nation: "RU", family: "gru" }],
+        waking_actors: [],
+      },
+    };
+    const r = await fetch("/api/v1/intel-graph/threats?time=30&nation=CN");
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as {
+      actors: Array<{ actor_id: string }>;
+      discovery: { new_actors: Array<{ actor_id: string }>; spiking_actors: Array<{ actor_id: string }> };
+    };
+    expect(body.actors.map((a) => a.actor_id)).toEqual(["apt-cn"]);
+    expect(body.discovery.new_actors.map((a) => a.actor_id)).toEqual(["apt-cn"]);
+    expect(body.discovery.spiking_actors).toEqual([]);
+
+    const byFam = await fetch("/api/v1/intel-graph/threats?time=30&family=gru");
+    expect(byFam.status).toBe(200);
+    const famBody = (await byFam.json()) as { actors: Array<{ actor_id: string }> };
+    expect(famBody.actors.map((a) => a.actor_id)).toEqual(["apt-ru"]);
+
+    // snapshot も同様にブラウザ側で絞る
+    const baseSnap = "/api/v1/intel-graph/snapshot?time=30";
+    served[`/data/api/${await hashOf(baseSnap)}.json`] = {
+      nations: ["CN", "RU"],
+      families: { pla: { label: "PLA" } },
+      discovery: {
+        new_actors: [{ actor_id: "apt-cn", nation: "CN", family: "pla" }],
+        spiking_actors: [{ actor_id: "apt-ru", nation: "RU", family: "gru" }],
+        waking_actors: [],
+      },
+    };
+    const snapRes = await fetch("/api/v1/intel-graph/snapshot?time=30&nation=RU");
+    expect(snapRes.status).toBe(200);
+    const snapBody = (await snapRes.json()) as {
+      discovery: { new_actors: unknown[]; spiking_actors: Array<{ actor_id: string }> };
+    };
+    expect(snapBody.discovery.new_actors).toEqual([]);
+    expect(snapBody.discovery.spiking_actors.map((a) => a.actor_id)).toEqual(["apt-ru"]);
+
+    // JP / 高 など記事単位の絞込は再現できないので 501 のまま
+    const jpRes = await fetch("/api/v1/intel-graph/threats?time=30&japan_only=1");
+    expect(jpRes.status).toBe(501);
+  });
 });
 
 async function hashOf(s: string): Promise<string> {

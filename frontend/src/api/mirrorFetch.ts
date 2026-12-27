@@ -229,6 +229,58 @@ async function fallbackArticles(
   return jsonResponse({ articles: resultArticles, count: resultArticles.length });
 }
 
+const THREATS_FALLBACK_SUPPORTED = new Set(["time", "nation", "family"]);
+
+type ActorLike = { nation?: string | null; family?: string | null };
+
+function matchesActorFilter(a: ActorLike, nation: string, family: string): boolean {
+  if (nation && (a.nation ?? "").toLowerCase() !== nation.toLowerCase()) return false;
+  if (family && (a.family ?? "").toLowerCase() !== family.toLowerCase()) return false;
+  return true;
+}
+
+/** SF-32: 静的版で `/api/v1/intel-graph/threats` / `snapshot` の `nation` / `family` 絞込を
+ *  `?time=T` 全件ファイルからブラウザ側で再現する。`japan_only` / `high_only` 等の未対応キーは null (→ 501)。 */
+async function fallbackThreatsOrSnapshot(
+  pathname: string,
+  search: string,
+  original: typeof window.fetch,
+): Promise<Response | null> {
+  const params = new URLSearchParams(search);
+  for (const [k, v] of params.entries()) {
+    if (!v) continue;
+    if (!THREATS_FALLBACK_SUPPORTED.has(k)) return null;
+  }
+  const nation = (params.get("nation") ?? "").trim();
+  const family = (params.get("family") ?? "").trim();
+  if (!nation && !family) return null;
+
+  const time = (params.get("time") ?? "30").trim() || "30";
+  const basePath = `${pathname}?time=${time}`;
+  const baseFile = `${DATA_BASE}/api/${await fileName(basePath)}.json`;
+  const r = await original(baseFile);
+  if (!(await isJsonResponse(r))) return null;
+
+  const data = (await r.json()) as Record<string, unknown>;
+  const filterList = <T extends ActorLike>(list: unknown): T[] | unknown =>
+    Array.isArray(list) ? (list as T[]).filter((a) => matchesActorFilter(a, nation, family)) : list;
+
+  const out: Record<string, unknown> = { ...data };
+  if (Array.isArray(data.actors)) {
+    out.actors = filterList(data.actors);
+  }
+  if (data.discovery && typeof data.discovery === "object") {
+    const disc = data.discovery as Record<string, unknown>;
+    out.discovery = {
+      ...disc,
+      new_actors: filterList(disc.new_actors),
+      spiking_actors: filterList(disc.spiking_actors),
+      waking_actors: filterList(disc.waking_actors),
+    };
+  }
+  return jsonResponse(out);
+}
+
 /** API の path → 写しのファイル。
  *
  *  書き出し側 (export_mirror.py) の置き場と **対で** 決まる。片方だけ変えると
@@ -305,6 +357,13 @@ export function installMirrorFetch(): void {
     // 組み合わせを全部書き出すのは組み合わせ爆発になる)。
     if (pathname === "/api/v1/articles" && search) {
       const fallback = await fallbackArticles(search, loadArticlesJson);
+      if (fallback) return fallback;
+    }
+    if (
+      (pathname === "/api/v1/intel-graph/threats" || pathname === "/api/v1/intel-graph/snapshot") &&
+      search
+    ) {
+      const fallback = await fallbackThreatsOrSnapshot(pathname, search, original);
       if (fallback) return fallback;
     }
     return notMirrored(path);

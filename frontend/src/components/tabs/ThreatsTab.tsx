@@ -17,6 +17,7 @@ import { vocabLabel } from "../../hooks/useVocab";
 import { Sparkline } from "../charts";
 import { usePeriodSwipe } from "../../hooks/usePeriodSwipe";
 import { OCCURRED_MODE_LABEL, TIME_VOCAB, formatTimeCoverage, type TimeCoverage } from "../../utils/timeVocab";
+import { QueryError } from "../QueryState";
 
 // 辞書の参照カードをその場で開くローダ (脅威アクターページの context を保つ)。
 // getActors は react-query で辞書ページと共有キャッシュ。actor 未収載なら案内を出す。
@@ -65,13 +66,14 @@ export function ThreatsTab({
   // list 並び: activity=観測件数順 (従来) / threat=ミッション脅威度順
   const [sortBy, setSortBy] = useState<"activity" | "threat">("threat");
 
-  const { data: threatsData } = useQuery({
+  const threatsQuery = useQuery({
     queryKey: ["threats", f.time, f.nation, f.family, f.japan_only, f.high_only, f.search],
     queryFn: () => api.threats({
       time: f.time, nation: f.nation, family: f.family,
       japan_only: f.japan_only, high_only: f.high_only, search: f.search,
     }),
   });
+  const threatsData = threatsQuery.data;
 
   // rail 再設計 (2026-07-25): 名前/別名/系統/国のインクリメンタル絞込 + 変化のみ表示チップ。
   // snapshot は一括取得済のためすべてクライアント側 (backend 追加呼出なし)。
@@ -131,12 +133,14 @@ export function ThreatsTab({
   // 活動タイムラインの棒クリックで最近の記事をその日に絞る (アクター・期間が変われば解除)。
   const [dayPick, setDayPick] = useState<DayPick | null>(null);
   useEffect(() => { setDayPick(null); }, [f.actor, f.time]);
-  const { data: detail, isFetching: detailFetching } = useQuery({
+  const detailQuery = useQuery({
     queryKey: ["actorDetail", f.actor, f.time, dayPick?.day ?? "", dayPick?.basis ?? ""],
     queryFn: () => api.actorDetail(f.actor, f.time, dayPick?.day ?? "", dayPick?.basis ?? ""),
     enabled: !!f.actor,
     placeholderData: keepPreviousData,
   });
+  const detail = detailQuery.data;
+  const detailFetching = detailQuery.isFetching;
   const detailSwitching = detailFetching && !!f.actor && detail?.actor_id !== f.actor;
 
   // Mobile (< md): actor 未選択時は list 表示、選択時は detail に切替
@@ -202,7 +206,16 @@ export function ThreatsTab({
           </label>
         </div>
         <div className="overflow-y-auto flex-1">
-          {!threatsData && [1, 2, 3, 4, 5].map((i) => (
+          {threatsQuery.error && (
+            <div className="p-2.5">
+              <QueryError
+                what="脅威アクター"
+                error={threatsQuery.error}
+                onRetry={() => void threatsQuery.refetch()}
+              />
+            </div>
+          )}
+          {!threatsData && !threatsQuery.error && [1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="h-9 mx-2 my-1 rounded bg-gradient-to-r from-surface-1 via-surface-3 to-surface-1 bg-[length:200%_100%] animate-shimmer" />
           ))}
           {threatsData && railActors.length === 0 && (
@@ -253,7 +266,15 @@ export function ThreatsTab({
             ← アクター一覧に戻る
           </button>
         )}
-        {!detail || !detail.found ? (
+        {detailQuery.error && !detail ? (
+          <div className="p-6">
+            <QueryError
+              what="アクターの詳細"
+              error={detailQuery.error}
+              onRetry={() => void detailQuery.refetch()}
+            />
+          </div>
+        ) : !detail || !detail.found ? (
           <div className="py-20 px-10 text-center text-fg-muted">
             <h3 className="m-0 mb-2 text-fg text-lg font-semibold">Actor を選択してください</h3>
             <p className="text-fg-subtle text-sm">左の一覧からアクターを選ぶか、下の探索パネルから急増・新規のアクターを選択</p>

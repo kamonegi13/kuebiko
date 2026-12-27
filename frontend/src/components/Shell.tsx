@@ -98,20 +98,25 @@ function renderTabControls(
           <NationSelect f={f} nations={nations} />
         </>
       );
-    case "threats":
-      // 脅威アクター: 全フィルタが効く (現状維持)。
+    case "threats": {
+      const isStatic = import.meta.env.VITE_MIRROR === "1";
       return (
         <>
           <Seg items={TIMES} value={f.time} onChange={(v) => f.setFilter("time", v)} />
           <NationSelect f={f} nations={nations} />
           <FamilySelect f={f} families={families} />
-          <Chip on={f.japan_only} onClick={() => f.toggleChip("japan_only")}>JP</Chip>
-          <Chip on={f.high_only} onClick={() => f.toggleChip("high_only")}>高</Chip>
+          {!isStatic && (
+            <>
+              <Chip on={f.japan_only} onClick={() => f.toggleChip("japan_only")}>JP</Chip>
+              <Chip on={f.high_only} onClick={() => f.toggleChip("high_only")}>高</Chip>
+            </>
+          )}
           <span className="ml-auto text-[12.5px] tnum text-fg-subtle bg-surface-2 border border-border-subtle rounded-md h-7 leading-7 px-2">
             系統 <span className="text-fg font-semibold">{Object.keys(families).length}</span>
           </span>
         </>
       );
+    }
     case "operations":
       // 運用レビュー: サブビュー切替 (Taxonomy / Editorial) が本質。
       return <Seg items={OPS} value={f.op} onChange={f.setOp} />;

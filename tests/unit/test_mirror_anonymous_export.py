@@ -504,3 +504,18 @@ def test_every_listed_article_has_a_detail_and_is_not_analysis_only() -> None:
     assert [m["has_detail"] for m in annotated["members"]] == [True, False]
     # 入力 dict は変更しない
     assert "has_detail" not in detail["members"][0]
+
+
+def test_endpoints_load_from_shared_definition() -> None:
+    """SF-13: SCREEN_ENDPOINTS / REFERENCE_ENDPOINTS は staticEndpoints.json から展開される。"""
+    import export_mirror as em
+
+    screen, ref = em._load_endpoints()
+    assert screen == em.SCREEN_ENDPOINTS
+    assert ref == em.REFERENCE_ENDPOINTS
+    assert (
+        "/api/v1/geo/cyber-map?days=30&threat_class=all&source_status=all"
+        "&min_importance=all&pmesii=all&time_basis=report"
+    ) in screen
+    assert not any(ep.startswith("/api/v1/articles") for ep in screen)
+    assert "/api/v1/vocabularies" in ref

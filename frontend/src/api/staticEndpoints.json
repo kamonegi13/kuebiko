@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "endpoints": [
+    {
+      "template": "/api/v1/intel-graph/synthesis?period_type={p}",
+      "params": {
+        "p": ["daily", "weekly", "monthly"]
+      }
+    },
+    {
+      "template": "/api/v1/intel-graph/synthesis/by-nation?period_type={p}",
+      "params": {
+        "p": ["daily", "weekly"]
+      }
+    },
+    {
+      "template": "/api/v1/intel-graph/snapshot?time={t}",
+      "params": {
+        "t": ["7", "30", "90", "365"]
+      }
+    },
+    {
+      "template": "/api/v1/intel-graph/threats?time={t}",
+      "params": {
+        "t": ["7", "30", "90", "365"]
+      }
+    },
+    {
+      "template": "/api/v1/intel-graph/situation?time={t}",
+      "params": {
+        "t": ["7", "30", "90", "365"]
+      }
+    },
+    {
+      "template": "/api/v1/intel-graph/situation/nations?time={t}",
+      "params": {
+        "t": ["1", "7", "30", "90", "365"]
+      }
+    },
+    {
+      "template": "/api/v1/jp-ci-board?days={d}",
+      "params": {
+        "d": ["1", "7", "30", "90", "365", "0"]
+      }
+    },
+    {
+      "template": "/api/v1/geo/cyber-map?days={d}&threat_class=all&source_status=all&min_importance=medium_up&pmesii=all&time_basis=report",
+      "params": {
+        "d": ["1", "7", "30", "90", "365"]
+      }
+    },
+    {
+      "template": "/api/v1/geo/cyber-map?days=30&threat_class=all&source_status=all&min_importance=all&pmesii=all&time_basis=report",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/geo/sub-country-points?days={d}&threat_class=all&source_status=all&min_importance=medium_up&time_basis=report",
+      "params": {
+        "d": ["1", "7", "30", "90", "365"]
+      }
+    },
+    {
+      "template": "/api/v1/geo/trend?days={d}&threat_class=all&group_by=country&domain=cyber&source_status=all&min_importance=medium_up&pmesii=all",
+      "params": {
+        "d": ["7", "30", "90", "365"]
+      }
+    },
+    {
+      "template": "/api/v1/geo/cyber-map?days=30&threat_class=ransomware&source_status=all&min_importance=medium_up&pmesii=all&time_basis=report",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/geo/sub-country-points?days=30&threat_class=ransomware&source_status=all&min_importance=medium_up&time_basis=report",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/geo/trend?days=30&threat_class=ransomware&group_by=country&domain=cyber&source_status=all&min_importance=medium_up&pmesii=all",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/jp-ci-operators",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/news-views",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/actors",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/actors/observed-summary",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/questions",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/pir",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/spotlight?period_type=rolling7",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/intel-graph/daily-briefs?limit=60&meta_only=1",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/intel-graph/brief-context",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/dashboard/overview?days={d}",
+      "params": {
+        "d": ["1", "7", "14", "30", "90"]
+      }
+    },
+    {
+      "template": "/api/v1/dashboard/summary?days={d}",
+      "params": {
+        "d": ["1", "7", "14", "30", "90"]
+      }
+    },
+    {
+      "template": "/api/v1/intel-graph/pmesii?time=30",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/vulnerabilities/notable",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/pir/dashboard/overview",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/deep-dives?weeks={w}",
+      "params": {
+        "w": ["8", "16", "26", "52"]
+      }
+    }
+  ],
+  "reference": [
+    "/api/v1/vocabularies",
+    "/api/v1/feed-options",
+    "/api/v1/actor-options",
+    "/api/v1/affected-vendors",
+    "/api/v1/pir/options"
+  ]
+}

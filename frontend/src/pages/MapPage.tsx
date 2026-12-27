@@ -39,6 +39,8 @@ import { Drawer } from "../components/Drawer";
 import { ActorDetail as MapActorDictCard } from "./actors/ActorDetail";
 import { actorHref } from "../utils/intelNav";
 import { OCCURRED_MODE_LABEL, TIME_VOCAB, formatTimeCoverage } from "../utils/timeVocab";
+import { cyberMapUrl, isExported, trendUrl } from "../api/isExported";
+import { QueryError } from "../components/QueryState";
 
 const WINDOWS: { label: string; days: number }[] = [
   { label: "24時間", days: 1 },
@@ -307,11 +309,13 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
   // PMESII は地政学レイヤー (geopolitical / both の地政学ダイヤ) のみに効く。cyber 専用表示では無効化。
   const effPmesii: PmesiiAxis = layer === "cyber" ? "all" : pmesii;
 
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["cyber-map", days, effThreatClass, sourceStatus, minImportance, effPmesii, timeBasis],
     queryFn: () =>
       fetchCyberMap(days, effThreatClass, sourceStatus, minImportance, effPmesii, timeBasis),
   });
+  const isStatic = import.meta.env.VITE_MIRROR === "1";
+  const STATIC_UNAVAILABLE = "公開版には含まれません";
 
   // 地域ブラッシング (P2): 選択地域 bounds 内の国 iso を node/geo_events の lat/lon から決める。
   // この集合で地図減光・右パネル・推移・セクター凡例を一括フィルタする (null=全体)。
@@ -429,14 +433,41 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
       {/* 操作バー (コンパクト 1 段) */}
       <div className="shrink-0 flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2">
         <Seg
-          items={WINDOWS.map((w) => ({ label: w.label, active: days === w.days, on: () => setDays(w.days) }))}
+          items={WINDOWS.map((w) => {
+            const tDays = w.days === 1 ? 7 : w.days;
+            const ok =
+              !isStatic ||
+              (isExported(
+                cyberMapUrl(w.days, effThreatClass, sourceStatus, minImportance, effPmesii, timeBasis),
+              ) &&
+                isExported(
+                  trendUrl(tDays, effThreatClass, trendGroup, trendDomain, sourceStatus, minImportance, effPmesii),
+                ));
+            return {
+              label: w.label,
+              active: days === w.days,
+              on: () => setDays(w.days),
+              disabled: !ok,
+              title: ok ? undefined : STATIC_UNAVAILABLE,
+            };
+          })}
         />
         <Seg
-          items={LAYERS.map((l) => ({
-            label: l.label,
-            active: layer === l.value,
-            on: () => setLayer(l.value),
-          }))}
+          items={LAYERS.map((l) => {
+            const dom: GeoDomain = l.value === "geopolitical" ? "geopolitical" : "cyber";
+            const ok =
+              !isStatic ||
+              isExported(
+                trendUrl(trendDays, effThreatClass, trendGroup, dom, sourceStatus, minImportance, effPmesii),
+              );
+            return {
+              label: l.label,
+              active: layer === l.value,
+              on: () => setLayer(l.value),
+              disabled: !ok,
+              title: ok ? undefined : STATIC_UNAVAILABLE,
+            };
+          })}
         />
         {/* 色分け: 動機=両レイヤー統一(一貫した1凡例) / セクター=cyber をセクター比に
             (地政学はセクターが無いので動機のまま)。形=レイヤー / 大きさ=件数 は不変。 */}
@@ -459,11 +490,23 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
                 ? "台帳(ransomware.live)はすべてランサム被害のため脅威種別は適用されません"
                 : undefined
           }
-          items={THREAT_CLASSES.map((t) => ({
-            label: t.label,
-            active: effThreatClass === t.value,
-            on: () => setThreatClass(t.value),
-          }))}
+          items={THREAT_CLASSES.map((t) => {
+            const ok =
+              !isStatic ||
+              (isExported(
+                cyberMapUrl(days, t.value, sourceStatus, minImportance, effPmesii, timeBasis),
+              ) &&
+                isExported(
+                  trendUrl(trendDays, t.value, trendGroup, trendDomain, sourceStatus, minImportance, effPmesii),
+                ));
+            return {
+              label: t.label,
+              active: effThreatClass === t.value,
+              on: () => setThreatClass(t.value),
+              disabled: !ok,
+              title: ok ? undefined : STATIC_UNAVAILABLE,
+            };
+          })}
         />
         {/* 収集経路: 報道(triage済) / 台帳(ransomware.live 生レジストリ)。両者の差分が収集の盲点を示す。
             地政学レイヤーは全て posted なので無効化。 */}
@@ -474,11 +517,24 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
               ? "地政学レイヤーは収集経路の区別がありません"
               : "報道=選別済みニュース / 台帳=ransomware.live 等の未加工リスト"
           }
-          items={SOURCE_STATUSES.map((s) => ({
-            label: s.label,
-            active: sourceStatus === s.value,
-            on: () => setSourceStatus(s.value),
-          }))}
+          items={SOURCE_STATUSES.map((s) => {
+            const nextThreat: ThreatClass = s.value === "collected" ? "all" : threatClass;
+            const ok =
+              !isStatic ||
+              (isExported(
+                cyberMapUrl(days, nextThreat, s.value, minImportance, effPmesii, timeBasis),
+              ) &&
+                isExported(
+                  trendUrl(trendDays, nextThreat, trendGroup, trendDomain, s.value, minImportance, effPmesii),
+                ));
+            return {
+              label: s.label,
+              active: sourceStatus === s.value,
+              on: () => setSourceStatus(s.value),
+              disabled: !ok,
+              title: ok ? undefined : STATIC_UNAVAILABLE,
+            };
+          })}
         />
         {/* 時間軸: 報道時刻(collection が今出している・全件) / 発生時刻(実際に起きた・dated のみ・
             過去事象に偏る)。両者の差分が「再報道 vs 新規」を示す。 */}
@@ -486,7 +542,20 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
           title="報道時刻=記事が出た時刻(全件) / 発生時刻=事象が実際に起きた時刻(発生日が判明した記事のみ・過去に偏る・1年の期間で効く)"
           items={[
             { label: TIME_VOCAB.reported, active: timeBasis === "report", on: () => setTimeBasis("report") },
-            { label: OCCURRED_MODE_LABEL, active: timeBasis === "event", on: () => setTimeBasis("event") },
+            (() => {
+              const ok =
+                !isStatic ||
+                isExported(
+                  cyberMapUrl(days, effThreatClass, sourceStatus, minImportance, effPmesii, "event"),
+                );
+              return {
+                label: OCCURRED_MODE_LABEL,
+                active: timeBasis === "event",
+                on: () => setTimeBasis("event"),
+                disabled: !ok,
+                title: ok ? undefined : STATIC_UNAVAILABLE,
+              };
+            })(),
           ]}
         />
         {timeBasis === "event" && data?.time_coverage && (
@@ -504,11 +573,23 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
               ? "地政学レイヤーでは意義しきい値は適用されません"
               : "重要度しきい値で絞る (中+ で低重要度の件数の多さに引きずられない)"
           }
-          items={IMPORTANCE_OPTS.map((o) => ({
-            label: o.label,
-            active: minImportance === o.value,
-            on: () => setMinImportance(o.value),
-          }))}
+          items={IMPORTANCE_OPTS.map((o) => {
+            const ok =
+              !isStatic ||
+              (isExported(
+                cyberMapUrl(days, effThreatClass, sourceStatus, o.value, effPmesii, timeBasis),
+              ) &&
+                isExported(
+                  trendUrl(trendDays, effThreatClass, trendGroup, trendDomain, sourceStatus, o.value, effPmesii),
+                ));
+            return {
+              label: o.label,
+              active: minImportance === o.value,
+              on: () => setMinImportance(o.value),
+              disabled: !ok,
+              title: ok ? undefined : STATIC_UNAVAILABLE,
+            };
+          })}
         />
         {/* PMESII 直交フィルタ: 地政学イベントを「どの領域に作用するか」で絞る (色=動機 と直交)。
             cyber 専用レイヤーでは無効 (地政学ダイヤが出ないため)。 */}
@@ -519,11 +600,20 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
               ? "PMESII フィルタは地政学レイヤー用です (レイヤーを地政学/両方に)"
               : "地政学イベントを領域で絞る (色=動機 とは別の軸。例: 軍事領域の事象のみ)"
           }
-          items={PMESII_OPTS.map((o) => ({
-            label: o.label,
-            active: effPmesii === o.value,
-            on: () => setPmesii(o.value),
-          }))}
+          items={PMESII_OPTS.map((o) => {
+            const ok =
+              !isStatic ||
+              isExported(
+                cyberMapUrl(days, effThreatClass, sourceStatus, minImportance, o.value, timeBasis),
+              );
+            return {
+              label: o.label,
+              active: effPmesii === o.value,
+              on: () => setPmesii(o.value),
+              disabled: !ok,
+              title: ok ? undefined : STATIC_UNAVAILABLE,
+            };
+          })}
         />
         {/* 日本中心 (C): JP 強調 + 東アジアへ flyTo + 右パネルに日本カード。significance は変えない。 */}
         <button
@@ -595,15 +685,16 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
             右パネル・推移・セクターが連動。 */}
         <select
           value={regionLabel ?? ""}
+          disabled={isStatic}
           onChange={(e) => {
             const r = REGIONS.find((x) => x.label === e.target.value);
             if (r) setRegion([[...r.bounds[0]], [...r.bounds[1]]] as Bounds); // flyTo
             setRegionLabel(r && r.label !== "全体" ? r.label : null); // filter (全体=解除)
           }}
-          className={`px-2 py-1.5 text-sm rounded-md border bg-surface-1 ${
+          className={`px-2 py-1.5 text-sm rounded-md border bg-surface-1 disabled:opacity-40 disabled:cursor-not-allowed ${
             regionLabel ? "border-accent text-accent" : "border-border-default text-fg-muted"
           }`}
-          title="選択地域で地図・右パネル・推移を絞り込む"
+          title={isStatic ? STATIC_UNAVAILABLE : "選択地域で地図・右パネル・推移を絞り込む"}
         >
           <option value="">地域フィルタ…</option>
           {REGIONS.map((r) => (
@@ -652,8 +743,8 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
       </div>
 
       {error && (
-        <div className="m-3 rounded-md border border-critical/40 bg-critical-soft p-3 text-sm text-critical">
-          地図データの取得に失敗しました: {(error as Error).message}
+        <div className="m-3">
+          <QueryError what="脅威マップ" error={error} onRetry={() => void refetch()} />
         </div>
       )}
 
@@ -744,7 +835,28 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
           <Seg
             items={[
               { label: "国別", active: trendGroup === "country", on: () => setTrendGroup("country") },
-              { label: "セクター別", active: trendGroup === "sector", on: () => setTrendGroup("sector") },
+              (() => {
+                const ok =
+                  !isStatic ||
+                  isExported(
+                    trendUrl(
+                      trendDays,
+                      effThreatClass,
+                      "sector",
+                      trendDomain,
+                      sourceStatus,
+                      minImportance,
+                      effPmesii,
+                    ),
+                  );
+                return {
+                  label: "セクター別",
+                  active: trendGroup === "sector",
+                  on: () => setTrendGroup("sector"),
+                  disabled: !ok,
+                  title: ok ? undefined : STATIC_UNAVAILABLE,
+                };
+              })(),
             ]}
           />
           <Seg
@@ -777,7 +889,11 @@ export function MapPage({ embedded = false, initialActorId, onOpenActor }: MapPa
                   : "その他"}
           </span>
         </div>
-        {trend.data ? (
+        {trend.error && !trend.data ? (
+          <div className="py-1">
+            <QueryError what="日次推移" error={trend.error} onRetry={() => void trend.refetch()} />
+          </div>
+        ) : trend.data ? (
           <TrendChart
             data={trend.data}
             mode={trendMode}
@@ -816,7 +932,7 @@ function Seg({
   disabled = false,
   title,
 }: {
-  items: { label: string; active: boolean; on: () => void }[];
+  items: { label: string; active: boolean; on: () => void; disabled?: boolean; title?: string }[];
   disabled?: boolean;
   title?: string;
 }) {
@@ -825,18 +941,22 @@ function Seg({
       className={`flex rounded-md border border-border-default overflow-hidden ${disabled ? "opacity-40" : ""}`}
       title={title}
     >
-      {items.map((it) => (
-        <button
-          key={it.label}
-          onClick={disabled ? undefined : it.on}
-          disabled={disabled}
-          className={`px-2.5 py-1.5 text-sm transition-colors ${
-            it.active ? "bg-accent/20 text-accent" : "text-fg-muted hover:text-fg hover:bg-surface-2"
-          } ${disabled ? "cursor-not-allowed" : ""}`}
-        >
-          {it.label}
-        </button>
-      ))}
+      {items.map((it) => {
+        const itemDisabled = disabled || Boolean(it.disabled);
+        return (
+          <button
+            key={it.label}
+            onClick={itemDisabled ? undefined : it.on}
+            disabled={itemDisabled}
+            title={it.title}
+            className={`px-2.5 py-1.5 text-sm transition-colors ${
+              it.active ? "bg-accent/20 text-accent" : "text-fg-muted hover:text-fg hover:bg-surface-2"
+            } ${itemDisabled ? "opacity-40 cursor-not-allowed" : ""}`}
+          >
+            {it.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -1097,11 +1217,21 @@ function RightPanel({
         <PanelHeader onBack={() => setPanel({ mode: "idle" })} title={country.data?.label ?? panel.iso}>
           {geo ? `地政学イベント ${total} 件` : `被害報道 ${total} 件`}
         </PanelHeader>
-        <ArticleList
-          articles={country.data?.articles}
-          loading={country.isFetching}
-          onOpen={open}
-        />
+        {country.error && !country.data ? (
+          <div className="p-3">
+            <QueryError
+              what="国の記事"
+              error={country.error}
+              onRetry={() => void country.refetch()}
+            />
+          </div>
+        ) : (
+          <ArticleList
+            articles={country.data?.articles}
+            loading={country.isFetching}
+            onOpen={open}
+          />
+        )}
       </div>
     );
   }
@@ -1112,6 +1242,15 @@ function RightPanel({
   return (
     <div>
       <PanelHeader onBack={() => setPanel(panel.back)} title={a?.title ?? "記事"} />
+      {article.error && !a && (
+        <div className="p-3">
+          <QueryError
+            what="記事の詳細"
+            error={article.error}
+            onRetry={() => void article.refetch()}
+          />
+        </div>
+      )}
       {article.isFetching && <p className="px-3 py-2 text-xs text-fg-subtle">読み込み中…</p>}
       {a && (
         <div className="space-y-2 px-3 pb-4 text-sm">

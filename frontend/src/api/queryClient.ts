@@ -20,7 +20,8 @@ export const queryClient = new QueryClient({
       // 戻ってきても取り直さない」ので、次の周期まで古い記事が出続ける
       // (2026-08-29 利用者指摘。再読込すれば最新が出るのがその証拠)。
       refetchOnWindowFocus: STATIC_DELIVERY,
-      retry: 1,
+      // M7: 静的写しに存在しない URL は何度引いても無いので再試行しない。
+      retry: import.meta.env.VITE_MIRROR === "1" ? false : 1,
     },
   },
 });
