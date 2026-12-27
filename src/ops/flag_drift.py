@@ -1,9 +1,9 @@
-"""runtime flag registry (config/runtime_flags.yaml) の乖離検知 (日次ハートビートの 1 行)。
+"""runtime flag registry (config/runtime_flags.yaml) の乖離・超過・矛盾検知 (M1 / M3)。
 
 見るもの:
-- (i) 実プロセスの環境変数の値が registry の ``prod_expected`` と違う旗
-      (.env の書き換えや再作成漏れで、文書と実際がずれた型)
-- (ii) state が shadow / judging のまま ``decide_by`` を過ぎた旗 (判定の先送りの検知)
+- (i) 実プロセスの環境変数の実効値が registry の ``prod_expected`` と違う旗
+- (ii) state が shadow / judging のまま ``decide_by`` を過ぎた旗
+- (iii) ``requires`` を満たさない有効旗・``overridden_by`` で隠れた pending 旗
 
 LLM なし。失敗してもハートビート本体は止めない (None を返す)。
 """
@@ -25,7 +25,9 @@ _log = get_logger(__name__)
 
 REGISTRY_PATH = Path(__file__).resolve().parents[2] / "config" / "runtime_flags.yaml"
 _PENDING_STATES = frozenset({"shadow", "judging"})
-_MAX_NAMES = 5
+_INACTIVE_VALUES = frozenset({"", "0", "off", "false", "no"})
+_DEFAULT_PASSTHROUGH: tuple[str, ...] = ("kuebiko", "readonly")
+_MAX_OVERDUE_NAMES = 5
 
 
 @dataclass(frozen=True)
@@ -34,7 +36,11 @@ class FlagEntry:
     state: str
     decide_by: date | None
     prod_expected: str | None
-    compose_default: str | None = None
+    code_default: str = ""
+    judge_cmd: str = ""
+    requires: tuple[str, ...] = ()
+    overridden_by: tuple[str, ...] = ()
+    passthrough: tuple[str, ...] = _DEFAULT_PASSTHROUGH
 
 
 def load_registry(path: Path = REGISTRY_PATH) -> tuple[FlagEntry, ...]:
@@ -44,53 +50,101 @@ def load_registry(path: Path = REGISTRY_PATH) -> tuple[FlagEntry, ...]:
     for raw in data["flags"]:
         decide_by = raw.get("decide_by")
         prod = raw.get("prod_expected")
-        comp = raw.get("compose_default")
+        cd = raw.get("code_default")
+        pt = raw.get("passthrough")
         entries.append(
             FlagEntry(
                 name=str(raw["name"]),
                 state=str(raw["state"]),
                 decide_by=date.fromisoformat(str(decide_by)) if decide_by else None,
                 prod_expected=None if prod is None else str(prod),
-                compose_default=None if comp is None else str(comp),
+                code_default="" if cd is None else str(cd),
+                judge_cmd=str(raw.get("judge_cmd") or ""),
+                requires=tuple(str(x) for x in (raw.get("requires") or ())),
+                overridden_by=tuple(str(x) for x in (raw.get("overridden_by") or ())),
+                passthrough=_DEFAULT_PASSTHROUGH if pt is None else tuple(str(x) for x in pt),
             )
         )
     return tuple(entries)
 
 
-def effective_actual(entry: FlagEntry, environ: Mapping[str, str]) -> str | None:
-    """実環境の値 (未設定・空文字は compose_default にフォールバック、FL-05)。"""
+def effective_actual(entry: FlagEntry, environ: Mapping[str, str]) -> str:
+    """実環境の値 (未設定・空白のみは ``code_default``、M1)。"""
     raw = environ.get(entry.name)
-    if raw is not None and raw != "":
-        return raw
-    return entry.compose_default
+    if raw is not None and raw.strip() != "":
+        return raw.strip()
+    return entry.code_default
 
 
-def effective_expected(entry: FlagEntry) -> str | None:
-    """期待値 (prod_expected が非 None ならそれ、無ければ compose_default)。"""
+def effective_expected(entry: FlagEntry) -> str:
+    """期待値 (``prod_expected`` が非 None ならそれ、無ければ ``code_default``)。"""
     if entry.prod_expected is not None:
         return entry.prod_expected
-    return entry.compose_default
+    return entry.code_default
 
 
 def find_value_drift(entries: tuple[FlagEntry, ...], environ: Mapping[str, str]) -> list[str]:
-    """実環境の値が prod_expected と違う旗の名前 (空文字は未設定扱い、FL-05)。"""
+    """実効値が期待値と違う旗の名前 (昇順)。"""
     return sorted(e.name for e in entries if effective_actual(e, environ) != effective_expected(e))
 
 
 def find_overdue(entries: tuple[FlagEntry, ...], *, today: date) -> list[str]:
-    """shadow / judging のまま decide_by を過ぎた旗の名前。"""
-    return sorted(
-        e.name
+    """shadow / judging のまま ``decide_by`` を過ぎた旗の名前 (期日の古い順→名前順)。"""
+    overdue = [
+        e
         for e in entries
         if e.state in _PENDING_STATES and e.decide_by is not None and e.decide_by < today
-    )
+    ]
+    overdue.sort(key=lambda e: (e.decide_by or date.max, e.name))
+    return [e.name for e in overdue]
+
+
+def _condition_holds(
+    expr: str,
+    by_name: Mapping[str, FlagEntry],
+    environ: Mapping[str, str],
+) -> bool:
+    if "=" not in expr:
+        return False
+    key, rhs = expr.split("=", 1)
+    key = key.strip()
+    allowed = {v.strip() for v in rhs.split("|") if v.strip()}
+    if not allowed:
+        return False
+    entry = by_name.get(key)
+    actual = effective_actual(entry, environ) if entry is not None else environ.get(key, "").strip()
+    return actual in allowed
+
+
+def find_contradictions(
+    entries: tuple[FlagEntry, ...],
+    environ: Mapping[str, str],
+) -> list[tuple[str, str]]:
+    """矛盾する旗 ``(name, condition_desc)`` の一覧を返す (M1 / FL-07)。
+
+    - ``requires``: 旗が有効 (非 0/off/空) または非既定なのに前提条件が満たされない
+    - ``overridden_by``: ``state`` が shadow / judging なのに上書き条件が成り立っている
+    """
+    by_name = {e.name: e for e in entries}
+    out: list[tuple[str, str]] = []
+    for e in sorted(entries, key=lambda x: x.name):
+        actual = effective_actual(e, environ)
+        if e.requires and (actual.lower() not in _INACTIVE_VALUES or actual != e.code_default):
+            for cond in e.requires:
+                if not _condition_holds(cond, by_name, environ):
+                    out.append((e.name, f"requires {cond}"))
+        if e.overridden_by and e.state in _PENDING_STATES:
+            for cond in e.overridden_by:
+                if _condition_holds(cond, by_name, environ):
+                    out.append((e.name, f"overridden_by {cond}"))
+    return out
 
 
 def _names(names: list[str], *, truncate: bool = True) -> str:
     if not truncate:
         return ", ".join(names)
-    shown = ", ".join(names[:_MAX_NAMES])
-    extra = len(names) - _MAX_NAMES
+    shown = ", ".join(names[:_MAX_OVERDUE_NAMES])
+    extra = len(names) - _MAX_OVERDUE_NAMES
     return shown + (f" …他 {extra} 件" if extra > 0 else "")
 
 
@@ -101,7 +155,7 @@ def format_line(drift: list[str], overdue: list[str]) -> str:
     if drift:
         parts.append(f"本番値と registry のずれ {len(drift)} 件 ({_names(drift, truncate=False)})")
     if overdue:
-        parts.append(f"判定期日超過 {len(overdue)} 件 ({_names(overdue, truncate=False)})")
+        parts.append(f"判定期日超過 {len(overdue)} 件 ({_names(overdue, truncate=True)})")
     return "⚠️旗: " + " / ".join(parts)
 
 
@@ -112,7 +166,7 @@ def check_flag_findings(
     environ: Mapping[str, str] | None = None,
     path: Path = REGISTRY_PATH,
 ) -> list[Finding]:
-    """M3 監視: 旗のずれ・期日超過・直近 24h の構成変更を旗ごとの Finding で返す (JB-15)。"""
+    """M3 監視: 旗のずれ・期日超過・矛盾・直近 24h の構成変更を Finding で返す (M1 / JB-15)。"""
     from src.ops.runtime_changes import build_runtime_change_line
 
     entries = load_registry(path)
@@ -130,10 +184,7 @@ def check_flag_findings(
                 key=f"flags.drift:{name}",
                 severity="warn",
                 title=f"旗 {name} の値が登録簿とずれ (期待={exp!r}, 実値={act!r})",
-                detail={
-                    "expected": "" if exp is None else exp,
-                    "actual": "" if act is None else act,
-                },
+                detail={"expected": exp, "actual": act},
             )
         )
 
@@ -146,7 +197,21 @@ def check_flag_findings(
                 key=f"flags.overdue:{name}",
                 severity="warn",
                 title=f"旗 {name} が判定期日を超過 ({days} 日、期日 {e.decide_by.isoformat()})",
-                detail={"decide_by": e.decide_by.isoformat(), "days": days},
+                detail={
+                    "decide_by": e.decide_by.isoformat(),
+                    "days": days,
+                    "judge_cmd": e.judge_cmd,
+                },
+            )
+        )
+
+    for name, cond in find_contradictions(entries, env):
+        findings.append(
+            Finding(
+                key=f"flags.contradiction:{name}",
+                severity="info",
+                title=f"旗 {name} に条件の矛盾 ({cond})",
+                detail={"condition": cond},
             )
         )
 
@@ -161,6 +226,17 @@ def check_flag_findings(
             )
         )
     return findings
+
+
+def build_flag_findings(
+    repo: object,
+    now: datetime,
+    *,
+    environ: Mapping[str, str] | None = None,
+    path: Path = REGISTRY_PATH,
+) -> list[Finding]:
+    """``check_flag_findings`` の別名 (M1 仕様名)。"""
+    return check_flag_findings(repo, now, environ=environ, path=path)
 
 
 def build_flag_drift_line(
