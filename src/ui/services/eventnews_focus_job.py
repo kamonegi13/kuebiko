@@ -57,21 +57,61 @@ MemberLoader = Callable[
 ]
 
 
+def veto_judged_names_mode() -> str:
+    """AN-20: 判定済みの組織同一性で被害組織の拒否を解除する旗 (off|shadow|1)。"""
+    from src.tools import env
+
+    raw = env.flag("EVENTNEWS_VETO_JUDGED_NAMES", "shadow").strip().lower()
+    return raw if raw in {"off", "shadow", "1"} else "shadow"
+
+
+def load_judged_same_names(repo: RunHistoryRepository) -> frozenset[frozenset[str]]:
+    """現行版の組織同一性判定で「同じ」とされた名前の組 (失敗時は空集合、推移閉包なし)。"""
+    from src.storage.repo_org_identity import current_form_version
+
+    try:
+        pairs = repo.list_org_identity_same_pairs(form=current_form_version())
+        return frozenset(frozenset((a, b)) for a, b in pairs if a and b and a != b)
+    except Exception as e:  # noqa: BLE001 — 取得失敗でも既存の拒否をそのまま維持
+        _log.warning("eventnews_judged_same_names_load_failed", error=str(e)[:160])
+        return frozenset()
+
+
 def build_link_veto(
     members_of: Callable[[str], Sequence[MemberArticle]],
     org_alias: Mapping[str, str],
+    *,
+    same_names: frozenset[frozenset[str]] = frozenset(),
+    name_mode: str = "off",
 ) -> Callable[[str, str], LinkVerdict | None]:
-    """統合の判断に渡す照合 (F2)。conflict / lineage だけ ``LinkVerdict`` を返し、他は None。
+    """統合の判断に渡す照合 (F2/AN-20)。conflict / lineage のみ ``LinkVerdict``、他は None。
 
     事象ごとの焦点は 1 回の計画の中で使い回す。照合に失敗した組は止めない (None) —
     統合を止める根拠にできるのは、照合が成功して conflict と出たときだけ。
     """
     cache: dict[str, Focus] = {}
+    victim_cache: dict[str, frozenset[str]] = {}
 
     def focus_of(item_id: str) -> Focus:
         if item_id not in cache:
-            cache[item_id] = focus_of_members(members_of(item_id))
+            members = members_of(item_id)
+            cache[item_id] = focus_of_members(members)
+            victim_cache[item_id] = frozenset(
+                val for m in members for etype, val in m.entities if etype == "victim_org" and val
+            )
         return cache[item_id]
+
+    def _should_lift_victim_veto(item_a: str, item_b: str) -> bool:
+        if name_mode not in {"shadow", "1"} or not same_names:
+            return False
+        ka = victim_cache.get(item_a, frozenset())
+        kb = victim_cache.get(item_b, frozenset())
+        if not ka or not kb or (ka & kb):
+            return False
+        if not any(frozenset((x, y)) in same_names for x in ka for y in kb):
+            return False
+        _log.info("merge_veto_name_lift", item_a=item_a, item_b=item_b)
+        return name_mode == "1"
 
     def veto(item_a: str, item_b: str) -> LinkVerdict | None:
         try:
@@ -80,6 +120,8 @@ def build_link_veto(
             _log.warning("eventnews_focus_veto_failed", a=item_a, b=item_b, error=str(e)[:160])
             return None
         if verdict.klass == CLASS_CONFLICT:
+            if verdict.conflicts == ("victim_org",) and _should_lift_victim_veto(item_a, item_b):
+                return None
             return LinkVerdict(CLASS_CONFLICT, ",".join(verdict.conflicts))
         if verdict.klass == CLASS_LINEAGE:
             return LinkVerdict(CLASS_LINEAGE, verdict.reason)

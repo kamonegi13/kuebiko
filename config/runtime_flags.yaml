@@ -435,6 +435,16 @@ flags:
   decide_by: null
   decision: 12-26 n21b_sft 切替に合わせて有効化 (eventnews-v9-slim の前提)
   doc: docs/eventnews_attribution_gate.md
+- name: EVENTNEWS_VETO_JUDGED_NAMES
+  code_default: shadow
+  prod_expected: shadow
+  values: off|shadow|1
+  state: shadow
+  decide_by: '2027-01-31'
+  decision: 判定済み組織同一性による被害組織拒否の解除候補を影で記録 (AN-20)
+  evidence_source: shadow_event:merge_veto_name_lift
+  judge_cmd: 'manual: docs/design/coherence_1227/02_detail/analysis.md AN-20'
+  doc: docs/design/coherence_1227/02_detail/analysis.md#AN-20
 - name: EVENT_DATE_SOURCE_RULE_ONLY
   code_default: '1'
   prod_expected: '1'

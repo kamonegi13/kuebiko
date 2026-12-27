@@ -187,6 +187,83 @@ class TestBuildLinkVeto:
 
         assert build_link_veto(boom, {})("i1", "i2") is None
 
+    def test_judged_same_member_names_lift_victim_veto(self) -> None:
+        """AN-20: メンバー全体に判定済み「同じ」ペアがあり完全一致が無ければ mode=1 で解除。"""
+        import structlog.testing
+
+        members = {
+            "i1": [
+                _member("a1", ("victim_org", "acme-bank")),
+                _member("a2", ("victim_org", "acme-jp")),
+            ],
+            "i2": [_member("b1", ("victim_org", "zenith-group"))],
+        }
+        same_names = frozenset({frozenset(("acme-jp", "zenith-group"))})
+        veto = build_link_veto(lambda i: members[i], {}, same_names=same_names, name_mode="1")
+
+        with structlog.testing.capture_logs() as cap:
+            got = veto("i1", "i2")
+
+        assert got is None
+        hits = [e for e in cap if e.get("event") == "merge_veto_name_lift"]
+        assert len(hits) == 1
+        assert hits[0]["item_a"] == "i1"
+        assert hits[0]["item_b"] == "i2"
+        assert "acme" not in str(hits[0])
+
+    def test_exact_shared_name_does_not_lift(self) -> None:
+        """AN-20: 両側に完全一致する被害組織名があるときは委託先共有の恐れがあるため解除しない。"""
+        members = {
+            "i1": [
+                _member("a1", ("victim_org", "acme-bank")),
+                _member("a2", ("victim_org", "shared-vendor")),
+                _member("a3", ("victim_org", "acme-alias")),
+            ],
+            "i2": [
+                _member("b1", ("victim_org", "globex-corp")),
+                _member("b2", ("victim_org", "shared-vendor")),
+            ],
+        }
+        same_names = frozenset({frozenset(("acme-alias", "globex-corp"))})
+        veto = build_link_veto(lambda i: members[i], {}, same_names=same_names, name_mode="1")
+
+        got = veto("i1", "i2")
+        assert got is not None
+        assert got.klass == CLASS_CONFLICT
+
+    def test_cve_conflict_is_never_lifted(self) -> None:
+        """AN-20: CVE の食い違いは組織同一性ペアがあっても絶対に解除しない。"""
+        members = {
+            "i1": [_member("a1", ("cve", "CVE-2026-0001"), ("victim_org", "acme-bank"))],
+            "i2": [_member("b1", ("cve", "CVE-2026-0002"), ("victim_org", "zenith-group"))],
+        }
+        same_names = frozenset({frozenset(("acme-bank", "zenith-group"))})
+        veto = build_link_veto(lambda i: members[i], {}, same_names=same_names, name_mode="1")
+
+        got = veto("i1", "i2")
+        assert got is not None
+        assert got.klass == CLASS_CONFLICT
+        assert "cve" in got.detail
+
+    def test_shadow_keeps_veto_and_records(self) -> None:
+        """AN-20: shadow では拒否を維持しつつ merge_veto_name_lift を記録する。"""
+        import structlog.testing
+
+        members = {
+            "i1": [_member("a1", ("victim_org", "acme-bank"))],
+            "i2": [_member("b1", ("victim_org", "zenith-group"))],
+        }
+        same_names = frozenset({frozenset(("acme-bank", "zenith-group"))})
+        veto = build_link_veto(lambda i: members[i], {}, same_names=same_names, name_mode="shadow")
+
+        with structlog.testing.capture_logs() as cap:
+            got = veto("i1", "i2")
+
+        assert got is not None
+        assert got.klass == CLASS_CONFLICT
+        hits = [e for e in cap if e.get("event") == "merge_veto_name_lift"]
+        assert len(hits) == 1
+
 
 class TestMergeVetoRecords:
     @pytest.fixture

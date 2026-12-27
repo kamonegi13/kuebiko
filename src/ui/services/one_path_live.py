@@ -39,7 +39,7 @@ from src.eventnews.one_path_plan import (
 from src.eventnews.pair_probe_v3 import probe_pair_v3
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
-from src.ui.services.eventnews_focus_job import build_link_veto
+from src.ui.services.eventnews_focus_job import build_link_veto, veto_judged_names_mode
 from src.ui.services.eventnews_merge_cannot_link import log_cannot_link, log_closure_gates
 from src.ui.services.eventnews_merge_decisions import SOURCE_ONE_PATH
 from src.ui.services.eventnews_merge_flags import (
@@ -194,7 +194,12 @@ def _build_plan(
     inputs = legacy.inputs
     closure_mode = closure_recheck_mode()
     members_of = _members_of(inputs)
-    link_veto = build_link_veto(members_of, legacy.org_alias)
+    link_veto = build_link_veto(
+        members_of,
+        legacy.org_alias,
+        same_names=getattr(legacy, "same_names", frozenset()),
+        name_mode=veto_judged_names_mode(),
+    )
     vetoed: list[VetoedLink] = []
     splits: list[VetoedLink] = []
     closure_vetoes: list[VetoedLink] = []

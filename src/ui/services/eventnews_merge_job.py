@@ -61,7 +61,9 @@ from src.ui.services import one_path_live
 from src.ui.services.eventnews_focus_job import (
     build_link_veto,
     enrich_decision_rows,
+    load_judged_same_names,
     run_focus_record,
+    veto_judged_names_mode,
 )
 from src.ui.services.eventnews_hourly_job import (
     _entity_counts,
@@ -207,6 +209,8 @@ class MergePlan:
     vetoes: tuple[VetoedLink, ...] = ()
     #: この計画の焦点の照合の別名の写像 (判断記録の照合を判断と揃えるため)
     org_alias: Mapping[str, str] = field(default_factory=dict)
+    #: 判定済みの組織同一性ペア (AN-20: one_path_live と共有)
+    same_names: frozenset[frozenset[str]] = field(default_factory=frozenset)
     #: 勧告のハブの関門が止める対象とした組 (shadow は結んだうえで判断記録に印、1 は結ばない)
     hub_splits: tuple[VetoedLink, ...] = ()
     #: 辺の出どころの既定 (判断記録)。1 経路の判定が立てた計画だけ ``one_path``
@@ -395,6 +399,8 @@ def plan_for(
         repo, inputs, model, on_pair=_count, real_kind=real_kind, probas_out=probas
     )
     org_alias = load_org_alias(repo)
+    same_names = load_judged_same_names(repo)
+    name_mode = veto_judged_names_mode()
     vetoed: list[VetoedLink] = []
     # I-5 (2026-11-20)。旗 0 なら従来と同一 (何も計算しない)
     closure_mode = closure_recheck_mode()
@@ -415,7 +421,9 @@ def plan_for(
         report_periods=report_periods_of(inputs),
         article_ts={aid: m.anchor_ts for aid, m in inputs.members.items()},
         max_gap=max_gap(),
-        link_veto=build_link_veto(_members_of(inputs), org_alias),
+        link_veto=build_link_veto(
+            _members_of(inputs), org_alias, same_names=same_names, name_mode=name_mode
+        ),
         veto_enforce=True,
         vetoed_out=vetoed,
         hub_split=build_hub_split_check(_members_of(inputs)),
@@ -440,6 +448,7 @@ def plan_for(
         frequent_pairs=frozenset((a, b) if a <= b else (b, a) for a, b in extra),
         vetoes=tuple(vetoed),
         org_alias=org_alias,
+        same_names=same_names,
         hub_splits=tuple(splits),
         cannot_link=cannot_link,
         cannot_link_blocked=tuple(blocked),
