@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -72,7 +73,7 @@ def _seed_article(
             )
 
 
-def _harvest(store: SituationStore, **kw: object) -> int:
+def _harvest(store: SituationStore, **kw: Any) -> int:
     return harvest_standing_evidence(
         store=store,
         repo=store._repo,  # noqa: SLF001

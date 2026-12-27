@@ -2240,8 +2240,7 @@
             "m": true,
             "p": true,
             "p_env": true,
-            "s": true,
-            "t": true
+            "s": true
           },
           "posted_channel": true,
           "published_at": true,

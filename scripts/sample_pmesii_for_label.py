@@ -38,7 +38,6 @@ PMESII_COLS = [
     ("I-infra", "pmesii_i_infra"),
     ("I-cyber", "pmesii_i_cyber"),
     ("P-env", "pmesii_p_env"),
-    ("T", "pmesii_t"),
 ]
 
 

@@ -680,7 +680,6 @@ def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
                 "i_infra": a.pmesii_i_infra,
                 "i_cyber": a.pmesii_i_cyber,
                 "p_env": a.pmesii_p_env,
-                "t": a.pmesii_t,
             },
             "discord_message_id": a.discord_message_id,
             "discord_channel_id": a.discord_channel_id,

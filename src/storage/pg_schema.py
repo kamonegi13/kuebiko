@@ -53,7 +53,6 @@ CREATE TABLE IF NOT EXISTS articles (
     status           TEXT        NOT NULL,
     failure_reason   TEXT,
     posted_channel   TEXT,
-    duration_seconds DOUBLE PRECISION,
     dedup_key        TEXT,
     discord_message_id TEXT,
     discord_channel_id TEXT,
@@ -77,7 +76,6 @@ CREATE TABLE IF NOT EXISTS articles (
     pmesii_i_infra   SMALLINT NOT NULL DEFAULT 0,
     pmesii_i_cyber   SMALLINT NOT NULL DEFAULT 0,
     pmesii_p_env     SMALLINT NOT NULL DEFAULT 0,
-    pmesii_t         SMALLINT NOT NULL DEFAULT 0,
     -- Phase B-R5b: LLM 判定 editorial_stance (factual_report/analytical/opinion/propaganda/unknown)
     editorial_stance TEXT,
     -- 記事の公開時刻 (RSS pubDate)。created_at(取得/処理時刻) と区別して表示に使う。
@@ -101,7 +99,6 @@ CREATE INDEX IF NOT EXISTS idx_articles_pmesii_i_infra
 CREATE INDEX IF NOT EXISTS idx_articles_pmesii_i_cyber
     ON articles(created_at) WHERE pmesii_i_cyber=1;
 CREATE INDEX IF NOT EXISTS idx_articles_pmesii_p_env ON articles(created_at) WHERE pmesii_p_env=1;
-CREATE INDEX IF NOT EXISTS idx_articles_pmesii_t ON articles(created_at) WHERE pmesii_t=1;
 CREATE INDEX IF NOT EXISTS idx_articles_victim_sector
     ON articles(victim_sector_canonical, created_at)
     WHERE victim_sector_canonical IS NOT NULL;

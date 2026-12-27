@@ -268,7 +268,6 @@ _PMESII_AXES: dict[str, str] = {
     "i_infra": "pmesii_i_infra",
     "i_cyber": "pmesii_i_cyber",
     "p_env": "pmesii_p_env",
-    "t": "pmesii_t",
 }
 
 

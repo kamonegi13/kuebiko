@@ -81,7 +81,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                    posted_channel, dedup_key,
                    discord_message_id, discord_channel_id, summary,
                    pmesii_p, pmesii_m, pmesii_e, pmesii_s,
-                   pmesii_i_infra, pmesii_i_cyber, pmesii_p_env, pmesii_t,
+                   pmesii_i_infra, pmesii_i_cyber, pmesii_p_env,
                    victim_sector_canonical, victim_sector_raw,
                    victim_country_iso, victim_country_raw, victim_country_scope,
                    is_ransomware,
@@ -100,7 +100,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.run_id,
@@ -125,7 +125,6 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                     int(record.pmesii_i_infra),
                     int(record.pmesii_i_cyber),
                     int(record.pmesii_p_env),
-                    int(record.pmesii_t),
                     record.victim_sector_canonical,
                     record.victim_sector_raw,
                     record.victim_country_iso,
@@ -407,7 +406,6 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             "pmesii_i_infra",
             "pmesii_i_cyber",
             "pmesii_p_env",
-            "pmesii_t",
             "victim_sector_canonical",
             "victim_sector_raw",
             "victim_country_iso",

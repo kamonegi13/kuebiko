@@ -292,7 +292,6 @@ class RunHistoryRepositoryBase:
             "pmesii_i_infra",
             "pmesii_i_cyber",
             "pmesii_p_env",
-            "pmesii_t",
         ]
         for col in pmesii_columns:
             if col not in existing_articles:

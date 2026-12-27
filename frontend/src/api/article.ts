@@ -8,7 +8,6 @@ export interface ArticlePmesii {
   i_infra: boolean;
   i_cyber: boolean;
   p_env: boolean;
-  t: boolean;
 }
 
 export interface RoutingSnapshot {
@@ -186,7 +185,7 @@ export async function fetchArticleDetail(articleId: string): Promise<ArticleDeta
   return (await r.json()) as ArticleDetailResponse;
 }
 
-// PMESII-PT 8 軸の表示ラベル。
+// PMESII 7 軸の表示ラベル (T 軸は DA-16 で廃止)。
 export const PMESII_LABELS: { key: keyof ArticlePmesii; label: string }[] = [
   { key: "p", label: "政治 (P)" },
   { key: "m", label: "軍事 (M)" },
@@ -195,5 +194,4 @@ export const PMESII_LABELS: { key: keyof ArticlePmesii; label: string }[] = [
   { key: "i_infra", label: "情報-物理 (I)" },
   { key: "i_cyber", label: "情報-サイバー (I)" },
   { key: "p_env", label: "物理環境 (P)" },
-  { key: "t", label: "時間 (T)" },
 ];

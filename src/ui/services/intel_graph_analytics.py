@@ -25,8 +25,7 @@ DEFAULT_DB_PATH = Path("data/run_history.db")
 
 # PMESII 7 軸の (canonical id, display, column name)。
 # T (Time) 軸は 2026-07-16 に廃止 — 付与率 ~30% で弁別力がなく、時間次元は
-# event_date / compromise_date が一級フィールドとして担う。DB 列 pmesii_t は
-# 履歴保全のため残る (表示・新規書込のみ撤去)。
+# event_date / compromise_date が一級フィールドとして担う (DA-16 で列も廃止)。
 PMESII_AXIS_DISPLAY: list[tuple[str, str, str]] = [
     ("P", "P: 政治", "pmesii_p"),
     ("M", "M: 軍事", "pmesii_m"),

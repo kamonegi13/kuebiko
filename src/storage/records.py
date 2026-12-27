@@ -113,7 +113,6 @@ class ArticleRecord(BaseModel):
     status: ArticleStatus
     failure_reason: str | None = None
     posted_channel: str | None = None
-    duration_seconds: float | None = None
     # Phase 5L-4: 同事象クラスタリング用キー (None なら未設定)
     dedup_key: str | None = None
     # Phase 5T-K: Discord 投稿の (message_id, channel_id) — digest link 生成用
@@ -129,7 +128,6 @@ class ArticleRecord(BaseModel):
     pmesii_i_infra: bool = False
     pmesii_i_cyber: bool = False
     pmesii_p_env: bool = False
-    pmesii_t: bool = False
     # Phase H: Diamond Model victim vertex (canonical + raw 二重持ち)
     victim_sector_canonical: str | None = None
     victim_sector_raw: str | None = None

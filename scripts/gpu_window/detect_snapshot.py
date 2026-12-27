@@ -46,7 +46,6 @@ _AXIS_COLS = (
     ("I-infra", "pmesii_i_infra"),
     ("I-cyber", "pmesii_i_cyber"),
     ("P-env", "pmesii_p_env"),
-    ("T", "pmesii_t"),
 )
 
 
@@ -91,7 +90,7 @@ def pool_for_bin(repo: Any, b: dc.Bin) -> list[dict[str, Any]]:
         "SELECT article_id, title, feed_title, feed_url, importance, editorial_stance,"  # noqa: S608
         " created_at, event_date, event_date_basis,"
         " pmesii_p, pmesii_m, pmesii_e, pmesii_s,"
-        " pmesii_i_infra, pmesii_i_cyber, pmesii_p_env, pmesii_t"
+        " pmesii_i_infra, pmesii_i_cyber, pmesii_p_env"
         " FROM articles WHERE status='posted' AND importance IN ('high','medium')"
         f" AND {anchor} >= ? AND {anchor} < ?"
         " ORDER BY CASE importance WHEN 'high' THEN 0 ELSE 1 END, created_at DESC LIMIT ?"

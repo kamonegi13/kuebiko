@@ -256,7 +256,6 @@ _PMESII_COLUMNS: tuple[tuple[str, str], ...] = (
     ("pmesii_i_infra", "i_infra"),
     ("pmesii_i_cyber", "i_cyber"),
     ("pmesii_p_env", "p_env"),
-    ("pmesii_t", "t"),
 )
 
 # 自由記述の判定欄 (記事画面の「意図根拠 / 技術面 / 対処 / 所見」)。事象は複数記事を

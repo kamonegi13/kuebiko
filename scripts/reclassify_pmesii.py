@@ -163,7 +163,7 @@ async def main() -> int:
             failures += 1
             processed += 1
             continue
-        # axes set → 8 個の SMALLINT flag に変換
+        # axes set → 7 個の SMALLINT flag に変換
         with repo._connect() as conn:  # noqa: SLF001
             conn.execute(
                 """
@@ -174,8 +174,7 @@ async def main() -> int:
                     pmesii_s       = %s,
                     pmesii_i_infra = %s,
                     pmesii_i_cyber = %s,
-                    pmesii_p_env   = %s,
-                    pmesii_t       = %s
+                    pmesii_p_env   = %s
                 WHERE id = %s
                 """,
                 (
@@ -186,7 +185,6 @@ async def main() -> int:
                     int("I-infra" in axes),
                     int("I-cyber" in axes),
                     int("P-env" in axes),
-                    int("T" in axes),
                     article_db_id,
                 ),
             )

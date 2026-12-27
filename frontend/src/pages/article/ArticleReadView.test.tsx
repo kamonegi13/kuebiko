@@ -64,7 +64,6 @@ function makeResponse(overrides: Partial<ArticleDetailResponse["article"]> = {})
         i_infra: false,
         i_cyber: false,
         p_env: false,
-        t: false,
       },
       discord_message_id: null,
       discord_channel_id: null,

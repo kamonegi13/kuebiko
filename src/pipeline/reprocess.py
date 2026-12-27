@@ -302,7 +302,6 @@ def _enrichment_fields(msg: object, rf: dict[str, object]) -> dict[str, object]:
         "pmesii_i_infra": 1 if "I-infra" in axes_set else 0,
         "pmesii_i_cyber": 1 if "I-cyber" in axes_set else 0,
         "pmesii_p_env": 1 if "P-env" in axes_set else 0,
-        "pmesii_t": 1 if "T" in axes_set else 0,
     }
     # 見出しは本文から作られるので、本文を差し替えたら作り直した見出しで上書きする。
     # ⚠ **空なら載せない** — キーを入れると NULL 化してしまう (見出しは必須)。

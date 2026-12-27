@@ -96,7 +96,7 @@ def _article_cols() -> str:
         "article_id, title, url, importance, socio_political_intent AS intent, "
         "created_at, published_at, event_date, event_date_basis, "
         "pmesii_m, pmesii_e, pmesii_s, pmesii_p, "
-        "pmesii_i_infra, pmesii_i_cyber, pmesii_p_env, pmesii_t"
+        "pmesii_i_infra, pmesii_i_cyber, pmesii_p_env"
     )
 
 

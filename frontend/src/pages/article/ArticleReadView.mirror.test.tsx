@@ -38,7 +38,7 @@ function baseArticle(overrides: Partial<ArticleDetailResponse["article"]> = {}):
       remediation: null,
       analyst_note: null,
       editorial_stance: null,
-      pmesii: { p: false, m: false, e: false, s: false, i_infra: false, i_cyber: false, p_env: false, t: false },
+      pmesii: { p: false, m: false, e: false, s: false, i_infra: false, i_cyber: false, p_env: false },
       discord_message_id: null,
       discord_channel_id: null,
       published_at: "2026-08-25T00:00:00+00:00",

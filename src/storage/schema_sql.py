@@ -42,7 +42,6 @@ CREATE TABLE IF NOT EXISTS articles (
     status           TEXT    NOT NULL,
     failure_reason   TEXT,
     posted_channel   TEXT,
-    duration_seconds REAL,
     -- Phase 5L-4: 同事象クラスタリング用キー (LLM 提供 dedup_key or CVE-ID)。
     -- 同 key の article は同事象として扱い ch 横断で重複抑制できる。
     dedup_key        TEXT,

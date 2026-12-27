@@ -140,7 +140,7 @@ def _build_high_importance_cross_axis(
             SELECT article_id, title, feed_title, feed_url, importance, editorial_stance,
                    created_at, event_date, event_date_basis,
                    pmesii_p, pmesii_m, pmesii_e, pmesii_s,
-                   pmesii_i_infra, pmesii_i_cyber, pmesii_p_env, pmesii_t
+                   pmesii_i_infra, pmesii_i_cyber, pmesii_p_env
               FROM articles
              WHERE {pop.where}
                AND importance IN ({placeholders})
@@ -161,7 +161,6 @@ def _build_high_importance_cross_axis(
         ("I-infra", "pmesii_i_infra"),
         ("I-cyber", "pmesii_i_cyber"),
         ("P-env", "pmesii_p_env"),
-        ("T", "pmesii_t"),
     ]
     # A (裏取り信号): 各高重要記事に source 信頼度 tier (S1, NATO Admiralty 信頼度軸) を付与。
     # synthesis が「単一の劇的報告 (低 tier・未裏取り) に narrative を賭ける」のを防ぐ。

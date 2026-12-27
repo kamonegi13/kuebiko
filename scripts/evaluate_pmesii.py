@@ -26,7 +26,7 @@ from pathlib import Path
 
 from src.storage.run_history import RunHistoryRepository
 
-PMESII_AXES = ["P", "M", "E", "S", "I-infra", "I-cyber", "P-env", "T"]
+PMESII_AXES = ["P", "M", "E", "S", "I-infra", "I-cyber", "P-env"]
 PMESII_COLS = {
     "P": "pmesii_p",
     "M": "pmesii_m",
@@ -35,7 +35,6 @@ PMESII_COLS = {
     "I-infra": "pmesii_i_infra",
     "I-cyber": "pmesii_i_cyber",
     "P-env": "pmesii_p_env",
-    "T": "pmesii_t",
 }
 
 

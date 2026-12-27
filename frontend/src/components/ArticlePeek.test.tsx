@@ -162,7 +162,6 @@ describe("ArticlePeekHost の history 統合", () => {
           i_infra: false,
           i_cyber: true,
           p_env: false,
-          t: false,
         },
         discord_message_id: null,
         discord_channel_id: null,

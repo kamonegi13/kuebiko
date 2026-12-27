@@ -348,7 +348,6 @@ def _persist_article_outcomes(
                     pmesii_i_infra="I-infra" in pmesii_set,
                     pmesii_i_cyber="I-cyber" in pmesii_set,
                     pmesii_p_env="P-env" in pmesii_set,
-                    pmesii_t="T" in pmesii_set,
                     victim_sector_canonical=victim_sec_can,
                     victim_sector_raw=victim_sec_raw,
                     victim_country_iso=victim_cnt_iso,
