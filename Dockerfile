@@ -11,6 +11,7 @@ WORKDIR /frontend
 COPY frontend/package.json ./
 # Use npm install (no lock yet) — generate lock at first build
 RUN npm install --no-audit --no-fund --prefer-offline
+COPY config/contracts/ /config/contracts/
 COPY frontend/ ./
 RUN npm run build
 
