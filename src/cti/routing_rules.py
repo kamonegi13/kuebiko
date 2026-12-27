@@ -7,7 +7,6 @@
 設計方針:
     - 判定 (どの条件 → どの channel) は **すべて config**。検出 (KEV カタログ照合・
       regex 等で signal を算出) は routing_signals.py 側 (コード) に残す。
-    - 本 engine は ``ROUTING_RULES_ENGINE=1`` のときだけ使用 (既定は旧 route())。
     - 不明な述語・壊れた config は **fail-safe** (no-match / None) に倒し routing を壊さない。
 """
 

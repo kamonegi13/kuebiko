@@ -458,6 +458,7 @@ kuebiko/
   不変条件は `tests/unit/test_event_time_anchor.py` が固定する。
   **時間尺度を変えてデータ源を再利用するときは、必ず時刻意味論を再検証する** —
   週次 8 週窓では均されて見えない歪みが、日次窓では支配的になる。
+- **本番コンテナ (kuebiko) を `docker stop` / `docker compose stop` しない。** GPU を空けるときはジョブだけを止める (`scripts/gpu_window/pstop.py`、停止には必ず期限を付ける)。コンテナの停止が要る作業は利用者の承認を取り、終わりの時刻を先に伝える。
 - **デプロイは app service 限定で** (2026-07-05): `docker compose up -d --build` を全 service に
   かけると **tunnel が毎回再作成され quick tunnel の URL が変わる** (→ 毎デプロイ ops に
   新 URL 投稿 = 「URL が頻繁に変わる」の正体)。app のみ更新するときは
@@ -773,7 +774,7 @@ first-class entity として扱う仕組み。詳細は [docs/pir_system.md](doc
 
 | Layer | PIR 注入 | fallback |
 |---|---|---|
-| triage | `article_triage.py._build_prompt_pir_driven()` が PIR の title + description を high/medium criteria として動的注入 | `_build_prompt_legacy_hardcoded()` (env `PIR_DRIVEN_TRIAGE=0` で強制活性化) |
+| triage | `article_triage.py._build_prompt_pir_driven()` が PIR の title + description を high/medium criteria として動的注入 | `_build_prompt_legacy_hardcoded()` (有効な PIR が 0 件か、high 基準が空のときだけ) |
 | synthesis | `generator.py._render_prompt()` が `pir_context` を Jinja に注入 | 空 list (legacy 挙動) |
 | Spotlight | PIR `spotlight.enabled=true` から自動生成 (Phase 2) | デフォルト無効 |
 
@@ -795,13 +796,11 @@ medium→low flip <= 2%、JP feeds medium+ 維持率 >= 95%。
 
 ### 緊急 rollback
 
-```bash
-# env で PIR-driven triage を disable → legacy hardcoded prompt に完全 fallback
-PIR_DRIVEN_TRIAGE=0
-```
-
-`article_triage.py._build_prompt_legacy_hardcoded()` が常に保持されているため
-即座に元の挙動に戻せる。
+環境変数の切り替えはない (2026-12-25 に撤去)。原因ごとに戻す。
+- PIR の編集が原因: `GET /api/v1/config-history/pir` で版を確かめ、
+  `POST /api/v1/config-history/pir/revert` に `{"version": <戻し先>}` を送る。次の実行から反映。
+- triage の指示文の編集が原因: 同じ手順を key `triage_rubric` で行う。
+- モデルが原因: §2 の「LLM モデルの切替手順」の 5。
 
 ### PIR Spotlight (Phase Diamond verify-spotlight)
 

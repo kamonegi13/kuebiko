@@ -134,19 +134,11 @@ uv run python scripts/verify_pir_migration.py --n 300    # 本格 (300 件)
 
 ## 緊急 rollback
 
-PIR-driven triage に問題が起きた場合の immediate rollback:
-
-```bash
-# .env or container env で設定
-PIR_DRIVEN_TRIAGE=0
-PIR_DRIVEN_ROUTING=0
-
-# container 再起動で legacy hardcoded prompt に完全 fallback
-docker compose up -d
-```
-
-`article_triage.py._build_prompt_legacy_hardcoded()` が常に保持されているため、
-即座に元の挙動に戻せる。1 ヶ月安定運用後に legacy 関数も削除可能。
+環境変数の切り替えはない (2026-12-25 に撤去)。原因ごとに戻す。
+- PIR の編集が原因: `GET /api/v1/config-history/pir` で版を確かめ、
+  `POST /api/v1/config-history/pir/revert` に `{"version": <戻し先>}` を送る。次の実行から反映。
+- triage の指示文の編集が原因: 同じ手順を key `triage_rubric` で行う。
+- モデルが原因: AGENTS.md §2 の「LLM モデルの切替手順」の 5。
 
 ## Shadow features の観察結果 (2026-07-23 クローズ)
 

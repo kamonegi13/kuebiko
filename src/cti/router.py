@@ -12,7 +12,7 @@ RoutingSignals → RoutingDecision (channel + rule_id + reason + signals_snapsho
     - 各 rule に安定 ID (R1〜R8) を付与し、log/UI 集計の grain を提供。
     - **rule_id を変更する際は UI/集計の互換性を考慮**
 
-PIR の優先度は triage の importance 評価 (PIR_DRIVEN_TRIAGE) を経由して routing に
+PIR の優先度は triage の importance 評価を経由して routing に
 届く。R0 (PIR target_channel の直接 override) は 2026-06-13 に撤去 — チャンネル
 決定権は routing に一本化 (PIR=関心の定義と評価 / routing=配信、の役割分離)。
 
@@ -91,7 +91,7 @@ def route(signals: RoutingSignals) -> RoutingDecision:
     """RoutingSignals から RoutingDecision を決定する (Phase 5L-1)。
 
     チャンネル決定権は routing (engine / legacy ladder) に一本化されている。
-    PIR の優先度は triage の importance 評価 (PIR_DRIVEN_TRIAGE) を経由して
+    PIR の優先度は triage の importance 評価を経由して
     ここに届く (R0 = PIR target_channel の直接 override は 2026-06-13 撤去。
     全 21 PIR が auto のまま一度も発動せず、チャンネル体系 = 緊急度ベースと
     噛み合わない構造的余剰だったため。詳細は CLAUDE.md §13)。

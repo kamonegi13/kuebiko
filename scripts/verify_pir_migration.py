@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sqlite3
 import sys
 from datetime import UTC, datetime, timedelta
@@ -101,22 +100,22 @@ async def verify(n: int, days: int) -> int:
     print(f"Sampled {len(samples)} articles from past {days} days\n")
 
     # Both prompts share the same LLM client
+    from unittest.mock import patch
+
     llm = build_llm_for(Step.TRIAGE, cfg)
-    triage = ArticleTriage(llm=llm, think=False)
+    triage = ArticleTriage(llm=llm, think=False, force_pir=True)
 
     # Run A (legacy hardcoded) and B (PIR-driven) per article
-    # — switch via env var PIR_DRIVEN_TRIAGE
     results: list[dict] = []
     for i, article in enumerate(samples, 1):
-        # A: legacy
-        os.environ["PIR_DRIVEN_TRIAGE"] = "0"
+        # A: legacy (bypass PIR-driven path)
         from src.pir.integration import invalidate_cache
 
         invalidate_cache()
-        a_decision = await triage.triage(article)
+        with patch("src.pir.integration.is_pir_driven_triage_enabled", return_value=False):
+            a_decision = await triage.triage(article)
 
         # B: PIR-driven
-        os.environ["PIR_DRIVEN_TRIAGE"] = "1"
         invalidate_cache()
         b_decision = await triage.triage(article)
 
@@ -134,9 +133,6 @@ async def verify(n: int, days: int) -> int:
         )
         if i % 10 == 0:
             print(f"  {i}/{len(samples)} done...")
-
-    # Reset env
-    os.environ["PIR_DRIVEN_TRIAGE"] = "1"
 
     # Analyze
     agreements = sum(1 for r in results if r["legacy"] == r["pir_driven"])

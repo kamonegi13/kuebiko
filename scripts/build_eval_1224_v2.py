@@ -10,7 +10,6 @@ PostgreSQL (コンテナ postgres) への読み取り専用 SELECT のみ実行�
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -114,9 +113,6 @@ def _fetch_bodies(article_ids: list[str]) -> dict[str, dict[str, Any]]:
 
 
 def _build_n21_eventnews() -> list[dict[str, Any]]:
-    os.environ["EVENTNEWS_VERSION_EXTRACT_V2"] = "1"
-    os.environ["EVENTNEWS_SELECT_RECENT"] = "1"
-    os.environ["FACT_ANCHOR"] = "1"
     rows = _psql_jsonl(
         "SELECT id, recorded_at, product_id, prompt_text, input_json "
         "FROM generation_inputs "

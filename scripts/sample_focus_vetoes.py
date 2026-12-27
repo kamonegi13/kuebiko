@@ -32,8 +32,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("EVENTNEWS_ORG_NORM", "1")
-os.environ.setdefault("EVENTNEWS_MASKED_VICTIM_GATE", "1")
 _APPLY = "--apply" in sys.argv
 if not _APPLY:
     os.environ.setdefault("PGOPTIONS", "-c default_transaction_read_only=on")

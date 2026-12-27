@@ -35,10 +35,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-# 本番の既定 (compose)。import 前に置く — 一部は import 時に読まれる
-os.environ.setdefault("EVENTNEWS_ORG_NORM", "1")
-os.environ.setdefault("EVENTNEWS_MASKED_VICTIM_GATE", "1")
-os.environ.setdefault("EVENTNEWS_MERGE_REPORT_PERIOD_GATE", "1")
 os.environ.setdefault("PGOPTIONS", "-c default_transaction_read_only=on")
 
 import numpy as np  # noqa: E402
