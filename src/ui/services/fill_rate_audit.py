@@ -67,6 +67,15 @@ _RETIRED_SHADOW_METRIC_KEYS: frozenset[str] = frozenset(
 )
 
 
+def _skipped_metric_keys() -> frozenset[str]:
+    """週次監査の対象外にする指標 key (撤去済み shadow + 旗 0 で停止中の項目)。"""
+    from src.pipeline.briefing import summary_analyst_note_enabled
+
+    if not summary_analyst_note_enabled():
+        return _RETIRED_SHADOW_METRIC_KEYS | {"analyst_note"}
+    return _RETIRED_SHADOW_METRIC_KEYS
+
+
 @dataclass(frozen=True)
 class FillMetric:
     """監視する抽出指標 1 つ (列 or entity)。"""
@@ -768,7 +777,10 @@ def collect_weekly_cells(
     """
     since = (_week_start(now.date()) - timedelta(weeks=weeks)).isoformat()
     out: dict[str, list[WeekCell]] = {}
+    skipped = _skipped_metric_keys()
     for metric in METRICS:
+        if metric.key == "analyst_note" and metric.key in skipped:
+            continue
         try:
             daily = fetch_daily_rows(con, metric, since)
         except Exception as e:  # noqa: BLE001 — 1 指標の失敗で全体を止めない
@@ -1065,10 +1077,11 @@ async def run_weekly_fill_rate_audit() -> None:
         except Exception as e:  # noqa: BLE001 — 検査の失敗で監査全体を落とさない
             _log.warning("actor_skew_audit_failed", error=str(e)[:160])
         labels = {m.key: m.label for m in METRICS}
+        skipped_keys = _skipped_metric_keys()
         warns = [
             w
             for key, cells in by_metric.items()
-            if key not in _RETIRED_SHADOW_METRIC_KEYS
+            if key not in skipped_keys
             and (w := detect_fill_collapse(cells, eval_week=eval_week, label=labels[key]))
         ]
         # 緩慢劣化 (トレンド)。collapse で既に警告した指標は二重報告しない
@@ -1077,7 +1090,7 @@ async def run_weekly_fill_rate_audit() -> None:
         drifts = [
             d
             for key, cells in by_metric.items()
-            if key not in _RETIRED_SHADOW_METRIC_KEYS
+            if key not in skipped_keys
             and key not in collapsed_keys
             and (d := detect_fill_drift(cells, eval_week=eval_week, label=labels[key]))
         ]

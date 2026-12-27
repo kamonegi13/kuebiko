@@ -1178,6 +1178,15 @@ flags:
   decide_by: '2027-01-17'
   decision: '遮断記事の決定論の被害国補完 (jp_legal_form / jp_notice_title)。7 日以上かつ発火 30 件以上で誤り 4% 以下なら 1'
   doc: 'docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow; judge_cmd=uv run python scripts/replay_denied_fill.py'
+- name: SUMMARY_ANALYST_NOTE
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: IN-06 で導入。0 なら要約の日本の視点の注記 (analyst_note) を保存せず fill-rate 対象外にする
+  doc: docs/design/coherence_1227/02_detail/inducement.md IN-06
 - name: SUBJECT_HARM_GATE
   code_default: '0'
   compose_default: '0'
