@@ -568,3 +568,10 @@ class RunHistoryRepositoryBase:
             conn.execute(
                 "ALTER TABLE event_merge_decisions ADD COLUMN focus_json TEXT NOT NULL DEFAULT ''"
             )
+
+        # CT-16: 事象ニュースの版に生成時の出典記事 id の順を保存する
+        existing_ev_ver = {
+            row["name"] for row in conn.execute("PRAGMA table_info(event_item_versions)")
+        }
+        if existing_ev_ver and "source_ids" not in existing_ev_ver:
+            conn.execute("ALTER TABLE event_item_versions ADD COLUMN source_ids TEXT")

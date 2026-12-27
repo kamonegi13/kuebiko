@@ -1185,6 +1185,7 @@ CREATE TABLE IF NOT EXISTS event_item_versions (
     verified_at     TEXT,               -- 識別子照合の実施時刻 (本文 purge 済で不能なら NULL)
     dropped_lines   INTEGER NOT NULL DEFAULT 0,
     prompt_text     TEXT,
+    source_ids      TEXT,
     repaired_ids    INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (item_id, version)
 );
