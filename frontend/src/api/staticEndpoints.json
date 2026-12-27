@@ -66,6 +66,18 @@
       }
     },
     {
+      "template": "/api/v1/geo/cyber-map?days=30&threat_class=ransomware&source_status=all&min_importance=medium_up&pmesii=all&time_basis=report",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/geo/sub-country-points?days=30&threat_class=ransomware&source_status=all&min_importance=medium_up&time_basis=report",
+      "params": {}
+    },
+    {
+      "template": "/api/v1/geo/trend?days=30&threat_class=ransomware&group_by=country&domain=cyber&source_status=all&min_importance=medium_up&pmesii=all",
+      "params": {}
+    },
+    {
       "template": "/api/v1/jp-ci-operators",
       "params": {}
     },
