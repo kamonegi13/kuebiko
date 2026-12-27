@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { goToActor } from "../utils/intelNav";
+import { useCapability } from "../hooks/useCapability";
 import type { ActorBrief, SnapshotResponse } from "../api/types";
 
 export function DiscoveryPanel({ snapshot }: { snapshot: SnapshotResponse }) {
+  const cap = useCapability();
   const [open, setOpen] = useState(
     () => typeof window !== "undefined" && window.location.pathname.includes("/app/intel/threats"),
   );
@@ -32,7 +34,10 @@ export function DiscoveryPanel({ snapshot }: { snapshot: SnapshotResponse }) {
           <h4 className="m-0 mb-2 text-[13px] text-fg-muted uppercase tracking-wider font-semibold">アクター未特定</h4>
           <div className="text-xl font-bold text-warning leading-none mb-1 tnum">{d.unknown_bucket_count}</div>
           <div className="text-[13px] text-fg-muted leading-snug">
-            アクター未抽出。<a href="/app/intel/operations" className="text-accent cursor-pointer">→ 運用</a>
+            アクター未抽出。
+            {cap.canSeeOpsPages && (
+              <a href="/app/intel/operations" className="text-accent cursor-pointer">→ 運用</a>
+            )}
           </div>
         </div>
       </div>

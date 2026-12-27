@@ -17,14 +17,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Pencil, RefreshCw } from "lucide-react";
 
 import { pagesApi, type ActorRecord } from "../../api/pages";
+import { useCapability } from "../../hooks/useCapability";
 import { Drawer } from "../../components/Drawer";
 import { ActorEditForm } from "../actors/ActorDetail";
 import { ActorSyncPanel } from "../actors/ActorSyncPanel";
 
 export function ActorDictionaryView() {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
-  const { data: sync } = useQuery({ queryKey: ["actor-sync"], queryFn: () => pagesApi.getActorSync() });
+  const { data: sync } = useQuery({
+    queryKey: ["actor-sync"],
+    queryFn: () => pagesApi.getActorSync(),
+    enabled: cap.canSeeOpsPages,
+  });
   const [editing, setEditing] = useState<ActorRecord | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
   const [filter, setFilter] = useState("");

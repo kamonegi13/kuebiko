@@ -29,7 +29,11 @@ export function ActorsPage({ embedded = false, onSelectActor }: ActorsPageProps 
   const cap = useCapability();
   const readOnly = !cap.canWrite;
   const { data, isLoading } = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
-  const { data: sync } = useQuery({ queryKey: ["actor-sync"], queryFn: () => pagesApi.getActorSync() });
+  const { data: sync } = useQuery({
+    queryKey: ["actor-sync"],
+    queryFn: () => pagesApi.getActorSync(),
+    enabled: cap.canSeeOpsPages,
+  });
   // P2-S8: 鮮度 (最終観測月) と照合実績のバッチ取得 (表の保守列 + 並び替え用)
   const { data: observed } = useQuery({
     queryKey: ["actors-observed-summary"],
@@ -123,7 +127,7 @@ export function ActorsPage({ embedded = false, onSelectActor }: ActorsPageProps 
         {!embedded && <h2 className="m-0 text-xl font-bold text-fg tracking-tight">アクター辞書</h2>}
         <div className={`flex items-center gap-3 flex-wrap ${embedded ? "w-full justify-between" : ""}`}>
           <div className="flex items-center gap-2 flex-wrap">
-            {!readOnly && sync && sync.pending_count > 0 && (
+            {!readOnly && cap.canSeeOpsPages && sync && sync.pending_count > 0 && (
               <a
                 href="/app/config#actors"
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-accent-subtle text-accent border border-accent hover:bg-accent hover:text-white no-underline"
@@ -131,7 +135,7 @@ export function ActorsPage({ embedded = false, onSelectActor }: ActorsPageProps 
                 <RefreshCw className="h-3.5 w-3.5" /> MITRE 未レビュー {sync.pending_count} 件 → 設定で確認
               </a>
             )}
-            {!readOnly && sync && sync.pending_count === 0 && (
+            {!readOnly && cap.canSeeOpsPages && sync && sync.pending_count === 0 && (
               <a
                 href="/app/config#actors"
                 className="inline-flex items-center gap-1 text-fg-subtle text-xs hover:text-fg-muted no-underline"

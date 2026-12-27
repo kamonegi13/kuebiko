@@ -36,4 +36,9 @@ describe("写しのナビ", () => {
     expect(hrefs).not.toContain("/app/subscriptions");
     expect(hrefs).not.toContain("/app/notes");
   });
+
+  test("article detail is inside the mirror", () => {
+    expect(isOutsideMirror("/app/article/art-123")).toBe(false);
+    expect(isOutsideMirror("/app/article/https%3A%2F%2Fexample.com%2F1")).toBe(false);
+  });
 });

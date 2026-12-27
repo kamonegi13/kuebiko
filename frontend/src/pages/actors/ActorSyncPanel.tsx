@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pagesApi, type ActorSyncProposal } from "../../api/pages";
+import { useCapability } from "../../hooks/useCapability";
 import { Chips, NationBadge, mitreUrl } from "./ActorDetail";
 
 // MITRE 同期のレビュー提案パネル (Actors Stage 4)。
 // 自動適用されない差分 = 新規 actor 追加 (nation 推定の妥当性) と alias 衝突のみが並ぶ。
 export function ActorSyncPanel({ readOnly }: { readOnly: boolean }) {
+  const cap = useCapability();
   const qc = useQueryClient();
   // 一括決裁 (監査 2026-07-16): pending 33 件が 1 件ずつ決裁の摩擦で無決裁滞留した対処。
   // 判断は人のまま、決裁の摩擦だけ下げる (自動承認はしない)。
@@ -13,6 +15,7 @@ export function ActorSyncPanel({ readOnly }: { readOnly: boolean }) {
   const { data, isLoading } = useQuery({
     queryKey: ["actor-sync"],
     queryFn: () => pagesApi.getActorSync(),
+    enabled: cap.canSeeOpsPages,
   });
 
   const invalidate = () => {
@@ -53,6 +56,7 @@ export function ActorSyncPanel({ readOnly }: { readOnly: boolean }) {
     }
   };
 
+  if (!cap.canSeeOpsPages) return null;
   if (isLoading) return <div className="text-fg-muted text-sm">読み込み中…</div>;
   const proposals = data?.proposals ?? [];
 

@@ -198,6 +198,7 @@ export function mirrorNavGroups(): NavGroup[] {
 
 /** 写しに含まれない path か。含まれないなら「写しに無い」と伝えて止める。 */
 export function isOutsideMirror(pathname: string): boolean {
+  if (pathname.startsWith("/app/article/")) return false;
   return !NAV_FLAT.some((it) => it.mirror && isActive(it, pathname));
 }
 

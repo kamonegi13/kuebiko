@@ -2,6 +2,7 @@
 // 追跡中の情勢 (salience 順) と、各情勢の判定推移 (revision)・証拠台帳・関係を開示する。
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useCapability } from "../../hooks/useCapability";
 import {
   situationsApi,
   type SituationDetail,
@@ -162,6 +163,7 @@ function SituationCard({
 }
 
 function SituationDetailPane({ id }: { id: string }) {
+  const cap = useCapability();
   const { data, isLoading } = useQuery({
     queryKey: ["situation", id],
     queryFn: () => situationsApi.detail(id),
@@ -170,15 +172,17 @@ function SituationDetailPane({ id }: { id: string }) {
   if (!data) return null;
   return (
     <div className="px-3.5 pb-3.5 space-y-3 border-t border-border-subtle pt-3">
-      <div className="flex justify-end">
-        <a
-          href={`/api/v1/situations/${encodeURIComponent(id)}/stix`}
-          className="text-[12px] px-2 py-0.5 rounded border border-border-default text-fg-muted hover:text-fg"
-          title="この情勢を STIX 2.1 bundle でダウンロード (campaign / intrusion-set・証拠の記事・ACH の判断)"
-        >
-          STIX
-        </a>
-      </div>
+      {cap.canUseServer && (
+        <div className="flex justify-end">
+          <a
+            href={`/api/v1/situations/${encodeURIComponent(id)}/stix`}
+            className="text-[12px] px-2 py-0.5 rounded border border-border-default text-fg-muted hover:text-fg"
+            title="この情勢を STIX 2.1 bundle でダウンロード (campaign / intrusion-set・証拠の記事・ACH の判断)"
+          >
+            STIX
+          </a>
+        </div>
+      )}
       <RevisionTimeline revisions={data.revisions} />
       <RelationsList detail={data} />
       <EvidenceList detail={data} />

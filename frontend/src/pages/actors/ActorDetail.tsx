@@ -410,6 +410,7 @@ function NameChips({ actor }: { actor: ActorRecord }) {
 // 閲覧用 reference カード。表示要領 (2026-07-26): 知識 → 識別 → 観測 → 参考 → 保守 の順。
 // 辞書=知識レンズのため「何者か」(概要) が先頭、観測は従属要素として中段の埋込 1 箱。
 function ActorCard({ actor, readOnly }: { actor: ActorRecord; readOnly: boolean }) {
+  const cap = useCapability();
   const url = mitreUrl(actor.mitre_group);
   const [summaryOpen, setSummaryOpen] = useState(false);
   return (
@@ -448,13 +449,15 @@ function ActorCard({ actor, readOnly }: { actor: ActorRecord; readOnly: boolean 
           </a>
         )}
         <span className="text-fg-subtle ml-auto">id: <code>{actor.id}</code></span>
-        <a
-          href={`/api/v1/actors/${encodeURIComponent(actor.id)}/stix`}
-          className="px-1.5 py-0.5 rounded border border-border-default text-fg-muted hover:text-fg"
-          title="このアクターが主題の記事 (直近 180 日) を STIX 2.1 bundle でダウンロード"
-        >
-          STIX
-        </a>
+        {cap.canUseServer && (
+          <a
+            href={`/api/v1/actors/${encodeURIComponent(actor.id)}/stix`}
+            className="px-1.5 py-0.5 rounded border border-border-default text-fg-muted hover:text-fg"
+            title="このアクターが主題の記事 (直近 180 日) を STIX 2.1 bundle でダウンロード"
+          >
+            STIX
+          </a>
+        )}
       </div>
 
       {/* 1. 概要 (公知プロファイル) — 「何者か」を最初に答える */}
@@ -531,7 +534,7 @@ function ActorCard({ actor, readOnly }: { actor: ActorRecord; readOnly: boolean 
       )}
 
       {/* 定義の変更は設定へ。リンクは**該当箇所まで**飛ばす (設定トップだと探し直し)。 */}
-      {!readOnly && (
+      {!readOnly && cap.canSeeOpsPages && (
         <div className="pt-2 border-t border-border-subtle">
           <a
             href={`/app/config#actors`}

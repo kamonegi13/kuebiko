@@ -9,6 +9,7 @@
 // 事象は複数記事の集計なので、各値は任意で「何記事が言及したか」を持てる。
 
 import { useState } from "react";
+import { useCapability } from "../../hooks/useCapability";
 import { vocabLabel } from "../../hooks/useVocab";
 
 export interface EntityValue {
@@ -76,6 +77,7 @@ function EntityActions({
   stixArticleId?: string | null;
   stixHref?: string | null;
 }) {
+  const cap = useCapability();
   const [copied, setCopied] = useState<"plain" | "defang" | "error" | null>(null);
   const hasIoc = groups.some((g) => isCopyableIocType(g.type) && g.values.length > 0);
   if (groups.length === 0) return null;
@@ -107,7 +109,7 @@ function EntityActions({
         </>
       )}
       {/* STIX 2.1 bundle (記事 1 件 / 事象 1 件、2026-09-27 に事象も対応) */}
-      {(stixHref || stixArticleId) && (
+      {cap.canUseServer && (stixHref || stixArticleId) && (
         <a
           href={stixHref ?? `/api/v1/articles/${encodeURIComponent(stixArticleId ?? "")}/stix`}
           className={BTN}
