@@ -112,6 +112,7 @@ relation = `--kinds`、pair = `--kinds --llm-scores --llm-model`、deep_dive = �
    - 5 本の staging を `config/models/<名前>.json` へ (config は rw マウント。`load_*` は実行ごとに読む)
    - 割当の版を API で進める (`POST /api/v1/model-tiers`、基本の 5 ティア + 必要な `step:` 上書きを送る。CLAUDE.md §2 の切替手順)
    - 旗が要るもの (`AXES_FROM_BODY` 等) は同じ時刻に
+   - 差し替えの後 `uv run pytest tests/unit/test_artifact_models.py` を通し、成果物の出どころの不一致が 0 件であることを確認する
 4. 確認 (切替後 1 日): `PYTHONPATH=. uv run python scripts/check_s_switch_ml.py` が `mismatch` 0、
    `detect_ml_axes_model_mismatch` の警告が消える、`severity_axes_hourly_done`・fill-rate・S3 の日次件数が §4 の見積り内、
    `scripts/check_model_end_state.py` が緑。
