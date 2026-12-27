@@ -268,9 +268,7 @@ def same_event_question(
     )
 
 
-def same_org_question(
-    name_a: str, ctx_a: str, name_b: str, ctx_b: str, *, v2: bool = True
-) -> str:
+def same_org_question(name_a: str, ctx_a: str, name_b: str, ctx_b: str, *, v2: bool = True) -> str:
     """問い 2: 同じ組織か (表記違い・略称・翻訳・旧社名・親子・運営会社とサービス名)。"""
     criteria = OPUS_SAME_ORG_CRITERIA if v2 else _LEGACY_SAME_ORG_CRITERIA
     return (

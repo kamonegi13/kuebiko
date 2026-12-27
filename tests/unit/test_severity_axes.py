@@ -456,9 +456,7 @@ class TestPromptS27Body9Fields:
         assert "8. victim_size" in p
         assert "9. distribution_compromise" in p
 
-    def test_classify_axes_uses_9_field_body_prompt(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_classify_axes_uses_9_field_body_prompt(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("AXES_FROM_BODY", "1")
         seen: list[str] = []
 

@@ -296,6 +296,7 @@ GEO_THEATRE_TERMS: dict[str, tuple[str, ...]] = {
     "korean_peninsula": ("korean peninsula", "朝鮮半島"),
 }
 
+
 def geo_theatre_reasons(text: str) -> tuple[str, ...]:
     """題+概要に当たる戦域名 (``theatre:<name>``) を返す。決定論・LLM 不使用。"""
     lower = text.lower()

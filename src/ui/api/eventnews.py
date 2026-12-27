@@ -64,9 +64,7 @@ def _version_payload(
     conflicts, unknowns = split_absence_rows(latest.prompt_version, body)
     if present_indices is None:
         member_ids = [m.article_id for m in repo.list_event_members(item_id)]
-        _, present_indices = present_citation_indices(
-            getattr(latest, "source_ids", ()), member_ids
-        )
+        _, present_indices = present_citation_indices(getattr(latest, "source_ids", ()), member_ids)
     facts = clear_removed_source_indices(body.get("facts", []), present_indices)
     conflicts = clear_removed_source_indices(conflicts, present_indices)
     caveats = clear_removed_source_indices(body.get("caveats", []), present_indices)
@@ -898,9 +896,7 @@ def get_event_news(item_id: str) -> dict[str, Any]:
         "best_source_tier": record.best_source_tier,
         "first_reported_at": record.state.first_reported_at.isoformat(),
         "last_reported_at": record.state.last_reported_at.isoformat(),
-        "news": _version_payload(
-            repo, item_id, versions=versions, present_indices=present_indices
-        ),
+        "news": _version_payload(repo, item_id, versions=versions, present_indices=present_indices),
         "members": members_payload,
         # 裏取りの内訳 (媒体単位の tier 分布)。「独立 N 媒体」の中身を見せる
         "corroboration": _corroboration_payload(members_payload),

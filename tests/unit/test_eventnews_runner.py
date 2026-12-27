@@ -33,9 +33,7 @@ def _member(aid: str, *, feed_title: str, feed_url: str, ts: datetime) -> Member
 
 
 @pytest.mark.asyncio
-async def test_version_stores_source_ids(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_version_stores_source_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """_generate_version が select_members の順で source_ids を版に保存する。"""
     repo = RunHistoryRepository(db_path=tmp_path / "test.db")
     t1 = datetime(2026, 12, 27, 1, 0, tzinfo=UTC)

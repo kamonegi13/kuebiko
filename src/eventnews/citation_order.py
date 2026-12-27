@@ -42,9 +42,7 @@ def present_citation_indices(
     return ordered, present
 
 
-def clear_removed_source_indices(
-    rows: Sequence[Any], valid_indices: Collection[int]
-) -> list[Any]:
+def clear_removed_source_indices(rows: Sequence[Any], valid_indices: Collection[int]) -> list[Any]:
     """抜けた構成記事の番号を指す行の ``source_index`` を 0 (番号なし) に落とす。"""
     out: list[Any] = []
     for row in rows:

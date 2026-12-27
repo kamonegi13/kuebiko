@@ -50,9 +50,7 @@ def fit_judgment_lines(
     return FitResult(_join([body], tail), compacted, trimmed)
 
 
-def should_drop_last_item(
-    *, has_items: bool, watch_empty: bool, probe: TruncationProbe
-) -> bool:
+def should_drop_last_item(*, has_items: bool, watch_empty: bool, probe: TruncationProbe) -> bool:
     """部品の最後の項目を途中切れとして捨てるか。
 
     出力は headline_clause → items → watch_clause の順に書かれるので、途中切れなら最後の

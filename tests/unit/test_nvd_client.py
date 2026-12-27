@@ -208,13 +208,17 @@ def test_refresh_cvss_falls_back_to_cveorg_and_retries_unscored(
     cache_path = tmp_path / "nvd_cache.json"
     # 25 時間前に未採点でキャッシュされた CVE は 24h TTL 切れで再取得される
     cache_path.write_text(
-        json.dumps({"CVE-2026-99999": {"fetched_at": time.time() - 90000, "vendors": [], "products": []}}),
+        json.dumps(
+            {"CVE-2026-99999": {"fetched_at": time.time() - 90000, "vendors": [], "products": []}}
+        ),
         encoding="utf-8",
     )
     monkeypatch.setattr(nvd_client, "_CACHE_PATH", cache_path)
     monkeypatch.setattr(nvd_client, "_mem_cache", None)
     monkeypatch.setattr(nvd_client, "_MIN_FETCH_INTERVAL_SECONDS", 0.0)
-    monkeypatch.setattr(nvd_client, "_fetch_one", lambda _cve: {"vulnerabilities": [{"cve": {"metrics": {}}}]})
+    monkeypatch.setattr(
+        nvd_client, "_fetch_one", lambda _cve: {"vulnerabilities": [{"cve": {"metrics": {}}}]}
+    )
     monkeypatch.setattr(
         nvd_client,
         "_fetch_cveorg",

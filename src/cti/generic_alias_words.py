@@ -73,11 +73,11 @@ _COMMON_WORDS: frozenset[str] = frozenset(
         # 同日の横断調査: 別名「Armageddon」で地政学記事に誤帰属 (gamaredon)
         "armageddon",
         # 2026-12-19 監査: 地政学・防衛記事への誤爆を確認した一般語・略称・兵器名
-        "agenda",    # qilin の旧名 (650 行誤爆 + 非サイバー is_ransomware=1 の主因)
-        "carr",      # cyber_army_russia_reborn (人名/略称と衝突)
-        "fireant",   # mustang_panda (米陸軍 UGV / MetaKit と衝突)
-        "patchwork", # ambiguous=true 必須 (一般語 patchwork と衝突)
-        "snake",     # turla (一般語 snake と衝突)
+        "agenda",  # qilin の旧名 (650 行誤爆 + 非サイバー is_ransomware=1 の主因)
+        "carr",  # cyber_army_russia_reborn (人名/略称と衝突)
+        "fireant",  # mustang_panda (米陸軍 UGV / MetaKit と衝突)
+        "patchwork",  # ambiguous=true 必須 (一般語 patchwork と衝突)
+        "snake",  # turla (一般語 snake と衝突)
     }
 )
 

@@ -49,9 +49,8 @@ def new_article_pushes(
     """抑止されなければこの記事は push されたか (japan_watch の例外は旗 1 のときだけ数える)。"""
     if channel_push.get(channel, True):
         return True
-    return (
-        channel == japan_watch_push.JAPAN_WATCH_CHANNEL
-        and japan_watch_push.is_push_candidate(metadata=metadata, title=title, category=category)
+    return channel == japan_watch_push.JAPAN_WATCH_CHANNEL and japan_watch_push.is_push_candidate(
+        metadata=metadata, title=title, category=category
     )
 
 

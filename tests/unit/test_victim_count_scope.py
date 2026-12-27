@@ -45,6 +45,8 @@ class TestAuditRegressionSet:
     )
     def test_scoped_reads_the_victims_own_count(self, text: str, expected: int) -> None:
         assert stated_victim_count(text) == expected
+
+
 class TestScopedKeepsRealCounts:
     @pytest.mark.parametrize(
         ("text", "expected"),

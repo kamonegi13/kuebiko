@@ -32,6 +32,7 @@ from src.tools.text_utils import strip_html as _strip_html
 
 _log = get_logger(__name__)
 
+
 class TriageDecision(BaseModel):
     """1 記事の triage 結果。"""
 

@@ -47,9 +47,7 @@ def _seed_articles(repo: RunHistoryRepository, channels: list[str]) -> None:
         )
 
 
-def test_every_registry_channel_filters(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_every_registry_channel_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """SF-29: every registry channel id (including vuln/ops) filters strictly to that channel."""
     repo = RunHistoryRepository(db_path=tmp_path / "run_history.db")
     reg_channels = (

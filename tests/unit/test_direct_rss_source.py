@@ -686,9 +686,7 @@ class TestKeepFragment:
         assert a is not None
         assert a.body_text == "GCP-2026-004 Title"
 
-    def test_source_manager_preserves_keep_fragment(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_source_manager_preserves_keep_fragment(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from src.sources import source_store
         from src.ui.api import _source_manager
 
@@ -703,9 +701,7 @@ class TestKeepFragment:
             }
         ]
         monkeypatch.setattr(source_store, "load_entries", lambda _t: [dict(e) for e in entries])
-        monkeypatch.setattr(
-            source_store, "save_entries", lambda _t, es, **_kw: saved.extend(es)
-        )
+        monkeypatch.setattr(source_store, "save_entries", lambda _t, es, **_kw: saved.extend(es))
         affected, _ = _source_manager.set_folder(
             ["https://cloud.google.com/feeds/google-cloud-security-bulletins.xml"], "cloud"
         )
@@ -776,6 +772,4 @@ class TestDuplicateAndCategoryLinks:
 
         link = "https://blog.qualys.com/category/research"
         assert _pick_link({"link": link, "id": "urn:uuid:12345"}, {link: 2}) == link
-        assert (
-            _pick_link({"link": link, "id": "https://other.example/?p=1"}, {link: 2}) == link
-        )
+        assert _pick_link({"link": link, "id": "https://other.example/?p=1"}, {link: 2}) == link

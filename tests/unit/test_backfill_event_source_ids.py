@@ -11,9 +11,7 @@ from src.storage.records import ArticleRecord, RunRecord
 from src.storage.run_history import RunHistoryRepository
 
 
-def _seed_article(
-    repo: RunHistoryRepository, run_id: int, aid: str, title: str, feed: str
-) -> None:
+def _seed_article(repo: RunHistoryRepository, run_id: int, aid: str, title: str, feed: str) -> None:
     repo.add_article(
         ArticleRecord(
             run_id=run_id,
