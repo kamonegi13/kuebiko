@@ -8,6 +8,7 @@
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|
+  | (12-27) 束 0-5 の小修正一括反映: 重要度空事象の low 補完 (`DA-08`)・来歴 `prompt_version` 実値記録 (`LM-05`)・compose へ `SOURCES_CONFIG_DB`/`MODEL_TIERS_CONFIG_DB` と readonly へ `TRANSLATE_FIDELITY_GATE` 追加 (`FL-03`/`FL-15`)・旗 0 時の v7 以前相違行非表示 (`CT-02`)・国不明の分離集計 (`CT-01(a)`)・日先英語日付の根拠容認 (`CT-13`)・Spotlight 題名の識別子分断防止 (`CT-14`)・ループ和訳の保存拒否 (`CT-15`)・ハイフン付き版番号の分割抑止 (`CT-06(a)`/`IN-12`)・台帳低確度矛盾の保持と矛盾文除去 (`CT-10`)・`rss_carryover` 監査行削除 (`JB-23`) | コミットを revert して再配備。DB 補正は `_backup_empty_events_20261227` / `_backup_event_importance_20261227` / `_backup_decision_mismatch_20261227` / `_backup_body_ja_ct15` から復元 |
   | (12-27) 台帳開設の E2 根拠除外にオフスイッチ `LEDGER_SEED_E2` (既定 1) を復活し、無効化していた `LEDGER_SEED_PROBE` を置換。`ledger_seed_probe_shadow` の記録に `e2_applied` と `claim` を追加 (FL-01) | `LEDGER_SEED_E2=0` |
   | (12-25) サイトに明示的に拒否された (「Sorry, you have been blocked」) 記事への対応 (`tools/host_block.py`): ① ブラウザ取得が拒否画面の文を「成功」で返して feed の概要への代替を塞いでいた不具合を修正 ② 3 回続けて拒否された host は遮断中とし、以後は触らず 3 時間ごとに 1 記事だけ (素の取得、だめならブラウザ取得) で確かめる (状態は `data/host_block_state.json`) ③ 理由 `host_blocked` (遮断中) / `access_denied` (その記事だけの拒否) の記事は feed の概要で要約する (定型文を除いて 80 字以上。薄い本文の字数の関門は当てず、`THIN_BODY_PROBE` は当てる) ④ `host_blocked` は再取得の試行回数を使わず、解除後に全文化する | コミットを revert。1 host だけ通常に戻すなら状態ファイルからその host を消す |
   | LLM の TTP は本文で裏付けられるものだけ (`cti/ttp_evidence`、Opus 盲検で精度 0.31→0.70) | `TTP_EVIDENCE_GATE=shadow` / `off` |

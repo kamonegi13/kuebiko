@@ -48,10 +48,10 @@
 | JB-20 | 復旧の見張りは interval とチェーンを見ない | MEDIUM・S | M2、M3 |  | [jobs](jobs.md) |
 | JB-21 | 停止中の公開の書き出し・配信の失敗が host のログだけにある | LOW・- | host 台帳 HO-12 が持ち主 |  | [jobs](jobs.md) |
 | JB-22 | ransomware.live の取得失敗が「成功・0 件」になる | MEDIUM・S | M2 |  | [jobs](jobs.md) |
-| JB-23 | 消した仕組みの fill-rate の行が残り、週次監査が「沈黙」と出す | LOW・S | なし |  | [jobs](jobs.md) |
-| FL-01 | `LEDGER_SEED_PROBE` が何も切り替えず、E2 が止められない | HIGH・S (修正) と M (測定) | なし。M1 より先に単独で入れる | 要 | [flags](flags.md) |
+| JB-23 | 消した仕組みの fill-rate の行が残り、週次監査が「沈黙」と出す | LOW・S | なし |  | [jobs](jobs.md) (済: 5bb9ff29, 配備済 2026-12-27) |
+| FL-01 | `LEDGER_SEED_PROBE` が何も切り替えず、E2 が止められない | HIGH・S (修正) と M (測定) | なし。M1 より先に単独で入れる | 要 | [flags](flags.md) (修正・配備済: 8e9f45ed; 測定は 4-3, 期日 2027-01-15) |
 | FL-02 | 文書の戻し方 `PIR_DRIVEN_TRIAGE=0` が効かない | HIGH・S (文書) と M (掃除) | テストは M1 と M11 |  | [flags](flags.md) (済: 45e3b482, 8394e5d1) |
-| FL-03 | 52 の旗が container に渡らない | HIGH・M | M1 | 要 | [flags](flags.md) |
+| FL-03 | 52 の旗が container に渡らない | HIGH・M | M1 | 要 | [flags](flags.md) (急ぎ 2 行済: d1cc2c2c; 全体は 2-1) |
 | FL-04 | 走査器が 4 種類の読み方を見落とす | MEDIUM・M | M1 |  | [flags](flags.md) |
 | FL-05 | 日次の drift 警告の大半が誤り | MEDIUM・S | なし。M1 より先に単独で入れる |  | [flags](flags.md) |
 | FL-06 | `EVENTNEWS_STALE_REGEN=1` に判定の記録がない | MEDIUM・S | なし | 要 | [flags](flags.md) |
@@ -63,7 +63,7 @@
 | FL-12 | DB を失うと撤去済みの設定が入る | MEDIUM・M | なし (復元の練習は M5) | 要 | [flags](flags.md) |
 | FL-13 | コードの既定が出荷の挙動と違う | LOW・M (M1 の 6 に含む) | M1、FL-08 |  | [flags](flags.md) |
 | FL-14 | 読まれるが何も変えない旗が 2 つある | LOW・S | M1 の 6 より前 | 要 | [flags](flags.md) |
-| FL-15 | readonly で実行される翻訳が本番と違う旗で動く | MEDIUM・S | なし (M1 の 6 で恒久に直る) |  | [flags](flags.md) |
+| FL-15 | readonly で実行される翻訳が本番と違う旗で動く | MEDIUM・S | なし (M1 の 6 で恒久に直る) |  | [flags](flags.md) (手順1済: 110dbdb1, 配備済 2026-12-27) |
 | DA-01 | `axes_evidence` が常に `{}` で、2 画面が空のまま | HIGH・M | なし | 要 | [data](data.md) |
 | DA-02 | 地政学の救済の shadow が積まれるだけで判定されない | MEDIUM・S | JB-14 (毎時の段の撤去)。再 triage の skip は LM-08。 |  | [data](data.md) |
 | DA-03 | severity_c shadow の指標 (修正済み) | LOW・S | なし |  | [data](data.md) |
@@ -71,7 +71,7 @@
 | DA-05 | 止まった書き手の指標・API・表が残る | LOW・M | DA-02、DA-04、FL-11 (旗と登録の側) | 要 | [data](data.md) |
 | DA-06 | 事象ニュースの日付・根拠の欄が保存で落ちる | MEDIUM・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) |
 | DA-07 | entity を書いた時刻で窓を切る | MEDIUM・M | M9 |  | [data](data.md) |
-| DA-08 | low だけの事象の重要度が空になる | HIGH・S | なし (AN-11 はこの節を参照) |  | [data](data.md) |
+| DA-08 | low だけの事象の重要度が空になる | HIGH・S | なし (AN-11 はこの節を参照) |  | [data](data.md) (済: 97bac3c6, 移行済 2026-12-27) |
 | DA-09 | 書くだけで読まれないデータ | MEDIUM・M | M10 | 要 | [data](data.md) |
 | DA-10 | 事象の根を 1 段しかたどらない | MEDIUM・S | M9 |  | [data](data.md) |
 | DA-11 | 分割の後も分割前の本文が出る | MEDIUM・M | なし |  | [data](data.md) |
@@ -80,14 +80,14 @@
 | DA-14 | 不在の行が食い違いとして書き出される | MEDIUM・S | なし | 要 | [data](data.md) |
 | DA-15 | `article_id` が一意でない | LOW・S | M9 |  | [data](data.md) |
 | DA-16 | 使われない列 | LOW・M | M9 (束の後が楽) | 要 | [data](data.md) |
-| DA-17 | メンバーの無い事象 3 件 | LOW・S | なし (DA-08 の前) |  | [data](data.md) |
-| DA-18 | 決定の記録と実体の食い違い 1 件 | LOW・S | DA-24 (同じ原因) | 要 | [data](data.md) |
+| DA-17 | メンバーの無い事象 3 件 | LOW・S | なし (DA-08 の前) |  | [data](data.md) (済: 2026-12-27) |
+| DA-18 | 決定の記録と実体の食い違い 1 件 | LOW・S | DA-24 (同じ原因) | 要 | [data](data.md) (印済: 2026-12-27; 点検確認は 2-2 後) |
 | DA-19 | Web の朝夕ブリーフに速報の節と別チャンネルの行が無い | HIGH・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) |
 | DA-20 | 状況総括の留保が brief に来ない | LOW・S | DA-19 (同じ画面) | 要 | [data](data.md) |
 | DA-21 | 記事の処理で落ちる構造の値 | LOW・S | なし | 要 | [data](data.md) |
 | DA-22 | 同じ記事の複数行を文字列の MAX で畳む | LOW・S | M9 |  | [data](data.md) |
 | DA-23 | 配信しなかった重複が投稿件数に入る | LOW・S | M9 | 要 | [data](data.md) |
-| DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) |
+| DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (変更3済: 7356b5a3; 24h 確認は 12-28+) |
 | SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
 | SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
 | SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) |
@@ -127,7 +127,7 @@
 | LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | MEDIUM・S | M8 |  | [models](models.md) |
 | LM-03 | 他の feed の SIR タグ率の低下は構成の違いで説明できる | LOW・S | なし |  | [models](models.md) |
 | LM-04 | pir_daily_focus が短くなった (意図どおり) | LOW・- | なし |  | [models](models.md) |
-| LM-05 | 事象ニュースの prompt_version の記録が常に v6 | MEDIUM・S | なし (M8 より先に出せる) |  | [models](models.md) |
+| LM-05 | 事象ニュースの prompt_version の記録が常に v6 | MEDIUM・S | なし (M8 より先に出せる) |  | [models](models.md) (済: 28336bb5, 配備済 2026-12-27) |
 | LM-06 | synthesis_render の来歴が「送っていない prompt」。編集できる rubric が効かない | MEDIUM・M | M8 | 要 | [models](models.md) |
 | LM-07 | 本番が通らない版の分岐の残り | LOW・M | LM-05、LM-06 |  | [models](models.md) |
 | LM-08 | 平たい地政学の再判定がほとんど何も救わない | MEDIUM・S | data DA-02 (影の記録の削除)、jobs JB-14 (段の削除) | 要 | [models](models.md) |
@@ -146,7 +146,7 @@
 | AN-08 | 問いの SIR 欄が定義でなく証拠のタグから来る | MEDIUM・S | なし | 要 | [analysis](analysis.md) |
 | AN-09 | 台帳・事象・総括が同じ記事を別々に数える | MEDIUM・S/M/L (3 作業) | M9 |  | [analysis](analysis.md) |
 | AN-10 | 面ごとに時刻の錨と重複の扱いが違う | MEDIUM・M | M9(c) (data) |  | [analysis](analysis.md) |
-| AN-11 | 重要度が空の事象 | LOW・S | DA-08 (data が仕様を持つ) |  | [analysis](analysis.md) |
+| AN-11 | 重要度が空の事象 | LOW・S | DA-08 (data が仕様を持つ) |  | [analysis](analysis.md) (DA-08 で済: 97bac3c6, 2026-12-27) |
 | AN-12 | 材料不足の SIR の Spotlight が古いまま最新に見える | MEDIUM・S | なし |  | [analysis](analysis.md) |
 | AN-13 | 生成物ごとの関門がそろっていない | MEDIUM・M (登録簿) + 各 S | content M13 の土台 (新しい検査器の枠は content が持つ)。事象ニュース・要約・Spotlight・台帳の content の検査器は M13 の移行の順 4 でこの登録簿に書き込む |  | [analysis](analysis.md) |
 | AN-14 | 旗が登録簿と違う・効かない | MEDIUM・S | FL-05/06/07 (flags が持つ) |  | [analysis](analysis.md) |
@@ -157,21 +157,21 @@
 | AN-19 | entity_type `malware_type` の読み手 | LOW・対応なし |  |  | [analysis](analysis.md) |
 | AN-20 | 事象の統合の拒否 (被害組織の食い違い) が半分近く誤る | MEDIUM・S | なし | 要 | [analysis](analysis.md) |
 | AN-21 | 台帳の自動割当が関門を通らずに証拠になる | HIGH・S | なし | 要 | [analysis](analysis.md) |
-| CT-01 | 国内企業の被害が「海外」に数えられ、傾向の文が誤る | HIGH・M | JB-10 (拒否記事の補完。`briefing.py` :1062-1065 を持つ) | 要 | [content](content.md) |
-| CT-02 | 「媒体の食い違い」に、食い違いでない行が出る | HIGH・S | なし (STIX とグラフは DA-14) | 要 | [content](content.md) |
+| CT-01 | 国内企業の被害が「海外」に数えられ、傾向の文が誤る | HIGH・M | JB-10 (拒否記事の補完。`briefing.py` :1062-1065 を持つ) | 要 | [content](content.md) ((a)済: 5650f3ee, 配備済; (b)は 4-1) |
+| CT-02 | 「媒体の食い違い」に、食い違いでない行が出る | HIGH・S | なし (STIX とグラフは DA-14) | 要 | [content](content.md) (済: 77595720, 配備済 2026-12-27) |
 | CT-03 | 事象ニュースが、古くなった事実を今の状態として書く | HIGH・M | M13 |  | [content](content.md) |
 | CT-04 | 向きや主体が逆の文が、すべての関門を通る | HIGH・M | なし (`src/semantic_gates/` を使う) | 要 | [content](content.md) |
 | CT-05 | 記事に誤った被害者と主体が付く | HIGH・M | AN-01 (`victim_org` を重複判定に使う側) |  | [content](content.md) |
-| CT-06 | 版の番号が途中で切れる | HIGH・S | なし |  | [content](content.md) |
+| CT-06 | 版の番号が途中で切れる | HIGH・S | なし |  | [content](content.md) ((a)済: f9a59d26, 配備済 2026-12-27) |
 | CT-07 | 別々の出来事が 1 つの話になる | HIGH・S | M13、DA-01 系の群化は analysis が持つ |  | [content](content.md) |
 | CT-08 | 記事自身の意見が、書かれた組織の発言になる | MEDIUM・実装なし | なし | 要 | [content](content.md) |
 | CT-09 | 日付の役割の誤りと、根拠のない注記 | MEDIUM・S | M13、M8、CT-13 | 要 | [content](content.md) |
-| CT-10 | 常設の問いの答えが、書き直しの後で自分と矛盾する | MEDIUM・S | なし |  | [content](content.md) |
+| CT-10 | 常設の問いの答えが、書き直しの後で自分と矛盾する | MEDIUM・S | なし |  | [content](content.md) (コード配備済: eed34d2a; 7 日後確認 2027-01-03+) |
 | CT-11 | Spotlight が情報の出所を誤る | LOW・実装なし | IN-08 |  | [content](content.md) |
 | CT-12 | 同じ語をくり返す見出しと、モデルの独り言が配信された | MEDIUM・S | M13 |  | [content](content.md) |
-| CT-13 | 日が先に来る英語の日付を、根拠なしと判定する | MEDIUM・S | なし (CT-09 の前提) |  | [content](content.md) |
-| CT-14 | Spotlight の但し書きが、題を識別子の途中で切る | MEDIUM・S | なし |  | [content](content.md) |
-| CT-15 | 同じ語を延々とくり返す訳文が保存され、表示される | MEDIUM・S | なし |  | [content](content.md) |
+| CT-13 | 日が先に来る英語の日付を、根拠なしと判定する | MEDIUM・S | なし (CT-09 の前提) |  | [content](content.md) (済: 9e15282b, 配備済 2026-12-27) |
+| CT-14 | Spotlight の但し書きが、題を識別子の途中で切る | MEDIUM・S | なし |  | [content](content.md) (済: 6fe14b07, 配備済 2026-12-27) |
+| CT-15 | 同じ語を延々とくり返す訳文が保存され、表示される | MEDIUM・S | なし |  | [content](content.md) (済: a726cc11, 移行済 2026-12-27) |
 | CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) |
 | IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) |
 | IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) |
@@ -184,7 +184,7 @@
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) |
 | IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
 | IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
-| IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) |
+| IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) (試験済: f9a59d26) |
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
 | IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) |
 | IN-15 | 見出しと要点が、自分の事実の行と矛盾しないかを問う (影) | MEDIUM・S | V20。`src/semantic_gates/`。型: 読み違い |  | [inducement](inducement.md) |
@@ -205,8 +205,8 @@
 | IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) |
 | IS-13 | 教師の固定部が本番の今の prompt と違う step がある | MEDIUM・M | LM-10　型: I8 |  | [inducement_steps](inducement_steps.md) |
 | RP-01 | main のテストが赤い | HIGH・M | M12 の隔離 |  | [repo](repo.md) (済: 9fe4be33, e9827b18, 321162ce) |
-| RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) (済: 9ee01807 / 配備は 0-5) |
-| RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) (済: 9550abf6 / 配備は 0-5) |
+| RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) (済: 9ee01807, 配備済 2026-12-27) |
+| RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) (済: 9550abf6, 配備済 2026-12-27) |
 | RP-04 | 自動の関門が無い | HIGH・M | RP-01, 05-08 | 要 | [repo](repo.md) |
 | RP-05 | テストが外部と通信する | MEDIUM・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
 | RP-06 | テストが git 管理外の data に依存 | MEDIUM・S | なし |  | [repo](repo.md) (済: d830eb0a) |
@@ -226,6 +226,6 @@
 | RP-20 | source の文字列を調べる test | MEDIUM・S | M11 gates |  | [repo](repo.md) |
 | RP-21 | テストが docker を動かし data/ に書く | LOW・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
 | RP-22 | 利用者の判断待ちが散らばる | LOW・S | 全台帳 |  | [repo](repo.md) |
-| RP-23 | 充足率の監視 2 本が 12-23 から母集団 0 で止まっている | HIGH・S | なし |  | [repo](repo.md) (済: f34ca3e4 / 配備は 0-5) |
+| RP-23 | 充足率の監視 2 本が 12-23 から母集団 0 で止まっている | HIGH・S | なし |  | [repo](repo.md) (済: f34ca3e4, 配備済 2026-12-27; 週次確認待ち) |
 | RP-24 | 運用の文書の記述が実装と違う | MEDIUM・M | FL-01, FL-02, RP-10 |  | [repo](repo.md) |
 | RP-25 | 公開リポの commit に個人のメールアドレスが入っている | MEDIUM・S | なし | 要 | [repo](repo.md) |
