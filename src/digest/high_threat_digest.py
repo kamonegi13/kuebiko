@@ -143,8 +143,8 @@ _CATEGORY_JA: dict[str, str] = {
 
 #: 事象の統合 (merged_into) をたどる最大段数 (実測の最大は 2-3 段)
 _MERGE_HOPS = 6
-#: 別チャンネルへ流れた件数を数える投稿先 (薄い日の補足行用)
-OTHER_CHANNELS: tuple[str, ...] = ("alert", "japan_watch")
+#: 別チャンネルへ流れた件数を数える投稿先 (薄い日の補足行用。SF-29: vuln を含める)
+OTHER_CHANNELS: tuple[str, ...] = ("alert", "vuln", "japan_watch")
 
 
 def _in_clause(values: Sequence[str]) -> str:

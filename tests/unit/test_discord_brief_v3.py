@@ -102,14 +102,14 @@ class TestNoFragments:
 
 class TestOtherChannels:
     def test_thin_day_adds_other_channel_line(self) -> None:
-        p = _payload([_item(0, "t")], other_channels={"alert": 3, "japan_watch": 8})
+        p = _payload([_item(0, "t")], other_channels={"alert": 3, "vuln": 4, "japan_watch": 8})
         out = db.compose_evening(p, base_url=BASE).text
-        assert "別のチャンネル: alert 3 件・日本関連の注視 8 件" in out
+        assert "別のチャンネル: 即応 3 件・脆弱性 4 件・日本関連 8 件" in out
 
     def test_zero_parts_omitted(self) -> None:
         p = _payload([_item(0, "t")], other_channels={"alert": 0, "japan_watch": 2})
         out = db.compose_morning(p, base_url=BASE).text
-        assert "別のチャンネル: 日本関連の注視 2 件" in out and "alert" not in out
+        assert "別のチャンネル: 日本関連 2 件" in out and "即応" not in out
 
     def test_not_shown_on_busy_day_or_when_nothing(self) -> None:
         busy = _payload(
@@ -213,7 +213,7 @@ class TestCollectors:
         counts = collect_other_channel_counts(
             lookback_hours=24, now=datetime(2026, 10, 22, tzinfo=UTC), db_path=tmp_path / "e.db"
         )
-        assert counts == {"alert": 0, "japan_watch": 0}
+        assert counts == {"alert": 0, "vuln": 0, "japan_watch": 0}
 
 
 class TestTitleChoice:
