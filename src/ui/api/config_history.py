@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from src.logging_config import get_logger
 from src.storage import config_store
@@ -45,6 +45,7 @@ _KNOWN_KEYS: dict[str, str] = {
     "summarizer_rubric": "記事要約プロンプトの判定基準",
     "standing_questions": "常設情報要求 (昇格した問い)",
     "news_views": "ニュースの絞り込みビュー (利用者保存)",
+    "job_schedules": "ジョブ計画",
     # 層分けの一般化 (2026-08-20): block 方式のプロンプトは registry から自動登録する
     # (プロンプト追加のたびにここへ 1 行足す手作業と、その漏れを無くす)。
 }
@@ -178,8 +179,29 @@ def get_config_version_value(key: str, version: int) -> dict[str, Any]:
     return {"key": key, "version": version, "value": value}
 
 
+def _validate_revert_value(key: str, value: Any) -> None:
+    """revert 保存前に構造を検証する (破損版の復元でランタイムを壊さない)。"""
+    if key != "job_schedules":
+        return
+    if not isinstance(value, list):
+        raise HTTPException(
+            status_code=400,
+            detail="job_schedules の形式が不正です (配列が必要です)",
+        )
+    from src.scheduler.job_registry import JobDef
+
+    for idx, entry in enumerate(value):
+        try:
+            JobDef.model_validate(entry)
+        except ValidationError as e:
+            raise HTTPException(
+                status_code=400,
+                detail=f"job_schedules[{idx}] の検証に失敗しました: {e}",
+            ) from e
+
+
 @config_history_api.post("/{key}/revert")
-def revert_config(key: str, req: RevertRequest) -> dict[str, Any]:
+def revert_config(request: Request, key: str, req: RevertRequest) -> dict[str, Any]:
     """指定 version の値を新 version として保存し直す (= 巻き戻し) + cache 無効化。
 
     過去の値をそのまま append するため履歴は失われない (revert も 1 版として残る)。
@@ -189,11 +211,30 @@ def revert_config(key: str, req: RevertRequest) -> dict[str, Any]:
     value = config_store.get_config_version(key, req.version)
     if value is None:
         raise HTTPException(status_code=404, detail=f"version {req.version} が存在しません: {key}")
+    _validate_revert_value(key, value)
     new_version = config_store.save_config(
         key,
         value,
         note=f"v{req.version} へ巻き戻し",
     )
     _invalidate(key)
+    resp: dict[str, Any] = {
+        "reverted": True,
+        "key": key,
+        "from_version": req.version,
+        "new_version": new_version,
+    }
+    if key == "job_schedules":
+        scheduler = getattr(request.app.state, "scheduler", None)
+        if scheduler is not None:
+            from src.scheduler.job_registry import apply_job_registry, load_jobs
+
+            try:
+                apply_job_registry(scheduler, load_jobs())
+            except Exception as e:  # noqa: BLE001 — revert 自体は保存済みのため状態だけ返す
+                _log.warning("job_registry_apply_failed", error=str(e))
+                resp["applied"] = False
+            else:
+                resp["applied"] = True
     _log.info("config_reverted", key=key, from_version=req.version, new_version=new_version)
-    return {"reverted": True, "key": key, "from_version": req.version, "new_version": new_version}
+    return resp
