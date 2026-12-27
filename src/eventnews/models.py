@@ -178,6 +178,7 @@ class ItemState:
     importance: str
     current_version: int
     member_ids: tuple[str, ...]
+    best_level: int | None = None
 
 
 @dataclass(frozen=True)

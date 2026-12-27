@@ -155,11 +155,16 @@ def _should_generate(item: _LiveItem, selected: Sequence[MemberArticle]) -> bool
     (2026-08-23 実測)。1 件のみ (単独報) は、公開面と同じ ``high`` かつ本文が
     ``_SOLO_MIN_BODY_CHARS`` 以上のものに限る。2 件以上は従来どおり無条件。
     """
+    from src.cti.importance_tier import tier_consumer_enabled
+
     if not selected:
         return False
     if len(selected) >= 2:
         return True
-    if item.snapshot.importance != _SOLO_MIN_IMPORTANCE:
+    solo_high = item.snapshot.importance == _SOLO_MIN_IMPORTANCE or (
+        tier_consumer_enabled("solo") and item.snapshot.best_level == 1
+    )
+    if not solo_high:
         return False
     return len(selected[0].body or "") >= _SOLO_MIN_BODY_CHARS
 

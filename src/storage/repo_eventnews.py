@@ -151,6 +151,11 @@ def _row_to_event_item(row: Any, member_ids: tuple[str, ...]) -> EventItemRecord
     assert last is not None
     assert created is not None
     assert updated is not None
+    raw_best: Any = None
+    try:
+        raw_best = row["best_level"]
+    except (KeyError, IndexError):
+        raw_best = None
     state = ItemState(
         item_id=str(row["id"]),
         first_reported_at=first,
@@ -159,6 +164,7 @@ def _row_to_event_item(row: Any, member_ids: tuple[str, ...]) -> EventItemRecord
         importance=str(row["importance"] or ""),
         current_version=int(row["current_version"] or 0),
         member_ids=member_ids,
+        best_level=(int(raw_best) if raw_best is not None else None),
     )
     return EventItemRecord(
         state=state,

@@ -295,19 +295,26 @@ SOLO_PENDING_DAYS = 7
 
 
 def _is_pending_candidate(state: ItemState) -> bool:
-    """複数報、または直近の high の単独報 (本文の長さは本文を読んだ後で判定する)。"""
+    """複数報、または直近の high (solo 有効時は best_level=1 も) の単独報。"""
+    from src.cti.importance_tier import tier_consumer_enabled
+
     if len(state.member_ids) >= 2:
         return True
-    if len(state.member_ids) != 1 or state.importance != SOLO_MIN_IMPORTANCE:
+    solo_high = state.importance == SOLO_MIN_IMPORTANCE or (
+        tier_consumer_enabled("solo") and state.best_level == 1
+    )
+    if len(state.member_ids) != 1 or not solo_high:
         return False
     return state.last_reported_at >= datetime.now(UTC) - timedelta(days=SOLO_PENDING_DAYS)
 
 
 def _should_generate_solo(state: ItemState, textual: Sequence[MemberArticle]) -> bool:
-    return (
-        state.importance == SOLO_MIN_IMPORTANCE
-        and len(textual[0].body or "") >= SOLO_MIN_BODY_CHARS
+    from src.cti.importance_tier import tier_consumer_enabled
+
+    solo_high = state.importance == SOLO_MIN_IMPORTANCE or (
+        tier_consumer_enabled("solo") and state.best_level == 1
     )
+    return solo_high and len(textual[0].body or "") >= SOLO_MIN_BODY_CHARS
 
 
 def pending_items(repo: RunHistoryRepository) -> list[tuple[ItemState, list[MemberArticle]]]:
