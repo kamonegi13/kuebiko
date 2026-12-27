@@ -12,6 +12,8 @@ import {
 } from "../shared";
 import { vocabLabel } from "../../../hooks/useVocab";
 import { TruncatedNote } from "../../../components/TruncatedNote";
+import { POSTURE_CONF_TONE } from "../../../components/jpci/Badges";
+import type { SynthesisOverall, SynthesisOverallDelta } from "../../../api/types";
 
 // ── システム状態 (ops、降格) ──
 export function StatusStripWidget() {
@@ -65,21 +67,102 @@ export function StatusStripWidget() {
   );
 }
 
-// ── 現況評価 (synthesis headline) ──
+// ── 現況評価 (ダッシュボード向けの凝縮サマリ) ──
+// 脅威状況ページと同じ tradecraft.overall_assessment を SSoT としつつ、
+// 枠を重ねないフラット様式に圧縮 (1 行指標・前期比チップ最大 2 件・新規主体要約・要点 1 行)。
+function dashDeltaArrow(direction: SynthesisOverallDelta["direction"]): string {
+  if (direction === "up") return "↑";
+  if (direction === "down") return "↓";
+  return "→";
+}
+
+function dashTopSummary(ov: SynthesisOverall): string {
+  if (ov.total === 0) return "動いた事案なし";
+  if (ov.top_patterns.length === 0) return "まとまりなし";
+  if (ov.top_patterns.length === 1) {
+    const p = ov.top_patterns[0];
+    return `${p.label} ${p.count}`;
+  }
+  return `${ov.top_patterns.map((p) => p.label).join("・")} 各 ${ov.top_patterns[0].count}`;
+}
+
+function dashNewEntitiesLabel(ov: SynthesisOverall): string {
+  const names = ov.new_entities.map((e) => e.label);
+  if (names.length === 0) return "";
+  if (names.length <= 2) return names.join("・");
+  return `${names.slice(0, 2).join("・")} ほか ${names.length - 2}`;
+}
+
 export function StandingAssessmentWidget({ config }: WidgetProps) {
   // 対象期間は概観の共有窓に連動 (24h→日次 / 7日→週次 / 30・90日→月次)。
-  // 遷移先も同じ写像で period_type を渡し、widget の表示と着地画面を一致させる。
+  // 遷移先は daily/weekly なら統合先の「脅威状況」へ直行し、表示と着地画面を一致させる。
   const period = synthesisPeriodForWindow(useWidgetWindow(config));
   const { data, isError } = useQuery({ queryKey: ["dash-synthesis", period], queryFn: () => api.synthesis(period), refetchInterval: 5 * 60_000 });
+  const ov = data?.tradecraft?.overall_assessment;
+  const href = period === "monthly" ? `${INTEL}#period_type=monthly` : `/app/threat-situation?period=${period}`;
+  const linkLabel = period === "monthly" ? "状況総括 全文 →" : "脅威状況 →";
+  const newEntText = ov ? dashNewEntitiesLabel(ov) : "";
+
   return (
-    <WidgetCard title="現況評価" href={`${INTEL}#period_type=${period}`} linkLabel="状況総括 全文 →">
+    <WidgetCard title="現況評価" href={href} linkLabel={linkLabel}>
       {isError ? (
         <WidgetError />
       ) : !data || !data.has_data || !data.latest ? (
         <Empty>{vocabLabel("period_type", period)}の状況総括はまだありません。</Empty>
+      ) : ov ? (
+        <div className="space-y-2">
+          {/* 1 行サマリ: 確度バッジ + 主要数値 + 前期比チップ (最大 2) + 新規主体要約 */}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[12.5px]">
+            {ov.confidence && (
+              <span
+                title="帰属・見立ての確度中央値"
+                className={`px-1.5 py-px rounded border text-[11px] font-semibold whitespace-nowrap ${
+                  POSTURE_CONF_TONE[ov.confidence] ?? "border-border-subtle text-fg-subtle"
+                }`}
+              >
+                {vocabLabel("confidence", ov.confidence)}
+              </span>
+            )}
+            <span className="text-fg-muted tnum">
+              動いた事案 <strong className="text-fg font-bold">{ov.total}</strong> 件
+            </span>
+            <span className="text-fg-subtle">·</span>
+            <span className="text-fg-muted tnum">
+              日本 <strong className="text-fg font-bold">{ov.japan}</strong> 件
+              {ov.japan_s3 > 0 && <span className="ml-1 text-[11.5px] text-fg-subtle">(S3 {ov.japan_s3})</span>}
+            </span>
+            <span className="text-fg-subtle hidden sm:inline">·</span>
+            <span className="text-fg-muted tnum">
+              最多 <span className="text-fg font-medium">{dashTopSummary(ov)}</span>
+            </span>
+            {ov.deltas.slice(0, 2).map((d) => (
+              <span
+                key={d.label}
+                className="rounded border border-border-subtle bg-surface-2 px-1.5 py-px text-[11.5px] text-fg-muted tnum"
+              >
+                {d.label} <strong className="text-fg font-semibold">{d.previous}→{d.current} {dashDeltaArrow(d.direction)}</strong>
+              </span>
+            ))}
+            {newEntText && (
+              <span className="text-[11.5px] text-fg-subtle">
+                新規主体: <span className="text-fg-muted">{newEntText}</span>
+              </span>
+            )}
+          </div>
+
+          {/* 2 行目: 定性要点 1 行 (無い場合は重複を避けて省略) */}
+          {ov.pattern_note && (
+            <p className="m-0 text-fg text-[14px] leading-snug line-clamp-2">{ov.pattern_note}</p>
+          )}
+
+          {/* メタ行 */}
+          <div className="text-[12px] text-fg-subtle tnum">
+            {vocabLabel("period_type", data.period_type)} · {formatJstCompact(data.latest.generated_at)} 生成 · {data.latest.article_count} 件分析
+          </div>
+        </div>
       ) : (
         <div className="space-y-1.5">
-          <div className="text-fg font-semibold text-[15px] leading-snug">{data.latest.headline || "(見出しなし)"}</div>
+          <div className="text-fg font-semibold text-[15px] leading-snug line-clamp-3">{data.latest.headline || "(見出しなし)"}</div>
           <div className="text-[13px] text-fg-subtle">
             {vocabLabel("period_type", data.period_type)} · {formatJstCompact(data.latest.generated_at)} 生成 · {data.latest.article_count} 件分析
           </div>

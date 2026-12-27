@@ -286,6 +286,8 @@ export interface Tradecraft {
   forecast_scorecard?: { claim: string; verdict: string; reason: string }[];
   // 証拠駆動 synthesis (SYNTHESIS_GROUNDED) の canonical estimate (ACH/証拠/確度のトレーサビリティ)
   grounded_estimate?: GroundedEstimate;
+  // 冒頭総括の構造化データ (SYNTHESIS_OVERALL_ASSESSMENT=1)。脅威状況とダッシュボードで共有。
+  overall_assessment?: SynthesisOverall;
 }
 
 export interface GroundedEvidence {

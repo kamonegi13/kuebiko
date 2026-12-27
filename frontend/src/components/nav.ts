@@ -222,7 +222,7 @@ export const BOTTOM_NAV: NavLink[] = [
   { href: "/app", mirror: true, label: "ホーム", Icon: LayoutDashboard, exact: ["/app", "/app/"], prefixes: ["/app/dashboard"] },
   // モバイルの主導線も事象ニュース (読む画面)。記事一覧はメニューから辿る。
   { href: "/app/eventnews", mirror: true, label: "事象ニュース", Icon: Newspaper, prefixes: ["/app/eventnews"] },
-  { href: "/app/threat-situation", mirror: true, label: "情勢", Icon: Scale, prefixes: ["/app/threat-situation", "/app/intel", "/app/questions", "/app/pir"] },
+  { href: "/app/threat-situation", mirror: true, label: "脅威状況", Icon: Scale, prefixes: ["/app/threat-situation", "/app/intel", "/app/questions", "/app/pir"] },
   { href: "/app/map", mirror: true, label: "マップ", Icon: Map, prefixes: ["/app/map"] },
 ];
 
