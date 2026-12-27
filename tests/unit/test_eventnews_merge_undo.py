@@ -180,3 +180,19 @@ class TestUndoMerge:
 
         a = repo.get_event_item("ev-a")
         assert a is not None and a.state.importance == "medium"
+
+    def test_undone_pair_is_not_replanned(self, repo: RunHistoryRepository) -> None:
+        from src.eventnews.merge import MergeLink, groups_from_links
+
+        _merge(repo)
+        undo_merge(repo, "ev-b", reason="split", now=_NOW, load_members=_fake_loader)
+
+        undone = frozenset(repo.list_undone_merge_pairs())
+        assert ("ev-a", "ev-b") in undone
+        got = groups_from_links(
+            item_of={"x1": "ev-a", "y1": "ev-b"},
+            first_seen={"ev-a": "1", "ev-b": "2"},
+            links=[MergeLink("ev-a", "ev-b", (("x1", "y1"),))],
+            cannot_link=undone,
+        )
+        assert got == []
