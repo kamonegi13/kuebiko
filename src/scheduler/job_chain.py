@@ -24,11 +24,12 @@ from dataclasses import dataclass
 
 import structlog
 
+from src.scheduler.job_outcome import JobOutcome, outcome_from_result
 from src.scheduler.job_running import running_slot
 
 _log = structlog.get_logger(__name__)
 
-RecordFn = Callable[[str, str, str], None]
+RecordFn = Callable[[str, JobOutcome, str], None]
 MarkStartFn = Callable[[str], None]
 
 
@@ -45,6 +46,7 @@ class ChainResult:
     failed: tuple[str, ...]
     elapsed_seconds: float
     skipped: tuple[str, ...] = ()
+    outcomes: tuple[tuple[str, JobOutcome], ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -58,16 +60,19 @@ async def run_chain(
     record: RecordFn,
     mark_start: MarkStartFn | None = None,
 ) -> ChainResult:
-    """段を直列に実行し、段ごとの成否と所要を記録する。"""
+    """段を直列に実行し、段ごとの JobOutcome と所要を記録する。"""
     failed: list[str] = []
     skipped: list[str] = []
+    outcomes: list[tuple[str, JobOutcome]] = []
     started = time.monotonic()
     for step in steps:
         async with running_slot(step.job_id) as acquired:
             if not acquired:
-                # 手動実行などで同じ段が走っている。記録は走っている側が書くので上書きしない
                 skipped.append(step.job_id)
+                skip_outcome = JobOutcome("skipped", reason="already_running")
+                outcomes.append((step.job_id, skip_outcome))
                 _log.warning("job_chain_step_skipped_running", chain=chain_id, step=step.job_id)
+                record(step.job_id, skip_outcome, f"chain={chain_id} skipped=already_running")
                 continue
             if mark_start is not None:
                 try:
@@ -75,23 +80,36 @@ async def run_chain(
                 except Exception as e:  # noqa: BLE001 — 表示用の記録で段を止めない
                     _log.warning("job_chain_mark_start_failed", step=step.job_id, error=str(e))
             try:
-                status, detail, elapsed = await _run_step(step)
+                outcome, detail, elapsed = await _run_step(step)
             except BaseException:
                 # 中断 (シャットダウン等) でも記録を書く。書かないと mark_start の running が
                 # 次の起動まで残り、画面が「実行中」のままになる (2026-09-26 レビュー)
                 with contextlib.suppress(Exception):
-                    record(step.job_id, "failed", f"chain={chain_id} 中断")
+                    record(
+                        step.job_id,
+                        JobOutcome("failed", reason="interrupted"),
+                        f"chain={chain_id} 中断",
+                    )
                 raise
-            if status == "failed":
+            outcomes.append((step.job_id, outcome))
+            if outcome.status == "failed":
                 failed.append(step.job_id)
                 _log.warning(
                     "job_chain_step_failed", chain=chain_id, step=step.job_id, error=detail
                 )
             else:
+                if outcome.status == "skipped":
+                    skipped.append(step.job_id)
                 _log.info(
-                    "job_chain_step_done", chain=chain_id, step=step.job_id, elapsed=round(elapsed)
+                    "job_chain_step_done",
+                    chain=chain_id,
+                    step=step.job_id,
+                    outcome=outcome.status,
+                    elapsed=round(elapsed),
                 )
-            record(step.job_id, status, f"chain={chain_id} elapsed={elapsed:.0f}s {detail}".strip())
+            record(
+                step.job_id, outcome, f"chain={chain_id} elapsed={elapsed:.0f}s {detail}".strip()
+            )
     total = time.monotonic() - started
     _log.info(
         "job_chain_done", chain=chain_id, failed=failed, skipped=skipped, elapsed=round(total)
@@ -101,25 +119,27 @@ async def run_chain(
         failed=tuple(failed),
         elapsed_seconds=total,
         skipped=tuple(skipped),
+        outcomes=tuple(outcomes),
     )
 
 
-async def _run_step(step: ChainStep) -> tuple[str, str, float]:
-    """1 段を timeout 付きで走らせ (status, detail, 所要秒) を返す。失敗は隔離する。"""
+async def _run_step(step: ChainStep) -> tuple[JobOutcome, str, float]:
+    """1 段を timeout 付きで走らせ (JobOutcome, detail, 所要秒) を返す。失敗は隔離する。"""
     t0 = time.monotonic()
-    status = "succeeded"
     detail = ""
     try:
         result = await asyncio.wait_for(step.run(), timeout=step.timeout_seconds)
-        # 0 秒の成功が「何もしなかった」のか「速く終わった」のか区別できるよう理由を記録に残す
-        if isinstance(result, dict) and result.get("skipped"):
-            detail = f"skipped={result['skipped']}"
+        outcome = outcome_from_result(result)
+        if outcome.status == "skipped" and outcome.reason:
+            detail = f"skipped={outcome.reason}"
+        elif outcome.reason and outcome.reason != "untyped":
+            detail = outcome.reason
     except TimeoutError:
-        status = "failed"
         detail = f"timeout ({step.timeout_seconds:.0f}s)"
+        outcome = JobOutcome("failed", reason=detail)
     except asyncio.CancelledError:
         raise
     except Exception as e:  # noqa: BLE001 — 段の失敗は隔離して次段へ (記録は残す)
-        status = "failed"
         detail = f"{type(e).__name__}: {e}"
-    return status, detail, time.monotonic() - t0
+        outcome = JobOutcome("failed", reason=detail[:200])
+    return outcome, detail, time.monotonic() - t0

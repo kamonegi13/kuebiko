@@ -7,6 +7,7 @@ cadence 導出・heavy 帯衝突を検証する。
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from src.scheduler.job_recovery import (
     RECOVERY_MAX_ATTEMPTS,
@@ -215,3 +216,48 @@ class TestTimeoutRetry:
     def test_cap_still_applies(self) -> None:
         kw = self._kw(timeout_failed_since_success=True, attempts_in_window=RECOVERY_MAX_ATTEMPTS)
         assert decide(_daily(), **kw).action == "give_up"  # type: ignore[arg-type]
+
+
+def test_degraded_is_not_retried(tmp_path: Path) -> None:
+    """outcome='degraded' の bespoke ジョブは成功扱いとなり自動再実行されない (M2)。"""
+    from src.scheduler.job_outcome import JobOutcome, legacy_status
+    from src.scheduler.job_recovery import _job_history
+    from src.storage.run_history import RunHistoryRepository
+
+    db = tmp_path / "recovery_outcome.db"
+    repo = RunHistoryRepository(db_path=db)
+    job = JobDef(
+        id="daily-maintenance",
+        kind="bespoke",
+        title="t",
+        description="d",
+        schedule_type="cron",
+        hour=3,
+        minute=0,
+    )
+    degraded = JobOutcome("degraded", counts={"purge_errors": 1}, reason="partial")
+    repo.record_job_run(
+        job.id,
+        status=legacy_status(degraded),
+        detail="partial",
+        when=NOW - timedelta(hours=2),
+        outcome=degraded,
+    )
+
+    last_ok, has_run, last_attempt = _job_history(job, db)
+    assert has_run is True
+    assert last_ok is not None
+    assert last_attempt is not None
+
+    d = decide(
+        job,
+        now=NOW,
+        last_success_at=last_ok,
+        has_ever_run=has_run,
+        last_attempt_at=last_attempt,
+        attempts_in_window=0,
+        busy=False,
+        next_fire_at=NOW + timedelta(hours=20),
+        heavy_conflict=False,
+    )
+    assert d.action == "healthy"

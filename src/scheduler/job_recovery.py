@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -176,6 +177,8 @@ def _job_history(job: JobDef, db_path: Any) -> tuple[datetime | None, bool, date
 
     conn = connect(db_path)
     try:
+        if isinstance(conn, sqlite3.Connection):
+            conn.row_factory = sqlite3.Row
         if job.kind == "pipeline":
             row = conn.execute(
                 "SELECT MAX(CASE WHEN status='succeeded' THEN started_at END) AS ok,"
@@ -185,13 +188,17 @@ def _job_history(job: JobDef, db_path: Any) -> tuple[datetime | None, bool, date
             ).fetchone()
             return _parse_ts(row["ok"]), int(row["n"] or 0) > 0, _parse_ts(row["any_run"])
         row = conn.execute(
-            "SELECT last_run_at, status FROM job_last_run WHERE job_id = ?",
+            "SELECT last_run_at, status, outcome FROM job_last_run WHERE job_id = ?",
             (job.id,),
         ).fetchone()
         if row is None:
             return None, False, None
         ts = _parse_ts(row["last_run_at"])
-        ok = ts if str(row["status"]) == "succeeded" else None
+        outcome = row["outcome"]
+        if outcome is not None:
+            ok = ts if str(outcome) != "failed" else None
+        else:
+            ok = ts if str(row["status"]) == "succeeded" else None
         return ok, True, ts
     finally:
         conn.close()
@@ -207,6 +214,8 @@ def _timeout_failed_since_success(
 
     conn = connect(db_path)
     try:
+        if isinstance(conn, sqlite3.Connection):
+            conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT started_at FROM runs WHERE pipeline = ? AND status = 'failed'"
             " AND note LIKE ? ORDER BY started_at DESC LIMIT 1",
@@ -230,6 +239,8 @@ def _count_running(db_path: Any) -> int:
 
     conn = connect(db_path)
     try:
+        if isinstance(conn, sqlite3.Connection):
+            conn.row_factory = sqlite3.Row
         row = conn.execute("SELECT COUNT(*) AS n FROM runs WHERE status='running'").fetchone()
         return int(row["n"] or 0)
     finally:

@@ -395,13 +395,14 @@ def _register_bespoke_jobs(
 
         async def _step() -> Any:
             from src.ops.maintenance_pause import active_pause
+            from src.scheduler.job_outcome import JobOutcome
 
             if active_pause() is not None:
                 _log.info("chain_step_skipped_maintenance", pipeline=sid, kind="chain_step")
-                return {"skipped": "maintenance"}
+                return JobOutcome("skipped", reason="maintenance")
             if _collection_suppressed_now(sid):
                 _log.info("collection_suppressed_heavy_overlap", pipeline=sid, kind="chain_step")
-                return {"skipped": "suppressed_heavy_overlap"}
+                return JobOutcome("skipped", reason="heavy_window")
             return await fn()
 
         return _step
@@ -416,15 +417,18 @@ def _register_bespoke_jobs(
             else:
                 steps.append(ChainStep(sid, _pipeline_step(sid, timeout), timeout))
 
-        async def _run() -> None:
-            await run_chain(
+        async def _run() -> Any:
+            from src.scheduler.job_outcome import aggregate, legacy_status
+
+            result = await run_chain(
                 chain.id,
                 steps,
-                record=lambda jid, status, detail: repo.record_job_run(
-                    jid, status=status, detail=detail
+                record=lambda jid, out, detail: repo.record_job_run(
+                    jid, status=legacy_status(out), detail=detail, outcome=out
                 ),
                 mark_start=repo.mark_job_running,
             )
+            return aggregate(result.outcomes)
 
         return _run
 
@@ -638,6 +642,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # 両 instance で scheduler が走ると毎 cron で同 pipeline が 2 並行起動 → timeout。
     scheduler: BriefingScheduler | None = None
     if not READ_ONLY_FLAG:
+
+        def _record_scheduler_skip(jid: str, reason: str) -> None:
+            from src.scheduler.job_outcome import JobOutcome, legacy_status
+
+            out = JobOutcome("skipped", reason=reason)
+            with contextlib.suppress(Exception):
+                repo.record_job_run(
+                    jid,
+                    status=legacy_status(out),
+                    detail=f"skipped={reason}",
+                    outcome=out,
+                )
+
         scheduled = _collect_scheduled_pipelines()
         if scheduled:
             # 実行枠を run の完了まで持つ (起動だけで戻ると、手動実行と毎時チェーンが同じ
@@ -649,13 +666,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 if run_id is not None:
                     await wait_for_run(repo, run_id)
 
-            scheduler = BriefingScheduler.from_pipelines(run_pipeline_to_end, scheduled)
+            scheduler = BriefingScheduler.from_pipelines(
+                run_pipeline_to_end, scheduled, on_skip=_record_scheduler_skip
+            )
         else:
             # 後方互換: schedule 設定が無ければ daily-briefing のみ既定で起動
             async def legacy_run() -> None:
                 await run_named_pipeline("daily-briefing")
 
-            scheduler = BriefingScheduler(legacy_run)
+            scheduler = BriefingScheduler(legacy_run, on_skip=_record_scheduler_skip)
 
         # Phase 5R: 独立 watcher は config/pipelines.yaml の web_scraper source として
         # 主パイプラインに合流済 (project-zero / lac-watch pipeline)。

@@ -14,14 +14,17 @@ import asyncio
 import pytest
 
 from src.scheduler.job_chain import ChainStep, run_chain
+from src.scheduler.job_outcome import JobOutcome, legacy_status
 
 
 class _Recorder:
     def __init__(self) -> None:
         self.rows: list[tuple[str, str, str]] = []
+        self.outcomes: list[tuple[str, JobOutcome, str]] = []
 
-    def __call__(self, job_id: str, status: str, detail: str) -> None:
-        self.rows.append((job_id, status, detail))
+    def __call__(self, job_id: str, outcome: JobOutcome, detail: str) -> None:
+        self.rows.append((job_id, legacy_status(outcome), detail))
+        self.outcomes.append((job_id, outcome, detail))
 
 
 @pytest.mark.asyncio
@@ -89,8 +92,8 @@ async def test_elapsed_is_recorded_in_detail() -> None:
 
 
 @pytest.mark.asyncio
-async def test_step_already_running_is_skipped_without_overwriting_its_record() -> None:
-    """手動で同じ段が走っていれば、チェーンはその段を飛ばし記録も上書きしない (2026-09-26)。"""
+async def test_running_step_is_recorded_as_skipped() -> None:
+    """手動で同じ段が走っていれば、チェーンはその段を skipped: already_running で記録する (M2)。"""
     from datetime import UTC, datetime
 
     from src.scheduler import job_running
@@ -111,8 +114,11 @@ async def test_step_already_running_is_skipped_without_overwriting_its_record() 
     finally:
         job_running._RUNNING.pop("a", None)
     assert order == ["b"]
-    assert [r[0] for r in rec.rows] == ["b"]
+    assert [r[0] for r in rec.rows] == ["a", "b"]
+    assert rec.outcomes[0][0] == "a"
+    assert rec.outcomes[0][1] == JobOutcome("skipped", reason="already_running")
     assert result.skipped == ("a",) and result.ok
+    assert result.outcomes[0] == ("a", JobOutcome("skipped", reason="already_running"))
 
 
 @pytest.mark.asyncio

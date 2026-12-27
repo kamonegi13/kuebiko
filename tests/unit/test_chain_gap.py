@@ -37,8 +37,9 @@ def test_heartbeat_marks_medium_when_gap_line_warns() -> None:
 
 async def test_chain_records_skip_reason_in_detail() -> None:
     from src.scheduler.job_chain import ChainStep, run_chain
+    from src.scheduler.job_outcome import JobOutcome
 
-    records: list[tuple[str, str, str]] = []
+    records: list[tuple[str, JobOutcome, str]] = []
 
     async def skipped() -> dict[str, str]:
         return {"skipped": "flag_off"}
@@ -46,6 +47,7 @@ async def test_chain_records_skip_reason_in_detail() -> None:
     await run_chain(
         "c",
         [ChainStep("a", skipped, 5.0)],
-        record=lambda j, s, d: records.append((j, s, d)),
+        record=lambda j, o, d: records.append((j, o, d)),
     )
-    assert records[0][1] == "succeeded" and "skipped=flag_off" in records[0][2]
+    assert records[0][1] == JobOutcome("skipped", reason="flag_off")
+    assert "skipped=flag_off" in records[0][2]

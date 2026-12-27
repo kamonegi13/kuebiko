@@ -17,6 +17,7 @@ Mac スリープ復帰時のジョブ取りこぼし対策:
 
 from __future__ import annotations
 
+import contextlib
 import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from apscheduler.events import EVENT_JOB_MISSED
 from apscheduler.jobstores.base import ConflictingIdError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -54,7 +56,11 @@ WATCHER_JOB_PREFIX = "watcher:"
 MANUAL_JOB_PREFIX = "manual:"
 
 
-def _guarded(job_id: str, func: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[None]]:
+def _guarded(
+    job_id: str,
+    func: Callable[..., Awaitable[Any]],
+    on_skip: Callable[[str, str], None] | None = None,
+) -> Callable[..., Awaitable[None]]:
     """同じ job_id が実行中なら今回の起動を飛ばす (定時・チェーン・手動の二重起動防止)。
 
     キーワード引数はそのまま渡す (手動実行の ``manual=True`` を pipeline へ届けるため)。
@@ -64,6 +70,9 @@ def _guarded(job_id: str, func: Callable[..., Awaitable[Any]]) -> Callable[..., 
         async with running_slot(job_id) as acquired:
             if not acquired:
                 _log.warning("scheduler_job_skipped_running", job_id=job_id)
+                if on_skip is not None:
+                    with contextlib.suppress(Exception):
+                        on_skip(job_id, "already_running")
                 return
             await func(**kwargs)
 
@@ -153,10 +162,13 @@ class BriefingScheduler:
         hour: int = DEFAULT_HOUR,
         minute: int = DEFAULT_MINUTE,
         misfire_grace_time: int = DEFAULT_MISFIRE_GRACE_SECONDS,
+        on_skip: Callable[[str, str], None] | None = None,
     ) -> None:
         self._timezone = timezone
         self._misfire_grace_time = misfire_grace_time
+        self._on_skip = on_skip
         self._scheduler = AsyncIOScheduler(timezone=timezone)
+        self._scheduler.add_listener(self._handle_job_missed, EVENT_JOB_MISSED)
 
         # 旧 API: 単一 job 関数を渡されたケース。Phase 1.5 後方互換用。
         self._legacy_job_func = job_func
@@ -189,15 +201,27 @@ class BriefingScheduler:
         *,
         timezone: str = DEFAULT_TIMEZONE,
         misfire_grace_time: int = DEFAULT_MISFIRE_GRACE_SECONDS,
+        on_skip: Callable[[str, str], None] | None = None,
     ) -> BriefingScheduler:
         """pipeline 群から多 job スケジューラを組み立てる。"""
         instance = cls(
             timezone=timezone,
             misfire_grace_time=misfire_grace_time,
+            on_skip=on_skip,
         )
         instance._pipeline_runner = runner  # noqa: SLF001
         instance._scheduled_pipelines = tuple(pipelines)  # noqa: SLF001
         return instance
+
+    def _handle_job_missed(self, event: Any) -> None:
+        """misfire (grace 超過で発火しなかった回) を skipped: misfire として記録する (M2)。"""
+        jid = getattr(event, "job_id", None)
+        if not jid:
+            return
+        _log.warning("scheduler_job_misfired", job_id=jid)
+        if self._on_skip is not None:
+            with contextlib.suppress(Exception):
+                self._on_skip(str(jid), "misfire")
 
     def attach_periodic(
         self,
@@ -353,7 +377,7 @@ class BriefingScheduler:
 
             self._pipeline_job_ids.add(sp.name)
             self._scheduler.add_job(
-                _guarded(sp.name, _run),
+                _guarded(sp.name, _run, self._on_skip),
                 trigger=trigger,
                 id=sp.name,
                 name=sp.display_name or f"{sp.name} pipeline",
@@ -390,7 +414,7 @@ class BriefingScheduler:
 
             job_id = watcher_job_id(sw.name)
             self._scheduler.add_job(
-                _guarded(job_id, _run),
+                _guarded(job_id, _run, self._on_skip),
                 trigger=trigger,
                 id=job_id,
                 name=sw.display_name or f"{sw.name} watcher",
@@ -417,7 +441,7 @@ class BriefingScheduler:
             )
 
             self._scheduler.add_job(
-                _guarded(job_id, func),
+                _guarded(job_id, func, self._on_skip),
                 trigger=trigger,
                 id=job_id,
                 name=job_id,
@@ -442,7 +466,7 @@ class BriefingScheduler:
             )
 
             self._scheduler.add_job(
-                _guarded(job_id, func),
+                _guarded(job_id, func, self._on_skip),
                 trigger=trigger,
                 id=job_id,
                 name=job_id,
@@ -466,7 +490,7 @@ class BriefingScheduler:
             timezone=self._timezone,
         )
         self._scheduler.add_job(
-            _guarded(DAILY_JOB_ID, self._legacy_job_func),
+            _guarded(DAILY_JOB_ID, self._legacy_job_func, self._on_skip),
             trigger=trigger,
             id=DAILY_JOB_ID,
             name="Daily CTI briefing pipeline",

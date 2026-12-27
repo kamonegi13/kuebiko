@@ -465,13 +465,33 @@ class RunsMixin(RunHistoryRepositoryBase):
             )
 
     def fail_dangling_job_runs(self) -> int:
-        """起動時: running のまま残った job_last_run (前プロセスの途中終了) を failed に倒す。"""
+        """起動時: running のまま残った job_last_run (前プロセスの途中終了) を failed に倒す。
+
+        M2: 該当 job_id には job_run_log にも failed: interrupted を追記し、履歴に残す。
+        """
+        detail = "中断 (アプリの再起動)"
+        ts = _to_iso(datetime.now(UTC))
         with self._connect() as conn:
-            cur = conn.execute(
-                "UPDATE job_last_run SET status = 'failed', detail = ? WHERE status = 'running'",
-                ("中断 (アプリの再起動)",),
+            rows = conn.execute(
+                "SELECT job_id FROM job_last_run WHERE status = 'running'"
+            ).fetchall()
+            if not rows:
+                return 0
+            conn.execute(
+                "UPDATE job_last_run"
+                " SET status = 'failed', detail = ?, outcome = 'failed',"
+                "     reason = 'interrupted', counts_json = '{}'"
+                " WHERE status = 'running'",
+                (detail,),
             )
-            return int(cur.rowcount or 0)
+            for row in rows:
+                conn.execute(
+                    "INSERT INTO job_run_log"
+                    " (job_id, ran_at, status, detail, outcome, reason, counts_json)"
+                    " VALUES (?, ?, 'failed', ?, 'failed', 'interrupted', '{}')",
+                    (str(row["job_id"]), ts, detail),
+                )
+            return len(rows)
 
     def runs_for_job(self, job_id: str, *, limit: int = 20) -> list[dict[str, object]]:
         """ジョブの実行履歴を新しい順に返す (詳細パネル用)。

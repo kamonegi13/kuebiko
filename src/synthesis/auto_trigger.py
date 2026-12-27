@@ -113,9 +113,16 @@ async def maybe_trigger_daily_synthesis(
     # 可観測性 (有機的結合監査 M5): auto-trigger は scheduler job でなく RSS run の内側で
     # ネスト実行されるため runs / job_run_log のどちらにも痕跡が残らなかった。実働した
     # 分岐だけ job_run_log に記録する (skip はログのみで十分。記録失敗は本処理を壊さない)。
-    def _record(status: str, detail: str) -> None:
+    from src.scheduler.job_outcome import JobOutcome, legacy_status
+
+    def _record(outcome: JobOutcome, detail: str) -> None:
         with contextlib.suppress(Exception):
-            repo.record_job_run("auto-trigger-synthesis", status=status, detail=detail)
+            repo.record_job_run(
+                "auto-trigger-synthesis",
+                status=legacy_status(outcome),
+                detail=detail,
+                outcome=outcome,
+            )
 
     if ledger_mode() == "on":
         try:
@@ -129,10 +136,14 @@ async def maybe_trigger_daily_synthesis(
                 repo=repo, store=SituationStore(db_path=db), db_path=db, now=base_now
             )
             _log.info("synthesis_auto_trigger_ledger_only", assigned=assigned)
-            _record("succeeded", f"ledger refresh assigned={assigned}")
+            _record(
+                JobOutcome("ok" if assigned > 0 else "empty", counts={"assigned": assigned}),
+                f"ledger refresh assigned={assigned}",
+            )
         except Exception as e:  # noqa: BLE001
             _log.warning("synthesis_auto_trigger_refresh_failed", error=str(e))
-            _record("failed", f"ledger refresh: {type(e).__name__}: {e}"[:200])
+            reason = f"ledger refresh: {type(e).__name__}: {e}"[:200]
+            _record(JobOutcome("failed", reason=reason), reason)
         return False
 
     try:
@@ -148,13 +159,23 @@ async def maybe_trigger_daily_synthesis(
             "synthesis_auto_trigger_failed",
             error=f"{type(e).__name__}: {e}",
         )
-        _record("failed", f"{type(e).__name__}: {e}"[:200])
+        reason = f"{type(e).__name__}: {e}"[:200]
+        _record(JobOutcome("failed", reason=reason), reason)
         return False
 
     if result.errors:
         _log.warning("synthesis_auto_trigger_partial", errors=result.errors)
+        outcome = JobOutcome(
+            "failed",
+            counts={"generated": 1 if result.daily_generated else 0, "errors": len(result.errors)},
+            reason=str(result.errors[0])[:200],
+        )
+    elif result.daily_generated:
+        outcome = JobOutcome("ok", counts={"generated": 1})
+    else:
+        outcome = JobOutcome("empty", counts={"generated": 0})
     _record(
-        "succeeded" if not result.errors else "failed",
+        outcome,
         f"daily synthesis generated={result.daily_generated} errors={len(result.errors)}",
     )
     return result.daily_generated
