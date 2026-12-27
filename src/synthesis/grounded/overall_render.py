@@ -27,7 +27,7 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
+from src.ops.generation_inputs import record_sent
 from src.storage.records import StatusSynthesisRecord
 from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded.estimate import Estimate
@@ -45,7 +45,7 @@ from src.synthesis.grounded.patterns import PatternPlan
 from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
-from src.tools.provenance import prompt_scope
+from src.tools.provenance import capture_sent, prompt_scope
 
 _log = get_logger(__name__)
 
@@ -114,22 +114,29 @@ async def generate_overall(*, llm: LLMClient, inp: OverallInputs, product_id: st
     if inp.total.current == 0:
         return OverallResult(fallback_texts(inp, "no_cases"), llm_called=False)
     prompt = build_prompt(inp)
-    record_generation_input(
-        step="synthesis_render",
-        model=getattr(llm, "model", ""),
-        product_kind="synthesis_overall_assessment",
-        product_id=product_id,
-        prompt_text=prompt,
-        input_data=lambda: inputs_summary(inp),
-    )
-    try:
-        with prompt_scope("synthesis/overall_assessment.j2"):
-            raw: WireOverall = await llm.generate_structured(
-                prompt, WireOverall, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
+    with capture_sent() as sent:
+        try:
+            with prompt_scope("synthesis/overall_assessment.j2"):
+                raw: WireOverall = await llm.generate_structured(
+                    prompt,
+                    WireOverall,
+                    temperature=_TEMPERATURE,
+                    max_tokens=_MAX_TOKENS,
+                    think=False,
+                )
+        except Exception as e:  # noqa: BLE001 — 総括の失敗は決定論の文に倒す
+            _log.warning("synthesis_overall_assessment_llm_failed", error_type=type(e).__name__)
+            return OverallResult(
+                fallback_texts(inp, "llm_failed"), llm_called=True, llm_failed=True
             )
-    except Exception as e:  # noqa: BLE001 — 総括の失敗は決定論の文に倒す
-        _log.warning("synthesis_overall_assessment_llm_failed", error_type=type(e).__name__)
-        return OverallResult(fallback_texts(inp, "llm_failed"), llm_called=True, llm_failed=True)
+        finally:
+            record_sent(
+                sent=sent,
+                product_kind="synthesis_overall_assessment",
+                product_id=product_id,
+                step="synthesis_render",
+                input_data=lambda: inputs_summary(inp),
+            )
     entity_note = raw.entity_note if inp.entities else ""
     japan_note = raw.japan_note if inp.japan_cases else ""
     return OverallResult(

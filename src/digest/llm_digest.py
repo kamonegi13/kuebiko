@@ -37,7 +37,7 @@ from src.digest.recap_render import (
     uncited_articles,
 )
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
+from src.ops.generation_inputs import record_sent
 from src.pipeline.summary_repetition import RETRY_TEMPERATURE_DELTA
 from src.tools.llm_client import LLMClient, LLMStructuredOutputError
 
@@ -196,14 +196,6 @@ async def generate_digest(
             "candidates": candidates,
         }
 
-    record_generation_input(
-        step="digest_deep_dive",
-        model=str(getattr(llm, "model", "")),
-        product_kind="deep_dive",
-        product_id=f"{template_name}:{period_label}",
-        prompt_text=prompt,
-        input_data=_input_data,
-    )
     _log.info(
         "digest_llm_request",
         template=template_name,
@@ -212,18 +204,28 @@ async def generate_digest(
         max_tokens=max_tokens,
     )
 
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import capture_sent, prompt_scope
 
-    with prompt_scope(template_name, "weekly_recap_rubric"):
-        out = await _sections(
-            llm,
-            prompt,
-            max_tokens=max_tokens,
-            think=think,
-            points_ids=points_ids,
-            point_sources=point_sources,
-            template_name=template_name,
-        )
+    with capture_sent() as sent:
+        try:
+            with prompt_scope(template_name, "weekly_recap_rubric"):
+                out = await _sections(
+                    llm,
+                    prompt,
+                    max_tokens=max_tokens,
+                    think=think,
+                    points_ids=points_ids,
+                    point_sources=point_sources,
+                    template_name=template_name,
+                )
+        finally:
+            record_sent(
+                sent=sent,
+                product_kind="deep_dive",
+                product_id=f"{template_name}:{period_label}",
+                step="digest_deep_dive",
+                input_data=_input_data,
+            )
     missing = uncited_articles(out, selected_ids=selected_ids)
     thin = thin_sections(out)
     if missing or thin:
@@ -237,29 +239,31 @@ async def generate_digest(
         #   短すぎます: ○○」とだけ渡し、モデルはその主題を知らないまま作り直して
         #   見出しも本文も空の節を返した (2026-09-20)。
         retry_prompt = prompt + _previous_output(out) + _rewrite_hint(missing, thin, sources)
-        record_generation_input(
-            step="digest_deep_dive",
-            model=str(getattr(llm, "model", "")),
-            product_kind="deep_dive",
-            product_id=f"{template_name}:{period_label}:retry1",
-            prompt_text=retry_prompt,
-            input_data=lambda: {
-                **_input_data(),
-                "retry_uncited_ids": [str(m) for m in missing],
-                "retry_thin_sections": [str(t) for t in thin],
-                "retry_previous_output": out.model_dump(),
-            },
-        )
-        with prompt_scope(template_name, "weekly_recap_rubric"):
-            retry = await _sections(
-                llm,
-                retry_prompt,
-                max_tokens=max_tokens,
-                think=think,
-                points_ids=points_ids,
-                point_sources=point_sources,
-                template_name=template_name,
-            )
+        with capture_sent() as retry_sent:
+            try:
+                with prompt_scope(template_name, "weekly_recap_rubric"):
+                    retry = await _sections(
+                        llm,
+                        retry_prompt,
+                        max_tokens=max_tokens,
+                        think=think,
+                        points_ids=points_ids,
+                        point_sources=point_sources,
+                        template_name=template_name,
+                    )
+            finally:
+                record_sent(
+                    sent=retry_sent,
+                    product_kind="deep_dive",
+                    product_id=f"{template_name}:{period_label}:retry1",
+                    step="digest_deep_dive",
+                    input_data=lambda: {
+                        **_input_data(),
+                        "retry_uncited_ids": [str(m) for m in missing],
+                        "retry_thin_sections": [str(t) for t in thin],
+                        "retry_previous_output": out.model_dump(),
+                    },
+                )
         # ⭐ **良くなったときだけ採る**。書き直しは悪化しうる (実測で網羅 3 件漏れ →
         #   7 件漏れに退行した)。指示を足せば良くなるとは限らない。
         out = _better(out, retry, selected_ids=selected_ids)

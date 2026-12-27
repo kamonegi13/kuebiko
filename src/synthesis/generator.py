@@ -24,7 +24,7 @@ import jinja2
 from src.assessment.context import build_assessment_context
 from src.digest.trend_aggregator import aggregate_trends
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
+from src.ops.generation_inputs import record_sent
 from src.storage.run_history import StatusSynthesisRecord
 from src.tools.llm_client import LLMClient, LLMResponse
 from src.ui.services.intel_graph_analytics import (
@@ -690,39 +690,40 @@ async def generate_synthesis(
             "previous_synthesis": previous_synthesis,
         }
 
-    record_generation_input(
-        step="synthesis_narrative",
-        model=llm.model,
-        product_kind="synthesis",
-        product_id=f"{period_type}:{start.isoformat()}",
-        prompt_text=prompt,
-        input_data=_input_data,
-    )
     _log.info(
         "synthesis_llm_request",
         period_type=period_type,
         prompt_chars=len(prompt),
         article_count=article_count,
     )
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import capture_sent, prompt_scope
 
-    try:
-        with prompt_scope("synthesis/status_synthesis.j2", "status_synthesis_rubric"):
-            response: LLMResponse = await llm.generate(
-                prompt=prompt,
-                temperature=SYNTHESIS_TEMPERATURE,
-                max_tokens=SYNTHESIS_MAX_TOKENS,
-                # think 方針は factory (narrative ティア + ThinkOnClient) が所有。
-                # ここは安全既定 False (gemma_4_thinking_breaks_digests)。
-                think=False,
+    with capture_sent() as sent:
+        try:
+            with prompt_scope("synthesis/status_synthesis.j2", "status_synthesis_rubric"):
+                response: LLMResponse = await llm.generate(
+                    prompt=prompt,
+                    temperature=SYNTHESIS_TEMPERATURE,
+                    max_tokens=SYNTHESIS_MAX_TOKENS,
+                    # think 方針は factory (narrative ティア + ThinkOnClient) が所有。
+                    # ここは安全既定 False (gemma_4_thinking_breaks_digests)。
+                    think=False,
+                )
+        except Exception as e:  # noqa: BLE001
+            _log.error("synthesis_llm_failed", error=str(e))
+            return SynthesisGenerationResult(
+                record=None,
+                raw_response="",
+                error=f"llm: {type(e).__name__}: {e}",
             )
-    except Exception as e:  # noqa: BLE001
-        _log.error("synthesis_llm_failed", error=str(e))
-        return SynthesisGenerationResult(
-            record=None,
-            raw_response="",
-            error=f"llm: {type(e).__name__}: {e}",
-        )
+        finally:
+            record_sent(
+                sent=sent,
+                product_kind="synthesis",
+                product_id=f"{period_type}:{start.isoformat()}",
+                step="synthesis_narrative",
+                input_data=_input_data,
+            )
 
     raw = response.text or ""
     parsed = _parse_synthesis_json(raw)
@@ -765,39 +766,40 @@ async def generate_synthesis(
                 "(P/M/E/S/I-infra/I-cyber/P-env/T) すべての key を含むこと。"
             )
         )
-        record_generation_input(
-            step="synthesis_narrative",
-            model=llm.model,
-            product_kind="synthesis",
-            product_id=f"{period_type}:{start.isoformat()}:retry1",
-            prompt_text=retry_prompt,
-            input_data=lambda: {**_input_data(), "retry_missing": list(missing)},
-        )
-        try:
-            with prompt_scope("synthesis/status_synthesis.j2", "status_synthesis_rubric"):
-                response2 = await llm.generate(
-                    prompt=retry_prompt,
-                    temperature=min(SYNTHESIS_TEMPERATURE + 0.1, 0.5),
-                    max_tokens=SYNTHESIS_MAX_TOKENS,
-                    think=False,
-                )
-            raw2 = response2.text or ""
-            parsed2 = _parse_synthesis_json(raw2)
-            if parsed2:
-                missing2 = [k for k in required if k not in parsed2]
-                if not missing2:
-                    _log.info("synthesis_retry_succeeded", period_type=period_type)
-                    parsed = parsed2
-                    raw = raw2
-                    missing = []
-                else:
-                    _log.warning(
-                        "synthesis_retry_still_missing",
-                        period_type=period_type,
-                        missing=missing2,
+        with capture_sent() as retry_sent:
+            try:
+                with prompt_scope("synthesis/status_synthesis.j2", "status_synthesis_rubric"):
+                    response2 = await llm.generate(
+                        prompt=retry_prompt,
+                        temperature=min(SYNTHESIS_TEMPERATURE + 0.1, 0.5),
+                        max_tokens=SYNTHESIS_MAX_TOKENS,
+                        think=False,
                     )
-        except Exception as e:  # noqa: BLE001
-            _log.warning("synthesis_retry_exception", error=str(e))
+                raw2 = response2.text or ""
+                parsed2 = _parse_synthesis_json(raw2)
+                if parsed2:
+                    missing2 = [k for k in required if k not in parsed2]
+                    if not missing2:
+                        _log.info("synthesis_retry_succeeded", period_type=period_type)
+                        parsed = parsed2
+                        raw = raw2
+                        missing = []
+                    else:
+                        _log.warning(
+                            "synthesis_retry_still_missing",
+                            period_type=period_type,
+                            missing=missing2,
+                        )
+            except Exception as e:  # noqa: BLE001
+                _log.warning("synthesis_retry_exception", error=str(e))
+            finally:
+                record_sent(
+                    sent=retry_sent,
+                    product_kind="synthesis",
+                    product_id=f"{period_type}:{start.isoformat()}:retry1",
+                    step="synthesis_narrative",
+                    input_data=lambda: {**_input_data(), "retry_missing": list(missing)},
+                )
         if missing:
             return SynthesisGenerationResult(
                 record=None,

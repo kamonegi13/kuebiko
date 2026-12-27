@@ -134,11 +134,16 @@ async def test_on_llm_failure_falls_back_to_current() -> None:
 
 @pytest.mark.asyncio
 async def test_generation_input_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+
     kinds: list[str] = []
     monkeypatch.setattr(
-        pattern_render, "record_generation_input", lambda **kw: kinds.append(kw["product_kind"])
+        pattern_render,
+        "record_sent",
+        lambda **kw: kinds.append(kw["product_kind"]) if kw.get("sent") else None,
     )
-    await _render(_LLM())
+    await _render(ProvenanceClient(_LLM(), Step.SYNTHESIS_NARRATIVE))  # type: ignore[arg-type]
     assert kinds == ["synthesis_pattern_render"]
 
 

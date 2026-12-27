@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.assessment.context import AssessmentContext, build_assessment_context
 from src.cti.source_basis import classify_source_tier
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
+from src.ops.generation_inputs import record_sent
 from src.pir.evaluator import evaluate_pir_matches
 from src.pir.models import Pir
 from src.spotlight.models import KeyEvent, SpotlightPeriod, SpotlightRecord
@@ -423,14 +423,10 @@ async def generate_spotlight(
     )
 
     graph_block = ""
+    product_id = f"{pir.id}:{period_type}:{start.isoformat()}"
 
-    record_generation_input(
-        step="pir_spotlight",
-        model=llm.model,
-        product_kind="spotlight",
-        product_id=f"{pir.id}:{period_type}:{start.isoformat()}",
-        prompt_text=prompt,
-        input_data=lambda: {
+    def _input_data() -> dict[str, Any]:
+        return {
             "pir_id": pir.id,
             "period_type": period_type,
             "period_label": period_label,
@@ -443,8 +439,8 @@ async def generate_spotlight(
             "previous_spotlight": previous_spotlight,
             "freshness": assessment.freshness,
             "graph_context": graph_block,
-        },
-    )
+        }
+
     _log.info(
         "spotlight_llm_call_start",
         pir_id=pir.id,
@@ -463,6 +459,7 @@ async def generate_spotlight(
     # 1 段の出力の再生成なので staged の結果には当てない)。
     from src.spotlight import staged as staged_mod
     from src.tools.n20_flags import spotlight_staged_timeout_seconds
+    from src.tools.provenance import capture_sent, prompt_scope
 
     staged_ctx: dict[str, Any] = {
         "pir": pir,
@@ -473,123 +470,134 @@ async def generate_spotlight(
         "previous_spotlight": previous_spotlight,
         "freshness": getattr(assessment, "freshness", None) or {},
     }
-    staged = await staged_mod.run_with_timeout(
-        llm,
-        timeout_seconds=spotlight_staged_timeout_seconds(),
-        pir_id=pir.id,
-        shadow=False,
-        **staged_ctx,
-    )
-    from src.tools.provenance import prompt_scope
-
     output: _LLMSpotlightOutput
-    if staged is not None:
-        output = _LLMSpotlightOutput(
-            headline=staged.headline,
-            key_events=[_LLMKeyEvent(index=i) for i in staged.key_event_indexes],
-            outlook=staged.outlook,
-            caveats=list(staged.caveats),
-            unknowns=list(staged.unknowns),
-        )
-    else:
-        with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
-            output = await llm.generate_structured(
-                prompt=prompt,
-                schema=_LLMSpotlightOutput,
-                temperature=0.3,
-                max_tokens=6144,
-                think=False,
-            )
-
-    # 尾部最小件数関門 (2026-09-11)。蒸留モデルは caveats / unknowns を系統的に
-    # under-produce する (教師はゼロ件なし)。指示では埋まらないため同一プロンプトで
-    # 再サンプルし最良候補を採る。識別子関門より前に置く (採用候補を検査対象にする)。
-    from src.spotlight.tail_gate import MAX_RESAMPLES, tail_deficit, tail_score
-
-    if staged is None:
-        best = output
-        for attempt in range(MAX_RESAMPLES):
-            deficit = tail_deficit(best)
-            if not deficit:
-                break
-            _log.warning(
-                "spotlight_tail_resample",
+    with capture_sent() as sent:
+        try:
+            staged = await staged_mod.run_with_timeout(
+                llm,
+                timeout_seconds=spotlight_staged_timeout_seconds(),
                 pir_id=pir.id,
-                attempt=attempt + 1,
-                deficit=list(deficit),
+                shadow=False,
+                **staged_ctx,
             )
-            with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
-                candidate: _LLMSpotlightOutput = await llm.generate_structured(
-                    prompt=prompt,
-                    schema=_LLMSpotlightOutput,
-                    temperature=0.3,
-                    max_tokens=6144,
-                    think=False,
+
+            if staged is not None:
+                output = _LLMSpotlightOutput(
+                    headline=staged.headline,
+                    key_events=[_LLMKeyEvent(index=i) for i in staged.key_event_indexes],
+                    outlook=staged.outlook,
+                    caveats=list(staged.caveats),
+                    unknowns=list(staged.unknowns),
                 )
-            if tail_score(candidate) > tail_score(best):
-                best = candidate
-        if tail_deficit(best):
-            _log.warning(
-                "spotlight_tail_unmet",
-                pir_id=pir.id,
-                caveats=len(best.caveats),
-                unknowns=len(best.unknowns),
-            )
-        output = best
+            else:
+                with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
+                    output = await llm.generate_structured(
+                        prompt=prompt,
+                        schema=_LLMSpotlightOutput,
+                        temperature=0.3,
+                        max_tokens=6144,
+                        think=False,
+                    )
 
-    # 識別子関門 (2026-09-06、事象ニュース関門の narrative 延長)。プロンプトに無い
-    # 識別子 (転記破損・出典外) を検知したら、具体値を示して 1 回だけ書き直させる。
-    # 再試行後も残る場合は保存を止めず記録する (週次成果物の可用性を優先。残余の
-    # 計数は将来の enforcement 強化 / RLVR 報酬設計の測定を兼ねる)。
-    from src.spotlight.identifier_check import (
-        ALL_KINDS,
-        STRICT_KINDS,
-        find_unsupported_identifiers,
-        render_identifier_feedback,
-    )
+            # 尾部最小件数関門 (2026-09-11)。蒸留モデルは caveats / unknowns を系統的に
+            # under-produce する (教師はゼロ件なし)。指示では埋まらないため同一プロンプトで
+            # 再サンプルし最良候補を採る。識別子関門より前に置く (採用候補を検査対象にする)。
+            from src.spotlight.tail_gate import MAX_RESAMPLES, tail_deficit, tail_score
 
-    if staged is None:
-        generated_text = "\n".join(
-            [output.headline, output.outlook, *output.caveats, *output.unknowns]
-        )
-        # 強制は厳密文法 kind のみ (proper_noun は誤検知が支配的 — 2026-09-07 較正)。
-        # proper_noun の不支持は観測ログのみ (誤検知率の測定と将来の RLVR 報酬材料)。
-        soft = tuple(
-            i
-            for i in find_unsupported_identifiers(generated_text, prompt, kinds=ALL_KINDS)
-            if i.kind == "proper_noun"
-        )
-        if soft:
-            _log.info(
-                "spotlight_identifier_softwatch",
-                pir_id=pir.id,
-                values=[i.raw for i in soft][:10],
+            if staged is None:
+                best = output
+                for attempt in range(MAX_RESAMPLES):
+                    deficit = tail_deficit(best)
+                    if not deficit:
+                        break
+                    _log.warning(
+                        "spotlight_tail_resample",
+                        pir_id=pir.id,
+                        attempt=attempt + 1,
+                        deficit=list(deficit),
+                    )
+                    with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
+                        candidate: _LLMSpotlightOutput = await llm.generate_structured(
+                            prompt=prompt,
+                            schema=_LLMSpotlightOutput,
+                            temperature=0.3,
+                            max_tokens=6144,
+                            think=False,
+                        )
+                    if tail_score(candidate) > tail_score(best):
+                        best = candidate
+                if tail_deficit(best):
+                    _log.warning(
+                        "spotlight_tail_unmet",
+                        pir_id=pir.id,
+                        caveats=len(best.caveats),
+                        unknowns=len(best.unknowns),
+                    )
+                output = best
+
+            # 識別子関門 (2026-09-06、事象ニュース関門の narrative 延長)。プロンプトに無い
+            # 識別子 (転記破損・出典外) を検知したら、具体値を示して 1 回だけ書き直させる。
+            # 再試行後も残る場合は保存を止めず記録する (週次成果物の可用性を優先。残余の
+            # 計数は将来の enforcement 強化 / RLVR 報酬設計の測定を兼ねる)。
+            from src.spotlight.identifier_check import (
+                ALL_KINDS,
+                STRICT_KINDS,
+                find_unsupported_identifiers,
+                render_identifier_feedback,
             )
-        unsupported = find_unsupported_identifiers(generated_text, prompt, kinds=STRICT_KINDS)
-        if unsupported:
-            _log.warning(
-                "spotlight_identifier_retry",
-                pir_id=pir.id,
-                values=[i.raw for i in unsupported][:10],
-            )
-            with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
-                output = await llm.generate_structured(
-                    prompt=prompt + render_identifier_feedback(unsupported),
-                    schema=_LLMSpotlightOutput,
-                    temperature=0.3,
-                    max_tokens=6144,
-                    think=False,
+
+            if staged is None:
+                generated_text = "\n".join(
+                    [output.headline, output.outlook, *output.caveats, *output.unknowns]
                 )
-            retry_text = "\n".join(
-                [output.headline, output.outlook, *output.caveats, *output.unknowns]
-            )
-            still = find_unsupported_identifiers(retry_text, prompt)
-            if still:
-                _log.warning(
-                    "spotlight_identifier_unverified",
-                    pir_id=pir.id,
-                    values=[i.raw for i in still][:10],
+                # 強制は厳密文法 kind のみ (proper_noun は誤検知が支配的 — 2026-09-07 較正)。
+                # proper_noun の不支持は観測ログのみ (誤検知率の測定と将来の RLVR 報酬材料)。
+                soft = tuple(
+                    i
+                    for i in find_unsupported_identifiers(generated_text, prompt, kinds=ALL_KINDS)
+                    if i.kind == "proper_noun"
                 )
+                if soft:
+                    _log.info(
+                        "spotlight_identifier_softwatch",
+                        pir_id=pir.id,
+                        values=[i.raw for i in soft][:10],
+                    )
+                unsupported = find_unsupported_identifiers(
+                    generated_text, prompt, kinds=STRICT_KINDS
+                )
+                if unsupported:
+                    _log.warning(
+                        "spotlight_identifier_retry",
+                        pir_id=pir.id,
+                        values=[i.raw for i in unsupported][:10],
+                    )
+                    with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
+                        output = await llm.generate_structured(
+                            prompt=prompt + render_identifier_feedback(unsupported),
+                            schema=_LLMSpotlightOutput,
+                            temperature=0.3,
+                            max_tokens=6144,
+                            think=False,
+                        )
+                    retry_text = "\n".join(
+                        [output.headline, output.outlook, *output.caveats, *output.unknowns]
+                    )
+                    still = find_unsupported_identifiers(retry_text, prompt)
+                    if still:
+                        _log.warning(
+                            "spotlight_identifier_unverified",
+                            pir_id=pir.id,
+                            values=[i.raw for i in still][:10],
+                        )
+        finally:
+            record_sent(
+                sent=sent,
+                product_kind="spotlight",
+                product_id=product_id,
+                step="pir_spotlight",
+                input_data=_input_data,
+            )
 
     # LLM の参照 (index 優先 / article_id fallback) を実 article match に対応付け
     candidate_matches = matches[:candidate_limit]  # [N] 番号の母体

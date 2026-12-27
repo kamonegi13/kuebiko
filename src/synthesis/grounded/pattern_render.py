@@ -18,7 +18,7 @@ from pydantic_core import CoreSchema
 
 from src.cti.attack_techniques import load_technique_catalog
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
+from src.ops.generation_inputs import record_sent
 from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.synthesis.grounded.estimate import Estimate
 from src.synthesis.grounded.passes import _render
@@ -36,7 +36,7 @@ from src.synthesis.grounded.render import (
 )
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
-from src.tools.provenance import prompt_scope
+from src.tools.provenance import capture_sent, prompt_scope
 
 _log = get_logger(__name__)
 
@@ -140,28 +140,32 @@ async def generate_gated(
     if not plan.patterns and not plan.notable:
         return _deterministic(plan, moved_questions), None
     prompt = build_prompt(plan, period_label)
-    record_generation_input(
-        step="synthesis_render",
-        model=getattr(llm, "model", ""),
-        product_kind="synthesis_pattern_render",
-        product_id=f"{est.period_type}:{period_label}:patterns",
-        prompt_text=prompt,
-        input_data=lambda: {
-            "period_label": period_label,
-            "pattern_ids": [p.pattern_id for p in plan.patterns],
-            "judgment_ids": [i for p in plan.patterns for c in p.cases for i in c.judgment_ids],
-            "notable_ids": [i for n in plan.notable for i in n.case.judgment_ids],
-            "rest_ids": [i for c in plan.rest for i in c.judgment_ids],
-        },
-    )
-    with prompt_scope(TEMPLATE_V10):
-        raw: WirePatterns = await llm.generate_structured(
-            prompt,
-            WirePatterns,
-            temperature=_TEMPERATURE,
-            max_tokens=_MAX_TOKENS_BY_PERIOD.get(est.period_type, _MAX_TOKENS),
-            think=False,
-        )
+    with capture_sent() as sent:
+        try:
+            with prompt_scope(TEMPLATE_V10):
+                raw: WirePatterns = await llm.generate_structured(
+                    prompt,
+                    WirePatterns,
+                    temperature=_TEMPERATURE,
+                    max_tokens=_MAX_TOKENS_BY_PERIOD.get(est.period_type, _MAX_TOKENS),
+                    think=False,
+                )
+        finally:
+            record_sent(
+                sent=sent,
+                product_kind="synthesis_pattern_render",
+                product_id=f"{est.period_type}:{period_label}:patterns",
+                step="synthesis_render",
+                input_data=lambda: {
+                    "period_label": period_label,
+                    "pattern_ids": [p.pattern_id for p in plan.patterns],
+                    "judgment_ids": [
+                        i for p in plan.patterns for c in p.cases for i in c.judgment_ids
+                    ],
+                    "notable_ids": [i for n in plan.notable for i in n.case.judgment_ids],
+                    "rest_ids": [i for c in plan.rest for i in c.judgment_ids],
+                },
+            )
     return gate_patterns(
         headline=raw.headline,
         pattern_items=[(i.pattern_id, i.text) for i in raw.patterns],

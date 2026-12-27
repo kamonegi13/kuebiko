@@ -29,7 +29,7 @@ from src.digest.claim_support_form import (
     fa_question,
 )
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
+from src.ops.generation_inputs import record_sent
 from src.pir.evaluator import PirMatch, evaluate_pir_matches
 
 # PIR 定義は DB が正本 (yaml は初回の種)。2026-09-29 まで yaml を読んでいて、DB で削除した
@@ -436,48 +436,51 @@ async def _generate_llm_summary(
         _log.warning("daily_focus_v6_prompt_unavailable_fallback", pir_id=pir.id)
     prompt = v6_prompt if v6_prompt is not None else _build_prompt(pir, matches)
     max_tokens = focus_v6.MAX_TOKENS if v6_prompt is not None else _LLM_MAX_TOKENS
-    record_generation_input(
-        step="pir_daily_focus",
-        model=str(getattr(llm, "model", "")),
-        product_kind="pir_daily_focus",
-        product_id=f"{pir.id}:{datetime.now(ZoneInfo('Asia/Tokyo')).date().isoformat()}",
-        prompt_text=prompt,
-        input_data=lambda: {
-            "pir_id": pir.id,
-            "v6": v6_prompt is not None,
-            "matches": matches,
-        },
-    )
-    from src.tools.provenance import prompt_scope
+    product_id = f"{pir.id}:{datetime.now(ZoneInfo('Asia/Tokyo')).date().isoformat()}"
+    from src.tools.provenance import capture_sent, prompt_scope
 
-    for attempt in range(1, _FIDELITY_GATE_MAX_ATTEMPTS + 1):
+    with capture_sent() as sent:
         try:
-            with prompt_scope("digest/pir_daily_focus.j2", "pir_daily_focus_rubric"):
-                response = await llm.generate(
-                    prompt=prompt,
-                    temperature=_LLM_TEMPERATURE,
-                    max_tokens=max_tokens,
-                    think=False,
+            for attempt in range(1, _FIDELITY_GATE_MAX_ATTEMPTS + 1):
+                try:
+                    with prompt_scope("digest/pir_daily_focus.j2", "pir_daily_focus_rubric"):
+                        response = await llm.generate(
+                            prompt=prompt,
+                            temperature=_LLM_TEMPERATURE,
+                            max_tokens=max_tokens,
+                            think=False,
+                        )
+                except Exception as e:  # noqa: BLE001
+                    _log.warning("daily_focus_llm_failed", pir_id=pir.id, error=str(e))
+                    return ""
+
+                text = unwrap_json_text(response.text.strip())
+                if v6_prompt is not None:
+                    text = focus_v6.unwrap_lenient(text)
+
+                unsupported = find_unsupported_identifiers(text, prompt)
+                if not unsupported:
+                    return text
+
+                _log.warning(
+                    "daily_focus_fidelity_gate_fired",
+                    pir_id=pir.id,
+                    attempt=attempt,
+                    unsupported_count=len(unsupported),
+                    unsupported_kinds=sorted({ident.kind for ident in unsupported}),
                 )
-        except Exception as e:  # noqa: BLE001
-            _log.warning("daily_focus_llm_failed", pir_id=pir.id, error=str(e))
-            return ""
-
-        text = unwrap_json_text(response.text.strip())
-        if v6_prompt is not None:
-            text = focus_v6.unwrap_lenient(text)
-
-        unsupported = find_unsupported_identifiers(text, prompt)
-        if not unsupported:
-            return text
-
-        _log.warning(
-            "daily_focus_fidelity_gate_fired",
-            pir_id=pir.id,
-            attempt=attempt,
-            unsupported_count=len(unsupported),
-            unsupported_kinds=sorted({ident.kind for ident in unsupported}),
-        )
+        finally:
+            record_sent(
+                sent=sent,
+                product_kind="pir_daily_focus",
+                product_id=product_id,
+                step="pir_daily_focus",
+                input_data=lambda: {
+                    "pir_id": pir.id,
+                    "v6": v6_prompt is not None,
+                    "matches": matches,
+                },
+            )
 
     # 再生成しても出典に実在しない識別子が残った → 要点を出さない (空文字)
     return ""

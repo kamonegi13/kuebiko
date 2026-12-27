@@ -14,15 +14,18 @@ import dataclasses
 import hashlib
 import json
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
 from src.logging_config import get_logger
 from src.ops.write_failures import record_failure
 from src.tools import env
+
+if TYPE_CHECKING:
+    from src.tools.provenance import SentPrompt
 
 _log = get_logger(__name__)
 
@@ -151,3 +154,32 @@ def record_generation_input(
         )
     except Exception as exc:  # noqa: BLE001 - 記録は本流を止めない。計数して握る
         record_failure(COMPONENT, exc)
+
+
+def record_sent(
+    *,
+    sent: Sequence[SentPrompt],
+    product_kind: str,
+    product_id: str,
+    step: str | None = None,
+    repo: Any | None = None,
+    input_data: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None = None,
+) -> None:
+    """``capture_sent()`` の最後 1 件を ``generation_inputs`` へ残す (M8 / LM-13)。
+
+    ``sent`` が空なら何もしない (LLM 未呼出・モック未ラップ)。
+    ``system`` があれば ``system + "\\n\\n" + prompt`` を残す。
+    """
+    if not sent:
+        return
+    last = sent[-1]
+    prompt_text = f"{last.system}\n\n{last.prompt}" if last.system else last.prompt
+    record_generation_input(
+        step=step or last.provenance.step,
+        model=last.model,
+        product_kind=product_kind,
+        product_id=product_id,
+        prompt_text=prompt_text,
+        repo=repo,
+        input_data=input_data,
+    )

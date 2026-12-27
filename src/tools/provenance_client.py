@@ -53,7 +53,7 @@ class ProvenanceClient(LLMClient):
         )
         try:
             return await self._inner.generate(
-                prompt,
+                prompt=prompt,
                 system=system,
                 temperature=temperature,
                 max_tokens=max_tokens,
@@ -77,8 +77,8 @@ class ProvenanceClient(LLMClient):
         )
         try:
             return await self._inner.generate_structured(
-                prompt,
-                schema,
+                prompt=prompt,
+                schema=schema,
                 system=system,
                 temperature=temperature,
                 max_tokens=max_tokens,

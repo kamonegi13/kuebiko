@@ -42,7 +42,7 @@ from src.eventnews.models import (
 )
 from src.eventnews.tail_gate import looks_truncated, tail_all_empty
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
+from src.ops.generation_inputs import record_sent
 from src.storage.repo_eventnews import EventNewsMixin
 from src.tools.identifier_catalog import IdentifierCatalog
 from src.tools.llm_client import LLMClient, LLMError
@@ -410,7 +410,14 @@ async def _generate_version(
         # 走っても保存するのは基底の方 — 「基底プロンプト → 関門通過後の出力」の対が
         # 学習で目指す挙動そのもの (関門の修正を焼き込む)。
         prompt_text = gen.build_prompt(selected, allowed)
-        draft: EventNewsDraft = await gen.generate_draft(selected, allowed, llm)
+        from src.tools.provenance import SentPrompt, capture_sent
+
+        sent_prompts: list[SentPrompt] = []
+        with capture_sent() as captured:
+            try:
+                draft: EventNewsDraft = await gen.generate_draft(selected, allowed, llm)
+            finally:
+                sent_prompts.extend(captured)
         gate: GateResult = identifier_gate.verify_draft(draft, selected)
         # 表現と数値の関門。問題があれば **1 回だけ** 理由付きで書き直させる。
         # 書き直し後も残る場合は、種類を問わず **その行だけ落とす** (1 行のために
@@ -424,9 +431,10 @@ async def _generate_version(
         hints = _rewrite_hints(gate, bodies, texts, item.snapshot.item_id, catalog)
         rejected_json = draft.model_dump_json() if hints else None  # DPO の rejected 側
         if hints:
-            rewritten = await gen.generate_draft(
-                selected, allowed, llm, rewrite_hint="\n".join(hints)
-            )
+            with capture_sent() as retry_captured:
+                rewritten = await gen.generate_draft(
+                    selected, allowed, llm, rewrite_hint="\n".join(hints)
+                )
             if rewrite_regressed(before=draft, after=rewritten):
                 # ⭐ 元を残す。DPO の対も作らない — どちらも「通った版」ではないので、
                 #    選好対にすると関門違反を正例として教えることになる。
@@ -439,10 +447,19 @@ async def _generate_version(
                 rejected_json = None
             else:
                 draft = rewritten
+                sent_prompts.extend(retry_captured)
             gate = identifier_gate.verify_draft(draft, selected)
             gate = _drop_transcribed_lines(gate, bodies, item.snapshot.item_id)
             if not gate.draft.facts:
                 _log.warning("eventnews_verbatim_blocked", item_id=item.snapshot.item_id)
+                record_sent(
+                    sent=sent_prompts,
+                    product_kind="eventnews",
+                    product_id=f"{item.snapshot.item_id}:blocked",
+                    step="eventnews",
+                    repo=repo,
+                    input_data=lambda: _generation_input_data(item, selected, 0, _prompt_version()),
+                )
                 return None, None
             gate = _drop_unsupported_lines(gate, texts, item.snapshot.item_id)
             still = identifier_gate.missing_important_identifiers(gate.draft, catalog)
@@ -456,6 +473,15 @@ async def _generate_version(
                 )
     except LLMError as exc:
         _log.warning("eventnews_generation_failed", item_id=item.snapshot.item_id, error=str(exc))
+        if "sent_prompts" in locals() and sent_prompts:
+            record_sent(
+                sent=sent_prompts,
+                product_kind="eventnews",
+                product_id=f"{item.snapshot.item_id}:failed",
+                step="eventnews",
+                repo=repo,
+                input_data=lambda: _generation_input_data(item, selected, 0, _prompt_version()),
+            )
         return None, None
     if eventnews_split_discrepancy_on():
         if not discrepancy_check.should_check(selected):
@@ -542,12 +568,11 @@ async def _generate_version(
                 item.snapshot.item_id,
                 {"current_version": version, "updated_at": bump_current_version_at},
             )
-    record_generation_input(
-        step="eventnews",
-        model=llm.model,
+    record_sent(
+        sent=sent_prompts,
         product_kind="eventnews",
         product_id=f"{item.snapshot.item_id}:v{version}",
-        prompt_text=prompt_text,
+        step="eventnews",
         repo=repo,
         input_data=lambda: _generation_input_data(item, selected, version, pv),
     )

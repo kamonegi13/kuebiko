@@ -128,6 +128,7 @@ async def _run_digest(monkeypatch: pytest.MonkeyPatch) -> str:
             temperature: float,
             max_tokens: int,
             think: Any = None,
+            **_kw: Any,
         ) -> RecapPointsOutput:
             assert schema is RecapPointsOutput
             return RecapPointsOutput(
@@ -154,8 +155,11 @@ async def _run_digest(monkeypatch: pytest.MonkeyPatch) -> str:
         discord_channel_id=None,
         discord_message_id=None,
     )
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+
     return await mod.generate_digest(
-        llm=_FakeLLM(),  # type: ignore[arg-type]
+        llm=ProvenanceClient(_FakeLLM(), Step.DIGEST_DEEP_DIVE),  # type: ignore[arg-type]
         candidates=[cand],
         template_name="digest/weekly_recap.j2",
         period_label="P",
@@ -259,10 +263,13 @@ async def test_pir_daily_focus_records_prompt_and_survives_failure(
         strong_signals=StrongSignals(keywords=["t"]),
         spotlight=SpotlightConfig(enabled=False),
     )
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+
     llm = AsyncMock()
     llm.model = "m"
     llm.generate = AsyncMock(return_value=type("R", (), {"text": "既知の手口が続いた。"})())
-    out = await mod._generate_llm_summary(llm, pir, [])
+    out = await mod._generate_llm_summary(ProvenanceClient(llm, Step.PIR_DAILY_FOCUS), pir, [])
     assert out == "既知の手口が続いた。"
     sent = llm.generate.await_args.kwargs["prompt"]
     if fail:
@@ -311,10 +318,17 @@ async def test_legacy_synthesis_records_prompt_and_survives_failure(
             pmesii_i_cyber=True,
         )
     )
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+
     llm = AsyncMock(spec=LLMClient)
     llm.model = "m"
     llm.generate = AsyncMock(return_value=LLMResponse(text='{"headline": "x"}', model="m"))
-    result = await generate_synthesis(llm=llm, period_type="daily", db_path=repo._db_path)
+    result = await generate_synthesis(
+        llm=ProvenanceClient(llm, Step.SYNTHESIS_NARRATIVE),
+        period_type="daily",
+        db_path=repo._db_path,
+    )
     assert result.record is None  # 必須欄不足 = 出力は記録の有無に依らず同じ
     assert result.error is not None
     assert "no articles" not in result.error
@@ -363,10 +377,13 @@ async def test_spotlight_records_prompt_and_survives_failure(
     monkeypatch.setattr(
         "src.spotlight.identifier_check.find_unsupported_identifiers", lambda *a, **k: ()
     )
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+
     llm = _FakeLLM()
     record = await generate_spotlight(
         _FakePir(),  # type: ignore[arg-type]
-        llm=llm,  # type: ignore[arg-type]
+        llm=ProvenanceClient(llm, Step.PIR_SPOTLIGHT),  # type: ignore[arg-type]
         assessment=SimpleNamespace(freshness={"lag_hours": 3}),  # type: ignore[arg-type]
         now=datetime(2026, 9, 6, tzinfo=UTC),
     )
@@ -415,8 +432,20 @@ async def test_eventnews_records_base_prompt_and_survives_failure(
         draft=draft, dropped_lines=0, repaired_ids=0, substituted_ids=0, verified=True
     )
 
-    async def fake_draft(*a: Any, **k: Any) -> EventNewsDraft:
-        return draft
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+
+    class _EventLLM:
+        model = "m"
+
+        async def generate_structured(self, prompt: str, schema: Any, **_kw: Any) -> EventNewsDraft:
+            return draft
+
+    async def fake_draft(
+        _selected: Any, _allowed: Any, llm_client: Any, **_k: Any
+    ) -> EventNewsDraft:
+        result: EventNewsDraft = await llm_client.generate_structured("BASE PROMPT", EventNewsDraft)
+        return result
 
     monkeypatch.setattr(gen, "select_members", lambda m: (list(m), []))
     monkeypatch.setattr(gen, "build_prompt", lambda *a, **k: "BASE PROMPT")
@@ -459,11 +488,11 @@ async def test_eventnews_records_base_prompt_and_survives_failure(
             member_ids=(member.article_id,),
         ),
     )
-    llm = SimpleNamespace(model="m")
+    llm = ProvenanceClient(_EventLLM(), Step.EVENT_NEWS)  # type: ignore[arg-type]
     out_gate, _ = await rn._generate_version(
         _EventRepo(),  # type: ignore[arg-type]
         item,  # type: ignore[arg-type]
-        llm,  # type: ignore[arg-type]
+        llm,
         datetime(2026, 10, 31, tzinfo=UTC),
         "[]",
     )
@@ -528,6 +557,7 @@ async def test_deep_dive_retry_prompt_is_recorded(monkeypatch: pytest.MonkeyPatc
             temperature: float,
             max_tokens: int,
             think: Any = None,
+            **_kw: Any,
         ) -> RecapPointsOutput:
             assert schema is RecapPointsOutput
             sent.append(prompt)
@@ -559,8 +589,11 @@ async def test_deep_dive_retry_prompt_is_recorded(monkeypatch: pytest.MonkeyPatc
             discord_message_id=None,
         )
 
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+
     await mod.generate_digest(
-        llm=_FakeRetryLLM(),  # type: ignore[arg-type]
+        llm=ProvenanceClient(_FakeRetryLLM(), Step.DIGEST_DEEP_DIVE),  # type: ignore[arg-type]
         candidates=[cand("a1"), cand("a2")],
         template_name="digest/weekly_recap.j2",
         period_label="P",
@@ -766,3 +799,36 @@ def test_identifier_truncation_logs_without_content(
     assert seen and seen[0]["event"] == "generation_input_field_truncated"
     assert seen[0]["field"] == "product_id"
     assert "secret" not in repr(seen[0])
+
+
+def test_record_sent_uses_last_prompt_and_handles_system(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.tools.provenance import CallProvenance, SentPrompt
+
+    monkeypatch.setenv("GENERATION_INPUT_RECORD", "1")
+    repo = RunHistoryRepository(db_path=tmp_path / "rs.db")
+    # 空なら何もしない
+    generation_inputs.record_sent(sent=[], product_kind="k", product_id="p0", repo=repo)
+    assert _rows(repo) == []
+
+    first = SentPrompt(
+        prompt="FIRST",
+        system=None,
+        model="m1",
+        provenance=CallProvenance(prompt_sha="a", prompt_ref="ref1", step="eventnews"),
+    )
+    second = SentPrompt(
+        prompt="SECOND",
+        system="SYS",
+        model="m2",
+        provenance=CallProvenance(prompt_sha="b", prompt_ref="ref2", step="eventnews"),
+    )
+    generation_inputs.record_sent(
+        sent=[first, second], product_kind="eventnews", product_id="ev:v1", repo=repo
+    )
+    rows = _rows(repo)
+    assert len(rows) == 1
+    assert rows[0]["step"] == "eventnews"
+    assert rows[0]["model"] == "m2"
+    assert rows[0]["prompt_text"] == "SYS\n\nSECOND"

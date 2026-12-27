@@ -111,7 +111,7 @@ class _LLM:
 def _no_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     move = StandingMove("日本の組織への攻撃は悪化しているか", "強まった", "理由", "中確度", "答え")
     monkeypatch.setattr(overall_history, "load_standing", lambda **_kw: ((move,), 9))
-    monkeypatch.setattr(overall_render, "record_generation_input", lambda **_kw: None)
+    monkeypatch.setattr(overall_render, "record_sent", lambda **_kw: None)
     monkeypatch.setenv(SHADOW_DIR_ENV, str(tmp_path / "shadow"))
 
 
