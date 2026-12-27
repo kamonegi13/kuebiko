@@ -295,6 +295,7 @@ feeds:
   url: https://cloud.google.com/feeds/google-cloud-security-bulletins.xml
   enabled: true
   folder: advisory
+  keep_fragment: true
 - name: Symantec Enterprise Blogs
   url: https://sed-cms.broadcom.com/rss/v1/blogs/rss.xml/221
   enabled: true
