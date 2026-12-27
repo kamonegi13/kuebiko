@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any, Literal, cast
 from unittest.mock import AsyncMock
 
@@ -19,6 +20,7 @@ from src.config_loader import (
     ProcessorConfig,
     SourceConfig,
 )
+from src.cti import routing_rules
 from src.main import (
     PipelineRunResult,
     SummaryOutput,
@@ -36,6 +38,16 @@ from src.tools.content_extractor import ExtractionResult
 from src.tools.discord_publisher import DiscordPublisher
 
 # ---------- フィクスチャ ----------
+
+_LEGACY_V1_SEED = Path(__file__).resolve().parents[1] / "fixtures" / "legacy_routing_rules_v1.yaml"
+
+
+@pytest.fixture(autouse=True)
+def _use_legacy_v1_routing_seed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """旧 R* ルーティング前提のテスト群のため凍結した v1 seed を使用する (FL-12)。"""
+    orig = routing_rules.load_seed_from_yaml
+    monkeypatch.setattr(routing_rules, "load_seed_from_yaml", lambda _p=None: orig(_LEGACY_V1_SEED))
+    routing_rules.invalidate_rules_cache()
 
 
 def _article(
