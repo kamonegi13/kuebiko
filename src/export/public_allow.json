@@ -1,0 +1,114 @@
+{
+  "public:index.json": {
+    "categories": true,
+    "category_labels": {
+      "*": true
+    },
+    "featured": true,
+    "items": {
+      "category": true,
+      "cats": true,
+      "countries": true,
+      "first_reported_at": true,
+      "follow_up_sources": true,
+      "headline": true,
+      "id": true,
+      "published_at": true,
+      "summary": true,
+      "update_kind": true,
+      "updated_at": true
+    }
+  },
+  "public:map.json": {
+    "nodes": {
+      "count": true,
+      "iso": true,
+      "label": true,
+      "lat": true,
+      "lon": true
+    },
+    "note": true,
+    "placed": true,
+    "total": true,
+    "unplaced": true,
+    "window_days": true
+  },
+  "public:meta.json": {
+    "bytes": true,
+    "details": true,
+    "generated_at": true,
+    "items": true,
+    "sha256": true
+  },
+  "public:news/{id}": {
+    "bluf": true,
+    "category": true,
+    "caveats": {
+      "paragraph": true,
+      "section": true,
+      "source_index": true,
+      "text": true
+    },
+    "citations": {
+      "index": true,
+      "published_at": true,
+      "source": true,
+      "source_tier": true,
+      "title": true,
+      "url": true
+    },
+    "discrepancies": {
+      "paragraph": true,
+      "section": true,
+      "source_index": true,
+      "text": true
+    },
+    "facts": {
+      "paragraph": true,
+      "section": true,
+      "source_index": true,
+      "text": true
+    },
+    "first_reported_at": true,
+    "follow_up_sources": true,
+    "generated": true,
+    "headline": true,
+    "id": true,
+    "independent_sources": true,
+    "key_points": true,
+    "note": true,
+    "published_at": true,
+    "related": {
+      "children": {
+        "headline": true,
+        "id": true,
+        "last_reported_at": true,
+        "member_count": true
+      },
+      "parent": {
+        "headline": true,
+        "id": true,
+        "last_reported_at": true,
+        "member_count": true
+      }
+    },
+    "revisions": {
+      "added": {
+        "label": true,
+        "type": true,
+        "values": true
+      },
+      "at": true,
+      "note": true,
+      "quantities": true,
+      "source": true,
+      "url": true
+    },
+    "unknowns": true,
+    "update_kind": true,
+    "updated_at": true
+  },
+  "public:search.json": {
+    "*": true
+  }
+}

@@ -96,10 +96,38 @@ class TestOpsHostNeverLeaves:
         monkeypatch.setattr(export_public_site, "_OPS_HOSTS_CACHE", [("ops.kuebiko.example",)])
         with pytest.raises(SystemExit):
             export_public_site._write(
-                tmp_path / "x.json", {"summary": "https://ops.kuebiko.example/app"}
+                tmp_path / "x.json",
+                {"bluf": "https://ops.kuebiko.example/app"},
+                "public:news/{id}",
             )
 
     def test_public_domain_passes(self, tmp_path: Path, monkeypatch: Any) -> None:
         monkeypatch.setattr(export_public_site, "_OPS_HOSTS_CACHE", [("ops.kuebiko.example",)])
-        export_public_site._write(tmp_path / "ok.json", {"summary": "https://kuebiko.example/news"})
+        export_public_site._write(
+            tmp_path / "ok.json",
+            {"bluf": "https://kuebiko.example/news"},
+            "public:news/{id}",
+        )
         assert (tmp_path / "ok.json").exists()
+
+
+def test_new_public_field_is_dropped(tmp_path: Path, monkeypatch: Any) -> None:
+    """M6: 許可木に無い新しい欄は標準面の書き出しで自動的に落ちて数えられる。"""
+    import json
+
+    monkeypatch.setattr(export_public_site, "_OPS_HOSTS_CACHE", [()])
+    export_public_site._DROPPED.clear()
+    out = tmp_path / "ev-1.json"
+    export_public_site._write(
+        out,
+        {
+            "id": "ev-1",
+            "headline": "見出し",
+            "bluf": "要約",
+            "unregistered_internal_field": "secret_memo",
+        },
+        "public:news/{id}",
+    )
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written == {"id": "ev-1", "headline": "見出し", "bluf": "要約"}
+    assert export_public_site._DROPPED["public:news/{id}:unregistered_internal_field"] == 1

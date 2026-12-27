@@ -22,6 +22,7 @@ import hashlib
 import json
 import shutil
 import sys
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi import HTTPException  # noqa: E402
 from fastapi.encoders import jsonable_encoder  # noqa: E402
 
+from src.export.projection import (  # noqa: E402
+    filter_intentional_drops,
+    load_allowlist,
+    load_drops,
+    project,
+)
 from src.tools.ops_host_guard import (  # noqa: E402
     collect_runtime_ops_hosts,
     find_ops_host_refs,
@@ -142,13 +149,23 @@ def _assert_no_ops_host(text: str, where: str) -> None:
         raise SystemExit(f"運用画面のホスト名を書き出そうとした: {where}")
 
 
-def _write(path: Path, payload: Any) -> int:
-    """FastAPI と同じエンコーダを通す — 静的ファイルと API の出力を一致させる。"""
+_ALLOW = load_allowlist("public")
+_DROPS = load_drops("public")
+_DROPPED: Counter[str] = Counter()
+
+
+def _write(path: Path, payload: Any, family: str) -> int:
+    """FastAPI と同じエンコーダを通し、許可木で投影してから書き出す (M6)。"""
+    if family not in _ALLOW:
+        raise SystemExit(f"許可木に存在しない family: {family}")
     path.parent.mkdir(parents=True, exist_ok=True)
+    encoded = jsonable_encoder(payload)
+    projected = project(encoded, _ALLOW[family], family=family)
+    _DROPPED.update(projected.dropped)
     # 運用者の立場の文を落とす (型はローカル層にだけある。出力監査 11-28 P11)
-    payload, _ = strip_stance(jsonable_encoder(payload))
-    payload, _ = scrub_internal_links(payload)
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    cleaned, _ = strip_stance(projected.payload)
+    cleaned, _ = scrub_internal_links(cleaned)
+    text = json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
     _assert_no_ops_host(text, path.name)
     path.write_text(text, encoding="utf-8")
     return len(text.encode())
@@ -172,6 +189,7 @@ def _fetch_details(items: list[dict[str, Any]]) -> tuple[dict[str, Any], list[st
 
 
 def export(out_dir: Path) -> dict[str, Any]:
+    _DROPPED.clear()
     items = _fetch_all_items()
     _assert_no_publisher_body(items, "index")
     prefetched, missing = _fetch_details(items)
@@ -224,6 +242,7 @@ def export(out_dir: Path) -> dict[str, Any]:
             "featured": featured,
             "category_labels": {k: labels[k] for k in PUBLIC_CATEGORIES if k in labels},
         },
+        "public:index.json",
     )
 
     # 検索は生成本文の全体が対象 (repo.search_event_versions と同じ範囲)。一覧に
@@ -233,7 +252,7 @@ def export(out_dir: Path) -> dict[str, Any]:
     for item in items:
         detail = prefetched[item["id"]]
         _assert_no_publisher_body(detail, f"news/{item['id']}")
-        total += _write(out_dir / "news" / f"{item['id']}.json", detail)
+        total += _write(out_dir / "news" / f"{item['id']}.json", detail, "public:news/{id}")
         details += 1
         parts = [
             detail.get("headline", ""),
@@ -244,9 +263,9 @@ def export(out_dir: Path) -> dict[str, Any]:
             *detail.get("unknowns", []),
         ]
         searchable[item["id"]] = " ".join(p for p in parts if p).lower()
-    total += _write(out_dir / "search.json", searchable)
+    total += _write(out_dir / "search.json", searchable, "public:search.json")
 
-    total += _write(out_dir / "map.json", get_public_map())
+    total += _write(out_dir / "map.json", get_public_map(), "public:map.json")
 
     # 内容ハッシュ: 変化が無ければ配信しない判断に使う (無駄なデプロイを打たない)
     digest = hashlib.sha256()
@@ -261,7 +280,16 @@ def export(out_dir: Path) -> dict[str, Any]:
         "bytes": total,
         "sha256": digest.hexdigest(),
     }
-    _write(out_dir / "meta.json", meta)
+    _write(out_dir / "meta.json", meta, "public:meta.json")
+    unexpected = filter_intentional_drops(_DROPPED, _DROPS)
+    for key, count in sorted(unexpected.items()):
+        fam, _, rel_path = key.rpartition(":")
+        for cand in _ALLOW:
+            if key.startswith(f"{cand}:"):
+                fam = cand
+                rel_path = key[len(cand) + 1 :]
+                break
+        print(f"export_unknown_key family={fam} path={rel_path} count={count}", file=sys.stderr)
     return meta
 
 
