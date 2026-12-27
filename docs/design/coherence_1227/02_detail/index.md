@@ -41,9 +41,9 @@
 | JB-13 | 週次の分類見直しに入力が無い | MEDIUM・M | なし | 要 | [jobs](jobs.md) |
 | JB-14 | 地政学の影の段が誰も判定しない | LOW・S | data 台帳 DA-02 (producer・表・指標の削除)、models LM-08 | 要 | [jobs](jobs.md) |
 | JB-15 | 旗の値のずれと期日超過 | MEDIUM・- | flags 台帳 FL-05/06/08 が持ち主、M3 | 要 | [jobs](jobs.md) |
-| JB-16 | 子 pipeline の失敗通知が記録に残らず、未送信は再送されない | MEDIUM・S | なし |  | [jobs](jobs.md) |
+| JB-16 | 子 pipeline の失敗通知が記録に残らず、未送信は再送されない | MEDIUM・S | なし |  | [jobs](jobs.md) (一本化・再送済: 9cd6d839, cde20ce8; 配備・notify.unsent は 1-5) |
 | JB-17 | 翻訳の打ち切りがたまり、再試行も件数も見えない | LOW・S | M3 |  | [jobs](jobs.md) |
-| JB-18 | `.env` が置き換わりコンテナが webhook を失って 10 件が配信されなかった | MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた) | M3、M4 (deploy の事前確認) | 要 | [jobs](jobs.md) |
+| JB-18 | `.env` が置き換わりコンテナが webhook を失って 10 件が配信されなかった | MEDIUM・S (2 巡目の調査 は LOW。原因を追って上げた) | M3、M4 (deploy の事前確認) | 要 | [jobs](jobs.md) (防御・health-status・deploy検査済: 37f768b8, 90c64853, ca5c20df; 所見は 1-5) |
 | JB-19 | 重い帯の抑止で仕事が遅れる (欠落は見つからない) | LOW・- | M2 |  | [jobs](jobs.md) |
 | JB-20 | 復旧の見張りは interval とチェーンを見ない | MEDIUM・S | M2、M3 |  | [jobs](jobs.md) |
 | JB-21 | 停止中の公開の書き出し・配信の失敗が host のログだけにある | LOW・- | host 台帳 HO-12 が持ち主 |  | [jobs](jobs.md) |
