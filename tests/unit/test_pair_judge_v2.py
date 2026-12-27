@@ -14,7 +14,7 @@ from src.eventnews import judge_v2, pair_probe
 from src.eventnews.judge_v2 import FEATURE_NAMES_V2, ArticleSide, PairProbe
 from src.eventnews.models import MemberArticle
 from src.eventnews.pair_features import FEATURE_NAMES
-from src.storage.repo_pair_judge_v2 import PairJudgeV2ShadowRow, PairProbeRow, pair_key
+from src.storage.repo_pair_judge_v2 import PairProbeRow, pair_key
 from src.storage.run_history import RunHistoryRepository
 
 
@@ -135,7 +135,7 @@ async def test_probe_pair_keeps_none_on_failure() -> None:
     assert pr.p_cur is None
 
 
-def test_repo_probe_cache_and_shadow(tmp_path: Path) -> None:
+def test_repo_probe_cache_and_purge(tmp_path: Path) -> None:
     repo = RunHistoryRepository(db_path=tmp_path / "t.db")
     repo.put_pair_probes([PairProbeRow(pair_key("b", "a"), "v1", "m", {"同一": 0.9}, 0.8)])
     repo.put_pair_probes(
@@ -146,10 +146,6 @@ def test_repo_probe_cache_and_shadow(tmp_path: Path) -> None:
 
     assert list(got) == ["a|b"] and got["a|b"].p_def == {"同一": 0.9}
     assert repo.get_pair_probes(["a|b"], question_version="v2", model="m") == {}
-    n = repo.record_pair_judge_v2_shadow(
-        [PairJudgeV2ShadowRow("a", "b", "i1", "i2", "knn", 0.3, False, 0.9, True)]
-    )
-    assert n == 1
     assert repo.purge_pair_judge_v2(days=0) >= 0
 
 

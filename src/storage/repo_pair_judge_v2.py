@@ -2,8 +2,7 @@
 """群化の対の判定 v2 の記録 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
 
 - ``event_pair_probe``: 対の問いの確率の使い回し (同じ組・同じ問いの版・同じモデルは 1 回だけ問う)。本文・題は持たない。
-- ``pair_judge_v2_shadow``: 統合の段の候補の組ごとに、今の判定役と v2 の確率・承認を並べて残す (本番の判断は不変)。
-retention はどちらも 180 日 (``purge_pair_judge_v2``)。
+retention は 180 日 (``purge_pair_judge_v2``)。
 """
 
 from __future__ import annotations
@@ -27,25 +26,12 @@ class PairProbeRow:
     p_cur: float | None
 
 
-@dataclass(frozen=True)
-class PairJudgeV2ShadowRow:
-    a: str
-    b: str
-    item_a: str
-    item_b: str
-    source: str  # entity / frequent / knn (候補の経路)
-    p_old: float | None
-    approve_old: bool
-    p_new: float
-    approve_new: bool
-
-
 def pair_key(a: str, b: str) -> str:
     return f"{a}|{b}" if a <= b else f"{b}|{a}"
 
 
 class PairJudgeV2Mixin(RunHistoryRepositoryBase):
-    """``event_pair_probe`` と ``pair_judge_v2_shadow`` の読み書き。"""
+    """``event_pair_probe`` の読み書き。"""
 
     def get_pair_probes(
         self: Any, keys: Sequence[str], *, question_version: str, model: str
@@ -113,30 +99,6 @@ class PairJudgeV2Mixin(RunHistoryRepositoryBase):
                 )
         return len(rows)
 
-    def record_pair_judge_v2_shadow(self: Any, rows: Sequence[PairJudgeV2ShadowRow]) -> int:
-        if not rows:
-            return 0
-        ts = _to_iso(datetime.now(UTC))
-        with self._connect() as conn:
-            for r in rows:
-                conn.execute(
-                    "INSERT INTO pair_judge_v2_shadow (observed_at, a, b, item_a, item_b, source,"
-                    " p_old, approve_old, p_new, approve_new) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        ts,
-                        r.a,
-                        r.b,
-                        r.item_a,
-                        r.item_b,
-                        r.source,
-                        r.p_old,
-                        int(r.approve_old),
-                        r.p_new,
-                        int(r.approve_new),
-                    ),
-                )
-        return len(rows)
-
     def recent_duplicate_pairs(self: Any, hours: int) -> list[tuple[str, str, str]]:
         """直近 ``hours`` に配信直前の重複で抑止した記事 → (記事, 根, 一致の層の理由の頭)。"""
         cutoff = _to_iso(datetime.now(UTC) - timedelta(hours=hours))
@@ -162,7 +124,4 @@ class PairJudgeV2Mixin(RunHistoryRepositoryBase):
             n1 = conn.execute(
                 "DELETE FROM event_pair_probe WHERE created_at < ?", (cutoff,)
             ).rowcount
-            n2 = conn.execute(
-                "DELETE FROM pair_judge_v2_shadow WHERE observed_at < ?", (cutoff,)
-            ).rowcount
-        return int(n1 or 0) + int(n2 or 0)
+        return int(n1 or 0)
