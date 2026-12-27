@@ -195,7 +195,7 @@ def _sort_briefings_for_posting(
 
 
 async def _maybe_post_system_notification(
-    publishers: dict[DiscordChannel, DiscordPublisher],
+    publishers: dict[DiscordChannel, DiscordPublisher] | None,
     pipeline_name: str,
     result: PipelineRunResult,
     run_id: int | None,
@@ -203,25 +203,15 @@ async def _maybe_post_system_notification(
     is_interval_run: bool = False,
     dedup_repo: RunHistoryRepository | None = None,
 ) -> bool:
-    """system チャンネルにパイプライン稼働状態を 1 行投稿する (Phase 5C, 5L-1 rate limit)。
+    """system チャンネルにパイプライン稼働状態を 1 行投稿する (Phase 5C, 5L-1, JB-16)。
 
     返り値: ops へ実際に投稿できたら True (監査 backlog 2026-07-05:
     親プロセスの partial_failure 通知との二重投稿判定に使う)。
 
-    成功時: ``🟢 {pipeline} 完了 · 取得 N / 重複 M / 投稿 P / 既読 K``
-    失敗時: ``🔴 @here {pipeline} 失敗 · エラー件数 / 取得 / 投稿`` + 先頭エラー
-
-    Phase 5L-1 rate limit:
-        - **失敗時**: 常時送信 (rate limit 適用外)
-        - **成功時 + cron**: 常時送信 (1 日 1 回前提のため抑制不要)
-        - **成功時 + interval**: 直近 24h で成功 ops 通知済なら抑制 (毎時のノイズ防止)
-
-    publisher が無ければ何もしない (system webhook 未設定の運用を許容)。
-    例外は飲み込み、本処理 (Discord 投稿の戻り値) には影響させない。
+    JB-16: ``post_ops_message`` に一本化し、送信成否に関わらず ``ops_notices`` に
+    永続化する。``publishers`` 引数は呼び出し互換のため受け取るが使わない。
     """
-    publisher = publishers.get("ops")
-    if publisher is None:
-        return False
+    _ = publishers, run_id
     has_failure = bool(result.errors)
     # rate limit: 成功 + interval + 24h 以内に成功 ops 済 → 抑制
     if (
@@ -255,26 +245,16 @@ async def _maybe_post_system_notification(
         )
         importance = "low"
         analyst_note = None
-    metadata: dict[str, object] = {"target_channel": "ops"}
-    if run_id is not None:
-        metadata["run_id"] = run_id
-    msg = BriefingMessage(
+    from src.ui.services.ops_notify import post_ops_message
+
+    sent = await post_ops_message(
         title=title,
-        bluf=bluf,
+        body=bluf,
         importance=importance,
-        category="system",
-        summary=bluf,
         analyst_note=analyst_note,
-        metadata=metadata,
+        repo=dedup_repo,
     )
-    try:
-        await publisher.post(msg)
-    except Exception as e:  # noqa: BLE001
-        _log.warning(
-            "system_notification_failed",
-            pipeline=pipeline_name,
-            error=str(e),
-        )
+    if not sent:
         return False
     # 送信成功時のみ rate limit 用に記録
     if dedup_repo is not None:
