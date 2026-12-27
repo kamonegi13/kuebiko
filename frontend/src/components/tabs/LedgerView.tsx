@@ -139,6 +139,7 @@ function SituationCard({
             <span className={confTone}>{vocabLabel("confidence", s.latest?.confidence)}</span>
             <span>
               証拠 {s.assessed_count ?? 0} 件
+              {s.event_count !== undefined && s.event_count > 0 && ` (${s.event_count} 事象)`}
               {(() => {
                 const unread = s.unread_count ?? 0;
                 const readNotCited = s.read_not_cited_count ?? 0;

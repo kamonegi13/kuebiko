@@ -2216,6 +2216,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     relations = tuple(
         (r["a_id"], r["b_id"], r["rel_type"], r["basis"]) for r in store.relations_for(judgment_ids)
     )
+    event_by_article = _event_roots_for_judgments(repo, judgments)
     return Estimate(
         period_type=period_type,
         period_start=start,
@@ -2224,6 +2225,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         model=getattr(llm, "model", ""),
         considered_count=max(considered, len(pool)),
         relations=relations,
+        event_by_article=event_by_article,
     )
 
 
@@ -2311,6 +2313,7 @@ async def build_projection_estimate(
         judgments=len(judgments),
         considered=considered,
     )
+    event_by_article = _event_roots_for_judgments(repo, judgments)
     return Estimate(
         period_type=period_type,
         period_start=start,
@@ -2319,7 +2322,25 @@ async def build_projection_estimate(
         model="",
         considered_count=considered,
         relations=relations,
+        event_by_article=event_by_article,
     )
+
+
+def _event_roots_for_judgments(
+    repo: RunHistoryRepository, judgments: Sequence[KeyJudgment]
+) -> dict[str, str]:
+    """判定群の接地証拠 article_id → 事象の根 id (AN-09a)。失敗時は空辞書。"""
+    aids = [e.article_id for j in judgments for e in j.evidence if e.article_id]
+    if not aids:
+        return {}
+    fn = getattr(repo, "event_roots_by_article", None)
+    if not callable(fn):
+        return {}
+    try:
+        return dict(fn(aids))
+    except Exception as e:  # noqa: BLE001 — 件数の補助表示で評価生成を止めない
+        _log.warning("estimate_event_roots_failed", error=str(e))
+        return {}
 
 
 def _record_track(

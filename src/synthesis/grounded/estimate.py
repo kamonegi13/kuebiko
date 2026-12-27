@@ -8,7 +8,7 @@ Estimate は「証拠接地 → ACH → 敵対的検証」を経た期間の情�
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from typing import Any, Literal
 
@@ -182,6 +182,8 @@ class Estimate:
     # 段D: 判定間の関係エッジ (a_id, b_id, rel_type, basis)。決定論 (共有 anchor) 由来で
     # 因果は主張しない。chain セクションの供給源。
     relations: tuple[tuple[str, str, str, str], ...] = ()
+    # AN-09a: 根拠記事 id → 事象の根 id (件数表示の事象単位併記用。確度計算には使わない)
+    event_by_article: Mapping[str, str] = field(default_factory=dict)
 
 
 def estimate_to_dict(est: Estimate) -> dict[str, Any]:
@@ -189,6 +191,7 @@ def estimate_to_dict(est: Estimate) -> dict[str, Any]:
     d = asdict(est)
     d["period_start"] = est.period_start.isoformat()
     d["period_end"] = est.period_end.isoformat()
+    d["event_by_article"] = dict(est.event_by_article)
     return d
 
 
@@ -367,5 +370,9 @@ def estimate_from_dict(data: Mapping[str, Any]) -> Estimate:
         (str(r[0]), str(r[1]), str(r[2]), str(r[3]))
         for r in (relations if isinstance(relations, list | tuple) else ())
         if isinstance(r, list | tuple) and len(r) >= 4
+    )
+    raw_events = data.get("event_by_article")
+    kwargs["event_by_article"] = (
+        {str(k): str(v) for k, v in raw_events.items()} if isinstance(raw_events, Mapping) else {}
     )
     return Estimate(**kwargs)

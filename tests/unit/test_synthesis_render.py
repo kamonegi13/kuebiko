@@ -155,3 +155,44 @@ def test_weekly_body_cap_is_twelve() -> None:
 
     # 週次で 40 件書かせると出力上限 (10,000 トークン) に 4/4 回当たっていた
     assert _MOVED_SECTION_MAX["weekly"] == 12
+
+
+def test_source_caveat_reports_event_count() -> None:
+    """接地証拠の件数に事象数 (count_events) が併記される (AN-09a)。"""
+    from dataclasses import replace
+
+    from src.synthesis.grounded.estimate import EvidenceItem
+    from src.synthesis.grounded.render import _source_caveat
+
+    base = _est()
+    ev1 = EvidenceItem(
+        article_id="a1",
+        source_tier="official",
+        polarity="supports",
+        attribution_basis="govt_confirmed",
+        excerpt="e1",
+    )
+    ev2 = EvidenceItem(
+        article_id="a2",
+        source_tier="news",
+        polarity="supports",
+        attribution_basis="unattributed",
+        excerpt="e2",
+    )
+    ev3 = EvidenceItem(
+        article_id="a3",
+        source_tier="news",
+        polarity="supports",
+        attribution_basis="unattributed",
+        excerpt="e3",
+    )
+    j = replace(base.judgments[0], evidence=(ev1, ev2, ev3))
+    est = replace(
+        base,
+        judgments=(j,),
+        event_by_article={"a1": "ev-1", "a2": "ev-1", "a3": "ev-2"},
+    )
+
+    caveat = _source_caveat(est)
+
+    assert "接地証拠 3 件 (2 事象)" in caveat

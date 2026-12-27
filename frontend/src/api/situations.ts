@@ -39,6 +39,7 @@ export interface SituationSummary {
   opened_at: string;
   last_evidence_at: string;
   evidence_count: number;
+  event_count?: number;
   // ACH が引用した証拠件数。未引用は read_not_cited_count (読了・未引用) と unread_count (未読) に分ける。
   assessed_count?: number;
   read_not_cited_count?: number;

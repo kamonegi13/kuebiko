@@ -39,6 +39,32 @@ def _rev_dict(r: RevisionRow) -> dict[str, Any]:
     }
 
 
+def _event_counts_by_situation(store: SituationStore, situation_ids: list[str]) -> dict[str, int]:
+    """情勢 id → 非 weak 証拠記事の事象の異なり数 (AN-09a)。"""
+    from src.eventnews.same_event import count_events
+
+    if not situation_ids:
+        return {}
+    by_sid: dict[str, list[str]] = {}
+    all_aids: set[str] = set()
+    with store._repo._connect() as conn:  # noqa: SLF001
+        for i in range(0, len(situation_ids), 400):
+            chunk = situation_ids[i : i + 400]
+            ph = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                "SELECT situation_id, article_id FROM situation_evidence"  # noqa: S608
+                f" WHERE situation_id IN ({ph}) AND weak_at IS NULL",
+                chunk,
+            ).fetchall()
+            for r in rows:
+                sid = str(r["situation_id"])
+                aid = str(r["article_id"])
+                by_sid.setdefault(sid, []).append(aid)
+                all_aids.add(aid)
+    roots = store._repo.event_roots_by_article(sorted(all_aids)) if all_aids else {}  # noqa: SLF001
+    return {sid: count_events(aids, roots) for sid, aids in by_sid.items()}
+
+
 _situations_list_cache: SwrCache[tuple[str, ...], dict[str, Any]] = SwrCache(
     name="situations-list", fresh_seconds=300.0, max_entries=16
 )
@@ -53,7 +79,9 @@ def list_situations(status: str = "active,dormant") -> dict[str, Any]:
         store = SituationStore()
         rows = store.load_situations(statuses)  # type: ignore[arg-type]
         # 観測と判断は別状態: 総件数 (割当) と評価済み件数を分けて返す (UI が正直に表示する)。
-        state_counts = store.evidence_state_counts([r.situation_id for r in rows])
+        sids = [r.situation_id for r in rows]
+        state_counts = store.evidence_state_counts(sids)
+        event_counts = _event_counts_by_situation(store, sids)
         items: list[dict[str, Any]] = []
         for r in rows:
             latest = store.latest_revision(r.situation_id)
@@ -74,6 +102,7 @@ def list_situations(status: str = "active,dormant") -> dict[str, Any]:
                     "opened_at": r.opened_at,
                     "last_evidence_at": r.last_evidence_at,
                     "evidence_count": counts.get("total", 0),
+                    "event_count": event_counts.get(r.situation_id, 0),
                     "assessed_count": counts.get("assessed", 0),
                     "read_not_cited_count": counts.get("read_not_cited", 0),
                     "unread_count": counts.get("unread", 0),

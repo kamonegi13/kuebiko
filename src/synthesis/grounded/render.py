@@ -97,9 +97,12 @@ def _source_caveat(est: Estimate) -> str:
         if strong_attr
         else "強帰属(政府/ベンダ/研究確認)なし"
     )
+    from src.eventnews.same_event import count_events
+
     considered = f"考慮 {est.considered_count} 記事中 " if est.considered_count else ""
+    event_n = count_events([e.article_id for e in evidence], est.event_by_article)
     return (
-        f"{considered}接地証拠 {len(evidence)} 件 (一次/研究 {strong_tier} 件、"
+        f"{considered}接地証拠 {len(evidence)} 件 ({event_n} 事象) (一次/研究 {strong_tier} 件、"
         f"SNS/国営/不明 {weak_tier} 件、{attr_note}{unassessed_note})。"
         "確度は最弱ソースで較正し、強帰属を伴う判定のみ報道 tier を一段引上げた。"
     )
