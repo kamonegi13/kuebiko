@@ -119,12 +119,21 @@ def _build_high_importance_cross_axis(
     import sqlite3
     from datetime import UTC, datetime, timedelta
 
+    from src.eventnews.same_event import cap_per_event
     from src.storage.article_population import population
     from src.storage.db_backend import connect as backend_connect
+    from src.storage.event_roots import article_roots
+    from src.tools import env
 
     since = datetime.now(UTC) - timedelta(hours=lookback_hours)
     levels = importance_levels or ("high",)
     placeholders = ",".join("?" for _ in levels)
+    raw_per_event = env.flag("SYNTHESIS_POOL_PER_EVENT", "0").strip()
+    try:
+        per_event = max(0, int(raw_per_event or "0"))
+    except ValueError:
+        per_event = 0
+    fetch_limit = limit * 2 if per_event > 0 else limit
     pop = population(
         since=since,
         anchor="ingest",
@@ -148,8 +157,19 @@ def _build_high_importance_cross_axis(
                       {pop.time_expr} DESC
              LIMIT ?
             """,
-            (*pop.params, *levels, limit),
+            (*pop.params, *levels, fetch_limit),
         ).fetchall()
+        if per_event > 0 and rows:
+            roots = article_roots(con, [str(r["article_id"]) for r in rows])
+            capped = cap_per_event(
+                rows,
+                roots,
+                per_event=per_event,
+                article_id=lambda r: str(r["article_id"]),
+                source=lambda r: str(r["feed_url"] or r["feed_title"] or ""),
+            )[:limit]
+            _log.info("synthesis_pool_capped", input=len(rows), kept=len(capped))
+            rows = capped
     finally:
         con.close()
     out: list[dict[str, Any]] = []

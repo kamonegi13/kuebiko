@@ -88,6 +88,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "merge_veto_name_lift",
     # 12-28: AN-04 事象アイテム経由の続報候補 (FOLLOWUP_EVENT=shadow)
     "followup_event_candidate",
+    # 12-28: AN-09b 総括 pool の事象あたり上限適用記録 (SYNTHESIS_POOL_PER_EVENT)
+    "synthesis_pool_capped",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

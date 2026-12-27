@@ -1195,6 +1195,14 @@ flags:
   decision: 12-26 定性メモ専用化 (pattern_note / entity_note / japan_note) と n21b_sft 切替後に実測 replaced 11/15→1/15 (n20rd も 4/15→1/15)
     を確認し本番有効化
   doc: docs/synthesis_overall_assessment.md
+- name: SYNTHESIS_POOL_PER_EVENT
+  code_default: '0'
+  prod_expected: '0'
+  values: int
+  state: 'off'
+  decide_by: null
+  decision: 事象あたりの総括 pool 上限 (既定 0 = 無効、有効値 3 は AN-09b 測定後に判断)
+  doc: docs/design/coherence_1227/02_detail/analysis.md#AN-09b
 - name: SYNTHESIS_REASSESS_CAP
   code_default: ''
   prod_expected: ''
