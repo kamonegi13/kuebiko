@@ -432,6 +432,8 @@ class _PgConnection:
 
 # ===== Public API: connect() =====
 
+_DEFAULT_SQLITE_PATH: Path | str = "data/run_history.db"
+
 
 def connect(
     db_path: Path | str | None = None,
@@ -468,7 +470,8 @@ def connect(
 
     # SQLite legacy path
     if db_path is None:
-        db_path = "data/run_history.db"
+        db_path = _DEFAULT_SQLITE_PATH
+        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     return sqlite3.connect(
         db_path,
         timeout=timeout,

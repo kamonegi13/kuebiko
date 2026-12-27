@@ -3,18 +3,39 @@
 from __future__ import annotations
 
 import ipaddress
+import shutil
 import socket
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from src.config_loader import AppConfig
+from src.storage import db_backend
 from src.storage.asset_export import export_eval_assets
 from src.storage.run_history import RunHistoryRepository
 
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _BLOCKED_LOOPBACK_PORTS = frozenset({11434, 5432, 5433, 8001, 8002, 8010})
+_SESSION_TMP_DIR: Path | None = None
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """収集時の import 副作用が git 管理外の data/ に依存しないよう一時ディレクトリへ隔離する。"""
+    global _SESSION_TMP_DIR
+    _ = config
+    tmp_dir = Path(tempfile.mkdtemp(prefix="kuebiko_pytest_"))
+    _SESSION_TMP_DIR = tmp_dir
+    db_backend._DEFAULT_SQLITE_PATH = tmp_dir / "data" / "run_history.db"
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    global _SESSION_TMP_DIR
+    _ = config
+    if _SESSION_TMP_DIR is not None:
+        shutil.rmtree(_SESSION_TMP_DIR, ignore_errors=True)
+        _SESSION_TMP_DIR = None
 
 
 @pytest.fixture(autouse=True)
@@ -88,6 +109,7 @@ def _isolate_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
 def _isolate_data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """テストが既定の data/ 配下へ書き込まないように隔離する。"""
     db_file = tmp_path / "data" / "run_history.db"
+    monkeypatch.setattr(db_backend, "_DEFAULT_SQLITE_PATH", db_file)
     monkeypatch.setattr(RunHistoryRepository.__init__, "__defaults__", (db_file,))
     monkeypatch.setattr("src.ui.services.jp_ci_board.DEFAULT_DB_PATH", db_file)
     monkeypatch.setattr("src.ui.services.situation.DEFAULT_DB_PATH", db_file)

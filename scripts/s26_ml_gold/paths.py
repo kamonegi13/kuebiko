@@ -16,7 +16,7 @@ def find_data_root() -> Path:
     for p in (ROOT, *ROOT.parents):
         if (p / "data" / "eval").is_dir():
             return p
-    raise RuntimeError("data/eval not found")
+    return ROOT
 
 
 DATA_ROOT = find_data_root()
