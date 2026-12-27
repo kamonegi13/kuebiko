@@ -87,6 +87,9 @@ class _MockServer:
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode("utf-8"))
 
+            def address_string(self) -> str:
+                return "127.0.0.1"
+
             def log_message(self, fmt: str, *args: Any) -> None:
                 _ = fmt, args
 
@@ -567,3 +570,22 @@ def test_ping_only_when_app_and_collect_ok(tmp_path: Path) -> None:
         assert "hc-ping.example" not in state_text
     finally:
         srv_ok.close()
+
+
+def test_log_trim_keeps_inode(tmp_path: Path) -> None:
+    log = tmp_path / "kuebiko-test.log"
+    payload = b"A" * 500 + b"TAIL-MARKER-1234567890"
+    log.write_bytes(payload)
+    inode_before = log.stat().st_ino
+
+    # Under threshold -> untouched
+    assert not hc.trim_log_in_place(log, max_bytes=1000, keep_bytes=100)
+    assert log.stat().st_ino == inode_before
+    assert log.read_bytes() == payload
+
+    # Over threshold -> trimmed in place keeping tail bytes and exact same inode
+    assert hc.trim_log_in_place(log, max_bytes=100, keep_bytes=50)
+    assert log.stat().st_ino == inode_before
+    trimmed = log.read_bytes()
+    assert len(trimmed) == 50
+    assert trimmed.endswith(b"TAIL-MARKER-1234567890")

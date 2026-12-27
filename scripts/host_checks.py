@@ -37,6 +37,10 @@ AUTOSTART_MAX_PER_HOUR = 3
 OLLAMA_RESTART_STREAK = 3
 OLLAMA_RESTART_MAX_PER_HOUR = 2
 HEALTH_PING_INTERVAL_SECONDS = 55 * 60
+LOG_TRIM_INTERVAL_SECONDS = 86400
+LOG_MAX_BYTES_AGENT = 20 * 1024 * 1024
+LOG_MAX_BYTES_OLLAMA = 100 * 1024 * 1024
+LOG_KEEP_BYTES = 5 * 1024 * 1024
 
 # (name, fail_streak_threshold, host_notifies_on_fail)
 CHECK_SPEC: Tuple[Tuple[str, int, bool], ...] = (
@@ -308,6 +312,44 @@ def _check_checkout(repo: Path) -> Tuple[str, str]:
     if issues:
         return "warn", ", ".join(issues)
     return "ok", "main clean"
+
+
+def trim_log_in_place(path: Path, max_bytes: int, keep_bytes: int) -> bool:
+    """Trim ``path`` to its last ``keep_bytes`` in place while preserving its inode."""
+    if not path.is_file():
+        return False
+    try:
+        st = path.stat()
+        if st.st_size <= max_bytes:
+            return False
+        with path.open("r+b") as fh:
+            seek_pos = max(0, st.st_size - keep_bytes)
+            fh.seek(seek_pos)
+            tail = fh.read()
+            fh.seek(0)
+            fh.write(tail)
+            fh.truncate(len(tail))
+        return True
+    except OSError:
+        return False
+
+
+def trim_host_logs(home: Optional[Path] = None) -> int:
+    """Trim oversized host agent and Ollama logs in place. Returns count trimmed."""
+    base = home or Path.home()
+    trimmed = 0
+    logs_dir = base / "Library" / "Logs"
+    if logs_dir.is_dir():
+        for p in sorted(logs_dir.glob("kuebiko-*.log")):
+            if trim_log_in_place(p, LOG_MAX_BYTES_AGENT, LOG_KEEP_BYTES):
+                trimmed += 1
+        cb = logs_dir / "claude-bridge.log"
+        if trim_log_in_place(cb, LOG_MAX_BYTES_AGENT, LOG_KEEP_BYTES):
+            trimmed += 1
+    ollama_log = base / ".ollama" / "logs" / "server.log"
+    if trim_log_in_place(ollama_log, LOG_MAX_BYTES_OLLAMA, LOG_KEEP_BYTES):
+        trimmed += 1
+    return trimmed
 
 
 def send_health_ping(url: str, timeout: float = 10.0) -> Tuple[bool, str]:
@@ -634,6 +676,12 @@ def run_checks(
         if ok_ping:
             last_ping_epoch = now
 
+    # Daily host log trim (HO-13, preserves inode)
+    last_log_trim_epoch = int(prev_state.get("last_log_trim_epoch", 0))
+    if not dry_run and (now - last_log_trim_epoch) >= LOG_TRIM_INTERVAL_SECONDS:
+        trim_host_logs()
+        last_log_trim_epoch = now
+
     # Deliver coalesced Discord notification
     if notice_lines and not dry_run:
         if not webhook_url:
@@ -653,6 +701,7 @@ def run_checks(
         "autostart": autostart,
         "ollama_restart": ollama_restart,
         "last_ping_epoch": last_ping_epoch,
+        "last_log_trim_epoch": last_log_trim_epoch,
     }
 
     if not dry_run:
