@@ -65,9 +65,16 @@ def _fetch_watch_articles_in_range(
     いずれ投入されたときに digest から黙って漏れないようにする (いまは posted_channel が
     'vuln' の記事が存在しないので無害)。
     """
-    sql = """
+    from src.cti.importance_tier import tier_consumer_enabled
+
+    imp_expr = (
+        "COALESCE(a.importance_tier, a.importance)"
+        if tier_consumer_enabled("digest")
+        else "a.importance"
+    )
+    sql = f"""
         SELECT a.article_id, a.title, a.url, a.feed_title,
-               a.importance, a.category, a.posted_channel,
+               {imp_expr} AS importance, a.category, a.posted_channel,
                a.discord_message_id, a.discord_channel_id, a.summary,
                a.dedup_key,
                MAX(a.created_at) AS created_at
@@ -77,7 +84,7 @@ def _fetch_watch_articles_in_range(
           AND a.analysis_only IS NULL
           AND a.posted_channel IN ('watch', 'vuln')
         GROUP BY a.article_id, a.title, a.url, a.feed_title,
-                 a.importance, a.category, a.posted_channel,
+                 {imp_expr}, a.category, a.posted_channel,
                  a.discord_message_id, a.discord_channel_id, a.summary, a.dedup_key
         ORDER BY MAX(a.created_at) DESC
     """

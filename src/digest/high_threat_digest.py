@@ -85,13 +85,18 @@ def collect_high_threats(
     - dedup_key で重複排除 (最新 1 件)。japan 標的を先頭、以降 created_at 降順。
     - total = 上限適用前の件数 ("+N 件" 表示用)。
     """
+    from src.cti.importance_tier import tier_consumer_enabled
+
     since = (now or datetime.now(UTC)) - timedelta(hours=lookback_hours)
     placeholders = ", ".join("?" for _ in _ACTIONABLE_CATEGORIES)
+    imp_expr = (
+        "COALESCE(importance_tier, importance)" if tier_consumer_enabled("digest") else "importance"
+    )
     sql = (
-        "SELECT article_id, title, url, category, victim_country_iso, posted_channel,"
+        "SELECT article_id, title, url, category, victim_country_iso, posted_channel,"  # noqa: S608
         " dedup_key, created_at, feed_title, feed_url, account_class"
         " FROM articles"
-        " WHERE status='posted' AND analysis_only IS NULL AND importance='high'"
+        f" WHERE status='posted' AND analysis_only IS NULL AND {imp_expr}='high'"
         " AND posted_channel NOT IN ('alert', 'vuln')"
         f" AND category IN ({placeholders})"
         " AND created_at >= ?"

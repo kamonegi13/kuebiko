@@ -712,11 +712,18 @@ class DedupMixin(RunHistoryRepositoryBase):
         root 条件は記事単位 (run 横断の全行を見る) — 行単位だと同一記事の行間で
         body の有無が割れる。
         """
+        from src.cti.importance_tier import tier_consumer_enabled
+
+        root_imp = (
+            "COALESCE(root.importance_tier, root.importance)"
+            if tier_consumer_enabled("digest")
+            else "root.importance"
+        )
         with self._connect() as conn:
             cur = conn.execute(
                 # body purge (retention)。body を消したら body_source も 'none' に整合させる
                 # (本文完全性の不変条件を purge 後も保つ、2026-07-27)。
-                "UPDATE articles SET body=NULL, body_ja=NULL, linked_context=NULL,"
+                "UPDATE articles SET body=NULL, body_ja=NULL, linked_context=NULL,"  # noqa: S608
                 " body_source='none', extraction_failure_reason=NULL"
                 " WHERE (body IS NOT NULL OR body_ja IS NOT NULL) AND ("
                 " (body_fetched_at IS NOT NULL"
@@ -727,7 +734,7 @@ class DedupMixin(RunHistoryRepositoryBase):
                 " AND NOT EXISTS (SELECT 1 FROM articles root"
                 "   WHERE root.article_id = articles.article_id AND ("
                 "     (root.subject_actor_ids IS NOT NULL AND root.subject_actor_ids <> '')"
-                "     OR root.importance = 'high'"
+                f"     OR {root_imp} = 'high'"
                 "     OR COALESCE(root.victim_country_iso,'') = 'JP'"
                 "     OR COALESCE(root.posted_channel,'') = 'japan_watch'))"
                 # D4 root ⑤: アクター言及・provisional 言及
