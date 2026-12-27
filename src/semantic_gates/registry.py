@@ -7,14 +7,12 @@
 
 from __future__ import annotations
 
-from src.semantic_gates.article_scope import ARTICLE_SCOPE
-from src.semantic_gates.claim_direction import CLAIM_DIRECTION
 from src.semantic_gates.spec import THRESHOLD_QUESTION, GateSpec
 from src.semantic_gates.subject_harm import SUBJECT_HARM
 from src.tools.probe_format import probe_format_for
 from src.tools.probe_thresholds import probe_threshold
 
-GATES: tuple[GateSpec, ...] = (ARTICLE_SCOPE, CLAIM_DIRECTION, SUBJECT_HARM)
+GATES: tuple[GateSpec, ...] = (SUBJECT_HARM,)
 
 
 def active_gates() -> tuple[GateSpec, ...]:

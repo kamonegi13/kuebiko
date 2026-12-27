@@ -187,12 +187,6 @@ class Step(StrEnum):
     # yes/no に偏る (s23i は常に yes) ので、fast ティアを SFT に割り当てている環境では
     # step 上書き (``step:org_identity_judge``) で素の 26B を明示すること。
     ORG_IDENTITY_JUDGE = "org_identity_judge"
-    # 意味の関門の登録簿 (src/semantic_gates/、2026-11-28、docs/dictionary_replacement_design.md)。
-    # 手作りの辞書の判断を logprob の問いで置き換える。どちらも 1 回の前向き計算 (num_predict=1)。
-    # 記事の範囲 (単一 / 複数 / なし): まとめ・日報・掲載の題の正規表現と群化の scope 欄が読む
-    ARTICLE_SCOPE_JUDGE = "article_scope_judge"
-    # 台帳 claim と見立ての向き (一致 / 逆 / 向きなし): claim_guard の向きの語表の置き換え
-    CLAIM_DIRECTION_JUDGE = "claim_direction_judge"
     # 主題の組織自身の被害が記事で確認されているか (はい / いいえ / 分からない、2026-12-11):
     # 日本の緊急の alert のつなぎの関門 (SUBJECT_HARM_GATE、docs/design/per_org_record.md §6.1)。
     # 未学習の問いなので課題の印は付けない (task_prefix に登録しない)
@@ -289,8 +283,6 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # logprob を 1 回読むだけ (num_predict=1)。他の小さな判定と同じ 120s。
     Step.ORG_IDENTITY_JUDGE: StepSpec(Tier.FAST, 120.0),
     # 意味の関門 (logprob を 1 回読むだけ。他の小さな判定と同じ 120s)
-    Step.ARTICLE_SCOPE_JUDGE: StepSpec(Tier.FAST, 120.0),
-    Step.CLAIM_DIRECTION_JUDGE: StepSpec(Tier.FAST, 120.0),
     Step.SUBJECT_HARM_JUDGE: StepSpec(Tier.FAST, 120.0),
     # 本文 12,000 字を読み JSON の記録 (行 6 つまで) を書く。要約と同じ fast ティア
     Step.VICTIM_RECORD: StepSpec(Tier.FAST, 180.0),

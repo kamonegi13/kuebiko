@@ -49,8 +49,6 @@ S26R_MARKERS: dict[str, str] = {
     "pir_focus_claim_judge": "",
     "assign_evidence_judge": "",
     "org_identity_judge": "[task: org_identity]\n",
-    "article_scope_judge": "",
-    "claim_direction_judge": "",
     "subject_harm_judge": "",
     "victim_record": "",
     "article_translate": "",
@@ -70,7 +68,6 @@ S26R_MARKERS: dict[str, str] = {
 #: s27 が s26r に加えて印を持つ step (s27 の教師が学習した課題)
 S27_EXTRA: dict[str, str] = {
     "pir_focus_claim_judge": "[task: claim_support]\n",
-    "article_scope_judge": "[task: article_scope]\n",
     "victim_record": "[task: victim_record]\n",
 }
 

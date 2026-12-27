@@ -1,12 +1,9 @@
 # ruff: noqa: E501  (日本語の文は幅 2 で数えられ長く見える)
 """意味の関門の影の判定の段 (毎時保守チェーンの最後、2026-11-28)。
 
-登録簿 (``semantic_gates.registry.GATES``) の旗が 0 でない関門について、直近 48 時間の対象のうち
+登録簿 (``semantic_gates.registry.GATES``) の旗が 0 でない関門について、直近の対象のうち
 記録の無いものを、全関門で共有の時間の予算 (``BUDGET_SECONDS``) まで判定し、``semantic_gate_decisions``
-に書き、``semantic_gate_shadow`` を出す。本番の判定 (辞書) は変えない。旗がすべて 0 なら DB に触れない。
-
-- 記事の範囲: 要約のある記事 (``articles`` の article_id ごとの最新の行)、新しい順に最大 ``SCOPE_PER_RUN``
-- 向き: 向きを持つ見立ての台帳の改訂 (``situation_revisions``)、新しい順に最大 ``DIRECTION_PER_RUN``
+に書き、``semantic_gate_shadow`` を出す。旗がすべて 0 なら DB に触れない。
 """
 
 from __future__ import annotations
@@ -14,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -29,37 +25,6 @@ _log = structlog.get_logger(__name__)
 WINDOW_HOURS = 48
 BUDGET_SECONDS = 120.0
 PER_CALL_TIMEOUT_SECONDS = 30.0
-SCOPE_PER_RUN = 80
-DIRECTION_PER_RUN = 30
-#: 比べる値に渡す本文の冒頭 (日報の定型文の判定と同じ字数)
-BODY_HEAD_CHARS = 1500
-
-_SCOPE_SQL = (
-    "SELECT a.article_id, a.title, a.summary, a.url, a.original_title, a.category,"
-    " k.kind, substr(a.body, 1, ?) AS body_head"
-    " FROM articles a LEFT JOIN article_kinds k ON k.article_id = a.article_id"
-    " WHERE a.id IN (SELECT MAX(id) FROM articles WHERE created_at >= ?"
-    " AND summary IS NOT NULL AND summary <> '' GROUP BY article_id)"
-    " ORDER BY a.id DESC LIMIT ?"
-)
-
-
-def _direction_sql(n: int) -> str:
-    marks = ",".join("?" for _ in range(n))
-    return (
-        "SELECT situation_id, rev, leading_hypothesis, claim FROM situation_revisions"
-        f" WHERE created_at >= ? AND leading_hypothesis IN ({marks})"  # noqa: S608 — 置き換えは ? のみ
-        " ORDER BY id DESC LIMIT ?"
-    )
-
-
-def _since() -> str:
-    return (datetime.now(UTC) - timedelta(hours=WINDOW_HOURS)).isoformat()
-
-
-def _rows(repo: Any, sql: str, params: Sequence[Any]) -> list[Any]:
-    with repo._connect() as conn:  # noqa: SLF001
-        return list(conn.execute(sql, tuple(params)).fetchall())
 
 
 class _Budget:
@@ -90,84 +55,6 @@ async def _run_items(
     return counts
 
 
-def _scope_items(
-    repo: Any, store: DecisionStore, config: AppConfig
-) -> list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]]:
-    from src.semantic_gates.article_scope import (
-        judge_article_scope,
-        lookup_article_scope,
-        regex_scope,
-    )
-
-    rows = _rows(repo, _SCOPE_SQL, (BODY_HEAD_CHARS, _since(), SCOPE_PER_RUN * 2))
-    done = lookup_article_scope([str(r["article_id"]) for r in rows], store=store)
-    items: list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]] = []
-    for r in rows:
-        aid = str(r["article_id"])
-        if aid in done or len(items) >= SCOPE_PER_RUN:
-            continue
-        base = regex_scope(
-            article_id=aid,
-            title=str(r["title"] or ""),
-            original_title=str(r["original_title"] or ""),
-            url=str(r["url"] or ""),
-            body=str(r["body_head"] or ""),
-            kind=r["kind"],
-            category=r["category"],
-        )
-
-        def call(
-            r: Any = r, aid: str = aid, label: str = base.label
-        ) -> Awaitable[GateDecision | None]:
-            return judge_article_scope(
-                aid,
-                str(r["title"] or ""),
-                str(r["summary"] or ""),
-                config=config,
-                store=store,
-                baseline=label,
-            )
-
-        items.append((aid, call))
-    return items
-
-
-def _direction_items(
-    repo: Any, store: DecisionStore, config: AppConfig
-) -> list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]]:
-    from src.semantic_gates.claim_direction import (
-        CLAIM_DIRECTION,
-        CLAIM_DIRECTION_STEP,
-        DIRECTIONAL_HYPOTHESES,
-        judge_claim_direction,
-    )
-    from src.tools.model_tiers import resolve_step_model
-    from src.tools.probe_format import probe_format_for
-
-    hyps = sorted(DIRECTIONAL_HYPOTHESES)
-    rows = _rows(repo, _direction_sql(len(hyps)), (_since(), *hyps, DIRECTION_PER_RUN * 2))
-    ids = [f"{r['situation_id']}#r{r['rev']}" for r in rows]
-    done = store.latest(
-        CLAIM_DIRECTION.name,
-        ids,
-        resolve_step_model(CLAIM_DIRECTION_STEP),
-        probe_format_for(CLAIM_DIRECTION_STEP.value),
-        CLAIM_DIRECTION.question_version,
-    )
-    items: list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]] = []
-    for rid, r in zip(ids, rows, strict=True):
-        if rid in done or len(items) >= DIRECTION_PER_RUN:
-            continue
-
-        def call(r: Any = r, rid: str = rid) -> Awaitable[GateDecision | None]:
-            return judge_claim_direction(
-                rid, str(r["leading_hypothesis"]), str(r["claim"] or ""), config=config, store=store
-            )
-
-        items.append((rid, call))
-    return items
-
-
 def _inline_only_items(
     repo: Any, store: DecisionStore, config: AppConfig
 ) -> list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]]:
@@ -175,9 +62,13 @@ def _inline_only_items(
     return []
 
 
-_COLLECTORS = {
-    "article_scope": _scope_items,
-    "claim_direction": _direction_items,
+_COLLECTORS: dict[
+    str,
+    Callable[
+        [Any, DecisionStore, AppConfig],
+        list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]],
+    ],
+] = {
     "subject_harm": _inline_only_items,
 }
 
@@ -197,8 +88,12 @@ async def run_gates(
     budget = _Budget(budget_seconds)
     out: dict[str, Any] = {}
     for gate in gates:
+        collector = _COLLECTORS.get(gate.name)
+        if collector is None:
+            out[gate.name] = {"judged": 0, "unavailable": 0, "failed": 0, "deferred": 0}
+            continue
         try:
-            items = _COLLECTORS[gate.name](repo, store, config)
+            items = collector(repo, store, config)
         except Exception as e:  # noqa: BLE001 — 候補の読み出しの失敗で他の関門を止めない
             _log.warning(
                 "semantic_gate_candidates_failed", gate=gate.name, error_type=type(e).__name__
@@ -221,6 +116,3 @@ async def run_semantic_gates_hourly() -> dict[str, Any]:
     from src.storage.run_history import RunHistoryRepository
 
     return await run_gates(RunHistoryRepository(), load_app_config())
-
-
-__all__ = ["BUDGET_SECONDS", "run_gates", "run_semantic_gates_hourly"]

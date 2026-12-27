@@ -404,10 +404,8 @@ def default_jobs() -> list[JobDef]:
             kind="bespoke",
             title="意味の関門の影の判定 (毎時)",
             description=(
-                "手作りの辞書を置き換える意味の問い (記事の範囲・台帳 claim の向き) を、"
-                "直近 48 時間の記録の無い対象に全関門で 120 秒まで当て、"
-                "semantic_gate_decisions に書く。本番の判定は変えない (記録のみ、2026-11-28)。"
-                "ARTICLE_SCOPE_GATE / CLAIM_DIRECTION_PROBE を 0 で停止。"
+                "意味の関門 (登録簿 semantic_gates.registry.GATES) のうち毎時バッチ対象の判定を、"
+                "全関門で 120 秒まで当てて semantic_gate_decisions に記録する。"
             ),
             disable_impact="意味の関門の記録が止まる (本番の辞書の判定は不変)。",
             protection="optional",

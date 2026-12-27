@@ -51,15 +51,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: ARTICLE_SCOPE_GATE
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-12'
-  decision: Opus の新しい正解 (12-03 以降) で辞書の適合以上かつ回収が上 (事前登録 docs/replay_prereg/semantic_gates_v1.md)。1 の適用は未実装
-  doc: docs/dictionary_replacement_design.md §6.6
 - name: ARTICLE_TIMEOUT_BUDGET_CAP
   code_default: '1'
   compose_default: '1'
@@ -114,15 +105,6 @@ flags:
   decide_by: null
   decision: Phase 1 で層化標本較正後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.A)
   doc: docs/design/s27_structural_gates_design_1225.md
-- name: CLAIM_DIRECTION_PROBE
-  code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-12'
-  decision: Opus の正解 (12-03 以降) で回収が語表以上かつ適合 0.85 以上 (事前登録 docs/replay_prereg/semantic_gates_v1.md)。1 の適用は未実装
-  doc: docs/dictionary_replacement_design.md §6.6
 - name: CLAUDECODE_EFFORT
   code_default: ''
   compose_default: null

@@ -28,9 +28,6 @@ GEMMA4_FORMAT_STEPS: frozenset[str] = frozenset(
         "thin_body_judge",
         "org_identity_judge",
         "pir_focus_claim_judge",
-        # 意味の関門 (11-28 新設。最初から Gemma 4 の確率で較正する)
-        "article_scope_judge",
-        "claim_direction_judge",
         # 主題の組織自身の被害 (12-11 新設、つなぎの関門。最初から Gemma 4 の確率で較正する)
         "subject_harm_judge",
     }

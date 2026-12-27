@@ -473,17 +473,6 @@ METRICS: tuple[FillMetric, ...] = (
         " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
-    # 意味の関門の記事の範囲 (2026-11-28、ARTICLE_SCOPE_GATE=shadow)。記事ごとに判定の記録があるか。
-    # 消費者は群化の scope 欄と、まとめ・日報・掲載の辞書の置き換えの判定
-    # (docs/dictionary_replacement_design.md)。
-    # 毎時の段は直近 48 時間の要約のある記事だけを見るので、旗が 0 の間・要約の無い記事は 0% が正常
-    FillMetric(
-        "semantic_gate_article_scope",
-        "意味の関門 記事の範囲",
-        "EXISTS (SELECT 1 FROM semantic_gate_decisions g"
-        " WHERE g.gate = 'article_scope' AND g.subject_id = a.article_id)",
-        None,
-    ),
     # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。日の代理は記事の取り込み日。
     # 消費者は判定の切替の評価 (docs/eventnews_grouping_plan_v2.md §15)。監視対象は**完全な沈黙**
     # (問い・モデル JSON の断線)。旗が 0 の間は 0% が正常
