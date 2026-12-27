@@ -46,6 +46,8 @@ import { useArticlePeekStore } from "../state/articlePeek";
 
 const ARTICLE_HREF_RE = /^\/app\/article\/(.+?)(?:[?#].*)?$/;
 
+const DENIED_EXTRACTION_REASONS = new Set(["host_blocked", "access_denied"]);
+
 function PeekContent({ articleId }: { articleId: string }) {
   const { data, isLoading, error } = useQuery<ArticleDetailResponse>({
     queryKey: ["article-detail", articleId],
@@ -61,8 +63,23 @@ function PeekContent({ articleId }: { articleId: string }) {
       </div>
     );
   }
+  const bodyUnavailable =
+    data.article.extraction_failure_reason !== null &&
+    DENIED_EXTRACTION_REASONS.has(data.article.extraction_failure_reason);
   // ピークは本文を個別スクロールさせず全文フロー表示 (パネル全体が単一スクロール)
-  return <ArticleReadView data={data} variant="peek" />;
+  return (
+    <>
+      {bodyUnavailable && (
+        <div
+          role="status"
+          className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+        >
+          本文未取得 (見出しと配信元の概要のみ)
+        </div>
+      )}
+      <ArticleReadView data={data} variant="peek" />
+    </>
+  );
 }
 
 /** App 直下に 1 度だけ置く。記事リンククリックの捕捉と peek の表示を担う。 */

@@ -352,3 +352,112 @@ def test_word_starting_like_a_month_is_ignored() -> None:
     from src.pipeline.denied_body_grounding import is_date_grounded
 
     assert not is_date_grounded("2026-03-05", "Expanding across 5 markets this quarter.")
+
+
+def test_fill_uses_feed_text_not_llm_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """JB-10: fill_denied_victim_country inspects feed_text, not summary.summary."""
+    from src.pipeline.denied_body_grounding import fill_denied_victim_country
+    from src.pipeline.summary import SummaryOutput
+
+    monkeypatch.setenv("DENIED_DETERMINISTIC_FILL", "1")
+    summary = SummaryOutput(
+        title_ja="侵害報告",
+        importance="high",
+        category="breach",
+        # LLM 要約には株式会社があるが、配信元概要 (feed_text) には無い
+        summary="テスト株式会社が侵害された。",
+        article_type="breaking",
+        victim_orgs=[],
+    )
+    iso, raw = fill_denied_victim_country(
+        summary,
+        "Data breach reported",
+        "An unnamed company disclosed a breach.",
+        None,
+        None,
+        article_id="rss:jb10-1",
+    )
+    assert iso is None and raw is None
+
+    iso2, raw2 = fill_denied_victim_country(
+        summary,
+        "不正アクセスについて",
+        "サンプル株式会社は不正アクセスを公表した。",
+        None,
+        None,
+        article_id="rss:jb10-2",
+    )
+    assert iso2 == "JP"
+    assert raw2 == "inferred:jp_legal_form"
+
+
+def test_shadow_does_not_change_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """JB-10: shadow mode logs denied_victim_fill_shadow without modifying country."""
+    from src.pipeline import denied_body_grounding as dbg
+    from src.pipeline.summary import SummaryOutput
+
+    monkeypatch.setenv("DENIED_DETERMINISTIC_FILL", "shadow")
+    logged: list[tuple[str, dict[str, object]]] = []
+
+    class _CapLog:
+        def info(self, event: str, **kwargs: object) -> None:
+            logged.append((event, kwargs))
+
+    monkeypatch.setattr(dbg, "_log", _CapLog())
+    summary = SummaryOutput(
+        title_ja="不正アクセス",
+        importance="high",
+        category="breach",
+        summary="summary",
+        article_type="breaking",
+        victim_orgs=["サンプル株式会社"],
+    )
+    iso, raw = dbg.fill_denied_victim_country(
+        summary,
+        "サンプル株式会社への不正アクセス",
+        "サンプル株式会社が公表した。",
+        None,
+        None,
+        article_id="rss:jb10-shadow",
+    )
+    assert iso is None and raw is None
+    assert len(logged) == 1
+    assert logged[0][0] == "denied_victim_fill_shadow"
+    assert logged[0][1]["rule"] == "jp_legal_form"
+    assert logged[0][1]["iso"] == "JP"
+    assert logged[0][1]["safe"] is True
+
+
+def test_only_safe_rules_apply(monkeypatch: pytest.MonkeyPatch) -> None:
+    """JB-10: even in mode=1, non-safe rules (e.g. org_legal_suffix) only shadow-log."""
+    from src.pipeline import denied_body_grounding as dbg
+    from src.pipeline.summary import SummaryOutput
+
+    monkeypatch.setenv("DENIED_DETERMINISTIC_FILL", "1")
+    logged: list[tuple[str, dict[str, object]]] = []
+
+    class _CapLog:
+        def info(self, event: str, **kwargs: object) -> None:
+            logged.append((event, kwargs))
+
+    monkeypatch.setattr(dbg, "_log", _CapLog())
+    summary = SummaryOutput(
+        title_ja="Breach at Acme",
+        importance="high",
+        category="breach",
+        summary="summary",
+        article_type="breaking",
+        victim_orgs=["Acme Pty Ltd"],
+    )
+    iso, raw = dbg.fill_denied_victim_country(
+        summary,
+        "Acme Pty Ltd discloses breach",
+        "Acme Pty Ltd reported a data breach.",
+        None,
+        None,
+        article_id="rss:jb10-au",
+    )
+    assert iso is None and raw is None
+    assert len(logged) == 1
+    assert logged[0][1]["rule"] == "org_legal_suffix"
+    assert logged[0][1]["safe"] is False

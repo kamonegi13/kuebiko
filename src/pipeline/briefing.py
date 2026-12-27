@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -38,6 +39,7 @@ from src.tools.decision_probe import probe_choice
 from src.tools.discord_publisher import BriefingMessage, Source
 from src.tools.host_block import DENIED_REASONS
 from src.tools.llm_client import LLMClient
+from src.tools.llm_truncation import watch_truncation
 from src.tools.model_tiers import Step
 from src.tools.probe_thresholds import effective_threshold
 from src.tools.text_sanitizer import (
@@ -140,7 +142,14 @@ async def _process_article(
         article_id=article.id,
         extraction_reason=extraction_failure_reason,
     )
-    if degenerate is None:
+    from src.tools.direct_rss_source import FRAGMENT_ITEM_PARAM
+
+    _is_fragment_item = f"{FRAGMENT_ITEM_PARAM}=" in (article.url or "")
+    if (
+        degenerate is None
+        and not _is_fragment_item
+        and extraction_failure_reason not in DENIED_REASONS
+    ):
         # 決定的な関門 (THIN_BODY_GATE) をすり抜けた短い本文に、logprob 判定で 2 段目を
         # かける (S4、既定 off)。await が要るため sync な _degenerate_body_reason とは
         # 分けている (イベントループを塞がない — probe_choice は 1 回のネットワーク呼出)。
@@ -246,33 +255,51 @@ async def _summarize_and_build(
     prompt_body = _frame_untrusted_body(article, llm_body) + link_text
     prompt = template.render(article=_prompt_article(article), body=prompt_body)
     _is_denied = extraction_failure_reason in DENIED_REASONS
-    if _is_denied:
-        # 取得拒否記事は本文が概要のみで mitre_evidence 引用生成が 4,096 tok まで暴走しやすいため
-        # (2026-12-25 実測: 6/7 件)、同一プロンプトのまま mitre_evidence 無しの SummaryOutput +
-        # 短い max_tokens で分類欄だけ取り、暴走再試行・繰り返し検査は行わない (本文は後段で置換)。
-        from src.pipeline.denied_body_grounding import DENIED_SUMMARY_MAX_TOKENS
-        from src.pipeline.summary import SummaryOutput
+    with watch_truncation() as _shape_probe:
+        if _is_denied:
+            # 取得拒否記事は本文が概要のみで mitre_evidence 引用生成が 4,096 tok まで暴走しやすい
+            # (2026-12-25 実測: 6/7 件)。同一プロンプトのまま mitre_evidence 無しの SummaryOutput +
+            # 短い max_tokens で分類欄だけ取り、暴走再試行・繰り返し検査は省く (本文は後段置換)。
+            from src.pipeline.denied_body_grounding import DENIED_SUMMARY_MAX_TOKENS
+            from src.pipeline.summary import SummaryOutput
 
-        summary = await llm.generate_structured(
-            prompt, schema=SummaryOutput, think=think, max_tokens=DENIED_SUMMARY_MAX_TOKENS
-        )
-    else:
-        summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
-        summary = await _guard_repetition(summary, llm, prompt, think=think, article_id=article.id)
-        summary = _guard_meta_sentences(summary, article_id=article.id)
-        # 要約の識別子が本文に在るかの影の記録 (SUMMARY_IDENTIFIER_CHECK、出力不変)
-        record_summary_identifier_shadow(
-            article_id=article.id,
-            fields={
-                "title_ja": summary.title_ja,
-                "summary": summary.summary,
-                "bluf": summary.bluf,
-                "analyst_note": summary.analyst_note,
-            },
-            body=body,
-            title=article.title or "",
-            extra_material=link_text,
-        )
+            _shape_max_tokens = DENIED_SUMMARY_MAX_TOKENS
+            summary = await llm.generate_structured(
+                prompt, schema=SummaryOutput, think=think, max_tokens=DENIED_SUMMARY_MAX_TOKENS
+            )
+        else:
+            from src.tools.llm_client import DEFAULT_MAX_TOKENS
+
+            _shape_max_tokens = DEFAULT_MAX_TOKENS
+            summary = await _summarize_without_runaway(llm, prompt, think=think, url=article.url)
+            summary = await _guard_repetition(
+                summary, llm, prompt, think=think, article_id=article.id
+            )
+            summary = _guard_meta_sentences(summary, article_id=article.id)
+            # 要約の識別子が本文に在るかの影の記録 (SUMMARY_IDENTIFIER_CHECK、出力不変)
+            record_summary_identifier_shadow(
+                article_id=article.id,
+                fields={
+                    "title_ja": summary.title_ja,
+                    "summary": summary.summary,
+                    "bluf": summary.bluf,
+                    "analyst_note": summary.analyst_note,
+                },
+                body=body,
+                title=article.title or "",
+                extra_material=link_text,
+            )
+    log_summary_output_shape(
+        summary,
+        article_id=article.id,
+        model=str(getattr(llm, "model", "") or ""),
+        denied=_is_denied,
+        attempts=max(1, _shape_probe.calls),
+        cap_hit=_shape_probe.truncated,
+        max_tokens=_shape_max_tokens,
+        raw_chars=_shape_probe.output_chars,
+        ws_chars=_shape_probe.whitespace_chars,
+    )
     # 見出しの日本語化 (TITLE_ZH_RETRY / TITLE_TRANSLATE_VIA_N=retry|all)
     from src.pipeline.title_translation import ensure_japanese_title
 
@@ -902,6 +929,68 @@ def _final_pmesii_axes(
     return axes
 
 
+def log_summary_output_shape(
+    summary: SummaryOutput,
+    *,
+    article_id: str | None,
+    model: str,
+    denied: bool,
+    attempts: int,
+    cap_hit: bool,
+    max_tokens: int,
+    raw_chars: int = 0,
+    ws_chars: int = 0,
+) -> dict[str, object]:
+    """LM-01: 要約出力の形を数値と列挙だけでログに出す (本文・文言は一切出さない)。"""
+    from src.pipeline.summary import SummaryEvidenceOutput
+
+    if raw_chars > 0:
+        effective_raw = raw_chars
+        effective_ws = ws_chars
+    else:
+        dumped = summary.model_dump_json()
+        effective_raw = len(dumped)
+        effective_ws = sum(1 for ch in dumped if ch.isspace())
+    ws_ratio = round(effective_ws / max(effective_raw, 1), 4)
+
+    if isinstance(summary, SummaryEvidenceOutput):
+        ev = summary.mitre_evidence
+        n_mitre_ev = len(ev)
+        len_mitre_ev = sum(len(json.dumps(e.model_dump(), ensure_ascii=False)) for e in ev)
+    else:
+        n_mitre_ev = 0
+        len_mitre_ev = 0
+
+    fields: dict[str, object] = {
+        "article_id": article_id or "",
+        "model": model,
+        "denied": denied,
+        "attempts": attempts,
+        "cap_hit": cap_hit,
+        "max_tokens": max_tokens,
+        "raw_chars": effective_raw,
+        "ws_ratio": ws_ratio,
+        "len_title_ja": len(summary.title_ja or ""),
+        "len_bluf": len(summary.bluf or ""),
+        "len_summary": len(summary.summary or ""),
+        "len_analyst_note": len(summary.analyst_note or ""),
+        "len_remediation": len(summary.remediation or ""),
+        "n_iocs": len(summary.iocs or []),
+        "n_mitre": len(summary.mitre_techniques or []),
+        "n_malware": len(summary.malware_families or []),
+        "n_tools": len(summary.tools or []),
+        "n_victim_orgs": len(summary.victim_orgs or []),
+        "n_countries": len(summary.involved_countries or []) + (1 if summary.victim_country else 0),
+        "n_pmesii": len(summary.pmesii_axes or []),
+        "n_mitre_evidence": n_mitre_ev,
+        "len_mitre_evidence": len_mitre_ev,
+        "len_routing_flags": len(json.dumps(summary.routing_flags or {}, ensure_ascii=False)),
+        "len_diamond": len(json.dumps(summary.diamond or {}, ensure_ascii=False)),
+    }
+    _log.info("summary_output_shape", **fields)
+    return fields
+
+
 async def _summarize_without_runaway(
     llm: LLMClient, prompt: str, *, think: bool, url: str
 ) -> SummaryOutput:
@@ -1064,6 +1153,17 @@ def _build_briefing(
     if extraction_failure_reason not in DENIED_REASONS:
         country_iso, country_raw = _fill_victim_country(
             summary, article.title or "", country_iso, country_raw, article_id=article.id
+        )
+    else:
+        from src.pipeline.denied_body_grounding import fill_denied_victim_country
+
+        country_iso, country_raw = fill_denied_victim_country(
+            summary,
+            article.title or "",
+            body_text,
+            country_iso,
+            country_raw,
+            article_id=article.id,
         )
     # 状態分離監査 2026-07-16: T 軸は廃止 (書かない)、I-infra は NISC 写像の決定論
     # フロアで補強する (決定論供給は枯れない — feed_default だけが生き残った実測の一般化)。
@@ -1276,6 +1376,8 @@ def _build_briefing(
         metadata["_linked_context"] = linked_context
     if extraction_failure_reason:
         metadata["_extraction_failure_reason"] = extraction_failure_reason
+    if extraction_failure_reason in DENIED_REASONS:
+        metadata["_article_body_unavailable"] = True
     # Phase 5J-2: 日本語訳タイトル採用ロジック (Phase 5E の改修)
     title_translated = (summary.title_ja or "").strip()
     # タイトルを持たない source (X/Grok) は ``title`` が投稿本文の先頭でしかないので、

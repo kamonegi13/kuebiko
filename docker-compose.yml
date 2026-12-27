@@ -127,6 +127,8 @@ services:
       EVENTNEWS_MERGE_MAX_GAP_DAYS: ${EVENTNEWS_MERGE_MAX_GAP_DAYS:-60}
       LEDGER_SEED_CLUSTER_FILTER: ${LEDGER_SEED_CLUSTER_FILTER:-shadow}
       LEDGER_SEED_E2: ${LEDGER_SEED_E2:-1}
+      # JB-10: 遮断記事の決定論の被害国補完 (shadow=記録のみ / 1=適用 / 0=無効)
+      DENIED_DETERMINISTIC_FILL: ${DENIED_DETERMINISTIC_FILL:-shadow}
       SYNTHESIS_OVERALL_ASSESSMENT: ${SYNTHESIS_OVERALL_ASSESSMENT:-shadow}  # 冒頭の総括 (docs/synthesis_overall_assessment.md)
       SPOTLIGHT_TAIL_V2: ${SPOTLIGHT_TAIL_V2:-shadow}
       # スリープ復帰の時計の飛びを timeout の持ち時間から除く。off=従来 / shadow=飛びの検知をログに出すだけ(打ち切りは従来どおり) / on=延長

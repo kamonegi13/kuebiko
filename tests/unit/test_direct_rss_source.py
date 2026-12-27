@@ -598,3 +598,184 @@ class TestUrlExcludePattern:
                 httpx.AsyncClient(), feed, per_feed_limit=10, user_agent="ua"
             )
         assert [a.url for a in res.articles] == ["https://www.fdd.org/analysis/2026/12/bar/"]
+
+
+class TestKeepFragment:
+    """JB-06: keep_fragment feed preserves fragment identity and feed body."""
+
+    def test_keep_fragment_items_hash_distinct(self) -> None:
+        from src.tools.url_normalizer import url_hash
+
+        feed = FeedDef(
+            name="GCP Security Bulletins",
+            url="https://cloud.google.com/feeds/google-cloud-security-bulletins.xml",
+            keep_fragment=True,
+        )
+        a1 = _entry_to_article(
+            {
+                "link": "https://cloud.google.com/support/bulletins#gcp-2026-001",
+                "title": "GCP-2026-001",
+                "summary": "<p>First bulletin</p>",
+            },
+            feed,
+        )
+        a2 = _entry_to_article(
+            {
+                "link": "https://cloud.google.com/support/bulletins#gcp-2026-002",
+                "title": "GCP-2026-002",
+                "summary": "<p>Second bulletin</p>",
+            },
+            feed,
+        )
+        assert a1 is not None and a2 is not None
+        assert "kb_item=gcp-2026-001" in a1.url and a1.url.endswith("#gcp-2026-001")
+        assert "kb_item=gcp-2026-002" in a2.url and a2.url.endswith("#gcp-2026-002")
+        assert url_hash(a1.url) != url_hash(a2.url)
+
+    def test_default_feed_still_collapses_fragment(self) -> None:
+        from src.tools.url_normalizer import url_hash
+
+        feed = FeedDef(name="Normal", url="https://example.com/rss")
+        a1 = _entry_to_article(
+            {"link": "https://example.com/page#one", "title": "One", "summary": "<p>A</p>"},
+            feed,
+        )
+        a2 = _entry_to_article(
+            {"link": "https://example.com/page#two", "title": "Two", "summary": "<p>B</p>"},
+            feed,
+        )
+        assert a1 is not None and a2 is not None
+        assert "kb_item=" not in a1.url
+        assert a1.body_text is None
+        assert url_hash(a1.url) == url_hash(a2.url)
+
+    def test_fragment_item_uses_feed_body(self) -> None:
+        feed = FeedDef(
+            name="GCP Security Bulletins",
+            url="https://cloud.google.com/feeds/google-cloud-security-bulletins.xml",
+            keep_fragment=True,
+        )
+        a = _entry_to_article(
+            {
+                "link": "https://cloud.google.com/support/bulletins?hl=en#gcp-2026-003",
+                "title": "GCP-2026-003",
+                "summary": "<p>CVE-2026-9999 affects <b>Cloud Run</b>.</p>",
+            },
+            feed,
+        )
+        assert a is not None
+        assert "?hl=en&kb_item=gcp-2026-003#gcp-2026-003" in a.url
+        assert a.body_text is not None
+        assert "CVE-2026-9999" in a.body_text and "Cloud Run" in a.body_text
+        assert "<p>" not in a.body_text and "<b>" not in a.body_text
+
+    def test_fragment_item_with_empty_summary_uses_title(self) -> None:
+        feed = FeedDef(
+            name="GCP Security Bulletins",
+            url="https://cloud.google.com/feeds/google-cloud-security-bulletins.xml",
+            keep_fragment=True,
+        )
+        a = _entry_to_article(
+            {
+                "link": "https://cloud.google.com/support/bulletins#gcp-2026-004",
+                "title": "GCP-2026-004 Title",
+                "summary": "   ",
+            },
+            feed,
+        )
+        assert a is not None
+        assert a.body_text == "GCP-2026-004 Title"
+
+    def test_source_manager_preserves_keep_fragment(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.sources import source_store
+        from src.ui.api import _source_manager
+
+        saved: list[dict[str, Any]] = []
+        entries = [
+            {
+                "name": "GCP Security Bulletins",
+                "url": "https://cloud.google.com/feeds/google-cloud-security-bulletins.xml",
+                "enabled": True,
+                "folder": "advisory",
+                "keep_fragment": True,
+            }
+        ]
+        monkeypatch.setattr(source_store, "load_entries", lambda _t: [dict(e) for e in entries])
+        monkeypatch.setattr(
+            source_store, "save_entries", lambda _t, es, **_kw: saved.extend(es)
+        )
+        affected, _ = _source_manager.set_folder(
+            ["https://cloud.google.com/feeds/google-cloud-security-bulletins.xml"], "cloud"
+        )
+        assert affected == 1
+        assert saved[0]["folder"] == "cloud"
+        assert saved[0]["keep_fragment"] is True
+
+
+class TestDuplicateAndCategoryLinks:
+    """JB-07: duplicate / category / tag links fall back to same-host guid URL."""
+
+    @pytest.mark.asyncio
+    async def test_duplicate_entry_links_fall_back_to_guid(self) -> None:
+        from src.tools.direct_rss_source import _fetch_one_feed
+
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Qualys</title>
+  <item>
+    <title>Post 1</title>
+    <link>https://blog.qualys.com/news</link>
+    <guid>https://blog.qualys.com/?p=101</guid>
+  </item>
+  <item>
+    <title>Post 2</title>
+    <link>https://blog.qualys.com/news</link>
+    <guid>https://blog.qualys.com/?p=102</guid>
+  </item>
+</channel></rss>"""
+        feed = FeedDef(name="Qualys Security Blog", url="https://blog.qualys.com/feed")
+        fake_resp = httpx.Response(200, content=xml, request=httpx.Request("GET", feed.url))
+        with patch(
+            "src.tools.direct_rss_source.staged_get",
+            AsyncMock(return_value=(fake_resp, "bot")),
+        ):
+            res = await _fetch_one_feed(
+                httpx.AsyncClient(), feed, per_feed_limit=10, user_agent="ua"
+            )
+        assert [a.url for a in res.articles] == [
+            "https://blog.qualys.com/?p=101",
+            "https://blog.qualys.com/?p=102",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_category_link_falls_back_to_guid(self) -> None:
+        from src.tools.direct_rss_source import _fetch_one_feed
+
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Qualys</title>
+  <item>
+    <title>Single Category Link</title>
+    <link>https://blog.qualys.com/category/vulnerabilities-threat-research</link>
+    <guid>https://blog.qualys.com/?p=201</guid>
+  </item>
+</channel></rss>"""
+        feed = FeedDef(name="Qualys Security Blog", url="https://blog.qualys.com/feed")
+        fake_resp = httpx.Response(200, content=xml, request=httpx.Request("GET", feed.url))
+        with patch(
+            "src.tools.direct_rss_source.staged_get",
+            AsyncMock(return_value=(fake_resp, "bot")),
+        ):
+            res = await _fetch_one_feed(
+                httpx.AsyncClient(), feed, per_feed_limit=10, user_agent="ua"
+            )
+        assert [a.url for a in res.articles] == ["https://blog.qualys.com/?p=201"]
+
+    def test_non_url_guid_is_not_used(self) -> None:
+        from src.tools.direct_rss_source import _pick_link
+
+        link = "https://blog.qualys.com/category/research"
+        assert _pick_link({"link": link, "id": "urn:uuid:12345"}, {link: 2}) == link
+        assert (
+            _pick_link({"link": link, "id": "https://other.example/?p=1"}, {link: 2}) == link
+        )

@@ -83,6 +83,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "summary_identifier_ungrounded",
     # 12-26: サイト側の障害が続く間の待機 (HOST_WAIT)。旗 1 の後も残す
     "host_wait",
+    # 12-27: JB-10 遮断記事の決定論の被害国補完 (DENIED_DETERMINISTIC_FILL)
+    "denied_victim_fill_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

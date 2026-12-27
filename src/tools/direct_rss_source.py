@@ -16,13 +16,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
-from collections import deque
-from collections.abc import Callable, Sequence
+from collections import Counter, deque
+from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import feedparser  # type: ignore[import-untyped]
@@ -41,6 +42,7 @@ from src.tools.fetch_policy import FEED_ACCEPT, staged_get
 from src.tools.hostile_fetch import register_tagged_url
 from src.tools.rss_unseen_breakdown import compute_unseen_breakdown
 from src.tools.source_fetch_outcome import SourceFetchOutcome
+from src.tools.text_utils import strip_html
 from src.tools.url_normalizer import url_hash
 from src.tools.user_agent import bot_user_agent
 from src.tools.wp_json_feed import looks_like_json, wp_json_entries
@@ -72,6 +74,11 @@ _SECONDS_PER_HOUR = 3600
 SeenHashFilter = Callable[[Sequence[str]], AbstractSet[str]]
 
 
+# JB-06: fragment を項目の識別子に使う feed (GCP Security Bulletins 等) で
+# link に足すクエリパラメータ名。url_normalizer / url_hash を変えずに区別する。
+FRAGMENT_ITEM_PARAM = "kb_item"
+
+
 class FeedDef(BaseModel):
     """1 feed の定義。"""
 
@@ -89,6 +96,8 @@ class FeedDef(BaseModel):
     published_tz: str | None = None
     # 除外する記事 URL の正規表現 (任意)。FDD /in_the_news/ のような外部転載リンク等を弾く。
     url_exclude_pattern: str | None = None
+    # URL の #fragment を項目 ID として保持する (JB-06: GCP Security Bulletins 等)。
+    keep_fragment: bool = False
 
     @field_validator("published_tz")
     @classmethod
@@ -203,10 +212,22 @@ def _parse_published_with_source(entry: dict[str, Any], tz: str | None) -> tuple
     return datetime.now(UTC), PUBLISHED_SOURCE_INGEST
 
 
-def _entry_to_article(entry: dict[str, Any], feed: FeedDef) -> Article | None:
+def _rewrite_fragment_link(link: str) -> tuple[str, bool]:
+    """``keep_fragment`` 用の URL 書き換え: ``#frag`` を ``kb_item=<frag>`` に写し断片も残す。"""
+    parts = urlsplit(link)
+    if not parts.fragment:
+        return link, False
+    param = f"{FRAGMENT_ITEM_PARAM}={quote(parts.fragment, safe='')}"
+    new_query = f"{parts.query}&{param}" if parts.query else param
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, new_query, parts.fragment)), True
+
+
+def _entry_to_article(
+    entry: dict[str, Any], feed: FeedDef, *, link_override: str | None = None
+) -> Article | None:
     """feedparser entry を Article に変換。必須 field 欠落なら None。"""
     # link は title-only entry の場合 missing なので skip
-    link = entry.get("link") or ""
+    link = link_override if link_override is not None else (entry.get("link") or "")
     if not link:
         return None
     title = (entry.get("title") or "").strip() or "(no title)"
@@ -220,6 +241,13 @@ def _entry_to_article(entry: dict[str, Any], feed: FeedDef) -> Article | None:
     elif "description" in entry:
         summary_html = entry["description"] or ""
 
+    body_text: str | None = None
+    if feed.keep_fragment:
+        link, had_fragment = _rewrite_fragment_link(link)
+        if had_fragment:
+            body_text = strip_html(summary_html).strip() or title
+            _log.info("rss_fragment_item_length", feed=feed.name, length=len(body_text))
+
     published, published_source = _parse_published_with_source(entry, feed.published_tz)
 
     # 著者
@@ -229,14 +257,15 @@ def _entry_to_article(entry: dict[str, Any], feed: FeedDef) -> Article | None:
     if entry.get("id"):
         article_id = f"rss:{entry['id']}"
     else:
-        url_hash = hashlib.sha1(link.encode("utf-8")).hexdigest()[:16]  # noqa: S324
-        article_id = f"rss:{url_hash}"
+        url_hash_short = hashlib.sha1(link.encode("utf-8")).hexdigest()[:16]  # noqa: S324
+        article_id = f"rss:{url_hash_short}"
 
     return Article(
         id=article_id,
         title=title,
         url=link,
         summary_html=summary_html,
+        body_text=body_text,
         author=author,
         published=published,
         published_source=published_source,
@@ -272,6 +301,24 @@ def log_future_published(
         max_diff_hours=round(max(diffs), 1),
     )
     return len(diffs)
+
+
+def _pick_link(entry: Mapping[str, Any], counts: Mapping[str, int]) -> str:
+    """JB-07: 重複する link や /category/・/tag/ の link は同ホストの URL guid に置き換える。"""
+    link = str(entry.get("link") or "").strip()
+    if not link:
+        return ""
+    parts = urlsplit(link)
+    non_unique = counts.get(link, 0) >= 2 or "/category/" in parts.path or "/tag/" in parts.path
+    if not non_unique:
+        return link
+    guid = str(entry.get("id") or "").strip()
+    if not guid or guid == link:
+        return link
+    guid_parts = urlsplit(guid)
+    if guid_parts.scheme in ("http", "https") and guid_parts.netloc.lower() == parts.netloc.lower():
+        return guid
+    return link
 
 
 async def _fetch_one_feed(
@@ -320,9 +367,16 @@ async def _fetch_one_feed(
 
     exclude_re = re.compile(feed.url_exclude_pattern) if feed.url_exclude_pattern else None
     excluded_count = 0
+    replaced_links = 0
+    sliced = entries[:per_feed_limit]
+    link_counts = Counter(str(e.get("link") or "").strip() for e in sliced if e.get("link"))
     articles: list[Article] = []
-    for entry in entries[:per_feed_limit]:
-        article = _entry_to_article(entry, feed)
+    for entry in sliced:
+        raw_link = str(entry.get("link") or "").strip()
+        picked_link = _pick_link(entry, link_counts)
+        if picked_link and picked_link != raw_link:
+            replaced_links += 1
+        article = _entry_to_article(entry, feed, link_override=picked_link)
         if article is None:
             continue
         if exclude_re is not None and exclude_re.search(article.url):
@@ -334,6 +388,8 @@ async def _fetch_one_feed(
                 article.url, anchor_url=feed.url
             )  # 記事 URL の本文取得に印を引き継ぐ
 
+    if replaced_links:
+        _log.info("rss_duplicate_links", feed=feed.name, n=replaced_links)
     if excluded_count:
         _log.info(
             "rss_feed_url_excluded",

@@ -26,7 +26,7 @@ import ollama
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from src.logging_config import get_logger
-from src.tools.llm_truncation import note_hit_cap, note_observed, note_salvaged
+from src.tools.llm_truncation import note_hit_cap, note_observed, note_response_stats, note_salvaged
 from src.tools.local_usage import LocalUsageRecord, LocalUsageRecorder
 from src.tools.ollama_timing import extract_timing, timing_log_fields
 
@@ -557,6 +557,7 @@ class OllamaClient(LLMClient):
         #    max_tokens は呼出ごとに違うので、到達を呼出側の値と突き合わせてここで判定する。
         hit_cap = eval_count >= max_tokens
         note_observed()
+        note_response_stats(len(text), sum(1 for ch in text if ch.isspace()))
         _log.info(
             "ollama_response",
             model=self._model,

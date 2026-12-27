@@ -21,6 +21,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactNode } from "react";
 import { ArticlePeekHost } from "./ArticlePeek";
+import * as articleApi from "../api/article";
 import { useArticlePeekStore } from "../state/articlePeek";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -123,5 +124,73 @@ describe("ArticlePeekHost の history 統合", () => {
 
     // Assert
     expect(replaceSpy).not.toHaveBeenCalled();
+  });
+
+  it("JB-10: host_blocked の記事ピークに本文未取得の札を出す", async () => {
+    vi.spyOn(articleApi, "fetchArticleDetail").mockResolvedValue({
+      article: {
+        article_id: "rss:denied-1",
+        title: "Test Denied",
+        url: "https://example.invalid/1",
+        feed_title: "TestFeed",
+        importance: "high",
+        category: "breach",
+        status: "posted",
+        posted_channel: "alert",
+        routing_rule_id: null,
+        routing_rule_label: null,
+        routing_reason: null,
+        summary: "概要のみ",
+        body: "概要のみ",
+        body_ja: null,
+        victim_sector: null,
+        victim_sector_raw: null,
+        victim_country: null,
+        victim_country_raw: null,
+        socio_political_intent: null,
+        intent_confidence: null,
+        socio_political_rationale: null,
+        technical_axis_summary: null,
+        remediation: null,
+        analyst_note: null,
+        editorial_stance: null,
+        pmesii: {
+          p: false,
+          m: false,
+          e: false,
+          s: false,
+          i_infra: false,
+          i_cyber: true,
+          p_env: false,
+          t: false,
+        },
+        discord_message_id: null,
+        discord_channel_id: null,
+        published_at: "2026-12-27T00:00:00Z",
+        created_at: "2026-12-27T00:00:00Z",
+        event_date: null,
+        event_date_basis: null,
+        compromise_date: null,
+        reporting_lag_days: null,
+        dwell_days: null,
+        body_source: "feed_summary",
+        extraction_failure_reason: "host_blocked",
+        subject_actor_ids: [],
+        subject_actors: [],
+        subject_actor_source: null,
+        subject_actor_confidence: null,
+        subject_actor_rationale: null,
+        article_type: "breaking",
+      },
+      discord_url: null,
+      entities: [],
+      note: null,
+    });
+
+    renderHost();
+    clickArticleLink("rss:denied-1");
+
+    const badge = await screen.findByText("本文未取得 (見出しと配信元の概要のみ)");
+    expect(badge).toBeTruthy();
   });
 });
