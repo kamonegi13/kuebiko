@@ -107,10 +107,10 @@ def test_api_v1_history_returns_json(client: TestClient) -> None:
 
 
 def test_runs_redirects_to_react(client: TestClient) -> None:
-    """/runs は React SPA (/app/runs) に redirect。"""
+    """/runs は React SPA (/app/schedule) に redirect。"""
     resp = client.get("/runs", follow_redirects=False)
     assert resp.status_code == 302
-    assert resp.headers["location"] == "/app/runs"
+    assert resp.headers["location"] == "/app/schedule"
 
 
 def test_run_detail_redirects_to_react(client: TestClient) -> None:

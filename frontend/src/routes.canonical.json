@@ -1,0 +1,29 @@
+{
+  "exact": [
+    "/app",
+    "/app/dashboard",
+    "/app/news",
+    "/app/intel/threats",
+    "/app/intel/operations",
+    "/app/history",
+    "/app/notes",
+    "/app/daily-brief",
+    "/app/deep-dive",
+    "/app/vulnerabilities",
+    "/app/eventnews",
+    "/app/assistant",
+    "/app/subscriptions",
+    "/app/config",
+    "/app/flow",
+    "/app/map",
+    "/app/threat-situation",
+    "/app/jpci",
+    "/app/schedule",
+    "/app/config/sir/edit"
+  ],
+  "patterns": [
+    "^/app/run/\\d+$",
+    "^/app/article/.+$",
+    "^/app/config/sir/edit/.+$"
+  ]
+}

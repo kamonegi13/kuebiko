@@ -31,8 +31,8 @@ _log = get_logger(__name__)
 
 DEFAULT_DB_PATH = Path("data/run_history.db")
 
-# drill-in 先 (Intel Graph) のベース path。triage 行・KPI から深掘りへ。
-_INTEL_BASE = "/app/intel"
+# drill-in 先 (脅威アクター) の path。triage 行・KPI から深掘りへ。
+_INTEL_THREATS_HREF = "/app/intel/threats"
 
 # ISO 3166-1 alpha-2 → (region_id, 表示ラベル)。被害国を地政学的地域に集約 (戦略レンズ)。
 _REGION_MAP: dict[str, tuple[str, str]] = {
@@ -541,7 +541,7 @@ def _build_attention(
                     "kind": "new_actor",
                     "label": a["canonical"],
                     "detail": f"新規アクター{(' ・' + a['nation']) if a['nation'] else ''}",
-                    "href": f"{_INTEL_BASE}/threats",
+                    "href": _INTEL_THREATS_HREF,
                 }
             )
     for a in notable:
@@ -551,7 +551,7 @@ def _build_attention(
                     "kind": "spike",
                     "label": a["canonical"],
                     "detail": f"活動が急増・{a['nation']}",
-                    "href": f"{_INTEL_BASE}/threats",
+                    "href": _INTEL_THREATS_HREF,
                 }
             )
     if jp_delta > 0:
@@ -560,7 +560,7 @@ def _build_attention(
                 "kind": "japan",
                 "label": "日本標的の観測増",
                 "detail": f"前期比 +{jp_delta} 件",
-                "href": f"{_INTEL_BASE}/threats",
+                "href": _INTEL_THREATS_HREF,
             }
         )
     return items[:5]

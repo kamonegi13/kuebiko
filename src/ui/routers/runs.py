@@ -38,8 +38,8 @@ SSE_KEEPALIVE_SECONDS = 15.0
 
 @router.get("/runs")
 async def runs_legacy_redirect() -> Response:
-    """Legacy URL → React SPA (/app/runs)。"""
-    return Response(status_code=302, headers={"Location": "/app/runs"})
+    """Legacy URL → React SPA (/app/schedule)。"""
+    return Response(status_code=302, headers={"Location": "/app/schedule"})
 
 
 @router.get("/runs/{run_id:int}")
