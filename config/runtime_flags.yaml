@@ -473,14 +473,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
-- name: GEO_RESCUE_SHADOW_BUDGET_SECONDS
-  code_default: '150'
-  prod_expected: '150'
-  values: int
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-31)
 - name: GEO_RESCUE_V2_MIN_REMAINING_SECONDS
   code_default: '150'
   prod_expected: '150'
@@ -1245,14 +1237,6 @@ flags:
   code_default: '5'
   prod_expected: '5'
   values: int
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
-- name: TRIAGE_SHADOW_BUDGET_SECONDS
-  code_default: ''
-  prod_expected: ''
-  values: str
   state: final
   decide_by: null
   decision: 確定済み
