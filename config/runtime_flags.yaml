@@ -693,8 +693,8 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: judging
-  decide_by: '2026-12-12'
-  decision: 1 回目不合格 (p 0.48、誤りは攻撃でない事故)。v2 (見出しに攻撃の語) を 12-01〜10 の新標本で判定
+  decide_by: '2027-01-31'
+  decision: 1 回目不合格 (p 0.48、誤りは攻撃でない事故)。全期間の 63 記事を Opus 2 回裁定で再判定 (p>=0.85, wilson_low>=0.70, 境界外>=0.80, FL-08 8-8)
   doc: docs/replay_prereg/jp_victim_importance_floor.md
 - name: LEDGER_REASSESS_HOURLY
   code_default: '1'
