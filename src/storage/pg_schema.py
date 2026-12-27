@@ -806,8 +806,11 @@ CREATE TABLE IF NOT EXISTS ops_notices (
     title      TEXT     NOT NULL,
     body       TEXT     NOT NULL,
     importance TEXT     NOT NULL DEFAULT 'low',
-    sent       SMALLINT NOT NULL DEFAULT 0
+    sent       SMALLINT NOT NULL DEFAULT 0,
+    attempts   INTEGER  NOT NULL DEFAULT 1
 );
+
+ALTER TABLE ops_notices ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 1;
 
 CREATE INDEX IF NOT EXISTS idx_ops_notices_created_at ON ops_notices(created_at);
 

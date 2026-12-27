@@ -640,7 +640,8 @@ CREATE TABLE IF NOT EXISTS ops_notices (
     title      TEXT    NOT NULL,
     body       TEXT    NOT NULL,
     importance TEXT    NOT NULL DEFAULT 'low',  -- high/medium/low (vocab "importance" 流用)
-    sent       INTEGER NOT NULL DEFAULT 0       -- 1/0 (webhook 送信成否)
+    sent       INTEGER NOT NULL DEFAULT 0,      -- 1/0 (webhook 送信成否)
+    attempts   INTEGER NOT NULL DEFAULT 1       -- 送信試行回数 (JB-16)
 );
 
 CREATE INDEX IF NOT EXISTS idx_ops_notices_created_at ON ops_notices(created_at);
