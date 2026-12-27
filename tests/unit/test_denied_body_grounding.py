@@ -326,3 +326,29 @@ async def test_denied_article_uses_summary_output_without_mitre_evidence_and_cap
     assert len(calls) == 1
     assert calls[0][0] is SummaryOutput
     assert calls[0][1].get("max_tokens") == DENIED_SUMMARY_MAX_TOKENS
+
+
+def test_day_first_english_date_is_grounded() -> None:
+    from src.pipeline.denied_body_grounding import is_date_grounded
+
+    assert is_date_grounded("2026-12-11", "Disclosed on 11 December 2026 by NCSC.")
+    assert is_date_grounded("2026-12-11", "On 11th of Dec, attackers targeted the host.")
+    assert is_date_grounded("2026-09-05", "Incident began on 5 Sept.")
+
+
+def test_day_first_with_other_year_is_not_grounded() -> None:
+    from src.pipeline.denied_body_grounding import is_date_grounded
+
+    assert not is_date_grounded("2026-12-11", "The earlier breach on 11 December 2024.")
+
+
+def test_version_number_before_month_is_ignored() -> None:
+    from src.pipeline.denied_body_grounding import is_date_grounded
+
+    assert not is_date_grounded("2026-05-02", "Version 1.2 may expose credentials.")
+
+
+def test_word_starting_like_a_month_is_ignored() -> None:
+    from src.pipeline.denied_body_grounding import is_date_grounded
+
+    assert not is_date_grounded("2026-03-05", "Expanding across 5 markets this quarter.")
