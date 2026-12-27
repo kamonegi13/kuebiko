@@ -692,62 +692,6 @@ def extract_iocs(text: str, *, source_url: str = "") -> ExtractedIocs:
     )
 
 
-async def extract_iocs_with_context(
-    text: str,
-    *,
-    llm: object,  # LLMClient (循環 import 回避のため untyped)
-) -> ExtractedIocs:
-    """機械抽出 + LLM 文脈補強による IOC 抽出 (Phase 5D / L4)。
-
-    まず ``extract_iocs`` (regex) を実行し、その結果が極端に少ない (CVE / IP /
-    domain / hash / URL の合計が 0 件) ときに限り LLM に問い合わせて
-    補完する。結果は元の ``ExtractedIocs`` とマージして返す。
-
-    LLM 失敗時は regex 結果のみを返す (graceful degradation)。
-    """
-    base = extract_iocs(text)
-    total = (
-        len(base.cves)
-        + len(base.ipv4)
-        + len(base.ipv6)
-        + len(base.domains)
-        + len(base.urls)
-        + len(base.md5)
-        + len(base.sha1)
-        + len(base.sha256)
-    )
-    # regex で 1 件でも取れていれば LLM 呼ばない (コスト節約)
-    if total > 0 or not text or not text.strip():
-        return base
-
-    prompt = (
-        "次のテキストから侵害指標 (IOC) を抽出してください。"
-        "正規表現で拾えない **コンテキスト依存の IOC** に注目:\n"
-        "- 略称・通称で書かれた製品 / 脆弱性 (例: 「OpenSSL の新欠陥」)\n"
-        "- 引用されているがフォーマットが崩れた CVE / ハッシュ\n"
-        "- 攻撃チェーンに登場するインフラ名\n\n"
-        f"本文:\n{text[:3000]}\n\n"
-        "出力ルール:\n"
-        "- カンマ区切り 1 行で IOC のみを列挙\n"
-        "- 該当なしなら空文字列を出力\n"
-        "- 説明文・引用符・改行・前置きは付けない\n"
-    )
-    try:
-        response = await llm.generate(  # type: ignore[attr-defined]
-            prompt,
-            temperature=0.0,
-            max_tokens=200,
-            think=False,
-        )
-    except Exception:  # noqa: BLE001
-        return base
-    text_out = (getattr(response, "text", "") or "").strip()
-    if not text_out:
-        return base
-    # カンマ区切りを再度 regex に通して構造化
-    return extract_iocs(text_out)
-
-
 def merge_iocs(
     llm_iocs: Iterable[str],
     extracted: ExtractedIocs,

@@ -352,7 +352,7 @@ class LlmEnrichment(BaseModel):
     各機能は独立に切り替え可能。LLM 失敗時は機能を無視して既存挙動にフォールバック。
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="ignore", frozen=True)
 
     enabled: bool = True
     # L1: 各事象 heading にサブタイトルを生成
@@ -363,8 +363,6 @@ class LlmEnrichment(BaseModel):
     generate_followup_action: bool = True
     # L3: section の関心度 0-10 を採点
     score_relevance: bool = True
-    # L4: regex で IOC が拾えない事象に LLM 補助で IOC を抽出
-    extract_iocs_with_context: bool = True
     # L5: cross-task incident の意味的重複を embedding で検知
     semantic_dedup_across_briefings: bool = True
     # Phase 5T-N: 抽出された IoC を LLM で再 verify して context-aware に

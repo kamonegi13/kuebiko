@@ -10,7 +10,6 @@ llm_enrichment:
   generate_tldr: true
   generate_followup_action: true
   score_relevance: true
-  extract_iocs_with_context: true
   semantic_dedup_across_briefings: true
   concurrency: 5
 pipelines:
