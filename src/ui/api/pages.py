@@ -877,30 +877,6 @@ def local_llm_usage_summary(request: Request, days: int = 7) -> dict[str, Any]:
     return _llm_usage_cache.get_or_compute(days, _compute)
 
 
-#: geo-rescue-shadow summary の窓幅の上限 (retention と同じ 180 日)
-_GEO_RESCUE_SHADOW_MAX_DAYS = 180
-
-
-@pages_api.get("/geo-rescue-shadow/summary")
-def geo_rescue_shadow_summary(request: Request, days: int = 7) -> dict[str, Any]:
-    """地政学の救済の判定 v2 の影の記録の集計 (状態別・判定別の件数・モデルの digest)。
-
-    本番の救済は変えない観察データ。運用系 read API のため PUBLIC_GET_ALLOWLIST には入れない
-    (src/ui/read_only_policy.py を参照)。
-    """
-    from src.ui.services.geo_rescue_shadow_summary import (
-        summarize_geo_rescue_learned,
-        summarize_geo_rescue_shadow,
-    )
-
-    days = max(1, min(int(days), _GEO_RESCUE_SHADOW_MAX_DAYS))
-    repo: RunHistoryRepository = request.app.state.repo
-    out = summarize_geo_rescue_shadow(repo.list_geo_rescue_shadow(days=days), days=days)
-    # 学習版 (GEO_RESCUE_LEARNED=shadow) の記録。旗が 0 の間は total=0
-    out["learned"] = summarize_geo_rescue_learned(repo.list_geo_rescue_learned_shadow(days=days))
-    return out
-
-
 @pages_api.post("/subscriptions/reliability")
 def subscriptions_set_reliability(
     request: Request,

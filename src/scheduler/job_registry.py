@@ -417,30 +417,6 @@ def default_jobs() -> list[JobDef]:
             upkeep=True,
         ),
         JobDef(
-            id="geo-rescue-shadow-hourly",
-            respects_analysis_window=True,  # pir-spotlight 帯の間は止める (11-15)
-            enabled=False,  # 毎時保守チェーンの最後の段として実行 (単独発火は既定 OFF)
-            kind="bespoke",
-            title="地政学の救済 v2 の影の判定 (毎時)",
-            description=(
-                "triage の時点で写した地政学の救済の候補 (pending) に、pir の判定と v2 の問い "
-                "(QW/QC/QD) を古い順に 30 件・150 秒まで当て、geo_rescue_shadow に書く。"
-                "本番の救済は"
-                "変えない (記録のみ、2026-10-31)。72 時間を過ぎた候補は判定せず expired にする。"
-                "GEO_RESCUE_JUDGED_SHADOW=0 で停止。"
-            ),
-            disable_impact=(
-                "影の記録の候補が判定されず、72 時間で expired になる (本番の救済は不変)。"
-            ),
-            protection="optional",
-            schedule_type="interval",
-            interval_minutes=60,
-            # 単独発火の時刻 — 毎時チェーンの段なので、チェーンを無効にした rollback 時だけ使う
-            offset_minutes=55,
-            max_runtime_minutes=4,  # 予算 150 秒 + モデルの読み込み (26b) の余裕
-            upkeep=True,
-        ),
-        JobDef(
             id="public-reachability",
             enabled=False,  # 2026-09-15: 毎時チェーンの段として実行 (単独発火は既定 OFF)
             kind="bespoke",
@@ -891,8 +867,6 @@ def default_jobs() -> list[JobDef]:
                 "ledger-reassess-hourly",
                 "nvd-cvss-refresh",
                 "public-reachability",
-                # 影の記録の判定は最後 (他の段の時間を食わない。予算 150 秒、2026-10-31)
-                "geo-rescue-shadow-hourly",
                 # 意味の関門の影の判定 (予算 120 秒、2026-11-28)
                 "semantic-gates-hourly",
                 # KEV 入り後の深刻度の再導出の影の記録 (決まりごとだけ・軽い、2026-12-13)

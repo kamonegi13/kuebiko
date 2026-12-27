@@ -8,17 +8,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 import pytest
 
 import src.pipeline.geo_rescue_learned as gl
-import src.pipeline.geo_rescue_shadow as gs
-from src.pipeline.geo_rescue_judge import GeoJudgeResult
-from src.pipeline.geo_rescue_shadow import JudgeContext
-from src.storage.repo_geo_rescue_shadow import STATUS_ERROR, STATUS_OK, GeoRescueShadowRow
-from src.storage.run_history import RunHistoryRepository
 
 
 @pytest.fixture(autouse=True)
@@ -116,148 +111,3 @@ def test_load_model_rejects_inconsistent_json(tmp_path: Path, over: dict[str, An
 def test_embedding_input_matches_training() -> None:
     assert gl.embedding_input("T", "x" * 5000) == ("T\n" + "x" * 5000)[:2000]
     assert gl.embedding_input(None, None) == "\n"
-
-
-# ---- 配線 ----
-
-
-class _Emb:
-    def __init__(self) -> None:
-        self.calls = 0
-
-    async def embed(self, text: str, *, kind: str = "document") -> Any:
-        self.calls += 1
-
-        class _R:
-            vector = (1.0, 0.0, 0.0)
-
-        return _R()
-
-
-def _row(
-    i: str, *, flat: str = "low", status: str = STATUS_OK, pir: str = "medium"
-) -> GeoRescueShadowRow:
-    return GeoRescueShadowRow(
-        article_id=i,
-        flat=flat,
-        status=status,
-        pir=pir,
-        cue_types=("nation",),
-        judged=True,
-        title="Russia drills in Baltic",
-        input_text="Russian forces held exercises near NATO members " * 6,
-        input_kind="body",
-        judge_model="kuebiko-sft:s26r",
-    )
-
-
-def _ctx() -> JudgeContext:
-    return JudgeContext(
-        rescue_llm=cast(Any, object()),
-        config=cast(Any, object()),
-        think=False,
-        model="m",
-        model_digest=None,
-        judge_model="kuebiko-sft:s26r",
-        judge_model_digest=None,
-    )
-
-
-async def test_learned_shadow_records_without_touching_production_row(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    n = len(gl.FEATURE_NAMES)
-    model = gl.load_model(_write(tmp_path, coef=[5.0, 0.0, 0.0] + [0.0] * n, intercept=-1.0))
-    monkeypatch.setattr(gl, "load_model", lambda *a, **k: model)
-    probed: list[bool] = []
-
-    async def _judge(
-        title: str, text: str, *, config: Any, probe_all: bool = False
-    ) -> GeoJudgeResult:
-        probed.append(probe_all)
-        return GeoJudgeResult(
-            cues=("nation:RU",), p_watched_action=0.9, p_allied_response=0.1, p_cyber_geo=0.2
-        )
-
-    monkeypatch.setattr(gs, "judge_geo_rescue", _judge)
-    monkeypatch.setattr(gs, "geo_cue_reasons", lambda t, x: ("nation:RU",))
-    repo = RunHistoryRepository(tmp_path / "r.db")
-    row = _row("a")
-    before = row
-    res = await gs.run_learned_shadow(row, repo, _ctx(), embedder=cast(Any, _Emb()))
-    assert row == before  # 本番の行は不変
-    assert probed == [True]  # 手掛かりがあれば 3 問とも当てる
-    assert res is not None and res.ml_rescued is True and res.v2_judged is True
-    rows = repo.list_geo_rescue_learned_shadow(days=1)
-    assert len(rows) == 1 and rows[0].article_id == "a"
-    assert rows[0].probe_model_match is True
-
-
-async def test_learned_shadow_skips_when_model_missing_or_row_errored(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(gl, "load_model", lambda *a, **k: None)
-    repo = RunHistoryRepository(tmp_path / "r.db")
-    emb = _Emb()
-    assert await gs.run_learned_shadow(_row("a"), repo, _ctx(), embedder=cast(Any, emb)) is None
-    n = len(gl.FEATURE_NAMES)
-    model = gl.load_model(_write(tmp_path, coef=[0.0] * (EMB_DIM + n)))
-    monkeypatch.setattr(gl, "load_model", lambda *a, **k: model)
-    bad = _row("b", status=STATUS_ERROR)
-    assert await gs.run_learned_shadow(bad, repo, _ctx(), embedder=cast(Any, emb)) is None
-    assert emb.calls == 0
-
-
-async def test_learned_shadow_failure_never_raises(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    n = len(gl.FEATURE_NAMES)
-    model = gl.load_model(_write(tmp_path, coef=[0.0] * (EMB_DIM + n)))
-    monkeypatch.setattr(gl, "load_model", lambda *a, **k: model)
-
-    class _Boom:
-        async def embed(self, text: str, *, kind: str = "document") -> Any:
-            raise RuntimeError("ollama down")
-
-    repo = RunHistoryRepository(tmp_path / "r.db")
-    res = await gs.run_learned_shadow(_row("a"), repo, _ctx(), embedder=cast(Any, _Boom()))
-    assert res is None
-    assert repo.list_geo_rescue_learned_shadow(days=1) == []
-
-
-def test_summary_counts_only_and_purge_follows_retention(tmp_path: Path) -> None:
-    from src.storage.repo_geo_rescue_learned import GeoRescueLearnedRow
-    from src.ui.services.geo_rescue_shadow_summary import summarize_geo_rescue_learned
-
-    repo = RunHistoryRepository(tmp_path / "r.db")
-
-    def mk(i: str, ml: bool, v2: bool | None, match: bool = True) -> GeoRescueLearnedRow:
-        return GeoRescueLearnedRow(
-            article_id=i,
-            p_ml=0.6 if ml else 0.1,
-            ml_rescued=ml,
-            v2_judged=v2,
-            flat="low",
-            pir="low",
-            threshold=0.425,
-            probe_model="m",
-            probe_model_match=match,
-        )
-
-    repo.record_geo_rescue_learned(
-        [mk("a", True, True), mk("b", True, False), mk("c", False, None)]
-    )
-    repo.record_geo_rescue_learned([mk("a", False, False)])  # 記事ごとに 1 行
-    rows = repo.list_geo_rescue_learned_shadow(days=1)
-    assert [r.article_id for r in rows] == ["a", "b", "c"]
-    s = summarize_geo_rescue_learned(rows)
-    assert s["total"] == 3 and s["ml_rescued"] == 2 and s["v2_judged_yes"] == 1
-    assert s["agreement"] == {"ml_yes__v2_yes": 1, "ml_yes__v2_no": 1}
-    repo.purge_geo_rescue_shadow(days=-1)  # 未来を期限にして全部消える (同じ期限で一緒に消す)
-    assert repo.list_geo_rescue_learned_shadow(days=1) == []
-
-
-def test_fill_rate_audit_registers_learned_metric() -> None:
-    from src.ui.services.fill_rate_audit import METRICS
-
-    assert "geo_rescue_learned_shadow" in {m.key for m in METRICS}

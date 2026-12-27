@@ -287,13 +287,11 @@ def test_no_registered_job_callable_is_untyped() -> None:
     from src.eval.triage_drift import run_weekly_triage_drift
     from src.ui.services.cvss_refresh import run_cvss_refresh
     from src.ui.services.fill_rate_audit import run_weekly_fill_rate_audit
-    from src.ui.services.geo_rescue_shadow_job import run_geo_rescue_shadow_hourly
     from src.ui.services.maintenance import run_daily_maintenance
     from src.ui.services.prompt_governance import run_weekly_prompt_governance
     from src.ui.services.source_health import run_daily_heartbeat
 
     direct_services: dict[str, object] = {
-        "run_geo_rescue_shadow_hourly": run_geo_rescue_shadow_hourly,
         "run_cvss_refresh": run_cvss_refresh,
         "run_daily_maintenance": run_daily_maintenance,
         "run_daily_heartbeat": run_daily_heartbeat,

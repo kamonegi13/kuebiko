@@ -95,8 +95,6 @@ NOT_PERSISTED: Final[Mapping[str, str]] = {
     "detect_ml_shadow": "専用表へ記録する経路 (DA-05 束 2-2 で撤去予定)",
     "eventnews_entity_gate_shadow": "旗が効かない (FL-07)",
     "eventnews_pair_shadow": "専用表 event_pair_shadow へ直接保存 (eval 用)",
-    "geo_rescue_learned_shadow": "DA-02 (束 2-2) で撤去する",
-    "geo_rescue_shadow_judged": "DA-02 (束 2-2) で撤去する",
     "kev_rederive_shadow": "専用表 kev_rederive_shadow へ直接保存 (eval 用)",
     "late_body_promote_shadow": "旗が本番で shadow でない (final=1)",
     "synthesis_grounded_shadow": "旗が本番で shadow でない (final=1)",

@@ -967,47 +967,6 @@ CREATE INDEX IF NOT EXISTS idx_event_edge_records_derived ON event_edge_records(
 CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_a ON event_edge_records(item_a);
 CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_b ON event_edge_records(item_b);
 
--- 地政学の救済の判定 v2 の影の記録 (2026-10-31、SQLite _SCHEMA と対)。詳細は schema_sql.py。
-CREATE TABLE IF NOT EXISTS geo_rescue_shadow (
-    id                  BIGSERIAL        PRIMARY KEY,
-    article_id          TEXT             NOT NULL,
-    created_at          TEXT             NOT NULL,
-    flat                TEXT             NOT NULL,
-    prompt_mode         TEXT             NOT NULL,
-    pir                 TEXT,
-    status              TEXT             NOT NULL,
-    cue_types           TEXT             NOT NULL,
-    p_qw                DOUBLE PRECISION,
-    p_qc                DOUBLE PRECISION,
-    p_qd                DOUBLE PRECISION,
-    judged              SMALLINT,
-    model               TEXT,
-    model_digest        TEXT,
-    judge_model         TEXT,
-    judge_model_digest  TEXT,
-    flat_error          SMALLINT         NOT NULL,
-    pir_error           SMALLINT         NOT NULL,
-    judge_failed        SMALLINT         NOT NULL,
-    input_kind          TEXT,
-    input_sha256        TEXT,
-    title               TEXT,
-    input_text          TEXT,
-    feed_title          TEXT,
-    url                 TEXT,
-    judged_at           TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_geo_rescue_shadow_created_at ON geo_rescue_shadow(created_at);
-CREATE INDEX IF NOT EXISTS idx_geo_rescue_shadow_status ON geo_rescue_shadow(status, created_at);
--- 記事ごとに 1 行 (2026-10-31)。繰り越した救済の候補が毎時 pending で積み増されていたため、
--- 既存の重複は**最も古い行 (最小 id) を残して**後ろを削除し (idempotent。重複が無ければ 0 件)、
--- そのうえで一意制約を張る。書き込み側は ON CONFLICT DO NOTHING (record_geo_rescue_shadow)。
-DELETE FROM geo_rescue_shadow
- WHERE id NOT IN (SELECT MIN(id) FROM geo_rescue_shadow GROUP BY article_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_geo_rescue_shadow_article ON geo_rescue_shadow(article_id);
-
--- 地政学の救済の学習版 (GEO_RESCUE_LEARNED=shadow、2026-11-17)。ML の確率・判定と本番の v2 の判定を
--- 記事ごとに 1 行。本文・題は持たない (入力は geo_rescue_shadow)。
--- 本番の救済は変えない。retention 180 日。
 -- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
 -- 問いの確率の使い回しと、新旧の判定の影の記録。
 CREATE TABLE IF NOT EXISTS event_pair_probe (
@@ -1034,22 +993,6 @@ CREATE TABLE IF NOT EXISTS pair_judge_v2_shadow (
     approve_new  SMALLINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pair_judge_v2_shadow_ts ON pair_judge_v2_shadow(observed_at);
-
-CREATE TABLE IF NOT EXISTS geo_rescue_learned_shadow (
-    id                BIGSERIAL PRIMARY KEY,
-    article_id        TEXT    NOT NULL UNIQUE,
-    created_at        TEXT    NOT NULL,
-    p_ml              DOUBLE PRECISION    NOT NULL,
-    ml_rescued        SMALLINT NOT NULL,
-    v2_judged         SMALLINT,
-    flat              TEXT    NOT NULL,
-    pir               TEXT,
-    threshold         DOUBLE PRECISION    NOT NULL,
-    probe_model       TEXT,
-    probe_model_match SMALLINT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_geo_rescue_learned_ts
-    ON geo_rescue_learned_shadow(created_at);
 
 -- 影の記録の構造化ログ (SHADOW_EVENT_SINK、2026-11-27)。コンテナ再作成で stdout が消えるため、
 -- 許可リストの shadow イベントだけを payload (機密キー除外) つきで残す。retention 180 日。

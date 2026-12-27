@@ -56,8 +56,6 @@ from src.storage.repo_event_focus import EventFocusMixin
 from src.storage.repo_eventnews import EventNewsMixin
 from src.storage.repo_findings import FindingsMixin
 from src.storage.repo_generation_inputs import GenerationInputsMixin
-from src.storage.repo_geo_rescue_learned import GeoRescueLearnedMixin
-from src.storage.repo_geo_rescue_shadow import GeoRescueShadowMixin
 from src.storage.repo_grok_attempts import GrokAttemptsMixin
 from src.storage.repo_importance_v2 import ImportanceV2Mixin
 from src.storage.repo_judgment_attrs import JudgmentAttrsMixin
@@ -124,8 +122,6 @@ class RunHistoryRepository(
     JudgmentAttrsMixin,
     ImportanceV2Mixin,
     RoutingV2ShadowMixin,
-    GeoRescueShadowMixin,
-    GeoRescueLearnedMixin,
     PairJudgeV2Mixin,
     ShadowEventsMixin,
     SeverityCShadowMixin,

@@ -832,50 +832,6 @@ CREATE INDEX IF NOT EXISTS idx_event_edge_records_derived ON event_edge_records(
 CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_a ON event_edge_records(item_a);
 CREATE INDEX IF NOT EXISTS idx_event_edge_records_item_b ON event_edge_records(item_b);
 
--- 地政学の救済の判定 v2 の影の記録 (2026-10-31)。本番の救済 (flat) は変えない (記録のみ)。
--- 救済の候補 1 件 = 1 行。triage の時点で写し (pending)、毎時保守チェーンの段で判定する。
--- 判定が見た入力 (題・本文プレビュー) を正解付けのために持つ (ローカルのみ。公開面の書き出しは
--- 読まない・集計 API は件数だけ)。retention 180 日。
-CREATE TABLE IF NOT EXISTS geo_rescue_shadow (
-    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-    article_id          TEXT    NOT NULL,
-    created_at          TEXT    NOT NULL,       -- ISO8601 UTC (triage の時点で写した時刻)
-    flat                TEXT    NOT NULL,       -- 本番の救済の判定 (high/medium/low/error)
-    prompt_mode         TEXT    NOT NULL,       -- 本番の救済の prompt の選択 (flat / pir)
-    pir                 TEXT,                   -- pir の判定 (判定の段で埋める)
-    status              TEXT    NOT NULL,       -- pending / ok / error / expired
-    cue_types           TEXT    NOT NULL,       -- 手掛かりの種類のカンマ区切り (空 = 手掛かりなし)
-    p_qw                REAL,
-    p_qc                REAL,
-    p_qd                REAL,
-    judged              INTEGER,                -- 0/1 (status=ok のときだけ)
-    model               TEXT,                   -- pir の判定のモデル
-    model_digest        TEXT,
-    judge_model         TEXT,                   -- 問いのモデル (Step.GEO_RESCUE_JUDGE の解決先)
-    judge_model_digest  TEXT,
-    flat_error          INTEGER NOT NULL,
-    pir_error           INTEGER NOT NULL,
-    judge_failed        INTEGER NOT NULL,
-    input_kind          TEXT,                   -- body / summary
-    input_sha256        TEXT,                   -- 題 + 本文プレビューの sha256
-    title               TEXT,                   -- 判定が見た題 (ローカルのみ。公開面・ログ不可)
-    input_text          TEXT,                   -- 判定が見た本文プレビュー (≤ 1,500 字)
-    feed_title          TEXT,
-    url                 TEXT,
-    judged_at           TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_geo_rescue_shadow_created_at ON geo_rescue_shadow(created_at);
-CREATE INDEX IF NOT EXISTS idx_geo_rescue_shadow_status ON geo_rescue_shadow(status, created_at);
--- 記事ごとに 1 行 (2026-10-31)。繰り越した救済の候補が毎時 pending で積み増されていたため、
--- 既存の重複は**最も古い行 (最小 id) を残して**後ろを削除し (idempotent。重複が無ければ 0 件)、
--- そのうえで一意制約を張る。書き込み側は ON CONFLICT DO NOTHING (record_geo_rescue_shadow)。
-DELETE FROM geo_rescue_shadow
- WHERE id NOT IN (SELECT MIN(id) FROM geo_rescue_shadow GROUP BY article_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_geo_rescue_shadow_article ON geo_rescue_shadow(article_id);
-
--- 地政学の救済の学習版 (GEO_RESCUE_LEARNED=shadow、2026-11-17)。ML の確率・判定と本番の v2 の判定を
--- 記事ごとに 1 行。本文・題は持たない (入力は geo_rescue_shadow)。
--- 本番の救済は変えない。retention 180 日。
 -- 群化の対の判定 v2 (2026-11-27、docs/eventnews_grouping_plan_v2.md §15)。
 -- 問いの確率の使い回しと、新旧の判定の影の記録。
 CREATE TABLE IF NOT EXISTS event_pair_probe (
@@ -902,22 +858,6 @@ CREATE TABLE IF NOT EXISTS pair_judge_v2_shadow (
     approve_new  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pair_judge_v2_shadow_ts ON pair_judge_v2_shadow(observed_at);
-
-CREATE TABLE IF NOT EXISTS geo_rescue_learned_shadow (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    article_id        TEXT    NOT NULL UNIQUE,
-    created_at        TEXT    NOT NULL,
-    p_ml              REAL    NOT NULL,
-    ml_rescued        INTEGER NOT NULL,
-    v2_judged         INTEGER,
-    flat              TEXT    NOT NULL,
-    pir               TEXT,
-    threshold         REAL    NOT NULL,
-    probe_model       TEXT,
-    probe_model_match INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_geo_rescue_learned_ts
-    ON geo_rescue_learned_shadow(created_at);
 
 -- 影の記録の構造化ログ (SHADOW_EVENT_SINK、2026-11-27)。コンテナ再作成で stdout が消えるため、
 -- 許可リストの shadow イベントだけを payload (機密キー除外) つきで残す。retention 180 日。

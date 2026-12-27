@@ -667,11 +667,9 @@ tables:
       column: null
       purge: none
     linked_flag: null
-    writers:
-    - src/storage/repo_geo_rescue_learned.py::GeoRescueLearnedMixin.record_geo_rescue_learned
-    readers:
-    - src/storage/repo_geo_rescue_learned.py::GeoRescueLearnedMixin.list_geo_rescue_learned_shadow
-    reader_scope: src
+    writers: []
+    readers: []
+    reader_scope: none
   geo_rescue_shadow:
     purpose: shadow
     disposition: drop_after_export
@@ -681,14 +679,9 @@ tables:
       column: null
       purge: none
     linked_flag: null
-    writers:
-    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.record_geo_rescue_shadow
-    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.update_geo_rescue_judgement
-    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.expire_geo_rescue_shadow
-    readers:
-    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_geo_rescue_shadow
-    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_pending_geo_rescue_shadow
-    reader_scope: src
+    writers: []
+    readers: []
+    reader_scope: none
   grok_fetch_attempts:
     purpose: prod
     disposition: keep

@@ -322,7 +322,6 @@ def _register_bespoke_jobs(
     from src.ui.services.eventnews_hourly_job import run_eventnews_hourly
     from src.ui.services.eventnews_merge_job import run_eventnews_merge_hourly
     from src.ui.services.fill_rate_audit import run_weekly_fill_rate_audit
-    from src.ui.services.geo_rescue_shadow_job import run_geo_rescue_shadow_hourly
     from src.ui.services.graph_edges_daily import run_graph_edges_daily
     from src.ui.services.kev_rederive_job import run_kev_rederive_shadow
     from src.ui.services.kev_refresh_job import run_kev_refresh_hourly
@@ -376,7 +375,6 @@ def _register_bespoke_jobs(
         "severity-axes-hourly": _oadapt.wrap_async(
             run_severity_axes_hourly, _oadapt.adapt_severity_axes
         ),
-        "geo-rescue-shadow-hourly": run_geo_rescue_shadow_hourly,
         "kev-refresh-hourly": _oadapt.wrap_async(run_kev_refresh_hourly, _oadapt.adapt_kev_refresh),
         "kev-rederive-shadow": _oadapt.wrap_async(
             run_kev_rederive_shadow, _oadapt.adapt_kev_rederive

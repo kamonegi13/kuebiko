@@ -183,7 +183,6 @@ class TestDynamicCollectionSuppression:
             "body-refetch-backlog",
             "severity-axes-hourly",
             "ledger-reassess-hourly",
-            "geo-rescue-shadow-hourly",
             "semantic-gates-hourly",
         ]
 
@@ -395,11 +394,12 @@ class TestHourlyChains:
     def test_chain_members_are_disabled_standalone(self) -> None:
         by_id = {j.id: j for j in jr.default_jobs()}
         members = [s for cid in ("hourly-collect", "hourly-upkeep") for s in by_id[cid].steps]
-        # +severity-axes-hourly (2026-09-25、深刻度の軸) +geo-rescue-shadow-hourly (2026-10-31)
+        # +severity-axes-hourly (2026-09-25、深刻度の軸)
         # +semantic-gates-hourly (2026-11-28、意味の関門)
         # +kev-refresh-hourly (2026-12-13、KEV の毎時更新と検知時刻の記録)
         # +kev-rederive-shadow (2026-12-13、KEV 入り後の深刻度の再導出の影の記録)
-        assert len(members) == 17 and len(set(members)) == 17
+        # DA-02 / JB-14 撤去で 17 → 16 (2026-12-28)
+        assert len(members) == 16 and len(set(members)) == 16
         for sid in members:
             assert by_id[sid].enabled is False, f"{sid} は段として実行されるので単独は OFF"
 
