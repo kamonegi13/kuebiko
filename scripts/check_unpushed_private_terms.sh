@@ -6,14 +6,17 @@
 # scripts/push_guard_terms.example.txt)。出力は件数のみで、語も該当行も表示しない。
 # 既に push 済みの履歴は対象外。
 #
-# 使い方: bash scripts/check_unpushed_private_terms.sh [--list-commits] [remote/branch]   (既定 origin/main)
+# 使い方: bash scripts/check_unpushed_private_terms.sh [--tree | --list-commits] [remote/branch]   (既定 origin/main)
+#   --tree: 追跡ファイル全体 (git grep) を検査し、総件数のみ出力する (語・行・ファイル名は出さない)。
 # 止まったら、--list-commits で該当コミットを hash だけ表示し、まとめ直して該当の文を消してから push する。
 # git の pre-push フックにするなら、運用者が自分で .git/hooks/pre-push から呼ぶ。
 # 方針: 敵対国の政府・メディア等のドメインは公開してよい (docs/local_overlay.md)。守るのは運用者の識別。
 set -u
 ROOT="$(git rev-parse --show-toplevel)"
 LIST_COMMITS=0
-if [ "${1:-}" = "--list-commits" ]; then LIST_COMMITS=1; shift; fi
+TREE_MODE=0
+if [ "${1:-}" = "--tree" ]; then TREE_MODE=1; shift;
+elif [ "${1:-}" = "--list-commits" ]; then LIST_COMMITS=1; shift; fi
 UPSTREAM="${1:-origin/main}"
 TERMS_FILE="${PUSH_GUARD_TERMS_FILE:-$ROOT/config/local/push_guard_terms.txt}"
 if [ ! -r "$TERMS_FILE" ]; then
@@ -26,6 +29,16 @@ grep -vE '^[[:space:]]*(#|$)' "$TERMS_FILE" >"$PATFILE" || true
 if [ ! -s "$PATFILE" ]; then
   echo "語の一覧が空 — 検査できない (push しない)" >&2
   exit 1
+fi
+if [ "$TREE_MODE" = "1" ]; then
+  total="$(git -C "$ROOT" grep -ciF -f "$PATFILE" 2>/dev/null \
+    | awk -F: '{s+=$NF} END {print s+0}')"
+  if [ "$total" != "0" ]; then
+    echo "NG: 追跡ファイルに運用者を識別する語が $total 件含まれる" >&2
+    exit 1
+  fi
+  echo "OK: 追跡ファイルに運用者を識別する語は無い (0 件)"
+  exit 0
 fi
 commits="$(git rev-list --count "$UPSTREAM..HEAD")"
 hit_commits=""
