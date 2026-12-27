@@ -90,34 +90,34 @@
 | DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (済: 7356b5a3, 8a872e34; 配備後 `check_data_integrity` 0 件確認 2026-12-28) |
 | SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
 | SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
-| SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) |
-| SF-04 | 画面の無い `/api/v1/schedule/*` の write が残り、遠隔から設定ファイルを書ける | HIGH・M | なし (SF-03 より先) |  | [surfaces](surfaces.md) |
-| SF-05 | 「この情勢を見る」リンクが行き先を失う | HIGH・S | SF-08 と同じ部品 |  | [surfaces](surfaces.md) |
-| SF-06 | 写しの点検タブが「0 件」、週次振り返りが空白 | HIGH・S | M7 | 要 | [surfaces](surfaces.md) |
-| SF-07 | 写しのニュースで逆引き・絞り込みが「0 件」 | HIGH・M | M7 |  | [surfaces](surfaces.md) |
-| SF-08 | 旧画面を指す内部リンク (404 や別画面に着く) | HIGH (`/app/synthesis` は 404)・他 LOW・M | SF-05 と同じ部品 |  | [surfaces](surfaces.md) |
-| SF-09 | 到達できないコードが残る | MEDIUM・M | SF-08 の後 |  | [surfaces](surfaces.md) |
-| SF-10 | 写しに編集ボタンと動かないリンクが出る | MEDIUM・M | M7 |  | [surfaces](surfaces.md) |
-| SF-11 | 運用の値が匿名公開に出る | MEDIUM・S | M6 | 要 | [surfaces](surfaces.md) |
-| SF-12 | 関門が「禁止を列挙する」方式 (SF-01/02/11 の根) | HIGH・L | M6 |  | [surfaces](surfaces.md) |
+| SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) (済: 2dc006d0, a81af604, b999c4c6; 配備・.env 削除済 2026-12-28) |
+| SF-04 | 画面の無い `/api/v1/schedule/*` の write が残り、遠隔から設定ファイルを書ける | HIGH・M | なし (SF-03 より先) |  | [surfaces](surfaces.md) (済: 1d74687b, 0b367dff; 配備済 2026-12-28) |
+| SF-05 | 「この情勢を見る」リンクが行き先を失う | HIGH・S | SF-08 と同じ部品 |  | [surfaces](surfaces.md) (済: 43d0b195; 配信済 2026-12-28) |
+| SF-06 | 写しの点検タブが「0 件」、週次振り返りが空白 | HIGH・S | M7 | 要 | [surfaces](surfaces.md) (済: e35196c8; 配信済 2026-12-28) |
+| SF-07 | 写しのニュースで逆引き・絞り込みが「0 件」 | HIGH・M | M7 |  | [surfaces](surfaces.md) (済: 670d163f; 配信済 2026-12-28) |
+| SF-08 | 旧画面を指す内部リンク (404 や別画面に着く) | HIGH (`/app/synthesis` は 404)・他 LOW・M | SF-05 と同じ部品 |  | [surfaces](surfaces.md) (済: 7dc2b10d, bcf37899; 配信済 2026-12-28) |
+| SF-09 | 到達できないコードが残る | MEDIUM・M | SF-08 の後 |  | [surfaces](surfaces.md) (済: 8e04843e, d532425e; 配備・knip 0 件済 2026-12-28) |
+| SF-10 | 写しに編集ボタンと動かないリンクが出る | MEDIUM・M | M7 |  | [surfaces](surfaces.md) (済: 7f4e801f, 8520dbc9; 配信済 2026-12-28) |
+| SF-11 | 運用の値が匿名公開に出る | MEDIUM・S | M6 | 要 | [surfaces](surfaces.md) (済: ca547e0d, 1a1fd2b8; 配信済 2026-12-28 / 古い配信削除待ち) |
+| SF-12 | 関門が「禁止を列挙する」方式 (SF-01/02/11 の根) | HIGH・L | M6 |  | [surfaces](surfaces.md) (済: ca547e0d, eb478ba8, 1a1fd2b8, 42d040ae, aaeed8ba; 配信済 2026-12-28) |
 | SF-13 | 写しの脅威状況で日本を狙うランサムの欄が出ない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: d90833c2, 配信済 2026-12-27) |
-| SF-14 | 写しのアクター画面に運用画面へのリンク | LOW・S | M7 |  | [surfaces](surfaces.md) |
-| SF-15 | 写しのアクター表が書き出していない承認待ちを呼ぶ | LOW・S | M7 |  | [surfaces](surfaces.md) |
+| SF-14 | 写しのアクター画面に運用画面へのリンク | LOW・S | M7 |  | [surfaces](surfaces.md) (済: 8520dbc9; 配信済 2026-12-28) |
+| SF-15 | 写しのアクター表が書き出していない承認待ちを呼ぶ | LOW・S | M7 |  | [surfaces](surfaces.md) (済: 8520dbc9; 配信済 2026-12-28) |
 | SF-16 | SIR の「集計期間」の設定が何も効かない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
 | SF-17 | 利用者に見える語で SIR が「PIR」と出る | MEDIUM・M | M9(e) (本節が語の定義元) |  | [surfaces](surfaces.md) |
 | SF-18 | 事象ニュースの既定で隠れる事象があることが分からない | MEDIUM・S | なし | 要 | [surfaces](surfaces.md) |
 | SF-19 | SIR の詳細 (閲覧) で承認と有効化ができる | LOW・S | なし |  | [surfaces](surfaces.md) |
 | SF-20 | 使われていない API が残る | LOW・S | flags FL-11、data DA-02/04/05 | 要 | [surfaces](surfaces.md) |
-| SF-21 | 廃止した月次の状況総括が書き出しと画面に残る | LOW・S | SF-13 (一覧の JSON) |  | [surfaces](surfaces.md) |
+| SF-21 | 廃止した月次の状況総括が書き出しと画面に残る | LOW・S | SF-13 (一覧の JSON) |  | [surfaces](surfaces.md) (済: a489e807; 配信済 2026-12-28) |
 | SF-22 | websocket が閲覧専用の middleware を通らない | LOW・S | なし |  | [surfaces](surfaces.md) |
-| SF-23 | 文書が存在しない denylist を指す | LOW・S | SF-03 の文書の修正と同じコミット可 |  | [surfaces](surfaces.md) |
+| SF-23 | 文書が存在しない denylist を指す | LOW・S | SF-03 の文書の修正と同じコミット可 |  | [surfaces](surfaces.md) (済: a81af604; 配備済 2026-12-28) |
 | SF-24 | 配信に添える STIX に tool と被害組織が無い | LOW・S | なし |  | [surfaces](surfaces.md) |
 | SF-25 | Discord の見出しの候補が、存在しない `title_ja` を読む | LOW・S | なし |  | [surfaces](surfaces.md) |
 | SF-26 | アクターの要約にモデルの生トークン `<0xE5>…` が残る | LOW・S | なし (M13 があればその関門を使う) |  | [surfaces](surfaces.md) |
-| SF-27 | ジョブ計画は版が残るのに、履歴の画面から戻せない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
-| SF-28 | 接続先の URL を変えると、保存済みの API キーが新しい先へ送られる | MEDIUM・S | なし (SF-03 で遠隔の口は閉じる) |  | [surfaces](surfaces.md) |
+| SF-27 | ジョブ計画は版が残るのに、履歴の画面から戻せない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: b7469131; 配備済 2026-12-28) |
+| SF-28 | 接続先の URL を変えると、保存済みの API キーが新しい先へ送られる | MEDIUM・S | なし (SF-03 で遠隔の口は閉じる) |  | [surfaces](surfaces.md) (済: cd38dce9; 配備済 2026-12-28) |
 | SF-29 | channel の絞り込みが黙って無効になる | HIGH・S | なし |  | [surfaces](surfaces.md) (済: 7edafe75, 配備済 2026-12-27) |
-| SF-30 | 写しの検索とベンダー絞り込みが運用版と違う結果を出す | MEDIUM・M | M6 | 要 | [surfaces](surfaces.md) |
+| SF-30 | 写しの検索とベンダー絞り込みが運用版と違う結果を出す | MEDIUM・M | M6 | 要 | [surfaces](surfaces.md) (済: 09cdbef1, faaa882e; 配信済 2026-12-28) |
 | SF-31 | STIX の同じ id の中身が書き出しごとに違う | LOW・M | SF-24 | 要 | [surfaces](surfaces.md) |
 | SF-32 | 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる | HIGH・M | M7 の `QueryState`、SF-13 | 要 | [surfaces](surfaces.md) (済: 2a2eefc3/4660a858/e6acef88, 配信済 2026-12-27) |
 | SF-33 | 狭い画面 (390px) で一部の画面がはみ出す | LOW・S | なし |  | [surfaces](surfaces.md) |
@@ -131,7 +131,7 @@
 | LM-06 | synthesis_render の来歴が「送っていない prompt」。編集できる rubric が効かない | MEDIUM・M | M8 | 要 | [models](models.md) |
 | LM-07 | 本番が通らない版の分岐の残り | LOW・M | LM-05、LM-06 |  | [models](models.md) |
 | LM-08 | 平たい地政学の再判定がほとんど何も救わない | MEDIUM・S | data DA-02 (影の記録の削除)、jobs JB-14 (段の削除) | 要 | [models](models.md) (済: c347e6f0; 配備済 2026-12-28, 2 日後観測) |
-| LM-09 | 判定モデルのファイルが、いま特徴を出すモデルと違うモデル向け | MEDIUM・M | M10、host の `scripts/prod_pause.sh` | 要 | [models](models.md) |
+| LM-09 | 判定モデルのファイルが、いま特徴を出すモデルと違うモデル向け | MEDIUM・M | M10、host の `scripts/prod_pause.sh` | 要 | [models](models.md) (済: 02607b35..ef08ad24; 配備済 2026-12-28, pair_judge_v3 は recall 不合格のため現行維持+期限 2027-01-31) |
 | LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) |
 | LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) |
 | LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) (手順1済: 4d39e8ff; 2は1-8, 3-5は5-2) |
@@ -156,7 +156,7 @@
 | AN-18 | 送れなかった運用通知が再送されない | LOW・S | JB-16 (jobs が持つ) |  | [analysis](analysis.md) |
 | AN-19 | entity_type `malware_type` の読み手 | LOW・対応なし |  |  | [analysis](analysis.md) |
 | AN-20 | 事象の統合の拒否 (被害組織の食い違い) が半分近く誤る | MEDIUM・S | なし | 要 | [analysis](analysis.md) |
-| AN-21 | 台帳の自動割当が関門を通らずに証拠になる | HIGH・S | なし | 要 | [analysis](analysis.md) |
+| AN-21 | 台帳の自動割当が関門を通らずに証拠になる | HIGH・S | なし | 要 | [analysis](analysis.md) (影配備済: 6abd05e0, LEDGER_REFRESH_GATE=shadow 2026-12-28 開始・3 日観察待ち) |
 | CT-01 | 国内企業の被害が「海外」に数えられ、傾向の文が誤る | HIGH・M | JB-10 (拒否記事の補完。`briefing.py` :1062-1065 を持つ) | 要 | [content](content.md) ((a)済: 5650f3ee, 配備済; (b)は 4-1) |
 | CT-02 | 「媒体の食い違い」に、食い違いでない行が出る | HIGH・S | なし (STIX とグラフは DA-14) | 要 | [content](content.md) (済: 77595720, 配備済 2026-12-27) |
 | CT-03 | 事象ニュースが、古くなった事実を今の状態として書く | HIGH・M | M13 |  | [content](content.md) |
@@ -215,7 +215,7 @@
 | RP-09 | frontend の不安定な test と未使用の依存 | LOW・S | なし |  | [repo](repo.md) (済: fddfea70, 7173aafb, 配備済 2026-12-27) |
 | RP-10 | AGENTS.md に誤りがある | HIGH・M | FL-02, host M4 |  | [repo](repo.md) (済: c15531ce) |
 | RP-11 | AGENTS.md が長い | MEDIUM・M | RP-10 | 要 | [repo](repo.md) (済: bf9183c4) |
-| RP-12 | 置き換えた物が残る | MEDIUM・M | 各台帳 |  | [repo](repo.md) |
+| RP-12 | 置き換えた物が残る | MEDIUM・M | 各台帳 |  | [repo](repo.md) (済: 7b2d3ce9, 14dc327b, 8e04843e, bf9183c4; M11 gates 15 passed + knip 0 件) |
 | RP-13 | ブランチ 86・worktree 64 | MEDIUM・S | RP-04 の後 | 要 | [repo](repo.md) |
 | RP-14 | 使われていない script | LOW・M | RP-01, M11 の script 検査 | 要 | [repo](repo.md) |
 | RP-15 | 文書の状態が実装と違う・リンク切れ | LOW・S | なし |  | [repo](repo.md) (済: d5d09ff2) |
