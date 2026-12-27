@@ -146,7 +146,10 @@ def test_rehearsal_fails_on_row_shortfall(tmp_path: Path) -> None:
 def test_rehearsal_passes_and_writes_ok_json(tmp_path: Path) -> None:
     repo, dump = _seed_rehearsal_repo(tmp_path, recorded_articles=100)
     bin_dir = tmp_path / "bin"
-    _setup_fake_docker_for_rehearsal(bin_dir, articles_rows=100)
+    # Use PostgreSQL space-separated +00 timestamp format to verify Python 3.9 parsing
+    _setup_fake_docker_for_rehearsal(
+        bin_dir, articles_rows=100, max_created_at="2026-12-27 17:00:00.12345+00"
+    )
 
     env = {
         **os.environ,

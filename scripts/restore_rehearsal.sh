@@ -147,7 +147,8 @@ fi
 
 psql_q() {
   "$DOCKER" exec -e "PGPASSWORD=${RAND_PW}" -e "PGOPTIONS=-c statement_timeout=60s" \
-    "$CONTAINER" psql -U kuebiko -d kuebiko -At -c "$1" 2>/dev/null | tr -d '[:space:]'
+    "$CONTAINER" psql -U kuebiko -d kuebiko -At -c "$1" 2>/dev/null \
+    | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
 }
 
 # 5. 照合
@@ -162,7 +163,7 @@ ERR_MSG="$(/usr/bin/python3 - \
   "$TOC_TABLES" "$DB_TABLES" "$MODEL_TIERS_CNT" "$MAX_CREATED" "$DUMP_MTIME" \
   "$ROW_ARTICLES" "$ROW_ENTITIES" "$ROW_CFG" \
   "${BACKUPS_DIR}/last_ok.json" "$DUMP_NAME" <<'PY'
-import json, sys
+import json, re, sys
 from datetime import datetime, timezone
 
 toc_t, db_t, mt_c = int(sys.argv[1] or 0), int(sys.argv[2] or -1), int(sys.argv[3] or 0)
@@ -184,7 +185,9 @@ if not max_created:
     errors.append("articles max(created_at) is empty")
 else:
     try:
-        dt = datetime.fromisoformat(max_created.replace("Z", "+00:00"))
+        iso = re.sub(r"([+-]\d{2})$", r"\1:00", max_created.replace("Z", "+00:00"))
+        iso = re.sub(r"\.(\d+)", lambda m: "." + m.group(1).ljust(6, "0")[:6], iso)
+        dt = datetime.fromisoformat(iso)
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         if dt.timestamp() < dump_mtime - 86400:
