@@ -174,16 +174,19 @@ export function ThreatSituationPage() {
 
         {view === "overview" && !qLoading && !qError && (
           <div className="space-y-6">
-            {/* ① 総括 (構造化カード / 過去レコードは SynthesisProse) */}
-            <OverallSummaryCard
-              totalQuestions={summary?.total ?? 0}
-              windowHours={summary?.window_hours ?? 24}
-              movedCount={movedCount}
-              movedQuestions={movedQuestions}
-              headline={latestSyn?.headline}
-              overall={latestSyn?.overall}
-              onOpenQuestion={(card, moved) => setDrawer({ kind: "question", card, moved })}
-            />
+            {/* ① 現況評価 (構造化カード / 過去レコードは SynthesisProse) */}
+            <section>
+              <SectionHeading title="現況評価" />
+              <OverallSummaryCard
+                totalQuestions={summary?.total ?? 0}
+                windowHours={summary?.window_hours ?? 24}
+                movedCount={movedCount}
+                movedQuestions={movedQuestions}
+                headline={latestSyn?.headline}
+                overall={latestSyn?.overall}
+                onOpenQuestion={(card, moved) => setDrawer({ kind: "question", card, moved })}
+              />
+            </section>
 
             {/* ② 国別姿勢ボード (4 カ国のみ) + ③ 日本に対する脅威タイプ別 (横断 3 カード) */}
             <PostureMatrixSection

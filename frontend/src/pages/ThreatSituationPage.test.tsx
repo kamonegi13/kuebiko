@@ -488,6 +488,7 @@ describe("ThreatSituationPage (統一デザイン・相関常時表示)", () => 
     renderPage();
 
     expect(await screen.findByText("動いた事案")).toBeTruthy();
+    expect(screen.getByText("現況評価")).toBeTruthy();
     expect(screen.getByText("確度中央値")).toBeTruthy();
     expect(screen.getByText("海外の侵害・情報漏えい")).toBeTruthy();
     expect(screen.getByText("9→2 ↓")).toBeTruthy();

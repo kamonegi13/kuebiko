@@ -69,7 +69,7 @@ export function StatusStripWidget() {
 
 // ── 現況評価 (ダッシュボード向けの凝縮サマリ) ──
 // 脅威状況ページと同じ tradecraft.overall_assessment を SSoT としつつ、
-// 枠を重ねないフラット様式に圧縮 (1 行指標・前期比チップ最大 2 件・新規主体要約・要点 1 行)。
+// 枠を重ねないフラット様式に圧縮 (1 行指標・前期比チップ最大 2 件・新規主体要約・要点全文)。
 function dashDeltaArrow(direction: SynthesisOverallDelta["direction"]): string {
   if (direction === "up") return "↑";
   if (direction === "down") return "↓";
@@ -153,13 +153,13 @@ export function StandingAssessmentWidget({ config }: WidgetProps) {
           {/* 2 行目以降: 定性要点 (pattern_note + japan_note、無い欄は省略) */}
           {(ov.pattern_note || ov.japan_note) && (
             <div className="space-y-1 text-[13.5px] leading-snug text-fg">
-              {ov.pattern_note && <p className="m-0 line-clamp-3">{ov.pattern_note}</p>}
+              {ov.pattern_note && <p className="m-0">{ov.pattern_note}</p>}
               {ov.japan_note && (
                 <div className="flex items-baseline gap-1.5 text-fg-muted">
                   <span className="px-1 rounded border border-border-subtle text-fg-subtle text-[10.5px] font-semibold shrink-0">
                     日本
                   </span>
-                  <p className="m-0 min-w-0 line-clamp-2">{ov.japan_note}</p>
+                  <p className="m-0 min-w-0">{ov.japan_note}</p>
                 </div>
               )}
             </div>

@@ -83,8 +83,10 @@ describe("StandingAssessmentWidget & BOTTOM_NAV", () => {
     );
 
     renderWidget();
-    expect(await screen.findByText("顧客情報や決済ページを狙う型が目立つ。")).toBeTruthy();
-    expect(screen.getByText("日本では外部サービス経由の流出に注意。")).toBeTruthy();
+    const patternEl = await screen.findByText("顧客情報や決済ページを狙う型が目立つ。");
+    const japanEl = screen.getByText("日本では外部サービス経由の流出に注意。");
+    expect(patternEl.className).not.toMatch(/line-clamp-/);
+    expect(japanEl.className).not.toMatch(/line-clamp-/);
     expect(screen.getByText("9→2 ↓")).toBeTruthy();
     expect(screen.getByText("10→5 ↓")).toBeTruthy();
     expect(screen.queryByText("1→9 ↑")).toBeNull();

@@ -170,7 +170,7 @@ export const WIDGET_REGISTRY: Record<string, WidgetDef> = {
   vulnerabilities_kev: { title: "注目すべき脆弱性", Component: VulnerabilitiesWidget, defaultSpan: 2, defaultHeight: 360, thumb: "list", blurb: "日本関連の悪用・新規の悪用 (KEV 入り等)・悪用継続・備える脆弱性を階層順に表示。溢れは専用ページへ", configOptions: [WINDOW_OPTION, VULN_COUNT_OPTION] },
   jp_ci_threat: { title: "重要インフラ脅威", Component: JpCiThreatWidget, defaultSpan: 2, defaultHeight: 480, thumb: "grid", blurb: "重要インフラ脅威の要約 (3つの視点): 事前配置の常設評価 + 横断キャンペーン + 16分野の状況 (日本の観測段階×世界の国家アクター行動)", configOptions: [JPCI_DAYS_OPTION], defaultConfig: { days: "auto" } },
   status_strip: { title: "システム状態", Component: StatusStripWidget, defaultSpan: 4, defaultHeight: 48, thumb: "status", blurb: "pipeline 稼働 + 失敗 + 次回実行", liveState: true },
-  standing_assessment: { title: "現況評価 (synthesis)", Component: StandingAssessmentWidget, defaultSpan: 4, defaultHeight: 185, thumb: "text", blurb: "全体期間に連動した状況総括の要点サマリ (24h=日次/7日=週次/30・90日=月次)", configOptions: [WINDOW_OPTION] },
+  standing_assessment: { title: "現況評価 (synthesis)", Component: StandingAssessmentWidget, defaultSpan: 4, defaultHeight: 230, thumb: "text", blurb: "全体期間に連動した状況総括の要点サマリ (24h=日次/7日=週次/30・90日=月次)", configOptions: [WINDOW_OPTION] },
   synthesis_section: { title: "Synthesis セクション", Component: SynthesisSectionWidget, defaultSpan: 2, defaultHeight: 340, thumb: "text", multi: true, blurb: "重心/波及/連鎖/比重/SIR を選択表示", configOptions: [SECTION_OPTION, PERIOD_OPTION] },
   // ── 過去参照 ──
   latest_headlines: { title: "最新ヘッドライン (カテゴリ別)", Component: LatestHeadlinesWidget, defaultSpan: 4, defaultHeight: 460, thumb: "list", multi: true, blurb: "PMESII軸 / SIR別の最新記事", configOptions: [HEADLINE_AXES, PER_OPTION] },
