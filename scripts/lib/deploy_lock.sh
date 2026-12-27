@@ -16,9 +16,10 @@ DEPLOY_LOCK_OWNER_PATTERN="${DEPLOY_LOCK_OWNER_PATTERN:-deploy_site.sh}"
 
 _dl_now() { date +%s; }
 
-# ファイル/ディレクトリの mtime (epoch)。BSD / GNU の両方に対応
+# ファイル/ディレクトリの mtime (epoch)。GNU (Linux) を先に試し、BSD (macOS) へ落とす
+# (GNU stat は -f が --file-system で成功してしまうため -c %Y を先にする)
 _dl_mtime() {
-  stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
 }
 
 # 配信の本体として動いている pid が自分以外にあるか (あれば 0)

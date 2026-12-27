@@ -87,7 +87,7 @@ else
   DUMP_SHA="$(shasum -a 256 "$LATEST_DUMP" | awk '{print $1}')"
 fi
 
-DUMP_MTIME="$(stat -f %m "$LATEST_DUMP" 2>/dev/null || stat -c %Y "$LATEST_DUMP" 2>/dev/null || date +%s)"
+DUMP_MTIME="$(stat -c %Y "$LATEST_DUMP" 2>/dev/null || stat -f %m "$LATEST_DUMP" 2>/dev/null || date +%s)"
 
 OFFSITE_SHA_MATCH="null"
 if [ -r "${REPO}/data/offsite_backup_ok.json" ]; then
