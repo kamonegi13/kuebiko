@@ -2,7 +2,6 @@
 """detect の replay — 同じ日を 2 つの腕で走らせて開設される claim を比べる。
 
 ``--mode input``  : 入力の広さ (全件 / ML 候補セット) を比べる。ML 前段の移行条件。
-``--mode prompt`` : 判定基準 (現行 / 追跡価値の関門つき detect_new_v2.j2) を比べる。候補セット固定。
 ``--mode select`` : 選定主体 (現行 = LLM が選ぶ / ml = ML が選び LLM は書くだけ) を比べる。
 ``--mode union``  : **出荷した合成そのもの** (LLM の開設 + ML 上位 n)。§51 の回帰確認。
 
@@ -231,7 +230,7 @@ async def main_async(args: argparse.Namespace) -> int:
             f"  {day}: プール {len(pool)} → 候補 {len(cand)} / 情勢一覧 {len(active_titles)}",
             flush=True,
         )
-        # 腕: input = 入力の広さ (全件 / 候補セット) / prompt = 判定基準 (現行 / 追跡価値つき)
+        # 腕: input = 入力の広さ (全件 / 候補セット)
         if args.mode == "union":
             # 出荷と同じ合成: まず現行の LLM 選定、その結果を見てから ML 上位を足す
             arms: dict[str, tuple[list[dict[str, Any]], str]] = {
@@ -243,11 +242,6 @@ async def main_async(args: argparse.Namespace) -> int:
             arms = {
                 "cur": (cand, "synthesis/detect_new.j2"),
                 "mlsel": (sel, "synthesis/detect_ml_select.j2"),
-            }
-        elif args.mode == "prompt":
-            arms = {
-                "cur": (cand, "synthesis/detect_new.j2"),
-                "v2": (cand, "synthesis/detect_new_v2.j2"),
             }
         else:
             arms = {
@@ -352,9 +346,9 @@ def main() -> int:
     ap.add_argument("--model", default="", help="detect に使うモデル (既定は本番の解決)")
     ap.add_argument(
         "--mode",
-        choices=("input", "prompt", "select", "union"),
+        choices=("input", "select", "union"),
         default="input",
-        help="input = 入力の広さ / prompt = 判定基準 / select = 選定主体 (LLM vs ML)",
+        help="input = 入力の広さ / select = 選定主体 (LLM vs ML) / union = 合成",
     )
     ap.add_argument("--select-n", type=int, default=4, help="select モードで ML が開く件数/日")
     ap.add_argument("--out", type=Path, default=Path("data/mlx/replay_detect_prefilter.json"))
