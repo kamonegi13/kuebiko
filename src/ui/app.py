@@ -19,7 +19,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -40,6 +39,7 @@ from src.logging_config import get_logger
 from src.scheduler.scheduler import BriefingScheduler, ScheduledPipeline
 from src.storage.records import TriggerSource
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.ui.read_only_policy import build_read_only_middleware, request_auth_state
 from src.ui.routers import config as config_router
 from src.ui.routers import dashboard as dashboard_router
@@ -132,9 +132,8 @@ def _maybe_vacuum(
 def _resolve_project_root() -> Path:
     """プロジェクトルートを解決する。コンテナ内では /app、ホストでは git ルート。"""
     # 環境変数で上書き可能 (テスト用)
-    import os
 
-    if env_root := os.environ.get("CTI_PROJECT_ROOT"):
+    if env_root := env.flag("CTI_PROJECT_ROOT"):
         return Path(env_root).resolve()
     # src/ui/app.py → src/ui → src → repo
     return _PKG_DIR.parent.parent
@@ -809,8 +808,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # 脅威アクター snapshot / 評価 cache の warmup (起動直後の初回表示 ~5s を吸収)。
     # daemon thread で非同期に走らせ、失敗しても起動は続行する (次のリクエストが
     # 通常経路で計算する)。tests (TestClient 起動) では dev DB を触らないよう skip。
-    warmup_enabled = os.environ.get("SNAPSHOT_WARMUP", "1").strip() not in ("0", "false", "off")
-    if warmup_enabled and not os.environ.get("PYTEST_CURRENT_TEST"):
+    warmup_enabled = env.flag("SNAPSHOT_WARMUP", "1").strip() not in ("0", "false", "off")
+    if warmup_enabled and not env.flag("PYTEST_CURRENT_TEST"):
 
         def _warmup_threat_caches() -> None:
             try:
@@ -840,7 +839,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # ダッシュボード overview と注目すべき脆弱性の温め (既定の窓 7 日)。
     # 起動を遅らせず、失敗しても起動は続く。READ_ONLY でも読み取りだけの計算なので行う。
-    if not os.environ.get("PYTEST_CURRENT_TEST"):
+    if not env.flag("PYTEST_CURRENT_TEST"):
         from src.ui.api.vulnerabilities import warm_notable_vulnerabilities
         from src.ui.services.overview_cache import overview_cache
 
@@ -894,7 +893,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         _log.info("ui_app_shutdown")
 
 
-READ_ONLY_FLAG = os.environ.get("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
+READ_ONLY_FLAG = env.flag("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
 
 
 def _js_bool(value: bool) -> str:

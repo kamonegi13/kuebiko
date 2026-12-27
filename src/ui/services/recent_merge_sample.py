@@ -14,7 +14,6 @@ Opus で裁定し、0.9 を割り続けるなら ``EVENTNEWS_MERGE_FREQUENT_RECE
 from __future__ import annotations
 
 import json
-import os
 import random
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,6 +22,7 @@ from typing import Any
 from src.eventnews.veto_sampling import week_label
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -44,7 +44,7 @@ _SQL_TITLES = (
 
 
 def sample_dir() -> Path:
-    return Path(os.environ.get(SAMPLE_DIR_ENV, DEFAULT_SAMPLE_DIR))
+    return Path(env.flag(SAMPLE_DIR_ENV, DEFAULT_SAMPLE_DIR))
 
 
 def recent_edge(edges_json: str) -> dict[str, Any] | None:

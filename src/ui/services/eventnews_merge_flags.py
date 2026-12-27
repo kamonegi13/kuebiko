@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import os
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -14,6 +13,7 @@ from src.cti.roundup_detector import report_period
 from src.eventnews.merge import MIN_EDGES_BETWEEN_ITEMS
 from src.eventnews.models import MemberArticle
 from src.logging_config import get_logger
+from src.tools import env
 
 if TYPE_CHECKING:
     from src.ui.services.eventnews_merge_job import MergeInputs
@@ -39,7 +39,7 @@ CLOSURE_RECHECK_ENV = "EVENTNEWS_MERGE_CLOSURE_RECHECK"
 
 def _tri_flag(name: str) -> str:
     """``0`` / ``shadow`` / ``1`` (未設定・読めない値は 0)。"""
-    raw = os.environ.get(name, "0").strip().lower()
+    raw = env.flag(name, "0").strip().lower()
     if raw in ("1", "on", "true"):
         return "1"
     return "shadow" if raw == "shadow" else "0"
@@ -64,7 +64,7 @@ FREQUENT_RECENT_DEFAULT_MIN_PROBA = 0.85
 
 
 def _float_env(name: str, default: float) -> float:
-    raw = os.environ.get(name, "").strip()
+    raw = env.flag(name, "").strip()
     try:
         value = float(raw) if raw else default
     except ValueError:
@@ -91,7 +91,7 @@ def kind_of(member: MemberArticle, use_real_kind: bool) -> str:
 
 def max_gap() -> timedelta | None:
     """統合の辺に許す記事対の時間差の上限。0 は無制限 (None)、不正な値は既定。"""
-    raw = os.environ.get(MAX_GAP_ENV, str(DEFAULT_MAX_GAP_DAYS)).strip()
+    raw = env.flag(MAX_GAP_ENV, str(DEFAULT_MAX_GAP_DAYS)).strip()
     days = int(raw) if raw.isdigit() else DEFAULT_MAX_GAP_DAYS
     return timedelta(days=days) if days > 0 else None
 

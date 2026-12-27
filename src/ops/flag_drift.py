@@ -10,7 +10,6 @@ LLM なし。失敗してもハートビート本体は止めない (None を返
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -20,6 +19,7 @@ import yaml
 
 from src.logging_config import get_logger
 from src.ops.findings import Finding
+from src.tools import env as runtime_env
 
 _log = get_logger(__name__)
 
@@ -117,7 +117,7 @@ def check_flag_findings(
 
     entries = load_registry(path)
     by_name = {e.name: e for e in entries}
-    env = os.environ if environ is None else environ
+    env = runtime_env.environ_view() if environ is None else environ
     today = now.astimezone(UTC).date()
     findings: list[Finding] = []
 
@@ -173,7 +173,7 @@ def build_flag_drift_line(
     try:
         entries = load_registry(path)
         today = (now or datetime.now(UTC)).date()
-        env = os.environ if environ is None else environ
+        env = runtime_env.environ_view() if environ is None else environ
         return format_line(find_value_drift(entries, env), find_overdue(entries, today=today))
     except Exception as e:  # noqa: BLE001 — heartbeat 本体を止めない
         _log.warning("flag_drift_line_failed", error_type=type(e).__name__)

@@ -10,18 +10,18 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import threading
 import time
 from collections.abc import Awaitable, Callable
 
 from src.logging_config import get_logger
+from src.tools import env
 
 _log = get_logger(__name__)
 
 
 def _in_pytest() -> bool:
-    return bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    return bool(env.flag("PYTEST_CURRENT_TEST"))
 
 
 class SwrCache[K, V]:

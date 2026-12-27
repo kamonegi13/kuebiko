@@ -12,7 +12,6 @@ None に倒して呼び出し側が legacy .j2 を使う。**黙って倒さな�
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +26,7 @@ from src.prompts.registry import PromptSpec
 from src.prompts.rubric_model import SummarizerRubric
 from src.prompts.summarizer_composer import build_environment as _dispatch_environment
 from src.storage.db_backend import raise_if_infrastructure
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -63,7 +63,7 @@ def fallback_reason(spec_id: str) -> str:
 
 def is_prompt_composer_enabled(spec: PromptSpec) -> bool:
     """合成を使うか (既定 ON)。``<ENV_FLAG>=0`` で legacy .j2 へ即時 rollback。"""
-    return os.environ.get(spec.env_flag, "1") != "0"
+    return env.flag(spec.env_flag, "1") != "0"
 
 
 def _validate_value(spec: PromptSpec, value: Any, *, source: str) -> SummarizerRubric | None:

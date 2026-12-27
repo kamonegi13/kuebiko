@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -26,6 +25,7 @@ from typing import Any
 
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -120,7 +120,7 @@ def record_runtime_change(
 def record_at_startup(repo: RunHistoryRepository, project_root: Path) -> None:
     """起動時に呼ぶ。失敗しても起動は止めない。"""
     try:
-        record_runtime_change(repo, code_sha=code_fingerprint(project_root), env=os.environ)
+        record_runtime_change(repo, code_sha=code_fingerprint(project_root), env=env.environ_view())
     except Exception as e:  # noqa: BLE001 — 記録の失敗で起動を止めない
         _log.warning("runtime_change_record_failed", error_type=type(e).__name__)
 

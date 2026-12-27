@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -37,6 +36,7 @@ from src.logging_config import get_logger
 from src.storage.event_time import DEDUP_ARTICLES, EVENT_TS_EXPR
 from src.storage.repo_summary_embeddings import summary_embedding_text
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.model_tiers import Step, build_llm_for
 from src.ui.services.eventnews_org_identity import resolve_org_identity
@@ -184,7 +184,7 @@ def _to_member(row: Mapping[str, object], entities: frozenset[tuple[str, str]]) 
 
 async def run_eventnews_hourly() -> dict[str, object]:
     """毎時ジョブの入口。戻り値は run_history に載せる要約。"""
-    if os.environ.get(_FLAG, "1") == "0":
+    if env.flag(_FLAG, "1") == "0":
         _log.info("eventnews_hourly_disabled")
         return {"skipped": "flag_off"}
     result = await run_eventnews_window(lookback_hours=_CANDIDATE_LOOKBACK_HOURS)

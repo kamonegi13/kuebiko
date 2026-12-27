@@ -15,12 +15,12 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from collections.abc import Callable
 from typing import Literal
 
 from src.logging_config import get_logger
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -34,7 +34,7 @@ MAX_EXTENSION_SECONDS = 6 * 3600.0
 
 
 def resolve_mode() -> Mode:
-    raw = os.environ.get("PIPELINE_TIMEOUT_SLEEP_AWARE", "off").strip().lower()
+    raw = env.flag("PIPELINE_TIMEOUT_SLEEP_AWARE", "off").strip().lower()
     if raw in ("1", "on", "true"):
         return "on"
     if raw == "shadow":

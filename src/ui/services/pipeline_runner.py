@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 import sys
 import time
 from collections.abc import AsyncIterator
@@ -27,6 +26,7 @@ from src.logging_config import get_logger
 from src.main import PipelineRunResult, run_default
 from src.storage.records import TriggerSource  # SSoT (2026-09-27 に recovery を追加)
 from src.storage.run_history import RunHistoryRepository, RunRecord, RunStatus
+from src.tools import env
 from src.ui.services.run_registry import LogEvent, RunRegistry
 from src.ui.services.sleep_aware_timeout import resolve_mode, wait_with_jump_allowance
 from src.ui.ws.realtime import broadcast as ws_broadcast
@@ -71,7 +71,7 @@ _DEFAULT_SHUTDOWN_GRACE_SECONDS = 30.0
 
 
 def _resolve_timeout_seconds(env_key: str, default: float) -> float:
-    raw = os.environ.get(env_key, "").strip()
+    raw = env.flag(env_key, "").strip()
     if not raw:
         return default
     try:
@@ -84,7 +84,7 @@ def _resolve_timeout_seconds(env_key: str, default: float) -> float:
 def _resolve_pipeline_timeout(pipeline_name: str) -> float:
     """pipeline 別 timeout を解決する: env 個別 → env global → コード override → 既定。"""
     per_env = f"PIPELINE_TIMEOUT_SECONDS_{pipeline_name.upper().replace('-', '_')}"
-    if os.environ.get(per_env, "").strip():
+    if env.flag(per_env, "").strip():
         return _resolve_timeout_seconds(per_env, _DEFAULT_PIPELINE_TIMEOUT_SECONDS)
     default = _PIPELINE_TIMEOUT_OVERRIDES.get(pipeline_name, _DEFAULT_PIPELINE_TIMEOUT_SECONDS)
     return _resolve_timeout_seconds("PIPELINE_TIMEOUT_SECONDS", default)
@@ -388,7 +388,7 @@ class PipelineRunner:
                     # 記事処理を途中打ち切りし、処理済み分を確定してから終了する
                     # (timeout kill = 成果全損 → 次 run 再処理、の全損ループ防止)。
                     env={
-                        **os.environ,
+                        **env.environ_view(),
                         "PIPELINE_TIME_BUDGET_SECONDS": f"{timeout_seconds:.0f}",
                     },
                 )

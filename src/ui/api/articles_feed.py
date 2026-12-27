@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
@@ -20,6 +19,7 @@ from src.cti.importance_v2 import importance_level
 from src.logging_config import get_logger
 from src.search.models import SearchFacets
 from src.storage.event_time import classify_event_date, event_date_label
+from src.tools import env
 from src.tools.embedding_client import EmbeddingClient
 
 _log = get_logger(__name__)
@@ -803,7 +803,7 @@ async def semantic_search(
     }
 
 
-_READ_ONLY = os.environ.get("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
+_READ_ONLY = env.flag("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
 
 
 @articles_feed_api.get("/search")

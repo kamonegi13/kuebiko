@@ -19,7 +19,6 @@ key を ``feeds:{owner}`` に namespacing するか owner 列を足す additive 
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any, Literal
 
@@ -27,6 +26,7 @@ import yaml
 
 from src.logging_config import get_logger
 from src.storage.db_backend import raise_if_infrastructure
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -45,7 +45,7 @@ _ENV_FLAG = "SOURCES_CONFIG_DB"
 
 def is_db_mode() -> bool:
     """DB を SSoT にするか (既定 ON)。``SOURCES_CONFIG_DB=0`` で yaml 旧挙動へ rollback。"""
-    return os.environ.get(_ENV_FLAG, "1") != "0"
+    return env.flag(_ENV_FLAG, "1") != "0"
 
 
 def config_key_for(transport: TransportT) -> str:

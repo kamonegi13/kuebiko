@@ -23,7 +23,6 @@ CLAUDE.md §4 のセキュリティ要件:
 from __future__ import annotations
 
 import logging
-import os
 import re
 import sys
 from datetime import UTC, datetime
@@ -33,6 +32,7 @@ import structlog
 from structlog.types import EventDict
 
 from src.ops.shadow_event_sink import shadow_event_processor
+from src.tools import env
 
 # CLAUDE.md §4 で出力禁止と明示された値の格納先キー名。
 # 大文字小文字を無視した部分一致で検出する。追加が必要になったらここに足す。
@@ -155,7 +155,7 @@ def add_iso_utc_timestamp(_: Any, __: str, event_dict: EventDict) -> EventDict:
 
 
 def _resolve_log_level() -> int:
-    name = os.environ.get("LOG_LEVEL", "INFO").upper()
+    name = env.flag("LOG_LEVEL", "INFO").upper()
     return getattr(logging, name, logging.INFO)
 
 

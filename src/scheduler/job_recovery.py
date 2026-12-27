@@ -21,7 +21,6 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -31,6 +30,7 @@ from zoneinfo import ZoneInfo
 from src.logging_config import get_logger
 from src.scheduler.job_registry import JobDef, _heavy_active_on, load_jobs
 from src.scheduler.job_running import is_running
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -230,7 +230,7 @@ def _timeout_failed_since_success(
 
 
 def _timeout_retry_mode() -> str:
-    raw = os.environ.get("JOB_RECOVERY_TIMEOUT_RETRY", "0").strip().lower()
+    raw = env.flag("JOB_RECOVERY_TIMEOUT_RETRY", "0").strip().lower()
     return "shadow" if raw == "shadow" else ("on" if raw in ("1", "on", "true") else "off")
 
 

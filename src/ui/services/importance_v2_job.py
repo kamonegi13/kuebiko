@@ -8,13 +8,13 @@
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
 
 from src.cti.importance_v2 import RULE_VERSION, derive
+from src.tools import env
 
 _log = structlog.get_logger(__name__)
 
@@ -26,7 +26,7 @@ PER_RUN_LIMIT = 1000
 
 
 def record_enabled() -> bool:
-    return os.environ.get(_FLAG, "1") != "0"
+    return env.flag(_FLAG, "1") != "0"
 
 
 def record_importance_v2(repo: Any, *, now: datetime | None = None) -> dict[str, Any]:

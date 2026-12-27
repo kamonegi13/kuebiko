@@ -27,6 +27,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from src.tools import env
 from src.ui.services.cf_access import AccessConfig
 
 _APP_HOME = "/app/"
@@ -60,9 +61,8 @@ def _logout_destination() -> str:
     実ドメインはコードに書かない (公開リポの汎用化規約) — ``.env`` の
     ``PUBLIC_SITE_URL`` で注入し、未設定なら従来どおりアプリへ戻る。
     """
-    import os
 
-    return os.environ.get("PUBLIC_SITE_URL", "").strip() or _APP_HOME
+    return env.flag("PUBLIC_SITE_URL", "").strip() or _APP_HOME
 
 
 def _logout_html() -> str:

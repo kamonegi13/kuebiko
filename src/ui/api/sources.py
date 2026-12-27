@@ -14,12 +14,11 @@ Phase E-1 の /auto_detect は Phase F MVP で削除 (V2 wizard が /discover �
 
 from __future__ import annotations
 
-import os
-
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.url_guard import UnsafeUrlError
 from src.ui.api._source_discovery import discover_sources_async
 from src.ui.api._source_html_preview import (
@@ -56,7 +55,7 @@ from src.ui.api._source_writer import register_source, unregister_source
 _log = get_logger(__name__)
 
 # READ_ONLY=1 (mobile 公開 instance) では proxy_page を無効化し open proxy 化を防ぐ。
-_READ_ONLY = os.environ.get("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
+_READ_ONLY = env.flag("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
 
 sources_api = APIRouter(prefix="/api/v1/sources", tags=["sources"])
 

@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import sqlite3
 import sys
@@ -28,6 +27,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 import structlog
+
+from src.tools import env
 
 # psycopg は optional import (SQLite-only 運用で依存させない)
 try:
@@ -45,12 +46,12 @@ except ImportError:
 
 def is_pg_enabled() -> bool:
     """``DATABASE_URL`` env から PG モードを判定。"""
-    return bool(os.environ.get("DATABASE_URL")) and _PSYCOPG_AVAILABLE
+    return bool(env.flag("DATABASE_URL")) and _PSYCOPG_AVAILABLE
 
 
 def get_database_url() -> str:
     """``DATABASE_URL`` env を取得。 PG モード前提。"""
-    url = os.environ.get("DATABASE_URL", "")
+    url = env.flag("DATABASE_URL", "")
     if not url:
         raise RuntimeError("DATABASE_URL is not set (use SQLite path instead)")
     return url

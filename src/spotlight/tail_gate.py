@@ -15,8 +15,9 @@ docs/research/llm_training/sft_transfer_failure_diagnosis.md §2.1)。
 
 from __future__ import annotations
 
-import os
 from typing import Protocol
+
+from src.tools import env
 
 # 教師分布 (ゼロ件 0/179・中央値 5) に対する保守的な下限。「空 or 1 件」を拾う。
 MIN_CAVEATS = 2
@@ -56,5 +57,5 @@ def tail_v2_mode() -> str:
     を付ける (主要事象の番号と対応し、どの事案の留保かが読める)。
     shadow = ログ ``spotlight_tail_v2_shadow`` (再サンプルの回数・項目数) のみ。
     """
-    v = os.environ.get(TAIL_V2_ENV, "1").strip().lower()
+    v = env.flag(TAIL_V2_ENV, "1").strip().lower()
     return v if v in ("0", "shadow", "1") else "1"

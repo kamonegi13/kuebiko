@@ -22,13 +22,13 @@ full instance のみで走る。
 
 from __future__ import annotations
 
-import os
 import re
 
 import httpx
 
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.url_guard import UnsafeUrlError, assert_safe_public_url
 from src.tools.user_agent import (
     BROWSER_HEADERS,
@@ -290,7 +290,7 @@ def _persist_env_ua(env_key: str, new_ua: str) -> None:
 
     from src.ui.services.env_editor import update_env
 
-    os.environ[env_key] = new_ua  # in-process 即時反映 (再起動不要)
+    env.set_runtime(env_key, new_ua)  # in-process 即時反映 (再起動不要)
     try:
         # .env は CWD 直下 (AppConfig の env_file=".env" と同じ、コンテナは CWD=/app)。
         update_env(Path(".env"), {env_key: new_ua})

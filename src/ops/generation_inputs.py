@@ -13,7 +13,6 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-import os
 import threading
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
@@ -23,6 +22,7 @@ from pydantic import BaseModel
 
 from src.logging_config import get_logger
 from src.ops.write_failures import record_failure
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -56,10 +56,7 @@ def reset_for_tests() -> None:
 
 
 def is_enabled() -> bool:
-    raw = os.environ.get(GENERATION_INPUT_RECORD_ENV)
-    if raw is None:
-        return True
-    return raw.strip().lower() not in _OFF_VALUES
+    return env.flag(GENERATION_INPUT_RECORD_ENV, "1").strip().lower() not in _OFF_VALUES
 
 
 def prompt_sha256(prompt_text: str) -> str:

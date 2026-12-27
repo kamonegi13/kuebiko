@@ -10,12 +10,11 @@
 
 from __future__ import annotations
 
-import os
-
 from src.eventnews.org_identity import build_alias_map
 from src.logging_config import get_logger
 from src.storage.repo_org_identity import current_form_version
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -26,7 +25,7 @@ SOURCE_DICT = "dict"
 
 def org_alias_source() -> str:
     """``pairs`` / ``dict``。未設定・読めない値は pairs (従来どおり)。"""
-    raw = os.environ.get(ALIAS_SOURCE_ENV, SOURCE_PAIRS).strip().lower()
+    raw = env.flag(ALIAS_SOURCE_ENV, SOURCE_PAIRS).strip().lower()
     return SOURCE_DICT if raw == SOURCE_DICT else SOURCE_PAIRS
 
 

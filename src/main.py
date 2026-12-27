@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sys
 
 from src.logging_config import get_logger
@@ -109,6 +108,7 @@ from src.pipeline.summary import (  # noqa: F401
     _normalize_temporal,
     _text_has_kev_cve,
 )
+from src.tools import env
 
 # 一部の呼び出し側 (tests/unit/test_main.py) は ``from src.main import _strip_html`` を使う。
 # 分割前は ``from src.tools.text_utils import strip_html as _strip_html`` を re-export していた。
@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.debug:
-        os.environ["LOG_LEVEL"] = "DEBUG"
+        env.set_runtime("LOG_LEVEL", "DEBUG")
 
     result = asyncio.run(
         run_default(

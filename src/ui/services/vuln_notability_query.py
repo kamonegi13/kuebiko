@@ -6,7 +6,6 @@ LLM は使わない。窓は事象時刻の錨 (``event_time``) で切り、arti
 
 from __future__ import annotations
 
-import os
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -28,6 +27,7 @@ from src.cti.vuln_notability import (
 )
 from src.logging_config import get_logger
 from src.storage.event_time import event_ts_dt_sql
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -43,7 +43,7 @@ SubjectScopeMode = Literal["0", "shadow", "1"]
 
 def vuln_subject_scope_v2_mode() -> SubjectScopeMode:
     """``VULN_SUBJECT_SCOPE_V2`` (既定 ``0``)。未知の値は ``0`` に倒す。"""
-    raw = os.environ.get(_SUBJECT_SCOPE_V2_ENV, "0").strip().lower()
+    raw = env.flag(_SUBJECT_SCOPE_V2_ENV, "0").strip().lower()
     if raw == "shadow":
         return "shadow"
     if raw == "1":

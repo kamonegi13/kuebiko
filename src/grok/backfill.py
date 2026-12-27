@@ -18,18 +18,19 @@
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime
+
+from src.tools import env
 
 DEFAULT_BACKFILL_LOOKBACK_MINUTES = 7 * 24 * 60
 
 
 def grok_backfill_enabled() -> bool:
-    return os.environ.get("GROK_BACKFILL", "0").strip() == "1"
+    return env.flag("GROK_BACKFILL", "0").strip() == "1"
 
 
 def grok_backfill_lookback_minutes() -> int:
-    raw = os.environ.get("GROK_BACKFILL_LOOKBACK_MINUTES", "").strip()
+    raw = env.flag("GROK_BACKFILL_LOOKBACK_MINUTES", "").strip()
     if not raw:
         return DEFAULT_BACKFILL_LOOKBACK_MINUTES
     try:
@@ -41,7 +42,7 @@ def grok_backfill_lookback_minutes() -> int:
 
 def grok_backfill_until() -> datetime:
     """取り戻しの上限 (この時刻より後に受信したメールは扱わない)。未設定・不正なら例外。"""
-    raw = os.environ.get("GROK_BACKFILL_UNTIL", "").strip()
+    raw = env.flag("GROK_BACKFILL_UNTIL", "").strip()
     if not raw:
         raise ValueError("GROK_BACKFILL=1 には GROK_BACKFILL_UNTIL (ISO 8601) が必要です")
     try:

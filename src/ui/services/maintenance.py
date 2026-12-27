@@ -7,12 +7,12 @@ retention も止まる。深夜の日次 cron で purge 一式を回す (READ_ON
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from src.logging_config import get_logger
 from src.scheduler.job_outcome import JobOutcome
+from src.tools import env
 from src.ui.services import ops_notify
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ _log = get_logger(__name__)
 
 def body_purge_days() -> int:
     """旗 BODY_PURGE_DAYS を読む。未設定・不正値 (負・非数) は 0 (purge しない) に倒す。"""
-    raw = os.environ.get(BODY_PURGE_DAYS_ENV, "0").strip() or "0"
+    raw = env.flag(BODY_PURGE_DAYS_ENV, "0").strip() or "0"
     try:
         days = int(raw)
     except ValueError:
@@ -53,7 +53,7 @@ _DEFAULT_RUN_LOGS_RETENTION_DAYS = 30
 
 def run_logs_retention_days() -> int:
     """旗 RUN_LOGS_RETENTION_DAYS を読む。未設定・不正値 (<=0・非数) は既定 30 日。"""
-    raw = os.environ.get(RUN_LOGS_RETENTION_DAYS_ENV, "").strip()
+    raw = env.flag(RUN_LOGS_RETENTION_DAYS_ENV, "").strip()
     if not raw:
         return _DEFAULT_RUN_LOGS_RETENTION_DAYS
     try:

@@ -17,10 +17,11 @@ CTI 実務で公開してよい)。``config/local/`` は運用者固有の**任�
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 from typing import Any
+
+from src.tools import env
 
 ENV_LOCAL_CONFIG_DIR = "KUEBIKO_LOCAL_CONFIG_DIR"
 
@@ -29,7 +30,7 @@ _DEFAULT_DIR = Path(__file__).resolve().parent.parent / "config" / "local"
 
 def local_config_dir() -> Path:
     """ローカル上書き層のディレクトリ (呼ぶたびに env を見る)。"""
-    raw = (os.environ.get(ENV_LOCAL_CONFIG_DIR) or "").strip()
+    raw = env.flag(ENV_LOCAL_CONFIG_DIR, "").strip()
     return Path(raw) if raw else _DEFAULT_DIR
 
 
@@ -47,7 +48,7 @@ def local_path(name: str) -> Path:
 
 def is_test_environment() -> bool:
     """pytest の中か (ローカル層が無いのが正常な環境)。本番での欠落警告を出し分ける。"""
-    return "pytest" in sys.modules or "PYTEST_CURRENT_TEST" in os.environ
+    return "pytest" in sys.modules or env.is_set("PYTEST_CURRENT_TEST")
 
 
 def log_layers_loaded(logger: Any, event: str, *, local_used: bool, **counts: int) -> None:

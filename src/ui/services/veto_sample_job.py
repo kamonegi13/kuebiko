@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,6 +20,7 @@ from typing import Any
 from src.eventnews.veto_sampling import build_sample, week_label
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -32,7 +32,7 @@ STALE_WEEKS = 4
 
 
 def sample_dir() -> Path:
-    return Path(os.environ.get(SAMPLE_DIR_ENV, DEFAULT_SAMPLE_DIR))
+    return Path(env.flag(SAMPLE_DIR_ENV, DEFAULT_SAMPLE_DIR))
 
 
 def write_weekly_sample(

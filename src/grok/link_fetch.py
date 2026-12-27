@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import time
 from dataclasses import asdict, dataclass
@@ -25,6 +24,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.content_extractor import ExtractionResult
 from src.tools.untrusted_text import UNTRUSTED_TEXT_NOTICE
 from src.tools.url_guard import HostResolutionError, UnsafeUrlError, assert_safe_public_url
@@ -73,7 +73,7 @@ _LOGIN_WALL_HEAD = 400
 
 def link_fetch_mode() -> LinkFetchMode:
     """``GROK_LINK_FETCH`` (既定 shadow)。未知の値は shadow として扱う。"""
-    mode = os.environ.get(MODE_ENV, "shadow").strip().lower()
+    mode = env.flag(MODE_ENV, "shadow").strip().lower()
     if mode == "on":
         return "on"
     if mode == "off":
@@ -83,7 +83,7 @@ def link_fetch_mode() -> LinkFetchMode:
 
 def _env_number(name: str, default: float) -> float:
     try:
-        value = float(os.environ.get(name, ""))
+        value = float(env.flag(name, ""))
     except ValueError:
         return default
     return value if value >= 0 else default

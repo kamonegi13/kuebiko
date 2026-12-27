@@ -7,11 +7,12 @@
 from __future__ import annotations
 
 import hashlib
-import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Literal
+
+from src.tools import env
 
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
@@ -33,7 +34,7 @@ RESOLVED_RETENTION_DAYS = 90
 
 def health_findings_enabled() -> bool:
     """heartbeat の文面を M3 の所見から生成するか (HEALTH_FINDINGS=1)。"""
-    return os.environ.get("HEALTH_FINDINGS", "0").strip().lower() in ("1", "true", "yes", "on")
+    return env.flag("HEALTH_FINDINGS", "0").strip().lower() in ("1", "true", "yes", "on")
 
 
 def source_sid(source_key: str) -> str:

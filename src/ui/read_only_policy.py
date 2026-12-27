@@ -22,7 +22,6 @@ CLAUDE.md §12 の「公開しているプロセスが write を持たない」�
 
 from __future__ import annotations
 
-import os
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -32,6 +31,7 @@ import structlog
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+from src.tools import env
 from src.ui.services.cf_access import AccessVerifier, Identity, extract_access_token
 
 _log = structlog.get_logger(__name__)
@@ -288,7 +288,7 @@ _AUTH_AUDIT_INTERVAL_SECONDS = 600.0
 #: 「Access の設定が正しいこと」へ移る。開けるときは監査 (下記) が前提。
 #: 資格情報 (CREDENTIAL_WRITE_PATHS) はこの flag に関わらず常に遮断する。
 def _remote_write_enabled() -> bool:
-    return os.environ.get("READ_ONLY_ALLOW_REMOTE_WRITE", "0") == "1"
+    return env.flag("READ_ONLY_ALLOW_REMOTE_WRITE", "0") == "1"
 
 
 _last_auth_audit: dict[str, float] = {}
@@ -360,7 +360,7 @@ async def _proxy_write(
     """
     import httpx
 
-    base = os.environ.get("FULL_INSTANCE_URL", _DEFAULT_FULL_INSTANCE_URL).rstrip("/")
+    base = env.flag("FULL_INSTANCE_URL", _DEFAULT_FULL_INSTANCE_URL).rstrip("/")
     body = await request.body()
     # 転送してよいヘッダだけを選ぶ。認証情報 (cookie / Cf-Access-*) は **渡さない** —
     # full は 127.0.0.1 バインドのローカル専用で認証を行わない。検証はここで済んでいる。

@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
+from src.tools import env
 
 model_tiers_api = APIRouter(prefix="/api/v1/model-tiers", tags=["model-tiers"])
 
@@ -446,7 +447,6 @@ async def save_ollama_url(request: Request, req: SaveOllamaUrlRequest) -> dict[s
     .env から同じ値を拾う (書込元をこの API に一本化して整合を保つ)。
     保存直後に /api/tags で疎通を確認し、結果を同梱して返す (UI が即フィードバック)。
     """
-    import os
 
     from src.ui.services.env_editor import EnvEditError, update_env
     from src.ui.services.health import list_ollama_models
@@ -463,7 +463,7 @@ async def save_ollama_url(request: Request, req: SaveOllamaUrlRequest) -> dict[s
         update_env(editor.env_path(), {"OLLAMA_BASE_URL": base_url})
     except EnvEditError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    os.environ["OLLAMA_BASE_URL"] = base_url
+    env.set_runtime("OLLAMA_BASE_URL", base_url)
 
     model_count: int | None = None
     error: str | None = None

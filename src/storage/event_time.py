@@ -14,9 +14,10 @@ repo_synthesis と src/eventnews の両方で、**錨式のリテラルはこの
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
+
+from src.tools import env
 
 # 錨は「公開時刻。ただし取込より後にはならない (実測 0.5% が不正)。欠損は取込時刻」。
 # 利用側は EVENT_TS_EXPR.format(a="<articles の別名>")。
@@ -246,7 +247,7 @@ def llm_report_date(ts: datetime | str | None) -> str | None:
     utc では文字列の先頭 10 字を従来どおり返す。"""
     if ts is None:
         return None
-    if os.environ.get(REPORT_DATE_TZ_ENV, "utc").strip().lower() == "jst":
+    if env.flag(REPORT_DATE_TZ_ENV, "utc").strip().lower() == "jst":
         return report_date_jst(ts)
     if isinstance(ts, datetime):
         return ts.strftime("%Y-%m-%d")

@@ -15,11 +15,11 @@ webhook 不達・未設定の警告が痕跡なく消えていた (access_audit 
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from src.logging_config import get_logger
+from src.tools import env
 
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
@@ -28,7 +28,7 @@ _log = get_logger(__name__)
 
 
 def _is_read_only() -> bool:
-    return os.environ.get("READ_ONLY", "").strip() in ("1", "true", "yes")
+    return env.flag("READ_ONLY", "").strip() in ("1", "true", "yes")
 
 
 def _is_notify_suppressed() -> bool:
@@ -40,9 +40,9 @@ def _is_notify_suppressed() -> bool:
     PYTEST_CURRENT_TEST を立てるので、それを検知して実投稿を構造的に封じる。
     CTI_DISABLE_OPS_NOTIFY=1 でも明示的に無効化できる (CI / dry-run 環境)。
     """
-    if os.environ.get("PYTEST_CURRENT_TEST"):
+    if env.flag("PYTEST_CURRENT_TEST"):
         return True
-    return os.environ.get("CTI_DISABLE_OPS_NOTIFY", "").strip() in ("1", "true", "yes")
+    return env.flag("CTI_DISABLE_OPS_NOTIFY", "").strip() in ("1", "true", "yes")
 
 
 def _persist_ops_notice(

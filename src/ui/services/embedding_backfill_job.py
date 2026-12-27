@@ -26,12 +26,12 @@ Grok は 1 ツイート = sub-article に展開されるが、既読化は **親
 
 from __future__ import annotations
 
-import os
 import time
 
 from src.config_loader import load_app_config
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.text_utils import strip_html
 from src.tools.url_normalizer import url_hash
 
@@ -52,7 +52,7 @@ def _document_text(title: str, summary: str | None, body: str | None) -> str:
 
 async def run_embedding_backfill() -> dict[str, object]:
     """埋込の無い記事を埋める。戻り値は実行履歴に載せる要約。"""
-    if os.environ.get(_FLAG, "1") == "0":
+    if env.flag(_FLAG, "1") == "0":
         _log.info("embedding_backfill_disabled")
         return {"skipped": "flag_off"}
 

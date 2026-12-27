@@ -29,7 +29,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -56,6 +55,7 @@ from src.logging_config import get_logger
 from src.storage.repo_eventnews import EventItemRecord
 from src.storage.repo_merge_decisions import MergeDecisionRow
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.ui.services import eventnews_merge_frequent as _freq
 from src.ui.services import one_path_live
 from src.ui.services.eventnews_focus_job import (
@@ -164,16 +164,16 @@ __all__ = [
 
 
 def merge_enabled() -> bool:
-    return os.environ.get(_FLAG, "1") != "0"
+    return env.flag(_FLAG, "1") != "0"
 
 
 def regen_cap() -> int:
-    raw = os.environ.get(_CAP_ENV, str(DEFAULT_REGEN_CAP)).strip()
+    raw = env.flag(_CAP_ENV, str(DEFAULT_REGEN_CAP)).strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_REGEN_CAP
 
 
 def regen_budget_seconds() -> int:
-    raw = os.environ.get(_BUDGET_ENV, str(DEFAULT_REGEN_BUDGET_SECONDS)).strip()
+    raw = env.flag(_BUDGET_ENV, str(DEFAULT_REGEN_BUDGET_SECONDS)).strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_REGEN_BUDGET_SECONDS
 
 

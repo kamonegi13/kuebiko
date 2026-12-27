@@ -66,11 +66,12 @@ def test_shadow_event_is_allowlisted() -> None:
     ("raw", "mode"), [(None, "0"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), ("x", "0")]
 )
 def test_gate_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, mode: str) -> None:
+    env_key = sh.SUBJECT_HARM.mode_env
     if raw is None:
-        monkeypatch.delenv("X_GATE", raising=False)
+        monkeypatch.delenv(env_key, raising=False)
     else:
-        monkeypatch.setenv("X_GATE", raw)
-    assert gate_mode("X_GATE") == mode
+        monkeypatch.setenv(env_key, raw)
+    assert gate_mode(env_key) == mode
 
 
 def test_label_for_threshold_and_argmax() -> None:

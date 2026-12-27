@@ -12,11 +12,12 @@ detect 側にも穴埋め (上限 40) はあるが、朝夕の run でまとめ�
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
+
+from src.tools import env
 
 _log = structlog.get_logger(__name__)
 
@@ -44,11 +45,11 @@ _LOW_JP_CLAUSE = (
 
 
 def hourly_axes_enabled() -> bool:
-    return os.environ.get(_FLAG, "1") != "0"
+    return env.flag(_FLAG, "1") != "0"
 
 
 def hourly_axes_cap() -> int:
-    raw = os.environ.get(_CAP_ENV, str(DEFAULT_CAP)).strip()
+    raw = env.flag(_CAP_ENV, str(DEFAULT_CAP)).strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_CAP
 
 

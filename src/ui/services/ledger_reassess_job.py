@@ -11,11 +11,12 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
 import structlog
+
+from src.tools import env
 
 _log = structlog.get_logger(__name__)
 
@@ -25,11 +26,11 @@ DEFAULT_CAP = 6
 
 
 def hourly_reassess_enabled() -> bool:
-    return os.environ.get(_FLAG, "1") != "0"
+    return env.flag(_FLAG, "1") != "0"
 
 
 def hourly_reassess_cap() -> int:
-    raw = os.environ.get(_CAP_ENV, str(DEFAULT_CAP)).strip()
+    raw = env.flag(_CAP_ENV, str(DEFAULT_CAP)).strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_CAP
 
 

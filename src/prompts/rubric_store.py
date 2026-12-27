@@ -13,7 +13,6 @@ CLAUDE.md §4: プロンプト本文・記事本文をログに出さない。�
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +23,7 @@ from src.logging_config import get_logger
 from src.prompts.rubric_model import SummarizerRubric
 from src.prompts.summarizer_composer import build_template
 from src.storage.db_backend import raise_if_infrastructure
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -45,12 +45,12 @@ _FALLBACK_REASON: str = ""
 
 def is_composer_enabled() -> bool:
     """構造化判定基準を使うか (既定 ON)。``SUMMARIZER_COMPOSER=0`` で legacy .j2 へ rollback。"""
-    return os.environ.get(ENV_FLAG, "1") != "0"
+    return env.flag(ENV_FLAG, "1") != "0"
 
 
 def is_v8r4_enabled() -> bool:
     """v8r4 を DB より優先して使うか (既定 off)。"""
-    return os.environ.get(V8R4_ENV_FLAG, "0").strip() == "1"
+    return env.flag(V8R4_ENV_FLAG, "0").strip() == "1"
 
 
 def last_fallback_reason() -> str:

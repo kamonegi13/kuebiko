@@ -28,6 +28,7 @@ from src.config_loader import (
 from src.logging_config import get_logger
 from src.ops import write_failures
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.ui.services.env_editor import (
     EnvEditError,
     allowed_env_keys,
@@ -188,9 +189,8 @@ def _public_site_origin() -> str:
     .env はファイルとしてコンテナに渡る (環境変数ではない) ので、環境変数 → .env の順に読む。
     https のオリジンだけを返し、それ以外は空 (リンクに使うので形を検証する)。
     """
-    import os as _os
 
-    value = _os.environ.get("PUBLIC_SITE_ORIGIN", "").strip()
+    value = env.flag("PUBLIC_SITE_ORIGIN", "").strip()
     if not value:
         with contextlib.suppress(OSError, ImportError):
             from dotenv import dotenv_values
@@ -213,13 +213,12 @@ def runtime_flags(request: Request) -> dict[str, Any]:
       遮断の実体は常にサーバ側の名簿 (REMOTE_WRITE_ALLOWLIST)。
     - ``public_site_origin``: 公開版のオリジン (未ログインの入口から案内する)。
     """
-    import os as _os
 
     from src.ui.read_only_policy import request_auth_state
 
-    read_only = _os.environ.get("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
+    read_only = env.flag("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
     authenticated, auth_available = request_auth_state(request)
-    remote_write = _os.environ.get("READ_ONLY_ALLOW_REMOTE_WRITE", "0").strip() in (
+    remote_write = env.flag("READ_ONLY_ALLOW_REMOTE_WRITE", "0").strip() in (
         "1",
         "true",
         "yes",
@@ -1128,7 +1127,6 @@ def config_system_save(request: Request, req: SaveSystemConfigRequest) -> dict[s
     - TIMEZONE: 表示系 (to_local) は即時反映。スケジューラの cron 解釈は
       Asia/Tokyo 固定 (scheduler.DEFAULT_TIMEZONE) で本設定の影響を受けない。
     """
-    import os
     from zoneinfo import ZoneInfo
 
     log_level = req.log_level.strip().upper()
@@ -1153,8 +1151,8 @@ def config_system_save(request: Request, req: SaveSystemConfigRequest) -> dict[s
         raise HTTPException(status_code=400, detail=str(e)) from e
     # 以後に起動する subprocess へ即時反映するため process env にも同期する
     # (pydantic-settings は os.environ 優先のため、書込元をこの API に一本化して整合を保つ)。
-    os.environ["LOG_LEVEL"] = log_level
-    os.environ["TIMEZONE"] = timezone
+    env.set_runtime("LOG_LEVEL", log_level)
+    env.set_runtime("TIMEZONE", timezone)
     _log.info("system_config_saved", log_level=log_level, timezone=timezone)
     return {"saved": True, "log_level": log_level, "timezone": timezone}
 

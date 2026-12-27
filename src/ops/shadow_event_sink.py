@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import atexit
 import json
-import os
 import threading
 import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
 from structlog.types import EventDict
+
+from src.tools import env
 
 SHADOW_EVENT_SINK_ENV = "SHADOW_EVENT_SINK"
 _ON_VALUES = ("1", "true", "yes", "on")
@@ -129,9 +130,9 @@ def _count_failure(exc: BaseException) -> None:
 
 def sink_enabled() -> bool:
     """旗が on で、書き込みのない instance (READ_ONLY=1) でもないか。"""
-    if os.environ.get(SHADOW_EVENT_SINK_ENV, "0").strip().lower() not in _ON_VALUES:
+    if env.flag(SHADOW_EVENT_SINK_ENV, "0").strip().lower() not in _ON_VALUES:
         return False
-    return os.environ.get("READ_ONLY", "0").strip().lower() not in _ON_VALUES
+    return env.flag("READ_ONLY", "0").strip().lower() not in _ON_VALUES
 
 
 def _is_sensitive(key: str) -> bool:

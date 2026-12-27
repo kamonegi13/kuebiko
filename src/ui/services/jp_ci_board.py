@@ -22,7 +22,6 @@ DB access は geo_cyber_map と同じ bare-connection + SQLite dialect (translat
 
 from __future__ import annotations
 
-import os
 import re
 import sqlite3
 from collections import Counter, defaultdict
@@ -61,6 +60,7 @@ from src.cti.threat_actor_doctrine import (
 )
 from src.logging_config import get_logger
 from src.storage.event_time import event_ts_dt_sql
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -82,7 +82,7 @@ CiSignalMode = Literal["0", "shadow", "1"]
 
 def ci_posture_signal_v2_mode() -> CiSignalMode:
     """``CI_POSTURE_SIGNAL_V2`` (既定 ``0``)。未知の値は ``0`` に倒す。"""
-    raw = os.environ.get(_CI_SIGNAL_V2_ENV, "0").strip().lower()
+    raw = env.flag(_CI_SIGNAL_V2_ENV, "0").strip().lower()
     if raw == "shadow":
         return "shadow"
     if raw == "1":

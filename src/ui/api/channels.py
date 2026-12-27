@@ -11,13 +11,13 @@ webhook URL の平文はレスポンスに含めない (マスク値のみ。§4
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.ui.services.swr_cache import AsyncSwrCache
 
 channels_api = APIRouter(prefix="/api/v1/channels", tags=["channels"])
@@ -71,7 +71,7 @@ def _webhook_masked_map(request: Request) -> dict[str, str]:
         env_values = _read_env_values(request)
         out: dict[str, str] = {}
         for ch in load_channels():
-            value = os.environ.get(ch.webhook_env_key) or env_values.get(ch.webhook_env_key, "")
+            value = env.secret(ch.webhook_env_key) or env_values.get(ch.webhook_env_key, "")
             out[ch.id] = mask_value(value)
         return out
     except Exception as e:  # noqa: BLE001 — 表示補助のため失敗しても一覧自体は返す

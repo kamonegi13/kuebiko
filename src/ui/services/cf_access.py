@@ -18,7 +18,6 @@ Access がドメインに付与する ``CF_Authorization`` cookie / ``Cf-Access-
 from __future__ import annotations
 
 import hashlib
-import os
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -26,6 +25,8 @@ from typing import Any
 
 import jwt
 import structlog
+
+from src.tools import env as runtime_env
 
 _log = structlog.get_logger(__name__)
 
@@ -80,7 +81,7 @@ def _normalize_team_domain(raw: str) -> str:
 
 def load_access_config(env: Mapping[str, str] | None = None) -> AccessConfig | None:
     """env から Access 設定を読む。片方でも欠けたら None (= 認証機能を使わない)。"""
-    source = env if env is not None else os.environ
+    source = env if env is not None else runtime_env.environ_view()
     team_domain = _normalize_team_domain(source.get("CF_ACCESS_TEAM_DOMAIN", ""))
     aud = source.get("CF_ACCESS_AUD", "").strip()
     if not team_domain or not aud:

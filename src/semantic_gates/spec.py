@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from src.tools import env as runtime_env
 from src.tools.model_tiers import Step
 
 Mode = Literal["0", "shadow", "1"]
@@ -30,7 +30,7 @@ def gate_mode(env: str) -> Mode:
 
     ⚠ この段では ``1`` (本番の判定に使う) の経路は未実装。呼び手は ``1`` を shadow と同じに扱う。
     """
-    raw = os.environ.get(env, "0").strip().lower()
+    raw = runtime_env.flag(env, "0").strip().lower()
     if raw == "shadow":
         return "shadow"
     return "1" if raw == "1" else "0"
