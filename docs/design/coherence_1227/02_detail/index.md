@@ -31,11 +31,11 @@
 | JB-03 | 遅れて作ったブリーフが生成した日の名前になる | MEDIUM・M | M2 |  | [jobs](jobs.md) |
 | JB-04 | 見送り・内部の失敗・段の失敗が「成功」になる | HIGH・M | M2 |  | [jobs](jobs.md) |
 | JB-05 | goldset の週次評価が 30 分の打ち切りで終わらない | MEDIUM・M | M2、M3 |  | [jobs](jobs.md) |
-| JB-06 | URL の正規化が断片を落とし、GCP の速報が全部「既読」になる | HIGH・S | なし (所見は M3) |  | [jobs](jobs.md) |
-| JB-07 | Qualys の記事の URL がカテゴリの頁になる | MEDIUM・S | なし |  | [jobs](jobs.md) |
+| JB-06 | URL の正規化が断片を落とし、GCP の速報が全部「既読」になる | HIGH・S | なし (所見は M3) |  | [jobs](jobs.md) (済: 98822689, DB feeds v97, 配備済 2026-12-27) |
+| JB-07 | Qualys の記事の URL がカテゴリの頁になる | MEDIUM・S | なし |  | [jobs](jobs.md) (済: 57d9e13e, 配備済 2026-12-27; 次毎時確認待ち) |
 | JB-08 | 30 日成果ゼロの 21 ソースが「OK」に見える | MEDIUM・M | M3、JB-06、JB-07 | 要 | [jobs](jobs.md) |
 | JB-09 | 古い URL・名前の健全性の行が消えない | LOW・S | なし |  | [jobs](jobs.md) |
-| JB-10 | 遮断された媒体で、被害国の補完・SIR・alert が黙って消える | HIGH・M | なし (所見は M3) | 要 | [jobs](jobs.md) |
+| JB-10 | 遮断された媒体で、被害国の補完・SIR・alert が黙って消える | HIGH・M | なし (所見は M3) | 要 | [jobs](jobs.md) (shadow・表示・短記事保持済: db746687, 98e350d9, a11ee318; 有効化は 4-1, 期日 2027-01-17) |
 | JB-11 | 2 つのチャンネルが 1 つの媒体に依存する | HIGH (構造)・S (所見) + 利用者の作業 | M3、JB-10 | 要 | [jobs](jobs.md) |
 | JB-12 | 続く警告が段上げされず、誰も持たない | HIGH・L | M2、M3 | 要 | [jobs](jobs.md) |
 | JB-13 | 週次の分類見直しに入力が無い | MEDIUM・M | なし | 要 | [jobs](jobs.md) |
@@ -122,7 +122,7 @@
 | SF-32 | 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる | HIGH・M | M7 の `QueryState`、SF-13 | 要 | [surfaces](surfaces.md) |
 | SF-33 | 狭い画面 (390px) で一部の画面がはみ出す | LOW・S | なし |  | [surfaces](surfaces.md) |
 | SF-34 | 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
-| LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) |
+| LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) (測定ログ配備済: 91f15150; 2 日後集計と対策は 3-1) |
 | LM-01b | 再試行の決まり (c0060e5c は不足) | MEDIUM・S | M8 |  | [models](models.md) |
 | LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | MEDIUM・S | M8 |  | [models](models.md) |
 | LM-03 | 他の feed の SIR タグ率の低下は構成の違いで説明できる | LOW・S | なし |  | [models](models.md) |
@@ -173,12 +173,12 @@
 | CT-14 | Spotlight の但し書きが、題を識別子の途中で切る | MEDIUM・S | なし |  | [content](content.md) (済: 6fe14b07, 配備済 2026-12-27) |
 | CT-15 | 同じ語を延々とくり返す訳文が保存され、表示される | MEDIUM・S | なし |  | [content](content.md) (済: a726cc11, 移行済 2026-12-27) |
 | CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) |
-| IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) |
+| IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (済: 00d8bed6, 配備済 2026-12-27; 1 日後確認待ち) |
 | IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) |
 | IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) |
 | IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
 | IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) |
-| IN-06 | 日本の視点の注記を求めている | MEDIUM・S | CT-09。型: I6・I8 | 要 | [inducement](inducement.md) |
+| IN-06 | 日本の視点の注記を求めている | MEDIUM・S | CT-09。型: I6・I8 | 要 | [inducement](inducement.md) (済: a034402a, 32156d19, 配備済 2026-12-27) |
 | IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) |
 | IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) |
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) |
@@ -192,7 +192,7 @@
 | IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) |
 | IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) |
 | IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
-| IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) |
+| IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (手順1・3・4済: c671c5eb, 配備済 2026-12-27; 分割は 4-12) |
 | IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-04 | triage・判断分類・PIR 判定の先頭切り | MEDIUM・S | IS-03　型: I4 |  | [inducement_steps](inducement_steps.md) |
 | IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) |
