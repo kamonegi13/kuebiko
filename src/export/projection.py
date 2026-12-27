@@ -84,7 +84,7 @@ def _project_value(
 
 def project(
     payload: Any,
-    tree: AllowTree,
+    tree: AllowNode,
     *,
     family: str,
     prefix: str = "",

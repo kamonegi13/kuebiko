@@ -119,6 +119,19 @@ describe("filterMirrorEvents", () => {
     expect(out.map((i) => i.id)).toEqual(["recent"]);
   });
 
+  it("search matches member titles", () => {
+    const items = [
+      item({ id: "a", headline: "ネットワーク機器の脆弱性", preview: "概要" }),
+      item({ id: "b", headline: "別件", preview: "無関係" }),
+    ];
+    const searchTexts = new Map<string, string>([
+      ["a", "Fortinet FortiGate 緊急アップデート 構成記事タイトル"],
+      ["b", "別の記事タイトル"],
+    ]);
+    const { items: out } = filterMirrorEvents(items, { search: "Fortinet" }, searchTexts);
+    expect(out.map((i) => i.id)).toEqual(["a"]);
+  });
+
   it("search は見出し・冒頭要点を対象に大小文字を無視して一致する", () => {
     const items = [
       item({ id: "a", headline: "Fortinet 製品に脆弱性", preview: "" }),

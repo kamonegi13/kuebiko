@@ -8,7 +8,7 @@
 import type { ArticleFeedResponse } from "./articles";
 import type { EventNewsDetail, EventNewsListItem, EventNewsQuery } from "./eventnews";
 import { filterMirrorEvents, type MirrorEventNewsItem } from "./mirrorEventsFilter";
-import { createShardResolver, type MirrorItemResult, type ShardCounts, type ShardKind } from "./mirrorShards";
+import { createShardResolver, shardPath, type MirrorItemResult, type ShardCounts, type ShardKind } from "./mirrorShards";
 
 /** 書き出したデータの置き場 (ページの基底に対する相対)。 */
 import { STATIC_TTL_MS, ttlCached } from "./ttlCache";
@@ -63,6 +63,32 @@ const loadEvents = ttlCached(
   STATIC_TTL_MS,
 );
 
+interface EventSearchShardBundle {
+  items: { id: string; item: string }[];
+}
+
+/** SF-30: 事象の検索用テキスト束 (shards/eventnews-search/*.json) を最初の検索時に全束読む。 */
+const loadEventSearchTexts = ttlCached(async (): Promise<Map<string, string>> => {
+  const counts = (await loadMeta()).shards;
+  const count = counts?.["eventnews-search"] ?? 0;
+  const map = new Map<string, string>();
+  if (count <= 0) return map;
+  const bundles = await Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      getJsonOrNull(shardPath("eventnews-search", i)) as Promise<EventSearchShardBundle | null>,
+    ),
+  );
+  for (const bundle of bundles) {
+    if (!bundle?.items) continue;
+    for (const entry of bundle.items) {
+      if (typeof entry.item === "string") {
+        map.set(entry.id, entry.item);
+      }
+    }
+  }
+  return map;
+}, STATIC_TTL_MS);
+
 const resolveItem = createShardResolver({
   loadShardCounts: async () => (await loadMeta()).shards,
   fetchJson: getJsonOrNull,
@@ -107,8 +133,11 @@ export async function fetchArticleDetailStatic(articleId: string): Promise<unkno
 export async function fetchEventNewsStatic(
   q: EventNewsQuery = {},
 ): Promise<{ items: EventNewsListItem[]; note: string; scan_capped?: boolean }> {
-  const all = await loadEvents();
-  return filterMirrorEvents(all.items, q);
+  const [all, searchTexts] = await Promise.all([
+    loadEvents(),
+    q.search?.trim() ? loadEventSearchTexts() : Promise.resolve(undefined),
+  ]);
+  return filterMirrorEvents(all.items, q, searchTexts);
 }
 
 export async function fetchEventNewsDetailStatic(id: string): Promise<EventNewsDetail> {

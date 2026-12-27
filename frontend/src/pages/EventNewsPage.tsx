@@ -230,7 +230,7 @@ export function EventNewsPage() {
         onSearchChange={setTerm}
         searchPlaceholder={
           MIRROR
-            ? "事象を検索 (Enter) — 見出し・要点のみ (本文は対象外)"
+            ? "事象を検索 (Enter) — 見出し・要約・構成記事の題 (本文は対象外)"
             : "事象を検索 (Enter) — 生成本文と構成記事の本文・タイトル"
         }
         onSearchKeyDown={(e) => {
@@ -282,6 +282,12 @@ export function EventNewsPage() {
           )
         }
       />
+
+      {MIRROR && (
+        <p className="text-xs text-fg-subtle -mt-2">
+          公開版の検索では記事本文は対象外です（事象の見出し・要約と構成記事の題・要約を検索します）。
+        </p>
+      )}
 
       {/* 効いている絞り込みを明示し、1 クリックで外せるようにする */}
       {activeFilters.length > 0 && (

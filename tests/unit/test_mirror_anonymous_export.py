@@ -527,3 +527,40 @@ def test_endpoints_load_from_shared_definition() -> None:
     ) in screen
     assert not any(ep.startswith("/api/v1/articles") for ep in screen)
     assert "/api/v1/vocabularies" in ref
+
+
+def test_eventnews_search_text_uses_published_fields_only() -> None:
+    """SF-30: 検索用テキストは公開済みの欄と構成記事の題・要約のみを含み本文は含めない。"""
+    import export_mirror as em
+
+    event = {"id": "ev-1", "headline": "見出し", "preview": "要点"}
+    detail = {
+        "news": {
+            "headline": "統合見出し",
+            "bluf": "重要結論",
+            "facts": [{"text": "事実テキスト"}],
+        },
+        "members": [
+            {
+                "article_id": "a1",
+                "title": "Fortinet 構成記事タイトル",
+                "summary": "構成記事要約",
+                "body": "秘密の本文テキスト",
+                "body_ja": "秘密の和訳本文",
+            }
+        ],
+        "metadata": {
+            "entities": [{"type": "cve", "values": [{"value": "CVE-2025-9999"}]}],
+            "subject_actors": [{"id": "apt29", "label": "APT29"}],
+        },
+    }
+    text = em._eventnews_search_text(event, detail)
+    assert "Fortinet 構成記事タイトル" in text
+    assert "構成記事要約" in text
+    assert "CVE-2025-9999" in text
+    assert "APT29" in text
+    assert "秘密の本文テキスト" not in text
+    assert "秘密の和訳本文" not in text
+    assert em.SHARD_COUNTS["eventnews-search"] == 64
+    gated = em._gate(text, "eventnews-search/ev-1", "shard:eventnews-search")
+    assert gated == text

@@ -45,17 +45,26 @@ function matchesCategory(item: MirrorEventNewsItem, category: string): boolean {
   return wanted.some((c) => includesCi(item.categories, c));
 }
 
-function matchesSearch(item: MirrorEventNewsItem, term: string): boolean {
+function matchesSearch(
+  item: MirrorEventNewsItem,
+  term: string,
+  searchTexts?: ReadonlyMap<string, string>,
+): boolean {
   const n = term.trim().toLowerCase();
   if (!n) return true;
-  // 写しは本文を持たないため、見出し + 要点の冒頭 (preview) のみを対象にする。
-  // ライブはこれに加え構成記事の本文も検索するので、写しの検索は部分集合になる。
-  const haystack = `${item.headline} ${item.preview}`.toLowerCase();
+  // SF-30: 写しは本文を持たないが、公開済みの生成本文・構成記事の題と要約・メタデータを
+  // 束ねた検索テキスト (shards/eventnews-search) があればそれも検索する。
+  const extra = searchTexts?.get(item.id) ?? "";
+  const haystack = `${item.headline} ${item.preview} ${extra}`.toLowerCase();
   return haystack.includes(n);
 }
 
 /** 事象 1 件が絞り込み条件すべてに合致するか。 */
-function matchesEvent(item: MirrorEventNewsItem, q: EventNewsQuery): boolean {
+function matchesEvent(
+  item: MirrorEventNewsItem,
+  q: EventNewsQuery,
+  searchTexts?: ReadonlyMap<string, string>,
+): boolean {
   if (q.importance) {
     const wanted = q.importance.split(",").map((s) => s.trim()).filter(Boolean);
     if (wanted.length > 0 && !wanted.includes(item.importance)) return false;
@@ -72,7 +81,7 @@ function matchesEvent(item: MirrorEventNewsItem, q: EventNewsQuery): boolean {
     const cutoff = Date.now() - q.since_hours * 60 * 60 * 1000;
     if (new Date(item.last_reported_at).getTime() < cutoff) return false;
   }
-  if (q.search && !matchesSearch(item, q.search)) return false;
+  if (q.search && !matchesSearch(item, q.search, searchTexts)) return false;
   if (q.category && !matchesCategory(item, q.category)) return false;
   if (q.channel && !includesCi(item.channels, q.channel)) return false;
   if (q.intent && !includesCi(item.intents, q.intent)) return false;
@@ -146,8 +155,9 @@ function levelSortValue(item: MirrorEventNewsItem): number {
 export function filterMirrorEvents(
   all: MirrorEventNewsItem[],
   q: EventNewsQuery,
+  searchTexts?: ReadonlyMap<string, string>,
 ): { items: MirrorEventNewsItem[]; note: string; scan_capped?: boolean } {
-  const matched = all.filter((it) => matchesEvent(it, q));
+  const matched = all.filter((it) => matchesEvent(it, q, searchTexts));
   if (q.sort === "level") {
     // 重要度 6 段階の高い順 (未記録は最後) → 同値は新着順 (ライブと同じ意味論)。
     matched.sort((a, b) => {

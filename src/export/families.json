@@ -44,5 +44,6 @@
   "eventnews.json": "^eventnews\\.json$",
   "meta.json": "^meta\\.json$",
   "shard:article-detail": "^shard:article-detail$",
-  "shard:eventnews-detail": "^shard:eventnews-detail$"
+  "shard:eventnews-detail": "^shard:eventnews-detail$",
+  "shard:eventnews-search": "^shard:eventnews-search$"
 }

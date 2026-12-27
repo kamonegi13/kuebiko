@@ -17,7 +17,7 @@ export async function fileName(id: string): Promise<string> {
     .slice(0, 32);
 }
 
-export type ShardKind = "articles" | "eventnews";
+export type ShardKind = "articles" | "eventnews" | "eventnews-search";
 
 /** meta.json の束の数 (種類ごと)。 */
 export type ShardCounts = Partial<Record<ShardKind, number>>;

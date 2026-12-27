@@ -57,7 +57,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.export.projection import (  # noqa: E402
-    AllowTree,
+    AllowNode,
     UnknownFamilyError,
     family_of,
     filter_intentional_drops,
@@ -93,7 +93,7 @@ MAX_EVENTS = 40000
 #: gzip 7.8MB → 128 束で約 61KB、事象 約 7,400 件 = gzip 約 11MB → 160 束で約 70KB)。
 #: データが倍になっても約 120〜140KB。⚠ 値を変えると古い meta を握った画面が 5 分ほど
 #: 束を引き違える (見つからない扱い) ので、むやみに動かさない。
-SHARD_COUNTS: dict[str, int] = {"articles": 128, "eventnews": 160}
+SHARD_COUNTS: dict[str, int] = {"articles": 128, "eventnews": 160, "eventnews-search": 64}
 DEFAULT_MIN_ARTICLES = 100
 DEFAULT_MIN_EVENTS = 50
 #: 国別ニュース (脅威マップの国ドリルダウン) を書き出す上限国数 (日次窓あたり、件数降順)。
@@ -380,12 +380,12 @@ def _resolve_family(endpoint: str) -> str:
     return fam
 
 
-def _item_tree_for(family: str) -> tuple[AllowTree, str]:
-    """束の 1 件投影では items.item の部分木と prefix を使う。"""
+def _item_tree_for(family: str) -> tuple[AllowNode, str]:
+    """束の 1 件投影では items.item の部分木 (またはスカラ true) と prefix を使う。"""
     tree = _ALLOW[family]
     if family.startswith("shard:"):
         items = tree.get("items")
-        if isinstance(items, dict) and isinstance(items.get("item"), dict):
+        if isinstance(items, dict) and "item" in items:
             return items["item"], "items.item"
     return tree, ""
 
@@ -563,6 +563,62 @@ def _eventnews_filter_tags(detail: dict[str, Any]) -> dict[str, Any]:
         "entities": entities,
         "vendors": sorted(vendors),
     }
+
+
+def _eventnews_search_text(event: dict[str, Any], detail: dict[str, Any]) -> str:
+    """SF-30: 公開済みの欄だけから事象の検索用テキストを組み立てる (本文は含めない)。"""
+    parts: list[str] = []
+
+    def _add(val: Any) -> None:
+        if isinstance(val, str):
+            s = val.strip()
+            if s:
+                parts.append(s)
+
+    _add(event.get("headline"))
+    _add(event.get("preview"))
+    news = detail.get("news")
+    if isinstance(news, dict):
+        _add(news.get("headline"))
+        _add(news.get("bluf"))
+        for kp in news.get("key_points") or ():
+            _add(kp)
+        for sec in ("facts", "discrepancies", "caveats"):
+            for entry in news.get(sec) or ():
+                if isinstance(entry, dict):
+                    _add(entry.get("text"))
+        for u in news.get("unknowns") or ():
+            _add(u)
+    for m in detail.get("members") or ():
+        if isinstance(m, dict):
+            _add(m.get("title"))
+            _add(m.get("summary"))
+    metadata = detail.get("metadata")
+    if isinstance(metadata, dict):
+        for group in metadata.get("entities") or ():
+            if not isinstance(group, dict):
+                continue
+            for v in group.get("values") or ():
+                if isinstance(v, dict):
+                    _add(v.get("value"))
+            for info in (group.get("affected") or {}).values():
+                if isinstance(info, dict):
+                    for vend in info.get("vendors") or ():
+                        _add(vend)
+                    for prod in info.get("products") or ():
+                        _add(prod)
+        for sa in metadata.get("subject_actors") or ():
+            if isinstance(sa, dict):
+                _add(sa.get("label"))
+                _add(sa.get("id"))
+        judgement = metadata.get("judgement")
+        if isinstance(judgement, dict):
+            for text_group in judgement.get("texts") or ():
+                if isinstance(text_group, dict):
+                    for item in text_group.get("items") or ():
+                        if isinstance(item, dict):
+                            _add(item.get("text"))
+    return " ".join(parts)
 
 
 def _annotate_event_member_details(
@@ -921,7 +977,9 @@ def main() -> int:
         # enriched という新しいリストを組み立てる)。
         enriched: list[dict[str, Any]] = []
         event_details: dict[str, Any] = {}
+        event_search_texts: dict[str, Any] = {}
         event_shard_family = _resolve_family("shard:eventnews-detail")
+        search_shard_family = _resolve_family("shard:eventnews-search")
         for e in events:
             eid = str(e.get("id") or "")
             if not eid:
@@ -935,10 +993,21 @@ def main() -> int:
             # 焦点 (2026-10-24 F0) は運用画面だけの内部表現。匿名公開の写しには出さない
             public_detail = {k: v for k, v in detail.items() if k != "focus"}
             public_detail = _annotate_event_member_details(public_detail, set(article_details))
-            event_details[eid] = _gate(public_detail, f"eventnews/{eid}", event_shard_family)
+            gated_detail = _gate(public_detail, f"eventnews/{eid}", event_shard_family)
+            event_details[eid] = gated_detail
+            search_text = _eventnews_search_text(e, gated_detail)
+            event_search_texts[eid] = _gate(
+                search_text, f"eventnews-search/{eid}", search_shard_family
+            )
             enriched.append({**e, **_eventnews_filter_tags(detail)})
 
         total_bytes += _write_shards(out, "eventnews", event_details, SHARD_COUNTS["eventnews"])
+        total_bytes += _write_shards(
+            out,
+            "eventnews-search",
+            event_search_texts,
+            SHARD_COUNTS["eventnews-search"],
+        )
         total_bytes += _write(
             out / "eventnews.json", {"items": enriched}, _resolve_family("eventnews.json")
         )

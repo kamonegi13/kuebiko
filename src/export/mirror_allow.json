@@ -2485,5 +2485,14 @@
     },
     "kind": true,
     "shard": true
+  },
+  "shard:eventnews-search": {
+    "count": true,
+    "items": {
+      "id": true,
+      "item": true
+    },
+    "kind": true,
+    "shard": true
   }
 }

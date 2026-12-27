@@ -50,7 +50,7 @@ def test_shard_index_is_stable_and_matches_frontend(item_id: str, i128: int, i16
 
 
 def test_shard_counts_are_the_declared_kinds() -> None:
-    assert set(SHARD_COUNTS) == {"articles", "eventnews"}
+    assert set(SHARD_COUNTS) == {"articles", "eventnews", "eventnews-search"}
     assert all(n > 0 for n in SHARD_COUNTS.values())
 
 
