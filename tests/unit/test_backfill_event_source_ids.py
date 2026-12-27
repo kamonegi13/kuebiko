@@ -122,17 +122,25 @@ def test_dry_run_and_apply_resolve_gi_prompt_and_skip_ambiguous(tmp_path: Path) 
     # 4. すでに source_ids がある版 → 触らない
     _seed_event(repo, "ev-already", ["a1"], source_ids=["a1"])
 
+    # 5. 別の [N] が同一 article_id に写像される版 → 重複なのでスキップ (V21 照合条件)
+    prompt_dup = (
+        "[1] **Official Title** (CISA, 2026-12-27T10:00:00+00:00)\n  body\n\n"
+        "[2] **Official Title** (CISA, 2026-12-27T10:00:00+00:00)\n  body\n\n"
+        "## 識別子カタログ\n(なし)\n"
+    )
+    _seed_event(repo, "ev-dup", ["a1", "a2"], prompt_text=prompt_dup)
+
     dump = tmp_path / "dry.jsonl"
     dry = run_backfill(repo, apply=False, out_jsonl=dump)
     assert dry["dry_run"] is True
-    assert dry["scanned"] == 3
+    assert dry["scanned"] == 4
     assert dry["filled_gi"] == 1
     assert dry["filled_prompt"] == 1
-    assert dry["skipped_total"] == 1
-    assert dry["skipped_by_reason"] == {"ambiguous_title": 1}
+    assert dry["skipped_total"] == 2
+    assert dry["skipped_by_reason"] == {"ambiguous_title": 1, "duplicate_article_id": 1}
     assert dry["applied"] == 0
     assert repo.list_event_versions("ev-gi")[0].source_ids == ()
-    assert len(dump.read_text(encoding="utf-8").splitlines()) == 3
+    assert len(dump.read_text(encoding="utf-8").splitlines()) == 4
 
     applied = run_backfill(repo, apply=True, batch_size=1)
     assert applied["dry_run"] is False
@@ -140,4 +148,5 @@ def test_dry_run_and_apply_resolve_gi_prompt_and_skip_ambiguous(tmp_path: Path) 
     assert repo.list_event_versions("ev-gi")[0].source_ids == ("a2", "a1")
     assert repo.list_event_versions("ev-prompt")[0].source_ids == ("a2", "a1")
     assert repo.list_event_versions("ev-amb")[0].source_ids == ()
+    assert repo.list_event_versions("ev-dup")[0].source_ids == ()
     assert repo.list_event_versions("ev-already")[0].source_ids == ("a1",)

@@ -21,7 +21,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from src.storage.run_history import RunHistoryRepository
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.storage.run_history import RunHistoryRepository  # noqa: E402
 
 _PROMPT_MEMBERS_END = "\n## 識別子カタログ"
 _PROMPT_HEAD_FULL = re.compile(r"^\[(\d+)\]\s+\*\*(.+?)\*\*\s+\((.+),\s+([^,()]+)\)\s*$", re.M)
@@ -91,7 +93,10 @@ def resolve_from_generation_input(input_json: str) -> list[str] | None:
     expected = list(range(1, len(indexed) + 1))
     if sorted(indexed) != expected:
         return None
-    return [indexed[i] for i in expected]
+    ordered = [indexed[i] for i in expected]
+    if len(set(ordered)) != len(ordered):
+        return None
+    return ordered
 
 
 def resolve_from_prompt(
@@ -132,6 +137,8 @@ def resolve_from_prompt(
         if len(title_matches) != 1:
             return None, "ambiguous_title"
         resolved.append(title_matches[0][0])
+    if len(set(resolved)) != len(resolved):
+        return None, "duplicate_article_id"
     return resolved, ""
 
 
