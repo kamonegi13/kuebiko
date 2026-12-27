@@ -75,6 +75,35 @@ async def run_weekly_veto_sample(repo: RunHistoryRepository | None = None) -> di
     except Exception as e:  # noqa: BLE001 — 片方の失敗で週次ジョブ全体を落とさない
         _log.warning("weekly_recent_merge_sample_failed", error_type=type(e).__name__)
         result = {**result, "recent_merge_error": type(e).__name__}
+
+    # M3 移行3 (週次監査): 未裁定の抜き出しを run_monitors 経由で記録
+    try:
+        from src.ops.finding_runner import run_monitors
+        from src.ops.findings import Finding, Monitor
+
+        root = sample_dir()
+        veto_findings: list[Finding] = []
+        if root.is_dir():
+            weeks = sorted(p.stem for p in root.glob("*.jsonl"))
+            labels = root / LABELS_SUBDIR
+            pending = [w for w in weeks if not (labels / f"{w}.jsonl").exists()]
+            if pending:
+                pairs = sum(_count_lines(root / f"{w}.jsonl") for w in pending)
+                veto_findings.append(
+                    Finding(
+                        key="content.veto_sample",
+                        severity="info",
+                        title=f"統合 veto 抜き出しに未裁定 {len(pending)} 週 ({pairs} 組)",
+                        detail={"unjudged": pairs},
+                    )
+                )
+        run_monitors(
+            repo,
+            [Monitor(name="weekly_veto_sample", check=lambda _r, _n: veto_findings)],
+            now=now,
+        )
+    except Exception as fe:  # noqa: BLE001
+        _log.warning("weekly_veto_sample_findings_failed", error=str(fe)[:160])
     return result
 
 

@@ -94,6 +94,37 @@ async def run_weekly_triage_drift() -> object:
         + ("\n閾値超え — プロンプト/PIR/モデルの直近変更を確認してください。" if warn else "")
     )
     counts = {"samples": result.total, "moved": result.moved}
+    # M3 移行3 (週次監査): triage ドリフトの所見を run_monitors 経由で記録
+    try:
+        from src.ops.finding_runner import run_monitors
+        from src.ops.findings import Finding, Monitor
+        from src.storage.run_history import RunHistoryRepository
+
+        drift_findings = (
+            [
+                Finding(
+                    key="models.triage_drift",
+                    severity="warn",
+                    title=(
+                        f"triage ドリフト警告: {result.moved}/{result.total} 件移動"
+                        f" ({result.rate:.0%}, 降格 {result.demoted} 件)"
+                    ),
+                    detail={
+                        "moved": result.moved,
+                        "sample": result.total,
+                        "downgraded": result.demoted,
+                    },
+                )
+            ]
+            if warn
+            else []
+        )
+        run_monitors(
+            RunHistoryRepository(),
+            [Monitor(name="weekly_triage_drift", check=lambda _r, _n: drift_findings)],
+        )
+    except Exception as fe:  # noqa: BLE001
+        _log.warning("triage_drift_findings_failed", error=str(fe)[:120])
     try:
         from src.ui.services.ops_notify import post_ops_message
 

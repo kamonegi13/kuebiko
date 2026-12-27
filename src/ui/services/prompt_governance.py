@@ -220,6 +220,27 @@ async def run_weekly_prompt_governance() -> object:
 
         sent = await post_ops_message(title=title, body=body, importance=importance)
         _log.info("prompt_governance_audit", sent=sent, worst_exit=worst_exit)
+        # M3 移行3 (週次監査): 違反ルールを run_monitors 経由で記録
+        try:
+            from src.ops.finding_runner import run_monitors
+            from src.ops.findings import Finding, Monitor
+            from src.storage.run_history import RunHistoryRepository
+
+            gov_findings = [
+                Finding(
+                    key=f"content.prompt_rule_violated:{ln.split()[0][:40] or f'rule_{idx}'}",
+                    severity="warn",
+                    title=f"プロンプト禁止事項違反: {ln[:160]}",
+                    detail={"rate": 1.0},
+                )
+                for idx, ln in enumerate(violated_list)
+            ]
+            run_monitors(
+                RunHistoryRepository(),
+                [Monitor(name="weekly_prompt_governance", check=lambda _r, _n: gov_findings)],
+            )
+        except Exception as fe:  # noqa: BLE001
+            _log.warning("weekly_prompt_governance_findings_failed", error=str(fe)[:160])
         counts = {"rules": len(sections), "violated": len(violated_list)}
         if inner_errors > 0:
             return JobOutcome("degraded", counts=counts, reason="inner_check_failed")

@@ -872,6 +872,9 @@ async def run_weekly_fill_rate_audit() -> Any:
         rule_lines: list[str] = []
         rule_warn_count = 0
         section_errors = 0
+        collected_rule_warns: list[Any] = []
+        collected_dup_pairs: list[Any] = []
+        collected_dup_body_warns: list[Any] = []
         con = _connect_default()
         try:
             # drift 判定は「劣化前の基準」を要するため、collapse 用の 6 週より長い
@@ -894,6 +897,7 @@ async def run_weekly_fill_rate_audit() -> Any:
                 rule_warns, rules_checked = collect_rule_warns(
                     con, now_date=now.date(), eval_week=eval_week
                 )
+                collected_rule_warns = list(rule_warns)
                 rule_warn_count = len(rule_warns)
                 rule_lines = build_rule_section(rule_warns, rules_checked=rules_checked)
             except Exception as e:  # noqa: BLE001
@@ -950,6 +954,7 @@ async def run_weekly_fill_rate_audit() -> Any:
             from src.assessment.situation_dup_scan import audit_line
 
             dup_pairs = await _scan_duplicate_situations()
+            collected_dup_pairs = list(dup_pairs)
             rule_lines.append(audit_line(dup_pairs))
             if dup_pairs:
                 rule_warn_count += 1
@@ -1016,6 +1021,7 @@ async def run_weekly_fill_rate_audit() -> Any:
             finally:
                 con3.close()
             dup_warns = detect_duplicate_body_warns(dup_rows)
+            collected_dup_body_warns = list(dup_warns)
             dup_lines = build_duplicate_body_lines(dup_warns)
             if dup_lines:
                 rule_lines.extend(dup_lines)
@@ -1130,6 +1136,64 @@ async def run_weekly_fill_rate_audit() -> Any:
 
         sent = await post_ops_message(title=title, body=body, importance=importance)
         _log.info("fill_rate_audit", sent=sent, warns=len(warns), rule_warns=rule_warn_count)
+        # M3 移行3 (週次監査): 週次 fill-rate の所見を run_monitors 経由で記録
+        try:
+            from src.ops.finding_runner import run_monitors
+            from src.ops.findings import Finding, Monitor
+            from src.storage.run_history import RunHistoryRepository
+
+            weekly_findings: list[Finding] = []
+            for w in warns:
+                weekly_findings.append(
+                    Finding(
+                        key=f"data.fill_rate:{w.metric_key}",
+                        severity="warn",
+                        title=(
+                            f"週次抽出急落 ({w.label}): "
+                            f"{w.current_pct:.0f}% (基準 {w.baseline_pct:.0f}%)"
+                        ),
+                        detail={"ratio": round(w.current_pct / 100.0, 3)},
+                    )
+                )
+            for rw in collected_rule_warns:
+                rid = str(getattr(rw, "rule_id", rw))
+                w_days = int(getattr(rw, "window_days", 28))
+                weekly_findings.append(
+                    Finding(
+                        key=f"data.rule_never_fired:{rid}",
+                        severity="info",
+                        title=f"ルーティング規則が未発火: {rid} ({w_days} 日)",
+                        detail={"window_days": w_days},
+                    )
+                )
+            if collected_dup_pairs:
+                max_sim = max(float(getattr(p, "similarity", 0.0)) for p in collected_dup_pairs)
+                weekly_findings.append(
+                    Finding(
+                        key="data.duplicate_situations",
+                        severity="info",
+                        title=f"重複情勢の候補が {len(collected_dup_pairs)} 組あります",
+                        detail={"pairs": len(collected_dup_pairs), "max_sim": round(max_sim, 3)},
+                    )
+                )
+            for dw in collected_dup_body_warns:
+                feed = str(getattr(dw, "feed_title", dw))
+                cnt = int(getattr(dw, "count", getattr(dw, "duplicate_count", 1)))
+                weekly_findings.append(
+                    Finding(
+                        key=f"data.duplicate_body:{feed}",
+                        severity="info",
+                        title=f"同一本文の多重出現: {feed} ({cnt} 件)",
+                        detail={"count": cnt},
+                    )
+                )
+            run_monitors(
+                RunHistoryRepository(),
+                [Monitor(name="weekly_fill_rate", check=lambda _r, _n: weekly_findings)],
+                now=now,
+            )
+        except Exception as fe:  # noqa: BLE001 — 所見記録の失敗で週次監査を落とさない
+            _log.warning("weekly_fill_rate_findings_failed", error=str(fe)[:160])
         total_section_errors = section_errors + len(metric_failures)
         counts = {
             "findings": len(warns) + rule_warn_count,
