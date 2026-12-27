@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-_ENV_CONST_SUFFIX = "_ENV"
+_ENV_CONST_SUFFIXES: tuple[str, ...] = ("_ENV", "_FLAG")
 
 
 def _is_environ(node: ast.expr) -> bool:
@@ -59,11 +59,12 @@ def scan_source(source: str) -> set[str]:
     """1 つのソース文字列が読む環境変数名の集合。"""
     tree = ast.parse(source)
     consts = _module_constants(tree)
-    names = {v for k, v in consts.items() if k.endswith(_ENV_CONST_SUFFIX)}
+    names = {v for k, v in consts.items() if k.endswith(_ENV_CONST_SUFFIXES)}
     for node in ast.walk(tree):
         arg: ast.expr | None = None
-        if isinstance(node, ast.Call) and _is_env_call(node) and node.args:
-            arg = node.args[0]
+        if isinstance(node, ast.Call) and node.args:
+            if _is_env_call(node) or (isinstance(node.func, ast.Name) and node.func.id == "_flag"):
+                arg = node.args[0]
         elif isinstance(node, ast.Subscript) and _is_environ(node.value):
             arg = node.slice
         resolved = _resolve(arg, consts) if arg is not None else None

@@ -46,10 +46,24 @@ def test_format_line_without_findings() -> None:
     assert format_line([], []) == "旗: 乖離なし"
 
 
-def test_format_line_marks_warning_and_truncates_names() -> None:
-    line = format_line([f"F{i}" for i in range(7)], ["Z"])
+def test_line_lists_every_value_drift() -> None:
+    """FL-05: ずれの旗は 5 件で切らず全件表示する。"""
+    names = [f"F{i}" for i in range(7)]
+    line = format_line(names, ["Z"])
     assert line.startswith("⚠️")
-    assert "…他 2 件" in line and "判定期日超過 1 件 (Z)" in line
+    for n in names:
+        assert n in line
+    assert "…他" not in line
+    assert "判定期日超過 1 件 (Z)" in line
+
+
+def test_empty_env_falls_back_to_compose_default() -> None:
+    entries = (
+        FlagEntry("UA", "final", None, "", compose_default=""),
+        FlagEntry("OPT", "final", None, "1", compose_default="1"),
+    )
+    assert find_value_drift(entries, {"UA": "", "OPT": ""}) == []
+    assert find_value_drift(entries, {"UA": "", "OPT": "0"}) == ["OPT"]
 
 
 def test_build_line_reads_registry_file(tmp_path: Path) -> None:

@@ -54,12 +54,12 @@ flags:
 - name: ARTICLE_SCOPE_GATE
   code_default: '0'
   compose_default: shadow
-  prod_expected: null
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-12'
-  decision: 'Opus の新しい正解 (12-03 以降) で辞書の適合以上かつ回収が上 (事前登録 docs/replay_prereg/semantic_gates_v1.md)。1 の適用は未実装'
-  doc: 'docs/dictionary_replacement_design.md §6.6'
+  decision: Opus の新しい正解 (12-03 以降) で辞書の適合以上かつ回収が上 (事前登録 docs/replay_prereg/semantic_gates_v1.md)。1 の適用は未実装
+  doc: docs/dictionary_replacement_design.md §6.6
 - name: ARTICLE_TIMEOUT_BUDGET_CAP
   code_default: '1'
   compose_default: '1'
@@ -81,7 +81,7 @@ flags:
 - name: AXES_LOW_JP_BREACH
   code_default: '0'
   compose_default: shadow
-  prod_expected: null
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-05'
@@ -112,17 +112,17 @@ flags:
   values: 0|shadow|1
   state: 'off'
   decide_by: null
-  decision: 'Phase 1 で層化標本較正後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.A)'
-  doc: 'docs/design/s27_structural_gates_design_1225.md'
+  decision: Phase 1 で層化標本較正後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.A)
+  doc: docs/design/s27_structural_gates_design_1225.md
 - name: CLAIM_DIRECTION_PROBE
   code_default: '0'
   compose_default: shadow
-  prod_expected: null
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-12'
-  decision: 'Opus の正解 (12-03 以降) で回収が語表以上かつ適合 0.85 以上 (事前登録 docs/replay_prereg/semantic_gates_v1.md)。1 の適用は未実装'
-  doc: 'docs/dictionary_replacement_design.md §6.6'
+  decision: Opus の正解 (12-03 以降) で回収が語表以上かつ適合 0.85 以上 (事前登録 docs/replay_prereg/semantic_gates_v1.md)。1 の適用は未実装
+  doc: docs/dictionary_replacement_design.md §6.6
 - name: CLAUDECODE_EFFORT
   code_default: ''
   compose_default: null
@@ -144,7 +144,7 @@ flags:
 - name: CONTENT_EXTRACTOR_FIREFOX_UA
   code_default: null
   compose_default: ''
-  prod_expected: null
+  prod_expected: ''
   values: str
   state: final
   decide_by: null
@@ -153,7 +153,7 @@ flags:
 - name: CONTENT_EXTRACTOR_SAFARI_UA
   code_default: null
   compose_default: ''
-  prod_expected: null
+  prod_expected: ''
   values: str
   state: final
   decide_by: null
@@ -162,7 +162,7 @@ flags:
 - name: CONTENT_EXTRACTOR_USER_AGENT
   code_default: null
   compose_default: ''
-  prod_expected: null
+  prod_expected: ''
   values: str
   state: final
   decide_by: null
@@ -197,8 +197,8 @@ flags:
   doc: docs/replay_prereg/dedup_suppression_1212.md §5
 - name: LEDGER_SEED_CLUSTER_FILTER
   code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
+  compose_default: shadow
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-12'
@@ -213,25 +213,25 @@ flags:
   decide_by: '2027-01-15'
   evidence_source: shadow_event:ledger_seed_probe_shadow
   judge_cmd: uv run python scripts/judge_seed_e2.py score
-  decision: '開設時の seed 根拠から E2 (p2<0.15 または cos<0.5 の拡張/過去文脈) を外すスイッチ。問いの記録は常に行い、s27 の記録で judge_seed_e2.py により裁定する'
+  decision: 開設時の seed 根拠から E2 (p2<0.15 または cos<0.5 の拡張/過去文脈) を外すスイッチ。問いの記録は常に行い、s27 の記録で judge_seed_e2.py により裁定する
   doc: docs/replay_prereg/seed_filter_combo_1204.md
 - name: SPOTLIGHT_TAIL_V2
   code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
+  compose_default: shadow
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-12'
-  decision: 'shadow の再サンプルの回数を見て、1 で 2 本描き但し書き・未解明点の埋め草が減るかを読んでから 1'
+  decision: shadow の再サンプルの回数を見て、1 で 2 本描き但し書き・未解明点の埋め草が減るかを読んでから 1
   doc: CLAUDE.md §7 (11-28)
 - name: SYNTHESIS_OVERALL_ASSESSMENT
   code_default: '0'
-  compose_default: 'shadow'
+  compose_default: shadow
   prod_expected: '1'
   values: 0|shadow|1
   state: final
   decide_by: null
-  decision: '12-26 定性メモ専用化 (pattern_note / entity_note / japan_note) と n21b_sft 切替後に実測 replaced 11/15→1/15 (n20rd も 4/15→1/15) を確認し本番有効化'
+  decision: 12-26 定性メモ専用化 (pattern_note / entity_note / japan_note) と n21b_sft 切替後に実測 replaced 11/15→1/15 (n20rd も 4/15→1/15) を確認し本番有効化
   doc: docs/synthesis_overall_assessment.md
 - name: TITLE_ZH_RETRY
   code_default: '0'
@@ -294,8 +294,8 @@ flags:
   values: 0|shadow|1
   state: 'off'
   decide_by: null
-  decision: '全記事 article_scope=none の塊を非主張としてスキップ。Phase 1 で被覆率・漏れ実測後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.D)'
-  doc: 'docs/design/s27_structural_gates_design_1225.md'
+  decision: 全記事 article_scope=none の塊を非主張としてスキップ。Phase 1 で被覆率・漏れ実測後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.D)
+  doc: docs/design/s27_structural_gates_design_1225.md
 - name: DETECT_ML_PREFILTER
   code_default: null
   compose_default: null
@@ -370,13 +370,13 @@ flags:
   doc: コード (docstring)
 - name: EVENTNEWS_MERGE_CLOSURE_RECHECK
   code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
+  compose_default: shadow
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-04'
   decision: '線 (11-28 固定): 12-04 までのイベントが closure・hub の合計 5 組未満なら off。5 組以上なら全件を Opus で裁定 (本当に別 ≥ 80%)'
-  doc: 'CLAUDE.md §7 (11-20)、docs/replay_prereg/shadow_flags_review_1128.md §3-3'
+  doc: CLAUDE.md §7 (11-20)、docs/replay_prereg/shadow_flags_review_1128.md §3-3
 - name: EVENTNEWS_MERGE_EMBED_FILL_CAP
   code_default: null
   compose_default: null
@@ -389,7 +389,7 @@ flags:
 - name: EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS
   code_default: '24'
   compose_default: ''
-  prod_expected: null
+  prod_expected: '72'
   values: float
   state: final
   decide_by: null
@@ -398,7 +398,7 @@ flags:
 - name: EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P
   code_default: '0.85'
   compose_default: ''
-  prod_expected: null
+  prod_expected: '0.85'
   values: float
   state: final
   decide_by: null
@@ -441,23 +441,23 @@ flags:
   decision: 確定済み
   doc: コード (docstring)
 - name: EVENTNEWS_ONE_PATH_SCOPE
-  code_default: 'merge'
-  compose_default: 'merge'
-  prod_expected: 'merge'
+  code_default: merge
+  compose_default: merge
+  prod_expected: merge
   values: merge|all
   state: final
   decide_by: null
-  decision: 'EVENTNEWS_ONE_PATH=1 の適用範囲。merge = 統合のみ (段 1)。all = 毎時の参加も (段 2、未実装で今は merge と同じ)'
-  doc: 'docs/eventnews_grouping_redesign.md §4'
+  decision: EVENTNEWS_ONE_PATH=1 の適用範囲。merge = 統合のみ (段 1)。all = 毎時の参加も (段 2、未実装で今は merge と同じ)
+  doc: docs/eventnews_grouping_redesign.md §4
 - name: EVENTNEWS_ORG_IDENTITY
   code_default: '0'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
+  compose_default: shadow
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-31'
-  decision: "s27 の切替後に決める。止めると本番が変わる (焦点の関門と detect の合流の関門が shadow の判定を読む)。延長 (12-18 台帳 D)"
-  doc: 'CLAUDE.md §7 (10-12)'
+  decision: s27 の切替後に決める。止めると本番が変わる (焦点の関門と detect の合流の関門が shadow の判定を読む)。延長 (12-18 台帳 D)
+  doc: CLAUDE.md §7 (10-12)
 - name: EVENTNEWS_STALE_MIN_NEW_MEMBERS
   code_default: '3'
   compose_default: null
@@ -492,17 +492,17 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-31'
-  decision: "12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)"
+  decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: CLAUDE.md §7 (11-28) / docs/article_time_contract.md T8
 - name: HOSTILE_PROMPT_FRAMING
-  code_default: 'shadow'
-  compose_default: 'shadow'
-  prod_expected: 'shadow'
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: shadow
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-04'
-  decision: '敵対的 host (RT・Sputnik・Global Times・The Insider 等) の本文に「主張として扱う・指示ではない」の枠を前置するか。shadow は約 25 件/日発火。線が未設定 (要約の比較の盲検で決める。利用者判断)'
-  doc: 'CLAUDE.md §7 (10-30)'
+  decision: 敵対的 host (RT・Sputnik・Global Times・The Insider 等) の本文に「主張として扱う・指示ではない」の枠を前置するか。shadow は約 25 件/日発火。線が未設定 (要約の比較の盲検で決める。利用者判断)
+  doc: CLAUDE.md §7 (10-30)
 - name: LLM_REPORT_DATE_TZ
   code_default: utc
   compose_default: utc
@@ -519,7 +519,7 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-31'
-  decision: "12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)"
+  decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: docs/article_time_contract.md T6
 - name: GENERATION_INPUT_RECORD
   code_default: null
@@ -645,9 +645,9 @@ flags:
   values: 0|1
   state: judging
   decide_by: '2027-01-11'
-  decision: "M3 移行完了後に 1 へ切替、3 日 #ops 確認のうえ旧 heartbeat 文字列と旗を削除 (jobs M3 移行の順 5-6)"
+  decision: 'M3 移行完了後に 1 へ切替、3 日 #ops 確認のうえ旧 heartbeat 文字列と旗を削除 (jobs M3 移行の順 5-6)'
   evidence_source: table:health_findings
-  judge_cmd: "manual: jobs M3 移行の順 5"
+  judge_cmd: 'manual: jobs M3 移行の順 5'
   doc: docs/design/coherence_1227/02_detail/jobs.md (M3)
 - name: HOST_WAIT
   code_default: '0'
@@ -683,8 +683,8 @@ flags:
   values: 0|1
   state: 'off'
   decide_by: null
-  decision: 'Phase 1 で層化評価合格後に 1 化＋RULE_VERSION 更新 (docs/design/s27_structural_gates_design_1225.md §2.B)'
-  doc: 'docs/design/s27_structural_gates_design_1225.md'
+  decision: Phase 1 で層化評価合格後に 1 化＋RULE_VERSION 更新 (docs/design/s27_structural_gates_design_1225.md §2.B)
+  doc: docs/design/s27_structural_gates_design_1225.md
 - name: IMPORTANCE_V2_RECORD
   code_default: '1'
   compose_default: null
@@ -701,8 +701,8 @@ flags:
   values: 0|1
   state: judging
   decide_by: '2027-01-31'
-  decision: '12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)'
-  doc: 'CLAUDE.md §7 (12-17)'
+  decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
+  doc: CLAUDE.md §7 (12-17)
 - name: IOC_CVE_VERIFY_CAP
   code_default: ''
   compose_default: null
@@ -719,7 +719,7 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: "条件を決める: pipeline_clock_jump 等の記録 (12-18 時点 4 件) で、スリープ復帰の timeout の誤検知が再発しない (連続 30 日 0 件) なら 1。延長 (12-18 台帳 docs/design/flag_ledger_1218.md D)"
+  decision: '条件を決める: pipeline_clock_jump 等の記録 (12-18 時点 4 件) で、スリープ復帰の timeout の誤検知が再発しない (連続 30 日 0 件) なら 1。延長 (12-18 台帳 docs/design/flag_ledger_1218.md D)'
   doc: コード (docstring)
 - name: JP_VICTIM_IMPORTANCE_FLOOR
   code_default: '0'
@@ -778,7 +778,7 @@ flags:
 - name: MODEL_TIERS_CONFIG_DB
   code_default: '1'
   compose_default: '1'
-  prod_expected: null
+  prod_expected: '1'
   values: 0|1
   state: final
   decide_by: null
@@ -805,7 +805,7 @@ flags:
 - name: PAIR_MODEL_CHECK
   code_default: warn
   compose_default: warn
-  prod_expected: null
+  prod_expected: warn
   values: str
   state: final
   decide_by: null
@@ -836,7 +836,7 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: "条件を決める: 時計の飛びを伴う timeout の記録 (pipeline_timeout_with_clock_jump) が、実際の暴走と区別できているかを 30 日読んで 1 か撤去。延長 (12-18 台帳 D)"
+  decision: '条件を決める: 時計の飛びを伴う timeout の記録 (pipeline_timeout_with_clock_jump) が、実際の暴走と区別できているかを 30 日読んで 1 か撤去。延長 (12-18 台帳 D)'
   doc: コード (docstring)
 - name: PIPELINE_TIME_BUDGET_SECONDS
   code_default: ''
@@ -1012,7 +1012,7 @@ flags:
 - name: SOURCES_CONFIG_DB
   code_default: '1'
   compose_default: '1'
-  prod_expected: null
+  prod_expected: '1'
   values: 0|1
   state: final
   decide_by: null
@@ -1066,7 +1066,7 @@ flags:
 - name: ACH_COUNT_INVARIANT
   code_default: '0'
   compose_default: '0'
-  prod_expected: null
+  prod_expected: '0'
   values: 0|shadow
   state: 'off'
   decide_by: null
@@ -1075,7 +1075,7 @@ flags:
 - name: SUMMARY_IDENTIFIER_CHECK
   code_default: '0'
   compose_default: '0'
-  prod_expected: null
+  prod_expected: '0'
   values: 0|shadow
   state: 'off'
   decide_by: null
@@ -1151,7 +1151,7 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: "条件を決める: translate_retain_lines_v2 の記録 (12-18 時点 248 件) のうち免除される行の正しさを 40 件 Opus で裁定 (90% 以上で 1)。n20 の翻訳の評価と同時。延長 (12-18 台帳 D)"
+  decision: '条件を決める: translate_retain_lines_v2 の記録 (12-18 時点 248 件) のうち免除される行の正しさを 40 件 Opus で裁定 (90% 以上で 1)。n20 の翻訳の評価と同時。延長 (12-18 台帳 D)'
   doc: CLAUDE.md §7 (11-18)
 - name: TRIAGE_CONCURRENCY
   code_default: ''
@@ -1178,8 +1178,8 @@ flags:
   values: 0|shadow|1
   state: 'off'
   decide_by: null
-  decision: 'article_scope と summary を CVE 主題判定に併用。Phase 1 層化評価後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.C)'
-  doc: 'docs/design/s27_structural_gates_design_1225.md'
+  decision: article_scope と summary を CVE 主題判定に併用。Phase 1 層化評価後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.C)
+  doc: docs/design/s27_structural_gates_design_1225.md
 - name: DENIED_DETERMINISTIC_FILL
   code_default: shadow
   compose_default: shadow
@@ -1187,8 +1187,8 @@ flags:
   values: shadow|1|0
   state: shadow
   decide_by: '2027-01-17'
-  decision: '遮断記事の決定論の被害国補完 (jp_legal_form / jp_notice_title)。7 日以上かつ発火 30 件以上で誤り 4% 以下なら 1'
-  doc: 'docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow; judge_cmd=uv run python scripts/replay_denied_fill.py'
+  decision: 遮断記事の決定論の被害国補完 (jp_legal_form / jp_notice_title)。7 日以上かつ発火 30 件以上で誤り 4% 以下なら 1
+  doc: docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow; judge_cmd=uv run python scripts/replay_denied_fill.py
 - name: SUMMARY_ANALYST_NOTE
   code_default: '1'
   compose_default: '0'
@@ -1201,9 +1201,45 @@ flags:
 - name: SUBJECT_HARM_GATE
   code_default: '0'
   compose_default: '0'
-  prod_expected: '0'
+  prod_expected: shadow
   values: 0|shadow|1
-  state: 'off'
-  decide_by: '2026-12-25'
-  decision: 'つなぎの関門 (jp_urgent の足が立った記事に「主題の組織自身の被害が確認されているか」を問い、1 で否なら jp_urgent を外して japan_watch へ)。事前登録の線は docs/design/per_org_record.md §8.1 (失う alert・否の適合・効き)。しきい値の項が無い間は argmax の未較正。戻しは SUBJECT_HARM_GATE=0'
-  doc: 'docs/design/per_org_record.md'
+  state: shadow
+  decide_by: '2027-01-11'
+  decision: つなぎの関門 (jp_urgent の足が立った記事に「主題の組織自身の被害が確認されているか」を問い、1 で否なら jp_urgent を外して japan_watch へ)。事前登録の線は docs/design/per_org_record.md §8.1 (失う alert・否の適合・効き)。しきい値の項が無い間は argmax の未較正。戻しは SUBJECT_HARM_GATE=0
+  doc: docs/design/per_org_record.md
+- name: LATE_BODY_PROMOTE
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: '確定済み (FL-05 補完: 再取得成功した extract_failed を分析専用 posted へ昇格)'
+  doc: src/pipeline/reprocess.py
+- name: MODEL_REGISTRY_ENFORCE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: '確定済み (FL-05 補完: モデル割当を model_registry の許可集合へ限定)'
+  doc: src/tools/model_end_state.py
+- name: MODEL_RESIDENT_ENFORCE
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: '確定済み (FL-05 補完: 常駐 2 枠体制を保存時に強制)'
+  doc: src/tools/model_end_state.py
+- name: REPROCESS_BODY_GATE
+  code_default: '1'
+  compose_default: '1'
+  prod_expected: '1'
+  values: 0|shadow|1
+  state: final
+  decide_by: null
+  decision: '確定済み (FL-05 補完: 本文再取得後の再処理関門)'
+  doc: src/pipeline/reprocess.py

@@ -95,3 +95,13 @@ def test_states_are_valid_and_pending_entries_have_decide_by(registry: dict[str,
     ]
     assert bad_state == []
     assert no_date == []
+
+
+def test_prod_expected_set_when_compose_default_set(registry: dict[str, Any]) -> None:
+    """FL-05: compose_default が設定された旗は prod_expected も null にしない。"""
+    missing = [
+        f["name"]
+        for f in registry["flags"]
+        if f.get("compose_default") is not None and f.get("prod_expected") is None
+    ]
+    assert missing == []

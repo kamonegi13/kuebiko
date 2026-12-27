@@ -33,6 +33,7 @@ class FlagEntry:
     state: str
     decide_by: date | None
     prod_expected: str | None
+    compose_default: str | None = None
 
 
 def load_registry(path: Path = REGISTRY_PATH) -> tuple[FlagEntry, ...]:
@@ -42,20 +43,37 @@ def load_registry(path: Path = REGISTRY_PATH) -> tuple[FlagEntry, ...]:
     for raw in data["flags"]:
         decide_by = raw.get("decide_by")
         prod = raw.get("prod_expected")
+        comp = raw.get("compose_default")
         entries.append(
             FlagEntry(
                 name=str(raw["name"]),
                 state=str(raw["state"]),
                 decide_by=date.fromisoformat(str(decide_by)) if decide_by else None,
                 prod_expected=None if prod is None else str(prod),
+                compose_default=None if comp is None else str(comp),
             )
         )
     return tuple(entries)
 
 
+def effective_actual(entry: FlagEntry, environ: Mapping[str, str]) -> str | None:
+    """実環境の値 (未設定・空文字は compose_default にフォールバック、FL-05)。"""
+    raw = environ.get(entry.name)
+    if raw is not None and raw != "":
+        return raw
+    return entry.compose_default
+
+
+def effective_expected(entry: FlagEntry) -> str | None:
+    """期待値 (prod_expected が非 None ならそれ、無ければ compose_default)。"""
+    if entry.prod_expected is not None:
+        return entry.prod_expected
+    return entry.compose_default
+
+
 def find_value_drift(entries: tuple[FlagEntry, ...], environ: Mapping[str, str]) -> list[str]:
-    """実環境の値が prod_expected と違う旗の名前 (未設定は None として比べる)。"""
-    return sorted(e.name for e in entries if environ.get(e.name) != e.prod_expected)
+    """実環境の値が prod_expected と違う旗の名前 (空文字は未設定扱い、FL-05)。"""
+    return sorted(e.name for e in entries if effective_actual(e, environ) != effective_expected(e))
 
 
 def find_overdue(entries: tuple[FlagEntry, ...], *, today: date) -> list[str]:
@@ -67,7 +85,9 @@ def find_overdue(entries: tuple[FlagEntry, ...], *, today: date) -> list[str]:
     )
 
 
-def _names(names: list[str]) -> str:
+def _names(names: list[str], *, truncate: bool = True) -> str:
+    if not truncate:
+        return ", ".join(names)
     shown = ", ".join(names[:_MAX_NAMES])
     extra = len(names) - _MAX_NAMES
     return shown + (f" …他 {extra} 件" if extra > 0 else "")
@@ -78,9 +98,9 @@ def format_line(drift: list[str], overdue: list[str]) -> str:
         return "旗: 乖離なし"
     parts: list[str] = []
     if drift:
-        parts.append(f"本番値と registry のずれ {len(drift)} 件 ({_names(drift)})")
+        parts.append(f"本番値と registry のずれ {len(drift)} 件 ({_names(drift, truncate=False)})")
     if overdue:
-        parts.append(f"判定期日超過 {len(overdue)} 件 ({_names(overdue)})")
+        parts.append(f"判定期日超過 {len(overdue)} 件 ({_names(overdue, truncate=False)})")
     return "⚠️旗: " + " / ".join(parts)
 
 
