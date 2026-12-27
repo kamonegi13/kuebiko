@@ -23,6 +23,11 @@ class TruncationProbe:
     salvaged: bool = False
     #: 印を付けられるクライアントが応答を返したか (False = 外部など、信号が無い)
     observed: bool = False
+    #: LM-01: 最後の応答の生文字数と空白文字数 (summary_output_shape 計測用)
+    output_chars: int = 0
+    whitespace_chars: int = 0
+    #: 見張り区間内の応答回数
+    calls: int = 0
 
     @property
     def truncated(self) -> bool:
@@ -46,6 +51,14 @@ def note_observed() -> None:
     probe = _PROBE.get()
     if probe is not None:
         probe.observed = True
+        probe.calls += 1
+
+
+def note_response_stats(output_chars: int, whitespace_chars: int) -> None:
+    probe = _PROBE.get()
+    if probe is not None:
+        probe.output_chars = output_chars
+        probe.whitespace_chars = whitespace_chars
 
 
 def note_hit_cap() -> None:
@@ -64,6 +77,7 @@ __all__ = [
     "TruncationProbe",
     "note_hit_cap",
     "note_observed",
+    "note_response_stats",
     "note_salvaged",
     "watch_truncation",
 ]
