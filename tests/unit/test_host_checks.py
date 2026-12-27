@@ -589,3 +589,56 @@ def test_log_trim_keeps_inode(tmp_path: Path) -> None:
     trimmed = log.read_bytes()
     assert len(trimmed) == 50
     assert trimmed.endswith(b"TAIL-MARKER-1234567890")
+
+
+def test_build_host_line_summarizes_checks(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+
+    from src.ui.services.source_health import build_host_line
+
+    now = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
+    now_ep = int(now.timestamp())
+    p = tmp_path / "checks.json"
+
+    # Missing file -> warning
+    line_missing = build_host_line(checks_path=p, now=now)
+    assert line_missing is not None and "⚠️" in line_missing
+
+    # Stale (>30m) -> warning
+    p.write_text(json.dumps({"checked_at_epoch": now_ep - 3600, "checks": {}}), encoding="utf-8")
+    line_stale = build_host_line(checks_path=p, now=now)
+    assert line_stale is not None and "更新停止" in line_stale
+
+    # Healthy -> normal
+    p.write_text(
+        json.dumps(
+            {
+                "checked_at_epoch": now_ep - 60,
+                "checks": {"docker": {"status": "ok"}, "disk": {"status": "ok"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert build_host_line(checks_path=p, now=now) == "ホスト監視: 正常"
+
+    # Warn/fail -> listed with warning mark
+    p.write_text(
+        json.dumps(
+            {
+                "checked_at_epoch": now_ep - 60,
+                "checks": {
+                    "docker": {"status": "ok"},
+                    "disk": {"status": "warn"},
+                    "backup": {"status": "fail"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    line_bad = build_host_line(checks_path=p, now=now)
+    assert (
+        line_bad is not None
+        and "⚠️" in line_bad
+        and "disk=warn" in line_bad
+        and "backup=fail" in line_bad
+    )

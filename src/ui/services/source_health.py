@@ -10,8 +10,10 @@ CISA KEV advisories が 6 週間無音でも全 run が succeeded だった実�
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository, SourceFetchHealth
@@ -332,6 +334,48 @@ def _build_standing_line() -> str | None:
         return None
 
 
+_HOST_CHECKS_PATH = Path("data/host_watchdog/checks.json")
+_HOST_WATCHDOG_STALE_SECONDS = 30 * 60
+
+
+def build_host_line(
+    *,
+    checks_path: Path = _HOST_CHECKS_PATH,
+    now: datetime | None = None,
+) -> str | None:
+    """ホスト監視 (data/host_watchdog/checks.json) の所見を heartbeat 向け 1 行にする (M4 移行7)。
+
+    M3 が入るまでの暫定表示。M3 導入後は ``src/ops/host_findings.py`` へ置き換える。
+    """
+    now_dt = datetime.now(UTC) if now is None else now.astimezone(UTC)
+    if not checks_path.is_file():
+        return "⚠️ホスト監視: checks.json 未生成"
+    try:
+        doc = json.loads(checks_path.read_text(encoding="utf-8"))
+        checked_at = int(doc.get("checked_at_epoch", 0))
+        checks = doc.get("checks") or {}
+    except Exception as e:  # noqa: BLE001 — heartbeat 本体を止めない
+        _log.warning("host_line_read_failed", error=type(e).__name__)
+        return "⚠️ホスト監視: checks.json 読込失敗"
+
+    age_s = int(now_dt.timestamp()) - checked_at
+    if checked_at <= 0 or age_s > _HOST_WATCHDOG_STALE_SECONDS:
+        age_m = max(0, age_s // 60)
+        return f"⚠️ホスト監視: 更新停止 ({age_m}分前)"
+
+    issues: list[str] = []
+    if isinstance(checks, dict):
+        for name, entry in checks.items():
+            if not isinstance(entry, dict):
+                continue
+            st = str(entry.get("status", ""))
+            if st in ("fail", "warn"):
+                issues.append(f"{name}={st}")
+    if not issues:
+        return "ホスト監視: 正常"
+    return "⚠️ホスト監視: " + ", ".join(issues[:6])
+
+
 def _enabled_rss_feeds() -> list[tuple[str, str]]:
     """enabled な RSS feed の (name, url) 一覧 (SSoT=DB config)。"""
     from src.sources import source_store
@@ -396,6 +440,7 @@ async def run_daily_heartbeat() -> None:
                 build_brief_silence_line(),
                 build_flag_drift_line(),
                 build_site_freshness_line(),
+                build_host_line(),
             ),
         )
         from src.ui.services.ops_notify import post_ops_message
