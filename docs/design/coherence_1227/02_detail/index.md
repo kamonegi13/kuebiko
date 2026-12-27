@@ -207,19 +207,19 @@
 | RP-01 | main のテストが赤い | HIGH・M | M12 の隔離 |  | [repo](repo.md) (済: 9fe4be33, e9827b18, 321162ce) |
 | RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) (済: 9ee01807, 配備済 2026-12-27) |
 | RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) (済: 9550abf6, 配備済 2026-12-27) |
-| RP-04 | 自動の関門が無い | HIGH・M | RP-01, 05-08 | 要 | [repo](repo.md) |
+| RP-04 | 自動の関門が無い | HIGH・M | RP-01, 05-08 | 要 | [repo](repo.md) (済: da6e9e4e, hooksPath 有効化 2026-12-27; CI 緑確認中) |
 | RP-05 | テストが外部と通信する | MEDIUM・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
 | RP-06 | テストが git 管理外の data に依存 | MEDIUM・S | なし |  | [repo](repo.md) (済: d830eb0a) |
-| RP-07 | mypy 33 件 | MEDIUM・S | RP-01 |  | [repo](repo.md) |
-| RP-08 | ruff と format の残り | LOW・S | なし |  | [repo](repo.md) |
-| RP-09 | frontend の不安定な test と未使用の依存 | LOW・S | なし |  | [repo](repo.md) |
+| RP-07 | mypy 33 件 | MEDIUM・S | RP-01 |  | [repo](repo.md) (済: 1d9c8be1) |
+| RP-08 | ruff と format の残り | LOW・S | なし |  | [repo](repo.md) (済: 81c6987b) |
+| RP-09 | frontend の不安定な test と未使用の依存 | LOW・S | なし |  | [repo](repo.md) (済: fddfea70, 7173aafb, 配備済 2026-12-27) |
 | RP-10 | AGENTS.md に誤りがある | HIGH・M | FL-02, host M4 |  | [repo](repo.md) |
 | RP-11 | AGENTS.md が長い | MEDIUM・M | RP-10 | 要 | [repo](repo.md) |
 | RP-12 | 置き換えた物が残る | MEDIUM・M | 各台帳 |  | [repo](repo.md) |
 | RP-13 | ブランチ 86・worktree 64 | MEDIUM・S | RP-04 の後 | 要 | [repo](repo.md) |
 | RP-14 | 使われていない script | LOW・M | RP-01, M11 の script 検査 | 要 | [repo](repo.md) |
 | RP-15 | 文書の状態が実装と違う・リンク切れ | LOW・S | なし |  | [repo](repo.md) |
-| RP-16 | push 前の検査の対象語が公開済みの 2 ファイルにある | HIGH・S | なし | 要 | [repo](repo.md) |
+| RP-16 | push 前の検査の対象語が公開済みの 2 ファイルにある | HIGH・S | なし | 要 | [repo](repo.md) (済: 5fd7fda9) |
 | RP-17 | home の path が 2 行 | LOW・S | なし |  | [repo](repo.md) (済: 1235a754) |
 | RP-18 | 本体 checkout の未追跡ファイル | LOW・S | なし | 要 | [repo](repo.md) |
 | RP-19 | 大きいファイル | LOW・S | M11 gates |  | [repo](repo.md) |
