@@ -74,10 +74,9 @@ def test_dry_run_and_apply_resolve_gi_prompt_and_skip_ambiguous(tmp_path: Path) 
     run_id = repo.start_run(
         RunRecord(
             pipeline="test",
-            trigger="manual",
             dry_run=False,
             status="running",
-            started_at=datetime(2026, 12, 27, 9, 0, tzinfo=UTC).isoformat(),
+            started_at=datetime(2026, 12, 27, 9, 0, tzinfo=UTC),
         )
     )
     _seed_article(repo, run_id, "a1", "News Title", "NewsFeed")

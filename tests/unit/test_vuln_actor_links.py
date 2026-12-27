@@ -47,7 +47,9 @@ def test_prefers_subject_over_mention_and_excludes_defenders() -> None:
         ],
     )
 
-    out = build_actor_links_for_cves(con, {"cve-2026-123903"}, adversaries=adv)
+    out = build_actor_links_for_cves(
+        con, {"cve-2026-123903"}, adversaries={k: (v[0], v[1]) for k, v in adv.items()}
+    )
     items = out["CVE-2026-123903"]
     assert [(x["actor_id"], x["basis"], x["count"]) for x in items] == [
         ("armory_castle", "subject", 2),

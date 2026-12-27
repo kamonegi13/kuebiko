@@ -112,7 +112,6 @@ class TestArticleTypeVictimOrgContract:
         msg = BriefingMessage(
             title="Weekly roundup",
             summary="Summary",
-            url="https://example.invalid/r",
             category="breach",
             importance="medium",
             metadata={"article_type": article_type, "victim_orgs": ["Acme Corp"]},
@@ -136,7 +135,6 @@ class TestArticleTypeVictimOrgContract:
         msg = BriefingMessage(
             title="Acme Corp breached",
             summary="Summary",
-            url="https://example.invalid/b",
             category="breach",
             importance="high",
             metadata={"article_type": "breaking", "victim_orgs": ["Acme Corp"]},

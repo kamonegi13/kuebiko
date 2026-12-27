@@ -19,7 +19,7 @@ _POST = {
 }
 
 
-def _body(*posts: dict) -> bytes:
+def _body(*posts: dict[str, object]) -> bytes:
     return json.dumps(list(posts)).encode()
 
 

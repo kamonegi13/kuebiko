@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import inspect
 
+import pytest
+
 from src.ui.api.pir import list_pir_options, list_pirs, pir_api
 
 
@@ -51,7 +53,9 @@ class TestListStampedeGuard:
         after_lock = src.split("_LIST_LOCK")[1]
         assert "_LIST_CACHE.get" in after_lock
 
-    def test_list_stale_while_revalidate_returns_immediately(self, monkeypatch) -> None:
+    def test_list_stale_while_revalidate_returns_immediately(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """期限切れキャッシュは即座に返却し、裏スレッドで 1 本だけ更新する。"""
         import threading
         import time

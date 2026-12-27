@@ -99,7 +99,8 @@ def test_output_shape_log_has_no_text(monkeypatch: pytest.MonkeyPatch) -> None:
     assert logged["raw_chars"] == 500
     assert logged["ws_ratio"] == 0.1
     assert logged["n_mitre_evidence"] == 1
-    assert int(logged["len_mitre_evidence"]) > 0  # type: ignore[arg-type]
+    len_me = logged["len_mitre_evidence"]
+    assert isinstance(len_me, int) and len_me > 0
 
     serialized = json.dumps(logged, ensure_ascii=False)
     for secret in secret_tokens:

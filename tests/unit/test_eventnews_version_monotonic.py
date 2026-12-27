@@ -14,6 +14,7 @@ from src.eventnews.models import (
     VERSION_CAP,
     EventNewsDraft,
     FactItem,
+    GateResult,
     ItemState,
     MemberArticle,
 )
@@ -150,7 +151,7 @@ async def test_generate_pending_after_merge_reset_appends_max_plus_one(
         bluf="bluf",
         facts=[FactItem(text="f", section="what", paragraph=1, source_index=1)],
     )
-    gate = identifier_gate.GateResult(
+    gate = GateResult(
         draft=draft,
         dropped_lines=0,
         repaired_ids=0,

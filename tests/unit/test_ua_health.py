@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from src.storage.run_history import RunHistoryRepository, RunRecord
+from src.tools.user_agent import format_firefox_ua
 from src.ui.services import ua_health
 
 
@@ -283,8 +284,8 @@ async def test_updates_firefox_ua_when_newer_stable_exists(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Firefox 安定版が現行より新しく canary で悪化しなければ独立キーを更新する。"""
-    old_ff = ua_health.format_firefox_ua(155)
-    new_ff = ua_health.format_firefox_ua(162)
+    old_ff = format_firefox_ua(155)
+    new_ff = format_firefox_ua(162)
     chrome = ua_health._chrome_ua(160)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -323,7 +324,7 @@ async def test_rejects_firefox_update_when_canary_degrades(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Firefox 候補が現行より canary で劣る場合は更新しない。"""
-    old_ff = ua_health.format_firefox_ua(155)
+    old_ff = format_firefox_ua(155)
     chrome = ua_health._chrome_ua(160)
 
     def handler(request: httpx.Request) -> httpx.Response:

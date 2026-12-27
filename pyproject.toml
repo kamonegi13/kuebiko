@@ -92,7 +92,7 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = ["discord_webhook", "apscheduler.*", "playwright.*", "transformers", "mlx_lm.*", "stix2validator", "stix2validator.*", "jsonschema", "sklearn.*"]
+module = ["discord_webhook", "apscheduler.*", "playwright.*", "mlx_lm.*", "stix2validator", "stix2validator.*", "jsonschema", "sklearn.*", "torch", "torch.*"]
 ignore_missing_imports = true
 
 
@@ -106,15 +106,9 @@ module = [
     "backfill_intent",
     "backfill_summary_embeddings",
     "detect_arms",
-    "detect_judge",
     "detect_judge_core",
-    "detect_r18",
     "detect_r18_core",
-    "detect_closure",
     "detect_closure_core",
-    "adjudication_cache",
-    "b5_opus_confirm",
-    "detect_attest",
     "detect_common",
     "detect_snapshot",
     "backfill_axes",
@@ -125,9 +119,11 @@ module = [
     "eval_goldset",
     "export_mirror",
     "m3b_routing_replay",
+    "sft_gate_guard",
     "sft_gate_n20_schemas",
     "sft_quality_gate",
     "summarizer_diff_contract",
+    "train_dpo",
     "verify_prompt_cutover",
     "verify_summarizer_rubric",
     "post_switch_check",
