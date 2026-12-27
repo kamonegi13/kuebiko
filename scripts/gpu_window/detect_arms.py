@@ -230,7 +230,7 @@ async def run_once(
     timeout_s: float = RUN_TIMEOUT_S,
 ) -> dict[str, Any]:
     """1 (窓, run, 腕)。例外・タイムアウトは ok=False + 型名で記録し、空の成功にしない。"""
-    from src.assessment.detect_step import decide_detect, shadow_records
+    from src.assessment.detect_step import decide_detect
 
     os.environ.update(dc.arm_env(arm))
     counters = {"ml_shadow_write_blocked": 0}
@@ -251,9 +251,6 @@ async def run_once(
             decision = await asyncio.wait_for(decide_detect(ctx), timeout=timeout_s)
             detect_s = time.monotonic() - started
             shadow: list[Any] = []
-            if arm.name == "current":
-                left = max(1.0, timeout_s - detect_s)
-                shadow = await asyncio.wait_for(shadow_records(ctx), timeout=left)
             failures = spy.failures()
         rec.update(summarize_decision(window, decision, arm, shadow))
         rec.update(ok=True, detect_s=round(detect_s, 2))
