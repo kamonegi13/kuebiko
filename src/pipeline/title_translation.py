@@ -18,6 +18,7 @@ from src.logging_config import get_logger
 from src.pipeline.summary import TITLE_JA_MAX, SummaryOutput, _has_japanese_kana
 from src.tools.chinese_text import looks_chinese
 from src.tools.llm_client import LLMClient
+from src.tools.llm_truncation import watch_truncation
 
 _log = get_logger(__name__)
 
@@ -196,11 +197,15 @@ async def ensure_japanese_title(
         event_prefix = "title_via_n_retry"
 
     try:
-        resp = await target_llm.generate(
-            prompt, temperature=0.0, max_tokens=_MAX_TOKENS, think=False
-        )
+        with watch_truncation() as probe:
+            resp = await target_llm.generate(
+                prompt, temperature=0.0, max_tokens=_MAX_TOKENS, think=False
+            )
     except Exception as e:  # noqa: BLE001 — 見出しの作り直しの失敗で要約全体は落とさない
         _log.warning(f"{event_prefix}_failed", article_id=article_id, error=type(e).__name__)
+        return summary
+    if probe.truncated:
+        _log.warning(f"{event_prefix}_capped", article_id=article_id, max_tokens=_MAX_TOKENS)
         return summary
     fixed = _clean_line(resp.text)
     if not _is_valid_ja_title(fixed):

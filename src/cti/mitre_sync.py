@@ -35,6 +35,7 @@ from src.cti.actor_editor import load_actors_raw, render_actors_yaml
 from src.cti.generic_alias_words import is_generic_alias
 from src.logging_config import get_logger
 from src.tools.llm_client import LLMClient, LLMError
+from src.tools.llm_truncation import watch_truncation
 
 _log = get_logger(__name__)
 
@@ -617,15 +618,19 @@ async def translate_summary(llm: LLMClient, text: str) -> str:
     if not text.strip():
         return text
     try:
-        resp = await llm.generate(
-            prompt=f"次の脅威アクター解説を日本語に翻訳してください:\n\n{text}",
-            system=TRANSLATE_SYSTEM_PROMPT,
-            temperature=0.2,
-            max_tokens=_TRANSLATE_MAX_TOKENS,
-            think=False,  # 翻訳は単純タスク。thinking ブロックで本文圧迫されるのを防ぐ
-        )
+        with watch_truncation() as probe:
+            resp = await llm.generate(
+                prompt=f"次の脅威アクター解説を日本語に翻訳してください:\n\n{text}",
+                system=TRANSLATE_SYSTEM_PROMPT,
+                temperature=0.2,
+                max_tokens=_TRANSLATE_MAX_TOKENS,
+                think=False,  # 翻訳は単純タスク。thinking ブロックで本文圧迫されるのを防ぐ
+            )
     except LLMError as e:
         _log.warning("mitre_sync_translate_failed", error=str(e))
+        return text
+    if probe.truncated:
+        _log.warning("mitre_sync_translate_capped", max_tokens=_TRANSLATE_MAX_TOKENS)
         return text
     out = resp.text.strip()
     return out or text
