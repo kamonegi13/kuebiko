@@ -475,16 +475,6 @@ METRICS: tuple[FillMetric, ...] = (
         " WHERE g.gate = 'article_scope' AND g.subject_id = a.article_id)",
         None,
     ),
-    # RSS の繰り越し回数 (2026-11-28、RSS_LOOP_PRIORITY=shadow)。消費者は rss_loop_priority_shadow
-    # (エイジングの shadow の材料)。監視対象は**完全な沈黙**。旗が 0 の間は 0% が正常
-    FillMetric(
-        "rss_carryover",
-        "RSSの繰り越し回数",
-        "EXISTS (SELECT 1 FROM rss_carryover g"
-        " WHERE substr(CAST(g.last_seen_at AS TEXT), 1, 10)"
-        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
-        None,
-    ),
     # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。日の代理は記事の取り込み日。
     # 消費者は判定の切替の評価 (docs/eventnews_grouping_plan_v2.md §15)。監視対象は**完全な沈黙**
     # (問い・モデル JSON の断線)。旗が 0 の間は 0% が正常
