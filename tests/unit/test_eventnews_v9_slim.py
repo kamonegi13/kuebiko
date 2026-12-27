@@ -150,7 +150,10 @@ def test_extract_diff_candidates_finds_qty_date_cve_entity() -> None:
     assert "要旨:" in prompt and "抜粋:" in prompt and "CVE 記載差候補:" in prompt
 
 
-def test_filter_discrepancies_accepts_short_slim_anchor_and_drops_same_outlet() -> None:
+def test_filter_discrepancies_accepts_short_slim_anchor_and_drops_same_outlet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EVENTNEWS_CONFLICT_ROWS", "1")
     a = _member("a", "Example News", BODY_A)
     b = _member("b", "Other Wire", BODY_B)
     valid = DiscrepancyV8(
@@ -174,7 +177,10 @@ def test_filter_discrepancies_accepts_short_slim_anchor_and_drops_same_outlet() 
     assert kept2 == [] and dropped2 == 1 and counts2.get("same_outlet") == 1
 
 
-def test_check_discrepancies_skips_single_article_and_runs_for_two_outlets() -> None:
+def test_check_discrepancies_skips_single_article_and_runs_for_two_outlets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EVENTNEWS_CONFLICT_ROWS", "1")
     a = _member("a", "Example News", BODY_A)
     b = _member("b", "Other Wire", BODY_B)
     calls: list[str] = []
@@ -210,6 +216,68 @@ def test_check_discrepancies_skips_single_article_and_runs_for_two_outlets() -> 
     res = asyncio.run(check_discrepancies([a, b], llm))
     assert len(calls) == 1 and len(res) == 1
     assert discrepancy_check.DISCREPANCY_CHECK_MAX_TOKENS == 2048
+
+
+def _conflict_and_absence_rows() -> list[DiscrepancyV8]:
+    conflict = DiscrepancyV8(
+        text="影響顧客数が 1,200 件と 3,400 件で食い違う。",
+        kind="conflict",
+        source_a=1,
+        anchor_a="1,200 customers",
+        source_b=2,
+        anchor_b="3,400 customers",
+        subject="",
+        paragraph=1,
+        section="what",
+    )
+    absence = DiscrepancyV8(
+        text="どの記事も侵入経路を特定していない。",
+        kind="absence",
+        source_a=0,
+        anchor_a="1,200 customers",
+        source_b=0,
+        anchor_b="",
+        subject="",
+        paragraph=1,
+        section="what",
+    )
+    return [conflict, absence]
+
+
+def test_filter_discrepancies_drops_conflict_rows_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.delenv("EVENTNEWS_CONFLICT_ROWS", raising=False)
+    members = [_member("a", "Example News", BODY_A), _member("b", "Other Wire", BODY_B)]
+
+    # Act
+    kept, dropped, counts = filter_discrepancies(
+        _conflict_and_absence_rows(), members, {1: BODY_A, 2: BODY_B}
+    )
+
+    # Assert
+    assert [row.source_index for row in kept] == [0]
+    assert dropped == 1
+    assert counts == {"conflict_frozen": 1}
+
+
+def test_filter_discrepancies_keeps_conflict_rows_when_flag_is_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setenv("EVENTNEWS_CONFLICT_ROWS", "1")
+    members = [_member("a", "Example News", BODY_A), _member("b", "Other Wire", BODY_B)]
+
+    # Act
+    kept, dropped, counts = filter_discrepancies(
+        _conflict_and_absence_rows(), members, {1: BODY_A, 2: BODY_B}
+    )
+
+    # Assert
+    assert sorted(row.source_index for row in kept) == [0, 1]
+    assert dropped == 0
+    assert "conflict_frozen" not in counts
 
 
 def test_discrepancy_check_prefix_only_for_n21b(monkeypatch: pytest.MonkeyPatch) -> None:

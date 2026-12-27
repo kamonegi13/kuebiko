@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from src.cti.importance_v2 import importance_level
 from src.cti.source_basis import classify_source_tier
+from src.eventnews.discrepancy_view import split_absence_rows
 from src.eventnews.fidelity import draft_text, entity_gaps
 from src.storage.run_history import RunHistoryRepository
 from src.ui.api.articles_feed import RELATED_ENTITY_TYPE_ORDER
@@ -47,6 +48,8 @@ def _version_payload(repo: RunHistoryRepository, item_id: str) -> dict[str, Any]
         return None
     latest = versions[0]  # version DESC で返るので先頭が最新
     body = json.loads(latest.body_json) if latest.body_json else {}
+    # 「どの記事も特定していない」の行は食い違いではなく不明点として出す (v8 以降の版だけ)
+    conflicts, unknowns = split_absence_rows(latest.prompt_version, body)
     return {
         "version": latest.version,
         "generated_at": latest.generated_at.isoformat(),
@@ -57,9 +60,9 @@ def _version_payload(repo: RunHistoryRepository, item_id: str) -> dict[str, Any]
         # 2026-08-26 より前の版には無いので、既定は空配列。
         "key_points": body.get("key_points", []),
         "facts": body.get("facts", []),
-        "discrepancies": body.get("discrepancies", []),
+        "discrepancies": conflicts,
         "caveats": body.get("caveats", []),
-        "unknowns": body.get("unknowns", []),
+        "unknowns": unknowns,
         # 関門が黙って落とした量を読み手にも見せる (落下率の常設監視、§9)
         "dropped_lines": latest.dropped_lines,
         # 元記事の固有情報 (CVE・版・数値・ラテン文字の固有名) のうち要約に無いもの (2026-09-26)。

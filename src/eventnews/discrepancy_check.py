@@ -38,6 +38,7 @@ from src.eventnews.v8_rows import (
 )
 from src.tools.llm_client import LLMClient, LLMError
 from src.tools.llm_schema import require_all_properties
+from src.tools.n20_flags import eventnews_conflict_rows_on
 
 _log = structlog.get_logger(__name__)
 
@@ -48,6 +49,8 @@ _SUMMARY_CAP = 600
 _EXCERPT_CAP = 1800
 _MAX_HINTS = 12
 DISCREPANCY_CHECK_MAX_TOKENS = 2048
+#: conflict の行を旗で落としたときの記録名 (``eventnews_discrepancy_check`` ログの issues)
+CONFLICT_FROZEN = "conflict_frozen"
 
 
 class DiscrepancyCheckOutput(BaseModel):
@@ -191,12 +194,21 @@ def filter_discrepancies(
     *,
     subject_gate: EntityGate | None = None,
 ) -> tuple[list[FactItem], int, dict[str, int]]:
-    """``discrepancy_gate`` (12〜160 字・異媒体両側逐語) を通し、通過行を ``FactItem`` 化。"""
+    """``discrepancy_gate`` (12〜160 字・異媒体両側逐語) を通し、通過行を ``FactItem`` 化。
+
+    conflict の行は既定で落とす (``conflict_frozen``)。モデルが書かないことに頼らず、
+    仕組みで止める。``EVENTNEWS_CONFLICT_ROWS=1`` で従来どおり関門に通す。
+    """
     outlets = {i: m.feed_title for i, m in enumerate(selected, start=1)}
+    keep_conflict = eventnews_conflict_rows_on()
     kept: list[FactItem] = []
     counts: dict[str, int] = {}
     dropped = 0
     for row in rows:
+        if row.kind == "conflict" and not keep_conflict:
+            counts[CONFLICT_FROZEN] = counts.get(CONFLICT_FROZEN, 0) + 1
+            dropped += 1
+            continue
         findings = discrepancy_gate.discrepancy_findings(
             row,
             texts,

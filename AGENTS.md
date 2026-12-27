@@ -140,7 +140,7 @@ CrewAI 化 (エージェント協調) は現要件で明確な ROI がないた�
 > - **2 枠体制**: S 枠 = `kuebiko-sft:s27det28c` (fast・reasoning ティア、2026-12-25 版 61 で切替)、N 枠 = `kuebiko-sft:n21b_sft` (narrative ティア、2026-12-26 版 62 で切替)。常駐は `model_registry.RESIDENT_SLOTS` の 2 本。
 > - dialog = `claudecode:haiku` (外部。ローカルの受け皿 `fallback:dialog` = `gemma4:26b`)、embedding = `snowflake-arctic-embed2`。
 > - step ごとの上書き (`step:*`) は 0 個。翻訳・MITRE 和訳・非日本語見出し翻訳 (`TITLE_TRANSLATE_VIA_N=all`) は narrative ティア (`local_only`)。現値は `curl -s http://127.0.0.1:8001/api/v1/model-tiers` で確認する。
-> - 切替に伴う旗: `EVENTNEWS_SUBJECT_SCHEMA=1`・`EVENTNEWS_SPLIT_DISCREPANCY=1` (eventnews-v9-slim)。`discrepancy_check` は LLM 以外も含む別方式への切替まで暫定運用。状況総括 `overall_assessment.j2` は定性メモ専用 (`pattern_note` / `entity_note` / `japan_note`) へ分離し `gate_note()` 15/15 通過を確認。
+> - 切替に伴う旗: `EVENTNEWS_SUBJECT_SCHEMA=1`・`EVENTNEWS_SPLIT_DISCREPANCY=1` (eventnews-v9-slim)。`discrepancy_check` は LLM 以外も含む別方式への切替まで暫定運用。相違欄の `conflict` の行は関門が落とす (`EVENTNEWS_CONFLICT_ROWS` 既定 0、分離の経路だけ、2026-12-27。検出は次のモデルで測り直すまで出さない — [設計](docs/design/discrepancy_check_redesign_1226.md) §5.9)。状況総括 `overall_assessment.j2` は定性メモ専用 (`pattern_note` / `entity_note` / `japan_note`) へ分離し `gate_note()` 15/15 通過を確認。
 > - 戻し方: 設定の履歴 (key=model_tiers) で前の版 (`n20rd`) へ戻し、`EVENTNEWS_SPLIT_DISCREPANCY=0`・`EVENTNEWS_SUBJECT_SCHEMA=0` を戻す ([§2 切替手順](#llm-モデルの切替手順) の 5)。
 
 - **fast ティア (per-article 要約・翻訳 / triage / 分類系)**: 設計時の想定は Gemma 4 26B (MoE, active 4B)

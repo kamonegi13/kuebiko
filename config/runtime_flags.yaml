@@ -249,6 +249,15 @@ flags:
   decide_by: '2027-01-16'
   decision: 12-26 n21b_sft 切替に合わせて有効化 (eventnews-v9-slim + 2+ 記事専用 discrepancy_check へ分離)。discrepancy_check は LLM 以外も含む別方式への切替まで暫定運用
   doc: docs/design/kuebiko_holistic_pipeline_redesign_1225.md
+- name: EVENTNEWS_CONFLICT_ROWS
+  code_default: '0'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 12-27 新設。0 = 相違欄の conflict の行を関門で落とす (既定、EVENTNEWS_SPLIT_DISCREPANCY=1 の経路だけ)。ローカルの提案役・検証役が精度の線に届かず、検出は次のモデルで測り直すまで出さない。1 = 従来どおり残す
+  doc: docs/design/discrepancy_check_redesign_1226.md
 - name: DEEPDIVE_ML_PREFILTER
   code_default: null
   compose_default: null

@@ -24,6 +24,10 @@ EVENTNEWS_SUBJECT_SCHEMA_ENV = "EVENTNEWS_SUBJECT_SCHEMA"
 #: eventnews-v9-slim (discrepancies を本体から外し、2+ 記事専用の discrepancy_check へ分離)。
 #: EVENTNEWS_SUBJECT_SCHEMA=1 のときだけ効く。既定 0 = v8 維持。
 EVENTNEWS_SPLIT_DISCREPANCY_ENV = "EVENTNEWS_SPLIT_DISCREPANCY"
+#: 相違欄の conflict の行 (媒体間の食い違い) を保存・公開するか。既定 0 = 関門で落とす。
+#: ローカルの提案役・検証役が定義 (2 文を並べて明確な事実矛盾) の精度に届くまで出さない
+#: (docs/design/discrepancy_check_redesign_1226.md §5.9)。1 = 従来どおり関門を通った行を残す。
+EVENTNEWS_CONFLICT_ROWS_ENV = "EVENTNEWS_CONFLICT_ROWS"
 #: 多段 Spotlight の全体の上限 (秒)。未設定なら本番の step の上限 (STEP_REGISTRY の
 #: PIR_SPOTLIGHT = 600 秒) と同じ。⚠ 未決: 設計 D は 3,000 秒、本番は 600 秒 (契約 §5-10)。
 #: shadow の実測 (log ``spotlight_staged_shadow`` の elapsed_s) を見て決める。
@@ -57,6 +61,11 @@ def eventnews_split_discrepancy_on() -> bool:
     ``EVENTNEWS_SPLIT_DISCREPANCY`` と ``EVENTNEWS_SUBJECT_SCHEMA`` が on のときだけ True。
     """
     return _mode(EVENTNEWS_SPLIT_DISCREPANCY_ENV) == "on" and eventnews_subject_schema_on()
+
+
+def eventnews_conflict_rows_on() -> bool:
+    """相違欄の conflict の行を残すか (既定は落とす。shadow は off と同じ)。"""
+    return _mode(EVENTNEWS_CONFLICT_ROWS_ENV) == "on"
 
 
 #: 多段 Spotlight の全体の上限の既定 (秒)。設計 D:140・263 の 3,000 秒 (H5、11-05 利用者判断)。

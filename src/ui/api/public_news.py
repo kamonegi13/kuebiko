@@ -34,6 +34,7 @@ from fastapi import APIRouter, HTTPException
 from src.cti.geocoder import Geocoder
 from src.cti.source_basis import classify_source_tier
 from src.eventnews import version_diff
+from src.eventnews.discrepancy_view import split_absence_rows
 from src.eventnews.models import UPDATE_DRIVER_TYPES
 from src.storage.repo_eventnews import EventItemRecord, EventUpdateMark, ImportanceRule
 from src.storage.run_history import RunHistoryRepository
@@ -605,6 +606,8 @@ def get_public_news(item_id: str) -> dict[str, Any]:
     latest = versions[0] if versions else None
     body = json.loads(latest.body_json) if latest and latest.body_json else {}
     revisions = _revisions(repo, versions)
+    # 「どの記事も特定していない」の行は食い違いではなく不明点として出す (v8 以降の版だけ)
+    conflicts, unknowns = split_absence_rows(latest.prompt_version if latest else "", body)
     if latest is not None:
         bluf = str(body.get("bluf", ""))
     else:
@@ -627,10 +630,10 @@ def get_public_news(item_id: str) -> dict[str, Any]:
         # 続報の経緯。本文は毎回書き直されるので行単位の差分は出せない — 代わりに
         # 合流判定が決定論で記録した「加わった要素」を時系列で見せる (2026-08-27)
         "revisions": revisions,
-        "discrepancies": body.get("discrepancies", []),
+        "discrepancies": conflicts,
         # 原文が自ら付けた但し書き。数字の誤読を防ぐので、本文と同じ面に出す
         "caveats": body.get("caveats", []),
-        "unknowns": body.get("unknowns", []),
+        "unknowns": unknowns,
         "published_at": record.state.last_reported_at.isoformat(),
         "first_reported_at": record.state.first_reported_at.isoformat(),
         **_update_badge(repo.event_update_marks([item_id]).get(item_id)),
