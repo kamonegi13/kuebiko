@@ -94,6 +94,23 @@ class TestSynthesisPayload:
         payload = build_brief_payload(syn_record=_synthesis(tradecraft="{oops"), sections=[])
         assert payload["synthesis"]["tradecraft"] is None
 
+    def test_tradecraft_passes_caveat_and_freshness(self) -> None:
+        tc = json.dumps(
+            {
+                "leading_assessment": "主見立て",
+                "source_caveat": "一次ソースは未確認",
+                "freshness_note": "一部は 24 時間以上前の報道",
+                "overall_assessment": {"pattern_note": "通さない辞書"},
+            }
+        )
+        payload = build_brief_payload(syn_record=_synthesis(tradecraft=tc), sections=[])
+        parsed = payload["synthesis"]["tradecraft"]
+        assert parsed == {
+            "leading_assessment": "主見立て",
+            "source_caveat": "一次ソースは未確認",
+            "freshness_note": "一部は 24 時間以上前の報道",
+        }
+
 
 class TestPirPayload:
     def test_matches_carry_link_importance_and_tier(self) -> None:

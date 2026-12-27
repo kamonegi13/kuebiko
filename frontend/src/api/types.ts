@@ -522,6 +522,8 @@ export interface BriefTradecraft {
   alternatives?: string[];
   key_assumptions?: string[];
   indicators?: string[];
+  source_caveat?: string;
+  freshness_note?: string;
 }
 
 export interface BriefSynthesisPayload {

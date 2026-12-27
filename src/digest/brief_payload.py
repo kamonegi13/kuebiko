@@ -35,7 +35,8 @@ if TYPE_CHECKING:
     from src.digest.pir_daily_focus import PirFocusSection
     from src.storage.run_history import StatusSynthesisRecord
 
-# tradecraft JSON のうち payload に通す list キー (未知キーは通さない)
+# tradecraft JSON のうち payload に通す text / list キー (未知キーは通さない)
+_TRADECRAFT_TEXT_KEYS: tuple[str, ...] = ("leading_assessment", "source_caveat", "freshness_note")
 _TRADECRAFT_LIST_KEYS: tuple[str, ...] = ("alternatives", "key_assumptions", "indicators")
 
 
@@ -83,9 +84,10 @@ def _parse_tradecraft(raw: str) -> dict[str, Any] | None:
     if not isinstance(tc, dict):
         return None
     out: dict[str, Any] = {}
-    leading = str(tc.get("leading_assessment", "")).strip()
-    if leading:
-        out["leading_assessment"] = leading
+    for key in _TRADECRAFT_TEXT_KEYS:
+        val = tc.get(key)
+        if isinstance(val, str) and val.strip():
+            out[key] = val.strip()
     for key in _TRADECRAFT_LIST_KEYS:
         items = tc.get(key)
         if not isinstance(items, list):

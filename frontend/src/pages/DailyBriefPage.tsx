@@ -154,6 +154,12 @@ function TradecraftCard({ tc }: { tc: BriefTradecraft }) {
           </div>
         );
       })}
+      {(tc.source_caveat || tc.freshness_note) && (
+        <div className="pt-1.5 border-t border-border-subtle/60 space-y-0.5 text-xs text-fg-subtle">
+          {tc.source_caveat && <p className="m-0">情報源の留保: {tc.source_caveat}</p>}
+          {tc.freshness_note && <p className="m-0">鮮度の注記: {tc.freshness_note}</p>}
+        </div>
+      )}
     </div>
   );
 }
