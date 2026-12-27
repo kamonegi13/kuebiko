@@ -1180,12 +1180,12 @@ flags:
   doc: 'docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow; judge_cmd=uv run python scripts/replay_denied_fill.py'
 - name: SUMMARY_ANALYST_NOTE
   code_default: '1'
-  compose_default: '1'
-  prod_expected: '1'
+  compose_default: '0'
+  prod_expected: '0'
   values: 0|1
   state: final
   decide_by: null
-  decision: IN-06 で導入。0 なら要約の日本の視点の注記 (analyst_note) を保存せず fill-rate 対象外にする
+  decision: 12-27 IN-06 採用 (0 = 注記を使わず NULL にし fill-rate 対象外、state final)
   doc: docs/design/coherence_1227/02_detail/inducement.md IN-06
 - name: SUBJECT_HARM_GATE
   code_default: '0'
