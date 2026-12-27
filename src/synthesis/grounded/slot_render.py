@@ -22,7 +22,8 @@ from pydantic_core import CoreSchema
 
 from src.assessment.claim_length import display_claim
 from src.logging_config import get_logger
-from src.synthesis.grounded.estimate import Estimate, KeyJudgment
+from src.ops.generation_inputs import record_sent
+from src.synthesis.grounded.estimate import Estimate, KeyJudgment, estimate_to_dict
 from src.synthesis.grounded.length_gate import (
     fit_judgment_lines,
     should_drop_last_item,
@@ -52,7 +53,7 @@ from src.synthesis.grounded.slot_render_extras import (
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
 from src.tools.llm_truncation import TruncationProbe, watch_truncation
-from src.tools.provenance import prompt_scope
+from src.tools.provenance import capture_sent, prompt_scope
 
 _log = get_logger(__name__)
 
@@ -383,12 +384,38 @@ def _headline(clause: str, head: KeyJudgment | None, counts: dict[str, int]) -> 
 
 
 async def generate_clauses(
-    *, llm: LLMClient, est: Estimate, period_label: str
+    *,
+    llm: LLMClient,
+    est: Estimate,
+    period_label: str,
+    prev_headline_judgment_id: str | None = None,
 ) -> tuple[WireJudgmentClauses, RenderPlan]:
     plan = build_render_plan(
         est=est, period_label=period_label, cot_notes=False, template=TEMPLATE_V9
     )
-    clauses = await write_clauses(llm=llm, prompt=plan.prompt, est=est, period_label=period_label)
+    with capture_sent() as sent:
+        try:
+            clauses = await write_clauses(
+                llm=llm, prompt=plan.prompt, est=est, period_label=period_label
+            )
+        finally:
+            record_sent(
+                sent=sent,
+                product_kind="synthesis_grounded_render",
+                product_id=f"{est.period_type}:{period_label}:render",
+                step="synthesis_render",
+                input_data=lambda: {
+                    "estimate": estimate_to_dict(est),
+                    "period_label": period_label,
+                    "prev_headline_judgment_id": prev_headline_judgment_id,
+                    "mode": plan.mode,
+                    "head_id": plan.head.id if plan.head is not None else None,
+                    "ranked_ids": [j.id for j in plan.ranked],
+                    "body_count": plan.body_count,
+                    "listed_count": plan.listed_count,
+                    "omitted_count": plan.omitted_count,
+                },
+            )
     return clauses, plan
 
 
@@ -434,10 +461,19 @@ def _drop_truncated_tail(
 
 
 async def render_slot_sections(
-    *, llm: LLMClient, est: Estimate, period_label: str
+    *,
+    llm: LLMClient,
+    est: Estimate,
+    period_label: str,
+    prev_headline_judgment_id: str | None = None,
 ) -> _WireSections:
     """on: v9 で部品を書かせ、節はコードが組む。"""
-    clauses, plan = await generate_clauses(llm=llm, est=est, period_label=period_label)
+    clauses, plan = await generate_clauses(
+        llm=llm,
+        est=est,
+        period_label=period_label,
+        prev_headline_judgment_id=prev_headline_judgment_id,
+    )
     sections, _stats = assemble_with_gate(clauses, est=est, plan=plan, period_label=period_label)
     return sections
 
@@ -457,7 +493,13 @@ async def choose_sections(
     est: Estimate,
     period_label: str,
     legacy: Callable[[], Awaitable[_WireSections]],
+    prev_headline_judgment_id: str | None = None,
 ) -> _WireSections:
     """v9 で部品を書かせ、節はコードが組む (常時 ON)。"""
     del legacy
-    return await render_slot_sections(llm=llm, est=est, period_label=period_label)
+    return await render_slot_sections(
+        llm=llm,
+        est=est,
+        period_label=period_label,
+        prev_headline_judgment_id=prev_headline_judgment_id,
+    )
