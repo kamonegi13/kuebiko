@@ -61,24 +61,44 @@ class TestPromptVersion:
     意味がない。ファイルのハッシュと対にして、変更したら必ず気付くようにする。
     """
 
-    #: prompts/eventnews/refine.j2 の SHA-256。**プロンプトを変えたら版と一緒に更新する**。
-    EXPECTED_PROMPT_SHA256 = "0cc6cf7761f03dd0f8fc7e00dca4df3b09bdd64d8473038c0b5e2ce2d28010ea"
-    EXPECTED_VERSION = "eventnews-v6"
+    #: 本番の 3 template の (版, SHA-256)。**プロンプトを変えたら版と一緒に更新する**。
+    EXPECTED_TEMPLATES = {
+        "eventnews/refine_v7.j2": (
+            "eventnews-v7",
+            "75d9b0304e39e7272c70aa1c2f152005ea4404ff9d70ac086043a44e125c2765",
+        ),
+        "eventnews/refine_v8.j2": (
+            "eventnews-v8",
+            "6057dfe58b7e91e53a429134051bd3a22715b3c6fc9b4152793de7c0b677e0b9",
+        ),
+        "eventnews/refine_v9_slim.j2": (
+            "eventnews-v9-slim",
+            "a466c4bf7bed44328db012a90e6c6aa3da611ea8dcbe7e1bdfcd6562d1627c53",
+        ),
+    }
 
     def test_prompt_change_requires_a_version_bump(self) -> None:
         import hashlib
         from pathlib import Path
 
-        from src.eventnews.runner import _PROMPT_VERSION
-
-        prompt = Path(__file__).resolve().parents[2] / "prompts" / "eventnews" / "refine.j2"
-        digest = hashlib.sha256(prompt.read_bytes()).hexdigest()
-
-        assert _PROMPT_VERSION == self.EXPECTED_VERSION
-        assert digest == self.EXPECTED_PROMPT_SHA256, (
-            "プロンプトが変わっています。_PROMPT_VERSION を上げ、"
-            f"EXPECTED_PROMPT_SHA256 を {digest} に更新してください"
+        from src.eventnews.runner import (
+            PROMPT_VERSION_V7,
+            PROMPT_VERSION_V8,
+            PROMPT_VERSION_V9_SLIM,
         )
+
+        versions = {
+            "eventnews/refine_v7.j2": PROMPT_VERSION_V7,
+            "eventnews/refine_v8.j2": PROMPT_VERSION_V8,
+            "eventnews/refine_v9_slim.j2": PROMPT_VERSION_V9_SLIM,
+        }
+        prompts_dir = Path(__file__).resolve().parents[2] / "prompts"
+        for rel, (expected_ver, expected_sha) in self.EXPECTED_TEMPLATES.items():
+            digest = hashlib.sha256((prompts_dir / rel).read_bytes()).hexdigest()
+            assert versions[rel] == expected_ver
+            assert digest == expected_sha, (
+                f"{rel} が変わっています。版を上げ、SHA を {digest} に更新してください"
+            )
 
 
 class TestSpreadGuard:
