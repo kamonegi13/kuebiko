@@ -28,7 +28,6 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -37,6 +36,7 @@ import structlog
 
 from src.digest.db_filter import DigestCandidate
 from src.digest.deep_dive_features import DD_FEATURE_NAMES, DeepDiveExtra, dd_feature_vector
+from src.tools import env
 
 _log = structlog.get_logger(__name__)
 
@@ -52,7 +52,7 @@ _loaded = False
 
 def prefilter_top_k() -> int:
     """LLM 採点の前段で残す件数 (``DEEPDIVE_ML_PREFILTER``、0 = 絞らない)。"""
-    raw = os.environ.get(_PREFILTER_ENV, str(PREFILTER_TOP_K_DEFAULT))
+    raw = env.flag(_PREFILTER_ENV, str(PREFILTER_TOP_K_DEFAULT))
     try:
         return max(0, int(raw))
     except ValueError:

@@ -11,12 +11,12 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from src.logging_config import get_logger
 from src.pipeline.body_limits import MAX_STORED_BODY_CHARS
+from src.tools import env
 from src.tools.identifier_match import (
     Identifier,
     contains_identifier,
@@ -45,7 +45,7 @@ class UngroundedCounts:
 
 
 def summary_identifier_check_enabled() -> bool:
-    return os.environ.get(SUMMARY_IDENTIFIER_CHECK_ENV, "0").strip() == "shadow"
+    return env.flag(SUMMARY_IDENTIFIER_CHECK_ENV, "0").strip() == "shadow"
 
 
 def is_body_checkable(body: str) -> bool:

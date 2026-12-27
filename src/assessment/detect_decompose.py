@@ -14,7 +14,6 @@ LLM は選択も束ねも棄却もせず (棄却は「追跡中と同一」「�
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -42,6 +41,7 @@ from src.synthesis.grounded.incremental import (
     DetectResult,
 )
 from src.synthesis.grounded.passes import _render
+from src.tools import env
 from src.tools.reason_trim import trim_reason_logged
 
 if TYPE_CHECKING:
@@ -89,7 +89,7 @@ _DOMAINS = frozenset(
 
 def nonclaim_gate_mode() -> DecomposeMode:
     """``DETECT_NONCLAIM_GATE`` (既定 ``0``)。全記事 ``article_scope=none`` の塊をスキップ。"""
-    raw = os.environ.get(_NONCLAIM_GATE_ENV, "0").strip().lower()
+    raw = env.flag(_NONCLAIM_GATE_ENV, "0").strip().lower()
     if raw == "shadow":
         return "shadow"
     if raw == "1":

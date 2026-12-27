@@ -14,7 +14,6 @@ alert は既に発火済みのため再通知しない (「警告=Discord / 状�
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -31,6 +30,7 @@ from src.pipeline.persistence import _persist_article_entities
 from src.pipeline.summary import ungrounded_title_tokens
 from src.storage.records import ArticleRecord
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.article_model import Article
 from src.tools.content_extractor import ContentExtractor
 from src.tools.discord_publisher import BriefingMessage
@@ -181,7 +181,7 @@ async def reprocess_article_body(
 
 def _flag(name: str) -> str:
     """``0`` / ``shadow`` / ``1`` (既定 0)。"""
-    value = os.environ.get(name, "0").strip()
+    value = env.flag(name, "0").strip()
     return value if value in ("0", "shadow", "1") else "0"
 
 

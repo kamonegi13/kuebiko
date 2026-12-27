@@ -11,11 +11,11 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 
 from src.logging_config import get_logger
 from src.pipeline.summary import TITLE_JA_MAX, SummaryOutput, _has_japanese_kana
+from src.tools import env
 from src.tools.chinese_text import looks_chinese
 from src.tools.llm_client import LLMClient
 from src.tools.llm_truncation import watch_truncation
@@ -43,7 +43,7 @@ _CTX_PROMPT = (
 
 
 def _mode() -> str:
-    raw = os.environ.get(TITLE_ZH_RETRY_ENV, "0").strip().lower()
+    raw = env.flag(TITLE_ZH_RETRY_ENV, "0").strip().lower()
     if raw == "shadow":
         return "shadow"
     return "1" if raw in ("1", "on", "true") else "0"
@@ -51,7 +51,7 @@ def _mode() -> str:
 
 def _via_n_mode() -> str:
     """``TITLE_TRANSLATE_VIA_N``: ``0`` (従来) / ``retry`` / ``all``。"""
-    raw = os.environ.get(TITLE_TRANSLATE_VIA_N_ENV, "0").strip().lower()
+    raw = env.flag(TITLE_TRANSLATE_VIA_N_ENV, "0").strip().lower()
     if raw in ("all", "retry"):
         return raw
     return "0"

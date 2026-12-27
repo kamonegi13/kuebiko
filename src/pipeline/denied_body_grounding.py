@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import unicodedata
 from datetime import date
@@ -27,6 +26,7 @@ from src.pipeline.summary import (
     SummaryOutput,
     _has_japanese_kana,
 )
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -210,7 +210,7 @@ def clamp_denied_summary(
 
 
 def _denied_fill_mode() -> str:
-    raw = os.environ.get(DENIED_DETERMINISTIC_FILL_ENV, "shadow").strip().lower()
+    raw = env.flag(DENIED_DETERMINISTIC_FILL_ENV, "shadow").strip().lower()
     if raw == "shadow":
         return "shadow"
     if raw in ("1", "on", "true", "yes"):

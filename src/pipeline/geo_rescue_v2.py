@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -24,6 +23,7 @@ from typing import TYPE_CHECKING
 from src.logging_config import get_logger
 from src.pipeline.geo_rescue_cues import geo_cue_reasons
 from src.pipeline.geo_rescue_judge import GeoJudgeResult, judge_geo_rescue, judged_rescued_gated
+from src.tools import env
 
 if TYPE_CHECKING:
     from src.config_loader import AppConfig
@@ -48,7 +48,7 @@ REMAINING_FN = Callable[[], float | None]
 
 def _env_float(name: str, default: float) -> float:
     try:
-        value = float(os.environ.get(name, "") or default)
+        value = float(env.flag(name, "") or default)
     except ValueError:
         return default
     return value if value > 0 else default

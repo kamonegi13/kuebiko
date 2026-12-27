@@ -19,7 +19,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from typing import Any
 
 from src.config_loader import AppConfig
@@ -27,6 +26,7 @@ from src.eventnews.judge_v2 import DEF_CHOICES
 from src.eventnews.pair_probe import definition_question
 from src.eventnews.pair_probe_v3 import ArticleText, probe_pair_v3
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.decision_probe import probe_choice
 from src.tools.model_tiers import Step
 
@@ -42,7 +42,7 @@ SAME = DEF_CHOICES[0]
 
 def question_version() -> str:
     """``v2`` (既定) / ``v3``。読めない値は v2 (従来どおり)。"""
-    v = os.environ.get(QUESTION_ENV, "v2").strip().lower()
+    v = env.flag(QUESTION_ENV, "v2").strip().lower()
     return "v3" if v == "v3" else "v2"
 
 

@@ -19,7 +19,6 @@ assign_evidence_judge の ``main`` (s26r 0.924、台帳の割当 ML の別の用
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -28,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.assessment.assign_probe import assign_probe_question
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.decision_probe import probe_choice
 from src.tools.model_tiers import Step, resolve_step_model
 
@@ -64,7 +64,7 @@ _LOGGED_IDS_MAX = 60
 
 def seed_e2_enabled() -> bool:
     """``LEDGER_SEED_E2`` (既定 1)。``0`` のとき E2 の除外を止める (問いの記録は続ける)。"""
-    return os.environ.get(SEED_E2_ENV, "1").strip() != "0"
+    return env.flag(SEED_E2_ENV, "1").strip() != "0"
 
 
 @dataclass(frozen=True)

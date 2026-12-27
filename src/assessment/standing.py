@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -30,6 +29,7 @@ from src.cti.nisc_sectors import _CANONICAL_TO_NISC
 from src.cti.routing_signals import RoutingSignals
 from src.cti.threat_actor_doctrine import is_state_actor
 from src.logging_config import get_logger
+from src.tools import env
 
 if TYPE_CHECKING:
     from src.assessment.situation_store import AssignedBy, SituationStore
@@ -456,7 +456,7 @@ POSTURE_ACTIVE_JP = "posture_active_prepositioning_jp"
 
 def standing_reserve() -> int:
     """standing 予約枠 (env `STANDING_RESERVE` で一時上書き可、手動初回評価用)。"""
-    raw = os.environ.get(_RESERVE_ENV, "").strip()
+    raw = env.flag(_RESERVE_ENV, "").strip()
     if raw.isdigit() and int(raw) > 0:
         return int(raw)
     return _DEFAULT_RESERVE

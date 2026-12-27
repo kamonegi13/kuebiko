@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
@@ -34,6 +33,7 @@ from src.pipeline.runners import (
     _run_taxonomy_review_default,
 )
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.content_extractor import ContentExtractor
 from src.tools.imap_client import ImapClient
 from src.tools.llm_client import (
@@ -56,7 +56,7 @@ def _resolve_time_budget_seconds() -> float | None:
     未設定 / 不正値なら None (soft deadline 無効 = 従来挙動)。in-process 経路や
     テストでは通常未設定。
     """
-    raw = os.environ.get("PIPELINE_TIME_BUDGET_SECONDS", "").strip()
+    raw = env.flag("PIPELINE_TIME_BUDGET_SECONDS", "").strip()
     if not raw:
         return None
     try:

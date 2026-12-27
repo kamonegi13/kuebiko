@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -33,6 +32,7 @@ from src.pipeline.triage_reuse import decision_key, open_cache
 from src.storage.repo_triage_rejections import TriageRejectionRow
 from src.storage.repo_triage_shadow import TriageShadowRow
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.article_model import Article
 from src.tools.block_page import is_block_page
 from src.tools.content_extractor import ContentExtractor, check_extracted_identity
@@ -112,7 +112,7 @@ _TRIAGE_CONCURRENCY_MAX = 8
 
 def _triage_concurrency() -> int:
     """triage の同時実行数を解決する (env override → 既定 5、壊れた値は既定へ)。"""
-    raw = os.environ.get("TRIAGE_CONCURRENCY", "").strip()
+    raw = env.flag("TRIAGE_CONCURRENCY", "").strip()
     if not raw:
         return _TRIAGE_CONCURRENCY_DEFAULT
     try:
@@ -380,7 +380,7 @@ def geo_rescue_mode() -> str:
     残す。DB では status='posted' / posted_channel=NULL / articles.analysis_only='geo_rescue'。
     地政学は PIR/SIR 評価の文脈・根拠として欲しいが、配信はしない (利用者判断 10-30)。
     """
-    raw = os.environ.get(_GEO_RESCUE_MODE_ENV, "deliver").strip().lower()
+    raw = env.flag(_GEO_RESCUE_MODE_ENV, "deliver").strip().lower()
     return "analysis" if raw == "analysis" else "deliver"
 
 
@@ -391,7 +391,7 @@ def geo_rescue_prompt_mode() -> str:
     救済率が 81% → 約 5% に落ちた。``pir`` なら救済だけ PIR-driven prompt
     (pir_geo_* SIR + triage_rubric の境界の決まり) で判定する。medium 上限は不変。
     """
-    raw = os.environ.get(_GEO_RESCUE_PROMPT_ENV, "flat").strip().lower()
+    raw = env.flag(_GEO_RESCUE_PROMPT_ENV, "flat").strip().lower()
     return "pir" if raw == "pir" else "flat"
 
 
@@ -588,7 +588,7 @@ DEDUP_CLUSTER_SKIP_ENV = "DEDUP_CLUSTER_SKIP"
 
 def cluster_skip_enabled() -> bool:
     """入口の ``cluster`` 帯スキップを行うか (既定 1 = 従来、0 = 下流の本文ベース重複へ流す)。"""
-    return os.environ.get(DEDUP_CLUSTER_SKIP_ENV, "1").strip().lower() not in (
+    return env.flag(DEDUP_CLUSTER_SKIP_ENV, "1").strip().lower() not in (
         "0",
         "off",
         "false",

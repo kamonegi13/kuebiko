@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import json
-import os
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -38,6 +37,7 @@ from src.pir.evaluator import PirMatch, evaluate_pir_matches
 from src.pir.integration import load_current_pir_config
 from src.pir.models import Pir
 from src.spotlight.identifier_check import find_unsupported_identifiers
+from src.tools import env
 from src.tools.decision_probe import probe_choice
 from src.tools.discord_publisher import (
     BriefingMessage,
@@ -99,7 +99,7 @@ def claim_gate_mode() -> str:
 
     ``PIR_FOCUS_CLAIM_GATE``: ``shadow`` → shadow、``1``/``true``/``on`` → on、それ以外 → off。
     """
-    raw = os.environ.get(PIR_FOCUS_CLAIM_GATE_FLAG_ENV, "0").strip().lower()
+    raw = env.flag(PIR_FOCUS_CLAIM_GATE_FLAG_ENV, "0").strip().lower()
     if raw == "shadow":
         return "shadow"
     if raw in ("1", "true", "on"):

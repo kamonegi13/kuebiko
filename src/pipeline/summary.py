@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from datetime import date
 from typing import Literal
@@ -18,6 +17,7 @@ from pydantic_core import CoreSchema
 
 from src.cti.llm_routing_flags import EditorialStance
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.discord_publisher import Importance
 from src.tools.model_registry import EVIDENCE_EXACT, EVIDENCE_PREFIXES
 from src.tools.reason_trim import trim_reason_logged
@@ -341,7 +341,7 @@ def summary_schema_for(model: str) -> type[SummaryOutput]:
 
     評価中の新モデルは ``SFT_EVIDENCE_MODELS`` で一時的に足す (本番投入時は定数へ)。
     """
-    extra = {m.strip() for m in os.environ.get(_EVIDENCE_EXTRA_ENV, "").split(",") if m.strip()}
+    extra = {m.strip() for m in env.flag(_EVIDENCE_EXTRA_ENV, "").split(",") if m.strip()}
     trained = EVIDENCE_TRAINED_MODELS | extra
     name = str(model.strip())
     is_trained = name in trained or name.startswith(EVIDENCE_TRAINED_FAMILIES)

@@ -13,7 +13,6 @@ v6.2 の描画で学習した (教師 = ``data/eval/S24B_switch_prompts/pir_dail
 from __future__ import annotations
 
 import json
-import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -23,6 +22,7 @@ import jinja2
 import yaml
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.model_registry import FOCUS_V6_PREFIXES, FOCUS_V63_PREFIXES
 
 _log = get_logger(__name__)
@@ -54,7 +54,7 @@ _TEXT_KEYS: tuple[str, ...] = ("summary", "pir_focus", "article_summary", "focus
 
 def is_enabled(model: str) -> bool:
     """この呼び出しで v6.2 を使うか。flag が明示されればそれが優先、無ければ s24c 系のみ。"""
-    raw = os.environ.get(FLAG_ENV, "").strip()
+    raw = env.flag(FLAG_ENV, "").strip()
     if raw == "0":
         return False
     if raw == "1":

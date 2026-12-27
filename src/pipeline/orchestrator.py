@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -72,6 +71,7 @@ from src.pipeline.triage_shadow_deferred import (
 )
 from src.storage.records import ANALYSIS_ONLY_GEO_RESCUE, ANALYSIS_ONLY_GROK_BACKFILL
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.article_model import Article
 from src.tools.channel_registry import fallback_map, push_map
 from src.tools.content_extractor import ContentExtractor
@@ -173,7 +173,7 @@ def _record_geo_rescue_pending(
 
 def _article_concurrency() -> int:
     """記事処理の同時実行数を解決する (env override → 既定 1、壊れた値は安全側=逐次)。"""
-    raw = os.environ.get("ARTICLE_CONCURRENCY", "").strip()
+    raw = env.flag("ARTICLE_CONCURRENCY", "").strip()
     if not raw:
         return _ARTICLE_CONCURRENCY_DEFAULT
     try:
@@ -267,7 +267,7 @@ async def _run_articles_bounded[T, R](
 
 def _per_article_timeout_seconds() -> float | None:
     """per-article timeout を解決する (env override → 既定値、0 以下で無効)。"""
-    raw = os.environ.get("PER_ARTICLE_TIMEOUT_SECONDS", "").strip()
+    raw = env.flag("PER_ARTICLE_TIMEOUT_SECONDS", "").strip()
     if raw:
         try:
             value = float(raw)
@@ -279,7 +279,7 @@ def _per_article_timeout_seconds() -> float | None:
 
 def _deadline_reserve_seconds() -> float:
     """soft deadline の予備秒。env 未設定・不正・負は既定、0 は予備なし。"""
-    raw = os.environ.get(_DEADLINE_RESERVE_ENV, "").strip()
+    raw = env.flag(_DEADLINE_RESERVE_ENV, "").strip()
     if not raw:
         return _DEADLINE_RESERVE_SECONDS
     try:
@@ -290,7 +290,7 @@ def _deadline_reserve_seconds() -> float:
 
 
 def _budget_cap_enabled() -> bool:
-    return os.environ.get(_ARTICLE_TIMEOUT_BUDGET_CAP_ENV, "1").strip() != "0"
+    return env.flag(_ARTICLE_TIMEOUT_BUDGET_CAP_ENV, "1").strip() != "0"
 
 
 def _article_timeout_within_budget(
@@ -1184,7 +1184,7 @@ async def run_pipeline(
     channel_push = push_map()
     # 過去分の取り直し (欠落した日の再取込) は Discord に流さない — 記事は posted で保存し
     # 事象ニュース・台帳・検索には乗せる (2026-09-27、Grok の 13 日欠落の取り直し用)
-    web_only_all = os.environ.get(WEB_ONLY_ENV) == "1"
+    web_only_all = env.flag(WEB_ONLY_ENV) == "1"
     if web_only_all:
         _log.info("pipeline_web_only_all", env=WEB_ONLY_ENV)
 

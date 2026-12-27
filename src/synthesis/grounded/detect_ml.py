@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import os
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -31,6 +30,7 @@ from src.synthesis.grounded.detect_features import (
     DetectArticle,
     feature_vector,
 )
+from src.tools import env
 
 # 月例更新・カタログ追加・注意喚起の類 = 勧告であって追跡単位でない (2026-09-15「勧告は見張り」)。
 # ML は importance と kind で拾ってしまうため、候補から決定論で外す (バックテスト 09-17)。
@@ -120,7 +120,7 @@ def load_detect_model(path: Path | None = None) -> DetectModel | None:
 
 def prefilter_top_k() -> int:
     """LLM detect の前段で候補を絞る件数 (``DETECT_ML_PREFILTER``、既定 30、0 = 絞らない)。"""
-    raw = os.environ.get(_PREFILTER_ENV, str(PREFILTER_TOP_K_DEFAULT))
+    raw = env.flag(_PREFILTER_ENV, str(PREFILTER_TOP_K_DEFAULT))
     try:
         return max(0, int(raw))
     except ValueError:
@@ -151,7 +151,7 @@ def floor_article_ids(articles: Mapping[str, DetectArticle]) -> set[str]:
 
 def union_top_k() -> int:
     """和集合で ML 側が開く件数 (``DETECT_ML_UNION``、既定 4、0 = 無効)。"""
-    raw = os.environ.get(_UNION_ENV, str(UNION_TOP_K_DEFAULT))
+    raw = env.flag(_UNION_ENV, str(UNION_TOP_K_DEFAULT))
     try:
         return max(0, int(raw))
     except ValueError:

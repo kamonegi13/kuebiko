@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -28,6 +27,7 @@ from src.pipeline.summary import (
 )
 from src.pipeline.summary_identifier_check import record_summary_identifier_shadow
 from src.storage.event_time import report_date_jst
+from src.tools import env
 from src.tools.article_model import PUBLISHED_SOURCE_PAGE, Article
 from src.tools.block_page import (
     BLOCK_PAGE_MAX_LEN,
@@ -180,7 +180,7 @@ SUMMARY_ANALYST_NOTE_ENV = "SUMMARY_ANALYST_NOTE"
 
 def summary_analyst_note_enabled() -> bool:
     """``SUMMARY_ANALYST_NOTE`` が有効 (既定 True) かを返す。"""
-    raw = os.environ.get(SUMMARY_ANALYST_NOTE_ENV, "1").strip().lower()
+    raw = env.flag(SUMMARY_ANALYST_NOTE_ENV, "1").strip().lower()
     return raw not in ("0", "off", "false", "no")
 
 

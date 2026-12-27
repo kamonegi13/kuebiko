@@ -7,11 +7,10 @@
 
 from __future__ import annotations
 
-import os
-
 from src.logging_config import get_logger
 from src.synthesis.grounded.ach_invariants import check_ach_counts
 from src.synthesis.grounded.incremental import IncrementalAnalysis, PriorJudgmentView
+from src.tools import env
 
 ACH_COUNT_INVARIANT_ENV = "ACH_COUNT_INVARIANT"
 EVENT_NAME = "ach_count_invariant_shadow"
@@ -20,7 +19,7 @@ _log = get_logger(__name__)
 
 
 def ach_count_invariant_enabled() -> bool:
-    return os.environ.get(ACH_COUNT_INVARIANT_ENV, "0").strip() == "shadow"
+    return env.flag(ACH_COUNT_INVARIANT_ENV, "0").strip() == "shadow"
 
 
 def record_ach_count_shadow(

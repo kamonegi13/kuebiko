@@ -15,7 +15,6 @@ S3・日本) はコード (``overall_inputs`` / ``overall_history``)、文 (2〜
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -43,6 +42,7 @@ from src.synthesis.grounded.overall_inputs import (
 )
 from src.synthesis.grounded.passes import _render
 from src.synthesis.grounded.patterns import PatternPlan
+from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
 
@@ -60,7 +60,7 @@ Mode = Literal["0", "shadow", "1"]
 
 
 def overall_mode() -> Mode:
-    v = os.environ.get(FLAG_ENV, "0").strip().lower()
+    v = env.flag(FLAG_ENV, "0").strip().lower()
     return v if v in ("shadow", "1") else "0"  # type: ignore[return-value]
 
 
@@ -268,7 +268,7 @@ def judge_material(est: Estimate) -> list[dict[str, Any]]:
 
 
 def shadow_dir() -> Path:
-    return Path(os.environ.get(SHADOW_DIR_ENV, DEFAULT_SHADOW_DIR))
+    return Path(env.flag(SHADOW_DIR_ENV, DEFAULT_SHADOW_DIR))
 
 
 def append_shadow_row(

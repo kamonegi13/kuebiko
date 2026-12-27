@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import os
 import time
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -40,6 +39,7 @@ from src.storage.repo_geo_rescue_shadow import (
     STATUS_PENDING,
     GeoRescueShadowRow,
 )
+from src.tools import env
 
 if TYPE_CHECKING:
     from src.config_loader import AppConfig
@@ -69,7 +69,7 @@ class GeoRescueCandidate:
 
 def _env_float(name: str, default: float) -> float:
     try:
-        return max(0.0, float(os.environ.get(name, "").strip() or default))
+        return max(0.0, float(env.flag(name, "").strip() or default))
     except ValueError:
         return default
 

@@ -13,9 +13,10 @@
 
 from __future__ import annotations
 
-import os
 import re
 from typing import Literal
+
+from src.tools import env
 
 #: 旗。``yesno`` (既定・従来) / ``nli3``。
 PIR_FOCUS_CLAIM_FORM_ENV = "PIR_FOCUS_CLAIM_FORM"
@@ -31,7 +32,7 @@ ClaimForm = Literal["yesno", "nli3"]
 
 def claim_form() -> ClaimForm:
     """問いの形。``PIR_FOCUS_CLAIM_FORM=nli3`` のときだけ nli3、それ以外は従来の yesno。"""
-    raw = os.environ.get(PIR_FOCUS_CLAIM_FORM_ENV, "yesno").strip().lower()
+    raw = env.flag(PIR_FOCUS_CLAIM_FORM_ENV, "yesno").strip().lower()
     return "nli3" if raw == "nli3" else "yesno"
 
 

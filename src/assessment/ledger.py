@@ -13,7 +13,6 @@ LLM は呼ばない (段B で増分 ACH / 新規開設判断が乗る)。shadow 
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from dataclasses import replace as dc_replace
 from datetime import UTC, datetime, timedelta
@@ -42,6 +41,7 @@ from src.assessment.situation_track import TRACK_ACTOR
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment, reconcile_hypotheses
+from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -56,7 +56,7 @@ _DETECTION_LOG_RETENTION_DAYS = 365
 
 def ledger_mode() -> Literal["off", "shadow", "on"]:
     """状況台帳の有効化モード (既定 off)。shadow/on とも段A では台帳更新のみ (出力不変)。"""
-    v = os.environ.get(_STATE_ENV, "0").strip().lower()
+    v = env.flag(_STATE_ENV, "0").strip().lower()
     if v == "shadow":
         return "shadow"
     return "on" if v in ("1", "true", "yes", "on") else "off"

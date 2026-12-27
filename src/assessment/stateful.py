@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -119,6 +118,7 @@ from src.synthesis.grounded.incremental import (
     merge_union_claims,
 )
 from src.synthesis.grounded.passes import ground_and_score, truncate_body
+from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.model_tiers import Step
 from src.tools.task_prefix import client_for_step
@@ -289,7 +289,7 @@ def title_follows_claim(row: SituationRow) -> bool:
 
 def geo_reserve() -> int:
     """地政学の文脈情勢の予約枠 (env ``SYNTHESIS_GEO_RESERVE``、0 で無効)。"""
-    raw = os.environ.get(_GEO_RESERVE_ENV, "").strip()
+    raw = env.flag(_GEO_RESERVE_ENV, "").strip()
     if raw.isdigit():
         return int(raw)
     return _DEFAULT_GEO_RESERVE
@@ -1298,7 +1298,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             standing_batch[sid] = aids
 
     # ---- 1c. 予算: 増分 ACH は高コストのため優先度順に cap、超過分は繰越し ----
-    cap_env = os.environ.get(_REASSESS_CAP_ENV, "").strip()
+    cap_env = env.flag(_REASSESS_CAP_ENV, "").strip()
     cap = (
         int(cap_env)
         if cap_env.isdigit() and int(cap_env) > 0
