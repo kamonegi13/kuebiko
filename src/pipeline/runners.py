@@ -335,6 +335,18 @@ def _safe_alert_digest(lookback_hours: int) -> dict[str, Any] | None:
     return digest
 
 
+def _with_channel_blocks(payload: dict[str, Any], lookback_hours: int) -> dict[str, Any]:
+    """``other_channels`` と ``alert_digest`` を payload に足す (DA-19 契約テスト共有)。"""
+    out = dict(payload)
+    other_channels = _safe_other_channels(lookback_hours)
+    if other_channels is not None:
+        out["other_channels"] = other_channels
+    alert_digest = _safe_alert_digest(lookback_hours)
+    if alert_digest is not None:
+        out["alert_digest"] = alert_digest
+    return out
+
+
 def _skip_evening_listed(
     items: list[Any], event_info: dict[str, tuple[str, str]]
 ) -> tuple[list[Any], int]:
@@ -548,18 +560,15 @@ async def _run_daily_brief_default(
 
     # Discord には要点射影 (BLUF) のみ、全文は daily_briefs → Web で pull (2026-07-12)。
     base_url = resolve_public_base_url()
-    brief_payload = build_brief_payload(
-        syn_record=syn_record,
-        sections=sections,
-        pir_brief=pir_brief,
-        high_threats=high_threats_web,
+    brief_payload = _with_channel_blocks(
+        build_brief_payload(
+            syn_record=syn_record,
+            sections=sections,
+            pir_brief=pir_brief,
+            high_threats=high_threats_web,
+        ),
+        24 if is_morning else 13,
     )
-    other_channels = _safe_other_channels(24 if is_morning else 13)
-    if other_channels is not None:
-        brief_payload = {**brief_payload, "other_channels": other_channels}
-    alert_digest = _safe_alert_digest(24 if is_morning else 13)
-    if alert_digest is not None:
-        brief_payload = {**brief_payload, "alert_digest": alert_digest}
     compact_summary = _compose_discord_summary(
         slot=slot,
         payload=brief_payload,

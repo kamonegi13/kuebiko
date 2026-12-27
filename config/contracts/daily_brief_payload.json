@@ -1,0 +1,14 @@
+{
+  "keys": [
+    "pir_brief",
+    "high_threats",
+    "synthesis",
+    "pir",
+    "other_channels",
+    "alert_digest"
+  ],
+  "optional": [
+    "other_channels",
+    "alert_digest"
+  ]
+}
