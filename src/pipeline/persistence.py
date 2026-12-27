@@ -193,6 +193,10 @@ def _persist_article_outcomes(
         # 「なぜこのチャンネルか」を記事単位で永続化する (route() 非経由なら None)。
         routing_rule_id_val: str | None = None
         routing_reason_val: str | None = None
+        routing_severity_val: str | None = None
+        routing_severity_basis_val: str | None = None
+        routing_jp_val: str | None = None
+        routing_relevant_val: int | None = None
         is_ransomware_val: bool = False
         # 時間軸レイヤ b/c (2026-06-27): 事象発生日 / 基準 / 侵害開始日 (報道時刻と分離)。
         event_date_val: str | None = None
@@ -239,6 +243,18 @@ def _persist_article_outcomes(
             _rrn = msg.metadata.get("routing_reason")
             routing_rule_id_val = _rri if isinstance(_rri, str) else None
             routing_reason_val = _rrn if isinstance(_rrn, str) else None
+            _rsnap_raw = msg.metadata.get("routing_snapshot")
+            _rsnap = _rsnap_raw if isinstance(_rsnap_raw, dict) else {}
+            _rsev = _rsnap.get("severity")
+            _rbas = _rsnap.get("severity_basis")
+            _rjp = _rsnap.get("jp")
+            _rrel = _rsnap.get("relevant")
+            routing_severity_val = _rsev if isinstance(_rsev, str) else None
+            routing_severity_basis_val = _rbas if isinstance(_rbas, str) else None
+            routing_jp_val = _rjp if isinstance(_rjp, str) else None
+            routing_relevant_val = (
+                int(_rrel) if isinstance(_rrel, (bool, int)) and _rrel is not None else None
+            )
             is_ransomware_val = bool(msg.metadata.get("is_ransomware"))
             # 時間軸レイヤ b/c: 事象発生日 / 基準 / 侵害開始日 (報道時刻と分離)。
             _evd = msg.metadata.get("event_date")
@@ -347,6 +363,10 @@ def _persist_article_outcomes(
                     technical_axis_summary=technical_summary,
                     routing_rule_id=routing_rule_id_val,
                     routing_reason=routing_reason_val,
+                    routing_severity=routing_severity_val,
+                    routing_severity_basis=routing_severity_basis_val,
+                    routing_jp=routing_jp_val,
+                    routing_relevant=routing_relevant_val,
                     editorial_stance=(
                         str(outcome["editorial_stance"])
                         if outcome.get("editorial_stance")

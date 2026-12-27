@@ -1452,6 +1452,10 @@ def _build_briefing(
         "target_channel": decision.channel,
         "routing_reason": decision.reason,
         "routing_rule_id": decision.rule_id,
+        "routing_snapshot": {
+            k: decision.signals_snapshot.get(k)
+            for k in ("severity", "severity_basis", "jp", "relevant")
+        },
         **shadow_metadata,
     }
     return msg.model_copy(update={"metadata": new_metadata})

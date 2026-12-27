@@ -192,6 +192,11 @@ class ArticleRecord(BaseModel):
     # route() を経由しない経路 (grok metadata 直指定等) では None。
     routing_rule_id: str | None = None
     routing_reason: str | None = None
+    # AN-06: 配信決定時点の V2 重要度スナップショット (後の再計算で変わっても当時の判定を保持)
+    routing_severity: str | None = None
+    routing_severity_basis: str | None = None
+    routing_jp: str | None = None
+    routing_relevant: int | None = None
     # 記事の公開時刻 (RSS pubDate 等)。created_at(取得/処理時刻) と区別して表示に使う。
     # 既存行 / 公開時刻不明は None → 表示側で created_at にフォールバック。
     published_at: datetime | None = None

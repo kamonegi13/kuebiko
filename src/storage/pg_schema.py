@@ -1376,6 +1376,12 @@ CREATE TABLE IF NOT EXISTS health_findings (
 );
 CREATE INDEX IF NOT EXISTS idx_health_findings_open
     ON health_findings(resolved_at, monitor);
+
+-- AN-06: 配信時点の深刻さ・関連性スナップショット (routing_v2_shadow からの正規化移設)
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_severity TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_severity_basis TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_jp TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS routing_relevant INTEGER;
 """
 
 

@@ -200,6 +200,14 @@ def _row_to_article(row: sqlite3.Row) -> ArticleRecord:
         editorial_stance=_opt_text("editorial_stance"),
         routing_rule_id=_opt_text("routing_rule_id"),
         routing_reason=_opt_text("routing_reason"),
+        routing_severity=_opt_text("routing_severity"),
+        routing_severity_basis=_opt_text("routing_severity_basis"),
+        routing_jp=_opt_text("routing_jp"),
+        routing_relevant=(
+            int(row["routing_relevant"])
+            if "routing_relevant" in keys and row["routing_relevant"] is not None
+            else None
+        ),
         published_at_source=_opt_text("published_at_source"),
         published_at=(
             _from_iso(row["published_at"])

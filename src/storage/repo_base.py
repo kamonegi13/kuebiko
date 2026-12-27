@@ -376,9 +376,17 @@ class RunHistoryRepositoryBase:
 
         # flow Phase 3: 投稿先決定の監査情報 (記事単位の「なぜこのチャンネルか」)。
         # 集計用途は無く article_id (PK) で引くだけなので index は付けない。
-        for col in ("routing_rule_id", "routing_reason"):
+        for col in (
+            "routing_rule_id",
+            "routing_reason",
+            "routing_severity",
+            "routing_severity_basis",
+            "routing_jp",
+        ):
             if col not in existing_articles:
                 conn.execute(f"ALTER TABLE articles ADD COLUMN {col} TEXT")
+        if "routing_relevant" not in existing_articles:
+            conn.execute("ALTER TABLE articles ADD COLUMN routing_relevant INTEGER")
 
         # 主題アクター層 (2026-07-17、docs/subject_actor_attribution_design.md):
         # 言及と分離した「記事の主語」。PIR evaluator の主題ゲートが読む。

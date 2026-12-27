@@ -89,6 +89,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                    socio_political_rationale,
                    technical_axis_summary,
                    editorial_stance, routing_rule_id, routing_reason,
+                   routing_severity, routing_severity_basis, routing_jp, routing_relevant,
                    published_at, event_date, event_date_basis, compromise_date,
                    event_date_precision,
                    subject_actor_ids, subject_actor_source, subject_actor_confidence,
@@ -98,7 +99,8 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                    published_at_source)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.run_id,
@@ -139,6 +141,10 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                     record.editorial_stance,
                     record.routing_rule_id,
                     record.routing_reason,
+                    record.routing_severity,
+                    record.routing_severity_basis,
+                    record.routing_jp,
+                    record.routing_relevant,
                     _to_iso(record.published_at) if record.published_at else None,
                     record.event_date,
                     record.event_date_basis,
