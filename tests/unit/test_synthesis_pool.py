@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-import structlog.testing
 
 from src.storage.records import ArticleRecord, RunRecord
 from src.storage.run_history import RunHistoryRepository
+from src.synthesis import generator as syn_gen
 from src.synthesis.generator import _build_high_importance_cross_axis
 
 
@@ -84,10 +84,11 @@ def test_pool_caps_articles_per_event(tmp_path: Path, monkeypatch: pytest.Monkey
 
     # 旗 2: ev-big から異なる媒体 2 件 (big-0=Feed0, big-2=Feed2) + ev-other (other-1)
     monkeypatch.setenv("SYNTHESIS_POOL_PER_EVENT", "2")
-    with structlog.testing.capture_logs() as cap:
-        capped = _build_high_importance_cross_axis(lookback_hours=24, db_path=repo.db_path, limit=3)
+    logged: list[tuple[str, dict[str, object]]] = []
+    monkeypatch.setattr(syn_gen._log, "info", lambda ev, **kw: logged.append((ev, kw)))  # noqa: SLF001
+    capped = _build_high_importance_cross_axis(lookback_hours=24, db_path=repo.db_path, limit=3)
     assert [r["article_id"] for r in capped] == ["big-0", "big-2", "other-1"]
-    hits = [e for e in cap if e.get("event") == "synthesis_pool_capped"]
+    hits = [kw for ev, kw in logged if ev == "synthesis_pool_capped"]
     assert len(hits) == 1
     assert hits[0]["input"] == 6
     assert hits[0]["kept"] == 3

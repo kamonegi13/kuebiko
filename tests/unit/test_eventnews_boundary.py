@@ -119,6 +119,12 @@ _ALLOWLIST: frozenset[str] = frozenset(
         "src/cti/severity_c.py",
         # 2026-12-27 CT-16: STIX 書き出しの出典順を eventnews.citation_order で揃える
         "src/cti/stix/event.py",
+        # 2026-12-28 M9a (AN-01 / AN-04 / AN-09): same_event ヘルパと COS_THRESHOLD のみ参照
+        "src/cti/identity_dedup.py",
+        "src/cti/followup_detection.py",
+        "src/synthesis/generator.py",
+        "src/synthesis/grounded/render.py",
+        "src/ui/api/situations.py",
     }
 )
 

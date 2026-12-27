@@ -425,7 +425,7 @@ tables:
     - src/storage/repo_eventnews.py::EventNewsMixin.add_event_member
     - src/storage/repo_eventnews.py::EventNewsMixin.move_event_member
     readers:
-    - src/ui/services/vuln_notability_query.py::_event_roots
+    - src/storage/event_roots.py::article_roots
     - src/ui/services/vuln_notability_query.py::_event_jp_rows
     - src/digest/high_threat_digest.py::collect_event_info
     reader_scope: src
@@ -475,7 +475,7 @@ tables:
     - src/storage/repo_eventnews.py::EventNewsMixin.create_event_item
     - src/storage/repo_eventnews.py::EventNewsMixin.update_event_item
     readers:
-    - src/ui/services/vuln_notability_query.py::_event_roots
+    - src/storage/event_roots.py::item_roots
     - src/ui/services/vuln_notability_query.py::_headlines
     - src/ui/services/vuln_notability_query.py::_event_jp_rows
     reader_scope: src

@@ -170,9 +170,16 @@ def test_recent_cve_values(tmp_path: Path) -> None:
             ArticleRecord(run_id=rid, article_id=aid, title="t", url=f"u{aid}", status="posted")
         )
         repo.add_article_entities(aid, [("cve", c) for c in cves], when=now)
-    # 古い CVE は窓外
+    # 古い CVE は窓外 (DA-07: articles.created_at で窓を切る)
     repo.add_article(
-        ArticleRecord(run_id=rid, article_id="old", title="t", url="uold", status="posted")
+        ArticleRecord(
+            run_id=rid,
+            article_id="old",
+            title="t",
+            url="uold",
+            status="posted",
+            created_at=now - timedelta(days=40),
+        )
     )
     repo.add_article_entities("old", [("cve", "CVE-2000-9")], when=now - timedelta(days=40))
 
