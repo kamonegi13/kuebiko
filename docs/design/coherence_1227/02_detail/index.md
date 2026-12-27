@@ -10,7 +10,7 @@
 | HO-02 | ディスクが 2027 年 1 月下旬から 3 月中旬に尽きる | HIGH・M | M4 | 要 | [host](host.md) |
 | HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) |
 | HO-04 | ホストの外から死活を見ていない | MEDIUM・S | M4 | 要 | [host](host.md) |
-| HO-05 | claude-bridge が .env を読めないまま「稼働」と出る | HIGH・M | M4 (deploy_app)、M1 |  | [host](host.md) |
+| HO-05 | claude-bridge が .env を読めないまま「稼働」と出る | HIGH・M | M4 (deploy_app)、M1 |  | [host](host.md) (応急再作成済: 2026-12-27, token_set=true; 恒久修正は 4-5) |
 | HO-06 | 控えを誰も確かめていない | MEDIUM・S | M5 |  | [host](host.md) |
 | HO-07 | restore_db.sh が危ない | MEDIUM・S | HO-06 |  | [host](host.md) |
 | HO-08 | 古い名前の dump が残り、控えの時刻がずれる | LOW・S | M5 | 要 | [host](host.md) |
@@ -23,9 +23,9 @@
 | HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) |
 | HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) |
 | HO-17 | 小さな残り物 | LOW・S | M4 | 要 | [host](host.md) |
-| HO-18 | どのコンテナからも、ホストの 127.0.0.1 のサービスに届く | MEDIUM・S | HO-11 | 要 | [host](host.md) |
+| HO-18 | どのコンテナからも、ホストの 127.0.0.1 のサービスに届く | MEDIUM・S | HO-11 | 要 | [host](host.md) (済: 3ae129a0, 配備済 2026-12-27) |
 | HO-19 | 本番の DB のパスワードが公開リポの既定値のまま | MEDIUM・S | M5 (控えを先に取る) | 要 | [host](host.md) |
-| HO-20 | bridge が呼び出しのたびに本文入りの記録を残す | MEDIUM・S | なし | 要 | [host](host.md) |
+| HO-20 | bridge が呼び出しのたびに本文入りの記録を残す | MEDIUM・S | なし | 要 | [host](host.md) (済: 68c891ad, 反映済 2026-12-27) |
 | JB-01 | 開発ツールが本番コンテナを止めたままにした (収集の空白) | HIGH・S | JB-02 (M4)、M2 |  | [jobs](jobs.md) (手順4済: bab51934; 本体は1-3) |
 | JB-02 | アプリが止まると見張りも止まる | HIGH・M | M4 (host 台帳 HO-03/04 が持ち主)、JB-01 | 要 | [jobs](jobs.md) |
 | JB-03 | 遅れて作ったブリーフが生成した日の名前になる | MEDIUM・M | M2 |  | [jobs](jobs.md) |
