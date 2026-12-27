@@ -157,6 +157,9 @@ class OverallInputs:
     standing_total: int
     confidence: str
     small_sample: bool
+    #: 題だけでなく要旨・手口・製品を添えた 1 行明細 (プロンプトと裏付け用。空可)
+    s3_details: tuple[str, ...] = ()
+    japan_details: tuple[str, ...] = ()
 
     @property
     def deltas(self) -> tuple[CountDelta, ...]:
@@ -391,6 +394,32 @@ def overall_confidence(plan: PatternPlan, *, small_sample: bool) -> str:
     return CONF_JA[_RANK_CONF[rank]]
 
 
+_DETAIL_CLAIM_MAX = 180
+_DETAIL_EXTRAS_MAX = 3
+
+
+def _case_detail_line(case: PatternCase, technique_names: Mapping[str, str]) -> str:
+    """題に claim 第 1 文・製品・手口名を添えた 1 行明細 (件数比較は含めない)。"""
+    parts: list[str] = [case.title]
+    claim_head = first_full_sentence(case.claims[0]) if case.claims else ""
+    if claim_head and claim_head not in case.title and case.title not in claim_head:
+        snippet = claim_head[:_DETAIL_CLAIM_MAX].rstrip()
+        if len(claim_head) > _DETAIL_CLAIM_MAX:
+            snippet += "…"
+        parts.append(snippet)
+    extras: list[str] = []
+    for prod in sorted(case.products)[:_DETAIL_EXTRAS_MAX]:
+        if prod.strip():
+            extras.append(prod.strip())
+    for tech in sorted(case.techniques)[:_DETAIL_EXTRAS_MAX]:
+        tname = technique_names.get(tech, "").strip()
+        if tname:
+            extras.append(tname)
+    if extras:
+        parts.append(f"関係: {' / '.join(extras[:_DETAIL_EXTRAS_MAX])}")
+    return " — ".join(parts)
+
+
 def build_overall_inputs(
     *,
     plan: PatternPlan,
@@ -408,6 +437,9 @@ def build_overall_inputs(
     keys = sorted({k for k, _ in current.key_counts} | prev_keys)
     ordered = _ordered_cases(plan)
     small = current.total < SMALL_SAMPLE_CASES
+    tnames = technique_names or {}
+    s3_list = [c for c in ordered if c.is_s3][:CASES_MAX]
+    jp_list = [c for c in ordered if c.is_japan][:CASES_MAX]
     return OverallInputs(
         period_type=period_type,
         period_label=period_label,
@@ -421,14 +453,16 @@ def build_overall_inputs(
         patterns=tuple(
             PatternLine(f"{p.region}の{p.kind_label}", p.count, p.s3_count) for p in plan.patterns
         ),
-        s3_cases=tuple(c.title for c in ordered if c.is_s3)[:CASES_MAX],
-        japan_cases=tuple(c.title for c in ordered if c.is_japan)[:CASES_MAX],
+        s3_cases=tuple(c.title for c in s3_list),
+        japan_cases=tuple(c.title for c in jp_list),
         japan_s3=sum(c.is_s3 and c.is_japan for c in ordered),
-        entities=entity_changes(plan, history, technique_names or {}, actor_names),
+        entities=entity_changes(plan, history, tnames, actor_names),
         standing=tuple(standing),
         standing_total=standing_total,
         confidence=overall_confidence(plan, small_sample=small),
         small_sample=small,
+        s3_details=tuple(_case_detail_line(c, tnames) for c in s3_list),
+        japan_details=tuple(_case_detail_line(c, tnames) for c in jp_list),
     )
 
 

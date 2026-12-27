@@ -306,10 +306,30 @@ def test_shared_high_frequency_terms_do_not_count_as_distinct_named_cases() -> N
 
 def test_confidence_paraphrase_is_rejected() -> None:
     inp = _inp()
-    note, reason = gate_note(
+    # 末尾の確度言い換え節だけを除去し、前段の有用な含意文は残す
+    cleaned, reason = gate_note(
         "japan", "日本では外部サービス経由の流出に注意が必要だが、後者の確度は低い。", inp
     )
-    assert note == "" and reason == "confidence"
+    assert reason == "" and "外部サービス経由の流出に注意が必要。" in cleaned
+    assert "確度は低" not in cleaned
+    # 文中の確度言い換えや明示的な確度語は従来どおり落とす
+    mid, mid_reason = gate_note("japan", "確度は低いものの、日本では管理確認が重要である。", inp)
+    assert mid == "" and mid_reason == "confidence"
+
+
+def test_pattern_note_allows_two_concrete_sentences_using_details() -> None:
+    from dataclasses import replace
+
+    inp = replace(
+        _inp(),
+        s3_details=("アルファ証券で漏えい — 決済ページへのスキマー設置が確認された",),
+    )
+    text = (
+        "決済ページへのスキマー設置を通じた情報窃取が目立った。"
+        "アルファ証券では顧客情報に関わる不正が公表された。"
+    )
+    note, reason = gate_note("overall", text, inp)
+    assert reason == "" and "スキマー設置" in note and "アルファ証券" in note
 
 
 def test_redundant_entity_echo_is_dropped_while_insight_passes() -> None:

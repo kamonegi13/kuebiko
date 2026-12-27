@@ -96,6 +96,7 @@ def build_prompt(inp: OverallInputs) -> str:
         deltas=list(inp.deltas),
         patterns=list(inp.patterns),
         s3_cases=list(inp.s3_cases),
+        s3_details=list(inp.s3_details),
         entities=list(inp.entities),
         history_windows=inp.history_windows,
         standing=list(inp.standing),
@@ -103,6 +104,7 @@ def build_prompt(inp: OverallInputs) -> str:
         japan=inp.japan,
         japan_s3=inp.japan_s3,
         japan_cases=list(inp.japan_cases),
+        japan_details=list(inp.japan_details),
     )
 
 

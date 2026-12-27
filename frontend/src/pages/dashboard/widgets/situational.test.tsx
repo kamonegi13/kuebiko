@@ -73,7 +73,7 @@ describe("StandingAssessmentWidget & BOTTOM_NAV", () => {
                 history_windows: 7,
                 pattern_note: "顧客情報や決済ページを狙う型が目立つ。",
                 entity_note: "",
-                japan_note: "",
+                japan_note: "日本では外部サービス経由の流出に注意。",
                 standing_moves: [],
               },
             },
@@ -84,6 +84,7 @@ describe("StandingAssessmentWidget & BOTTOM_NAV", () => {
 
     renderWidget();
     expect(await screen.findByText("顧客情報や決済ページを狙う型が目立つ。")).toBeTruthy();
+    expect(screen.getByText("日本では外部サービス経由の流出に注意。")).toBeTruthy();
     expect(screen.getByText("9→2 ↓")).toBeTruthy();
     expect(screen.getByText("10→5 ↓")).toBeTruthy();
     expect(screen.queryByText("1→9 ↑")).toBeNull();

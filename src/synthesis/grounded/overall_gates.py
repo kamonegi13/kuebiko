@@ -166,8 +166,15 @@ def _end(text: str) -> str:
 
 
 def source_corpus(inp: OverallInputs) -> list[str]:
-    """名前の裏付けに使う入力の文 (事案の題・ラベル・常設の問い・主体と手口の名前)。"""
-    out = [inp.period_label, inp.previous_note, *inp.s3_cases, *inp.japan_cases]
+    """名前の裏付けに使う入力の文 (事案の題・明細・ラベル・常設の問い・主体と手口の名前)。"""
+    out = [
+        inp.period_label,
+        inp.previous_note,
+        *inp.s3_cases,
+        *inp.japan_cases,
+        *inp.s3_details,
+        *inp.japan_details,
+    ]
     out += [d.label for d in inp.deltas] + [p.label for p in inp.patterns]
     out += [e.label for e in inp.entities]
     for m in inp.standing:
@@ -366,8 +373,24 @@ def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
     return text, ""
 
 
+NOTE_MAX_SENTENCES: dict[str, int] = {"overall": 2, "change": 1, "japan": 1}
+NOTE_MAX_CHARS: dict[str, int] = {"overall": 340, "change": 240, "japan": 240}
+_TRAILING_CONF_CLAUSE_RE = re.compile(
+    r"(?:だが|が|ものの)?[、,\s]*(?:ただし|なお)?(?:前者|後者|これ|それ|本件|当該)?の?"
+    r"確度は(?:高|中|低)い(?:とみられる|とされる|模様|状態)?[。.\s]*$"
+)
+
+
+def _strip_trailing_confidence_clause(text: str) -> str:
+    """末尾に添えられただけの確度言い換え節を除去し、有用な含意文全体が消えるのを防ぐ。"""
+    cleaned = _TRAILING_CONF_CLAUSE_RE.sub("", text).strip()
+    if cleaned and cleaned != text and not cleaned.endswith("。"):
+        cleaned += "。"
+    return cleaned
+
+
 def gate_note(name: str, raw: str, inp: OverallInputs) -> tuple[str, str]:
-    """定性メモ (コード確定文の後ろに添える 0〜1 文) を通す。(通った文 or "", 落とした理由)。
+    """定性メモ (コード確定文の後ろに添える 0〜2 文 / change・japan は 0〜1 文) を通す。
 
     件数・順位・前期間比較・増減語・確度語をすべてコード側へ分離することで、
     5/6 件矛盾 (w3)・比較不能誤記 (w10/w11)・最多誤り (w13) を構造的に防ぐ (2026-12-25)。
@@ -378,15 +401,18 @@ def gate_note(name: str, raw: str, inp: OverallInputs) -> tuple[str, str]:
         return "", ""
     if has_banned(text):
         return "", "banned"
-    text = _trim(text, 1)
-    if len(text) > FIELD_MAX_CHARS:
+    text = _trim(text, NOTE_MAX_SENTENCES.get(name, 1))
+    if len(text) > NOTE_MAX_CHARS.get(name, FIELD_MAX_CHARS):
         return "", "length"
     if grounding_violation(text, source_corpus(inp), {str(n) for n in allowed_numbers(inp)}):
         return "", "grounding"
     if _COUNT_RE.search(text) or any(w in text for w in _NOTE_FORBIDDEN_WORDS):
         return "", "quant"
     if confidence_violation(text):
-        return "", "confidence"
+        stripped = _strip_trailing_confidence_clause(text)
+        if not stripped or confidence_violation(stripped):
+            return "", "confidence"
+        text = stripped
     if named_case_count(text, inp) > MAX_NAMED_CASES:
         return "", "listing"
     if name == "japan" and JAPAN_WORD not in text:
