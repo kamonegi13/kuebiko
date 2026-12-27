@@ -9,20 +9,13 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 
 from src.cti import severity_c as sc
-from src.cti.severity_c_summary import summarize
 from src.eval.severity_gold_marks import ROUNDUP_GOLD_S3_IDS, gold_exclusion
-from src.storage.repo_severity_c_shadow import SeverityCShadowRow
-from src.storage.run_history import RunHistoryRepository
 from src.tools.tree_forest import forest_probability
-from tests.unit.test_ui_app import _bootstrap_project
 
 _META = sc.ArticleMeta("breach", "breaking", "breach", True, 9.8, 1_000_000.0, 3)
 _PROBE_MODEL = "kuebiko-sft:s23i"
@@ -186,89 +179,6 @@ class TestGoldMarks:
 
     def test_ordinary_article_is_kept(self) -> None:
         assert gold_exclusion("rss:https://example.com/a", "breach") is None
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> RunHistoryRepository:
-    return RunHistoryRepository(db_path=tmp_path / "c.db")
-
-
-class TestRepo:
-    def test_record_roundtrip_unique_and_purge(self, repo: RunHistoryRepository) -> None:
-        row = SeverityCShadowRow(
-            "a1", p_s3=0.8, would_s3=True, threshold=0.5, probe_model="m", trained_model="m",
-            model_match=True, probs_json="{}", a_severity="S2", a_basis="harm",
-        )  # fmt: skip
-
-        repo.record_severity_c_shadow(row)
-        repo.record_severity_c_shadow(SeverityCShadowRow("a1", skip_reason="roundup"))  # 無視される
-
-        (got,) = repo.list_severity_c_shadow(days=1)
-        assert (got.p_s3, got.would_s3, got.skip_reason, got.a_severity) == (0.8, True, None, "S2")
-        assert repo.purge_severity_c_shadow(days=0) == 1
-        assert repo.list_severity_c_shadow(days=1) == []
-
-
-class TestSummary:
-    def test_crosstab_skips_and_disagreements(self) -> None:
-        rows = [
-            SeverityCShadowRow(
-                "s3both", p_s3=0.9, would_s3=True, a_severity="S3", model_match=True
-            ),
-            SeverityCShadowRow("conly", p_s3=0.7, would_s3=True, a_severity="S2", model_match=True),
-            SeverityCShadowRow(
-                "aonly", p_s3=0.2, would_s3=False, a_severity="S3", model_match=False
-            ),
-            SeverityCShadowRow("neither", p_s3=0.1, would_s3=False, a_basis="no_axes"),
-            SeverityCShadowRow("skip", skip_reason="roundup"),
-        ]
-
-        out = summarize(rows, days=7, limit=10)
-
-        assert (out["total"], out["scored"], out["skipped"]) == (5, 4, {"roundup": 1})
-        assert {"a_severity": "none", "c_s3": False, "count": 1} in out["crosstab"]
-        assert out["model_mismatch"] == 1
-        assert {d["article_id"] for d in out["disagreements"]} == {"conly", "aonly"}
-        assert sum(out["p_histogram"]) == 4 and out["p_histogram"][9] == 1
-
-    def test_limit_applies_to_disagreements(self) -> None:
-        rows = [
-            SeverityCShadowRow(f"a{i}", p_s3=0.9, would_s3=True, a_severity="S2") for i in range(5)
-        ]
-
-        assert len(summarize(rows, days=1, limit=2)["disagreements"]) == 2
-
-
-@pytest.fixture
-def api_client(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[tuple[TestClient, RunHistoryRepository]]:
-    project = _bootstrap_project(tmp_path)
-    monkeypatch.setenv("CTI_PROJECT_ROOT", str(project))
-    monkeypatch.chdir(project)
-    from src.ui import app as app_module
-
-    with TestClient(app_module.create_app()) as c:
-        yield c, RunHistoryRepository()
-
-
-class TestApi:
-    def test_summary_endpoint(self, api_client: tuple[TestClient, RunHistoryRepository]) -> None:
-        client, repo = api_client
-        repo.record_severity_c_shadow(
-            SeverityCShadowRow("x", p_s3=0.9, would_s3=True, a_severity="S2", model_match=True)
-        )
-        repo.record_severity_c_shadow(SeverityCShadowRow("y", skip_reason="non_cyber"))
-
-        data: dict[str, Any] = client.get("/api/v1/severity-c-shadow/summary?days=7").json()
-
-        assert (data["total"], data["scored"], data["skipped"]) == (2, 1, {"non_cyber": 1})
-        assert data["disagreements"][0]["article_id"] == "x"
-
-    def test_summary_is_not_public(self) -> None:
-        from src.ui.read_only_policy import is_read_only_blocked_get
-
-        assert is_read_only_blocked_get("/api/v1/severity-c-shadow/summary") is True
 
 
 def test_fill_rate_metric_retired() -> None:

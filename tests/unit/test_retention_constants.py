@@ -10,7 +10,6 @@ from src.storage import (
     repo_eventnews,
     repo_routing_v2_shadow,
     repo_runs,
-    repo_severity_c_shadow,
 )
 from src.storage.records import DEFAULT_LOG_RETENTION_DAYS
 from src.ui.services import maintenance
@@ -34,9 +33,7 @@ def test_run_logs_and_job_run_log_keep_180_days() -> None:
 
 def test_shadow_tables_keep_180_days() -> None:
     assert repo_routing_v2_shadow.DEFAULT_RETENTION_DAYS == 180
-    assert repo_severity_c_shadow.DEFAULT_RETENTION_DAYS == 180
     assert maintenance._ROUTING_V2_SHADOW_RETENTION_DAYS == 180  # noqa: SLF001
-    assert maintenance._SEVERITY_C_SHADOW_RETENTION_DAYS == 180  # noqa: SLF001
 
 
 def test_llm_usage_keeps_365_days() -> None:

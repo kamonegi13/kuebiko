@@ -84,7 +84,6 @@ _SHADOW_EVENTS_RETENTION_DAYS = 180
 # routing v2 の影子記録 (2026-10-10、M3b 段1)。triage_shadow と同じ go/no-go 用の
 # 短命な観察データなので同水準の 60 日。
 _ROUTING_V2_SHADOW_RETENTION_DAYS = 180
-_SEVERITY_C_SHADOW_RETENTION_DAYS = 180
 #: 群化の対の判定 v2 の記録 (問いの確率・影の記録、2026-11-27)
 _PAIR_JUDGE_V2_RETENTION_DAYS = 180
 # 導いた線の日次の写し (2026-11-02 GRAPH-G0)。replay の材料として 180 日
@@ -127,10 +126,6 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
         (
             "purged_routing_v2_shadow",
             lambda: repo.purge_routing_v2_shadow(days=_ROUTING_V2_SHADOW_RETENTION_DAYS),
-        ),
-        (
-            "purged_severity_c_shadow",
-            lambda: repo.purge_severity_c_shadow(days=_SEVERITY_C_SHADOW_RETENTION_DAYS),
         ),
         (
             "purged_pair_judge_v2",

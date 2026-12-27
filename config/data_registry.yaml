@@ -1020,12 +1020,9 @@ tables:
       column: null
       purge: none
     linked_flag: null
-    writers:
-    - src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow
-    readers:
-    - src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow
-    - src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.list_severity_c_shadow
-    reader_scope: src
+    writers: []
+    readers: []
+    reader_scope: none
   shadow_events:
     purpose: shadow
     disposition: keep
