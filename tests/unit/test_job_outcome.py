@@ -251,3 +251,92 @@ def test_daily_and_weekly_job_outcome_adapters() -> None:
         == "skipped"
     )
     assert a.adapt_goldset_eval(SimpleNamespace(status="dry_run", detail="")).status == "skipped"
+
+
+def test_no_registered_job_callable_is_untyped() -> None:
+    """全 bespoke/chain ジョブが dict / JobOutcome を返し untyped を防ぐ (M2 移行 7)。"""
+    import ast
+    import inspect
+
+    app_path = Path(__file__).resolve().parents[2] / "src" / "ui" / "app.py"
+    tree = ast.parse(app_path.read_text(encoding="utf-8"))
+
+    # _register_bespoke_jobs 内のローカル関数定義と callables dict を検証
+    reg_fn: ast.FunctionDef | None = None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "_register_bespoke_jobs":
+            reg_fn = node
+            break
+    assert reg_fn is not None
+
+    local_fns: dict[str, ast.AsyncFunctionDef] = {}
+    callables_dict: ast.Dict | None = None
+    for stmt in reg_fn.body:
+        if isinstance(stmt, ast.AsyncFunctionDef):
+            local_fns[stmt.name] = stmt
+        if (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and stmt.target.id == "callables"
+            and isinstance(stmt.value, ast.Dict)
+        ):
+            callables_dict = stmt.value
+    assert callables_dict is not None
+
+    # 直接参照されるサービス関数の戻り値型も検査 (None 注釈を禁止)
+    from src.eval.triage_drift import run_weekly_triage_drift
+    from src.ui.services.cvss_refresh import run_cvss_refresh
+    from src.ui.services.fill_rate_audit import run_weekly_fill_rate_audit
+    from src.ui.services.geo_rescue_shadow_job import run_geo_rescue_shadow_hourly
+    from src.ui.services.maintenance import run_daily_maintenance
+    from src.ui.services.prompt_governance import run_weekly_prompt_governance
+    from src.ui.services.source_health import run_daily_heartbeat
+
+    direct_services: dict[str, object] = {
+        "run_geo_rescue_shadow_hourly": run_geo_rescue_shadow_hourly,
+        "run_cvss_refresh": run_cvss_refresh,
+        "run_daily_maintenance": run_daily_maintenance,
+        "run_daily_heartbeat": run_daily_heartbeat,
+        "run_weekly_fill_rate_audit": run_weekly_fill_rate_audit,
+        "run_weekly_prompt_governance": run_weekly_prompt_governance,
+        "run_weekly_triage_drift": run_weekly_triage_drift,
+    }
+
+    offenders: list[str] = []
+    for k_node, v_node in zip(callables_dict.keys, callables_dict.values, strict=True):
+        assert isinstance(k_node, ast.Constant) and isinstance(k_node.value, str)
+        jid = k_node.value
+        # _oadapt.wrap_async(...) は必ず JobOutcome を返す
+        if (
+            isinstance(v_node, ast.Call)
+            and isinstance(v_node.func, ast.Attribute)
+            and v_node.func.attr == "wrap_async"
+        ):
+            continue
+        if isinstance(v_node, ast.Name):
+            fname = v_node.id
+            if fname in local_fns:
+                fn_ast = local_fns[fname]
+                if fn_ast.returns is None or (
+                    isinstance(fn_ast.returns, ast.Constant) and fn_ast.returns.value is None
+                ):
+                    offenders.append(f"{jid}: local {fname} returns None")
+                continue
+            if fname in direct_services:
+                sig = inspect.signature(direct_services[fname])  # type: ignore[arg-type]
+                if sig.return_annotation in (None, "None", inspect.Signature.empty):
+                    offenders.append(f"{jid}: service {fname} returns None")
+                continue
+        offenders.append(f"{jid}: unrecognized callable {ast.dump(v_node)}")
+
+    # _chain_runner の _run も None 返却でないこと
+    chain_fn = next(
+        s for s in reg_fn.body if isinstance(s, ast.FunctionDef) and s.name == "_chain_runner"
+    )
+    inner_run = next(s for s in chain_fn.body if isinstance(s, ast.AsyncFunctionDef))
+    if inner_run.returns is None or (
+        isinstance(inner_run.returns, ast.Constant) and inner_run.returns.value is None
+    ):
+        offenders.append("_chain_runner._run returns None")
+
+    assert offenders == []
