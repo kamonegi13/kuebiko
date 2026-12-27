@@ -6,14 +6,14 @@
 
 | 項目 | 題 | 重大度・規模 | 依存 | 利用者の判断 | 文書 |
 |---|---|---|---|---|---|
-| HO-01 | DB の控えが DB と同じディスクにしかない | HIGH・M | M5 | 要 | [host](host.md) |
+| HO-01 | DB の控えが DB と同じディスクにしかない | HIGH・M | M5 | 要 | [host](host.md) (スクリプト・age 導入済: 84f33071, 317749c7; 鍵保管と offsite.conf は利用者待ち) |
 | HO-02 | ディスクが 2027 年 1 月下旬から 3 月中旬に尽きる | HIGH・M | M4 | 要 | [host](host.md) (変更3・片付け1-3済: f2a11954, 2026-12-27; 4-13は 5-2) |
 | HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) |
 | HO-04 | ホストの外から死活を見ていない | MEDIUM・S | M4 | 要 | [host](host.md) |
 | HO-05 | claude-bridge が .env を読めないまま「稼働」と出る | HIGH・M | M4 (deploy_app)、M1 |  | [host](host.md) (応急再作成済: 2026-12-27, token_set=true; 恒久修正は 4-5) |
-| HO-06 | 控えを誰も確かめていない | MEDIUM・S | M5 |  | [host](host.md) |
-| HO-07 | restore_db.sh が危ない | MEDIUM・S | HO-06 |  | [host](host.md) |
-| HO-08 | 古い名前の dump が残り、控えの時刻がずれる | LOW・S | M5 | 要 | [host](host.md) |
+| HO-06 | 控えを誰も確かめていない | MEDIUM・S | M5 |  | [host](host.md) (済: 1940ff31, a140d1e8, 3ab6932a; 復元訓練 100 tables 合格・rehearsal agent 導入済 2026-12-28) |
+| HO-07 | restore_db.sh が危ない | MEDIUM・S | HO-06 |  | [host](host.md) (済: 57422d20) |
+| HO-08 | 古い名前の dump が残り、控えの時刻がずれる | LOW・S | M5 | 要 | [host](host.md) (済: 1940ff31, backup sidecar 18:00Z 反映済 2026-12-28) |
 | HO-09 | Ollama の設定が再起動で消える | MEDIUM・M | M4 | 要 | [host](host.md) |
 | HO-10 | 公開側の readonly が data/ 全部を書き込み可能で持つ | MEDIUM・M | M4 (deploy_app) | 要 | [host](host.md) |
 | HO-11 | tunnel が書き込み可能な instance と同じ network にいる | MEDIUM・S | HO-10、HO-18 (network を分けても host 経由の到達は残る) |  | [host](host.md) |
