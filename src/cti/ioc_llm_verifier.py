@@ -152,14 +152,17 @@ async def _verify_batch(
     LLM 失敗時は空集合 (= その batch は全 keep) で graceful degradation。
     """
     prompt = _build_prompt(targets)
+    from src.tools.provenance import prompt_scope
+
     try:
-        output = await llm.generate_structured(
-            prompt,
-            schema=IocVerifyOutput,
-            temperature=_VERIFY_TEMPERATURE,
-            max_tokens=_VERIFY_MAX_TOKENS,
-            think=False,
-        )
+        with prompt_scope("inline:ioc_llm_verifier", "ioc_llm_verifier_rubric"):
+            output = await llm.generate_structured(
+                prompt,
+                schema=IocVerifyOutput,
+                temperature=_VERIFY_TEMPERATURE,
+                max_tokens=_VERIFY_MAX_TOKENS,
+                think=False,
+            )
         decisions = list(getattr(output, "decisions", []))
     except Exception as e:  # noqa: BLE001
         _log.warning("ioc_verifier_failed", article_id=article_id, error=str(e))

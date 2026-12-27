@@ -280,14 +280,17 @@ async def judge_pending(
         async with sem:
             if aborted:
                 return
+            from src.tools.provenance import prompt_scope
+
             try:
-                verdict = await llm.generate_structured(
-                    build_judge_prompt(pir, row),
-                    schema=JudgeVerdict,
-                    temperature=0.0,
-                    max_tokens=400,  # reason 300 字 + JSON ≈ 202 token (Gemma tokenizer 実測)
-                    think=False,
-                )
+                with prompt_scope("inline:pir_llm_judge"):
+                    verdict = await llm.generate_structured(
+                        build_judge_prompt(pir, row),
+                        schema=JudgeVerdict,
+                        temperature=0.0,
+                        max_tokens=400,  # reason 300 字 + JSON ≈ 202 token (Gemma tokenizer 実測)
+                        think=False,
+                    )
             except Exception as e:  # noqa: BLE001 — 個別失敗は翌日バッチが拾う
                 stats["errors"] += 1
                 consecutive_errors += 1

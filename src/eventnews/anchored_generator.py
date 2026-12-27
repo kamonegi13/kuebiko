@@ -58,13 +58,16 @@ async def _call(
     prompt: str,
     schema: type[fact_anchor.AnchoredEventNewsDraft] = fact_anchor.AnchoredEventNewsDraft,
 ) -> fact_anchor.AnchoredEventNewsDraft:
-    out: fact_anchor.AnchoredEventNewsDraft = await llm.generate_structured(
-        prompt=prompt,
-        schema=schema,
-        temperature=0.2,
-        max_tokens=EVENT_NEWS_MAX_TOKENS,
-        think=False,
-    )
+    from src.tools.provenance import prompt_scope
+
+    with prompt_scope("eventnews/refine_v7.j2"):
+        out: fact_anchor.AnchoredEventNewsDraft = await llm.generate_structured(
+            prompt=prompt,
+            schema=schema,
+            temperature=0.2,
+            max_tokens=EVENT_NEWS_MAX_TOKENS,
+            think=False,
+        )
     return out
 
 
@@ -157,26 +160,30 @@ async def _generate_v8_draft(
     subject_gate: EntityGate | None,
 ) -> EventNewsDraft:
     """eventnews-v8 (EventNewsDraftV8 + v8_gate) で生成し、硬い違反の行を落とす。"""
+    from src.tools.provenance import prompt_scope
+
     members = v8_gate.prompt_members(prompt)
-    raw: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
-        prompt=prompt,
-        schema=v8_rows.EventNewsDraftV8,
-        temperature=0.2,
-        max_tokens=EVENT_NEWS_MAX_TOKENS,
-        think=False,
-    )
+    with prompt_scope("eventnews/refine_v8.j2"):
+        raw: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
+            prompt=prompt,
+            schema=v8_rows.EventNewsDraftV8,
+            temperature=0.2,
+            max_tokens=EVENT_NEWS_MAX_TOKENS,
+            think=False,
+        )
     issues = v8_gate.v8_issues(raw, members, subject_gate)
     hedge_where = [f"{i.section}[{i.position}]" for i in issues if i.kind == "hedge_dropped"]
     repeated = repeated_field_counts(raw)
     retried = False
     if hedge_where or repeated:
-        again: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
-            prompt=prompt + "\n\n" + _retry_hint(hedge_where, repeated),
-            schema=v8_rows.EventNewsDraftV8,
-            temperature=0.2 + RETRY_TEMPERATURE_DELTA if repeated else 0.2,
-            max_tokens=EVENT_NEWS_MAX_TOKENS,
-            think=False,
-        )
+        with prompt_scope("eventnews/refine_v8.j2"):
+            again: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
+                prompt=prompt + "\n\n" + _retry_hint(hedge_where, repeated),
+                schema=v8_rows.EventNewsDraftV8,
+                temperature=0.2 + RETRY_TEMPERATURE_DELTA if repeated else 0.2,
+                max_tokens=EVENT_NEWS_MAX_TOKENS,
+                think=False,
+            )
         again_issues = v8_gate.v8_issues(again, members, subject_gate)
         again_rep = repeated_field_counts(again)
         if _draft_rank(again_rep, again_issues) < _draft_rank(repeated, issues):
@@ -212,26 +219,30 @@ async def _generate_v9_slim_draft(
     subject_gate: EntityGate | None,
 ) -> EventNewsDraft:
     """eventnews-v9-slim (discrepancies 分離 + max_tokens=8192 + anchor 12〜160 字)。"""
+    from src.tools.provenance import prompt_scope
+
     members = v8_gate.prompt_members(prompt)
-    raw: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
-        prompt=prompt,
-        schema=v8_rows.EventNewsDraftV9Slim,
-        temperature=0.2,
-        max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
-        think=False,
-    )
+    with prompt_scope("eventnews/refine_v9_slim.j2"):
+        raw: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
+            prompt=prompt,
+            schema=v8_rows.EventNewsDraftV9Slim,
+            temperature=0.2,
+            max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
+            think=False,
+        )
     issues = v8_gate.v9_slim_issues(raw, members, subject_gate)
     hedge_where = [f"{i.section}[{i.position}]" for i in issues if i.kind == "hedge_dropped"]
     repeated = repeated_field_counts(raw)
     retried = False
     if hedge_where or repeated:
-        again: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
-            prompt=prompt + "\n\n" + _retry_hint(hedge_where, repeated),
-            schema=v8_rows.EventNewsDraftV9Slim,
-            temperature=0.2 + RETRY_TEMPERATURE_DELTA if repeated else 0.2,
-            max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
-            think=False,
-        )
+        with prompt_scope("eventnews/refine_v9_slim.j2"):
+            again: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
+                prompt=prompt + "\n\n" + _retry_hint(hedge_where, repeated),
+                schema=v8_rows.EventNewsDraftV9Slim,
+                temperature=0.2 + RETRY_TEMPERATURE_DELTA if repeated else 0.2,
+                max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
+                think=False,
+            )
         again_issues = v8_gate.v9_slim_issues(again, members, subject_gate)
         again_rep = repeated_field_counts(again)
         if _draft_rank(again_rep, again_issues) < _draft_rank(repeated, issues):

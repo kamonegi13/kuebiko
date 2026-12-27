@@ -400,13 +400,16 @@ async def compile_pir(
         known_intents=sorted(SOCIO_POLITICAL_INTENTS - {"unknown"}),
     )
 
-    output = await llm.generate_structured(
-        prompt=prompt,
-        schema=_CompilerOutput,
-        temperature=0.2,
-        max_tokens=2048,
-        think=False,
-    )
+    from src.tools.provenance import prompt_scope
+
+    with prompt_scope("inline:pir_compile"):
+        output = await llm.generate_structured(
+            prompt=prompt,
+            schema=_CompilerOutput,
+            temperature=0.2,
+            max_tokens=2048,
+            think=False,
+        )
 
     # warnings: LLM が hallucination した actor 等を flag
     warnings: list[str] = []

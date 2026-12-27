@@ -26,6 +26,7 @@ from src.synthesis.grounded.estimate import (
 )
 from src.synthesis.grounded.hypotheses import Hypothesis, hypotheses_for_domain, is_known_hypothesis
 from src.tools.llm_client import LLMClient
+from src.tools.provenance import prompt_scope
 
 _log = get_logger(__name__)
 _PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"
@@ -154,9 +155,14 @@ async def nominate_claims(
     if not articles:
         return []
     prompt = _render("synthesis/nominate.j2", articles=articles, period_label=period_label, k=k)
-    result = await llm.generate_structured(
-        prompt, _WireNominationResult, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
-    )
+    with prompt_scope("synthesis/nominate.j2", "nominate_rubric"):
+        result = await llm.generate_structured(
+            prompt,
+            _WireNominationResult,
+            temperature=_TEMPERATURE,
+            max_tokens=_MAX_TOKENS,
+            think=False,
+        )
     out: list[NominatedClaim] = []
     for c in result.claims[:k]:
         claim = c.claim.strip()
@@ -393,9 +399,10 @@ async def ground_and_score(
         hypotheses=hypotheses_override or hypotheses_for_domain(domain),
         aggregate_signal=aggregate_signal,
     )
-    a = await llm.generate_structured(
-        prompt, _WireAnalysis, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
-    )
+    with prompt_scope("synthesis/ground_ach.j2", "ground_ach_rubric"):
+        a = await llm.generate_structured(
+            prompt, _WireAnalysis, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
+        )
     if is_known_hypothesis(a.leading_hypothesis):
         leading = a.leading_hypothesis
     else:

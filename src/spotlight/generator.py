@@ -480,6 +480,8 @@ async def generate_spotlight(
         shadow=False,
         **staged_ctx,
     )
+    from src.tools.provenance import prompt_scope
+
     output: _LLMSpotlightOutput
     if staged is not None:
         output = _LLMSpotlightOutput(
@@ -490,13 +492,14 @@ async def generate_spotlight(
             unknowns=list(staged.unknowns),
         )
     else:
-        output = await llm.generate_structured(
-            prompt=prompt,
-            schema=_LLMSpotlightOutput,
-            temperature=0.3,
-            max_tokens=6144,
-            think=False,
-        )
+        with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
+            output = await llm.generate_structured(
+                prompt=prompt,
+                schema=_LLMSpotlightOutput,
+                temperature=0.3,
+                max_tokens=6144,
+                think=False,
+            )
 
     # 尾部最小件数関門 (2026-09-11)。蒸留モデルは caveats / unknowns を系統的に
     # under-produce する (教師はゼロ件なし)。指示では埋まらないため同一プロンプトで
@@ -515,13 +518,14 @@ async def generate_spotlight(
                 attempt=attempt + 1,
                 deficit=list(deficit),
             )
-            candidate: _LLMSpotlightOutput = await llm.generate_structured(
-                prompt=prompt,
-                schema=_LLMSpotlightOutput,
-                temperature=0.3,
-                max_tokens=6144,
-                think=False,
-            )
+            with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
+                candidate: _LLMSpotlightOutput = await llm.generate_structured(
+                    prompt=prompt,
+                    schema=_LLMSpotlightOutput,
+                    temperature=0.3,
+                    max_tokens=6144,
+                    think=False,
+                )
             if tail_score(candidate) > tail_score(best):
                 best = candidate
         if tail_deficit(best):
@@ -568,13 +572,14 @@ async def generate_spotlight(
                 pir_id=pir.id,
                 values=[i.raw for i in unsupported][:10],
             )
-            output = await llm.generate_structured(
-                prompt=prompt + render_identifier_feedback(unsupported),
-                schema=_LLMSpotlightOutput,
-                temperature=0.3,
-                max_tokens=6144,
-                think=False,
-            )
+            with prompt_scope("spotlight/pir_spotlight.j2", "pir_spotlight_rubric"):
+                output = await llm.generate_structured(
+                    prompt=prompt + render_identifier_feedback(unsupported),
+                    schema=_LLMSpotlightOutput,
+                    temperature=0.3,
+                    max_tokens=6144,
+                    think=False,
+                )
             retry_text = "\n".join(
                 [output.headline, output.outlook, *output.caveats, *output.unknowns]
             )

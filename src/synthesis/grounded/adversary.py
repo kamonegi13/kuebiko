@@ -54,10 +54,13 @@ async def adversarial_review(
     """全 judgment を 1 バッチで red-team レビューし judgment_id → 結果 を返す。"""
     if not judgments:
         return {}
+    from src.tools.provenance import prompt_scope
+
     prompt = _render("synthesis/adversarial.j2", judgments=judgments)
-    parsed = await llm.generate_structured(
-        prompt, _WireReviews, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
-    )
+    with prompt_scope("synthesis/adversarial.j2", "adversarial_rubric"):
+        parsed = await llm.generate_structured(
+            prompt, _WireReviews, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
+        )
     out: dict[str, AdversarialResult] = {}
     for r in parsed.reviews:
         if not r.judgment_id:

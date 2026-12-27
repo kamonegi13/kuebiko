@@ -48,14 +48,17 @@ def _build_prompt(query: str) -> str:
 
 async def plan_query(llm: LLMClient, query: str) -> LlmQueryPlan | None:
     """NL クエリ → LlmQueryPlan。失敗時 None (呼び出し側は raw クエリで継続)。"""
+    from src.tools.provenance import prompt_scope
+
     try:
-        plan = await llm.generate_structured(
-            _build_prompt(query),
-            schema=LlmQueryPlan,
-            think=False,
-            max_tokens=_PLAN_MAX_TOKENS,
-            temperature=0.0,
-        )
+        with prompt_scope("inline:search_planner"):
+            plan = await llm.generate_structured(
+                _build_prompt(query),
+                schema=LlmQueryPlan,
+                think=False,
+                max_tokens=_PLAN_MAX_TOKENS,
+                temperature=0.0,
+            )
         _log.info(
             "query_planned",
             keywords=len(plan.keywords),

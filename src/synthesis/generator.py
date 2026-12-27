@@ -704,15 +704,18 @@ async def generate_synthesis(
         prompt_chars=len(prompt),
         article_count=article_count,
     )
+    from src.tools.provenance import prompt_scope
+
     try:
-        response: LLMResponse = await llm.generate(
-            prompt=prompt,
-            temperature=SYNTHESIS_TEMPERATURE,
-            max_tokens=SYNTHESIS_MAX_TOKENS,
-            # think 方針は factory (narrative ティア + ThinkOnClient) が所有。
-            # ここは安全既定 False (gemma_4_thinking_breaks_digests)。
-            think=False,
-        )
+        with prompt_scope("synthesis/status_synthesis.j2", "status_synthesis_rubric"):
+            response: LLMResponse = await llm.generate(
+                prompt=prompt,
+                temperature=SYNTHESIS_TEMPERATURE,
+                max_tokens=SYNTHESIS_MAX_TOKENS,
+                # think 方針は factory (narrative ティア + ThinkOnClient) が所有。
+                # ここは安全既定 False (gemma_4_thinking_breaks_digests)。
+                think=False,
+            )
     except Exception as e:  # noqa: BLE001
         _log.error("synthesis_llm_failed", error=str(e))
         return SynthesisGenerationResult(
@@ -771,12 +774,13 @@ async def generate_synthesis(
             input_data=lambda: {**_input_data(), "retry_missing": list(missing)},
         )
         try:
-            response2 = await llm.generate(
-                prompt=retry_prompt,
-                temperature=min(SYNTHESIS_TEMPERATURE + 0.1, 0.5),
-                max_tokens=SYNTHESIS_MAX_TOKENS,
-                think=False,
-            )
+            with prompt_scope("synthesis/status_synthesis.j2", "status_synthesis_rubric"):
+                response2 = await llm.generate(
+                    prompt=retry_prompt,
+                    temperature=min(SYNTHESIS_TEMPERATURE + 0.1, 0.5),
+                    max_tokens=SYNTHESIS_MAX_TOKENS,
+                    think=False,
+                )
             raw2 = response2.text or ""
             parsed2 = _parse_synthesis_json(raw2)
             if parsed2:

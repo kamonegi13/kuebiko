@@ -48,8 +48,11 @@ async def classify_editorial_stance(llm: LLMClient, title: str, body: str) -> Ed
     if not text:
         return "unknown"
     prompt = _PROMPT.format(title=(title or "").strip(), body=text[:_BODY_CHARS])
+    from src.tools.provenance import prompt_scope
+
     try:
-        res = await llm.generate_structured(prompt, schema=_StanceOut, think=False)
+        with prompt_scope("inline:editorial_stance"):
+            res = await llm.generate_structured(prompt, schema=_StanceOut, think=False)
     except Exception as e:  # noqa: BLE001 — 分類失敗で記事処理を止めない
         _log.warning("editorial_stance_classify_failed", error=str(e)[:80])
         return "unknown"

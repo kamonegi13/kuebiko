@@ -45,6 +45,7 @@ from src.synthesis.grounded.patterns import PatternPlan
 from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
+from src.tools.provenance import prompt_scope
 
 _log = get_logger(__name__)
 
@@ -122,9 +123,10 @@ async def generate_overall(*, llm: LLMClient, inp: OverallInputs, product_id: st
         input_data=lambda: inputs_summary(inp),
     )
     try:
-        raw: WireOverall = await llm.generate_structured(
-            prompt, WireOverall, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
-        )
+        with prompt_scope("synthesis/overall_assessment.j2"):
+            raw: WireOverall = await llm.generate_structured(
+                prompt, WireOverall, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
+            )
     except Exception as e:  # noqa: BLE001 — 総括の失敗は決定論の文に倒す
         _log.warning("synthesis_overall_assessment_llm_failed", error_type=type(e).__name__)
         return OverallResult(fallback_texts(inp, "llm_failed"), llm_called=True, llm_failed=True)

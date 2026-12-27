@@ -163,8 +163,11 @@ async def classify_analysis_axes(
     prompt = build_axes_prompt(title, category, body, summary_text, published)
     if prompt is None:
         return None
+    from src.tools.provenance import prompt_scope
+
     try:
-        out = await llm.generate_structured(prompt, schema=AnalysisAxesOut, think=False)
+        with prompt_scope("inline:analysis_axes"):
+            out = await llm.generate_structured(prompt, schema=AnalysisAxesOut, think=False)
     except Exception as e:  # noqa: BLE001 — 分類失敗で記事処理を止めない
         _log.warning("analysis_axes_classify_failed", error=str(e)[:80])
         return None

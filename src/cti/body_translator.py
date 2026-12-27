@@ -359,7 +359,9 @@ async def _generate_translation(
     # 入力チャンク長に比例した出力上限を設け、短文チャンクでの 6144 tok 暴走 (86s) を抑える。
     # 英語→日本語は 1 文字あたり ~0.7〜1.0 tok のため 1.2 倍 + 512 tok で十分な余裕を確保。
     budget = min(_TRANSLATE_MAX_TOKENS, max(1024, int(len(chunk) * 1.2) + 512))
-    with watch_truncation() as probe:
+    from src.tools.provenance import prompt_scope
+
+    with prompt_scope("inline:body_translator"), watch_truncation() as probe:
         resp = await llm.generate(
             prompt=f"次の記事本文を日本語に翻訳してください:\n\n{chunk}",
             system=system,

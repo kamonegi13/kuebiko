@@ -123,18 +123,21 @@ async def chat_turn(
     msg = message.strip()[:_MESSAGE_CLIP]
     hist = _format_history(history or [])
 
+    from src.tools.provenance import prompt_scope
+
     plan = AssistantPlan()
     try:
-        plan = await llm.generate_structured(
-            _PLAN_PROMPT.format(
-                max_calls=_MAX_TOOL_CALLS,
-                catalog=TOOL_CATALOG_PROMPT,
-                history=hist,
-                message=msg,
-            ),
-            schema=AssistantPlan,
-            think=False,
-        )
+        with prompt_scope("inline:assistant"):
+            plan = await llm.generate_structured(
+                _PLAN_PROMPT.format(
+                    max_calls=_MAX_TOOL_CALLS,
+                    catalog=TOOL_CATALOG_PROMPT,
+                    history=hist,
+                    message=msg,
+                ),
+                schema=AssistantPlan,
+                think=False,
+            )
     except Exception as e:  # noqa: BLE001 — plan 失敗はツールなし回答に degrade
         _log.warning("assistant_plan_failed", error=str(e))
 
@@ -149,10 +152,11 @@ async def chat_turn(
         result_blocks.append(block[:_TOOL_RESULT_CLIP])
 
     tool_results = "\n".join(result_blocks) if result_blocks else "(ツール実行なし)"
-    resp = await llm.generate(
-        _ANSWER_PROMPT.format(history=hist, tool_results=tool_results, message=msg),
-        think=False,
-    )
+    with prompt_scope("inline:assistant"):
+        resp = await llm.generate(
+            _ANSWER_PROMPT.format(history=hist, tool_results=tool_results, message=msg),
+            think=False,
+        )
     answer = resp.text.strip()
     _log.info(
         "assistant_turn",

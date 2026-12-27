@@ -79,15 +79,18 @@ async def judge_pair(llm: LLMClient, prompt: str) -> bool | None:
     ⚠ 失敗を False に倒さない — 「別の出来事だと判定した」と「判定できなかった」は
     別の情報で、特徴量としても区別する必要がある。
     """
+    from src.tools.provenance import prompt_scope
+
     try:
-        verdict = await llm.generate_structured(
-            prompt,
-            PairVerdict,
-            system=SYSTEM,
-            max_tokens=_PAIR_JUDGE_MAX_TOKENS,
-            max_attempts=2,
-            think=False,
-        )
+        with prompt_scope("inline:pair_judge"):
+            verdict = await llm.generate_structured(
+                prompt,
+                PairVerdict,
+                system=SYSTEM,
+                max_tokens=_PAIR_JUDGE_MAX_TOKENS,
+                max_attempts=2,
+                think=False,
+            )
     except Exception as e:  # noqa: BLE001 — 判定不能で群化を止めない
         _log.warning("pair_judge_failed", error=str(e)[:200])
         return None

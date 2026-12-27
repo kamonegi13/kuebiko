@@ -448,14 +448,17 @@ async def _generate_llm_summary(
             "matches": matches,
         },
     )
+    from src.tools.provenance import prompt_scope
+
     for attempt in range(1, _FIDELITY_GATE_MAX_ATTEMPTS + 1):
         try:
-            response = await llm.generate(
-                prompt=prompt,
-                temperature=_LLM_TEMPERATURE,
-                max_tokens=max_tokens,
-                think=False,
-            )
+            with prompt_scope("digest/pir_daily_focus.j2", "pir_daily_focus_rubric"):
+                response = await llm.generate(
+                    prompt=prompt,
+                    temperature=_LLM_TEMPERATURE,
+                    max_tokens=max_tokens,
+                    think=False,
+                )
         except Exception as e:  # noqa: BLE001
             _log.warning("daily_focus_llm_failed", pir_id=pir.id, error=str(e))
             return ""

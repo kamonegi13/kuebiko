@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from src.logging_config import get_logger
 from src.tools.article_model import Article
 from src.tools.llm_client import LLMClient
+from src.tools.provenance import prompt_scope
 from src.tools.reason_trim import TRIAGE_REASON_MAX, trim_reason, trim_reason_logged
 
 # Phase 5I: _strip_html を src/tools/text_utils.py に集約 (main.py と統合)
@@ -91,13 +92,15 @@ class ArticleTriage:
     async def triage(self, article: Article) -> TriageDecision:
         """1 記事を重要度判定する。失敗時は medium で graceful degradation。"""
         prompt = self._build_prompt(article)
+        rubric_key = "triage_rubric" if self.prompt_path == "pir" else None
         try:
-            return await self._llm.generate_structured(
-                prompt,
-                schema=TriageDecision,
-                think=self._think,
-                max_tokens=400,  # reason 300 字 + JSON ≈ 206 token (Gemma tokenizer 実測)
-            )
+            with prompt_scope("inline:article_triage", rubric_key):
+                return await self._llm.generate_structured(
+                    prompt,
+                    schema=TriageDecision,
+                    think=self._think,
+                    max_tokens=400,  # reason 300 字 + JSON ≈ 206 token (Gemma tokenizer 実測)
+                )
         except Exception as e:  # noqa: BLE001
             _log.warning(
                 "triage_failed",
@@ -120,12 +123,13 @@ class ArticleTriage:
         """
         prompt = self._build_prompt_flat(article)
         try:
-            return await self._llm.generate_structured(
-                prompt,
-                schema=TriageDecision,
-                think=self._think,
-                max_tokens=400,
-            )
+            with prompt_scope("inline:article_triage_flat"):
+                return await self._llm.generate_structured(
+                    prompt,
+                    schema=TriageDecision,
+                    think=self._think,
+                    max_tokens=400,
+                )
         except Exception as e:  # noqa: BLE001
             _log.warning(
                 "triage_flat_failed",

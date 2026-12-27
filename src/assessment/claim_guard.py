@@ -238,15 +238,18 @@ async def rewrite_claim_for_direction(
         current_claim=j.claim,
         evidence=_supporting_excerpts(j),
     )
+    from src.tools.provenance import prompt_scope
+
     try:
-        wire = await llm.generate_structured(
-            prompt,
-            _WireClaim,
-            temperature=_TEMPERATURE,
-            max_tokens=_MAX_TOKENS,
-            think=False,
-            max_attempts=1,
-        )
+        with prompt_scope("synthesis/claim_direction_rewrite.j2"):
+            wire = await llm.generate_structured(
+                prompt,
+                _WireClaim,
+                temperature=_TEMPERATURE,
+                max_tokens=_MAX_TOKENS,
+                think=False,
+                max_attempts=1,
+            )
     except Exception as e:  # noqa: BLE001 — 台帳更新を止めない
         _log.warning("claim_direction_rewrite_failed", situation=j.id, error=type(e).__name__)
         return ""
@@ -313,16 +316,18 @@ async def rewrite_claim_on_flip(
 ) -> str:
     """反転確定後の claim を書き直す。失敗・空・不正・無変化は空文字 (= 従来どおり保存)。"""
     from src.synthesis.grounded.incremental import is_sane_japanese_claim
+    from src.tools.provenance import prompt_scope
 
     try:
-        wire = await llm.generate_structured(
-            _render_prompt(j, prev, title, question, with_direction=with_direction),
-            _WireClaim,
-            temperature=_TEMPERATURE,
-            max_tokens=_MAX_TOKENS,
-            think=False,
-            max_attempts=1,
-        )
+        with prompt_scope("synthesis/claim_rewrite.j2"):
+            wire = await llm.generate_structured(
+                _render_prompt(j, prev, title, question, with_direction=with_direction),
+                _WireClaim,
+                temperature=_TEMPERATURE,
+                max_tokens=_MAX_TOKENS,
+                think=False,
+                max_attempts=1,
+            )
     except Exception as e:  # noqa: BLE001 — 台帳更新を止めない
         _log.warning("claim_rewrite_failed", situation=j.id, error=type(e).__name__)
         return ""

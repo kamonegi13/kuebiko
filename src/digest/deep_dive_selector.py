@@ -322,14 +322,17 @@ async def score_deep_dive_candidates(
             candidate_count=len(chunk),
             prompt_chars=len(prompt),
         )
+        from src.tools.provenance import prompt_scope
+
         # think=False: digest 系は thinking で本文が空になる (gemma_4_thinking_breaks_digests)
-        result = await llm.generate_structured(
-            prompt=prompt,
-            schema=_WireRubricOutput,
-            temperature=RUBRIC_TEMPERATURE,
-            max_tokens=RUBRIC_MAX_TOKENS,
-            think=False,
-        )
+        with prompt_scope("digest/deep_dive_rubric.j2", "deep_dive_rubric"):
+            result = await llm.generate_structured(
+                prompt=prompt,
+                schema=_WireRubricOutput,
+                temperature=RUBRIC_TEMPERATURE,
+                max_tokens=RUBRIC_MAX_TOKENS,
+                think=False,
+            )
         # 番号 → 実 id に戻す (チャンク内の 1 始まり)。範囲外は捨てる。
         parsed.extend(
             {

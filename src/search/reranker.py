@@ -46,14 +46,17 @@ async def rerank(
     """候補を LLM で採点。失敗時 None (融合順を維持)。"""
     if not candidates:
         return RerankOutput(items=[])
+    from src.tools.provenance import prompt_scope
+
     try:
-        out = await llm.generate_structured(
-            _build_prompt(query, candidates),
-            schema=RerankOutput,
-            think=False,
-            max_tokens=_RERANK_MAX_TOKENS,
-            temperature=0.0,
-        )
+        with prompt_scope("inline:search_reranker"):
+            out = await llm.generate_structured(
+                _build_prompt(query, candidates),
+                schema=RerankOutput,
+                think=False,
+                max_tokens=_RERANK_MAX_TOKENS,
+                temperature=0.0,
+            )
         _log.info("rerank_done", candidates=len(candidates), scored=len(out.items))
         return out
     except Exception as e:  # noqa: BLE001

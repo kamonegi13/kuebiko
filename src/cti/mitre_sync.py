@@ -617,8 +617,10 @@ async def translate_summary(llm: LLMClient, text: str) -> str:
     """
     if not text.strip():
         return text
+    from src.tools.provenance import prompt_scope
+
     try:
-        with watch_truncation() as probe:
+        with prompt_scope("inline:mitre_translate"), watch_truncation() as probe:
             resp = await llm.generate(
                 prompt=f"次の脅威アクター解説を日本語に翻訳してください:\n\n{text}",
                 system=TRANSLATE_SYSTEM_PROMPT,

@@ -268,9 +268,16 @@ def build_stage_prompt(stage: str, *, chosen: Sequence[dict[str, Any]] = (), **c
 
 
 async def _call(llm: LLMClient, prompt: str, schema: type[BaseModel]) -> Any:
-    return await llm.generate_structured(
-        prompt=prompt, schema=schema, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
-    )
+    from src.tools.provenance import prompt_scope
+
+    with prompt_scope(TEMPLATE):
+        return await llm.generate_structured(
+            prompt=prompt,
+            schema=schema,
+            temperature=_TEMPERATURE,
+            max_tokens=_MAX_TOKENS,
+            think=False,
+        )
 
 
 @dataclass

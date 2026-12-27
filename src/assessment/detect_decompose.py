@@ -477,9 +477,12 @@ async def write_cluster_claim(
         strict_rules=True,
         input_v2=True,
     )
-    r = await llm.generate_structured(
-        prompt, ClusterClaimWire, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
-    )
+    from src.tools.provenance import prompt_scope
+
+    with prompt_scope(_TEMPLATE):
+        r = await llm.generate_structured(
+            prompt, ClusterClaimWire, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
+        )
     # 出力契約は緩く (長すぎで塊を失わない)、ここで CLAIM_MAX_CHARS に切り詰める
     return WrittenClaim(
         claim=r.claim.strip()[:CLAIM_MAX_CHARS],

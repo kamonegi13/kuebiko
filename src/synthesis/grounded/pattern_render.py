@@ -36,6 +36,7 @@ from src.synthesis.grounded.render import (
 )
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
+from src.tools.provenance import prompt_scope
 
 _log = get_logger(__name__)
 
@@ -153,13 +154,14 @@ async def generate_gated(
             "rest_ids": [i for c in plan.rest for i in c.judgment_ids],
         },
     )
-    raw: WirePatterns = await llm.generate_structured(
-        prompt,
-        WirePatterns,
-        temperature=_TEMPERATURE,
-        max_tokens=_MAX_TOKENS_BY_PERIOD.get(est.period_type, _MAX_TOKENS),
-        think=False,
-    )
+    with prompt_scope(TEMPLATE_V10):
+        raw: WirePatterns = await llm.generate_structured(
+            prompt,
+            WirePatterns,
+            temperature=_TEMPERATURE,
+            max_tokens=_MAX_TOKENS_BY_PERIOD.get(est.period_type, _MAX_TOKENS),
+            think=False,
+        )
     return gate_patterns(
         headline=raw.headline,
         pattern_items=[(i.pattern_id, i.text) for i in raw.patterns],

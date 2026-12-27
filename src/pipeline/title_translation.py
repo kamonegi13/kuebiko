@@ -196,8 +196,10 @@ async def ensure_japanese_title(
         target_llm = title_llm if title_llm is not None else _resolve_n_translator()
         event_prefix = "title_via_n_retry"
 
+    from src.tools.provenance import prompt_scope
+
     try:
-        with watch_truncation() as probe:
+        with prompt_scope("inline:title_translation"), watch_truncation() as probe:
             resp = await target_llm.generate(
                 prompt, temperature=0.0, max_tokens=_MAX_TOKENS, think=False
             )

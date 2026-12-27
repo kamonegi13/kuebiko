@@ -51,10 +51,13 @@ async def is_duplicate(
         f"【A (スキップ候補)】媒体: {skipped_feed}\n題: {skipped_title}\n\n"
         f"【B (一致先)】題: {matched_title}\n\nA は B の duplicate ですか。"
     )
+    from src.tools.provenance import prompt_scope
+
     try:
-        v = await llm.generate_structured(
-            prompt, DuplicateVerdict, system=SYSTEM, max_attempts=2, think=False
-        )
+        with prompt_scope("inline:dedup_judge"):
+            v = await llm.generate_structured(
+                prompt, DuplicateVerdict, system=SYSTEM, max_attempts=2, think=False
+            )
     except Exception as e:  # noqa: BLE001 — 判定できないときは取り込む (Recall 優先)
         # 理由つきで残す (黙って取込側へ倒れた件数を後から数えられるように)
         _log.warning(

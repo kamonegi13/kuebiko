@@ -44,6 +44,7 @@ from src.storage import config_store
 from src.storage.run_history import RunHistoryRepository
 from src.tools.article_model import Article
 from src.tools.model_tiers import Step, build_llm_for
+from src.tools.provenance import prompt_scope
 from src.ui.services.rubric_field_stats import MAX_DAYS, MIN_DAYS, field_stats_cached
 
 _log = get_logger(__name__)
@@ -295,7 +296,8 @@ async def test_rubric(request: Request, req: TestRubricRequest) -> dict[str, Any
 
     start = time.monotonic()
     try:
-        output = await llm.generate_structured(prompt, schema=SummaryOutput, think=False)
+        with prompt_scope("briefing/summarizer.j2", CONFIG_KEY):
+            output = await llm.generate_structured(prompt, schema=SummaryOutput, think=False)
     except Exception as e:  # noqa: BLE001 — LLM 失敗は 200 + ok:false (§5-4)
         elapsed_ms = int((time.monotonic() - start) * 1000)
         _log.warning(

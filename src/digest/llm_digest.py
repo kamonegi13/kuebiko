@@ -212,14 +212,18 @@ async def generate_digest(
         max_tokens=max_tokens,
     )
 
-    out = await _sections(
-        llm,
-        prompt,
-        max_tokens=max_tokens,
-        think=think,
-        points_ids=points_ids,
-        point_sources=point_sources,
-    )
+    from src.tools.provenance import prompt_scope
+
+    with prompt_scope(template_name, "weekly_recap_rubric"):
+        out = await _sections(
+            llm,
+            prompt,
+            max_tokens=max_tokens,
+            think=think,
+            points_ids=points_ids,
+            point_sources=point_sources,
+            template_name=template_name,
+        )
     missing = uncited_articles(out, selected_ids=selected_ids)
     thin = thin_sections(out)
     if missing or thin:
@@ -246,14 +250,16 @@ async def generate_digest(
                 "retry_previous_output": out.model_dump(),
             },
         )
-        retry = await _sections(
-            llm,
-            retry_prompt,
-            max_tokens=max_tokens,
-            think=think,
-            points_ids=points_ids,
-            point_sources=point_sources,
-        )
+        with prompt_scope(template_name, "weekly_recap_rubric"):
+            retry = await _sections(
+                llm,
+                retry_prompt,
+                max_tokens=max_tokens,
+                think=think,
+                points_ids=points_ids,
+                point_sources=point_sources,
+                template_name=template_name,
+            )
         # ⭐ **良くなったときだけ採る**。書き直しは悪化しうる (実測で網羅 3 件漏れ →
         #   7 件漏れに退行した)。指示を足せば良くなるとは限らない。
         out = _better(out, retry, selected_ids=selected_ids)
@@ -316,10 +322,13 @@ async def _sections(
     think: bool | None,
     points_ids: frozenset[str] | None,
     point_sources: Mapping[str, PointSource] | None = None,
+    template_name: str = TEMPLATE_V3,
 ) -> RecapOutput:
     """旗 off (points_ids=None) は旧の ``_generate_sections`` だけを呼ぶ。"""
     if points_ids is None:
-        return await _generate_sections(llm, prompt, max_tokens=max_tokens, think=think)
+        return await _generate_sections(
+            llm, prompt, max_tokens=max_tokens, think=think, template_name=template_name
+        )
     return await _generate_point_sections(
         llm,
         prompt,
@@ -327,6 +336,7 @@ async def _sections(
         think=think,
         known_ids=points_ids,
         point_sources=point_sources or {},
+        template_name=template_name,
     )
 
 
@@ -338,18 +348,22 @@ async def _generate_point_sections(
     think: bool | None,
     known_ids: frozenset[str],
     point_sources: Mapping[str, PointSource],
+    template_name: str = TEMPLATE_V3,
 ) -> RecapOutput:
     """n20 T5: 要点の構造 (v3) を書かせ、旧の形へ写す (反復・構造崩れは温度 +0.2 で 1 回再試行)。"""
+    from src.tools.provenance import prompt_scope
+
     points: RecapPointsOutput | None = None
     first_error: LLMStructuredOutputError | None = None
     try:
-        points = await llm.generate_structured(
-            prompt=prompt,
-            schema=RecapPointsOutput,
-            temperature=DIGEST_TEMPERATURE,
-            max_tokens=max_tokens,
-            think=think,
-        )
+        with prompt_scope(template_name, "weekly_recap_rubric"):
+            points = await llm.generate_structured(
+                prompt=prompt,
+                schema=RecapPointsOutput,
+                temperature=DIGEST_TEMPERATURE,
+                max_tokens=max_tokens,
+                think=think,
+            )
     except LLMStructuredOutputError as e:
         first_error = e
         _log.warning("digest_recap_structured_retry", reason="first_attempt_failed")
@@ -361,13 +375,14 @@ async def _generate_point_sections(
                 repeated_id_points=repeated_article_id_points(points),
             )
         try:
-            retry_points: RecapPointsOutput = await llm.generate_structured(
-                prompt=prompt,
-                schema=RecapPointsOutput,
-                temperature=DIGEST_TEMPERATURE + RETRY_TEMPERATURE_DELTA,
-                max_tokens=max_tokens,
-                think=think,
-            )
+            with prompt_scope(template_name, "weekly_recap_rubric"):
+                retry_points: RecapPointsOutput = await llm.generate_structured(
+                    prompt=prompt,
+                    schema=RecapPointsOutput,
+                    temperature=DIGEST_TEMPERATURE + RETRY_TEMPERATURE_DELTA,
+                    max_tokens=max_tokens,
+                    think=think,
+                )
         except LLMStructuredOutputError:
             if points is None:
                 assert first_error is not None
@@ -388,16 +403,24 @@ async def _generate_point_sections(
 
 
 async def _generate_sections(
-    llm: LLMClient, prompt: str, *, max_tokens: int, think: bool | None
+    llm: LLMClient,
+    prompt: str,
+    *,
+    max_tokens: int,
+    think: bool | None,
+    template_name: str = TEMPLATE_V2,
 ) -> RecapOutput:
+    from src.tools.provenance import prompt_scope
+
     # think=False: digest はテキスト直行で十分 (Gemma 4 の thinking で本文が空になる)
-    result = await llm.generate_structured(
-        prompt=prompt,
-        schema=RecapOutput,
-        temperature=DIGEST_TEMPERATURE,
-        max_tokens=max_tokens,
-        think=think,
-    )
+    with prompt_scope(template_name, "weekly_recap_rubric"):
+        result = await llm.generate_structured(
+            prompt=prompt,
+            schema=RecapOutput,
+            temperature=DIGEST_TEMPERATURE,
+            max_tokens=max_tokens,
+            think=think,
+        )
     return result
 
 

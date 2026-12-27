@@ -148,10 +148,13 @@ async def classify(llm: LLMClient, title: str, summary: str) -> str:
         f"見出し: {title}\n要約: {(summary or '')[:400]}\n\n"
         f"種別を 1 つ選んでください: {', '.join(KINDS)}"
     )
+    from src.tools.provenance import prompt_scope
+
     try:
-        v = await llm.generate_structured(
-            prompt, KindVerdict, system=system_prompt(), max_attempts=2, think=False
-        )
+        with prompt_scope("inline:event_kind"):
+            v = await llm.generate_structured(
+                prompt, KindVerdict, system=system_prompt(), max_attempts=2, think=False
+            )
         return v.kind if v.kind in KINDS else FALLBACK_KIND
     except Exception as e:  # noqa: BLE001 — 分類の失敗で群化を止めない
         _log.warning("event_kind_classify_failed", error=str(e)[:120])

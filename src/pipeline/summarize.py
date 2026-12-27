@@ -204,7 +204,10 @@ async def summarize_article(
 
         async def _regenerate_for_repetition(temperature: float) -> SummaryOutput:
             nonlocal attempts, cap_hit, raw_chars, ws_chars
-            with watch_truncation() as probe3:
+            with (
+                prompt_scope(SUMMARIZER_TEMPLATE, SUMMARIZER_RUBRIC_KEY),
+                watch_truncation() as probe3,
+            ):
                 attempts += 1
                 out: SummaryOutput = await llm.generate_structured(
                     prompt,

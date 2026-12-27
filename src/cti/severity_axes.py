@@ -382,14 +382,17 @@ async def classify_axes(
     use_body = axes_from_body_enabled() and bool(body)
     prompt = build_body_prompt(title, body, published) if use_body else build_prompt(title, summary)
     max_tokens = _BODY_MAX_TOKENS if use_body else _MAX_TOKENS
+    from src.tools.provenance import prompt_scope
+
     try:
-        return await llm.generate_structured(
-            prompt,
-            SeverityAxes,
-            temperature=0.0,
-            max_tokens=max_tokens,
-            think=False,
-        )
+        with prompt_scope("inline:severity_axes"):
+            return await llm.generate_structured(
+                prompt,
+                SeverityAxes,
+                temperature=0.0,
+                max_tokens=max_tokens,
+                think=False,
+            )
     except Exception as exc:  # noqa: BLE001 — 軸の失敗で detect / 毎時の段を止めない
         _log.warning("severity_axes_classify_failed", error=type(exc).__name__)
         return None

@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from src.config_loader import load_app_config
 from src.logging_config import get_logger
+from src.tools.provenance import prompt_scope
 from src.ui.api._source_http import (
     INTERACTIVE_HTTP_TIMEOUT,
     SourceFetchError,
@@ -167,12 +168,13 @@ async def preview_html_listing(
 
     # think=False: thinking モードは構造化抽出で推論ブロックが膨張し
     # インタラクティブ応答が timeout する (gemma_4_thinking_breaks_digests と同根)。
-    out = await llm.generate_structured(
-        prompt,
-        _SelectorOut,
-        temperature=0.1,
-        think=False,
-    )
+    with prompt_scope("inline:source_html_preview"):
+        out = await llm.generate_structured(
+            prompt,
+            _SelectorOut,
+            temperature=0.1,
+            think=False,
+        )
 
     return _build_candidate_from_selectors(
         html=html,

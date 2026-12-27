@@ -274,14 +274,17 @@ async def check_discrepancies(
         return []
     texts = prompt_member_texts(selected)
     prompt = build_discrepancy_prompt(selected, texts=texts)
+    from src.tools.provenance import prompt_scope
+
     try:
-        out = await llm.generate_structured(
-            prompt=prompt,
-            schema=DiscrepancyCheckOutput,
-            temperature=0.1,
-            max_tokens=DISCREPANCY_CHECK_MAX_TOKENS,
-            think=False,
-        )
+        with prompt_scope("eventnews/discrepancy_check.j2"):
+            out = await llm.generate_structured(
+                prompt=prompt,
+                schema=DiscrepancyCheckOutput,
+                temperature=0.1,
+                max_tokens=DISCREPANCY_CHECK_MAX_TOKENS,
+                think=False,
+            )
     except LLMError as exc:
         _log.warning("eventnews_discrepancy_check_failed", item_id=item_id, error=str(exc))
         return []

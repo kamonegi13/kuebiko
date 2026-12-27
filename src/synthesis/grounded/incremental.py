@@ -36,6 +36,7 @@ from src.synthesis.grounded.passes import (
     norm_claim_type,
 )
 from src.tools.llm_client import LLMClient
+from src.tools.provenance import prompt_scope
 from src.tools.text_budget import cut_at_sentence
 
 _log = get_logger(__name__)
@@ -191,14 +192,15 @@ async def incremental_ground_and_score(
     # max_attempts=1: 増分 ACH は 1 呼出が数百秒級で、切断 JSON の同条件リトライは
     # 時間だけ倍加する (2026-07-04 実測: 800s×2 で pipeline timeout)。失敗した Situation は
     # skip され翌 run の新着で再評価される (台帳設計の回復可能性) — リトライより skip が正。
-    a = await llm.generate_structured(
-        prompt,
-        _WireIncremental,
-        temperature=_TEMPERATURE,
-        max_tokens=_MAX_TOKENS,
-        think=False,
-        max_attempts=1,
-    )
+    with prompt_scope("synthesis/ground_incremental.j2", "ground_incremental_rubric"):
+        a = await llm.generate_structured(
+            prompt,
+            _WireIncremental,
+            temperature=_TEMPERATURE,
+            max_tokens=_MAX_TOKENS,
+            think=False,
+            max_attempts=1,
+        )
     if is_known_hypothesis(a.leading_hypothesis):
         leading = a.leading_hypothesis
     else:
@@ -358,9 +360,11 @@ async def detect_new_claims(
         pir_context=pir_context,
         period_label=period_label,
     )
-    r = await llm.generate_structured(
-        prompt, _WireDetectResult, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
-    )
+    rubric_key = "detect_new_rubric" if template == "synthesis/detect_new.j2" else None
+    with prompt_scope(template, rubric_key):
+        r = await llm.generate_structured(
+            prompt, _WireDetectResult, temperature=_TEMPERATURE, max_tokens=_MAX_TOKENS, think=False
+        )
     valid_ids = {str(a.get("article_id", "")) for a in articles}
     opened: list[DetectedClaim] = []
     # ⚠ **候補に無い article_id を挙げた claim は捨てるしかないが、黙って捨てない**

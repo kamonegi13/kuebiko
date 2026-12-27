@@ -49,11 +49,14 @@ async def measure_drift(goldset_path: Path = GOLDSET_PATH) -> TriageDriftResult 
     llm = build_llm_for(Step.TRIAGE, load_app_config())
     moved = demoted = judged = 0
     conf: Counter[tuple[str, str]] = Counter()
+    from src.tools.provenance import prompt_scope
+
     for r in base:
         try:
-            v = await llm.generate_structured(
-                prompt=r["prompt"], schema=TriageDecision, temperature=0.0, think=False
-            )
+            with prompt_scope("inline:triage_drift", "triage_rubric"):
+                v = await llm.generate_structured(
+                    prompt=r["prompt"], schema=TriageDecision, temperature=0.0, think=False
+                )
         except Exception as e:  # noqa: BLE001 — 1 件の失敗で週次を落とさない
             _log.warning("triage_drift_judge_failed", error=str(e)[:120])
             continue

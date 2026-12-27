@@ -36,6 +36,7 @@ from src.tools.local_usage import record_probe_usage
 from src.tools.model_tiers import STEP_REGISTRY, Step, is_external_model, resolve_step_model
 from src.tools.ollama_timing import extract_timing
 from src.tools.probe_format import PROBE_FORMAT_GEMMA3, PROBE_FORMAT_GEMMA4, probe_format_for
+from src.tools.provenance import prompt_scope
 from src.tools.task_prefix import (
     PREFIX_TRAINED_MODELS,
     is_prefix_trained,
@@ -234,19 +235,20 @@ async def probe_choice(
 
     try:
         if _is_json_biased(model):
-            response = await active_client.generate(
-                model=model,
-                prompt=_json_biased_prompt(
-                    question,
-                    choices,
-                    probe_prefix_for(step, model),
-                    gemma4=(probe_format or probe_format_for(step)) == PROBE_FORMAT_GEMMA4,
-                ),
-                raw=True,
-                logprobs=True,
-                top_logprobs=top_logprobs,
-                options={"num_predict": 1, "temperature": 0},
-            )
+            with prompt_scope(f"inline:decision_probe:{step.value}"):
+                response = await active_client.generate(
+                    model=model,
+                    prompt=_json_biased_prompt(
+                        question,
+                        choices,
+                        probe_prefix_for(step, model),
+                        gemma4=(probe_format or probe_format_for(step)) == PROBE_FORMAT_GEMMA4,
+                    ),
+                    raw=True,
+                    logprobs=True,
+                    top_logprobs=top_logprobs,
+                    options={"num_predict": 1, "temperature": 0},
+                )
         else:
             response = await active_client.chat(
                 model=model,

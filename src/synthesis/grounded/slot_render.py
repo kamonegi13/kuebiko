@@ -52,6 +52,7 @@ from src.synthesis.grounded.slot_render_extras import (
 from src.tools.llm_client import LLMClient
 from src.tools.llm_schema import require_all_properties
 from src.tools.llm_truncation import TruncationProbe, watch_truncation
+from src.tools.provenance import prompt_scope
 
 _log = get_logger(__name__)
 
@@ -395,7 +396,7 @@ async def write_clauses(
     *, llm: LLMClient, prompt: str, est: Estimate, period_label: str
 ) -> WireJudgmentClauses:
     """v9 の 1 回の呼び出し。途中切れの最後の項目は捨てる (``_drop_truncated_tail``)。"""
-    with watch_truncation() as probe:
+    with prompt_scope(TEMPLATE_V9), watch_truncation() as probe:
         raw: WireJudgmentClauses = await llm.generate_structured(
             prompt,
             WireJudgmentClauses,
