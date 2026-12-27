@@ -141,8 +141,12 @@ def parse_incidents(
     return out
 
 
+class RansomwareFetchError(RuntimeError):
+    """ransomware.live API の取得・応答異常 (JB-22)。"""
+
+
 def _fetch_json(path: str, client: httpx.Client | None = None) -> list[dict[str, object]]:
-    """API から JSON リストを取得 (失敗時は空リストに fail-safe)。"""
+    """API から JSON リストを取得 (失敗時は RansomwareFetchError を送出、JB-22)。"""
     url = f"{_API_BASE}{path}"
     owns = client is None
     cli = client or httpx.Client(timeout=_TIMEOUT_SECONDS, headers={"user-agent": _user_agent()})
@@ -153,10 +157,12 @@ def _fetch_json(path: str, client: httpx.Client | None = None) -> list[dict[str,
         if isinstance(data, list):
             return [d for d in data if isinstance(d, dict)]
         _log.warning("ransomware_live_unexpected_payload", path=path, type=type(data).__name__)
-        return []
-    except Exception as e:  # noqa: BLE001 — 外部 API 障害は空で継続 (pipeline を止めない)
+        raise RansomwareFetchError(f"{path}: unexpected payload type {type(data).__name__}")
+    except RansomwareFetchError:
+        raise
+    except Exception as e:  # noqa: BLE001 — 取得失敗を空リストに潰さず失敗として上げる (JB-22)
         _log.warning("ransomware_live_fetch_failed", path=path, error=str(e))
-        return []
+        raise RansomwareFetchError(f"{path}: {type(e).__name__}: {e}") from e
     finally:
         if owns:
             cli.close()

@@ -237,10 +237,48 @@ async def run_ingest(
 
     # recent (直近 global) = Discord 投稿の対象。国別 backfill (履歴) は collected 限定
     # (304 件規模の履歴を japan_watch に投げると氾濫するため、地図にだけ載せる)。
-    recent = parse_incidents(fetch_recent(), normalizer)
-    backfill = (
-        parse_incidents(fetch_country(backfill_country), normalizer) if backfill_country else []
-    )
+    # JB-22: recent の取得失敗は空扱いせず run を failed として記録してから再送出する。
+    from src.sources.ransomware_live import RansomwareFetchError
+
+    try:
+        recent_raw = fetch_recent()
+    except RansomwareFetchError as e:
+        if not dry_run:
+            now_fail = datetime.now(UTC)
+            failed_run_id = repository.start_run(
+                RunRecord(
+                    started_at=now_fail,
+                    pipeline="ransomware-live-ingest",
+                    dry_run=False,
+                    triggered_by="scheduler",
+                )
+            )
+            repository.finish_run(
+                failed_run_id,
+                status="failed",
+                finished_at=datetime.now(UTC),
+                total_fetched=0,
+                summarized=0,
+                posted=0,
+                marked_read=0,
+                error_count=1,
+                note=str(e)[:200],
+            )
+        raise
+
+    recent = parse_incidents(recent_raw, normalizer)
+    fetch_errors = 0
+    backfill: list[RansomwareIncident] = []
+    if backfill_country:
+        try:
+            backfill = parse_incidents(fetch_country(backfill_country), normalizer)
+        except RansomwareFetchError as e:
+            fetch_errors += 1
+            _log.warning(
+                "ransomware_live_backfill_failed",
+                country=backfill_country,
+                error=str(e),
+            )
 
     # (key, incident, postable) を組む。recent 優先 (postable=True)、backfill は未出のみ collected。
     items: list[tuple[str, RansomwareIncident, bool]] = []
@@ -268,6 +306,7 @@ async def run_ingest(
         "skipped": 0,
         "reconciled": 0,
         "news_tagged": 0,
+        "fetch_errors": fetch_errors,
     }
 
     if dry_run:
