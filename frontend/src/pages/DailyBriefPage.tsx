@@ -15,7 +15,9 @@ import { vocabLabel } from "../hooks/useVocab";
 import { SUBHEAD } from "../components/headings";
 import { SectionHeading } from "../components/SectionHeading";
 import { WeeklyRetrospectView } from "./brief/WeeklyRetrospectView";
+import { AlertDigestSection } from "./brief/AlertDigestSection";
 import { HighThreatsSection } from "./brief/HighThreatsSection";
+import { OtherChannelsNote } from "./brief/OtherChannelsNote";
 import { PirBriefSection } from "./brief/PirBriefSection";
 import type {
   BriefContextResponse,
@@ -190,7 +192,7 @@ function PirCard({ sec }: { sec: BriefPirSection }) {
   );
 }
 
-function StructuredBrief({ payload }: { payload: DailyBriefPayload }) {
+export function StructuredBrief({ payload }: { payload: DailyBriefPayload }) {
   const syn = payload.synthesis;
   return (
     <div className="space-y-4">
@@ -199,6 +201,11 @@ function StructuredBrief({ payload }: { payload: DailyBriefPayload }) {
       {payload.high_threats && payload.high_threats.items.length > 0 && (
         <HighThreatsSection data={payload.high_threats} />
       )}
+      {payload.alert_digest ? (
+        <AlertDigestSection digest={payload.alert_digest} />
+      ) : payload.other_channels ? (
+        <OtherChannelsNote counts={payload.other_channels} />
+      ) : null}
       {syn && (
         <div className="space-y-3">
           {payload.pir_brief && (
@@ -277,7 +284,9 @@ export function DailyBriefPage() {
     (!!selected.payload.synthesis ||
       selected.payload.pir.length > 0 ||
       !!selected.payload.pir_brief ||
-      (selected.payload.high_threats?.items.length ?? 0) > 0);
+      (selected.payload.high_threats?.items.length ?? 0) > 0 ||
+      !!selected.payload.alert_digest ||
+      !!selected.payload.other_channels);
 
   return (
     <div className={`${pageContainer("wide")} space-y-5`}>

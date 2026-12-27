@@ -593,12 +593,27 @@ export interface HighThreatsPayload {
   items: HighThreatItem[];
 }
 
+export interface BriefAlertEvent {
+  event_id: string;
+  headline: string;
+  articles: number;
+  is_japan: boolean;
+}
+
+export interface BriefAlertDigest {
+  counts: Partial<Record<"alert" | "vuln" | "japan_watch", number>>;
+  events: BriefAlertEvent[];
+  event_total: number;
+}
+
 export interface DailyBriefPayload {
   /** 旧行 (段D 以前) と夕刊には無い */
   pir_brief?: PirBriefPayload | null;
   high_threats?: HighThreatsPayload | null;
   synthesis: BriefSynthesisPayload | null;
   pir: BriefPirSection[];
+  alert_digest?: BriefAlertDigest | null;
+  other_channels?: Partial<Record<"alert" | "japan_watch", number>> | null;
 }
 
 export interface DailyBrief {
