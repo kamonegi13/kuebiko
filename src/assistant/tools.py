@@ -124,6 +124,9 @@ async def _search_articles(args: dict[str, Any], ctx: ToolContext) -> tuple[dict
 
 
 async def _article_stats(args: dict[str, Any], ctx: ToolContext) -> tuple[dict[str, Any], str]:
+    from datetime import UTC, datetime, timedelta
+
+    from src.storage.article_population import population
     from src.storage.db_backend import connect
 
     group_by = str(args.get("group_by") or "category")
@@ -131,15 +134,15 @@ async def _article_stats(args: dict[str, Any], ctx: ToolContext) -> tuple[dict[s
     if col is None:
         return {"error": f"group_by は {sorted(_STATS_GROUPS)} のみ"}, "集計: group_by 不正 (skip)"
     days = _clamp_int(args.get("days"), lo=1, hi=_DAYS_MAX, default=_DAYS_DEFAULT)
+    pop = population(since=datetime.now(UTC) - timedelta(days=days))
 
     conn = connect(ctx.db_path)
     try:
         rows = conn.execute(
             f"SELECT COALESCE({col}, '(none)') AS g, COUNT(*) AS n"  # noqa: S608 — col は whitelist
-            " FROM articles WHERE status = 'posted'"
-            " AND created_at > datetime('now', ?)"
+            f" FROM articles WHERE {pop.where}"
             " GROUP BY 1 ORDER BY 2 DESC",
-            (f"-{days} days",),
+            pop.params,
         ).fetchall()
     finally:
         conn.close()

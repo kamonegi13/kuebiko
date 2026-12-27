@@ -410,3 +410,26 @@ def test_no_entity_created_at_window_in_analysis_modules() -> None:
                         offenders.append(f"{rel}:{node.name} ({alias}.created_at)")
                         break
     assert offenders == [], f"article_entities.created_at による窓切りを検出: {offenders}"
+
+
+def test_trend_aggregator_fetch_articles_windows_by_event_time(
+    repo: RunHistoryRepository,
+) -> None:
+    """trend_aggregator._fetch_articles は事象時刻で窓を切り重複を除外する (AN-10 / M9 束B)。"""
+    from src.digest.trend_aggregator import _fetch_articles
+
+    old = _NOW - timedelta(days=30)
+    recent = _NOW - timedelta(days=2)
+    # 公開は 30 日前・取込は今日 (バックフィル) → 窓外
+    _article(repo, "old-backfill", created=_NOW - timedelta(hours=1), published=old)
+    # 公開も取込も 2 日前 → 窓内
+    _article(repo, "recent-ok", created=recent, published=recent)
+    # 重複記事 → 除外
+    _article(repo, "recent-dup", created=recent, published=recent, duplicate_of="recent-ok")
+
+    rows = _fetch_articles(
+        since=_NOW - timedelta(days=7),
+        until=_NOW,
+        db_path=repo.db_path,
+    )
+    assert [str(r["article_id"]) for r in rows] == ["recent-ok"]

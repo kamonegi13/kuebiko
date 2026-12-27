@@ -99,21 +99,21 @@ def _connect(db_path: Path) -> Any:
 def _fetch_articles(
     *,
     since: datetime,
-    until: datetime,
+    until: datetime | None,
     db_path: Path,
 ) -> list[sqlite3.Row]:
-    """期間内の posted article (channel 問わず) を取得。"""
-    sql = """
-        SELECT article_id, title, url, feed_title, feed_url, posted_channel,
-               discord_message_id, discord_channel_id, created_at
-          FROM articles
-         WHERE created_at >= ? AND created_at < ?
-           AND status = 'posted'
-           AND analysis_only IS NULL
-         ORDER BY created_at DESC
-    """
+    """期間内の posted article (channel 問わず、事象時刻錨) を取得。"""
+    from src.storage.article_population import population
+
+    pop = population(since=since, until=until)
+    sql = (
+        "SELECT article_id, title, url, feed_title, feed_url, posted_channel,"  # noqa: S608
+        " discord_message_id, discord_channel_id, created_at"
+        f" FROM articles WHERE {pop.where}"
+        f" ORDER BY {pop.time_expr} DESC"
+    )
     with _connect(db_path) as con:
-        return list(con.execute(sql, (since.isoformat(), until.isoformat())).fetchall())
+        return list(con.execute(sql, pop.params).fetchall())
 
 
 def _count_by_pattern(
@@ -176,7 +176,7 @@ def aggregate_trends(
     current_since = base - timedelta(hours=lookback_hours)
     baseline_since = base - timedelta(hours=lookback_hours * (baseline_weeks + 1))
 
-    current_rows = _fetch_articles(since=current_since, until=base, db_path=db_path)
+    current_rows = _fetch_articles(since=current_since, until=now, db_path=db_path)
     baseline_rows = _fetch_articles(
         since=baseline_since,
         until=current_since,

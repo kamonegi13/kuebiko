@@ -186,19 +186,22 @@ def load_axis_rows(
 
 
 def _fetch_axis_candidates(db_path: Path, *, start_iso: str, end_iso: str) -> list[dict[str, Any]]:
-    """窓内の posted 記事 (recap 除く) を、条件評価に要る列つきで返す。"""
+    """窓内の posted 記事 (recap 除く、事象時刻錨) を、条件評価に要る列つきで返す。"""
+    from src.storage.article_population import population
     from src.storage.db_backend import connect
 
+    pop = population(
+        since=datetime.fromisoformat(start_iso),
+        until=datetime.fromisoformat(end_iso),
+    )
     conn = connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT article_id, feed_title, socio_political_intent, victim_country_iso,"
+            "SELECT article_id, feed_title, socio_political_intent, victim_country_iso,"  # noqa: S608
             " victim_sector_canonical, importance, category"
-            " FROM articles"
-            " WHERE status = 'posted' AND COALESCE(category, '') != 'recap'"
-            " AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)"
-            " ORDER BY datetime(created_at) DESC LIMIT ?",
-            (start_iso, end_iso, _ROW_CAP),
+            f" FROM articles WHERE {pop.where} AND COALESCE(category, '') != 'recap'"
+            f" ORDER BY {pop.time_expr} DESC LIMIT ?",
+            (*pop.params, _ROW_CAP),
         ).fetchall()
     finally:
         conn.close()
