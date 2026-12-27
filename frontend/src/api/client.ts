@@ -5,7 +5,6 @@ import type {
   BriefContextResponse,
   DailyBriefDetailResponse,
   DailyBriefMetasResponse,
-  DailyBriefsResponse,
   NationsResponse,
   PMESIIResponse,
   RetrospectResponse,
@@ -100,9 +99,6 @@ export const api = {
   // ブリーフ閲覧時の補足コンテキスト (時間軸統合 P2/P3): 24h 活動アクター + 今週の予測
   briefContext(until: string) {
     return get<BriefContextResponse>(`${BASE}/brief-context${qs({ until })}`);
-  },
-  dailyBriefs(limit: number = 30) {
-    return get<DailyBriefsResponse>(`${BASE}/daily-briefs${qs({ limit })}`);
   },
   // 一覧サイドバー用メタのみ (60 件全文 ~2MB の over-fetch を避ける)
   dailyBriefMetas(limit: number = 30) {

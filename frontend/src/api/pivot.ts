@@ -47,18 +47,3 @@ export async function fetchPivot(
 
 // entity_type の日本語ラベルは backend vocab "entity_type" (vocabLabel) を SSoT に解決する
 // (静的 value→label マップは持たない)。consumers: PivotResults / NewsPage / ArticleDetailPage。
-
-export const PIVOT_ENTITY_TYPES: string[] = [
-  "actor",
-  "actor_provisional",
-  "cve",
-  "malware_family",
-  "tool",
-  "ttp",
-  "ioc_ip",
-  "ioc_domain",
-  "ioc_url",
-  "ioc_sha256",
-  "ioc_sha1",
-  "ioc_md5",
-];

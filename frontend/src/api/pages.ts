@@ -73,78 +73,11 @@ export const pagesApi = {
   // config
   config: () => getJson<ConfigResponse>("/api/v1/config"),
   configYaml: (path: string) => getJson<{ path: string; content: string }>(`/api/v1/config/yaml?path=${encodeURIComponent(path)}`),
-  configEnvSave: (updates: Record<string, string>) => {
-    const f = new FormData();
-    for (const [k, v] of Object.entries(updates)) f.set(k, v);
-    return postForm<{ saved: boolean; count: number }>("/api/v1/config/env", f);
-  },
   configYamlSave: (path: string, content: string) => {
     const f = new FormData();
     f.set("path", path);
     f.set("content", content);
     return postForm<{ saved: boolean }>("/api/v1/config/yaml", f);
-  },
-  // schedule
-  schedule: () => getJson<ScheduleResponse>("/api/v1/schedule"),
-  schedulePause: (jobId: string) => postForm(`/api/v1/schedule/${jobId}/pause`, new FormData()),
-  scheduleResume: (jobId: string) => postForm(`/api/v1/schedule/${jobId}/resume`, new FormData()),
-  scheduleTrigger: (jobId: string) => postForm(`/api/v1/schedule/${jobId}/trigger`, new FormData()),
-  scheduleCron: (jobId: string, hour: number, minute: number) => {
-    const f = new FormData();
-    f.set("hour", String(hour));
-    f.set("minute", String(minute));
-    return postForm<{ updated: boolean }>(`/api/v1/schedule/${jobId}/cron`, f);
-  },
-  scheduleUpdateFull: (
-    jobId: string,
-    payload: { mode: "cron" | "interval"; enabled: boolean; hour?: number; minute?: number; interval_minutes?: number; day_of_week?: string },
-  ) => {
-    const f = new FormData();
-    f.set("mode", payload.mode);
-    f.set("enabled", payload.enabled ? "1" : "0");
-    if (payload.hour !== undefined) f.set("hour", String(payload.hour));
-    if (payload.minute !== undefined) f.set("minute", String(payload.minute));
-    if (payload.interval_minutes !== undefined) f.set("interval_minutes", String(payload.interval_minutes));
-    if (payload.day_of_week) f.set("day_of_week", payload.day_of_week);
-    return postForm<{ updated: boolean }>(`/api/v1/schedule/${jobId}/update_schedule`, f);
-  },
-  scheduleUpdateSource: (jobId: string, max_articles: number) => {
-    const f = new FormData();
-    f.set("max_articles", String(max_articles));
-    return postForm<{ updated: boolean }>(`/api/v1/schedule/${jobId}/update_source`, f);
-  },
-  scheduleUpdateDedup: (
-    jobId: string,
-    payload: { similarity_threshold_hard: number; similarity_threshold_cluster: number; dedup_window_hours_hard: number; dedup_window_hours_cluster: number },
-  ) => {
-    const f = new FormData();
-    f.set("similarity_threshold_hard", String(payload.similarity_threshold_hard));
-    f.set("similarity_threshold_cluster", String(payload.similarity_threshold_cluster));
-    f.set("dedup_window_hours_hard", String(payload.dedup_window_hours_hard));
-    f.set("dedup_window_hours_cluster", String(payload.dedup_window_hours_cluster));
-    return postForm<{ updated: boolean }>(`/api/v1/schedule/${jobId}/update_dedup`, f);
-  },
-  scheduleUpdateThink: (jobId: string, think_enabled: boolean) => {
-    const f = new FormData();
-    f.set("think_enabled", think_enabled ? "1" : "0");
-    return postForm<{ updated: boolean }>(`/api/v1/schedule/${jobId}/update_think`, f);
-  },
-  scheduleUpdateTriage: (
-    jobId: string,
-    payload: { enabled: boolean; keep_importance: string[]; max_keep: number },
-  ) => {
-    const f = new FormData();
-    f.set("enabled", payload.enabled ? "1" : "0");
-    f.set("max_keep", String(payload.max_keep));
-    for (const v of payload.keep_importance) f.append("keep_importance", v);
-    return postForm<{ updated: boolean }>(`/api/v1/schedule/${jobId}/update_triage`, f);
-  },
-  scheduleToggleScraper: (jobId: string, scraper: string, enabled: boolean) => {
-    const f = new FormData();
-    f.set("enabled", enabled ? "1" : "0");
-    return postForm<{ updated: boolean; enabled: boolean }>(
-      `/api/v1/schedule/${jobId}/scrapers/${scraper}/toggle`, f,
-    );
   },
   // S3: source 信頼度ティアの上書き設定/解除 (tier="auto" で解除 → pattern default に戻る)
   setReliability: (feed_url: string, title: string, tier: ReliabilityTier | "auto") => {
@@ -701,42 +634,6 @@ export interface ConfigResponse {
   env_masked: Record<string, string>;
   yaml_files: string[];
   yaml_groups: FileGroup[];
-}
-
-export interface ClusterMember {
-  name: string;
-  enabled: boolean;
-  seen_count: number | null;
-  last_modified: string | null;
-  state_exists: boolean;
-}
-
-export interface ScheduleEntry {
-  name: string;
-  source_type: string;
-  max_articles: number;
-  schedule_enabled: boolean;
-  hour: number | null;
-  minute: number | null;
-  interval_minutes: number | null;
-  day_of_week: string | null;
-  triage_enabled: boolean;
-  triage_keep_importance: string[];
-  triage_max_keep: number;
-  think_enabled: boolean;
-  similarity_threshold_hard: number;
-  similarity_threshold_cluster: number;
-  dedup_window_hours_hard: number;
-  dedup_window_hours_cluster: number;
-  cluster_members: ClusterMember[];
-  next_run_at: string | null;
-  is_paused: boolean;
-}
-
-export interface ScheduleResponse {
-  pipelines: ScheduleEntry[];
-  load_error?: string;
-  scheduler_available?: boolean;
 }
 
 export interface TaxonomyProposal {

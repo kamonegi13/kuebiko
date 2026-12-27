@@ -5,7 +5,6 @@
 //
 // ⚠ 呼び手は経路を知らない。分岐は各 api/*.ts の入口 1 箇所に置き、画面側に
 //    if を撒かない (片方の経路だけ壊れても気付けなくなる)。
-import type { ArticleFeedResponse } from "./articles";
 import type { EventNewsDetail, EventNewsListItem, EventNewsQuery } from "./eventnews";
 import { filterMirrorEvents, type MirrorEventNewsItem } from "./mirrorEventsFilter";
 import { createShardResolver, shardPath, type MirrorItemResult, type ShardCounts, type ShardKind } from "./mirrorShards";
@@ -54,10 +53,6 @@ async function getJsonOrNull(path: string): Promise<unknown | null> {
 // 期限付きで握る。無期限だと画面が取り直しても通信が起きず、再読込するまで
 // 古いままになる (2026-08-29 に公開サイトで実際に起きた)。
 const loadMeta = ttlCached(() => getJson<MirrorMeta>("/meta.json"), STATIC_TTL_MS);
-const loadArticles = ttlCached(
-  () => getJson<ArticleFeedResponse>("/articles.json"),
-  STATIC_TTL_MS,
-);
 const loadEvents = ttlCached(
   () => getJson<{ items: MirrorEventNewsItem[] }>("/eventnews.json"),
   STATIC_TTL_MS,
@@ -111,21 +106,6 @@ async function requireItem<T>(kind: ShardKind, id: string): Promise<T> {
 export function fetchMirrorMeta(): Promise<MirrorMeta> {
   return loadMeta();
 }
-
-
-
-/** 記事一覧。**絞り込みはブラウザ側で行う** — 写しは 1 ファイルなので、
- *  条件ごとに別ファイルを持つと組み合わせ爆発する。 */
-export async function fetchArticlesStatic(limit = 200): Promise<ArticleFeedResponse> {
-  const all = await loadArticles();
-  return { articles: all.articles.slice(0, limit), count: all.count };
-}
-
-export async function fetchArticleDetailStatic(articleId: string): Promise<unknown> {
-  return requireItem<unknown>("articles", articleId);
-}
-
-
 
 /** 絞り込み・並び順・ページングはブラウザ側で行う (mirrorEventsFilter.ts)。
  *  writeQuery/readQuery (EventNewsPage.tsx) が作る query をそのまま渡せる。
