@@ -156,7 +156,7 @@ routing 時に body/metadata から算出され、**per-article 列に永続化�
   取込時に走っている。boolean を落としているだけ。
 - **backfill**: 既存行は stored フィールドから再算出できるものは再算出、できないものは
   次回 rebuild 以降 forward 適用 (eventual consistency は persist.py の日次 full-replace が担保)。
-- **PG index 順序 gotcha** ([pg_schema_index_ordering](pg_schema_index_ordering.md)): 新列の
+- **PG index 順序 gotcha** (`pg_schema_index_ordering` (pg_schema_index_ordering.md)): 新列の
   CREATE INDEX は末尾 ALTER ADD COLUMN の後。SQLite `_SCHEMA` と `pg_schema.py` 双方更新。
 
 **Phase 1 PoC はこの永続化を回避できる** (§6): PoC 対象 3 PIR は intent / category / is_ransomware /

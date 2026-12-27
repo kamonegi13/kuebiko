@@ -1,5 +1,7 @@
 # Entity パイプライン インベントリ (収集 → 抽出 → 分析 → 消費)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (07-29 snapshot: gaps 8-10 later handled by body_source work; actor yaml moved to config/cti/; judgment classifier and many flag bake-ins since)
+
 > 2026-07-29 のコード全棚卸しに基づく **entity 系の詳細処理地図**。README「ツールの構造」節が
 > 全体の一枚図、本書がその中の「記事 → article_entities/分析列 → 表示」の内部を file:line 単位で
 > 記述する。**現状のコード実挙動**を記述する (設計意図と乖離がある箇所は §6「既知のギャップ」に明記)。

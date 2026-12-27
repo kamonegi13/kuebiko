@@ -82,3 +82,7 @@ L0・QL・Q の副は 5 分割 × 5 回の層化交差検証 (seed 1128)、判�
 ## 3. 出すもの
 
 - `data/eval/semantic_gates_v1/` (gitignore 配下): 入力の sha・確率の jsonl・表の md。結果の文書は `docs/semantic_gates_v1_result.md`
+
+---
+
+> 結果 (2026-12-28 棚卸し): FL-08 (8-1) で `ARTICLE_SCOPE_GATE` / `CLAIM_DIRECTION_PROBE` を削除済。

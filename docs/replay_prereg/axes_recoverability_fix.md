@@ -56,3 +56,7 @@ CLAUDE.md §7 の「write-only 列を作らない」に当たるので、判定�
 母集団は DB に既にあるので **標本の抽出と Opus の判定はいつでも可** (shadow ログの新しい id つきイベントは待たなくてよい)。
 新しいイベント (11-28 08:37 JST のデプロイ以降は `article_id` つき、A ≈ 14 件/日・B ≈ 0.4 件/日) は、標本を 80 に増やす場合の追加の材料。
 B は s26r では 11 日で 4 件と稀で、B の線は割合でなく全件の個別報告にとどめる。
+
+---
+
+> 結果 (2026-12-28 棚卸し): (never judged, flag removed) — AXES_RECOVERABILITY_FIX removed 12-25 (was off)

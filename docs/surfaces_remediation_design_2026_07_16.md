@@ -1,5 +1,7 @@
 # 評価サーフェス監査 (2026-07-16) — 発見問題の本質的処置設計
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Implemented in part/whole (T axis dropped from prompts; scripts/backfill_pmesii_i_infra.py cites it); pmesii_t still passed by ui/api/eventnews.py:224. Not all 7 items verified)
+
 7 サーフェス監査 (synthesis / 脅威マップ / 重要インフラ / 国家情勢 / 脅威アクター /
 将来予測 / PIR・Spotlight) で発見した問題への処置設計。**各問題について「対処療法」と
 「本質対処」を明示的に区別**し、後者を設計する。実装前のレビュー用。

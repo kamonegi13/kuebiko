@@ -1,5 +1,7 @@
 # タギング体系 実地調査 (商用 CTI / コミュニティ標準 / 学術文献) と実装ロードマップ
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Dated survey; tag_registry.yaml now config/cti/; P4 not re-verified)
+
 - 日付: 2026-07-03
 - 調査方法: 3 並列 web 調査 — ①商用 5 社 (Recorded Future / Google TI・Mandiant / CrowdStrike /
   Microsoft MDTI / ThreatConnect) の公式 docs・API リファレンス ②OSS・コミュニティ標準

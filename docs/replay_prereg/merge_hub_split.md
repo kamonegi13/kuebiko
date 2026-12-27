@@ -173,3 +173,7 @@
   - 線 C は P の標本の same の割合を母集団 (P_R 全件) へ引き伸ばして推定する (標本が小さいので Wilson 区間も併記)。
     裁定の台帳 `adjudication_ledger.jsonl` の項目名は `HUBSPLIT`。出力は `data/eval/merge_hub_split/`。
 
+
+---
+
+> 結果 (2026-12-28 棚卸し): (undecidable, shipped) — EVENTNEWS_MERGE_HUB_SPLIT baked (was 1)

@@ -1,5 +1,7 @@
 # 次のモデル (s22 / n20) の設計 — s21・n19 の実測から (2026-09-29)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (later generations shipped; says GraphRAG Spotlight flag off but SPOTLIGHT_GRAPH_CONTEXT removed 12-19)
+
 2026-09-29 に常駐 2 本 (s21 = 判定・要約系 / n19 = 長文生成系、どちらもクラウド学習・int8 配備) に
 統合した。本書は、その評価で分かった問題点・学習していない処理・新しい PIR 機能と GraphRAG への
 適合を踏まえた、次の学習の設計である。実測の根拠は各節の末尾に置く。

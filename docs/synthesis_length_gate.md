@@ -1,5 +1,7 @@
 # 状況総括の長さの関門 (SYNTHESIS_LENGTH_GATE / SYNTHESIS_CLAUSE_CHUNK)
 
+> 状態 (2026-12-28 棚卸し): Gate is always ON (grounded/length_gate.py header; d0149014); CLAUSE_CHUNK removed (e4401881)
+
 2026-11-20。週次の状況総括が後ろの節を失ったまま投稿された件 (11-19 監査 D1 P0-2(a)) の本対処。
 暫定 (11-20 午後) は 3 つ入っている: 週次の本文の上限 40 → 12 (+SIR 保証 6)、節の上限超過を
 行・文の境界で縮める (`text_budget.trim_to_boundary`)、`watch_clause` が空なら最後の項目を捨てる。

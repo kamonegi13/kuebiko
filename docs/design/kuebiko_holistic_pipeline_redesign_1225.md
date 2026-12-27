@@ -1,7 +1,9 @@
 # kuebiko パイプライン全体構造設計・分布非依存の学習/評価方針（2026-12-25）
 
+> 状態 (2026-12-28 棚卸し): implemented: 86696cd8 (entry dedup, title translate), 83bb5df4 (v9-slim + discrepancy step), 803b4351 (n21b_sft). No DPO-named N model registered
+
 > [!IMPORTANT]
-> 本書は **全体設計と見積もりのみ**（[n21b_upstream_plan_1225.md](file:///path/to/kuebiko/docs/handoff/n21b_upstream_plan_1225.md) の「分布ズレを埋める」案を破棄・上位互換化した版）。
+> 本書は **全体設計と見積もりのみ**（[n21b_upstream_plan_1225.md](../handoff/n21b_upstream_plan_1225.md) の「分布ズレを埋める」案を破棄・上位互換化した版）。
 > Claude 大量実行・RunPod 学習・本番デプロイ・旗変更・モデル割当変更はすべて**承認後**に実施する。教師元ファイルは上書きせず、すべて新しい名前で作る。
 
 ---

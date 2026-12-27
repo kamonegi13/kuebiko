@@ -1,5 +1,7 @@
 # s 系 (判定・抽出) 多課題 LoRA の学習要領 v2 — 設計 (2026-09-27)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (recipe used by later runs; runaway guard shipped (ff5ea29a, per doc))
+
 s20 の評価で見えた問題 (知識の低下・要約の暴走・契約外の欄・言語の混入・重要度の偏り) を、
 **学習データの監査・手元の実測・文献** から原因に分け、次の学習要領を設計する。
 既存ノート (SYNTHESIS §0-65・catastrophic_forgetting・lora_composition・evaluation_methodology・

@@ -1,5 +1,7 @@
 # 群化・統合の進め方 v2 — 物差しを先に固定する (2026-11-22)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Successor is eventnews_grouping_redesign.md; still cited by fill_rate_audit.py, tools/ml_s_dependency.py)
+
 [eventnews_focus_redesign.md](eventnews_focus_redesign.md) (10-22、F0〜F8) の続き。F0〜F2 (焦点の記録・
 食い違いの関門) は済み。F3 (正解の作り直し) 以降は未着手のまま、11-21〜22 に見つけた誤りの型ごとに関門を
 足していた (頻出名の近さの経路・流出サイトの掲載・日報の形・日報の種別の上書き)。これを止め、

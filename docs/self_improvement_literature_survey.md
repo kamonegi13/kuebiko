@@ -1,5 +1,7 @@
 # ローカル LLM 継続強化の文献調査 (較正格子 H2 検討の根拠資料)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Consistent with withdrawal)
+
 > **前提が失効している (2026-08-22)。** 本調査が判定基準にした「較正格子が正解ラベルを
 > 供給し続ける」という前提は成立しなかった (独立ラベル 8 件/65 日・APT ゼロ)。格子は
 > 同日に全面撤収した — [self_evolving_tuning_design.md](self_evolving_tuning_design.md) §0。

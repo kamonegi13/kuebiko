@@ -279,3 +279,7 @@ manifest の sha256 (標本・入力・正解・この文書) が判定の前後
   一覧は `draw_sample.py` にある。判定 (verdict.json) の後の変更で、manifest の `prereg_sha256` は置き換え前の
   `babea8d5dbcca0162e29bbb6e767d5b8748d12f58bf32fd4a4583c2874f313a3` のまま (置き換え後の値はこのコミットの
   メッセージに記録。この文書自身には自分の sha256 を書けない)
+
+---
+
+> 結果 (2026-12-28 棚卸し): (fail) — superseded by v2; GEO_RESCUE_PROMPT flat, MODE analysis

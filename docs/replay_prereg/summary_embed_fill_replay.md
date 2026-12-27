@@ -70,3 +70,7 @@
   作業者の提案: バックフィルは 1 経路の判定 (`EVENTNEWS_ONE_PATH`、問い v3 + RF) の影の記録と並べる前提で入れてよいが、統合ジョブの承認に効く
   `SUMMARY_EMBED_FILL=1` は、増える組の適合を確かめてから (12-05 以降の [事象の単位の評価](eventnews_event_level_eval_1205.md) の C 層に、
   埋めた後の統合の組を足す案)。明細は作業領域の `embfill_groupdiff.json`・`embfill_flips.json`。
+
+---
+
+> 結果 (2026-12-28 棚卸し): FL-14 で `SUMMARY_EMBED_FILL` / `EMBED_FILL_CAP` の経路を撤去済。

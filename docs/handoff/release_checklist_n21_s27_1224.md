@@ -1,10 +1,12 @@
 # `n21` / `s27` 切替チェックリスト (2026-12-24 全面監査反映版)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (S switched (bdc87b8c), N switched (803b4351))
+
 > [!IMPORTANT]
 > 2026-12-24 の全面監査により、旧チェックリスト（`b4100c3b`）の誤記・漏れをすべて訂正済み。
 > - **原則（`switch_checklist.md` §0）**: **`s27` と `n21` は同じ週に切り替えない**（問題発生時の切り分けを保つため、別窓・1 週間隔で切り替える）。
 > - **既に `main` に反映・コミット済みの前提修正**:
->   - `0e56cfc2`: `kuebiko-sft:n21a11` を [model_registry.py](file:///path/to/kuebiko/src/tools/model_registry.py) / [task_prefix.py](file:///path/to/kuebiko/src/tools/task_prefix.py) に完全一致登録（7 課題すべての `[task: ...]` 接頭辞が学習データと 100% 一致）＋ **未配線だった `EventNewsDraftV8` + `v8_gate.apply_v8_gate` を [anchored_generator.py](file:///path/to/kuebiko/src/eventnews/anchored_generator.py) へ配線**。
+>   - `0e56cfc2`: `kuebiko-sft:n21a11` を [model_registry.py](../../src/tools/model_registry.py) / [task_prefix.py](../../src/tools/task_prefix.py) に完全一致登録（7 課題すべての `[task: ...]` 接頭辞が学習データと 100% 一致）＋ **未配線だった `EventNewsDraftV8` + `v8_gate.apply_v8_gate` を [anchored_generator.py](../../src/eventnews/anchored_generator.py) へ配線**。
 >   - `kuebiko-sft:s27` の登録・19 接頭辞（`pair_probe` / `geo_judge` 含む）・`focus_v63=True`・`IOC_CONTEXT_DEFANG` 実装は既に `main` 反映済み（全 19 印一致確認済み）。
 > - push・デプロイ・旗・DB 更新・モデル割当変更・ML swap はすべて**別途のユーザー承認後**に行う。
 
@@ -14,9 +16,9 @@
 
 - **`n21a11`（N 枠・`rank 64`・`dataset_n21_a11d_mix`）**:
   - `data/cloud-venv/bin/python scripts/cloud_train/runpod_ctl.py pods` で `pods=[]` を確認
-  - [import_n21a11.sh](file:///path/to/kuebiko/data/cloud-runs/import_n21a11.sh) を実行（`DONE.json`・`size >= 6.5GB`・全 tensor `isfinite`・`merge_adapter.py --check valid.jsonl`・`ollama create kuebiko-sft:n21a11 --quantize int8`・孤児 blob dry-run）
+  - `data/cloud-runs/import_n21a11.sh` を実行（`DONE.json`・`size >= 6.5GB`・全 tensor `isfinite`・`merge_adapter.py --check valid.jsonl`・`ollama create kuebiko-sft:n21a11 --quantize int8`・孤児 blob dry-run）
 - **`s27det28c`（S 枠・`rank 32`・`dataset_s27_rb8_det28c`）**:
-  - [import_s27.sh](file:///path/to/kuebiko/data/cloud-runs/import_s27.sh) を実行（`DONE.json`・`size >= 3.0GB`・全 tensor `isfinite`・`merge_adapter.py --check valid.jsonl`・`ollama create kuebiko-sft:s27det28c --quantize int8`・孤児 blob dry-run）
+  - `data/cloud-runs/import_s27.sh` を実行（`DONE.json`・`size >= 3.0GB`・全 tensor `isfinite`・`merge_adapter.py --check valid.jsonl`・`ollama create kuebiko-sft:s27det28c --quantize int8`・孤児 blob dry-run）
 
 ---
 
@@ -29,7 +31,7 @@
   - 評価セット: `data/eval/n21_eval_1224_v2/`（114 件）
     - `fresh_1220_24`（83 件・完全未学習）: `eventnews` 30（同一事案で `n20rd=v7` vs `n21a11=v8`）、`synthesis_overall` 9、`synthesis_pattern` 9、`spotlight` 15（staged 3 段通し）、`translate` 20（平文 10 + passthrough 10）
     - `valid_heldout`（31 件・別集計）: `deep_dive` 5、`deep_dive_select` 20、`actor_sync` 6
-  - 合格基準（[n21_quality_targets_1220.md](file:///path/to/kuebiko/docs/design/n21_quality_targets_1220.md) §3）: `event_news` verbatim 却下率 < 10%（`n20rd` 41.1%）、`substituted_id_rows` / `unknown_refs` 大幅低下、`dropped_lines > 0` < 10%（23.3%）、`overall_assessment` 差し替え率 < 10%（70.7%）、`hit_cap`・反復切断 0 件、`translate` `lost_tokens` 0 件
+  - 合格基準（[n21_quality_targets_1220.md](../design/n21_quality_targets_1220.md) §3）: `event_news` verbatim 却下率 < 10%（`n20rd` 41.1%）、`substituted_id_rows` / `unknown_refs` 大幅低下、`dropped_lines > 0` < 10%（23.3%）、`overall_assessment` 差し替え率 < 10%（70.7%）、`hit_cap`・反復切断 0 件、`translate` `lost_tokens` 0 件
 - **`s27det28c` vs `s26r`**:
   ```bash
   uv run python scripts/eval_s27_ab.py --models kuebiko-sft:s26r kuebiko-sft:s27det28c

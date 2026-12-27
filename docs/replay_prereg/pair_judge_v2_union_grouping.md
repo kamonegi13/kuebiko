@@ -57,3 +57,7 @@ v2 が誤って却下する組 (同じ脆弱性の勧告・悪用の束 13、同
 ## 5. 結果
 
 (未実施。凍結した標本の sha256・採点をここに書く)
+
+---
+
+> 結果 (2026-12-28 棚卸し): (abandoned) — PAIR_JUDGE_V2_UNION absent; PAIR_JUDGE_V2 removed 12-19

@@ -1,5 +1,7 @@
 # SIR / PIR と s26 の教師 — 利用者に判断してもらう 3 案 (2026-11-10)
 
+> 状態 (2026-12-28 棚卸し): Decided: appended section "decision 11-28: 1-A at s27"; items 3 already decided 10-04/12; PIR_JUDGE_SIR_WORDING added then baked (71c31f27)
+
 - 状態: **判断待ち** (調査と案のみ。コード・設定・DB・教師データは変えていない)
 - 読み替え: コード名 `pir_*` = **SIR** (収集要求、`config/delivery/pir.yaml`・DB)。真の **PIR** = 常設の問い
   (`kind='standing'`、`src/assessment/standing.py`、config_store key=`standing_questions`)

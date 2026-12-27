@@ -190,3 +190,7 @@
   4. 裁定は adjudication_cache を通す (同じ単位・同じ材料はキャッシュに当たり Opus を使わない)。新規呼び出しの上限は 390
   5. 合否の線 P1〜P5 は不変。判断可能な単位が抽出の 80% 未満なら判定不能 (代わりの案は置かない)
   6. 11-04 の裁定 (judge/、pass) は**参考**として残す。正式な判定はやり直し (judge_r18/) の方
+
+---
+
+> 結果 (2026-12-28 棚卸し): (official fail; 11-04 pass is reference) — DETECT_DECOMPOSE baked 12-25 (was 1, after later rejudge)

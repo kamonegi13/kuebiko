@@ -1,10 +1,12 @@
 # `s27det28c` vs `s26r` 本番忠実 A/B 評価レポート（機械指標 ＋ `@gemma4` 較正 ＋ Opus 盲検 214 対）
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (switched same day (bdc87b8c))
+
 - **日時**: 2026-12-25 02:52 JST（取り込み・生成評価・Opus 審査: `task-2188`、`@gemma4` 較正再実行: `task-2217`）
 - **対象**: `kuebiko-sft:s26r` vs `kuebiko-sft:s27det28c`（`057cdf7cd9c8`、`27 GB`、`int8`）
 - **条件**: 本番経路（`OllamaClient` + `TaskPrefixClient` + `format=<schema>` + `think=False`）。`article_summary` は `s26r=v8r4` vs `s27=v8r8 rev3`、`pir_daily_focus` は `v6.2` vs `v6.3`。
 - **評価データ**: `data/eval/s27_eval_1224/`（`fresh_1220_24` 70 対 + `valid_heldout` 144 対 = **214 対**、全 17 課題）
-- **Opus 盲検審査**: [judge_ab_opus.py](file:///path/to/kuebiko/scripts/judge_ab_opus.py)（ホスト bridge `http://127.0.0.1:8010`、`claude-opus-5-6` / `high`、A/B ランダム入替、`ok: 214`, `refused: 0`、位置偏りなし: A 68 / B 72）
+- **Opus 盲検審査**: [judge_ab_opus.py](../../scripts/judge_ab_opus.py)（ホスト bridge `http://127.0.0.1:8010`、`claude-opus-5-6` / `high`、A/B ランダム入替、`ok: 214`, `refused: 0`、位置偏りなし: A 68 / B 72）
 - **総合判断**: **再学習判断は `dedup_judge` の実害確認の結果を受けて更新済み（末尾 §7 参照）**。全体では `s27det28c` **87 勝** / `s26r` 53 勝 / 引分 74（重大差 `major`: **`38 : 8`**）。**§7 の訂正のとおり、速度差は GPU 競合由来・中国語題名 2 件は本番 `TITLE_ZH_RETRY=1` 対象・`@gemma4` `gate` 全滅は比較設計由来**だったが、**`dedup_judge` の `unclear` 0/4 崩壊は本番 Recall 直撃リスク（月 1,069 回呼出・救済 834 件/月）と判明**した。
 
 ---
@@ -72,7 +74,7 @@
 
 ## 4. `@gemma4` Logprob Probe 較正結果（`--write` なし）
 
-`task-2188` 内では `.env` の `OLLAMA_BASE_URL=http://host.docker.internal:11434` のため接続失敗していたので、`OLLAMA_BASE_URL=http://127.0.0.1:11434 DECISION_PROBE_GEMMA4_FORMAT=1` で再実行済み（`task-2217`、出力: [kuebiko-sft_s27det28c@gemma4.report.json](file:///path/to/kuebiko/data/eval/probe_calib/kuebiko-sft_s27det28c@gemma4.report.json)）。
+`task-2188` 内では `.env` の `OLLAMA_BASE_URL=http://host.docker.internal:11434` のため接続失敗していたので、`OLLAMA_BASE_URL=http://127.0.0.1:11434 DECISION_PROBE_GEMMA4_FORMAT=1` で再実行済み（`task-2217`、出力: `data/eval/probe_calib/kuebiko-sft_s27det28c@gemma4.report.json`）。
 
 | Probe 判定 | `s26r@gemma4` AUC / 確信帯 | `s27det28c@gemma4` AUC / 確信帯 | `at_fit_threshold` (`s26r` → `s27`) | `gate` 機械判定と理由 |
 |---|---|---|---|---|
@@ -93,7 +95,7 @@
 
 | 枠 / モデル | Opus 盲検（新 : 旧 : 引分） | `major` 差（新 : 旧） | 速度変化 | 最大の懸念 |
 |---|---:|---:|---|---|
-| **N 枠 `n21a11`**（[詳細](file:///path/to/kuebiko/docs/handoff/n21a11_ab_eval_1224.md)） | **58 : 38 : 3**（99 対） | **29 : 10**（うち `overall` 9:0 含む。打ち切り 3 件除く 29 : 7） | `synthesis` / `spotlight` / `deep_dive` 高速化、`eventnews` 40.5→59.8s | `eventnews` v8 の `max_tokens=6144` 打ち切り 3/30、`verbatim` 48.1%・`dropped_line_rows` 63.0% 未改善、`translate` `major` 1:3 |
+| **N 枠 `n21a11`**（[詳細](n21a11_ab_eval_1224.md)） | **58 : 38 : 3**（99 対） | **29 : 10**（うち `overall` 9:0 含む。打ち切り 3 件除く 29 : 7） | `synthesis` / `spotlight` / `deep_dive` 高速化、`eventnews` 40.5→59.8s | `eventnews` v8 の `max_tokens=6144` 打ち切り 3/30、`verbatim` 48.1%・`dropped_line_rows` 63.0% 未改善、`translate` `major` 1:3 |
 | **S 枠 `s27det28c`**（本書） | **87 : 53 : 74**（214 対） | **38 : 8** | 大半 **~2 倍高速**、`article_summary` 12.2→21.9s | `dedup_judge` の `unclear → duplicate` 過傾（1:6:1）、`article_summary` 1 エラー / 1 反復 / 中国語題名 2/6 未翻訳、未較正 probe 4 本 + `nli3_a` |
 
 ### 推奨の進め方（`switch_checklist.md` §0 に従い、両枠は別週に切替）
@@ -123,7 +125,7 @@
 - **正解突合**（`dataset_s27_rb8_det28c/valid.jsonl` 8 件: `unclear` 4 / `duplicate` 2 / `different` 2）: **`s26r` 7/8 vs `s27det28c` 4/8**（`unclear` 4 件すべてを `duplicate` へ誤判定）。
 - **根源（クラス比率激変）**: `s26r`（`dataset_s26_rb5_sirword`）は `unclear` **45 (48.9%)** / `duplicate` 39 (42.4%) / `different` 8 (8.7%)。`s27det28c` は `duplicate` **74 (48.1%)** / `different` 49 (31.8%) / `unclear` **31 (20.1%)**（`duplicate` が `unclear` の 2.4 倍、課題全体でも 154/6,202 = 2.5%）。`s27_dedup_relabel.md` の定義改訂自体は 95 行中 4 行変更（`unclear 19→21`）にとどまり、最終比率の偏りが主因。
 - **本番実害（コード・PG 30 日実績）**:
-  - [dedup_judge.py](file:///path/to/kuebiko/src/pipeline/dedup_judge.py) と [filters.py](file:///path/to/kuebiko/src/pipeline/filters.py#L824-L836) において **`cluster_judge` は `cluster` 帯スキップの単独ゲート**（`duplicate` なら即 skip・既読化、`different`/`unclear`/失敗のみ救済）。
+  - [dedup_judge.py](../../src/pipeline/dedup_judge.py) と [filters.py](../../src/pipeline/filters.py#L824-L836) において **`cluster_judge` は `cluster` 帯スキップの単独ゲート**（`duplicate` なら即 skip・既読化、`different`/`unclear`/失敗のみ救済）。
   - 直近 30 日: `dedup_cluster_judge` 呼出 **1,069 回**、実際の `cluster` skip **235 件（22.0%）**（＝残り **~834 件/月** を救済）。
   - **含意**: `unclear` 0/4 崩壊のまま `s27det28c` を本番へ入れると、続報・別件が誤ってサイレント skip・既読化される実害が大きい。**`s27` は「`dedup_judge` 修正（`s27b` 再学習、約 4h・約 `$22`）」を優先検討すべき（または短期の安全停止策を別承認）**。
 
@@ -135,7 +137,7 @@
 - **`max_tokens=6144` 打ち切り 3/30**: v8 プロンプト長が v7 比 +27%（平均 `15,382 → 19,481` 字）、教師 `event_news` 出力長は `p90=9,622 / p95=11,654 / max=17,046` 字（`>12k` 87 行）。打ち切り 3 件はいずれも入力長上位 7 件（21k–26k 字）。加えて `ev-2d6ba919a399bedc:v1` で `unknowns` 反復ループを確認。
 - **`dropped_lines` 71 行の硬違反内訳（73 件）**: **`anchor_length` 30（41%）**＋`anchor_not_found` 17（23%）＋日付系 16（22%）。`anchor_length` 30 件の実長は `[15, 16, 16, 18, 121..130 (19件), 135..176 (7件)]` と **77% が上限 120 / 下限 20 からの僅差（1〜10 字）**。教師側でも 8,987 個中 **929 個（10.3%）が 110–120 字に張り付いている**。
 - **`verbatim` 48.1%**: 教師ユニーク 200 行実測で `drop_rows=0%`・`hard_issues=0` だが、**既に `needs_verbatim_rewrite = 12.0%`（24/200、目標 `<10%` 超）**、日付 soft 違反も各 ~10%（`date_not_in_text=21`, `date_role_conflict=21`）。
-- **`article_translate` `major 1:3`**: `n20rd` は `n20r` に翻訳 DPO（`dpos3`）を重ねたモデル（[import_n20rd.sh](file:///path/to/kuebiko/data/cloud-runs/import_n20rd.sh)）だが、`n21a11` は SFT のみ・`translate` 露出 1 回（Sonnet 教師）。`dpos3` は元ワークツリー参照パスに現在不在。
+- **`article_translate` `major 1:3`**: `n20rd` は `n20r` に翻訳 DPO（`dpos3`）を重ねたモデル（`data/cloud-runs/import_n20rd.sh`）だが、`n21a11` は SFT のみ・`translate` 露出 1 回（Sonnet 教師）。`dpos3` は元ワークツリー参照パスに現在不在。
 - `eval_n21_ab.py` の `lost_token_rows` バグ（`restore_chunk` 忘れ）を修正し、`verify_token_integrity` と `--eventnews-max-tokens` / `--only-event-ids` を追加済み。
 
 ### 7.5 30 日間の本番呼出量（probe 較正優先度）
@@ -168,7 +170,7 @@
 | **`gold=unclear` 誤スキップ（40）** | **0** | **8/40 (20.0%)** | **21/40 (52.5%)** |
 
 - **具体例**: `s27det28c` は「イランが関与否定」vs「死亡第一報」（`surv:23`）・「CVE-2026-130196/136562 2 件＋対処詳細」vs「130196 修正版」（`surv:26`）・「1Password」（`surv:15`）・「Linux Dirty Wrap」（`surv:17`）をすべて `duplicate` で落とした。なお `s26r` 自体も `followup` を 6/34（17.6%）落としている。
-- **⚠ 注意**: [filters.py](file:///path/to/kuebiko/src/pipeline/filters.py#L824-L836) の構造上、**`DEDUP_CLUSTER_JUDGE=0` にすると救済ゲートが無効化され `cluster` 帯が全件 skip される**（逆効果）。短期回避するなら「常に `None`（取込）を返す」等の変更が別途必要。本命は `s27b` でのクラス比率修正（`unclear ~50%`・`duplicate ~40%`・`different ~10%`）と、中長期的には題名のみ判定からの脱却。
+- **⚠ 注意**: [filters.py](../../src/pipeline/filters.py#L824-L836) の構造上、**`DEDUP_CLUSTER_JUDGE=0` にすると救済ゲートが無効化され `cluster` 帯が全件 skip される**（逆効果）。短期回避するなら「常に `None`（取込）を返す」等の変更が別途必要。本命は `s27b` でのクラス比率修正（`unclear ~50%`・`duplicate ~40%`・`different ~10%`）と、中長期的には題名のみ判定からの脱却。
 
 ### 8.2 非競合 `article_summary` 30 件 ＋ `TITLE_ZH_RETRY=1` 動作確認（`task-2354`）
 - `s26r`: 平均 **`12.47s`** / エラー `0` / `rep_cut` `0` / `over_40s` `0` / `zh_translated` `4/6` / **`zh_retry_applied` `0/2`**

@@ -1,7 +1,9 @@
 # `s27` 再学習なし・構造ゲート具体設計（`article_scope` 共有＋`detect` 前段分離）（2026-12-25）
 
+> 状態 (2026-12-28 棚卸し): Phase 0 implemented default-off (3279e59e): 4 flags, state off
+
 > [!IMPORTANT]
-> 本書は [kuebiko_holistic_pipeline_redesign_1225.md](file:///path/to/kuebiko/docs/design/kuebiko_holistic_pipeline_redesign_1225.md) の **S 枠・下流ゲート側の補完設計**（実装・旗変更・デプロイ・`RULE_VERSION` 更新はすべて承認後）。
+> 本書は [kuebiko_holistic_pipeline_redesign_1225.md](kuebiko_holistic_pipeline_redesign_1225.md) の **S 枠・下流ゲート側の補完設計**（実装・旗変更・デプロイ・`RULE_VERSION` 更新はすべて承認後）。
 > `s27det28c` の再学習は行わない（`$0`）。
 
 ---
@@ -12,9 +14,9 @@
 
 ### 中核原則: 既存の `article_scope` を横断シグナルとして一本化する
 
-`semantic_gate_decisions` の **`article_scope`**（[src/semantic_gates/article_scope.py](file:///path/to/kuebiko/src/semantic_gates/article_scope.py)）は既に本番で `shadow` 蓄積済み（2026-12-25 時点: **`10,251` 件** = `単一 7,737` / `なし 1,204` / `複数 889` / `一括 421`）であり、`s27det28c` 上でも **`AUC P(複数) = 0.9762`**（`prec 0.924`, FP `17→6`）が出ている。
+`semantic_gate_decisions` の **`article_scope`**（`src/semantic_gates/article_scope.py`）は既に本番で `shadow` 蓄積済み（2026-12-25 時点: **`10,251` 件** = `単一 7,737` / `なし 1,204` / `複数 889` / `一括 421`）であり、`s27det28c` 上でも **`AUC P(複数) = 0.9762`**（`prec 0.924`, FP `17→6`）が出ている。
 
-さらに [src/eventnews/article_scope.py](file:///path/to/kuebiko/src/eventnews/article_scope.py#L82-L120) には **`SemanticGateScopeProvider` / `ChainedScopeProvider` / `KindScopeProvider`** の薄い受け口が既に用意されている。
+さらに [src/eventnews/article_scope.py](../../src/eventnews/article_scope.py#L82-L120) には **`SemanticGateScopeProvider` / `ChainedScopeProvider` / `KindScopeProvider`** の薄い受け口が既に用意されている。
 
 ```mermaid
 flowchart LR
@@ -36,7 +38,7 @@ flowchart LR
 
 ## 2. コンポーネント別の具体仕様
 
-### A. 敵対性・調査・詐称ゲート（[ci_posture.py](file:///path/to/kuebiko/src/cti/ci_posture.py#L72-L112) / [jp_ci_board.py](file:///path/to/kuebiko/src/ui/services/jp_ci_board.py#L108-L256)）
+### A. 敵対性・調査・詐称ゲート（[ci_posture.py](../../src/cti/ci_posture.py#L72-L112) / [jp_ci_board.py](../../src/ui/services/jp_ci_board.py#L108-L256)）
 
 `jp_ci_board.py` は既に `summary` と `category` を SQL 取得している（追加 LLM 呼出 `0`）。`ci_posture.py` は既存引数の後方互換を保った任意引数で拡張する。
 
@@ -51,7 +53,7 @@ flowchart LR
 
 ---
 
-### B. 復旧のみ続報ゲート（[importance_v2.py](file:///path/to/kuebiko/src/cti/importance_v2.py#L235-L295)）
+### B. 復旧のみ続報ゲート（[importance_v2.py](../../src/cti/importance_v2.py#L235-L295)）
 
 `importance_v2_inline.py:221` と `repo_importance_v2.py:126` は **両経路とも既に `summary` を `build_inputs()` へ渡している**（追加 DB クエリ・追加 LLM 呼出ともに `0`）。
 
@@ -65,7 +67,7 @@ flowchart LR
 
 ---
 
-### C. CVE 主題判定（[vuln_notability.py](file:///path/to/kuebiko/src/cti/vuln_notability.py#L101-L108) / [vuln_notability_query.py](file:///path/to/kuebiko/src/ui/services/vuln_notability_query.py#L80-L108)）
+### C. CVE 主題判定（[vuln_notability.py](../../src/cti/vuln_notability.py#L101-L108) / [vuln_notability_query.py](../../src/ui/services/vuln_notability_query.py#L80-L108)）
 
 - **現行の弱点**: `is_roundup_article`（題名正規表現）と `cve in title` / `n_cves == 1` のみを見るため、見出しが製品名ベースで要約に 1 つの主要 CVE を詳しく扱う記事や、題名が普通の日報・製品解説に混ざった言及を誤判定しやすい。
 - **改善後**: `vuln_notability_query.py` に `a.summary` 取得＋`SemanticGateScopeProvider(repo).scopes(aids)`（バッチ 1 回）を追加し、`is_subject(..., scope=None, summary="")` を以下の意味表で判定する。
@@ -82,9 +84,9 @@ flowchart LR
 
 ---
 
-### D. `detect_claim.skip_reason` の 2 段前段分離（[detect_decompose.py](file:///path/to/kuebiko/src/assessment/detect_decompose.py#L250-L295) / [detect_cluster_claim.j2](file:///path/to/kuebiko/prompts/synthesis/detect_cluster_claim.j2#L25-L27)）
+### D. `detect_claim.skip_reason` の 2 段前段分離（[detect_decompose.py](../../src/assessment/detect_decompose.py#L250-L295) / [detect_cluster_claim.j2](../../prompts/synthesis/detect_cluster_claim.j2#L25-L27)）
 
-[det28c/train.jsonl](file:///path/to/kuebiko/data/mlx/dataset_s27_rb8_det28c/train.jsonl) の `detect_claim` `176` 行中、`skip_reason` 非空は `6` 行（`3.4%`）で、内訳は **重複 4 行**・**単記事の非主張 2 行**（row `904`: ベンダー新機能発表（宣伝）、row `3887`: 公的規制要件の解説記事）である。
+`data/mlx/dataset_s27_rb8_det28c/train.jsonl` の `detect_claim` `176` 行中、`skip_reason` 非空は `6` 行（`3.4%`）で、内訳は **重複 4 行**・**単記事の非主張 2 行**（row `904`: ベンダー新機能発表（宣伝）、row `3887`: 公的規制要件の解説記事）である。
 
 #### D-1. 重複 4/6 の前段分離（新概念を作らない）
 - **現状の穴**: `score_merge_pairs()`（`detect_decompose.py:549-588`）は `ASSIGN_EMBED_GATE` の判定器を使うが、docstring のとおり **probe 特徴量（`ASSIGN_EVIDENCE_JUDGE`）を呼んでいない** ため、強い語一致が弱い続報や表記揺れが `merge_for` をすり抜け、書き手 LLM の `skip_reason` まで到達している。
@@ -94,7 +96,7 @@ flowchart LR
   3. **非対称リスク**: 誤合流は「本来開くべき新規情勢を消す」ため、`merge_conflict_gate` は維持し、閾値は誤合流側を厳しく抑えた高適合値にする。
 
 #### D-2. 非主張 2/6 の前段分離（まず `article_scope` 再利用、足りなければ専用 `logprob`）
-`det28c` の非主張 2 行はいずれも **1 記事クラスター** で、かつ [src/semantic_gates/article_scope.py](file:///path/to/kuebiko/src/semantic_gates/article_scope.py#L65) の `なし` 定義そのもの（`解説・論説・統計や傾向の報告・製品やサービスの紹介・手順の説明`）に該当する。
+`det28c` の非主張 2 行はいずれも **1 記事クラスター** で、かつ `src/semantic_gates/article_scope.py#L65` の `なし` 定義そのもの（`解説・論説・統計や傾向の報告・製品やサービスの紹介・手順の説明`）に該当する。
 
 - **第 1 段（LLM 追加呼出 `0`・先行実装対象）**:
   - `detect_decompose.py` の `_write_one` 手前（`one_off_reason` と同じ位置、`L271-L285`）で、`SemanticGateScopeProvider(inp.repo).scopes(ids)` を参照する。
@@ -108,7 +110,7 @@ flowchart LR
   - **利点**: `detect_claim` 課題接頭辞と `skip_reason=""`（96.6%）の自己回帰事前確率から完全に分離される（`~0.2s`/塊、残存クラスター数件のみなので遅延無視可）。
   - **安全網**: `positive="いいえ"`（落とす側）の閾値を `probe_thresholds.json` に `(s27det28c, gemma4)` キーで持ち、較正完了までは `shadow` のみ（`1` 昇格禁止）。
 - **プロンプト整理（Phase 3 / `s28` 向き）**:
-  - D-1・D-2 が `1` で本番安定した後、[detect_cluster_claim.j2](file:///path/to/kuebiko/prompts/synthesis/detect_cluster_claim.j2#L25-L27) の `skip_reason` の役割を縮小・撤去し、`title_ja` 撤去と合わせて `s28` で「claim 1 文を書く」単機能へ寄せる。
+  - D-1・D-2 が `1` で本番安定した後、[detect_cluster_claim.j2](../../prompts/synthesis/detect_cluster_claim.j2#L25-L27) の `skip_reason` の役割を縮小・撤去し、`title_ja` 撤去と合わせて `s28` で「claim 1 文を書く」単機能へ寄せる。
 
 ---
 
@@ -140,5 +142,5 @@ flowchart LR
 ---
 
 ## 5. 今回確認できた既知の事実・留保
-- **`_is_thin_body`**（[briefing.py](file:///path/to/kuebiko/src/pipeline/briefing.py#L631-L642)）は既に本文 `<600` 字を参照し、2 段目に `THIN_BODY_JUDGE`（`AUC 0.9955`）を持つため対象外。
+- **`_is_thin_body`**（[briefing.py](../../src/pipeline/briefing.py#L631-L642)）は既に本文 `<600` 字を参照し、2 段目に `THIN_BODY_JUDGE`（`AUC 0.9955`）を持つため対象外。
 - **`article_scope` 本番蓄積済み**: `10,251` 件（`単一 7,737` / `なし 1,204` / `複数 889` / `一括 421`）は現行本番モデル（`s26r`）側で蓄積されたものを含む。`s27det28c` 切替時は `(model, probe_format)` 別記録になるため、切替直後は `unknown`（=`fail_open`）が多くなる期間が生じる。**切替前の `s27det28c` バックフィル要否** も Phase 1 で見積もる。

@@ -1,5 +1,7 @@
 # ダッシュボード再設計: Intelligence Overview (蓄積知への窓)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Premise superseded: /app is dashboard and /app/intel redirects to /app/threat-situation (frontend/src/App.tsx:~70); forecast lifecycle exists (assessment/forecast.py))
+
 > 2026-05-30。「このツールは OSINT 収集・分析・蓄積ツールになった。運用ダッシュボードでなく
 > それにふさわしいダッシュボードを」という問題提起に対する設計。
 > 媒体特性の議論 (Discord vs Dashboard) から原則を導出。

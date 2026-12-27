@@ -100,3 +100,7 @@
 - Round 1: `scratch/eval_overall_blind.py` (sha256 先頭 16 桁: `e4aee24f5a12a5a5`、`claude-opus-5-6` `high`、host bridge `http://127.0.0.1:8010`)
 - Round 2: `scratch/eval_overall_round2.py` (sha256 先頭 16 桁: `660b79b9f3377de2`、`prev_map=206`・`judge_input` 全量)
 - Round 3: `scratch/eval_overall_round2.py` (sha256 先頭 16 桁: `296b5586f9e7c47d`、`fe4dbde4` 反映後)
+
+---
+
+> 結果 (2026-12-28 棚卸し): SYNTHESIS_OVERALL_ASSESSMENT prod 1 final

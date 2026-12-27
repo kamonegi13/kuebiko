@@ -1,5 +1,7 @@
 # ML と自己強化の可能性評価 — 撤収後の考察 (2026-08-22)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Companion to failed self-tuning record)
+
 > **この文書は仮説の台帳であり、実装計画ではない。**
 > [self_evolving_tuning_design.md](self_evolving_tuning_design.md) が「何を作って失敗したか」
 > の記録であるのに対し、本書は「では何に可能性があるか」を**検証状態を明示して**置く。

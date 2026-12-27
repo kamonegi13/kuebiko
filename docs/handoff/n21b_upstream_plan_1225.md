@@ -1,5 +1,7 @@
 # `n21b` 上流改善計画書（2026-12-25・承認待ち）
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (superseded by holistic design; n21b_sft registered 803b4351; FACTS 25 / 8192 in v8_rows)
+
 > [!IMPORTANT]
 > 本書は **計画・見積もりのみ**。Claude 大量実行・RunPod 学習・S3 操作・本番デプロイ・旗変更・モデル割当変更はすべて**ユーザー承認後**に行う。教師元ファイルは上書きせず、すべて新しい名前（例: `dataset_n21b_*`）で作る。
 
@@ -23,9 +25,9 @@
 
 > [!NOTE]
 > **既にローカルに揃っている未使用資産**:
-> - [dpo_pairs.jsonl](file:///path/to/kuebiko/data/mlx/n21_teacher/translate/dpo/dpo_pairs.jsonl)（**75 対**、Opus 5.5 検証済み・失敗 `0`: `mistranslation` 35 / `omission` 12 / `entity` 11 / `addition` 7 / `negation` 5 / `number_scale` 4 / `untranslated` 1、`[task: translate]` 形式）。**`n21a11` では未使用だった**。
-> - `09504812`（3 対）と `e37bfb7b`（1 対）は [REPORT_dpo_gaps.md](file:///path/to/kuebiko/data/mlx/n21_teacher/translate/REPORT_dpo_gaps.md) の注記どおり DPO 投入前に目視確認する。
-> - [eventnews/dpo/dpo_pairs.jsonl](file:///path/to/kuebiko/data/mlx/n21_teacher/eventnews/dpo/dpo_pairs.jsonl)（21 対）は `date_role` 導入前の旧形のため**そのまま流用しない**。
+> - `data/mlx/n21_teacher/translate/dpo/dpo_pairs.jsonl`（**75 対**、Opus 5.5 検証済み・失敗 `0`: `mistranslation` 35 / `omission` 12 / `entity` 11 / `addition` 7 / `negation` 5 / `number_scale` 4 / `untranslated` 1、`[task: translate]` 形式）。**`n21a11` では未使用だった**。
+> - `09504812`（3 対）と `e37bfb7b`（1 対）は `data/mlx/n21_teacher/translate/REPORT_dpo_gaps.md` の注記どおり DPO 投入前に目視確認する。
+> - `data/mlx/n21_teacher/eventnews/dpo/dpo_pairs.jsonl`（21 対）は `date_role` 導入前の旧形のため**そのまま流用しない**。
 
 ---
 

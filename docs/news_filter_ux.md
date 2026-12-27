@@ -1,5 +1,7 @@
 # ニュースの絞り込みの整理 (2026-10-04 案)
 
+> 状態 (2026-12-28 棚卸し): Implemented: frontend/src/components/news/views.ts, useNewsViews.ts, FilterBar; ui/api/news_views.py
+
 対象: ニュース検索 (`/app/news`)・事象ニュース (`/app/eventnews`)・ダッシュボードの記事フィード / 事象ニュースの部品。運用画面と写しで共通。
 
 ## 1. いまの問題

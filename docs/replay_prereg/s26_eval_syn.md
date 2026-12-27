@@ -343,3 +343,7 @@ H4 (detect): 分けた形 + 4 旗の出荷の構成で、書き手と束ねを s
 6. **補間の腕の部品の範囲**: triage・axes・kind・thin・pir_judge・focus・ach (増分 + 補助)・logprob の較正・summary (v8r7 の 150 と v8r4 の 30)。`runaway_set` 300 は s26 の腕を先に、時間があれば i65・i50 (走らなかった腕の S6 (ii) は判定不能で、その腕の article_summary は選ばれない)。`s26_capability_check` は参考のまま。
 7. **旗・DB の版との組**: 補間の腕を選ぶ step の旗・文面は s26 を選ぶときと同じ (§7-4)。補間のモデルを `model_registry` の常駐に載せるかは SW-S26 の側で決める (常駐 2 本の方針が崩れるなら、補間は 1 本に絞る)。
 8. **本書の step**: `synthesis_analysis`・`ledger_ach_aux` は ACH 30 情勢と台帳の補助の連鎖 (§2.4・§2.5) を補間の腕にも同じ入力・同じ連鎖で当てる。H1・H2・H3 の線と判定は腕ごとに同じ。detect の 2 step (§9) は補間の腕を足さない (s24 系は detect を学習しておらず、補間も s26 の詳細と同じ「学習していない」側に入るため、旧 s24ci65 に残す規則 §9.5 のまま)。
+
+---
+
+> 結果 (2026-12-28 棚卸し): s26 superseded

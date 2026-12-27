@@ -1,5 +1,7 @@
 # 事象の焦点と 1 対ずつの統合 — 群化の再設計 (2026-10-22、設計のみ)
 
+> 状態 (2026-12-28 棚卸し): F0-F2 built: ui/services/eventnews_focus_job.py, tables in storage/schema_sql.py (grouping_plan_v2 says F0-F2 done); F3+ superseded by grouping_redesign
+
 この文書は全体見直し (`data/eval/eventnews_system_review_2026_10_22.md`) の推奨 4〜6
 (S3 正解の作り直し・S4 焦点・S5 事象単位の統合・S1(a) 事後の点検・S2 判定の一本化) を、
 実装できる粒度まで具体化したもの。**コード・設定・DB はまだ変えていない** (DB は SELECT のみ、

@@ -83,3 +83,7 @@ leading の consistent は (iii) の supports の数だけ増える (再報道�
   sha で検出できる。
 - 1 行だけ戻すには、overlay からその行を消す (または backup の行を `replace` で当てる)。全部戻すには overlay を適用しない。
 - Opus 消費は `data/claude_bridge_usage.jsonl` のタグ `s27_det17_ach` で集計 (`data/eval/opus_run_1209/common.py:spent_usd` の方式、開始時刻以降)。
+
+---
+
+> 結果 (2026-12-28 棚卸し): superseded by det28c

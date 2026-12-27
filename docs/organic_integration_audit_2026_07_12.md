@@ -1,5 +1,7 @@
 # 有機的結合 監査 (2026-07-12) — 機能・データは全体として機能しているか
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Point-in-time audit; several items done (fill_rate_audit.py, .git mount gone, CrewAI removed))
+
 - 動機: 機能・タギング・処理を積み上げてきた結果、各要素が有機的に関連し効率的・効果的に
   機能しているかへの疑問 (ユーザー提起)。
 - 方法: ①実データ定量監査 (本番 PG 直接照会: fill-rate 週次 / entity 分布 / テーブル規模 /

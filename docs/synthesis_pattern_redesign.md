@@ -1,5 +1,7 @@
 # 状況総括を「横断のパターン」に作り直す (2026-11-17)
 
+> 状態 (2026-12-28 棚卸し): Built and baked ON: grounded/patterns.py, pattern_render.py, pattern_gates.py (d0149014 12-25)
+
 - 状態: **設計 (利用者確認待ち)**。利用者判断 11-17 = ① 横断のパターン化を本線、暫定で ② の表示
   (Discord の「📊 状況総括」1 行を外す `BRIEF_SYNTHESIS_LINE=0`、20:47 に本番)
 - 発端 (利用者): 「最近状況総括が単独記事のような気がする」

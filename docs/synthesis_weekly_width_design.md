@@ -1,5 +1,7 @@
 # weekly / monthly 状況総括の「報告の幅」設計 (2026-09-15、設計のみ・未実装)
 
+> 状態 (2026-12-28 棚卸し): Implemented: grounded/render.py:_MOVED_SECTION_MAX/_PIR_GUARANTEE_MAX; tests/unit/test_synthesis_weekly_width.py
+
 ## 1. 問題
 
 weekly / monthly の render は、期間内に revision を持つ全 Situation を軌跡判定として

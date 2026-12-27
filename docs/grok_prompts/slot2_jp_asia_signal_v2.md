@@ -1,5 +1,7 @@
 # Slot 2: JP / East Asia Signal (v2)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (2-slot prompts superseded per grok_prompts/README banner (9 DB tasks); refers to retired feed reader)
+
 ## 用途
 
 Grok Tasks の `state_apt` slot を置換する prompt。

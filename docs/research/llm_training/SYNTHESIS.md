@@ -1,5 +1,7 @@
 # 統合考察: この用途に特化した LLM を post-training で作る
 
+> 状態 (2026-12-28 棚卸し): sections run to 65 (09-21); models described are long superseded
+
 最終更新: 2026-09-05 夜。実測 (v1/v2/v3) と調査ノート 11 本の統合。
 
 ## 0. 目標の定義

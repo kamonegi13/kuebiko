@@ -116,3 +116,7 @@
 ## 9. 変更履歴
 
 - 2026-11-10 下書き (辞書・標本・判定・再現とも未実行)
+
+---
+
+> 結果 (2026-12-28 棚卸し): EVENTNEWS_ORG_ALIAS_SOURCE prod pairs final

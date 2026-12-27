@@ -1,5 +1,7 @@
 # 組織名の別名の判定 (org_identity) の s26 切替 — 部品と手順
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Flags removed and baked ON (af8df9b7 12-25); neither name in src)
+
 2 旗 (どちらも既定 0 = 本番の挙動は不変)。切替 (SW-S26) で 1 にする。
 
 | 旗 | 効果 |

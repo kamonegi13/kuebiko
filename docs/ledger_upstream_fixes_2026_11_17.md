@@ -1,5 +1,7 @@
 # 台帳の上流の問題の修正 (2026-11-17)
 
+> 状態 (2026-12-28 棚卸し): Flags gone: STRICT/ASSIGN_STRONG/IMPL_GROUNDING etc baked ON (a4e57bde 12-25); DUP_RESCUE deleted (91b527f2); cleanup script added 650522a1
+
 - 発端: 状況総括の作り直し (docs/synthesis_pattern_redesign.md) の評価で、両案に共通する誤りの多くが台帳由来と分かった。利用者「上流の問題点も直して」。
 - 調査 (11-17、読み取りのみ、コードと本番 DB で確認): 下の各節の数字。
 - 方針: すべて旗つき・コードの既定 0 / compose の既定 shadow (記録のみ、出力不変)。shadow の記録で測り、§7 の線を満たしたものだけ on (利用者判断)。

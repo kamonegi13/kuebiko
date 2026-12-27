@@ -1,5 +1,7 @@
 # 曖昧アクター照合の同一性 cue 再設計 (設計案)
 
+> 状態 (2026-12-28 棚卸し): Implemented: src/cti/actor_normalizer.py:has_identity_evidence, resolve_ambiguous_cues; tests/unit/test_actor_identity_cues.py. Proposed genre_words.py was not created (different form)
+
 - 起点: 2026-07-30 ユーザー報告「OctLurk 記事に tick が誤表示」→ 対症療法 (Tick の cue から汎用語を除去、
   commit a8c2e07) の後、「これは本質的解決か」の問いに答える再設計案。
 - 状態: **設計レビュー待ち (未実装)**。承認後に TDD で実装する。

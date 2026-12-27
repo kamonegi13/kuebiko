@@ -1,5 +1,7 @@
 # 通知モデル再設計 — Discord(警告/push) と Web(状況認識/pull) の分離
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Implemented since (morning/evening brief in pipelines.yaml); WEB_ONLY_DISPOSITION gone; routing now V2; config/routing_rules.yaml absent)
+
 > 作成 2026-06-28。Web UI が無かった頃に設計した「全件 Discord push」を、Web UI が
 > 揃った現在に合わせて見直す。**方向性はユーザー合意済 (2026-06-28)、実装は次セッション**。
 > 関連: [docs/synthesis_assessment_architecture.md](synthesis_assessment_architecture.md)、

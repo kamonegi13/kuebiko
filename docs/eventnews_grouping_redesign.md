@@ -1,5 +1,7 @@
 # 事象の群化の再設計 — 判定は Jev 型の問いを 1 経路で、候補は名前の共有 ∪ 2 段の cos の窓 (2026-11-28 改訂)
 
+> 状態 (2026-12-28 棚卸し): Stages partly built since: eventnews/identity_decide.py, pair_probe_v3.py, ui/services/one_path_shadow.py (shadow)
+
 [群化の進め方 v2](eventnews_grouping_plan_v2.md) (S1〜S7) と [焦点の再設計](eventnews_focus_redesign.md) (F0〜F8) の後継。
 11-28 に束ねの関門を 3 回・7 案測り、どれも線に届かなかった ([v1](replay_prereg/eventnews_bundle_gates.md)・
 [v2](replay_prereg/eventnews_bundle_gates_v2.md)・[v3](replay_prereg/eventnews_bundle_gates_v3.md))。

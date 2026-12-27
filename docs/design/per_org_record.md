@@ -1,5 +1,7 @@
 # 被害組織ごとの記録 (per-organization record) の設計 (2026-12-11、設計のみ・未実装)
 
+> 状態 (2026-12-28 棚卸し): partly: src/cti/victim_record.py, Step.VICTIM_RECORD, SUBJECT_HARM_GATE (flag off, decide_by 12-25); no VICTIM_RECORD* flags or consumers
+
 ## 0. 要旨
 
 記事から取り出す欄 (被害組織・被害国・業種・深刻度の軸・被害の件数) は、どれも**「誰についての値か」を持たない**。

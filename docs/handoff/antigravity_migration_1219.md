@@ -1,5 +1,7 @@
 # 引き継ぎ: Antigravity への開発移行 (2026-12-19)
 
+> 状態 (2026-12-28 棚卸し): sections 3-5 stale: s27 switched, off flags deleted, threat page built, ADVERSARY flags gone; setup/bridge sections current (linked from AGENTS.md)
+
 日常の開発を **Antigravity** へ移し、**Claude Code** は複雑な設計とセカンドオピニオンに使う。
 **2026-12-24 改訂: 計画・教師の作成・学習・評価も Antigravity に移し、Claude は bridge 経由で呼ぶ** (§7、AGENTS.md §14)。
 この文書は、Antigravity のエージェントが**ゼロから作業を始められる**ための引き継ぎ。最上位の規則は [AGENTS.md](../../AGENTS.md)。

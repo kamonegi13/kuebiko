@@ -1,5 +1,7 @@
 # n 系 (長文生成) の計画 v3 — クラウド学習の教訓を反映 (2026-09-28)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (n19 to n21b history; plan overtaken)
+
 対象: 事象ニュース (event_news)・Spotlight・状況総括 (synthesis narrative)。本番は
 n17m30 (事象ニュース・深掘り) と n17c (状況総括・Spotlight・detect) の 2 本常駐。
 

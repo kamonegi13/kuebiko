@@ -1,5 +1,7 @@
 # Grok Tasks Prompts (Phase Diamond Grok Redesign)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Banner matches; names absent src/grok/task_def.py)
+
 > **⚠ 歴史記録 (2026-08-15 時点で現行ではない)**。運用中のプロンプトは
 > **ツール内 (購読ソース → Grok タスク、DB `grok_tasks`)** が正で、
 > 2 slot → 9 タスク (hourly) 体制に再構築済み。本文書は 2 slot 時代の設計記録。

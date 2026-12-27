@@ -1,5 +1,7 @@
 # LLM 学習に関する調査ノート
 
+> 状態 (2026-12-28 棚卸し): listed files exist; omits SYNTHESIS and 5 notes; s24/n20/two-family listed as designs though executed
+
 kuebiko のローカル LLM を SFT する過程で直面した具体的な問いに対して、文献を調査した
 記録。**汎用の教科書ではなく、この repo の実測値に紐づけた調査**として書く。
 

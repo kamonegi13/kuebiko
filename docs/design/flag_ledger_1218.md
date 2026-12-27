@@ -1,5 +1,7 @@
 # 期日超過の旗の台帳 (2026-12-18)
 
+> 状態 (2026-12-28 棚卸し): many retired/unified 12-25 (07f1ae72, d656aea8, 2038aee7, 25304d45); 16 named flags gone from registry（12-27 再計算）, 15 shadow + 2 judging remain, several past date
+
 `config/runtime_flags.yaml` で state が shadow / judging、`decide_by` を過ぎた 34 個。
 「採用 (1 にして分岐を削除) / 撤去 (コードごと削除) / 延長 (理由と新しい期日) / 判定待ち (Opus が要る)」のどれにするかの**提案**。
 件数は `shadow_events` (12-18 時点、旗の永続化は 11-27〜) から。**旗の値・registry・コードはまだ変えていない**。

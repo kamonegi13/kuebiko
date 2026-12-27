@@ -1,5 +1,7 @@
 # s24 (fast ティア) 学習の設計 (2026-10-15 改訂、案)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (s24b/s24c onward registered; S now s27det28c)
+
 > 状態: 案。利用者の承認待ち。数字はすべて出典ファイルからの再掲。推測には「推測」と書いた。
 > 改訂: 10-15 の抜け漏れレビュー (`data/eval/s24_plan_review.md`、23 項目) の (推) を §1〜§10 の本文へ反映済み。利用者判断の 3 項目は §12。
 > 2 系統化 (10-15 決定): 本番の LLM を s24 (fast) と n20 (narrative) の 2 本だけにする。全体は `two_family_plan.md`、n 系は `n20_plan.md`。logprob 判定 4 本 (thin・claim・assign・org) と triage_geo_rescue を s24 が担う (§4.2・§4.3)。

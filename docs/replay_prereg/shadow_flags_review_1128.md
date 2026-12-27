@@ -111,3 +111,7 @@ shadow は日次 (判定 16 件 > 15 で 2 束) 3 回と週次 1 回。週次 (1
 - 許可リストに 3 イベント (3-1 の残り)、registry に未登録 4 旗を登録 (decide_by 12-04、3-3 の線を decision に)。
 - TRIAGE_BLOCKED_MATERIAL・CLOSURE_RECHECK・HUB_RESCUE_BLOCK は本書で固定した 12-04 の線のとおり待つ (shadow は LLM を使わない)。
 - 詳細と GPU 時間の見積りは CLAUDE.md §7 の (11-28) shadow の整理の行。
+
+---
+
+> 結果 (2026-12-28 棚卸し): FL-08 で全期日超過旗を処置済 (`GEO_RESCUE_DEFER` 削除、`EVENTNEWS_MERGE_CLOSURE_RECHECK`→2027-01-15、`HOSTILE_PROMPT_FRAMING`/`JP_VICTIM_IMPORTANCE_FLOOR`→2027-01-31)。

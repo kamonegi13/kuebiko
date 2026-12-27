@@ -140,3 +140,7 @@ manifest に prereg_path / prereg_git_sha / prereg_blob_sha256 / HEAD / 入力�
 ## 9. 変更履歴
 
 (結果を見る前の変更も、ここに日時・項目・前後・理由を書く)
+
+---
+
+> 結果 (2026-12-28 棚卸し): 記録なし

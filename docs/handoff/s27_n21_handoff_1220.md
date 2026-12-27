@@ -1,5 +1,7 @@
 # s27 / n21 引き継ぎ書 (2026-12-20 → Claude Code)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (tasks done; both slots switched)
+
 > **作成日**: 2026-12-20 20:35 JST (Antigravity にて準備・監査完了)
 > **目的**: 水曜 23:00 JST の Claude Code 枠回復後、Claude Code が迷わず **s27 最終盲検の完走** と **n21 `synthesis` 新プロンプト教師生成 → 両モデル RunPod 学習・評価・切替** を実行できるようにするための引き継ぎ。
 > **前提ブランチ / コミット**: `main` (`ee243400` — `feat/n21-v8-gate` マージ済、全フラグ既定 0、関連 unit test 144/144 通過)。

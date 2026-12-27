@@ -1,5 +1,7 @@
 # Value Improvement Roadmap (2026-06-07)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Stale: R0 routing idea since removed; items marked pending partly exist (spotlight delivery, forecasts, STIX redesign))
+
 このツールの価値を 5 方向ミッション (状況認識 / 将来予測 / 過去参照 / 学習記憶 / 発見支援)
 全方向で向上させるための段階的ロードマップ。4 サブシステムの網羅監査 (intelligence
 products / sources+enrichment / UI+workflow / knowledge+reliability) に基づく。

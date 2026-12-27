@@ -1,5 +1,7 @@
 # Feed Availability Probe Report
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (One-off 19-site probe; no code consumer)
+
 Probed 19 watcher sites.
 
 ## サマリー

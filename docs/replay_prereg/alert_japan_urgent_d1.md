@@ -211,3 +211,7 @@ alert の今の規則 (`routing_v2.M3B_RULES` の `V2.alert_defense_targeted` �
 - 読み (事後): 量が増える分の 92% は正解でも alert。正解の rubric (利用者の決定 (b) の「緊急」= 大手・停止・1 万件以上) が日本の確認済みの被害の 74% を緊急とする。
   増える alert の多くは今 japan_watch (確認済みの被害は 11-29 から push) に行く記事で、**通知の総数より alert チャンネルの量が増える**。
   量の線 (8 件/日) と rubric の「緊急」の広さのどちらを正とするかは利用者の判断。D1c (件数を Q1 で読む副腕) は Q1 の判定の後。
+
+---
+
+> 結果 (2026-12-28 棚卸し): (adopted by user despite volume line failing) — ALERT_JP_URGENT baked 12-25, was prod 1 (registry history; changelog_flags: user decision 12-11)

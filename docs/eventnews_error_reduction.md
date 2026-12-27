@@ -1,5 +1,7 @@
 # 事象ニュースの事実の誤りを減らす (2026-11-27、型分けと打ち手の案)
 
+> 状態 (2026-12-28 棚卸し): Follow-ups built: src/eventnews/draft_fixes.py cites it; v8_rows/v8_gate and subject schema on
+
 - 状態: **案**。測定と型分けまで。実装は打ち手ごとに事前登録してから
 - 発端: 選抜の比較 ([replay_prereg/eventnews_select_recent.md](replay_prereg/eventnews_select_recent.md)) の本文つきの盲検で、
   8 件を超える事象 12 本 × 2 案の **24 案中 15 案 (約 6 割) に事実の誤り** (選抜の違いによらない)。精度目標

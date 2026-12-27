@@ -1,5 +1,7 @@
 # n21 Stage 1 内容確認・先行修正レポート (2026-12-24)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (teacher built, n21b trained; N switched (803b4351))
+
 ## 1. 完了した作業
 
 ### 1.1 `deep_dive` 2 回目判定 (未完だった 36 行)
@@ -13,12 +15,12 @@
   - 割れ 21 行のうち 10 行が複数記事の総括文、11 行が個別事実・根拠
 
 ### 1.2 本番コード・プロンプト・テストの局所修正 (ローカル commit 済、**未デプロイ**)
-- [claim_grounding.py](file:///path/to/kuebiko/src/assessment/claim_grounding.py): `_GENERIC_KATAKANA` に `"オンライン"`, `"インフラ"`, `"アドレス"` を追加
+- [claim_grounding.py](../../src/assessment/claim_grounding.py): `_GENERIC_KATAKANA` に `"オンライン"`, `"インフラ"`, `"アドレス"` を追加
   - `synthesis_v10` の `overall_assessment` 47 行へ `gate_overall` を再適用した結果、置換は **4 件 → 1 件** (`5bafd040ced4`: `change: trend` のみ) に低下 (`26c937402cd5`, `e617011165e8`, `95b71c358380` の 3 件の誤検出が解消)
   - `trend_violation` は緩めず保守的に維持 (`5bafd040ced4` の教師文 1 文側を修正する)
-- [body_translator.py](file:///path/to/kuebiko/src/cti/body_translator.py)・[mitre_sync.py](file:///path/to/kuebiko/src/cti/mitre_sync.py): 案 A に整合 (脅威アクター・マルウェア・ツール・作戦・民間企業・製品・サービスは原文維持。政府機関・軍・国際機関・公的機関は定着した日本語訳と初出での原語/略称の括弧併記を許容)
-- [pir_spotlight_staged_v7.j2](file:///path/to/kuebiko/prompts/spotlight/pir_spotlight_staged_v7.j2): `notes` 段に「記事が単に触れていないだけの項目は unknown に書かない (記事自身が不明・未確認・未公表・調査中と書いている点だけ)」を 1 行追加
-- 回帰テスト追加: [test_claim_grounding.py](file:///path/to/kuebiko/tests/unit/test_claim_grounding.py), [test_synthesis_overall_gates.py](file:///path/to/kuebiko/tests/unit/test_synthesis_overall_gates.py)
+- [body_translator.py](../../src/cti/body_translator.py)・[mitre_sync.py](../../src/cti/mitre_sync.py): 案 A に整合 (脅威アクター・マルウェア・ツール・作戦・民間企業・製品・サービスは原文維持。政府機関・軍・国際機関・公的機関は定着した日本語訳と初出での原語/略称の括弧併記を許容)
+- [pir_spotlight_staged_v7.j2](../../prompts/spotlight/pir_spotlight_staged_v7.j2): `notes` 段に「記事が単に触れていないだけの項目は unknown に書かない (記事自身が不明・未確認・未公表・調査中と書いている点だけ)」を 1 行追加
+- 回帰テスト追加: [test_claim_grounding.py](../../tests/unit/test_claim_grounding.py), [test_synthesis_overall_gates.py](../../tests/unit/test_synthesis_overall_gates.py)
 - 検証: `ruff check` OK、`mypy --strict` (2 ファイル) OK、`pytest` 関連 8 ファイル **210 passed**
 - **重要**: 上記 3 本のプロンプト変更は **`n21` モデル切替と同期してデプロイ**する (まだ本番反映していない)
 

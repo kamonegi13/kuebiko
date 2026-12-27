@@ -1,5 +1,7 @@
 # 事象ニュース n21 の教師の形 (eventnews-v8) — 設計 (2026-11-28)
 
+> 状態 (2026-12-28 棚卸し): Merged/built: eventnews/v8_rows.py, subject_gate.py, refine_v8.j2; EVENTNEWS_SUBJECT_SCHEMA registry prod 1
+
 - 状態: **設計のみ**。本番のコード・旗・教師データは変えていない。実装は打ち手ごとに事前登録してから
 - 発端: [eventnews_error_reduction.md](eventnews_error_reduction.md) §4〜5。判定済み 44 案 (大きな事象 24・小さな事象 20)
   のうち **31 案 (70%) に事実の誤り**。段階の目標は「n21 の切替時に誤りを含む案 ≤ 50%」([accuracy_targets.md](accuracy_targets.md) §4.5)

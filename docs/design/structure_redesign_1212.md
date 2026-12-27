@@ -1,5 +1,7 @@
 # kuebiko のパイプライン全体の構造の再設計: 「誰の値か」を持つ記録・同一性の判定を 1 か所に・根拠に結び付いた生成 (2026-12-12)
 
+> 状態 (2026-12-28 棚卸し): partly: per-org v5 approved (section 12), one-path merge live, v8 merged, VICTIM_RECORD step; remainder not
+
 - 状態: **設計案 (利用者の承認前)**。コード・設定・DB・教師データには触れていない。Opus 0 回・GPU 0 回の読み取りだけで作った。
 - 発端: 利用者 12-12「精度を上げるのは細かいチューニングではなく、全体構造を踏まえた構造の設計が必要なのではないか」。
 - 位置づけ: [per_org_record.md](per_org_record.md) (記録)、[../eventnews_grouping_redesign.md](../eventnews_grouping_redesign.md) (1 経路の判定)、

@@ -1,5 +1,7 @@
 # ジョブ実行要領の全面見直し (2026-09-15、全ローカル LLM が Gemma 4 26B MoE 系になったことを受けて)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (render.py:_MOVED_SECTION_MAX / _PIR_GUARANTEE_MAX exist; monthly since retired)
+
 ## 1. 前提 (何が変わったか)
 
 - 2026-09-14 深夜に narrative ティアを 30 層混合 SFT (kuebiko-sft:n17m30) へ統合し、常駐は **s17 (fast 8 処理 + ACH) と n17m30 (narrative 4 処理)** の 2 本。外部は dialog ティア (claudecode:haiku) と reasoning ティア既定 (claudecode:sonnet、ただし ACH は s17 上書き) のみ。

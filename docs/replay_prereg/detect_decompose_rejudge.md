@@ -229,3 +229,7 @@
 ## 12. 変更履歴
 
 - 2026-11-04: 初版 (凍結・閉包・2 腕・裁定のどれより前)
+
+---
+
+> 結果 (2026-12-28 棚卸し): (fail) — DETECT_DECOMPOSE / DETECT_WRITER_GATES baked (1)

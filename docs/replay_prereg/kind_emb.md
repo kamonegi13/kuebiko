@@ -88,3 +88,7 @@
 - 対の検定: 同じ記事で E の分類器と `article_kinds` の S の付与の正誤の不一致に McNemar の正確検定。区間は事象の根の
   cluster bootstrap
 - 合否に入る量: E の正解率 (重みつき)・roundup の回収 ≥ 95% (Wilson の下限を併記)
+
+---
+
+> 結果 (2026-12-28 棚卸し): (dropped) — no flag; switch cancelled

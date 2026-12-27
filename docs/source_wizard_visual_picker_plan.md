@@ -1,5 +1,7 @@
 # ビジュアル selector ピッカー 実装計画書
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Implemented: GET /api/v1/sources/proxy_page (ui/api/sources.py), VisualSelectorPicker.tsx in AddSourceWizardV2; test is tests/unit/test_source_proxy.py)
+
 > ソース追加ウィザード (Phase F) の HTML scrape mode に、Inoreader 型の
 > 「ページを描画してユーザがクリックで記事部分を指定する」ビジュアル selector
 > ピッカーを追加する計画。2026-05-29 起案。

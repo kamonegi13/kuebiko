@@ -1,5 +1,7 @@
 # synthesis 状況台帳 (Situation Ledger) 設計 — 選定と物語性の根本再設計
 
+> 状態 (2026-12-28 棚卸し): Far past B: assessment/stateful.py, forecast.py, standing.py, delta render; SYNTHESIS_STATE final
+
 - 日付: 2026-07-03
 - 状態: **承認済・段A 実装済** (`src/assessment/` situation_store / assignment / nation_gazetteer /
   ledger、flag `SYNTHESIS_STATE`、段B 以降は未着手)

@@ -120,3 +120,7 @@ active な 514 状況の source_basis の確度 (全 → 厳格): high→high 16
 - 解釈: 一括で確度を下げる影響は小さい (2.7%)。ただし新着が来れば厳格な行にも足されるため、実運用の差はこれ以下になる見込み。shadow (改訂ごとのログ `source_basis_counted_shadow`) で実際の差を数え、12-12 に `1` にするか決める
 
 成果物 (gitignore 外ではなくスクリプトのみ): 当て直しのスクリプトは作業用 (本番 DB へは読み取り専用の接続、スキーマ作成も無効化して実行)。
+
+---
+
+> 結果 (2026-12-28 棚卸し): SOURCE_BASIS_COUNTED baked ON 12-25 (was shadow, judging)

@@ -72,3 +72,7 @@
 
 Opus の消費は `data/claude_bridge_usage.jsonl` の tag で集計する。付け直し = tag `s27_det17_ioc` (56 行 × 1 回)、盲検は同じ tag に `_blind` を付けず `s27_det17_ioc` を使う
 (件数は 2 名 × 100 件 = 200 回)。ほかの担当 (tag `s27_det17_geo` 等) の消費は混ぜない。
+
+---
+
+> 結果 (2026-12-28 棚卸し): same

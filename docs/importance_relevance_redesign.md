@@ -1,5 +1,7 @@
 # 重要度の再設計 — 事象の評価と関連性を分ける (2026-10-03、設計案 v2)
 
+> 状態 (2026-12-28 棚卸し): Much built: cti/importance_v2.py, storage/repo_importance_v2.py (article_importance_v2), routing_v2.py, triage safety net; names absent pipeline/policy_rescue.py
+
 > 状態: **設計案 v2 (利用者の判断待ちの点あり、§8)**。実装はまだ (応急処置 M0 のみ済み)。
 > v2 の改訂: 過去 30 日の試算 (§7.1) と批判的な読み直し (§10) を反映。深刻さを深刻度の軸だけから導く案を撤回し、
 > 記事の種類ごとの導き方に変えた (§4.1)。SIR の該当は広すぎるので、関連性は SIR の優先度で重みを付ける (§4.2)。

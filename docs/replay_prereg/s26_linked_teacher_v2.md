@@ -88,3 +88,7 @@
 
 `build_dataset_s24` の `S25_LINKED_SUMMARY_TEACHER` (TEACHER_DIR からの相対名) に `summary_s26_linked_v2.jsonl` を差せる形で出す。
 `build_dataset_s26.py` は現在この環境変数を pop して入れない (v1 不合格のため) — 合格した場合に差すかどうかは S26-REBUILD-2 側の判断。
+
+---
+
+> 結果 (2026-12-28 棚卸し): teacher data only

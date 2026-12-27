@@ -1,5 +1,7 @@
 # 設定への集約 — 移設計画 (2026-09-16)
 
+> 状態 (2026-12-28 棚卸し): S1-S4, S6 built: frontend/src/pages/ConfigPage.tsx (SirDefinitionsView; S3/S4 comments)
+
 - 発端: 利用者「各専用ページは状況や生成された情報など**閲覧すべきもの**、それぞれの
   **変更機能は設定カテゴリにまとめる**」
 - 基準の改訂は CLAUDE.md §11。設計の文脈は

@@ -1,5 +1,7 @@
 # body_source 状態機械化 設計案 (本文抽出の完全性)
 
+> 状態 (2026-12-28 棚卸し): B1 shipped (records.py:refetch_attempts), backlog reset in ui/services/body_refetch_backlog.py; paywalled/native_short states (B2) not found in src
+
 > **位置づけ**: [body_extraction_and_entity_integrity_redesign.md](body_extraction_and_entity_integrity_redesign.md)
 > が導入した `body_source` 列 (2026-07-27) を **状態機械へ拡張**し、
 > [entity_pipeline_inventory.md](entity_pipeline_inventory.md) §6 の本文抽出ギャップ 8・9・10 を根治する。

@@ -1,5 +1,7 @@
 # s27 最終盲検 (種 1224) の実行中 — 引き継ぎ (2026-12-24 06:53 JST)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (run complete (sec 6); decisions overtaken by det22-det28c)
+
 > 前提: [s27_blind_retry_1224.md](s27_blind_retry_1224.md)。本書はその §2・§3 の「取り直し」の続き。
 > 作業フォルダ: `data/mlx/s27_teacher/det19/freeze/` (git 管理外)。
 

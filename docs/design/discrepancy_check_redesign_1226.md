@@ -1,5 +1,7 @@
 # `discrepancy_check` の再設計: 検証結果と設計 (2026-12-26)
 
+> 状態 (2026-12-28 棚卸し): conflict-row gate shipped (8c142a86; EVENTNEWS_CONFLICT_ROWS off=0); split step live (EVENTNEWS_SPLIT_DISCREPANCY judging, prod 1)
+
 > 本書は**検証と設計のみ**。本番の旗・モデル割当・デプロイ・学習・Claude の大量実行はすべて承認の後に行う。
 > 数字は `data/eval/dc_redesign_1226/` と下記スクリプトの実測。正解は既存の裁定済みセット
 > (旧評価 67 件・較正 150 件・SFT 教師 386 クラスタ) を使い、新しい裁定は作っていない。

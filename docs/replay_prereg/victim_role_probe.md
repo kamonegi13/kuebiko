@@ -64,3 +64,7 @@ shadow (`VICTIM_ROLE_PROBE=shadow`、記録のみ) で数日 → 抑止・群化
 | `data/eval/victim_role/label.py` (Opus の指示) | `005c720df6cccacf` |
 | `data/eval/victim_role/score.py` (規則・合否) | `80066c993885ae92` |
 | `data/eval/victim_role/probe.jsonl` (s26r の確率、正解の前に取得・未読) | `131f20bb99ee0a1f` |
+
+---
+
+> 結果 (2026-12-28 棚卸し): VICTIM_ROLE_PROBE never registered

@@ -1,5 +1,7 @@
 # 期日超過の shadow・judging の旗の棚卸し (2026-12-12、設計書 structure_redesign_1212 §3.2・§7 の W0)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (superseded by flag_ledger_1218 and 12-25 retirements; 20 of its 38 flags no longer in registry（12-27 再計算）)
+
 - 状態: 読み取りだけの棚卸し (担当が `config/runtime_flags.yaml`・docs・CLAUDE.md §7・grep を読んだ)。本番の `shadow_events` は読んでいない。
   「文書の記述」は文書に書かれている内容をそのまま写したもので、本番の値の再確認ではない。
 - 母集団: 旗 264 本のうち **state が shadow または judging で decide_by ≤ 2026-12-12 のもの 38 本** (shadow 31・judging 7)。

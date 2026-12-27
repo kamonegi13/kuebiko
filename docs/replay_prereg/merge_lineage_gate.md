@@ -107,3 +107,7 @@
 ## 10. 変更履歴
 
 - 2026-11-11 下書きを作成 (実行前。窓・最小数・延長の規則・線 A〜C を固定)
+
+---
+
+> 結果 (2026-12-28 棚卸し): (dropped) — EVENTNEWS_MERGE_LINEAGE_GATE: no registry entry

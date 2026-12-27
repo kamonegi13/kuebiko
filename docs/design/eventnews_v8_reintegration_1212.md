@@ -1,5 +1,7 @@
 # 事象ニュース v8 (主体・相違の両側の出典・日付の役割) の main への取り込み計画 (2026-12-12、structure_redesign_1212 §7 の W7)
 
+> 状態 (2026-12-28 棚卸し): merged 3396ba21 (12-20); refine_v8.j2, subject_gate.py in tree; EVENTNEWS_SUBJECT_SCHEMA prod 1
+
 - 状態: 計画 (読み取りだけの調査、merge は未実行)。
 
 ## 1. 枝と衝突

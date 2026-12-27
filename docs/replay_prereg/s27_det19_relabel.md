@@ -47,3 +47,7 @@ S2 の出力 (summary) を直した場合、その要約を入力に持つ下流
 - **全行の点検を残りの課題に広げる**: summary・judgment・pir_focus・triage・kind・org_identity・pir・claim_support・geo_judge・article_scope・axes・detect_claim・none・pair_probe。手順は §2 と同じ (点検 2 名 → 直す → 新しい 2 名で確かめ、2 回で通らなければ外す)。書き手は S2 の組み方 (`DET19_WRITER_STYLE=s2`)。定義は定義書 v1 の §0 + 課題の節、節の無い課題 (axes・detect_claim・none) は det17 の task_defs。段 4 の S2 で直して確かめた行 (s2/overlay) は対象から外す。
 - **凍結の盲検で 2 名とも違反とされた 30 行**は、その 2 名の指摘をそのまま違反として直す (点検の段を飛ばす)。確かめは新しい 2 名。
 - 再試行の凍結の盲検は §3 と同じ基準・新しい種で、種 1217・1218・1219 の標本と重ならない行から。**これが最後の再試行**。不合格なら違反を工程表の帰属で数え直して利用者判断。
+
+---
+
+> 結果 (2026-12-28 棚卸し): superseded

@@ -137,3 +137,7 @@ prereg のコミットが HEAD の祖先でなければ実行しない。
     母集団を広げたものなので「探索的」と明記する。§6 の判定 (元の 20 組で「画面のみ」) は変えない。書く材料に上げる判断は、
     合わせた値を材料に利用者が決める (G0 の日次の記録で線が増えた後の測り直しは別の項目で行う)。
   - 出力: `data/eval/graphrag_e2_2026_11_02/supplement_incident/` (sample.jsonl・gold.jsonl・population.json・manifest.json・summary.json)。
+
+---
+
+> 結果 (2026-12-28 棚卸し): 記録なし

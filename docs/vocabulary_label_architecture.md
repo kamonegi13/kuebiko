@@ -1,5 +1,7 @@
 # 語彙ラベル・アーキテクチャ再設計 (Vocabulary/Label Architecture)
 
+> 状態 (2026-12-28 棚卸し): Implemented: src/vocab/registry.py, ui/api/vocabularies.py, frontend VocabGate
+
 > ステータス: **設計中 (2026-07-21 起草)**。実装前レビュー用。
 > 上位方針: CLAUDE.md §11/§12 (UI)、メモリ `ui-copy-policy-2026-07-20`、
 > `organic_integration_audit_2026_07_12` (供給網無監視 / SSoT 非強制) を継承・是正する。

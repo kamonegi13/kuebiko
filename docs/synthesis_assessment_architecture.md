@@ -1,5 +1,7 @@
 # Synthesis ファミリー アーキテクチャ見直し — 出力中心から状態中心へ
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (assessment/context.py exists; monthly retirement noted; weekly_recap.j2 gone. Superseded by situation ledger)
+
 > 作成 2026-06-28。synthesis (daily/weekly/monthly) / PIR Spotlight / PIR Daily Focus /
 > weekly-recap / forecast を横断調査した結果の設計レビュー。
 > 関連: [docs/source_pipeline_architecture_review.md](source_pipeline_architecture_review.md)

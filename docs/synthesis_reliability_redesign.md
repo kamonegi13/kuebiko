@@ -1,5 +1,7 @@
 # Synthesis 信頼性 再設計 — 証拠接地 → ACH → 敵対的検証 → 較正 estimate → narrative 射影
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Implemented: grounded pipeline; SYNTHESIS_GROUNDED final. Old generator.py still present)
+
 > 2026-06-29 設計。synthesis (status_synthesis / 朝刊夕刊の上段ナラティブ) の信頼性問題への
 > 本質的・根本的対処。物差しは **ICD 203 Analytic Standards** + **構造化分析技法 (ACH)**。
 > 既存 [synthesis_assessment_architecture.md](synthesis_assessment_architecture.md) の状態中心

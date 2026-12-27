@@ -1,5 +1,7 @@
 # s27 / n21 全行点検の精査と修正計画 (2026-12-24、v2)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (executed: det22-det28c and n21 a11/n21b)
+
 > **作成日**: 2026-12-24 (Antigravity、Claude 不使用。`s27_blind_run_1224.md` §7〜§10 反映版)
 > **前提**: [s27_blind_run_1224.md](s27_blind_run_1224.md) (§7〜§10)・[s27_n21_handoff_1220.md](s27_n21_handoff_1220.md)・[s27_blind_retry_1224.md](s27_blind_retry_1224.md)
 > **状態**: **利用者の承認待ち** (違反行の修正・組み立て・Claude 実行・学習・push は未着手)

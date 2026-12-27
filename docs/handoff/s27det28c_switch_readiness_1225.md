@@ -1,5 +1,7 @@
 # `s27det28c` 切替可否 統合レポート（Track A・`$0` 計測完了）（2026-12-25）
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (applied same day (bdc87b8c))
+
 > [!IMPORTANT]
 > 本書は **判断材料のみ**。本番 `config/models/*.json`・`probe_thresholds.json`・`.env` 旗・DB rubric・`severity_axes.py`・`POST /api/v1/model-tiers`・デプロイ・push はすべて**未実施（別承認待ち）**。
 
@@ -39,8 +41,8 @@
 | `geo_rescue_model_gemma4.json.staging` | `wAUC 0.9533` / `rec 0.9072` / `fp 15.83%` / `thr 0.350` | `wAUC 0.9339` / `rec 0.8532` / `fp 16.51%` / `thr 0.425` | **実質後退（`qc`/`qd` 低下）**。切替時は要許容判断 ※1 |
 | `pair_judge_v3.json.staging` | `prec 0.9379` / `rec 0.8024` / `FP=18, FN=67` / **`cost=103`** | `prec 0.9049` / `rec 0.8702` / `FP=31, FN=44` / **`cost=106`** | 884/884 `fail=0`、**`cost +3`**（`rec +6.8pt`, `prec -3.3pt`）※2 |
 
-- ※1 [train_geo_rescue_model.py](file:///path/to/kuebiko/scripts/train_geo_rescue_model.py#L197) は `probe_model` を `"kuebiko-sft:s26r"` 固定で書き出す。切替採用時は metadata 修正が必要。
-- ※2 [train_pair_judge_v3.py](file:///path/to/kuebiko/scripts/train_pair_judge_v3.py#L121) は `kinds_model` を `"kuebiko-sft:s26r"` 固定で書き出す（`probe_model` は `"kuebiko-sft:s27det28c"`）。
+- ※1 [train_geo_rescue_model.py](../../scripts/train_geo_rescue_model.py#L197) は `probe_model` を `"kuebiko-sft:s26r"` 固定で書き出す。切替採用時は metadata 修正が必要。
+- ※2 [train_pair_judge_v3.py](../../scripts/train_pair_judge_v3.py#L121) は `kinds_model` を `"kuebiko-sft:s26r"` 固定で書き出す（`probe_model` は `"kuebiko-sft:s27det28c"`）。
 
 ---
 

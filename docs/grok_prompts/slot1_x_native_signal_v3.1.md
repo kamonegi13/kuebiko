@@ -1,5 +1,7 @@
 # Slot 1: X Native Signal (v3.1)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (2-slot prompts superseded per grok_prompts/README banner (9 DB tasks); refers to retired feed reader)
+
 ## 用途
 
 Grok Tasks の `x_early_signals` slot を置換する prompt。

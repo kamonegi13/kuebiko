@@ -1,5 +1,7 @@
 # Prepositioning Posture 常設情報要求 設計 — 「指標の陳列」から「持続する推論」へ
 
+> 状態 (2026-12-28 棚卸し): assessment/standing.py:ensure_standing_situations runs; flag removed, always ON (0bd6ead7)
+
 - 起点: 2026-07-12 セッション (重要インフラ脅威の「推論」化、進め方 3 択の 3)
 - 前提修復: intent 抽出暗黒化の根治 + backfill (commit 0663350、同日)
 - 上流: [synthesis_situation_ledger_design.md](synthesis_situation_ledger_design.md) /

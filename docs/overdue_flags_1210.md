@@ -1,5 +1,7 @@
 # 期日超過の旗の棚卸し (2026-12-10)
 
+> 状態: 記録 (現行の仕様ではない) — 2026-12-28 棚卸し (Superseded by 12-19/25 removals and bake-ins (e.g. LEDGER_* rows); registry is SSoT)
+
 `config/runtime_flags.yaml` の decide_by を過ぎた旗 25 本を、本番の値・影の記録の件数 (`shadow_events`、直近 14 日)・次の作業で分類する。
 本番の値は `docker exec kuebiko env` で確認し、registry の `prod_expected` と食い違うのは `LEDGER_SEED_E2` だけ (12-10 に本番で 1、registry を更新済み)。
 **判定そのものはここでは行わない** (旗の判定は、事前登録の線で、別標本の正解づくりの後)。
