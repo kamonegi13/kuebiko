@@ -83,7 +83,7 @@ feeds:
   enabled: true
   folder: defense_media
 - name: ESET WeLiveSecurity
-  url: https://www.welivesecurity.com/feed/
+  url: https://www.eset.com/blog/en/rss/feed/
   enabled: true
   folder: vendor_research
 - name: War on the Rocks
