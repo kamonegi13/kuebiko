@@ -930,15 +930,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: SEVERITY_C_SHADOW_BUDGET_S
-  code_default: ''
-  compose_default: null
-  prod_expected: null
-  values: str
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: SFT_EVIDENCE_MODELS
   code_default: ''
   compose_default: null

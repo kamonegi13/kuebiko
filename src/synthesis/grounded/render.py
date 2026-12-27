@@ -242,11 +242,6 @@ _PIR_GUARANTEE_MAX: dict[str, int] = {"weekly": 6, "monthly": 6}
 _LIST_MAX: dict[str, int] = {"weekly": 60, "monthly": 90}
 
 
-def cot_notes_enabled() -> bool:
-    """analysis_notes (CoT) 欄を出力させるか (常時 ON)。"""
-    return True
-
-
 # 段C: delta の日本語ラベル (射影用の決定論マッピング)。
 _DELTA_JA: dict[str, str] = {
     "opened": "新規",
@@ -386,11 +381,6 @@ def _pir_titles() -> dict[str, str]:
         return {p.id: p.title for p in get_pir_config().priorities}
     except Exception:  # noqa: BLE001 — PIR 不在でも render は動かす
         return {}
-
-
-def sir_reference_mode() -> bool:
-    """SIR ロールアップを番号参照にする (常時 ON)。"""
-    return True
 
 
 def _pir_rollup(
@@ -591,7 +581,7 @@ def build_render_plan(
             j.id for j in (*([head] if head else []), *moved, *moved_list, *standing)
         ),
         relation_lines=relation_lines,
-        cot_notes=cot_notes_enabled() if cot_notes is None else cot_notes,
+        cot_notes=True if cot_notes is None else cot_notes,
     )
     return RenderPlan(
         prompt=prompt,
@@ -795,7 +785,7 @@ async def render_sections(
         return _WireSections(headline="本期間に確度ある主要判定は得られなかった。")
     from src.synthesis.grounded.slot_render import choose_sections  # n20 T5 (SLOT_RENDER)
 
-    cot = cot_notes_enabled()
+    cot = True
     plan = build_render_plan(est=est, period_label=period_label, cot_notes=cot)
     head, mode, ranked = plan.head, plan.mode, list(plan.ranked)
     record_generation_input(

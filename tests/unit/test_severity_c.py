@@ -10,7 +10,6 @@ import hashlib
 import json
 import math
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,9 +20,8 @@ from src.cti import severity_c as sc
 from src.cti.severity_c_summary import summarize
 from src.eval.severity_gold_marks import ROUNDUP_GOLD_S3_IDS, gold_exclusion
 from src.storage.repo_severity_c_shadow import SeverityCShadowRow
-from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
+from src.storage.run_history import RunHistoryRepository
 from src.tools.tree_forest import forest_probability
-from src.ui.services import severity_c_shadow_job as job
 from tests.unit.test_ui_app import _bootstrap_project
 
 _META = sc.ArticleMeta("breach", "breaking", "breach", True, 9.8, 1_000_000.0, 3)
@@ -193,163 +191,6 @@ class TestGoldMarks:
 @pytest.fixture
 def repo(tmp_path: Path) -> RunHistoryRepository:
     return RunHistoryRepository(db_path=tmp_path / "c.db")
-
-
-def _add(
-    repo: RunHistoryRepository, aid: str, *, category: str = "breach", article_type: str = "breaking",
-    title: str = "ある組織への不正アクセス", hours_ago: float = 1.0, kind: str = "",
-) -> None:  # fmt: skip
-    rid = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="x", dry_run=False))
-    repo.add_article(
-        ArticleRecord(
-            run_id=rid, article_id=aid, title=title, summary="要約",
-            url=f"https://kuebiko.example/{aid}", status="posted", importance="high",
-            category=category, article_type=article_type,
-            created_at=datetime.now(UTC) - timedelta(hours=hours_ago),
-        )
-    )  # fmt: skip
-    if kind:
-        repo.set_article_kind(aid, kind, "m")
-
-
-class _Probe:
-    def __init__(self, value: float | None = 0.99, missing: int = 0) -> None:
-        self.calls: list[str] = []
-        self.value, self.missing = value, missing
-
-    async def __call__(
-        self, title: str, published: str | None, body: str
-    ) -> dict[str, float | None]:
-        self.calls.append(title)
-        return {
-            q: (None if i < self.missing else self.value) for i, q in enumerate(sc.QUESTION_IDS)
-        }
-
-
-class TestRunShadow:
-    async def test_skips_out_of_scope_without_probing(
-        self, repo: RunHistoryRepository, tmp_path: Path
-    ) -> None:
-        # Arrange
-        _add(repo, "geo", category="geopolitical")
-        _add(repo, "op", article_type="opinion")
-        _add(repo, "wk", kind="roundup")
-        _add(repo, "ok")
-        probe = _Probe()
-
-        # Act
-        summary = await job.run_shadow(
-            repo, probe=probe, probe_model=_PROBE_MODEL, model=_model(tmp_path), budget_s=100.0
-        )
-
-        # Assert: 問いを当てたのは ok の 1 件だけ
-        assert probe.calls == ["ある組織への不正アクセス"]
-        assert (summary["probed"], summary["skipped"]) == (1, 3)
-        rows = {r.article_id: r for r in repo.list_severity_c_shadow(days=1)}
-        assert rows["geo"].skip_reason == "non_cyber" and rows["geo"].p_s3 is None
-        assert rows["op"].skip_reason == "derivative"
-        assert rows["wk"].skip_reason == "roundup"
-        assert rows["ok"].skip_reason is None
-        assert rows["ok"].would_s3 is True and rows["ok"].model_match is True
-        assert rows["ok"].a_basis == "no_axes"
-
-    async def test_records_model_mismatch(self, repo: RunHistoryRepository, tmp_path: Path) -> None:
-        _add(repo, "ok")
-
-        await job.run_shadow(
-            repo,
-            probe=_Probe(),
-            probe_model="kuebiko-sft:s24b",
-            model=_model(tmp_path),
-            budget_s=100.0,
-        )
-
-        (row,) = repo.list_severity_c_shadow(days=1)
-        assert row.model_match is False
-        assert (row.probe_model, row.trained_model) == ("kuebiko-sft:s24b", _PROBE_MODEL)
-
-    async def test_budget_leaves_rest_for_next_hour_but_still_skips(
-        self, repo: RunHistoryRepository, tmp_path: Path
-    ) -> None:
-        # Arrange: 時計が 1 回の判定ごとに 100 秒進む
-        for i in range(3):
-            _add(repo, f"ok{i}")
-        _add(repo, "geo", category="policy")
-        ticks = iter(range(0, 100_000, 100))
-
-        # Act
-        summary = await job.run_shadow(
-            repo, probe=_Probe(), probe_model=_PROBE_MODEL, model=_model(tmp_path),
-            budget_s=150.0, clock=lambda: float(next(ticks)),
-        )  # fmt: skip
-
-        # Assert: 予算内の分だけ問い、外す記事は予算に関係なく記録、残りは未記録のまま
-        assert summary["probed"] < 3
-        recorded = {r.article_id for r in repo.list_severity_c_shadow(days=1)}
-        assert "geo" in recorded
-        assert len(job.pending_rows(repo)) == 3 - summary["probed"]
-
-    async def test_failed_probes_are_not_recorded_and_stop_after_streak(
-        self, repo: RunHistoryRepository, tmp_path: Path
-    ) -> None:
-        for i in range(6):
-            _add(repo, f"ok{i}")
-        probe = _Probe(value=None)
-
-        summary = await job.run_shadow(
-            repo, probe=probe, probe_model=_PROBE_MODEL, model=_model(tmp_path), budget_s=100.0
-        )
-
-        assert repo.list_severity_c_shadow(days=1) == []
-        assert summary["failed"] == job.MAX_CONSECUTIVE_FAILURES
-        assert len(probe.calls) == job.MAX_CONSECUTIVE_FAILURES
-
-    async def test_partial_missing_is_recorded_but_too_many_is_not(
-        self, repo: RunHistoryRepository, tmp_path: Path
-    ) -> None:
-        _add(repo, "ok")
-        few = _Probe(missing=job.MAX_MISSING_QUESTIONS)
-        many = _Probe(missing=job.MAX_MISSING_QUESTIONS + 1)
-
-        await job.run_shadow(
-            repo, probe=many, probe_model=_PROBE_MODEL, model=_model(tmp_path), budget_s=100.0
-        )
-        assert repo.list_severity_c_shadow(days=1) == []
-        await job.run_shadow(
-            repo, probe=few, probe_model=_PROBE_MODEL, model=_model(tmp_path), budget_s=100.0
-        )
-
-        (row,) = repo.list_severity_c_shadow(days=1)
-        assert json.loads(row.probs_json or "{}")["cyber"] is None
-
-    async def test_old_and_already_recorded_articles_are_not_selected(
-        self, repo: RunHistoryRepository, tmp_path: Path
-    ) -> None:
-        _add(repo, "old", hours_ago=job.LOOKBACK_HOURS + 5)
-        _add(repo, "done")
-        repo.record_severity_c_shadow(SeverityCShadowRow("done", skip_reason="roundup"))
-        probe = _Probe()
-
-        summary = await job.run_shadow(
-            repo, probe=probe, probe_model=_PROBE_MODEL, model=_model(tmp_path), budget_s=100.0
-        )
-
-        assert summary["pending"] == 0 and probe.calls == []
-
-    async def test_entry_always_returns_skipped(self, repo: RunHistoryRepository) -> None:
-        assert await job.run_severity_c_shadow(repo) == {"skipped": "removed"}
-
-    def test_budget_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv(job.BUDGET_ENV, raising=False)
-        assert job.shadow_budget_s() == job.DEFAULT_BUDGET_S
-        monkeypatch.setenv(job.BUDGET_ENV, "30")
-        assert job.shadow_budget_s() == 30.0
-        monkeypatch.setenv(job.BUDGET_ENV, "x")
-        assert job.shadow_budget_s() == job.DEFAULT_BUDGET_S
-
-    def test_fits_hourly_stage_limit(self) -> None:
-        # 1 記事 3.8 秒 × (予算内の件数) が段の上限 5 分から軸の段 (~1 分) を引いた枠に収まる
-        assert job.DEFAULT_BUDGET_S + 60 + 3.8 < 5 * 60
 
 
 class TestRepo:
