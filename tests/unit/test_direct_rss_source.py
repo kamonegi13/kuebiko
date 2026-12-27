@@ -712,3 +712,70 @@ class TestKeepFragment:
         assert affected == 1
         assert saved[0]["folder"] == "cloud"
         assert saved[0]["keep_fragment"] is True
+
+
+class TestDuplicateAndCategoryLinks:
+    """JB-07: duplicate / category / tag links fall back to same-host guid URL."""
+
+    @pytest.mark.asyncio
+    async def test_duplicate_entry_links_fall_back_to_guid(self) -> None:
+        from src.tools.direct_rss_source import _fetch_one_feed
+
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Qualys</title>
+  <item>
+    <title>Post 1</title>
+    <link>https://blog.qualys.com/news</link>
+    <guid>https://blog.qualys.com/?p=101</guid>
+  </item>
+  <item>
+    <title>Post 2</title>
+    <link>https://blog.qualys.com/news</link>
+    <guid>https://blog.qualys.com/?p=102</guid>
+  </item>
+</channel></rss>"""
+        feed = FeedDef(name="Qualys Security Blog", url="https://blog.qualys.com/feed")
+        fake_resp = httpx.Response(200, content=xml, request=httpx.Request("GET", feed.url))
+        with patch(
+            "src.tools.direct_rss_source.staged_get",
+            AsyncMock(return_value=(fake_resp, "bot")),
+        ):
+            res = await _fetch_one_feed(
+                httpx.AsyncClient(), feed, per_feed_limit=10, user_agent="ua"
+            )
+        assert [a.url for a in res.articles] == [
+            "https://blog.qualys.com/?p=101",
+            "https://blog.qualys.com/?p=102",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_category_link_falls_back_to_guid(self) -> None:
+        from src.tools.direct_rss_source import _fetch_one_feed
+
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Qualys</title>
+  <item>
+    <title>Single Category Link</title>
+    <link>https://blog.qualys.com/category/vulnerabilities-threat-research</link>
+    <guid>https://blog.qualys.com/?p=201</guid>
+  </item>
+</channel></rss>"""
+        feed = FeedDef(name="Qualys Security Blog", url="https://blog.qualys.com/feed")
+        fake_resp = httpx.Response(200, content=xml, request=httpx.Request("GET", feed.url))
+        with patch(
+            "src.tools.direct_rss_source.staged_get",
+            AsyncMock(return_value=(fake_resp, "bot")),
+        ):
+            res = await _fetch_one_feed(
+                httpx.AsyncClient(), feed, per_feed_limit=10, user_agent="ua"
+            )
+        assert [a.url for a in res.articles] == ["https://blog.qualys.com/?p=201"]
+
+    def test_non_url_guid_is_not_used(self) -> None:
+        from src.tools.direct_rss_source import _pick_link
+
+        link = "https://blog.qualys.com/category/research"
+        assert _pick_link({"link": link, "id": "urn:uuid:12345"}, {link: 2}) == link
+        assert (
+            _pick_link({"link": link, "id": "https://other.example/?p=1"}, {link: 2}) == link
+        )

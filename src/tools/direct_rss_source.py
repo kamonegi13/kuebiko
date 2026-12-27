@@ -16,8 +16,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
-from collections import deque
-from collections.abc import Callable, Sequence
+from collections import Counter, deque
+from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -303,6 +303,24 @@ def log_future_published(
     return len(diffs)
 
 
+def _pick_link(entry: Mapping[str, Any], counts: Mapping[str, int]) -> str:
+    """JB-07: 重複する link や /category/・/tag/ の link は同ホストの URL guid に置き換える。"""
+    link = str(entry.get("link") or "").strip()
+    if not link:
+        return ""
+    parts = urlsplit(link)
+    non_unique = counts.get(link, 0) >= 2 or "/category/" in parts.path or "/tag/" in parts.path
+    if not non_unique:
+        return link
+    guid = str(entry.get("id") or "").strip()
+    if not guid or guid == link:
+        return link
+    guid_parts = urlsplit(guid)
+    if guid_parts.scheme in ("http", "https") and guid_parts.netloc.lower() == parts.netloc.lower():
+        return guid
+    return link
+
+
 async def _fetch_one_feed(
     client: httpx.AsyncClient,
     feed: FeedDef,
@@ -349,9 +367,16 @@ async def _fetch_one_feed(
 
     exclude_re = re.compile(feed.url_exclude_pattern) if feed.url_exclude_pattern else None
     excluded_count = 0
+    replaced_links = 0
+    sliced = entries[:per_feed_limit]
+    link_counts = Counter(str(e.get("link") or "").strip() for e in sliced if e.get("link"))
     articles: list[Article] = []
-    for entry in entries[:per_feed_limit]:
-        article = _entry_to_article(entry, feed)
+    for entry in sliced:
+        raw_link = str(entry.get("link") or "").strip()
+        picked_link = _pick_link(entry, link_counts)
+        if picked_link and picked_link != raw_link:
+            replaced_links += 1
+        article = _entry_to_article(entry, feed, link_override=picked_link)
         if article is None:
             continue
         if exclude_re is not None and exclude_re.search(article.url):
@@ -363,6 +388,8 @@ async def _fetch_one_feed(
                 article.url, anchor_url=feed.url
             )  # 記事 URL の本文取得に印を引き継ぐ
 
+    if replaced_links:
+        _log.info("rss_duplicate_links", feed=feed.name, n=replaced_links)
     if excluded_count:
         _log.info(
             "rss_feed_url_excluded",
