@@ -376,8 +376,6 @@ class TestTier1Access:
             "read_only": True,
             "authenticated": False,
             "auth_available": True,
-            # 遠隔 write は既定で閉じている (2026-08-29)。
-            "remote_write": False,
         }
         authed = access_client.get("/api/v1/runtime-flags", headers=_auth()).json()
         assert authed["authenticated"] is True
@@ -544,71 +542,55 @@ class TestSpaReadOnlySeed:
             assert "window.__READ_ONLY__=false" in res.text
 
 
-class TestRemoteWriteSwitch:
-    """遠隔 write の開閉 (既定 off)。将来「遠隔でもローカル同等に触りたい」場面が
-    来たときに env 1 つで開けられるようにしてある。"""
+class TestRemoteWriteRemoved:
+    """SF-03: 遠隔編集は撤去済み。認証済みの設定 write は常に 403 + 拒否記録、
+    ジョブの即時実行・分析チャット・翻訳の 3 本のみ許可する。"""
 
-    def test_default_is_closed(self) -> None:
-        # 既定は閉じている。開いていないことを明示的に固定する
-        import os
+    def test_authenticated_config_write_is_rejected(
+        self, access_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        recorded: list[tuple[str, str, str]] = []
+        from src.ui import read_only_policy as rop
 
-        from src.ui.read_only_policy import _remote_write_enabled
+        orig_record = rop._record_audit
 
-        os.environ.pop("READ_ONLY_ALLOW_REMOTE_WRITE", None)
-        assert _remote_write_enabled() is False
+        def _spy(request: Any, *, event: str, subject_hash: str = "", detail: str = "") -> None:
+            recorded.append((event, subject_hash, detail))
+            orig_record(request, event=event, subject_hash=subject_hash, detail=detail)
 
-    def test_switch_opens_only_on_exact_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from src.ui.read_only_policy import _remote_write_enabled
-
-        for value, expected in (("1", True), ("0", False), ("true", False), ("", False)):
-            monkeypatch.setenv("READ_ONLY_ALLOW_REMOTE_WRITE", value)
-            assert _remote_write_enabled() is expected, value
-
-    @pytest.mark.parametrize(
-        "path",
-        [
+        monkeypatch.setattr(rop, "_record_audit", _spy)
+        for path in (
+            "/api/v1/match-lists",
+            "/api/v1/config/env",
             "/api/v1/model-tiers/anthropic-key",
-            "/api/v1/model-tiers/claudecode-token",
-            "/api/v1/model-tiers/endpoint-key",
-        ],
-    )
-    def test_credential_paths_are_never_remote(self, path: str) -> None:
-        # ⚠ flag を開けても資格情報だけは遮断する。Access のセッションが 1 つ
-        #    破られたときの被害が「読まれる」から「鍵を差し替えられる」に変わる。
-        from src.ui.read_only_policy import is_credential_write
+            "/api/v1/channels/alert/webhook",
+            "/api/v1/config-history/pir/revert",
+        ):
+            res = access_client.post(path, json={"x": 1}, headers=_auth())
+            assert res.status_code == 403, path
+            assert res.json()["detail"] == "read-only instance: write operations are blocked"
+        assert any(
+            ev == "rejected" and detail == "write_blocked:POST /api/v1/match-lists"
+            for ev, _, detail in recorded
+        )
 
-        assert is_credential_write(path) is True
-
-    def test_ordinary_write_is_not_treated_as_credential(self) -> None:
-        from src.ui.read_only_policy import is_credential_write
-
-        assert is_credential_write("/api/v1/notes/abc") is False
-
-    def test_switch_closed_still_blocks_write(self, read_only_client: TestClient) -> None:
-        res = read_only_client.post("/api/v1/config", json={})
+    def test_anonymous_write_is_rejected(self, access_client: TestClient) -> None:
+        res = access_client.post("/api/v1/match-lists", json={"x": 1})
         assert res.status_code == 403
-        assert res.json()["detail"] == "read-only instance: write operations are blocked"
 
-
-class TestRemoteWrite:
-    """遠隔 (Tier1) からの設定変更 (READ_ONLY_ALLOW_REMOTE_WRITE=1)。
-
-    ⚠ 述語 (is_remote_writable) の単体テストとは別に、**middleware を通した結果**を
-       見る。関門を入れたら「通した結果」を実際に測る (2026-08-22 の教訓)。
-    """
-
-    @pytest.fixture
-    def proxied(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    def test_job_run_still_proxied(
+        self, access_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         import httpx
 
         calls: list[tuple[str, str]] = []
 
         class _Res:
             status_code = 200
-            content = b"{}"
+            content = b'{"started": true}'
 
             def json(self) -> dict[str, Any]:
-                return {"ok": True}
+                return {"started": True}
 
         class _Client:
             def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -625,51 +607,10 @@ class TestRemoteWrite:
                 return _Res()
 
         monkeypatch.setattr(httpx, "AsyncClient", _Client)
-        monkeypatch.setenv("READ_ONLY_ALLOW_REMOTE_WRITE", "1")
         monkeypatch.setenv("FULL_INSTANCE_URL", "http://kuebiko:8000")
-        return calls
-
-    def test_db_backed_write_is_proxied_to_full(
-        self, access_client: TestClient, proxied: list[tuple[str, str]]
-    ) -> None:
-        res = access_client.post("/api/v1/match-lists", json={"x": 1}, headers=_auth())
+        res = access_client.post("/api/v1/jobs/hourly-collect/run", headers=_auth())
         assert res.status_code == 200
-        # ⚠ 実行主体は常に full。readonly 自身で処理してはいけない
-        #    (scheduler が無く config は :ro なので、書けたつもりで落ちる)。
-        assert proxied == [("POST", "http://kuebiko:8000/api/v1/match-lists")]
-
-    def test_file_backed_write_is_not_proxied(
-        self, access_client: TestClient, proxied: list[tuple[str, str]]
-    ) -> None:
-        res = access_client.post("/api/v1/config/env", json={"x": 1}, headers=_auth())
-        assert res.status_code == 403
-        assert proxied == []
-
-    def test_credential_write_blocked_regardless_of_flag(
-        self, access_client: TestClient, proxied: list[tuple[str, str]]
-    ) -> None:
-        for path in (
-            "/api/v1/model-tiers/anthropic-key",
-            "/api/v1/channels/alert/webhook",
-        ):
-            assert access_client.post(path, json={}, headers=_auth()).status_code == 403
-        assert proxied == []
-
-    def test_anonymous_write_rejected_even_when_open(
-        self, access_client: TestClient, proxied: list[tuple[str, str]]
-    ) -> None:
-        assert access_client.post("/api/v1/match-lists", json={"x": 1}).status_code == 403
-        assert proxied == []
-
-    def test_db_backed_write_rejected_when_flag_closed(
-        self, access_client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """既定 (0) では従来どおり全 write が 403。開放は明示的な操作でのみ起きる。"""
-        monkeypatch.setenv("READ_ONLY_ALLOW_REMOTE_WRITE", "0")
-        assert (
-            access_client.post("/api/v1/match-lists", json={"x": 1}, headers=_auth()).status_code
-            == 403
-        )
+        assert calls == [("POST", "http://kuebiko:8000/api/v1/jobs/hourly-collect/run")]
 
 
 def test_model_tiers_get_is_not_public() -> None:
@@ -687,12 +628,8 @@ def test_health_findings_get_is_not_public() -> None:
     assert is_read_only_blocked_get("/api/v1/health-findings") is True
 
 
-def test_health_findings_writes_are_local_only(
-    access_client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """POST /api/v1/health-findings/{ack,resolve} は遠隔 write 開放時でも 403 (M3)。"""
-    monkeypatch.setenv("READ_ONLY_ALLOW_REMOTE_WRITE", "1")
-    monkeypatch.setenv("FULL_INSTANCE_URL", "http://kuebiko:8000")
+def test_health_findings_writes_are_local_only(access_client: TestClient) -> None:
+    """POST /api/v1/health-findings/{ack,resolve} は認証済みでも 403 (M3)。"""
     for path, payload in (
         ("/api/v1/health-findings/ack", {"key": "jobs.failed:x", "days": 7, "note": ""}),
         ("/api/v1/health-findings/resolve", {"key": "jobs.failed:x"}),

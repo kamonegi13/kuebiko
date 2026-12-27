@@ -111,8 +111,8 @@ def test_registered_in_config_history_known_keys() -> None:
     assert "news_views" in _KNOWN_KEYS
 
 
-def test_not_in_remote_write_allowlist() -> None:
-    """遠隔 write は意図的に許可しない (write 先は DB だが利用者判断で未登録)。"""
-    from src.ui.read_only_policy import is_remote_writable
+def test_news_views_put_is_local_only() -> None:
+    """遠隔 write は許可しない (write_policy.py で local_only)。"""
+    from src.ui.write_policy import WriteClass, classify
 
-    assert is_remote_writable("/api/v1/news-views") is False
+    assert classify("PUT", "/api/v1/news-views") is WriteClass.LOCAL_ONLY

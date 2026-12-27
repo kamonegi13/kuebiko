@@ -1,7 +1,7 @@
 """健全性の所見 (health_findings) の一覧・確認済み・手動クローズ API (M3)。
 
 匿名公開はしない (``read_only_policy.PUBLIC_GET_ALLOWLIST`` に入れない = Tier1 認証済みのみ)。
-書き込み (ack / resolve) も ``REMOTE_WRITE_ALLOWLIST`` に入れない (= ローカル専用 Tier2)。
+書き込み (ack / resolve) は ``write_policy.py`` で ``local_only`` (ローカル専用 Tier2)。
 """
 
 from __future__ import annotations

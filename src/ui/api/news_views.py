@@ -7,7 +7,7 @@ PUT /api/v1/news-views   全量保存 (検証 → config_store 版保存)。
 (frontend/src/components/news/views.ts の BUILTIN_VIEWS) が持つ。ここで管理するのは
 **利用者が保存した** ビューだけ (docs/news_filter_ux.md §3-4)。
 
-READ_ONLY instance では PUT は middleware (REMOTE_WRITE_ALLOWLIST に未登録) が
+READ_ONLY instance では PUT は middleware (``write_policy.py`` で ``local_only``) が
 403 で遮断する — 遠隔からの保存は意図的に許可しない (利用者判断、2026-10-04)。
 写し (Cloudflare Pages, VITE_MIRROR=1 ビルド) はこの API を一切呼ばず、
 利用者ビューは端末の localStorage のみに保存する。

@@ -5,19 +5,15 @@
 - **Tier0 匿名**: ``PUBLIC_GET_ALLOWLIST`` にある path の GET と SPA (default-deny)。既定の公開面。
 - **Tier1 認証済み** (Cloudflare Access): ``PUBLIC_GET_ALLOWLIST`` 外の運用系 read API
   (ジョブ計画 / 設定 / プロンプト / ルーティング / レビューキュー等) の閲覧と、
-  ジョブの即時実行 (full instance へ narrow proxy)。分析チャット・記事翻訳の
-  LLM 消費もこの層に上げる (Access 設定時のみ。未設定なら従来どおり匿名可)。
-- **Tier2 ローカル専用**: 上記以外の write。認証の有無に関わらず 403。
-
-``READ_ONLY_ALLOW_REMOTE_WRITE=1`` を立てると Tier1 の write が広がる (2026-08-29)。
-広がる範囲は **書き先が DB のものだけ** (``REMOTE_WRITE_ALLOWLIST``、未登録は拒否)。
-線引きの根拠は版管理の有無 — DB 由来の運用設定は版履歴が残り revert できるが、
-ファイル由来 (.env / raw YAML / .j2 直編集 / 名簿 yaml) は残らない。資格情報は
-flag に関わらず遮断する。
+  遠隔許可の 3 経路のみ (ジョブの即時実行 ``POST /api/v1/jobs/{id}/run``・
+  分析チャット ``POST /api/v1/assistant/chat``・記事翻訳
+  ``POST /api/v1/articles/{id}/translate``)。
+- **Tier2 ローカル専用**: 上記以外のすべての write (``src/ui/write_policy.py`` で分類)。
+  認証の有無に関わらず 403 と監査記録 (``event="rejected"``)。
 
 readonly コンテナは scheduler を持たず config/prompts/.env を :ro で持つため、
-**write はすべて full instance へ HTTP proxy する** (実行主体は full のまま =
-CLAUDE.md §12 の「公開しているプロセスが write を持たない」構造を保つ)。
+**ジョブの即時実行は full instance へ HTTP proxy する** (実行主体は full のまま =
+AGENTS.md §12 の「公開しているプロセスが write を持たない」構造を保つ)。
 """
 
 from __future__ import annotations
@@ -33,6 +29,7 @@ from fastapi.responses import JSONResponse
 
 from src.tools import env
 from src.ui.services.cf_access import AccessVerifier, Identity, extract_access_token
+from src.ui.write_policy import WriteClass, classify
 
 _log = structlog.get_logger(__name__)
 
@@ -74,124 +71,11 @@ PUBLIC_GET_ALLOWLIST: tuple[str, ...] = (
 #
 # GET /api/v1/health-findings (M3) も同様に追加しない。未解消の運用異常・確認メモを含む
 # 運用系データのため (default-deny)。POST /api/v1/health-findings/{ack,resolve} も
-# REMOTE_WRITE_ALLOWLIST に入れずローカル専用 (Tier2) とする。
+# write_policy.py で local_only (Tier2) としている。
 
-# Tier1 の唯一の write: ジョブ即時実行。job_id の文字種を絞り、proxy 先で別 endpoint に
-# 化けないよう完全一致で判定する (path traversal / endpoint すり替えの排除)。
+# Tier1 の唯一の proxy 対象 write: ジョブ即時実行。job_id の文字種を絞り、proxy 先で別
+# endpoint に化けないよう完全一致で判定する (path traversal / endpoint すり替えの排除)。
 _TRIGGER_PATH_RE = re.compile(r"^/api/v1/jobs/[A-Za-z0-9._-]{1,64}/run$")
-
-#: 遠隔 write を開けても **決して開かない** path。資格情報そのものを扱うため、
-#: Access のセッションが 1 つ破られたときの被害が「情報を読まれる」から
-#: 「鍵を差し替えられる」に変わる。ここだけはローカル (Tier2) に残す。
-#: §4 により鍵は .env にあり、DB には無い — つまりこれらは .env を書き換える口。
-CREDENTIAL_WRITE_PATHS: tuple[str, ...] = (
-    "/api/v1/model-tiers/anthropic-key",
-    "/api/v1/model-tiers/claudecode-token",
-    "/api/v1/model-tiers/endpoint-key",
-    # Discord webhook URL は URL の形をしているが **それ自体が資格情報** —
-    # 知っていれば誰でも投稿できる。channels の他の編集 (DB) とは扱いを分ける。
-    "/api/v1/channels/*/webhook",
-    "/api/v1/model-tiers/ollama-url",
-)
-
-
-def _matches(template: str, path: str) -> bool:
-    """`*` が 1 セグメントに対応する path 照合。
-
-    前方一致は使わない。`/api/v1/channels` を前方一致で許すと
-    `/api/v1/channels/{id}/webhook` (資格情報) まで巻き込む。
-    """
-    t = template.split("/")
-    p = path.split("/")
-    if len(t) != len(p):
-        return False
-    return all(a == "*" or a == b for a, b in zip(t, p, strict=True))
-
-
-def is_credential_write(path: str) -> bool:
-    """資格情報を書き換える path か。遠隔 write を開けた場合でも遮断する。"""
-    return any(_matches(t, path) for t in CREDENTIAL_WRITE_PATHS)
-
-
-#: 遠隔 (Tier1) から書ける path。**未登録は拒否** (fail-closed)。
-#:
-#: 線引きは「書き先が DB か、ファイルか」(2026-08-29 利用者判断)。DB 由来の運用設定は
-#: 版履歴が残り revert できる (config_history の _KNOWN_KEYS がその名簿)。
-#: ファイル由来 (.env / raw YAML / .j2 直編集 / actor_aliases.yaml / Playwright state) は
-#: 版管理が無く、readonly では :ro マウントで物理的にも書けない。
-#:
-#: ⚠ 一覧は **明示的に並べる**。前方一致でまとめると、後から生えた下位 path
-#: (資格情報など) を意図せず巻き込む。追加は 1 行ずつ、書き先を確かめてから。
-REMOTE_WRITE_ALLOWLIST: tuple[str, ...] = (
-    # 配信ルール / チャンネル / プロダクト配信
-    "/api/v1/routing-rules",
-    "/api/v1/routing-rules/preview",
-    "/api/v1/channels",
-    "/api/v1/product-routing",
-    # PIR
-    "/api/v1/pir/save",
-    "/api/v1/pir/compile",
-    "/api/v1/pir/preview",
-    "/api/v1/pir/*",
-    "/api/v1/pir/*/approve",
-    "/api/v1/pir/*/toggle",
-    # 語彙 / 品質 / 名簿
-    "/api/v1/match-lists",
-    "/api/v1/config/source-quality",
-    "/api/v1/jp-ci-operators",
-    # 購読ソース (feeds / watchers / scrapers はいずれも DB)
-    "/api/v1/sources/register",
-    "/api/v1/sources/update",
-    "/api/v1/sources/delete",
-    "/api/v1/sources/bulk",
-    "/api/v1/sources/set_folder",
-    "/api/v1/sources/set_display_name",
-    "/api/v1/sources/discover",
-    "/api/v1/sources/preview_url",
-    "/api/v1/sources/live_preview",
-    "/api/v1/sources/preview_html_listing",
-    # 接続先 (鍵は CREDENTIAL_WRITE_PATHS で別に遮断)。
-    # ⚠ モデル割当 (POST /api/v1/model-tiers) は 2026-10-24 に名簿から外した (利用者承認):
-    #   割当の変更は評価の後に手順書どおりローカル (full instance) の API で行う。
-    #   緊急の戻しは config-history (key=model_tiers) の revert で遠隔からも可能。
-    "/api/v1/model-tiers/endpoints",
-    # プロンプト編集層 (2026-08-20 以降 DB。.j2 直編集の /prompts/save は対象外)
-    "/api/v1/prompts/summarizer/rubric",
-    "/api/v1/prompts/summarizer/rubric/preview",
-    "/api/v1/prompts/summarizer/rubric/test",
-    "/api/v1/prompts/*/blocks",
-    "/api/v1/prompts/*/blocks/preview",
-    # ダッシュボード配置 / Grok タスク定義
-    "/api/v1/dashboard/layout",
-    "/api/v1/grok/tasks",
-    # ジョブの計画と実行 (job_registry は DB)
-    "/api/v1/jobs/*/schedule",
-    "/api/v1/jobs/*/toggle",
-    "/api/v1/runs/start",
-    "/api/v1/schedule/*/cron",
-    "/api/v1/schedule/*/pause",
-    "/api/v1/schedule/*/resume",
-    "/api/v1/schedule/*/trigger",
-    "/api/v1/schedule/*/update_dedup",
-    "/api/v1/schedule/*/update_schedule",
-    "/api/v1/schedule/*/update_source",
-    "/api/v1/schedule/*/update_think",
-    "/api/v1/schedule/*/update_triage",
-    "/api/v1/schedule/*/scrapers/*/toggle",
-    "/api/v1/spotlight/*/regenerate",
-    # 設定の版を戻す (DB の版履歴が対象)
-    "/api/v1/config-history/*/revert",
-)
-
-
-def is_remote_writable(path: str) -> bool:
-    """遠隔から書いてよい path か。**未登録は False** (fail-closed)。
-
-    ここに無い write は 403 で断る。見落としがあっても「遠隔で書けない」に倒れる
-    だけで、誤って書けてしまうことは無い。
-    """
-    return any(_matches(t, path) for t in REMOTE_WRITE_ALLOWLIST)
-
 
 _PROXY_TIMEOUT_SECONDS = 30.0
 _DEFAULT_FULL_INSTANCE_URL = "http://kuebiko:8000"
@@ -271,16 +155,6 @@ def _forbidden(detail: str, request: Request) -> JSONResponse:
 # 認証済み read の記録間隔。1 画面が多数の API を呼ぶため毎回記録すると証跡が
 # 埋もれる。同一 subject はこの間隔で 1 行に畳む (write と失敗は常に記録)。
 _AUTH_AUDIT_INTERVAL_SECONDS = 600.0
-
-
-#: 認証済みの write を遠隔に開くか (既定 off)。将来「遠隔でもローカル同等に
-#: 触りたい」場面が来たときに **env 1 つで開閉できる**ようにしておく。
-#: ⚠ 開けると防御が「公開プロセスが write を持たない」という構造から
-#: 「Access の設定が正しいこと」へ移る。開けるときは監査 (下記) が前提。
-#: 資格情報 (CREDENTIAL_WRITE_PATHS) はこの flag に関わらず常に遮断する。
-def _remote_write_enabled() -> bool:
-    return env.flag("READ_ONLY_ALLOW_REMOTE_WRITE", "0") == "1"
-
 
 _last_auth_audit: dict[str, float] = {}
 
@@ -412,61 +286,30 @@ def build_read_only_middleware(
         path = request.url.path
         method = request.method
 
-        # Tier1 の唯一の write: 即時実行 (認証必須、full instance へ proxy)
-        if method == "POST" and is_job_trigger_path(path):
-            if identity is None:
-                return _forbidden("認証が必要です (ログインしてください)", request)
-            # write は畳まず必ず記録する (何がいつ実行されたかは監査の核心)
-            _record_audit(
-                request, event="tier1_write", subject_hash=identity.subject_hash, detail=path
-            )
-            return await _proxy_job_run(request, path, identity)
-
-        if method == "POST" and is_read_only_allowed_post(path):
-            # Access 未設定なら従来どおり匿名可 (段階導入で既存挙動を壊さない)
-            if verifier is None or identity is not None:
-                return await call_next(request)
-            return _forbidden("認証が必要です (ログインしてください)", request)
-
         if method in WRITE_METHODS:
-            # 遠隔 write が開いている場合だけ、認証済みに限って通す。
-            # ⚠ **記録してから通す**。何を変更したか追えない遠隔 write は、
-            #    開いていないのと同じくらい危険 (事後に何が起きたか再構成できない)。
-            if _remote_write_enabled() and identity is not None:
-                if is_credential_write(path):
-                    # flag に関わらず遮断。鍵の差し替えはローカルでしか行わせない
+            wclass = classify(method, path)
+            if wclass is WriteClass.REMOTE_ALLOWED:
+                if is_job_trigger_path(path):
+                    if identity is None:
+                        return _forbidden("認証が必要です (ログインしてください)", request)
                     _record_audit(
                         request,
-                        event="rejected",
+                        event="tier1_write",
                         subject_hash=identity.subject_hash,
-                        detail=f"credential_write_blocked:{path}",
+                        detail=path,
                     )
-                    return _forbidden("資格情報の変更はローカルでのみ可能です", request)
-                if not is_remote_writable(path):
-                    # 名簿に無い = ファイル由来か、遠隔で触らせたくないもの。
-                    # 記録は残す — 「遠隔で何をしようとしたか」は監査の一部。
-                    _record_audit(
-                        request,
-                        event="rejected",
-                        subject_hash=identity.subject_hash,
-                        detail=f"not_remote_writable:{method} {path}",
-                    )
-                    return _forbidden(
-                        "この変更はローカルでのみ可能です "
-                        "(設定ファイル・接続設定・資格情報は遠隔から変更できません)",
-                        request,
-                    )
-                # ⚠ **記録してから通す**。何を変更したか追えない遠隔 write は、
-                #    開いていないのと同じくらい危険 (事後に何が起きたか再構成できない)。
+                    return await _proxy_job_run(request, path, identity)
+                # 分析チャット・記事翻訳: Access 未設定なら従来どおり匿名可
+                if verifier is None or identity is not None:
+                    return await call_next(request)
+                return _forbidden("認証が必要です (ログインしてください)", request)
+            if identity is not None:
                 _record_audit(
                     request,
-                    event="tier1_write",
+                    event="rejected",
                     subject_hash=identity.subject_hash,
-                    detail=f"{method} {path}",
+                    detail=f"write_blocked:{method} {path}",
                 )
-                # ⚠ ここで call_next してはいけない。readonly には scheduler が無く
-                #    config / prompts / .env は :ro なので、書けたつもりで落ちる。
-                return await _proxy_write(request, path, identity, label="remote_write")
             return _forbidden("read-only instance: write operations are blocked", request)
 
         if method in ("GET", "HEAD") and is_read_only_blocked_get(path):

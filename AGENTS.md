@@ -38,12 +38,12 @@
 ### LLM スタックとモデルの切替手順
 
 - **SSoT**: モデル割当の runtime SSoT は DB (`config_store`, key=`model_tiers`)。`.env` の `OLLAMA_*_MODEL` は撤去済。**コード既定 (`BUILTIN_MODEL_TIERS`) は `src/tools/model_registry.py` の `RESIDENT_SLOTS` (fast/reasoning=`RESIDENT_SLOTS["S"]`、narrative=`RESIDENT_SLOTS["N"]`) から導く。モデル名はここに書かない。現値は `GET /api/v1/model-tiers` で確認する。** step → ティアの SSoT は `src/tools/model_tiers.py` の `STEP_REGISTRY`。
-- **表示専用 UI**: 「設定 → モデル」タブは表示専用 (接続先のみ編集可)。`POST /api/v1/model-tiers` はローカル full instance 専用 (`REMOTE_WRITE_ALLOWLIST` 外)。
+- **表示専用 UI**: 「設定 → モデル」タブは表示専用 (接続先のみ編集可)。`POST /api/v1/model-tiers` はローカル full instance 専用 (`src/ui/write_policy.py` で `local_only`)。
 - **切替手順**:
   1. `ollama pull <new-model>` → `ollama list` で確認。
   2. **評価** (使い捨てコンテナまたは空き時間。本番コンテナ内で回さない — §7)。
   3. 合格後、`GET /api/v1/model-tiers` で現値を確認し、`POST /api/v1/model-tiers` に `{"tiers": {...}}` を送る。基本 5 ティア (`fast`/`narrative`/`reasoning`/`dialog`/`embedding`) をすべて送る (`step:` / `fallback:` の族を 1 キーでも送るとその族は全置換されるため、残す上書きを全部送る)。
-  4. **緊急の戻し**: `POST /api/v1/config-history/model_tiers/revert` (`{"version": <戻し先>}`)。`MODEL_TIERS_CONFIG_DB=0` で `BUILTIN_MODEL_TIERS` 直行。遠隔からの revert は `READ_ONLY_ALLOW_REMOTE_WRITE=1` (既定 0) のときのみ (既定は遠隔不可)。
+  4. **緊急の戻し**: `POST /api/v1/config-history/model_tiers/revert` (`{"version": <戻し先>}`、ローカル専用)。`MODEL_TIERS_CONFIG_DB=0` で `BUILTIN_MODEL_TIERS` 直行。
   5. `docs/llm_stack_history.md` に履歴を追記し、`uv run pytest tests/unit/test_llm_client.py` と `uv run python -m src.main --dry-run` で確認。
   6. **戻し先より古いモデルは `ollama rm <old-model>` で削除する (必須)**。コード内の既定モデル名を直書きしない。
 
@@ -155,7 +155,7 @@ Phase 1〜5A (RSS・Web UI・Grok・重複排除・CTI・PostgreSQL 移行・Rea
 - [ ] **公開面の鮮度契約と同一オリジン構成**: Tier0 公開面 (Cloudflare Pages) は標準 `/news` (毎時) + アドバンスド `/app` (3 時間ごと、静的資産 `/adv/`、記事・事象詳細は `/adv/data/shards/<kind>/<NNN>.json`、`MirrorBanner` で時点明示、導線 `/news` ⇄ `/app`)。公開ドメインに Access を掛けない (Access は運用画面ドメインの `/auth/*` のみ)
 - [ ] **公開 instance の到達境界 (SSoT: `src/ui/read_only_policy.py`)**: **匿名の GET は `PUBLIC_GET_ALLOWLIST` にある path だけ (default-deny)。匿名に出すものだけ allowlist に足す。足さなければ認証が要る。**
   - **Tier0 匿名**: `PUBLIC_GET_ALLOWLIST` の GET と SPA のみ。
-  - **Tier1 認証済み (Cloudflare Access JWT、fail-closed)**: 全 GET + 遠隔から書けるのは既定 (`READ_ONLY_ALLOW_REMOTE_WRITE=0`) でジョブ即時実行 (`POST /api/v1/jobs/{id}/run` を full へ proxy)・分析チャット・記事翻訳の 3 つ。`READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は `REMOTE_WRITE_ALLOWLIST` の DB 系 write も full へ転送 (前方一致でまとめない)。資格情報 (`CREDENTIAL_WRITE_PATHS`) は旗に関わらず常に遮断。認証・拒否・遠隔 write はすべて DB `access_audit` (subject SHA-256 先頭 12 桁、email 非保存、保持 180 日) に記録。`nav.ts` の `fullOnly` / `canEditOperationalConfig` は表示上の隠蔽にすぎず遮断の実体はサーバ側
+  - **Tier1 認証済み (Cloudflare Access JWT、fail-closed)**: 全 GET + 遠隔から書けるのはジョブの即時実行 (`POST /api/v1/jobs/{id}/run` を full へ proxy)・分析チャット・記事翻訳の 3 つだけ (`src/ui/write_policy.py` の `remote_allowed`、それ以外の write は認証済みでも 403 + 拒否記録)。認証・拒否・遠隔 write はすべて DB `access_audit` (subject SHA-256 先頭 12 桁、email 非保存、保持 180 日) に記録。`nav.ts` の `fullOnly` / `useCapability` は表示上の隠蔽にすぎず遮断の実体はサーバ側
   - **Tier2 ローカル専用**: 上記以外の全 write (モデル割当・資格情報・ファイル編集等)
 - [ ] **ファイル編集保護**: allowlist (`prompts/**/*.j2`, `config/**/*.yaml`, `.env`) + `Path.resolve()` path traversal 防止 + pydantic 検証 + `.bak` 生成 + atomic rename。`.env` 表示は「先頭 4 文字 + ***」。運用設定は DB (`config_store`) に版保存 (git auto-commit 廃止)。本番投稿と主要画面は確認ダイアログ (`ConfigPage.tsx` のプロンプト/raw YAML/システム保存は確認なし)
 - [ ] **死活通知**: 日次の死活通知は **ops チャンネル** へ送信

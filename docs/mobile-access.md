@@ -24,7 +24,7 @@
 
 ## なぜ 2 instance ?
 
-- **公開プロセス側の関門で write を制限**するため。既定 (`READ_ONLY_ALLOW_REMOTE_WRITE=0`) では設定・ファイル系の write が 403 で遮断される (旗を 1 にしたときは Cloudflare Access の認証設定が防御の前提になる。なお DB・config ボリュームは full instance と共有しているため物理的隔離ではない)。
+- **公開プロセス側の関門で write を制限**するため。設定・ファイル系の write は認証済みでも 403 で遮断される (遠隔から書けるのはジョブの即時実行・分析チャット・翻訳の 3 つだけ。なお DB・config ボリュームは full instance と共有しているため物理的隔離ではない)。
 - 一方の PC ローカル運用 (127.0.0.1:8001) は従来通り全機能利用可能。
 
 詳細な設計判断は AGENTS.md §12 を参照。
@@ -36,12 +36,12 @@
 | 層 | 誰が | 何ができるか |
 |---|---|---|
 | **Tier0 匿名** | 公開 URL を知る全員 | `PUBLIC_GET_ALLOWLIST` の GET API (`/api/health`, `runtime-flags`, `vocabularies`, `public/news`) と SPA のみ (default-deny) |
-| **Tier1 認証済み** | Cloudflare Access を通過した利用者 | 全 GET API の閲覧 + **ジョブ即時実行** + 分析チャット・記事翻訳 (`READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は `REMOTE_WRITE_ALLOWLIST` の DB 系 write も full へ転送、既定 0) |
-| **Tier2 ローカル専用** | 127.0.0.1:8001 の full instance のみ | 資格情報 (API キー / webhook / tunnel) / モデル割当 / プロンプト・ファイル系編集 (DB 系のソース/PIR 等は `READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は遠隔可) |
+| **Tier1 認証済み** | Cloudflare Access を通過した利用者 | 全 GET API の閲覧 + **ジョブ即時実行** + 分析チャット・記事翻訳の 3 つだけ (`src/ui/write_policy.py` の `remote_allowed`) |
+| **Tier2 ローカル専用** | 127.0.0.1:8001 の full instance のみ | 上記 3 つ以外のすべての write (資格情報 / モデル割当 / DB・ファイル系設定の編集) |
 
 - Tier0/Tier1 の境界は **`PUBLIC_GET_ALLOWLIST` (default-deny)**。匿名に出すものだけ allowlist に足し、未登録の GET は認証が必要。フロントの `nav.ts` の
   `fullOnly` は表示上の隠蔽で、**遮断の実体は常にサーバ側**。
-- 既定 (`READ_ONLY_ALLOW_REMOTE_WRITE=0`) での Tier1 の write はジョブ即時実行 (`POST /api/v1/jobs/{id}/run`)・分析チャット・記事翻訳のみ。`READ_ONLY_ALLOW_REMOTE_WRITE=1` で `REMOTE_WRITE_ALLOWLIST` に列挙された DB 系 write まで拡張できる (既定 0)。readonly コンテナは scheduler を起動しない
+- Tier1 の write はジョブ即時実行 (`POST /api/v1/jobs/{id}/run` を full へ proxy)・分析チャット・記事翻訳の 3 つだけ。その他の write は認証済みでも 403 と監査記録 (`event="rejected"`) で遮断する。readonly コンテナは scheduler を起動しない
   ため、認証済みの write は docker 内部ネットワーク経由で
   full instance (`FULL_INSTANCE_URL`、既定 `http://kuebiko:8000`) へ転送する。
   **write の実行主体は常に full instance** なので §12 の境界は保たれる。
@@ -358,6 +358,5 @@ docker exec readonly env | grep READ_ONLY
 
 AGENTS.md §12 参照。要約:
 
-- 既定 (`READ_ONLY_ALLOW_REMOTE_WRITE=0`) では、分析チャット・記事翻訳・認証済みジョブ即時実行を除く write API は 403 で遮断される
-- `READ_ONLY_ALLOW_REMOTE_WRITE=1` を有効化すると `REMOTE_WRITE_ALLOWLIST` の DB 系 write が認証済みで可能になるため、Access ポリシーと Cloudflare アカウント管理が防御の前提になる
-- 資格情報 (`CREDENTIAL_WRITE_PATHS`)・モデル割当・ファイル系編集は旗に関わらず readonly instance からは不可 (ローカル専用)
+- 分析チャット・記事翻訳・認証済みジョブ即時実行の 3 つを除くすべての write API は認証済みでも 403 + 拒否記録で遮断される (遠隔編集の開放機能は 2026-12-28 SF-03 で撤去)
+- 資格情報・モデル割当・設定編集・ファイル系編集はすべてローカル full instance 専用 (`src/ui/write_policy.py`)

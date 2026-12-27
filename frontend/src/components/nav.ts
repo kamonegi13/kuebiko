@@ -212,7 +212,7 @@ export function visibleNavFlat(hideFullOnly: boolean): NavLink[] {
 
 // readonly instance で遮断する fullOnly ページの path 判定 (App.tsx のルートガード用)。
 // メニュー非表示 (visibleNavGroups) と同じ fullOnly 宣言を SSoT とし、直 URL でも
-// ページを描画しない。API 側はサーバの _READ_ONLY_GET_DENYLIST が 403 で防御の実体。
+// ページを描画しない。API 側はサーバの PUBLIC_GET_ALLOWLIST (default-deny) が 403 で防御の実体。
 export function isFullOnlyPath(pathname: string): boolean {
   return NAV_FLAT.some((it) => it.fullOnly && isActive(it, pathname));
 }

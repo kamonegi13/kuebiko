@@ -10,8 +10,8 @@ whitelist で除外する (§4 の3層防御の上流)。保存時も ``validate
 write は READ_ONLY middleware (app.py) が 403 で block するため個別ガード不要。
 
 2026-10-24: 画面は表示専用になった。GET は処理 (step) ごとの解決済みモデル (``steps``) と
-版情報を返す。POST (割当の変更) は残すが遠隔 (Tier1) からは使えない
-(``REMOTE_WRITE_ALLOWLIST`` から外した)。緊急の戻しは config-history の revert。
+版情報を返す。POST (割当の変更) はローカル専用 (Tier2、``write_policy.py`` で ``local_only``)。
+緊急の戻しはローカルの config-history revert を使う。
 """
 
 from __future__ import annotations

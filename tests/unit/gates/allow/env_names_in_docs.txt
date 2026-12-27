@@ -3,13 +3,11 @@
 
 # Python / Frontend コード定数 (環境変数ではない)
 BUILTIN_MODEL_TIERS  # src/tools/model_tiers.py の Python 定数
-CREDENTIAL_WRITE_PATHS  # src/ui/read_only_policy.py の Python 定数
 DEDUP_ARTICLES  # src/storage/event_time.py の SQL 定数
 EVENT_TS_EXPR  # src/storage/event_time.py の SQL 定数
 FORBIDDEN_MODEL_PREFIXES  # src/tools/llm_client.py の Python 定数
 NAV_GROUPS  # frontend/src/components/nav.ts の TS 定数
 PUBLIC_GET_ALLOWLIST  # src/ui/read_only_policy.py の Python 定数
-REMOTE_WRITE_ALLOWLIST  # src/ui/read_only_policy.py の Python 定数
 RESIDENT_SLOTS  # src/tools/model_registry.py の Python 定数
 STEP_REGISTRY  # src/tools/model_tiers.py の Python 定数
 UPPER_SNAKE_CASE  # AGENTS.md §3 命名規約の用語

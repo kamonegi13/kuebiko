@@ -78,7 +78,7 @@ export default function App() {
   }
 
   // readonly instance かつ未認証では fullOnly ページを直 URL でも描画しない
-  // (nav.ts fullOnly が SSoT)。API はサーバ側 READ_ONLY_GET_DENYLIST が 403 で遮断する
+  // (nav.ts fullOnly が SSoT)。API はサーバ側 PUBLIC_GET_ALLOWLIST (default-deny) が 403 で遮断する
   // ため、ここは UI の整合 (壊れた画面を見せない) が目的。認証済み (Tier1) は閲覧可。
   const effectiveRoute: Route =
     shouldHideFullOnly(flags) && isFullOnlyPath(pathname) ? { kind: "unknown" } : route;

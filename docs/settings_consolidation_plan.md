@@ -102,7 +102,7 @@ A 群に見えてしまう。
 ### D. 現状維持 (資格情報)
 
 Webhook URL / Anthropic キー / Claude Code トークン / Ollama URL / IMAP /
-Cloudflare トンネル。既に `CREDENTIAL_WRITE_PATHS` で遠隔から常時遮断 (§12)。
+Cloudflare トンネル。既に資格情報区分で遠隔から常時遮断 (§12。遠隔編集機能は 2026-12-28 SF-03 で撤去)。
 
 ## 3. 移設後の設定カテゴリ
 
@@ -164,11 +164,11 @@ Cloudflare トンネル。既に `CREDENTIAL_WRITE_PATHS` で遠隔から常時�
    定義編集だけ設定へ、で良いか
 2. ⚠ **遠隔 write 名簿 (§12) の更新** — S4 で SIR 編集の URL が
    `/app/pir/edit` → `/app/config/sir/edit` に変わった。API パスは不変なので
-   `REMOTE_WRITE_ALLOWLIST` は影響を受けないが、**今後パスを変える段では名簿も同時に
+   遠隔 write は 2026-12-28 SF-03 で撤去し `src/ui/write_policy.py` の全経路分類へ移行済み (パスを変えるときは `write_policy.py` を同時に直す)。
    直す**。前方一致でまとめないこと (資格情報を巻き込む)
 
 3. **旧 2 (元の記載)** — write の面が設定に寄ると
-   `REMOTE_WRITE_ALLOWLIST` の管理は楽になるが、**パスが変わるなら名簿も同時に直す**。
+   (`REMOTE_WRITE_ALLOWLIST` は 2026-12-28 SF-03 で撤去済。パスが変わるなら `write_policy.py` を同時に直す)。
    前方一致でまとめないこと (資格情報を巻き込む)
 
 

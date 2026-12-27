@@ -61,7 +61,7 @@ per-article 要約・triage・抽出は **fast ティア**、ACH 等の推論は
   情報フロー (ルーティング/配信) の可視化と調整
 - **モバイル閲覧**: 閲覧専用インスタンス (`readonly`, `READ_ONLY=1`) を Cloudflare Tunnel で
   公開。匿名 GET は `PUBLIC_GET_ALLOWLIST` の 4 系統のみ (default-deny) / Cloudflare Access 認証で
-  全 GET + ジョブ即時実行 + 分析チャット・翻訳 (`READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は DB 系 write も full へ転送、既定 0) /
+  全 GET + ジョブ即時実行 + 分析チャット・翻訳の 3 経路のみ (その他の write は 403) /
   資格情報・モデル割当・ファイル系はローカル専用 (認証イベントは DB に監査記録)
 
 ---
@@ -309,7 +309,7 @@ readonly インスタンスは scheduler を起動しない (二重発火防止)
    高脅威安全網 (分類と配信の意味的整合)。
 5. **正直さの強制**: 接地件数・未評価件数・確度上限・落選理由・沈黙 feed を隠さず開示。
    最終保証は「機械が客観」ではなく**推論の可視化** (証拠・ACH 行列を UI で人間が検められる)。
-6. **安全境界**: 127.0.0.1 バインド、`readonly` インスタンス + Cloudflare Access JWT 検証 (`PUBLIC_GET_ALLOWLIST` default-deny、`READ_ONLY_ALLOW_REMOTE_WRITE=1` 時は許可された DB 系 write のみ full へ転送)、LLM は既定ローカル・明示割当時のみ外部。
+6. **安全境界**: 127.0.0.1 バインド、`readonly` インスタンス + Cloudflare Access JWT 検証 (`PUBLIC_GET_ALLOWLIST` default-deny、遠隔 write は即時実行・分析チャット・翻訳の 3 経路のみ)、LLM は既定ローカル・明示割当時のみ外部。
 
 既知の限界 (意図的な受容):
 単一ノード運用 (PG / Ollama が単一障害点、日次 pg_dump で回復) / LLM 処理は
@@ -463,7 +463,7 @@ uv run uvicorn src.ui.app:app --host 127.0.0.1 --port 8001 --reload
 ## セキュリティ
 
 - **127.0.0.1 バインド + Cloudflare Access JWT 検証** (`readonly` 公開面、AGENTS.md §12)
-- 閲覧専用インスタンス (`:8002`, `READ_ONLY=1`) は匿名 GET を `PUBLIC_GET_ALLOWLIST` に限定し、write API は例外 (分析チャット・記事翻訳・認証済みジョブ即時実行 proxy、および `READ_ONLY_ALLOW_REMOTE_WRITE=1` 時の許可 DB 系 write 転送) を除き **403** で遮断
+- 閲覧専用インスタンス (`:8002`, `READ_ONLY=1`) は匿名 GET を `PUBLIC_GET_ALLOWLIST` に限定し、write API は 3 経路 (分析チャット・記事翻訳・認証済みジョブ即時実行 proxy) を除き **403** で遮断
 - シークレットはコードにハードコードせず `.env` (gitignore)。ログ / UI レスポンスは機密マスク
 - 記事本文・認証情報・webhook URL 等をログ・コミットに出さない
 

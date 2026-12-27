@@ -975,17 +975,6 @@ flags:
   decision: 停止中 (再開条件の記載なし)
   doc: コード (docstring)
   passthrough: []
-- name: READ_ONLY_ALLOW_REMOTE_WRITE
-  code_default: '0'
-  prod_expected: '1'
-  host_override: 本番 .env=1 で稼働中 (SF-03 束 2-6 で撤去予定)
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 停止中 (再開条件の記載なし)
-  doc: コード (docstring)
-  passthrough:
-  - readonly
 - name: RECAP_EVENT_DATE_NULL
   code_default: '1'
   prod_expected: '1'

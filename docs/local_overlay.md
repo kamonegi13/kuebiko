@@ -88,7 +88,7 @@ source_reliability_overrides/revert` で戻せる (`config_history._KNOWN_KEYS` 
   (無ければ旧追跡の `config/sources/source_reliability_overrides.yaml`) を version 1 として取り込む
   (`source_store.seed_all_if_absent` と同型。読み取り専用 instance で書けなければ保存せず seed の値で動く)。
   以後 DB が SSoT で、ファイルを変えても反映されない。UI (`POST /subscriptions/reliability`) の保存は
-  DB にだけ書く。この POST は `REMOTE_WRITE_ALLOWLIST` に無く、遠隔 (Tier1) からは書けない (従来どおり)。
+  DB にだけ書く。この POST はローカル専用で、遠隔 (Tier1) からは書けない (遠隔 write 開放機能自体も 2026-12-28 SF-03 で撤去済)。
 - **rollback**: `SOURCE_RELIABILITY_OVERRIDES_DB=0` でファイル (ローカル層) の直読み/直書きに戻る
   (`SOURCES_CONFIG_DB` の最小版)。
 - **旧追跡ファイル**: `config/sources/source_reliability_overrides.yaml` は**非推奨・seed 専用**として

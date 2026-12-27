@@ -47,3 +47,19 @@ def test_classify_matches_templates_and_defaults_to_local_only() -> None:
     assert classify("POST", "/api/v1/health-findings/ack") is WriteClass.LOCAL_ONLY
     assert classify("PUT", "/api/v1/notes/https://example.com/a/b") is WriteClass.LOCAL_ONLY
     assert classify("POST", "/api/v1/unknown/new-endpoint") is WriteClass.LOCAL_ONLY
+
+
+def test_read_only_helpers_agree_with_classify() -> None:
+    """is_read_only_allowed_post / is_job_trigger_path が classify と一致する。"""
+    from src.ui.read_only_policy import is_job_trigger_path, is_read_only_allowed_post
+
+    for path in (
+        "/api/v1/assistant/chat",
+        "/api/v1/articles/https://example.com/a/translate",
+    ):
+        assert is_read_only_allowed_post(path) is True
+        assert classify("POST", path) is WriteClass.REMOTE_ALLOWED
+    assert is_job_trigger_path("/api/v1/jobs/hourly-collect/run") is True
+    assert classify("POST", "/api/v1/jobs/hourly-collect/run") is WriteClass.REMOTE_ALLOWED
+    assert is_read_only_allowed_post("/api/v1/match-lists") is False
+    assert is_job_trigger_path("/api/v1/match-lists") is False
