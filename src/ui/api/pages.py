@@ -407,6 +407,18 @@ def _model_end_state() -> dict[str, Any]:
     }
 
 
+def _artifact_models() -> dict[str, Any]:
+    """判定モデル成果物の出どころと現行割当の照合結果 (M10)。検査失敗は error に入れる。"""
+    from src.tools.artifact_models import check_live_artifact_mismatches
+
+    try:
+        mismatches = [m.as_dict() for m in check_live_artifact_mismatches()]
+        error = None
+    except Exception as e:  # noqa: BLE001 — 検査の失敗で health を落とさない
+        mismatches, error = [], str(e)
+    return {"mismatches": mismatches, "error": error}
+
+
 _health_status_cache: AsyncSwrCache[str, dict[str, Any]] = AsyncSwrCache(
     name="health-status", fresh_seconds=60.0, max_entries=4
 )
@@ -468,6 +480,7 @@ async def health_status() -> dict[str, Any]:
     async def _compute() -> dict[str, Any]:
         failures = dict(write_failures.snapshot())
         end_state = _model_end_state()
+        artifacts = _artifact_models()
         collection = _collection_status()
         try:
             config = load_app_config()
@@ -479,6 +492,7 @@ async def health_status() -> dict[str, Any]:
                 "checks": [],
                 "write_failures": failures,
                 "model_end_state": end_state,
+                "model_artifacts": artifacts,
                 "collection": collection,
                 "webhooks_missing": _missing_webhooks(None),
             }
@@ -487,6 +501,7 @@ async def health_status() -> dict[str, Any]:
             "load_error": None,
             "write_failures": failures,
             "model_end_state": end_state,
+            "model_artifacts": artifacts,
             "collection": collection,
             "webhooks_missing": webhooks_missing,
         }

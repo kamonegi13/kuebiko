@@ -199,4 +199,28 @@ def check_models(repo: RunHistoryRepository, now: datetime) -> list[Finding]:
                         )
                     )
 
+    # 5. models.artifact_mismatch (M10: 許可期限内でない成果物モデル不一致)
+    try:
+        from src.tools.artifact_models import check_live_artifact_mismatches
+
+        unallowed = [
+            m
+            for m in check_live_artifact_mismatches(today=now.astimezone(UTC).date())
+            if m.allowed_until is None
+        ]
+        if unallowed:
+            summary = ",".join(
+                f"{m.file}:{m.key}({m.built_for}->{m.assigned})" for m in unallowed[:5]
+            )
+            findings.append(
+                Finding(
+                    key="models.artifact_mismatch",
+                    severity="warn",
+                    title=f"判定モデル成果物の学習時モデルが現行割当と不一致 ({len(unallowed)} 件)",
+                    detail={"count": len(unallowed), "items": summary},
+                )
+            )
+    except Exception:  # noqa: BLE001 — 成果物検査の失敗で他のモデル監視を止めない
+        pass
+
     return findings

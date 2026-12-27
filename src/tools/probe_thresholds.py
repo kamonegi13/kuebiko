@@ -39,8 +39,18 @@ THRESHOLDS_PATH = (
 )
 #: 単一の問いの判定が使う question 名
 MAIN_QUESTION = "main"
+#: PIR_FOCUS_CLAIM_FORM=nli3 が使う question 名 (claim_support_form.NLI3_QUESTION と一致)
+NLI3_QUESTION = "nli3_a"
 #: org_identity は 2 問の AND
 ORG_QUESTIONS: tuple[str, str] = ("event_logit", "org_logit")
+
+#: PIR_FOCUS_CLAIM_JUDGE の問いの形ごとの question 名一覧 (M10 / LM-09)
+PIR_FOCUS_FORM_QUESTIONS: MappingProxyType[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "yesno": (MAIN_QUESTION,),
+        "nli3": (NLI3_QUESTION,),
+    }
+)
 
 #: しきい値を持つ step と、その問い名の集合 (これ以外の step は表に入れない)
 PROBE_STEP_QUESTIONS: MappingProxyType[Step, tuple[str, ...]] = MappingProxyType(
@@ -161,6 +171,15 @@ def effective_threshold(
     if value is None:
         _warn_missing_once(resolved, step, question)
     return value
+
+
+def active_probe_questions(step: Step) -> tuple[str, ...]:
+    """現在の旗 (問いの形) に応じた、その step が実行時に参照する question 名を返す。"""
+    if step is Step.PIR_FOCUS_CLAIM_JUDGE:
+        raw_form = env.flag("PIR_FOCUS_CLAIM_FORM", "nli3").strip().lower()
+        form = "nli3" if raw_form == "nli3" else "yesno"
+        return PIR_FOCUS_FORM_QUESTIONS[form]
+    return PROBE_STEP_QUESTIONS.get(step, ())
 
 
 def missing_entries(

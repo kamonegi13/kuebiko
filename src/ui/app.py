@@ -574,6 +574,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from src.ops.runtime_changes import record_at_startup
 
         record_at_startup(repo, project_root)
+    # M10: 判定モデル成果物の出どころと現行割当を起動時に 1 回照合する (起動は止めない)
+    try:
+        from src.tools.artifact_models import check_live_artifact_mismatches
+
+        unallowed = [m for m in check_live_artifact_mismatches() if m.allowed_until is None]
+        if unallowed:
+            _log.warning(
+                "model_artifact_mismatch",
+                count=len(unallowed),
+                items=[f"{m.file}:{m.key}({m.built_for}->{m.assigned})" for m in unallowed],
+            )
+    except Exception as e:  # noqa: BLE001
+        _log.warning("model_artifact_check_failed_at_startup", error=type(e).__name__)
     # Phase 0 F3: orphan article_entities (実在しない article 分) を掃除して集計 skew を防ぐ
     orphans = repo.cleanup_orphan_article_entities()
     if orphans > 0:
