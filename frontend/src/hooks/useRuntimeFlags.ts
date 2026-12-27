@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 
 export interface RuntimeFlags {
   read_only: boolean;
+  // 静的ビルド (アドバンスド公開版) か (M7)。
+  static?: boolean;
   // Cloudflare Access の Tier1 状態 (2026-08-01)。authenticated なら fullOnly ページの
   // 閲覧とジョブ即時実行が解放される (write は引き続きローカル full instance のみ)。
   authenticated: boolean;
@@ -78,9 +80,9 @@ export function useRuntimeFlags(): RuntimeFlags {
 }
 
 // fullOnly (編集/操作系) ページを隠すか。readonly instance かつ未認証のときだけ隠す。
-// Sidebar / CommandPalette / App のルートガードが同じ判定を共有する。
+// 静的版 (flags.static) では OpsLoginLanding を出さない (M7)。
 export function shouldHideFullOnly(flags: RuntimeFlags): boolean {
-  return flags.read_only && !flags.authenticated;
+  return flags.read_only && !flags.authenticated && !flags.static;
 }
 
 /** ログイン導線の URL。
