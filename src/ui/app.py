@@ -364,15 +364,27 @@ def _register_bespoke_jobs(
     # pipeline 段は subprocess run を起動して完了を待つ。段の timeout は段自身の max_runtime。
     from src.scheduler.job_chain import ChainStep, run_chain
 
-    async def _await_pipeline(name: str, deadline: float) -> dict[str, str] | None:
+    async def _await_pipeline(name: str, deadline: float) -> Any:
+        from src.scheduler.job_outcome import JobOutcome
+
         if run_pipeline is None:
             raise RuntimeError("pipeline 段の runner が未配線")
+        skip_reason: str | None = None
+
+        def _on_skip(reason: str) -> None:
+            nonlocal skip_reason
+            skip_reason = reason
+
         # 段の締め切りを子へ渡す (子が時間内に着手を止めて処理済み分を保存できるように)
-        run_id = await run_pipeline(name, deadline=deadline)
+        run_id = await run_pipeline(name, deadline=deadline, on_skip=_on_skip)
         if run_id is None:
-            # 抑止 (heavy 帯) or 起動失敗 (ログ済) — 段としては成功扱いで次へ。
-            # 記録には skipped を残す (0 秒成功の取り違え防止)
-            return {"skipped": "suppressed_or_not_started"}
+            if skip_reason == "maintenance":
+                return JobOutcome("skipped", reason="maintenance")
+            if skip_reason == "suppressed":
+                return JobOutcome("skipped", reason="heavy_window")
+            if skip_reason == "busy":
+                return JobOutcome("skipped", reason="already_running")
+            return JobOutcome("failed", reason=skip_reason or "start_failed")
         try:
             status = await wait_for_run(repo, run_id)
         except asyncio.CancelledError:
@@ -380,12 +392,30 @@ def _register_bespoke_jobs(
             if cancel_run is not None:
                 await cancel_run(run_id)
             raise
-        if status not in (None, "succeeded"):
+        if status == "failed":
             raise RuntimeError(f"pipeline {name} run {run_id} {status}")
-        return None
+        rec = repo.get_run(run_id)
+        if status is None or rec is None:
+            return JobOutcome("degraded", reason="run_row_missing")
+        counts = {
+            "fetched": int(rec.total_fetched),
+            "summarized": int(rec.summarized),
+            "posted": int(rec.posted),
+        }
+        if status == "partial_failure" or rec.status == "partial_failure":
+            return JobOutcome(
+                "degraded",
+                counts=counts,
+                reason=(rec.note[:200] if rec.note else "partial_failure"),
+            )
+        if status != "succeeded":
+            raise RuntimeError(f"pipeline {name} run {run_id} {status}")
+        if rec.total_fetched == 0:
+            return JobOutcome("empty", counts=counts)
+        return JobOutcome("ok", counts=counts)
 
     def _pipeline_step(name: str, timeout: float) -> Callable[[], Awaitable[Any]]:
-        async def _step() -> dict[str, str] | None:
+        async def _step() -> Any:
             return await _await_pipeline(name, time.monotonic() + timeout)
 
         return _step
@@ -600,6 +630,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         manual: bool = False,
         trigger: TriggerSource = "manual",
         deadline: float | None = None,
+        on_skip: Callable[[str], None] | None = None,
     ) -> int | None:
         """APScheduler から呼ばれるコールバック。返り値 = run_id (抑止 / 起動失敗は None)。
 
@@ -612,6 +643,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         以前は in-process の ``runner.run()`` を使っていたため、scheduler 経由の
         実行は run_logs / articles のいずれも空のままだった。
         """
+        from src.ui.services.pipeline_runner import PipelineBusyError
+
         # 動的収集抑止 guard (2026-07-07): 収集ジョブ (rss/web-scraper) の発火が active な
         # heavy ジョブの run 区間に被る時だけ、その発火を止める。固定の夜間解析帯を廃し、
         # 実 heavy スケジュール + 想定処理時間から精密に判定 (隙間では収集は走る)。
@@ -622,9 +655,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
             if active_pause() is not None:
                 _log.info("pipeline_skipped_maintenance", pipeline=pipeline_name)
+                if on_skip is not None:
+                    on_skip("maintenance")
                 return None
         if not manual and _collection_suppressed_now(pipeline_name):
             _log.info("collection_suppressed_heavy_overlap", pipeline=pipeline_name)
+            if on_skip is not None:
+                on_skip("suppressed")
             return None
         try:
             return await runner.start_subprocess_run(
@@ -633,8 +670,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 pipeline_name=pipeline_name,
                 deadline=deadline,
             )
+        except PipelineBusyError:
+            _log.info("scheduled_run_skipped_busy", pipeline=pipeline_name)
+            if on_skip is not None:
+                on_skip("busy")
+            return None
         except Exception as e:  # noqa: BLE001
             _log.error("scheduled_run_failed", pipeline=pipeline_name, error=str(e))
+            if on_skip is not None:
+                on_skip("start_failed")
             return None
 
     # config/pipelines.yaml の pipelines[].schedule から自動起動 job を構築する

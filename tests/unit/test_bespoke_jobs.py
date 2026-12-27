@@ -88,3 +88,95 @@ async def test_paused_scheduled_job_records_skipped(
     _register_bespoke_jobs(sched2, repo)  # type: ignore[arg-type]
     await sched2.attached["daily-heartbeat"]()
     assert called == ["hb"]
+
+
+@pytest.mark.asyncio
+async def test_start_failure_is_failed_not_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pipeline 段の開始失敗は skipped でなく failed として記録される (M2 移行 3)。"""
+    from src.scheduler.job_registry import JobDef
+    from src.storage.records import RunRecord
+
+    repo = RunHistoryRepository(db_path=tmp_path / "pipe_step.db")
+    chain_job = JobDef(
+        id="hourly-collect",
+        kind="chain",
+        title="c",
+        description="d",
+        schedule_type="interval",
+        interval_minutes=60,
+        steps=("direct-rss-fetch",),
+    )
+    rss_job = JobDef(
+        id="direct-rss-fetch",
+        kind="pipeline",
+        title="rss",
+        description="d",
+        max_runtime_minutes=5,
+        schedule_type="interval",
+        interval_minutes=60,
+    )
+    monkeypatch.setattr("src.scheduler.job_registry.load_jobs", lambda: [chain_job, rss_job])
+
+    async def _fail_start(
+        name: str, *, deadline: float | None = None, on_skip: Callable[[str], None] | None = None
+    ) -> int | None:
+        _ = name, deadline
+        if on_skip is not None:
+            on_skip("start_failed")
+        return None
+
+    sched = _StubScheduler()
+    _register_bespoke_jobs(sched, repo, run_pipeline=_fail_start)  # type: ignore[arg-type]
+    await sched.attached["hourly-collect"]()
+
+    with repo._connect() as conn:
+        step = conn.execute(
+            "SELECT status, outcome, reason FROM job_last_run WHERE job_id = 'direct-rss-fetch'"
+        ).fetchone()
+        chain = conn.execute(
+            "SELECT status, outcome FROM job_last_run WHERE job_id = 'hourly-collect'"
+        ).fetchone()
+    assert step is not None
+    assert step["status"] == "failed"
+    assert step["outcome"] == "failed"
+    assert step["reason"] == "start_failed"
+    assert chain is not None and chain["outcome"] == "failed"
+
+    # partial_failure -> degraded with counts; 0 fetched -> empty; succeeded -> ok with counts
+    now = datetime.now(UTC)
+    run_id = repo.start_run(
+        RunRecord(started_at=now, pipeline="direct-rss-fetch", dry_run=False, status="running")
+    )
+    repo.finish_run(
+        run_id,
+        status="partial_failure",
+        finished_at=now,
+        total_fetched=10,
+        summarized=7,
+        posted=5,
+        marked_read=0,
+        error_count=1,
+        note="one feed timeout",
+    )
+
+    async def _return_run(
+        name: str, *, deadline: float | None = None, on_skip: Callable[[str], None] | None = None
+    ) -> int | None:
+        _ = name, deadline, on_skip
+        return run_id
+
+    sched2 = _StubScheduler()
+    _register_bespoke_jobs(sched2, repo, run_pipeline=_return_run)  # type: ignore[arg-type]
+    await sched2.attached["hourly-collect"]()
+
+    with repo._connect() as conn:
+        step2 = conn.execute(
+            "SELECT status, outcome, reason, counts_json FROM job_last_run"
+            " WHERE job_id = 'direct-rss-fetch'"
+        ).fetchone()
+    assert step2 is not None
+    assert step2["status"] == "partial_failure"
+    assert step2["outcome"] == "degraded"
+    assert json.loads(step2["counts_json"]) == {"fetched": 10, "posted": 5, "summarized": 7}
