@@ -54,15 +54,15 @@
 | FL-03 | 52 の旗が container に渡らない | HIGH・M | M1 | 要 | [flags](flags.md) (急ぎ 2 行済: d1cc2c2c; 全体は 2-1) |
 | FL-04 | 走査器が 4 種類の読み方を見落とす | MEDIUM・M | M1 |  | [flags](flags.md) |
 | FL-05 | 日次の drift 警告の大半が誤り | MEDIUM・S | なし。M1 より先に単独で入れる |  | [flags](flags.md) (実装済: 6d09fb3e; 本番 env で drift が EVENTNEWS_STALE_REGEN の 1 件のみ確認済) |
-| FL-06 | `EVENTNEWS_STALE_REGEN=1` に判定の記録がない | MEDIUM・S | なし | 要 | [flags](flags.md) |
-| FL-07 | `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない | LOW・S | なし (テストは M1 と一緒に) |  | [flags](flags.md) |
-| FL-08 | 期日超過の shadow と judging | MEDIUM・L | FL-01、FL-05、FL-06 | 要 | [flags](flags.md) |
+| FL-06 | `EVENTNEWS_STALE_REGEN=1` に判定の記録がない | MEDIUM・S | なし | 要 | [flags](flags.md) (手順0済: de4eabba; 配備後 3 日待って盲検裁定) |
+| FL-07 | `EVENTNEWS_ENTITY_GATE` は subject schema の下で効かない | LOW・S | なし (テストは M1 と一緒に) |  | [flags](flags.md) (済: 679e561a) |
+| FL-08 | 期日超過の shadow と judging | MEDIUM・L | FL-01、FL-05、FL-06 | 要 | [flags](flags.md) (削除・延長・確定済: bdffecb7..efd52867; 残超過は EVENTNEWS_STALE_REGEN のみ; .env/裁定は安全帯以降) |
 | FL-09 | 本番の値が `.env` にだけある | MEDIUM・S (M1 の 6 に含む) | FL-08 の後 | 要 | [flags](flags.md) |
 | FL-10 | shadow の記録が残らない | MEDIUM・S | M1、FL-08 |  | [flags](flags.md) |
-| FL-11 | 撤去した shadow の残り (旗の側) | LOW・S | 表と metric は DA-04/05 |  | [flags](flags.md) |
+| FL-11 | 撤去した shadow の残り (旗の側) | LOW・S | 表と metric は DA-04/05 |  | [flags](flags.md) (済: 12acdd47; data/mlx/sevc_v5_* は凍結扱い) |
 | FL-12 | DB を失うと撤去済みの設定が入る | MEDIUM・M | なし (復元の練習は M5) | 要 | [flags](flags.md) |
 | FL-13 | コードの既定が出荷の挙動と違う | LOW・M (M1 の 6 に含む) | M1、FL-08 |  | [flags](flags.md) |
-| FL-14 | 読まれるが何も変えない旗が 2 つある | LOW・S | M1 の 6 より前 | 要 | [flags](flags.md) |
+| FL-14 | 読まれるが何も変えない旗が 2 つある | LOW・S | M1 の 6 より前 | 要 | [flags](flags.md) (済: 6861ea3b) |
 | FL-15 | readonly で実行される翻訳が本番と違う旗で動く | MEDIUM・S | なし (M1 の 6 で恒久に直る) |  | [flags](flags.md) (手順1済: 110dbdb1, 配備済 2026-12-27) |
 | DA-01 | `axes_evidence` が常に `{}` で、2 画面が空のまま | HIGH・M | なし | 要 | [data](data.md) |
 | DA-02 | 地政学の救済の shadow が積まれるだけで判定されない | MEDIUM・S | JB-14 (毎時の段の撤去)。再 triage の skip は LM-08。 |  | [data](data.md) |
