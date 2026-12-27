@@ -1,6 +1,13 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { QueryState } from "./QueryState";
+
+function renderWithQuery(ui: ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
 
 describe("QueryState (M7)", () => {
   afterEach(() => {
@@ -10,7 +17,7 @@ describe("QueryState (M7)", () => {
 
   test("失敗は 0 件と表示しない", () => {
     const refetch = vi.fn();
-    render(
+    renderWithQuery(
       <QueryState
         query={{ data: undefined, error: new Error("HTTP 500"), isPending: false, refetch }}
         what="脅威アクター"
@@ -29,7 +36,7 @@ describe("QueryState (M7)", () => {
 
   test("静的版の失敗は「この版では表示できません」を出し再読み込みを出さない", () => {
     vi.stubEnv("VITE_MIRROR", "1");
-    render(
+    renderWithQuery(
       <QueryState
         query={{ data: undefined, error: new Error("HTTP 501"), isPending: false, refetch: vi.fn() }}
         what="国の記事"
@@ -43,7 +50,7 @@ describe("QueryState (M7)", () => {
   });
 
   test("読み込み中は読み込み文言を出す", () => {
-    render(
+    renderWithQuery(
       <QueryState
         query={{ data: undefined, error: null, isPending: true, refetch: vi.fn() }}
         what="情勢の一覧"
@@ -56,7 +63,7 @@ describe("QueryState (M7)", () => {
   });
 
   test("本当に 0 件のときだけ emptyText を出す", () => {
-    render(
+    renderWithQuery(
       <QueryState<string[]>
         query={{ data: [], error: null, isPending: false, refetch: vi.fn() }}
         what="情勢の一覧"
@@ -70,7 +77,7 @@ describe("QueryState (M7)", () => {
   });
 
   test("data ありで再取得が失敗したときは中身を保ち上に失敗文を出す", () => {
-    render(
+    renderWithQuery(
       <QueryState<string[]>
         query={{ data: ["a"], error: new Error("500"), isPending: false, refetch: vi.fn() }}
         what="脅威マップ"

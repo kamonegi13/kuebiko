@@ -224,6 +224,7 @@ export function EntitySection({
 
 // 1 種別ぶんの chip 群。常時表示ぶんと折りたたみぶんで **同じ描画** を使う。
 function GroupChips({ g, subjectIds }: { g: EntityGroupView; subjectIds: Set<string> }) {
+  const isStatic = useCapability().mode === "static";
   // actor (言及) 群は主題 id を除外し「言及された組織・関係者」として表示。
   // subject は上の主題アクター欄で既出のため二重表示しない。
   const isMentionActor = g.type === "actor";
@@ -269,14 +270,23 @@ function GroupChips({ g, subjectIds }: { g: EntityGroupView; subjectIds: Set<str
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                   <span className="text-fg-subtle text-[13px]">影響ベンダ:</span>
                   {vendors.map((vd) => (
-                    <a
-                      key={vd}
-                      href={`/app/news?affected_vendor=${encodeURIComponent(vd)}`}
-                      title={`${vd} の脆弱性に言及する記事を絞り込む`}
-                      className="inline-flex items-center bg-warning-soft border border-warning/40 rounded px-1.5 py-0.5 text-[13px] text-warning hover:bg-warning/20 transition-colors"
-                    >
-                      {vd}
-                    </a>
+                    isStatic ? (
+                      <span
+                        key={vd}
+                        className="inline-flex items-center bg-warning-soft border border-warning/40 rounded px-1.5 py-0.5 text-[13px] text-warning"
+                      >
+                        {vd}
+                      </span>
+                    ) : (
+                      <a
+                        key={vd}
+                        href={`/app/news?affected_vendor=${encodeURIComponent(vd)}`}
+                        title={`${vd} の脆弱性に言及する記事を絞り込む`}
+                        className="inline-flex items-center bg-warning-soft border border-warning/40 rounded px-1.5 py-0.5 text-[13px] text-warning hover:bg-warning/20 transition-colors"
+                      >
+                        {vd}
+                      </a>
+                    )
                   ))}
                 </div>
               );

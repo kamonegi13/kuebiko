@@ -566,3 +566,41 @@ def test_eventnews_search_text_uses_published_fields_only() -> None:
     assert em.SHARD_COUNTS["eventnews-search"] == 64
     gated = em._gate(text, "eventnews-search/ev-1", "shard:eventnews-search")
     assert gated == text
+
+
+def test_filter_feed_and_actor_options_keeps_only_present_values() -> None:
+    """SF-07: feed-options と actor-options は写しの記事・事象に存在する値だけを残す。"""
+    import export_mirror as em
+
+    feeds_raw = {
+        "feeds": [
+            {"title": "FeedA", "count": 10},
+            {"title": "FeedB", "count": 5},
+            {"title": "UnusedFeed", "count": 1},
+        ],
+        "window_days": 90,
+    }
+    actors_raw = {
+        "actors": [
+            {"id": "apt29", "name": "APT29"},
+            {"id": "lazarus", "name": "Lazarus"},
+            {"id": "unused_actor", "name": "Unused"},
+        ]
+    }
+    articles = [{"article_id": "a1", "feed_title": "FeedA"}]
+    enriched = [
+        {
+            "id": "e1",
+            "feeds": ["FeedB"],
+            "entities": {"actor": ["apt29"]},
+        }
+    ]
+    event_details = {
+        "e1": {"metadata": {"subject_actors": [{"id": "lazarus", "label": "Lazarus"}]}}
+    }
+
+    out_feeds = em._filter_feed_options(feeds_raw, articles, enriched)
+    assert [f["title"] for f in out_feeds["feeds"]] == ["FeedA", "FeedB"]
+
+    out_actors = em._filter_actor_options(actors_raw, enriched, event_details)
+    assert [a["id"] for a in out_actors["actors"]] == ["apt29", "lazarus"]

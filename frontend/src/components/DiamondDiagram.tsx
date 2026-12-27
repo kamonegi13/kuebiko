@@ -10,6 +10,7 @@
 // 依存追加なしのインライン SVG。md+ 専用 (呼出側で制御)。
 
 import type { ActorActivity } from "../api/types";
+import { useCapability } from "../hooks/useCapability";
 import { intentHex, intentLabel, nationMeta } from "../utils/diamond";
 import { sectorLabel } from "./geo/sectorColors";
 
@@ -75,6 +76,7 @@ function NumBadge({ n, hex, posClass }: { n: number; hex: string; posClass: stri
 }
 
 export function DiamondDiagram({ activity: a }: { activity: ActorActivity }) {
+  const isStatic = useCapability().mode === "static";
   const nation = nationMeta(a.nation);
 
   const capItems = [
@@ -178,15 +180,24 @@ export function DiamondDiagram({ activity: a }: { activity: ActorActivity }) {
             <div className="text-xs font-semibold text-fg">意図軸 <span className="text-fg-subtle font-normal">socio-political</span></div>
             <div className="text-[12px] text-fg-subtle mb-1">攻撃者 → 被害者 の動機</div>
             {intent ? (
-              <a
-                href={`/app/news?intent=${encodeURIComponent(intent)}&search=${encodeURIComponent(a.canonical)}`}
-                onClick={(e) => e.stopPropagation()}
-                style={{ color: intentHexVal, borderColor: intentHexVal }}
-                className="inline-block px-2 py-0.5 rounded-full bg-surface-2 border text-xs font-semibold hover:bg-surface-3"
-                title={`News を「${intentLabel(intent)} × ${a.canonical}」で絞り込み`}
-              >
-                {intentLabel(intent)} →
-              </a>
+              isStatic ? (
+                <span
+                  style={{ color: intentHexVal, borderColor: intentHexVal }}
+                  className="inline-block px-2 py-0.5 rounded-full bg-surface-2 border text-xs font-semibold"
+                >
+                  {intentLabel(intent)}
+                </span>
+              ) : (
+                <a
+                  href={`/app/news?intent=${encodeURIComponent(intent)}&search=${encodeURIComponent(a.canonical)}`}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ color: intentHexVal, borderColor: intentHexVal }}
+                  className="inline-block px-2 py-0.5 rounded-full bg-surface-2 border text-xs font-semibold hover:bg-surface-3"
+                  title={`News を「${intentLabel(intent)} × ${a.canonical}」で絞り込み`}
+                >
+                  {intentLabel(intent)} →
+                </a>
+              )
             ) : (
               <span className="text-fg-subtle text-xs italic">意図 未判定</span>
             )}

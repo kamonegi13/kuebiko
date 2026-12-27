@@ -462,6 +462,8 @@ function ActorDetail({ detail, dayPick, onPickDay, onOpenMap }: { dayPick: DayPi
   const a = detail.activity;
   const chMeta = useChannelMeta();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const cap = useCapability();
+  const isStatic = cap.mode === "static";
   const [dictOpen, setDictOpen] = useState(false);
   // 時間軸トグル: 報道時刻 (collection) ↔ 発生時刻 (実際に活動した年代、dated のみ)。
   const [tlBasis, setTlBasis] = useState<"report" | "event">("report");
@@ -834,14 +836,23 @@ function ActorDetail({ detail, dayPick, onPickDay, onOpenMap }: { dayPick: DayPi
         <Subsection label={`意図の分布 · ${a.top_intents.length}`}>
           <div className="flex flex-wrap gap-1.5">
             {a.top_intents.map(([it, n]) => (
-              <a
-                key={it}
-                href={`/app/news?intent=${encodeURIComponent(it)}&search=${encodeURIComponent(a.canonical)}`}
-                title={`ニュースを「${intentLabel(it)} × ${a.canonical}」で絞り込み`}
-                className={`inline-flex items-center gap-1 bg-surface-2 border border-accent/30 px-2.5 py-0.5 rounded-full text-xs hover:bg-accent/15 hover:border-accent-soft transition-colors ${intentMeta(it)?.tone ?? "text-fg"}`}
-              >
-                {intentLabel(it)} <span className="text-fg-subtle tnum">({n})</span>
-              </a>
+              isStatic ? (
+                <span
+                  key={it}
+                  className={`inline-flex items-center gap-1 bg-surface-2 border border-accent/30 px-2.5 py-0.5 rounded-full text-xs ${intentMeta(it)?.tone ?? "text-fg"}`}
+                >
+                  {intentLabel(it)} <span className="text-fg-subtle tnum">({n})</span>
+                </span>
+              ) : (
+                <a
+                  key={it}
+                  href={`/app/news?intent=${encodeURIComponent(it)}&search=${encodeURIComponent(a.canonical)}`}
+                  title={`ニュースを「${intentLabel(it)} × ${a.canonical}」で絞り込み`}
+                  className={`inline-flex items-center gap-1 bg-surface-2 border border-accent/30 px-2.5 py-0.5 rounded-full text-xs hover:bg-accent/15 hover:border-accent-soft transition-colors ${intentMeta(it)?.tone ?? "text-fg"}`}
+                >
+                  {intentLabel(it)} <span className="text-fg-subtle tnum">({n})</span>
+                </a>
+              )
             ))}
           </div>
         </Subsection>

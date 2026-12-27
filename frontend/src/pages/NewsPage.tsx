@@ -17,7 +17,6 @@
 // そもそも使えない (mode select 自体を隠す) — 常に同じ結果が出る方を既定にする。
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
 import { TIME_VOCAB } from "../utils/timeVocab";
 import { pageContainer } from "../components/Page";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -41,6 +40,8 @@ import { useChannelMeta } from "../components/channel";
 import { vocabLabel } from "../hooks/useVocab";
 import { sectorLabel } from "../components/geo/sectorColors";
 import { countryLabel } from "../utils/countryLabels";
+import { useCapability } from "../hooks/useCapability";
+import { QueryState } from "../components/QueryState";
 import { PAGE_TITLE } from "../components/headings";
 
 // 写し (Cloudflare Pages) は購読チャンネルの区別を持たない運用面の軸なので、
@@ -153,6 +154,8 @@ function isLateIngest(published?: string | null, created?: string | null): boole
 }
 
 export function NewsPage() {
+  const cap = useCapability();
+  const isStatic = cap.mode === "static";
   const chMeta = useChannelMeta();
   // facet 選択肢は事象ニュースと共有する (ラベル辞書を 2 箇所に持たない)。
   const facetOpts = useFacetOptions();
@@ -366,17 +369,17 @@ export function NewsPage() {
         onCategory={setCategory}
         feed={feed}
         onFeed={setFeed}
-        intent={intent}
-        onIntent={setIntent}
-        pir={pir}
-        onPir={setPir}
-        actor={actor}
-        onActor={setActor}
-        vendorRaw={vendorRaw}
-        onVendorRaw={setVendorRaw}
-        vendorApplied={vendor}
-        body={{ value: body, onChange: setBody }}
-        channel={MIRROR ? undefined : { value: channel, onChange: setChannel }}
+        intent={isStatic ? undefined : intent}
+        onIntent={isStatic ? undefined : setIntent}
+        pir={isStatic ? undefined : pir}
+        onPir={isStatic ? undefined : setPir}
+        actor={isStatic ? undefined : actor}
+        onActor={isStatic ? undefined : setActor}
+        vendorRaw={isStatic ? undefined : vendorRaw}
+        onVendorRaw={isStatic ? undefined : setVendorRaw}
+        vendorApplied={isStatic ? undefined : vendor}
+        body={isStatic ? undefined : { value: body, onChange: setBody }}
+        channel={MIRROR || isStatic ? undefined : { value: channel, onChange: setChannel }}
         trailing={
           view === "browse" && sort === "occurred" ? (
             <label className="inline-flex items-center gap-1 text-xs text-fg-muted"
@@ -480,121 +483,138 @@ export function NewsPage() {
 
       {/* ビュー本体 */}
       {view === "search" && (
-        <>
-          {quickQ.isFetching && !searchData && <div className="text-fg-subtle text-sm">検索中…</div>}
-          {quickQ.isError && !searchData && <div className="text-critical text-sm">検索エラー: {String(quickQ.error)}</div>}
-          {searchData && <SearchResults data={searchData} precising={precising} />}
-        </>
+        <QueryState
+          query={{
+            data: searchData,
+            error: precise && !quickQ.data ? (preciseQ.error ?? quickQ.error) : quickQ.error,
+            isPending: quickQ.isPending && !searchData,
+            refetch: quickQ.refetch,
+          }}
+          what="検索の結果"
+          isEmpty={(d) => d.count === 0}
+          emptyText="検索条件に一致する記事がありません。"
+        >
+          {(data) => <SearchResults data={data} precising={precising} />}
+        </QueryState>
       )}
 
       {view === "pivot" && (
-        <>
-          {pivotQ.isFetching && <div className="text-fg-subtle text-sm">逆引き中…</div>}
-          {pivotQ.error && <div className="text-critical text-sm">エラー: {String(pivotQ.error)}</div>}
-          {pivotQ.data && <PivotResults data={pivotQ.data} onPivot={runPivot} />}
-        </>
+        <QueryState
+          query={pivotQ}
+          what="逆引きの結果"
+          isEmpty={(d) => d.article_count === 0}
+          emptyText="該当する記事がありません。"
+        >
+          {(data) => <PivotResults data={data} onPivot={runPivot} />}
+        </QueryState>
       )}
 
       {view === "browse" && (
-        arts.length === 0 ? (
-          <div className="text-fg-subtle text-sm p-10 text-center">
-            {browseQ.isFetching ? (
-              <span className="italic">読み込み中…</span>
-            ) : newOnly ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-4 w-4 text-accent" /> 新着なし — すべて確認済みです。
-              </span>
-            ) : (
-              <span className="italic">該当記事がありません。フィルタを緩めてください。</span>
-            )}
-          </div>
-        ) : (
-          // 記事 1 件ずつを箱で囲わず、罫線で区切る (公開サイトと同じ)。
-          // 30 件が箱で並ぶと枠のほうが目立ち、見出しが沈む。
-          <ul className="divide-y divide-border-subtle">
-            {arts.map((a) => {
-              const cves = a.title ? extractCves(a.title) : [];
-              return (
-                <li key={a.id ?? a.article_id} className="flex items-start gap-2 px-1 py-2.5 hover:bg-surface-1">
-                  <span className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-                    a.importance === "high" ? "bg-critical" : a.importance === "medium" ? "bg-warning" : "bg-fg-subtle"
-                  }`} />
-                  <div className="flex-1 min-w-0">
-                    {/* タイトル = 記事詳細 (分析結果) に統一 — 検索/pivot モード・他全画面と一致。
-                        元記事は末尾の ↗ で併置 (2026-07-25)。article_id 無しの旧レコードのみ外部直行。 */}
-                    {a.article_id ? (
-                      <a href={`/app/article/${encodeURIComponent(a.article_id)}`}
-                        className="block text-[15.5px] font-semibold leading-[1.6] text-fg hover:text-accent hover:underline"
-                        title="記事の分析結果 (Diamond 判定・IoC・逆引き) を表示">
-                        {a.title}
-                      </a>
-                    ) : (
-                      <a href={a.url} target="_blank" rel="noopener noreferrer"
-                        className="block text-[15.5px] font-semibold leading-[1.6] text-fg hover:text-accent hover:underline" title={a.title}>
-                        {a.title}
-                      </a>
-                    )}
-                    {mode === "summary" && a.summary && (
-                      <p className="text-xs text-fg-muted leading-relaxed mt-1 line-clamp-4">{a.summary}</p>
-                    )}
-                    <div className="text-[13px] flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1">
-                      {cves.slice(0, 4).map((c) => (
-                        <Chip key={c} tone="critical" mono active={cve === c} onClick={() => setCve(cve === c ? "" : c)}>{c}</Chip>
-                      ))}
-                      {(a.malware_families ?? []).slice(0, 3).map((mw) => (
-                        <Chip key={mw} tone="accent" active={malware === mw} onClick={() => setMalware(malware === mw ? "" : mw)}>{mw}</Chip>
-                      ))}
-                      {a.category && (
-                        <Chip tone="muted" active={category === a.category} onClick={() => setCategory(category === a.category ? "" : a.category!)}>{vocabLabel("category", a.category)}</Chip>
+        <QueryState
+          query={browseQ}
+          what="記事の一覧"
+          isEmpty={(d) => (d.articles?.length ?? 0) === 0}
+          emptyText={
+            newOnly
+              ? "新着なし — すべて確認済みです。"
+              : "該当記事がありません。フィルタを緩めてください。"
+          }
+        >
+          {(data) => (
+            // 記事 1 件ずつを箱で囲わず、罫線で区切る (公開サイトと同じ)。
+            // 30 件が箱で並ぶと枠のほうが目立ち、見出しが沈む。
+            <ul className="divide-y divide-border-subtle">
+              {(data.articles ?? []).map((a) => {
+                const cves = a.title ? extractCves(a.title) : [];
+                return (
+                  <li key={a.id ?? a.article_id} className="flex items-start gap-2 px-1 py-2.5 hover:bg-surface-1">
+                    <span className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                      a.importance === "high" ? "bg-critical" : a.importance === "medium" ? "bg-warning" : "bg-fg-subtle"
+                    }`} />
+                    <div className="flex-1 min-w-0">
+                      {/* タイトル = 記事詳細 (分析結果) に統一 — 検索/pivot モード・他全画面と一致。
+                          元記事は末尾の ↗ で併置 (2026-07-25)。article_id 無しの旧レコードのみ外部直行。 */}
+                      {a.article_id ? (
+                        <a href={`/app/article/${encodeURIComponent(a.article_id)}`}
+                          className="block text-[15.5px] font-semibold leading-[1.6] text-fg hover:text-accent hover:underline"
+                          title="記事の分析結果 (Diamond 判定・IoC・逆引き) を表示">
+                          {a.title}
+                        </a>
+                      ) : (
+                        <a href={a.url} target="_blank" rel="noopener noreferrer"
+                          className="block text-[15.5px] font-semibold leading-[1.6] text-fg hover:text-accent hover:underline" title={a.title}>
+                          {a.title}
+                        </a>
                       )}
-                      <LevelBadge level={a.level} />
-                      {a.victim_sector && <span className="px-1 rounded bg-surface-2 text-fg-muted">{sectorLabel(a.victim_sector)}</span>}
-                      {a.victim_country && <span className="px-1 rounded bg-surface-2 text-fg-muted">{countryLabel(a.victim_country)}</span>}
-                      {a.socio_political_intent && hasIntent(a.socio_political_intent) && (
-                        <Chip tone="accent" active={intent === a.socio_political_intent}
-                          onClick={() => setIntent(intent === a.socio_political_intent ? "" : a.socio_political_intent!)}>
-                          {intentLabel(a.socio_political_intent)}
-                          {isHypothesisIntent(a.intent_confidence) && <span className="opacity-70"> (仮説)</span>}
-                        </Chip>
+                      {mode === "summary" && a.summary && (
+                        <p className="text-xs text-fg-muted leading-relaxed mt-1 line-clamp-4">{a.summary}</p>
                       )}
-                      <span className="text-fg-subtle truncate">{a.feed_title}</span>
-                      {a.posted_channel && <span className="text-fg-subtle">{chMeta(a.posted_channel).label}</span>}
-                      <a href={a.url} target="_blank" rel="noopener noreferrer"
-                        className="text-fg-subtle hover:text-accent" title="元記事を開く">元記事 ↗</a>
-                      {sort === "occurred" && (
-                        <span className={a.event_date_label ? "text-fg-muted tnum" : "text-fg-subtle/70"}
-                          title={a.event_date_label ? "事象が起きた日 (粒度を反映)" : "発生日が分からない記事。報道時刻の日付で並べている"}>
-                          {a.event_date_label
-                            ? `${TIME_VOCAB.occurred} ${a.event_date_label}`
-                            : `${TIME_VOCAB.occurred}不明 (${TIME_VOCAB.reported}で配置)`}
-                        </span>
-                      )}
-                      {(a.published_at ?? a.created_at) && (
-                        <span className="ml-auto shrink-0 text-fg-subtle" title={a.published_at ? "公開時刻" : "取得時刻 (公開時刻不明)"}>
-                          {formatJstCompact(a.published_at ?? a.created_at)}
-                          {/* 一覧は公開時刻で並ぶ。取得が大きく遅れた記事 (ANSSI の
-                              まとめ配信等、実測 10%) は「なぜ古い記事が新着に居るのか」が
-                              分からなくなるため、そのときだけ取得時刻を添える。 */}
-                          {isLateIngest(a.published_at, a.created_at) && (
-                            <span className="ml-1 text-fg-subtle/70" title="取得時刻 (公開から遅れて配信された記事)">
-                              取得 {formatJstCompact(a.created_at)}
+                      <div className="text-[13px] flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1">
+                        {cves.slice(0, 4).map((c) => (
+                          <Chip key={c} tone="critical" mono active={cve === c} onClick={() => setCve(cve === c ? "" : c)}>{c}</Chip>
+                        ))}
+                        {(a.malware_families ?? []).slice(0, 3).map((mw) => (
+                          <Chip key={mw} tone="accent" active={malware === mw} onClick={() => setMalware(malware === mw ? "" : mw)}>{mw}</Chip>
+                        ))}
+                        {a.category && (
+                          <Chip tone="muted" active={category === a.category} onClick={() => setCategory(category === a.category ? "" : a.category!)}>{vocabLabel("category", a.category)}</Chip>
+                        )}
+                        <LevelBadge level={a.level} />
+                        {a.victim_sector && <span className="px-1 rounded bg-surface-2 text-fg-muted">{sectorLabel(a.victim_sector)}</span>}
+                        {a.victim_country && <span className="px-1 rounded bg-surface-2 text-fg-muted">{countryLabel(a.victim_country)}</span>}
+                        {a.socio_political_intent && hasIntent(a.socio_political_intent) && (
+                          isStatic ? (
+                            <span className="px-1.5 rounded bg-accent-soft text-accent-hover">
+                              {intentLabel(a.socio_political_intent)}
+                              {isHypothesisIntent(a.intent_confidence) && <span className="opacity-70"> (仮説)</span>}
                             </span>
-                          )}
-                        </span>
+                          ) : (
+                            <Chip tone="accent" active={intent === a.socio_political_intent}
+                              onClick={() => setIntent(intent === a.socio_political_intent ? "" : a.socio_political_intent!)}>
+                              {intentLabel(a.socio_political_intent)}
+                              {isHypothesisIntent(a.intent_confidence) && <span className="opacity-70"> (仮説)</span>}
+                            </Chip>
+                          )
+                        )}
+                        <span className="text-fg-subtle truncate">{a.feed_title}</span>
+                        {a.posted_channel && <span className="text-fg-subtle">{chMeta(a.posted_channel).label}</span>}
+                        <a href={a.url} target="_blank" rel="noopener noreferrer"
+                          className="text-fg-subtle hover:text-accent" title="元記事を開く">元記事 ↗</a>
+                        {sort === "occurred" && (
+                          <span className={a.event_date_label ? "text-fg-muted tnum" : "text-fg-subtle/70"}
+                            title={a.event_date_label ? "事象が起きた日 (粒度を反映)" : "発生日が分からない記事。報道時刻の日付で並べている"}>
+                            {a.event_date_label
+                              ? `${TIME_VOCAB.occurred} ${a.event_date_label}`
+                              : `${TIME_VOCAB.occurred}不明 (${TIME_VOCAB.reported}で配置)`}
+                          </span>
+                        )}
+                        {(a.published_at ?? a.created_at) && (
+                          <span className="ml-auto shrink-0 text-fg-subtle" title={a.published_at ? "公開時刻" : "取得時刻 (公開時刻不明)"}>
+                            {formatJstCompact(a.published_at ?? a.created_at)}
+                            {/* 一覧は公開時刻で並ぶ。取得が大きく遅れた記事 (ANSSI の
+                                まとめ配信等、実測 10%) は「なぜ古い記事が新着に居るのか」が
+                                分からなくなるため、そのときだけ取得時刻を添える。 */}
+                            {isLateIngest(a.published_at, a.created_at) && (
+                              <span className="ml-1 text-fg-subtle/70" title="取得時刻 (公開から遅れて配信された記事)">
+                                取得 {formatJstCompact(a.created_at)}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      {a.technical_axis_summary && (
+                        <p className="text-[13px] text-fg-subtle leading-relaxed mt-1 flex items-start gap-1"
+                          title="Diamond Model の技術面 (使用ツールと基盤の結びつき)">
+                          <span className="line-clamp-2">{a.technical_axis_summary}</span>
+                        </p>
                       )}
                     </div>
-                    {a.technical_axis_summary && (
-                      <p className="text-[13px] text-fg-subtle leading-relaxed mt-1 flex items-start gap-1"
-                        title="Diamond Model の技術面 (使用ツールと基盤の結びつき)">
-                        <span className="line-clamp-2">{a.technical_axis_summary}</span>
-                      </p>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </QueryState>
       )}
 
       {canLoadMore && (

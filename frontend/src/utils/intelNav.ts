@@ -6,6 +6,8 @@
 // 同一ページ内の選択 (脅威アクタータブの actor 一覧、アクター辞書の table など) は従来どおり
 // filters の in-place 選択 / drawer を使う。ここは cross-page 遷移リンク専用。
 
+import type { UiMode } from "../hooks/useCapability";
+
 export type ActiveIntelTab = "threats" | "operations";
 
 // ── Intel ビュー (threats / operations) ──
@@ -44,6 +46,11 @@ export function goToActor(actorId: string): void {
 // 辞書ビュー (全件表)。旧 /app/actors は /app/intel/threats?mode=table へ転送される。
 export function actorDictHref(actorId: string): string {
   return `/app/intel/threats?mode=table&actor=${encodeURIComponent(actorId)}`;
+}
+// アクター逆引き。静的版は事象ニュースの逆引きへ、運用版はニュース検索の逆引きへ飛ばす (SF-07)。
+export function actorPivotHref(actorId: string, mode: UiMode): string {
+  const qs = `pivot_type=actor&pivot_value=${encodeURIComponent(actorId)}`;
+  return mode === "static" ? `/app/eventnews?${qs}` : `/app/news?${qs}`;
 }
 
 // 脅威マップビュー (独立ページ /app/map、指定アクターの被害国強調 + 期間引継ぎ)。

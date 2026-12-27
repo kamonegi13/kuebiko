@@ -13,6 +13,7 @@ import { MarkdownText } from "../components/MarkdownText";
 import { formatJst } from "../utils/date";
 import { vocabLabel } from "../hooks/useVocab";
 import { useCapability } from "../hooks/useCapability";
+import { actorPivotHref } from "../utils/intelNav";
 import { SUBHEAD } from "../components/headings";
 import { SectionHeading } from "../components/SectionHeading";
 import { WeeklyRetrospectView } from "./brief/WeeklyRetrospectView";
@@ -463,7 +464,7 @@ export function DailyBriefPage() {
               ) : (
                 <div className="p-2 flex flex-wrap gap-1.5">
                   {ctx.top_actors.map((a) => (
-                    <a key={a.value} href={`/app/news?pivot_type=actor&pivot_value=${encodeURIComponent(a.value)}`}
+                    <a key={a.value} href={actorPivotHref(a.value, cap.mode)}
                       className="inline-flex items-center gap-1 bg-surface-2 border border-border-default rounded px-2 py-0.5 text-xs text-fg-muted hover:text-accent hover:border-accent-soft transition-colors">
                       <span className="font-mono">{a.value}</span>
                       <span className="text-fg-subtle tnum">{a.count}</span>

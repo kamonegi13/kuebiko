@@ -507,6 +507,67 @@ def events_coverage(events: list[dict[str, Any]], *, truncated: bool) -> dict[st
     }
 
 
+def _filter_feed_options(
+    payload: Any,
+    articles: list[dict[str, Any]],
+    enriched_events: list[dict[str, Any]],
+) -> Any:
+    """SF-07: 写しの記事または事象に 1 件以上存在する feed_title だけを残す。"""
+    if not isinstance(payload, dict) or not isinstance(payload.get("feeds"), list):
+        return payload
+    present: set[str] = set()
+    for a in articles:
+        ft = a.get("feed_title")
+        if isinstance(ft, str) and ft:
+            present.add(ft)
+    for e in enriched_events:
+        for ft in e.get("feeds") or ():
+            if isinstance(ft, str) and ft:
+                present.add(ft)
+    return {
+        **payload,
+        "feeds": [
+            f
+            for f in payload["feeds"]
+            if isinstance(f, dict) and str(f.get("title") or "") in present
+        ],
+    }
+
+
+def _filter_actor_options(
+    payload: Any,
+    enriched_events: list[dict[str, Any]],
+    event_details: dict[str, Any] | None = None,
+) -> Any:
+    """SF-07: 写しの事象に 1 件以上存在する actor id だけを残す。"""
+    if not isinstance(payload, dict) or not isinstance(payload.get("actors"), list):
+        return payload
+    present: set[str] = set()
+    for e in enriched_events:
+        ents = e.get("entities")
+        if isinstance(ents, dict):
+            for aid in ents.get("actor") or ():
+                if isinstance(aid, str) and aid:
+                    present.add(aid)
+    if event_details:
+        for det in event_details.values():
+            if not isinstance(det, dict):
+                continue
+            meta = det.get("metadata")
+            if isinstance(meta, dict):
+                for sa in meta.get("subject_actors") or ():
+                    if isinstance(sa, dict) and isinstance(sa.get("id"), str) and sa["id"]:
+                        present.add(sa["id"])
+    return {
+        **payload,
+        "actors": [
+            a
+            for a in payload["actors"]
+            if isinstance(a, dict) and str(a.get("id") or "") in present
+        ],
+    }
+
+
 def _safe_name(article_id: str) -> str:
     """id をファイル名にする。URL をそのまま id にしている経路があるため、
     ディレクトリ区切りや長さの問題を避けてハッシュに落とす。"""
@@ -729,8 +790,14 @@ def main() -> int:
         # --- 画面が引く参照データ ---
         # 記事より先に取る。ここが欠けると画面が描けないので、
         # 記事だけ揃った「読めない写し」を作らない。
+        # feed-options / actor-options は写しに実在する値だけに絞るため、取得だけ先に済ませ
+        # articles / enriched events の確定後に書き出す (SF-07)。
+        deferred_refs: dict[str, Any] = {}
         for ep in REFERENCE_ENDPOINTS:
             payload = _get(client, ep)
+            if ep in ("/api/v1/feed-options", "/api/v1/actor-options"):
+                deferred_refs[ep] = payload
+                continue
             total_bytes += _write(
                 out / "api" / f"{_safe_name(ep)}.json", payload, _resolve_family(ep)
             )
@@ -1012,6 +1079,26 @@ def main() -> int:
         total_bytes += _write(
             out / "eventnews.json", {"items": enriched}, _resolve_family("eventnews.json")
         )
+
+        # SF-07: feed-options / actor-options を写しに実在する値だけに絞って書き出す
+        if "/api/v1/feed-options" in deferred_refs:
+            filtered_feeds = _filter_feed_options(
+                deferred_refs["/api/v1/feed-options"], articles, enriched
+            )
+            total_bytes += _write(
+                out / "api" / f"{_safe_name('/api/v1/feed-options')}.json",
+                filtered_feeds,
+                _resolve_family("/api/v1/feed-options"),
+            )
+        if "/api/v1/actor-options" in deferred_refs:
+            filtered_actors = _filter_actor_options(
+                deferred_refs["/api/v1/actor-options"], enriched, event_details
+            )
+            total_bytes += _write(
+                out / "api" / f"{_safe_name('/api/v1/actor-options')}.json",
+                filtered_actors,
+                _resolve_family("/api/v1/actor-options"),
+            )
 
     # --- 写しであることの宣言 ---
     # 画面はこれを読んで「○○時点の写し」を常時出す。無いとライブと見分けが付かない。

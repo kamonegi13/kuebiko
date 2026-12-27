@@ -84,15 +84,15 @@ export interface FilterBarProps {
   onCategory: (v: string) => void;
   feed: string;
   onFeed: (v: string) => void;
-  intent: string;
-  onIntent: (v: string) => void;
-  pir: string;
-  onPir: (v: string) => void;
-  actor: string;
-  onActor: (v: string) => void;
-  vendorRaw: string;
-  onVendorRaw: (v: string) => void;
-  vendorApplied: string;
+  intent?: string;
+  onIntent?: (v: string) => void;
+  pir?: string;
+  onPir?: (v: string) => void;
+  actor?: string;
+  onActor?: (v: string) => void;
+  vendorRaw?: string;
+  onVendorRaw?: (v: string) => void;
+  vendorApplied?: string;
 
   /** 本文の有無。ニュース検索のみ。 */
   body?: { value: string; onChange: (v: string) => void };
@@ -176,16 +176,24 @@ export function FilterBar(props: FilterBarProps) {
         <div className="flex flex-wrap items-center gap-2 p-2 rounded-md bg-surface-1 border border-border-subtle">
           <Sel value={props.category} onChange={props.onCategory} opts={props.facetOpts.category} />
           <Sel value={props.feed} onChange={props.onFeed} opts={props.facetOpts.feed} />
-          <Sel value={props.intent} onChange={props.onIntent} opts={props.facetOpts.intent} />
-          <Sel value={props.pir} onChange={props.onPir} opts={props.facetOpts.pir} />
-          <Sel value={props.actor} onChange={props.onActor} opts={props.facetOpts.actor} />
-          <VendorInput
-            raw={props.vendorRaw}
-            onChange={props.onVendorRaw}
-            applied={props.vendorApplied}
-            options={props.facetOpts.vendor}
-            listId="filterbar-vendor-list"
-          />
+          {props.intent !== undefined && props.onIntent && (
+            <Sel value={props.intent} onChange={props.onIntent} opts={props.facetOpts.intent} />
+          )}
+          {props.pir !== undefined && props.onPir && (
+            <Sel value={props.pir} onChange={props.onPir} opts={props.facetOpts.pir} />
+          )}
+          {props.actor !== undefined && props.onActor && (
+            <Sel value={props.actor} onChange={props.onActor} opts={props.facetOpts.actor} />
+          )}
+          {props.vendorRaw !== undefined && props.onVendorRaw && (
+            <VendorInput
+              raw={props.vendorRaw}
+              onChange={props.onVendorRaw}
+              applied={props.vendorApplied ?? ""}
+              options={props.facetOpts.vendor}
+              listId="filterbar-vendor-list"
+            />
+          )}
           {props.body && (
             <select
               value={props.body.value}
@@ -241,10 +249,10 @@ function ActiveChips(props: FilterBarProps): ReactNode {
     }
     if (props.category) out.push({ key: "category", text: `カテゴリ: ${labelOf(props.facetOpts.category, props.category)}`, onClear: () => props.onCategory("") });
     if (props.feed) out.push({ key: "feed", text: `サイト: ${props.feed}`, onClear: () => props.onFeed("") });
-    if (props.intent) out.push({ key: "intent", text: `意図: ${labelOf(props.facetOpts.intent, props.intent)}`, onClear: () => props.onIntent("") });
-    if (props.pir) out.push({ key: "pir", text: `SIR: ${labelOf(props.facetOpts.pir, props.pir)}`, onClear: () => props.onPir("") });
-    if (props.actor) out.push({ key: "actor", text: `アクター: ${labelOf(props.facetOpts.actor, props.actor)}`, onClear: () => props.onActor("") });
-    if (props.vendorApplied) out.push({ key: "vendor", text: `影響: ${props.vendorApplied}`, onClear: () => { props.onVendorRaw(""); } });
+    if (props.intent && props.onIntent) out.push({ key: "intent", text: `意図: ${labelOf(props.facetOpts.intent, props.intent)}`, onClear: () => props.onIntent!("") });
+    if (props.pir && props.onPir) out.push({ key: "pir", text: `SIR: ${labelOf(props.facetOpts.pir, props.pir)}`, onClear: () => props.onPir!("") });
+    if (props.actor && props.onActor) out.push({ key: "actor", text: `アクター: ${labelOf(props.facetOpts.actor, props.actor)}`, onClear: () => props.onActor!("") });
+    if (props.vendorApplied && props.onVendorRaw) out.push({ key: "vendor", text: `影響: ${props.vendorApplied}`, onClear: () => { props.onVendorRaw!(""); } });
     if (props.body?.value) out.push({ key: "body", text: props.body.value === "full" ? "全文取得済" : "切り株のみ", onClear: () => props.body!.onChange("") });
     if (props.channel?.value) out.push({ key: "channel", text: `チャンネル: ${labelOf(props.facetOpts.channel, props.channel.value)}`, onClear: () => props.channel!.onChange("") });
     if (props.severity.includeStrategic) out.push({ key: "strategic", text: "政策・地政学を含む", onClear: () => props.onSeverity({ ...props.severity, includeStrategic: false }) });
@@ -272,10 +280,10 @@ function ActiveChips(props: FilterBarProps): ReactNode {
         onClick={() => {
           props.onCategory("");
           props.onFeed("");
-          props.onIntent("");
-          props.onPir("");
-          props.onActor("");
-          props.onVendorRaw("");
+          props.onIntent?.("");
+          props.onPir?.("");
+          props.onActor?.("");
+          props.onVendorRaw?.("");
           props.body?.onChange("");
           props.channel?.onChange("");
           props.onSeverity({ minSeverity: "", relevantOnly: false, includeStrategic: false });

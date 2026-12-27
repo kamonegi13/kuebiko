@@ -1,9 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
-
-function isStaticBuild(): boolean {
-  return import.meta.env.VITE_MIRROR === "1";
-}
+import { useCapability } from "../hooks/useCapability";
 
 export interface QueryErrorProps {
   what: string;
@@ -13,7 +10,7 @@ export interface QueryErrorProps {
 
 /** 問い合わせ失敗の表示 (M7)。運用版は 0 件と誤認させない文言 + 再読み込み、静的版はこの版に無い旨。 */
 export function QueryError({ what, onRetry }: QueryErrorProps): ReactElement {
-  const isStatic = isStaticBuild();
+  const isStatic = useCapability().mode === "static";
   return (
     <div
       role="alert"
