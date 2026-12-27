@@ -54,22 +54,22 @@ def test_viewing_pages_do_not_change_definitions() -> None:
 
 def test_edit_routes_live_under_config() -> None:
     """定義の編集画面は設定配下の URL で到達する (旧 URL は転送のみ)。"""
-    app = (_FRONTEND / "../src/App.tsx").resolve()
-    body = app.read_text(encoding="utf-8")
+    routes_body = (_FRONTEND / "routes.ts").read_text(encoding="utf-8")
+    app_body = (_FRONTEND / "App.tsx").read_text(encoding="utf-8")
 
-    assert '"/app/config/sir/edit"' in body
-    # 旧 URL は **転送のみ** — ルートとして生かさない
-    assert re.search(r"window\.location\.replace\(`?/app/config/sir/edit", body)
+    assert '"/app/config/sir/edit"' in routes_body
+    # 旧 URL は **転送のみ** — ルートとして生かさない (SF-08 で純関数 routes.ts へ分離)
+    assert re.search(r"redirectTo:\s*`?/app/config/sir/edit", routes_body)
+    assert "window.location.replace(resolved.redirectTo)" in app_body
 
 
 def test_old_entry_points_redirect_rather_than_duplicate() -> None:
     """旧入口を残さない。二重の入口は「片方だけ直す」事故の温床。"""
-    app = (_FRONTEND / "../src/App.tsx").resolve()
-    body = app.read_text(encoding="utf-8")
+    routes_body = (_FRONTEND / "routes.ts").read_text(encoding="utf-8")
 
     # 指定事業者名簿の旧ルートは転送に置き換わっている
-    assert 'window.location.replace("/app/config#operators")' in body
-    assert '{ kind: "jpci-operators" }' not in body
+    assert 'redirectTo: "/app/config#operators"' in routes_body
+    assert '{ kind: "jpci-operators" }' not in routes_body
 
 
 def test_pir_list_route_is_bound_to_the_right_function() -> None:
