@@ -29,6 +29,7 @@
 | [content.md](02_detail/content.md) | 出力の中身の正しさ | CT-01〜16 | M13 出力の関門の登録簿 |
 | [inducement.md](02_detail/inducement.md) | 仕組みが誘う誤り（事象ニュース・台帳・総括ほか）。教師データの点検 | IN-01〜18 | M14 誘発の除去、読み比べ（再生）の手順、次の教師に入れること |
 | [inducement_steps.md](02_detail/inducement_steps.md) | 仕組みが誘う誤り（全 38 step の総点検）。切り詰めの台帳 | IS-01〜13 | — |
+| [pilot_result.md](02_detail/pilot_result.md) | 最初の試しの結果と、設計への反映 | — | — |
 | [repo.md](02_detail/repo.md) | 文書・テスト・リポジトリ | RP-01〜25 | M11 置き換えの完了の定義、M12 規律の土台 |
 | [verification.md](02_detail/verification.md) | 実験の計画（V01〜V23）。共通の決まり、停止の手順、判定ごとの動き（5.0） | — | — |
 

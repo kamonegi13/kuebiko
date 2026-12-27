@@ -472,7 +472,7 @@ cp "$(ls -t <repo>/data/backups/kuebiko_*.dump | head -1)" <外部の保存先>/
 | # | 対象 | 目安 | 戻し方 | 承認 |
 |---|---|---|---|---|
 | 1 | `docker builder prune --filter until=168h` | 36 GB | 次のビルドで作り直る | 要 (束 0-7。危険は小) |
-| 2 | `kuebiko:pre-*` を新しい 10 個にする (`docker image rm`。現在 100 タグ) | 最大約 100 GB (回収可能 121 GB の内数) | git の過去の版から再ビルド | 要 (束 0-7) |
+| 2 | `kuebiko:pre-*` を新しい 10 個にする (`docker image rm`。現在 72 タグ)（12-27 再計算） | 最大約 100 GB (回収可能 121 GB の内数) | git の過去の版から再ビルド | 要 (束 0-7) |
 | 2b | `uv cache prune` | 最大 28 GB | 次の `uv sync` で再取得 | 要 (束 0-7) |
 | 3 | `<home>/.ollama/logs/server-[0-9].log` | 0.8 GB | 戻せない (ログ) | 要 (束 0-7) |
 | 4 | 7 月の `cti_briefing_*.dump` 15 個と `pre_purge_20260914` | 2.7 GB | 先に USB へ移す | 要 |

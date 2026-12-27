@@ -219,7 +219,7 @@ def summary_caps_for(model: str) -> SummaryCaps
 `n_iocs, n_mitre, n_malware, n_tools, n_victim_orgs, n_countries, n_pmesii, n_mitre_evidence, len_mitre_evidence, len_routing_flags, len_diamond`
 - `len_routing_flags` / `len_diamond` は `len(json.dumps(x, ensure_ascii=False))`。
 - `len_mitre_evidence` は要素の JSON 化の合計字数。欄が無ければ 0。
-- `raw_chars` と `ws_ratio` は応答の生の文字列が要る。`provenance.py` に `last_response_stats()` を置き、`ProvenanceClient` では取れないので、`OllamaClient._chat_once` (:482) が `output_chars` と空白数を同じ文脈の ContextVar に置く。
+- `raw_chars` と `ws_ratio` は応答の生の文字列が要る。`provenance.py` に `last_response_stats()` を置き、`ProvenanceClient` では取れないので、`OllamaClient._chat_once` (:487) が `output_chars` と空白数を同じ文脈の ContextVar に置く。
 - `len_technical_total` は 0 固定にせず欄ごと出さない (SummaryOutput に該当欄は無い)。
 
 ### 移行の順 (1 コミットずつ)
@@ -447,7 +447,7 @@ LM-09、LM-12 の期限の一部。
 - 現状: `src/eventnews/runner.py:66` `_PROMPT_VERSION="eventnews-v6"` を :349 が使う。:524 は `_prompt_version()` を使う。切替後の generation_inputs 79 行がすべて v6 (2026-12-27)。
 - 原因: 版を旗で選ぶようにしたときに定数が残った。
 - 変更:
-  1. `runner.py` `_generation_input_data(item, selected, version)` (:338) の `version` は事象の版番号 (int)。引数 `prompt_version: str` を足し、:349 の値を `prompt_version` にする。:517 の `with repo.atomic()` の前で `pv = _prompt_version()` とし、:524 の `prompt_version=pv` と :538 の lambda の両方で使う。
+  1. `runner.py` `_generation_input_data(item, selected, version)` (:340) の `version` は事象の版番号 (int)。引数 `prompt_version: str` を足し、:349 の値を `prompt_version` にする。:517 の `with repo.atomic()` の前で `pv = _prompt_version()` とし、:524 の `prompt_version=pv` と :538 の lambda の両方で使う。
   2. `_PROMPT_VERSION` と :62-65 のコメントを削除。参照は `tests/unit/test_eventnews_sections.py:72-79` だけ (grep 済み)。
   3. そのテスト (refine.j2 の hash と v6 の固定) を LM-07 に合わせて、本番の 3 template の hash と版の対にする:
      `{"eventnews/refine_v7.j2": ("eventnews-v7", <sha>), "eventnews/refine_v8.j2": (...), "eventnews/refine_v9_slim.j2": (...)}`。版の文字列は `runner.py` の `PROMPT_VERSION_V7/V8/V9_SLIM` を import する。

@@ -209,7 +209,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 
 ## AN-05 重要度の語彙が面ごとに違う
 - 重大度・規模: HIGH・L　依存: M9, M1
-- 現状: 移行は配信ルール (M3b)・脆弱性の注目度・facet で止まっている (`docs/importance_relevance_redesign.md` 付録 A)。30 日の事象で、level 1 (S3・関連あり) なのに high でないものが 247 件 (うち公開面に出ていないもの 139 件、12-27 再集計)。
+- 現状: 移行は配信ルール (M3b)・脆弱性の注目度・facet で止まっている (`docs/importance_relevance_redesign.md` 付録 A)。30 日の事象で、level 1 (S3・関連あり) なのに high でないものが 247 件 (うち公開面に出ていないもの 156 件（12-27 再計算）)。
 - 原因: 利用側を順に移す手順 (M3) の追跡が無い。
 - 変更:
   1. `src/cti/importance_tier.py` — `effective_tier` を追加する (上の仕様)。
@@ -355,7 +355,7 @@ AN-01、02、03 (監視)、04、05、06、07、09、11 (参照)、16、17。
 
 ### AN-09a 件数の表示を事象単位にする (S)
 - 変更:
-  1. `synthesis/grounded/estimate.py:125` 付近の `Estimate` に `event_by_article: Mapping[str, str] = field(default_factory=dict)` を足し、組み立て (`stateful.py:1184` を含む `build_estimate_stateful`) で `repo.event_roots_by_article(証拠の id)` を入れる。
+  1. `synthesis/grounded/estimate.py:171` 付近の `Estimate` に `event_by_article: Mapping[str, str] = field(default_factory=dict)` を足し、組み立て (`stateful.py:1184` を含む `build_estimate_stateful`) で `repo.event_roots_by_article(証拠の id)` を入れる。
   2. `render.py:76 _source_caveat` — 「接地証拠 N 件」を「接地証拠 N 件 (M 事象)」にする。M は `count_events`。確度の計算は変えない。
   3. `ui/api/situations.py:76` — `event_count` を足す。画面は `evidence_count` の横に出す。 情勢の台帳は公開面へ書き出していない (SF-06) ので、M6 の許可木には足さない。型の契約テストが欄を挙げたときだけ `OMITTED` に書く。
 - テスト: `tests/unit/test_synthesis_render.py::test_source_caveat_reports_event_count`。

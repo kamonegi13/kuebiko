@@ -763,7 +763,7 @@ FL-02 (名簿に無い名前を文書に書けない)、FL-03、FL-04、FL-05、
 
 ### 8-4 TRANSLATE_IDENTIFIER_SLOTS と TRANSLATE_QUANTITY_SLOTS → 削除
 根拠: `data/eval/translate_prod_1212/result_slots_ident.json` で重い誤りは枠あり 31、枠なし 24 (対 199、p=0.14)。改善がない。数量の腕は 30 件を生成しただけで裁定していない。
-1. `cti/translate_slots.py` から枠の適用と旗 (l.60-85) を削除する。`find_identifier_spans` など `cti/body_translator.py:46` と化けの関門が使う関数は残す。先に `grep -n "translate_slots\." src/cti/body_translator.py` で使う名前を確かめる。
+1. `cti/translate_slots.py` から枠の適用と旗 (l.69-85) を削除する。`find_identifier_spans` など `cti/body_translator.py:46` と化けの関門が使う関数は残す。先に `grep -n "translate_slots\." src/cti/body_translator.py` で使う名前を確かめる。
 2. `cti/body_translator.py` の枠の分岐を削除する。
 3. `cti/translate_slot_verify.py` は src から import されない。削除する (`scripts` と `data/eval` の参照は評価の凍結物なので直さない)。
 4. registry、compose、`.env.example` の行を削除する。

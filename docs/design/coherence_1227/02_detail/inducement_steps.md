@@ -107,6 +107,9 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 ---
 
 ## IS-01 脆弱性の公表に攻撃手法を付けさせている
+
+> **12-27 の試しの結果で、この項目の進め方が変わった。先に [pilot_result.md](pilot_result.md) の「設計への反映」を読む。食い違うときは pilot_result.md を優先する。**
+
 - 重大度・規模: HIGH・M　依存: M8、replay の仕組み　型: I1、I6
 - 現状: summarizer_rubric v8 の `mitre_techniques` の節が「低信頼度でも候補は列挙してよい」「明示が無くても挙動が読み取れれば mapping」「公開アプリ脆弱性悪用 → T1190」と指示する。14 日の category=vulnerability で、深刻さの軸が disclosed_only の 237 件中 136 件 (57%) に T1190 が保存されている (2026-12-27)。ただしこの中には本文が悪用に触れる記事が含まれる。悪用の語が無い 181 件に絞ると 76 件 (42%)、悪用の語がある 97 件では 75 件。教師 (S の summary 884 行) は、脆弱性・注意喚起で T1190 の 46 行を全部読むと公表だけの行は約 7 行で、公表だけの行に対する付与は約 8% (3〜15%)。教師はこの癖を強くは持たない。元は指示の文と汎化。引用の関門は「引用が本文にあるか」を見るので、脆弱性の説明文を引けば通る。
 - 原因: 「後処理で絞る」前提の指示。公開版の最初のコミット b7deec8d より前の経緯は追えない。教師も同じ指示で作られている (I8)。
@@ -268,6 +271,9 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - コミット: `refactor(cti): remove the unused LLM IOC completion`
 
 ## IS-09 弱い根拠でも intent を書かせている
+
+> **12-27 の試しの結果で、この項目の進め方が変わった。先に [pilot_result.md](pilot_result.md) の「設計への反映」を読む。食い違うときは pilot_result.md を優先する。**
+
 - 重大度・規模: MEDIUM・S　依存: replay、LM-10 の版 4　型: I1、I6
 - 現状: judgment_rubric v3 の intent の節が「弱い証拠を unknown に倒さない」。14 日で値のある 1,818 件のうち low が 780 件 (43%)、high は 126 件。geopolitical は 1,177 件中 549 件に付く。画面と件数の集計は low も同じに数える。
 - 原因: 意図して入れた指示 (過剰確信だけを禁じ、弱い根拠を unknown にしない)。判断分類の rubric と軸分類の prompt の両方にある。理由の記録はこのリポジトリに無い (この指示は公開版の最初の commit から在る)。
@@ -284,6 +290,9 @@ content が担当する step (★) は、切り・上限・後処理・学習・
 - コミット: `feat(prompts): candidate judgment rubric that allows unknown intent`
 
 ## IS-10 台帳の更新で欄を必ず埋めさせる
+
+> **12-27 の試しの結果で、この項目の進め方が変わった。先に [pilot_result.md](pilot_result.md) の「設計への反映」を読む。食い違うときは pilot_result.md を優先する。**
+
 - 重大度・規模: LOW・S　依存: IS-03 と同じ replay　型: I1、I6
 - 依存の追加: AN-21 (割当の関門) が有効になった後の更新を標本にする。有効にならなかったときは、関門が落とすはずの割当を含む更新を除いて標本にする。
 - 現状: ground_incremental の「key_assumptions / missing_evidence / indicators を各 1-3 件」と「implication: 日本の防衛・運用への意味」。欄が空でも正しい道が無い (implication は空可)。indicators は予測の元になる。教師 (S の ach 155 行、全件) は 3 欄を必ず 2〜3 件で埋め (0 件・1 件の行は無い)、implication も 155/155 で非空。implication が日本に触れる 102 行のうち 78 行は新着の証拠に日本の語が無い (43 行は前回の判定にも無い)。**教師がこの行動を教えている: はい**。

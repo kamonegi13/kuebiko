@@ -110,8 +110,8 @@ main を常に緑にし、赤いまま気づかない状態をなくす。
 | `test_eventnews_tail_gate.py::test_non_empty_tail_is_not_resampled` | B 01a00bb6 | generate_draft を呼ぶ 4 test と `_FakeLLM`・`_member`・`_run` を消す。`TestTailAllEmpty` は残す。`MAX_RESAMPLES` も消す |
 | `test_eventnews_tail_gate.py::test_truncated_draft_skips_resampling` | B 01a00bb6 | generate_draft を呼ぶ 4 test と `_FakeLLM`・`_member`・`_run` を消す。`TestTailAllEmpty` は残す。`MAX_RESAMPLES` も消す |
 | `test_gate_branch_provenance_allowed_multi.py` | E | `data/mlx/s27_teacher/gate_branch/sft_quality_gate.py` が無ければ `pytest.skip(..., allow_module_level=True)` |
-| `test_gpu_b_detect_runtime.py::test_raising_arm_is_recorded_as_failure_not_empty_success` | S a35049da | `scripts/gpu_window/detect_arms.py`: 233 行の import を `decide_detect` だけにし、255-257 行の `if arm.name == "current":` の塊を消す (試行成功) |
-| `test_gpu_b_detect_runtime.py::test_timeout_is_recorded_as_failure` | S a35049da | `scripts/gpu_window/detect_arms.py`: 233 行の import を `decide_detect` だけにし、255-257 行の `if arm.name == "current":` の塊を消す (試行成功) |
+| `test_gpu_b_detect_runtime.py::test_raising_arm_is_recorded_as_failure_not_empty_success` | S a35049da | `scripts/gpu_window/detect_arms.py`: 233 行の import を `decide_detect` だけにし、254-256 行の `if arm.name == "current":` の塊を消す (試行成功) |
+| `test_gpu_b_detect_runtime.py::test_timeout_is_recorded_as_failure` | S a35049da | `scripts/gpu_window/detect_arms.py`: 233 行の import を `decide_detect` だけにし、254-256 行の `if arm.name == "current":` の塊を消す (試行成功) |
 | `test_graph_edge_records.py::test_daily_job_is_noop_when_flag_off` | B 3d68c2db | `test_daily_job_is_noop_when_flag_off` を消し、もう 1 件の `setenv(graph_edges_daily.FLAG, "1")` を消す (試行成功) |
 | `test_graph_edge_records.py::test_daily_job_writes_and_rerun_replaces` | B 3d68c2db | `test_daily_job_is_noop_when_flag_off` を消し、もう 1 件の `setenv(graph_edges_daily.FLAG, "1")` を消す (試行成功) |
 | `test_grok_link_arms.py::test_run_step_disables_local_usage_before_anything_else` | S 3d68c2db | `scripts/gpu_window/grok_link_arms.py`: 515 行の import を消し、580 行の値を `"on"` にする (試行成功)。448-449 行の import 名も M11 の script 検査で確かめる |
@@ -507,7 +507,7 @@ RP-01, 04, 05, 06, 07, 08, 09, 10, 11, 19, 20, 21。
 
 ## RP-19 大きいファイル
 - 重大度・規模: LOW・S　依存: M11 gates
-- 現状: src 29 ファイルが 800 行超。
+- 現状: src 30 ファイルが 800 行超。
 - 原因: —
 - 変更: 分割は計画しない。M12 インターフェース 6。
 - データの移行: なし

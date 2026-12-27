@@ -58,7 +58,7 @@ def family_of(endpoint: str) -> str:  # families.json を上から照合。無�
 - `family_of` が失敗したら書き出しを止める (`SystemExit`)。新しい endpoint は family を足さないと出ない。
 
 `scripts/export_mirror.py` の変更。
-- `_gate(payload, where)` (l.~470) を `_gate(payload, where, family)` にする。先頭で `projected = project(payload, ALLOW[family], family=family)` を呼び、`_DROPPED` (module の `collections.Counter`) に足してから、現行の関門 (`_strip_forbidden` 以降) を当てる。現行の禁止項目の関門は残す (二重にする)。
+- `_gate(payload, where)` (l.~447) を `_gate(payload, where, family)` にする。先頭で `projected = project(payload, ALLOW[family], family=family)` を呼び、`_DROPPED` (module の `collections.Counter`) に足してから、現行の関門 (`_strip_forbidden` 以降) を当てる。現行の禁止項目の関門は残す (二重にする)。
 - `_write(path, payload)` を `_write(path, payload, family)` にする。
 - 呼び出し元は次の全部である: REFERENCE_ENDPOINTS のループ (l.~702)、runtime-flags、channels、SCREEN_ENDPOINTS のループ、actor の 3 本、nation の 2 本、geo/country、pir の 2 本、spotlight、daily-briefs、articles.json、article detail、eventnews detail、eventnews.json、meta.json。family は endpoint 文字列から `family_of(ep)` で引く。ファイル名の family は `articles.json`・`eventnews.json`・`meta.json`・`shard:article-detail`・`shard:eventnews-detail` である。
 - **束の family**: 許可木の `shard:*-detail` は束全体の形 (`kind, shard, count, items.item…`) である。`_gate` は 1 件ずつ当てるので、投影は `ALLOW["shard:article-detail"]["items"]["item"]` を使う。`_write_shards` は投影しない。

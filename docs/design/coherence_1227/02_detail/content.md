@@ -471,7 +471,7 @@ CT-03、CT-07 (a)、CT-09、CT-12、AN-13 の G2・G3・G5〜G8 と「要 (M13)�
      - `actor_editor.apply_actor_edit` は知らない欄を残す。別名を消したときに条件だけ残るので、`alias_rules` から `aliases` と `canonical` に無い鍵を落とす処理を足す。
      - `actor_editor.move_alias` は、移す別名の条件を元から消し、先へ足す。
   4. `registry.find_all` を使う場所はすべて自動で効く: `assistant/tools.py:113`、`actor_reattribution.py:154,180`、`geo_rescue_cues.py:351`、`briefing.py:300,457`、`subject_actor.py:168`、`ingest_relevance.py:264`、`stix_from_briefing.py:218,235`、`malware_normalizer.py:241`、`point_grounding.py:81`、`search/service.py:73`、`entity_grounding.py:130,167`。
-     例外: `subject_actor.resolve` 型の完全一致 (LLM が主体の名前だけを出した場合) は条件を見ない。文脈が無いため。この入口で `alias_rules` に `requires_context` がある別名は `None` を返す。`src/cti/subject_actor.py:125` 付近の `any(n.lower() == key …)` に `and not (actor.alias_rules.get(n) and actor.alias_rules[n].requires_context)` を足す。その後の `registry.find(name_text)` は条件で落ちる。
+     例外: `subject_actor.resolve_actor_by_name` 型の完全一致 (LLM が主体の名前だけを出した場合) は条件を見ない。文脈が無いため。この入口で `alias_rules` に `requires_context` がある別名は `None` を返す。`src/cti/subject_actor.py:125` 付近の `any(n.lower() == key …)` に `and not (actor.alias_rules.get(n) and actor.alias_rules[n].requires_context)` を足す。その後の `registry.find(name_text)` は条件で落ちる。
      `src/pir/evaluator.py:180` 付近の名前の照合は、利用者が書いた PIR の主体名が相手なので変えない。
 - 変更 (b) 被害組織の裏付け: **取り下げ (5 巡目)**。本文に名前が無い組織を落とす案。
   - 12-13 以降に保存した全行で空打ちした。組織名 1,878 個のうち 52 件が当たり、全部読んだ。本当に本文に無いものは 4〜5 件 (10% 以下)。

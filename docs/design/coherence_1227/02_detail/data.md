@@ -286,7 +286,7 @@ tables:
   dedup_seen_urls:
     purpose: prod
     disposition: keep
-    retention: {current_days: 90, days: 90, column: last_seen_at, purge: custom}
+    retention: {current_days: 90, days: 90, column: last_seen, purge: custom}
     linked_flag: null
     writers: ["src/storage/repo_dedup.py::DedupMixin.filter_seen_and_touch", "src/storage/repo_dedup.py::DedupMixin.mark_url_seen"]
     readers: ["src/storage/original_title_backfill.py::_SOURCE_TITLE", "src/storage/repo_dedup.py::DedupMixin.get_seen_url"]
@@ -1051,7 +1051,7 @@ def population(
 ## DA-06 事象ニュースの日付・根拠の欄が保存で落ちる
 - 誘発の除去との関係: 誘発の除去 (IN-07 (a)) は別の列 `rows_json` に `subject` と `status` を足して保存する。本節は残る (`body_json` の `date`・`date_role` の正)。anchor はどちらも保存しない。順は本節が先。
 - 重大度・規模: MEDIUM・M　依存: M6 (書き出しの許可一覧)
-- 現状: `v8_rows.py::DiscrepancyV8.to_plain` (94-100) と `fact_anchor.py::SubjectFactItem.to_plain` (305-311) が `FactItem` の 4 欄だけを返す。`identifier_gate.py:145-200` は `FactItem(...)` を作り直すので、足した欄はここでも落ちる。
+- 現状: `v8_rows.py::DiscrepancyV8.to_plain` (94-100) と `fact_anchor.py::AnchoredFactItem.to_plain` (305-311) が `FactItem` の 4 欄だけを返す。`identifier_gate.py:145-200` は `FactItem(...)` を作り直すので、足した欄はここでも落ちる。
 - 原因: 新しい生成の形を、旧い保存の形に変換して合わせた。
 - 変更 (`FactItem` は LLM の出力の型でもあるので欄を足さない。保存用の派生型を足す):
   1. `eventnews/models.py`
