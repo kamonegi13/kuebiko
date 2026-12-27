@@ -14,7 +14,6 @@ import yaml
 from src.ops.shadow_event_sink import SHADOW_EVENT_ALLOWLIST
 from src.prompts.registry import all_specs
 from src.semantic_gates.registry import GATES
-from src.tools.flag_scan import scan_flags, scan_source
 
 ROOT = Path(__file__).resolve().parents[2]
 _STATES = {"final", "shadow", "off", "judging"}
@@ -33,8 +32,8 @@ def _load_gen_module() -> Any:
 
 
 def _collect_code_flag_names(src_root: Path) -> set[str]:
-    """src/ 配下の *_ENV / *_FLAG / ENV_* 定数・env.flag("X")・PromptSpec・GateSpec・旧 scan。"""
-    names: set[str] = set(scan_flags(src_root))
+    """src/ 配下の *_ENV / *_FLAG / ENV_* 定数・env.flag("X")・PromptSpec・GateSpec。"""
+    names: set[str] = set()
     names.update(s.env_flag for s in all_specs())
     names.update(g.mode_env for g in GATES)
 
@@ -104,14 +103,6 @@ def compose_env() -> dict[str, str | None]:
         else:
             out[key] = str(value)
     return out
-
-
-def test_scanner_reads_literals_and_env_constants() -> None:
-    source = (
-        'import os\nFOO_ENV = "FOO"\nA = os.environ.get("A", "0")\n'
-        'B = os.getenv("B")\nC = os.environ["C"]\nD = os.environ.get(FOO_ENV)\n'
-    )
-    assert scan_source(source) == {"A", "B", "C", "FOO"}
 
 
 def test_env_registry_is_generated() -> None:
