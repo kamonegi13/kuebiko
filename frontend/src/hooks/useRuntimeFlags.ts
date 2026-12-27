@@ -37,7 +37,17 @@ declare global {
   }
 }
 
+const STATIC_FLAGS: RuntimeFlags = {
+  static: true,
+  read_only: true,
+  authenticated: false,
+  auth_available: false,
+  remote_write: false,
+  public_site_origin: "",
+};
+
 function seedFlags(): RuntimeFlags | undefined {
+  if (import.meta.env.VITE_MIRROR === "1") return STATIC_FLAGS;
   if (typeof window === "undefined" || typeof window.__READ_ONLY__ !== "boolean") return undefined;
   return {
     read_only: window.__READ_ONLY__,
@@ -62,10 +72,12 @@ async function fetchRuntimeFlags(): Promise<RuntimeFlags> {
 }
 
 export function useRuntimeFlags(): RuntimeFlags {
+  const isMirror = import.meta.env.VITE_MIRROR === "1";
   const { data } = useQuery({
     queryKey: ["runtime-flags"],
     queryFn: fetchRuntimeFlags,
-    // 埋め込み seed があれば初回ペイントから確定値 (fetch は裏で整合を取るだけ)
+    enabled: !isMirror,
+    // 埋め込み seed (または静的版スタブ) があれば初回ペイントから確定値
     initialData: seedFlags,
     staleTime: Infinity,
     // ⚠ 前面復帰では**必ず**取り直す。iOS の PWA は Cloudflare Access のログインを
@@ -73,10 +85,10 @@ export function useRuntimeFlags(): RuntimeFlags {
     // 起動時 1 回の取得だと、ログイン後にオーバーレイを閉じても匿名の表示が続く
     // (2026-08-27 実測: ✕ で閉じると Tier0 に戻るだけだった)。"always" は
     // staleTime: Infinity を無視して再取得する。エンドポイントは軽量 (即答の JSON)。
-    refetchOnWindowFocus: "always",
-    refetchOnReconnect: true,
+    refetchOnWindowFocus: isMirror ? false : "always",
+    refetchOnReconnect: !isMirror,
   });
-  return data || ANONYMOUS;
+  return isMirror ? STATIC_FLAGS : data || ANONYMOUS;
 }
 
 // fullOnly (編集/操作系) ページを隠すか。readonly instance かつ未認証のときだけ隠す。

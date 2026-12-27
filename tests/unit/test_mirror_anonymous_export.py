@@ -196,10 +196,12 @@ class TestStubs:
 
     def test_runtime_flags_stub_is_all_anonymous(self) -> None:
         assert _RUNTIME_FLAGS_STUB == {
-            "read_only": False,
+            "static": True,
+            "read_only": True,
             "authenticated": False,
             "auth_available": False,
             "remote_write": False,
+            "public_site_origin": "",
         }
 
     def test_channels_stub_has_expected_shape_and_no_webhook_data(self) -> None:

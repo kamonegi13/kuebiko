@@ -162,14 +162,15 @@ SCREEN_ENDPOINTS, REFERENCE_ENDPOINTS = _load_endpoints()
 #: 日次ブリーフの本体を何本たどるか。1 本 ~77KB。
 BRIEF_DETAILS = 30
 
-#: runtime-flags の空スタブ。匿名公開では認証状態そのものが無意味 (常時未認証)
-#: なので、画面の ANONYMOUS 既定 (frontend/src/hooks/useRuntimeFlags.ts) と同じ形を
-#: 固定値で書く。稼働中の値を取得しない。
+#: runtime-flags の空スタブ。静的版 (アドバンスド公開) は初回描画から static モードとして
+#: 振る舞う (M7 / SF-10)。稼働中の値は取得しない。
 _RUNTIME_FLAGS_STUB: dict[str, Any] = {
-    "read_only": False,
+    "static": True,
+    "read_only": True,
     "authenticated": False,
     "auth_available": False,
     "remote_write": False,
+    "public_site_origin": "",
 }
 
 #: channels の空スタブ。webhook 設定・ルーティング既定は運用情報なので持たない。
