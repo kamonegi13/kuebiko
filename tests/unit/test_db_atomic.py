@@ -299,7 +299,6 @@ class TestGroupFailureIsolation:
         async def _keep(_repo: Any, _plan: Any) -> Any:
             return _plan
 
-        monkeypatch.setattr(job, "_prepare_inputs", fake_prepare)
         monkeypatch.setattr(job, "plan_for", lambda *_a, **_k: plan)
         monkeypatch.setattr("src.ui.services.one_path_live.plan_or_legacy", _keep)
         monkeypatch.setattr(job, "regenerate_pending", fake_regen)

@@ -27,10 +27,6 @@ _log = get_logger(__name__)
 #:   正しい統合をほぼ失わず被害の上限になる 60 日にした (旧 7 日は 599/1,038 で狭すぎた)。
 DEFAULT_MAX_GAP_DAYS = 60
 MAX_GAP_ENV = "EVENTNEWS_MERGE_MAX_GAP_DAYS"
-#: 1 時間あたりに作る要約埋込の上限 (1 件 ≈ 0.1 秒)。未作成は全メンバーの約半数 (3,500 件規模) で、
-#: 数時間かけて埋まる。上限を超えた分は翌時間以降に持ち越す。
-DEFAULT_EMBED_FILL_CAP = 500
-EMBED_FILL_CAP_ENV = "EVENTNEWS_MERGE_EMBED_FILL_CAP"
 
 
 #: 頻出の名前の共有を候補にする本文の近さの下限 (2026-10-02 の測定: 0.80 で 14 日 34 組承認・
@@ -98,11 +94,6 @@ def max_gap() -> timedelta | None:
     raw = os.environ.get(MAX_GAP_ENV, str(DEFAULT_MAX_GAP_DAYS)).strip()
     days = int(raw) if raw.isdigit() else DEFAULT_MAX_GAP_DAYS
     return timedelta(days=days) if days > 0 else None
-
-
-def embed_fill_cap() -> int:
-    raw = os.environ.get(EMBED_FILL_CAP_ENV, str(DEFAULT_EMBED_FILL_CAP)).strip()
-    return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_EMBED_FILL_CAP
 
 
 #: 1 経路の計画では意味を持たない設定 (flags_json の値は今の設定のままで、適用していない)。

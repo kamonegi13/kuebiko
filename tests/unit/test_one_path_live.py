@@ -131,13 +131,6 @@ def _two_events() -> tuple[dict[str, ArticleSide], job.MergePlan]:
     return sides, job.MergePlan(inputs=inputs, groups=(), org_alias={})
 
 
-def test_scope_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(one_path_live.SCOPE_ENV, "all")
-    assert one_path_live.scope() == "all"
-    monkeypatch.setenv(one_path_live.SCOPE_ENV, "bogus")
-    assert one_path_live.scope() == "merge"
-
-
 async def test_approved_pair_becomes_group_with_one_path_source(env: pytest.MonkeyPatch) -> None:
     sides, legacy = _two_events()
     _wire(env, sides, {("c", "m"): "entity", ("c", "x"): "knn"})

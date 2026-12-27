@@ -10,13 +10,11 @@
 確率が取れない組 (問いの失敗・予算切れ) は採点しない (取れた組だけで判定、取れなければ結ばず次の回へ)。
 次の場合は run 全体を今の経路に戻し、ログ ``eventnews_one_path_fallback`` に理由を出す:
 モデルが読めない / 問いのモデルが学習時と違う / この回の問いの失敗率が 50% 以上 (問うた数 5 以上)。
-範囲 (記事の範囲) は ``roundup_only_provider`` だけ。毎時の参加 (hourly) は段 2 で、この旗は触れない
-(``EVENTNEWS_ONE_PATH_SCOPE`` は読むだけで、段 1 は ``merge`` と ``all`` を区別しない)。
+範囲 (記事の範囲) は ``roundup_only_provider`` だけ。毎時の参加 (hourly) は対象外。
 """
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Mapping
 from dataclasses import replace
@@ -60,19 +58,10 @@ from src.ui.services.one_path_shadow import production_merges
 
 _log = get_logger(__name__)
 
-SCOPE_ENV = "EVENTNEWS_ONE_PATH_SCOPE"
-SCOPE_MERGE = "merge"
-SCOPE_ALL = "all"
 RECENT_HOURS = 24
 #: この回の問いの失敗率がこれ以上 (問うた数が ``FALLBACK_MIN_ASKED`` 以上) なら今の経路に戻す
 FALLBACK_FAILURE_RATE = 0.5
 FALLBACK_MIN_ASKED = 5
-
-
-def scope() -> str:
-    """``merge`` (既定) / ``all`` (段 2 で毎時の参加も 1 経路にする)。読めない値は merge。"""
-    raw = os.environ.get(SCOPE_ENV, SCOPE_MERGE).strip().lower()
-    return SCOPE_ALL if raw == SCOPE_ALL else SCOPE_MERGE
 
 
 def failure_rate_exceeded(asked: int, failed: int) -> bool:

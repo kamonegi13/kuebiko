@@ -7,17 +7,15 @@ pair ML の学習時は (a) 記事の種別を特徴に持ち、(b) 要約埋込
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any, cast
 
-import numpy as np
 import pytest
 
 from src.eventnews.merge import MIN_EDGES_BETWEEN_ITEMS
 from src.ui.services import eventnews_merge_job as job
-from tests.unit.test_eventnews_merge_job import _inputs, _member
+from tests.unit.test_eventnews_merge_job import _inputs
 
 
 class _Model:
@@ -113,86 +111,6 @@ class TestFlagSnapshot:
             "max_gap_days",
             "min_edges",
         } <= set(snap)
-
-
-class _EmbedRepo:
-    pass
-
-
-class TestFillSummaryEmbeddings:
-    def test_fills_only_missing_ones_up_to_the_cap_newest_first(self) -> None:
-        base = _inputs()
-        base = replace(base, summary_vectors={"a1": np.ones(2, dtype=np.float32)})
-        asked: list[list[str]] = []
-
-        async def fake_embed(
-            config: Any, arts: list[Any], *, repo: Any = None
-        ) -> dict[str, np.ndarray]:
-            asked.append([a.article_id for a in arts])
-            return {a.article_id: np.full(2, 0.5, dtype=np.float32) for a in arts}
-
-        out, n = asyncio.run(
-            job.fill_summary_embeddings(
-                cast(Any, _EmbedRepo()), cast(Any, None), base, cap=1, embed=fake_embed
-            )
-        )
-
-        assert n == 1
-        assert len(asked) == 1 and len(asked[0]) == 1
-        assert asked[0][0] in {"a2", "b1"}  # a1 は既にあるので頼まない
-        assert len(out.summary_vectors) == 2
-        assert len(base.summary_vectors) == 1  # 元の入力は変えない (不変)
-
-    def test_nothing_to_do_does_not_call_the_embedder(self) -> None:
-        base = _inputs()
-        base = replace(
-            base, summary_vectors={k: np.ones(2, dtype=np.float32) for k in base.members}
-        )
-
-        async def boom(*_a: Any, **_k: Any) -> dict[str, np.ndarray]:
-            raise AssertionError("called")
-
-        out, n = asyncio.run(
-            job.fill_summary_embeddings(
-                cast(Any, _EmbedRepo()), cast(Any, None), base, cap=10, embed=boom
-            )
-        )
-
-        assert n == 0 and out is base
-
-    def test_embedder_failure_is_not_fatal(self) -> None:
-        base = _inputs()
-
-        async def broken(*_a: Any, **_k: Any) -> dict[str, np.ndarray]:
-            raise RuntimeError("ollama down")
-
-        out, n = asyncio.run(
-            job.fill_summary_embeddings(
-                cast(Any, _EmbedRepo()), cast(Any, None), base, cap=10, embed=broken
-            )
-        )
-
-        assert n == 0 and out is base
-
-    def test_roundup_members_are_not_embedded(self) -> None:
-        base = _inputs()
-        members = {**base.members, "r1": replace(_member("r1"), kind="roundup")}
-        base = replace(base, members=members, item_of={**base.item_of, "r1": "i2"})
-        asked: list[str] = []
-
-        async def fake_embed(
-            config: Any, arts: list[Any], *, repo: Any = None
-        ) -> dict[str, np.ndarray]:
-            asked.extend(a.article_id for a in arts)
-            return {a.article_id: np.ones(2, dtype=np.float32) for a in arts}
-
-        asyncio.run(
-            job.fill_summary_embeddings(
-                cast(Any, _EmbedRepo()), cast(Any, None), base, cap=10, embed=fake_embed
-            )
-        )
-
-        assert "r1" not in asked
 
 
 def _plan_with_one_group() -> job.MergePlan:

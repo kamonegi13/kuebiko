@@ -350,15 +350,6 @@ flags:
   decide_by: '2027-01-15'
   decision: 12-25 以降の closure 単独 (hub を除く) 最大 30 組を Opus 2 回裁定し、本当に別 >= 80% なら 1、未満なら 0 にして closure 分岐を削除 (FL-08 8-6)
   doc: CLAUDE.md §7 (11-20)、docs/replay_prereg/shadow_flags_review_1128.md §3-3
-- name: EVENTNEWS_MERGE_EMBED_FILL_CAP
-  code_default: null
-  compose_default: null
-  prod_expected: null
-  values: str
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS
   code_default: '24'
   compose_default: ''
@@ -413,15 +404,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: EVENTNEWS_ONE_PATH_SCOPE
-  code_default: merge
-  compose_default: merge
-  prod_expected: merge
-  values: merge|all
-  state: final
-  decide_by: null
-  decision: EVENTNEWS_ONE_PATH=1 の適用範囲。merge = 統合のみ (段 1)。all = 毎時の参加も (段 2、未実装で今は merge と同じ)
-  doc: docs/eventnews_grouping_redesign.md §4
 - name: EVENTNEWS_ORG_IDENTITY
   code_default: '0'
   compose_default: shadow

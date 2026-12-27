@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
@@ -64,7 +64,6 @@ from src.ui.services.eventnews_focus_job import (
     run_focus_record,
 )
 from src.ui.services.eventnews_hourly_job import (
-    _embed_summaries,
     _entity_counts,
     _load_members,
     _load_vectors,
@@ -86,9 +85,7 @@ from src.ui.services.eventnews_merge_decisions import (
 )
 from src.ui.services.eventnews_merge_flags import (
     CLOSURE_RECHECK_ENV,
-    DEFAULT_EMBED_FILL_CAP,
     DEFAULT_MAX_GAP_DAYS,
-    EMBED_FILL_CAP_ENV,
     FREQUENT_ENTITY_MIN_COS,
     FREQUENT_RECENT_DEFAULT_GAP_HOURS,
     FREQUENT_RECENT_DEFAULT_MIN_PROBA,
@@ -96,7 +93,6 @@ from src.ui.services.eventnews_merge_flags import (
     FREQUENT_RECENT_MIN_PROBA_ENV,
     MAX_GAP_ENV,
     closure_recheck_mode,
-    embed_fill_cap,
     frequent_recent_gap,
     frequent_recent_min_proba,
     kind_of,
@@ -129,9 +125,7 @@ JOIN_SIGNAL = "retro_merge"
 
 __all__ = [
     "CLOSURE_RECHECK_ENV",
-    "DEFAULT_EMBED_FILL_CAP",
     "DEFAULT_MAX_GAP_DAYS",
-    "EMBED_FILL_CAP_ENV",
     "FREQUENT_ENTITY_MIN_COS",
     "FREQUENT_RECENT_DEFAULT_GAP_HOURS",
     "FREQUENT_RECENT_DEFAULT_MIN_PROBA",
@@ -155,8 +149,6 @@ __all__ = [
     "PairModel",
     "apply_merge_group",
     "approve_pairs",
-    "embed_fill_cap",
-    "fill_summary_embeddings",
     "load_merge_inputs",
     "max_gap",
     "merge_flag_snapshot",
@@ -369,45 +361,6 @@ def _is_roundup_pair(features: list[float]) -> bool:
     return any(features[FEATURE_NAMES.index(n)] for n in _ROUNDUP_FEATURES if n in FEATURE_NAMES)
 
 
-EmbedFn = Callable[..., Awaitable[Mapping[str, np.ndarray]]]
-
-
-async def fill_summary_embeddings(
-    repo: RunHistoryRepository,
-    config: object,
-    inputs: MergeInputs,
-    *,
-    cap: int,
-    embed: EmbedFn = _embed_summaries,
-) -> tuple[MergeInputs, int]:
-    """要約埋込が無いメンバー記事に作る (新しい記事から ``cap`` 件まで)。戻り値は (入力, 作った数)。
-
-    統合の ML は要約 cos を 2 番目に重要な特徴にするが、メンバーの約半数は未作成で本文 cos に
-    縮退していた (学習時は全件あった)。作成は毎時の段で少しずつ行う。まとめ記事は統合の候補に
-    ならないので作らない。埋込の失敗で段を止めない (入力は元のまま)。元の入力は変えない。
-    """
-    missing = [
-        m
-        for aid, m in inputs.members.items()
-        if aid not in inputs.summary_vectors and not m.is_roundup
-    ]
-    if not missing:
-        return inputs, 0
-    missing.sort(key=lambda m: m.anchor_ts, reverse=True)
-    try:
-        fresh = await embed(config, missing[:cap], repo=repo)
-    except Exception as e:  # noqa: BLE001 — 埋込基盤の不調で統合を止めない
-        _log.warning("eventnews_merge_embed_fill_failed", error=str(e)[:160])
-        return inputs, 0
-    created = {aid: v for aid, v in fresh.items() if aid not in inputs.summary_vectors}
-    if not created:
-        return inputs, 0
-    _log.info(
-        "eventnews_merge_embed_filled", created=len(created), remaining=len(missing) - len(created)
-    )
-    return replace(inputs, summary_vectors={**inputs.summary_vectors, **created}), len(created)
-
-
 def plan_for(
     repo: RunHistoryRepository,
     inputs: MergeInputs | None = None,
@@ -549,13 +502,6 @@ def apply_merge_group(
     return len(group.absorbed)
 
 
-async def _prepare_inputs(
-    repo: RunHistoryRepository, *, apply: bool
-) -> tuple[MergeInputs | None, int]:
-    """事前埋込は停止・旗撤去済 (常に None を返し ``plan_for`` が自分で読む)。"""
-    return None, 0
-
-
 def record_vetoes(repo: RunHistoryRepository, plan: MergePlan, now: datetime) -> int:
     """焦点の照合で止めた組を記録する。記録の失敗は大きく残すが統合は止めない。"""
     recorded = _record_hub_split_blocks(repo, plan, now) + record_cannot_link_blocks(
@@ -641,8 +587,7 @@ async def merge_and_regenerate(
     再生成も行わない。
     """
     started = time.monotonic()
-    prepared, filled = await _prepare_inputs(repo, apply=apply)
-    plan = plan_for(repo, prepared, strict_cannot_link=apply)
+    plan = plan_for(repo, strict_cannot_link=apply)
     plan = await one_path_live.plan_or_legacy(repo, plan)  # 失敗・失敗率超過は今の計画
     if not apply:
         return MergeOutcome(plan=plan, elapsed_seconds=round(time.monotonic() - started, 1))
@@ -703,7 +648,6 @@ async def merge_and_regenerate(
             "decisions_recorded": recorded,
             "focus_vetoes": len(plan.vetoes),
             "focus_vetoes_recorded": vetoes_recorded,
-            "summary_embeddings_filled": filled,
             "stale_regen": stale,
         },
     )

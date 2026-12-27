@@ -43,9 +43,6 @@ def _explode(*_a: Any, **_k: Any) -> Any:
 async def test_apply_uses_the_one_path_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     legacy, replaced = _plan(), _plan()
 
-    async def fake_prepare(*_a: object, **_k: object) -> tuple[None, int]:
-        return None, 0
-
     seen: list[Any] = []
 
     async def fake_one_path(repo: Any, plan: Any) -> Any:
@@ -65,7 +62,6 @@ async def test_apply_uses_the_one_path_plan(monkeypatch: pytest.MonkeyPatch) -> 
         applied.append(plan)
         return 1, 0
 
-    monkeypatch.setattr(job, "_prepare_inputs", fake_prepare)
     monkeypatch.setattr(job, "plan_for", lambda *_a, **_k: legacy)
     monkeypatch.setattr(one_path_live, "plan_or_legacy", fake_one_path)
     monkeypatch.setattr(job, "regenerate_pending", fake_regen)
@@ -87,13 +83,9 @@ async def test_dry_run_returns_one_path_plan_and_writes_nothing(
     """
     legacy, replaced = _plan(), _plan()
 
-    async def fake_prepare(*_a: object, **_k: object) -> tuple[None, int]:
-        return None, 0
-
     async def fake_one_path(repo: Any, plan: Any) -> Any:
         return replaced
 
-    monkeypatch.setattr(job, "_prepare_inputs", fake_prepare)
     monkeypatch.setattr(job, "plan_for", lambda *_a, **_k: legacy)
     monkeypatch.setattr(one_path_live, "plan_or_legacy", fake_one_path)
     monkeypatch.setattr(job, "apply_group_atomically", _explode)

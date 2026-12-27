@@ -182,10 +182,6 @@ def test_plan_for_blocks_undone_pair_only_when_there_is_one(ml: pytest.MonkeyPat
 async def test_dry_run_also_blocks(ml: pytest.MonkeyPatch) -> None:
     repo = _Repo({("I1", "I2")})
 
-    async def no_prepare(*_a: object, **_k: object) -> tuple[None, int]:
-        return None, 0
-
-    ml.setattr(job, "_prepare_inputs", no_prepare)
     ml.setattr(job, "load_merge_inputs", lambda r: _inputs())
 
     outcome = await job.merge_and_regenerate(cast(Any, repo), apply=False, regen_limit=0)
@@ -365,7 +361,6 @@ async def test_write_run_does_not_merge_when_undone_pairs_unreadable(
     def boom(*_a: object, **_k: object) -> Any:
         raise AssertionError("統合してはいけない")
 
-    ml.setattr(job, "_prepare_inputs", no_prepare)
     ml.setattr(job, "load_merge_inputs", lambda r: _inputs())
     ml.setattr(job, "regenerate_pending", regen)
     ml.setattr(job, "run_stale_regen", stale)
