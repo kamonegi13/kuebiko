@@ -23,12 +23,13 @@ _dl_mtime() {
 }
 
 # 配信の本体として動いている pid が自分以外にあるか (あれば 0)
+# Linux の bash では $(pgrep -f ...) の子プロセスが親の cmdline を引き継いで
+# 自分自身に一致するため、ps + awk で自プロセス ($$) と直接の子 (ppid==$$) を除外する。
 _dl_other_owner_running() {
-  local p
-  for p in $(pgrep -f "$DEPLOY_LOCK_OWNER_PATTERN" 2>/dev/null); do
-    [ "$p" = "$$" ] || return 0
-  done
-  return 1
+  ps -eo pid=,ppid=,args= 2>/dev/null | awk -v pat="$DEPLOY_LOCK_OWNER_PATTERN" -v self="$$" '
+    $1 != self && $2 != self && index($0, pat) > 0 { found = 1; exit 0 }
+    END { exit(found ? 0 : 1) }
+  '
 }
 
 # 古いロックなら 0、生きていれば 1。

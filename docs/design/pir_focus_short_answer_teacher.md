@@ -246,7 +246,7 @@ docs/research/llm_training/s24_plan.md・n_series_plan_v3.md)。この課題だ�
 
 ## 7. 改訂 (2026-12-10 23:5x、利用者の指摘「同じことを繰り返していないか」を受けて) — §1.1・§1.3・§3・§4 を置き換える
 
-過去 3 回の形の振り子を読み直した ([data/eval/S24b_failure_diagnosis.md](../../data/eval/S24b_failure_diagnosis.md) §A、12-10 の 2 試験):
+過去 3 回の形の振り子を読み直した (`data/eval/S24b_failure_diagnosis.md` §A、12-10 の 2 試験):
 
 | 回 | 形 | 何で負けたか |
 |---|---|---|
