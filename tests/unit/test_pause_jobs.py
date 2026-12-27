@@ -206,3 +206,63 @@ def test_pause_jobs_imports_under_system_python3() -> None:
         check=False,
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_intent_is_marked_before_toggle() -> None:
+    seen: list[list[str]] = []
+    stopped: list[str] = []
+    plan = pj.build_plan([_job("hourly-upkeep")])
+    pj._stop_all(
+        plan,
+        lambda _j, _e, _c: seen.append(list(stopped)),
+        stopped,
+        lambda: None,
+    )
+    assert seen == [["hourly-upkeep"]]
+
+
+def test_verify_stopped_and_404_resolution() -> None:
+    import urllib.error
+
+    assert pj.verify_stopped([_job("a"), _job("b", enabled=False)], ["a", "b"]) == ["a"]
+
+    def toggle(job_id: str, _enabled: bool, _confirm: bool) -> None:
+        if job_id == "gone":
+            raise urllib.error.HTTPError("u", 404, "m", None, None)  # type: ignore[arg-type]
+
+    stopped: list[str] = []
+    plan = [pj.PlanItem("gone", "stop", "x"), *pj.build_plan([_job("hourly-collect")])]
+    pj._stop_all(plan, toggle, stopped, lambda: None)
+    assert stopped == ["hourly-collect"]
+    assert pj.restore_all(["gone", "hourly-collect"], toggle, sleep=lambda _: None) == []
+
+
+def test_restore_failure_gives_distinct_exit_code(tmp_path: Path) -> None:
+    marker = tmp_path / "m.json"
+    marker.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "mode": "jobs",
+                "since_epoch": 1000,
+                "until_epoch": 5000,
+                "reason": "eval",
+                "token": "t",
+                "stopped_jobs": ["a"],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fail(_j: str, _e: bool, _c: bool) -> None:
+        raise OSError("down")
+
+    rc = pj.cmd_restore(
+        api="http://x",
+        marker=marker,
+        token="t",
+        toggle_fn=fail,
+        sleep_fn=lambda _: None,
+    )
+    assert rc == pj.EXIT_RESTORE_FAILED
+    assert json.loads(marker.read_text(encoding="utf-8"))["stopped_jobs"] == ["a"]

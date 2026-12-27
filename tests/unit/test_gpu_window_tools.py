@@ -19,70 +19,7 @@ import build_pair_input as bpi  # noqa: E402
 import day0_triage as d0  # noqa: E402
 import gpu_window_common as common  # noqa: E402
 import pair_same_input_control as psic  # noqa: E402
-import pstop  # noqa: E402
 import verify_sustained as vs  # noqa: E402
-
-
-def _job(job_id: str, enabled: bool = True, **kw: Any) -> dict[str, Any]:
-    return {"id": job_id, "enabled": enabled, **kw}
-
-
-def test_plan_stops_only_enabled_non_chain_jobs() -> None:
-    jobs = [
-        _job("hourly-collect", protection="critical"),
-        _job("hourly-upkeep", enabled=False),
-        _job("grok-briefing", chain_id="hourly-collect"),
-        _job("job-recovery-watchdog"),
-    ]
-    plan = {p.job_id: p for p in pstop.build_plan(jobs)}
-    assert plan["hourly-collect"].action == "stop" and plan["hourly-collect"].critical
-    assert plan["hourly-upkeep"].action == "skip"
-    assert plan["grok-briefing"].action == "skip"
-    assert plan["ransomware-live-ingest"].action == "skip"
-    assert plan["job-recovery-watchdog"].action == "stop"
-
-
-def test_stop_confirms_critical_and_restore_is_reverse_of_stopped_only() -> None:
-    calls: list[tuple[str, bool, bool]] = []
-    stopped: list[str] = []
-    plan = pstop.build_plan([_job("hourly-collect", protection="critical"), _job("hourly-upkeep")])
-    marks: list[int] = []
-    pstop._stop_all(plan, lambda j, e, c: calls.append((j, e, c)), stopped, lambda: marks.append(1))
-    assert calls == [("hourly-collect", False, True), ("hourly-upkeep", False, False)]
-    assert len(marks) == 2
-    calls.clear()
-    assert pstop.restore_all(stopped, lambda j, e, c: calls.append((j, e, c))) == []
-    assert calls == [("hourly-upkeep", True, False), ("hourly-collect", True, False)]
-
-
-def test_failed_stop_midway_keeps_attempted_jobs_for_restore() -> None:
-    stopped: list[str] = []
-
-    def toggle(job_id: str, enabled: bool, confirm: bool) -> None:
-        if job_id == "hourly-upkeep":
-            raise OSError("boom")
-
-    plan = pstop.build_plan([_job("hourly-collect", protection="critical"), _job("hourly-upkeep")])
-    with pytest.raises(OSError):
-        pstop._stop_all(plan, toggle, stopped, lambda: None)
-    # 試みたものは (サーバ側で適用済みかもしれないので) 戻しの対象に残す
-    assert stopped == ["hourly-collect", "hourly-upkeep"]
-
-
-def test_restore_failure_reports_ids_and_manual_commands() -> None:
-    def toggle(job_id: str, enabled: bool, confirm: bool) -> None:
-        raise OSError("down")
-
-    failed = pstop.restore_all(["a", "b"], toggle, sleep=lambda _: None, retries=2)
-    assert failed == ["b", "a"]
-    cmds = pstop.manual_restore_commands(failed, "http://x")
-    assert "jobs/b/toggle" in cmds[0] and '"enabled": true' in cmds[0]
-
-
-def test_marker_roundtrip(tmp_path: Path) -> None:
-    m = tmp_path / "m.json"
-    pstop.write_marker(m, ["a", "b"], datetime(2026, 11, 8, 15, tzinfo=common.JST))
-    assert pstop.read_marker(m) == ["a", "b"]
 
 
 def test_next_clock_rolls_to_tomorrow() -> None:
@@ -203,35 +140,6 @@ def test_per_pair_records_have_ids_and_verdicts_only(tmp_path: Path) -> None:
     assert json.loads(out.read_text().strip())["left_id"] == "a"
 
 
-def test_intent_is_marked_before_toggle() -> None:
-    seen: list[list[str]] = []
-    stopped: list[str] = []
-    plan = pstop.build_plan([_job("hourly-upkeep")])
-    pstop._stop_all(
-        plan,
-        lambda j, e, c: seen.append(list(stopped)),
-        stopped,
-        lambda: None,
-    )
-    assert seen == [["hourly-upkeep"]]
-
-
-def test_verify_stopped_and_validate_times() -> None:
-    assert pstop.verify_stopped([_job("a"), _job("b", enabled=False)], ["a", "b"]) == ["a"]
-    j = common.JST
-    now = datetime(2026, 11, 8, 10, 0, tzinfo=j)
-    ok = pstop.validate_times(
-        now, datetime(2026, 11, 8, 12, tzinfo=j), datetime(2026, 11, 8, 15, tzinfo=j)
-    )
-    assert ok is None
-    assert pstop.validate_times(
-        now, datetime(2026, 11, 8, 12, tzinfo=j), datetime(2026, 11, 9, 1, tzinfo=j)
-    )
-    assert pstop.validate_times(
-        now, datetime(2026, 11, 8, 15, tzinfo=j), datetime(2026, 11, 8, 12, tzinfo=j)
-    )
-
-
 def test_thermal_parsing_fail_closed_and_ignores_battery() -> None:
     log = (
         "2026-10-30 11:00:00 +0900 Sleep  Entering Sleep state due to "
@@ -273,56 +181,3 @@ def test_thermal_parse_error_still_appends_fail_closed_record(
     assert vs.run(args) == vs.EXIT_ERROR
     rec = json.loads(out.read_text().strip())
     assert rec["pass"] is False and rec["exit_code"] == 2
-
-
-def _http_error(code: int) -> Exception:
-    import urllib.error
-
-    return urllib.error.HTTPError("u", code, "m", None, None)  # type: ignore[arg-type]
-
-
-def test_404_is_resolved_on_stop_and_restore() -> None:
-    def toggle(job_id: str, enabled: bool, confirm: bool) -> None:
-        if job_id == "gone":
-            raise _http_error(404)
-
-    stopped: list[str] = []
-    plan = pstop.build_plan([_job("hourly-collect", protection="critical")])
-    plan = [pstop.PlanItem("gone", "stop", "x"), *plan]
-    pstop._stop_all(plan, toggle, stopped, lambda: None)
-    assert stopped == ["hourly-collect"]
-    assert pstop.restore_all(["gone", "hourly-collect"], toggle, sleep=lambda _: None) == []
-
-
-def test_marker_age() -> None:
-    now = datetime(2026, 11, 8, 12, tzinfo=common.JST)
-    fresh = {"written_at": datetime(2026, 11, 8, 10, tzinfo=common.JST).isoformat()}
-    assert pstop.marker_age_hours(fresh, now) == 2
-    assert pstop.marker_age_hours({}, now) == float("inf")
-
-
-def test_restore_failure_gives_distinct_exit_code(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import argparse
-
-    marker = tmp_path / "m.json"
-    pstop.write_marker(marker, ["a"], datetime(2026, 11, 8, 15, tzinfo=common.JST))
-
-    def fail(api: str) -> Any:
-        def toggle(j: str, e: bool, c: bool) -> None:
-            raise OSError("down")
-
-        return toggle
-
-    monkeypatch.setattr(pstop, "make_toggle", fail)
-    monkeypatch.setattr("time.sleep", lambda _: None)
-    args = argparse.Namespace(
-        api="http://x",
-        marker=str(marker),
-        restore_from_marker=True,
-        force_stale=False,
-        dry_run=False,
-    )
-    assert pstop.run(args) == pstop.EXIT_RESTORE_FAILED
-    assert pstop.read_marker(marker) == ["a"]

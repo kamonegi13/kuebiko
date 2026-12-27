@@ -136,7 +136,6 @@ module = [
     "grok_link_sample",
     "host_checks",
     "pause_jobs",
-    "pstop",
     "verify_sustained",
 ]
 ignore_missing_imports = true
