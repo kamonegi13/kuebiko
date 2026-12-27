@@ -1169,6 +1169,15 @@ flags:
   decide_by: null
   decision: 'article_scope と summary を CVE 主題判定に併用。Phase 1 層化評価後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.C)'
   doc: 'docs/design/s27_structural_gates_design_1225.md'
+- name: DENIED_DETERMINISTIC_FILL
+  code_default: shadow
+  compose_default: shadow
+  prod_expected: shadow
+  values: shadow|1|0
+  state: shadow
+  decide_by: '2027-01-17'
+  decision: '遮断記事の決定論の被害国補完 (jp_legal_form / jp_notice_title)。7 日以上かつ発火 30 件以上で誤り 4% 以下なら 1'
+  doc: 'docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow; judge_cmd=uv run python scripts/replay_denied_fill.py'
 - name: SUBJECT_HARM_GATE
   code_default: '0'
   compose_default: '0'

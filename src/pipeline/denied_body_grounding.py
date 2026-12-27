@@ -11,19 +11,29 @@
 
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
 from datetime import date
 
+from src.cti import victim_country_fill
 from src.cti.nation_gazetteer import country_mention_positions, nations_in_text
 from src.cti.taxonomy_normalizer import load_normalizer
 from src.cti.ttp_evidence import filter_by_quotes, filter_llm_techniques, limit_techniques
+from src.logging_config import get_logger
 from src.pipeline.summary import (
     TITLE_JA_MAX,
     SummaryEvidenceOutput,
     SummaryOutput,
     _has_japanese_kana,
 )
+
+_log = get_logger(__name__)
+
+#: JB-10: 遮断記事の決定論の被害国補完の旗 (shadow / 1 / 0)
+DENIED_DETERMINISTIC_FILL_ENV = "DENIED_DETERMINISTIC_FILL"
+#: JB-10: 遮断記事で適用を許す安全な規則 (org_legal_suffix / org_history は影の記録のみ)
+DENIED_SAFE_RULES: frozenset[str] = frozenset({"jp_legal_form", "jp_notice_title"})
 
 #: 取得拒否記事の軽量要約呼出の上限トークン (実測 288〜387 tok、暴走時の待ち時間を抑える)。
 DENIED_SUMMARY_MAX_TOKENS = 800
@@ -199,9 +209,66 @@ def clamp_denied_summary(
     return summary.model_copy(update=update)
 
 
+def _denied_fill_mode() -> str:
+    raw = os.environ.get(DENIED_DETERMINISTIC_FILL_ENV, "shadow").strip().lower()
+    if raw == "shadow":
+        return "shadow"
+    if raw in ("1", "on", "true", "yes"):
+        return "1"
+    if raw in ("0", "off", "false", "no"):
+        return "0"
+    return "0"
+
+
+def fill_denied_victim_country(
+    summary: SummaryOutput,
+    title: str,
+    feed_text: str,
+    country_iso: str | None,
+    country_raw: str | None,
+    *,
+    article_id: str | None = None,
+) -> tuple[str | None, str | None]:
+    """JB-10: 遮断記事の見出し+配信元概要だけから決定論で被害国を補完 (既定 shadow)。
+
+    LLM の要約 (``summary.summary``) は渡さず、配信元の概要 (``feed_text``) を使う。
+    ``org_history`` は渡さない。``DENIED_SAFE_RULES`` 以外は影の記録のみ。
+    """
+    if country_iso:
+        return country_iso, country_raw
+    mode = _denied_fill_mode()
+    if mode == "0":
+        return country_iso, country_raw
+    fill = victim_country_fill.infer_victim_country(
+        article_type=summary.article_type,
+        category=summary.category,
+        victim_orgs=summary.victim_orgs or [],
+        title=title,
+        summary=feed_text,
+        org_history=None,
+    )
+    if fill is None:
+        return country_iso, country_raw
+    safe = fill.rule in DENIED_SAFE_RULES
+    _log.info(
+        "denied_victim_fill_shadow",
+        article_id=article_id or "",
+        rule=fill.rule,
+        iso=fill.iso,
+        safe=safe,
+        mode=mode,
+    )
+    if mode == "1" and safe:
+        return fill.iso, f"{victim_country_fill.INFERRED_RAW_PREFIX}{fill.rule}"
+    return country_iso, country_raw
+
+
 __all__ = [
+    "DENIED_DETERMINISTIC_FILL_ENV",
+    "DENIED_SAFE_RULES",
     "DENIED_SUMMARY_MAX_TOKENS",
     "clamp_denied_summary",
+    "fill_denied_victim_country",
     "is_country_grounded",
     "is_date_grounded",
     "is_text_grounded",

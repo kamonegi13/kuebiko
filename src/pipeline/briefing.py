@@ -1154,6 +1154,17 @@ def _build_briefing(
         country_iso, country_raw = _fill_victim_country(
             summary, article.title or "", country_iso, country_raw, article_id=article.id
         )
+    else:
+        from src.pipeline.denied_body_grounding import fill_denied_victim_country
+
+        country_iso, country_raw = fill_denied_victim_country(
+            summary,
+            article.title or "",
+            body_text,
+            country_iso,
+            country_raw,
+            article_id=article.id,
+        )
     # 状態分離監査 2026-07-16: T 軸は廃止 (書かない)、I-infra は NISC 写像の決定論
     # フロアで補強する (決定論供給は枯れない — feed_default だけが生き残った実測の一般化)。
     merged_axes = _final_pmesii_axes(
