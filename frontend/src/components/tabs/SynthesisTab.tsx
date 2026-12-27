@@ -19,7 +19,7 @@ import { KeyEventList } from "../spotlight/KeyEventList";
 import { SectionHeading } from "../SectionHeading";
 import { Seg } from "../Shell";
 import { useHorizontalSwipe } from "../../hooks/useHorizontalSwipe";
-import { intelHref } from "../../utils/intelNav";
+import { nationHref, sirHref } from "../../utils/intelNav";
 import { vocabLabel } from "../../hooks/useVocab";
 
 export function SynthesisTab() {
@@ -204,7 +204,7 @@ export function BasisView({
           <div className="flex items-baseline justify-between gap-2 mb-2.5">
             <h4 className="m-0 text-md text-fg font-semibold tracking-tight">軸別の証拠</h4>
             <a
-              href={intelHref("pmesii")}
+              href={nationHref()}
               className="text-xs text-accent hover:text-accent-hover no-underline shrink-0"
             >
               国家情勢で軸を見る →
@@ -612,7 +612,7 @@ function SpotlightCard({
       <div className="flex items-center gap-2 mb-1.5 text-[12px]">
         <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden />
         <a
-          href={`/app/pir/${encodeURIComponent(s.pir_id)}`}
+          href={sirHref(s.pir_id)}
           className="font-semibold text-accent hover:text-accent-hover no-underline"
         >
           {s.pir_title}

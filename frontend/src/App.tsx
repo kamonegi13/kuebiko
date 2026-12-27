@@ -4,7 +4,7 @@ import { api } from "./api/client";
 import { useFilters } from "./state/filters";
 import { AppShell } from "./components/AppShell";
 import { Shell } from "./components/Shell";
-import { goToIntel, situationHref } from "./utils/intelNav";
+import { basisHref, goToIntel, nationHref, situationHref } from "./utils/intelNav";
 import { DashboardPage } from "./pages/DashboardPage";
 import { NewsPage } from "./pages/NewsPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
@@ -319,8 +319,8 @@ function IntelGraphRoute({ tab }: { tab: IntelTab }) {
       const g = (window as unknown as { _ig_gPressed?: boolean })._ig_gPressed;
       if (g) {
         // g+letter: ビュー遷移 (左 nav と同じ pathname 遷移に一本化)
-        if (e.key === "s") { e.preventDefault(); goToIntel("synthesis"); }
-        if (e.key === "p") { e.preventDefault(); goToIntel("pmesii"); }
+        if (e.key === "s") { e.preventDefault(); window.location.href = basisHref(); }
+        if (e.key === "p") { e.preventDefault(); window.location.href = nationHref(); }
         if (e.key === "t") { e.preventDefault(); goToIntel("threats"); }
         if (e.key === "o") { e.preventDefault(); goToIntel("operations"); }
       }

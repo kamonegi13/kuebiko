@@ -9,6 +9,7 @@ import { pageContainer } from "../components/Page";
 import { PirMatchTree } from "../components/PirMatchTree";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pirApi } from "../api/pir";
+import { sirHref, sirListHref } from "../utils/intelNav";
 import { spotlightApi, SPOTLIGHT_DEFAULT_PERIOD } from "../api/spotlight";
 import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
 import { formatJst, formatJstShort } from "../utils/date";
@@ -67,7 +68,7 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
         <div className="flex-1 min-w-0">
           {!embedded && (
             <div className="flex items-baseline gap-2 flex-wrap">
-              <a href="/app/pir" className="text-fg-muted text-sm no-underline hover:text-fg">← SIR 一覧</a>
+              <a href={sirListHref()} className="text-fg-muted text-sm no-underline hover:text-fg">← SIR 一覧</a>
               <span className="text-fg-subtle">/</span>
               <code className="text-[13.5px] text-fg-subtle font-mono">{pir.id}</code>
             </div>
@@ -211,8 +212,12 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
                 <span>主要イベント {latestSpotlight.key_events.length}</span>
                 <span>·</span>
                 <code className="bg-surface-2 px-1.5 py-0.5 rounded text-[12px]">{latestSpotlight.llm_model}</code>
-                <span>·</span>
-                <a href="/app/synthesis" className="text-fg-muted hover:text-accent-hover no-underline">→ Synthesis タブで全文表示</a>
+                {!embedded && (
+                  <>
+                    <span>·</span>
+                    <a href={sirHref(pir.id)} className="text-fg-muted hover:text-accent-hover no-underline">→ 脅威状況で開く</a>
+                  </>
+                )}
               </div>
             </div>
           ) : (

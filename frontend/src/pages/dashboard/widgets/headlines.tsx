@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api/client";
 import { pirApi } from "../../../api/pir";
+import { sirListHref } from "../../../utils/intelNav";
 import { WidgetCard, Loading, Empty, WidgetError, HeadlineLine, HeadlineGroup, cfgStr, cfgNum, type WidgetProps } from "../shared";
 
 export function LatestHeadlinesWidget({ config }: WidgetProps) {
@@ -48,7 +49,7 @@ function PirHeadlines({ per }: { per: number }) {
     .filter((it) => (it.headlines?.length ?? 0) > 0)
     .sort((a, b) => b.match_count_7d - a.match_count_7d);
   return (
-    <WidgetCard title="最新ヘッドライン (SIR別)" href="/app/pir" linkLabel="SIR →">
+    <WidgetCard title="最新ヘッドライン (SIR別)" href={sirListHref()} linkLabel="SIR →">
       {isError ? <WidgetError /> : !data ? <Loading /> : items.length === 0 ? (
         <Empty>直近の SIR マッチ記事がありません。</Empty>
       ) : (

@@ -9,6 +9,7 @@ import { Sidebar } from "./Sidebar";
 import { TabGroupStrip } from "./TabGroupStrip";
 import { TopBar } from "./TopBar";
 import { MirrorSwitchBar } from "./MirrorBanner";
+import { basisHref } from "../utils/intelNav";
 import { BottomTabBar } from "./BottomTabBar";
 import { CommandPalette } from "./CommandPalette";
 import { useChannelMeta } from "./channel";
@@ -94,7 +95,7 @@ export function AppShell({ pathname, children }: AppShellProps) {
     } else if (ev.type === "synthesis_ready") {
       const period = typeof p.period_type === "string" ? p.period_type : "";
       const periodLabel = vocabLabel("period_type", period);
-      pushNotification({ icon: "", title: `${periodLabel ? `${periodLabel} ` : ""}現況評価を更新`, href: "/app/intel/synthesis" });
+      pushNotification({ icon: "", title: `${periodLabel ? `${periodLabel} ` : ""}現況評価を更新`, href: basisHref() });
     } else if (ev.type === "spike_alert") {
       const name = typeof p.actor === "string" ? p.actor : typeof p.name === "string" ? p.name : "";
       pushNotification({ icon: "", title: `アクター活動が急増${name ? `: ${name}` : ""}`, href: name ? actorHref(name) : "/app/intel/threats" });

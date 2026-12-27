@@ -432,7 +432,7 @@ export function DailyBriefPage() {
                 <ul className="m-0 p-0 list-none divide-y divide-border-subtle">
                   {ctx.fired_indicators.map((f) => (
                     <li key={`${f.situation_id}-${f.indicator}`} className="px-3 py-2 text-sm leading-snug">
-                      <a href="/app/questions" className="text-fg-muted hover:text-fg no-underline">
+                      <a href="/app/threat-situation" className="text-fg-muted hover:text-fg no-underline">
                         {f.title}
                       </a>
                       <div className="mt-0.5">

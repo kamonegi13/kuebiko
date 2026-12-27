@@ -102,7 +102,7 @@ export function RunDetailPage({ runId }: { runId: number }) {
           <span className="text-fg-muted text-sm">{run.pipeline}</span>
           {run.dry_run && <span className="text-fg-subtle text-xs bg-surface-2 px-2 py-0.5 rounded">試験実行(投稿なし)</span>}
         </div>
-        <a href="/app/runs" className="text-accent text-sm hover:underline">← 実行一覧</a>
+        <a href="/app/schedule" className="text-accent text-sm hover:underline">← ジョブ管理</a>
       </div>
 
       {/* Meta */}

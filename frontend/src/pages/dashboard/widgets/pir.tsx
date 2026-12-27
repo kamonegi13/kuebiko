@@ -6,6 +6,7 @@ import { pirApi } from "../../../api/pir";
 import { spotlightApi, type SpotlightPeriod, SPOTLIGHT_DEFAULT_PERIOD } from "../../../api/spotlight";
 import { formatJstCompact } from "../../../utils/date";
 import { vocabLabel } from "../../../hooks/useVocab";
+import { sirHref, sirListHref } from "../../../utils/intelNav";
 import { WidgetCard, Loading, Empty, WidgetError, type WidgetProps } from "../shared";
 
 export function PirCoverageWidget() {
@@ -17,7 +18,7 @@ export function PirCoverageWidget() {
     return b.match_count_7d - a.match_count_7d;
   });
   return (
-    <WidgetCard title="SIR 充足 / ギャップ" href="/app/pir" linkLabel="SIR →">
+    <WidgetCard title="SIR 充足 / ギャップ" href={sirListHref()} linkLabel="SIR →">
       {isError ? <WidgetError /> : !data ? <Loading /> : sorted.length === 0 ? <Empty>SIR データなし。</Empty> : (
         <div className="space-y-0.5">
           {sorted.map((it) => {
@@ -25,7 +26,7 @@ export function PirCoverageWidget() {
             const status = it.match_count_7d === 0 ? "zero" : it.match_count_7d < 3 ? "low" : "active";
             const dotColor = status === "zero" ? "bg-warning" : status === "low" ? "bg-fg-subtle" : "bg-accent";
             return (
-              <a key={it.pir_id} href={`/app/pir/${encodeURIComponent(it.pir_id)}`}
+              <a key={it.pir_id} href={sirHref(it.pir_id)}
                 className="flex items-center gap-2 px-1 py-0.5 rounded hover:bg-surface-2 no-underline group" title={it.title}>
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-label={status} />
                 <span className="flex-1 min-w-0 truncate text-sm text-fg group-hover:text-accent-hover">{it.title}</span>
@@ -62,7 +63,7 @@ export function PirSpotlightWidget({ mobile }: WidgetProps) {
   });
   const items = data?.items ?? [];
   return (
-    <WidgetCard title={`SIR Spotlight (${vocabLabel("period_type", period)})`} href="/app/intel/synthesis" linkLabel="Synthesis →">
+    <WidgetCard title={`SIR Spotlight (${vocabLabel("period_type", period)})`} href={sirListHref()} linkLabel="SIR →">
       {isError ? <WidgetError /> : !data ? <Loading /> : items.length === 0 ? (
         <Empty>{vocabLabel("period_type", period)} の Spotlight はまだありません。</Empty>
       ) : (

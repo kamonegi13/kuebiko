@@ -8,7 +8,7 @@ import { vocabLabel } from "../../hooks/useVocab";
 import { SUBHEAD } from "../../components/headings";
 import type { PirBriefPayload, PirBriefQuestion } from "../../api/types";
 
-const QUESTIONS_PATH = "/app/questions";
+const QUESTIONS_PATH = "/app/threat-situation";
 /** これ以上証拠が来ていない問いは鮮度を警告色で出す (問いの面と同じ目安)。 */
 const STALE_DAYS = 7;
 

@@ -31,7 +31,7 @@ function DictionaryCardLoader({ actorId, onClose }: { actorId: string; onClose: 
     return (
       <div className="text-fg-muted text-sm space-y-2">
         <p className="m-0">このアクターは辞書に未収載です。</p>
-        <a href="/app/actors" className="text-accent-hover">アクター辞書を開く ↗</a>
+        <a href="/app/intel/threats?mode=table" className="text-accent-hover">アクター辞書を開く ↗</a>
       </div>
     );
   }

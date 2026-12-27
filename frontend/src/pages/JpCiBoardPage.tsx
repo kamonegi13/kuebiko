@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { pageContainer } from "../components/Page";
 import { usePersistedState } from "../utils/usePersistedState";
 import { vocabLabel } from "../hooks/useVocab";
+import { basisHref } from "../utils/intelNav";
 import {
   MATRIX_COLUMNS,
   jpciApi,
@@ -206,7 +207,7 @@ function PostureSection({ cards }: { cards: PostureCard[] }) {
     <div className="rounded-lg p-3 space-y-2">
       <div className="text-[13px] font-bold text-fg-muted flex items-center gap-2 flex-wrap">
         <span>事前配置の見立て (常設情報要求 — 台帳の確度の推移。観測データとは別の視点)</span>
-        <a href="/app/intel/synthesis" className="text-accent hover:underline font-normal">
+        <a href={basisHref()} className="text-accent hover:underline font-normal">
           台帳で検証 →
         </a>
       </div>

@@ -10,6 +10,7 @@ import { pageContainer } from "../components/Page";
 import { pirApi, type PirListItem } from "../api/pir";
 import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
 import { formatJstShort } from "../utils/date";
+import { sirHref } from "../utils/intelNav";
 import { vocabLabel } from "../hooks/useVocab";
 import { THEAD } from "../components/tableChrome";
 
@@ -103,7 +104,7 @@ function PirRow({
   pir: PirListItem;
   onSelectPir?: (pirId: string) => void;
 }) {
-  const detailUrl = `/app/pir/${encodeURIComponent(pir.id)}`;
+  const detailUrl = sirHref(pir.id);
   const handleOpen = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (onSelectPir && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
       e.preventDefault();

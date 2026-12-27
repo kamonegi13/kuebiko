@@ -17,6 +17,7 @@ import {
   Clock,
 } from "lucide-react";
 import { dashboardApi } from "../../../api/runs";
+import { nationHref } from "../../../utils/intelNav";
 import {
   overviewApi,
   type Mover,
@@ -263,7 +264,7 @@ export function ThreatPictureWidget({ config, mobile }: WidgetProps = {}) {
   const cap = mobile ? 3 : 6;
   const rows = (ms: Mover[]) => moversToRows(ms.slice(0, cap), { share: true });
   return (
-    <WidgetCard title="脅威の構成と変化 (構成比・前期比pp)" href={`${INTEL}/pmesii`} linkLabel="情勢 →">
+    <WidgetCard title="脅威の構成と変化 (構成比・前期比pp)" href={nationHref()} linkLabel="情勢 →">
       <div className="space-y-4">
         <Section title="戦術: 標的セクター (構成比%)">
           <RankBars items={rows(data.sectors)} max={100} emptyLabel="セクター観測なし" compact={mobile} />

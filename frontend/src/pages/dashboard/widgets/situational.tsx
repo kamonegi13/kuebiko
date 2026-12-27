@@ -7,8 +7,9 @@ import { dashboardApi } from "../../../api/runs";
 import { api } from "../../../api/client";
 import { formatJst, formatJstCompact } from "../../../utils/date";
 import { synthesisPeriodForWindow, useWidgetWindow } from "../overviewWindow";
+import { basisHref } from "../../../utils/intelNav";
 import {
-  INTEL, WidgetCard, WidgetShell, Loading, Empty, WidgetError, Stat, StatusBadge, HBar, cfgStr, type WidgetProps,
+  WidgetCard, WidgetShell, Loading, Empty, WidgetError, Stat, StatusBadge, HBar, cfgStr, type WidgetProps,
 } from "../shared";
 import { vocabLabel } from "../../../hooks/useVocab";
 import { TruncatedNote } from "../../../components/TruncatedNote";
@@ -200,7 +201,7 @@ export function SynthesisSectionWidget({ config }: WidgetProps) {
   const { data, isError } = useQuery({ queryKey: ["dash-synthesis", period], queryFn: () => api.synthesis(period), refetchInterval: 5 * 60_000 });
   const text = data?.latest?.[meta.field] ?? "";
   return (
-    <WidgetCard title={meta.label} href={`${INTEL}#period_type=${period}`} linkLabel="Synthesis →">
+    <WidgetCard title={meta.label} href={basisHref(period)} linkLabel="状況総括 →">
       {isError ? (
         <WidgetError />
       ) : !data || !data.has_data ? (

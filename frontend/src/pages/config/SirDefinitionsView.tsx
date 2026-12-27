@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { pirApi } from "../../api/pir";
+import { sirListHref } from "../../utils/intelNav";
 
 function fmtDate(iso: string | null): string {
   return iso ? iso.slice(0, 10) : "—";
@@ -49,7 +50,7 @@ export function SirDefinitionsView() {
             {items.length} 件{data?.version !== undefined && ` / v${data.version}`}
           </span>
           <a
-            href="/app/pir"
+            href={sirListHref()}
             className="inline-flex items-center gap-1 text-xs text-fg-muted hover:text-accent"
           >
             <ExternalLink className="h-3.5 w-3.5" />

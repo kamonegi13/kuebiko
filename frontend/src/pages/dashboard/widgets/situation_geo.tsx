@@ -18,8 +18,8 @@ import { useMapKnobs } from "../../../components/geo/mapKnobs";
 import { WidgetCard, Loading, Empty, WidgetError, cfgStr, type WidgetProps } from "../shared";
 import { useWidgetWindow } from "../overviewWindow";
 import { useDashboardSelection } from "../DashboardSelection";
+import { nationHref } from "../../../utils/intelNav";
 
-const SITU = "/app/intel/pmesii";
 const MAP = "/app/map";
 
 // ── 国家情勢 (自国 + 敵対 を凝縮、各国 攻撃者/標的/地政学) ──
@@ -36,7 +36,7 @@ export function SituationWidget({ config }: WidgetProps = {}) {
     ...nations.filter((n) => n.role === "adversary"),
   ];
   return (
-    <WidgetCard title="国家情勢" href={SITU} linkLabel="情勢 →">
+    <WidgetCard title="国家情勢" href={nationHref()} linkLabel="情勢 →">
       {isError ? (
         <WidgetError />
       ) : !data ? (
@@ -54,7 +54,7 @@ export function SituationWidget({ config }: WidgetProps = {}) {
           {rows.map((n) => (
             <a
               key={n.iso}
-              href={`${SITU}#nation=${n.iso}`}
+              href={nationHref(n.iso)}
               className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-surface-2"
             >
               <span className="min-w-0 flex-1 truncate text-fg">

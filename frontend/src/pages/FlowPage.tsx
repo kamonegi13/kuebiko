@@ -11,6 +11,7 @@ import { ImportanceV2Section } from "./flow/ImportanceV2Section";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pageContainer } from "../components/Page";
 import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { sirHref, sirListHref } from "../utils/intelNav";
 import { flowApi, type FlowPir } from "../api/flow";
 import { routingRulesApi, type PreviewResponse, type RoutingRule } from "../api/routingRules";
 import { channelsApi, type ChannelDef } from "../api/channels";
@@ -489,7 +490,7 @@ export function FlowPage() {
             <StageHeader
               title="関心 (SIR)"
               detail="インテリジェンス — クリックで編集"
-              href="/app/pir"
+              href={sirListHref()}
             />
             <div className="space-y-1.5">
               {visiblePirs.map((pir) => (
@@ -1019,7 +1020,7 @@ function PirCard({
     >
       <div className="flex items-center gap-2">
         <a
-          href={`/app/pir/${encodeURIComponent(pir.id)}`}
+          href={sirHref(pir.id)}
           onClick={(ev) => ev.stopPropagation()}
           className="min-w-0 flex-1 truncate text-xs font-medium text-fg no-underline hover:text-accent"
           title={`${pir.title} (${pir.id}) — クリックで PIR を編集`}

@@ -8,7 +8,7 @@ import { Search } from "lucide-react";
 import { pagesApi } from "../api/pages";
 import { pirApi } from "../api/pir";
 import { visibleNavFlat } from "./nav";
-import { actorHref } from "../utils/intelNav";
+import { actorHref, sirHref } from "../utils/intelNav";
 import { useRuntimeFlags, shouldHideFullOnly } from "../hooks/useRuntimeFlags";
 
 interface CmdItem {
@@ -71,7 +71,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       group: "アクター",
     }));
     const pirItems: CmdItem[] = (pirOptions ?? []).map((p) => ({
-      key: `pir:${p.id}`, label: p.title, sub: p.id, href: `/app/pir/${encodeURIComponent(p.id)}`, group: "SIR",
+      key: `pir:${p.id}`, label: p.title, sub: p.id, href: sirHref(p.id), group: "SIR",
     }));
 
     const match = (it: CmdItem) => q === "" || it.label.toLowerCase().includes(q) || (it.sub?.toLowerCase().includes(q) ?? false);

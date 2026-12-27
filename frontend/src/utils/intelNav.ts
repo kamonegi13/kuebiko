@@ -6,14 +6,30 @@
 // 同一ページ内の選択 (脅威アクタータブの actor 一覧、アクター辞書の table など) は従来どおり
 // filters の in-place 選択 / drawer を使う。ここは cross-page 遷移リンク専用。
 
-import type { Tab } from "../state/filters";
+export type ActiveIntelTab = "threats" | "operations";
 
-// ── Intel ビュー (synthesis / pmesii / threats / operations) ──
-export function intelHref(tab: Tab): string {
+// ── Intel ビュー (threats / operations) ──
+export function intelHref(tab: ActiveIntelTab): string {
   return `/app/intel/${tab}`;
 }
-export function goToIntel(tab: Tab): void {
+export function goToIntel(tab: ActiveIntelTab): void {
   window.location.href = intelHref(tab);
+}
+
+// ── 脅威状況 (旧 synthesis / pmesii / questions / pir の統合先) ──
+export function nationHref(iso?: string): string {
+  return iso ? `/app/threat-situation?nation=${encodeURIComponent(iso)}` : "/app/threat-situation";
+}
+export function basisHref(period?: "daily" | "weekly"): string {
+  return period
+    ? `/app/threat-situation?view=basis&period=${encodeURIComponent(period)}`
+    : "/app/threat-situation?view=basis";
+}
+export function sirListHref(): string {
+  return "/app/threat-situation?view=sir";
+}
+export function sirHref(id: string): string {
+  return `/app/threat-situation?view=sir&pir=${encodeURIComponent(id)}`;
 }
 
 // ── アクター ──

@@ -15,6 +15,7 @@ import { AlertTriangle, Bot, Eye, Save } from "lucide-react";
 import { pageContainer } from "../components/Page";
 import { PirMatchTree } from "../components/PirMatchTree";
 import { vocabLabel } from "../hooks/useVocab";
+import { sirHref } from "../utils/intelNav";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   pirApi,
@@ -131,7 +132,7 @@ export function PirEditPage({ pirId }: { pirId: string | null }) {
   const saveMut = useMutation({
     mutationFn: () => pirApi.save(pir, isNew),
     onSuccess: (resp) => {
-      window.location.href = `/app/pir/${encodeURIComponent(resp.id)}`;
+      window.location.href = sirHref(resp.id);
     },
     onError: (e: Error) => setSaveError(e.message),
   });
