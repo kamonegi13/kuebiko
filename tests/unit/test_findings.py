@@ -343,3 +343,50 @@ def test_collect_monitor_reports_gaps_and_zero_summaries(tmp_path: Path) -> None
     assert "collect.rss_gap" in keys
     assert "collect.chain_gap:hourly-collect" in keys
     assert "collect.zero_summaries:grok-briefing" in keys
+
+
+def test_sources_monitor_reports_fetch_error_denied_and_host_block(tmp_path: Path) -> None:
+    import json
+
+    from src.ops.monitors.sources import check_sources
+    from src.storage.records import ArticleRecord, RunRecord
+
+    repo = RunHistoryRepository(db_path=tmp_path / "sources_mon.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+
+    for _ in range(3):
+        repo.upsert_source_fetch_health(
+            [("https://dead.example/rss", "DeadFeed", False, "timeout", 0)]
+        )
+
+    rid = repo.start_run(RunRecord(started_at=now, pipeline="direct-rss-fetch", dry_run=False))
+    for i in range(3):
+        repo.add_article(
+            ArticleRecord(
+                run_id=rid,
+                article_id=f"blk-{i}",
+                title=f"t{i}",
+                url=f"https://blk.example/{i}",
+                feed_title="BlockedFeed",
+                status="posted",
+                created_at=now - timedelta(hours=2),
+            )
+        )
+        repo.update_article_body(
+            f"blk-{i}",
+            "feed summary",
+            source="feed_summary",
+            failure_reason="host_blocked",
+        )
+
+    hb_path = tmp_path / "host_block_state.json"
+    hb_path.write_text(
+        json.dumps({"blk.example": {"blocks": 3, "next_probe_at": "2026-12-28T15:00:00+00:00"}}),
+        encoding="utf-8",
+    )
+
+    findings = check_sources(repo, now, host_block_path=hb_path)
+    keys = {f.key for f in findings}
+    assert f"sources.fetch_error:{source_sid('https://dead.example/rss')}" in keys
+    assert "sources.body_unavailable:BlockedFeed" in keys
+    assert "sources.host_blocked:blk.example" in keys
