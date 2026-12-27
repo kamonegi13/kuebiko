@@ -878,7 +878,8 @@ def get_event_news(item_id: str) -> dict[str, Any]:
     if record is None:
         raise HTTPException(status_code=404, detail="not found")
     if record.merged_into:
-        raise HTTPException(status_code=404, detail=f"merged into {record.merged_into}")
+        root = repo.event_roots([item_id]).get(item_id, record.merged_into)
+        raise HTTPException(status_code=404, detail=f"merged into {root}")
     versions = repo.list_event_versions(item_id)
     latest = versions[0] if versions else None
     source_ids = getattr(latest, "source_ids", ()) if latest is not None else ()

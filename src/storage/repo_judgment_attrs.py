@@ -6,7 +6,7 @@
 
 使う列 (SSoT): ``articles.victim_country_iso`` / ``article_kinds.kind`` /
 ``article_importance_v2.severity`` (+ ``severity_basis``) /
-``event_item_members`` → 根 (``COALESCE(event_items.merged_into, item_id)``、live の事象だけ)。
+``event_item_members`` → 根 (``event_roots.item_roots`` で全段たどった live の事象だけ)。
 SQLite (dev / tests) と PostgreSQL の両方で動くよう、DISTINCT ON などは使わず Python 側で畳む。
 
 追加 (2026-11-17): 事象ニュースの見出し (``event_item_versions`` の最新版、事案の題)・手口の手がかり
@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.storage.event_roots import item_roots
+
 _CHUNK = 400
 #: 属性に使わない種別 (まとめ記事は複数の独立した事案の束で、属性が混ざる)
 EXCLUDED_KIND = "roundup"
@@ -37,16 +39,16 @@ LINK_ENTITY_TYPES = ("victim_org", "malware_family", "campaign", "actor", "cve")
 
 _SQL = """
 SELECT se.situation_id, se.article_id, ar.victim_country_iso, k.kind, v.severity, v.severity_basis,
-       se.polarity, COALESCE(i.merged_into, m.item_id) AS root, i.origin
+       se.polarity, m.item_id AS root
 FROM situation_evidence se
 LEFT JOIN articles ar ON ar.article_id = se.article_id
 LEFT JOIN article_kinds k ON k.article_id = se.article_id
 LEFT JOIN article_importance_v2 v ON v.article_id = se.article_id
 LEFT JOIN event_item_members m ON m.article_id = se.article_id
-LEFT JOIN event_items i ON i.id = m.item_id
 WHERE se.situation_id IN ({ph})
   AND se.assessed_at IS NOT NULL AND se.weak_at IS NULL AND se.added_at >= ? AND se.added_at <= ?
 """  # noqa: S608
+_ORIGIN_SQL = "SELECT id, origin FROM event_items WHERE id IN ({ph})"  # noqa: S608
 _ENTITY_SQL = (
     "SELECT article_id, entity_type, value FROM article_entities "  # noqa: S608
     "WHERE entity_type IN ('ttp', 'affected_product', 'victim_org', 'malware_family',"
@@ -125,10 +127,14 @@ def _new_acc() -> _Acc:
     return _Acc(defaultdict(set), set(), defaultdict(set), defaultdict(set), defaultdict(set))
 
 
-def _fold_main(rows: Sequence[Any]) -> dict[str, _Acc]:
+def _fold_main(
+    rows: Sequence[Any],
+    roots_map: Mapping[str, str],
+    root_origins: Mapping[str, str],
+) -> dict[str, _Acc]:
     acc: dict[str, _Acc] = {}
     for r in rows:
-        sid, article, country, kind, severity, basis, polarity, root, origin = tuple(r)
+        sid, article, country, kind, severity, basis, polarity, raw_item_id = tuple(r)
         if kind == EXCLUDED_KIND:
             continue
         art = str(article)
@@ -143,9 +149,11 @@ def _fold_main(rows: Sequence[Any]) -> dict[str, _Acc]:
             if str(polarity or "") == "supports":
                 a.support_country_articles[iso].add(art)
         a.large_magnitude = a.large_magnitude or basis == LARGE_MAGNITUDE_BASIS
-        if root and origin == _LIVE_ORIGIN:
-            a.sets["event_roots"].add(str(root))
-            a.root_articles[str(root)].add(art)
+        if raw_item_id:
+            root = roots_map.get(str(raw_item_id), str(raw_item_id))
+            if root_origins.get(root) == _LIVE_ORIGIN:
+                a.sets["event_roots"].add(root)
+                a.root_articles[root].add(art)
     return acc
 
 
@@ -221,7 +229,16 @@ class JudgmentAttrsMixin:
         """
         ids = list(dict.fromkeys(situation_ids))
         with self._connect() as conn:
-            acc = _fold_main(_chunked(conn, _SQL, ids, (since_iso(since), since_iso(until))))
+            main_rows = _chunked(conn, _SQL, ids, (since_iso(since), since_iso(until)))
+            raw_item_ids = [str(tuple(r)[7]) for r in main_rows if tuple(r)[7]]
+            roots_map = item_roots(conn, raw_item_ids)
+            root_origins = {
+                str(iid): str(orig or "")
+                for iid, orig in (
+                    tuple(r) for r in _chunked(conn, _ORIGIN_SQL, set(roots_map.values()))
+                )
+            }
+            acc = _fold_main(main_rows, roots_map, root_origins)
             articles = {x for a in acc.values() for x in a.articles}
             roots = {r for a in acc.values() for r in a.root_articles}
             entities = _entities_by_article(_chunked(conn, _ENTITY_SQL, articles))

@@ -284,3 +284,22 @@ class TestFocusInDetail:
         from src.ui.api.eventnews import get_event_news
 
         assert '"focus": focus_payload(repo, item_id)' in inspect.getsource(get_event_news)
+
+
+def test_merged_404_points_to_final_root(monkeypatch: pytest.MonkeyPatch) -> None:
+    """2 段以上統合された事象の 404 detail が最終的な根の id を指す (DA-10)。"""
+    from fastapi import HTTPException
+
+    from src.ui.api import eventnews as api
+
+    repo = SimpleNamespace(
+        get_event_item=lambda iid: SimpleNamespace(merged_into="ev-mid"),
+        event_roots=lambda ids: {"ev-leaf": "ev-root"},
+    )
+    monkeypatch.setattr(api, "_repo", lambda: repo)
+
+    with pytest.raises(HTTPException) as exc_info:
+        api.get_event_news("ev-leaf")
+
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail == "merged into ev-root"

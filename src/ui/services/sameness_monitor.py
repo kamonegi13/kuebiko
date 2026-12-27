@@ -33,7 +33,7 @@ def _latest_members(conn: Any, *, is_pg: bool) -> dict[str, str]:
             SELECT DISTINCT ON (m.article_id) m.article_id, i.id AS item_id
               FROM event_item_members m
               JOIN event_items i ON i.id = m.item_id
-             WHERE COALESCE(i.merged_into, '') = ''
+             WHERE (i.merged_into IS NULL OR i.merged_into = '')
              ORDER BY m.article_id, m.joined_at DESC
             """
         ).fetchall()
@@ -43,7 +43,7 @@ def _latest_members(conn: Any, *, is_pg: bool) -> dict[str, str]:
             SELECT m.article_id, i.id AS item_id
               FROM event_item_members m
               JOIN event_items i ON i.id = m.item_id
-             WHERE COALESCE(i.merged_into, '') = ''
+             WHERE (i.merged_into IS NULL OR i.merged_into = '')
              ORDER BY m.joined_at ASC
             """
         ).fetchall()

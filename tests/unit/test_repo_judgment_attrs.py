@@ -82,6 +82,11 @@ def test_collects_attributes_from_assessed_recent_evidence(repo: RunHistoryRepos
             " VALUES ('a1', 'S3', 'b', 'j', 'n', 's', 1, 'v', ?)",
             (NEW,),
         )
+        conn.execute(
+            "INSERT OR IGNORE INTO event_items (id, origin, first_reported_at, last_reported_at,"
+            " merged_into, created_at, updated_at) VALUES ('ev-root', 'live', ?, ?, NULL, ?, ?)",
+            (NEW, NEW, NEW, NEW),
+        )
         _event(conn, "ev-child", "a1", merged_into="ev-root")
     got = repo.get_judgment_attrs(["s1", "s-none"], since=SINCE, until=UNTIL)
     assert got == {
@@ -214,3 +219,19 @@ def test_situation_without_period_evidence_still_returns_last_evidence(
         )
     got = repo.get_judgment_attrs(["s2"], since=SINCE, until=UNTIL)
     assert got["s2"].last_evidence_at == OLD and got["s2"].event_headlines == ()
+
+
+def test_root_follows_chain(repo: RunHistoryRepository) -> None:
+    """2 段以上の統合連鎖を最後までたどり、(根, article_id) の重複を除く (DA-10)。"""
+    with repo._connect() as conn:
+        _article(conn, "a1", "JP", "breach")
+        _evidence(conn, "s1", "a1")
+        _event(conn, "ev-root", "a1", merged_into=None)
+        _event(conn, "ev-mid", "a1", merged_into="ev-root")
+        _event(conn, "ev-leaf", "a1", merged_into="ev-mid")
+        _version(conn, "ev-root", 1, "根の見出し", NEW)
+    got = repo.get_judgment_attrs(["s1"], since=SINCE, until=UNTIL)["s1"]
+    assert got.event_roots == frozenset({"ev-root"})
+    assert [(h.root, h.articles, h.headline) for h in got.event_headlines] == [
+        ("ev-root", 1, "根の見出し")
+    ]

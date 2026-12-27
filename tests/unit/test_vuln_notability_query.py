@@ -206,3 +206,40 @@ def test_infer_jp_signal_marks_official_jp_advisory_as_mentioned() -> None:
     assert _infer_jp_signal("none", "https://www.jpcert.or.jp/at/2026/at260001.html") == "mentioned"
     assert _infer_jp_signal("affected", "https://example.invalid/1") == "affected"
     assert _infer_jp_signal("none", "https://example.invalid/2") == "none"
+
+
+def test_two_hop_merged_event_counts_once(con: sqlite3.Connection) -> None:
+    """2 段以上統合された事象 (leaf→mid→root) の CVE が 1 件に束ねられ JP 伝搬も届く (DA-10)。"""
+    _article(con, "a1", "CVE-2026-1 悪用", ["CVE-2026-1"], days_ago=1, basis="exploited")
+    _article(con, "a2", "CVE-2026-2 悪用", ["CVE-2026-2"], days_ago=1, basis="exploited")
+    _article(
+        con,
+        "j1",
+        "国内で被害",
+        ["CVE-2026-1", "CVE-2026-2"],
+        days_ago=1,
+        basis="exploited",
+        jp="affected",
+    )
+    con.execute("INSERT INTO event_items VALUES ('ev-root', NULL, 1)")
+    con.execute("INSERT INTO event_items VALUES ('ev-mid', 'ev-root', 1)")
+    con.execute("INSERT INTO event_items VALUES ('ev-leaf', 'ev-mid', 1)")
+    con.execute("INSERT INTO event_item_versions VALUES ('ev-root', 1, '統合後の見出し')")
+    # leaf に a1、mid に a2、root に全記事 (統合で写された状態)
+    con.executemany(
+        "INSERT INTO event_item_members VALUES (?, ?)",
+        [
+            ("ev-leaf", "a1"),
+            ("ev-mid", "a2"),
+            ("ev-root", "a1"),
+            ("ev-root", "a2"),
+            ("ev-root", "j1"),
+        ],
+    )
+
+    out = notable_vulnerabilities(con, NOW)
+
+    assert len(out) == 1
+    assert set(out[0]["cves"]) == {"CVE-2026-1", "CVE-2026-2"}
+    assert out[0]["headline"] == "統合後の見出し"
+    assert out[0]["tier"] == "T0"

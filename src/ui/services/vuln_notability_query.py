@@ -26,6 +26,7 @@ from src.cti.vuln_notability import (
     rank,
 )
 from src.logging_config import get_logger
+from src.storage.event_roots import article_roots
 from src.storage.event_time import event_ts_dt_sql
 from src.tools import env
 
@@ -187,21 +188,6 @@ def _chunks(items: Sequence[str]) -> Iterable[Sequence[str]]:
         yield items[i : i + _IN_CHUNK]
 
 
-def _event_roots(con: Any, article_ids: Sequence[str]) -> dict[str, str]:
-    """article_id → 事象の根 (統合済みは統合先)。"""
-    out: dict[str, str] = {}
-    for chunk in _chunks(list(article_ids)):
-        marks = ",".join("?" for _ in chunk)
-        sql = (
-            "SELECT m.article_id AS article_id, COALESCE(i.merged_into, i.id) AS root "
-            "FROM event_item_members m JOIN event_items i ON i.id = m.item_id "
-            f"WHERE m.article_id IN ({marks})"
-        )
-        for r in con.execute(sql, tuple(chunk)).fetchall():
-            out[str(r["article_id"])] = str(r["root"])
-    return out
-
-
 def _headlines(con: Any, roots: Sequence[str]) -> dict[str, str]:
     out: dict[str, str] = {}
     for chunk in _chunks(list(roots)):
@@ -226,15 +212,15 @@ def _event_jp_rows(
     for chunk in _chunks(list(roots)):
         marks = ",".join("?" for _ in chunk)
         sql = (
-            f"SELECT COALESCE(i.merged_into, i.id) AS root, v.jp AS jp, {ts} AS ts "
-            "FROM event_item_members m JOIN event_items i ON i.id = m.item_id "
+            f"SELECT m.item_id AS root, v.jp AS jp, {ts} AS ts "
+            "FROM event_item_members m "
             "JOIN articles a ON a.article_id = m.article_id "
             "JOIN article_importance_v2 v ON v.article_id = m.article_id "
             "WHERE v.jp IN ('affected', 'targeted') AND a.status='posted' "
             "AND a.analysis_only IS NULL "
             "AND a.id IN (SELECT MIN(id) FROM articles WHERE status='posted' GROUP BY article_id) "
             f"AND {ts} >= datetime(?) AND {ts} < datetime(?) "
-            f"AND COALESCE(i.merged_into, i.id) IN ({marks})"
+            f"AND m.item_id IN ({marks})"
         )
         params = (since.isoformat(), until.isoformat(), *chunk)
         for r in con.execute(sql, params).fetchall():
@@ -353,7 +339,7 @@ def notable_cards_at(
         rows, get_kev_added_dates(), scopes=scopes, summaries=summaries, scope_mode=scope_mode
     )
     prepared = [_prepare(base, t) for t in times]
-    roots_all = _event_roots(con, sorted(set().union(*(p.live_ids for p in prepared))))
+    roots_all = article_roots(con, sorted(set().union(*(p.live_ids for p in prepared))))
     per_time: list[tuple[_Prepared, dict[str, str]]] = []
     for p in prepared:
         root_of_article = {a: roots_all[a] for a in p.live_ids if a in roots_all}
