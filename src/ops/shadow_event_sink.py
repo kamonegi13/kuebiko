@@ -92,7 +92,6 @@ NOT_PERSISTED: Final[Mapping[str, str]] = {
     "daily_focus_claim_gate_shadow_skipped": (
         "スキップ通知のみ (本体は daily_focus_claim_gate_shadow)"
     ),
-    "detect_ml_shadow": "専用表へ記録する経路 (DA-05 束 2-2 で撤去予定)",
     "eventnews_entity_gate_shadow": "旗が効かない (FL-07)",
     "eventnews_pair_shadow": "専用表 event_pair_shadow へ直接保存 (eval 用)",
     "kev_rederive_shadow": "専用表 kev_rederive_shadow へ直接保存 (eval 用)",

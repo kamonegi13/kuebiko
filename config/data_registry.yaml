@@ -335,8 +335,7 @@ tables:
       column: null
       purge: none
     linked_flag: DETECT_ML_PREFILTER
-    writers:
-    - src/assessment/situation_store.py::SituationStore.record_detect_shadow
+    writers: []
     readers:
     - scripts/s26_ml_gold/db.py::detect_shadow_ids
     reader_scope: scripts

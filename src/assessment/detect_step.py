@@ -155,16 +155,6 @@ async def _current(ctx: DetectContext) -> DetectDecision:
             )
         except Exception as exc:  # noqa: BLE001
             _log.warning("detect_ml_union_failed", error=type(exc).__name__)
-    try:
-        stateful._record_detect_ml_shadow(  # noqa: SLF001
-            store=ctx.store,
-            run_at=ctx.now_iso,
-            scores=dict(ctx.ml_scores),
-            kinds=dict(ctx.ml_kinds),
-            llm_opened={a for c in detected.open for a in c.article_ids},
-        )
-    except Exception as exc:  # noqa: BLE001 — shadow は本体の可用性に影響させない
-        _log.warning("detect_ml_shadow_failed", error=type(exc).__name__)
     after_union = detected
     # 束ねの関門: 別々の事案を 1 claim にまとめたら開設せず、塊ごとに書き直させる (2026-09-24)
     try:

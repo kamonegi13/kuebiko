@@ -2567,33 +2567,3 @@ def _record_detect_scores(
         _log.info("detect_score_recorded", rows=len(records))
     except Exception as exc:  # noqa: BLE001 — 記録は本体の可用性に影響させない
         _log.warning("detect_score_record_failed", error=type(exc).__name__)
-
-
-def _record_detect_ml_shadow(
-    *,
-    store: SituationStore,
-    run_at: str,
-    scores: dict[str, float],
-    kinds: dict[str, str],
-    llm_opened: set[str],
-) -> None:
-    """閾値以上の上位を detect_ml_shadow に記録する (採点無しなら何もしない)。"""
-    from src.synthesis.grounded import detect_ml
-
-    if not scores:
-        return
-    model = detect_ml.load_detect_model()
-    if model is None:
-        return
-    picks = detect_ml.shadow_select(scores, threshold=model.threshold)
-    store.record_detect_shadow(
-        run_at=run_at,
-        picks=[(aid, p, kinds.get(aid, "other"), aid in llm_opened) for aid, p in picks],
-    )
-    _log.info(
-        "detect_ml_shadow",
-        candidates=len(scores),
-        picked=len(picks),
-        overlap_with_llm=sum(aid in llm_opened for aid, _ in picks),
-        llm_opened=len(llm_opened),
-    )

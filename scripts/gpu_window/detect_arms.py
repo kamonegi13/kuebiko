@@ -176,22 +176,16 @@ def summarize_decision(
 
 @contextmanager
 def frozen_patches(window: Mapping[str, Any], counters: dict[str, int]) -> Any:
-    """合流の採点を凍結値に、ML shadow の書き込みを無効 (回数だけ計上) に差し替える。"""
+    """合流の採点を凍結値に差し替える (counters は呼び出し側の互換のため残す)。"""
     from src.assessment import detect_decompose as dd
-    from src.assessment import stateful
 
+    _ = counters
     scores, sids = dc.merge_scores_from_frozen(window)
 
     async def frozen_score(**_kw: Any) -> Any:
         return scores, sids
 
-    def no_write(**_kw: Any) -> None:
-        counters["ml_shadow_write_blocked"] += 1
-
-    with (
-        mock.patch.object(dd, "score_merge_pairs", frozen_score),
-        mock.patch.object(stateful, "_record_detect_ml_shadow", no_write),
-    ):
+    with mock.patch.object(dd, "score_merge_pairs", frozen_score):
         yield
 
 
