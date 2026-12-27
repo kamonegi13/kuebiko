@@ -1353,3 +1353,17 @@ class TestChunkTextRespectsTheLimit:
         chunks = _chunk_text(text, max_chars=500)
 
         assert "".join(chunks).replace("\n", "") == text.replace("\n", "")
+
+
+def test_footer_marks_body_unavailable() -> None:
+    """JB-10 step 5: footer includes body-unavailable label for denied articles."""
+    from discord_webhook import DiscordEmbed
+
+    pub = DiscordPublisher(webhook_url=WEBHOOK_URL)
+    embed_denied = DiscordEmbed()
+    pub._set_footer(embed_denied, _make_message(metadata={"_article_body_unavailable": True}))
+    assert "本文未取得 (見出しと配信元の概要のみ)" in str(embed_denied.footer.get("text", ""))
+
+    embed_normal = DiscordEmbed()
+    pub._set_footer(embed_normal, _make_message(metadata={}))
+    assert "本文未取得" not in str(embed_normal.footer.get("text", ""))

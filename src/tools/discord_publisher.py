@@ -983,6 +983,8 @@ class DiscordPublisher:
             prior_at = str(fi.get("prior_at_iso") or "")[:10]
             n = int(fi["prior_count"])
             bits.append(f"🔁 続報 (前報 {n} 件 · 最終 {prior_at})")
+        if message.metadata.get("_article_body_unavailable"):
+            bits.append("本文未取得 (見出しと配信元の概要のみ)")
         if run_id:
             bits.append(f"id: {str(run_id)[:32]}")
         embed.set_footer(text=" · ".join(bits))

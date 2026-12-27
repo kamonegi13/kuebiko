@@ -1365,6 +1365,8 @@ def _build_briefing(
         metadata["_linked_context"] = linked_context
     if extraction_failure_reason:
         metadata["_extraction_failure_reason"] = extraction_failure_reason
+    if extraction_failure_reason in DENIED_REASONS:
+        metadata["_article_body_unavailable"] = True
     # Phase 5J-2: 日本語訳タイトル採用ロジック (Phase 5E の改修)
     title_translated = (summary.title_ja or "").strip()
     # タイトルを持たない source (X/Grok) は ``title`` が投稿本文の先頭でしかないので、
