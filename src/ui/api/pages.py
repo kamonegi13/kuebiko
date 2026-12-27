@@ -418,6 +418,29 @@ _actors_list_cache: SwrCache[str, dict[str, Any]] = SwrCache(
 )
 
 
+def _collection_status() -> dict[str, Any]:
+    """直近の RSS 収集経過分と保守停止の期限 (JB-01 / JB-02)。失敗時は null を返す。"""
+    from src.ops.maintenance_pause import active_pause
+
+    now = datetime.now(UTC)
+    last_success_at: str | None = None
+    age_minutes: int | None = None
+    try:
+        repo = RunHistoryRepository()
+        last_dt = repo.last_successful_run_at("direct-rss-fetch")
+        if last_dt is not None:
+            last_success_at = last_dt.isoformat()
+            age_minutes = max(0, int((now - last_dt).total_seconds() // 60))
+    except Exception:  # noqa: BLE001 — health-status 全体を落とさない
+        pass
+    pause = active_pause(now)
+    return {
+        "last_success_at": last_success_at,
+        "age_minutes": age_minutes,
+        "maintenance_until": pause.until.isoformat() if pause is not None else None,
+    }
+
+
 @pages_api.get("/health-status")
 async def health_status() -> dict[str, Any]:
     """run_all_checks の結果を JSON で返す (SWR キャッシュ付き)。
@@ -429,6 +452,7 @@ async def health_status() -> dict[str, Any]:
     async def _compute() -> dict[str, Any]:
         failures = dict(write_failures.snapshot())
         end_state = _model_end_state()
+        collection = _collection_status()
         try:
             config = load_app_config()
             checks = await run_all_checks(config)
@@ -438,12 +462,14 @@ async def health_status() -> dict[str, Any]:
                 "checks": [],
                 "write_failures": failures,
                 "model_end_state": end_state,
+                "collection": collection,
             }
         return {
             "checks": [c.model_dump() for c in checks],
             "load_error": None,
             "write_failures": failures,
             "model_end_state": end_state,
+            "collection": collection,
         }
 
     return await _health_status_cache.get_or_compute("status", _compute)

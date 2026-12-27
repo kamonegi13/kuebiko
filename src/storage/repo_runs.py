@@ -549,3 +549,19 @@ class RunsMixin(RunHistoryRepositoryBase):
                     "status": str(r["status"] or ""),
                 }
         return out
+
+    def last_successful_run_at(self, pipeline: str) -> datetime | None:
+        """指定 pipeline の最新成功 run (dry_run 除く) の ``started_at`` (UTC) を返す (JB-01)。"""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT MAX(started_at) AS ts FROM runs "
+                "WHERE pipeline = ? AND status IN ('succeeded', 'partial_failure') AND dry_run = 0",
+                (pipeline,),
+            ).fetchone()
+        raw = row["ts"] if row is not None else None
+        if not raw:
+            return None
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC)
