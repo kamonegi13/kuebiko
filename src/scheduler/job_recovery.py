@@ -230,7 +230,7 @@ def _timeout_failed_since_success(
 
 
 def _timeout_retry_mode() -> str:
-    raw = env.flag("JOB_RECOVERY_TIMEOUT_RETRY", "0").strip().lower()
+    raw = env.flag("JOB_RECOVERY_TIMEOUT_RETRY", "shadow").strip().lower()
     return "shadow" if raw == "shadow" else ("on" if raw in ("1", "on", "true") else "off")
 
 

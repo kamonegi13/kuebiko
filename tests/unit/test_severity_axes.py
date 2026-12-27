@@ -12,6 +12,12 @@ import pytest
 from src.cti import severity_axes as sa
 from src.storage.run_history import RunHistoryRepository
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AXES_FROM_BODY", "0")
+
+
 _AXES = {
     "scope": "single_org",
     "impact": "data_exposure",
@@ -125,7 +131,7 @@ class TestBodyPrompt:
         assert p == sa.PROMPT.format(title="見出し", summary="要約です")
 
     def test_flag_off_classify_axes_ignores_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("AXES_FROM_BODY", raising=False)
+        monkeypatch.setenv("AXES_FROM_BODY", "0")
         seen: list[str] = []
 
         class _Recorder:
@@ -381,7 +387,7 @@ class TestAxesFromBodyWiring:
     def test_flag_off_prompt_is_byte_identical_even_with_body(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.delenv("AXES_FROM_BODY", raising=False)
+        monkeypatch.setenv("AXES_FROM_BODY", "0")
         llm = self._LLM()
         asyncio.run(sa.classify_axes(llm, "t", "s", "本文あり"))  # type: ignore[arg-type]
         assert llm.prompts == [sa.build_prompt("t", "s")]
@@ -416,7 +422,7 @@ class TestAxesFromBodyWiring:
     def test_fetch_bodies_off_returns_empty_without_db(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.delenv("AXES_FROM_BODY", raising=False)
+        monkeypatch.setenv("AXES_FROM_BODY", "0")
 
         class _NoDb:
             def _connect(self) -> None:
@@ -471,7 +477,7 @@ class TestPromptS27Body9Fields:
     def test_flag_off_summary_prompt_ignores_published(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.delenv("AXES_FROM_BODY", raising=False)
+        monkeypatch.setenv("AXES_FROM_BODY", "0")
         seen: list[str] = []
 
         class _LLM:
@@ -483,7 +489,7 @@ class TestPromptS27Body9Fields:
         assert seen == [sa.build_prompt("t", "s")]
 
     def test_fetch_published_is_noop_when_flag_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("AXES_FROM_BODY", raising=False)
+        monkeypatch.setenv("AXES_FROM_BODY", "0")
         assert sa.fetch_published(object(), ["a"]) == {}
 
     def test_ensure_axes_passes_published_as_fourth_argument(self) -> None:

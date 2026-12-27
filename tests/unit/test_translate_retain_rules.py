@@ -75,6 +75,8 @@ def test_prose_and_headings_are_not_retained(line: str) -> None:
 
 def test_mode_defaults_and_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TRANSLATE_RETAIN_LINES_V2", raising=False)
+    assert retain_lines_v2_mode() == "shadow"
+    monkeypatch.setenv("TRANSLATE_RETAIN_LINES_V2", "0")
     assert retain_lines_v2_mode() == "0"
     monkeypatch.setenv("TRANSLATE_RETAIN_LINES_V2", "shadow")
     assert retain_lines_v2_mode() == "shadow"

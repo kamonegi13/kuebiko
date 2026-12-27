@@ -75,6 +75,11 @@ class TestClaimGateEnabled:
 # ---------- apply_claim_gate ----------
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PIR_FOCUS_CLAIM_FORM", "yesno")
+
+
 class TestApplyClaimGate:
     def _pir_and_matches(self) -> tuple[Any, list[Any]]:
         pir = _make_pir()
@@ -83,7 +88,7 @@ class TestApplyClaimGate:
 
     @pytest.mark.asyncio
     async def test_flag_unset_defaults_to_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("PIR_FOCUS_CLAIM_GATE", raising=False)
+        monkeypatch.setenv("PIR_FOCUS_CLAIM_GATE", "0")
         probe = AsyncMock(side_effect=AssertionError("呼ばれないはず"))
         monkeypatch.setattr("src.digest.pir_daily_focus.probe_choice", probe)
         pir, matches = self._pir_and_matches()
@@ -352,7 +357,7 @@ class TestClaimGateShadow:
             ("1", "on"),
             ("on", "on"),
             ("0", "off"),
-            ("", "off"),
+            ("", "shadow"),
         ],
     )
     def test_mode_parsing(self, monkeypatch: pytest.MonkeyPatch, raw: str, mode: str) -> None:

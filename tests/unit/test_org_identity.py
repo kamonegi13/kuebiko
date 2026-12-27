@@ -12,14 +12,19 @@ from src.eventnews.grouping import blocked_by_different_victims, names_of_type
 from src.eventnews.models import ItemState, MemberArticle
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
+
+
 class TestMode:
     def test_default_is_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(oi.ORG_IDENTITY_ENV, raising=False)
-        assert oi.org_identity_mode() == "off"
+        assert oi.org_identity_mode() == "shadow"
 
     @pytest.mark.parametrize(
         ("raw", "expected"),
-        [("0", "off"), ("", "off"), ("shadow", "shadow"), ("1", "on"), ("bogus", "off")],
+        [("0", "off"), ("", "shadow"), ("shadow", "shadow"), ("1", "on"), ("bogus", "off")],
     )
     def test_parses_env(self, monkeypatch: pytest.MonkeyPatch, raw: str, expected: str) -> None:
         monkeypatch.setenv(oi.ORG_IDENTITY_ENV, raw)
@@ -453,7 +458,7 @@ class TestContextWindowFlag:
     def test_default_keeps_sentence_head_byte_identical(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.delenv(oi.CONTEXT_WINDOW_ENV, raising=False)
+        monkeypatch.setenv(oi.CONTEXT_WINDOW_ENV, "0")
         ctx = oi.context_sentence("見出し", _LONG_SENTENCE, "", "アルファ商事")
         assert ctx == _LONG_SENTENCE[:130]
         assert "アルファ商事" not in ctx  # 従来の欠陥 (名前が文脈から落ちる) をそのまま保つ

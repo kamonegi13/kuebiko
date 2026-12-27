@@ -42,7 +42,7 @@ SAME = DEF_CHOICES[0]
 
 def question_version() -> str:
     """``v2`` (既定) / ``v3``。読めない値は v2 (従来どおり)。"""
-    v = env.flag(QUESTION_ENV, "v2").strip().lower()
+    v = env.flag(QUESTION_ENV, "v3").strip().lower()
     return "v3" if v == "v3" else "v2"
 
 

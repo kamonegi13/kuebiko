@@ -59,7 +59,7 @@ def grounded_mode() -> Literal["off", "on", "shadow"]:
     1/true → on (新パイプラインを採用)、shadow → 旧出力は維持しつつ grounded を並走生成して
     log 比較 (品質検証用)。algorithm flag ゆえ env が適切 (ROUTING_RULES_ENGINE と同型)。
     """
-    v = env.flag(_GROUNDED_ENV, "0").strip().lower()
+    v = env.flag(_GROUNDED_ENV, "1").strip().lower()
     if v == "shadow":
         return "shadow"
     return "on" if v in ("1", "true", "yes", "on") else "off"

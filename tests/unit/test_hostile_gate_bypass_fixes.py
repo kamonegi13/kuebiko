@@ -20,6 +20,12 @@ from src.tools import hostile_fetch
 from src.ui.api import _source_proxy
 from src.ui.services import ua_health
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOSTILE_FETCH_POLICY", "shadow")
+
+
 _HOSTILE = "https://news.example.ru/list"
 _NORMAL = "https://blog.kuebiko.example/list"
 _SHELL = "<html><body><div id='root'></div></body></html>"

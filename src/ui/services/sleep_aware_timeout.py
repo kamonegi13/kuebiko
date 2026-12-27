@@ -34,7 +34,7 @@ MAX_EXTENSION_SECONDS = 6 * 3600.0
 
 
 def resolve_mode() -> Mode:
-    raw = env.flag("PIPELINE_TIMEOUT_SLEEP_AWARE", "off").strip().lower()
+    raw = env.flag("PIPELINE_TIMEOUT_SLEEP_AWARE", "shadow").strip().lower()
     if raw in ("1", "on", "true"):
         return "on"
     if raw == "shadow":

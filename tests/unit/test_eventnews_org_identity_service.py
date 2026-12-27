@@ -14,6 +14,11 @@ from src.storage.run_history import RunHistoryRepository
 from src.ui.services import eventnews_org_identity as svc
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVENTNEWS_ORG_IDENTITY", "0")
+
+
 def _article(aid: str, key: str) -> MemberArticle:
     return MemberArticle(
         article_id=aid,
@@ -88,7 +93,7 @@ async def _run(
 async def test_off_does_nothing(
     monkeypatch: pytest.MonkeyPatch, repo: RunHistoryRepository, wiring: list[str]
 ) -> None:
-    monkeypatch.delenv(oi.ORG_IDENTITY_ENV, raising=False)
+    monkeypatch.setenv(oi.ORG_IDENTITY_ENV, "0")
     new_c, _ = await _run(repo)
     assert new_c[0].entities == frozenset({("victim_org", "timescar")})
     assert wiring == []

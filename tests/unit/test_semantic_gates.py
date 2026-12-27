@@ -63,7 +63,7 @@ def test_shadow_event_is_allowlisted() -> None:
 
 
 @pytest.mark.parametrize(
-    ("raw", "mode"), [(None, "0"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), ("x", "0")]
+    ("raw", "mode"), [(None, "shadow"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), ("x", "0")]
 )
 def test_gate_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, mode: str) -> None:
     env_key = sh.SUBJECT_HARM.mode_env
@@ -82,6 +82,7 @@ def test_label_for_threshold_and_argmax() -> None:
 
 
 def test_registry_lists_only_enabled_gates(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(sh.SUBJECT_HARM.mode_env, "0")
     assert active_gates() == ()
     monkeypatch.setenv(sh.MODE_ENV, "shadow")
     assert active_gates() == (sh.SUBJECT_HARM,)
@@ -150,7 +151,10 @@ def test_store_purges_old_rows(repo: RunHistoryRepository) -> None:
 # ---------- 毎時の段 ----------
 
 
-async def test_job_skips_without_touching_db_when_flags_off() -> None:
+async def test_job_skips_without_touching_db_when_flags_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(sh.SUBJECT_HARM.mode_env, "0")
     from src.ui.services.semantic_gates_job import run_gates
 
     broken = MagicMock()

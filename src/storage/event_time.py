@@ -247,7 +247,7 @@ def llm_report_date(ts: datetime | str | None) -> str | None:
     utc では文字列の先頭 10 字を従来どおり返す。"""
     if ts is None:
         return None
-    if env.flag(REPORT_DATE_TZ_ENV, "utc").strip().lower() == "jst":
+    if env.flag(REPORT_DATE_TZ_ENV, "jst").strip().lower() == "jst":
         return report_date_jst(ts)
     if isinstance(ts, datetime):
         return ts.strftime("%Y-%m-%d")

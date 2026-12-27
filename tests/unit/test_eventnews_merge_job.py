@@ -18,6 +18,12 @@ from src.eventnews.models import ItemState, MemberArticle
 from src.storage.run_history import RunHistoryRepository
 from src.ui.services import eventnews_merge_job as job
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS", "24")
+
+
 _E = ("actor", "lazarus")
 _F = ("cve", "cve-2026-1")
 
@@ -265,4 +271,4 @@ class TestFrequentRecentFloor:
         monkeypatch.setenv("EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P", "abc")
         monkeypatch.setenv("EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS", "-3")
         assert job.frequent_recent_min_proba() == job.FREQUENT_RECENT_DEFAULT_MIN_PROBA
-        assert job.frequent_recent_gap().total_seconds() == 24 * 3600
+        assert job.frequent_recent_gap().total_seconds() == 72 * 3600

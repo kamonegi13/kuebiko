@@ -426,7 +426,7 @@ def test_gate_mode_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
         ("0", "off"),
         ("1", "on"),
         ("bogus", "shadow"),
-        ("", "shadow"),
+        ("", "ident"),
     ]:
         monkeypatch.setenv("TRANSLATE_FIDELITY_GATE", raw)
         assert fidelity_gate_mode() == expected

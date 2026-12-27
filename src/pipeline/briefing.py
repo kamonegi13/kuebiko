@@ -180,7 +180,7 @@ SUMMARY_ANALYST_NOTE_ENV = "SUMMARY_ANALYST_NOTE"
 
 def summary_analyst_note_enabled() -> bool:
     """``SUMMARY_ANALYST_NOTE`` が有効 (既定 True) かを返す。"""
-    raw = env.flag(SUMMARY_ANALYST_NOTE_ENV, "1").strip().lower()
+    raw = env.flag(SUMMARY_ANALYST_NOTE_ENV, "0").strip().lower()
     return raw not in ("0", "off", "false", "no")
 
 

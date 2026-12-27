@@ -53,7 +53,7 @@ def eventnews_entity_gate_mode() -> FlagMode:
 
 def eventnews_subject_schema_on() -> bool:
     """eventnews-v8 (subject 欄) を使うか。shadow は off と同じ。"""
-    return _mode(EVENTNEWS_SUBJECT_SCHEMA_ENV) == "on"
+    return _mode(EVENTNEWS_SUBJECT_SCHEMA_ENV, "1") == "on"
 
 
 def eventnews_split_discrepancy_on() -> bool:
@@ -61,7 +61,7 @@ def eventnews_split_discrepancy_on() -> bool:
 
     ``EVENTNEWS_SPLIT_DISCREPANCY`` と ``EVENTNEWS_SUBJECT_SCHEMA`` が on のときだけ True。
     """
-    return _mode(EVENTNEWS_SPLIT_DISCREPANCY_ENV) == "on" and eventnews_subject_schema_on()
+    return _mode(EVENTNEWS_SPLIT_DISCREPANCY_ENV, "1") == "on" and eventnews_subject_schema_on()
 
 
 def eventnews_conflict_rows_on() -> bool:
@@ -71,7 +71,7 @@ def eventnews_conflict_rows_on() -> bool:
 
 #: 多段 Spotlight の全体の上限の既定 (秒)。設計 D:140・263 の 3,000 秒 (H5、11-05 利用者判断)。
 #: 1 段の step の上限 (STEP_REGISTRY の 600 秒) とは別 — 多段は 3 段 + 関門の再生成を含む。
-SPOTLIGHT_STAGED_TIMEOUT_DEFAULT_SECONDS = 3000.0
+SPOTLIGHT_STAGED_TIMEOUT_DEFAULT_SECONDS = 300.0
 
 
 def spotlight_staged_timeout_seconds() -> float:

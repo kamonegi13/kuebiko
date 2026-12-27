@@ -115,7 +115,7 @@ _NEIGHBOR_REACH = 1
 
 def retain_lines_v2_mode() -> str:
     """``TRANSLATE_RETAIN_LINES_V2`` (0 / shadow / 1、既定 0)。未知の値は 0。"""
-    raw = env.flag(RETAIN_LINES_V2_ENV, "0").strip().lower()
+    raw = env.flag(RETAIN_LINES_V2_ENV, "shadow").strip().lower()
     if raw in ("1", "true", "on"):
         return "1"
     if raw == "shadow":

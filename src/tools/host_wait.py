@@ -46,7 +46,7 @@ Mode = Literal["0", "shadow", "1"]
 
 
 def wait_mode() -> Mode:
-    value = env.flag("HOST_WAIT", "0").strip()
+    value = env.flag("HOST_WAIT", "shadow").strip()
     if value == "1":
         return "1"
     return "shadow" if value == "shadow" else "0"

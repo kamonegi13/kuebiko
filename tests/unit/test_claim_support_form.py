@@ -57,11 +57,11 @@ def test_article_block_renumbers_bracket_head() -> None:
 
 def test_claim_form_defaults_to_yesno(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(PIR_FOCUS_CLAIM_FORM_ENV, raising=False)
-    assert claim_form() == "yesno"
+    assert claim_form() == "nli3"
     monkeypatch.setenv(PIR_FOCUS_CLAIM_FORM_ENV, "garbage")
     assert claim_form() == "yesno"
-    monkeypatch.setenv(PIR_FOCUS_CLAIM_FORM_ENV, "nli3")
-    assert claim_form() == "nli3"
+    monkeypatch.setenv(PIR_FOCUS_CLAIM_FORM_ENV, "yesno")
+    assert claim_form() == "yesno"
 
 
 def _cfg() -> Any:
@@ -90,7 +90,7 @@ async def test_nli3_scores_max_p_a_over_articles(monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.asyncio
 async def test_yesno_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(PIR_FOCUS_CLAIM_FORM_ENV, raising=False)
+    monkeypatch.setenv(PIR_FOCUS_CLAIM_FORM_ENV, "yesno")
     matches = [_make_match("a1"), _make_match("a2")]
     mock = AsyncMock(return_value={"Yes": 0.4, "No": 0.6})
     with patch("src.digest.pir_daily_focus.probe_choice", mock):
@@ -113,6 +113,6 @@ def test_nli3_threshold_is_uncalibrated_without_table_entry(
 
 
 def test_yesno_threshold_keeps_legacy_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(PIR_FOCUS_CLAIM_FORM_ENV, raising=False)
+    monkeypatch.setenv(PIR_FOCUS_CLAIM_FORM_ENV, "yesno")
     monkeypatch.setenv("PROBE_THRESHOLDS_TABLE", "0")
     assert _claim_threshold() == 0.22

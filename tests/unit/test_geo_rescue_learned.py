@@ -20,6 +20,12 @@ from src.pipeline.geo_rescue_shadow import JudgeContext
 from src.storage.repo_geo_rescue_shadow import STATUS_ERROR, STATUS_OK, GeoRescueShadowRow
 from src.storage.run_history import RunHistoryRepository
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
+
+
 EMB_DIM = 3
 
 

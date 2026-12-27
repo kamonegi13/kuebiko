@@ -34,9 +34,15 @@ from src.tools.probe_format import (
 S26R = "kuebiko-sft:s26r"
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(GEMMA4_FORMAT_ENV, "0")
+    monkeypatch.setenv("DEDUP_PAIR_PROBE_QUESTION", "v2")
+
+
 @pytest.fixture
 def flag_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(GEMMA4_FORMAT_ENV, raising=False)
+    monkeypatch.setenv(GEMMA4_FORMAT_ENV, "0")
 
 
 @pytest.fixture
@@ -170,7 +176,7 @@ def test_learned_default_path_follows_flag(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setitem(gl.MODEL_PATH_BY_FORMAT, PROBE_FORMAT_GEMMA4, g4)
     model = gl.load_model()
     assert model is not None and model.threshold == 0.3
-    monkeypatch.delenv(GEMMA4_FORMAT_ENV)
+    monkeypatch.setenv(GEMMA4_FORMAT_ENV, "0")
     model = gl.load_model()
     assert model is not None and model.threshold == 0.4
 
@@ -257,7 +263,7 @@ async def test_probe_choice_prompt_format_per_step(
     if on:
         monkeypatch.setenv(GEMMA4_FORMAT_ENV, "1")
     else:
-        monkeypatch.delenv(GEMMA4_FORMAT_ENV, raising=False)
+        monkeypatch.setenv(GEMMA4_FORMAT_ENV, "0")
     got = await dp.probe_choice(step, "質問", ("Yes", "No"), config=_Cfg())  # type: ignore[arg-type]
     assert got is not None
     gemma4 = on and step.value in GEMMA4_FORMAT_STEPS
@@ -320,7 +326,7 @@ async def test_explicit_gemma4_format_ignores_flag_and_step(
     if on:
         monkeypatch.setenv(GEMMA4_FORMAT_ENV, "1")
     else:
-        monkeypatch.delenv(GEMMA4_FORMAT_ENV, raising=False)
+        monkeypatch.setenv(GEMMA4_FORMAT_ENV, "0")
     got = await dp.probe_choice(
         Step.PAIR_JUDGE,
         "質問",

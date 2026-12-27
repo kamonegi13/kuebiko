@@ -99,7 +99,7 @@ def claim_gate_mode() -> str:
 
     ``PIR_FOCUS_CLAIM_GATE``: ``shadow`` → shadow、``1``/``true``/``on`` → on、それ以外 → off。
     """
-    raw = env.flag(PIR_FOCUS_CLAIM_GATE_FLAG_ENV, "0").strip().lower()
+    raw = env.flag(PIR_FOCUS_CLAIM_GATE_FLAG_ENV, "shadow").strip().lower()
     if raw == "shadow":
         return "shadow"
     if raw in ("1", "true", "on"):

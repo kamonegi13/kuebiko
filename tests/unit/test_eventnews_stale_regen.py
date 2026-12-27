@@ -63,7 +63,9 @@ class TestRule:
         monkeypatch.setenv(sr.MIN_NEW_ENV, raw)
         assert sr.min_new_members() == expect
 
-    @pytest.mark.parametrize(("raw", "expect"), [("", "0"), ("bogus", "0"), ("shadow", "shadow")])
+    @pytest.mark.parametrize(
+        ("raw", "expect"), [("", "shadow"), ("0", "0"), ("bogus", "0"), ("shadow", "shadow")]
+    )
     def test_mode(self, monkeypatch: pytest.MonkeyPatch, raw: str, expect: str) -> None:
         monkeypatch.setenv(sr.MODE_ENV, raw)
         assert sr.mode() == expect

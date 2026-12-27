@@ -117,7 +117,7 @@ _UNDATED_BASES = frozenset({None, "relative"})
 
 
 def source_rule_mode() -> str:
-    raw = env.flag(SOURCE_RULE_ENV, "0").strip().lower()
+    raw = env.flag(SOURCE_RULE_ENV, "1").strip().lower()
     return raw if raw in ("shadow", "1") else "0"
 
 

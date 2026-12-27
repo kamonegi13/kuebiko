@@ -36,7 +36,7 @@ class FloorResult:
 
 
 def mode() -> str:
-    v = env.flag(MODE_ENV, "0").strip().lower()
+    v = env.flag(MODE_ENV, "shadow").strip().lower()
     return v if v in ("shadow", "1") else "0"
 
 

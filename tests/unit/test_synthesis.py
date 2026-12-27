@@ -33,6 +33,12 @@ from src.synthesis.runner import run_status_synthesis
 from src.tools.llm_client import LLMClient, LLMResponse
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SYNTHESIS_GROUNDED", "0")
+    monkeypatch.setenv("SYNTHESIS_STATE", "0")
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> RunHistoryRepository:
     return RunHistoryRepository(db_path=tmp_path / "syn.db")

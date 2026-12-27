@@ -799,7 +799,7 @@ def invalidate_model_tiers_cache() -> None:
 
 
 def _flag_on(env_name: str) -> bool:
-    return env.flag(env_name, "0").strip() in ("1", "true", "True")
+    return env.flag(env_name, "1").strip() in ("1", "true", "True")
 
 
 def _check_resident(

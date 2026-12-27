@@ -130,7 +130,7 @@ def _count_failure(exc: BaseException) -> None:
 
 def sink_enabled() -> bool:
     """旗が on で、書き込みのない instance (READ_ONLY=1) でもないか。"""
-    if env.flag(SHADOW_EVENT_SINK_ENV, "0").strip().lower() not in _ON_VALUES:
+    if env.flag(SHADOW_EVENT_SINK_ENV, "1").strip().lower() not in _ON_VALUES:
         return False
     return env.flag("READ_ONLY", "0").strip().lower() not in _ON_VALUES
 

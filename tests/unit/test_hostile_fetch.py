@@ -41,7 +41,7 @@ def _clean_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 class TestModes:
     def test_default_is_shadow(self) -> None:
-        assert hf.policy_mode() == "shadow"
+        assert hf.policy_mode() == "on"
 
     @pytest.mark.parametrize(
         ("raw", "expected"),
@@ -214,7 +214,10 @@ class TestStagedGetShadow:
     """shadow (既定): 分類はするが挙動は不変。"""
 
     @pytest.mark.asyncio
-    async def test_hostile_host_still_gets_bot_ua_in_shadow(self) -> None:
+    async def test_hostile_host_still_gets_bot_ua_in_shadow(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(hf.ENV_POLICY, "shadow")
         log: list[httpx.Request] = []
         async with httpx.AsyncClient(transport=_recording_transport(log, {})) as c:
             _resp, stage = await staged_get(
@@ -429,6 +432,7 @@ class TestPlaywrightGuard:
     def test_not_skipped_in_shadow_but_skipped_when_paused(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setenv(hf.ENV_POLICY, "shadow")
         assert not hf.should_skip_playwright("https://news.example.ru/a")
         monkeypatch.setenv(hf.ENV_PAUSE, "1")
         assert hf.should_skip_playwright("https://news.example.ru/a")

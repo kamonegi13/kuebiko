@@ -69,6 +69,8 @@ def _ok(url: str, text: str = _LONG) -> ExtractionResult:
 
 def test_mode_defaults_to_shadow_and_rejects_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GROK_LINK_FETCH", raising=False)
+    assert link_fetch_mode() == "on"
+    monkeypatch.setenv("GROK_LINK_FETCH", "shadow")
     assert link_fetch_mode() == "shadow"
     monkeypatch.setenv("GROK_LINK_FETCH", "on")
     assert link_fetch_mode() == "on"

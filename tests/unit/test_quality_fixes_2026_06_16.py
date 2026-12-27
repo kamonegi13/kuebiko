@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Literal
 
+import pytest
+
 from src.cti.actor_normalizer import ActorAlias
 from src.cti.ioc_extractor import filter_benign
 from src.cti.taxonomy_normalizer import load_normalizer
@@ -18,6 +20,11 @@ from src.storage.run_history import RunHistoryRepository
 from src.tools.article_model import Article
 from src.tools.discord_publisher import BriefingMessage
 from src.tools.embedding_client import EmbeddingClient, EmbeddingResponse
+
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEDUP_CLUSTER_SKIP", "1")
 
 
 # ───────── R-A: アクター帰属 context gating ─────────

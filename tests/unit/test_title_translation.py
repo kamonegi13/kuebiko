@@ -12,6 +12,11 @@ from src.tools.chinese_text import looks_chinese
 from src.tools.llm_client import LLMResponse
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "0")
+
+
 class TestLooksChinese:
     @pytest.mark.parametrize(
         "title",
@@ -76,7 +81,7 @@ class TestEnsureJapaneseTitle:
     async def test_flag_off_leaves_title_and_does_not_call_llm(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.delenv("TITLE_ZH_RETRY", raising=False)
+        monkeypatch.setenv("TITLE_ZH_RETRY", "0")
         llm = _FakeLLM("JAXA のサイトが侵害され 2,000 件の認証情報が流出")
         assert await _run(self.ZH, llm) == self.ZH
         assert llm.calls == 0

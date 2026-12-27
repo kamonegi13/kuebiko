@@ -33,6 +33,13 @@ from src.tools.model_tiers import Step
 from src.tools.n20_flags import eventnews_split_discrepancy_on
 from src.tools.task_prefix import with_task_prefix
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "0")
+    monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", "0")
+
+
 BODY_A = (
     "Acme Corp disclosed CVE-2026-11111 on May 2. "
     "About 1,200 customers were affected according to Example News."
@@ -69,8 +76,8 @@ def _member(
 
 
 def test_split_flag_requires_subject(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("EVENTNEWS_SUBJECT_SCHEMA", raising=False)
-    monkeypatch.delenv("EVENTNEWS_SPLIT_DISCREPANCY", raising=False)
+    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "0")
+    monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", "0")
     assert eventnews_split_discrepancy_on() is False
     assert _template_name() == "eventnews/refine_v7.j2"
 

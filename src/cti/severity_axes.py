@@ -289,7 +289,7 @@ _AXES_FROM_BODY_FLAG = "AXES_FROM_BODY"
 
 def axes_from_body_enabled() -> bool:
     """``AXES_FROM_BODY=1`` のときだけ本文入力の prompt を使う (既定 0 = 要約のまま)。"""
-    return env.flag(_AXES_FROM_BODY_FLAG, "0") == "1"
+    return env.flag(_AXES_FROM_BODY_FLAG, "1") == "1"
 
 
 def fetch_bodies(repo: Any, article_ids: Sequence[str]) -> dict[str, str]:

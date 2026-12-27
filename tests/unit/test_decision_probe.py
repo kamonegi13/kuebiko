@@ -191,7 +191,7 @@ class TestJsonBiasedPrompt:
         )
         assert "<start_of_turn>" not in prompt
 
-    @pytest.mark.parametrize("value", ["0", "", "true", "yes", "2"])
+    @pytest.mark.parametrize("value", ["0", "true", "yes", "2"])
     def test_flag_only_exact_one_enables(self, monkeypatch: pytest.MonkeyPatch, value: str) -> None:
         monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", value)
         assert gemma4_format_enabled() is False

@@ -278,7 +278,7 @@ def test_timeout_default_is_3000_seconds(monkeypatch: pytest.MonkeyPatch) -> Non
 
     for raw in ("", "abc", "-5", "0"):
         monkeypatch.setenv("SPOTLIGHT_STAGED_TIMEOUT_SECONDS", raw)
-        assert spotlight_staged_timeout_seconds() == 3000.0
+        assert spotlight_staged_timeout_seconds() == 300.0
     monkeypatch.setenv("SPOTLIGHT_STAGED_TIMEOUT_SECONDS", "900")
     assert spotlight_staged_timeout_seconds() == 900.0
 

@@ -9,6 +9,11 @@ import pytest
 from src.pipeline import geo_rescue_judge as gj
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
+
+
 def _res(p: float, threshold: float) -> gj.GeoJudgeResult:
     return gj.GeoJudgeResult(
         cues=("nation:RU",), p_watched_action=p, p_allied_response=0.0, threshold=threshold

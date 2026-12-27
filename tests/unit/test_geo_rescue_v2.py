@@ -20,6 +20,12 @@ from src.pipeline.geo_rescue_judge import (
 from src.tools.article_model import Article
 from src.tools.article_triage import ArticleTriage, TriageDecision
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
+
+
 KEEP = {"medium", "high"}
 _GEO_TITLE = "Russia navy drills near Baltic"  # A〜C の手掛かりあり
 _CYBER_TITLE = "National cyber strategy published by ministry"  # D の手掛かりのみ

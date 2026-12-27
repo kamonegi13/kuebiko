@@ -380,7 +380,7 @@ def geo_rescue_mode() -> str:
     残す。DB では status='posted' / posted_channel=NULL / articles.analysis_only='geo_rescue'。
     地政学は PIR/SIR 評価の文脈・根拠として欲しいが、配信はしない (利用者判断 10-30)。
     """
-    raw = env.flag(_GEO_RESCUE_MODE_ENV, "deliver").strip().lower()
+    raw = env.flag(_GEO_RESCUE_MODE_ENV, "analysis").strip().lower()
     return "analysis" if raw == "analysis" else "deliver"
 
 
@@ -588,7 +588,7 @@ DEDUP_CLUSTER_SKIP_ENV = "DEDUP_CLUSTER_SKIP"
 
 def cluster_skip_enabled() -> bool:
     """入口の ``cluster`` 帯スキップを行うか (既定 1 = 従来、0 = 下流の本文ベース重複へ流す)。"""
-    return env.flag(DEDUP_CLUSTER_SKIP_ENV, "1").strip().lower() not in (
+    return env.flag(DEDUP_CLUSTER_SKIP_ENV, "0").strip().lower() not in (
         "0",
         "off",
         "false",

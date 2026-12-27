@@ -38,7 +38,7 @@ FORMAT_KEY_SUFFIX: dict[str, str] = {PROBE_FORMAT_GEMMA3: "", PROBE_FORMAT_GEMMA
 
 def gemma4_format_enabled() -> bool:
     """``DECISION_PROBE_GEMMA4_FORMAT`` が ``1`` か (呼ぶたびに読む)。"""
-    return env.flag(GEMMA4_FORMAT_ENV, "0").strip() == "1"
+    return env.flag(GEMMA4_FORMAT_ENV, "1").strip() == "1"
 
 
 def current_probe_format() -> str:

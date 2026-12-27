@@ -14,6 +14,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODEL_REGISTRY_ENFORCE", "0")
+    monkeypatch.setenv("MODEL_RESIDENT_ENFORCE", "0")
+
+
 def _init_git(root: Path) -> None:
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(

@@ -10,6 +10,13 @@ from src.tools import emergency_fallback as ef
 from src.tools.model_registry import RESIDENT_SLOTS
 from src.tools.model_tiers import validate_model_tiers
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODEL_REGISTRY_ENFORCE", "0")
+    monkeypatch.setenv("MODEL_RESIDENT_ENFORCE", "0")
+
+
 _S = RESIDENT_SLOTS["S"]
 _N = RESIDENT_SLOTS["N"]
 _EMERGENCY = "gemma4:26b"
@@ -81,8 +88,8 @@ def test_enforce_allows_emergency_in_fallback_key(monkeypatch: pytest.MonkeyPatc
 
 
 def test_warning_mode_accepts_out_of_slot_models(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("MODEL_RESIDENT_ENFORCE", raising=False)
-    monkeypatch.delenv("MODEL_REGISTRY_ENFORCE", raising=False)
+    monkeypatch.setenv("MODEL_RESIDENT_ENFORCE", "0")
+    monkeypatch.setenv("MODEL_REGISTRY_ENFORCE", "0")
 
     assert validate_model_tiers(_tiers(**{"step:triage": _EMERGENCY, "fast": "foo:1"})) == []
 

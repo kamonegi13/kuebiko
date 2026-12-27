@@ -132,7 +132,7 @@ def test_shadow_event_is_allowlisted() -> None:
 
 
 @pytest.mark.parametrize(
-    ("raw", "want"), [(None, "0"), ("shadow", "shadow"), ("1", "1"), ("x", "0")]
+    ("raw", "want"), [(None, "shadow"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), ("x", "0")]
 )
 def test_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, want: str) -> None:
     if raw is None:

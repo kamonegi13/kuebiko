@@ -19,6 +19,12 @@ from src.tools.article_model import Article
 from src.tools.discord_publisher import DiscordPublisher
 from src.tools.host_block import ACCESS_DENIED_REASON, HOST_BLOCKED_REASON
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUMMARY_ANALYST_NOTE", "1")
+
+
 _NOW = datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
 _EXCERPT = (
     "西日本三菱自動車販売は2026年12月24日、Microsoft 365への不正アクセスにより、"

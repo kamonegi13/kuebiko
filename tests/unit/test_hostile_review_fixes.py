@@ -17,6 +17,12 @@ from src.tools import hostile_fetch as hf
 from src.tools.fetch_policy import FEED_ACCEPT, staged_get
 from src.tools.user_agent import NEUTRAL_BOT_UA
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOSTILE_FETCH_POLICY", "shadow")
+
+
 MID_HOUR = 3_600_000.0 + 1800.0
 
 

@@ -60,7 +60,7 @@ Mode = Literal["0", "shadow", "1"]
 
 
 def overall_mode() -> Mode:
-    v = env.flag(FLAG_ENV, "0").strip().lower()
+    v = env.flag(FLAG_ENV, "1").strip().lower()
     return v if v in ("shadow", "1") else "0"  # type: ignore[return-value]
 
 

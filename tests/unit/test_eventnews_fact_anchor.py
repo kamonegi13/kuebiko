@@ -13,6 +13,12 @@ from src.eventnews.models import EventNewsDraft
 from src.tools.llm_client import LLMError
 from tests.unit.n20_t5_fixtures import ALLOWED, BODY_1, BODY_2, members
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "0")
+
+
 TEXTS = {1: BODY_1, 2: BODY_2}
 ANCHOR_HEDGED = "the attackers allegedly exploited a flaw in the VPN appliance"
 ANCHOR_RANGE = "versions up to 9.1 are affected and released a patch"

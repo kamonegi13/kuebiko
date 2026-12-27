@@ -104,7 +104,7 @@ class HostileFetchSkipped(httpx.RequestError):
 
 def policy_mode() -> PolicyMode:
     """``HOSTILE_FETCH_POLICY`` (既定 shadow)。解釈できない値は shadow に倒す。"""
-    raw = env.flag(ENV_POLICY, "shadow").strip().lower()
+    raw = env.flag(ENV_POLICY, "1").strip().lower()
     if raw in ("0", "off", "false"):
         return "off"
     if raw in ("1", "on", "true"):
@@ -113,7 +113,7 @@ def policy_mode() -> PolicyMode:
 
 
 def is_paused() -> bool:
-    return env.flag(ENV_PAUSE, "").strip() == "1"
+    return env.flag(ENV_PAUSE, "0").strip() == "1"
 
 
 def _env_float(name: str, default: float) -> float:

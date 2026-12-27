@@ -73,7 +73,7 @@ _LOGIN_WALL_HEAD = 400
 
 def link_fetch_mode() -> LinkFetchMode:
     """``GROK_LINK_FETCH`` (既定 shadow)。未知の値は shadow として扱う。"""
-    mode = env.flag(MODE_ENV, "shadow").strip().lower()
+    mode = env.flag(MODE_ENV, "on").strip().lower()
     if mode == "on":
         return "on"
     if mode == "off":

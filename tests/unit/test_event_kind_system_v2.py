@@ -31,7 +31,7 @@ def test_system_v2_matches_teacher_bytes() -> None:
 
 def test_system_prompt_flag_selects_text(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("EVENT_KIND_SYSTEM_V2", raising=False)
-    assert system_prompt() == SYSTEM
+    assert system_prompt() == SYSTEM_V2
     monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "0")
     assert system_prompt() == SYSTEM
     monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "1")
@@ -42,7 +42,7 @@ def test_system_prompt_flag_selects_text(monkeypatch: pytest.MonkeyPatch) -> Non
 async def test_classify_passes_selected_system(monkeypatch: pytest.MonkeyPatch) -> None:
     llm = AsyncMock()
     llm.generate_structured.return_value = KindVerdict(kind="breach")
-    monkeypatch.delenv("EVENT_KIND_SYSTEM_V2", raising=False)
+    monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "0")
     assert await classify(llm, "t", "s") == "breach"
     assert llm.generate_structured.await_args.kwargs["system"] == SYSTEM
     monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "1")

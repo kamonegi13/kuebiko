@@ -17,6 +17,8 @@ NEWS = {
 
 def test_default_mode_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ENV, raising=False)
+    assert source_rule_mode() == "1"
+    monkeypatch.setenv(ENV, "0")
     assert source_rule_mode() == "0"
     assert apply_source_rule_event_date(None, None, report_date="2026-11-28", **LEAK) == (
         None,

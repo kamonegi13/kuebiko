@@ -32,6 +32,12 @@ from src.tools.model_tiers import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODEL_REGISTRY_ENFORCE", "0")
+    monkeypatch.setenv("MODEL_RESIDENT_ENFORCE", "0")
+
+
 def _unwrap(client: Any) -> Any:
     """課題の接頭辞 wrapper を剥がす (2026-09-22)。
 

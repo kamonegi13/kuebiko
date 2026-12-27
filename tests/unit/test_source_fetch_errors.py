@@ -9,6 +9,11 @@ from src.ui.api._source_discovery import discover_sources
 from src.ui.api._source_http import SourceFetchError, fetch_text
 
 
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOSTILE_FETCH_POLICY", "shadow")
+
+
 class TestFriendlyFetchError:
     def test_timeout_raises_friendly(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def boom(self: httpx.Client, url: str, **kwargs: object) -> httpx.Response:

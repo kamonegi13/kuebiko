@@ -19,6 +19,12 @@ from src.tools.probe_thresholds import (
     save_thresholds,
 )
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
+
+
 #: 本番で logprob 判定に使われている/使われた実モデル (戻し先を含む)
 DEPLOYED_MODELS = ("gemma4:26b", "kuebiko-sft:s23i")
 

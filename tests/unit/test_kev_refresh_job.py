@@ -64,4 +64,8 @@ def test_hourly_entry_swallows_failures(monkeypatch: pytest.MonkeyPatch) -> None
         raise RuntimeError("network down")
 
     monkeypatch.setattr(job, "refresh_and_record", boom)
-    assert asyncio.run(job.run_kev_refresh_hourly()) == {"total": 0, "new": 0, "recorded": 0}
+    out = asyncio.run(job.run_kev_refresh_hourly())
+    assert out["total"] == 0
+    assert out["new"] == 0
+    assert out["recorded"] == 0
+    assert "network down" in str(out.get("error", ""))

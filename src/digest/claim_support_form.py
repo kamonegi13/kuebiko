@@ -32,7 +32,7 @@ ClaimForm = Literal["yesno", "nli3"]
 
 def claim_form() -> ClaimForm:
     """問いの形。``PIR_FOCUS_CLAIM_FORM=nli3`` のときだけ nli3、それ以外は従来の yesno。"""
-    raw = env.flag(PIR_FOCUS_CLAIM_FORM_ENV, "yesno").strip().lower()
+    raw = env.flag(PIR_FOCUS_CLAIM_FORM_ENV, "nli3").strip().lower()
     return "nli3" if raw == "nli3" else "yesno"
 
 

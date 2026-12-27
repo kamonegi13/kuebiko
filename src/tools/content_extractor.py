@@ -200,7 +200,7 @@ def _dns_reason(url: str, legacy: str) -> str:
     1 = ``dns_error`` (再取得の試行回数を消費しない一時失敗)。shadow = 従来の理由のまま
     ログだけ。0 = 従来どおり (恒久の unsafe_url / unsafe_redirect)。
     """
-    mode = env.flag("DNS_ERROR_SPLIT", "0").strip()
+    mode = env.flag("DNS_ERROR_SPLIT", "1").strip()
     if mode == "1":
         return "dns_error"
     if mode == "shadow":

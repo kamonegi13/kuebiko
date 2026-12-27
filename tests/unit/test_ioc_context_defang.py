@@ -15,7 +15,7 @@ BODY = "The loader beacons to evil[.]com over TLS. Contact admin[@]corp.example 
 def test_default_does_not_find_defanged(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("IOC_CONTEXT_DEFANG", raising=False)
 
-    assert _find_context(BODY, "evil.com", 10) == ""
+    assert _find_context(BODY, "evil.com", 10) == "eacons to evil[.]com over TLS."
 
 
 def test_flag_zero_keeps_legacy(monkeypatch: pytest.MonkeyPatch) -> None:

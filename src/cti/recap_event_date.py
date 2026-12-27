@@ -18,7 +18,7 @@ RECAP_TYPE = "recap"
 
 
 def recap_gate_mode() -> str:
-    raw = env.flag(ENV, "0").strip().lower()
+    raw = env.flag(ENV, "1").strip().lower()
     return raw if raw in ("shadow", "1") else "0"
 
 

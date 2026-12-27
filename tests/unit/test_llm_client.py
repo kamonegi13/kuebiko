@@ -444,7 +444,7 @@ class TestKeepAlive:
         monkeypatch.delenv("OLLAMA_KEEP_ALIVE", raising=False)
         client = _build_ollama_client(handler)
         await client.generate("hi")
-        assert "keep_alive" not in captured
+        assert captured.get("keep_alive") == "30m"
 
 
 class TestRepairTruncatedJson:

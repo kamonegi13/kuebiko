@@ -89,8 +89,8 @@ _CHOICES = ("Yes", "No")
 _SENTENCE_SPLIT = re.compile(r"(?<=[。.!?！？\n])\s*")
 
 
-def _flag_on(name: str) -> bool:
-    return env.flag(name, "0").strip() == "1"
+def _flag_on(name: str, default: str = "0") -> bool:
+    return env.flag(name, default).strip() == "1"
 
 
 def sft_judge_allowed(model: str) -> bool:
@@ -100,7 +100,7 @@ def sft_judge_allowed(model: str) -> bool:
 
 def org_identity_mode() -> Mode:
     """``EVENTNEWS_ORG_IDENTITY``: "0"/未設定=off、"shadow"、"1"=on。それ以外は off。"""
-    raw = env.flag(ORG_IDENTITY_ENV, "0").strip().lower()
+    raw = env.flag(ORG_IDENTITY_ENV, "shadow").strip().lower()
     if raw == "shadow":
         return "shadow"
     return "on" if raw == "1" else "off"
@@ -210,7 +210,7 @@ def context_sentence(title: str, body: str, summary: str, name: str) -> str:
     旗 ``ORG_IDENTITY_CONTEXT_WINDOW`` が 1 なら、長い文は名前の前後の窓で切る
     (従来は文頭から切るため名前が文脈から落ちることがあった)。
     """
-    windowed = _flag_on(CONTEXT_WINDOW_ENV)
+    windowed = _flag_on(CONTEXT_WINDOW_ENV, "1")
     needle = unicodedata.normalize("NFKC", name).casefold()
     text = f"{title}。{body or summary}"
     stub: str | None = None

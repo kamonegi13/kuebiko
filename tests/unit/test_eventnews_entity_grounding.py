@@ -21,6 +21,12 @@ from src.eventnews.entity_grounding import (
 from src.eventnews.fact_anchor import AnchoredEventNewsDraft, AnchoredFactItem
 from tests.unit.n20_t5_fixtures import ALLOWED, members
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "0")
+
+
 SRC_1 = (
     "Acme Corp disclosed a breach on Monday. "
     + "Filler sentence about unrelated background matters. " * 12

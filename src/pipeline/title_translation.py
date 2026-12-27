@@ -43,7 +43,7 @@ _CTX_PROMPT = (
 
 
 def _mode() -> str:
-    raw = env.flag(TITLE_ZH_RETRY_ENV, "0").strip().lower()
+    raw = env.flag(TITLE_ZH_RETRY_ENV, "1").strip().lower()
     if raw == "shadow":
         return "shadow"
     return "1" if raw in ("1", "on", "true") else "0"
@@ -51,7 +51,7 @@ def _mode() -> str:
 
 def _via_n_mode() -> str:
     """``TITLE_TRANSLATE_VIA_N``: ``0`` (従来) / ``retry`` / ``all``。"""
-    raw = env.flag(TITLE_TRANSLATE_VIA_N_ENV, "0").strip().lower()
+    raw = env.flag(TITLE_TRANSLATE_VIA_N_ENV, "all").strip().lower()
     if raw in ("all", "retry"):
         return raw
     return "0"

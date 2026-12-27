@@ -16,6 +16,13 @@ from src.pipeline.briefing import THIN_BODY_PROBE_THRESHOLD
 from src.tools import probe_thresholds as pt
 from src.tools.model_tiers import Step
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
+    monkeypatch.setenv("PIR_FOCUS_CLAIM_FORM", "yesno")
+
+
 #: 現行の割当 (モデル割当 API の GET で確認した実効モデル)。
 CURRENT_ASSIGNMENT: dict[Step, str] = {
     Step.THIN_BODY_JUDGE: "kuebiko-sft:s24ci65",

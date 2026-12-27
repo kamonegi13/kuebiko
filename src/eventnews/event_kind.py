@@ -111,7 +111,7 @@ EVENT_KIND_SYSTEM_V2_ENV = "EVENT_KIND_SYSTEM_V2"
 
 def system_prompt() -> str:
     """分類の system。旗 ``EVENT_KIND_SYSTEM_V2=1`` なら教師と同じ roundup 版、それ以外は旧文面。"""
-    if env.flag(EVENT_KIND_SYSTEM_V2_ENV, "0").strip() == "1":
+    if env.flag(EVENT_KIND_SYSTEM_V2_ENV, "1").strip() == "1":
         return SYSTEM_V2
     return SYSTEM
 

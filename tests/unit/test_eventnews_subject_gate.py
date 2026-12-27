@@ -388,7 +388,7 @@ def _sha(text: str) -> str:
 
 
 @pytest.mark.usefixtures("public_persona_only")
-@pytest.mark.parametrize("value", ["unset", "0", "off", "shadow", "bogus"])
+@pytest.mark.parametrize("value", ["0", "off", "shadow", "bogus"])
 def test_flag_off_keeps_v7_prompt_byte_identical(
     value: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -403,6 +403,7 @@ def test_flag_off_keeps_v7_prompt_byte_identical(
 
 def test_flag_on_uses_v8(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "1")
+    monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", "0")
     prompt = build_prompt(members(), ALLOWED)
     assert '"subject":' in prompt and "[記事]" in prompt
     assert runner._prompt_version() == "eventnews-v8"
@@ -482,6 +483,7 @@ async def test_generate_v8_drops_subject_violations(monkeypatch: pytest.MonkeyPa
     from src.eventnews.v8_rows import EventNewsDraftV8
 
     monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "1")
+    monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", "0")
     monkeypatch.setenv("EVENTNEWS_ENTITY_GATE", "0")
     llm = _FakeLLM([_gen_draft()])
     with structlog.testing.capture_logs() as logs:
@@ -500,7 +502,8 @@ async def test_generate_v8_drops_subject_violations(monkeypatch: pytest.MonkeyPa
 
 
 async def test_generate_v7_when_flag_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("EVENTNEWS_SUBJECT_SCHEMA", raising=False)
+    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "0")
+    monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", "0")
     monkeypatch.setenv("EVENTNEWS_ENTITY_GATE", "0")
     plain = fact_anchor.AnchoredEventNewsDraft(
         headline="h",

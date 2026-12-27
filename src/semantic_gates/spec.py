@@ -30,7 +30,7 @@ def gate_mode(env: str) -> Mode:
 
     ⚠ この段では ``1`` (本番の判定に使う) の経路は未実装。呼び手は ``1`` を shadow と同じに扱う。
     """
-    raw = runtime_env.flag(env, "0").strip().lower()
+    raw = runtime_env.flag(env, "shadow").strip().lower()
     if raw == "shadow":
         return "shadow"
     return "1" if raw == "1" else "0"

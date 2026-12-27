@@ -289,7 +289,10 @@ class TestSqlIntegration:
         assert rows[0][1] == 3
         assert rows[0][2] == 1
 
-    def test_collect_weekly_cells_all_metrics_run(self, repo: RunHistoryRepository) -> None:
+    def test_collect_weekly_cells_all_metrics_run(
+        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("SUMMARY_ANALYST_NOTE", "1")
         # Arrange: entity 系 metric の EXISTS も SQL エラーにならないことを検証
         self._add(repo, article_id="a1", days_ago=1, intent="espionage")
 
@@ -609,6 +612,8 @@ def test_note_metric_skipped_when_off(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.ui.services.fill_rate_audit import _skipped_metric_keys
 
     monkeypatch.delenv("SUMMARY_ANALYST_NOTE", raising=False)
+    assert "analyst_note" in _skipped_metric_keys()
+    monkeypatch.setenv("SUMMARY_ANALYST_NOTE", "1")
     assert "analyst_note" not in _skipped_metric_keys()
 
     monkeypatch.setenv("SUMMARY_ANALYST_NOTE", "0")

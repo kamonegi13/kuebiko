@@ -10,9 +10,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from src.eventnews import generator as gen
 from src.eventnews import runner
 from src.eventnews.models import ItemState, MemberArticle
+
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVENTNEWS_SUBJECT_SCHEMA", "0")
+    monkeypatch.setenv("EVENTNEWS_SPLIT_DISCREPANCY", "0")
+
 
 _SOLO_ONLY = "facts の粒度 (単独報)"
 # 単独報の説明文にも「ソース間の相違は存在しない」と出るので、見出しの形で照合する

@@ -26,6 +26,12 @@ from src.synthesis.grounded.overall_render import (
 from src.synthesis.grounded.patterns import build_patterns
 from tests.unit.synthesis_pattern_fixtures import BREACH, JP, attrs, j
 
+
+@pytest.fixture(autouse=True)
+def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "0")
+
+
 START = datetime(2026, 11, 26, 15, 0, tzinfo=UTC)
 LABEL = "2026-11-27 00:00 〜 2026-11-27 19:30 JST"
 
@@ -130,7 +136,7 @@ async def _apply(
 async def test_flag_off_returns_the_same_record_without_calls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("SYNTHESIS_OVERALL_ASSESSMENT", raising=False)
+    monkeypatch.setenv("SYNTHESIS_OVERALL_ASSESSMENT", "0")
     llm = _LLM()
     record, out = await _apply(llm)
     assert out is record

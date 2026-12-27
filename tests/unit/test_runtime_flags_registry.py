@@ -181,3 +181,124 @@ def test_prod_expected_set_when_compose_default_set(registry: dict[str, Any]) ->
         if f.get("compose_default") is not None and f.get("prod_expected") is None
     ]
     assert missing == []
+
+
+def test_code_default_equals_prod_expected(registry: dict[str, Any]) -> None:
+    """M1 / FL-09: host_override が無い旗は code_default == prod_expected であること。"""
+    mismatches = [
+        (f["name"], f.get("code_default"), f.get("prod_expected"))
+        for f in registry["flags"]
+        if not f.get("host_override") and f.get("code_default") != f.get("prod_expected")
+    ]
+    assert mismatches == []
+
+
+def test_code_default_matches_runtime(
+    registry: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M1: env を空にしたときの主要 accessor の戻り値が registry の code_default と一致する。"""
+    from collections.abc import Callable
+
+    from src.assessment import ledger as assessment_ledger
+    from src.cti import (
+        body_translator,
+        jp_victim_floor,
+        publication_event,
+        recap_event_date,
+        severity_axes,
+        translate_retain_rules,
+    )
+    from src.digest import claim_support_form, pir_daily_focus
+    from src.eventnews import org_identity, stale_regen
+    from src.grok import link_fetch
+    from src.pipeline import briefing, dedup_pair_probe, filters, title_translation
+    from src.scheduler import job_recovery
+    from src.semantic_gates import registry as sg_registry
+    from src.semantic_gates import spec as sg_spec
+    from src.spotlight import tail_gate as spotlight_tail_gate
+    from src.storage import event_time
+    from src.synthesis.grounded import overall_render
+    from src.synthesis.grounded import pipeline as grounded_pipeline
+    from src.tools import content_extractor, host_wait, hostile_fetch, n20_flags, probe_format
+    from src.ui.services import eventnews_merge_flags, sleep_aware_timeout
+
+    for entry in registry["flags"]:
+        monkeypatch.delenv(entry["name"], raising=False)
+
+    by_name = {entry["name"]: str(entry["code_default"]) for entry in registry["flags"]}
+
+    def _b(flag_val: bool) -> str:
+        return "1" if flag_val else "0"
+
+    accessors: dict[str, Callable[[], str]] = {
+        "AXES_FROM_BODY": lambda: _b(severity_axes.axes_from_body_enabled()),
+        "DECISION_PROBE_GEMMA4_FORMAT": lambda: _b(probe_format.gemma4_format_enabled()),
+        "DEDUP_CLUSTER_SKIP": lambda: _b(filters.cluster_skip_enabled()),
+        "DEDUP_PAIR_PROBE_QUESTION": dedup_pair_probe.question_version,
+        "DNS_ERROR_SPLIT": lambda: (
+            "1"
+            if content_extractor._dns_reason("https://example.invalid", "unsafe_url") == "dns_error"
+            else "0"
+        ),
+        "EVENTNEWS_ENTITY_GATE": lambda: (
+            "1"
+            if n20_flags.eventnews_entity_gate_mode() == "on"
+            else ("0" if n20_flags.eventnews_entity_gate_mode() == "off" else "shadow")
+        ),
+        "EVENTNEWS_MERGE_CLOSURE_RECHECK": eventnews_merge_flags.closure_recheck_mode,
+        "EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS": lambda: str(
+            int(eventnews_merge_flags.frequent_recent_gap().total_seconds() // 3600)
+        ),
+        "EVENTNEWS_ORG_IDENTITY": lambda: (
+            "1"
+            if org_identity.org_identity_mode() == "on"
+            else ("0" if org_identity.org_identity_mode() == "off" else "shadow")
+        ),
+        "EVENTNEWS_SPLIT_DISCREPANCY": lambda: _b(n20_flags.eventnews_split_discrepancy_on()),
+        "EVENTNEWS_STALE_REGEN": stale_regen.mode,
+        "EVENTNEWS_SUBJECT_SCHEMA": lambda: _b(n20_flags.eventnews_subject_schema_on()),
+        "EVENT_DATE_SOURCE_RULE_ONLY": publication_event.source_rule_mode,
+        "GEO_RESCUE_MODE": filters.geo_rescue_mode,
+        "GROK_LINK_FETCH": link_fetch.link_fetch_mode,
+        "HOSTILE_FETCH_PAUSE": lambda: _b(hostile_fetch.is_paused()),
+        "HOSTILE_FETCH_POLICY": lambda: (
+            "1"
+            if hostile_fetch.policy_mode() == "on"
+            else ("0" if hostile_fetch.policy_mode() == "off" else "shadow")
+        ),
+        "HOST_WAIT": host_wait.wait_mode,
+        "JOB_RECOVERY_TIMEOUT_RETRY": job_recovery._timeout_retry_mode,
+        "JP_VICTIM_IMPORTANCE_FLOOR": jp_victim_floor.mode,
+        "LLM_REPORT_DATE_TZ": lambda: (
+            "jst" if event_time.llm_report_date("2026-01-01T16:00:00Z") == "2026-01-02" else "utc"
+        ),
+        "PIPELINE_TIMEOUT_SLEEP_AWARE": sleep_aware_timeout.resolve_mode,
+        "PIR_FOCUS_CLAIM_FORM": claim_support_form.claim_form,
+        "PIR_FOCUS_CLAIM_GATE": pir_daily_focus.claim_gate_mode,
+        "RECAP_EVENT_DATE_NULL": recap_event_date.recap_gate_mode,
+        "SPOTLIGHT_STAGED_TIMEOUT_SECONDS": lambda: str(
+            int(n20_flags.spotlight_staged_timeout_seconds())
+        ),
+        "SPOTLIGHT_TAIL_V2": spotlight_tail_gate.tail_v2_mode,
+        "SUBJECT_HARM_GATE": lambda: sg_spec.gate_mode(sg_registry.GATES[0].mode_env),
+        "SUMMARY_ANALYST_NOTE": lambda: _b(briefing.summary_analyst_note_enabled()),
+        "SYNTHESIS_GROUNDED": lambda: (
+            "1"
+            if grounded_pipeline.grounded_mode() == "on"
+            else ("0" if grounded_pipeline.grounded_mode() == "off" else "shadow")
+        ),
+        "SYNTHESIS_OVERALL_ASSESSMENT": overall_render.overall_mode,
+        "SYNTHESIS_STATE": lambda: (
+            "1"
+            if assessment_ledger.ledger_mode() == "on"
+            else ("0" if assessment_ledger.ledger_mode() == "off" else "shadow")
+        ),
+        "TITLE_TRANSLATE_VIA_N": title_translation._via_n_mode,
+        "TITLE_ZH_RETRY": title_translation._mode,
+        "TRANSLATE_FIDELITY_GATE": body_translator.fidelity_gate_mode,
+        "TRANSLATE_RETAIN_LINES_V2": translate_retain_rules.retain_lines_v2_mode,
+    }
+    mismatches = [
+        (name, fn(), by_name[name]) for name, fn in accessors.items() if fn() != by_name[name]
+    ]
+    assert mismatches == []

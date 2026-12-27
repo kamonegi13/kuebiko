@@ -37,9 +37,9 @@ FREQUENT_ENTITY_MIN_COS = 0.80
 CLOSURE_RECHECK_ENV = "EVENTNEWS_MERGE_CLOSURE_RECHECK"
 
 
-def _tri_flag(name: str) -> str:
-    """``0`` / ``shadow`` / ``1`` (未設定・読めない値は 0)。"""
-    raw = env.flag(name, "0").strip().lower()
+def _tri_flag(name: str, default: str = "0") -> str:
+    """``0`` / ``shadow`` / ``1`` (未設定は default、読めない値は 0)。"""
+    raw = env.flag(name, default).strip().lower()
     if raw in ("1", "on", "true"):
         return "1"
     return "shadow" if raw == "shadow" else "0"
@@ -47,7 +47,7 @@ def _tri_flag(name: str) -> str:
 
 def closure_recheck_mode() -> str:
     """``EVENTNEWS_MERGE_CLOSURE_RECHECK`` (I-5、2026-11-20): 推移で結んだ群を照合し直す。"""
-    return _tri_flag(CLOSURE_RECHECK_ENV)
+    return _tri_flag(CLOSURE_RECHECK_ENV, "shadow")
 
 
 def report_periods_of(inputs: MergeInputs) -> dict[str, str] | None:
@@ -59,7 +59,7 @@ def report_periods_of(inputs: MergeInputs) -> dict[str, str] | None:
 #: 既定は事前登録の最も狭い範囲 (P 0.85・24h)。採った範囲は .env で渡す
 FREQUENT_RECENT_GAP_HOURS_ENV = "EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS"
 FREQUENT_RECENT_MIN_PROBA_ENV = "EVENTNEWS_MERGE_FREQUENT_RECENT_MIN_P"
-FREQUENT_RECENT_DEFAULT_GAP_HOURS = 24.0
+FREQUENT_RECENT_DEFAULT_GAP_HOURS = 72.0
 FREQUENT_RECENT_DEFAULT_MIN_PROBA = 0.85
 
 

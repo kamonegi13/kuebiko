@@ -324,7 +324,7 @@ class OllamaClient(LLMClient):
         if keep_alive is not None:
             self._keep_alive: str | int | None = keep_alive
         else:
-            env_ka = env.flag("OLLAMA_KEEP_ALIVE", "").strip()
+            env_ka = env.flag("OLLAMA_KEEP_ALIVE", "30m").strip()
             self._keep_alive = env_ka or None
         if client is None:
             self._client = ollama.AsyncClient(host=base_url, timeout=timeout_seconds)

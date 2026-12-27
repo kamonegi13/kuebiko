@@ -56,7 +56,7 @@ _DETECTION_LOG_RETENTION_DAYS = 365
 
 def ledger_mode() -> Literal["off", "shadow", "on"]:
     """状況台帳の有効化モード (既定 off)。shadow/on とも段A では台帳更新のみ (出力不変)。"""
-    v = env.flag(_STATE_ENV, "0").strip().lower()
+    v = env.flag(_STATE_ENV, "1").strip().lower()
     if v == "shadow":
         return "shadow"
     return "on" if v in ("1", "true", "yes", "on") else "off"

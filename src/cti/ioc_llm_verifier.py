@@ -237,7 +237,7 @@ def _find_context(body: str, needle: str, window: int) -> str:
     if idx >= 0:
         start, end = idx, idx + len(needle)
     else:
-        span = _defang_span(body, needle) if env.flag(_DEFANG_ENV, "0") == "1" else None
+        span = _defang_span(body, needle) if env.flag(_DEFANG_ENV, "1") == "1" else None
         if span is None:
             return ""
         start, end = span

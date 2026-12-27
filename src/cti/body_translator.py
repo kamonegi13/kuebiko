@@ -304,7 +304,7 @@ def fidelity_gate_mode() -> str:
     重い問題の回収は 24/46 に留まる (軽微のみの記事 13/64・問題なしの 2/40 も巻き込む)。
     本番の発火の内訳を見てから on / ident を判断する。
     """
-    raw = env.flag(TRANSLATE_FIDELITY_GATE_ENV, "shadow").strip().lower()
+    raw = env.flag(TRANSLATE_FIDELITY_GATE_ENV, "ident").strip().lower()
     if raw in ("0", "false", "off"):
         return "off"
     if raw in ("1", "true", "on"):

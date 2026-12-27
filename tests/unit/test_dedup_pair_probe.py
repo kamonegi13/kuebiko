@@ -43,7 +43,8 @@ async def _run(probs: dict[str, float] | None, *, prior: str | None = "root") ->
 
 
 @pytest.mark.asyncio
-async def test_releases_only_low_same() -> None:
+async def test_releases_only_low_same(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(dp.QUESTION_ENV, "v2")
     assert await _run({"同一": 0.1, "別": 0.9})
     assert not await _run({"同一": 0.9, "別": 0.1})
 
@@ -79,6 +80,8 @@ async def test_question_v3_uses_v3_probe_and_default_stays_v2(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv(dp.QUESTION_ENV, raising=False)
+    assert dp.question_version() == "v3"
+    monkeypatch.setenv(dp.QUESTION_ENV, "v2")
     assert dp.question_version() == "v2"
     v2 = AsyncMock(return_value={"同一": 0.9, "別": 0.1})
     v3 = AsyncMock(return_value={"同一": 0.1, "系統": 0.6, "包含": 0.1, "別": 0.2})

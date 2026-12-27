@@ -35,7 +35,7 @@ def test_report_date_jst_returns_none_for_missing_or_garbage(bad: str | None) ->
 def test_llm_report_date_default_utc_is_byte_identical_to_strftime(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("LLM_REPORT_DATE_TZ", raising=False)
+    monkeypatch.setenv("LLM_REPORT_DATE_TZ", "utc")
     ts = datetime(2026, 11, 15, 20, 0, tzinfo=UTC)
     assert llm_report_date(ts) == ts.strftime("%Y-%m-%d") == "2026-11-15"
     assert llm_report_date("2026-11-15 20:00:00+00:00") == "2026-11-15"
@@ -52,7 +52,7 @@ def test_llm_report_date_jst_flag(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize(
     ("mode", "expected"),
     [
-        (None, ("2026-11-01", "stated")),
+        (None, (None, None)),
         ("0", ("2026-11-01", "stated")),
         ("shadow", ("2026-11-01", "stated")),
         ("1", (None, None)),

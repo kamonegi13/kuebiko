@@ -877,6 +877,8 @@ class TestLifecycleCloseAndReopen:
 class TestLedgerMode:
     def test_default_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("SYNTHESIS_STATE", raising=False)
+        assert ledger_mode() == "on"
+        monkeypatch.setenv("SYNTHESIS_STATE", "0")
         assert ledger_mode() == "off"
 
     def test_shadow_and_on(self, monkeypatch: pytest.MonkeyPatch) -> None:

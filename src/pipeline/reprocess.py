@@ -181,7 +181,7 @@ async def reprocess_article_body(
 
 def _flag(name: str) -> str:
     """``0`` / ``shadow`` / ``1`` (既定 0)。"""
-    value = env.flag(name, "0").strip()
+    value = env.flag(name, "1").strip()
     return value if value in ("0", "shadow", "1") else "0"
 
 
