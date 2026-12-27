@@ -131,6 +131,14 @@ flags:
   decide_by: null
   decision: 確定済み (中継の使用量の記録に付ける作業名。教師・評価のスクリプトが実行ごとに渡す、12-05)
   doc: コード (docstring)
+- name: CONFIG_SEED_ALLOW_EMPTY
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 確定済み (DB 消失時の seed 番人を意図的に飛ばして再初期化するときだけ 1 — FL-12)
+  doc: docs/design/coherence_1227/02_detail/flags.md (FL-12)
 - name: CONTENT_EXTRACTOR_FIREFOX_UA
   code_default: ''
   prod_expected: ''

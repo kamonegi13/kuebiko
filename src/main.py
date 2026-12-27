@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from pathlib import Path
 
 from src.logging_config import get_logger
 
@@ -239,6 +240,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.debug:
         env.set_runtime("LOG_LEVEL", "DEBUG")
+
+    from src.storage.seed_guard import config_was_lost
+
+    root_env = env.flag("CTI_PROJECT_ROOT", "")
+    project_root = Path(root_env) if root_env else Path(__file__).resolve().parent.parent
+    if config_was_lost(project_root):
+        _log.error("config_lost_cli_refused", pipeline=args.pipeline)
+        sys.stderr.write(
+            "ERROR: config database appears lost (marker exists but app_config_versions is empty). "
+            "Refusing to run pipeline. Restore DB or set CONFIG_SEED_ALLOW_EMPTY=1.\n"
+        )
+        return 2
 
     result = asyncio.run(
         run_default(

@@ -630,53 +630,82 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # 運用 config の DB store seed (full instance のみ、未投入の key を yaml seed から取り込む)。
     # 以後 DB が正 (UI 編集は DB に版保存、git は触らない)。
+    # FL-12: marker があるのに app_config_versions が 0 行なら DB 消失とみなし、
+    # seed とスケジューラを止めて ops に 1 回通知する (UI だけは復元確認用に起動)。
+    config_lost = False
     if not READ_ONLY_FLAG:
-        try:
-            from src.cti.ci_operator_roster import seed_operators_if_absent
-            from src.cti.router import seed_source_quality_if_absent
-            from src.cti.routing_rules import seed_routing_rules_if_absent
-            from src.pir.integration import seed_pir_if_absent
-            from src.prompts.rubric_store import seed_rubric_if_absent
-            from src.scheduler.job_registry import seed_jobs_if_absent
-            from src.sources.source_store import seed_all_if_absent as seed_sources_if_absent
-            from src.tools.channel_registry import seed_channels_if_absent
-            from src.tools.model_tiers import seed_model_tiers_if_absent
-            from src.tools.product_routing import seed_product_routing_if_absent
+        from src.storage.seed_guard import MARKER as _SEED_MARKER
+        from src.storage.seed_guard import config_was_lost, write_marker
 
-            if seed_jobs_if_absent():
-                _log.info("job_schedules_seeded_from_defaults")
-            if seed_channels_if_absent():
-                _log.info("channels_seeded_from_builtin")
-            if seed_operators_if_absent():
-                _log.info("jp_ci_operators_seeded_from_builtin")
-            if seed_product_routing_if_absent():
-                _log.info("product_routing_seeded_from_builtin")
-            # モデルティア割当を BUILTIN 既定から初回 seed。以後 DB が正 (UI「モデル」タブで編集)。
-            if seed_model_tiers_if_absent():
-                _log.info("model_tiers_seeded_from_builtin")
-            await _warn_missing_resident_models()
-            if seed_routing_rules_if_absent():
-                _log.info("routing_rules_seeded_from_yaml")
-            if seed_source_quality_if_absent():
-                _log.info("source_quality_seeded_from_yaml")
-            if seed_pir_if_absent():
-                _log.info("pir_seeded_from_yaml")
-            if seed_rubric_if_absent():
-                _log.info("summarizer_rubric_seeded_from_yaml")
-            # 層分けの一般化 (2026-08-20): block 方式のプロンプトはレジストリから一括 seed
-            from src.prompts.prompt_store import seed_prompt_if_absent
-            from src.prompts.registry import all_specs
+        config_lost = config_was_lost(project_root, db_path=repo.db_path)
+        if config_lost:
+            _log.error(
+                "config_lost_scheduler_stopped",
+                marker=str(project_root / _SEED_MARKER),
+            )
+            from src.ui.services.ops_notify import post_ops_message
 
-            for prompt_spec in all_specs():
-                if prompt_spec.kind in ("block", "python_block") and seed_prompt_if_absent(
-                    prompt_spec
-                ):
-                    _log.info("prompt_rubric_seeded_from_yaml", prompt=prompt_spec.prompt_id)
-            sources_seeded = seed_sources_if_absent()
-            if any(sources_seeded.values()):
-                _log.info("sources_seeded_from_yaml", seeded=sources_seeded)
-        except Exception as e:  # noqa: BLE001
-            _log.warning("operational_config_seed_at_startup_failed", error=str(e))
+            await post_ops_message(
+                title="設定 DB 消失を検知しスケジューラを停止しました",
+                body=(
+                    f"{_SEED_MARKER} が存在するのに app_config_versions が 0 行です。"
+                    "旧 seed による誤配信を防ぐため seed とスケジューラを停止しました。"
+                    "scripts/restore_db.sh で復元するか、意図した再初期化なら "
+                    "CONFIG_SEED_ALLOW_EMPTY=1 を設定して再起動してください。"
+                ),
+                importance="high",
+                repo=repo,
+            )
+        else:
+            try:
+                from src.cti.ci_operator_roster import seed_operators_if_absent
+                from src.cti.router import seed_source_quality_if_absent
+                from src.cti.routing_rules import seed_routing_rules_if_absent
+                from src.pir.integration import seed_pir_if_absent
+                from src.prompts.rubric_store import seed_rubric_if_absent
+                from src.scheduler.job_registry import seed_jobs_if_absent
+                from src.sources.source_store import (
+                    seed_all_if_absent as seed_sources_if_absent,
+                )
+                from src.tools.channel_registry import seed_channels_if_absent
+                from src.tools.model_tiers import seed_model_tiers_if_absent
+                from src.tools.product_routing import seed_product_routing_if_absent
+
+                if seed_jobs_if_absent():
+                    _log.info("job_schedules_seeded_from_defaults")
+                if seed_channels_if_absent():
+                    _log.info("channels_seeded_from_builtin")
+                if seed_operators_if_absent():
+                    _log.info("jp_ci_operators_seeded_from_builtin")
+                if seed_product_routing_if_absent():
+                    _log.info("product_routing_seeded_from_builtin")
+                # モデルティア割当を BUILTIN 既定から初回 seed。以後 DB が正。
+                if seed_model_tiers_if_absent():
+                    _log.info("model_tiers_seeded_from_builtin")
+                await _warn_missing_resident_models()
+                if seed_routing_rules_if_absent():
+                    _log.info("routing_rules_seeded_from_yaml")
+                if seed_source_quality_if_absent():
+                    _log.info("source_quality_seeded_from_yaml")
+                if seed_pir_if_absent():
+                    _log.info("pir_seeded_from_yaml")
+                if seed_rubric_if_absent():
+                    _log.info("summarizer_rubric_seeded_from_yaml")
+                # 層分けの一般化 (2026-08-20): block 方式のプロンプトはレジストリから一括 seed
+                from src.prompts.prompt_store import seed_prompt_if_absent
+                from src.prompts.registry import all_specs
+
+                for prompt_spec in all_specs():
+                    if prompt_spec.kind in ("block", "python_block") and seed_prompt_if_absent(
+                        prompt_spec
+                    ):
+                        _log.info("prompt_rubric_seeded_from_yaml", prompt=prompt_spec.prompt_id)
+                sources_seeded = seed_sources_if_absent()
+                if any(sources_seeded.values()):
+                    _log.info("sources_seeded_from_yaml", seeded=sources_seeded)
+                write_marker(project_root, db_path=repo.db_path)
+            except Exception as e:  # noqa: BLE001
+                _log.warning("operational_config_seed_at_startup_failed", error=str(e))
 
     async def run_named_pipeline(
         pipeline_name: str,
@@ -739,7 +768,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Phase Diamond verify-mobile fix: READ_ONLY=1 instance では scheduler を起動しない。
     # 両 instance で scheduler が走ると毎 cron で同 pipeline が 2 並行起動 → timeout。
     scheduler: BriefingScheduler | None = None
-    if not READ_ONLY_FLAG:
+    if not READ_ONLY_FLAG and not config_lost:
 
         def _record_scheduler_skip(jid: str, reason: str) -> None:
             from src.scheduler.job_outcome import JobOutcome, legacy_status
@@ -796,6 +825,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             apply_job_registry(scheduler, load_jobs())
         except Exception as e:  # noqa: BLE001
             _log.warning("job_registry_apply_at_startup_failed", error=str(e))
+    elif config_lost:
+        _log.warning("scheduler_skipped_config_lost")
     else:
         _log.info("scheduler_skipped_read_only_mode")
 

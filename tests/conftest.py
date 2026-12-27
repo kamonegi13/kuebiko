@@ -114,6 +114,7 @@ def _isolate_data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr("src.ui.services.jp_ci_board.DEFAULT_DB_PATH", db_file)
     monkeypatch.setattr("src.ui.services.situation.DEFAULT_DB_PATH", db_file)
     monkeypatch.setattr("src.storage.records.DEFAULT_DB_PATH", db_file)
+    monkeypatch.setattr("src.storage.seed_guard._TEST_DATA_DIR", tmp_path / "data")
     if export_eval_assets.__kwdefaults__ is not None:
         monkeypatch.setitem(export_eval_assets.__kwdefaults__, "backup_dir", tmp_path / "backups")
 
