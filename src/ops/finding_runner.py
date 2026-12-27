@@ -29,10 +29,17 @@ def _check_collect(repo: RunHistoryRepository, now: datetime) -> list[Finding] |
     return check_collect(repo, now)
 
 
+def _check_flags(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.flag_drift import check_flag_findings
+
+    return check_flag_findings(repo, now)
+
+
 #: 日次 heartbeat で実行する常設監視のレジストリ (W-1-5-12〜24 で順次登録)
 MONITORS: tuple[Monitor, ...] = (
     Monitor(name="brief", check=_check_brief),
     Monitor(name="collect", check=_check_collect),
+    Monitor(name="flags", check=_check_flags),
 )
 
 

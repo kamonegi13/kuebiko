@@ -79,3 +79,23 @@ def test_build_line_reads_registry_file(tmp_path: Path) -> None:
 
 def test_build_line_returns_none_when_registry_is_broken(tmp_path: Path) -> None:
     assert build_flag_drift_line(path=tmp_path / "missing.yaml") is None
+
+
+def test_findings_per_flag(tmp_path: Path) -> None:
+    """JB-15: 旗ごとの drift / overdue を Finding で返し、超過日数を持つ。"""
+    from src.ops.flag_drift import check_flag_findings
+    from src.storage.run_history import RunHistoryRepository
+
+    reg = tmp_path / "flags.yaml"
+    reg.write_text(_YAML, encoding="utf-8")
+    repo = RunHistoryRepository(db_path=tmp_path / "flag_findings.db")
+
+    now = datetime(2026, 12, 10, 0, 0, tzinfo=UTC)
+    findings = check_flag_findings(repo, now, environ={"A": "0", "B": "shadow"}, path=reg)
+    by_key = {f.key: f for f in findings}
+    assert "flags.drift:A" in by_key
+    assert by_key["flags.drift:A"].detail == {"expected": "1", "actual": "0"}
+    assert "flags.overdue:B" in by_key
+    assert by_key["flags.overdue:B"].detail == {"decide_by": "2026-12-04", "days": 6}
+    assert "flags.overdue:C" in by_key
+    assert by_key["flags.overdue:C"].detail == {"decide_by": "2026-11-01", "days": 39}

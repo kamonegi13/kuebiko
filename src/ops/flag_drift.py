@@ -19,6 +19,7 @@ from pathlib import Path
 import yaml
 
 from src.logging_config import get_logger
+from src.ops.findings import Finding
 
 _log = get_logger(__name__)
 
@@ -102,6 +103,64 @@ def format_line(drift: list[str], overdue: list[str]) -> str:
     if overdue:
         parts.append(f"判定期日超過 {len(overdue)} 件 ({_names(overdue, truncate=False)})")
     return "⚠️旗: " + " / ".join(parts)
+
+
+def check_flag_findings(
+    repo: object,
+    now: datetime,
+    *,
+    environ: Mapping[str, str] | None = None,
+    path: Path = REGISTRY_PATH,
+) -> list[Finding]:
+    """M3 監視: 旗のずれ・期日超過・直近 24h の構成変更を旗ごとの Finding で返す (JB-15)。"""
+    from src.ops.runtime_changes import build_runtime_change_line
+
+    entries = load_registry(path)
+    by_name = {e.name: e for e in entries}
+    env = os.environ if environ is None else environ
+    today = now.astimezone(UTC).date()
+    findings: list[Finding] = []
+
+    for name in find_value_drift(entries, env):
+        e = by_name[name]
+        exp = effective_expected(e)
+        act = effective_actual(e, env)
+        findings.append(
+            Finding(
+                key=f"flags.drift:{name}",
+                severity="warn",
+                title=f"旗 {name} の値が登録簿とずれ (期待={exp!r}, 実値={act!r})",
+                detail={
+                    "expected": "" if exp is None else exp,
+                    "actual": "" if act is None else act,
+                },
+            )
+        )
+
+    for name in find_overdue(entries, today=today):
+        e = by_name[name]
+        assert e.decide_by is not None
+        days = (today - e.decide_by).days
+        findings.append(
+            Finding(
+                key=f"flags.overdue:{name}",
+                severity="warn",
+                title=f"旗 {name} が判定期日を超過 ({days} 日、期日 {e.decide_by.isoformat()})",
+                detail={"decide_by": e.decide_by.isoformat(), "days": days},
+            )
+        )
+
+    rc_line = build_runtime_change_line(repo, now=now)  # type: ignore[arg-type]
+    if rc_line and "なし" not in rc_line:
+        findings.append(
+            Finding(
+                key="flags.runtime_change",
+                severity="info",
+                title=rc_line[:200],
+                detail={"summary": rc_line[:280]},
+            )
+        )
+    return findings
 
 
 def build_flag_drift_line(
