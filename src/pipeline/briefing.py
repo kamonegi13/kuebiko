@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -171,6 +172,22 @@ async def _process_article(
         body_source=body_source,
         extraction_failure_reason=extraction_failure_reason,
     )
+
+
+#: IN-06: 要約の「日本の視点の注記」を保存するか (既定 1、0 で analyst_note を None にする)
+SUMMARY_ANALYST_NOTE_ENV = "SUMMARY_ANALYST_NOTE"
+
+
+def summary_analyst_note_enabled() -> bool:
+    """``SUMMARY_ANALYST_NOTE`` が有効 (既定 True) かを返す。"""
+    raw = os.environ.get(SUMMARY_ANALYST_NOTE_ENV, "1").strip().lower()
+    return raw not in ("0", "off", "false", "no")
+
+
+def _clean_analyst_note(raw: str | None) -> str | None:
+    if not raw or not summary_analyst_note_enabled():
+        return None
+    return sanitize_for_display(cut_json_tail(raw))
 
 
 # タイトルを持たない source に渡す「原タイトル」欄の中身。事実 (タイトルが無い) と
@@ -1433,9 +1450,7 @@ def _build_briefing(
             before_len=len(summary_sanitized),
             after_len=len(summary_clean),
         )
-    analyst_note_clean = (
-        sanitize_for_display(cut_json_tail(summary.analyst_note)) if summary.analyst_note else None
-    )
+    analyst_note_clean = _clean_analyst_note(summary.analyst_note)
     # Phase B-cal2: vulnerability/advisory の high を悪用シグナル不在なら medium に降格。
     capped_importance = _cap_vuln_importance(
         summary.importance,

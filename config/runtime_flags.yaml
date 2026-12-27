@@ -265,9 +265,9 @@ flags:
   compose_default: '0'
   prod_expected: '1'
   values: 0|1
-  state: judging
-  decide_by: '2027-01-16'
-  decision: 12-26 n21b_sft 切替に合わせて有効化 (eventnews-v9-slim + 2+ 記事専用 discrepancy_check へ分離)。discrepancy_check は LLM 以外も含む別方式への切替まで暫定運用
+  state: final
+  decide_by: null
+  decision: 12-27 IN-01 で final 化 (EVENTNEWS_CONFLICT_ROWS=0 の間は discrepancy_check を呼ばず、eventnews-v9-slim 分離経路を確定)
   doc: docs/design/kuebiko_holistic_pipeline_redesign_1225.md
 - name: EVENTNEWS_CONFLICT_ROWS
   code_default: '0'
@@ -1178,6 +1178,15 @@ flags:
   decide_by: '2027-01-17'
   decision: '遮断記事の決定論の被害国補完 (jp_legal_form / jp_notice_title)。7 日以上かつ発火 30 件以上で誤り 4% 以下なら 1'
   doc: 'docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow; judge_cmd=uv run python scripts/replay_denied_fill.py'
+- name: SUMMARY_ANALYST_NOTE
+  code_default: '1'
+  compose_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: 12-27 IN-06 採用 (0 = 注記を使わず NULL にし fill-rate 対象外、state final)
+  doc: docs/design/coherence_1227/02_detail/inducement.md IN-06
 - name: SUBJECT_HARM_GATE
   code_default: '0'
   compose_default: '0'

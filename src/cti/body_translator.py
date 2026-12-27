@@ -56,6 +56,7 @@ from src.cti.translation_fidelity import GarbleReport, detect_garbling
 from src.logging_config import get_logger
 from src.pipeline.summary_runaway import has_char_loop
 from src.tools.llm_client import LLMClient, LLMError
+from src.tools.llm_truncation import watch_truncation
 from src.tools.script_leak import (
     find_cjk_residue,
     find_hangul_leaks,
@@ -338,6 +339,10 @@ class TranslationBrokenError(LLMError):
     """
 
 
+class TranslationCappedError(TranslationBrokenError):
+    """出力上限 (max_tokens) に達して切れた翻訳 (完訳として保存しない、IS-02)。"""
+
+
 class TranslationEchoError(TranslationBrokenError):
     """原文の写しの判定に当たった (形は長さと英字率のみ、本文は持たない)。"""
 
@@ -363,13 +368,25 @@ async def _generate_translation(
     # 入力チャンク長に比例した出力上限を設け、短文チャンクでの 6144 tok 暴走 (86s) を抑える。
     # 英語→日本語は 1 文字あたり ~0.7〜1.0 tok のため 1.2 倍 + 512 tok で十分な余裕を確保。
     budget = min(_TRANSLATE_MAX_TOKENS, max(1024, int(len(chunk) * 1.2) + 512))
-    resp = await llm.generate(
-        prompt=f"次の記事本文を日本語に翻訳してください:\n\n{chunk}",
-        system=system,
-        temperature=temperature,
-        max_tokens=budget,
-        think=False,  # 翻訳は単純タスク。thinking ブロックで本文圧迫されるのを防ぐ
-    )
+    with watch_truncation() as probe:
+        resp = await llm.generate(
+            prompt=f"次の記事本文を日本語に翻訳してください:\n\n{chunk}",
+            system=system,
+            temperature=temperature,
+            max_tokens=budget,
+            think=False,  # 翻訳は単純タスク。thinking ブロックで本文圧迫されるのを防ぐ
+        )
+    if probe.truncated:
+        _log.warning(
+            "translation_chunk_capped",
+            model=getattr(llm, "model", ""),
+            max_tokens=budget,
+            chunk_chars=len(chunk),
+        )
+        model_name = getattr(llm, "model", "")
+        raise TranslationCappedError(
+            f"翻訳が出力上限に到達して切れた (max_tokens={budget}, model={model_name})"
+        )
     return resp.text.strip()
 
 

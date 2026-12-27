@@ -515,3 +515,80 @@ def test_loop_in_source_is_allowed() -> None:
     src = "Banner line:\n" + ("=-" * 25) + "\nEnd."
     out = "バナー行:\n" + ("=-" * 25) + "\n終了。"
     assert broken_translation_reason(src, out) is None
+
+
+async def test_twice_capped_chunk_is_not_saved() -> None:
+    """IS-02: token-cap truncated translation raises TranslationCappedError and is never saved."""
+    from src.cti.body_translator import TranslationCappedError
+    from src.tools.llm_truncation import note_hit_cap, note_observed
+
+    class _CappedLLM(FakeLLM):
+        async def generate(
+            self,
+            prompt: str,
+            system: str | None = None,
+            temperature: float = 0.3,
+            max_tokens: int = 4096,
+            think: bool | None = None,
+        ) -> LLMResponse:
+            note_observed()
+            note_hit_cap()
+            return await super().generate(
+                prompt, system=system, temperature=temperature, max_tokens=max_tokens, think=think
+            )
+
+    store = MemoryChunkStore()
+    with pytest.raises(TranslationCappedError):
+        await translate_body_resumable(
+            _CappedLLM(responses=["途中で切れた日本語訳"]),
+            "Long source paragraph about vulnerability details.",
+            article_id="capped-1",
+            store=store,
+        )
+    assert store.rows == {}
+
+
+async def test_mitre_sync_and_title_translation_reject_capped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """IS-02 step 3: mitre_sync and title_translation keep original when capped."""
+    from src.cti.mitre_sync import translate_summary
+    from src.pipeline.summary import SummaryOutput
+    from src.pipeline.title_translation import ensure_japanese_title
+    from src.tools.llm_truncation import note_hit_cap, note_observed
+
+    class _CappedLLM(FakeLLM):
+        async def generate(
+            self,
+            prompt: str,
+            system: str | None = None,
+            temperature: float = 0.3,
+            max_tokens: int = 4096,
+            think: bool | None = None,
+        ) -> LLMResponse:
+            note_observed()
+            note_hit_cap()
+            return await super().generate(
+                prompt, system=system, temperature=temperature, max_tokens=max_tokens, think=think
+            )
+
+    orig_desc = "APT99 is a threat group active since 2020."
+    assert await translate_summary(_CappedLLM(responses=["切れた訳"]), orig_desc) == orig_desc
+
+    monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "all")
+    summary = SummaryOutput(
+        title_ja="English Title",
+        importance="medium",
+        category="breach",
+        summary="要約文。",
+        article_type="breaking",
+    )
+    out = await ensure_japanese_title(
+        summary,
+        _CappedLLM(responses=["途中で切れた見出し"]),
+        article_id="t-1",
+        original_title="English Title",
+        has_title=True,
+        title_llm=_CappedLLM(responses=["途中で切れた見出し"]),
+    )
+    assert out.title_ja == "English Title"

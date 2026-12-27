@@ -602,3 +602,14 @@ def test_every_metric_table_has_a_writer() -> None:
                 missing.append((m.key, table))
     assert not any(m.key == "rss_carryover" for m in METRICS)
     assert missing == [], f"書き手の無い表を読む指標: {missing}"
+
+
+def test_note_metric_skipped_when_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """IN-06: SUMMARY_ANALYST_NOTE=0 excludes analyst_note from fill-rate audit."""
+    from src.ui.services.fill_rate_audit import _skipped_metric_keys
+
+    monkeypatch.delenv("SUMMARY_ANALYST_NOTE", raising=False)
+    assert "analyst_note" not in _skipped_metric_keys()
+
+    monkeypatch.setenv("SUMMARY_ANALYST_NOTE", "0")
+    assert "analyst_note" in _skipped_metric_keys()
