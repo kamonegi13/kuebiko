@@ -440,6 +440,18 @@ class OllamaClient(LLMClient):
         if self._usage_recorder is None:
             return
         try:
+            import dataclasses
+
+            from src.tools.provenance import current_call
+
+            prov = current_call()
+            if prov is not None:
+                record = dataclasses.replace(
+                    record,
+                    prompt_sha=prov.prompt_sha,
+                    prompt_ref=prov.prompt_ref,
+                    step=record.step or prov.step,
+                )
             self._usage_recorder(record)
         except Exception as e:  # noqa: BLE001 — 記録の失敗で LLM 呼び出しを壊さない
             from src.ops.write_failures import record_failure
@@ -557,7 +569,10 @@ class OllamaClient(LLMClient):
         #    max_tokens は呼出ごとに違うので、到達を呼出側の値と突き合わせてここで判定する。
         hit_cap = eval_count >= max_tokens
         note_observed()
+        from src.tools.provenance import record_response_stats
+
         note_response_stats(len(text), sum(1 for ch in text if ch.isspace()))
+        record_response_stats(text)
         _log.info(
             "ollama_response",
             model=self._model,

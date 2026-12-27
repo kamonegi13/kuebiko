@@ -740,6 +740,9 @@ ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS fallback INTEGER;
 ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS load_ms INTEGER;
 ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS prompt_eval_ms INTEGER;
 ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS eval_ms INTEGER;
+-- M8 / LM-13: 呼び出しの来歴 (送信プロンプトの SHA-256 と出どころ ref)
+ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS prompt_sha TEXT;
+ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS prompt_ref TEXT;
 CREATE INDEX IF NOT EXISTS idx_llm_usage_ts ON llm_usage(ts);
 
 -- アクター辞書 Phase1 F7 (2026-07-26): アクター行動史の月次期間行 (決定論蒸留)。

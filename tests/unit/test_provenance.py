@@ -139,3 +139,128 @@ async def test_prompt_scope_resolves_rubric_version_and_response_stats(
     assert stats.raw_chars == len("hello world  ")
     assert stats.whitespace_chars == 3
     assert current_call() is None
+
+
+@pytest.mark.asyncio
+async def test_usage_record_carries_sha_and_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ollama (ローカル) と外部 (_usage_recorder) の両方で prompt_sha / prompt_ref が保存される。"""
+    from src.storage.run_history import RunHistoryRepository
+    from src.tools.llm_client import OllamaClient
+    from src.tools.local_usage import LocalUsageRecord
+    from src.tools.model_tiers import _usage_recorder
+
+    db = tmp_path / "usage.db"
+    repo = RunHistoryRepository(db_path=db)
+
+    # 1. ローカル OllamaClient._emit_usage → record_local_llm_usage_batch
+    emitted: list[LocalUsageRecord] = []
+    client = OllamaClient(
+        model="gemma4:26b",
+        base_url="http://127.0.0.1:9",
+        step=Step.ARTICLE_SUMMARY.value,
+        usage_recorder=emitted.append,
+    )
+
+    class _FakeOllama(LLMClient):
+        model = "gemma4:26b"
+
+        async def generate(
+            self,
+            prompt: str,
+            system: str | None = None,
+            temperature: float = 0.0,
+            max_tokens: int = 100,
+            think: bool | None = None,
+        ) -> LLMResponse:
+            client._emit_usage(
+                LocalUsageRecord(
+                    step=Step.ARTICLE_SUMMARY.value,
+                    model=self.model,
+                    duration_ms=10,
+                    input_tokens=5,
+                    output_tokens=3,
+                    max_tokens=max_tokens,
+                    hit_token_cap=False,
+                    structured=False,
+                    output_chars=2,
+                )
+            )
+            return LLMResponse(text="ok", model=self.model)
+
+        async def generate_structured(
+            self,
+            prompt: str,
+            schema: type[_T],
+            system: str | None = None,
+            temperature: float = 0.0,
+            max_tokens: int = 100,
+            think: bool | None = None,
+            max_attempts: int = 1,
+        ) -> _T:
+            raise NotImplementedError
+
+    wrapped_local = ProvenanceClient(_FakeOllama(), Step.ARTICLE_SUMMARY)
+    with prompt_scope("briefing/summarizer.j2"):
+        await wrapped_local.generate("hello local")
+
+    assert len(emitted) == 1
+    assert emitted[0].prompt_sha == compute_prompt_sha("hello local")
+    assert emitted[0].prompt_ref == "briefing/summarizer.j2"
+    repo.record_local_llm_usage_batch(emitted)
+
+    # 2. 外部 _usage_recorder → record_llm_usage
+    monkeypatch.setattr(
+        "src.storage.run_history.RunHistoryRepository",
+        lambda *_a, **_kw: repo,
+    )
+    ext_rec = _usage_recorder("anthropic", "claude-sonnet-4-6")
+
+    class _FakeExternal(LLMClient):
+        model = "claude-sonnet-4-6"
+
+        async def generate(
+            self,
+            prompt: str,
+            system: str | None = None,
+            temperature: float = 0.0,
+            max_tokens: int = 100,
+            think: bool | None = None,
+        ) -> LLMResponse:
+            ext_rec(10, 20, 30)
+            return LLMResponse(text="ok", model=self.model)
+
+        async def generate_structured(
+            self,
+            prompt: str,
+            schema: type[_T],
+            system: str | None = None,
+            temperature: float = 0.0,
+            max_tokens: int = 100,
+            think: bool | None = None,
+            max_attempts: int = 1,
+        ) -> _T:
+            raise NotImplementedError
+
+    wrapped_ext = ProvenanceClient(_FakeExternal(), Step.TRIAGE)
+    with prompt_scope("inline:assistant"):
+        await wrapped_ext.generate("hello ext", system="sys ext")
+
+    with repo._connect() as conn:
+        rows = conn.execute(
+            "SELECT provider, step, prompt_sha, prompt_ref FROM llm_usage ORDER BY id ASC"
+        ).fetchall()
+    assert len(rows) == 2
+    assert tuple(rows[0]) == (
+        "ollama",
+        Step.ARTICLE_SUMMARY.value,
+        compute_prompt_sha("hello local"),
+        "briefing/summarizer.j2",
+    )
+    assert tuple(rows[1]) == (
+        "anthropic",
+        Step.TRIAGE.value,
+        compute_prompt_sha("hello ext", "sys ext"),
+        "inline:assistant",
+    )

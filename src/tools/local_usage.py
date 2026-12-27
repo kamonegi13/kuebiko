@@ -68,6 +68,9 @@ class LocalUsageRecord:
     load_ms: int | None = None
     prompt_eval_ms: int | None = None
     eval_ms: int | None = None
+    # M8 / LM-13: 呼び出しの来歴 (送信 prompt の SHA-256 と出どころ ref)
+    prompt_sha: str | None = None
+    prompt_ref: str | None = None
 
 
 LocalUsageRecorder = Callable[[LocalUsageRecord], None]

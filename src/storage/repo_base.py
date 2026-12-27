@@ -28,6 +28,8 @@ _LLM_USAGE_LOCAL_COLUMNS: tuple[tuple[str, str], ...] = (
     ("choices_present", "INTEGER"),
     ("floor_used", "INTEGER"),
     ("fallback", "INTEGER"),
+    ("prompt_sha", "TEXT"),
+    ("prompt_ref", "TEXT"),
 )
 
 

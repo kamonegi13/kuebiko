@@ -666,7 +666,9 @@ def _usage_recorder(provider: str, model: str) -> UsageRecorder:
         cost_usd: float = 0.0,
     ) -> None:
         from src.storage.run_history import RunHistoryRepository  # 遅延 import (循環回避)
+        from src.tools.provenance import current_call
 
+        prov = current_call()
         RunHistoryRepository().record_llm_usage(
             provider=provider,
             model=model,
@@ -675,6 +677,9 @@ def _usage_recorder(provider: str, model: str) -> UsageRecorder:
             duration_ms=duration_ms,
             cache_read_tokens=cache_read_tokens,
             cost_usd=cost_usd,
+            step=prov.step if prov else None,
+            prompt_sha=prov.prompt_sha if prov else None,
+            prompt_ref=prov.prompt_ref if prov else None,
         )
 
     return _record
