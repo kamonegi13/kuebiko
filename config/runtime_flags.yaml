@@ -400,7 +400,8 @@ flags:
   doc: src/eventnews/stale_regen.py
 - name: EVENTNEWS_STALE_REGEN
   code_default: shadow
-  prod_expected: shadow
+  prod_expected: '1'
+  host_override: 本番 .env=1 で稼働中。FL-06 (W-1-6-03/04) で 3 日収集後に盲検判定
   values: 0|shadow|1
   state: shadow
   decide_by: '2026-12-05'
@@ -984,7 +985,8 @@ flags:
   passthrough: []
 - name: READ_ONLY_ALLOW_REMOTE_WRITE
   code_default: '0'
-  prod_expected: '0'
+  prod_expected: '1'
+  host_override: 本番 .env=1 で稼働中 (SF-03 束 2-6 で撤去予定)
   values: 0|1
   state: 'off'
   decide_by: null
