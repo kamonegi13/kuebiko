@@ -74,6 +74,7 @@ async def run_weekly_veto_sample(repo: RunHistoryRepository | None = None) -> di
         result = {**result, "recent_merge": recent}
     except Exception as e:  # noqa: BLE001 — 片方の失敗で週次ジョブ全体を落とさない
         _log.warning("weekly_recent_merge_sample_failed", error_type=type(e).__name__)
+        result = {**result, "recent_merge_error": type(e).__name__}
     return result
 
 

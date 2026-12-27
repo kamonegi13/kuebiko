@@ -856,7 +856,7 @@ def build_feed_body_health_lines(warns: list[FillWarn], *, feeds_checked: int) -
     return lines
 
 
-async def run_weekly_fill_rate_audit() -> None:
+async def run_weekly_fill_rate_audit() -> Any:
     """週次 fill-rate 監査: 前週の被覆急落 + routing ルール発火を判定し ops へ必ず 1 通投稿する。
 
     ルール発火監査 (routing_rule_audit、2026-07-18) を同じ投稿の 1 セクションとして
@@ -864,11 +864,14 @@ async def run_weekly_fill_rate_audit() -> None:
     (R0 病理) を常設で検知する必要がある (編集時に監視を「同時導入」する機会は無い)。
     失敗しても例外は上げない (scheduler job を殺さない)。
     """
+    from src.scheduler.job_outcome import JobOutcome
+
     try:
         now = datetime.now(UTC)
         eval_week = _week_start(now.date()) - timedelta(weeks=1)
         rule_lines: list[str] = []
         rule_warn_count = 0
+        section_errors = 0
         con = _connect_default()
         try:
             # drift 判定は「劣化前の基準」を要するため、collapse 用の 6 週より長い
@@ -896,6 +899,7 @@ async def run_weekly_fill_rate_audit() -> None:
             except Exception as e:  # noqa: BLE001
                 _log.warning("routing_rule_audit_failed", error=str(e))
                 rule_lines = ["ルール発火: 監査失敗 (ログ確認)"]
+                section_errors += 1
         finally:
             con.close()
         # 経路別主題被覆 (R3、2026-07-26): アクター言及ありなのに主題被覆が極端に低い
@@ -918,6 +922,7 @@ async def run_weekly_fill_rate_audit() -> None:
                     rule_warn_count += 1
         except Exception as e:  # noqa: BLE001
             _log.warning("subject_coverage_audit_failed", error=str(e))
+            section_errors += 1
         # 証拠の引用実在 (2026-08-22 の関門の可観測化)。関門は逐語照合に落ちた引用を
         # **黙って空にする**ため、落下率を常設監視しないと「証拠が減った」ことに
         # 気付けない。実在しない参照は 0 が正常 (書込 seam が弾く)。
@@ -936,6 +941,7 @@ async def run_weekly_fill_rate_audit() -> None:
                     rule_warn_count += 1
         except Exception as e:  # noqa: BLE001
             _log.warning("evidence_citation_audit_failed", error=str(e))
+            section_errors += 1
         # 重複して開設された情勢 (2026-09-22)。規則 (match_claim) は誤って繋ぐ一方で
         # **本当の重複を取りこぼす** — 実測で 10 組が二重に追跡されていた
         # (Claude/OpenAI のリポジトリアクセスが余弦 0.997 で 2 件 等)。
@@ -949,6 +955,7 @@ async def run_weekly_fill_rate_audit() -> None:
                 rule_warn_count += 1
         except Exception as e:  # noqa: BLE001 — 検査の失敗で監査全体を落とさない
             _log.warning("situation_dup_scan_failed", error=str(e)[:160])
+            section_errors += 1
         # 概念 PIR の LLM 主題判定 backlog (規約 3 点セット: 消費者なき沈黙を常設検知)。
         # backlog が積み上がる = 夜間 judge バッチの沈黙 → 該当 PIR の照合が空白化する。
         try:
@@ -983,6 +990,7 @@ async def run_weekly_fill_rate_audit() -> None:
                     rule_warn_count += 1
         except Exception as e:  # noqa: BLE001
             _log.warning("pir_llm_judge_backlog_audit_failed", error=str(e))
+            section_errors += 1
         # B4: source 単位の本文取得急落 (feed_title 別 full_body 率の週次崩壊)。
         # 列単位の full_body 監査は「どのソースが崩れたか」を切り分けられないため補完する。
         try:
@@ -998,6 +1006,7 @@ async def run_weekly_fill_rate_audit() -> None:
                 rule_warn_count += len(feed_warns)
         except Exception as e:  # noqa: BLE001
             _log.warning("feed_body_health_audit_failed", error=str(e))
+            section_errors += 1
         # 本文同一性 (2026-08-21): 同一 feed で同一 body の多重出現 = 改装によるナビ/枠抽出の
         # 疑い (取得成立・非空・長さ妥当のまま沈黙する故障モード。The Register の実例)。
         try:
@@ -1013,6 +1022,7 @@ async def run_weekly_fill_rate_audit() -> None:
                 rule_warn_count += len(dup_warns)
         except Exception as e:  # noqa: BLE001
             _log.warning("duplicate_body_audit_failed", error=str(e))
+            section_errors += 1
         # 事象ニュースの固有情報の網羅率 (2026-09-26)。モデル・プロンプトの入れ替えで要約が
         # 痩せたら週平均で気づく (較正: n17m30 → n17c の劣化が約 5pt)。LLM を使わない決定論
         try:
@@ -1021,6 +1031,7 @@ async def run_weekly_fill_rate_audit() -> None:
             rule_warn_count += int(fid_warn)
         except Exception as e:  # noqa: BLE001 — 検査の失敗で監査全体を落とさない
             _log.warning("eventnews_fidelity_audit_failed", error=str(e)[:160])
+            section_errors += 1
         # 統合の判断記録の被覆 (2026-10-22)。記録が欠けた統合は根拠を辿れず戻せない
         try:
             from src.storage.run_history import RunHistoryRepository
@@ -1036,6 +1047,7 @@ async def run_weekly_fill_rate_audit() -> None:
             rule_warn_count += int(merge_warn)
         except Exception as e:  # noqa: BLE001 — 検査の失敗で監査全体を落とさない
             _log.warning("merge_decision_audit_failed", error=str(e)[:160])
+            section_errors += 1
         # 事象の焦点の被覆 (2026-10-24 F0)。焦点が空の事象が多いと照合 (F1) が効かない
         try:
             from src.storage.run_history import RunHistoryRepository
@@ -1049,6 +1061,7 @@ async def run_weekly_fill_rate_audit() -> None:
             rule_warn_count += int(focus_warn)
         except Exception as e:  # noqa: BLE001 — 検査の失敗で監査全体を落とさない
             _log.warning("focus_audit_failed", error=str(e)[:160])
+            section_errors += 1
         # 被害組織名の別名辞書の鮮度 (2026-10-31 ORG-D-IMPL)。dict 運用のときだけ WARN
         try:
             from src.storage.run_history import RunHistoryRepository
@@ -1064,6 +1077,7 @@ async def run_weekly_fill_rate_audit() -> None:
             rule_warn_count += int(alias_warn)
         except Exception as e:  # noqa: BLE001 — 検査の失敗で監査全体を落とさない
             _log.warning("org_alias_audit_failed", error=str(e)[:160])
+            section_errors += 1
         # アクター単位の汚染 (2026-09-27)。主題判定の平均精度は集中した誤りを隠す
         # (APT37 は主題 26 記事中 17 記事が無人機の記事 = 別名の衝突)
         try:
@@ -1076,6 +1090,7 @@ async def run_weekly_fill_rate_audit() -> None:
             rule_warn_count += int(skew_warn)
         except Exception as e:  # noqa: BLE001 — 検査の失敗で監査全体を落とさない
             _log.warning("actor_skew_audit_failed", error=str(e)[:160])
+            section_errors += 1
         labels = {m.key: m.label for m in METRICS}
         skipped_keys = _skipped_metric_keys()
         warns = [
@@ -1115,7 +1130,16 @@ async def run_weekly_fill_rate_audit() -> None:
 
         sent = await post_ops_message(title=title, body=body, importance=importance)
         _log.info("fill_rate_audit", sent=sent, warns=len(warns), rule_warns=rule_warn_count)
+        total_section_errors = section_errors + len(metric_failures)
+        counts = {
+            "findings": len(warns) + rule_warn_count,
+            "section_errors": total_section_errors,
+        }
+        if total_section_errors > 0:
+            return JobOutcome("degraded", counts=counts, reason="section_errors")
+        return JobOutcome("ok", counts=counts)
     except Exception as e:  # noqa: BLE001 — 監査自体の失敗で scheduler を汚さない
+        err = f"{type(e).__name__}: {e}"
         _log.error("fill_rate_audit_failed", error=str(e))
         # 沈黙しない: 失敗も ops へ 1 通出す (本文は例外の型名だけ、2026-11-28)
         try:
@@ -1130,6 +1154,7 @@ async def run_weekly_fill_rate_audit() -> None:
             )
         except Exception as notify_error:  # noqa: BLE001
             _log.warning("fill_rate_audit_failure_notice_failed", error=str(notify_error)[:80])
+        return JobOutcome("failed", counts={"findings": 0, "section_errors": 1}, reason=err[:200])
 
 
 def build_heartbeat_fill_line(db_path: Path | None = None) -> str | None:

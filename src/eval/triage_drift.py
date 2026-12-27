@@ -71,11 +71,13 @@ async def measure_drift(goldset_path: Path = GOLDSET_PATH) -> TriageDriftResult 
     )
 
 
-async def run_weekly_triage_drift() -> None:
-    """週次: ドリフトを測って ops へ報告する (閾値超えは警告つき)。"""
+async def run_weekly_triage_drift() -> object:
+    """週次: ドリフトを測って ops へ報告し JobOutcome を返す (閾値超えは警告つき)。"""
+    from src.scheduler.job_outcome import JobOutcome
+
     result = await measure_drift()
     if result is None:
-        return
+        return JobOutcome("empty", counts={"samples": 0, "moved": 0}, reason="no_goldset")
     trans = " / ".join(f"{a}→{b} {n}" for a, b, n in result.transitions[:5]) or "移動なし"
     _log.info(
         "triage_drift_measured",
@@ -91,9 +93,14 @@ async def run_weekly_triage_drift() -> None:
         f" ({result.rate:.0%})。内訳: {trans}。見逃し方向への降格 {result.demoted} 件。"
         + ("\n閾値超え — プロンプト/PIR/モデルの直近変更を確認してください。" if warn else "")
     )
+    counts = {"samples": result.total, "moved": result.moved}
     try:
         from src.ui.services.ops_notify import post_ops_message
 
-        await post_ops_message(title=title, body=body, importance="high" if warn else "low")
+        sent = await post_ops_message(title=title, body=body, importance="high" if warn else "low")
     except Exception as e:  # noqa: BLE001 — 通知失敗で週次を落とさない
         _log.warning("triage_drift_notify_failed", error=str(e)[:120])
+        return JobOutcome("degraded", counts=counts, reason="notify_failed")
+    if not sent:
+        return JobOutcome("degraded", counts=counts, reason="notify_failed")
+    return JobOutcome("ok", counts=counts)

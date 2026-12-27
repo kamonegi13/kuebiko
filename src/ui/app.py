@@ -273,22 +273,37 @@ def _register_bespoke_jobs(
 
         return _run
 
-    async def _ransomware_ingest() -> None:
+    async def _ransomware_ingest() -> Any:
+        from src.scheduler.job_outcome_adapters import adapt_ransomware_ingest
         from src.sources.ransomware_ingest import run_ingest
 
-        await run_ingest()
+        return adapt_ransomware_ingest(await run_ingest())
 
-    async def _pir_rebuild() -> None:
+    async def _pir_rebuild() -> Any:
         from src.pir.llm_judge import judge_pending
         from src.pir.persist import rebuild_pir_entities
+        from src.scheduler.job_outcome import JobOutcome
 
         # 概念 PIR の LLM 主題判定 (incremental)。失敗しても rebuild は続ける —
         # verdict が古い/欠けるだけで照合自体は決定論のまま成立する。
+        judge_failed = False
+        judged = 0
+        judge_errors = 0
         try:
-            _log.info("pir_llm_judged", **await judge_pending())
+            jres = await judge_pending()
+            _log.info("pir_llm_judged", **jres)
+            judged = int(jres.get("judged", 0))
+            judge_errors = int(jres.get("errors", 0))
         except Exception as e:  # noqa: BLE001 — judge 障害で rebuild を殺さない
+            judge_failed = True
             _log.warning("pir_llm_judge_failed", error=str(e))
-        _log.info("pir_persist_rebuilt", **rebuild_pir_entities())
+        rres = rebuild_pir_entities()
+        _log.info("pir_persist_rebuilt", **rres)
+        rows = int(rres.get("rows", rres.get("entities", 0)))
+        counts = {"judged": judged, "errors": judge_errors, "rows": rows}
+        if judge_failed:
+            return JobOutcome("degraded", counts=counts, reason="judge_failed")
+        return JobOutcome("ok", counts=counts)
 
     async def _pir_judge_hourly() -> Any:
         from src.pir.llm_judge import judge_hourly
@@ -322,15 +337,24 @@ def _register_bespoke_jobs(
     from src.ui.services.ua_health import run_ua_health_check
     from src.ui.services.veto_sample_job import run_weekly_veto_sample
 
-    async def _run_goldset_eval() -> None:
-        outcome = await run_weekly_goldset_eval()
-        if outcome.status == "error":
-            raise RuntimeError(outcome.detail or "weekly-goldset-eval failed")
+    async def _run_goldset_eval() -> Any:
+        from src.scheduler.job_outcome_adapters import adapt_goldset_eval
 
-    async def _job_recovery() -> None:
+        return adapt_goldset_eval(await run_weekly_goldset_eval())
+
+    async def _job_recovery() -> Any:
+        from src.scheduler.job_outcome import JobOutcome
         from src.scheduler.job_recovery import run_job_recovery
 
-        await run_job_recovery(scheduler, repo.db_path)
+        decisions = await run_job_recovery(scheduler, repo.db_path)
+        triggered = sum(1 for d in decisions if d.action == "retry")
+        gave_up = sum(1 for d in decisions if d.action == "give_up")
+        counts = {"triggered": triggered, "gave_up": gave_up}
+        if gave_up > 0:
+            return JobOutcome("degraded", counts=counts, reason="recovery_gave_up")
+        if triggered == 0:
+            return JobOutcome("empty", counts=counts)
+        return JobOutcome("ok", counts=counts)
 
     from src.scheduler import job_outcome_adapters as _oadapt
 
@@ -370,17 +394,23 @@ def _register_bespoke_jobs(
         "body-refetch-backlog": _oadapt.wrap_async(
             run_body_refetch_backlog, _oadapt.adapt_body_refetch_backlog
         ),
-        "ua-health-check": run_ua_health_check,
+        "ua-health-check": _oadapt.wrap_async(run_ua_health_check, _oadapt.adapt_ua_health),
         "nvd-cvss-refresh": run_cvss_refresh,
         "daily-maintenance": run_daily_maintenance,
-        "graph-edges-daily": run_graph_edges_daily,
-        "weekly-veto-sample": run_weekly_veto_sample,
+        "graph-edges-daily": _oadapt.wrap_async(
+            run_graph_edges_daily, _oadapt.adapt_graph_edges_daily
+        ),
+        "weekly-veto-sample": _oadapt.wrap_async(
+            run_weekly_veto_sample, _oadapt.adapt_weekly_veto_sample
+        ),
         "daily-heartbeat": run_daily_heartbeat,
         "weekly-fill-rate-audit": run_weekly_fill_rate_audit,
         "weekly-prompt-governance": run_weekly_prompt_governance,
         "weekly-goldset-eval": _run_goldset_eval,
         "weekly-triage-drift": run_weekly_triage_drift,
-        "actor-history-distill": run_actor_history_distill,
+        "actor-history-distill": _oadapt.wrap_async(
+            run_actor_history_distill, _oadapt.adapt_actor_history_distill
+        ),
         "job-recovery-watchdog": _job_recovery,
     }
     jobs_by_id = {j.id: j for j in load_jobs()}

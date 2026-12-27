@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.logging_config import get_logger
+from src.scheduler.job_outcome import JobOutcome
 from src.ui.services import ops_notify
 
 if TYPE_CHECKING:
@@ -101,83 +102,139 @@ _GROK_ATTEMPTS_RETENTION_DAYS = 30
 _LLM_USAGE_RETENTION_DAYS = 365
 
 
-async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> None:
-    """日次 DB 衛生: retention purge 一式。"""
+async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> JobOutcome:
+    """日次 DB 衛生: retention purge 一式。purge を 1 つずつ分離して失敗数を JobOutcome に返す。"""
+    from src.ops.findings import RESOLVED_RETENTION_DAYS
+    from src.storage.run_history import RunHistoryRepository
     from src.ui.app import DEDUP_RETENTION_DAYS  # 既存の retention 定数を単一 SSoT で流用
 
-    try:
-        from src.storage.run_history import RunHistoryRepository
+    repo = repo or RunHistoryRepository()
+    purge_tasks: list[tuple[str, Any]] = [
+        ("purged_logs", lambda: repo.purge_old_logs(days=run_logs_retention_days())),
+        ("purged_dedup", lambda: repo.purge_old_dedup_entries(days=DEDUP_RETENTION_DAYS)),
+        (
+            "purged_access_audit",
+            lambda: repo.purge_old_access_audit(days=_ACCESS_AUDIT_RETENTION_DAYS),
+        ),
+        (
+            "purged_ops_notices",
+            lambda: repo.purge_old_ops_notices(days=_OPS_NOTICES_RETENTION_DAYS),
+        ),
+        (
+            "purged_semantic_skips",
+            lambda: repo.purge_semantic_skips(days=_SEMANTIC_SKIPS_RETENTION_DAYS),
+        ),
+        (
+            "purged_triage_rejections",
+            lambda: repo.purge_triage_rejections(days=_TRIAGE_REJECTIONS_RETENTION_DAYS),
+        ),
+        (
+            "purged_triage_shadow",
+            lambda: repo.purge_triage_shadow(days=_TRIAGE_SHADOW_RETENTION_DAYS),
+        ),
+        (
+            "purged_routing_v2_shadow",
+            lambda: repo.purge_routing_v2_shadow(days=_ROUTING_V2_SHADOW_RETENTION_DAYS),
+        ),
+        (
+            "purged_severity_c_shadow",
+            lambda: repo.purge_severity_c_shadow(days=_SEVERITY_C_SHADOW_RETENTION_DAYS),
+        ),
+        (
+            "purged_geo_rescue_shadow",
+            lambda: repo.purge_geo_rescue_shadow(days=_GEO_RESCUE_SHADOW_RETENTION_DAYS),
+        ),
+        (
+            "purged_pair_judge_v2",
+            lambda: repo.purge_pair_judge_v2(days=_PAIR_JUDGE_V2_RETENTION_DAYS),
+        ),
+        (
+            "purged_shadow_events",
+            lambda: repo.purge_shadow_events(days=_SHADOW_EVENTS_RETENTION_DAYS),
+        ),
+        (
+            "purged_event_edge_records",
+            lambda: repo.purge_event_edge_records(days=_EVENT_EDGE_RECORDS_RETENTION_DAYS),
+        ),
+        (
+            "purged_translate_attempts",
+            lambda: repo.purge_translate_attempts(days=_TRANSLATE_ATTEMPTS_RETENTION_DAYS),
+        ),
+        (
+            "purged_grok_attempts",
+            lambda: repo.purge_grok_fetch_attempts(days=_GROK_ATTEMPTS_RETENTION_DAYS),
+        ),
+        (
+            "purged_llm_usage",
+            lambda: repo.purge_old_llm_usage(retention_days=_LLM_USAGE_RETENTION_DAYS),
+        ),
+        (
+            "purged_health_findings",
+            lambda: repo.purge_old_resolved_findings(days=RESOLVED_RETENTION_DAYS),
+        ),
+    ]
+    if body_purge_days() > 0:
+        purge_tasks.append(("purged_bodies", lambda: _purge_bodies(repo)))
+    else:
+        _log.info("body_purge_disabled", flag=BODY_PURGE_DAYS_ENV)
 
-        repo = repo or RunHistoryRepository()
-        purged_logs = repo.purge_old_logs(days=run_logs_retention_days())
-        purged_dedup = repo.purge_old_dedup_entries(days=DEDUP_RETENTION_DAYS)
-        detection_purged = _purge_detection_log(repo)
-        purged_bodies = _purge_bodies(repo)
-        # 監査証跡は run_logs (30 日) より長く保つ — 事故の発覚は遅れる前提 (2026-08-02)
-        purged_audit = repo.purge_old_access_audit(days=_ACCESS_AUDIT_RETENTION_DAYS)
-        # ops 通知も同じ理由で access_audit と同水準の retention (2026-08-21)
-        purged_ops_notices = repo.purge_old_ops_notices(days=_OPS_NOTICES_RETENTION_DAYS)
-        # 意味 dedup の skip 記録 (2026-08-23、§8b) — dedup 本体と同水準の 90 日で連動
-        purged_semantic_skips = repo.purge_semantic_skips(days=_SEMANTIC_SKIPS_RETENTION_DAYS)
-        purged_triage_rejections = repo.purge_triage_rejections(
-            days=_TRIAGE_REJECTIONS_RETENTION_DAYS
-        )
-        purged_triage_shadow = repo.purge_triage_shadow(days=_TRIAGE_SHADOW_RETENTION_DAYS)
-        purged_routing_v2_shadow = repo.purge_routing_v2_shadow(
-            days=_ROUTING_V2_SHADOW_RETENTION_DAYS
-        )
-        purged_severity_c_shadow = repo.purge_severity_c_shadow(
-            days=_SEVERITY_C_SHADOW_RETENTION_DAYS
-        )
-        purged_geo_rescue_shadow = repo.purge_geo_rescue_shadow(
-            days=_GEO_RESCUE_SHADOW_RETENTION_DAYS
-        )
-        purged_pair_judge_v2 = repo.purge_pair_judge_v2(days=_PAIR_JUDGE_V2_RETENTION_DAYS)
-        repo.purge_shadow_events(days=_SHADOW_EVENTS_RETENTION_DAYS)
-        purged_event_edge_records = repo.purge_event_edge_records(
-            days=_EVENT_EDGE_RECORDS_RETENTION_DAYS
-        )
-        purged_translate_attempts = repo.purge_translate_attempts(
-            days=_TRANSLATE_ATTEMPTS_RETENTION_DAYS
-        )
-        purged_grok_attempts = repo.purge_grok_fetch_attempts(days=_GROK_ATTEMPTS_RETENTION_DAYS)
-        purged_llm_usage = repo.purge_old_llm_usage(retention_days=_LLM_USAGE_RETENTION_DAYS)
-        # 評価資産 (ラベル/評価記録/goldset) を日次で data/backups へ退避。
-        # 失敗は module 内で握る (fail-open) — 衛生バッチを止めない
+    purged: dict[str, int] = {}
+    purge_errors = 0
+    error_names: list[str] = []
+    first_error = ""
+    for name, fn in purge_tasks:
+        try:
+            n = fn()
+            purged[name] = int(n) if isinstance(n, int) else 0
+        except Exception as e:  # noqa: BLE001 — 1 purge の失敗で残りの purge を止めない (M2)
+            purge_errors += 1
+            error_names.append(name)
+            if not first_error:
+                first_error = f"{name}: {type(e).__name__}: {e}"
+            _log.error("daily_maintenance_purge_failed", step=name, error=str(e))
+            purged[name] = 0
+
+    purged.setdefault("purged_bodies", 0)
+    purged["purged_detection_log"] = _purge_detection_log(repo)
+
+    # 評価資産退避・主体補完・本文劣化チェック (個別に fail-safe)
+    try:
         from src.storage.asset_export import export_eval_assets
 
         export_eval_assets(repo)
-        # 主体の決定論補完の安全網 (主経路は ransomware_ingest 直後)。
-        # 週次収穫ジョブ撤収 (2026-08-22) に伴い日次衛生へ移設した
+    except Exception as e:  # noqa: BLE001
+        _log.warning("daily_maintenance_asset_export_failed", error=str(e))
+
+    backfill = 0
+    try:
         backfill = _run_subject_backfill_safety_net(repo)
-        # 2026-12-20 監査: 連続 520 / feed_summary フォールバック媒体の自動検知 → ops_notices
+    except Exception as e:  # noqa: BLE001
+        _log.warning("daily_maintenance_subject_backfill_failed", error=str(e))
+
+    degraded_feeds: list[str] = []
+    try:
         degraded_feeds = await _check_feed_extraction_degradation(repo)
-        _log.info(
-            "daily_maintenance_done",
-            purged_logs=purged_logs,
-            purged_dedup=purged_dedup,
-            purged_detection_log=detection_purged,
-            purged_bodies=purged_bodies,
-            purged_access_audit=purged_audit,
-            purged_ops_notices=purged_ops_notices,
-            purged_semantic_skips=purged_semantic_skips,
-            purged_triage_rejections=purged_triage_rejections,
-            purged_triage_shadow=purged_triage_shadow,
-            purged_routing_v2_shadow=purged_routing_v2_shadow,
-            purged_severity_c_shadow=purged_severity_c_shadow,
-            purged_geo_rescue_shadow=purged_geo_rescue_shadow,
-            purged_event_edge_records=purged_event_edge_records,
-            purged_pair_judge_v2=purged_pair_judge_v2,
-            purged_translate_attempts=purged_translate_attempts,
-            purged_grok_attempts=purged_grok_attempts,
-            purged_llm_usage=purged_llm_usage,
-            subject_backfilled=backfill,
-            degraded_feeds=degraded_feeds,
+    except Exception as e:  # noqa: BLE001
+        _log.warning("daily_maintenance_degradation_check_failed", error=str(e))
+
+    purged_rows = sum(purged.values())
+    _log.info(
+        "daily_maintenance_done",
+        **purged,
+        purge_errors=purge_errors,
+        subject_backfilled=backfill,
+        degraded_feeds=degraded_feeds,
+    )
+    counts = {"purge_errors": purge_errors, "purged_rows": purged_rows}
+    if purge_errors >= len(purge_tasks):
+        return JobOutcome("failed", counts=counts, reason=first_error[:200])
+    if purge_errors > 0:
+        return JobOutcome(
+            "degraded",
+            counts=counts,
+            reason=f"failed: {','.join(error_names)}"[:200],
         )
-    except Exception as e:
-        # 飲み込まない: 記録と通知は呼び出し側 (app の _tracked) が行う (2026-12-26)
-        _log.error("daily_maintenance_failed", error=str(e))
-        raise
+    return JobOutcome("ok", counts=counts)
 
 
 _FEED_DEGRADATION_MIN_ARTICLES = 15

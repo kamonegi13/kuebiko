@@ -38,15 +38,34 @@ async def test_daily_maintenance_purges_old_logs(
 
 @pytest.mark.asyncio
 async def test_daily_maintenance_failure_reaches_the_job_record() -> None:
-    """飲み込むと job_last_run が「成功」のまま残り、毎日落ちていても気付けない (2026-12-26)。"""
+    """全 purge が失敗すると JobOutcome('failed') を返す (M2 移行 5)。"""
     from src.ui.services import maintenance
 
     class _BoomRepo:
         def purge_old_logs(self, days: int) -> int:
             raise RuntimeError("db down")
 
-    with pytest.raises(RuntimeError, match="db down"):
-        await maintenance.run_daily_maintenance(repo=_BoomRepo())  # type: ignore[arg-type]
+    outcome = await maintenance.run_daily_maintenance(repo=_BoomRepo())  # type: ignore[arg-type]
+    assert outcome.status == "failed"
+    assert "db down" in outcome.reason
+    assert outcome.counts["purge_errors"] > 0
+
+
+@pytest.mark.asyncio
+async def test_daily_maintenance_single_purge_failure_is_degraded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """1 つの purge 失敗で残りの purge は続行し、JobOutcome('degraded') を返す (M2)。"""
+    from src.ui.services import maintenance
+
+    repo = RunHistoryRepository(db_path=tmp_path / "maint_deg.db")
+    monkeypatch.setattr(
+        repo, "purge_old_logs", lambda days: (_ for _ in ()).throw(RuntimeError("x"))
+    )
+    outcome = await maintenance.run_daily_maintenance(repo=repo)
+    assert outcome.status == "degraded"
+    assert outcome.counts["purge_errors"] == 1
+    assert "purged_logs" in outcome.reason
 
 
 def _add_feed_articles(repo: RunHistoryRepository, feed: str, *, bad: int, good: int) -> None:

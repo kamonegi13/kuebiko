@@ -267,3 +267,102 @@ def adapt_kev_rederive(res: Any) -> JobOutcome:
     if counts["candidates"] == 0:
         return JobOutcome("empty", counts=counts)
     return JobOutcome("ok", counts=counts)
+
+
+def adapt_ransomware_ingest(res: Any) -> JobOutcome:
+    if isinstance(res, JobOutcome):
+        return res
+    if not isinstance(res, Mapping):
+        return outcome_from_result(res)
+    if reason := _skipped_reason(res):
+        return JobOutcome("skipped", reason=reason)
+    counts = {k: _int(res, k) for k in ("fetched", "new", "posted_jp", "collected", "skipped")}
+    if counts["fetched"] == 0:
+        return JobOutcome("failed", counts=counts, reason="fetched_zero")
+    if counts["new"] == 0:
+        return JobOutcome("empty", counts=counts)
+    return JobOutcome("ok", counts=counts)
+
+
+def adapt_graph_edges_daily(res: Any) -> JobOutcome:
+    if isinstance(res, JobOutcome):
+        return res
+    if not isinstance(res, Mapping):
+        return outcome_from_result(res)
+    if reason := _skipped_reason(res):
+        return JobOutcome("skipped", reason=reason)
+    written = _int(res, "written")
+    counts = {"written": written}
+    if written == 0:
+        return JobOutcome("empty", counts=counts)
+    return JobOutcome("ok", counts=counts)
+
+
+def adapt_weekly_veto_sample(res: Any) -> JobOutcome:
+    if isinstance(res, JobOutcome):
+        return res
+    if not isinstance(res, Mapping):
+        return outcome_from_result(res)
+    if reason := _skipped_reason(res):
+        return JobOutcome("skipped", reason=reason)
+    counts = _all_ints(res)
+    if res.get("recent_merge_error"):
+        return JobOutcome(
+            "degraded",
+            counts=counts,
+            reason=f"recent_merge:{res['recent_merge_error']}"[:200],
+        )
+    if not counts or all(v == 0 for v in counts.values()):
+        return JobOutcome("empty", counts=counts)
+    return JobOutcome("ok", counts=counts)
+
+
+def adapt_actor_history_distill(res: Any) -> JobOutcome:
+    if isinstance(res, JobOutcome):
+        return res
+    if not isinstance(res, Mapping):
+        return outcome_from_result(res)
+    if reason := _skipped_reason(res):
+        return JobOutcome("skipped", reason=reason)
+    counts = _all_ints(res)
+    if not counts or all(v == 0 for v in counts.values()):
+        return JobOutcome("empty", counts=counts)
+    return JobOutcome("ok", counts=counts)
+
+
+def adapt_ua_health(res: Any) -> JobOutcome:
+    if isinstance(res, JobOutcome):
+        return res
+    if not isinstance(res, Mapping):
+        return outcome_from_result(res)
+    status = str(res.get("status") or "")
+    counts = {"canaries": _int(res, "canaries")} if isinstance(res.get("canaries"), int) else {}
+    if status == "degraded_no_fix":
+        return JobOutcome("failed", counts=counts, reason="degraded_no_fix")
+    if status == "no_canaries":
+        return JobOutcome("empty", counts=counts, reason="no_canaries")
+    if status in ("healthy", "self_healed", "updated"):
+        return JobOutcome("ok", counts=counts, reason=status)
+    return JobOutcome("ok", counts=counts, reason=status[:200])
+
+
+def adapt_goldset_eval(res: Any) -> JobOutcome:
+    if isinstance(res, JobOutcome):
+        return res
+    status = str(getattr(res, "status", "") or "")
+    detail = str(getattr(res, "detail", "") or "")
+    done = getattr(res, "done", 0)
+    total = getattr(res, "total", 0)
+    counts = {
+        "done": int(done) if isinstance(done, int) and not isinstance(done, bool) else 0,
+        "total": int(total) if isinstance(total, int) and not isinstance(total, bool) else 0,
+    }
+    if status == "ran":
+        return JobOutcome("ok", counts=counts, reason=detail[:200])
+    if status == "partial":
+        return JobOutcome("degraded", counts=counts, reason=detail[:200] or "partial")
+    if status in ("error", "skipped_no_goldset"):
+        return JobOutcome("failed", counts=counts, reason=(detail or status)[:200])
+    if status.startswith("skipped") or status == "dry_run":
+        return JobOutcome("skipped", counts=counts, reason=(status or detail)[:200])
+    return JobOutcome("failed", counts=counts, reason=(detail or status or "unknown")[:200])

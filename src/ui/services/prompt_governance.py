@@ -98,20 +98,24 @@ def _latest_cutover(config_key: str) -> tuple[int, datetime] | None:
     return (latest.version, parsed)
 
 
-async def run_weekly_prompt_governance() -> None:
-    """週次: 禁止事項監査 + 最新 rubric 切替の合否を ops へ 1 通で投稿する。"""
+async def run_weekly_prompt_governance() -> object:
+    """週次: 禁止事項監査 + 最新 rubric 切替の合否を ops へ 1 通で投稿し JobOutcome を返す。"""
+    from src.scheduler.job_outcome import JobOutcome
+
     try:
         sections: list[str] = []
         worst_exit = 0
+        inner_errors = 0
 
         # 1) 禁止事項監査
         audit_exit, audit_out = await _run_script(["scripts.audit_prompt_prohibitions"])
         worst_exit = max(worst_exit, audit_exit if audit_exit in (0, 1, 2) else 1)
+        violated_list = _violated_lines(audit_out)
         sections.append(
             f"{_STATUS_ICON.get(audit_exit, '🔴')} 禁止事項監査: "
             f"{_summary_line(audit_out, prefix='総合:')}"
         )
-        sections.extend(f"　{ln}" for ln in _violated_lines(audit_out)[:6])
+        sections.extend(f"　{ln}" for ln in violated_list[:6])
 
         # 2) 管理対象プロンプトの最新切替 (registry に自動追従)
         #
@@ -167,6 +171,7 @@ async def run_weekly_prompt_governance() -> None:
             sections.extend(calibration_lines(collect_calibration(SituationStore())))
         except Exception as e:  # noqa: BLE001 — 較正の失敗で監査投稿を止めない
             _log.warning("forecast_calibration_failed", error=str(e))
+            inner_errors += 1
 
         # seed 版ずれの検知 (2026-08-22)。プロンプト本文の SSoT は DB (config_store) で、
         # ⭐**リポジトリの seed yaml を編集しても実行時には効かない** (yaml は初回 seed 専用)。
@@ -206,6 +211,7 @@ async def run_weekly_prompt_governance() -> None:
             # 走った結果が永久に保存されるため (2026-08-25)
             raise_if_infrastructure(e, context="prompt_governance")
             _log.warning("prompt_seed_drift_check_failed", error=str(e))
+            inner_errors += 1
 
         title = "プロンプト統治 週次監査"
         body = "\n".join(sections)[:_BODY_LIMIT]
@@ -214,5 +220,11 @@ async def run_weekly_prompt_governance() -> None:
 
         sent = await post_ops_message(title=title, body=body, importance=importance)
         _log.info("prompt_governance_audit", sent=sent, worst_exit=worst_exit)
+        counts = {"rules": len(sections), "violated": len(violated_list)}
+        if inner_errors > 0:
+            return JobOutcome("degraded", counts=counts, reason="inner_check_failed")
+        return JobOutcome("ok", counts=counts)
     except Exception as e:  # noqa: BLE001 — 監査自体の失敗で scheduler を汚さない
-        _log.error("prompt_governance_audit_failed", error=f"{type(e).__name__}: {e}")
+        err = f"{type(e).__name__}: {e}"
+        _log.error("prompt_governance_audit_failed", error=err)
+        return JobOutcome("failed", counts={"rules": 0, "violated": 0}, reason=err[:200])

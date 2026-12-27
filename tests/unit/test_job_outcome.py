@@ -209,3 +209,45 @@ def test_upkeep_job_outcome_adapters() -> None:
     )
     assert a.adapt_kev_rederive({"candidates": 0, "processed": 0, "up": 0}).status == "empty"
     assert a.adapt_kev_rederive({"candidates": 2, "processed": 2, "up": 1}).status == "ok"
+
+
+def test_daily_and_weekly_job_outcome_adapters() -> None:
+    from types import SimpleNamespace
+
+    from src.scheduler import job_outcome_adapters as a
+
+    assert a.adapt_ransomware_ingest({"fetched": 0, "new": 0}).status == "failed"
+    assert a.adapt_ransomware_ingest({"fetched": 50, "new": 0}).status == "empty"
+    assert a.adapt_ransomware_ingest({"fetched": 50, "new": 3, "posted_jp": 1}).status == "ok"
+
+    assert a.adapt_graph_edges_daily({"written": 0}).status == "empty"
+    assert a.adapt_graph_edges_daily({"written": 12}).status == "ok"
+
+    assert a.adapt_weekly_veto_sample({"picked": 0, "marked": 0}).status == "empty"
+    assert (
+        a.adapt_weekly_veto_sample({"picked": 5, "recent_merge_error": "OSError"}).status
+        == "degraded"
+    )
+    assert a.adapt_weekly_veto_sample({"picked": 5, "marked": 5}).status == "ok"
+
+    assert a.adapt_actor_history_distill({"swept_titles": 0}).status == "empty"
+    assert a.adapt_actor_history_distill({"swept_titles": 4}).status == "ok"
+
+    assert a.adapt_ua_health({"status": "healthy", "canaries": 8}).status == "ok"
+    assert a.adapt_ua_health({"status": "degraded_no_fix", "canaries": 8}).status == "failed"
+    assert a.adapt_ua_health({"status": "no_canaries"}).status == "empty"
+
+    assert a.adapt_goldset_eval(SimpleNamespace(status="ran", detail="ok")).status == "ok"
+    assert (
+        a.adapt_goldset_eval(SimpleNamespace(status="partial", detail="10/86")).status == "degraded"
+    )
+    assert a.adapt_goldset_eval(SimpleNamespace(status="error", detail="boom")).status == "failed"
+    assert (
+        a.adapt_goldset_eval(SimpleNamespace(status="skipped_no_goldset", detail="")).status
+        == "failed"
+    )
+    assert (
+        a.adapt_goldset_eval(SimpleNamespace(status="skipped_no_change", detail="")).status
+        == "skipped"
+    )
+    assert a.adapt_goldset_eval(SimpleNamespace(status="dry_run", detail="")).status == "skipped"

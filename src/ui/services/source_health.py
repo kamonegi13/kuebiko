@@ -388,19 +388,23 @@ def _enabled_rss_feeds() -> list[tuple[str, str]]:
     ]
 
 
-async def run_daily_heartbeat() -> None:
-    """日次 heartbeat: run サマリ + 沈黙 feed を ops チャンネルに 1 通投稿する。
+async def run_daily_heartbeat() -> object:
+    """日次 heartbeat: run サマリ + 沈黙 feed を ops チャンネルに 1 通投稿し JobOutcome を返す。
 
     失敗しても例外は上げない (scheduler job を殺さない)。
     """
+    from src.scheduler.job_outcome import JobOutcome
+
     try:
         repo = RunHistoryRepository()
         now_dt = datetime.now(UTC)
         # M3 移行2: HEALTH_FINDINGS=0 の間も所見を記録する (文面は旧のまま)
+        open_findings_count = 0
         try:
             from src.ops.finding_runner import run_monitors
 
             run_monitors(repo, now=now_dt)
+            open_findings_count = len(repo.list_findings(state="open"))
         except Exception as e:  # noqa: BLE001 — 所見の記録失敗で heartbeat を止めない
             _log.warning("health_findings_record_failed", error=str(e)[:200])
 
@@ -461,5 +465,11 @@ async def run_daily_heartbeat() -> None:
             silent_feeds=len(silent),
             run_counts=run_counts,
         )
+        counts = {"findings": open_findings_count, "sent": 1 if sent else 0}
+        if not sent:
+            return JobOutcome("degraded", counts=counts, reason="send_failed")
+        return JobOutcome("ok", counts=counts)
     except Exception as e:  # noqa: BLE001 — heartbeat 自体の失敗で scheduler を汚さない
-        _log.error("daily_heartbeat_failed", error=str(e))
+        err = f"{type(e).__name__}: {e}"
+        _log.error("daily_heartbeat_failed", error=err)
+        return JobOutcome("failed", reason=err[:200])
