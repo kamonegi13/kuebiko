@@ -93,14 +93,3 @@ async def test_triage_client_is_built_from_triage_step(captured: dict[str, Any])
     assert summary_llm.step is Step.ARTICLE_SUMMARY
     # 要約用を使い回していないこと (以前の欠陥はここが同一インスタンスだった)
     assert triage_llm is not summary_llm
-
-
-@pytest.mark.asyncio
-async def test_relevance_cascade_llm_not_built(captured: dict[str, Any]) -> None:
-    """日本関連性カスケードの LLM の段は停止・撤去済のため client を組まない。"""
-    await dispatch.run_default(dry_run=True)
-
-    assert Step.RELEVANCE_JP_CASCADE not in captured["steps"]
-    assert captured["kwargs"]["relevance_jp_cascade_llm"] is None
-    # triage 本体は影響を受けない
-    assert Step.TRIAGE in captured["steps"]

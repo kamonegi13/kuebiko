@@ -3,7 +3,6 @@
 import json
 
 from src.cti.ioc_llm_verifier import IocDecision
-from src.cti.relevance_ml import JapanInvolvementJudgement
 from src.pir.llm_judge import JudgeVerdict
 from src.tools.reason_trim import TRIAGE_REASON_MAX, trim_reason
 
@@ -38,13 +37,8 @@ def test_ioc_decision_keeps_action() -> None:
     assert len(d.reason) <= TRIAGE_REASON_MAX
 
 
-def test_japan_cascade_keeps_flag() -> None:
-    j = JapanInvolvementJudgement.model_validate({"japan_involved": True, "reason": LONG})
-    assert j.japan_involved is True
-
-
 def test_schemas_carry_no_max_length() -> None:
-    for m in (JudgeVerdict, IocDecision, JapanInvolvementJudgement):
+    for m in (JudgeVerdict, IocDecision):
         assert "maxLength" not in json.dumps(m.model_json_schema())
 
 
@@ -54,7 +48,6 @@ def test_decision_field_precedes_reason_in_schema() -> None:
     for m, key in (
         (TriageDecision, "importance"),
         (JudgeVerdict, "matched"),
-        (JapanInvolvementJudgement, "japan_involved"),
         (IocDecision, "action"),
     ):
         props = list(m.model_json_schema()["properties"])

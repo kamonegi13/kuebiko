@@ -58,7 +58,6 @@ RETRAIN_TARGETS: Final[tuple[str, ...]] = (
 NOT_RETRAINED: Final[Mapping[str, str]] = {
     "assign_model.json": "S 由来は synthesis_detect (s23i 固定) の弱い特徴のみ。S では動かない",
     "assign_model_probe.json": "logprob は gemma4:26b 固定 (assign_evidence_judge)。S では動かない",
-    "relevance_jp_model.json": "埋込ティアのみ (S ではない)",
 }
 
 
@@ -330,7 +329,7 @@ ML_SPECS: Final[tuple[MlSpec, ...]] = (
 )
 
 #: 全体が 1 つの入力のモデル (feature_names を持たない)
-_WHOLE_MODEL: Final[Mapping[str, tuple[str, str]]] = {"relevance_jp_model.json": ("embed", STRONG)}
+_WHOLE_MODEL: Final[Mapping[str, tuple[str, str]]] = {}
 
 
 @dataclass(frozen=True)

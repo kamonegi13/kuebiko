@@ -44,7 +44,6 @@ S26R_MARKERS: dict[str, str] = {
     "pir_daily_focus": "[task: pir_focus]\n",
     "pir_llm_judge": "[task: pir]\n",
     "actor_sync": "",
-    "relevance_jp_cascade": "",
     "thin_body_judge": "",
     "pir_focus_claim_judge": "",
     "assign_evidence_judge": "",

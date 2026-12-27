@@ -197,13 +197,6 @@ async def _filter_by_triage(
             呼び出し側が URL 既読化する = 判断済みの終端状態 (2026-07-12)。
             max_keep の枠あふれ (評価は通ったが予算切り) は含めない —
             未採用でなく未処理であり、次 run のリトライ権を保持する。
-        shadow_rows: M4 の影子記録 (``src.tools.triage_shadow``、2026-10-08)。
-            現行判定と「平たい triage + 取り込みヒント」を並べて記録する安全網。
-            本番の判定・配信には一切影響しない (呼び出し側が DB に保存するかは任意)。
-
-    ``relevance_embedder`` / ``relevance_cascade_llm`` (M4、2026-10-08): 日本関連性 ML
-    カスケードに使う埋込クライアント・LLM。いずれか None なら ML 側は skip (jp_prob 等は
-    None で記録)。dedup 用に既に構築済みの embedder を再利用する想定 (同じ生産埋込モデル)。
     """
     from src.tools.article_triage import ArticleTriage  # 遅延インポート (循環回避)
 

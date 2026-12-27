@@ -22,12 +22,7 @@ _CLIENT_WRAPPER_FILES: frozenset[str] = frozenset(
     }
 )
 
-# 同じ束 3-1 内で廃止予定の箇所 (W-3-1-11 で除去)。
-_PENDING_REMOVAL_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "src/cti/relevance_ml.py",
-    }
-)
+_PENDING_REMOVAL_ALLOWLIST: frozenset[str] = frozenset()
 
 _TARGET_METHODS: frozenset[str] = frozenset({"generate", "generate_structured"})
 

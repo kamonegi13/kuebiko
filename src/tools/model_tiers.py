@@ -156,11 +156,6 @@ class Step(StrEnum):
     PIR_DAILY_FOCUS = "pir_daily_focus"  # PIR daily focus 要点
     PIR_LLM_JUDGE = "pir_llm_judge"  # 概念 PIR の主題判定 (夜間バッチ、候補ゲート通過分のみ)
     ACTOR_SYNC = "actor_sync"  # MITRE actor alias 和訳・提案
-    # 日本関連性 ML カスケード (M4、2026-10-08、triage shadow 専用)。確信度が低い帯
-    # (``src.cti.relevance_ml.in_uncertain_band``) の記事だけに「日本関与か」を聞く
-    # 小さな構造化判定。triage 本体と別 step にする理由は EVENT_KIND と同じ (借用禁止の衛生) —
-    # 将来ここだけ別モデルを割り当てたくなった時に triage の上書きを継承しない
-    RELEVANCE_JP_CASCADE = "relevance_jp_cascade"
     # 薄い本文の 2 段目判定 (S4、2026-10-11)。決定的な関門 (_is_thin_body) をすり抜けた
     # 短い本文 (<600字) に、生成せず 1 回の前向き計算で P(中身あり) を読む
     # (src/tools/decision_probe.py、data/eval/s1_report.md の試作を本番移植)。
@@ -268,10 +263,8 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # MITRE の和訳は fast のまま step 上書きで N 枠のモデルへ
     # (翻訳と同じ理由、下の ARTICLE_TRANSLATE)
     Step.ACTOR_SYNC: StepSpec(Tier.NARRATIVE, 300.0, local_only=True),
-    # 1 件 = タイトル+概要の小さな bool 判定 (max_tokens 200)。triage と同じ fast ティア。
-    Step.RELEVANCE_JP_CASCADE: StepSpec(Tier.FAST, 120.0),
     # logprob を 1 回読むだけ (num_predict=1)。生成系 step より短くて良いが、他の小さな
-    # 判定 (pair_judge/event_kind/relevance_jp_cascade) と同じ 120s を既定にして揃える。
+    # 判定 (pair_judge/event_kind) と同じ 120s を既定にして揃える。
     Step.THIN_BODY_JUDGE: StepSpec(Tier.FAST, 120.0),
     # logprob を 1 回読むだけ (num_predict=1)。PIR_DAILY_FOCUS と同じ fast ティア・120s。
     Step.PIR_FOCUS_CLAIM_JUDGE: StepSpec(Tier.FAST, 120.0),
@@ -281,7 +274,8 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     Step.ORG_IDENTITY_JUDGE: StepSpec(Tier.FAST, 120.0),
     # 意味の関門 (logprob を 1 回読むだけ。他の小さな判定と同じ 120s)
     Step.SUBJECT_HARM_JUDGE: StepSpec(Tier.FAST, 120.0),
-    # 本文 12,000 字を読み JSON の記録 (行 6 つまで) を書く。要約と同じ fast ティア
+    # 本文 12,000 字を読み JSON の記録 (行 6 つまで) を書く。要約と同じ fast ティア。
+    # 本番の呼び手なし (教師用: victim_record.py / build_sft_teacher_victim_record*.py)
     Step.VICTIM_RECORD: StepSpec(Tier.FAST, 180.0),
     # 対話系 (dialog): user-facing・低頻度。外部 LLM を割り当てても収集系バッチ (fast) の
     # コストに波及しない。timeout は従来 (fast 時代) の値を踏襲。

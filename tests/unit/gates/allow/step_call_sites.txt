@@ -1,4 +1,3 @@
 # M11 test_step_call_sites の例外 (形式: `<Step 名>  # 理由と消す期日`)
-RELEVANCE_JP_CASCADE  # models LM-07 で消すまで (2027-02-01 まで)
 EMBED  # 埋込ティア専用 Step (resolve_tier_model 経由)
 VICTIM_RECORD  # 教師生成スクリプト専用 Step (LM-07 で明記)

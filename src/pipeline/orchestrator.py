@@ -457,7 +457,6 @@ async def run_pipeline(
     skip_dedup: bool = False,
     triage_llm: LLMClient | None = None,
     triage_rescue_llm: LLMClient | None = None,
-    relevance_jp_cascade_llm: LLMClient | None = None,
     run_id: int | None = None,
     channel_routing: ChannelRouting | None = None,
     enrichment: object | None = None,  # LlmEnrichment (Phase 5D)

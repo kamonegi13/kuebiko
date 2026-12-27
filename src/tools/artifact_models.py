@@ -79,7 +79,6 @@ ARTIFACT_SPECS: Final[tuple[ArtifactSpec, ...]] = (
     ArtifactSpec("geo_rescue_model_gemma4.json", "embedding_model", None),
     ArtifactSpec("geo_rescue_model.json", "probe_model", Step.GEO_RESCUE_JUDGE),
     ArtifactSpec("geo_rescue_model.json", "embedding_model", None),
-    ArtifactSpec("relevance_jp_model.json", "embedding_model", None),
     ArtifactSpec("assign_model_probe.json", "probe_model", Step.ASSIGN_EVIDENCE_JUDGE),
 )
 

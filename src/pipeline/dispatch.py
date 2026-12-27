@@ -157,8 +157,6 @@ async def run_default(
         triage_llm: LLMClient | None = build_llm_for(Step.TRIAGE, config)
         # 地政学の救済 (2026-10-02 確定)
         triage_rescue_llm: LLMClient | None = build_llm_for(Step.TRIAGE_GEO_RESCUE, config)
-        # 日本関連性 ML カスケードの LLM の段 (P0-21、2026-11-07 停止・旗撤去) は組まない。
-        relevance_jp_cascade_llm: LLMClient | None = None
 
         # Phase 2: Grok email source の場合のみ IMAP / Playwright を立ち上げる
         imap_client: ImapClient | None = None
@@ -207,7 +205,6 @@ async def run_default(
                 skip_dedup=skip_dedup,
                 triage_llm=triage_llm,
                 triage_rescue_llm=triage_rescue_llm,
-                relevance_jp_cascade_llm=relevance_jp_cascade_llm,
                 run_id=run_id,
                 channel_routing=channel_routing,
                 enrichment=enrichment,
