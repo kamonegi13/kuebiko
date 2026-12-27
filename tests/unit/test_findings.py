@@ -469,6 +469,47 @@ def test_surfaces_monitor_reports_stale_and_unreachable(tmp_path: Path) -> None:
     assert "surfaces.unreachable" in keys
 
 
+def test_surfaces_monitor_reports_export_unknown_keys(tmp_path: Path) -> None:
+    import json
+
+    from src.ops.monitors.surfaces import check_surfaces
+
+    repo = RunHistoryRepository(db_path=tmp_path / "surf_unk.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True)
+
+    # 12 種の未知キー → 先頭 10 件と件数のみが detail に入る (値は入れない)
+    dropped_mirror = {f"/api/v1/demo:field_{i:02d}": i + 1 for i in range(12)}
+    (data_dir / "export_report_mirror.json").write_text(
+        json.dumps({"generated_at": now.isoformat(), "dropped": dropped_mirror}),
+        encoding="utf-8",
+    )
+    (data_dir / "export_report_public.json").write_text(
+        json.dumps({"generated_at": now.isoformat(), "dropped": {"public:news/{id}:extra": 3}}),
+        encoding="utf-8",
+    )
+
+    findings = check_surfaces(repo, now, data_dir=data_dir)
+    unk = [f for f in findings if f.key == "surfaces.export_unknown_key"]
+    assert len(unk) == 1
+    assert unk[0].severity == "warn"
+    assert unk[0].detail["distinct_keys"] == 13
+    top_str = str(unk[0].detail["top"])
+    assert len(top_str.split(", ")) == 10
+    assert top_str.startswith("/api/v1/demo:field_11 (12)")
+
+    # 空になれば所見は出ない (run_monitors で resolved_at が入る)
+    (data_dir / "export_report_mirror.json").write_text(
+        json.dumps({"generated_at": now.isoformat(), "dropped": {}}), encoding="utf-8"
+    )
+    (data_dir / "export_report_public.json").write_text(
+        json.dumps({"generated_at": now.isoformat(), "dropped": {}}), encoding="utf-8"
+    )
+    findings_after = check_surfaces(repo, now, data_dir=data_dir)
+    assert all(f.key != "surfaces.export_unknown_key" for f in findings_after)
+
+
 def test_webhooks_monitor_reports_missing_and_env_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

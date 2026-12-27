@@ -975,7 +975,8 @@ def main() -> int:
     if args.report:
         report_path = Path(args.report)
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(
+        tmp = report_path.with_suffix(report_path.suffix + ".tmp")
+        tmp.write_text(
             json.dumps(
                 {"generated_at": generated_at.isoformat(), "dropped": unexpected},
                 ensure_ascii=False,
@@ -985,6 +986,7 @@ def main() -> int:
             + "\n",
             encoding="utf-8",
         )
+        tmp.replace(report_path)
 
     print(
         f"書き出し完了: 記事 {len(articles)} 件 / 事象 {len(events)} 件 "

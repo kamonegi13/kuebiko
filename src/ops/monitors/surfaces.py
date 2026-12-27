@@ -10,6 +10,11 @@ from src.ops.findings import Finding
 from src.storage.run_history import RunHistoryRepository
 
 _DEPLOY_STAMP = "deploy_site_last_ok.json"
+_EXPORT_REPORTS: tuple[tuple[str, str], ...] = (
+    ("mirror", "export_report_mirror.json"),
+    ("public", "export_report_public.json"),
+)
+_UNKNOWN_KEY_TOP_LIMIT = 10
 _SURFACE_SPECS: tuple[tuple[str, str, str], ...] = (
     ("public", "標準", "public_site_dist/data/meta.json"),
     ("mirror", "アドバンスド", "mirror_dist/data/meta.json"),
@@ -110,5 +115,41 @@ def check_surfaces(
                     detail={"status": http_status},
                 )
             )
+
+    # 3. surfaces.export_unknown_key (M6: data/export_report_<mirror|public>.json)
+    unknown_keys: dict[str, int] = {}
+    for _surface, fname in _EXPORT_REPORTS:
+        rpath = root / fname
+        if not rpath.is_file():
+            continue
+        try:
+            raw = json.loads(rpath.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        dropped = raw.get("dropped") if isinstance(raw, dict) else None
+        if not isinstance(dropped, dict):
+            continue
+        for k, v in dropped.items():
+            if isinstance(v, (int, float)) and int(v) > 0:
+                unknown_keys[str(k)] = unknown_keys.get(str(k), 0) + int(v)
+
+    if unknown_keys:
+        ordered = sorted(unknown_keys.items(), key=lambda kv: (-kv[1], kv[0]))
+        top_summary = ", ".join(f"{k} ({n})" for k, n in ordered[:_UNKNOWN_KEY_TOP_LIMIT])
+        findings.append(
+            Finding(
+                key="surfaces.export_unknown_key",
+                severity="warn",
+                title=(
+                    f"公開面書き出しで未登録キーを {len(unknown_keys)} 種 "
+                    f"(延べ {sum(unknown_keys.values())} 件) 落としました"
+                ),
+                detail={
+                    "distinct_keys": len(unknown_keys),
+                    "total_dropped": sum(unknown_keys.values()),
+                    "top": top_summary,
+                },
+            )
+        )
 
     return findings

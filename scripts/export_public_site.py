@@ -152,6 +152,23 @@ def _assert_no_ops_host(text: str, where: str) -> None:
 _ALLOW = load_allowlist("public")
 _DROPS = load_drops("public")
 _DROPPED: Counter[str] = Counter()
+_DEFAULT_REPORT_PATH = Path(__file__).resolve().parents[1] / "data" / "export_report_public.json"
+
+
+def _write_report(report_path: Path, generated_at: str, dropped: dict[str, int]) -> None:
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = report_path.with_suffix(report_path.suffix + ".tmp")
+    tmp.write_text(
+        json.dumps(
+            {"generated_at": generated_at, "dropped": dropped},
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    tmp.replace(report_path)
 
 
 def _write(path: Path, payload: Any, family: str) -> int:
@@ -188,7 +205,7 @@ def _fetch_details(items: list[dict[str, Any]]) -> tuple[dict[str, Any], list[st
     return details, missing
 
 
-def export(out_dir: Path) -> dict[str, Any]:
+def export(out_dir: Path, *, report_path: Path | None = None) -> dict[str, Any]:
     _DROPPED.clear()
     items = _fetch_all_items()
     _assert_no_publisher_body(items, "index")
@@ -290,6 +307,8 @@ def export(out_dir: Path) -> dict[str, Any]:
                 rel_path = key[len(cand) + 1 :]
                 break
         print(f"export_unknown_key family={fam} path={rel_path} count={count}", file=sys.stderr)
+    if report_path is not None:
+        _write_report(report_path, str(meta["generated_at"]), unexpected)
     return meta
 
 
@@ -302,8 +321,16 @@ def main() -> int:
         default=1,
         help="これ未満なら失敗させる (0 件を成功として配信しないため)",
     )
+    parser.add_argument(
+        "--report",
+        default=str(_DEFAULT_REPORT_PATH),
+        help="未知キーの報告 JSON 書き出し先 (配信外)",
+    )
     args = parser.parse_args()
-    meta = export(Path(args.out))
+    meta = export(
+        Path(args.out),
+        report_path=Path(args.report) if args.report else None,
+    )
     # ⚠ **0 件を成功にしない**。DB に繋がらない環境で実行すると SQLite の空 DB に
     # フォールバックし、書き出しは「成功」して**空のサイトが配信される**
     # (2026-08-26 に実際に配信した)。件数で落とすのが唯一の防波堤。
