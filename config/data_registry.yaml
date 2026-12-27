@@ -1,0 +1,1385 @@
+# 保存物の台帳 (M10 / W-2-2-01)。全テーブルの書き手・読み手・保持期間の SSoT。
+tables:
+  access_audit:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_dedup.py::DedupMixin.record_access_audit
+    readers:
+    - src/storage/repo_dedup.py::DedupMixin.list_access_audit
+    reader_scope: src
+  actor_alias_usage:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.record_alias_usage
+    readers:
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.alias_usage_names_by_actor
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.alias_usage_totals
+    reader_scope: src
+  actor_observed_profile:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.replace_actor_month_profiles
+    readers:
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.count_actor_profile_rows
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.list_actor_month_profiles
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.actor_profile_summaries
+    reader_scope: src
+  actor_update_proposals:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_knowledge.py::KnowledgeMixin.insert_actor_update_proposal
+    - src/storage/repo_knowledge.py::KnowledgeMixin.decide_actor_update_proposal
+    readers:
+    - src/ui/services/source_health.py::_build_proposals_line
+    - src/storage/repo_knowledge.py::KnowledgeMixin.find_actor_update_proposal
+    - src/storage/repo_knowledge.py::KnowledgeMixin.list_actor_update_proposals
+    reader_scope: src
+  app_config_versions:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/config_store.py::save_config
+    readers:
+    - src/ui/services/output_drift_watch.py::_collect_events
+    - src/storage/config_store.py::get_config
+    - src/storage/config_store.py::save_config
+    reader_scope: src
+    note: config の版履歴そのもの
+  article_embeddings:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: cascade
+    linked_flag: null
+    writers:
+    - src/storage/repo_dedup.py::DedupMixin.add_article_embedding
+    readers:
+    - src/ui/services/eventnews_hourly_job.py::_load_vectors
+    - src/storage/repo_dedup.py::DedupMixin.find_similar_embedding
+    - src/storage/repo_dedup.py::DedupMixin.find_similar_embeddings
+    reader_scope: src
+    note: dedup_seen_urls の削除に連動
+  article_entities:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_articles.py::ArticlesMixin.add_article_entities
+    - src/storage/repo_knowledge.py::KnowledgeMixin.promote_provisional_actor
+    readers:
+    - src/ui/services/situation.py::_face_rows
+    - src/ui/services/situation.py::_cyber_mention_rows
+    - src/ui/services/situation.py::_victim_cyber_face
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_sections.py::_actor_skew_lines
+  article_importance_v2:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: IMPORTANCE_V2_RECORD
+    writers:
+    - src/storage/repo_importance_v2.py::ImportanceV2Mixin.save_importance_v2
+    - src/storage/repo_severity_axes.py::SeverityAxesMixin.replace_severity_axes
+    readers:
+    - src/ui/services/vuln_notability_query.py::_load_rows
+    - src/ui/services/vuln_notability_query.py::_event_jp_rows
+    - src/ui/services/kev_rederive_job.py::_old_values
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  article_kinds:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.set_article_kind
+    readers:
+    - src/ui/services/jp_ci_board.py::_load_ci_signals
+    - src/ui/services/vuln_notability_query.py::_load_rows
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  article_notes:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_synthesis.py::SynthesisMixin.upsert_article_note
+    readers:
+    - src/storage/repo_synthesis.py::SynthesisMixin.get_article_note
+    - src/storage/repo_synthesis.py::SynthesisMixin.list_article_notes
+    reader_scope: src
+  article_severity_axes:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: SEVERITY_AXES_HOURLY
+    writers:
+    - src/storage/repo_severity_axes.py::SeverityAxesMixin.set_severity_axes
+    - src/storage/repo_severity_axes.py::SeverityAxesMixin.replace_severity_axes
+    readers:
+    - src/ui/services/jp_ci_board.py::_load_ci_signals
+    - src/ui/services/severity_axes_job.py::_SQL
+    - src/storage/repo_severity_axes.py::SeverityAxesMixin.get_severity_axes
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  articles:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: custom
+    linked_flag: BODY_PURGE_DAYS
+    writers:
+    - src/storage/original_title_backfill.py::UPDATE_SQL
+    - src/storage/repo_dedup.py::DedupMixin.backfill_feed_url_by_title
+    - src/storage/repo_dedup.py::DedupMixin.purge_article_bodies_older_than
+    - src/storage/repo_articles.py::ArticlesMixin.add_article
+    - src/storage/repo_articles.py::ArticlesMixin.update_article_body
+    - src/storage/repo_articles.py::ArticlesMixin.set_linked_context
+    - src/storage/repo_articles.py::ArticlesMixin.mark_extraction_state
+    - src/storage/repo_articles.py::ArticlesMixin.record_refetch_failure
+    - src/storage/repo_articles.py::ArticlesMixin.reset_refetch_attempts
+    - src/storage/repo_articles.py::ArticlesMixin.update_article_body_ja
+    - src/storage/repo_articles.py::ArticlesMixin.clear_article_body_ja
+    - src/storage/repo_articles.py::ArticlesMixin.update_article_enrichment
+    - src/storage/repo_articles.py::ArticlesMixin.promote_recovered_thin_body
+    - src/storage/repo_articles.py::ArticlesMixin.promote_late_body
+    - src/storage/repo_articles.py::ArticlesMixin.set_article_status
+    - src/storage/repo_articles.py::ArticlesMixin.set_is_ransomware
+    - src/storage/repo_articles.py::ArticlesMixin.update_article_editorial_stance
+    - src/storage/repo_actor_profile.py::ActorProfileMixin.update_subject_actor_fields
+    - src/storage/event_date_precision_backfill.py::build_backfill_statements
+    - src/storage/repo_base.py::RunHistoryRepositoryBase._apply_migrations
+    readers:
+    - src/assistant/tools.py::_article_stats
+    - src/ui/api/deep_dives.py::_selections
+    - src/ui/api/situations.py::situation_detail
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_sections.py::fetch_duplicate_body_rows
+    note: 行は消さない。本文は BODY_PURGE_DAYS (既定 0)
+  axes_backfill_log:
+    purpose: eval
+    disposition: drop_after_export
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - scripts/backfill_axes.py::run
+    readers:
+    - scripts/backfill_axes.py::_select_targets
+    reader_scope: scripts
+  body_ja_chunks:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_translation.py::TranslationChunksMixin.save_body_ja_chunk
+    readers:
+    - src/storage/repo_translation.py::TranslationChunksMixin.get_body_ja_chunks
+    reader_scope: src
+    note: 翻訳の途中結果。完了時に削除
+  daily_briefs:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_knowledge.py::KnowledgeMixin.record_daily_brief
+    readers:
+    - src/digest/brief_alert_digest.py::load_previous_evening_payload
+    - src/storage/repo_knowledge.py::KnowledgeMixin.list_daily_briefs
+    - src/storage/repo_knowledge.py::KnowledgeMixin.get_daily_brief
+    reader_scope: src
+  dedup_seen_urls:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 90
+      days: 90
+      column: last_seen
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/storage/repo_dedup.py::DedupMixin.filter_seen_and_touch
+    - src/storage/repo_dedup.py::DedupMixin.mark_url_seen
+    readers:
+    - src/storage/original_title_backfill.py::_SOURCE_TITLE
+    - src/storage/repo_dedup.py::DedupMixin.get_seen_url
+    reader_scope: src
+  dedup_semantic_skips:
+    purpose: prod
+    disposition: add_reader
+    retention:
+      current_days: 365
+      days: 365
+      column: ts
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.record_semantic_skips
+    readers: []
+    reader_scope: none
+  detect_bundles:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: run_at
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store.py::SituationStore.record_detect_bundles
+    readers:
+    - scripts/generation_length_report.py::_TEXT_FIELDS
+    reader_scope: scripts
+  detect_candidate_records:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: run_at
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store.py::SituationStore.record_detect_candidates
+    readers: []
+    reader_scope: monitor
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  detect_ml_shadow:
+    purpose: shadow
+    disposition: drop_after_export
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: DETECT_ML_PREFILTER
+    writers:
+    - src/assessment/situation_store.py::SituationStore.record_detect_shadow
+    readers:
+    - scripts/s26_ml_gold/db.py::detect_shadow_ids
+    reader_scope: scripts
+    note: 最終書込 11-13
+  editorial_stance_reviews:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_articles.py::ArticlesMixin.upsert_editorial_stance_review
+    readers:
+    - src/storage/repo_articles.py::ArticlesMixin.get_editorial_stance_review
+    reader_scope: src
+  event_draft_rejects:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: null
+      days: 180
+      column: created_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.record_draft_reject
+    readers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.list_draft_rejects
+    reader_scope: src
+  event_edge_records:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: derived_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_event_edge_records.py::EventEdgeRecordsMixin.replace_event_edge_records
+    readers:
+    - src/storage/repo_event_edge_records.py::EventEdgeRecordsMixin.edge_record_stats
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  event_item_focus:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_event_focus.py::EventFocusMixin.upsert_item_focus
+    readers:
+    - src/storage/repo_event_focus.py::EventFocusMixin.list_focus_candidates
+    - src/storage/repo_event_focus.py::EventFocusMixin.get_item_focuses
+    - src/storage/repo_event_focus.py::EventFocusMixin.count_focus_audit
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_focus_section.py::collect_focus_audit_stats
+  event_item_focus_log:
+    purpose: prod
+    disposition: stop_writing
+    retention:
+      current_days: 180
+      days: 180
+      column: changed_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_event_focus.py::EventFocusMixin.append_focus_log
+    readers: []
+    reader_scope: none
+  event_item_members:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.add_event_member
+    - src/storage/repo_eventnews.py::EventNewsMixin.move_event_member
+    readers:
+    - src/ui/services/vuln_notability_query.py::_event_roots
+    - src/ui/services/vuln_notability_query.py::_event_jp_rows
+    - src/digest/high_threat_digest.py::collect_event_info
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  event_item_notes:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.upsert_event_note
+    readers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.get_event_note
+    reader_scope: src
+  event_item_versions:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.record_event_version
+    readers:
+    - src/ui/services/vuln_notability_query.py::_headlines
+    - src/ui/services/source_health.py::_build_external_tier_line
+    - src/digest/high_threat_digest.py::_current_headlines
+    reader_scope: src
+    note: VERSION_CAP=20
+  event_items:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.create_event_item
+    - src/storage/repo_eventnews.py::EventNewsMixin.update_event_item
+    readers:
+    - src/ui/services/vuln_notability_query.py::_event_roots
+    - src/ui/services/vuln_notability_query.py::_headlines
+    - src/ui/services/vuln_notability_query.py::_event_jp_rows
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  event_merge_decisions:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.record_merge_decisions
+    - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.mark_merge_decisions_undone
+    readers:
+    - src/ui/services/recent_merge_sample.py::_SQL
+    - src/storage/repo_event_focus.py::EventFocusMixin.latest_merge_decision_id
+    - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.list_merge_decisions
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_merge_section.py::collect_merge_audit_stats
+  event_merge_vetoes:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.record_merge_vetoes
+    - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.mark_merge_vetoes_sampled
+    readers:
+    - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.list_merge_vetoes
+    reader_scope: src
+  event_pair_probe:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: created_at
+      purge: registry
+    linked_flag: PAIR_MODEL_CHECK
+    writers:
+    - src/storage/repo_pair_judge_v2.py::PairJudgeV2Mixin.put_pair_probes
+    - src/storage/repo_pair_judge_v2.py::PairJudgeV2Mixin.fill_failed_pair_probes
+    readers:
+    - src/storage/repo_pair_judge_v2.py::PairJudgeV2Mixin.get_pair_probes
+    reader_scope: src
+  event_pair_shadow:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: null
+      days: 180
+      column: observed_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_eventnews.py::EventNewsMixin.record_pair_shadow
+    readers:
+    - scripts/show_pair_shadow.py::main
+    - scripts/pair_shift_report.py::_ROWS_SQL
+    - scripts/pair_same_input_control.py::fetch_shadow_features
+    reader_scope: scripts
+  f1_selections:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: cascade
+    linked_flag: null
+    writers:
+    - src/storage/repo_knowledge.py::KnowledgeMixin.record_f1_selections
+    readers:
+    - src/ui/api/deep_dives.py::_selections
+    - src/storage/repo_knowledge.py::KnowledgeMixin.find_recent_f1_dedup_keys
+    reader_scope: src
+    note: runs の削除に連動
+  forecast_indicators:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_synthesis.py::SynthesisMixin.upsert_forecast_indicator
+    - src/storage/repo_synthesis.py::SynthesisMixin.mark_forecast_indicator_verified
+    readers:
+    - src/assessment/context.py::build_forecast_indicators
+    - src/storage/repo_synthesis.py::SynthesisMixin.upsert_forecast_indicator
+    - src/storage/repo_synthesis.py::SynthesisMixin.list_forecast_indicators
+    reader_scope: src
+  generation_inputs:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: null
+      days: 180
+      column: recorded_at
+      purge: registry
+    linked_flag: GENERATION_INPUT_RECORD
+    writers:
+    - src/storage/repo_generation_inputs.py::GenerationInputsMixin.record_generation_input
+    readers:
+    - src/storage/repo_generation_inputs.py::GenerationInputsMixin.generation_inputs_counts
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  geo_admin1:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - scripts/ingest_geonames_admin1.py::main
+    readers:
+    - src/cti/geocoder.py::Geocoder.admin1
+    reader_scope: src
+    note: 静的な参照データ
+  geo_cities:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - scripts/ingest_geonames_cities.py::main
+    readers:
+    - src/cti/geocoder.py::Geocoder.city
+    reader_scope: src
+    note: 静的な参照データ
+  geo_orgs:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - scripts/ingest_wikidata_orgs.py::main
+    readers:
+    - src/cti/geocoder.py::Geocoder.org
+    reader_scope: src
+    note: 静的な参照データ
+  geo_rescue_decision_cache:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 2
+      days: 2
+      column: decided_at
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/pipeline/geo_rescue_reuse.py::GeoRescueDecisionCache.put
+    readers:
+    - src/pipeline/geo_rescue_reuse.py::GeoRescueDecisionCache.get
+    reader_scope: src
+  geo_rescue_learned_shadow:
+    purpose: shadow
+    disposition: drop_after_export
+    retention:
+      current_days: 180
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_geo_rescue_learned.py::GeoRescueLearnedMixin.record_geo_rescue_learned
+    readers:
+    - src/storage/repo_geo_rescue_learned.py::GeoRescueLearnedMixin.list_geo_rescue_learned_shadow
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  geo_rescue_shadow:
+    purpose: shadow
+    disposition: drop_after_export
+    retention:
+      current_days: 180
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.record_geo_rescue_shadow
+    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.update_geo_rescue_judgement
+    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.expire_geo_rescue_shadow
+    readers:
+    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_geo_rescue_shadow
+    - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_pending_geo_rescue_shadow
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  grok_fetch_attempts:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 30
+      days: 30
+      column: last_failed_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_grok_attempts.py::GrokAttemptsMixin.record_grok_failure
+    - src/storage/repo_grok_attempts.py::GrokAttemptsMixin._set_grok_mark
+    readers:
+    - src/storage/repo_grok_attempts.py::GrokAttemptsMixin.get_grok_attempt
+    reader_scope: src
+  health_findings:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 90
+      days: 90
+      column: resolved_at
+      purge: custom
+    linked_flag: HEALTH_FINDINGS
+    writers:
+    - src/storage/repo_findings.py::FindingsMixin.upsert_finding
+    - src/storage/repo_findings.py::FindingsMixin.resolve_missing_findings
+    - src/storage/repo_findings.py::FindingsMixin.ack_finding
+    - src/storage/repo_findings.py::FindingsMixin.resolve_finding_manual
+    readers:
+    - src/storage/repo_findings.py::FindingsMixin.list_findings
+    - src/storage/repo_findings.py::FindingsMixin.get_finding
+    reader_scope: src
+    note: M3 健全性の所見 (解消から 90 日で purge_old_resolved_findings)
+  intent_backfill_log:
+    purpose: eval
+    disposition: drop_after_export
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - scripts/backfill_intent.py::run
+    readers:
+    - scripts/backfill_intent.py::_select_targets
+    reader_scope: scripts
+  job_last_run:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_runs.py::RunsMixin.record_job_run
+    - src/storage/repo_runs.py::RunsMixin.mark_job_running
+    - src/storage/repo_runs.py::RunsMixin.fail_dangling_job_runs
+    readers:
+    - src/scheduler/job_recovery.py::_job_history
+    - src/storage/repo_runs.py::RunsMixin.runs_for_job
+    - src/storage/repo_runs.py::RunsMixin.get_job_last_runs
+    reader_scope: src
+  job_run_log:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: ran_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_runs.py::RunsMixin.record_job_run
+    readers:
+    - src/ui/services/collection_gap_watch.py::build_collection_gap_line
+    - src/ui/services/source_health.py::_build_chain_gap_line
+    - src/storage/repo_runs.py::RunsMixin.runs_for_job
+    reader_scope: src
+  kev_observations:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/cti/kev_observation_store.py::record_observations
+    readers:
+    - src/cti/kev_observation_store.py::fetch_lags
+    reader_scope: src
+  kev_rederive_shadow:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/cti/kev_rederive_store.py::record
+    readers:
+    - src/cti/kev_rederive_store.py::processed_sigs
+    - src/cti/kev_rederive_store.py::fetch_recent
+    reader_scope: src
+  llm_usage:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 365
+      days: 365
+      column: ts
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_llm_usage.py::LlmUsageMixin.record_llm_usage
+    - src/storage/repo_llm_usage.py::LlmUsageMixin.record_local_llm_usage_batch
+    readers:
+    - src/ui/services/token_cap_watch.py::build_token_cap_line
+    - src/storage/repo_llm_usage.py::LlmUsageMixin.list_local_llm_usage
+    - src/storage/repo_llm_usage.py::LlmUsageMixin.llm_usage_summary
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  ops_notices:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: created_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_ops_notices.py::OpsNoticesMixin.record_ops_notice
+    readers:
+    - src/storage/repo_ops_notices.py::OpsNoticesMixin.list_ops_notices
+    reader_scope: src
+  ops_notify_log:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_runs.py::RunsMixin.record_ops_notification
+    readers:
+    - src/storage/repo_runs.py::RunsMixin.get_last_ops_notification
+    reader_scope: src
+  org_alias_dict:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: EVENTNEWS_ORG_ALIAS_SOURCE
+    writers:
+    - src/storage/repo_org_identity.py::OrgIdentityMixin.replace_org_alias_dict
+    readers:
+    - src/storage/repo_org_identity.py::OrgIdentityMixin.load_org_alias_dict
+    - src/storage/repo_org_identity.py::OrgIdentityMixin.org_alias_dict_stats
+    reader_scope: src
+    note: 現在 0 行
+  org_identity_pairs:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: EVENTNEWS_ORG_IDENTITY
+    writers:
+    - src/storage/repo_org_identity.py::OrgIdentityMixin.put_org_identity_logits
+    readers:
+    - src/storage/repo_org_identity.py::OrgIdentityMixin.get_org_identity_logits
+    - src/storage/repo_org_identity.py::OrgIdentityMixin.list_org_identity_same_pairs
+    reader_scope: src
+  pair_judge_v2_shadow:
+    purpose: shadow
+    disposition: drop_after_export
+    retention:
+      current_days: 180
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers: []
+    readers: []
+    reader_scope: monitor
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  pir_llm_judgments:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_pir.py::PirJudgmentsMixin.upsert_pir_llm_judgment
+    readers:
+    - src/storage/repo_pir.py::PirJudgmentsMixin.fetch_pir_llm_state
+    - src/storage/repo_pir.py::PirJudgmentsMixin.pir_judgment_rates_since
+    - src/storage/repo_pir.py::PirJudgmentsMixin.fetch_pir_llm_confirmed
+    reader_scope: src
+  pir_spotlight:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_synthesis.py::SynthesisMixin.upsert_pir_spotlight
+    - src/storage/repo_synthesis.py::SynthesisMixin.mark_spotlight_posted
+    readers:
+    - src/storage/repo_synthesis.py::SynthesisMixin.upsert_pir_spotlight
+    - src/storage/repo_synthesis.py::SynthesisMixin.get_latest_spotlight
+    - src/storage/repo_synthesis.py::SynthesisMixin.get_previous_spotlight
+    reader_scope: src
+  routing_v2_shadow:
+    purpose: shadow
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: created_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.record_routing_v2_shadow
+    readers:
+    - src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.summarize_routing_v2_shadow
+    - src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.list_routing_v2_shadow_changed
+    reader_scope: src
+  rss_carryover:
+    purpose: shadow
+    disposition: drop_after_export
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers: []
+    readers: []
+    reader_scope: monitor
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+    note: writer は f472827a で削除済
+  run_logs:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 30
+      days: 30
+      column: ts
+      purge: custom
+    linked_flag: RUN_LOGS_RETENTION_DAYS
+    writers:
+    - src/storage/repo_runs.py::RunsMixin.append_log_line
+    readers:
+    - src/storage/repo_runs.py::RunsMixin.get_log_lines
+    - src/storage/repo_knowledge.py::KnowledgeMixin.db_stats
+    reader_scope: src
+  runs:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_runs.py::RunsMixin.start_run
+    - src/storage/repo_runs.py::RunsMixin.finish_run
+    - src/storage/repo_runs.py::RunsMixin.fail_dangling_runs
+    - src/storage/repo_runs.py::RunsMixin.append_log_line
+    readers:
+    - src/ui/services/zero_output_watch.py::build_zero_output_line
+    - src/scheduler/job_recovery.py::_job_history
+    - src/scheduler/job_recovery.py::_timeout_failed_since_success
+    reader_scope: src
+  runtime_change_events:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/ops/runtime_changes.py::record_runtime_change
+    readers:
+    - src/ui/services/output_drift_watch.py::_collect_events
+    - src/ops/runtime_changes.py::_last_row
+    - src/ops/runtime_changes.py::build_runtime_change_line
+    reader_scope: src
+  semantic_gate_decisions:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: decided_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/semantic_gates/store.py::DecisionStore.put
+    readers:
+    - src/semantic_gates/store.py::DecisionStore.get
+    - src/semantic_gates/store.py::DecisionStore.latest
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  severity_c_shadow:
+    purpose: shadow
+    disposition: drop_after_export
+    retention:
+      current_days: 180
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow
+    readers:
+    - src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.record_severity_c_shadow
+    - src/storage/repo_severity_c_shadow.py::SeverityCShadowMixin.list_severity_c_shadow
+    reader_scope: src
+  shadow_events:
+    purpose: shadow
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: ts
+      purge: registry
+    linked_flag: SHADOW_EVENT_SINK
+    writers:
+    - src/storage/repo_shadow_events.py::ShadowEventsMixin.record_shadow_events
+    readers: []
+    reader_scope: none
+  situation_detection_log:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: 365
+      days: 365
+      column: run_at
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store.py::SituationStore.log_detection
+    readers:
+    - scripts/purge_replay_revisions.py::_COUNTS
+    - scripts/purge_replay_revisions.py::apply
+    reader_scope: scripts
+  situation_evidence:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store_marks.py::SituationMarksMixin.mark_weak
+    - src/assessment/situation_store.py::SituationStore.merge_situation
+    - src/assessment/situation_store.py::SituationStore.record_assignment
+    - src/assessment/situation_store.py::SituationStore.record_assessment
+    - src/assessment/situation_store.py::SituationStore.mark_read
+    - src/storage/repo_base.py::RunHistoryRepositoryBase._apply_migrations
+    readers:
+    - src/ui/api/situations.py::situation_detail
+    - src/ui/services/standing_posture.py::_window_counts
+    - src/ui/services/ledger_unread_watch.py::_SQL
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  situation_forecasts:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store.py::SituationStore.mark_forecasts_presented
+    - src/assessment/situation_store.py::SituationStore.open_forecast
+    - src/assessment/situation_store.py::SituationStore.score_forecast
+    readers:
+    - src/ui/services/standing_posture.py::build_standing_posture
+    - src/assessment/situation_store.py::SituationStore.open_forecast_rows
+    - src/assessment/situation_store.py::SituationStore.open_indicators_for
+    reader_scope: src
+  situation_relations:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store.py::SituationStore.add_relation
+    readers:
+    - src/assessment/situation_store.py::SituationStore.relations_for
+    reader_scope: src
+  situation_revisions:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store.py::SituationStore.add_revision
+    readers:
+    - src/ui/api/situations.py::situation_detail
+    - src/ui/services/standing_posture.py::build_standing_posture
+    reader_scope: src
+  situations:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/assessment/situation_store_marks.py::SituationMarksMixin.set_track
+    - src/assessment/situation_store.py::SituationStore.merge_situation
+    - src/assessment/situation_store.py::SituationStore.open_situation
+    - src/assessment/situation_store.py::SituationStore.touch_situation
+    - src/assessment/situation_store.py::SituationStore.update_pir_ids
+    - src/assessment/situation_store.py::SituationStore.update_title
+    - src/assessment/situation_store.py::SituationStore.set_status
+    - src/assessment/situation_store.py::SituationStore.reopen_situation
+    readers:
+    - src/ui/services/ledger_unread_watch.py::_SQL
+    - src/assessment/standing_proximity.py::_WINDOW_SQL
+    - src/assessment/situation_store_marks.py::SituationMarksMixin.situations_for_article
+    reader_scope: src
+  source_fetch_health:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 30
+      days: 30
+      column: updated_at
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/storage/repo_dedup.py::DedupMixin.upsert_source_fetch_health
+    readers:
+    - src/storage/repo_dedup.py::DedupMixin.list_source_fetch_health
+    reader_scope: src
+  status_synthesis:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_synthesis.py::SynthesisMixin.upsert_status_synthesis
+    - src/storage/repo_synthesis.py::SynthesisMixin.mark_synthesis_posted
+    readers:
+    - src/storage/repo_synthesis.py::SynthesisMixin.upsert_status_synthesis
+    - src/storage/repo_synthesis.py::SynthesisMixin.get_latest_synthesis
+    - src/storage/repo_synthesis.py::SynthesisMixin.list_synthesis
+    reader_scope: src
+  summary_embeddings:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: 180
+      column: created_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_summary_embeddings.py::SummaryEmbeddingMixin.save_summary_embeddings
+    readers:
+    - src/storage/repo_summary_embeddings.py::SummaryEmbeddingMixin.load_summary_embeddings
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_merge_section.py::collect_merge_audit_stats
+  taxonomy_review_proposals:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_knowledge.py::KnowledgeMixin.insert_taxonomy_proposal
+    - src/storage/repo_knowledge.py::KnowledgeMixin.update_taxonomy_proposal_status
+    - src/storage/repo_knowledge.py::KnowledgeMixin.refresh_proposal_evidence
+    readers:
+    - src/storage/repo_knowledge.py::KnowledgeMixin.list_taxonomy_proposals
+    - src/storage/repo_knowledge.py::KnowledgeMixin.get_taxonomy_proposal
+    - src/storage/repo_knowledge.py::KnowledgeMixin.find_pending_proposal
+    reader_scope: src
+  translate_attempts:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 90
+      days: 90
+      column: last_failed_at
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_translate_attempts.py::TranslateAttemptsMixin.record_translate_failure
+    readers:
+    - src/storage/repo_translate_attempts.py::TranslateAttemptsMixin.list_articles_untranslated_backoff
+    reader_scope: src
+  triage_decision_cache:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 2
+      days: 2
+      column: decided_at
+      purge: custom
+    linked_flag: null
+    writers:
+    - src/pipeline/triage_reuse.py::TriageDecisionCache.put
+    readers:
+    - src/pipeline/triage_reuse.py::TriageDecisionCache.get
+    reader_scope: src
+  triage_rejections:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 180
+      days: 180
+      column: ts
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_triage_rejections.py::TriageRejectionsMixin.record_triage_rejections
+    readers:
+    - src/storage/repo_triage_rejections.py::TriageRejectionsMixin.list_triage_rejections
+    - src/storage/repo_triage_rejections.py::TriageRejectionsMixin.count_triage_rejections_by_feed
+    reader_scope: src
+  triage_shadow:
+    purpose: shadow
+    disposition: drop_after_export
+    retention:
+      current_days: 180
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_triage_shadow.py::TriageShadowMixin.record_triage_shadow
+    readers:
+    - src/storage/repo_triage_shadow.py::TriageShadowMixin.summarize_triage_shadow
+    - src/storage/repo_triage_shadow.py::TriageShadowMixin.summarize_triage_shadow_v2
+    - src/storage/repo_triage_shadow.py::TriageShadowMixin.list_triage_shadow_disagreements
+    reader_scope: src
+    monitors:
+    - src/ui/services/fill_rate_audit.py::METRICS
+  tuning_evals:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_tuning_labels.py::TuningLabelsMixin.record_tuning_eval
+    readers:
+    - src/storage/repo_tuning_labels.py::TuningLabelsMixin.find_tuning_eval
+    - src/storage/repo_tuning_labels.py::TuningLabelsMixin.list_tuning_evals
+    reader_scope: src
+  tuning_labels:
+    purpose: eval
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers: []
+    readers:
+    - src/storage/repo_tuning_labels.py::TuningLabelsMixin.summarize_tuning_labels
+    - src/storage/repo_tuning_labels.py::TuningLabelsMixin.list_tuning_labels
+    - src/storage/repo_tuning_labels.py::TuningLabelsMixin.export_tuning_labels
+    reader_scope: src
+    note: writer なし。正解ラベルとして保持
+  weekly_recaps:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/repo_knowledge.py::KnowledgeMixin.record_weekly_recap
+    readers:
+    - src/ui/api/deep_dives.py::_recaps
+    - src/storage/repo_knowledge.py::KnowledgeMixin.get_weekly_recap_in_window
+    reader_scope: src
+backups:
+  _backup_actor_fp_entities_20261219:
+    expires: 2027-02-17
+  _backup_body_ja_ct15:
+    expires: '2027-02-25'
+  _backup_decision_mismatch_20261227:
+    expires: '2027-02-25'
+  _backup_decisions_repair_20261225:
+    expires: 2027-01-26
+  _backup_digest_kind_20261122:
+    expires: 2027-01-31
+  _backup_empty_events_20261227:
+    expires: '2027-02-25'
+  _backup_entity_norm_20261219:
+    expires: 2027-02-17
+  _backup_event_importance_20261227:
+    expires: '2027-02-25'
+  _backup_ithome_published_20261120:
+    expires: 2027-01-31
+  _backup_qilin_agenda_rw_20261219:
+    expires: 2027-02-17
+  _backup_rl_relative_url_20261128:
+    expires: 2027-01-31
+  _backup_sector_display_20261119:
+    expires: 2027-01-31
+  _backup_self_duplicate_20261128:
+    expires: 2027-01-31
+  _backup_stale_versions_20261227:
+    expires: '2027-02-25'
+  _backup_subject_actor_fp_20261219:
+    expires: 2027-02-17
+  _backup_thin_entities_20261120:
+    expires: 2027-01-31
+  _backup_thin_reprocess_20261127_233830:
+    expires: 2027-01-31
+  _backup_unsafe_url_requeue_20261120:
+    expires: 2027-01-31
+  _backup_victim_org_non_incident_20261220:
+    expires: 2027-02-18
+  _bak_actor_proposals_1119:
+    expires: 2027-01-31
+  _bak_leakeddata_1119:
+    expires: 2027-01-31
+  _bak_leakeddata_ent_1119:
+    expires: 2027-01-31
+  article_importance_v2_bak_d1:
+    expires: 2027-02-25
+  article_severity_axes_bak_d1:
+    expires: 2027-02-25

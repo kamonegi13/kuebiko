@@ -85,7 +85,8 @@ class TestCatalogCompleteness:
         # +pir_daily_focus_rubric_v6_3 (短い答え、学習したモデル用、2026-12-11)
         # +ioc_llm_verifier_rubric_v2 (s27 用の写し、2026-12-17)
         # -summarizer_rubric_v8r4/v8r5/v8r8 (FL-12: seed 更新に伴い削除、2026-12-28)
-        assert len(actual) == 37
+        # +data_registry.yaml (M10: 保存物の台帳、2026-12-28)
+        assert len(actual) == 38
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 

@@ -373,6 +373,11 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "旗 (環境変数) の registry",
         "旗の既定・本番の現在値・判定期日の SSoT (test_runtime_flags_registry.py が検査)",
     ),
+    "config/data_registry.yaml": FileInfo(
+        "その他",
+        "保存物の台帳 (M10)",
+        "全テーブルの書き手・読み手・保持期間・退避表の期限の SSoT (test_data_registry.py が検査)",
+    ),
     "config/pipelines.yaml": FileInfo(
         "パイプライン",
         "パイプライン宣言",
