@@ -136,7 +136,12 @@ def _actor_lookup(state_only: bool = False) -> dict[str, str]:
 
 
 def _fetch_candidates(
-    db_path: Path, *, since_iso: str, broad: bool = False
+    db_path: Path,
+    *,
+    since_iso: str,
+    broad: bool = False,
+    limit: int | None = None,
+    sector: str | None = None,
 ) -> list[dict[str, Any]]:
     """収穫候補 (posted × 窓内 × recap 除外)。
 
@@ -145,6 +150,8 @@ def _fetch_candidates(
             既定の粗 filter は R1-R3 専用に効くもので、宣言条件の問い
             (例: intent=financial の趨勢) はこれに掛かると 1 件も拾えない。
             seed の収穫は従来どおり狭いプールで回す (挙動不変 + 性能維持)。
+        limit: 候補プールの取得上限の上書き (None なら既定値)。
+        sector: 指定時は ``victim_sector_canonical = sector`` に絞る (AN-07 バックフィル用)。
     """
     from src.storage.db_backend import connect
 
@@ -156,7 +163,14 @@ def _fetch_candidates(
             "      OR victim_country_iso = 'JP')"
         )
     )
-    limit = _BROAD_POOL_LIMIT if broad else _CANDIDATE_POOL_LIMIT
+    sector_filter = " AND victim_sector_canonical = ?" if sector is not None else ""
+    effective_limit = (
+        limit if limit is not None else (_BROAD_POOL_LIMIT if broad else _CANDIDATE_POOL_LIMIT)
+    )
+    params: list[Any] = [since_iso]
+    if sector is not None:
+        params.append(sector)
+    params.append(effective_limit)
     conn = connect(db_path)
     try:
         rows = conn.execute(
@@ -166,16 +180,21 @@ def _fetch_candidates(
             " WHERE status = 'posted' AND datetime(created_at) >= datetime(?)"
             # recap (まとめ/ニュースレター) は一次証拠でない (較正 2026-07-13)
             " AND COALESCE(category, '') != 'recap'"
-            f"{intent_filter}"
+            f"{intent_filter}{sector_filter}"
             " ORDER BY datetime(created_at) DESC LIMIT ?",
-            (since_iso, limit),
+            tuple(params),
         ).fetchall()
     finally:
         conn.close()
-    if len(rows) >= limit:
+    if len(rows) >= effective_limit:
         # no-silent-caps: 窓の古い側が落ちている。日次で拾えていれば実害は無いが、
         # 「見えていない範囲がある」ことは必ず残す (後から再現できるように)。
-        _log.warning("standing_candidate_pool_capped", broad=broad, limit=limit, since=since_iso)
+        _log.warning(
+            "standing_candidate_pool_capped",
+            broad=broad,
+            limit=effective_limit,
+            since=since_iso,
+        )
     return [
         {
             "article_id": str(r[0]),
@@ -294,10 +313,15 @@ def _record_matches(
     matches: list[tuple[str, str]],
     now_iso: str,
     assigned_by: AssignedBy,
+    cap: int = _HARVEST_CAP_PER_SITUATION,
+    dry_run: bool = False,
 ) -> int:
     """照合結果を台帳へ記録する (cap + no-silent-caps は seed / 宣言条件で共通)。"""
+    if dry_run:
+        existing = set(store.evidence_article_ids(situation_id, limit=100_000))
+        return sum(1 for aid, _rule in matches[:cap] if aid not in existing)
     added = 0
-    for aid, _rule in matches[:_HARVEST_CAP_PER_SITUATION]:
+    for aid, _rule in matches[:cap]:
         if store.record_assignment(
             situation_id=situation_id,
             article_id=aid,
@@ -307,12 +331,12 @@ def _record_matches(
             added += 1
     if added:
         store.touch_situation(situation_id, last_evidence_at=now_iso)
-    if len(matches) > _HARVEST_CAP_PER_SITUATION:
-        dropped = len(matches) - _HARVEST_CAP_PER_SITUATION
+    if len(matches) > cap:
+        dropped = len(matches) - cap
         _log.warning("standing_harvest_capped", situation_id=situation_id, dropped=dropped)
         store.log_detection(
             run_at=now_iso,
-            article_id=matches[_HARVEST_CAP_PER_SITUATION][0],
+            article_id=matches[cap][0],
             decision="rejected",
             reason=f"standing_cap:{situation_id}:+{dropped}",
             situation_id=situation_id,
@@ -328,6 +352,10 @@ def _harvest_declarative(
     now_iso: str,
     since_iso: str,
     questions: list[dict[str, Any]],
+    cap: int = _HARVEST_CAP_PER_SITUATION,
+    sector: str | None = None,
+    pool_limit: int | None = None,
+    dry_run: bool = False,
 ) -> int:
     """昇格した問いを宣言条件で収穫する (段B-3c)。
 
@@ -337,7 +365,9 @@ def _harvest_declarative(
     from src.cti.router import get_source_quality
     from src.cti.routing_rules import _eval_condition
 
-    candidates = _fetch_candidates(db_path, since_iso=since_iso, broad=True)
+    candidates = _fetch_candidates(
+        db_path, since_iso=since_iso, broad=True, limit=pool_limit, sector=sector
+    )
     if not candidates:
         return 0
     entities_by_id = repo.entity_keys_for_articles(
@@ -372,8 +402,10 @@ def _harvest_declarative(
             matches=matches,
             now_iso=now_iso,
             assigned_by="standing_declarative",
+            cap=cap,
+            dry_run=dry_run,
         )
-    if added_total:
+    if added_total and not dry_run:
         _log.info("standing_declarative_harvested", added=added_total, questions=len(questions))
     return added_total
 
@@ -385,6 +417,10 @@ def harvest_standing_evidence(
     db_path: Path,
     now_iso: str,
     lookback_hours: float,
+    cap: int = _HARVEST_CAP_PER_SITUATION,
+    sector: str | None = None,
+    pool_limit: int | None = None,
+    dry_run: bool = False,
 ) -> int:
     """開設済み standing への証拠収穫 (決定論・LLM 不使用)。返り値 = 新規追加証拠数。
 
@@ -406,10 +442,16 @@ def harvest_standing_evidence(
             now_iso=now_iso,
             since_iso=since.isoformat(),
             questions=questions,
+            cap=cap,
+            sector=sector,
+            pool_limit=pool_limit,
+            dry_run=dry_run,
         )
     if not seeds:
         return added_total
-    candidates = _fetch_candidates(db_path, since_iso=since.isoformat())
+    candidates = _fetch_candidates(
+        db_path, since_iso=since.isoformat(), limit=pool_limit, sector=sector
+    )
     if not candidates:
         return added_total
     entities_by_id = repo.entity_keys_for_articles(
@@ -438,8 +480,10 @@ def harvest_standing_evidence(
             matches=matches,
             now_iso=now_iso,
             assigned_by="standing",
+            cap=cap,
+            dry_run=dry_run,
         )
-    if added_total:
+    if added_total and not dry_run:
         _log.info("standing_evidence_harvested", added=added_total, seeds=len(seeds))
     return added_total
 
