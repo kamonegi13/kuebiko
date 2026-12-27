@@ -71,12 +71,12 @@ flags:
   doc: CLAUDE.md §7 (10-27)
 - name: AXES_LOW_JP_BREACH
   code_default: '0'
-  compose_default: shadow
-  prod_expected: shadow
+  compose_default: '0'
+  prod_expected: '0'
   values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-05'
-  decision: §E の GPU 再現 (新たな S3 の数と中身) の後に 1 か判断
+  state: 'off'
+  decide_by: null
+  decision: §E の結果 (2026-11-28) で線 1・2 は合格、線 3 は 7/10 で不合格。誤りの型 2 つ (委託先全体の件数、小規模の不備への provider_org_count) を直した後に §E を再測定してから再開を判断
   doc: docs/replay_prereg/delivery_audit_fixes_1128.md §E
 - name: BODY_PURGE_DAYS
   code_default: '0'
