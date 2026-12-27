@@ -187,6 +187,7 @@ export function ConfigPage() {
 // 接続系キーは各対象画面 (チャンネル=情報フロー / IMAP=購読ソース / LLM=モデルタブ) で管理し、
 // .env ファイルは不可視の保存層として存続 (障害時はホストで直接編集可)。
 function SystemEditor() {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ["config"],
@@ -247,13 +248,15 @@ function SystemEditor() {
           </span>
         </label>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => save.mutate()}
-            disabled={!dirty || save.isPending}
-            className="inline-flex items-center gap-1 bg-accent text-bg px-3 py-1 rounded font-semibold text-xs hover:bg-accent-hover disabled:opacity-40 transition-colors"
-          >
-            {save.isPending ? "保存中..." : <><Save className="h-3.5 w-3.5" /> 保存</>}
-          </button>
+          {cap.canWrite && (
+            <button
+              onClick={() => save.mutate()}
+              disabled={!dirty || save.isPending}
+              className="inline-flex items-center gap-1 bg-accent text-bg px-3 py-1 rounded font-semibold text-xs hover:bg-accent-hover disabled:opacity-40 transition-colors"
+            >
+              {save.isPending ? "保存中..." : <><Save className="h-3.5 w-3.5" /> 保存</>}
+            </button>
+          )}
           {message && (
             <span className={`text-xs px-2 py-0.5 rounded ${message.kind === "success" ? "bg-success-soft text-success" : "bg-critical-soft text-critical"}`}>
               {message.text}
@@ -263,7 +266,7 @@ function SystemEditor() {
       </div>
       {/* ホスト復旧 watchdog: macOS のスリープ復帰失敗を相手にする **この端末固有の設定**。
           外部サービスとの接続ではないので接続タブではなくここが正しい (2026-08-02 整理)。 */}
-      <HostWatchdogCard readOnly={false} />
+      <HostWatchdogCard readOnly={!cap.canWrite} />
 
       <p className="m-0 text-[13px] text-fg-subtle">
         接続系の設定 (Discord webhook / Grok メール / LLM / モバイル公開) は「接続」タブ。

@@ -20,6 +20,7 @@ import {
 import { Spinner } from "../../components/Spinner";
 import { VisualSelectorPicker } from "../../components/VisualSelectorPicker";
 import { FolderSelect } from "../../components/FolderSelect";
+import { useCapability } from "../../hooks/useCapability";
 
 // 取得先 URL の呼び名は transport で違う (同じ「URL」でも意味が別物)。
 const URL_LABEL: Record<string, string> = {
@@ -44,6 +45,7 @@ export function SourceEditForm({
   onSaved: (nextFeedId: string) => void;
   onCancel: () => void;
 }) {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({
     queryKey: ["source-editable", feedId],
@@ -317,13 +319,15 @@ export function SourceEditForm({
       {msg && <div className="text-[13px] text-critical">{msg}</div>}
 
       <div className="flex items-center gap-2">
-        <button
-          onClick={() => saveMut.mutate(patch)}
-          disabled={!canSave || saveMut.isPending}
-          className="rounded bg-accent px-3 py-1 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-40"
-        >
-          {saveMut.isPending ? "保存中…" : "保存"}
-        </button>
+        {cap.canWrite && (
+          <button
+            onClick={() => saveMut.mutate(patch)}
+            disabled={!canSave || saveMut.isPending}
+            className="rounded bg-accent px-3 py-1 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-40"
+          >
+            {saveMut.isPending ? "保存中…" : "保存"}
+          </button>
+        )}
         <button onClick={onCancel} className="text-xs text-fg-subtle hover:text-fg">
           取消
         </button>

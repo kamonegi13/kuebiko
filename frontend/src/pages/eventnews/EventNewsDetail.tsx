@@ -29,6 +29,7 @@ import {
 import { JudgementCard, type Judgement, type JudgementValue } from "../../components/analysis/JudgementCard";
 import { EntitySection } from "../../components/analysis/EntitySection";
 import { EventNoteEditor } from "./EventNoteEditor";
+import { useCapability } from "../../hooks/useCapability";
 import { intentLabel, isHypothesisIntent } from "../../utils/diamond";
 import { sectorLabel } from "../../components/geo/sectorColors";
 import { countryLabel } from "../../utils/countryLabels";
@@ -516,6 +517,7 @@ export function EventNewsDetailBody({
   /** 関連事象リンクの遷移先 (ドロワーの id を差し替える)。無ければ非リンク表示。 */
   onOpenItem?: (id: string) => void;
 }) {
+  const cap = useCapability();
   const { data, isFetching, error } = useQuery({
     queryKey: ["eventnews", id],
     queryFn: () => fetchEventNewsDetail(id),
@@ -664,8 +666,8 @@ export function EventNewsDetailBody({
       <MembersCard d={d} />
       <RelatedCard d={d} onOpenItem={onOpenItem} />
       <DerivedRelationsCard itemId={d.id} onOpenItem={onOpenItem} />
-      {/* 写しは write API を持たないため出さない (保存不可の入力欄を見せない)。 */}
-      {!MIRROR && <EventNoteEditor itemId={d.id} />}
+      {/* 写し・閲覧専用は write API を持たないため出さない (保存不可の入力欄を見せない)。 */}
+      {cap.canWrite && <EventNoteEditor itemId={d.id} />}
 
       {d.news && <p className="text-xs text-fg-subtle m-0">{d.note}</p>}
     </div>

@@ -10,6 +10,7 @@
 
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCapability } from "../hooks/useCapability";
 import { Drawer } from "./Drawer";
 import { Spinner, ButtonSpinner, LLMProgress, PulseSkeleton } from "./Spinner";
 import { VisualSelectorPicker } from "./VisualSelectorPicker";
@@ -61,6 +62,7 @@ interface Props {
 }
 
 export function AddSourceWizardV2({ isOpen, onClose, initialUrl = "", replacing }: Props) {
+  const cap = useCapability();
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>({ kind: "url" });
   const [url, setUrl] = useState("");
@@ -187,7 +189,7 @@ export function AddSourceWizardV2({ isOpen, onClose, initialUrl = "", replacing 
 
   return (
     <Drawer
-      isOpen={isOpen}
+      isOpen={isOpen && cap.canWrite}
       onClose={handleClose}
       title={replacing ? "取得方式を変更" : "ソースを追加"}
       widthClass="md:w-[48rem]"

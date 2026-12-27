@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pageContainer } from "../components/Page";
 import { ArticleReadView } from "./article/ArticleReadView";
+import { useCapability } from "../hooks/useCapability";
 import {
   fetchArticleDetail,
   saveArticleNote,
@@ -85,6 +86,7 @@ interface ArticleDetailPageProps {
 }
 
 export function ArticleDetailPage({ articleId }: ArticleDetailPageProps) {
+  const cap = useCapability();
   const { data, isLoading, error } = useQuery<ArticleDetailResponse>({
     queryKey: ["article-detail", articleId],
     queryFn: () => fetchArticleDetail(articleId),
@@ -109,8 +111,8 @@ export function ArticleDetailPage({ articleId }: ArticleDetailPageProps) {
     <div className={`${pageContainer("wide")} space-y-5`}>
       <ArticleReadView data={data} />
       {/* メモ・ブックマーク — 読了後に記録する流れなので最下部 (2026-07-25 順序是正)。
-          写しは write API を持たないため出さない (保存不可の入力欄を見せない)。 */}
-      {import.meta.env.VITE_MIRROR !== "1" && <NoteEditor articleId={articleId} initial={data.note ?? null} />}
+          写し・閲覧専用は write API を持たないため出さない (保存不可の入力欄を見せない)。 */}
+      {cap.canWrite && <NoteEditor articleId={articleId} initial={data.note ?? null} />}
     </div>
   );
 }

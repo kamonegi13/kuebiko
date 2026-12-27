@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RotateCcw } from "lucide-react";
 import { configHistoryApi } from "../../api/configHistory";
 import { formatJst } from "../../utils/date";
+import { useCapability } from "../../hooks/useCapability";
 
 // 運用 config (routing/channels/source_quality/pir 等) の変更履歴 + 任意版への巻き戻し。
 // SSoT は DB (config_store)。旧 /app/config-history 専用ページを設定タブへ統合 (2026-07-26
 // ナビ整理 P1) — 閲覧専用では保存できないため、この view は
 // full instance でのみ描画される (server 側 READ_ONLY middleware も二重防御)。
 export function ConfigHistoryView() {
+  const cap = useCapability();
   const qc = useQueryClient();
   // ?key=model_tiers で開いたときはその key を初期選択 (モデル画面の「版履歴」リンク)
   const [selectedKey, setSelectedKey] = useState<string | null>(() => {
@@ -130,7 +132,7 @@ export function ConfigHistoryView() {
                 >
                   値を見る
                 </button>
-                {!v.is_current && (
+                {cap.canWrite && !v.is_current && (
                   <button
                     onClick={() => doRevert(v.version)}
                     disabled={revertMut.isPending}

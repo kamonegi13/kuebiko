@@ -15,6 +15,7 @@ import { promptBlocksApi } from "../../api/promptBlocks";
 import { changedFieldIds } from "./rubric/format";
 import { useBlockDraft } from "./blocks/useBlockDraft";
 import { BlockCard } from "./blocks/BlockCard";
+import { useCapability } from "../../hooks/useCapability";
 
 function formatTimestamp(iso: string): string {
   if (!iso) return "";
@@ -27,6 +28,7 @@ interface BlockPromptEditorProps {
 
 // raw との切替は親 (PromptsEditor) のトグルに一本化 (2026-08-20 再設計)。
 export function BlockPromptEditor({ promptId }: BlockPromptEditorProps) {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["prompt-blocks", promptId],
@@ -144,19 +146,21 @@ export function BlockPromptEditor({ promptId }: BlockPromptEditorProps) {
               {saveMessage.text}
             </span>
           )}
-          <button
-            onClick={handleSave}
-            disabled={!dirty || !valid || saveMut.isPending}
-            className="inline-flex items-center gap-1 rounded-md bg-accent px-4 py-1.5 text-sm font-semibold text-bg transition-colors hover:bg-accent-hover disabled:opacity-40"
-          >
-            {saveMut.isPending ? (
-              "保存中..."
-            ) : (
-              <>
-                <Save className="h-4 w-4" /> 保存
-              </>
-            )}
-          </button>
+          {cap.canWrite && (
+            <button
+              onClick={handleSave}
+              disabled={!dirty || !valid || saveMut.isPending}
+              className="inline-flex items-center gap-1 rounded-md bg-accent px-4 py-1.5 text-sm font-semibold text-bg transition-colors hover:bg-accent-hover disabled:opacity-40"
+            >
+              {saveMut.isPending ? (
+                "保存中..."
+              ) : (
+                <>
+                  <Save className="h-4 w-4" /> 保存
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 

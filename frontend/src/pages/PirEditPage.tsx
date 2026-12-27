@@ -17,6 +17,7 @@ import { PirMatchTree } from "../components/PirMatchTree";
 import { vocabLabel } from "../hooks/useVocab";
 import { sirHref } from "../utils/intelNav";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useCapability } from "../hooks/useCapability";
 import {
   pirApi,
   newEmptyPir,
@@ -50,6 +51,7 @@ const DERIVED_SIGNAL_OPTIONS: { value: DerivedSignal; label: string }[] = [
 ];
 
 export function PirEditPage({ pirId }: { pirId: string | null }) {
+  const cap = useCapability();
   const isNew = !pirId;
   const [pir, setPir] = useState<Pir>(() => newEmptyPir());
   const [confidence, setConfidence] = useState<Record<string, ConfidenceLevel>>({});
@@ -490,14 +492,16 @@ export function PirEditPage({ pirId }: { pirId: string | null }) {
 
       {/* Save */}
       <div className="flex items-center gap-2 sticky bottom-0 bg-bg/95 backdrop-blur py-3 -mx-4 px-4 border-t border-border-subtle">
-        <button
-          onClick={() => saveMut.mutate()}
-          disabled={saveMut.isPending || !pir.id || !pir.title}
-          className="bg-accent hover:bg-accent-hover text-fg rounded px-4 py-2 text-sm font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
-        >
-          <Save className="h-4 w-4" />
-          {saveMut.isPending ? "保存中..." : "保存"}
-        </button>
+        {cap.canWrite && (
+          <button
+            onClick={() => saveMut.mutate()}
+            disabled={saveMut.isPending || !pir.id || !pir.title}
+            className="bg-accent hover:bg-accent-hover text-fg rounded px-4 py-2 text-sm font-semibold disabled:opacity-50 inline-flex items-center gap-1.5"
+          >
+            <Save className="h-4 w-4" />
+            {saveMut.isPending ? "保存中..." : "保存"}
+          </button>
+        )}
         <a
           href="/app/config#sir"
           className="text-fg-muted hover:text-fg text-sm no-underline px-3 py-2"

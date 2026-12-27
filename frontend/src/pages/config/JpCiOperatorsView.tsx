@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { jpciOperatorsApi, type OperatorEntry } from "../../api/jpci";
+import { useCapability } from "../../hooks/useCapability";
 
 /** 重要インフラ 指定事業者名簿の編集 (DB SSoT・版履歴は config-history)。
  *  名簿は「事業者名 → 分野」のみ — 技術・露出情報は保持しない (資産インベントリ非構築の原則)。
@@ -11,6 +12,7 @@ import { jpciOperatorsApi, type OperatorEntry } from "../../api/jpci";
  *  脅威ボードからは設定の該当タブへリンクする (旧入口は残さない — 二重の入口は
  *  「片方だけ直す」事故の温床)。 */
 export function JpCiOperatorsView() {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data, error, isLoading } = useQuery({
     queryKey: ["jpci-operators"],
@@ -93,14 +95,16 @@ export function JpCiOperatorsView() {
             placeholder="事業者名で検索"
             className="bg-surface-2 border border-border-subtle rounded px-2 py-1.5 text-sm text-fg w-44"
           />
-          <button
-            onClick={onSave}
-            disabled={draft === null || save.isPending}
-            className="inline-flex items-center gap-1.5 bg-accent/20 text-accent border border-accent/40 px-3 py-1.5 rounded text-sm font-semibold disabled:opacity-40"
-          >
-            <Save className="h-4 w-4" />
-            {save.isPending ? "保存中…" : "保存"}
-          </button>
+          {cap.canWrite && (
+            <button
+              onClick={onSave}
+              disabled={draft === null || save.isPending}
+              className="inline-flex items-center gap-1.5 bg-accent/20 text-accent border border-accent/40 px-3 py-1.5 rounded text-sm font-semibold disabled:opacity-40"
+            >
+              <Save className="h-4 w-4" />
+              {save.isPending ? "保存中…" : "保存"}
+            </button>
+          )}
         </div>
       </div>
 

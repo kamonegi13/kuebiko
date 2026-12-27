@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { matchListsApi, type MatchList } from "../../api/matchLists";
+import { useCapability } from "../../hooks/useCapability";
 
 // 語彙拡張② user 定義マッチリストの管理。運用者が「名前付きキーワード集合」を
 // コードなしで定義し、配信ルールの keyword_list 条件から参照できるようにする。
@@ -9,6 +10,7 @@ import { matchListsApi, type MatchList } from "../../api/matchLists";
 // 閲覧専用では保存できないため full instance でのみ描画される。
 // 履歴/巻き戻しは「変更履歴」タブ (key=match_lists) 側。
 export function MatchListsView({ onOpenHistory }: { onOpenHistory?: () => void }) {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["match-lists"], queryFn: matchListsApi.get });
   const [draft, setDraft] = useState<MatchList[] | null>(null);
@@ -58,21 +60,25 @@ export function MatchListsView({ onOpenHistory }: { onOpenHistory?: () => void }
               <input
                 value={l.name}
                 onChange={(e) => update(i, { name: e.target.value })}
+                disabled={!cap.canWrite}
                 placeholder="リスト名 (英数字と _)"
-                className="w-48 rounded border border-border-subtle bg-surface-2 px-2 py-1 text-sm font-mono text-fg"
+                className="w-48 rounded border border-border-subtle bg-surface-2 px-2 py-1 text-sm font-mono text-fg disabled:opacity-60"
               />
               <input
                 value={l.description}
                 onChange={(e) => update(i, { description: e.target.value })}
+                disabled={!cap.canWrite}
                 placeholder="説明 (任意)"
-                className="flex-1 rounded border border-border-subtle bg-surface-2 px-2 py-1 text-sm text-fg"
+                className="flex-1 rounded border border-border-subtle bg-surface-2 px-2 py-1 text-sm text-fg disabled:opacity-60"
               />
-              <button
-                onClick={() => removeList(i)}
-                className="shrink-0 inline-flex items-center gap-1 text-xs text-warning hover:text-fg border border-warning/40 rounded px-2 py-1"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> 削除
-              </button>
+              {cap.canWrite && (
+                <button
+                  onClick={() => removeList(i)}
+                  className="shrink-0 inline-flex items-center gap-1 text-xs text-warning hover:text-fg border border-warning/40 rounded px-2 py-1"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> 削除
+                </button>
+              )}
             </div>
 
             {/* 参照関係 (S2): この語彙を誰が使っているか。定義の編集を設定へ寄せる
@@ -96,9 +102,10 @@ export function MatchListsView({ onOpenHistory }: { onOpenHistory?: () => void }
                 onChange={(e) =>
                   update(i, { terms: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })
                 }
+                disabled={!cap.canWrite}
                 rows={2}
                 placeholder="例: Fortinet, FortiOS, FortiGate"
-                className="mt-1 w-full rounded border border-border-subtle bg-surface-2 px-2 py-1 text-sm text-fg"
+                className="mt-1 w-full rounded border border-border-subtle bg-surface-2 px-2 py-1 text-sm text-fg disabled:opacity-60"
               />
               <div className="text-[13px] text-fg-subtle mt-0.5 tnum">{l.terms.length} 語</div>
             </div>
@@ -107,19 +114,23 @@ export function MatchListsView({ onOpenHistory }: { onOpenHistory?: () => void }
       </div>
 
       <div className="flex items-center gap-2">
-        <button
-          onClick={addList}
-          className="inline-flex items-center gap-1 rounded border border-border-default px-3 py-1.5 text-sm text-fg-muted hover:text-accent hover:border-accent-soft"
-        >
-          <Plus className="h-4 w-4" /> リストを追加
-        </button>
-        <button
-          onClick={doSave}
-          disabled={save.isPending}
-          className="inline-flex items-center gap-1 rounded bg-accent text-on-accent px-3 py-1.5 text-sm font-medium hover:opacity-90 disabled:opacity-50"
-        >
-          <Save className="h-4 w-4" /> 保存
-        </button>
+        {cap.canWrite && (
+          <>
+            <button
+              onClick={addList}
+              className="inline-flex items-center gap-1 rounded border border-border-default px-3 py-1.5 text-sm text-fg-muted hover:text-accent hover:border-accent-soft"
+            >
+              <Plus className="h-4 w-4" /> リストを追加
+            </button>
+            <button
+              onClick={doSave}
+              disabled={save.isPending}
+              className="inline-flex items-center gap-1 rounded bg-accent text-on-accent px-3 py-1.5 text-sm font-medium hover:opacity-90 disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" /> 保存
+            </button>
+          </>
+        )}
         {msg && (
           <span className={`text-sm ${msg.kind === "ok" ? "text-success" : "text-critical"}`}>{msg.text}</span>
         )}

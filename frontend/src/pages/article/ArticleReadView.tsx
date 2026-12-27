@@ -6,6 +6,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCapability } from "../../hooks/useCapability";
 import { formatJst } from "../../utils/date";
 import { intentLabel, intentTone, isHypothesisIntent } from "../../utils/diamond";
 import { useChannelMeta } from "../../components/channel";
@@ -63,6 +64,7 @@ function BodySection({
   /** true = 本文を個別スクロールさせず全文フロー表示 (サイドピーク: パネルが単一スクロール) */
   fullFlow?: boolean;
 }) {
+  const cap = useCapability();
   const qc = useQueryClient();
   const [showJa, setShowJa] = useState(bodyJa != null);
   // 長文の resumable 翻訳 (2026-08-06): サーバは 120 秒でチャンク境界中断し partial を
@@ -149,7 +151,7 @@ function BodySection({
           <span className="ml-1 lowercase text-fg-subtle">（全文取得失敗: {extractionFailureReason}）</span>
         )}
       </summary>
-      {(bodyJa || isTranslatable) && (
+      {(bodyJa || (isTranslatable && cap.canUseServer)) && (
         <div className="flex flex-wrap items-center gap-2 mt-3">
           {bodyJa ? (
             <>

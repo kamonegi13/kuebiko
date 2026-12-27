@@ -15,6 +15,7 @@ import { pageContainer } from "../components/Page";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useCapability } from "../hooks/useCapability";
 import GridLayout, { verticalCompactor } from "react-grid-layout";
 import type { Layout, LayoutItem } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
@@ -115,6 +116,7 @@ export function DashboardPage() {
   // 関数内で毎 render 評価する (module 定数にすると import 時点の env に固定され、テストで
   // VITE_MIRROR を切り替えても反映されない。src/pages/article/ArticleReadView.tsx と同じ理由)。
   const MIRROR = import.meta.env.VITE_MIRROR === "1";
+  const cap = useCapability();
   const qc = useQueryClient();
   const isMobile = useIsMobile();
   const { data: serverLayout } = useQuery({
@@ -231,8 +233,8 @@ export function DashboardPage() {
       setEditing(false);
       return;
     }
-    if (MIRROR) {
-      savePcLayout({ widgets }, true);
+    if (MIRROR || !cap.canWrite) {
+      savePcLayout({ widgets }, MIRROR);
       setPcLayout({ widgets });
       setEditing(false);
       return;

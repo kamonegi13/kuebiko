@@ -12,6 +12,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 
+import { useCapability } from "../../hooks/useCapability";
 import { pirApi } from "../../api/pir";
 import { sirListHref } from "../../utils/intelNav";
 
@@ -20,6 +21,7 @@ function fmtDate(iso: string | null): string {
 }
 
 export function SirDefinitionsView() {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({ queryKey: ["pir-list"], queryFn: pirApi.list });
 
@@ -57,12 +59,14 @@ export function SirDefinitionsView() {
             動向・Spotlight を見る
           </a>
         </div>
-        <a
-          href="/app/config/sir/edit"
-          className="inline-flex items-center gap-1 text-xs text-accent border border-accent/40 rounded px-2 py-1 no-underline"
-        >
-          <Plus className="h-3.5 w-3.5" /> 新規作成
-        </a>
+        {cap.canWrite && (
+          <a
+            href="/app/config/sir/edit"
+            className="inline-flex items-center gap-1 text-xs text-accent border border-accent/40 rounded px-2 py-1 no-underline"
+          >
+            <Plus className="h-3.5 w-3.5" /> 新規作成
+          </a>
+        )}
       </div>
 
       <p className="m-0 text-sm text-fg-muted">
@@ -110,44 +114,46 @@ export function SirDefinitionsView() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <a
-                  href={`/app/config/sir/edit/${encodeURIComponent(p.id)}`}
-                  className="inline-flex items-center gap-1 text-xs text-fg-muted hover:text-accent border border-border-subtle rounded px-2 py-1 no-underline"
-                >
-                  <Pencil className="h-3.5 w-3.5" /> 編集
-                </a>
-                <button
-                  onClick={() => toggle.mutate(p.id)}
-                  disabled={toggle.isPending}
-                  className="text-xs text-fg-muted hover:text-fg border border-border-subtle rounded px-2 py-1"
-                >
-                  {p.enabled ? "無効化" : "有効化"}
-                </button>
-                {!p.approved_by_user && (
-                  <button
-                    onClick={() => approve.mutate(p.id)}
-                    disabled={approve.isPending}
-                    className="inline-flex items-center gap-1 text-xs text-accent border border-accent/40 rounded px-2 py-1"
+              {cap.canWrite && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <a
+                    href={`/app/config/sir/edit/${encodeURIComponent(p.id)}`}
+                    className="inline-flex items-center gap-1 text-xs text-fg-muted hover:text-accent border border-border-subtle rounded px-2 py-1 no-underline"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> 承認
+                    <Pencil className="h-3.5 w-3.5" /> 編集
+                  </a>
+                  <button
+                    onClick={() => toggle.mutate(p.id)}
+                    disabled={toggle.isPending}
+                    className="text-xs text-fg-muted hover:text-fg border border-border-subtle rounded px-2 py-1"
+                  >
+                    {p.enabled ? "無効化" : "有効化"}
                   </button>
-                )}
-                <button
-                  onClick={() => {
-                    // 参照している問いがあるなら件数を示してから確認する
-                    // (消すと SIR リンクが孤児になる)。
-                    const refs = p.used_by_questions?.length ?? 0;
-                    const note =
-                      refs > 0 ? `\n\n⚠ ${refs} 件の問いがこの SIR を参照しています。` : "";
-                    if (confirm(`SIR「${p.title}」を削除します。${note}`)) remove.mutate(p.id);
-                  }}
-                  disabled={remove.isPending}
-                  className="inline-flex items-center gap-1 text-xs text-warning hover:text-fg border border-warning/40 rounded px-2 py-1"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> 削除
-                </button>
-              </div>
+                  {!p.approved_by_user && (
+                    <button
+                      onClick={() => approve.mutate(p.id)}
+                      disabled={approve.isPending}
+                      className="inline-flex items-center gap-1 text-xs text-accent border border-accent/40 rounded px-2 py-1"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> 承認
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      // 参照している問いがあるなら件数を示してから確認する
+                      // (消すと SIR リンクが孤児になる)。
+                      const refs = p.used_by_questions?.length ?? 0;
+                      const note =
+                        refs > 0 ? `\n\n⚠ ${refs} 件の問いがこの SIR を参照しています。` : "";
+                      if (confirm(`SIR「${p.title}」を削除します。${note}`)) remove.mutate(p.id);
+                    }}
+                    disabled={remove.isPending}
+                    className="inline-flex items-center gap-1 text-xs text-warning hover:text-fg border border-warning/40 rounded px-2 py-1"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> 削除
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ))}

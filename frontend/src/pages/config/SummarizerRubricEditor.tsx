@@ -23,6 +23,7 @@ import {
   type StatsDays,
 } from "../../api/promptRubric";
 import { useVocabOptions } from "../../hooks/useVocab";
+import { useCapability } from "../../hooks/useCapability";
 import { useRubricDraft } from "./rubric/useRubricDraft";
 import { buildIssueIndex, countSeverity, issuesForExample, issuesForSection, sumIssueCounts } from "./rubric/issues";
 import { changedExampleIndices, changedFieldIds, matchesQuery, promptOrderMap } from "./rubric/format";
@@ -42,6 +43,7 @@ function formatTimestamp(iso: string): string {
 // raw との切替は親 (PromptsEditor) の「編集 (カード) / 実ファイル (raw)」トグルに一本化
 // (2026-08-20 再設計) — 本コンポーネントはカード編集だけを持つ。
 export function SummarizerRubricEditor() {
+  const cap = useCapability();
   const qc = useQueryClient();
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["summarizer-rubric"],
@@ -355,19 +357,21 @@ export function SummarizerRubricEditor() {
               {saveMessage.text}
             </span>
           )}
-          <button
-            onClick={handleSave}
-            disabled={!dirty || !valid || saveMut.isPending}
-            className="inline-flex items-center gap-1 rounded-md bg-accent px-4 py-1.5 text-sm font-semibold text-bg transition-colors hover:bg-accent-hover disabled:opacity-40"
-          >
-            {saveMut.isPending ? (
-              "保存中..."
-            ) : (
-              <>
-                <Save className="h-4 w-4" /> 保存
-              </>
-            )}
-          </button>
+          {cap.canWrite && (
+            <button
+              onClick={handleSave}
+              disabled={!dirty || !valid || saveMut.isPending}
+              className="inline-flex items-center gap-1 rounded-md bg-accent px-4 py-1.5 text-sm font-semibold text-bg transition-colors hover:bg-accent-hover disabled:opacity-40"
+            >
+              {saveMut.isPending ? (
+                "保存中..."
+              ) : (
+                <>
+                  <Save className="h-4 w-4" /> 保存
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
