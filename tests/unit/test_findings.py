@@ -134,3 +134,137 @@ def test_health_findings_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     assert health_findings_enabled() is True
     monkeypatch.setenv("HEALTH_FINDINGS", "0")
     assert health_findings_enabled() is False
+
+
+def test_failed_monitor_does_not_resolve(tmp_path: Path) -> None:
+    from src.ops.finding_runner import run_monitors
+    from src.ops.findings import Monitor
+
+    repo = RunHistoryRepository(db_path=tmp_path / "fail_mon.db")
+    t1 = datetime(2026, 12, 20, 6, 0, tzinfo=UTC)
+    t2 = datetime(2026, 12, 21, 6, 0, tzinfo=UTC)
+
+    ok_mon = Monitor(
+        name="collect",
+        check=lambda _r, _n: [Finding(key="collect.rss_gap", severity="warn", title="収集空白 4h")],
+    )
+    run_monitors(repo, [ok_mon], now=t1)
+    assert len(repo.list_findings(state="open", monitor="collect")) == 1
+
+    def _boom(_r: RunHistoryRepository, _n: datetime) -> list[Finding] | None:
+        raise RuntimeError("db timeout")
+
+    diff = run_monitors(repo, [Monitor(name="collect", check=_boom)], now=t2)
+    assert diff.failed_monitors == ("collect",)
+    # 既存の所見は解消されない
+    assert len(repo.list_findings(state="open", monitor="collect")) == 1
+    # jobs.monitor_failed:collect が記録される
+    mf = repo.get_finding("jobs.monitor_failed:collect")
+    assert mf is not None and mf.is_open and mf.severity == "warn"
+
+    # None を返した場合も解消されない (かつ monitor_failed は増えない)
+    diff_none = run_monitors(repo, [Monitor(name="collect", check=lambda _r, _n: None)], now=t2)
+    assert diff_none.failed_monitors == ()
+    assert len(repo.list_findings(state="open", monitor="collect")) == 1
+
+
+def test_render_new_before_old(tmp_path: Path) -> None:
+    from src.ops.finding_render import render
+
+    repo = RunHistoryRepository(db_path=tmp_path / "render.db")
+    now = datetime(2026, 12, 28, 0, 0, tzinfo=UTC)
+    repo.upsert_finding(
+        monitor="collect",
+        finding=Finding(key="collect.rss_gap", severity="warn", title="古い警告"),
+        now=now - timedelta(days=3),
+    )
+    repo.upsert_finding(
+        monitor="brief",
+        finding=Finding(key="brief.missing:morning", severity="critical", title="新しい重大"),
+        now=now - timedelta(hours=2),
+    )
+    repo.upsert_finding(
+        monitor="host",
+        finding=Finding(key="host.disk_low", severity="critical", title="ディスク逼迫"),
+        now=now - timedelta(hours=1),
+    )
+    repo.upsert_finding(
+        monitor="host",
+        finding=Finding(key="host.webhook_missing", severity="critical", title="webhook 欠落"),
+        now=now - timedelta(hours=1),
+    )
+
+    title, body, importance = render(
+        repo.list_findings(state="open"), [], fact_line="24h: 10 runs", now=now
+    )
+    assert importance == "high"
+    assert "🔴" in title
+    assert body.index("🆕 新規") < body.index("⏳ 未解消")
+    assert "新しい重大" in body
+    assert "古い警告 (3 日目)" in body
+    # host.disk_low は除外されるが host.webhook_missing は含まれる
+    assert "ディスク逼迫" not in body
+    assert "webhook 欠落" in body
+
+
+def test_ack_hides_until_expiry(tmp_path: Path) -> None:
+    from src.ops.finding_render import render
+
+    repo = RunHistoryRepository(db_path=tmp_path / "ack.db")
+    t0 = datetime(2026, 12, 20, 0, 0, tzinfo=UTC)
+    repo.upsert_finding(
+        monitor="sources",
+        finding=Finding(key="sources.fetch_error:abc", severity="warn", title="取得失敗"),
+        now=t0,
+    )
+    repo.ack_finding("sources.fetch_error:abc", until=t0 + timedelta(days=3), note="known")
+
+    # 期限内: 本文に出ず「確認済み 1 件」、重要度 low
+    _, body_acked, imp_acked = render(
+        repo.list_findings(state="open"), [], fact_line="fact", now=t0 + timedelta(days=2)
+    )
+    assert "取得失敗" not in body_acked
+    assert "確認済み 1 件" in body_acked
+    assert imp_acked == "low"
+
+    # 期限切れ後: 再び未解消に出て medium
+    _, body_expired, imp_expired = render(
+        repo.list_findings(state="open"), [], fact_line="fact", now=t0 + timedelta(days=4)
+    )
+    assert "取得失敗 (4 日目)" in body_expired
+    assert imp_expired == "medium"
+
+
+def test_escalation_after_seven_days_once_per_week(tmp_path: Path) -> None:
+    from src.ops.finding_render import render_escalation, select_escalations
+
+    repo = RunHistoryRepository(db_path=tmp_path / "esc.db")
+    t0 = datetime(2026, 12, 1, 0, 0, tzinfo=UTC)
+    repo.upsert_finding(
+        monitor="flags",
+        finding=Finding(key="flags.overdue:X", severity="warn", title="旗 X 期日超過"),
+        now=t0,
+    )
+    repo.upsert_finding(
+        monitor="sources",
+        finding=Finding(key="sources.dead:abc", severity="info", title="配信停止"),
+        now=t0,
+    )
+
+    # 6 日目はまだ段上げしない
+    assert select_escalations(repo.list_findings(state="open"), now=t0 + timedelta(days=6)) == []
+
+    # 7 日目は warn のみ段上げ (info は対象外)
+    day7 = t0 + timedelta(days=7)
+    picked = select_escalations(repo.list_findings(state="open"), now=day7)
+    assert [f.key for f in picked] == ["flags.overdue:X"]
+    esc_title, esc_body, esc_imp = render_escalation(picked, now=day7)
+    assert esc_title == "未解消の所見 (7 日超)"
+    assert "旗 X 期日超過 (7 日目)" in esc_body
+    assert esc_imp == "medium"
+
+    # 段上げ記録後、6 日後 (13 日目) は出ず、7 日後 (14 日目) に再び 1 回だけ出る
+    repo.mark_findings_escalated([f.key for f in picked], now=day7)
+    assert select_escalations(repo.list_findings(state="open"), now=t0 + timedelta(days=13)) == []
+    picked2 = select_escalations(repo.list_findings(state="open"), now=t0 + timedelta(days=14))
+    assert [f.key for f in picked2] == ["flags.overdue:X"]

@@ -1,0 +1,81 @@
+"""健全性の所見 (M3) の監視ランナーとレジストリ。
+
+登録された ``Monitor`` を順に実行し、``health_findings`` テーブルへ upsert・自動解消を行う。
+監視が例外を投げた場合は既存所見を解消せず、``jobs.monitor_failed:<name>`` を記録する。
+監視が ``None`` を返した場合は「確かめられなかった」として既存所見をそのまま維持する。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+from src.logging_config import get_logger
+from src.ops.findings import Finding, FindingDiff, FindingRecord, Monitor
+from src.storage.run_history import RunHistoryRepository
+
+_log = get_logger(__name__)
+
+#: 日次 heartbeat で実行する常設監視のレジストリ (W-1-5-12〜24 で順次登録)
+MONITORS: tuple[Monitor, ...] = ()
+
+
+def run_monitors(
+    repo: RunHistoryRepository,
+    monitors: Sequence[Monitor] | None = None,
+    *,
+    now: datetime | None = None,
+) -> FindingDiff:
+    """指定された監視群 (省略時は ``MONITORS``) を実行し、所見テーブルを更新する。"""
+    now_dt = datetime.now(UTC) if now is None else now.astimezone(UTC)
+    target = MONITORS if monitors is None else monitors
+
+    new_records: list[FindingRecord] = []
+    ongoing_records: list[FindingRecord] = []
+    resolved_records: list[FindingRecord] = []
+    failed_monitors: list[str] = []
+
+    for monitor in target:
+        runner_mon = f"_runner:{monitor.name}"
+        try:
+            findings = monitor.check(repo, now_dt)
+        except Exception as e:  # noqa: BLE001 — 1 監視の失敗で他の監視を止めない
+            _log.warning("health_monitor_failed", monitor=monitor.name, error=str(e)[:200])
+            failed_monitors.append(monitor.name)
+            rec, is_new = repo.upsert_finding(
+                monitor=runner_mon,
+                finding=Finding(
+                    key=f"jobs.monitor_failed:{monitor.name}",
+                    severity="warn",
+                    title=f"監視 {monitor.name} の実行に失敗 ({type(e).__name__})",
+                    detail={"error_type": type(e).__name__},
+                ),
+                now=now_dt,
+            )
+            (new_records if is_new else ongoing_records).append(rec)
+            continue
+
+        if findings is None:
+            # 判定保留 (前提未充足・保守停止中など) — 既存所見は解消しない
+            continue
+
+        active_keys: set[str] = set()
+        for finding in findings:
+            active_keys.add(finding.key)
+            rec, is_new = repo.upsert_finding(monitor=monitor.name, finding=finding, now=now_dt)
+            (new_records if is_new else ongoing_records).append(rec)
+
+        resolved_records.extend(
+            repo.resolve_missing_findings(monitor=monitor.name, active_keys=active_keys, now=now_dt)
+        )
+        # 正常に走れたので前回の monitor_failed があれば解消する
+        resolved_records.extend(
+            repo.resolve_missing_findings(monitor=runner_mon, active_keys=set(), now=now_dt)
+        )
+
+    return FindingDiff(
+        new=tuple(new_records),
+        ongoing=tuple(ongoing_records),
+        resolved=tuple(resolved_records),
+        failed_monitors=tuple(failed_monitors),
+    )

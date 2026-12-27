@@ -395,13 +395,22 @@ async def run_daily_heartbeat() -> None:
     """
     try:
         repo = RunHistoryRepository()
+        now_dt = datetime.now(UTC)
+        # M3 移行2: HEALTH_FINDINGS=0 の間も所見を記録する (文面は旧のまま)
+        try:
+            from src.ops.finding_runner import run_monitors
+
+            run_monitors(repo, now=now_dt)
+        except Exception as e:  # noqa: BLE001 — 所見の記録失敗で heartbeat を止めない
+            _log.warning("health_findings_record_failed", error=str(e)[:200])
+
         run_counts = repo.count_runs_by_status_since(hours=24)
         feeds = _enabled_rss_feeds()
         silent = detect_silent_feeds(
             feeds,
             repo.latest_article_time_by_feed_url(),
             {h.source_key: h for h in repo.list_source_fetch_health()},
-            now=datetime.now(UTC),
+            now=now_dt,
         )
         from src.ops.flag_drift import build_flag_drift_line
         from src.ops.runtime_changes import build_runtime_change_line
