@@ -119,11 +119,18 @@ def _build_high_importance_cross_axis(
     import sqlite3
     from datetime import UTC, datetime, timedelta
 
+    from src.storage.article_population import population
     from src.storage.db_backend import connect as backend_connect
 
     since = datetime.now(UTC) - timedelta(hours=lookback_hours)
     levels = importance_levels or ("high",)
     placeholders = ",".join("?" for _ in levels)
+    pop = population(
+        since=since,
+        anchor="ingest",
+        exclude_duplicates=False,
+        exclude_analysis_only=False,
+    )
     con = backend_connect(db_path)
     if hasattr(con, "row_factory"):
         con.row_factory = sqlite3.Row
@@ -135,14 +142,13 @@ def _build_high_importance_cross_axis(
                    pmesii_p, pmesii_m, pmesii_e, pmesii_s,
                    pmesii_i_infra, pmesii_i_cyber, pmesii_p_env, pmesii_t
               FROM articles
-             WHERE status='posted'
+             WHERE {pop.where}
                AND importance IN ({placeholders})
-               AND datetime(created_at) >= datetime(?)
              ORDER BY CASE importance WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
-                      datetime(created_at) DESC
+                      {pop.time_expr} DESC
              LIMIT ?
             """,
-            (*levels, since.isoformat(), limit),
+            (*pop.params, *levels, limit),
         ).fetchall()
     finally:
         con.close()
