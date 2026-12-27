@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -11,6 +12,7 @@ import pytest
 
 from src.ops.shadow_event_sink import (
     MAX_STRING_CHARS,
+    NOT_PERSISTED,
     SHADOW_EVENT_ALLOWLIST,
     ShadowEventBuffer,
     ShadowRow,
@@ -156,6 +158,92 @@ def test_allowlist_covers_in_process_sleep_aware_shadow_events() -> None:
 
 
 def test_allowlist_drops_removed_shadow_events() -> None:
-    """11-28 撤去した旗のイベントは許可リストに残さない。"""
-    for event in ("grok_summary_ungrounded", "ledger_claim_length_gate"):
+    """11-28 / FL-10 撤去した旗のイベントは許可リストに残さない。"""
+    for event in (
+        "grok_summary_ungrounded",
+        "ledger_claim_length_gate",
+        "geo_rescue_reuse_shadow",
+        "synthesis_length_gate_shadow",
+        "triage_reuse_shadow",
+        "pair_judge_v2_shadow",
+    ):
         assert event not in SHADOW_EVENT_ALLOWLIST
+
+
+def _collect_emitted_log_events() -> tuple[set[str], set[str]]:
+    """src/ 全体の AST からログイベント名と _shadow 系 info イベント名を集める (FL-10)。"""
+    src_root = Path(__file__).resolve().parents[2] / "src"
+    all_emitted: set[str] = set()
+    shadow_info: set[str] = set()
+    for path in sorted(src_root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        consts: dict[str, str] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                for tgt in node.targets:
+                    if (
+                        isinstance(tgt, ast.Name)
+                        and isinstance(node.value, ast.Constant)
+                        and isinstance(node.value.value, str)
+                    ):
+                        consts[tgt.id] = node.value.value
+                        if tgt.id == "SHADOW_EVENT" or tgt.id.endswith("_SHADOW_EVENT"):
+                            all_emitted.add(node.value.value)
+                            shadow_info.add(node.value.value)
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
+                consts[node.target.id] = node.value.value
+                if node.target.id == "SHADOW_EVENT" or node.target.id.endswith("_SHADOW_EVENT"):
+                    all_emitted.add(node.value.value)
+                    shadow_info.add(node.value.value)
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in ("info", "warning", "error", "debug")
+                and node.args
+            ):
+                arg = node.args[0]
+                val: str | None = None
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    val = arg.value
+                elif isinstance(arg, ast.Name) and arg.id in consts:
+                    val = consts[arg.id]
+                if val is not None:
+                    all_emitted.add(val)
+                    if node.func.attr == "info" and "_shadow" in val:
+                        shadow_info.add(val)
+    return all_emitted, shadow_info
+
+
+def test_every_shadow_event_is_persisted_or_explicitly_not() -> None:
+    """FL-10: _shadow を emit する名前は allowlist か NOT_PERSISTED のどちらかに必ず載る。"""
+    _, shadow_info = _collect_emitted_log_events()
+    allow = set(SHADOW_EVENT_ALLOWLIST)
+    not_persisted = set(NOT_PERSISTED)
+
+    assert not (allow & not_persisted), (
+        f"allowlist と NOT_PERSISTED が重複: {allow & not_persisted}"
+    )
+    unclassified = sorted(shadow_info - allow - not_persisted)
+    assert not unclassified, (
+        "shadow イベントが SHADOW_EVENT_ALLOWLIST にも NOT_PERSISTED にもありません: "
+        f"{unclassified}"
+    )
+    stale_not_persisted = sorted(not_persisted - shadow_info)
+    assert not stale_not_persisted, (
+        f"emit されなくなった名前が NOT_PERSISTED に残っています: {stale_not_persisted}"
+    )
+    empty_reasons = [k for k, v in NOT_PERSISTED.items() if not v.strip()]
+    assert not empty_reasons, f"NOT_PERSISTED に理由が空の項目があります: {empty_reasons}"
+
+
+def test_allowlist_names_are_emitted() -> None:
+    """FL-10: SHADOW_EVENT_ALLOWLIST の全名前が src/ から実際に emit されている。"""
+    all_emitted, _ = _collect_emitted_log_events()
+    stale = sorted(set(SHADOW_EVENT_ALLOWLIST) - all_emitted)
+    assert not stale, f"src/ で emit されない名前が SHADOW_EVENT_ALLOWLIST に残っています: {stale}"

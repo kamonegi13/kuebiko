@@ -17,8 +17,8 @@ import atexit
 import json
 import threading
 import time
-from collections.abc import Callable, Sequence
-from typing import Any
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Final
 
 from structlog.types import EventDict
 
@@ -42,11 +42,7 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "dedup_rule_shadow",
     "dedup_pair_probe",
     "dedup_pair_probe_release",
-    "pair_judge_v2_shadow",
-    "triage_reuse_shadow",
-    "geo_rescue_reuse_shadow",
     "daily_focus_claim_gate_shadow",
-    "synthesis_length_gate_shadow",
     "eventnews_merge_frequent_recent",
     "geo_rescue_learned_union",
     # 11-28: 許可リストから漏れていた in-process の shadow (棚卸し shadow_flags_review_1128 §3-1)
@@ -86,6 +82,29 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "denied_victim_fill_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
+
+# 永続化しない shadow ログイベントとその理由 (FL-10 / W-2-1-11)。
+# src/ で _log.info("..._shadow...") を出す名前は SHADOW_EVENT_ALLOWLIST かここかの
+# どちらかに必ず載せる (tests/unit/test_shadow_event_sink.py で固定)。
+NOT_PERSISTED: Final[Mapping[str, str]] = {
+    "axes_low_jp_breach_shadow": "off にした (FL-08 8-5)",
+    "ci_posture_signal_v2_shadow": "旗が本番で shadow でない (off)",
+    "daily_focus_claim_gate_shadow_skipped": (
+        "スキップ通知のみ (本体は daily_focus_claim_gate_shadow)"
+    ),
+    "detect_ml_shadow": "専用表へ記録する経路 (DA-05 束 2-2 で撤去予定)",
+    "eventnews_entity_gate_shadow": "旗が効かない (FL-07)",
+    "eventnews_pair_shadow": "専用表 event_pair_shadow へ直接保存 (eval 用)",
+    "geo_rescue_learned_shadow": "DA-02 (束 2-2) で撤去する",
+    "geo_rescue_shadow_judged": "DA-02 (束 2-2) で撤去する",
+    "kev_rederive_shadow": "専用表 kev_rederive_shadow へ直接保存 (eval 用)",
+    "late_body_promote_shadow": "旗が本番で shadow でない (final=1)",
+    "synthesis_grounded_shadow": "旗が本番で shadow でない (final=1)",
+    "triage_shadow_deferred_done": "記録を止めた (DA-05 束 2-2 で撤去予定)",
+    "triage_shadow_deferred_skipped": "記録を止めた (DA-05 束 2-2 で撤去予定)",
+    "triage_shadow_sampled": "記録を止めた (DA-05 束 2-2 で撤去予定)",
+    "vuln_subject_scope_v2_shadow": "旗が本番で shadow でない (off)",
+}
 
 # payload に入れない structlog の標準キー
 _STANDARD_KEYS = frozenset(
