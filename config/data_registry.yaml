@@ -672,8 +672,6 @@ tables:
     readers:
     - src/storage/repo_geo_rescue_learned.py::GeoRescueLearnedMixin.list_geo_rescue_learned_shadow
     reader_scope: src
-    monitors:
-    - src/ui/services/fill_rate_audit.py::METRICS
   geo_rescue_shadow:
     purpose: shadow
     disposition: drop_after_export
@@ -691,8 +689,6 @@ tables:
     - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_geo_rescue_shadow
     - src/storage/repo_geo_rescue_shadow.py::GeoRescueShadowMixin.list_pending_geo_rescue_shadow
     reader_scope: src
-    monitors:
-    - src/ui/services/fill_rate_audit.py::METRICS
   grok_fetch_attempts:
     purpose: prod
     disposition: keep
@@ -893,9 +889,7 @@ tables:
     linked_flag: null
     writers: []
     readers: []
-    reader_scope: monitor
-    monitors:
-    - src/ui/services/fill_rate_audit.py::METRICS
+    reader_scope: none
   pir_llm_judgments:
     purpose: prod
     disposition: keep
@@ -955,9 +949,7 @@ tables:
     linked_flag: null
     writers: []
     readers: []
-    reader_scope: monitor
-    monitors:
-    - src/ui/services/fill_rate_audit.py::METRICS
+    reader_scope: none
     note: writer は f472827a で削除済
   run_logs:
     purpose: prod
@@ -1286,8 +1278,6 @@ tables:
     - src/storage/repo_triage_shadow.py::TriageShadowMixin.summarize_triage_shadow_v2
     - src/storage/repo_triage_shadow.py::TriageShadowMixin.list_triage_shadow_disagreements
     reader_scope: src
-    monitors:
-    - src/ui/services/fill_rate_audit.py::METRICS
   tuning_evals:
     purpose: eval
     disposition: keep

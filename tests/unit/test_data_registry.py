@@ -143,3 +143,24 @@ def test_linked_flags_are_registered_flags() -> None:
         if entry.linked_flag is not None and entry.linked_flag not in flag_names
     ]
     assert not bad, f"未登録の linked_flag: {bad}"
+
+
+def test_fill_metric_tables_have_live_writers() -> None:
+    """M10 / DA-04: fill_rate_audit.METRICS の参照表は keep/add_reader かつ src/ 書き手あり。"""
+    from src.ui.services.fill_rate_audit import METRICS
+
+    tables, _ = load_data_registry(_REPO_ROOT / DEFAULT_PATH)
+    table_re = re.compile(r"\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)\b", re.IGNORECASE)
+    errors: list[str] = []
+    for metric in METRICS:
+        sql = f"{metric.condition} {metric.population or ''}"
+        for tbl in sorted(set(table_re.findall(sql))):
+            entry = tables.get(tbl)
+            if entry is None:
+                errors.append(f"{metric.key}: unregistered table {tbl}")
+                continue
+            if entry.disposition not in ("keep", "add_reader"):
+                errors.append(f"{metric.key}: {tbl} disposition={entry.disposition}")
+            if not any(w.startswith("src/") for w in entry.writers):
+                errors.append(f"{metric.key}: {tbl} has no src/ writer")
+    assert not errors, "\n".join(errors)

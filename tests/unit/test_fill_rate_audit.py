@@ -120,11 +120,6 @@ class TestMetricsRegistration:
         keys = {m.key for m in METRICS}
         assert {"article_type", "victim_country", "is_ransomware"} <= keys
 
-    def test_triage_shadow_registered(self) -> None:
-        """M4 (2026-10-08): triage_shadow の生存監視が METRICS に登録されている。"""
-        keys = {m.key for m in METRICS}
-        assert "triage_shadow" in keys
-
 
 class TestDetectFillDrift:
     """緩慢劣化 (トレンド) 検知 — collapse 比 0.5 では不可視の単調ドリフトを捉える。
@@ -582,10 +577,8 @@ def test_severity_axes_and_stance_count_rows(tmp_path: Path) -> None:
 
 
 def test_every_metric_table_has_a_writer() -> None:
-    """JB-23: 指標が読む表には src/ に書き手があること (書き手撤去後の指標残置を防ぐ)。"""
+    """JB-23 / DA-05: 指標が読む表には src/ に書き手があること (書き手撤去後の指標残置を防ぐ)。"""
     import re
-
-    from src.ui.services.fill_rate_audit import _RETIRED_SHADOW_METRIC_KEYS
 
     src_root = Path(__file__).resolve().parents[2] / "src"
     all_src = "\n".join(p.read_text(encoding="utf-8") for p in src_root.rglob("*.py"))
@@ -593,8 +586,6 @@ def test_every_metric_table_has_a_writer() -> None:
 
     missing: list[tuple[str, str]] = []
     for m in METRICS:
-        if m.key in _RETIRED_SHADOW_METRIC_KEYS:
-            continue
         sql = f"{m.condition} {m.population or ''}"
         for table in sorted(set(table_re.findall(sql))):
             writer_re = re.compile(
@@ -603,7 +594,15 @@ def test_every_metric_table_has_a_writer() -> None:
             )
             if not writer_re.search(all_src):
                 missing.append((m.key, table))
-    assert not any(m.key == "rss_carryover" for m in METRICS)
+    for dropped in (
+        "rss_carryover",
+        "triage_shadow",
+        "geo_rescue_shadow",
+        "geo_rescue_shadow_input",
+        "geo_rescue_learned_shadow",
+        "pair_judge_v2_shadow",
+    ):
+        assert not any(m.key == dropped for m in METRICS)
     assert missing == [], f"書き手の無い表を読む指標: {missing}"
 
 

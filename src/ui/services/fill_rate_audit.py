@@ -57,23 +57,13 @@ _DRIFT_BASELINE_MAX_WEEKS = 8
 _DRIFT_MIN_DROP_PCT = 15.0
 
 
-# 撤去済み・恒久停止した shadow 旗の指標 (登録は残すが、週次の急落/劣化 WARN 対象から外す)。
-_RETIRED_SHADOW_METRIC_KEYS: frozenset[str] = frozenset(
-    {
-        "triage_shadow",
-        "geo_rescue_learned_shadow",
-        "pair_judge_v2_shadow",
-    }
-)
-
-
 def _skipped_metric_keys() -> frozenset[str]:
-    """週次監査の対象外にする指標 key (撤去済み shadow + 旗 0 で停止中の項目)。"""
+    """週次監査の対象外にする指標 key (旗 0 で停止中の項目)。"""
     from src.pipeline.briefing import summary_analyst_note_enabled
 
     if not summary_analyst_note_enabled():
-        return _RETIRED_SHADOW_METRIC_KEYS | {"analyst_note"}
-    return _RETIRED_SHADOW_METRIC_KEYS
+        return frozenset({"analyst_note"})
+    return frozenset()
 
 
 @dataclass(frozen=True)
@@ -412,32 +402,6 @@ METRICS: tuple[FillMetric, ...] = (
         " OR a.socio_political_rationale NOT LIKE '%%</%%')",
         None,
     ),
-    # triage 影子記録 (2026-10-08、M4、docs/importance_relevance_redesign.md §6)。
-    # 既定で全 posted 記事の一部 (停止前の影子記録) にしか付かないため
-    # 被覆率そのものは低くて正常 — 監視対象は**完全な沈黙** (供給が止まったこと)。
-    # rejected (非 posted) の影子記録はこの母集団 (articles.status='posted') に出ないため、
-    # この指標は「記録が生きているか」の生存証明に限る (件数の目安は API 側で見る)。
-    FillMetric(
-        "triage_shadow",
-        "triage影子記録",
-        "EXISTS (SELECT 1 FROM triage_shadow s WHERE s.article_id = a.article_id)",
-        None,
-    ),
-    # (daily_brief_discord_text は 2026-11 に撤去: daily_briefs の列で記事の指標ではなく、
-    #  「その日に保存されたか」を記事行の分母に載せていた = 母集団の欠陥。V1-FILLRATE-POP)
-    # 地政学の救済の判定 v2 の影の記録 (2026-10-31、GEO_RESCUE_JUDGED_SHADOW=1)。救済の候補は
-    # 落選した記事 (articles に無い) が主なので、記事単位ではなく「その日 (UTC) に記録が 1 件でも
-    # あるか」を日の代理にする (日の代理の形)。消費者は
-    # GET /api/v1/geo-rescue-shadow/summary。監視対象は**完全な沈黙** (記録の経路の断線)。
-    # 旗が 0 の間は 0% が正常
-    FillMetric(
-        "geo_rescue_shadow",
-        "地政学の救済v2影の記録",
-        "EXISTS (SELECT 1 FROM geo_rescue_shadow g"
-        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10)"
-        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
-        None,
-    ),
     # ransomware.live の global 行 (status='collected') は posted の母集団に出ず、どの指標でも
     # 見えなかった (14 日で 3,361 件)。消費者は地図 (geo_cyber_map: 被害国のある行を拾う)。
     # 監視対象は被害国の充足 — 取込・国コード解決の断線で崩れる
@@ -449,43 +413,6 @@ METRICS: tuple[FillMetric, ...] = (
         population="a.feed_title = 'ransomware.live'",
         status="collected",
     ),
-    # 同じ影の記録の行に判定の入力 (本文プレビュー) が保存されているか
-    # (正解付けの入力の断線の検知)。日の代理は上と同じ。上より低ければ入力の保存が欠けている。
-    # 11-28 に判定の段を止めた (旗撤去済 → 行は pending → expired) ため
-    # status は問わない
-    FillMetric(
-        "geo_rescue_shadow_input",
-        "地政学の救済v2影の入力の保存",
-        "EXISTS (SELECT 1 FROM geo_rescue_shadow g"
-        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10)"
-        " = substr(CAST(a.created_at AS TEXT), 1, 10)"
-        " AND COALESCE(g.input_text, '') <> '')",
-        None,
-    ),
-    # 地政学の救済の学習版の影の記録 (2026-11-17、GEO_RESCUE_LEARNED=shadow)。日の代理は上と同じ。
-    # 消費者は GET /api/v1/geo-rescue-shadow/summary の learned。監視対象は**完全な沈黙**
-    # (問い・埋め込み・モデル JSON の断線)。旗が 0 の間は 0% が正常
-    FillMetric(
-        "geo_rescue_learned_shadow",
-        "地政学の救済学習版影の記録",
-        "EXISTS (SELECT 1 FROM geo_rescue_learned_shadow g"
-        " WHERE substr(CAST(g.created_at AS TEXT), 1, 10)"
-        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
-        None,
-    ),
-    # 群化の対の判定 v2 の影の記録 (2026-11-27、PAIR_JUDGE_V2=shadow)。日の代理は記事の取り込み日。
-    # 消費者は判定の切替の評価 (docs/eventnews_grouping_plan_v2.md §15)。監視対象は**完全な沈黙**
-    # (問い・モデル JSON の断線)。旗が 0 の間は 0% が正常
-    FillMetric(
-        "pair_judge_v2_shadow",
-        "群化の対の判定v2影の記録",
-        "EXISTS (SELECT 1 FROM pair_judge_v2_shadow g"
-        " WHERE substr(CAST(g.observed_at AS TEXT), 1, 10)"
-        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
-        None,
-    ),
-    # 深刻さ C の影の記録 (severity_c_shadow) は 2026-11-28 に停止・旗撤去済。
-    # 稼働監視と停止を混同しないよう METRICS からは外した (過去記録は閲覧 API と保持期限のみ)。
     # 導いた事象の線の日次の写し (2026-11-02 GRAPH-G0、EVENT_EDGES_RECORD=1)。列ではないので
     # 「その日 (UTC) の写しが 1 件でもあるか」を日の代理にする。消費者は線の tier の定数
     # (graph/edge_tiers) と G1 の点検。監視対象は**完全な沈黙** (日次の段の断線)。
