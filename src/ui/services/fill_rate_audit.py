@@ -165,7 +165,8 @@ METRICS: tuple[FillMetric, ...] = (
         "severity_axes",
         "深刻度の軸",
         "EXISTS (SELECT 1 FROM article_severity_axes s WHERE s.article_id = a.article_id)",
-        "a.importance IN ('high', 'medium')"
+        None,
+        population="a.importance IN ('high', 'medium')"
         " AND (a.analysis_only IS NULL OR a.analysis_only = '')"
         " AND (a.duplicate_of IS NULL OR a.duplicate_of = '')",
     ),
@@ -306,8 +307,9 @@ METRICS: tuple[FillMetric, ...] = (
         "editorial_stance",
         "editorial_stance",
         "a.editorial_stance IS NOT NULL AND a.editorial_stance <> 'unknown'",
+        None,
         # geo_rescue / duplicate_of には stance を付けないため分母から除外 (2026-12-23)
-        "(a.analysis_only IS NULL OR a.analysis_only = '')"
+        population="(a.analysis_only IS NULL OR a.analysis_only = '')"
         " AND (a.duplicate_of IS NULL OR a.duplicate_of = '')",
     ),
     FillMetric(

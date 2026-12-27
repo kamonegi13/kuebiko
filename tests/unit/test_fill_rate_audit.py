@@ -540,3 +540,39 @@ def test_account_class_population_is_x_articles_only(tmp_path) -> None:  # type:
     )
     m = next(x for x in METRICS if x.key == "account_class")
     assert fetch_daily_rows(con, m, "2026-09-01") == [("2026-09-20", 2, 1)]
+
+
+def test_categories_is_none_or_tuple() -> None:
+    """RP-23: METRICS の categories は None か tuple のみ (SQL 文字列の位置引数誤渡しを防ぐ)。"""
+    for m in METRICS:
+        assert m.categories is None or isinstance(m.categories, tuple), (
+            f"{m.key}: categories={type(m.categories).__name__}"
+        )
+
+
+def test_severity_axes_and_stance_count_rows(tmp_path: Path) -> None:
+    """RP-23: severity_axes と editorial_stance の母集団 SQL が対象行を 1 件以上数える。"""
+    import sqlite3
+
+    repo = RunHistoryRepository(db_path=tmp_path / "rp23.db")
+    run_id = repo.start_run(
+        RunRecord(started_at=datetime(2026, 12, 20, tzinfo=UTC), pipeline="p", dry_run=False)
+    )
+    repo.add_article(
+        ArticleRecord(
+            run_id=run_id,
+            article_id="a-rp23",
+            title="t",
+            url="https://example.com/a-rp23",
+            status="posted",
+            importance="high",
+            category="apt",
+            editorial_stance="analytical",
+            created_at=datetime(2026, 12, 21, 1, 0, tzinfo=UTC),
+        )
+    )
+    with sqlite3.connect(repo.db_path) as con:
+        for key in ("severity_axes", "editorial_stance"):
+            m = next(x for x in METRICS if x.key == key)
+            rows = fetch_daily_rows(con, m, "2026-12-20")
+            assert rows and sum(n for _d, n, _f in rows) >= 1, f"{key}: rows={rows}"
