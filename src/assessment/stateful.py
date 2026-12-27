@@ -66,6 +66,7 @@ from src.assessment.seed_probe import (
     claim_cosines,
     run_deadline,
     run_seed_probe_shadow,
+    seed_e2_enabled,
     seed_origins,
     seed_probe_anchors,
 )
@@ -1590,8 +1591,9 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     bundle_outcomes: dict[str, tuple[Outcome, str | None, str]] = {}
     # まとめ記事 (article_kinds) の判定に使う種別
     seed_kinds = _load_seed_kinds(repo, pool_ids)
-    # E2 (確定済み): 問いの結果で拡張・過去文脈の行を開設の根拠から外す (probe も常時走る)
+    # E2 (LEDGER_SEED_E2、既定 1): 拡張・過去文脈の不要行を外す (probe は常時記録)
     seed_probe_deadline = run_deadline()
+    e2_on = seed_e2_enabled()
     for c in detected.open:
         cid = _safe_claim_id(now_iso, bundle_variant, c.article_ids, c.claim)
         # 重複ガード: 既存 Situation に照合したら開設せず割当扱い (NetNut 型重複の根治)
@@ -1696,9 +1698,10 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
             repo=repo,
             situation_ref=cid,
             run_deadline=seed_probe_deadline,
+            e2_applied=e2_on,
         )
-        # 問えなかった行・塊の行は外さない (e2_removed に入らない)
-        applied = apply_e2(expanded, hist_ids, probe_result.e2_removed)
+        # LEDGER_SEED_E2=0 なら外さない (問えなかった行・塊の行は既定でも残す)
+        applied = apply_e2(expanded, hist_ids, probe_result.e2_removed if e2_on else ())
         expanded = list(applied.expanded)
         hist_ids = list(applied.hist_ids)
         e2_removed_count = applied.removed_count
