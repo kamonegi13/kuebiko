@@ -28,6 +28,7 @@ from export_mirror import (  # noqa: E402
     _assert_no_forbidden_keys,
     _eventnews_filter_tags,
     _final_gate,
+    _public_article_detail,
     _safe_name,
     _strip_forbidden,
     _write,
@@ -460,3 +461,27 @@ class TestEventsCoverage:
             "events_truncated": False,
             "events_oldest_reported_at": None,
         }
+
+
+def test_article_detail_drops_note_and_discord_ids() -> None:
+    """SF-01/SF-02: 匿名の記事詳細から個人メモ note と Discord 投稿先 id 2 欄を落とす。"""
+    raw = {
+        "article": {
+            "article_id": "a1",
+            "title": "見出し",
+            "discord_message_id": "1234567890",
+            "discord_channel_id": "9876543210",
+        },
+        "entities": [],
+        "note": {"article_id": "a1", "note": "個人のメモ", "bookmarked": True},
+    }
+
+    out = _public_article_detail(raw)
+
+    assert "note" not in out
+    assert "discord_message_id" not in out["article"]
+    assert "discord_channel_id" not in out["article"]
+    assert out["article"]["article_id"] == "a1"
+    # 入力 dict は変更しない (immutable)
+    assert "note" in raw
+    assert "discord_message_id" in raw["article"]

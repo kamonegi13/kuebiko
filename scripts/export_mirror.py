@@ -444,6 +444,19 @@ def _get(client: httpx.Client, path: str, **params: Any) -> Any:
     return r.json()
 
 
+#: 匿名の写しに出さない記事詳細の欄 (個人メモと投稿先の id)
+_ARTICLE_PRIVATE_FIELDS = ("discord_message_id", "discord_channel_id")
+
+
+def _public_article_detail(detail: dict[str, Any]) -> dict[str, Any]:
+    article = {
+        k: v
+        for k, v in (detail.get("article") or {}).items()
+        if k not in _ARTICLE_PRIVATE_FIELDS
+    }
+    return {**{k: v for k, v in detail.items() if k != "note"}, "article": article}
+
+
 def _gate(payload: Any, where: str) -> Any:
     """書き出す 1 件に全ての関門を当てた新しい構造を返す (通らなければ止める)。"""
     payload = _strip_forbidden(payload)
@@ -901,7 +914,7 @@ def main() -> int:
                 detail = _get(client, f"/api/v1/articles/{enc}")
             except httpx.HTTPStatusError:
                 continue  # 1 件の欠落で写し全体を止めない
-            article_details[aid] = _gate(detail, f"articles/{aid}")
+            article_details[aid] = _gate(_public_article_detail(detail), f"articles/{aid}")
         total_bytes += _write_shards(out, "articles", article_details, SHARD_COUNTS["articles"])
 
         # --- 事象ニュース (窓 = 最終報道が --days 以内。_fetch_events) ---

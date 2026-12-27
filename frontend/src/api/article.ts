@@ -100,7 +100,7 @@ export interface ArticleDetailResponse {
   article: ArticleDetail;
   discord_url: string | null;
   entities: ArticleEntityGroup[];
-  note: ArticleNote | null;
+  note?: ArticleNote | null;
 }
 
 // Phase 5: note の upsert (write、readonly instance では 403)。
