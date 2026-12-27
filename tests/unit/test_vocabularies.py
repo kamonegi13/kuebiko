@@ -38,14 +38,16 @@ def test_canonical_vocabs_cover_exactly_their_value_set() -> None:
 
 
 def test_run_status_matches_backend_literal() -> None:
-    """run_status vocab が RunStatus Literal と厳密一致する (Phase 1 代表)。"""
+    """run_status vocab が RunStatus | OutcomeStatus Literal と厳密一致する (M2 移行 6)。"""
+    from src.scheduler.job_outcome import OutcomeStatus
+
     vocab = get_vocabulary("run_status")
     assert vocab is not None
-    assert set(vocab.values()) == set(get_args(RunStatus))
+    assert set(vocab.values()) == set(get_args(RunStatus)) | set(get_args(OutcomeStatus))
 
 
 def test_run_status_labels_unchanged() -> None:
-    """移行でラベル文言が変わっていない (旧 frontend RUN_STATUS_LABELS と一致)。"""
+    """run_status の既存ラベル維持 + M2 outcome 4 語が揃っていること。"""
     vocab = get_vocabulary("run_status")
     assert vocab is not None
     labels = {item.value: item.label for item in vocab.items}
@@ -54,6 +56,10 @@ def test_run_status_labels_unchanged() -> None:
         "failed": "失敗",
         "running": "実行中",
         "partial_failure": "一部失敗",
+        "ok": "成功",
+        "empty": "対象なし",
+        "skipped": "見送り",
+        "degraded": "一部失敗",
     }
 
 

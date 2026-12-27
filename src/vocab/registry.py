@@ -23,6 +23,7 @@ from src.cti.llm_routing_flags import EditorialStance
 from src.cti.severity_axes import VictimSize
 from src.cti.taxonomy_normalizer import PMESII_AXES
 from src.prompts.rubric_guide import GROUPS
+from src.scheduler.job_outcome import OutcomeStatus
 from src.storage.records import ArticleStatus, RunStatus, TriggerSource
 from src.synthesis.grounded.hypotheses import HYPOTHESIS_MENU
 
@@ -92,6 +93,10 @@ _RUN_STATUS_LABELS: dict[str, str] = {
     "failed": "失敗",
     "running": "実行中",
     "partial_failure": "一部失敗",
+    "ok": "成功",
+    "empty": "対象なし",
+    "skipped": "見送り",
+    "degraded": "一部失敗",
 }
 
 
@@ -114,7 +119,7 @@ _REGISTRY: dict[str, Vocabulary] = {
     "run_status": _vocab(
         "run_status",
         _RUN_STATUS_LABELS,
-        canonical=frozenset(get_args(RunStatus)),
+        canonical=frozenset(get_args(RunStatus)) | frozenset(get_args(OutcomeStatus)),
     ),
     # importance の正規集合 = triage 出力 (IMPORTANCE_LEVELS) + 未 triage sentinel "unknown"。
     "importance": _vocab(

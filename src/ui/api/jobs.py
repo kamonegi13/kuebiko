@@ -61,7 +61,7 @@ def _ts(raw: str | None) -> datetime | None:
         return None
 
 
-def _latest(*records: dict[str, str] | None) -> dict[str, str] | None:
+def _latest(*records: dict[str, Any] | None) -> dict[str, Any] | None:
     """最終実行の記録のうち新しい方 (job_last_run と runs の両方に出るジョブがある)。
 
     従来は job_last_run を常に優先していたため、チェーンの段になった pipeline は
@@ -70,7 +70,18 @@ def _latest(*records: dict[str, str] | None) -> dict[str, str] | None:
     present = [r for r in records if r]
     if not present:
         return None
-    return max(present, key=lambda r: _ts(r.get("last_run_at")) or datetime.min.astimezone())
+    best = max(
+        present,
+        key=lambda r: _ts(str(r.get("last_run_at") or "")) or datetime.min.astimezone(),
+    )
+    return {
+        "last_run_at": str(best.get("last_run_at") or ""),
+        "status": str(best.get("status") or ""),
+        "detail": str(best.get("detail") or ""),
+        "outcome": best.get("outcome"),
+        "reason": str(best.get("reason") or ""),
+        "counts": best.get("counts") if isinstance(best.get("counts"), dict) else {},
+    }
 
 
 def _live_state(scheduler: Any, job_id: str) -> tuple[str | None, bool | None]:
@@ -96,8 +107,8 @@ class _Ctx:
         self,
         *,
         scheduler: Any,
-        last_bespoke: dict[str, dict[str, str]],
-        last_pipeline: dict[str, dict[str, str]],
+        last_bespoke: dict[str, dict[str, Any]],
+        last_pipeline: dict[str, dict[str, Any]],
         jobs: list[JobDef],
     ) -> None:
         self.scheduler = scheduler
@@ -111,7 +122,8 @@ class _Ctx:
             return self.memory[job_id].isoformat()
         rec = self.last.get(job_id)
         if rec and rec.get("status") == "running":
-            return rec.get("last_run_at")
+            val = rec.get("last_run_at")
+            return str(val) if val else None
         return None
 
 

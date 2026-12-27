@@ -33,6 +33,29 @@ describe("jobStatus / jobHealth", () => {
   it("実行記録が無ければ none", () => {
     expect(jobHealth(job({}))).toBe("none");
   });
+
+  it("outcome があれば status より優先し degraded=warn / empty・skipped=none / ok=ok", () => {
+    const deg = job({
+      last_run: { last_run_at: "2026-12-28T00:00:00+00:00", status: "partial_failure", detail: "", outcome: "degraded" },
+    });
+    expect(jobStatus(deg)).toBe("degraded");
+    expect(jobHealth(deg)).toBe("warn");
+
+    const emp = job({
+      last_run: { last_run_at: "2026-12-28T00:00:00+00:00", status: "succeeded", detail: "", outcome: "empty" },
+    });
+    expect(jobHealth(emp)).toBe("none");
+
+    const skp = job({
+      last_run: { last_run_at: "2026-12-28T00:00:00+00:00", status: "succeeded", detail: "", outcome: "skipped" },
+    });
+    expect(jobHealth(skp)).toBe("none");
+
+    const ok = job({
+      last_run: { last_run_at: "2026-12-28T00:00:00+00:00", status: "succeeded", detail: "", outcome: "ok" },
+    });
+    expect(jobHealth(ok)).toBe("ok");
+  });
 });
 
 describe("categoryForId", () => {

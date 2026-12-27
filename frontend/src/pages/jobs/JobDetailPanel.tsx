@@ -240,11 +240,13 @@ function RunHistory({ jobId }: { jobId: string }) {
 }
 
 function RunHistoryRow({ run }: { run: JobRunRecord }) {
-  const health = runHealth(run.status);
+  const effectiveStatus = run.outcome ?? run.status;
+  const health = runHealth(effectiveStatus);
   const color = runHealthColor(health);
   const dur = durationLabel(run.started_at, run.finished_at, health);
   const metrics = metricsLabel(run);
   const detailIsError = health === "failed";
+  const detailText = run.reason || run.detail;
 
   return (
     <div className="flex items-start gap-2 text-[13px] py-0.5">
@@ -252,13 +254,16 @@ function RunHistoryRow({ run }: { run: JobRunRecord }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
           <span className={`font-mono ${color.text}`} title={formatJst(run.started_at)}>{formatJstShort(run.started_at)}</span>
+          {run.outcome && (
+            <span className={`text-[11px] ${color.text}`}>{vocabLabel("run_status", run.outcome)}</span>
+          )}
           <span className="text-fg-subtle">{relativeFromNow(run.started_at)}</span>
           {dur && <span className="text-fg-subtle">· {dur}</span>}
           {metrics && <span className="text-fg-muted font-mono">· {metrics}</span>}
         </div>
-        {run.detail && (
-          <div className={`truncate text-[12px] ${detailIsError ? "text-critical" : "text-fg-subtle"}`} title={run.detail}>
-            {run.detail}
+        {detailText && (
+          <div className={`truncate text-[12px] ${detailIsError ? "text-critical" : "text-fg-subtle"}`} title={detailText}>
+            {detailText}
           </div>
         )}
       </div>

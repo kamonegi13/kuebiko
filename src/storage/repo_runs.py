@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.logging_config import mask_text
 
@@ -24,6 +24,22 @@ from src.storage.row_mappers import (
     _to_iso,
     _truncate_line,
 )
+
+
+def _parse_counts_json(raw: object) -> dict[str, int]:
+    import json as _json
+
+    if not raw:
+        return {}
+    try:
+        parsed = _json.loads(str(raw))
+    except ValueError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return {
+        str(k): int(v) for k, v in parsed.items() if isinstance(v, int) and not isinstance(v, bool)
+    }
 
 
 def _mask_optional(text: str | None) -> str | None:
@@ -518,6 +534,9 @@ class RunsMixin(RunHistoryRepositoryBase):
                         "started_at": str(r["started_at"] or ""),
                         "finished_at": (str(r["finished_at"]) if r["finished_at"] else None),
                         "status": str(r["status"] or ""),
+                        "outcome": None,
+                        "reason": "",
+                        "counts": {},
                         "posted": int(r["posted"] or 0),
                         "total_fetched": int(r["total_fetched"] or 0),
                         "error_count": int(r["error_count"] or 0),
@@ -527,7 +546,7 @@ class RunsMixin(RunHistoryRepositoryBase):
                 ]
             log_rows = conn.execute(
                 """
-                SELECT ran_at, status, detail FROM job_run_log
+                SELECT ran_at, status, detail, outcome, reason, counts_json FROM job_run_log
                 WHERE job_id = ? ORDER BY ran_at DESC LIMIT ?
                 """,
                 (job_id, lim),
@@ -538,6 +557,9 @@ class RunsMixin(RunHistoryRepositoryBase):
                         "started_at": str(r["ran_at"] or ""),
                         "finished_at": None,
                         "status": str(r["status"] or ""),
+                        "outcome": (str(r["outcome"]) if r["outcome"] else None),
+                        "reason": str(r["reason"] or ""),
+                        "counts": _parse_counts_json(r["counts_json"]),
                         "posted": None,
                         "total_fetched": None,
                         "error_count": None,
@@ -547,7 +569,8 @@ class RunsMixin(RunHistoryRepositoryBase):
                 ]
             # 最後の砦: job_run_log 導入前に走った bespoke は job_last_run の最新 1 件を返す。
             last = conn.execute(
-                "SELECT last_run_at, status, detail FROM job_last_run WHERE job_id = ?",
+                "SELECT last_run_at, status, detail, outcome, reason, counts_json"
+                " FROM job_last_run WHERE job_id = ?",
                 (job_id,),
             ).fetchone()
         if last is None:
@@ -557,6 +580,9 @@ class RunsMixin(RunHistoryRepositoryBase):
                 "started_at": str(last["last_run_at"] or ""),
                 "finished_at": None,
                 "status": str(last["status"] or ""),
+                "outcome": (str(last["outcome"]) if last["outcome"] else None),
+                "reason": str(last["reason"] or ""),
+                "counts": _parse_counts_json(last["counts_json"]),
                 "posted": None,
                 "total_fetched": None,
                 "error_count": None,
@@ -579,17 +605,21 @@ class RunsMixin(RunHistoryRepositoryBase):
             )
             return int(cur.rowcount or 0)
 
-    def get_job_last_runs(self) -> dict[str, dict[str, str]]:
-        """全ジョブの最終実行を ``{job_id: {last_run_at, status, detail}}`` で返す。"""
+    def get_job_last_runs(self) -> dict[str, dict[str, Any]]:
+        """全ジョブの最終実行を ``{job_id: {last_run_at, status, outcome, ...}}`` で返す。"""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT job_id, last_run_at, status, detail FROM job_last_run"
+                "SELECT job_id, last_run_at, status, detail, outcome, reason, counts_json"
+                " FROM job_last_run"
             ).fetchall()
         return {
             str(r["job_id"]): {
                 "last_run_at": str(r["last_run_at"]),
                 "status": str(r["status"]),
                 "detail": str(r["detail"] or ""),
+                "outcome": (str(r["outcome"]) if r["outcome"] else None),
+                "reason": str(r["reason"] or ""),
+                "counts": _parse_counts_json(r["counts_json"]),
             }
             for r in rows
         }

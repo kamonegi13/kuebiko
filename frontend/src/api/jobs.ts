@@ -13,6 +13,9 @@ export interface JobLastRun {
   last_run_at: string;
   status: string;
   detail: string;
+  outcome?: string | null;
+  reason?: string;
+  counts?: Record<string, number>;
 }
 
 export interface JobView {
@@ -118,6 +121,9 @@ export interface JobRunRecord {
   started_at: string;
   finished_at: string | null;
   status: string;
+  outcome?: string | null;
+  reason?: string;
+  counts?: Record<string, number>;
   posted: number | null;
   total_fetched: number | null;
   error_count: number | null;

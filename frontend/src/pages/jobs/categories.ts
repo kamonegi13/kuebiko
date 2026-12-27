@@ -163,12 +163,14 @@ export function shortLabelForId(id: string, title: string): string {
 
 // ---- 実行状態の分類 (last_run.status / JobRunRecord.status 共通) ----------
 // タイムラインのフラグ、ヘッダ集計、履歴リストの状態ドットで共有する SSoT。
-export type RunHealth = "ok" | "failed" | "running" | "none";
+export type RunHealth = "ok" | "warn" | "failed" | "running" | "none";
 
 export function runHealth(status?: string | null): RunHealth {
   if (!status) return "none";
   const s = status.trim().toLowerCase();
   if (s === "succeeded" || s === "success" || s === "ok" || s === "completed") return "ok";
+  if (s === "degraded" || s === "partial_failure") return "warn";
+  if (s === "empty" || s === "skipped") return "none";
   if (s === "failed" || s === "error") return "failed";
   if (s === "running") return "running";
   return "none";
@@ -178,7 +180,7 @@ export function runHealth(status?: string | null): RunHealth {
 // 走っている最中は running_since を見ないと「実行中」にならない (2026-09-26)。
 export function jobStatus(job: JobView): string | undefined {
   if (job.running_since) return "running";
-  return job.last_run?.status;
+  return job.last_run?.outcome ?? job.last_run?.status;
 }
 
 export function jobHealth(job: JobView): RunHealth {
@@ -193,6 +195,7 @@ export interface RunHealthColor {
 
 const RUN_HEALTH_COLOR: Record<RunHealth, RunHealthColor> = {
   ok: { dot: "bg-success", text: "text-success" },
+  warn: { dot: "bg-warning", text: "text-warning" },
   failed: { dot: "bg-critical", text: "text-critical" },
   running: { dot: "bg-accent", text: "text-accent" },
   none: { dot: "bg-fg-faint", text: "text-fg-subtle" },

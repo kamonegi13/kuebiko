@@ -13,16 +13,18 @@ export interface RunStatusDotProps {
 
 export function RunStatusDot({ status, positionClass }: RunStatusDotProps) {
   const health = runHealth(status);
-  if (health !== "failed" && health !== "running") return null;
+  if (health !== "failed" && health !== "warn" && health !== "running") return null;
   const color = runHealthColor(health);
   const base = positionClass ?? "relative inline-flex";
 
-  if (health === "failed") {
+  if (health === "failed" || health === "warn") {
+    const label = health === "failed" ? "前回失敗" : "前回一部失敗";
+    const title = health === "failed" ? "前回: 失敗" : "前回: 一部失敗";
     return (
       <span
         className={`${base} items-center justify-center`}
-        title="前回: 失敗"
-        aria-label="前回失敗"
+        title={title}
+        aria-label={label}
       >
         <span className={`w-2 h-2 rounded-full ${color.dot} inline-flex items-center justify-center`}>
           <AlertTriangle className="h-1.5 w-1.5 text-bg" aria-hidden />
