@@ -324,25 +324,28 @@ async def _write_one(
     fidelity = preflags
     if sources is not None:
         fidelity = (*check_fidelity(claim, _as_sources(sources)), *preflags)
+    actionable_fidelity = tuple(f for f in fidelity if f != _NONCLAIM_REASON)
     salvaged: tuple[str, ...] = ()
-    if fidelity and sources is not None:
+    if actionable_fidelity and sources is not None:
         fixed = salvage_claim(claim, _as_sources(sources))
         if fixed is not None:
             claim, salvaged = fixed.claim, fixed.removed
             report = check_grounding(claim, _as_sources(sources))
             violations, attributions = report.violations, report.attributions
-    if enforce_grounding and fidelity and not violations and not salvaged:
+    if enforce_grounding and actionable_fidelity and not violations and not salvaged:
         return ClusterOutcome(
             cluster=ids,
             action="skip",
-            reason=f"claim が根拠どおりでない: {', '.join(fidelity)}"[:200],
+            reason=f"claim が根拠どおりでない: {', '.join(actionable_fidelity)}"[:200],
             fidelity=fidelity,
         )
     if violations and enforce_grounding:
         return ClusterOutcome(
             cluster=ids,
             action="skip",
-            reason=(f"claim の固有名詞が記事に無い: {', '.join((*violations, *fidelity))}")[:200],
+            reason=(
+                f"claim の固有名詞が記事に無い: {', '.join((*violations, *actionable_fidelity))}"
+            )[:200],
             violations=violations,
             fidelity=fidelity,
         )
