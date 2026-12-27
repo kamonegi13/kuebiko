@@ -53,6 +53,12 @@ def _check_models(repo: RunHistoryRepository, now: datetime) -> list[Finding] | 
     return check_models(repo, now)
 
 
+def _check_analysis_data(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.analysis_data import check_analysis_data
+
+    return check_analysis_data(repo, now)
+
+
 #: 日次 heartbeat で実行する常設監視のレジストリ (W-1-5-12〜24 で順次登録)
 MONITORS: tuple[Monitor, ...] = (
     Monitor(name="brief", check=_check_brief),
@@ -61,6 +67,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="sources", check=_check_sources),
     Monitor(name="queue", check=_check_queue),
     Monitor(name="models", check=_check_models),
+    Monitor(name="analysis_data", check=_check_analysis_data),
 )
 
 

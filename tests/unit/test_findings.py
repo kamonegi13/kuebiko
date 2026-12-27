@@ -431,3 +431,13 @@ def test_models_monitor_includes_article_summary_token_cap_and_goldset_failed(
     keys = {f.key for f in findings}
     assert "models.token_cap:article_summary" in keys
     assert "eval.goldset_failed" in keys
+
+
+def test_analysis_data_monitor_reports_stale_products(tmp_path: Path) -> None:
+    from src.ops.monitors.analysis_data import check_analysis_data
+
+    repo = RunHistoryRepository(db_path=tmp_path / "analysis_mon.db")
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+    findings = check_analysis_data(repo, now)
+    keys = {f.key for f in findings}
+    assert any(k.startswith("analysis.product_stale:") for k in keys)
