@@ -145,7 +145,11 @@ async def _process_article(
     from src.tools.direct_rss_source import FRAGMENT_ITEM_PARAM
 
     _is_fragment_item = f"{FRAGMENT_ITEM_PARAM}=" in (article.url or "")
-    if degenerate is None and not _is_fragment_item:
+    if (
+        degenerate is None
+        and not _is_fragment_item
+        and extraction_failure_reason not in DENIED_REASONS
+    ):
         # 決定的な関門 (THIN_BODY_GATE) をすり抜けた短い本文に、logprob 判定で 2 段目を
         # かける (S4、既定 off)。await が要るため sync な _degenerate_body_reason とは
         # 分けている (イベントループを塞がない — probe_choice は 1 回のネットワーク呼出)。
