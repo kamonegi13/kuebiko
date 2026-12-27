@@ -137,12 +137,15 @@ def _subject_nation(situation_id: str) -> str:
 
 def _window_counts(conn: Any, sid: str, since: str, *, clause: str = "") -> tuple[int, int]:
     """直近窓の根拠の (関連件数, 日本被害の件数)。``clause`` は e の別名つき WHERE 断片。"""
+    from src.storage.event_time import event_ts_dt_sql
+
     extra = f" AND {clause}" if clause else ""
+    ts = event_ts_dt_sql("a.")
     row = conn.execute(
-        "SELECT COUNT(*),"
-        " SUM(CASE WHEN a.victim_country_iso = 'JP' THEN 1 ELSE 0 END)"
+        "SELECT COUNT(DISTINCT e.article_id),"
+        " COUNT(DISTINCT CASE WHEN a.victim_country_iso = 'JP' THEN e.article_id END)"
         " FROM situation_evidence e JOIN articles a ON a.article_id = e.article_id"
-        f" WHERE e.situation_id = ? AND datetime(a.created_at) >= datetime(?){extra}",  # noqa: S608
+        f" WHERE e.situation_id = ? AND {ts} >= datetime(?){extra}",  # noqa: S608
         (sid, since),
     ).fetchone()
     return int(row[0] or 0), int(row[1] or 0)

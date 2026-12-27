@@ -36,12 +36,14 @@ def count_proximity(
     (``counted_evidence``)。
     """
     from src.assessment.counted_evidence import counted_evidence_clause
+    from src.storage.event_time import event_ts_dt_sql
 
     extra = f" AND {counted_evidence_clause('e')}" if counted else ""
+    ts = event_ts_dt_sql("a.")
     rows = conn.execute(
         "SELECT e.article_id, MAX(a.victim_country_iso)"
         " FROM situation_evidence e JOIN articles a ON a.article_id = e.article_id"
-        f" WHERE e.situation_id = ? AND datetime(a.created_at) >= datetime(?){extra}"  # noqa: S608
+        f" WHERE e.situation_id = ? AND {ts} >= datetime(?){extra}"  # noqa: S608
         " GROUP BY e.article_id",
         (situation_id, since_iso),
     ).fetchall()
