@@ -12,6 +12,7 @@ import { vocabLabel } from "../../hooks/useVocab";
 import { useCapability } from "../../hooks/useCapability";
 import { actorPivotHref } from "../../utils/intelNav";
 import { TruncatedNote } from "../../components/TruncatedNote";
+import { QueryState } from "../../components/QueryState";
 import type { RetrospectResponse } from "../../api/types";
 
 const IMPORTANCE_TONE: Record<string, string> = {
@@ -33,10 +34,11 @@ function Section({ title, body }: { title: string; body: string }) {
 export function WeeklyRetrospectView() {
   const cap = useCapability();
   const [weeksAgo, setWeeksAgo] = useState(1);
-  const { data, isFetching } = useQuery<RetrospectResponse>({
+  const retroQ = useQuery<RetrospectResponse>({
     queryKey: ["retrospect", weeksAgo],
     queryFn: () => api.retrospect(weeksAgo),
   });
+  const data = retroQ.data;
 
   return (
     <div className="space-y-5">
@@ -55,26 +57,24 @@ export function WeeklyRetrospectView() {
         </div>
       </div>
 
-      {isFetching && <div className="text-fg-subtle text-sm">読み込み中…</div>}
-
-      {data && !data.has_data && (
-        <div className="text-fg-subtle text-sm p-10 text-center bg-surface-1 border border-border-subtle rounded-lg">
-          この週のデータはありません。
-        </div>
-      )}
-
-      {data && data.has_data && (
+      <QueryState
+        query={retroQ}
+        what="週次の振り返り"
+        isEmpty={(d) => !d.has_data}
+        emptyText="この週のデータはありません。"
+      >
+        {(d) => (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
           {/* 左: synthesis + 記事 */}
           <div className="space-y-4">
-            {data.synthesis ? (
+            {d.synthesis ? (
               <div className="bg-surface-1 border border-border-subtle rounded-lg p-4 space-y-3">
                 <div className="text-fg-muted text-xs uppercase">この週の状況総括</div>
-                <p className="text-sm text-fg font-medium leading-relaxed">{data.synthesis.headline}</p>
-                <TruncatedNote note={data.synthesis.truncated_note} />
-                <Section title="継続中の判定" body={data.synthesis.cog_section} />
-                <Section title="連鎖" body={data.synthesis.chain_section} />
-                <Section title="波及予想 (当時)" body={data.synthesis.spillover_section} />
+                <p className="text-sm text-fg font-medium leading-relaxed">{d.synthesis.headline}</p>
+                <TruncatedNote note={d.synthesis.truncated_note} />
+                <Section title="継続中の判定" body={d.synthesis.cog_section} />
+                <Section title="連鎖" body={d.synthesis.chain_section} />
+                <Section title="波及予想 (当時)" body={d.synthesis.spillover_section} />
               </div>
             ) : (
               <div className="bg-surface-1 border border-border-subtle rounded-lg p-4 text-fg-subtle text-sm">
@@ -82,22 +82,22 @@ export function WeeklyRetrospectView() {
               </div>
             )}
 
-            {data.recap && (
+            {d.recap && (
               <div className="bg-surface-1 border border-border-subtle rounded-lg p-4 space-y-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <div className="text-fg-muted text-xs uppercase">この週の深掘りダイジェスト</div>
-                  <span className="text-xs text-fg-subtle tnum">候補 {data.recap.candidate_count} 件から選定</span>
+                  <span className="text-xs text-fg-subtle tnum">候補 {d.recap.candidate_count} 件から選定</span>
                 </div>
-                <p className="text-sm text-fg-muted leading-relaxed whitespace-pre-wrap m-0">{data.recap.recap_text}</p>
+                <p className="text-sm text-fg-muted leading-relaxed whitespace-pre-wrap m-0">{d.recap.recap_text}</p>
               </div>
             )}
 
             <div className="bg-surface-1 border border-border-subtle rounded-lg overflow-hidden">
               <div className="px-4 py-2 bg-surface-2 text-fg-muted text-xs uppercase border-b border-border-subtle">
-                この週の主要記事 {data.top_articles.length} 件
+                この週の主要記事 {d.top_articles.length} 件
               </div>
               <ul className="divide-y divide-border-subtle">
-                {data.top_articles.map((a) => (
+                {d.top_articles.map((a) => (
                   <li key={a.article_id} className="px-4 py-2 hover:bg-surface-2 transition-colors">
                     <a href={`/app/article/${encodeURIComponent(a.article_id)}`}
                       className="text-sm text-fg hover:text-accent block">{a.title}</a>
@@ -117,11 +117,11 @@ export function WeeklyRetrospectView() {
           <div className="space-y-4">
             <div className="bg-surface-1 border border-border-subtle rounded-lg overflow-hidden">
               <div className="px-3 py-2 bg-surface-2 text-fg-muted text-xs uppercase border-b border-border-subtle">活動したアクター</div>
-              {data.top_actors.length === 0 ? (
+              {d.top_actors.length === 0 ? (
                 <div className="px-3 py-4 text-fg-subtle text-sm text-center">記録なし</div>
               ) : (
                 <div className="p-2 flex flex-wrap gap-1.5">
-                  {data.top_actors.map((a) => (
+                  {d.top_actors.map((a) => (
                     <a key={a.value} href={actorPivotHref(a.value, cap.mode)}
                       className="inline-flex items-center gap-1 bg-surface-2 border border-border-default rounded px-2 py-0.5 text-xs text-fg-muted hover:text-accent hover:border-accent-soft transition-colors">
                       <span className="font-mono">{a.value}</span>
@@ -133,7 +133,8 @@ export function WeeklyRetrospectView() {
             </div>
           </div>
         </div>
-      )}
+        )}
+      </QueryState>
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { useCapability } from "../hooks/useCapability";
 import { actorPivotHref } from "../utils/intelNav";
 import { SUBHEAD } from "../components/headings";
 import { SectionHeading } from "../components/SectionHeading";
+import { QueryError } from "../components/QueryState";
 import { WeeklyRetrospectView } from "./brief/WeeklyRetrospectView";
 import { AlertDigestSection } from "./brief/AlertDigestSection";
 import { HighThreatsSection } from "./brief/HighThreatsSection";
@@ -272,28 +273,31 @@ export function DailyBriefPage() {
 
   // 一覧はメタのみ (~40KB)。本文は選択時に 1 件オンデマンド取得 (60 件全文 ~2MB の
   // over-fetch がトンネル越し表示を数秒〜十数秒にしていた、2026-07-31 根治)。
-  const { data, isFetching } = useQuery<DailyBriefMetasResponse>({
+  const metasQ = useQuery<DailyBriefMetasResponse>({
     queryKey: ["daily-brief-metas"],
     queryFn: () => api.dailyBriefMetas(60),
     enabled: activeView === "daily",
   });
+  const { data, isFetching } = metasQ;
   const briefs = data?.briefs ?? [];
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selectedMeta: DailyBriefMeta | undefined =
     briefs.find((b) => b.id === selectedId) ?? briefs[0];
-  const { data: detail, isFetching: isFetchingDetail } = useQuery<DailyBriefDetailResponse>({
+  const detailQ = useQuery<DailyBriefDetailResponse>({
     queryKey: ["daily-brief", selectedMeta?.id ?? 0],
     queryFn: () => api.dailyBrief(selectedMeta?.id ?? 0),
     enabled: activeView === "daily" && selectedMeta != null,
   });
+  const { data: detail, isFetching: isFetchingDetail } = detailQ;
   const selected: DailyBrief | undefined = detail?.brief;
   // P2/P3: 選択中ブリーフの補足コンテキスト (24h 活動アクター + 今週の予測)。
   // 配信物 (brief 本文) には焼き込まず閲覧時に計算する (週次振り返りと同方式)。
-  const { data: ctx } = useQuery<BriefContextResponse>({
+  const ctxQ = useQuery<BriefContextResponse>({
     queryKey: ["brief-context", selectedMeta?.generated_at ?? ""],
     queryFn: () => api.briefContext(selectedMeta?.generated_at ?? ""),
     enabled: activeView === "daily" && !!selectedMeta,
   });
+  const ctx = ctxQ.data;
   const hasPayload =
     !!selected?.payload &&
     (!!selected.payload.synthesis ||
@@ -323,11 +327,15 @@ export function DailyBriefPage() {
 
       {activeView === "weekly" && <WeeklyRetrospectView />}
 
-      {activeView === "daily" && isFetching && briefs.length === 0 && (
+      {activeView === "daily" && metasQ.error && briefs.length === 0 && (
+        <QueryError what="ブリーフの一覧" error={metasQ.error} onRetry={() => void metasQ.refetch()} />
+      )}
+
+      {activeView === "daily" && isFetching && briefs.length === 0 && !metasQ.error && (
         <div className="text-fg-subtle text-sm">読み込み中…</div>
       )}
 
-      {activeView === "daily" && !isFetching && briefs.length === 0 && (
+      {activeView === "daily" && !isFetching && !metasQ.error && briefs.length === 0 && (
         <div className="text-fg-subtle text-sm p-10 text-center border border-dashed border-border-default rounded-lg">
           まだ日次ブリーフがありません。次回の朝刊 (06:30) / 夕刊 (19:30) から表示されます。
         </div>
@@ -364,7 +372,10 @@ export function DailyBriefPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
           {/* 左: 選択中ブリーフ本文 (payload=構造描画 / 旧行=markdown fallback) */}
-          {isFetchingDetail && !selected && (
+          {detailQ.error && !selected && (
+            <QueryError what="ブリーフ" error={detailQ.error} onRetry={() => void detailQ.refetch()} />
+          )}
+          {isFetchingDetail && !selected && !detailQ.error && (
             <div className="text-fg-subtle text-sm py-4">
               本文を読み込み中…
             </div>
@@ -459,7 +470,9 @@ export function DailyBriefPage() {
             {/* P2: この 24h の活動アクター (閲覧時計算、配信物には焼き込まない) */}
             <div>
               <SectionHeading title="活動したアクター (24h)" note={ctx?.window_label} />
-              {!ctx || ctx.top_actors.length === 0 ? (
+              {ctxQ.error && !ctx ? (
+                <QueryError what="補足" error={ctxQ.error} onRetry={() => void ctxQ.refetch()} />
+              ) : !ctx || ctx.top_actors.length === 0 ? (
                 <div className="px-3 py-4 text-fg-subtle text-sm text-center">{ctx ? "記録なし" : "読み込み中…"}</div>
               ) : (
                 <div className="p-2 flex flex-wrap gap-1.5">

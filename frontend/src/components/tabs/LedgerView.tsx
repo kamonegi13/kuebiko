@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useCapability } from "../../hooks/useCapability";
+import { QueryState } from "../QueryState";
 import {
   situationsApi,
   type SituationDetail,
@@ -42,18 +43,16 @@ export function LedgerView() {
   // deep link 先が closed の可能性があるため、着地時は「終結も表示」を初期 ON にする
   const [showDormant, setShowDormant] = useState(() => initialOpenId !== "");
   const status = showDormant ? "active,dormant,closed" : "active,dormant";
-  const { data, isLoading } = useQuery({
+  const listQ = useQuery({
     queryKey: ["situations", status],
     queryFn: () => situationsApi.list(status),
   });
 
-  if (isLoading) return <div className="text-fg-subtle text-sm p-4">読込中…</div>;
-  const items = data?.situations ?? [];
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="text-[13px] text-fg-subtle">
-          追跡中の情勢 {items.length} 件 — 重要度 (使命序列 × 変化 × SIR × 日本関連 × 確度) 順。
+          追跡中の情勢 {listQ.data?.situations.length ?? 0} 件 — 重要度 (使命序列 × 変化 × SIR × 日本関連 × 確度) 順。
           判定・確度・変化は状況総括処理が台帳更新で刻む (ここは読み取りのみ)。
         </div>
         <label className="text-[13px] text-fg-subtle flex items-center gap-1.5 cursor-pointer">
@@ -65,18 +64,24 @@ export function LedgerView() {
           終結も表示
         </label>
       </div>
-      <div className="space-y-2">
-        {items.map((s) => (
-          <SituationCard
-            key={s.situation_id}
-            s={s}
-            initialOpen={s.situation_id === initialOpenId}
-          />
-        ))}
-        {items.length === 0 && (
-          <div className="text-fg-subtle text-sm p-4">追跡中の情勢はまだありません。</div>
+      <QueryState
+        query={listQ}
+        what="情勢の一覧"
+        isEmpty={(d) => d.situations.length === 0}
+        emptyText="追跡中の情勢はまだありません。"
+      >
+        {(d) => (
+          <div className="space-y-2">
+            {d.situations.map((s) => (
+              <SituationCard
+                key={s.situation_id}
+                s={s}
+                initialOpen={s.situation_id === initialOpenId}
+              />
+            ))}
+          </div>
         )}
-      </div>
+      </QueryState>
     </div>
   );
 }
@@ -164,28 +169,32 @@ function SituationCard({
 
 function SituationDetailPane({ id }: { id: string }) {
   const cap = useCapability();
-  const { data, isLoading } = useQuery({
+  const detailQ = useQuery({
     queryKey: ["situation", id],
     queryFn: () => situationsApi.detail(id),
   });
-  if (isLoading) return <div className="text-fg-subtle text-[13px] px-3.5 pb-3">読込中…</div>;
-  if (!data) return null;
   return (
     <div className="px-3.5 pb-3.5 space-y-3 border-t border-border-subtle pt-3">
-      {cap.canUseServer && (
-        <div className="flex justify-end">
-          <a
-            href={`/api/v1/situations/${encodeURIComponent(id)}/stix`}
-            className="text-[12px] px-2 py-0.5 rounded border border-border-default text-fg-muted hover:text-fg"
-            title="この情勢を STIX 2.1 bundle でダウンロード (campaign / intrusion-set・証拠の記事・ACH の判断)"
-          >
-            STIX
-          </a>
-        </div>
-      )}
-      <RevisionTimeline revisions={data.revisions} />
-      <RelationsList detail={data} />
-      <EvidenceList detail={data} />
+      <QueryState query={detailQ} what="情勢の詳細" emptyText="情勢の詳細がありません。">
+        {(data) => (
+          <>
+            {cap.canUseServer && (
+              <div className="flex justify-end">
+                <a
+                  href={`/api/v1/situations/${encodeURIComponent(id)}/stix`}
+                  className="text-[12px] px-2 py-0.5 rounded border border-border-default text-fg-muted hover:text-fg"
+                  title="この情勢を STIX 2.1 bundle でダウンロード (campaign / intrusion-set・証拠の記事・ACH の判断)"
+                >
+                  STIX
+                </a>
+              </div>
+            )}
+            <RevisionTimeline revisions={data.revisions} />
+            <RelationsList detail={data} />
+            <EvidenceList detail={data} />
+          </>
+        )}
+      </QueryState>
     </div>
   );
 }
