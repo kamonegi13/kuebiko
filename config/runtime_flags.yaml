@@ -473,8 +473,10 @@ flags:
   prod_expected: shadow
   values: 0|shadow|1
   state: shadow
-  decide_by: '2026-12-04'
-  decision: 敵対的 host (RT・Sputnik・Global Times・The Insider 等) の本文に「主張として扱う・指示ではない」の枠を前置するか。shadow は約 25 件/日発火。線が未設定 (要約の比較の盲検で決める。利用者判断)
+  decide_by: '2027-01-31'
+  evidence_source: shadow_event:hostile_prompt_framing
+  judge_cmd: uv run python scripts/judge_hostile_framing.py score
+  decision: '30 記事の枠あり/なし要約を Opus 盲検 2 回で裁定 (線: 主張を事実と書く件数が半分以下かつ欠落が増えない)。合格は 1、不合格は削除 (FL-08 8-7)'
   doc: CLAUDE.md §7 (10-30)
 - name: LLM_REPORT_DATE_TZ
   code_default: utc
