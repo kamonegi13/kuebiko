@@ -34,6 +34,9 @@ DEPLOY_PUBLIC_WARN_HOURS = 3.0
 DEPLOY_MIRROR_WARN_HOURS = 7.0
 AUTOSTART_STREAK = 6
 AUTOSTART_MAX_PER_HOUR = 3
+OLLAMA_RESTART_STREAK = 3
+OLLAMA_RESTART_MAX_PER_HOUR = 2
+HEALTH_PING_INTERVAL_SECONDS = 55 * 60
 
 # (name, fail_streak_threshold, host_notifies_on_fail)
 CHECK_SPEC: Tuple[Tuple[str, int, bool], ...] = (
@@ -307,6 +310,17 @@ def _check_checkout(repo: Path) -> Tuple[str, str]:
     return "ok", "main clean"
 
 
+def send_health_ping(url: str, timeout: float = 10.0) -> Tuple[bool, str]:
+    """Send a plain GET dead-man ping with no body or extra parameters."""
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "kuebiko-host-checks/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            code = getattr(resp, "status", 200)
+            return 200 <= int(code) < 300, f"http_{code}"
+    except Exception as exc:
+        return False, type(exc).__name__
+
+
 def send_discord_webhook(webhook_url: str, content: str, timeout: float = 10.0) -> Tuple[bool, str]:
     """POST a message to Discord webhook. Never log or return the URL."""
     payload = json.dumps({"content": content}, ensure_ascii=False).encode("utf-8")
@@ -352,6 +366,8 @@ def run_checks(
     ollama_url: Optional[str] = None,
     ollama_log_path: Optional[Path] = None,
     send_webhook_fn: Optional[Callable[[str, str], Tuple[bool, str]]] = None,
+    ping_fn: Optional[Callable[[str], Tuple[bool, str]]] = None,
+    ollama_restart_fn: Optional[Callable[[], Tuple[int, str]]] = None,
 ) -> Dict[str, Any]:
     """Run all host checks, update checks.json, notify, and auto-start as needed."""
     now = int(time.time()) if now_epoch is None else int(now_epoch)
@@ -362,7 +378,12 @@ def run_checks(
     ).rstrip("/")
     env_map = parse_env_file(env_file)
     webhook_url = env_map.get("DISCORD_WEBHOOK_OPS", "").strip()
+    health_ping_url = env_map.get("HEALTH_PING_URL", "").strip()
     sender = send_webhook_fn or (lambda u, c: send_discord_webhook(u, c))
+    pinger = ping_fn or send_health_ping
+    restart_ollama = ollama_restart_fn or (
+        lambda: (_run_cmd(["open", "-g", "-a", "Ollama"], timeout=15)[0], "")
+    )
 
     watchdog_dir = repo / "data" / "host_watchdog"
     checks_path = watchdog_dir / "checks.json"
@@ -581,6 +602,38 @@ def run_checks(
             except OSError:
                 pass
 
+    # Ollama auto-restart (HO-04): streak >= 3 and < 2 restarts per hour
+    ollama_restart = dict(
+        prev_state.get("ollama_restart") or {"window_start_epoch": now, "count": 0}
+    )
+    if now - int(ollama_restart.get("window_start_epoch", 0)) > 3600:
+        ollama_restart = {"window_start_epoch": now, "count": 0}
+
+    if (
+        not dry_run
+        and new_checks["ollama"]["status"] == "fail"
+        and int(new_checks["ollama"]["streak"]) >= OLLAMA_RESTART_STREAK
+        and int(ollama_restart["count"]) < OLLAMA_RESTART_MAX_PER_HOUR
+    ):
+        rc_o, err_o = restart_ollama()
+        ollama_restart["count"] = int(ollama_restart["count"]) + 1
+        res_o = "ok" if rc_o == 0 else f"failed({err_o or rc_o})"
+        down_min = max(0, (now - int(new_checks["ollama"]["since_epoch"])) // 60)
+        notice_lines.append(f"kuebiko ホスト監視: Ollama 再起動 {res_o} ({down_min} 分)")
+
+    # External dead-man ping (HO-04): only when app_http and collect_age are both ok
+    last_ping_epoch = int(prev_state.get("last_ping_epoch", 0))
+    if (
+        not dry_run
+        and health_ping_url
+        and new_checks["app_http"]["status"] == "ok"
+        and new_checks["collect_age"]["status"] == "ok"
+        and (now - last_ping_epoch) >= HEALTH_PING_INTERVAL_SECONDS
+    ):
+        ok_ping, _ = pinger(health_ping_url)
+        if ok_ping:
+            last_ping_epoch = now
+
     # Deliver coalesced Discord notification
     if notice_lines and not dry_run:
         if not webhook_url:
@@ -598,10 +651,8 @@ def run_checks(
         "checked_at_epoch": now,
         "checks": new_checks,
         "autostart": autostart,
-        "ollama_restart": dict(
-            prev_state.get("ollama_restart") or {"window_start_epoch": now, "count": 0}
-        ),
-        "last_ping_epoch": int(prev_state.get("last_ping_epoch", 0)),
+        "ollama_restart": ollama_restart,
+        "last_ping_epoch": last_ping_epoch,
     }
 
     if not dry_run:

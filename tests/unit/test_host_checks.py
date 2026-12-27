@@ -469,3 +469,101 @@ def test_ollama_settings_parsed_from_server_config(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert hc.parse_ollama_server_config(log)[0] == "warn"
+
+
+def test_ping_only_when_app_and_collect_ok(tmp_path: Path) -> None:
+    now = 1_800_000_000
+    repo, env_file = _seed_healthy_repo(tmp_path, now)
+    env_file.write_text(
+        env_file.read_text(encoding="utf-8") + "HEALTH_PING_URL=https://hc-ping.example/abc123\n",
+        encoding="utf-8",
+    )
+    dock = _make_fake_docker(tmp_path / "bin")
+    pings: list[str] = []
+
+    def _ping(url: str) -> tuple[bool, str]:
+        pings.append(url)
+        return True, "http_200"
+
+    # Case 1: collect_age stale (>240m) -> must NOT ping
+    srv_stale = _MockServer(
+        {
+            "/api/health": (200, {"ok": True}),
+            "/api/v1/health-status": (
+                200,
+                {"webhooks_missing": [], "collection": {"age_minutes": 300}},
+            ),
+            "/api/tags": (200, {"models": []}),
+        }
+    )
+    try:
+        hc.run_checks(
+            repo,
+            env_file,
+            now_epoch=now,
+            docker_bin=str(dock),
+            app_url=srv_stale.url,
+            ollama_url=srv_stale.url,
+            ollama_log_path=tmp_path / "no.log",
+            send_webhook_fn=lambda _u, _m: (True, "ok"),
+            ping_fn=_ping,
+        )
+        assert pings == []
+    finally:
+        srv_stale.close()
+
+    # Case 2: app_http + collect_age both ok -> pings once, throttled 55m, pings again after 56m
+    srv_ok = _MockServer(
+        {
+            "/api/health": (200, {"ok": True}),
+            "/api/v1/health-status": (
+                200,
+                {"webhooks_missing": [], "collection": {"age_minutes": 15}},
+            ),
+            "/api/tags": (200, {"models": []}),
+        }
+    )
+    try:
+        hc.run_checks(
+            repo,
+            env_file,
+            now_epoch=now + 60,
+            docker_bin=str(dock),
+            app_url=srv_ok.url,
+            ollama_url=srv_ok.url,
+            ollama_log_path=tmp_path / "no.log",
+            send_webhook_fn=lambda _u, _m: (True, "ok"),
+            ping_fn=_ping,
+        )
+        assert len(pings) == 1
+        # Within 55m -> no second ping
+        hc.run_checks(
+            repo,
+            env_file,
+            now_epoch=now + 60 + 30 * 60,
+            docker_bin=str(dock),
+            app_url=srv_ok.url,
+            ollama_url=srv_ok.url,
+            ollama_log_path=tmp_path / "no.log",
+            send_webhook_fn=lambda _u, _m: (True, "ok"),
+            ping_fn=_ping,
+        )
+        assert len(pings) == 1
+        # After 56m -> second ping sent
+        hc.run_checks(
+            repo,
+            env_file,
+            now_epoch=now + 60 + 56 * 60,
+            docker_bin=str(dock),
+            app_url=srv_ok.url,
+            ollama_url=srv_ok.url,
+            ollama_log_path=tmp_path / "no.log",
+            send_webhook_fn=lambda _u, _m: (True, "ok"),
+            ping_fn=_ping,
+        )
+        assert len(pings) == 2
+        # Ping URL must never leak into checks.json
+        state_text = (repo / "data" / "host_watchdog" / "checks.json").read_text(encoding="utf-8")
+        assert "hc-ping.example" not in state_text
+    finally:
+        srv_ok.close()
