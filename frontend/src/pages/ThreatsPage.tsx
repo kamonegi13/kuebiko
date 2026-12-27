@@ -19,6 +19,7 @@ import {
   TIMES,
 } from "../components/Shell";
 import { DiscoveryPanel } from "../components/DiscoveryPanel";
+import { QueryError } from "../components/QueryState";
 import { ThreatsTab } from "../components/tabs/ThreatsTab";
 import { threatMapHref } from "../utils/intelNav";
 import { ActorsPage } from "./ActorsPage";
@@ -69,7 +70,7 @@ export function ThreatsPage() {
     }
   }, [mode]);
 
-  const { data: snapshot } = useQuery({
+  const snapshotQuery = useQuery({
     queryKey: ["snapshot", f.time, f.nation, f.family, f.japan_only, f.high_only, f.search],
     queryFn: () =>
       api.snapshot({
@@ -82,6 +83,8 @@ export function ThreatsPage() {
       }),
     enabled: mode === "rail",
   });
+  const snapshot = snapshotQuery.data;
+  const isStatic = import.meta.env.VITE_MIRROR === "1";
 
   useWebSocket((ev) => {
     if (ev.type === "article_posted" || ev.type === "actor_new" || ev.type === "spike_alert") {
@@ -107,8 +110,12 @@ export function ThreatsPage() {
             <Seg items={TIMES} value={f.time} onChange={(v) => f.setFilter("time", v)} />
             <NationSelect f={f} nations={nations} />
             <FamilySelect f={f} families={families} />
-            <Chip on={f.japan_only} onClick={() => f.toggleChip("japan_only")}>JP</Chip>
-            <Chip on={f.high_only} onClick={() => f.toggleChip("high_only")}>高</Chip>
+            {!isStatic && (
+              <>
+                <Chip on={f.japan_only} onClick={() => f.toggleChip("japan_only")}>JP</Chip>
+                <Chip on={f.high_only} onClick={() => f.toggleChip("high_only")}>高</Chip>
+              </>
+            )}
             <span className="ml-auto text-[12.5px] tnum text-fg-subtle bg-surface-2 border border-border-subtle rounded-md h-7 leading-7 px-2">
               系統 <span className="text-fg font-semibold">{Object.keys(families).length}</span>
             </span>
@@ -117,6 +124,15 @@ export function ThreatsPage() {
       </ControlBar>
 
       <div className={`${pageContainer("wide")} space-y-2`}>
+        {mode === "rail" && snapshotQuery.error && !snapshot && (
+          <div className="pt-2">
+            <QueryError
+              what="アクターの概況"
+              error={snapshotQuery.error}
+              onRetry={() => void snapshotQuery.refetch()}
+            />
+          </div>
+        )}
         <div className="animate-fade-in pt-1 min-h-[480px]">
           {mode === "rail" ? (
             <ThreatsTab
