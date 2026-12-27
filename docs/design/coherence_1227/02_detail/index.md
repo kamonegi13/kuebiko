@@ -88,8 +88,8 @@
 | DA-22 | 同じ記事の複数行を文字列の MAX で畳む | LOW・S | M9 |  | [data](data.md) |
 | DA-23 | 配信しなかった重複が投稿件数に入る | LOW・S | M9 | 要 | [data](data.md) |
 | DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) |
-| SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) |
-| SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) |
+| SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
+| SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
 | SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) |
 | SF-04 | 画面の無い `/api/v1/schedule/*` の write が残り、遠隔から設定ファイルを書ける | HIGH・M | なし (SF-03 より先) |  | [surfaces](surfaces.md) |
 | SF-05 | 「この情勢を見る」リンクが行き先を失う | HIGH・S | SF-08 と同じ部品 |  | [surfaces](surfaces.md) |
