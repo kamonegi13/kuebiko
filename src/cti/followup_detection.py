@@ -22,8 +22,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from src.eventnews.models import COS_THRESHOLD
+from src.eventnews.same_event import victims_conflict
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.discord_publisher import BriefingMessage
 
 _log = get_logger(__name__)
@@ -33,6 +36,9 @@ DEFAULT_FOLLOWUP_LOOKBACK_HOURS = 168  # 7 日
 # semantic 続報の類似度閾値。hard-dedup (0.92、同一記事) より低く、トピック類似
 # (0.78 cluster) より高い = 「同 incident だが別記事 (続報)」を狙う保守的な値。
 DEFAULT_FOLLOWUP_SIM_THRESHOLD = 0.88
+# AN-04: 事象アイテム経由の続報候補の窓と類似度しきい値
+EVENT_FOLLOWUP_WINDOW_HOURS = 48
+EVENT_FOLLOWUP_COS = COS_THRESHOLD
 
 
 def annotate_followup(
@@ -43,6 +49,8 @@ def annotate_followup(
     embedding_model: str = "",
     lookback_hours: int = DEFAULT_FOLLOWUP_LOOKBACK_HOURS,
     sim_threshold: float = DEFAULT_FOLLOWUP_SIM_THRESHOLD,
+    channel: str = "",
+    article_id: str = "",
 ) -> BriefingMessage:
     """``message`` に続報情報を注入した新しい BriefingMessage を返す。
 
@@ -50,8 +58,17 @@ def annotate_followup(
     例外発生時も swallow して元 message を返す (Discord 投稿を壊さない)。
     """
     try:
-        info = _detect_dedup_key(message, repo, lookback_hours) or _detect_semantic(
-            embedding, embedding_model, repo, lookback_hours, sim_threshold
+        info = (
+            _detect_dedup_key(message, repo, lookback_hours)
+            or _detect_semantic(embedding, embedding_model, repo, lookback_hours, sim_threshold)
+            or _detect_event(
+                message,
+                repo,
+                embedding,
+                embedding_model,
+                channel=channel,
+                article_id=article_id,
+            )
         )
     except Exception as e:  # noqa: BLE001
         _log.warning(
@@ -123,6 +140,67 @@ def _detect_semantic(
         "prior_title": prior_title[:80],
         "similarity": round(sim, 3),
     }
+
+
+def _detect_event(
+    message: BriefingMessage,
+    repo: RunHistoryRepository,
+    embedding: Sequence[float] | None,
+    embedding_model: str,
+    *,
+    channel: str,
+    article_id: str = "",
+) -> dict[str, object] | None:
+    """事象アイテムに属する直近の配信済み近傍記事から続報を検出する (AN-04)。"""
+    mode = env.flag("FOLLOWUP_EVENT", "shadow").strip().lower()
+    if mode == "off" or embedding is None or not embedding_model or not channel:
+        return None
+    neighbors = [
+        (aid, cos)
+        for aid, cos in repo.delivered_neighbors(
+            embedding,
+            model=embedding_model,
+            channel=channel,
+            window_hours=EVENT_FOLLOWUP_WINDOW_HOURS,
+            threshold=EVENT_FOLLOWUP_COS,
+        )
+        if aid != article_id
+    ]
+    if not neighbors:
+        return None
+    roots = repo.event_roots_by_article([aid for aid, _ in neighbors])
+    in_event = [(aid, cos) for aid, cos in neighbors if aid in roots]
+    if not in_event:
+        return None
+    raw_new = (message.metadata or {}).get("victim_orgs") or []
+    new_victims = [str(v) for v in raw_new] if isinstance(raw_new, list | tuple) else []
+    prior_victims = (
+        repo.entities_for_articles([aid for aid, _ in in_event], entity_type="victim_org")
+        if new_victims
+        else {}
+    )
+    for prior_aid, cos in in_event:
+        if new_victims and victims_conflict(new_victims, prior_victims.get(prior_aid, [])):
+            continue
+        item_id = roots[prior_aid]
+        _log.info(
+            "followup_event_candidate",
+            article_id=article_id,
+            prior_article_id=prior_aid,
+            item_id=item_id,
+            cos=round(cos, 4),
+        )
+        if mode != "1":
+            return None
+        prior_rec = repo.get_articles_by_ids([prior_aid]).get(prior_aid)
+        return {
+            "via": "event",
+            "prior_count": 1,
+            "prior_at_iso": _iso(prior_rec.created_at) if prior_rec is not None else "",
+            "prior_title": (prior_rec.title or "")[:80] if prior_rec is not None else "",
+            "similarity": round(cos, 3),
+        }
+    return None
 
 
 def _iso(dt: object) -> str:

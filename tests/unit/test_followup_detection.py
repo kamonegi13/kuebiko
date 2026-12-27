@@ -241,3 +241,127 @@ class TestDiscordTitlePrefix:
             metadata={},
         )
         assert _apply_followup_prefix(msg) == "通常 post"
+
+
+class TestEventFollowup:
+    """AN-04: 事象アイテム経由の続報検出 (FOLLOWUP_EVENT=shadow|1)。"""
+
+    def _seed_delivered_event_article(
+        self,
+        repo: RunHistoryRepository,
+        *,
+        article_id: str,
+        url: str,
+        item_id: str,
+        vector: list[float],
+        channel: str = "alert",
+        victim_org: str | None = None,
+    ) -> None:
+        now = _now() - timedelta(hours=6)
+        run_id = repo.start_run(RunRecord(started_at=now, pipeline="rss", dry_run=False))
+        repo.add_article(
+            ArticleRecord(
+                run_id=run_id,
+                article_id=article_id,
+                title=f"初報 {article_id}",
+                url=url,
+                status="posted",
+                posted_channel=channel,
+                discord_message_id="msg-123",
+                created_at=now,
+            )
+        )
+        repo.mark_url_seen(
+            url_hash=f"h-{article_id}", url=url, title=f"初報 {article_id}", when=now
+        )
+        repo.add_article_embedding(
+            url_hash=f"h-{article_id}",
+            url=url,
+            vector=vector,
+            model="emb-m",
+            title=f"初報 {article_id}",
+            when=now,
+        )
+        with repo._connect() as conn:  # noqa: SLF001
+            iso = now.isoformat()
+            conn.execute(
+                "INSERT INTO event_items (id, importance, status, origin,"
+                " first_reported_at, last_reported_at, created_at, updated_at)"
+                " VALUES (?, 'high', 'active', 'live', ?, ?, ?, ?)",
+                (item_id, iso, iso, iso, iso),
+            )
+            conn.execute(
+                "INSERT INTO event_item_members (item_id, article_id, joined_at, join_signal)"
+                " VALUES (?, ?, ?, 'seed')",
+                (item_id, article_id, iso),
+            )
+        if victim_org:
+            repo.add_article_entities(article_id, [("victim_org", victim_org)], when=now)
+
+    def test_event_followup_shadow_records_only(
+        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """shadow では followup_event_candidate を記録するだけで印を付けない (AN-04)。"""
+        import structlog.testing
+
+        self._seed_delivered_event_article(
+            repo,
+            article_id="prior-1",
+            url="https://example.test/prior-1",
+            item_id="ev-root-1",
+            vector=[1.0, 0.0, 0.0],
+        )
+        monkeypatch.setenv("FOLLOWUP_EVENT", "shadow")
+        # cos ≈ 0.78 (semantic 0.88 未満、event 0.70 以上)
+        msg = _make_msg(dedup_key="")
+        with structlog.testing.capture_logs() as cap:
+            out = annotate_followup(
+                msg,
+                repo=repo,
+                embedding=[0.78, 0.625, 0.0],
+                embedding_model="emb-m",
+                channel="alert",
+                article_id="new-1",
+            )
+
+        assert "followup_info" not in out.metadata
+        hits = [e for e in cap if e.get("event") == "followup_event_candidate"]
+        assert len(hits) == 1
+        assert hits[0]["prior_article_id"] == "prior-1"
+        assert hits[0]["item_id"] == "ev-root-1"
+
+    def test_event_followup_skips_conflicting_victims(
+        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """被害組織が食い違う近傍は続報候補から外す (AN-04)。"""
+        import structlog.testing
+
+        self._seed_delivered_event_article(
+            repo,
+            article_id="prior-acme",
+            url="https://example.test/prior-acme",
+            item_id="ev-root-acme",
+            vector=[1.0, 0.0, 0.0],
+            victim_org="Acme Corp",
+        )
+        monkeypatch.setenv("FOLLOWUP_EVENT", "1")
+        msg = BriefingMessage(
+            title="別の被害組織への攻撃",
+            bluf="b",
+            importance="high",
+            category="breach",
+            summary="s",
+            metadata={"victim_orgs": ["Globex Inc"]},
+        )
+        with structlog.testing.capture_logs() as cap:
+            out = annotate_followup(
+                msg,
+                repo=repo,
+                embedding=[0.78, 0.625, 0.0],
+                embedding_model="emb-m",
+                channel="alert",
+                article_id="new-globex",
+            )
+
+        assert "followup_info" not in out.metadata
+        assert [e for e in cap if e.get("event") == "followup_event_candidate"] == []

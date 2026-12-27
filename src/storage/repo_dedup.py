@@ -386,6 +386,51 @@ class DedupMixin(RunHistoryRepositoryBase):
         scored.sort(key=lambda t: t[2], reverse=True)
         return scored[: max(0, top_k)]
 
+    def delivered_neighbors(
+        self,
+        vector: Sequence[float],
+        *,
+        model: str,
+        channel: str,
+        window_hours: int,
+        threshold: float,
+        top_k: int = 5,
+    ) -> list[tuple[str, float]]:
+        """指定チャンネルへ実際に配信済みの近傍記事を ``(article_id, sim)`` 降順で返す (AN-04)。"""
+        if top_k <= 0 or not channel:
+            return []
+        pool = self.find_similar_embeddings(
+            vector,
+            model=model,
+            top_k=max(top_k * 4, 20),
+            threshold=threshold,
+            window_hours=window_hours,
+        )
+        if not pool:
+            return []
+        urls = list(dict.fromkeys(url for _, url, _ in pool))
+        ph = ",".join("?" for _ in urls)
+        sql = (
+            "SELECT article_id, url FROM articles"  # noqa: S608
+            f" WHERE url IN ({ph}) AND posted_channel = ?"
+            " AND COALESCE(discord_message_id, '') <> ''"
+        )
+        with self._connect() as conn:
+            rows = conn.execute(sql, (*urls, channel)).fetchall()
+        url_to_aid: dict[str, str] = {}
+        for r in rows:
+            url_to_aid.setdefault(str(r["url"]), str(r["article_id"]))
+        out: list[tuple[str, float]] = []
+        seen: set[str] = set()
+        for _, url, sim in pool:
+            aid = url_to_aid.get(url)
+            if aid and aid not in seen:
+                seen.add(aid)
+                out.append((aid, sim))
+                if len(out) >= top_k:
+                    break
+        return out
+
     def get_articles_by_urls(self, urls: list[str]) -> dict[str, ArticleRecord]:
         """``url`` → 最新 ``ArticleRecord`` の辞書を返す (semantic search の結果整形用)。
 

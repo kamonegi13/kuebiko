@@ -1468,6 +1468,8 @@ async def run_pipeline(
                     repo=dedup_repo,
                     embedding=_emb[1] if _emb else None,
                     embedding_model=_emb[0] if _emb else "",
+                    channel=channel,
+                    article_id=art_id,
                 )
             except Exception as e:  # noqa: BLE001
                 _log.warning(

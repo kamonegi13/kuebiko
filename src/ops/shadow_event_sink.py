@@ -86,6 +86,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "dedup_victim_conflict",
     # 12-28: AN-20 判定済み組織同一性による拒否解除候補 (EVENTNEWS_VETO_JUDGED_NAMES=shadow)
     "merge_veto_name_lift",
+    # 12-28: AN-04 事象アイテム経由の続報候補 (FOLLOWUP_EVENT=shadow)
+    "followup_event_candidate",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 
