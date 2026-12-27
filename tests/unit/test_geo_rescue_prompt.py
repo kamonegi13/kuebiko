@@ -170,7 +170,7 @@ def test_public_detail_404s_for_analysis_only_event(monkeypatch: pytest.MonkeyPa
     )
     monkeypatch.setattr(public_news, "_repo", lambda: repo)
     monkeypatch.setattr(public_news, "_is_public", lambda _r: True)
-    monkeypatch.setattr(public_news, "_citations", lambda _repo, _id: [{"article_id": "ana"}])
+    monkeypatch.setattr(public_news, "_citations", lambda _repo, _id, **_k: [{"article_id": "ana"}])
 
     # Act / Assert
     with pytest.raises(HTTPException) as exc:

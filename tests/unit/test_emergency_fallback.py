@@ -143,9 +143,20 @@ def test_eval_allow_env_permits_unregistered_override_without_prefix(
 def test_step_exception_allows_assign_and_org_gemma_in_validate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from datetime import date
+
+    from src.tools import model_registry as reg
+
     monkeypatch.setenv("MODEL_RESIDENT_ENFORCE", "1")
     tiers = _tiers(
         **{"step:assign_evidence_judge": _EMERGENCY, "step:org_identity_judge": _EMERGENCY}
     )
-
+    # 撤去済みの既定では拒否され、有効期限内の例外があれば通過する
+    assert len(validate_model_tiers(tiers)) == 2
+    monkeypatch.setitem(
+        reg.RESIDENT_STEP_EXCEPTIONS, ("assign_evidence_judge", _EMERGENCY), date(2099, 1, 1)
+    )
+    monkeypatch.setitem(
+        reg.RESIDENT_STEP_EXCEPTIONS, ("org_identity_judge", _EMERGENCY), date(2099, 1, 1)
+    )
     assert validate_model_tiers(tiers) == []

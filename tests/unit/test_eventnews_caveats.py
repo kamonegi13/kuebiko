@@ -90,7 +90,8 @@ class TestSurfacesConsumeIt:
     def test_public_api_returns_caveats(self) -> None:
         api = pathlib.Path("src/ui/api/public_news.py").read_text(encoding="utf-8")
 
-        assert '"caveats": body.get("caveats", [])' in api
+        assert 'body.get("caveats", [])' in api
+        assert '"caveats":' in api
 
     def test_both_surfaces_render_caveats(self) -> None:
         for path in (

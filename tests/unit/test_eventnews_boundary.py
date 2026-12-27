@@ -121,6 +121,8 @@ _ALLOWLIST: frozenset[str] = frozenset(
         # 2026-10-22: 深刻さ C の shadow。まとめ記事 (分類 roundup) に問いを当てないために
         # ROUNDUP_KIND の値だけを参照する。事象の生成物は読まない
         "src/cti/severity_c.py",
+        # 2026-12-27 CT-16: STIX 書き出しの出典順を eventnews.citation_order で揃える
+        "src/cti/stix/event.py",
     }
 )
 
