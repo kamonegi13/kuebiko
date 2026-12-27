@@ -1,0 +1,19 @@
+#!/bin/sh
+# Repository-managed pre-commit hook (RP-04 / M12).
+# Activated via: git config core.hooksPath scripts/githooks
+set -eu
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+files=$(git diff --cached --name-only --diff-filter=ACMR -- 'src/*.py' 'tests/*.py')
+if [ -n "$files" ]; then
+  # shellcheck disable=SC2086
+  uv run ruff check $files
+  # shellcheck disable=SC2086
+  uv run ruff format --check $files
+fi
+
+if [ -d tests/unit/gates ] && find tests/unit/gates -maxdepth 3 -name 'test_*.py' | grep -q .; then
+  uv run pytest tests/unit/gates -q -p no:cacheprovider
+fi
