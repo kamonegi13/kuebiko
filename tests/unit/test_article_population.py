@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from src.storage.article_population import population
+from src.storage.article_population import population, representative_row_sql
 from src.storage.records import ArticleRecord, ArticleStatus, RunRecord
 from src.storage.run_history import RunHistoryRepository
 
@@ -143,3 +143,59 @@ def test_population_rejects_invalid_alias(bad_alias: str) -> None:
 def test_population_rejects_invalid_status(bad_status: str) -> None:
     with pytest.raises(ValueError, match="status"):
         population(status=bad_status)
+
+
+def test_representative_row_ranks_high_above_medium(tmp_path: Path) -> None:
+    """代表行は posted 優先、次に high > medium > low、次に大きい id を選ぶ (DA-22)。"""
+    repo = RunHistoryRepository(db_path=tmp_path / "rep.db")
+    now = datetime(2026, 12, 28, 0, 0, tzinfo=UTC)
+    run_1 = repo.start_run(RunRecord(pipeline="rss", started_at=now, dry_run=False))
+    run_2 = repo.start_run(RunRecord(pipeline="rss", started_at=now, dry_run=False))
+    run_3 = repo.start_run(RunRecord(pipeline="rss", started_at=now, dry_run=False))
+
+    # 文字列順では 'medium' > 'high' だが、代表行は 'high' を選ぶべき
+    _insert_article(
+        repo,
+        run_id=run_1,
+        article_id="art-rank",
+        created_at=now,
+        status="posted",
+        importance="high",
+    )
+    _insert_article(
+        repo,
+        run_id=run_2,
+        article_id="art-rank",
+        created_at=now,
+        status="posted",
+        importance="medium",
+    )
+    # skipped_duplicate が high でも posted の low が優先される
+    _insert_article(
+        repo,
+        run_id=run_1,
+        article_id="art-status",
+        created_at=now,
+        status="skipped_duplicate",
+        importance="high",
+    )
+    _insert_article(
+        repo,
+        run_id=run_3,
+        article_id="art-status",
+        created_at=now,
+        status="posted",
+        importance="low",
+    )
+
+    with repo._connect() as conn:  # noqa: SLF001
+        rows = conn.execute(
+            f"SELECT a.article_id, a.status, a.importance FROM {representative_row_sql()} rep "  # noqa: S608
+            "JOIN articles a ON a.id = rep.id ORDER BY a.article_id"
+        ).fetchall()
+
+    got = {str(r["article_id"]): (str(r["status"]), str(r["importance"])) for r in rows}
+    assert got == {
+        "art-rank": ("posted", "high"),
+        "art-status": ("posted", "low"),
+    }

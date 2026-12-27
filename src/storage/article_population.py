@@ -97,4 +97,24 @@ def population(
     )
 
 
-__all__ = ["Anchor", "Population", "population"]
+def representative_row_sql() -> str:
+    """同一 ``article_id`` の複数行から代表 1 行の ``(id, article_id)`` を選ぶ副問い合わせ (DA-22)。
+
+    優先順:
+      1. ``status = 'posted'`` を優先
+      2. 重要度 (``high`` > ``medium`` > その他)
+      3. ``id`` の大きい行
+    """
+    return (
+        "(SELECT id, article_id FROM ("
+        " SELECT id, article_id, ROW_NUMBER() OVER ("
+        "   PARTITION BY article_id"
+        "   ORDER BY CASE WHEN status = 'posted' THEN 0 ELSE 1 END,"
+        "            CASE importance WHEN 'high' THEN 2 WHEN 'medium' THEN 1 ELSE 0 END DESC,"
+        "            id DESC"
+        " ) AS rn FROM articles"
+        ") _rep_ranked WHERE rn = 1)"
+    )
+
+
+__all__ = ["Anchor", "Population", "population", "representative_row_sql"]

@@ -33,6 +33,7 @@ from src.eventnews.runner import _SOLO_MIN_BODY_CHARS as SOLO_MIN_BODY_CHARS
 from src.eventnews.runner import _SOLO_MIN_IMPORTANCE as SOLO_MIN_IMPORTANCE
 from src.eventnews.runner import BackfillStats
 from src.logging_config import get_logger
+from src.storage.article_population import representative_row_sql
 from src.storage.event_time import DEDUP_ARTICLES, EVENT_TS_EXPR
 from src.storage.repo_summary_embeddings import summary_embedding_text
 from src.storage.run_history import RunHistoryRepository
@@ -62,18 +63,13 @@ _TS = EVENT_TS_EXPR.format(a="a")
 # 混成**になった。掲載と報道が 1 本に束ねられるのは読み手にとって素直な形。
 _SQL_CANDIDATES = f"""
 SELECT a.article_id, {_TS} AS anchor_ts, x.importance, x.category, x.status,
-       x.title, x.url, x.feed_title, x.feed_url, x.summary, x.body,
-       x.account_class, x.body_source
+       x.title, x.url, COALESCE(x.feed_title,'') AS feed_title,
+       COALESCE(x.feed_url,'') AS feed_url, COALESCE(x.summary,'') AS summary,
+       COALESCE(x.body,'') AS body, COALESCE(x.account_class,'') AS account_class,
+       COALESCE(x.body_source,'') AS body_source
 FROM {DEDUP_ARTICLES} a
-JOIN (
-  SELECT article_id, MAX(importance) importance, MAX(category) category,
-         MAX(status) status, MAX(title) title, MAX(url) url,
-         MAX(COALESCE(feed_title,'')) feed_title, MAX(COALESCE(feed_url,'')) feed_url,
-         MAX(COALESCE(summary,'')) summary, MAX(COALESCE(body,'')) body,
-         MAX(COALESCE(account_class,'')) account_class,
-         MAX(COALESCE(body_source,'')) body_source
-  FROM articles GROUP BY article_id
-) x ON x.article_id = a.article_id
+JOIN {representative_row_sql()} rep ON rep.article_id = a.article_id
+JOIN articles x ON x.id = rep.id
 WHERE a.created_at >= ? AND x.importance IN ('high','medium','low')
   AND x.status IN ('posted','skipped_duplicate','collected','collected_duplicate')
 ORDER BY 2

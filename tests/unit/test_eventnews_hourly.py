@@ -610,3 +610,34 @@ def test_generation_input_prompt_version_equals_saved_version(
 
     assert pv == expected_pv
     assert data["prompt_version"] == expected_pv
+
+
+def test_candidate_uses_one_row_per_article(tmp_path: object) -> None:
+    """同一 article_id の複数行から代表 1 行 (high > medium、列を混ぜない) を選ぶ (DA-22)。"""
+    from src.storage.run_history import RunHistoryRepository
+    from src.ui.services.eventnews_hourly_job import _SQL_CANDIDATES
+
+    repo = RunHistoryRepository(db_path=tmp_path / "cand.db")  # type: ignore[operator]
+    now = datetime.now(UTC).isoformat()
+    since = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    with repo._connect() as conn:  # noqa: SLF001
+        _seed_run(conn)
+        conn.execute(
+            "INSERT INTO articles (run_id, article_id, url, title, summary, body, importance,"
+            " category, status, feed_title, feed_url, published_at, created_at)"
+            " VALUES (1,'a-dup','https://kuebiko.example/a','High Title','s','b','high',"
+            " 'vuln','posted','F','https://kuebiko.example/feed',?,?)",
+            (now, now),
+        )
+        conn.execute(
+            "INSERT INTO articles (run_id, article_id, url, title, summary, body, importance,"
+            " category, status, feed_title, feed_url, published_at, created_at)"
+            " VALUES (1,'a-dup','https://kuebiko.example/a','ZZZ Medium Title','s','b','medium',"
+            " 'vuln','posted','F','https://kuebiko.example/feed',?,?)",
+            (now, now),
+        )
+        rows = conn.execute(_SQL_CANDIDATES, (since,)).fetchall()
+
+    assert len(rows) == 1
+    assert rows[0]["importance"] == "high"
+    assert rows[0]["title"] == "High Title"

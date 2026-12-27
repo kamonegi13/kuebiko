@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query
 
+from src.storage.article_population import representative_row_sql
 from src.storage.run_history import RunHistoryRepository
 
 deep_dives_api = APIRouter(prefix="/api/v1/deep-dives", tags=["deep-dives"])
@@ -39,9 +40,8 @@ def _selections(repo: RunHistoryRepository, run_ids: list[int]) -> dict[int, lis
             "SELECT s.run_id, s.article_id, s.composite_score, s.pir, s.roi,"  # noqa: S608
             " a.title, a.url, a.feed_title, a.importance"
             " FROM f1_selections s"
-            " LEFT JOIN (SELECT article_id, MAX(title) AS title, MAX(url) AS url,"
-            "   MAX(feed_title) AS feed_title, MAX(importance) AS importance"
-            "   FROM articles GROUP BY article_id) a ON a.article_id = s.article_id"
+            f" LEFT JOIN {representative_row_sql()} rep ON rep.article_id = s.article_id"
+            " LEFT JOIN articles a ON a.id = rep.id"
             f" WHERE s.run_id IN ({ph}) ORDER BY s.run_id, s.composite_score DESC",
             run_ids,
         ).fetchall()
