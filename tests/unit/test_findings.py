@@ -320,7 +320,6 @@ def test_collect_monitor_reports_gaps_and_zero_summaries(tmp_path: Path) -> None
         total_fetched=5,
         summarized=5,
         posted=5,
-        marked_read=0,
         error_count=0,
     )
     for h in (2, 10, 20):
@@ -334,7 +333,6 @@ def test_collect_monitor_reports_gaps_and_zero_summaries(tmp_path: Path) -> None
             total_fetched=4,
             summarized=0,
             posted=0,
-            marked_read=0,
             error_count=0,
         )
 

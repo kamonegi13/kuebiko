@@ -74,7 +74,6 @@ async def _run_digest_default(
         total_fetched=result.candidates_count,
         summarized=1 if result.posted else 0,
         posted=1 if result.posted else 0,
-        marked_read=0,
         errors=result.errors,
     )
 
@@ -196,7 +195,6 @@ async def _run_status_synthesis_default(
         total_fetched=0,
         summarized=generated_count,
         posted=generated_count,
-        marked_read=0,
         errors=result.errors,
     )
 
@@ -720,7 +718,6 @@ async def _run_pir_spotlight_default(
         total_fetched=0,
         summarized=len(result.generated),
         posted=len(result.generated),
-        marked_read=0,
         errors=result.errors,
     )
 
@@ -778,7 +775,6 @@ async def _run_taxonomy_review_default(
         total_fetched=result.total_generated,
         summarized=result.new_proposals,
         posted=result.refreshed_proposals,  # 「reuse」相当を posted に流用
-        marked_read=0,
         errors=result.errors,
     )
 
@@ -880,6 +876,5 @@ async def _run_mitre_actor_sync_default(
         summarized=result.auto_applied,
         # 「レビュー待ち提案」件数を posted に流用
         posted=proposals_total,
-        marked_read=0,
         errors=result.errors,
     )

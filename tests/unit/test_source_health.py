@@ -157,7 +157,6 @@ class TestSourceFetchHealthRepo:
             total_fetched=1,
             summarized=1,
             posted=1,
-            marked_read=0,
             error_count=0,
         )
         counts = repo.count_runs_by_status_since(hours=24)

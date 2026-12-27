@@ -179,7 +179,6 @@ class TestSubprocessRun:
         assert loaded.total_fetched == 7
         assert loaded.summarized == 5
         assert loaded.posted == 5
-        assert loaded.marked_read == 5
         assert loaded.error_count == 0
         # 取り込み後は file が削除されている (ディスク累積防止)
         assert not (results_dir / "1.json").exists()

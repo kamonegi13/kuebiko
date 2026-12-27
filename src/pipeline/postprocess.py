@@ -240,8 +240,7 @@ async def _maybe_post_system_notification(
         title = f"🟢 {pipeline_name} 完了"
         bluf = (
             f"{pipeline_name} 完了 · 取得 {result.total_fetched} / "
-            f"重複 {result.skipped_dup} / 投稿 {result.posted} / "
-            f"既読 {result.marked_read}"
+            f"重複 {result.skipped_dup} / 投稿 {result.posted}"
         )
         importance = "low"
         analyst_note = None

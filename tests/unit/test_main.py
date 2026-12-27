@@ -615,7 +615,6 @@ class TestRunPipeline:
         assert result.total_fetched == 3
         assert result.summarized == 3
         assert result.posted == 3
-        assert result.marked_read == 0
         assert result.errors == []
 
         # Phase 5K: 中立 fixture (Japan/KEV/known_apt なし) は importance 単独では alert に
@@ -707,7 +706,6 @@ class TestRunPipeline:
         assert result.total_fetched == 3
         assert result.summarized == 2
         assert result.posted == 2
-        assert result.marked_read == 0
         assert any("bad-2" in e for e in result.errors)
 
     @pytest.mark.asyncio
@@ -742,7 +740,6 @@ class TestRunPipeline:
         # dry-run 結果
         assert result.dry_run is True
         assert result.posted == 0
-        assert result.marked_read == 0
         assert result.summarized == 1
 
         # stdout にプレビューが出ている
@@ -809,7 +806,6 @@ class TestRunPipeline:
         assert result.summarized == 2
         assert result.posted == 1
         # 既読化は posted のみ
-        assert result.marked_read == 0
         assert any("post boom" in e for e in result.errors)
 
 

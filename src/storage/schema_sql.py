@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS runs (
     total_fetched   INTEGER NOT NULL DEFAULT 0,
     summarized      INTEGER NOT NULL DEFAULT 0,
     posted          INTEGER NOT NULL DEFAULT 0,
-    marked_read     INTEGER NOT NULL DEFAULT 0,
     error_count     INTEGER NOT NULL DEFAULT 0,
     note            TEXT
     -- Phase 5P: log_line_count / log_truncated / triage_error_count /

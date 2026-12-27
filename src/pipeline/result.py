@@ -14,7 +14,6 @@ class PipelineRunResult(BaseModel):
     skipped_dup: int = 0
     summarized: int = 0
     posted: int = 0
-    marked_read: int = 0
     errors: list[str] = Field(default_factory=list)
     dry_run: bool = False
     # Phase 5P: triage 失敗 (LLM 障害で medium fail-open) の件数。

@@ -75,7 +75,6 @@ def test_line_reads_runs_table(tmp_path: Path) -> None:
             total_fetched=6,
             summarized=summarized,
             posted=0,
-            marked_read=0,
             error_count=0,
         )
     line = build_zero_output_line(repo, now=NOW)
@@ -155,7 +154,6 @@ def test_line_reports_failed_runs(tmp_path: Path) -> None:
             total_fetched=0,
             summarized=summarized,
             posted=0,
-            marked_read=0,
             error_count=1 if status == "failed" else 0,
         )
     line = build_zero_output_line(repo, now=NOW)

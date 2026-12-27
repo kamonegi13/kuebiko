@@ -46,7 +46,6 @@ def test_finish_run_masks_webhook_in_note(repo: RunHistoryRepository) -> None:
         total_fetched=0,
         summarized=0,
         posted=0,
-        marked_read=0,
         error_count=1,
         note=_ERR,
     )

@@ -138,7 +138,6 @@ class TestFailDanglingRuns:
             total_fetched=1,
             summarized=1,
             posted=1,
-            marked_read=0,
             error_count=0,
         )
         count = repo.fail_dangling_runs()
@@ -190,7 +189,6 @@ class TestMigrationFromLegacySchema:
                     total_fetched INTEGER NOT NULL DEFAULT 0,
                     summarized INTEGER NOT NULL DEFAULT 0,
                     posted INTEGER NOT NULL DEFAULT 0,
-                    marked_read INTEGER NOT NULL DEFAULT 0,
                     error_count INTEGER NOT NULL DEFAULT 0,
                     note TEXT
                 );

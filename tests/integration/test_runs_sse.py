@@ -89,7 +89,6 @@ async def test_stream_finished_run_replays_and_closes(tmp_path: Path) -> None:
         total_fetched=0,
         summarized=0,
         posted=0,
-        marked_read=0,
         error_count=0,
     )
 

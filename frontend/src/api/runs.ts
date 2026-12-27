@@ -11,7 +11,6 @@ export interface RunBrief {
   total_fetched: number;
   summarized: number;
   posted: number;
-  marked_read: number;
   error_count: number;
   note: string | null;
   log_line_count: number;

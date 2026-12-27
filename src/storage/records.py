@@ -81,7 +81,6 @@ class RunRecord(BaseModel):
     total_fetched: int = 0
     summarized: int = 0
     posted: int = 0
-    marked_read: int = 0
     error_count: int = 0
     note: str | None = None
     log_line_count: int = 0

@@ -78,7 +78,6 @@ class TestRunLifecycle:
             total_fetched=10,
             summarized=10,
             posted=8,
-            marked_read=8,
             error_count=2,
             note="2 articles failed extraction",
         )
@@ -859,7 +858,6 @@ class TestDeleteRuns:
             total_fetched=1,
             summarized=1,
             posted=1,
-            marked_read=1,
             error_count=0,
         )
         repo.add_article(
@@ -915,7 +913,6 @@ class TestDeleteRuns:
             total_fetched=0,
             summarized=0,
             posted=0,
-            marked_read=0,
             error_count=0,
         )
         new_run = repo.start_run(
@@ -928,7 +925,6 @@ class TestDeleteRuns:
             total_fetched=0,
             summarized=0,
             posted=0,
-            marked_read=0,
             error_count=0,
         )
 
@@ -1027,7 +1023,6 @@ class TestDeleteRuns:
             total_fetched=0,
             summarized=0,
             posted=0,
-            marked_read=0,
             error_count=0,
         )
 
@@ -1076,7 +1071,6 @@ class TestRunRecordObservabilityFields:
             total_fetched=5,
             summarized=5,
             posted=5,
-            marked_read=5,
             error_count=0,
             triage_error_count=2,
         )
@@ -1098,7 +1092,6 @@ class TestRunRecordObservabilityFields:
             total_fetched=12,
             summarized=0,
             posted=0,
-            marked_read=0,
             error_count=1,
             partial_fetch=True,
             partial_fetch_count=12,
@@ -1150,7 +1143,6 @@ class TestRunRecordObservabilityFields:
                 total_fetched   INTEGER NOT NULL DEFAULT 0,
                 summarized      INTEGER NOT NULL DEFAULT 0,
                 posted          INTEGER NOT NULL DEFAULT 0,
-                marked_read     INTEGER NOT NULL DEFAULT 0,
                 error_count     INTEGER NOT NULL DEFAULT 0,
                 note            TEXT
             )
@@ -1490,7 +1482,6 @@ class TestF1SelectionRecording:
             total_fetched=1,
             summarized=1,
             posted=1,
-            marked_read=0,
             error_count=0,
         )
         deleted = repo.delete_run(run_id)
@@ -1513,7 +1504,6 @@ class TestJobRunHistory:
                 total_fetched=5,
                 summarized=5,
                 posted=3,
-                marked_read=3,
                 error_count=0,
             )
         runs = repo.runs_for_job("weekly-recap", limit=10)

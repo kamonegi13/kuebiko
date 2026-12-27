@@ -1064,7 +1064,6 @@ async def run_pipeline(
             skipped_dup=skipped_dup + skipped_dup_semantic,
             summarized=len(briefings),
             posted=0,
-            marked_read=0,
             errors=errors,
             dry_run=True,
             deferred_count=deferred_count + deferred_posts_total,
@@ -1512,10 +1511,6 @@ async def run_pipeline(
                 outcome["status"] = "post_failed"
                 outcome["failure_reason"] = f"{type(e).__name__}: {e}"[:500]
 
-    # Phase X-1 で外部サービス側の既読化 API を撤去。dedup は URL 正規化
-    # SHA-256 ハッシュ (dedup_seen_urls) で担保される。
-    marked = 0
-
     # 2026-07-30: dedup skip 経路の URL 既読化 (再 fetch→再評価リサイクルの根治)。
     # skip 経路 (cross-ch / CVE / content dedup) は全て skipped_for_mark_read に集約済のため
     # ここで一括担保する。将来の新 skip 層も append 先が同じなら自動でカバーされる。詳細は
@@ -1544,7 +1539,6 @@ async def run_pipeline(
         skipped_dup=skipped_dup + skipped_dup_semantic,
         summarized=len(briefings),
         posted=len(posted_ids),
-        marked_read=marked,
         errors=errors,
         dry_run=False,
         triage_error_count=triage_error_count,
@@ -1560,7 +1554,6 @@ async def run_pipeline(
         posted=result.posted,
         web_only=len(web_only_ids),  # R1: push 抑止し DB 保存のみにした件数
         kept_duplicates=len(kept_duplicate_ids),
-        marked_read=result.marked_read,
         errors=len(result.errors),
         deferred=result.deferred_count,
     )

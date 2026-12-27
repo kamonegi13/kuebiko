@@ -214,7 +214,6 @@ class PipelineRunner:
                     total_fetched=0,
                     summarized=0,
                     posted=0,
-                    marked_read=0,
                     error_count=1,
                     note=f"{type(e).__name__}: {e}",
                 )
@@ -231,7 +230,6 @@ class PipelineRunner:
                 total_fetched=result.total_fetched,
                 summarized=result.summarized,
                 posted=result.posted,
-                marked_read=result.marked_read,
                 error_count=len(result.errors),
                 note="\n".join(result.errors) if result.errors else None,
                 triage_error_count=result.triage_error_count,
@@ -498,7 +496,7 @@ class PipelineRunner:
                 )
 
             # 子プロセスが書き出した PipelineRunResult を取り込み、runs テーブルの
-            # totals (total_fetched / summarized / posted / marked_read) を埋める。
+            # totals (total_fetched / summarized / posted) を埋める。
             # 子側書き込み失敗・argv_override 経路 (テスト) では None になり、
             # 従来どおり 0 / exit code ベースの note を使う。
             result_payload = _read_run_result(run_id)
@@ -525,7 +523,6 @@ class PipelineRunner:
                     total_fetched=totals.total_fetched,
                     summarized=totals.summarized,
                     posted=totals.posted,
-                    marked_read=totals.marked_read,
                     error_count=len(totals.errors),
                     note=("\n".join(note_parts) if note_parts else None),
                     triage_error_count=totals.triage_error_count,
@@ -554,7 +551,6 @@ class PipelineRunner:
                     total_fetched=0,
                     summarized=0,
                     posted=0,
-                    marked_read=0,
                     error_count=0 if status == "succeeded" else 1,
                     note=None if status == "succeeded" else f"exit code {returncode}",
                 )
@@ -629,7 +625,6 @@ class PipelineRunner:
             total_fetched=0,
             summarized=0,
             posted=0,
-            marked_read=0,
             error_count=1,
             note=message,
         )
@@ -729,7 +724,6 @@ class _ResultTotals:
     __slots__ = (
         "deferred_count",
         "errors",
-        "marked_read",
         "ops_notified",
         "partial_fetch",
         "partial_fetch_count",
@@ -745,7 +739,6 @@ class _ResultTotals:
         total_fetched: int,
         summarized: int,
         posted: int,
-        marked_read: int,
         errors: list[str],
         triage_error_count: int = 0,
         partial_fetch: bool = False,
@@ -756,7 +749,6 @@ class _ResultTotals:
         self.total_fetched = total_fetched
         self.summarized = summarized
         self.posted = posted
-        self.marked_read = marked_read
         self.errors = errors
         self.triage_error_count = triage_error_count
         self.partial_fetch = partial_fetch
@@ -785,7 +777,6 @@ def _coerce_result_payload(payload: dict[str, object]) -> _ResultTotals:
         total_fetched=_coerce_int(payload.get("total_fetched", 0)),
         summarized=_coerce_int(payload.get("summarized", 0)),
         posted=_coerce_int(payload.get("posted", 0)),
-        marked_read=_coerce_int(payload.get("marked_read", 0)),
         errors=errors,
         triage_error_count=_coerce_int(payload.get("triage_error_count", 0)),
         partial_fetch=bool(payload.get("partial_fetch", False)),

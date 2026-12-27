@@ -271,7 +271,6 @@ def main(argv: list[str] | None = None) -> int:
     sys.stderr.write(f"  skipped dup : {result.skipped_dup}\n")
     sys.stderr.write(f"  summarized  : {result.summarized}\n")
     sys.stderr.write(f"  posted      : {result.posted}\n")
-    sys.stderr.write(f"  marked read : {result.marked_read}\n")
     sys.stderr.write(f"  errors      : {len(result.errors)}\n")
     sys.stderr.write(f"  dry-run     : {result.dry_run}\n")
     if result.errors:

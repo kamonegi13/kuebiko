@@ -293,7 +293,7 @@ def _write_run_result_file(run_id: int, result: PipelineRunResult) -> None:
     """subprocess 経路の親 (PipelineRunner) が finish_run の totals に使う JSON を書く。
 
     親プロセスはこのファイルを読み取って ``runs.total_fetched / summarized /
-    posted / marked_read / error_count / note`` を埋める。失敗しても本処理は止めない。
+    posted / error_count / note`` を埋める。失敗しても本処理は止めない。
     """
     try:
         RUN_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -304,7 +304,6 @@ def _write_run_result_file(run_id: int, result: PipelineRunResult) -> None:
             "skipped_dup": result.skipped_dup,
             "summarized": result.summarized,
             "posted": result.posted,
-            "marked_read": result.marked_read,
             "errors": result.errors,
             "dry_run": result.dry_run,
             # 監査 2026-07-05 P2: subprocess 経路で triage fail-open / partial fetch の

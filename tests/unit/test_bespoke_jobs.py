@@ -156,7 +156,6 @@ async def test_start_failure_is_failed_not_skipped(
         total_fetched=10,
         summarized=7,
         posted=5,
-        marked_read=0,
         error_count=1,
         note="one feed timeout",
     )

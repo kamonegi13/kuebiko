@@ -56,10 +56,10 @@ class RunsMixin(RunHistoryRepositoryBase):
                 """
                 INSERT INTO runs
                   (started_at, pipeline, dry_run, triggered_by, status,
-                   total_fetched, summarized, posted, marked_read,
+                   total_fetched, summarized, posted,
                    error_count, note, log_line_count, log_truncated,
                    triage_error_count, partial_fetch, partial_fetch_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     _to_iso(run.started_at),
@@ -70,7 +70,6 @@ class RunsMixin(RunHistoryRepositoryBase):
                     run.total_fetched,
                     run.summarized,
                     run.posted,
-                    run.marked_read,
                     run.error_count,
                     _mask_optional(run.note),
                     run.log_line_count,
@@ -92,7 +91,6 @@ class RunsMixin(RunHistoryRepositoryBase):
         total_fetched: int,
         summarized: int,
         posted: int,
-        marked_read: int,
         error_count: int,
         note: str | None = None,
         triage_error_count: int = 0,
@@ -105,7 +103,7 @@ class RunsMixin(RunHistoryRepositoryBase):
                 UPDATE runs
                 SET finished_at = ?, status = ?,
                     total_fetched = ?, summarized = ?, posted = ?,
-                    marked_read = ?, error_count = ?, note = ?,
+                    error_count = ?, note = ?,
                     triage_error_count = ?, partial_fetch = ?,
                     partial_fetch_count = ?
                 WHERE id = ?
@@ -116,7 +114,6 @@ class RunsMixin(RunHistoryRepositoryBase):
                     total_fetched,
                     summarized,
                     posted,
-                    marked_read,
                     error_count,
                     _mask_optional(note),
                     triage_error_count,

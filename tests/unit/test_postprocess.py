@@ -35,7 +35,6 @@ async def test_notice_is_persisted(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         skipped_dup=0,
         summarized=2,
         posted=1,
-        marked_read=0,
         errors=["art-1: boom"],
         dry_run=False,
     )

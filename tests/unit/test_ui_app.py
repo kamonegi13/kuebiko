@@ -338,7 +338,6 @@ def test_history_delete_removes_finished_run(client: TestClient) -> None:
         total_fetched=0,
         summarized=0,
         posted=0,
-        marked_read=0,
         error_count=0,
     )
 
@@ -432,7 +431,6 @@ def test_history_purge_deletes_old_runs(client: TestClient) -> None:
         total_fetched=0,
         summarized=0,
         posted=0,
-        marked_read=0,
         error_count=0,
     )
     # 古い run に article を紐付け (旧実装ならこれが CASCADE で全損していた)
@@ -454,7 +452,6 @@ def test_history_purge_deletes_old_runs(client: TestClient) -> None:
         total_fetched=0,
         summarized=0,
         posted=0,
-        marked_read=0,
         error_count=0,
     )
 

@@ -260,7 +260,6 @@ async def run_ingest(
                 total_fetched=0,
                 summarized=0,
                 posted=0,
-                marked_read=0,
                 error_count=1,
                 note=str(e)[:200],
             )
@@ -441,7 +440,6 @@ async def run_ingest(
         total_fetched=stats["fetched"],
         summarized=stats["new"],
         posted=stats["posted_jp"],
-        marked_read=0,
         error_count=0,
         note=(
             f"collected={stats['collected']} dup={stats['duplicate']} "

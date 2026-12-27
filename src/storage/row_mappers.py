@@ -127,7 +127,6 @@ def _row_to_run(row: sqlite3.Row) -> RunRecord:
         total_fetched=int(row["total_fetched"]),
         summarized=int(row["summarized"]),
         posted=int(row["posted"]),
-        marked_read=int(row["marked_read"]),
         error_count=int(row["error_count"]),
         note=row["note"],
         log_line_count=int(row["log_line_count"]) if "log_line_count" in keys else 0,

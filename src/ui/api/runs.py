@@ -33,7 +33,6 @@ def _run_to_dict(run: object) -> dict[str, Any]:
         "total_fetched": run.total_fetched,
         "summarized": run.summarized,
         "posted": run.posted,
-        "marked_read": run.marked_read,
         "error_count": run.error_count,
         "note": run.note,
         "log_line_count": run.log_line_count,
