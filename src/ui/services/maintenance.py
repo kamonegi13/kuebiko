@@ -172,6 +172,10 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
             "purged_health_findings",
             lambda: repo.purge_old_resolved_findings(days=RESOLVED_RETENTION_DAYS),
         ),
+        (
+            "purged_source_health",
+            lambda: repo.purge_stale_source_health(days=30),
+        ),
     ]
     if body_purge_days() > 0:
         purge_tasks.append(("purged_bodies", lambda: _purge_bodies(repo)))

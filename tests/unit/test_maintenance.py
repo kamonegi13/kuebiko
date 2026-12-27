@@ -68,6 +68,31 @@ async def test_daily_maintenance_single_purge_failure_is_degraded(
     assert "purged_logs" in outcome.reason
 
 
+@pytest.mark.asyncio
+async def test_purges_stale_source_health(tmp_path: Path) -> None:
+    """30 日更新の無い source_fetch_health 行は日次保守で消え、新しい行は残る (JB-09)。"""
+    from src.ui.services import maintenance
+
+    repo = RunHistoryRepository(db_path=tmp_path / "stale_sh.db")
+    repo.upsert_source_fetch_health(
+        [
+            ("https://old.example/rss", "OldFeed", True, "", 1),
+            ("https://fresh.example/rss", "FreshFeed", True, "", 1),
+        ]
+    )
+    old_ts = (datetime.now(UTC) - timedelta(days=45)).isoformat()
+    with repo._connect() as conn:  # noqa: SLF001
+        conn.execute(
+            "UPDATE source_fetch_health SET updated_at = ? WHERE source_key = ?",
+            (old_ts, "https://old.example/rss"),
+        )
+
+    outcome = await maintenance.run_daily_maintenance(repo=repo)
+    assert outcome.status == "ok"
+    remaining = {h.source_key for h in repo.list_source_fetch_health()}
+    assert remaining == {"https://fresh.example/rss"}
+
+
 def _add_feed_articles(repo: RunHistoryRepository, feed: str, *, bad: int, good: int) -> None:
     from src.storage.run_history import ArticleRecord
 

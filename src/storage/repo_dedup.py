@@ -172,6 +172,16 @@ class DedupMixin(RunHistoryRepositoryBase):
             for r in rows
         ]
 
+    def purge_stale_source_health(self, days: int = 30) -> int:
+        """N 日より長く更新のない source_fetch_health 行を削除する (JB-09)。"""
+        cutoff = _to_iso(datetime.now(UTC) - timedelta(days=days))
+        with self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM source_fetch_health WHERE updated_at < ?",
+                (cutoff,),
+            )
+            return int(cur.rowcount or 0)
+
     def count_runs_by_status_since(self, *, hours: int = 24) -> dict[str, int]:
         """直近 N 時間の run 件数を status 別に返す (heartbeat 用)。"""
         cutoff = _to_iso(datetime.now(UTC) - timedelta(hours=hours))
