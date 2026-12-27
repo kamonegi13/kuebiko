@@ -10,7 +10,7 @@ import { AlertTriangle, BellOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { ImportanceV2Section } from "./flow/ImportanceV2Section";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pageContainer } from "../components/Page";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { sirHref, sirListHref } from "../utils/intelNav";
 import { flowApi, type FlowPir } from "../api/flow";
 import { routingRulesApi, type PreviewResponse, type RoutingRule } from "../api/routingRules";
@@ -88,8 +88,8 @@ function edgesEqual(a: Edge[], b: Edge[]): boolean {
 // ---------- メインページ ----------
 
 export function FlowPage() {
-  const flags = useRuntimeFlags();
-  const readOnly = flags.read_only;
+  const cap = useCapability();
+  const readOnly = !cap.canWrite;
   const [days, setDays] = useState(7);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["flow", days],

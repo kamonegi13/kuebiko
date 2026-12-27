@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Check, Pause, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pagesApi, type TaxonomyProposal } from "../../../api/pages";
-import { useRuntimeFlags } from "../../../hooks/useRuntimeFlags";
+import { useCapability } from "../../../hooks/useCapability";
 import { formatJstShort } from "../../../utils/date";
 import { vocabLabel } from "../../../hooks/useVocab";
 import { THEAD } from "../../tableChrome";
@@ -96,7 +96,7 @@ function TierSection({ title, tone, items, qc }: { title: string; tone: "success
 }
 
 function ProposalRow({ proposal: p, qc }: { proposal: TaxonomyProposal; qc: ReturnType<typeof useQueryClient> }) {
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
   const act = useMutation({
     mutationFn: (action: "accept" | "reject" | "defer") => pagesApi.taxonomyAction(p.id, action),
     onSuccess: () => {
@@ -134,7 +134,7 @@ function ProposalRow({ proposal: p, qc }: { proposal: TaxonomyProposal; qc: Retu
           </div>
         )}
       </div>
-      {!read_only && (
+      {cap.canWrite && (
         <div className="flex flex-col gap-1 shrink-0">
           <button onClick={() => act.mutate("accept")} disabled={act.isPending} className="bg-success-soft text-success border border-success/40 px-3 py-1 rounded text-xs font-semibold hover:bg-success/20 disabled:opacity-40 inline-flex items-center gap-1"><Check className="h-3.5 w-3.5" /> 採用</button>
           <button onClick={() => act.mutate("reject")} disabled={act.isPending} className="bg-critical-soft text-critical border border-critical/40 px-3 py-1 rounded text-xs font-semibold hover:bg-critical/20 disabled:opacity-40 inline-flex items-center gap-1"><X className="h-3.5 w-3.5" /> 却下</button>

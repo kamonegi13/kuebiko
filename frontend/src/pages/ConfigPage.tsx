@@ -3,7 +3,7 @@ import { AlertTriangle, Save } from "lucide-react";
 import { pageContainer } from "../components/Page";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pagesApi } from "../api/pages";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { ConnectionsPanel } from "./config/ConnectionsPanel";
 import { FileGroupList } from "../components/FileGroupList";
 import { ConfigHistoryView } from "./config/ConfigHistoryView";
@@ -102,7 +102,8 @@ export const TAB_GROUPS: { group: string; tabs: { id: ConfigTab; label: string }
 
 export function ConfigPage() {
   const qc = useQueryClient();
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
+  const readOnly = !cap.canWrite;
 
   // URL hash で sub-tab state (旧専用ページからの redirect = #prompts / #match-lists / #history)
   // NOTE: hooks は read_only 分岐より前に全て呼ぶ (rules of hooks)
@@ -115,7 +116,7 @@ export function ConfigPage() {
       : "connections";
   const [tab, setTab] = useState<ConfigTab>(initialTab);
 
-  if (read_only) {
+  if (readOnly) {
     return (
       <div className={`${pageContainer("wide")} text-center`}>
         <h2 className="m-0 mb-4 text-xl font-bold text-fg tracking-tight">設定（閲覧のみ）</h2>

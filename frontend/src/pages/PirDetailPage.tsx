@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pirApi } from "../api/pir";
 import { sirHref, sirListHref } from "../utils/intelNav";
 import { spotlightApi, SPOTLIGHT_DEFAULT_PERIOD } from "../api/spotlight";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { formatJst, formatJstShort } from "../utils/date";
 import { useChannelMeta } from "../components/channel";
 import { vocabLabel } from "../hooks/useVocab";
@@ -23,7 +23,7 @@ function importanceOrAuto(v: string): string {
 
 export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embedded?: boolean }) {
   const qc = useQueryClient();
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
   const chMeta = useChannelMeta();
   const [showDetails, setShowDetails] = useState(false);
 
@@ -96,7 +96,7 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
         {/* S4 (2026-09-16): この面は**閲覧**。定義の変更 (編集・承認・削除・有効化) は
             設定の【定義】タブに集約した (CLAUDE.md §11)。リンクは該当箇所まで飛ばす
             — 設定トップに飛ばすと探し直しになる。 */}
-        {!read_only && (
+        {cap.canWrite && (
           <div className="flex items-center gap-1.5 shrink-0">
             <a
               href={`/app/config/sir/edit/${encodeURIComponent(pir.id)}`}
@@ -224,7 +224,7 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
             <p className="m-0 text-fg-muted text-xs">まだ Spotlight が生成されていません。下のボタンで生成できます。</p>
           )}
 
-          {!read_only && (
+          {cap.canWrite && (
             <div className="mt-3 pt-3 border-t border-border-subtle flex items-center gap-2 text-xs flex-wrap">
               <span className="text-fg-muted">{latestSpotlight ? "再生成" : "生成"}:</span>
               <button

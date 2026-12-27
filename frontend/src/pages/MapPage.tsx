@@ -33,7 +33,7 @@ import { formatJst } from "../utils/date";
 import { intentHex, intentLabel } from "../utils/diamond";
 import { usePersistedState } from "../utils/usePersistedState";
 import { useVocab, vocabLabel } from "../hooks/useVocab";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { pagesApi } from "../api/pages";
 import { Drawer } from "../components/Drawer";
 import { ActorDetail as MapActorDictCard } from "./actors/ActorDetail";
@@ -175,7 +175,7 @@ function MapActorDrawerBody({
   onOpenActor?: (actorId: string) => void;
   onClose: () => void;
 }) {
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
   const { data, isLoading } = useQuery({
     queryKey: ["actors"],
     queryFn: () => pagesApi.getActors(),
@@ -210,7 +210,7 @@ function MapActorDrawerBody({
         <MapActorDictCard
           actor={record}
           families={data?.families ?? []}
-          readOnly={read_only}
+          readOnly={!cap.canWrite}
           onSaved={onClose}
         />
       ) : (

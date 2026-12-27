@@ -8,7 +8,7 @@ import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { pagesApi, type ReliabilityTier } from "../api/pages";
 import { sourcesV2Api } from "../api/sources_v2";
 import { useWebSocket } from "../hooks/useWebSocket";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { Drawer } from "../components/Drawer";
 // 統合 Add Source wizard で全 transport (RSS/sitemap/HTML scraper) を 1 フローで登録。
 import { AddSourceWizardV2 } from "../components/AddSourceWizardV2";
@@ -42,7 +42,8 @@ const GROUP_META: Record<GroupKey, { label: string; Icon: LucideIcon; tone: stri
 const UNCATEGORIZED = "__uncategorized__";
 
 export function SubscriptionsPage() {
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
+  const readOnly = !cap.canWrite;
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ["subscriptions"],
@@ -188,7 +189,7 @@ export function SubscriptionsPage() {
         <h2 className="m-0 text-xl font-bold text-fg tracking-tight">購読 feed</h2>
         <div className="flex items-center gap-3">
           <span className="text-fg-subtle text-xs tnum">{filtered.length} / {enriched.length} 件</span>
-          {read_only ? (
+          {readOnly ? (
             <span className="text-[12px] uppercase tracking-wider bg-surface-3 text-fg-subtle px-2 py-1 rounded font-mono">閲覧専用</span>
           ) : (
             <button
@@ -211,10 +212,10 @@ export function SubscriptionsPage() {
       <HealthCard summary={healthSummary} />
 
       {/* Grok 取込経路 (feed 以外のソース): 通常は 1 行サマリ、詳細は Drawer (2026-08-15) */}
-      <GrokHubCard readOnly={read_only} />
+      <GrokHubCard readOnly={readOnly} />
 
       {/* Phase D: Bulk action toolbar — selected > 0 で出現 (readonly では非表示) */}
-      {!read_only && selected.size > 0 && (
+      {!readOnly && selected.size > 0 && (
         <div className="sticky top-12 z-30 bg-critical-soft border border-critical/40 rounded-md p-2.5 flex flex-wrap items-center gap-2">
           <span className="text-sm text-fg font-semibold inline-flex items-center gap-1">
             <Check className="h-3.5 w-3.5" /> {selected.size} 件選択中
@@ -341,7 +342,7 @@ export function SubscriptionsPage() {
                 <thead className={THEAD}>
                   <tr>
                     <th className="px-2 py-2 w-8">
-                      {!read_only && (
+                      {!readOnly && (
                         <input
                           type="checkbox"
                           checked={items.length > 0 && items.every((f) => selected.has(f.feed_id))}
@@ -388,7 +389,7 @@ export function SubscriptionsPage() {
                         onClick={() => setOpen(f)}
                       >
                         <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
-                          {!read_only && (
+                          {!readOnly && (
                             <input
                               type="checkbox"
                               checked={isChecked}
@@ -409,7 +410,7 @@ export function SubscriptionsPage() {
                         <td className="px-3 py-2 hidden md:table-cell" onClick={(e) => e.stopPropagation()}>
                           <ReliabilitySelect
                             value={f.reliability_tier ?? "news"}
-                            disabled={read_only}
+                            disabled={readOnly}
                             onChange={(tier) =>
                               reliabilityMut.mutate({ feed_url: f.url, title: f.title, tier })
                             }
@@ -458,7 +459,7 @@ export function SubscriptionsPage() {
               setOpen(null);
               openSourceWizard(url, { feedId, title, folder });
             }}
-            readOnly={read_only}
+            readOnly={readOnly}
             onDeleted={() => {
               setOpen(null);
               qc.invalidateQueries({ queryKey: ["subscriptions"] });
@@ -468,7 +469,7 @@ export function SubscriptionsPage() {
       )}
 
       {/* Phase F: 統合 Source wizard (readonly では非表示 = write 不可) */}
-      {!read_only && (
+      {!readOnly && (
         <AddSourceWizardV2
           isOpen={sourceWizardOpen}
           onClose={() => {

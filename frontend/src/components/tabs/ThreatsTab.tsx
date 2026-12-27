@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import { pagesApi } from "../../api/pages";
 import { useFilters } from "../../state/filters";
-import { useRuntimeFlags } from "../../hooks/useRuntimeFlags";
+import { useCapability } from "../../hooks/useCapability";
 import type { ActorBrief, ActorThreat } from "../../api/types";
 import { Drawer } from "../Drawer";
 import { ActorDetail as DictActorCard } from "../../pages/actors/ActorDetail";
@@ -23,7 +23,7 @@ import { QueryError } from "../QueryState";
 // getActors は react-query で辞書ページと共有キャッシュ。actor 未収載なら案内を出す。
 function DictionaryCardLoader({ actorId, onClose }: { actorId: string; onClose: () => void }) {
   const qc = useQueryClient();
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
   const { data, isLoading } = useQuery({ queryKey: ["actors"], queryFn: () => pagesApi.getActors() });
   if (isLoading) return <div className="text-fg-muted text-sm">読み込み中…</div>;
   const record = data?.actors.find((a) => a.id === actorId);
@@ -31,7 +31,9 @@ function DictionaryCardLoader({ actorId, onClose }: { actorId: string; onClose: 
     return (
       <div className="text-fg-muted text-sm space-y-2">
         <p className="m-0">このアクターは辞書に未収載です。</p>
-        <a href="/app/intel/threats?mode=table" className="text-accent-hover">アクター辞書を開く ↗</a>
+        {cap.canSeeOpsPages && (
+          <a href="/app/intel/threats?mode=table" className="text-accent-hover">アクター辞書を開く ↗</a>
+        )}
       </div>
     );
   }
@@ -39,7 +41,7 @@ function DictionaryCardLoader({ actorId, onClose }: { actorId: string; onClose: 
     <DictActorCard
       actor={record}
       families={data?.families ?? []}
-      readOnly={read_only}
+      readOnly={!cap.canWrite}
       onSaved={() => {
         qc.invalidateQueries({ queryKey: ["actors"] });
         onClose();

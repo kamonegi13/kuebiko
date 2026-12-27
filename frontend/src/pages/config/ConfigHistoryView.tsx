@@ -6,7 +6,7 @@ import { formatJst } from "../../utils/date";
 
 // 運用 config (routing/channels/source_quality/pir 等) の変更履歴 + 任意版への巻き戻し。
 // SSoT は DB (config_store)。旧 /app/config-history 専用ページを設定タブへ統合 (2026-07-26
-// ナビ整理 P1) — ConfigPage は read_only 時にタブ自体を出さないため、この view は
+// ナビ整理 P1) — 閲覧専用では保存できないため、この view は
 // full instance でのみ描画される (server 側 READ_ONLY middleware も二重防御)。
 export function ConfigHistoryView() {
   const qc = useQueryClient();

@@ -6,7 +6,7 @@ import { matchListsApi, type MatchList } from "../../api/matchLists";
 // 語彙拡張② user 定義マッチリストの管理。運用者が「名前付きキーワード集合」を
 // コードなしで定義し、配信ルールの keyword_list 条件から参照できるようにする。
 // 旧 /app/match-lists 専用ページを設定タブへ統合 (2026-07-26 ナビ整理 P3) —
-// ConfigPage は read_only 時にタブ自体を出さないため full instance でのみ描画される。
+// 閲覧専用では保存できないため full instance でのみ描画される。
 // 履歴/巻き戻しは「変更履歴」タブ (key=match_lists) 側。
 export function MatchListsView({ onOpenHistory }: { onOpenHistory?: () => void }) {
   const qc = useQueryClient();

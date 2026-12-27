@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Pencil } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pagesApi } from "../../../api/pages";
-import { useRuntimeFlags } from "../../../hooks/useRuntimeFlags";
+import { useCapability } from "../../../hooks/useCapability";
 import { formatJstShort } from "../../../utils/date";
 import { useChannelMeta } from "../../channel";
 import { vocabLabel } from "../../../hooks/useVocab";
@@ -117,7 +117,7 @@ export function EditorialView({ actorFilter }: EditorialViewProps = {}) {
 }
 
 function ReviewRow({ article: a, stances, qc }: { article: import("../../../api/pages").EditorialArticle; stances: string[]; qc: ReturnType<typeof useQueryClient> }) {
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
   const chMeta = useChannelMeta();
   const [corrected, setCorrected] = useState(a.review?.corrected_stance || a.stance);
   const [comment, setComment] = useState(a.review?.comment || "");
@@ -135,7 +135,7 @@ function ReviewRow({ article: a, stances, qc }: { article: import("../../../api/
       <td className="px-4 py-2"><StanceBadge stance={a.stance} /></td>
       <td className="px-4 py-2">
         {a.review && <div className="text-fg-subtle text-[12px] mb-1 inline-flex items-center gap-1"><Pencil className="h-3.5 w-3.5" /><strong>{vocabLabel("stance", a.review.corrected_stance)}</strong>{a.review.comment && ` — ${a.review.comment.slice(0, 30)}`}</div>}
-        {!read_only && (
+        {cap.canWrite && (
           <div className="flex gap-1 items-center">
             <select value={corrected} onChange={(e) => setCorrected(e.target.value)} className="bg-surface-2 border border-border-subtle rounded px-1.5 py-0.5 text-xs">
               {stances.map((s) => <option key={s} value={s}>{vocabLabel("stance", s)}</option>)}

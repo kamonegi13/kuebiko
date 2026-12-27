@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { newsViewsApi } from "../../api/newsViews";
-import { useRuntimeFlags } from "../../hooks/useRuntimeFlags";
+import { useCapability } from "../../hooks/useCapability";
 import { isUserViewId, slugifyViewId, type NewsFilters, type NewsView } from "./views";
 
 const MIRROR = import.meta.env.VITE_MIRROR === "1";
@@ -61,11 +61,10 @@ export interface UseNewsViewsResult {
 }
 
 export function useNewsViews(): UseNewsViewsResult {
-  const flags = useRuntimeFlags();
-  // 写しはサーバ API を持たない。公開 read-only instance (ops ビルドだが READ_ONLY=1) は
-  // API はあるが news_views の PUT を遠隔許可していないため常に 403 — どちらも
-  // 「この端末の localStorage」に倒す (事前判定。PUT 失敗時のフォールバックは別に持つ)。
-  const forceLocal = MIRROR || flags.read_only;
+  const cap = useCapability();
+  // 写しや閲覧専用 instance (canWrite=false) では「この端末の localStorage」に倒す
+  // (事前判定。PUT 失敗時のフォールバックは別に持つ)。
+  const forceLocal = MIRROR || !cap.canWrite;
 
   const [localViews, setLocalViews] = useState<NewsView[]>(() => readLocal());
   const [notice, setNotice] = useState<string | null>(null);

@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, Check, CheckCircle2, Clock, Loader2, PauseCircle } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { pageContainer, PageHeader } from "../components/Page";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import {
   listJobs, rescheduleJob, toggleJob,
   type JobView,
@@ -140,11 +140,11 @@ function FleetHealthSummary({ health }: { health: FleetHealth }) {
 // ---- page ---------------------------------------------------------------
 export function JobsConsolePage() {
   const qc = useQueryClient();
-  const flags = useRuntimeFlags();
-  const read_only = flags.read_only;
+  const cap = useCapability();
+  const readOnly = !cap.canWrite;
   // Tier1 (Cloudflare Access 認証済み): 公開 instance でも即時実行だけは可能。
   // 実行主体は full instance (proxy) なので、こちらの scheduler 不在は関係ない。
-  const canRun = !read_only || flags.authenticated;
+  const canRun = cap.canRunJobs;
   const { data, isLoading, isError, error } = useQuery({
     queryKey: JOBS_QUERY_KEY,
     queryFn: () => listJobs(),
@@ -206,9 +206,9 @@ export function JobsConsolePage() {
   return (
     <div className={`${pageContainer("wide")} space-y-4`}>
       <PageHeader
-        title={read_only ? "ジョブ管理 (閲覧専用)" : "ジョブ管理"}
+        title={readOnly ? "ジョブ管理 (閲覧専用)" : "ジョブ管理"}
         subtitle={
-          read_only
+          readOnly
             ? canRun
               ? "認証済み。即時実行のみ可能です (ON/OFF・再スケジュールはローカル画面から)。"
               : "閲覧専用モード。ON/OFF・再スケジュール・即時実行は無効化されています。"
@@ -273,7 +273,7 @@ export function JobsConsolePage() {
       {data && (
         <JobTimeline
           jobs={timelineJobs}
-          readOnly={read_only}
+          readOnly={readOnly}
           schedulerAvailable={data.scheduler_available}
           selectedJobId={selectedJob?.chain_id ?? resolvedSelectedId}
           onSelectJob={setSelectedJobId}
@@ -288,9 +288,9 @@ export function JobsConsolePage() {
           job={selectedJob}
           allJobs={data.jobs}
           onSelectJob={setSelectedJobId}
-          readOnly={read_only}
+          readOnly={readOnly}
           canRun={canRun}
-          runAvailable={read_only ? flags.authenticated : data.scheduler_available}
+          runAvailable={readOnly ? cap.canRunJobs : data.scheduler_available}
           togglePending={toggleMut.isPending && toggleMut.variables?.id === selectedJob?.id}
           onToggle={(next) => selectedJob && requestToggle(selectedJob, next)}
           onChanged={invalidate}

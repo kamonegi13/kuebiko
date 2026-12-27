@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Eye, Info } from "lucide-react";
 import { pageContainer } from "../components/Page";
 import { pirApi, type PirListItem } from "../api/pir";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { formatJstShort } from "../utils/date";
 import { sirHref } from "../utils/intelNav";
 import { vocabLabel } from "../hooks/useVocab";
@@ -20,7 +20,7 @@ function importanceOrAuto(v: string): string {
 }
 
 export function PirListPage({ onSelectPir }: { onSelectPir?: (pirId: string) => void } = {}) {
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
   const { data, isLoading } = useQuery({
     queryKey: ["pir-list"],
     queryFn: () => pirApi.list(),
@@ -36,7 +36,7 @@ export function PirListPage({ onSelectPir }: { onSelectPir?: (pirId: string) => 
         <h2 className="m-0 text-xl font-bold text-fg tracking-tight">SIR (収集要求)</h2>
         <div className="flex items-center gap-2">
           <span className="text-fg-subtle text-xs">{items.length} SIRs · 60s 自動更新</span>
-          {!read_only && (
+          {cap.canWrite && (
             <a
               href="/app/config#sir"
               className="bg-surface-2 border border-border-subtle hover:bg-surface-3 text-fg rounded px-3 py-1.5 text-xs font-semibold no-underline"
@@ -63,7 +63,7 @@ export function PirListPage({ onSelectPir }: { onSelectPir?: (pirId: string) => 
       {!isLoading && items.length === 0 && (
         <div className="bg-surface-1 border border-dashed border-border-default rounded-lg p-10 text-center text-fg-muted">
           <p className="m-0">まだ SIR がありません。</p>
-          {!read_only && (
+          {cap.canWrite && (
             <p className="m-0 mt-2">
               <a href="/app/config#sir" className="text-accent hover:underline">設定で SIR を作成する</a>
             </p>

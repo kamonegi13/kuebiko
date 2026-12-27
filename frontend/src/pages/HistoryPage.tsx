@@ -9,7 +9,7 @@ import { pagesApi, type HistoryArticle } from "../api/pages";
 import { StatusBadge } from "./DashboardPage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { formatJst, formatJstCompact } from "../utils/date";
-import { useRuntimeFlags } from "../hooks/useRuntimeFlags";
+import { useCapability } from "../hooks/useCapability";
 import { Drawer } from "../components/Drawer";
 import { useChannelMeta, useChannels } from "../components/channel";
 import { vocabLabel } from "../hooks/useVocab";
@@ -19,7 +19,7 @@ const PAGE_SIZE = 30;
 
 export function HistoryPage() {
   const qc = useQueryClient();
-  const { read_only } = useRuntimeFlags();
+  const cap = useCapability();
   const chMeta = useChannelMeta();
   const channels = useChannels();
   const [importance, setImportance] = useState("");
@@ -116,7 +116,7 @@ export function HistoryPage() {
           </Chip>
         ))}
         <span className="ml-auto" />
-        {!read_only && (
+        {cap.canWrite && (
           <button
             onClick={() => { if (confirm("30 日より古いログを削除します。記事は保持されます。よろしいですか?")) purge.mutate(30); }}
             className="inline-flex items-center gap-1 bg-surface-2 border border-border-default hover:bg-critical-soft hover:border-critical hover:text-critical text-fg-muted text-xs px-2.5 py-1 rounded transition-colors"
@@ -155,7 +155,7 @@ export function HistoryPage() {
                 <td className={`px-4 py-2 text-right tnum hidden sm:table-cell ${r.error_count > 0 ? "text-critical" : "text-fg-subtle"}`}>{r.error_count}</td>
                 <td className="px-4 py-2 text-fg-subtle text-xs hidden sm:table-cell">{formatJst(r.started_at)}</td>
                 <td className="px-4 py-2 text-center hidden sm:table-cell">
-                  {!read_only && r.status !== "running" && (
+                  {cap.canWrite && r.status !== "running" && (
                     <button
                       onClick={() => { if (confirm(`run #${r.id} を削除します。よろしいですか?`)) del.mutate(r.id); }}
                       className="inline-flex text-fg-subtle hover:text-critical text-xs"
