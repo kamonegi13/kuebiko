@@ -140,7 +140,7 @@ docker compose logs kuebiko | jq 'select(.event=="pipeline_complete")'
 docker compose logs kuebiko | jq 'select(.event=="ollama_response") | {duration: .duration_seconds, tokens: .output_tokens}'
 ```
 
-履歴の検索性は **SQLite (`data/run_history.db`)** で確保。Web UI の `/history` タブから閲覧。
+履歴の検索性は **PostgreSQL (`postgres` コンテナ、named volume `kuebiko_pgdata`)** で確保。Web UI の `/history` タブから閲覧。
 
 ---
 
@@ -433,3 +433,23 @@ tail -f data/host_watchdog/watchdog.log                           # ログ
 復旧は `orbctl restart` → 効かなければ `vmgr` helper 再生成 + `orbctl start` の順
 (2026-07-10 に唯一効いた手順)。**docker が無応答 = パイプラインも動いていない**ので、
 復旧によって失う in-flight 処理は無い。正常時は完全に無音 (ログも書かない)。
+
+---
+
+## 13. 内蔵ディスクが壊れたときの復旧手順 (M5)
+
+内蔵ディスクの故障や新しい Mac への載せ替え時は、以下の 13 ステップを上から順に実施する。
+
+1. 新しい Mac に OrbStack、Ollama、uv、git、age を入れる。OrbStack のメモリを 16 GB、ログイン時起動を有効にする。
+2. Time Machine または外部の保存先から `Backups/kuebiko` を取り出す。秘密鍵をパスワード管理ツールから取り出す。
+3. `git clone` を同じパスへ作成する。`daily/<日付>/manifest.json` の `git_head` を確認する。
+4. `age -d -i <鍵> secrets.tar.age | tar -x -C <repo>` を実行する。`small.tar.age` も同様に展開する。
+5. モデルを復元する: `DEST/models` を `<home>/.ollama/models` へ写す。`ollama list` で常駐 2 本と埋め込みモデルを確認する。無ければ週次の Modelfile と学習成果から作り直す。
+6. `scripts/install_ollama_env_launchagent.sh` を実行して Ollama の環境設定を固定する。
+7. `docker compose up -d postgres` だけを起動する (アプリを先に起動すると空の DB に初期値が入るため)。
+8. `scripts/restore_db.sh <復号した dump> --no-safety-dump` を実行して DB を復元する。
+9. 週次の `data.tar.gz.age` を復号して `<repo>` 配下へ展開する。
+10. `scripts/deploy_app.sh --ignore-window` でアプリをビルド・起動する。
+11. すべての `scripts/install_*_launchagent.sh` を実行する。
+12. Grok の再ログイン、Cloudflare の tunnel と Access の確認、Claude の token の確認を行う。
+13. `scripts/deploy_app.sh --check`、`scripts/restore_rehearsal.sh`、`scripts/offsite_backup.sh --force` がすべて終了コード 0 であることを確認する。
