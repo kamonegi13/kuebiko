@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from src.cti.category_scopes import CYBER_THREAT_SCOPE
+from src.cti.vocab_sets import ADVERSARY_NATIONS
 from src.storage.event_time import (
     anchor_ts,
     classify_event_date,
@@ -52,7 +53,7 @@ _TOP_SECTORS = 8
 _CYBER_CATS: tuple[str, ...] = CYBER_THREAT_SCOPE
 
 # セレクタの役割グループ: 敵対 (防衛 CTI 中核) / 同盟 (actor 辞書に居るが敵対でない) / その他。
-_ADVERSARY_NATIONS = frozenset({"cn", "ru", "kp", "ir"})
+_ADVERSARY_NATIONS = ADVERSARY_NATIONS
 
 
 def _nation_role(iso: str, actor_nations: set[str]) -> str:

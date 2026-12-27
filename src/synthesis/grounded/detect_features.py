@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from src.cti.japan_relevance import is_japan_targeted_row
 from src.cti.severity_axes import AXIS_FEATURE_NAMES, axis_feature_vector
+from src.cti.vocab_sets import ADVERSARY_NATION_ORDER
 from src.eventnews.event_kind import KINDS
 
 CATEGORIES: tuple[str, ...] = (
@@ -52,13 +53,13 @@ ENTITY_TYPES: tuple[str, ...] = (
 )
 #: 関与国 (involved_country) のうち任務上の主敵 + 日本。entity_counts に ``country:<ISO>`` で渡す
 #: (2026-09-17 バックテストで国家系 (イラン / 北朝鮮) の事象を ML が落としていた対策)
-NATION_FLAGS: tuple[str, ...] = ("CN", "RU", "KP", "IR", "JP")
+NATION_FLAGS: tuple[str, ...] = (*(n.upper() for n in ADVERSARY_NATION_ORDER), "JP")
 #: **アクターの国家帰属** (辞書 actor_aliases.yaml の nation)。
 #: entity_counts に ``actor_nation:<iso>`` で渡す。
 #: 2026-09-19: LLM だけが開設した 14 件は bluenoroff / famous_chollima / mustang_panda など
 #: **名前のついた国家系アクター**を見ていた。既存の n_actor (個数) では「どの国のアクターか」が
 #: 写らず ML は 0.73 前後に置いていた。LLM の視点を決定論で特徴量へ移す (SYNTHESIS §52)
-ACTOR_NATIONS: tuple[str, ...] = ("cn", "ru", "kp", "ir")
+ACTOR_NATIONS: tuple[str, ...] = ADVERSARY_NATION_ORDER
 #: 辞書に載っている既知アクターが 1 件でも居るか (無名の犯罪グループと区別する)
 KNOWN_ACTOR_KEY = "actor_known"
 IMPORTANCE_ORD: Mapping[str, float] = {"low": 0.0, "medium": 1.0, "high": 2.0}

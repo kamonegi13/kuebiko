@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from src.cti.nisc_sectors import NON_CI_CANONICALS
+from src.cti.vocab_sets import WATCHED_NATIONS as WATCHED_NATIONS
 from src.logging_config import get_logger
 from src.tools import env
 
@@ -67,8 +68,7 @@ Severity = Literal["S3", "S2", "S1"]
 StrategicWeight = Literal["heavy", "moderate", "light"]
 JapanRelation = Literal["targeted", "affected", "mentioned", "none"]
 
-#: 注視国 (関与国の ISO)。関連性と戦略上の重みの両方で使う
-WATCHED_NATIONS: frozenset[str] = frozenset({"CN", "RU", "KP", "IR"})
+#: 注視国 (関与国の ISO)。SSoT は src.cti.vocab_sets.WATCHED_NATIONS。
 
 #: ``derive_severity()`` / ``_vuln_severity()`` / ``_incident_severity()`` が返しうる
 #: ``severity_basis`` の全値 (M3b 段1、2026-10-10)。routing の新 property (``severity_basis``)

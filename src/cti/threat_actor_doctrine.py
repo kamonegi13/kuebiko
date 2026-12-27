@@ -19,9 +19,10 @@ from collections.abc import Iterable
 from typing import Protocol
 
 from src.cti.alliance import allied_nations
+from src.cti.vocab_sets import ADVERSARY_NATIONS
 
 # 敵性国家 (この tool の CTI mission = 中朝露イランを主敵とする)。同盟国は本レンズ対象外。
-STATE_NATIONS: frozenset[str] = frozenset({"cn", "ru", "kp", "ir"})
+STATE_NATIONS: frozenset[str] = ADVERSARY_NATIONS
 
 # 同盟・同志国 (ミッション脅威評価の被害国重み付け用)。ミッション接地: 日米同盟 +
 # Five Eyes + 準同盟/地域パートナー (韓台比)。網羅リストではない — 欧州の政府/防衛

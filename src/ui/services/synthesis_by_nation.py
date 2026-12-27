@@ -24,11 +24,13 @@ from typing import Any
 
 from src.assessment.standing import STANDING_SEEDS
 from src.cti.threat_actor_doctrine import STATE_NATIONS
+from src.cti.vocab_sets import ADVERSARY_NATIONS
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
 
 FOCUS_ORDER: tuple[str, ...] = ("cn", "kp", "ru", "ir")
+assert frozenset(FOCUS_ORDER) == ADVERSARY_NATIONS
 _NATION_META: dict[str, tuple[str, str]] = {
     "cn": ("CN", "中国"),
     "kp": ("KP", "北朝鮮"),

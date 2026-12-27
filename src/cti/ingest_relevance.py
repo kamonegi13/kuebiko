@@ -28,13 +28,12 @@ from src.cti.actor_normalizer import load_actor_aliases
 from src.cti.importance_v2 import RELEVANCE_CORE_SIRS
 from src.cti.keyword_match import keyword_in_text
 from src.cti.nation_gazetteer import nations_in_text
+from src.cti.vocab_sets import WATCHED_NATIONS as WATCHED_NATIONS
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
 
-#: 注視国 (ISO 3166-1 alpha-2)。CLAUDE.md §4 の中華系 LLM 禁止とは別論点 —
-#: ここは CTI の監視対象国の意味 (PIR の pir_china_apt 等と同じ対象)。
-WATCHED_NATIONS: frozenset[str] = frozenset({"CN", "RU", "KP", "IR"})
+#: 注視国 (ISO 3166-1 alpha-2)。SSoT は src.cti.vocab_sets.WATCHED_NATIONS。
 
 JAPAN_ISO = "JP"
 

@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from src.cti.vocab_sets import ADVERSARY_NATIONS
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 from src.tools.embedding_client import EmbeddingClient
@@ -49,6 +50,7 @@ _STATS_GROUPS: dict[str, str] = {
     "intent": "socio_political_intent",
 }
 _NATIONS = ("cn", "kp", "ru", "ir")
+assert frozenset(_NATIONS) == ADVERSARY_NATIONS
 
 
 @dataclass(frozen=True)

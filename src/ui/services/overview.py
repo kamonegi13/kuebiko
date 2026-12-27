@@ -25,6 +25,7 @@ from src.cti.japan_relevance import (
     JAPAN_WATCH_CHANNEL,
     is_japan_targeted_row,
 )
+from src.cti.vocab_sets import ADVERSARY_NATION_ORDER
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
@@ -61,7 +62,7 @@ _REGION_LABELS: dict[str, str] = dict(_REGION_MAP.values())
 # actor nation コード → 表示ラベル (SSoT = diamond_model.NATION_LABELS_JA、M3 複製解消)。
 _NATION_LABELS: dict[str, str] = NATION_LABELS_JA
 # 概観で前面化する敵対国籍 (防衛 CTI ドクトリン中核)。
-_ADVERSARY_NATIONS = ("cn", "ru", "kp", "ir")
+_ADVERSARY_NATIONS = ADVERSARY_NATION_ORDER
 
 # セクター未付与の noise (KPI を濁すので標的セクター集計から除外)。
 # multi_sector は「複数業種が同時被害」の meta-category であり「どの業種が標的か」の

@@ -15,9 +15,10 @@ docs/body_extraction_and_entity_integrity_redesign.md §5 (D1)。
 from __future__ import annotations
 
 from src.cti.actor_normalizer import load_actor_aliases
+from src.cti.vocab_sets import ADVERSARY_NATIONS
 
-# 敵性国家 (これらの state_organ は正当な攻撃主体 = 除外しない)。situation/overview と同一集合。
-_ADVERSARY_NATIONS: frozenset[str] = frozenset({"cn", "ru", "kp", "ir"})
+# 敵性国家 (これらの state_organ は正当な攻撃主体 = 除外しない)。SSoT は vocab_sets。
+_ADVERSARY_NATIONS: frozenset[str] = ADVERSARY_NATIONS
 
 
 def reporter_org_actor_ids() -> frozenset[str]:
