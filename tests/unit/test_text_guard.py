@@ -52,10 +52,9 @@ def test_render_schema_has_no_string_max_length() -> None:
     同じ入力で 上限あり 2/2 暴走・なし 0/2)。上限は生成後に決定論で切る。"""
     import json
 
-    from src.synthesis.grounded.render import _WireSections, _WireSectionsCoT
+    from src.synthesis.grounded.render import _WireSections
 
-    for model in (_WireSections, _WireSectionsCoT):
-        assert "maxLength" not in json.dumps(model.model_json_schema())
+    assert "maxLength" not in json.dumps(_WireSections.model_json_schema())
 
 
 def test_runaway_without_repetition_is_truncated() -> None:

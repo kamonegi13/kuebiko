@@ -209,22 +209,6 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
         "指示散文 (blocks) は DB 所有でプロンプトタブから編集 (層分け 7〜12 本目 2026-08-20)。"
         "seed 合成 = legacy .j2 と byte 一致が golden 不変量",
     ),
-    "prompts/synthesis/render.j2": FileInfo(
-        "状況総括 (synthesis)",
-        "narrative 射影",
-        "canonical estimate から報告 narrative への射影 (状態中心アーキテクチャの出力側)。"
-        "**構造化編集が有効なため本ファイルは rollback 用の据置コピー** "
-        "(実際の指示散文はプロンプトタブの骨格 + block 編集 (プロンプト id は synthesis_render)、"
-        "層分け 7〜12 本目 2026-08-20)",
-    ),
-    "prompts/synthesis/render_skeleton.j2": FileInfo(
-        "状況総括 (synthesis)",
-        "narrative 射影の骨格 (code 所有)",
-        "render (プロンプト id: synthesis_render) の Jinja データ注入部 "
-        "(moved/standing/pir_rollup/relation_lines のループ、headline_mode 分岐) + block マーカー。"
-        "指示散文 (blocks) は DB 所有でプロンプトタブから編集 (層分け 7〜12 本目 2026-08-20)。"
-        "seed 合成 = legacy .j2 と byte 一致が golden 不変量",
-    ),
     "prompts/spotlight/pir_spotlight.j2": FileInfo(
         "Spotlight",
         "PIR Spotlight",
@@ -513,12 +497,6 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "プロンプト",
         "対称 adversarial 検証の編集層 (blocks)",
         "adversarial の指示散文 (初回 seed 専用 — runtime SSoT は DB、"
-        "UI 編集はプロンプトタブ。層分け 7〜12 本目 2026-08-20)",
-    ),
-    "config/prompts/synthesis_render_rubric.yaml": FileInfo(
-        "プロンプト",
-        "narrative 射影の編集層 (blocks)",
-        "render (プロンプト id: synthesis_render) の指示散文 (初回 seed 専用 — runtime SSoT は DB、"
         "UI 編集はプロンプトタブ。層分け 7〜12 本目 2026-08-20)",
     ),
     "config/prompts/ioc_llm_verifier_rubric.yaml": FileInfo(

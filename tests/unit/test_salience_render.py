@@ -13,7 +13,6 @@ import pytest
 from src.assessment.salience import pick_headline, rank_judgments, salience
 from src.synthesis.grounded.estimate import Estimate, KeyJudgment
 from src.synthesis.grounded.render import (
-    _llm_sections,
     _pir_rollup,
     _WireSections,
     build_render_plan,
@@ -218,16 +217,13 @@ class TestRenderSections:
                 _j(id="s-standing", claim="継続中の情勢", delta_type="no_change"),
             ),
         )
-        llm = FakeLLM()
         plan = build_render_plan(est=est, period_label="L")
-        out = await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
-        assert out.headline == _OK_HEADLINE
         # headline 対象はコード指名 (moved の salience 最上位)
-        assert "headline 対象判定" in llm.last_prompt
-        assert "[s-moved]" in llm.last_prompt
-        assert "【拡大】" in llm.last_prompt
-        assert "【継続】継続中の情勢" in llm.last_prompt
-        assert "発火した監視指標: 新たな被害公表" in llm.last_prompt
+        assert "headline 対象判定" in plan.prompt
+        assert "[s-moved]" in plan.prompt
+        assert "【拡大】" in plan.prompt
+        assert "【継続】継続中の情勢" in plan.prompt
+        assert "発火した監視指標: 新たな被害公表" in plan.prompt
 
     @pytest.mark.asyncio
     async def test_legacy_estimate_without_delta_renders_as_standing(self) -> None:
@@ -238,11 +234,8 @@ class TestRenderSections:
             period_end=datetime.now(UTC),
             judgments=(_j(id="j1", claim="旧経路の判定"),),
         )
-        llm = FakeLLM()
         plan = build_render_plan(est=est, period_label="L")
-        out = await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
-        assert out.headline == _OK_HEADLINE
-        assert "(本期間に変化した判定なし)" in llm.last_prompt
+        assert "(本期間に変化した判定なし)" in plan.prompt
 
 
 def _daily(*judgments: KeyJudgment) -> Estimate:
@@ -326,31 +319,22 @@ class TestQuietRepeatSuppression:
 class TestHeadlineContract:
     """headline の書式モードはコードが決定論指名する (moved/quiet/plain)。"""
 
-    @pytest.mark.asyncio
-    async def test_moved_mode_demands_change_language(self) -> None:
+    def test_moved_mode_demands_change_language(self) -> None:
         est = _daily(_j(id="a", delta_type="escalated"))
         plan = build_render_plan(est=est, period_label="L")
-        llm = FakeLLM()
-        await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
-        assert "変化種別が分かる自然な日本語" in llm.last_prompt
+        assert "変化の種別が分かる自然な日本語" in plan.prompt
 
-    @pytest.mark.asyncio
-    async def test_quiet_mode_when_nothing_moved(self) -> None:
+    def test_quiet_mode_when_nothing_moved(self) -> None:
         # 静穏日: 「変化なし」の正直報告を headline にも構造適用 (変化を創作させない)
         est = _daily(_j(id="a", delta_type="no_change"))
         plan = build_render_plan(est=est, period_label="L")
-        llm = FakeLLM()
-        await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
-        assert "変化を創作しない" in llm.last_prompt
+        assert "変化を創作しない" in plan.prompt
 
-    @pytest.mark.asyncio
-    async def test_plain_mode_for_legacy_estimate_without_delta(self) -> None:
+    def test_plain_mode_for_legacy_estimate_without_delta(self) -> None:
         # rollback 経路 (delta 未追跡): 「変化なし」と偽らず、変化に言及しない書式
         est = _daily(_j(id="a"))
         plan = build_render_plan(est=est, period_label="L")
-        llm = FakeLLM()
-        await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
-        assert "変化情報が供給されていない" in llm.last_prompt
+        assert "変化 (新規 / 拡大 等) には言及しない" in plan.prompt
 
 
 def test_template_renders_without_headline_mode_variable() -> None:
@@ -362,7 +346,7 @@ def test_template_renders_without_headline_mode_variable() -> None:
     from src.synthesis.grounded.passes import _render
 
     prompt = _render(
-        "synthesis/render.j2",
+        "synthesis/render_v9.j2",
         period_label="L",
         headline_id="a",
         headline_view=None,
@@ -371,7 +355,7 @@ def test_template_renders_without_headline_mode_variable() -> None:
         pir_rollup=[],
         relation_lines=[],
     )
-    assert "変化種別が分かる自然な日本語" in prompt
+    assert "変化の種別が分かる自然な日本語" in prompt
 
 
 class TestHeadlineGuard:
@@ -510,21 +494,13 @@ class TestEpistemicWeight:
         assert head is not None and head.id == "m"
 
 
-@pytest.mark.asyncio
-async def test_headline_contract_prohibits_process_and_audit_language() -> None:
-    """2026-07-05 実測病理の回帰固定: headline は世界について書く。
-
-    「新たに追跡を開始したが」(道具の運用) と「ソース本文がアクセス制限画面のみ〜
-    実証できない」(判定過程) が headline に出た — contract に禁止を明記する。
-    """
+def test_headline_contract_prohibits_process_and_audit_language() -> None:
+    """render_v9 は世界側の事実だけを書かせ、台帳の操作を書かせない。"""
     est = _daily(_j(id="a", delta_type="opened"))
     plan = build_render_plan(est=est, period_label="L")
-    llm = FakeLLM()
-    await _llm_sections(llm, plan, est, cot=False)  # type: ignore[arg-type]
-    assert "道具側の運用" in llm.last_prompt
-    assert "ソース品質" in llm.last_prompt
-    # 旧例示句 (プロセス言語) が contract から排除されていること
-    assert "新たに追跡を開始した" not in llm.last_prompt
+    assert "台帳の操作" in plan.prompt
+    assert "世界側の事実" in plan.prompt
+    assert "新たに追跡を開始した" not in plan.prompt
 
 
 def test_anchor_relations_are_not_fed_to_the_prompt() -> None:

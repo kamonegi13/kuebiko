@@ -29,7 +29,6 @@ _EXPECTED_SLOT_COUNT: dict[str, int] = {
     "nominate": 5,
     "detect_new": 5,
     "adversarial": 4,
-    "synthesis_render": 11,
 }
 
 # 各プロンプトの render 結果に必ず含まれるはずの block 由来テキスト (実証用の目印)。
@@ -42,7 +41,6 @@ _EXPECTED_RENDERED_MARKER: dict[str, str] = {
     "nominate": "重複・瑣末は統合。期間の重要事象を漏らさない。",
     "detect_new": "開かない判断も仕事",
     "adversarial": "証拠が leading を支持していれば素直に refutes_leading=false とする。",
-    "synthesis_render": "読みやすい状況総括に整形してください。",
 }
 
 
@@ -56,7 +54,7 @@ def _spec(prompt_id: str) -> PromptSpec:
 _PROMPT_IDS: tuple[str, ...] = tuple(_EXPECTED_SLOT_COUNT)
 
 
-_DB_REFRESHED_SEEDS: frozenset[str] = frozenset({"synthesis_render"})
+_DB_REFRESHED_SEEDS: frozenset[str] = frozenset()
 
 
 class TestGolden:

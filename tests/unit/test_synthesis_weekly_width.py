@@ -126,26 +126,6 @@ class TestImportanceDrivenWidth:
         assert plan.body_count == 15  # monthly の下限
         assert "【そのほかの動き" in plan.prompt
 
-    def test_output_budget_scales_with_the_period(self) -> None:
-        """文数指示は period 別 (判定が多い期間ほど総括も長い)。"""
-        daily = build_render_plan(est=_estimate((_judgment(1),), "daily"), period_label="L")
-        weekly = build_render_plan(est=_estimate((_judgment(1),), "weekly"), period_label="L")
-
-        assert "2-5 文" in daily.prompt
-        assert "3-8 文" in weekly.prompt
-
-    def test_weight_section_is_tied_to_the_judgment_count(self) -> None:
-        """「各セクション N 文」が「各判定 1-2 文」を握りつぶしていた矛盾の解消 (実測: weekly は
-        判定 92 件に対し weight_section が 9 文しか書かれていなかった)。
-
-        2026-11-20: weekly の本文は上限 12 になったので、30 件が本文に入る monthly で確かめる。"""
-        est = _estimate(tuple(_judgment(i) for i in range(30)), "monthly")
-
-        plan = build_render_plan(est=est, period_label="L")
-
-        assert "30 件すべて" in plan.prompt
-        assert "1 件あたり 1-2 文" in plan.prompt
-
     def test_short_weekly_has_no_list_or_count(self) -> None:
         """判定が少ない週は現行どおり (層分けの痕跡を出さない)。"""
         est = _estimate(tuple(_judgment(i) for i in range(5)))
@@ -153,7 +133,8 @@ class TestImportanceDrivenWidth:
         plan = build_render_plan(est=est, period_label="L")
 
         assert plan.prompt.count("根拠(要点)") == 5
-        assert "【そのほかの動き" not in plan.prompt
+        assert plan.listed_count == 0
+        assert "\n【そのほかの動き (一覧)】(" not in plan.prompt
         assert "ほかに変化した判定" not in plan.prompt
 
     def test_daily_keeps_count_only_behaviour(self) -> None:
@@ -163,7 +144,8 @@ class TestImportanceDrivenWidth:
         plan = build_render_plan(est=est, period_label="L")
 
         assert plan.prompt.count("根拠(要点)") == 12
-        assert "【そのほかの動き" not in plan.prompt
+        assert plan.listed_count == 0
+        assert "\n【そのほかの動き (一覧)】(" not in plan.prompt
         assert "8 件" in plan.prompt
 
 

@@ -15,13 +15,9 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
-import pytest
-
-from src.synthesis.grounded import render
 from src.synthesis.grounded.estimate import Estimate, EvidenceItem, HypothesisScore, KeyJudgment
 from src.synthesis.grounded.render import (
     _WireSections,
-    _WireSectionsCoT,
     build_render_plan,
 )
 
@@ -83,46 +79,6 @@ class TestSchemaRequired:
     def test_sections_schema_requires_every_property(self) -> None:
         schema = _WireSections.model_json_schema()
         assert sorted(schema["required"]) == sorted(schema["properties"])
-
-    def test_cot_schema_requires_every_property(self) -> None:
-        schema = _WireSectionsCoT.model_json_schema()
-        assert sorted(schema["required"]) == sorted(schema["properties"])
-
-    def test_analysis_notes_is_the_first_property(self) -> None:
-        """制約デコードは properties 順に生成する = 思考は本文より**前**でなければ意味がない。"""
-        assert list(_WireSectionsCoT.model_json_schema()["properties"])[0] == "analysis_notes"
-
-    def test_cot_schema_carries_the_same_sections(self) -> None:
-        base = set(_WireSections.model_json_schema()["properties"])
-        cot = set(_WireSectionsCoT.model_json_schema()["properties"])
-        assert cot - base == {"analysis_notes"}
-        assert base - cot == set()
-
-
-class TestPromptPlan:
-    def test_prompt_omits_cot_instruction_when_disabled(self) -> None:
-        plan = build_render_plan(est=_estimate(), period_label="L", cot_notes=False)
-        assert "analysis_notes" not in plan.prompt
-        assert plan.head is not None
-        assert plan.mode == "moved"
-
-    def test_prompt_includes_cot_instruction_when_enabled(self) -> None:
-        plan = build_render_plan(est=_estimate(), period_label="L", cot_notes=True)
-        assert "analysis_notes" in plan.prompt
-        assert "出典の上流依存" in plan.prompt
-
-
-class TestRenderSections:
-    @pytest.mark.asyncio
-    async def test_uses_cot_schema_always(self) -> None:
-        llm = RecordingLLM()
-        est = _estimate()
-        plan = build_render_plan(est=est, period_label="L", cot_notes=True)
-        out = await render._llm_sections(llm, plan, est, cot=True)  # type: ignore[arg-type]
-        assert llm.schema is _WireSectionsCoT
-        # 下流 (射影・保存) は CoT 欄を知らない = 返り値は常に _WireSections
-        assert type(out) is _WireSections
-        assert out.headline == _OK_HEADLINE
 
 
 class TestMovedWidthGuard:

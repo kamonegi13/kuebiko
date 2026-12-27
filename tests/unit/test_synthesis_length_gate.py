@@ -185,30 +185,3 @@ async def test_truncation_signal_decides_the_last_item(
         period_label=LABEL,
     )
     assert len(clauses.items) == kept
-
-
-class _LegacyCapLLM:
-    """旧経路: 上限に当たり、救済で後ろの節が空になった応答。"""
-
-    model = "fake"
-
-    async def generate_structured(self, prompt: str, schema: type, **_kw: Any) -> Any:
-        note_observed()
-        note_hit_cap()
-        return render_mod._WireSections(headline="見出し", weight_section="途中で切れ")
-
-
-@pytest.mark.asyncio
-async def test_legacy_truncation_falls_back_to_deterministic_sections() -> None:
-    est = estimate()
-    plan = build_render_plan(est=est, period_label=LABEL)
-    out = await render_mod._llm_sections(
-        _LegacyCapLLM(),  # type: ignore[arg-type]
-        plan,
-        est,
-        cot=False,
-    )
-
-    for name in ("headline", "weight_section", "cog_section", "pir_section"):
-        assert getattr(out, name).strip(), name  # 必須の節が埋まる
-    assert "途中で切れ" not in out.weight_section

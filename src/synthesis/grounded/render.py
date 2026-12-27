@@ -19,7 +19,6 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from src.logging_config import get_logger
-from src.ops.generation_inputs import record_generation_input
 from src.storage.repo_judgment_attrs import JudgmentAttrs
 from src.storage.run_history import StatusSynthesisRecord
 from src.synthesis.grounded.estimate import (
@@ -163,34 +162,6 @@ class _WireSections(BaseModel):
     """
 
     model_config = {"extra": "ignore"}
-    headline: str = ""
-    weight_section: str = ""
-    chain_section: str = ""
-    cog_section: str = ""
-    spillover_section: str = ""
-    pir_section: str = ""
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        return require_all_properties(dict(handler(core_schema)))
-
-
-class _WireSectionsCoT(BaseModel):
-    """CoT (analysis_notes) つき schema。``SYNTHESIS_COT_NOTES=1`` のときだけ使う。
-
-    ``analysis_notes`` を **先頭** に置くのが要件 — 制約デコードは schema の properties 順に
-    生成するため、思考を本文より後ろに置くと「書いた後の後付け」にしかならない。
-    ``_WireSections`` を継承しないのは pydantic が基底のフィールドを先に並べるためで、
-    欄の同一性は ``tests/unit/test_synthesis_cot_notes.py`` が固定する。
-
-    既定 OFF の理由: 本番 narrative を担う生徒は CoT を学習していない。教師収穫と、
-    CoT を学習した生徒の配備までは本番の出力形を変えない (下流は常に ``_WireSections``)。
-    """
-
-    model_config = {"extra": "ignore"}
-    analysis_notes: str = ""
     headline: str = ""
     weight_section: str = ""
     chain_section: str = ""
@@ -529,13 +500,9 @@ def build_render_plan(
     *,
     est: Estimate,
     period_label: str,
-    cot_notes: bool | None = None,
-    template: str = "synthesis/render.j2",
+    template: str = "synthesis/render_v9.j2",
 ) -> RenderPlan:
-    """Estimate から render プロンプトを組む (LLM 呼出なし)。
-
-    ``cot_notes`` 未指定時は env flag (``SYNTHESIS_COT_NOTES``) に従う。
-    """
+    """Estimate から render プロンプトを組む (LLM 呼出なし)。"""
     from src.assessment.salience import pick_headline, rank_judgments
 
     ranked = rank_judgments(est.judgments)
@@ -581,7 +548,6 @@ def build_render_plan(
             j.id for j in (*([head] if head else []), *moved, *moved_list, *standing)
         ),
         relation_lines=relation_lines,
-        cot_notes=True if cot_notes is None else cot_notes,
     )
     return RenderPlan(
         prompt=prompt,
@@ -613,7 +579,6 @@ def _render_prompt(
     standing_omitted: int,
     shown_ids: frozenset[str],
     relation_lines: Sequence[str],
-    cot_notes: bool,
 ) -> str:
     """render のプロンプトを描く。束に分けて書かせる形 (``slot_chunk``) と共有する。"""
     return _render(
@@ -631,7 +596,6 @@ def _render_prompt(
         standing_omitted=standing_omitted,
         pir_rollup=_pir_rollup(est.judgments, shown_ids=shown_ids),
         relation_lines=list(relation_lines),
-        cot_notes=cot_notes,
     )
 
 
@@ -680,47 +644,6 @@ def _collapse_runaway(sections: _WireSections, *, period_label: str) -> _WireSec
                 period=period_label,
             )
     return sections.model_copy(update=update) if update else sections
-
-
-async def _llm_sections(
-    llm: LLMClient, plan: RenderPlan, est: Estimate, *, cot: bool
-) -> _WireSections:
-    schema: type[_WireSections] | type[_WireSectionsCoT] = (
-        _WireSectionsCoT if cot else _WireSections
-    )
-    from src.tools.llm_truncation import watch_truncation
-
-    with watch_truncation() as probe:
-        raw = await llm.generate_structured(
-            plan.prompt,
-            schema,
-            temperature=_TEMPERATURE,
-            max_tokens=_MAX_TOKENS_BY_PERIOD.get(est.period_type, _MAX_TOKENS),
-            think=False,
-        )
-    if probe.truncated:
-        degraded = _degraded_if_on(plan, est)
-        if degraded is not None:
-            return degraded
-    if isinstance(raw, _WireSectionsCoT):
-        # 下流 (射影・保存・表示) は CoT 欄を知らない。長さだけ観測に残す
-        # (「欄は作ったが空だった」を後から数えられるようにする)。
-        _log.info("synthesis_cot_notes", chars=len(raw.analysis_notes.strip()))
-        return _WireSections.model_validate(raw.model_dump())
-    return raw
-
-
-def _degraded_if_on(plan: RenderPlan, est: Estimate) -> _WireSections:
-    """旧経路の出力が上限に当たったとき、部品なしの決定論の組み立てに倒す (常時 ON)。
-
-    救済された JSON は後ろの節が空のまま検証を通るため、作り直し (LLM の再試行はしない) で
-    6 節を埋める。
-    """
-    from src.synthesis.grounded.slot_render import WireJudgmentClauses, assemble_sections
-
-    _log.warning("synthesis_render_degraded", period_type=est.period_type)
-    sections, _ = assemble_sections(WireJudgmentClauses(), est=est, plan=plan, fit=True)
-    return sections
 
 
 async def _pattern_sections_if_on(
@@ -785,36 +708,20 @@ async def render_sections(
         return _WireSections(headline="本期間に確度ある主要判定は得られなかった。")
     from src.synthesis.grounded.slot_render import choose_sections  # n20 T5 (SLOT_RENDER)
 
-    cot = True
-    plan = build_render_plan(est=est, period_label=period_label, cot_notes=cot)
+    plan = build_render_plan(est=est, period_label=period_label)
     head, mode, ranked = plan.head, plan.mode, list(plan.ranked)
-    record_generation_input(
-        step="synthesis_render",
-        model=getattr(llm, "model", ""),
-        product_kind="synthesis_grounded_render",
-        product_id=f"{est.period_type}:{period_label}:render",
-        prompt_text=plan.prompt,
-        input_data=lambda: {
-            "estimate": estimate_to_dict(est),
-            "period_label": period_label,
-            "prev_headline_judgment_id": prev_headline_judgment_id,
-            "cot_notes": cot,
-            "mode": mode,
-            "head_id": head.id if head is not None else None,
-            "ranked_ids": [j.id for j in ranked],
-            "body_count": plan.body_count,
-            "listed_count": plan.listed_count,
-            "omitted_count": plan.omitted_count,
-        },
-    )
-    legacy = lambda: _llm_sections(llm, plan, est, cot=cot)  # noqa: E731
     patterned = await _pattern_sections_if_on(
         llm=llm, est=est, period_label=period_label, attrs=attrs, moved_questions=moved_questions
     )
     if patterned is not None:
         # パターン版の見出しは横断の文。単独判定の見出しの関門 (_guard_headline) は掛けない
         return _collapse_runaway(patterned, period_label=period_label)
-    sections = await choose_sections(llm=llm, est=est, period_label=period_label, legacy=legacy)
+    sections = await choose_sections(
+        llm=llm,
+        est=est,
+        period_label=period_label,
+        prev_headline_judgment_id=prev_headline_judgment_id,
+    )
     _log_missing_sections(sections, period_label=period_label)
     sections = _collapse_runaway(sections, period_label=period_label)
     sections = _guard_headline(sections, head, mode)

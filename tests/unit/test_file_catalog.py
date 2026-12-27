@@ -55,7 +55,8 @@ class TestCatalogCompleteness:
         # +eventnews/refine_v8.j2 (帰属の関門 step 2、EVENTNEWS_SUBJECT_SCHEMA、既定 0、11-16)。
         # +eventnews/refine_v9_slim.j2 / eventnews/discrepancy_check.j2
         # (EVENTNEWS_SPLIT_DISCREPANCY、既定 0、12-25)。
-        assert len(actual) == 39
+        # -synthesis/render.j2, synthesis/render_skeleton.j2 (LM-06: 旧 render 経路撤去、2026-12-28)
+        assert len(actual) == 37
         missing = actual - set(PROMPT_CATALOG)
         assert not missing, f"カタログ未登録のプロンプト: {sorted(missing)}"
 
@@ -86,7 +87,8 @@ class TestCatalogCompleteness:
         # +ioc_llm_verifier_rubric_v2 (s27 用の写し、2026-12-17)
         # -summarizer_rubric_v8r4/v8r5/v8r8 (FL-12: seed 更新に伴い削除、2026-12-28)
         # +data_registry.yaml (M10: 保存物の台帳、2026-12-28)
-        assert len(actual) == 38
+        # -synthesis_render_rubric.yaml (LM-06: 旧 render 経路撤去、2026-12-28)
+        assert len(actual) == 37
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 

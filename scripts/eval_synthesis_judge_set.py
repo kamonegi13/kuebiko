@@ -33,7 +33,6 @@ from src.synthesis.grounded.render import (  # noqa: E402
     _MAX_TOKENS,
     _TEMPERATURE,
     _WireSections,
-    _WireSectionsCoT,
 )
 from src.tools.model_tiers import Step, build_llm_for_ref  # noqa: E402
 
@@ -60,9 +59,7 @@ async def main_async(args: argparse.Namespace) -> int:
     if args.out.exists():
         done = {r["key"]: r for r in json.loads(args.out.read_text(encoding="utf-8"))}
     llm = build_llm_for_ref(args.model, Step.SYNTHESIS_NARRATIVE, load_app_config())
-    schema: type[_WireSections] | type[_WireSectionsCoT] = (
-        _WireSectionsCoT if args.cot else _WireSections
-    )
+    schema = _WireSections
     for w in targets:
         if w.key in done:
             continue

@@ -13,7 +13,7 @@ delta_note に無い因果の接続語 (「を受けて」等) を書いてい�
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler
@@ -390,9 +390,7 @@ async def generate_clauses(
     period_label: str,
     prev_headline_judgment_id: str | None = None,
 ) -> tuple[WireJudgmentClauses, RenderPlan]:
-    plan = build_render_plan(
-        est=est, period_label=period_label, cot_notes=False, template=TEMPLATE_V9
-    )
+    plan = build_render_plan(est=est, period_label=period_label, template=TEMPLATE_V9)
     with capture_sent() as sent:
         try:
             clauses = await write_clauses(
@@ -492,11 +490,9 @@ async def choose_sections(
     llm: LLMClient,
     est: Estimate,
     period_label: str,
-    legacy: Callable[[], Awaitable[_WireSections]],
     prev_headline_judgment_id: str | None = None,
 ) -> _WireSections:
     """v9 で部品を書かせ、節はコードが組む (常時 ON)。"""
-    del legacy
     return await render_slot_sections(
         llm=llm,
         est=est,

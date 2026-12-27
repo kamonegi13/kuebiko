@@ -1173,14 +1173,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: SYNTHESIS_RENDER_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: SYNTHESIS_STATE
   code_default: '1'
   prod_expected: '1'

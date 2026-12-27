@@ -75,9 +75,7 @@ def build(args: argparse.Namespace) -> int:
         if len(est.judgments) < _MIN_JUDGMENTS:
             skipped_thin += 1
             continue
-        plan = build_render_plan(
-            est=est, period_label=_period_label(args.period, est), cot_notes=args.cot
-        )
+        plan = build_render_plan(est=est, period_label=_period_label(args.period, est))
         items.append(
             {
                 "key": f"synth:{args.period}:{est.period_start.date().isoformat()}",

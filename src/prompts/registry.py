@@ -181,18 +181,6 @@ _SPECS: tuple[PromptSpec, ...] = (
         env_style="grounded",
         skeleton_path=Path("prompts/synthesis/adversarial_skeleton.j2"),
     ),
-    # prompt_id/config_key/env_flag は "render" を避ける (一般語で API path として不明瞭)。
-    PromptSpec(
-        prompt_id="synthesis_render",
-        title="narrative 射影",
-        config_key="synthesis_render_rubric",
-        env_flag="SYNTHESIS_RENDER_COMPOSER",
-        seed_path=Path("config/prompts/synthesis_render_rubric.yaml"),
-        legacy_path=Path("prompts/synthesis/render.j2"),
-        kind="block",
-        env_style="grounded",
-        skeleton_path=Path("prompts/synthesis/render_skeleton.j2"),
-    ),
     # ---- group 4: Python 所有プロンプト (1〜3 本目、2026-08-21、全 3 本で完遂) ----
     # .j2 を持たない動的プロンプト。legacy_path は rollback 用の frozen 関数
     # (_build_prompt_legacy) を持つ実ファイルを指す (UI の「実ファイル」表示・統治レポート用

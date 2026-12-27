@@ -157,7 +157,6 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "SYNTHESIS_OVERALL_ASSESSMENT",
         "SYNTHESIS_OVERALL_SHADOW_DIR",
         "SYNTHESIS_REASSESS_CAP",
-        "SYNTHESIS_RENDER_COMPOSER",
         "SYNTHESIS_STATE",
         "TIMEZONE",
         "TITLE_TRANSLATE_VIA_N",

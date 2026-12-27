@@ -119,16 +119,6 @@ class TestWindowSelection:
         assert windows == []
         assert skipped["thin"] == 1
 
-    def test_cot_windows_carry_the_cot_instruction(self) -> None:
-        windows, _ = select_windows(
-            [_record(1)],
-            period_type="daily",
-            reserved=set(),
-            reserve_before=datetime(2026, 9, 1, tzinfo=UTC),
-            cot=True,
-        )
-        assert "analysis_notes" in windows[0].prompt
-
 
 class TestBudget:
     def test_estimate_uses_measured_chars_per_token(self) -> None:
@@ -151,7 +141,7 @@ class _Teacher:
 
     async def generate_structured(self, prompt: str, schema: type, **kw: Any) -> Any:
         self.calls += 1
-        return schema(analysis_notes="点検メモ", headline="h" * 500)
+        return schema(headline="h" * 500)
 
 
 class TestHarvestLoop:
@@ -162,7 +152,7 @@ class TestHarvestLoop:
             teacher,
             [Window(key="k", prompt="x" * 100_000, judgments=3)],
             out=tmp_path / "o.jsonl",
-            cot=True,
+            cot=False,
             max_prompt_tokens=10_500,
             max_pair_tokens=13_000,
             dry_run=False,
@@ -179,7 +169,7 @@ class TestHarvestLoop:
             teacher,
             [w],
             out=out,
-            cot=True,
+            cot=False,
             max_prompt_tokens=10_500,
             max_pair_tokens=13_000,
             dry_run=False,
@@ -188,7 +178,7 @@ class TestHarvestLoop:
             teacher,
             [w],
             out=out,
-            cot=True,
+            cot=False,
             max_prompt_tokens=10_500,
             max_pair_tokens=13_000,
             dry_run=False,
@@ -196,7 +186,7 @@ class TestHarvestLoop:
         assert teacher.calls == 1  # 2 回目は done として飛ばす
         assert stats["done"] == 1
         row = json.loads(out.read_text().splitlines()[0])
-        assert json.loads(row["completion"])["analysis_notes"] == "点検メモ"
+        assert json.loads(row["completion"])["headline"] == "h" * 500
 
     @pytest.mark.asyncio
     async def test_dry_run_calls_nothing(self, tmp_path: Path) -> None:

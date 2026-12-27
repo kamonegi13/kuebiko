@@ -296,66 +296,6 @@ _ADVERSARIAL: dict[str, Any] = {
     ],
 }
 
-# render.j2 の judgment view (_judgment_view の射影と同形)。moved/standing/headline_view で共有。
-_RENDER_JUDGMENT_VIEW: dict[str, Any] = {
-    "id": "sample-j1",
-    "claim": "サンプル判定 (render 検証用)。",
-    "leading_label": "組織的国家作戦",
-    "confidence_ja": "中確度",
-    "adversarial_refuted": False,
-    "evidence_excerpts": ["サンプル根拠抜粋 (render 検証用)"],
-    "counter": "サンプル対立仮説 (render 検証用)",
-    "missing": "サンプル欠落証拠 (render 検証用)",
-    "delta_ja": "新規",
-    "delta_note": "サンプル変化の内容 (render 検証用)",
-    "implication": "サンプル含意 (render 検証用)",
-    "fired_indicators": ["サンプル発火指標 (render 検証用)"],
-    "indicators": ["サンプル監視指標 (render 検証用)"],
-}
-
-_SYNTHESIS_RENDER: dict[str, Any] = {
-    "period_label": "2026-01-01 (サンプル)",
-    "headline_id": "sample-j1",
-    "headline_view": _RENDER_JUDGMENT_VIEW,
-    "headline_mode": "moved",
-    "moved": [_RENDER_JUDGMENT_VIEW],
-    "standing": [
-        {
-            **_RENDER_JUDGMENT_VIEW,
-            "id": "sample-j2",
-            "claim": "サンプル継続判定 (render 検証用)。",
-            "delta_ja": "継続",
-        },
-    ],
-    "pir_rollup": [
-        {
-            "pir_title": "サンプル PIR (render 検証用)",
-            "entries": [
-                {
-                    "claim": "サンプル判定 (render 検証用)。",
-                    "confidence_ja": "中確度",
-                    "implication": "サンプル含意 (render 検証用)",
-                },
-            ],
-        },
-    ],
-    "relation_lines": ["サンプル関係 (render 検証用)"],
-    # B 層 (1 行一覧、weekly/monthly)。daily では空 list が渡る。
-    "moved_list": [
-        {
-            "id": "sample-j3",
-            "delta_ja": "強化",
-            "claim": "サンプル一覧判定 (render 検証用)。",
-            "leading_label": "犯罪 (金銭目的)",
-            "confidence_ja": "中確度",
-        },
-    ],
-    "moved_omitted": 3,
-    "standing_omitted": 2,
-    "section_min_sentences": 2,
-    "section_max_sentences": 5,
-}
-
 SAMPLE_CONTEXTS: dict[str, dict[str, Any]] = {
     "status_synthesis": _STATUS_SYNTHESIS,
     "weekly_recap": _WEEKLY_RECAP,
@@ -367,7 +307,6 @@ SAMPLE_CONTEXTS: dict[str, dict[str, Any]] = {
     "nominate": _NOMINATE,
     "detect_new": _DETECT_NEW,
     "adversarial": _ADVERSARIAL,
-    "synthesis_render": _SYNTHESIS_RENDER,
 }
 
 

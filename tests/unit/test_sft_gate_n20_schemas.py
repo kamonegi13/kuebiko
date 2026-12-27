@@ -262,9 +262,7 @@ class TestSpotlight:
 
 
 def _plan() -> Any:
-    return build_render_plan(
-        est=estimate(), period_label="p", cot_notes=False, template=slot_render.TEMPLATE_V9
-    )
+    return build_render_plan(est=estimate(), period_label="p", template=slot_render.TEMPLATE_V9)
 
 
 def _synth(ids: list[str], **over: Any) -> dict[str, Any]:

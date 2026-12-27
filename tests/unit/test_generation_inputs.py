@@ -107,9 +107,23 @@ def _raiser(_self: Any, **_: Any) -> None:
 
 async def _run_render() -> Any:
     from src.synthesis.grounded.render import render_sections
-    from tests.unit.test_synthesis_cot_notes import RecordingLLM, _estimate
+    from src.synthesis.grounded.slot_render import WireJudgmentClauses
+    from src.tools.model_tiers import Step
+    from src.tools.provenance_client import ProvenanceClient
+    from tests.unit.test_synthesis_cot_notes import _estimate
 
-    return await render_sections(llm=RecordingLLM(), est=_estimate(), period_label="L")  # type: ignore[arg-type]
+    class _SlotLLM:
+        model = "fake-n"
+
+        async def generate_structured(self, prompt: str, schema: Any, **_kw: Any) -> Any:
+            assert schema is WireJudgmentClauses
+            return WireJudgmentClauses(headline_clause="見出し。", items=[], watch_clause="注視。")
+
+    return await render_sections(
+        llm=ProvenanceClient(_SlotLLM(), Step.SYNTHESIS_NARRATIVE),  # type: ignore[arg-type]
+        est=_estimate(),
+        period_label="L",
+    )
 
 
 async def _run_digest(monkeypatch: pytest.MonkeyPatch) -> str:

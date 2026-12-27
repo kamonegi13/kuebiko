@@ -43,7 +43,6 @@ _TEMPLATE_TO_PROMPT_ID: dict[str, str] = {
     "synthesis/ground_incremental.j2": "ground_incremental",
     "synthesis/detect_new.j2": "detect_new",
     "synthesis/adversarial.j2": "adversarial",
-    "synthesis/render.j2": "synthesis_render",
 }
 
 _TEMPERATURE = 0.2

@@ -240,7 +240,7 @@ def _build_frozen(args: argparse.Namespace) -> list[dict[str, Any]]:
             no_lines += 1
             continue
         _s, _e, label, _lb, _bw = _resolve_period(period_type=args.period, now=est.period_end)
-        plan = build_render_plan(est=est, period_label=label, cot_notes=False)
+        plan = build_render_plan(est=est, period_label=label)
         windows.append(
             {
                 "key": _window_key(args.period, est),

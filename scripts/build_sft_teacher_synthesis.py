@@ -58,7 +58,6 @@ from src.synthesis.grounded.render import (  # noqa: E402
     _MAX_TOKENS,
     _TEMPERATURE,
     _WireSections,
-    _WireSectionsCoT,
     build_render_plan,
 )
 from src.tools.llm_client import LLMClient  # noqa: E402
@@ -181,14 +180,14 @@ def select_windows(
             continue
         # 期間ラベルは本番と同じ導出 (daily は「当日 00:00 JST 〜 period_end JST」)
         _s, _e, label, _lb, _bw = _resolve_period(period_type=period_type, now=est.period_end)
-        plan = build_render_plan(est=est, period_label=label, cot_notes=cot)
+        plan = build_render_plan(est=est, period_label=label)
         out.append(Window(key=key, prompt=plan.prompt, judgments=len(est.judgments)))
         if augment_ratio > 0:
             sub = subsample_estimate(est, keep_ratio=augment_ratio, seed=augment_seed)
             if sub is None:
                 skipped["augment_too_small"] = skipped.get("augment_too_small", 0) + 1
                 continue
-            sub_plan = build_render_plan(est=sub, period_label=label, cot_notes=cot)
+            sub_plan = build_render_plan(est=sub, period_label=label)
             out.append(
                 Window(
                     key=f"{key}#sub{augment_seed}",
@@ -242,9 +241,7 @@ async def harvest(
     dry_run: bool,
 ) -> dict[str, int]:
     """窓ごとに教師を 1 呼出。集計 (採用/理由別の不採用) を返す。"""
-    schema: type[_WireSections] | type[_WireSectionsCoT] = (
-        _WireSectionsCoT if cot else _WireSections
-    )
+    schema = _WireSections
     done = _done_keys(out)
     stats = {
         "ok": 0,

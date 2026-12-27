@@ -22,10 +22,9 @@ _CLIENT_WRAPPER_FILES: frozenset[str] = frozenset(
     }
 )
 
-# 同じ束 3-1 内で廃止予定の 2 箇所 (W-3-1-08 / W-3-1-11 で除去)。
+# 同じ束 3-1 内で廃止予定の箇所 (W-3-1-11 で除去)。
 _PENDING_REMOVAL_ALLOWLIST: frozenset[str] = frozenset(
     {
-        "src/synthesis/grounded/render.py",
         "src/cti/relevance_ml.py",
     }
 )
