@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -26,7 +25,6 @@ from src.pipeline.geo_rescue_shadow import GeoRescueCandidate
 from src.pipeline.geo_rescue_v2 import V2Outcome, decide_v2
 from src.pipeline.geo_rescue_v2 import log_outcome as log_v2_outcome
 from src.pipeline.grok_convert import _is_grok_article
-from src.pipeline.loop_priority import defer_mode, log_defer_shadow
 from src.pipeline.triage_material import (
     mark_no_material,
     material_for_triage,
@@ -278,7 +276,6 @@ async def _filter_by_triage(
 
     rescued: set[str] = set()
     geo_rescued: set[str] = set()
-    rescue_started = time.monotonic()
     if rescue_llm is not None:
         decisions, rescued = await _rescue_geopolitical(
             decisions,
@@ -290,7 +287,6 @@ async def _filter_by_triage(
             v2_remaining=geo_v2_remaining,
         )
         geo_rescued = set(rescued)
-    rescue_seconds = time.monotonic() - rescue_started
 
     # importance ランクで並び替え。救済した記事は同じ重要度の中で後ろ (枠あふれで先に押し出す)
     importance_rank = {"high": 0, "medium": 1, "low": 2}
@@ -332,13 +328,6 @@ async def _filter_by_triage(
         # else: 枠あふれ (評価は keep 水準) — skipped には数えるが rejected ではない
 
     kept_ids = {a.id for a in kept}
-    if defer_mode() == "shadow":
-        log_defer_shadow(
-            rescue_seconds=rescue_seconds,
-            rescued=len(geo_rescued),
-            rescued_in_kept=len(kept_ids & geo_rescued),
-            kept=len(kept),
-        )
     # GEO_RESCUE_MODE=analysis: 救済した地政学の記事は分析専用 (要約・タグ・群化・PIR 評価には
     # 入れるが Discord へは流さない)。呼び出し側が集合を渡したときだけ記録する
     if analysis_only_out is not None and geo_rescue_mode() == "analysis":

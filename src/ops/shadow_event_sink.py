@@ -44,7 +44,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "pair_judge_v2_shadow",
     "triage_reuse_shadow",
     "geo_rescue_reuse_shadow",
-    "geo_rescue_defer_shadow",
     "daily_focus_claim_gate_shadow",
     "synthesis_length_gate_shadow",
     "eventnews_merge_frequent_recent",
