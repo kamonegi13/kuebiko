@@ -660,6 +660,7 @@ class KnowledgeMixin(RunHistoryRepositoryBase):
         sql = (
             f"SELECT {day_expr} AS day, COUNT(*) AS cnt "  # noqa: S608 (day_expr は定数)
             "FROM articles WHERE status = 'posted' "
+            "AND duplicate_of IS NULL "
             "AND created_at >= datetime('now', ?) "
             "GROUP BY day ORDER BY day"
         )
@@ -689,6 +690,7 @@ class KnowledgeMixin(RunHistoryRepositoryBase):
         """
         clauses = [
             "status = 'posted'",
+            "duplicate_of IS NULL",
             "created_at >= datetime('now', ?)",
             "importance IS NOT NULL",
         ]
