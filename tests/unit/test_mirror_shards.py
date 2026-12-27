@@ -98,7 +98,7 @@ def test_gate_per_item_strips_body_discord_links_before_bundling(tmp_path: Path)
     }
 
     # Act
-    gated = {"ev-1": _gate(detail, "eventnews/ev-1")}
+    gated = {"ev-1": _gate(detail, "eventnews/ev-1", "shard:eventnews-detail")}
     _write_shards(tmp_path, "eventnews", gated, 4)
 
     # Assert
@@ -115,7 +115,11 @@ def test_gate_per_item_strips_body_discord_links_before_bundling(tmp_path: Path)
 
 def test_gate_rejects_credentials_per_item() -> None:
     with pytest.raises(SystemExit):
-        _gate({"api_key": "sk-ant-abcdefghijklmnopqrstuv"}, "articles/x")
+        _gate(
+            {"article": {"summary": "sk-ant-abcdefghijklmnopqrstuv"}},
+            "articles/x",
+            "shard:article-detail",
+        )
 
 
 def test_url_ids_ending_in_credential_words_do_not_trip_the_key_gate(tmp_path: Path) -> None:

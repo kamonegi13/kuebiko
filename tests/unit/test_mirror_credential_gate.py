@@ -74,7 +74,9 @@ def test_discord_text_is_stripped_from_mirror(
     monkeypatch.setattr(export_mirror, "_ops_hosts", lambda: (_OPS,))
     out = tmp_path / "brief.json"
     export_mirror._write(
-        out, {"brief": {"discord_text": f"… https://{_OPS}/app/daily-brief", "id": 1}}
+        out,
+        {"brief": {"discord_text": f"… https://{_OPS}/app/daily-brief", "id": 1}},
+        "/api/v1/intel-graph/daily-briefs/{id}",
     )
     assert "discord_text" not in out.read_text(encoding="utf-8")
 
@@ -84,7 +86,11 @@ def test_ops_host_in_other_field_stops_export(
 ) -> None:
     monkeypatch.setattr(export_mirror, "_ops_hosts", lambda: (_OPS,))
     with pytest.raises(SystemExit):
-        export_mirror._write(tmp_path / "x.json", {"summary": f"see https://{_OPS}/app"})
+        export_mirror._write(
+            tmp_path / "x.json",
+            {"article": {"summary": f"see https://{_OPS}/app"}},
+            "shard:article-detail",
+        )
 
 
 def test_public_domain_and_relative_links_pass(
@@ -93,7 +99,8 @@ def test_public_domain_and_relative_links_pass(
     monkeypatch.setattr(export_mirror, "_ops_hosts", lambda: (_OPS,))
     export_mirror._write(
         tmp_path / "ok.json",
-        {"summary": "https://kuebiko.example/app/news と /app/daily-brief"},
+        {"article": {"summary": "https://kuebiko.example/app/news と /app/daily-brief"}},
+        "shard:article-detail",
     )
 
 

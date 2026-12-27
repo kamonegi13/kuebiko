@@ -47,6 +47,7 @@ import json
 import re
 import sys
 import urllib.parse
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,15 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.export.projection import (  # noqa: E402
+    AllowTree,
+    UnknownFamilyError,
+    family_of,
+    filter_intentional_drops,
+    load_allowlist,
+    load_drops,
+    project,
+)
 from src.tools.ops_host_guard import (  # noqa: E402
     collect_runtime_ops_hosts,
     find_ops_host_refs,
@@ -348,16 +358,46 @@ _ARTICLE_PRIVATE_FIELDS = ("discord_message_id", "discord_channel_id")
 
 def _public_article_detail(detail: dict[str, Any]) -> dict[str, Any]:
     article = {
-        k: v
-        for k, v in (detail.get("article") or {}).items()
-        if k not in _ARTICLE_PRIVATE_FIELDS
+        k: v for k, v in (detail.get("article") or {}).items() if k not in _ARTICLE_PRIVATE_FIELDS
     }
     return {**{k: v for k, v in detail.items() if k != "note"}, "article": article}
 
 
-def _gate(payload: Any, where: str) -> Any:
-    """書き出す 1 件に全ての関門を当てた新しい構造を返す (通らなければ止める)。"""
-    payload = _strip_forbidden(payload)
+_ALLOW = load_allowlist("mirror")
+_DROPS = load_drops("mirror")
+_DROPPED: Counter[str] = Counter()
+_DEFAULT_REPORT_PATH = Path(__file__).resolve().parents[1] / "data" / "export_report_mirror.json"
+
+
+def _resolve_family(endpoint: str) -> str:
+    """endpoint / ファイル名から許可木の family を引く。未登録なら書き出しを止める。"""
+    try:
+        fam = family_of(endpoint)
+    except UnknownFamilyError as exc:
+        raise SystemExit(str(exc)) from exc
+    if fam not in _ALLOW:
+        raise SystemExit(f"許可木に存在しない family: {fam}")
+    return fam
+
+
+def _item_tree_for(family: str) -> tuple[AllowTree, str]:
+    """束の 1 件投影では items.item の部分木と prefix を使う。"""
+    tree = _ALLOW[family]
+    if family.startswith("shard:"):
+        items = tree.get("items")
+        if isinstance(items, dict) and isinstance(items.get("item"), dict):
+            return items["item"], "items.item"
+    return tree, ""
+
+
+def _gate(payload: Any, where: str, family: str) -> Any:
+    """書き出す 1 件に許可木投影と全関門を当てた新しい構造を返す (通らなければ止める)。"""
+    if family not in _ALLOW:
+        raise SystemExit(f"許可木に存在しない family: {family}")
+    tree, prefix = _item_tree_for(family)
+    projected = project(payload, tree, family=family, prefix=prefix)
+    _DROPPED.update(projected.dropped)
+    payload = _strip_forbidden(projected.payload)
     # 運用者の立場の文を落とす (型はローカル層にだけある。出力監査 11-28 P11)
     payload, _ = strip_stance(payload)
     payload, _ = scrub_internal_links(payload)
@@ -374,8 +414,8 @@ def _dump(path: Path, payload: Any) -> int:
     return len(body)
 
 
-def _write(path: Path, payload: Any) -> int:
-    return _dump(path, _gate(payload, path.name))
+def _write(path: Path, payload: Any, family: str) -> int:
+    return _dump(path, _gate(payload, path.name, family))
 
 
 def in_event_window(event: dict[str, Any], cutoff: datetime) -> bool:
@@ -616,8 +656,14 @@ def main() -> int:
     ap.add_argument("--max-events", type=int, default=MAX_EVENTS)
     ap.add_argument("--min-articles", type=int, default=DEFAULT_MIN_ARTICLES)
     ap.add_argument("--min-events", type=int, default=DEFAULT_MIN_EVENTS)
+    ap.add_argument(
+        "--report",
+        default=str(_DEFAULT_REPORT_PATH),
+        help="未知キーの報告 JSON 書き出し先 (配信外)",
+    )
     args = ap.parse_args()
 
+    _DROPPED.clear()
     out = Path(args.out)
     generated_at = datetime.now(UTC)
     total_bytes = 0
@@ -628,16 +674,21 @@ def main() -> int:
         # 記事だけ揃った「読めない写し」を作らない。
         for ep in REFERENCE_ENDPOINTS:
             payload = _get(client, ep)
-            total_bytes += _write(out / "api" / f"{_safe_name(ep)}.json", payload)
+            total_bytes += _write(
+                out / "api" / f"{_safe_name(ep)}.json", payload, _resolve_family(ep)
+            )
 
         # runtime-flags は稼働中の値を取らず同形の空スタブを書く (認証状態は運用情報)。
         # channels は表示名と並びだけ残す (webhook の環境変数名・設定状態は落とす)。
         total_bytes += _write(
-            out / "api" / f"{_safe_name('/api/v1/runtime-flags')}.json", _RUNTIME_FLAGS_STUB
+            out / "api" / f"{_safe_name('/api/v1/runtime-flags')}.json",
+            _RUNTIME_FLAGS_STUB,
+            _resolve_family("/api/v1/runtime-flags"),
         )
         total_bytes += _write(
             out / "api" / f"{_safe_name('/api/v1/channels')}.json",
             _public_channels(_get(client, "/api/v1/channels")),
+            _resolve_family("/api/v1/channels"),
         )
 
         # --- 画面ごとの取得 ---
@@ -656,7 +707,9 @@ def main() -> int:
                 payload = {
                     k: v for k, v in payload.items() if k not in ("recent_runs", "next_run_at")
                 }
-            total_bytes += _write(out / "api" / f"{_safe_name(ep)}.json", payload)
+            total_bytes += _write(
+                out / "api" / f"{_safe_name(ep)}.json", payload, _resolve_family(ep)
+            )
 
         # --- 掘り下げ (アクター / 国) ---
         # 一覧から id を取り、個別ページの取得を写す。期間は既定 (30 日) のみ —
@@ -677,7 +730,9 @@ def main() -> int:
                 ):
                     try:
                         total_bytes += _write(
-                            out / "api" / f"{_safe_name(ep)}.json", _get(client, ep)
+                            out / "api" / f"{_safe_name(ep)}.json",
+                            _get(client, ep),
+                            _resolve_family(ep),
                         )
                     except httpx.HTTPError:
                         continue
@@ -698,7 +753,9 @@ def main() -> int:
                 ):
                     try:
                         total_bytes += _write(
-                            out / "api" / f"{_safe_name(ep)}.json", _get(client, ep)
+                            out / "api" / f"{_safe_name(ep)}.json",
+                            _get(client, ep),
+                            _resolve_family(ep),
                         )
                     except httpx.HTTPError:
                         continue
@@ -742,7 +799,9 @@ def main() -> int:
                     )
                     try:
                         total_bytes += _write(
-                            out / "api" / f"{_safe_name(ep)}.json", _get(client, ep)
+                            out / "api" / f"{_safe_name(ep)}.json",
+                            _get(client, ep),
+                            _resolve_family(ep),
                         )
                     except httpx.HTTPError:
                         continue
@@ -764,7 +823,9 @@ def main() -> int:
                 for ep in (f"/api/v1/pir/{enc}", f"/api/v1/pir/{enc}/kpi"):
                     try:
                         total_bytes += _write(
-                            out / "api" / f"{_safe_name(ep)}.json", _get(client, ep)
+                            out / "api" / f"{_safe_name(ep)}.json",
+                            _get(client, ep),
+                            _resolve_family(ep),
                         )
                     except httpx.HTTPError:
                         continue
@@ -774,7 +835,9 @@ def main() -> int:
                     ep = f"/api/v1/spotlight/{enc}?period_type=rolling7"
                     try:
                         total_bytes += _write(
-                            out / "api" / f"{_safe_name(ep)}.json", _get(client, ep)
+                            out / "api" / f"{_safe_name(ep)}.json",
+                            _get(client, ep),
+                            _resolve_family(ep),
                         )
                     except httpx.HTTPError:
                         continue
@@ -792,7 +855,11 @@ def main() -> int:
                     continue
                 ep = f"/api/v1/intel-graph/daily-briefs/{bid}"
                 try:
-                    total_bytes += _write(out / "api" / f"{_safe_name(ep)}.json", _get(client, ep))
+                    total_bytes += _write(
+                        out / "api" / f"{_safe_name(ep)}.json",
+                        _get(client, ep),
+                        _resolve_family(ep),
+                    )
                 except httpx.HTTPError:
                     continue
         except httpx.HTTPError as exc:
@@ -813,12 +880,17 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-        total_bytes += _write(out / "articles.json", {"articles": articles, "count": len(articles)})
+        total_bytes += _write(
+            out / "articles.json",
+            {"articles": articles, "count": len(articles)},
+            _resolve_family("articles.json"),
+        )
 
         # 詳細は 1 件 1 ファイルではなく束 (shards) にする (2026-11-28)。Pages の
         # 1 デプロイ 20,000 ファイルの上限に件数が比例して近づかないように。
         # 関門は 1 件ずつ当ててから束ねる (本文 (body/body_ja) は _strip_forbidden が落とす)。
         article_details: dict[str, Any] = {}
+        article_shard_family = _resolve_family("shard:article-detail")
         for a in articles:
             aid = str(a.get("article_id") or "")
             if not aid:
@@ -828,7 +900,9 @@ def main() -> int:
                 detail = _get(client, f"/api/v1/articles/{enc}")
             except httpx.HTTPStatusError:
                 continue  # 1 件の欠落で写し全体を止めない
-            article_details[aid] = _gate(_public_article_detail(detail), f"articles/{aid}")
+            article_details[aid] = _gate(
+                _public_article_detail(detail), f"articles/{aid}", article_shard_family
+            )
         total_bytes += _write_shards(out, "articles", article_details, SHARD_COUNTS["articles"])
 
         # --- 事象ニュース (窓 = 最終報道が --days 以内。_fetch_events) ---
@@ -847,6 +921,7 @@ def main() -> int:
         # enriched という新しいリストを組み立てる)。
         enriched: list[dict[str, Any]] = []
         event_details: dict[str, Any] = {}
+        event_shard_family = _resolve_family("shard:eventnews-detail")
         for e in events:
             eid = str(e.get("id") or "")
             if not eid:
@@ -860,11 +935,13 @@ def main() -> int:
             # 焦点 (2026-10-24 F0) は運用画面だけの内部表現。匿名公開の写しには出さない
             public_detail = {k: v for k, v in detail.items() if k != "focus"}
             public_detail = _annotate_event_member_details(public_detail, set(article_details))
-            event_details[eid] = _gate(public_detail, f"eventnews/{eid}")
+            event_details[eid] = _gate(public_detail, f"eventnews/{eid}", event_shard_family)
             enriched.append({**e, **_eventnews_filter_tags(detail)})
 
         total_bytes += _write_shards(out, "eventnews", event_details, SHARD_COUNTS["eventnews"])
-        total_bytes += _write(out / "eventnews.json", {"items": enriched})
+        total_bytes += _write(
+            out / "eventnews.json", {"items": enriched}, _resolve_family("eventnews.json")
+        )
 
     # --- 写しであることの宣言 ---
     # 画面はこれを読んで「○○時点の写し」を常時出す。無いとライブと見分けが付かない。
@@ -880,11 +957,34 @@ def main() -> int:
         # 詳細の束の数。画面 (mirrorShards.ts) はこれで id → 束を引く
         "shards": dict(SHARD_COUNTS),
     }
-    _write(out / "meta.json", meta)
+    _write(out / "meta.json", meta, _resolve_family("meta.json"))
 
     # --- 最終関門 ---
     # ここまでの書き出しがすべて関門を抜けているはずだが、**信じずに確かめる**。
     _final_gate(out)
+
+    unexpected = filter_intentional_drops(_DROPPED, _DROPS)
+    for key, count in sorted(unexpected.items()):
+        fam, _, rel_path = key.rpartition(":")
+        for cand in _ALLOW:
+            if key.startswith(f"{cand}:"):
+                fam = cand
+                rel_path = key[len(cand) + 1 :]
+                break
+        print(f"export_unknown_key family={fam} path={rel_path} count={count}", file=sys.stderr)
+    if args.report:
+        report_path = Path(args.report)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(
+            json.dumps(
+                {"generated_at": generated_at.isoformat(), "dropped": unexpected},
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
 
     print(
         f"書き出し完了: 記事 {len(articles)} 件 / 事象 {len(events)} 件 "

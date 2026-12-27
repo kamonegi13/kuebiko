@@ -1,0 +1,41 @@
+{
+  "shard:article-detail": [
+    "items.item.note",
+    "items.item.discord_url",
+    "items.item.article.body",
+    "items.item.article.body_ja",
+    "items.item.article.discord_message_id",
+    "items.item.article.discord_channel_id",
+    "items.item.article.routing_rule_id",
+    "items.item.article.routing_rule_label",
+    "items.item.article.routing_reason",
+    "items.item.article.extraction_failure_reason",
+    "items.item.article.body_source"
+  ],
+  "/api/v1/dashboard/summary": [
+    "db_stats.article_embeddings",
+    "db_stats.dedup_seen_urls",
+    "db_stats.file_size_bytes",
+    "db_stats.run_logs",
+    "db_stats.runs",
+    "summary.total_runs",
+    "summary.extract_failure_rate",
+    "summary.stump_body_rate"
+  ],
+  "/api/v1/feed-options": [
+    "feeds.count"
+  ],
+  "/api/v1/intel-graph/daily-briefs/{id}": [
+    "brief.discord_text"
+  ],
+  "/api/v1/pir": [
+    "pending_draft_count"
+  ],
+  "/api/v1/pir/{id}": [
+    "metadata.migrated_from",
+    "metadata.rationale"
+  ],
+  "shard:eventnews-detail": [
+    "items.item.news.dropped_lines"
+  ]
+}

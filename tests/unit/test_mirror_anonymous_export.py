@@ -113,16 +113,24 @@ class TestWriteStripsBeforeGating:
 
     def test_write_strips_body_and_succeeds(self, tmp_path: Path) -> None:
         # Arrange
-        payload = {"article_id": "a1", "title": "T", "body": "本文", "body_ja": "和訳"}
+        payload = {
+            "article": {
+                "article_id": "a1",
+                "title": "T",
+                "body": "本文",
+                "body_ja": "和訳",
+            },
+            "entities": [],
+        }
 
         # Act
-        _write(tmp_path / "articles" / "a1.json", payload)
+        _write(tmp_path / "articles" / "a1.json", payload, "shard:article-detail")
 
         # Assert
         written = json.loads((tmp_path / "articles" / "a1.json").read_bytes())
-        assert "body" not in written
-        assert "body_ja" not in written
-        assert written["title"] == "T"
+        assert "body" not in written["article"]
+        assert "body_ja" not in written["article"]
+        assert written["article"]["title"] == "T"
 
 
 class TestFinalGate:
@@ -130,7 +138,7 @@ class TestFinalGate:
 
     def test_passes_on_clean_output_directory(self, tmp_path: Path) -> None:
         # Arrange
-        _write(tmp_path / "articles.json", {"articles": [{"title": "T"}]})
+        _write(tmp_path / "articles.json", {"articles": [{"title": "T"}]}, "articles.json")
 
         # Act / Assert — 例外が出なければ成功
         _final_gate(tmp_path)

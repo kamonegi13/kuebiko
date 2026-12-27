@@ -1,0 +1,2489 @@
+{
+  "/api/v1/actor-options": {
+    "actors": {
+      "id": true,
+      "name": true
+    }
+  },
+  "/api/v1/actors": {
+    "actors": {
+      "aliases": true,
+      "ambiguous": true,
+      "associated_malware": true,
+      "canonical": true,
+      "context_cues": true,
+      "description": true,
+      "family": true,
+      "first_seen": true,
+      "id": true,
+      "kind": true,
+      "mitre_group": true,
+      "mitre_ttps": true,
+      "motivation": true,
+      "nation": true,
+      "notable_campaigns": true,
+      "references": true,
+      "source_slugs": true,
+      "sponsor": true,
+      "sponsor_org": true,
+      "summary": true,
+      "target_regions": true,
+      "target_sectors": true,
+      "used_by_pirs": true
+    },
+    "families": true
+  },
+  "/api/v1/actors/observed-summary": {
+    "summaries": {
+      "*": {
+        "last_month": true,
+        "matched_names": true,
+        "subject_total": true
+      }
+    }
+  },
+  "/api/v1/actors/{id}/history": {
+    "actor_id": true,
+    "alias_usage": "**",
+    "epoch_month": true,
+    "merged_from": true,
+    "months": {
+      "campaigns": "**",
+      "countries": "**",
+      "distinct_sources": true,
+      "japan_targeted": true,
+      "kev_hits": true,
+      "malware": "**",
+      "month": true,
+      "sectors": "**",
+      "subject_articles": true,
+      "ttps": "**"
+    },
+    "note": true,
+    "requested_id": true,
+    "series": {
+      "month": true,
+      "subject_articles": true
+    }
+  },
+  "/api/v1/actors/{id}/situations": {
+    "actor_id": true,
+    "situations": {
+      "domain": true,
+      "kind": true,
+      "last_evidence_at": true,
+      "opened_at": true,
+      "situation_id": true,
+      "status": true,
+      "title": true
+    },
+    "total": true
+  },
+  "/api/v1/affected-vendors": {
+    "vendors": true
+  },
+  "/api/v1/articles": {
+    "articles": {
+      "analysis_only": true,
+      "article_id": true,
+      "category": true,
+      "created_at": true,
+      "event_date_label": true,
+      "event_state": true,
+      "feed_title": true,
+      "id": true,
+      "importance": true,
+      "intent_confidence": true,
+      "jp": true,
+      "level": true,
+      "malware_families": true,
+      "posted_channel": true,
+      "published_at": true,
+      "relevant": true,
+      "severity": true,
+      "socio_political_intent": true,
+      "strategic_weight": true,
+      "summary": true,
+      "technical_axis_summary": true,
+      "title": true,
+      "url": true,
+      "victim_country": true,
+      "victim_sector": true
+    },
+    "count": true
+  },
+  "/api/v1/channels": {
+    "builtin_ids": true,
+    "channels": {
+      "enabled": true,
+      "id": true,
+      "label": true,
+      "order": true,
+      "routable": true
+    },
+    "rule_refs": true,
+    "webhook_masked": true,
+    "webhook_set": true
+  },
+  "/api/v1/dashboard/overview": {
+    "actionable": {
+      "current": true,
+      "delta": true,
+      "prior": true
+    },
+    "active_apt": {
+      "current": true,
+      "delta": true,
+      "prior": true,
+      "spiking": true
+    },
+    "as_of": true,
+    "attention": {
+      "detail": true,
+      "href": true,
+      "kind": true,
+      "label": true
+    },
+    "importance": {
+      "*": true
+    },
+    "japan_targeted": {
+      "current": true,
+      "delta": true,
+      "prior": true
+    },
+    "kev": {
+      "current": true,
+      "delta": true,
+      "new_count": true,
+      "new_cves": true,
+      "prior": true
+    },
+    "nations": {
+      "current": true,
+      "delta": true,
+      "key": true,
+      "label": true,
+      "prior": true,
+      "share_delta_pp": true,
+      "share_pct": true,
+      "share_prior_pct": true
+    },
+    "notable_actors": {
+      "actor_id": true,
+      "canonical": true,
+      "nation": true,
+      "sparkline": true,
+      "tag": true,
+      "total": true
+    },
+    "regions": {
+      "current": true,
+      "delta": true,
+      "key": true,
+      "label": true,
+      "prior": true,
+      "share_delta_pp": true,
+      "share_pct": true,
+      "share_prior_pct": true
+    },
+    "sectors": {
+      "current": true,
+      "delta": true,
+      "key": true,
+      "label": true,
+      "prior": true,
+      "share_delta_pp": true,
+      "share_pct": true,
+      "share_prior_pct": true
+    },
+    "source_confidence": {
+      "*": true,
+      "news": true,
+      "official": true,
+      "research": true,
+      "social": true,
+      "unknown": true
+    },
+    "vulnerabilities": {
+      "actors": {
+        "actor_id": true,
+        "basis": true,
+        "canonical": true,
+        "count": true,
+        "nation": true
+      },
+      "article_id": true,
+      "created_at": true,
+      "cve": true,
+      "cves": true,
+      "cvss": true,
+      "headline": true,
+      "is_roundup": true,
+      "jp": true,
+      "kev": true,
+      "nvd_url": true,
+      "reasons": true,
+      "severity": true,
+      "tier": true,
+      "title": true,
+      "url": true
+    },
+    "window_days": true
+  },
+  "/api/v1/dashboard/summary": {
+    "days": true,
+    "db_stats": {
+      "articles": true
+    },
+    "summary": {
+      "daily_posts": true,
+      "importance": {
+        "*": true
+      },
+      "posted_total": true
+    }
+  },
+  "/api/v1/deep-dives": {
+    "items": {
+      "candidate_count": true,
+      "generated_at": true,
+      "period_label": true,
+      "recap_text": true,
+      "selections": {
+        "article_id": true,
+        "composite": true,
+        "feed_title": true,
+        "importance": true,
+        "pir": true,
+        "roi": true,
+        "title": true,
+        "url": true
+      }
+    },
+    "total": true
+  },
+  "/api/v1/feed-options": {
+    "feeds": {
+      "title": true
+    },
+    "window_days": true
+  },
+  "/api/v1/geo/country/{iso}": {
+    "articles": {
+      "article_id": true,
+      "category": true,
+      "created_at": true,
+      "importance": true,
+      "intent_confidence": true,
+      "socio_political_intent": true,
+      "status": true,
+      "title": true,
+      "url": true,
+      "victim_sector": true,
+      "victim_sector_label": true
+    },
+    "count": true,
+    "iso": true,
+    "label": true
+  },
+  "/api/v1/geo/cyber-map": {
+    "actors": {
+      "actor_id": true,
+      "label": true,
+      "nation": true,
+      "nation_label": true,
+      "nation_lat": true,
+      "nation_lon": true,
+      "total": true,
+      "victims": {
+        "count": true,
+        "iso": true,
+        "label": true,
+        "lat": true,
+        "lon": true
+      }
+    },
+    "excluded": {
+      "accidental": true,
+      "non_cyber": true,
+      "unplaced": true
+    },
+    "generated_at": true,
+    "geo_events": {
+      "count": true,
+      "intent_count": true,
+      "intents": {
+        "count": true,
+        "intent": true
+      },
+      "iso": true,
+      "label": true,
+      "lat": true,
+      "lon": true,
+      "top_intent": true
+    },
+    "nodes": {
+      "collected_count": true,
+      "confidence": true,
+      "count": true,
+      "intent_count": true,
+      "intents": {
+        "count": true,
+        "intent": true
+      },
+      "iso": true,
+      "label": true,
+      "lat": true,
+      "lon": true,
+      "posted_count": true,
+      "precision": true,
+      "sectors": {
+        "count": true,
+        "label": true,
+        "sector": true
+      },
+      "source_count": true,
+      "top_intent": true,
+      "top_sector": true,
+      "top_source": true,
+      "top_source_share": true
+    },
+    "time_basis": true,
+    "time_coverage": {
+      "dated": true,
+      "month_only": true,
+      "occurred": true,
+      "reported_only": true,
+      "total": true,
+      "unknown": true
+    },
+    "totals": {
+      "countries": true,
+      "placed_events": true
+    },
+    "unplaced_count": true,
+    "window_days": true
+  },
+  "/api/v1/geo/sub-country-points": {
+    "generated_at": true,
+    "points": {
+      "article_ids": true,
+      "count": true,
+      "lat": true,
+      "lon": true,
+      "precision": true,
+      "titles": true
+    },
+    "total_articles": true,
+    "total_points": true,
+    "unresolved_count": true,
+    "window_days": true
+  },
+  "/api/v1/geo/trend": {
+    "buckets": true,
+    "group_by": true,
+    "series": {
+      "counts": true,
+      "key": true,
+      "label": true
+    }
+  },
+  "/api/v1/intel-graph/brief-context": {
+    "fired_indicators": {
+      "indicator": true,
+      "note": true,
+      "scored_at": true,
+      "situation_id": true,
+      "title": true
+    },
+    "top_actors": {
+      "count": true,
+      "value": true
+    },
+    "window_label": true
+  },
+  "/api/v1/intel-graph/daily-briefs": {
+    "briefs": {
+      "generated_at": true,
+      "id": true,
+      "period_label": true,
+      "section_count": true,
+      "slot": true,
+      "title": true
+    }
+  },
+  "/api/v1/intel-graph/daily-briefs/{id}": {
+    "brief": {
+      "bluf": true,
+      "generated_at": true,
+      "id": true,
+      "payload": {
+        "alert_digest": {
+          "counts": {
+            "*": true
+          },
+          "event_total": true,
+          "events": {
+            "articles": true,
+            "event_id": true,
+            "headline": true,
+            "is_japan": true
+          }
+        },
+        "high_threats": {
+          "evening_skipped": true,
+          "items": {
+            "article_id": true,
+            "category": true,
+            "category_label": true,
+            "event_headline": true,
+            "event_id": true,
+            "is_japan": true,
+            "source_tier": true,
+            "title": true,
+            "url": true
+          },
+          "total": true
+        },
+        "other_channels": {
+          "alert": true,
+          "japan_watch": true
+        },
+        "pir": {
+          "high": true,
+          "matches": {
+            "feed": true,
+            "importance": true,
+            "tier": true,
+            "title": true,
+            "url": true
+          },
+          "summary": true,
+          "title": true,
+          "total": true
+        },
+        "pir_brief": {
+          "headline": true,
+          "moved": {
+            "claim": true,
+            "claim_unrevised": true,
+            "confidence": true,
+            "days_since_evidence": true,
+            "fired_indicators": true,
+            "missing_evidence": true,
+            "moves": {
+              "at": true,
+              "count": true,
+              "delta_type": true,
+              "label": true,
+              "reason": true
+            },
+            "open_indicators": true,
+            "question": true,
+            "situation_id": true
+          },
+          "moved_count": true,
+          "still": {
+            "claim": true,
+            "claim_unrevised": true,
+            "confidence": true,
+            "days_since_evidence": true,
+            "fired_indicators": true,
+            "missing_evidence": true,
+            "moves": {
+              "at": true,
+              "count": true,
+              "delta_type": true,
+              "label": true,
+              "reason": true
+            },
+            "open_indicators": true,
+            "question": true,
+            "situation_id": true
+          },
+          "total": true,
+          "unassessed": true,
+          "window_hours": true
+        },
+        "synthesis": {
+          "headline": true,
+          "sections": {
+            "key": true,
+            "label": true,
+            "text": true
+          },
+          "tradecraft": {
+            "alternatives": true,
+            "freshness_note": true,
+            "indicators": true,
+            "key_assumptions": true,
+            "leading_assessment": true,
+            "source_caveat": true
+          }
+        }
+      },
+      "period_label": true,
+      "section_count": true,
+      "slot": true,
+      "sources": {
+        "title": true,
+        "url": true
+      },
+      "summary": true,
+      "title": true
+    }
+  },
+  "/api/v1/intel-graph/pmesii": {
+    "baseline_weeks": true,
+    "cards": {
+      "axis_id": true,
+      "display": true,
+      "is_degraded": true,
+      "is_new": true,
+      "is_spike": true,
+      "recent_incidents": {
+        "created_at": true,
+        "feed_title": true,
+        "importance": true,
+        "title": true,
+        "url": true
+      },
+      "related_actors": true,
+      "spike_ratio_label": true,
+      "top_countries": {
+        "count": true,
+        "label": true
+      },
+      "top_sectors": {
+        "count": true,
+        "label": true
+      },
+      "total_baseline_avg": true,
+      "total_current": true
+    },
+    "focused_axis": true,
+    "lookback_hours": true,
+    "non_empty_count": true,
+    "synthesis": {
+      "article_count": true,
+      "generated_at": true,
+      "headline": true,
+      "kind": true,
+      "period_end": true,
+      "period_start": true,
+      "truncated": true,
+      "truncated_note": true,
+      "weight_section": true
+    }
+  },
+  "/api/v1/intel-graph/situation": {
+    "cyber": {
+      "actors": {
+        "actor_id": true,
+        "count": true,
+        "label": true
+      },
+      "domains": {
+        "axis": true,
+        "count": true,
+        "label": true
+      },
+      "intents": {
+        "count": true,
+        "intent": true
+      },
+      "recent": {
+        "article_id": true,
+        "date": true,
+        "importance": true,
+        "intent": true,
+        "title": true,
+        "url": true
+      },
+      "sectors": {
+        "count": true,
+        "label": true,
+        "sector": true
+      },
+      "total": true,
+      "tracked_actor_count": true
+    },
+    "cyber_mention": {
+      "actors": {
+        "actor_id": true,
+        "count": true,
+        "label": true
+      },
+      "domains": {
+        "axis": true,
+        "count": true,
+        "label": true
+      },
+      "intents": {
+        "count": true,
+        "intent": true
+      },
+      "recent": {
+        "article_id": true,
+        "date": true,
+        "importance": true,
+        "intent": true,
+        "title": true,
+        "url": true
+      },
+      "sectors": {
+        "count": true,
+        "label": true,
+        "sector": true
+      },
+      "total": true,
+      "tracked_actor_count": true
+    },
+    "cyber_target": {
+      "actors": {
+        "actor_id": true,
+        "count": true,
+        "label": true
+      },
+      "domains": {
+        "axis": true,
+        "count": true,
+        "label": true
+      },
+      "intents": {
+        "count": true,
+        "intent": true
+      },
+      "recent": {
+        "article_id": true,
+        "date": true,
+        "importance": true,
+        "intent": true,
+        "title": true,
+        "url": true
+      },
+      "sectors": {
+        "count": true,
+        "label": true,
+        "sector": true
+      },
+      "total": true,
+      "tracked_actor_count": true
+    },
+    "geopolitical": {
+      "actors": {
+        "actor_id": true,
+        "count": true,
+        "label": true
+      },
+      "domains": {
+        "axis": true,
+        "count": true,
+        "label": true
+      },
+      "intents": {
+        "count": true,
+        "intent": true
+      },
+      "recent": {
+        "article_id": true,
+        "date": true,
+        "importance": true,
+        "intent": true,
+        "title": true,
+        "url": true
+      },
+      "sectors": {
+        "count": true,
+        "label": true,
+        "sector": true
+      },
+      "total": true,
+      "tracked_actor_count": true
+    },
+    "label": true,
+    "nation": true,
+    "tempo": {
+      "buckets": true,
+      "coverage": {
+        "dated": true,
+        "event_in_window": true,
+        "month_only": true,
+        "occurred": true,
+        "reported_only": true,
+        "total": true,
+        "unknown": true
+      },
+      "cyber": true,
+      "cyber_event": true,
+      "geopol": true,
+      "geopol_event": true
+    },
+    "window_days": true
+  },
+  "/api/v1/intel-graph/situation/nations": {
+    "nations": {
+      "cyber": true,
+      "cyber_target": true,
+      "geopol": true,
+      "iso": true,
+      "label": true,
+      "role": true,
+      "total": true
+    }
+  },
+  "/api/v1/intel-graph/snapshot": {
+    "actor_lookup": {
+      "*": true
+    },
+    "actors_count": true,
+    "discovery": {
+      "new_actors": {
+        "actor_id": true,
+        "aliases": true,
+        "canonical": true,
+        "daily_counts": true,
+        "family": true,
+        "is_new": true,
+        "is_quiet_waking": true,
+        "is_spike": true,
+        "japan_targeted_count": true,
+        "kind": true,
+        "last_seen_iso": true,
+        "matched_pir_ids": true,
+        "mitre_group": true,
+        "nation": true,
+        "sparkline": true,
+        "spike_ratio": true,
+        "sponsor_org": true,
+        "threat": {
+          "activity_factors": true,
+          "activity_state": true,
+          "capability_band": true,
+          "capability_factors": true,
+          "coverage_note": true,
+          "relevance_band": true,
+          "relevance_factors": true,
+          "tier": true,
+          "tier_rule": true
+        },
+        "top_intents": true,
+        "total_articles": true
+      },
+      "spiking_actors": {
+        "actor_id": true,
+        "aliases": true,
+        "canonical": true,
+        "daily_counts": true,
+        "family": true,
+        "is_new": true,
+        "is_quiet_waking": true,
+        "is_spike": true,
+        "japan_targeted_count": true,
+        "kind": true,
+        "last_seen_iso": true,
+        "matched_pir_ids": true,
+        "mitre_group": true,
+        "nation": true,
+        "sparkline": true,
+        "spike_ratio": true,
+        "sponsor_org": true,
+        "threat": {
+          "activity_factors": true,
+          "activity_state": true,
+          "capability_band": true,
+          "capability_factors": true,
+          "coverage_note": true,
+          "relevance_band": true,
+          "relevance_factors": true,
+          "tier": true,
+          "tier_rule": true
+        },
+        "top_intents": true,
+        "total_articles": true
+      },
+      "unknown_bucket_count": true,
+      "waking_actors": {
+        "actor_id": true,
+        "aliases": true,
+        "canonical": true,
+        "daily_counts": true,
+        "family": true,
+        "is_new": true,
+        "is_quiet_waking": true,
+        "is_spike": true,
+        "japan_targeted_count": true,
+        "kind": true,
+        "last_seen_iso": true,
+        "matched_pir_ids": true,
+        "mitre_group": true,
+        "nation": true,
+        "sparkline": true,
+        "spike_ratio": true,
+        "sponsor_org": true,
+        "threat": {
+          "activity_factors": true,
+          "activity_state": true,
+          "capability_band": true,
+          "capability_factors": true,
+          "coverage_note": true,
+          "relevance_band": true,
+          "relevance_factors": true,
+          "tier": true,
+          "tier_rule": true
+        },
+        "top_intents": true,
+        "total_articles": true
+      }
+    },
+    "families": {
+      "*": {
+        "description": true,
+        "label": true,
+        "nation": true
+      }
+    },
+    "filters": {
+      "*": true,
+      "family": true,
+      "high_importance_only": true,
+      "japan_targeted_only": true,
+      "nation": true,
+      "pir": true,
+      "search": true
+    },
+    "lookback_days": true,
+    "nations": true
+  },
+  "/api/v1/intel-graph/synthesis": {
+    "axes_evidence": {
+      "*": {
+        "article_ids": true,
+        "label": true,
+        "source_basis": {
+          "best_tier": true,
+          "confidence": true,
+          "has_official_authority": true,
+          "reason": true,
+          "social_only": true,
+          "source_count": true
+        },
+        "summary": true
+      }
+    },
+    "has_data": true,
+    "latest": {
+      "article_count": true,
+      "chain_section": true,
+      "cog_section": true,
+      "generated_at": true,
+      "headline": true,
+      "llm_model": true,
+      "period_end": true,
+      "period_start": true,
+      "pir_section": true,
+      "spillover_section": true,
+      "truncated": true,
+      "truncated_note": true,
+      "weight_section": true
+    },
+    "period_type": true,
+    "tradecraft": {
+      "alternatives": true,
+      "forecast_alignment": true,
+      "forecast_scorecard": {
+        "claim": true,
+        "reason": true,
+        "verdict": true
+      },
+      "forecasts": {
+        "claim": true,
+        "confidence": true,
+        "horizon": true
+      },
+      "freshness_note": true,
+      "grounded_estimate": {
+        "considered_count": true,
+        "judgments": {
+          "adversarial_note": true,
+          "adversarial_refuted": true,
+          "claim": true,
+          "claim_type": true,
+          "confidence": true,
+          "confidence_basis": true,
+          "delta_note": true,
+          "delta_type": true,
+          "domain": true,
+          "evidence": {
+            "article_id": true,
+            "attribution_basis": true,
+            "excerpt": true,
+            "polarity": true,
+            "source_tier": true
+          },
+          "fired_indicators": true,
+          "hypotheses": {
+            "consistent": true,
+            "hypothesis": true,
+            "inconsistent": true,
+            "verdict": true
+          },
+          "id": true,
+          "implication": true,
+          "indicators": true,
+          "japan_related": true,
+          "key_assumptions": true,
+          "leading_hypothesis": true,
+          "ledger_now": {
+            "confidence": true,
+            "differs": true,
+            "leading_hypothesis": true,
+            "rev": true,
+            "updated_at": true
+          },
+          "missing_evidence": true,
+          "pir_ids": true,
+          "unassessed_count": true
+        },
+        "model": true,
+        "period_end": true,
+        "period_start": true,
+        "period_type": true,
+        "relations": true
+      },
+      "headline_judgment_id": true,
+      "indicators": true,
+      "key_assumptions": true,
+      "leading_assessment": true,
+      "missing_evidence": true,
+      "overall_assessment": {
+        "comparable": true,
+        "confidence": true,
+        "confidence_label": true,
+        "deltas": {
+          "current": true,
+          "direction": true,
+          "label": true,
+          "previous": true,
+          "word": true
+        },
+        "entity_note": true,
+        "history_windows": true,
+        "japan": true,
+        "japan_note": true,
+        "japan_s3": true,
+        "new_entities": {
+          "category": true,
+          "key": true,
+          "label": true,
+          "status": true
+        },
+        "pattern_note": true,
+        "previous_note": true,
+        "previous_total": true,
+        "returning_entities": {
+          "category": true,
+          "key": true,
+          "label": true,
+          "status": true
+        },
+        "s3": true,
+        "standing_moves": {
+          "answer": true,
+          "confidence": true,
+          "move": true,
+          "question": true
+        },
+        "top_patterns": {
+          "count": true,
+          "label": true,
+          "s3": true
+        },
+        "total": true,
+        "version": true
+      },
+      "source_caveat": true
+    }
+  },
+  "/api/v1/intel-graph/synthesis/by-nation": {
+    "has_data": true,
+    "latest": {
+      "article_count": true,
+      "chain_section": true,
+      "generated_at": true,
+      "headline": true,
+      "llm_model": true,
+      "overall": {
+        "comparable": true,
+        "confidence": true,
+        "confidence_label": true,
+        "deltas": {
+          "current": true,
+          "direction": true,
+          "label": true,
+          "previous": true,
+          "word": true
+        },
+        "entity_note": true,
+        "history_windows": true,
+        "japan": true,
+        "japan_note": true,
+        "japan_s3": true,
+        "new_entities": {
+          "category": true,
+          "key": true,
+          "label": true,
+          "status": true
+        },
+        "pattern_note": true,
+        "previous_note": true,
+        "previous_total": true,
+        "returning_entities": {
+          "category": true,
+          "key": true,
+          "label": true,
+          "status": true
+        },
+        "s3": true,
+        "standing_moves": {
+          "answer": true,
+          "confidence": true,
+          "move": true,
+          "question": true
+        },
+        "top_patterns": {
+          "count": true,
+          "label": true,
+          "s3": true
+        },
+        "total": true,
+        "version": true
+      },
+      "period_end": true,
+      "period_start": true,
+      "spillover_section": true
+    },
+    "nations": {
+      "*": {
+        "events": {
+          "article_ids": true,
+          "axis": true,
+          "label": true,
+          "matched_via": true,
+          "source_basis": {
+            "best_tier": true,
+            "confidence": true,
+            "has_official_authority": true,
+            "reason": true,
+            "social_only": true,
+            "source_count": true
+          },
+          "summary": true
+        },
+        "iso": true,
+        "judgments": {
+          "claim": true,
+          "confidence": true,
+          "confidence_basis": true,
+          "domain": true,
+          "evidence_count": true,
+          "id": true,
+          "indicators": true,
+          "leading_hypothesis": true,
+          "ledger_now": {
+            "confidence": true,
+            "differs": true,
+            "leading_hypothesis": true,
+            "rev": true,
+            "updated_at": true
+          },
+          "matched_via": true,
+          "missing_evidence": true
+        },
+        "label": true
+      }
+    },
+    "period_type": true
+  },
+  "/api/v1/intel-graph/threats": {
+    "actors": {
+      "actor_id": true,
+      "aliases": true,
+      "canonical": true,
+      "daily_counts": true,
+      "family": true,
+      "is_new": true,
+      "is_quiet_waking": true,
+      "is_spike": true,
+      "japan_targeted_count": true,
+      "kind": true,
+      "last_seen_iso": true,
+      "matched_pir_ids": true,
+      "mitre_group": true,
+      "nation": true,
+      "sparkline": true,
+      "spike_ratio": true,
+      "sponsor_org": true,
+      "threat": {
+        "activity_factors": true,
+        "activity_state": true,
+        "capability_band": true,
+        "capability_factors": true,
+        "coverage_note": true,
+        "relevance_band": true,
+        "relevance_factors": true,
+        "tier": true,
+        "tier_rule": true
+      },
+      "top_intents": true,
+      "total_articles": true
+    },
+    "discovery": {
+      "new_actors": {
+        "actor_id": true,
+        "aliases": true,
+        "canonical": true,
+        "daily_counts": true,
+        "family": true,
+        "is_new": true,
+        "is_quiet_waking": true,
+        "is_spike": true,
+        "japan_targeted_count": true,
+        "kind": true,
+        "last_seen_iso": true,
+        "matched_pir_ids": true,
+        "mitre_group": true,
+        "nation": true,
+        "sparkline": true,
+        "spike_ratio": true,
+        "sponsor_org": true,
+        "threat": {
+          "activity_factors": true,
+          "activity_state": true,
+          "capability_band": true,
+          "capability_factors": true,
+          "coverage_note": true,
+          "relevance_band": true,
+          "relevance_factors": true,
+          "tier": true,
+          "tier_rule": true
+        },
+        "top_intents": true,
+        "total_articles": true
+      },
+      "spiking_actors": {
+        "actor_id": true,
+        "aliases": true,
+        "canonical": true,
+        "daily_counts": true,
+        "family": true,
+        "is_new": true,
+        "is_quiet_waking": true,
+        "is_spike": true,
+        "japan_targeted_count": true,
+        "kind": true,
+        "last_seen_iso": true,
+        "matched_pir_ids": true,
+        "mitre_group": true,
+        "nation": true,
+        "sparkline": true,
+        "spike_ratio": true,
+        "sponsor_org": true,
+        "threat": {
+          "activity_factors": true,
+          "activity_state": true,
+          "capability_band": true,
+          "capability_factors": true,
+          "coverage_note": true,
+          "relevance_band": true,
+          "relevance_factors": true,
+          "tier": true,
+          "tier_rule": true
+        },
+        "top_intents": true,
+        "total_articles": true
+      },
+      "unknown_bucket_count": true,
+      "waking_actors": {
+        "actor_id": true,
+        "aliases": true,
+        "canonical": true,
+        "daily_counts": true,
+        "family": true,
+        "is_new": true,
+        "is_quiet_waking": true,
+        "is_spike": true,
+        "japan_targeted_count": true,
+        "kind": true,
+        "last_seen_iso": true,
+        "matched_pir_ids": true,
+        "mitre_group": true,
+        "nation": true,
+        "sparkline": true,
+        "spike_ratio": true,
+        "sponsor_org": true,
+        "threat": {
+          "activity_factors": true,
+          "activity_state": true,
+          "capability_band": true,
+          "capability_factors": true,
+          "coverage_note": true,
+          "relevance_band": true,
+          "relevance_factors": true,
+          "tier": true,
+          "tier_rule": true
+        },
+        "top_intents": true,
+        "total_articles": true
+      }
+    }
+  },
+  "/api/v1/intel-graph/threats/actor/{id}": {
+    "activity": {
+      "*": {
+        "activity_factors": true,
+        "activity_state": true,
+        "capability_band": true,
+        "capability_factors": true,
+        "coverage_note": true,
+        "relevance_band": true,
+        "relevance_factors": true,
+        "tier": true,
+        "tier_rule": true
+      }
+    },
+    "actor_id": true,
+    "child_groups": true,
+    "cve_meta": {
+      "*": {
+        "jp": true,
+        "kev": true,
+        "tier": true
+      }
+    },
+    "found": true,
+    "jpci_sectors": {
+      "id": true,
+      "label": true
+    },
+    "known_ttps": true,
+    "recent_articles": {
+      "article_id": true,
+      "created_at": true,
+      "event_date_label": true,
+      "event_state": true,
+      "feed_title": true,
+      "importance": true,
+      "intent_confidence": true,
+      "posted_channel": true,
+      "socio_political_intent": true,
+      "technical_axis_summary": true,
+      "title": true,
+      "url": true
+    },
+    "relations": {
+      "cooccur_actors": true,
+      "family_members": true,
+      "related_campaigns": true
+    },
+    "timeline_coverage": {
+      "dated": true,
+      "event_in_window": true,
+      "month_only": true,
+      "occurred": true,
+      "reported_only": true,
+      "total": true,
+      "unknown": true
+    },
+    "timeline_daily": true,
+    "timeline_event": true,
+    "timeline_event_undated": true
+  },
+  "/api/v1/jp-ci-board": {
+    "campaigns": {
+      "actor": true,
+      "articles": true,
+      "intent": true,
+      "jp_targeted": true,
+      "nation": true,
+      "sector_ids": true,
+      "sectors": true,
+      "spike": true
+    },
+    "changes": {
+      "direction": true,
+      "driver": true,
+      "from_stage": true,
+      "label": true,
+      "nisc_sector": true,
+      "to_stage": true
+    },
+    "generated_at": true,
+    "intent_labels": {
+      "*": true
+    },
+    "note": true,
+    "posture": {
+      "assessed": true,
+      "assessed_at": true,
+      "claim": true,
+      "confidence": true,
+      "confidence_basis": true,
+      "delta_note": true,
+      "delta_type": true,
+      "evidence_assigned_30d": true,
+      "evidence_assigned_direct_30d": true,
+      "evidence_counted_30d": true,
+      "evidence_counted_direct_30d": true,
+      "evidence_direct_30d": true,
+      "evidence_proximity_30d": {
+        "direct": true,
+        "indirect": true,
+        "unknown": true
+      },
+      "evidence_proximity_counted_30d": {
+        "direct": true,
+        "indirect": true,
+        "unknown": true
+      },
+      "evidence_related_30d": true,
+      "fired_indicators": true,
+      "indicators": {
+        "horizon_days": true,
+        "indicator": true,
+        "opened_at": true,
+        "status": true
+      },
+      "last_evidence_at": true,
+      "leading_hypothesis": true,
+      "leading_label": true,
+      "missing_evidence": true,
+      "nation": true,
+      "nation_label": true,
+      "question": true,
+      "situation_id": true,
+      "trajectory": {
+        "at": true,
+        "claim_head": true,
+        "confidence": true,
+        "delta_type": true,
+        "note": true,
+        "reason": true,
+        "rev": true
+      }
+    },
+    "sectors": {
+      "counts": {
+        "*": true
+      },
+      "coverage": {
+        "note": true,
+        "source_count": true,
+        "tier": true
+      },
+      "delta": true,
+      "designated_observed": true,
+      "designated_total": true,
+      "headline": true,
+      "label": true,
+      "nisc_sector": true,
+      "peripheral": {
+        "actor": true,
+        "allies": true,
+        "confidence": true,
+        "cves": true,
+        "event_date": true,
+        "id": true,
+        "importance": true,
+        "intent": true,
+        "intent_confidence": true,
+        "kev": true,
+        "kind": true,
+        "nation": true,
+        "operator": true,
+        "operator_id": true,
+        "operator_tier": true,
+        "operators": true,
+        "precision": true,
+        "report_count": true,
+        "status": true,
+        "system_domain": true,
+        "systemic": true,
+        "title": true,
+        "url": true
+      },
+      "prev_stage": true,
+      "quiet_not_safe": true,
+      "stage": true,
+      "stages": {
+        "indication": {
+          "actor": true,
+          "allies": true,
+          "confidence": true,
+          "cves": true,
+          "event_date": true,
+          "id": true,
+          "importance": true,
+          "intent": true,
+          "kev": true,
+          "kind": true,
+          "nation": true,
+          "operator": true,
+          "operator_id": true,
+          "operator_tier": true,
+          "operators": true,
+          "precision": true,
+          "report_count": true,
+          "status": true,
+          "system_domain": true,
+          "systemic": true,
+          "title": true,
+          "url": true
+        },
+        "intrusion_it": {
+          "actor": true,
+          "allies": true,
+          "confidence": true,
+          "cves": true,
+          "event_date": true,
+          "id": true,
+          "importance": true,
+          "intent": true,
+          "intent_confidence": true,
+          "kev": true,
+          "kind": true,
+          "nation": true,
+          "operator": true,
+          "operator_id": true,
+          "operator_tier": true,
+          "operators": true,
+          "precision": true,
+          "report_count": true,
+          "status": true,
+          "system_domain": true,
+          "systemic": true,
+          "title": true,
+          "url": true
+        },
+        "ot_approach": {
+          "actor": true,
+          "allies": true,
+          "confidence": true,
+          "cves": true,
+          "event_date": true,
+          "id": true,
+          "importance": true,
+          "intent": true,
+          "intent_confidence": true,
+          "kev": true,
+          "kind": true,
+          "nation": true,
+          "operator": true,
+          "operator_id": true,
+          "operator_tier": true,
+          "operators": true,
+          "precision": true,
+          "report_count": true,
+          "status": true,
+          "system_domain": true,
+          "systemic": true,
+          "title": true,
+          "url": true
+        },
+        "targeting": {
+          "actor": true,
+          "allies": true,
+          "confidence": true,
+          "cves": true,
+          "event_date": true,
+          "id": true,
+          "importance": true,
+          "intent": true,
+          "kev": true,
+          "kind": true,
+          "nation": true,
+          "operator": true,
+          "operator_id": true,
+          "operator_tier": true,
+          "operators": true,
+          "precision": true,
+          "report_count": true,
+          "status": true,
+          "system_domain": true,
+          "systemic": true,
+          "title": true,
+          "url": true
+        }
+      },
+      "system_domain_mix": {
+        "boundary": true,
+        "it": true,
+        "ot": true,
+        "unknown": true
+      },
+      "systemic_hit": true,
+      "threat_behavior": {
+        "actor": true,
+        "articles": true,
+        "ics": true,
+        "id": true,
+        "intent": true,
+        "is_new": true,
+        "jp_targeted": true,
+        "nation": true,
+        "spike": true
+      },
+      "world_active": true
+    },
+    "stage_labels": {
+      "*": true
+    },
+    "system_domain_labels": {
+      "*": true
+    },
+    "window_days": true
+  },
+  "/api/v1/jp-ci-operators": {
+    "count": true,
+    "operators": {
+      "aliases": true,
+      "canonical": true,
+      "id": true,
+      "sector": true
+    },
+    "sectors": {
+      "*": true
+    },
+    "version": true
+  },
+  "/api/v1/news-views": {
+    "views": {
+      "filters": {
+        "*": true
+      },
+      "id": true,
+      "label": true
+    }
+  },
+  "/api/v1/pir": {
+    "priorities": {
+      "approved_by_user": true,
+      "description": true,
+      "enabled": true,
+      "id": true,
+      "last_match_at": true,
+      "match_count_30d": true,
+      "match_count_7d": true,
+      "spotlight_enabled": true,
+      "target_importance": true,
+      "title": true,
+      "used_by_questions": true
+    },
+    "version": true
+  },
+  "/api/v1/pir/dashboard/overview": {
+    "items": {
+      "enabled": true,
+      "headlines": {
+        "article_id": true,
+        "created_at": true,
+        "feed_title": true,
+        "importance": true,
+        "matched_via": true,
+        "posted_channel": true,
+        "title": true,
+        "url": true
+      },
+      "last_match_at": true,
+      "match_count_30d": true,
+      "match_count_7d": true,
+      "pir_id": true,
+      "sparkline_7d": true,
+      "title": true
+    }
+  },
+  "/api/v1/pir/options": {
+    "enabled": true,
+    "id": true,
+    "title": true
+  },
+  "/api/v1/pir/{id}": {
+    "description": true,
+    "enabled": true,
+    "id": true,
+    "llm_judge": {
+      "enabled": true,
+      "question": true
+    },
+    "match": {
+      "all": {
+        "any": {
+          "all": {
+            "not": {
+              "op": true,
+              "property": true,
+              "value": true
+            },
+            "op": true,
+            "property": true,
+            "value": true
+          },
+          "op": true,
+          "property": true,
+          "value": true
+        },
+        "not": {
+          "op": true,
+          "property": true,
+          "value": true
+        },
+        "op": true,
+        "property": true,
+        "value": true
+      },
+      "always": true,
+      "any": {
+        "all": {
+          "not": {
+            "op": true,
+            "property": true,
+            "value": true
+          },
+          "op": true,
+          "property": true,
+          "value": true
+        },
+        "op": true,
+        "property": true,
+        "value": true
+      },
+      "not": true,
+      "op": true,
+      "property": true,
+      "value": true
+    },
+    "metadata": {
+      "approved_by_user": true,
+      "created_at": true,
+      "updated_at": true
+    },
+    "spotlight": {
+      "enabled": true,
+      "title": true,
+      "window": true
+    },
+    "strong_signals": {
+      "actor_nations": true,
+      "actors": true,
+      "countries": true,
+      "feed_titles": true,
+      "keywords": true,
+      "sectors": true,
+      "signals": true
+    },
+    "target_importance": true,
+    "title": true
+  },
+  "/api/v1/pir/{id}/kpi": {
+    "channel_distribution": {
+      "*": true
+    },
+    "last_match_at": true,
+    "match_count_30d": true,
+    "match_count_7d": true,
+    "pir_id": true,
+    "samples": {
+      "article_id": true,
+      "created_at": true,
+      "feed_title": true,
+      "importance": true,
+      "matched_via": true,
+      "posted_channel": true,
+      "title": true,
+      "url": true
+    },
+    "top_actors": true,
+    "top_feeds": true
+  },
+  "/api/v1/questions": {
+    "questions": {
+      "assessed": true,
+      "assessed_at": true,
+      "claim": true,
+      "confidence": true,
+      "confidence_basis": true,
+      "delta_note": true,
+      "delta_type": true,
+      "evidence_assigned_30d": true,
+      "evidence_assigned_direct_30d": true,
+      "evidence_counted_30d": true,
+      "evidence_counted_direct_30d": true,
+      "evidence_direct_30d": true,
+      "evidence_proximity_30d": {
+        "direct": true,
+        "indirect": true,
+        "unknown": true
+      },
+      "evidence_proximity_counted_30d": {
+        "direct": true,
+        "indirect": true,
+        "unknown": true
+      },
+      "evidence_related_30d": true,
+      "fired_indicators": true,
+      "indicators": {
+        "horizon_days": true,
+        "indicator": true,
+        "opened_at": true,
+        "status": true
+      },
+      "last_evidence_at": true,
+      "leading_hypothesis": true,
+      "leading_label": true,
+      "missing_evidence": true,
+      "nation": true,
+      "nation_label": true,
+      "question": true,
+      "situation_id": true,
+      "trajectory": {
+        "at": true,
+        "claim_head": true,
+        "confidence": true,
+        "delta_type": true,
+        "note": true,
+        "reason": true,
+        "rev": true
+      }
+    },
+    "summary": {
+      "assessed": true,
+      "moved": true,
+      "moved_ids": true,
+      "total": true,
+      "unassessed": true,
+      "window_hours": true
+    }
+  },
+  "/api/v1/runtime-flags": {
+    "auth_available": true,
+    "authenticated": true,
+    "public_site_origin": true,
+    "read_only": true,
+    "remote_write": true,
+    "static": true
+  },
+  "/api/v1/spotlight": {
+    "items": {
+      "article_count": true,
+      "caveats": true,
+      "generated_at": true,
+      "headline": true,
+      "key_events": {
+        "article_id": true,
+        "feed_title": true,
+        "importance": true,
+        "published_at": true,
+        "ref": true,
+        "source_basis": {
+          "best_tier": true,
+          "confidence": true,
+          "has_official_authority": true,
+          "reason": true,
+          "social_only": true,
+          "source_count": true
+        },
+        "title": true,
+        "url": true
+      },
+      "llm_model": true,
+      "outlook": true,
+      "period_end": true,
+      "period_start": true,
+      "period_type": true,
+      "pir_id": true,
+      "pir_title": true,
+      "unknowns": true
+    },
+    "period_type": true
+  },
+  "/api/v1/spotlight/{id}": {
+    "article_count": true,
+    "caveats": true,
+    "generated_at": true,
+    "headline": true,
+    "key_events": {
+      "article_id": true,
+      "feed_title": true,
+      "importance": true,
+      "published_at": true,
+      "ref": true,
+      "source_basis": {
+        "best_tier": true,
+        "confidence": true,
+        "has_official_authority": true,
+        "reason": true,
+        "social_only": true,
+        "source_count": true
+      },
+      "title": true,
+      "url": true
+    },
+    "llm_model": true,
+    "outlook": true,
+    "period_end": true,
+    "period_start": true,
+    "period_type": true,
+    "pir_id": true,
+    "pir_title": true,
+    "unknowns": true
+  },
+  "/api/v1/vocabularies": {
+    "account_class": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "ach_hypothesis": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "activity_state": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "actor_family": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "actor_kind": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "article_status": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "article_type": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "assigned_by": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "capability_band": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "category": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "category_group": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "confidence": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "country": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "delta_type": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "detected_via": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "entity_type": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "event_date_basis": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "forecast_scope": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "forecast_verdict": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "geo_precision": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "grok_session_status": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "health_status": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "importance": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "intent": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "job_kind": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "job_protection": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "jpci_domain": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "jpci_precision": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "jpci_stage": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "matched_via": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "period_type": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "pir_match_property": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "pmesii_axis": {
+      "deprecated": true,
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "pmesii_role": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "polarity": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "rubric_group": {
+      "description": true,
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "run_status": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "sector": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "situation_rel_type": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "situation_status": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "source_tier": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "stance": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "taxonomy_proposal_status": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "threat_tier": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "transport": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "trigger": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
+    "victim_size": {
+      "label": true,
+      "order": true,
+      "value": true
+    }
+  },
+  "/api/v1/vulnerabilities/notable": {
+    "as_of": true,
+    "cards": {
+      "actors": {
+        "actor_id": true,
+        "basis": true,
+        "canonical": true,
+        "count": true,
+        "nation": true
+      },
+      "article_id": true,
+      "created_at": true,
+      "cve": true,
+      "cves": true,
+      "cvss": true,
+      "headline": true,
+      "is_roundup": true,
+      "jp": true,
+      "kev": true,
+      "nvd_url": true,
+      "reasons": true,
+      "severity": true,
+      "tier": true,
+      "title": true,
+      "url": true
+    },
+    "summary": {
+      "by_tier": {
+        "T0": true,
+        "T1": true,
+        "T2": true,
+        "T3": true
+      },
+      "japan": true,
+      "new": true,
+      "total": true
+    }
+  },
+  "articles.json": {
+    "articles": {
+      "analysis_only": true,
+      "article_id": true,
+      "category": true,
+      "created_at": true,
+      "event_date_label": true,
+      "event_state": true,
+      "feed_title": true,
+      "id": true,
+      "importance": true,
+      "intent_confidence": true,
+      "jp": true,
+      "level": true,
+      "malware_families": true,
+      "posted_channel": true,
+      "published_at": true,
+      "relevant": true,
+      "severity": true,
+      "socio_political_intent": true,
+      "strategic_weight": true,
+      "summary": true,
+      "technical_axis_summary": true,
+      "title": true,
+      "url": true,
+      "victim_country": true,
+      "victim_sector": true
+    },
+    "count": true
+  },
+  "eventnews.json": {
+    "items": {
+      "best_source_tier": true,
+      "categories": true,
+      "change_kind": true,
+      "channels": true,
+      "current_version": true,
+      "entities": {
+        "actor": true,
+        "actor_provisional": true,
+        "affected_product": true,
+        "affected_vendor": true,
+        "campaign": true,
+        "cve": true,
+        "involved_country": true,
+        "ioc_domain": true,
+        "ioc_ip": true,
+        "ioc_md5": true,
+        "ioc_sha1": true,
+        "ioc_sha256": true,
+        "ioc_url": true,
+        "malware_family": true,
+        "malware_type": true,
+        "mentioned_country": true,
+        "pir": true,
+        "tool": true,
+        "ttp": true,
+        "victim_city": true,
+        "victim_org": true
+      },
+      "feeds": true,
+      "first_reported_at": true,
+      "has_news": true,
+      "headline": true,
+      "id": true,
+      "importance": true,
+      "independent_sources": true,
+      "intents": true,
+      "jp": true,
+      "last_reported_at": true,
+      "level": true,
+      "member_count": true,
+      "preview": true,
+      "relevant": true,
+      "severity": true,
+      "state_media_count": true,
+      "status": true,
+      "strategic_weight_heavy_no_level": true,
+      "unclassified_sources": true,
+      "vendors": true
+    }
+  },
+  "meta.json": {
+    "counts": {
+      "*": true
+    },
+    "events_oldest_reported_at": true,
+    "events_truncated": true,
+    "generated_at": true,
+    "kind": true,
+    "shards": {
+      "*": true
+    },
+    "window_days": true,
+    "with_bodies": true
+  },
+  "shard:article-detail": {
+    "count": true,
+    "items": {
+      "id": true,
+      "item": {
+        "article": {
+          "analyst_note": true,
+          "article_id": true,
+          "article_type": true,
+          "category": true,
+          "compromise_date": true,
+          "created_at": true,
+          "dwell_days": true,
+          "editorial_stance": true,
+          "event_date": true,
+          "event_date_basis": true,
+          "feed_title": true,
+          "importance": true,
+          "intent_confidence": true,
+          "pmesii": {
+            "e": true,
+            "i_cyber": true,
+            "i_infra": true,
+            "m": true,
+            "p": true,
+            "p_env": true,
+            "s": true,
+            "t": true
+          },
+          "posted_channel": true,
+          "published_at": true,
+          "published_at_source": true,
+          "remediation": true,
+          "reporting_lag_days": true,
+          "socio_political_intent": true,
+          "socio_political_rationale": true,
+          "status": true,
+          "subject_actor_confidence": true,
+          "subject_actor_ids": true,
+          "subject_actor_rationale": true,
+          "subject_actor_source": true,
+          "subject_actors": {
+            "id": true,
+            "label": true
+          },
+          "summary": true,
+          "technical_axis_summary": true,
+          "title": true,
+          "url": true,
+          "victim_country": true,
+          "victim_country_raw": true,
+          "victim_sector": true,
+          "victim_sector_raw": true,
+          "victim_size": true
+        },
+        "entities": {
+          "affected": {
+            "*": {
+              "products": true,
+              "vendors": true
+            }
+          },
+          "cvss": {
+            "*": {
+              "score": true,
+              "severity": true
+            }
+          },
+          "type": true,
+          "values": true
+        }
+      }
+    },
+    "kind": true,
+    "shard": true
+  },
+  "shard:eventnews-detail": {
+    "count": true,
+    "items": {
+      "id": true,
+      "item": {
+        "best_source_tier": true,
+        "change_kind": true,
+        "corroboration": {
+          "media": true,
+          "tier": true
+        },
+        "first_reported_at": true,
+        "id": true,
+        "importance": true,
+        "independent_sources": true,
+        "last_reported_at": true,
+        "members": {
+          "account_class": true,
+          "article_id": true,
+          "contributed_new_facts": true,
+          "feed_title": true,
+          "has_detail": true,
+          "index": true,
+          "joined_at": true,
+          "published_at": true,
+          "source_tier": true,
+          "summary": true,
+          "title": true,
+          "url": true
+        },
+        "metadata": {
+          "entities": {
+            "affected": {
+              "*": {
+                "products": true,
+                "vendors": true
+              }
+            },
+            "cvss": {
+              "*": {
+                "score": true,
+                "severity": true
+              }
+            },
+            "omitted": true,
+            "type": true,
+            "values": {
+              "articles": true,
+              "value": true
+            }
+          },
+          "facets": {
+            "key": true,
+            "label": true,
+            "values": {
+              "articles": true,
+              "value": true
+            },
+            "vocab": true
+          },
+          "judgement": {
+            "category": {
+              "key": true,
+              "label": true,
+              "values": {
+                "articles": true,
+                "value": true
+              },
+              "vocab": true
+            },
+            "channel": {
+              "key": true,
+              "label": true,
+              "values": {
+                "articles": true,
+                "value": true
+              },
+              "vocab": true
+            },
+            "intent": {
+              "key": true,
+              "label": true,
+              "values": {
+                "articles": true,
+                "value": true
+              },
+              "vocab": true
+            },
+            "intent_confidence": {
+              "articles": true,
+              "value": true
+            },
+            "pmesii": {
+              "articles": true,
+              "axis": true
+            },
+            "stance": {
+              "key": true,
+              "label": true,
+              "values": {
+                "articles": true,
+                "value": true
+              },
+              "vocab": true
+            },
+            "texts": {
+              "items": {
+                "source_index": true,
+                "text": true
+              },
+              "label": true
+            },
+            "victim_country": {
+              "key": true,
+              "label": true,
+              "values": {
+                "articles": true,
+                "value": true
+              },
+              "vocab": true
+            },
+            "victim_sector": {
+              "key": true,
+              "label": true,
+              "values": {
+                "articles": true,
+                "value": true
+              },
+              "vocab": true
+            }
+          },
+          "subject_actors": {
+            "articles": true,
+            "id": true,
+            "label": true
+          }
+        },
+        "news": {
+          "bluf": true,
+          "caveats": {
+            "paragraph": true,
+            "section": true,
+            "source_index": true,
+            "text": true
+          },
+          "discrepancies": {
+            "paragraph": true,
+            "section": true,
+            "source_index": true,
+            "text": true
+          },
+          "facts": {
+            "paragraph": true,
+            "section": true,
+            "source_index": true,
+            "text": true
+          },
+          "fidelity": {
+            "checked": true,
+            "missing": {
+              "type": true,
+              "value": true
+            }
+          },
+          "generated_at": true,
+          "headline": true,
+          "history": {
+            "generated_at": true,
+            "version": true
+          },
+          "key_points": true,
+          "model": true,
+          "resolved_ids": true,
+          "unknowns": true,
+          "version": true
+        },
+        "note": true,
+        "related": {
+          "children": {
+            "headline": true,
+            "id": true,
+            "last_reported_at": true,
+            "member_count": true
+          },
+          "parent": {
+            "headline": true,
+            "id": true,
+            "last_reported_at": true,
+            "member_count": true
+          }
+        },
+        "state_media_count": true,
+        "status": true,
+        "unclassified_sources": true
+      }
+    },
+    "kind": true,
+    "shard": true
+  }
+}
