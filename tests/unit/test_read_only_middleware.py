@@ -129,7 +129,7 @@ class TestBlockedGetJudgement:
             "/app/pwa/manifest.webmanifest",
             "/auth",
             "/auth/login",
-            "/static/style.css",
+            "/static/picker-overlay.js",
         ],
     )
     def test_non_api_paths_stay_public(self, path: str) -> None:
@@ -266,7 +266,9 @@ class TestReadOnlyMiddleware:
         res = getattr(read_only_client, method)("/runs/1/log")
         assert res.status_code == 403
 
-    @pytest.mark.parametrize("path", ["/app", "/app/news", "/auth/login", "/static/style.css"])
+    @pytest.mark.parametrize(
+        "path", ["/app", "/app/news", "/auth/login", "/static/picker-overlay.js"]
+    )
     def test_public_entrypoints_are_not_blocked(
         self, read_only_client: TestClient, path: str
     ) -> None:

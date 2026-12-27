@@ -30,11 +30,10 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
-from src.config_loader import load_app_config, load_pipelines
+from src.config_loader import load_pipelines
 from src.logging_config import get_logger
 from src.scheduler.scheduler import BriefingScheduler, ScheduledPipeline
 from src.storage.records import TriggerSource
@@ -57,9 +56,8 @@ from src.ui.services.pipeline_runner import PipelineRunner
 
 _log = get_logger(__name__)
 
-# templates / static の絶対パス
+# static の絶対パス
 _PKG_DIR = Path(__file__).resolve().parent
-TEMPLATES_DIR = _PKG_DIR / "templates"
 STATIC_DIR = _PKG_DIR / "static"
 
 # Phase 5B: DB 肥大化対策の設定値
@@ -70,35 +68,6 @@ DEDUP_RETENTION_DAYS = 90
 # 30 日: VACUUM はコスト高いので毎回は避ける。月 1 を sentinel ファイル mtime で
 # 判定する。
 VACUUM_INTERVAL_DAYS = 30
-
-
-def _register_local_tz_filter(templates: Jinja2Templates) -> None:
-    """``to_local`` フィルタを Jinja 環境に登録する。
-
-    DB 由来の UTC datetime を設定された timezone に変換し、None / 既に
-    naive なものは安全に通す。``{{ dt|to_local|strftime("%H:%M") }}`` で利用可。
-    """
-    from datetime import datetime as _datetime
-    from zoneinfo import ZoneInfo
-
-    try:
-        cfg = load_app_config()
-        tz_name = cfg.timezone or "Asia/Tokyo"
-    except Exception:  # noqa: BLE001
-        tz_name = "Asia/Tokyo"
-    tz = ZoneInfo(tz_name)
-
-    def to_local(dt: _datetime | None) -> _datetime | None:
-        if dt is None:
-            return None
-        if dt.tzinfo is None:
-            # SQLite から戻ってきた "+00:00" 付きでない値は UTC 扱い
-            from datetime import UTC
-
-            dt = dt.replace(tzinfo=UTC)
-        return dt.astimezone(tz)
-
-    templates.env.filters["to_local"] = to_local
 
 
 def _maybe_vacuum(
@@ -985,14 +954,6 @@ def create_app() -> FastAPI:
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
-
-    # Phase 3.1 fix: テンプレート内の strftime が DB 由来の UTC 時刻を
-    # そのまま表示してしまっていたため、設定された timezone (既定 Asia/Tokyo)
-    # に変換する Jinja フィルタを登録する。``{{ dt|to_local }}`` で使う。
-    _register_local_tz_filter(templates)
-
-    app.state.templates = templates
 
     # コンテナ liveness probe (docker-compose healthcheck が叩く軽量エンドポイント)。
     # readiness (/api/v1/health-status = Ollama/Discord/IMAP の live プローブ) とは分離し、
