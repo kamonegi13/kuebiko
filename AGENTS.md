@@ -781,7 +781,7 @@ PIR ごとに section + 上位 3 article + LLM 1-2 文要点 で集約、brief c
 - **指示ファイル**: **AGENTS.md が SSoT**。`CLAUDE.md` は `@AGENTS.md` を読み込むだけの薄いファイルで、Claude Code 固有の事項しか書かない。**ルールの追加・変更は AGENTS.md に書く** (CLAUDE.md には書かない)。
 - **私的な文脈**: 運用者に固有の情報 (所属・実ドメイン・資格情報・実インシデントの詳細) は git 管理外 (`CLAUDE.local.md`・`.env`・`data/`) に置く。**AGENTS.md・docs・コミットメッセージには書かない** (§1 の公開範囲)。
 - **設定・記録の共有**: `bash scripts/sync_agent_config.sh` が、利用者の共通ルールと Claude Code 側の記録 (memory) を、Antigravity が読む場所 (`.agents/`、git 管理外) へ同期する。冪等。新しい端末・設定を変えたときに実行する。詳細は [docs/handoff/antigravity_migration_1219.md](docs/handoff/antigravity_migration_1219.md)。
-- **引き継ぎ**: 作業の途中でツールを替えるときは、進捗・次の一手・未決を `docs/handoff/` か `data/eval/` の進捗ファイルに書いてから替える。口頭の合意で済ませない。
+- **引き継ぎ**: 作業の途中でツールを替えるときは、進捗・次の一手・未決を `docs/handoff/` か `data/eval/` の進捗ファイルに書いてから替える。口頭の合意で済ませない。未決の判断待ちの一覧は [docs/open_decisions.md](docs/open_decisions.md) に一本化する。
 - **競合の回避**: 同じファイルを両方のツールで同時に編集しない。**他者の未コミットの変更 (`git status` の `M` / `??`) は触らない・`git add` しない**。コミットは自分が変えたファイルだけを名指しで add する。
 - **コミット**: `<type>: <description>` (feat / fix / refactor / docs / test / chore / perf / ci)。末尾に実際に書いたツールとモデル名の `Co-Authored-By` を付ける。**秘密・`data/`・`.env` を含めない**。
 - **本番への操作** (デプロイ・旗の値・モデル割当・push・外部への送信) は、利用者の承認の後に行う。停止とデプロイの規則は §7。
