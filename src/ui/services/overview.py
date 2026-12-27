@@ -27,6 +27,7 @@ from src.cti.japan_relevance import (
 )
 from src.cti.vocab_sets import ADVERSARY_NATION_ORDER
 from src.logging_config import get_logger
+from src.storage.article_population import population
 
 _log = get_logger(__name__)
 
@@ -126,13 +127,13 @@ def _connect(db_path: Path) -> Any:
 
 def _grouped_counts(con: Any, field: str, since: datetime, until: datetime) -> dict[str, int]:
     """field 別の posted 記事件数 (現在/前期で 2 回呼んで delta を作る)。"""
+    pop = population(since=since, until=until)
     sql = (  # noqa: S608 — field は内部固定 (呼出側が列名を限定)
         f"SELECT {field} AS label, COUNT(*) AS n FROM articles "
-        f"WHERE status='posted' AND {field} IS NOT NULL AND {field} != '' "
-        f"AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?) "
+        f"WHERE {pop.where} AND {field} IS NOT NULL AND {field} != '' "
         f"GROUP BY {field}"
     )
-    rows = con.execute(sql, (since.isoformat(), until.isoformat())).fetchall()
+    rows = con.execute(sql, pop.params).fetchall()
     return {str(r["label"]): int(r["n"]) for r in rows}
 
 
@@ -207,12 +208,12 @@ def _actor_nation_counts(
     trusted = trusted_subject_clause(
         source_col="subject_actor_source", confidence_col="subject_actor_confidence"
     )
+    pop = population(since=since, until=until)
     sql = (
         "SELECT subject_actor_ids FROM articles "  # noqa: S608 — 条件は内部固定
-        f"WHERE status='posted' AND {trusted} "
-        "AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)"
+        f"WHERE {pop.where} AND {trusted}"
     )
-    rows = con.execute(sql, (since.isoformat(), until.isoformat())).fetchall()
+    rows = con.execute(sql, pop.params).fetchall()
     out: Counter[str] = Counter()
     for r in rows:
         for actor_id in split_subject_ids(r["subject_actor_ids"]):
@@ -280,14 +281,13 @@ def _japan_targeted_count(con: Any, since: datetime, until: datetime) -> int:
 
     JP 防衛アナリストの最重要 KPI。importance low は除外し「読むべき日本案件」に絞る。
     """
+    pop = population(since=since, until=until)
     sql = (
-        "SELECT COUNT(*) AS n FROM articles WHERE status='posted' "
-        "AND analysis_only IS NULL "
+        f"SELECT COUNT(*) AS n FROM articles WHERE {pop.where} "  # noqa: S608
         "AND importance IN ('high','medium') "
-        f"AND {JAPAN_TARGETED_SQL_FRAGMENT} "
-        "AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)"
+        f"AND {JAPAN_TARGETED_SQL_FRAGMENT}"
     )
-    row = con.execute(sql, (since.isoformat(), until.isoformat())).fetchone()
+    row = con.execute(sql, pop.params).fetchone()
     return int(row["n"]) if row else 0
 
 
@@ -300,15 +300,15 @@ def _actionable_count(con: Any, since: datetime, until: datetime) -> int:
     古い KEV の CVE の言及・まとめ記事も入って、1 事象で前期比 3 倍に跳ねた (2026-12-13)。
     H5: 生成物/ransomware 取込は importance=medium 固定のため、importance でなく述語側で拾う。
     """
+    pop = population(alias="a.", since=since, until=until)
     sql = (
-        "SELECT a.id AS aid, a.victim_country_iso AS vc, a.posted_channel AS ch, "
+        "SELECT a.article_id AS aid, a.victim_country_iso AS vc, a.posted_channel AS ch, "  # noqa: S608
         "a.importance AS imp, a.is_ransomware AS ransom, "
         "a.socio_political_intent AS intent, a.intent_confidence AS iconf "
         "FROM articles a "
-        "WHERE a.status='posted' AND a.analysis_only IS NULL "
-        "AND datetime(a.created_at) >= datetime(?) AND datetime(a.created_at) < datetime(?)"
+        f"WHERE {pop.where}"
     )
-    rows = con.execute(sql, (since.isoformat(), until.isoformat())).fetchall()
+    rows = con.execute(sql, pop.params).fetchall()
     actionable: set[Any] = set()
     for r in rows:
         jp = is_japan_targeted_row(str(r["vc"] or ""), str(r["ch"] or ""))
@@ -331,13 +331,13 @@ def _adversary_actors_in_window(
     con: Any, since: datetime, until: datetime, nation_map: dict[str, str]
 ) -> set[str]:
     """窓内で活動した敵対国籍 (中露朝イ) アクターの distinct 集合 (発見5)。"""
+    pop = population(alias="a.", since=since, until=until, one_row_per_article=False)
     sql = (
-        "SELECT DISTINCT ae.value AS actor FROM article_entities ae "
+        "SELECT DISTINCT ae.value AS actor FROM article_entities ae "  # noqa: S608
         "JOIN articles a ON a.article_id = ae.article_id "
-        "WHERE ae.entity_type='actor' AND a.status='posted' "
-        "AND datetime(a.created_at) >= datetime(?) AND datetime(a.created_at) < datetime(?)"
+        f"WHERE ae.entity_type='actor' AND {pop.where}"
     )
-    rows = con.execute(sql, (since.isoformat(), until.isoformat())).fetchall()
+    rows = con.execute(sql, pop.params).fetchall()
     return {
         str(r["actor"]) for r in rows if nation_map.get(str(r["actor"]), "") in _ADVERSARY_NATIONS
     }
@@ -347,11 +347,9 @@ def _source_confidence(con: Any, since: datetime, until: datetime) -> dict[str, 
     """窓内 posted 記事の source 信頼度ティア構成 (分析的誠実性: 抑制でなく表示)。"""
     from src.cti.source_basis import classify_source_tier
 
-    sql = (
-        "SELECT feed_title, feed_url FROM articles WHERE status='posted' "
-        "AND datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)"
-    )
-    rows = con.execute(sql, (since.isoformat(), until.isoformat())).fetchall()
+    pop = population(since=since, until=until)
+    sql = f"SELECT feed_title, feed_url FROM articles WHERE {pop.where}"  # noqa: S608
+    rows = con.execute(sql, pop.params).fetchall()
     out: Counter[str] = Counter()
     for r in rows:
         tier = classify_source_tier(str(r["feed_title"] or ""), str(r["feed_url"] or ""))
