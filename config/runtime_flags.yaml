@@ -141,6 +141,24 @@ flags:
   decide_by: null
   decision: 確定済み (中継の使用量の記録に付ける作業名。教師・評価のスクリプトが実行ごとに渡す、12-05)
   doc: コード (docstring)
+- name: CONTENT_EXTRACTOR_FIREFOX_UA
+  code_default: null
+  compose_default: ''
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み (代替用 Firefox UA。日次の UA 検査が stable 更新を .env へ反映、12-27)
+  doc: コード (docstring)
+- name: CONTENT_EXTRACTOR_SAFARI_UA
+  code_default: null
+  compose_default: ''
+  prod_expected: null
+  values: str
+  state: final
+  decide_by: null
+  decision: 確定済み (代替用 Safari UA。未設定時はコード既定値、12-27)
+  doc: コード (docstring)
 - name: CONTENT_EXTRACTOR_USER_AGENT
   code_default: null
   compose_default: ''
