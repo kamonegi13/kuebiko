@@ -40,6 +40,7 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # スクリプト単体実行 (uv run python scripts/...) でも src を import できるよう repo root を追加
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -493,6 +494,16 @@ async def generate(req: GenerateRequest) -> dict[str, Any]:
     return {**parsed, "duration_seconds": round(duration, 3), "model": model}
 
 
+LOOPBACK_ALLOWED_HOSTS: tuple[str, ...] = ("127.0.0.1", "localhost", "testserver")
+SIDECAR_ALLOWED_HOSTS: tuple[str, ...] = ("claude-bridge", "127.0.0.1", "localhost")
+
+
+def configure_trusted_hosts(target_app: FastAPI, bind_host: str) -> None:
+    """HO-18: bind 先に応じて Host ヘッダの許可一覧を設定する。"""
+    allowed = list(LOOPBACK_ALLOWED_HOSTS if bind_host == "127.0.0.1" else SIDECAR_ALLOWED_HOSTS)
+    target_app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed)
+
+
 def main() -> None:
     import uvicorn
 
@@ -501,6 +512,7 @@ def main() -> None:
     # sidecar は 0.0.0.0 (compose 内部ネットワークのみ・ホスト非公開)。既定はホスト互換
     parser.add_argument("--host", default="127.0.0.1")
     args = parser.parse_args()
+    configure_trusted_hosts(app, args.host)
     _load_usage()
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 

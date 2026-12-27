@@ -32,6 +32,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
 from src.config_loader import load_app_config, load_pipelines
@@ -764,6 +765,11 @@ class _SelectiveGZipMiddleware(GZipMiddleware):
         await super().__call__(scope, receive, send)
 
 
+# HO-18: full instance (書き込み可能) への Host ヘッダ許可一覧。
+# OrbStack の host.docker.internal 経由で他コンテナから 8001 に到達するのを弾く。
+FULL_ALLOWED_HOSTS: tuple[str, ...] = ("127.0.0.1", "localhost", "kuebiko", "testserver")
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Kuebiko",
@@ -787,6 +793,8 @@ def create_app() -> FastAPI:
 
     # 応答圧縮 (SSE を除く)。トンネル越し (kuebiko.example) の大きな JSON 転送を数分の一にする。
     app.add_middleware(_SelectiveGZipMiddleware, minimum_size=1024)
+    if not READ_ONLY_FLAG:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(FULL_ALLOWED_HOSTS))
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
