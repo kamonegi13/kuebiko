@@ -366,3 +366,88 @@ class TestCitationUrlsMustBeHttp:
         out = public_news._citations(_Repo(), "ev-1")  # type: ignore[arg-type]
 
         assert [c["url"] for c in out] == ["https://ok.example/x"]
+
+
+def test_legacy_discrepancies_hidden_by_default(monkeypatch: object) -> None:
+    import json
+    from datetime import UTC, datetime
+
+    import pytest
+
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
+    monkeypatch.delenv("EVENTNEWS_CONFLICT_ROWS", raising=False)
+    now = datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
+    art = SimpleNamespace(
+        article_id="a1",
+        url="https://ok.example/1",
+        title="t1",
+        feed_title="f",
+        published_at=now,
+        feed_url="https://ok.example/feed",
+        account_class="",
+        category="apt",
+        summary="s",
+        analysis_only=None,
+        duplicate_of=None,
+    )
+    ver = SimpleNamespace(
+        version=1,
+        generated_at=now,
+        model="m",
+        prompt_version="eventnews-v7",
+        headline="h",
+        body_json=json.dumps(
+            {
+                "bluf": "b",
+                "discrepancies": [{"text": "old row", "source_index": 1}],
+                "unknowns": ["u1"],
+            }
+        ),
+        new_facts_json="[]",
+    )
+    rec = SimpleNamespace(
+        merged_into=None,
+        origin="live",
+        state=SimpleNamespace(
+            item_id="ev-1",
+            importance="high",
+            status="active",
+            current_version=1,
+            member_ids=("a1",),
+            first_reported_at=now,
+            last_reported_at=now,
+        ),
+        best_source_tier="official",
+        independent_sources=1,
+        state_media_count=0,
+        unclassified_sources=0,
+    )
+
+    class _Repo:
+        def get_event_item(self, item_id: str) -> object:
+            return rec if item_id == "ev-1" else None
+
+        def list_event_members(self, item_id: str) -> list[object]:
+            return [SimpleNamespace(article_id="a1", joined_at=now)]
+
+        def get_articles_by_ids(self, ids: list[str], **kw: object) -> dict[str, object]:
+            return {"a1": art}
+
+        def list_event_versions(self, item_id: str) -> list[object]:
+            return [ver]
+
+        def list_event_entities(self, item_ids: list[str]) -> dict[str, list[object]]:
+            return {}
+
+        def list_event_relations(self, item_id: str) -> list[object]:
+            return []
+
+        def event_update_marks(self, item_ids: list[str]) -> dict[str, object]:
+            return {}
+
+    monkeypatch.setattr(public_news, "_repo", lambda: _Repo())
+    monkeypatch.setattr(public_news, "related_payload", lambda *a, **k: [])
+    payload = public_news.get_public_news("ev-1")
+
+    assert payload["discrepancies"] == []
+    assert payload["unknowns"] == ["u1"]

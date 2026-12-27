@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from src.tools.n20_flags import eventnews_conflict_rows_on
+
 #: 「出典の番号 0 = 不在の行」が保証される版 (anchored_generator の V8 / V9_SLIM)
 ABSENCE_BY_SOURCE_INDEX_VERSIONS: frozenset[str] = frozenset({"eventnews-v8", "eventnews-v9-slim"})
 
@@ -22,11 +24,15 @@ def _is_absence(row: Any) -> bool:
 
 
 def split_absence_rows(prompt_version: str, body: Mapping[str, Any]) -> tuple[list[Any], list[Any]]:
-    """(食い違いの行, 不明点) を返す。対象外の版は保存どおりに返す。"""
+    """(食い違いの行, 不明点) を返す。
+
+    v7 以前は、出典 0 の行にも本物の食い違いがある。見分けられないので、
+    旗 EVENTNEWS_CONFLICT_ROWS が 0 の間は全部隠す。
+    """
     rows = list(body.get("discrepancies") or [])
     unknowns = list(body.get("unknowns") or [])
     if prompt_version not in ABSENCE_BY_SOURCE_INDEX_VERSIONS:
-        return rows, unknowns
+        return (rows, unknowns) if eventnews_conflict_rows_on() else ([], unknowns)
     conflicts = [row for row in rows if not _is_absence(row)]
     absence_texts = [str(row.get("text", "")) for row in rows if _is_absence(row)]
     added = [t for t in dict.fromkeys(absence_texts) if t and t not in unknowns]
