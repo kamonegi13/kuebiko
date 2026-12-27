@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|
 | HO-01 | DB の控えが DB と同じディスクにしかない | HIGH・M | M5 | 要 | [host](host.md) (スクリプト・age 導入済: 84f33071, 317749c7; 鍵保管と offsite.conf は利用者待ち) |
 | HO-02 | ディスクが 2027 年 1 月下旬から 3 月中旬に尽きる | HIGH・M | M4 | 要 | [host](host.md) (変更3・片付け1-3済: f2a11954, 2026-12-27; 4-13は 5-2) |
-| HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) (実装・watchdog 導入済: 02bc9412, 3524205e, 2d12ac7b, 64589033; 実地確認 W-1-3-12 は深夜バッチ明け) |
+| HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) (済: 02bc9412, 3524205e, 2d12ac7b, 64589033; `prod_pause.sh` 実地確認済 2026-12-28) |
 | HO-04 | ホストの外から死活を見ていない | MEDIUM・S | M4 | 要 | [host](host.md) (実装済: 17a3158c; 外部監視登録 W-1-3-09 は利用者待ち) |
 | HO-05 | claude-bridge が .env を読めないまま「稼働」と出る | HIGH・M | M4 (deploy_app)、M1 |  | [host](host.md) (応急再作成済: 2026-12-27, token_set=true; 恒久修正は 4-5) |
 | HO-06 | 控えを誰も確かめていない | MEDIUM・S | M5 |  | [host](host.md) (済: 1940ff31, a140d1e8, 3ab6932a; 復元訓練 100 tables 合格・rehearsal agent 導入済 2026-12-28) |
@@ -39,7 +39,7 @@
 | JB-11 | 2 つのチャンネルが 1 つの媒体に依存する | HIGH (構造)・S (所見) + 利用者の作業 | M3、JB-10 | 要 | [jobs](jobs.md) |
 | JB-12 | 続く警告が段上げされず、誰も持たない | HIGH・L | M2、M3 | 要 | [jobs](jobs.md) (済: 46d40e26..47b70f6c, ed2caf11; `HEALTH_FINDINGS=1` 配備済 2026-12-28, 3 日後掃除 W-1-5-29) |
 | JB-13 | 週次の分類見直しに入力が無い | MEDIUM・M | なし | 要 | [jobs](jobs.md) |
-| JB-14 | 地政学の影の段が誰も判定しない | LOW・S | data 台帳 DA-02 (producer・表・指標の削除)、models LM-08 | 要 | [jobs](jobs.md) |
+| JB-14 | 地政学の影の段が誰も判定しない | LOW・S | data 台帳 DA-02 (producer・表・指標の削除)、models LM-08 | 要 | [jobs](jobs.md) (済: 6896ee4e; 配備・`job_last_run` 3 行削除済 2026-12-28) |
 | JB-15 | 旗の値のずれと期日超過 | MEDIUM・- | flags 台帳 FL-05/06/08 が持ち主、M3 | 要 | [jobs](jobs.md) (済: 6d09fb3e, 69ad43d4, e34675ee; 配備済 2026-12-28) |
 | JB-16 | 子 pipeline の失敗通知が記録に残らず、未送信は再送されない | MEDIUM・S | なし |  | [jobs](jobs.md) (済: 9cd6d839, cde20ce8, 855c3696; 配備済 2026-12-28) |
 | JB-17 | 翻訳の打ち切りがたまり、再試行も件数も見えない | LOW・S | M3 |  | [jobs](jobs.md) |
@@ -65,10 +65,10 @@
 | FL-14 | 読まれるが何も変えない旗が 2 つある | LOW・S | M1 の 6 より前 | 要 | [flags](flags.md) (済: 6861ea3b) |
 | FL-15 | readonly で実行される翻訳が本番と違う旗で動く | MEDIUM・S | なし (M1 の 6 で恒久に直る) |  | [flags](flags.md) (済: 110dbdb1, c6a800fa, e34675ee; `readonly` `ident` 確認済 2026-12-28) |
 | DA-01 | `axes_evidence` が常に `{}` で、2 画面が空のまま | HIGH・M | なし | 要 | [data](data.md) |
-| DA-02 | 地政学の救済の shadow が積まれるだけで判定されない | MEDIUM・S | JB-14 (毎時の段の撤去)。再 triage の skip は LM-08。 |  | [data](data.md) |
+| DA-02 | 地政学の救済の shadow が積まれるだけで判定されない | MEDIUM・S | JB-14 (毎時の段の撤去)。再 triage の skip は LM-08。 |  | [data](data.md) (済: 6896ee4e, a5d2968a; 配備済 2026-12-28) |
 | DA-03 | severity_c shadow の指標 (修正済み) | LOW・S | なし |  | [data](data.md) |
-| DA-04 | `rss_carryover` の指標が偽の崩落を出す | MEDIUM・S | なし |  | [data](data.md) |
-| DA-05 | 止まった書き手の指標・API・表が残る | LOW・M | DA-02、DA-04、FL-11 (旗と登録の側) | 要 | [data](data.md) |
+| DA-04 | `rss_carryover` の指標が偽の崩落を出す | MEDIUM・S | なし |  | [data](data.md) (済: 60c93056; 配備済 2026-12-28) |
+| DA-05 | 止まった書き手の指標・API・表が残る | LOW・M | DA-02、DA-04、FL-11 (旗と登録の側) | 要 | [data](data.md) (済: 60c93056, 844108a4, 73a123ff, a9808cd7, a19f35ca, a9e09aef, a5d2968a; 配備済 2026-12-28, 表 DROP は 5-1) |
 | DA-06 | 事象ニュースの日付・根拠の欄が保存で落ちる | MEDIUM・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) |
 | DA-07 | entity を書いた時刻で窓を切る | MEDIUM・M | M9 |  | [data](data.md) |
 | DA-08 | low だけの事象の重要度が空になる | HIGH・S | なし (AN-11 はこの節を参照) |  | [data](data.md) (済: 97bac3c6, 移行済 2026-12-27) |
@@ -76,18 +76,18 @@
 | DA-10 | 事象の根を 1 段しかたどらない | MEDIUM・S | M9 |  | [data](data.md) |
 | DA-11 | 分割の後も分割前の本文が出る | MEDIUM・M | なし |  | [data](data.md) (済: a010dc65, 16 事象移行済 2026-12-27) |
 | DA-12 | `generation_inputs` の版名が違う (データの直し) | MEDIUM・S | LM-05 (コードの修正) |  | [data](data.md) |
-| DA-13 | 保持期間の欠けと文書との食い違い | MEDIUM・S | M10 | 要 | [data](data.md) |
+| DA-13 | 保持期間の欠けと文書との食い違い | MEDIUM・S | M10 | 要 | [data](data.md) (済: 76112c84, c51d655a; 配備済 2026-12-28) |
 | DA-14 | 不在の行が食い違いとして書き出される | MEDIUM・S | なし | 要 | [data](data.md) |
 | DA-15 | `article_id` が一意でない | LOW・S | M9 |  | [data](data.md) |
 | DA-16 | 使われない列 | LOW・M | M9 (束の後が楽) | 要 | [data](data.md) |
 | DA-17 | メンバーの無い事象 3 件 | LOW・S | なし (DA-08 の前) |  | [data](data.md) (済: 2026-12-27) |
-| DA-18 | 決定の記録と実体の食い違い 1 件 | LOW・S | DA-24 (同じ原因) | 要 | [data](data.md) (印済: 2026-12-27; 点検確認は 2-2 後) |
+| DA-18 | 決定の記録と実体の食い違い 1 件 | LOW・S | DA-24 (同じ原因) | 要 | [data](data.md) (済: 8a872e34; 配備後 `data.merge_not_applied` 0 件確認 2026-12-28) |
 | DA-19 | Web の朝夕ブリーフに速報の節と別チャンネルの行が無い | HIGH・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) (済: 8fa32c67, d0eaaaf6; 配備済 2026-12-28) |
 | DA-20 | 状況総括の留保が brief に来ない | LOW・S | DA-19 (同じ画面) | 要 | [data](data.md) (済: 5c10cd4e; 配備済 2026-12-28) |
 | DA-21 | 記事の処理で落ちる構造の値 | LOW・S | なし | 要 | [data](data.md) |
 | DA-22 | 同じ記事の複数行を文字列の MAX で畳む | LOW・S | M9 |  | [data](data.md) |
 | DA-23 | 配信しなかった重複が投稿件数に入る | LOW・S | M9 | 要 | [data](data.md) |
-| DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (変更3済: 7356b5a3; 24h 確認は 12-28+) |
+| DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (済: 7356b5a3, 8a872e34; 配備後 `check_data_integrity` 0 件確認 2026-12-28) |
 | SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
 | SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
 | SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) |
@@ -130,7 +130,7 @@
 | LM-05 | 事象ニュースの prompt_version の記録が常に v6 | MEDIUM・S | なし (M8 より先に出せる) |  | [models](models.md) (済: 28336bb5, 配備済 2026-12-27) |
 | LM-06 | synthesis_render の来歴が「送っていない prompt」。編集できる rubric が効かない | MEDIUM・M | M8 | 要 | [models](models.md) |
 | LM-07 | 本番が通らない版の分岐の残り | LOW・M | LM-05、LM-06 |  | [models](models.md) |
-| LM-08 | 平たい地政学の再判定がほとんど何も救わない | MEDIUM・S | data DA-02 (影の記録の削除)、jobs JB-14 (段の削除) | 要 | [models](models.md) |
+| LM-08 | 平たい地政学の再判定がほとんど何も救わない | MEDIUM・S | data DA-02 (影の記録の削除)、jobs JB-14 (段の削除) | 要 | [models](models.md) (済: c347e6f0; 配備済 2026-12-28, 2 日後観測) |
 | LM-09 | 判定モデルのファイルが、いま特徴を出すモデルと違うモデル向け | MEDIUM・M | M10、host の `scripts/prod_pause.sh` | 要 | [models](models.md) |
 | LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) |
 | LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) |
