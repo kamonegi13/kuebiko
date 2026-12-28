@@ -20,6 +20,7 @@ import {
   type PublicNewsRevision,
 } from "../api/publicNews";
 import { formatJstDate, relativeFromNow } from "../utils/date";
+import { citeDates } from "../utils/citeDate";
 import { vocabLabel } from "../hooks/useVocab";
 import { staticCategoryLabels } from "../api/publicNewsStatic";
 import { PublicErrorBoundary } from "./PublicErrorBoundary";
@@ -924,7 +925,7 @@ function KeyPoints({ points }: { points: string[] }) {
  * 本文側の 2 箇所 (事実の段落 / 食い違う点) で必ず同じ実装を使う — 片方だけ
  * リンクになっている状態がこの不具合そのものだった。
  */
-function CiteRef({ index }: { index: number }) {
+function CiteRef({ index, date }: { index: number; date?: string }) {
   return (
     <sup className="ml-0.5 tnum">
       <a
@@ -932,7 +933,7 @@ function CiteRef({ index }: { index: number }) {
         aria-label={`出典 ${index} へ移動`}
         className="text-accent no-underline hover:underline underline-offset-2"
       >
-        [{index}]
+        [{index}{date ? `・${date}` : ""}]
       </a>
     </sup>
   );
@@ -947,9 +948,11 @@ function CiteRef({ index }: { index: number }) {
 function FactParagraph({
   facts,
   showCitations,
+  dateMap,
 }: {
   facts: { text: string; source_index: number }[];
   showCitations: boolean;
+  dateMap?: ReadonlyMap<number, string>;
 }) {
   // break-words: CVSS ベクトルや URL のような分割不能トークンが段落幅を押し広げ、
   // モバイルで本文列が画面外へはみ出す (2026-09-03 利用者報告)。
@@ -958,7 +961,9 @@ function FactParagraph({
       {facts.map((f, i) => (
         <span key={i}>
           {f.text}
-          {showCitations && f.source_index > 0 && <CiteRef index={f.source_index} />}
+          {showCitations && f.source_index > 0 && (
+            <CiteRef index={f.source_index} date={dateMap?.get(f.source_index)} />
+          )}
         </span>
       ))}
     </p>
@@ -1127,6 +1132,8 @@ function NewsDetail({ id }: { id: string }) {
   const sections = data ? buildSections(data.facts) : [];
   // 出典が 1 件なら番号は情報を持たない (全部 [1] になる)
   const showCitations = (data?.citations.length ?? 0) > 1;
+  // IN-16: 出典が 2 日以上 (JST) に分かれる項目だけ番号に日付を添える
+  const dateMap = data ? citeDates(data.citations) : new Map<number, string>();
 
   if (isFetching && !data) return <p className="text-sm text-fg-subtle">読み込み中…</p>;
   if (error || !data) {
@@ -1170,7 +1177,7 @@ function NewsDetail({ id }: { id: string }) {
             <ArticleSection key={sec.key} title={sec.label}>
               <div className="space-y-4">
                 {sec.paragraphs.map((facts, i) => (
-                  <FactParagraph key={i} facts={facts} showCitations={showCitations} />
+                  <FactParagraph key={i} facts={facts} showCitations={showCitations} dateMap={dateMap} />
                 ))}
               </div>
             </ArticleSection>
@@ -1180,7 +1187,7 @@ function NewsDetail({ id }: { id: string }) {
             <ArticleSection title="報じられている内容">
               <div className="space-y-4">
                 {paragraphs.map((facts, i) => (
-                  <FactParagraph key={i} facts={facts} showCitations={showCitations} />
+                  <FactParagraph key={i} facts={facts} showCitations={showCitations} dateMap={dateMap} />
                 ))}
               </div>
             </ArticleSection>
@@ -1212,7 +1219,12 @@ function NewsDetail({ id }: { id: string }) {
             {(data.caveats ?? []).map((c, i) => (
               <li key={i} className="flex gap-2">
                 <span aria-hidden className="mt-[0.7em] size-1 shrink-0 rounded-full bg-fg-subtle" />
-                <span>{c.text}</span>
+                <span>
+                  {c.text}
+                  {showCitations && c.source_index > 0 && (
+                    <CiteRef index={c.source_index} date={dateMap.get(c.source_index)} />
+                  )}
+                </span>
               </li>
             ))}
           </ul>
@@ -1226,7 +1238,9 @@ function NewsDetail({ id }: { id: string }) {
               <li key={i} className="pl-4 -indent-4">
                 <span className="text-fg-subtle">・</span>
                 {d.text}
-                {showCitations && d.source_index > 0 && <CiteRef index={d.source_index} />}
+                {showCitations && d.source_index > 0 && (
+                  <CiteRef index={d.source_index} date={dateMap.get(d.source_index)} />
+                )}
               </li>
             ))}
           </ul>

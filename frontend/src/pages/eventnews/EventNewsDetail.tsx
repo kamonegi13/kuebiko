@@ -18,6 +18,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { formatJst } from "../../utils/date";
+import { citeDates } from "../../utils/citeDate";
 import { buildSections } from "../../public/sections";
 import { QueryError } from "../../components/QueryState";
 import { vocabLabel } from "../../hooks/useVocab";
@@ -85,44 +86,50 @@ export function SourceChip({
  * グローバル・クリックインターセプトがこれを捕捉して右ドロワーで開くため、
  * 履歴統合 (バックで閉じる) や再入 guard をこちらで再実装しなくて済む。
  */
-const ROW_STATUS_BADGE: Record<string, string> = {
-  attempted: "試行",
-  claimed: "主張",
-  suspected: "疑い",
-};
+function CiteLink({
+  index,
+  articleId,
+  date,
+}: {
+  index: number;
+  articleId: string | undefined;
+  date?: string;
+}) {
+  if (index <= 0 || !articleId) return null;
+  const label = date ? `[${index}・${date}]` : `[${index}]`;
+  return (
+    <a
+      href={`/app/article/${encodeURIComponent(articleId)}`}
+      title={`出典 [${index}] を開く`}
+      className="align-super text-[12px] font-mono text-fg-subtle hover:text-accent ml-0.5 mr-0.5 no-underline"
+    >
+      {label}
+    </a>
+  );
+}
 
 function Paragraph({
   facts,
   articleIdOf,
+  dateMap,
 }: {
   facts: EventNewsFact[];
   articleIdOf: (n: number) => string | undefined;
+  dateMap?: ReadonlyMap<number, string>;
 }) {
   return (
-        <p className="m-0 break-words">
-          {facts.map((f, i) => {
-            const badge = f.status ? ROW_STATUS_BADGE[f.status] : undefined;
-            return (
-              <span key={i}>
-                {f.text}
-                {badge && (
-                  <span className="ml-1 inline-block align-baseline rounded bg-warning-soft px-1 py-0 text-[12px] font-medium text-warning">
-                    {badge}
-                  </span>
-                )}
-                {f.source_index > 0 && articleIdOf(f.source_index) && (
-                  <a
-                    href={`/app/article/${encodeURIComponent(articleIdOf(f.source_index)!)}`}
-                    title={`出典 [${f.source_index}] を開く`}
-                    className="align-super text-[12px] font-mono text-fg-subtle hover:text-accent ml-0.5 mr-0.5 no-underline"
-                  >
-                    [{f.source_index}]
-                  </a>
-                )}
-              </span>
-            );
-          })}
-        </p>
+    <p className="m-0 break-words">
+      {facts.map((f, i) => (
+        <span key={i}>
+          {f.text}
+          <CiteLink
+            index={f.source_index}
+            articleId={articleIdOf(f.source_index)}
+            date={dateMap?.get(f.source_index)}
+          />
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -131,9 +138,11 @@ function Paragraph({
 function Body({
   facts,
   articleIdOf,
+  dateMap,
 }: {
   facts: EventNewsFact[];
   articleIdOf: (n: number) => string | undefined;
+  dateMap?: ReadonlyMap<number, string>;
 }) {
   const sections = buildSections(facts);
   const paragraphs = new Map<number, EventNewsFact[]>();
@@ -150,14 +159,24 @@ function Body({
             <section key={sec.key} className="space-y-2">
               <div className="text-[13px] font-semibold tracking-wide text-accent">{sec.label}</div>
               {sec.paragraphs.map((para, i) => (
-                <Paragraph key={i} facts={para as EventNewsFact[]} articleIdOf={articleIdOf} />
+                <Paragraph
+                  key={i}
+                  facts={para as EventNewsFact[]}
+                  articleIdOf={articleIdOf}
+                  dateMap={dateMap}
+                />
               ))}
             </section>
           ))
         : [...paragraphs.keys()]
             .sort((a, b) => a - b)
             .map((k) => (
-              <Paragraph key={k} facts={paragraphs.get(k)!} articleIdOf={articleIdOf} />
+              <Paragraph
+                key={k}
+                facts={paragraphs.get(k)!}
+                articleIdOf={articleIdOf}
+                dateMap={dateMap}
+              />
             ))}
     </div>
   );
@@ -554,6 +573,7 @@ export function EventNewsDetailBody({
   // 事象側のヘッダを重ねない (見出し・重要度・時刻が二重になるため)。
   if (!d.news && d.members.length === 1) return <SingleArticleBody d={d} />;
   const articleIdOf = (n: number) => d.members.find((m) => m.index === n)?.article_id;
+  const dateMap = citeDates(d.members);
   const headline = d.news?.headline ?? d.members[0]?.title ?? "事象";
   const spanDays = Math.round(
     (new Date(d.last_reported_at).getTime() - new Date(d.first_reported_at).getTime()) / 86_400_000,
@@ -622,7 +642,7 @@ export function EventNewsDetailBody({
             <summary className={`${READ_LABEL} cursor-pointer select-none`}>
               本文 (kuebiko 生成・{new Set(d.news.facts.map((f) => f.paragraph || 1)).size} 段落)
             </summary>
-            <Body facts={d.news.facts} articleIdOf={articleIdOf} />
+            <Body facts={d.news.facts} articleIdOf={articleIdOf} dateMap={dateMap} />
           </details>
 
           {(d.related_identifiers ?? []).length > 0 && (
@@ -665,6 +685,11 @@ export function EventNewsDetailBody({
                 {(d.news.caveats ?? []).map((c, i) => (
                   <li key={i} className="text-sm text-fg-muted leading-relaxed">
                     {c.text}
+                    <CiteLink
+                      index={c.source_index}
+                      articleId={articleIdOf(c.source_index)}
+                      date={dateMap.get(c.source_index)}
+                    />
                   </li>
                 ))}
               </ul>
@@ -675,7 +700,16 @@ export function EventNewsDetailBody({
             <div className={READ_PANEL}>
               <div className={`${READ_LABEL} mb-1.5`}>ソース間の相違</div>
               <ul className="list-disc pl-5 text-sm text-fg-muted leading-relaxed space-y-1 m-0">
-                {d.news.discrepancies.map((x, i) => <li key={i}>{x.text}</li>)}
+                {d.news.discrepancies.map((x, i) => (
+                  <li key={i}>
+                    {x.text}
+                    <CiteLink
+                      index={x.source_index}
+                      articleId={articleIdOf(x.source_index)}
+                      date={dateMap.get(x.source_index)}
+                    />
+                  </li>
+                ))}
               </ul>
             </div>
           )}
