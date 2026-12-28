@@ -21,22 +21,25 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from statistics import median
 
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
+_JST = timezone(timedelta(hours=9))
 
 WINDOW_DAYS = 3
 CLUSTER_HOURS = 6
 RATE_WARN = 0.10
 LENGTH_WARN = 0.30
 MIN_ARTICLES = 50
+MIN_SAME_MIX = 30
 
 _ARTICLES_SQL = (
-    "SELECT feed_title, importance, LENGTH(COALESCE(summary, '')) AS n_chars FROM articles"
+    "SELECT feed_title, importance, LENGTH(COALESCE(summary, '')) AS n_chars,"
+    " category, created_at, article_id FROM articles"
     " WHERE status = 'posted' AND analysis_only IS NULL AND article_id NOT LIKE ?"
     " AND created_at >= ? AND created_at < ?"
 )
@@ -56,6 +59,8 @@ class WindowStats:
     high: float
     low_std: float  # 前の窓の feed の構成にそろえた low 率 (前の窓では素の値と同じ)
     median_chars: float
+    vulnerability: float = 0.0
+    advisory: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,14 @@ class Row:
     feed: str
     importance: str
     chars: int
+    category: str = ""
+    weekend: bool = False
+
+
+def _is_weekend_jst(dt: datetime) -> bool:
+    """LM-03: created_at を JST に変換し 5 時間引いた曜日が土日か。"""
+    shifted = dt.astimezone(_JST) - timedelta(hours=5)
+    return shifted.weekday() >= 5
 
 
 def _as_utc(value: object) -> datetime:
@@ -88,9 +101,11 @@ def window_stats(rows: Sequence[Row], *, feed_weights: Counter[str] | None = Non
     n = len(rows)
     low = sum(r.importance == "low" for r in rows) / n
     high = sum(r.importance == "high" for r in rows) / n
+    vuln = sum(r.category == "vulnerability" for r in rows) / n
+    adv = sum(r.category == "advisory" for r in rows) / n
     chars = float(median(r.chars for r in rows))
     if not feed_weights:
-        return WindowStats(n, low, high, low, chars)
+        return WindowStats(n, low, high, low, chars, vuln, adv)
     by_feed: dict[str, list[Row]] = {}
     for r in rows:
         by_feed.setdefault(r.feed, []).append(r)
@@ -101,7 +116,57 @@ def window_stats(rows: Sequence[Row], *, feed_weights: Counter[str] | None = Non
             continue
         num += w * sum(r.importance == "low" for r in group) / len(group)
         den += w
-    return WindowStats(n, low, high, num / den if den else low, chars)
+    return WindowStats(n, low, high, num / den if den else low, chars, vuln, adv)
+
+
+def same_mix_stats(
+    before: Sequence[Row], after: Sequence[Row]
+) -> tuple[WindowStats, WindowStats] | None:
+    """LM-03: 両窓に出る feed かつ同じ曜日型 (weekend) の行だけで直接標準化して比べる。"""
+    b_groups: dict[tuple[str, bool], list[Row]] = {}
+    a_groups: dict[tuple[str, bool], list[Row]] = {}
+    for r in before:
+        b_groups.setdefault((r.feed, r.weekend), []).append(r)
+    for r in after:
+        a_groups.setdefault((r.feed, r.weekend), []).append(r)
+
+    common_keys = set(b_groups) & set(a_groups)
+    b_common = [r for k in common_keys for r in b_groups[k]]
+    a_common = [r for k in common_keys for r in a_groups[k]]
+    if len(b_common) < MIN_SAME_MIX or len(a_common) < MIN_SAME_MIX:
+        return None
+
+    def _weighted(groups: dict[tuple[str, bool], list[Row]], rows_all: list[Row]) -> WindowStats:
+        total_w = float(sum(len(b_groups[k]) for k in common_keys))
+        low_w = sum(
+            len(b_groups[k]) * sum(r.importance == "low" for r in groups[k]) / len(groups[k])
+            for k in common_keys
+        )
+        high_w = sum(
+            len(b_groups[k]) * sum(r.importance == "high" for r in groups[k]) / len(groups[k])
+            for k in common_keys
+        )
+        vuln_w = sum(
+            len(b_groups[k])
+            * sum(r.category == "vulnerability" for r in groups[k])
+            / len(groups[k])
+            for k in common_keys
+        )
+        adv_w = sum(
+            len(b_groups[k]) * sum(r.category == "advisory" for r in groups[k]) / len(groups[k])
+            for k in common_keys
+        )
+        return WindowStats(
+            n=len(rows_all),
+            low=low_w / total_w,
+            high=high_w / total_w,
+            low_std=low_w / total_w,
+            median_chars=float(median(r.chars for r in rows_all)),
+            vulnerability=vuln_w / total_w,
+            advisory=adv_w / total_w,
+        )
+
+    return _weighted(b_groups, b_common), _weighted(a_groups, a_common)
 
 
 def _fetch(repo: RunHistoryRepository, start: datetime, end: datetime) -> list[Row]:
@@ -110,7 +175,13 @@ def _fetch(repo: RunHistoryRepository, start: datetime, end: datetime) -> list[R
             _ARTICLES_SQL, (_GROK_LIKE, start.isoformat(), end.isoformat())
         ).fetchall()
     return [
-        Row(str(r["feed_title"] or ""), str(r["importance"] or ""), int(r["n_chars"] or 0))
+        Row(
+            str(r["feed_title"] or ""),
+            str(r["importance"] or ""),
+            int(r["n_chars"] or 0),
+            str(r["category"] or ""),
+            _is_weekend_jst(_as_utc(r["created_at"])),
+        )
         for r in rows
     ]
 
@@ -156,10 +227,19 @@ def compare_event(
     )
     mixed = any(o.at != event.at and abs(o.at - event.at) < span for o in others)
     when = event.at.astimezone(UTC).strftime("%m-%d")
+    mix = same_mix_stats(before, after)
+    if mix is None:
+        mix_note = "・曜日型をそろえられない"
+    else:
+        mb, ma = mix
+        mix_note = (
+            f"・同じ feed・曜日型: vulnerability {_pct(mb.vulnerability)}→{_pct(ma.vulnerability)}"
+            f"・advisory {_pct(mb.advisory)}→{_pct(ma.advisory)}"
+        )
     body = (
         f"low {_pct(pre.low)}→{_pct(post.low)} (feed をそろえて {_pct(post.low_std)})・"
         f"high {_pct(pre.high)}→{_pct(post.high)}・"
-        f"要約の中央値 {round(pre.median_chars)}→{round(post.median_chars)} 字"
+        f"要約の中央値 {round(pre.median_chars)}→{round(post.median_chars)} 字{mix_note}"
     )
     head = "⚠️" if moved else ""
     verdict = "" if moved else "変化なし: "
@@ -194,5 +274,6 @@ __all__ = [
     "build_output_drift_line",
     "cluster_events",
     "compare_event",
+    "same_mix_stats",
     "window_stats",
 ]

@@ -104,3 +104,30 @@ def test_nothing_is_reported_before_the_window_closes(tmp_path: Path) -> None:
     repo = _repo_with_switch(tmp_path, low_after=40)
 
     assert build_output_drift_line(repo, now=T0 + timedelta(days=2)) is None
+
+
+def test_drift_compares_same_feed_and_daytype() -> None:
+    """LM-03: 両窓に出る feed・同じ曜日型だけで vulnerability / advisory を比較する。"""
+    from src.ui.services.output_drift_watch import Row, same_mix_stats
+
+    # 平日 (weekend=False) の Feed A は前後で vulnerability 20%→50%、週末のみ Feed B は除外
+    before = [
+        *[Row("FeedA", "medium", 200, "vulnerability", False) for _ in range(8)],
+        *[Row("FeedA", "medium", 200, "advisory", False) for _ in range(32)],
+        *[Row("FeedB", "high", 200, "vulnerability", True) for _ in range(20)],
+    ]
+    after = [
+        *[Row("FeedA", "medium", 200, "vulnerability", False) for _ in range(20)],
+        *[Row("FeedA", "medium", 200, "advisory", False) for _ in range(20)],
+    ]
+    res = same_mix_stats(before, after)
+    assert res is not None
+    mb, ma = res
+    assert mb.n == 40 and ma.n == 40
+    assert abs(mb.vulnerability - 0.20) < 1e-6
+    assert abs(ma.vulnerability - 0.50) < 1e-6
+    assert abs(mb.advisory - 0.80) < 1e-6
+    assert abs(ma.advisory - 0.50) < 1e-6
+
+    # 曜日型が重ならない場合は None
+    assert same_mix_stats([Row("FeedA", "low", 100, "advisory", True)] * 40, after) is None
