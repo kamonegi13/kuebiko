@@ -70,6 +70,7 @@ INFERRED_RAW_PREFIX = "inferred:"
 
 _JP = "JP"
 _JP_LEGAL_FORM = re.compile(r"株式会社|有限会社|合同会社|㈱|\(株\)|（株）")
+_JA_SCRIPT = re.compile(r"[\u3041-\u309f\u30a1-\u30fa\u4e00-\u9fff]")
 _SUBSIDIARY_WORDS = re.compile(r"子会社|現地法人|海外|グループ会社|関連会社|支社|支店|拠点")
 _NOTICE_TITLE = re.compile(r"お詫び|お知らせ|第\s*[0-9０-９一二三四五六七八九十]+\s*報|最終報告")
 
@@ -165,6 +166,17 @@ def _rule_org_history(
     return iso
 
 
+def _rule_jp_domestic_feed(
+    orgs: list[str], title: str, summary: str, is_domestic: bool
+) -> str | None:
+    text = f"{title}\n{summary}"
+    if not is_domestic or not orgs:
+        return None
+    if _has_foreign_nation(text) or _SUBSIDIARY_WORDS.search(text):
+        return None
+    return _JP if all(_JA_SCRIPT.search(o) for o in orgs) else None
+
+
 def infer_victim_country(
     *,
     article_type: str,
@@ -173,6 +185,7 @@ def infer_victim_country(
     title: str,
     summary: str,
     org_history: Mapping[str, OrgHistory] | None = None,
+    is_domestic_feed: bool = False,
 ) -> CountryFill | None:
     """被害国が空の速報サイバー記事に、確実な根拠がある場合だけ国を返す。"""
     if article_type != FILL_ARTICLE_TYPE or category not in FILL_CATEGORIES:
@@ -184,6 +197,7 @@ def infer_victim_country(
         ("jp_notice_title", _rule_jp_notice_title(category, title, summary)),
         ("org_legal_suffix", _rule_org_legal_suffix(orgs)),
         ("org_history", _rule_org_history(orgs, title, org_history)),
+        ("jp_domestic_feed", _rule_jp_domestic_feed(orgs, title, summary, is_domestic_feed)),
     )
     for name, iso in rules:
         if iso:

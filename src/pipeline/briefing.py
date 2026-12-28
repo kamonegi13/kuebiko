@@ -872,8 +872,10 @@ def _fill_victim_country(
     country_raw: str | None,
     *,
     article_id: str,
+    feed_title: str = "",
 ) -> tuple[str | None, str | None]:
     """LLM が被害国を出さなかった行を決定論の規則で埋める (2026-11-28 確定)。"""
+    from src.cti.ingest_relevance import is_domestic_feed
     from src.cti.victim_country_fill import (
         INFERRED_RAW_PREFIX,
         get_org_history,
@@ -889,6 +891,7 @@ def _fill_victim_country(
         title=title,
         summary=summary.summary or "",
         org_history=get_org_history(),
+        is_domestic_feed=is_domestic_feed(feed_title),
     )
     if fill is None:
         return country_iso, country_raw
@@ -1017,7 +1020,12 @@ def _build_briefing(
     # 取得拒否記事は見出し+概要に無い被害国を推測で補わない。
     if extraction_failure_reason not in DENIED_REASONS:
         country_iso, country_raw = _fill_victim_country(
-            summary, article.title or "", country_iso, country_raw, article_id=article.id
+            summary,
+            article.title or "",
+            country_iso,
+            country_raw,
+            article_id=article.id,
+            feed_title=article.feed_title or "",
         )
     else:
         from src.pipeline.denied_body_grounding import fill_denied_victim_country

@@ -267,3 +267,52 @@ def test_history_query_passes_like_pattern_as_parameter(monkeypatch: pytest.Monk
     assert isinstance(params, tuple)
     assert sql.count("?") == len(params)
     assert params[0] == f"{vcf.INFERRED_RAW_PREFIX}%"
+
+
+def test_domestic_feed_fills_japan() -> None:
+    fill = infer_victim_country(
+        article_type="breaking",
+        category="breach",
+        victim_orgs=["架空商事"],
+        title="架空商事の会員情報が流出",
+        summary="不正アクセスで顧客情報が漏えいした。",
+        is_domestic_feed=True,
+    )
+    assert fill is not None
+    assert (fill.iso, fill.rule) == ("JP", "jp_domestic_feed")
+
+
+def test_domestic_feed_skips_foreign_nation() -> None:
+    fill = infer_victim_country(
+        article_type="breaking",
+        category="breach",
+        victim_orgs=["架空商事"],
+        title="架空商事の米国オフィスが侵害被害",
+        summary="米国のシステムから流出した。",
+        is_domestic_feed=True,
+    )
+    assert fill is None
+
+
+def test_domestic_feed_skips_latin_org() -> None:
+    fill = infer_victim_country(
+        article_type="breaking",
+        category="breach",
+        victim_orgs=["Example Corp"],
+        title="Example Corp の情報が流出",
+        summary="不正アクセスが確認された。",
+        is_domestic_feed=True,
+    )
+    assert fill is None
+
+
+def test_domestic_feed_skips_subsidiary() -> None:
+    fill = infer_victim_country(
+        article_type="breaking",
+        category="breach",
+        victim_orgs=["架空商事"],
+        title="架空商事の海外子会社で不正アクセス",
+        summary="現地法人のサーバが被害を受けた。",
+        is_domestic_feed=True,
+    )
+    assert fill is None

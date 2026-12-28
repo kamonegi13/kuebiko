@@ -150,6 +150,11 @@ def _jp_feed_names() -> frozenset[str]:
         return frozenset()
 
 
+def is_domestic_feed(feed_title: str) -> bool:
+    """購読ソースの folder が国内媒体 (``news_jp``) に属するか (CT-01b)。"""
+    return bool(feed_title) and feed_title in _jp_feed_names()
+
+
 def _japan_reason(text: str, feed: str = "") -> str | None:
     """日本の手がかり (2026-10-08 に国内の地名・組織・媒体を追加)。
 
