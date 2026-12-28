@@ -523,13 +523,12 @@ services:
     container_name: claude-bridge
     restart: unless-stopped
     environment:
-      BRIDGE_ENV_FILE: /app/.env
+      BRIDGE_TOKEN_FILE: /data/oauth_token
       BRIDGE_USAGE_FILE: /data/claude_bridge_usage.jsonl
       # CLI 自己更新 (0 で版固定)
       CLAUDE_BRIDGE_AUTOUPDATE: ${CLAUDE_BRIDGE_AUTOUPDATE:-1}
     volumes:
       - ./data/claude-bridge:/data:rw
-      - ./.env:/app/.env:ro
     deploy:
       resources:
         limits:

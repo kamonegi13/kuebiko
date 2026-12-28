@@ -52,8 +52,9 @@ DEFAULT_TIMEOUT_SECONDS = 300.0
 MAX_TIMEOUT_SECONDS = 1200.0
 _STDERR_CLIP = 400
 
-#: 共有 .env が読めなかった理由 (空 = 正常)。health に出して静かな認証消失を見えるようにする。
+#: 共有 .env / token file が読めなかった理由 (空 = 正常)。health に出して認証消失を可視化。
 _ENV_FILE_ERROR: dict[str, str] = {}
+_TOKEN_FILE_ERROR: dict[str, str] = {}
 
 
 def _log(event: str, **fields: object) -> None:
@@ -103,11 +104,28 @@ async def fetch_latest_version() -> str:
 
 
 def resolve_oauth_token() -> str:
-    """UI 管理トークンを解決する (.env → プロセス env の順。無ければ空 = CLI 既定認証)。
+    """UI 管理トークンを解決する (BRIDGE_TOKEN_FILE 優先 → BRIDGE_ENV_FILE → プロセス env)。
 
-    .env は app コンテナと共有のファイル (sidecar には read-only mount)。呼出ごとに
-    読むため、UI での保存・削除が bridge 再起動なしで即時反映される。
+    HO-05: コンテナ版はディレクトリ mount 内の token ファイル (``BRIDGE_TOKEN_FILE``)
+    を優先して読む。ホスト版 bridge は従来どおり ``BRIDGE_ENV_FILE`` を使う。
     """
+    token_file = os.environ.get("BRIDGE_TOKEN_FILE", "").strip()
+    if token_file:
+        try:
+            val = Path(token_file).read_text(encoding="utf-8").strip()
+        except OSError as e:
+            _TOKEN_FILE_ERROR["reason"] = f"{type(e).__name__}: {e}"
+            _log(
+                "token_file_unreadable",
+                path=token_file,
+                error=str(e),
+                hint=(
+                    "data/claude-bridge/oauth_token を読めない — app 起動時同期または UI 保存を確認"
+                ),
+            )
+            return ""
+        _TOKEN_FILE_ERROR.pop("reason", None)
+        return val
     env_file = os.environ.get("BRIDGE_ENV_FILE", "")
     if env_file:
         try:

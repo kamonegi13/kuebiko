@@ -294,4 +294,11 @@ def update_env(
         with contextlib.suppress(OSError):
             tmp_path.unlink()
         env_path.write_text(new_text, encoding="utf-8")
+    if "CLAUDE_CODE_OAUTH_TOKEN" in updates:
+        from src.tools.claude_token_file import sync_token_file
+
+        try:
+            sync_token_file(updates["CLAUDE_CODE_OAUTH_TOKEN"])
+        except OSError as e:
+            raise EnvEditError(f"bridge トークンファイルの同期に失敗しました: {e}") from e
     _log.info("env_updated", path=str(env_path), keys=sorted(updates.keys()))

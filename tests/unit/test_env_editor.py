@@ -116,6 +116,22 @@ class TestUpdateEnv:
         leftover = list(tmp_path.glob(".env.*.tmp"))
         assert leftover == []
 
+    def test_update_token_syncs_file(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """HO-05: CLAUDE_CODE_OAUTH_TOKEN の更新は bridge トークンファイルにも同期される。"""
+        from src.tools import claude_token_file
+
+        synced = tmp_path / "claude-bridge" / "oauth_token"
+        orig_sync = claude_token_file.sync_token_file
+        monkeypatch.setattr(
+            claude_token_file,
+            "sync_token_file",
+            lambda token, path=synced: orig_sync(token, path=path),
+        )
+
+        env = self._initial(tmp_path)
+        update_env(env, {"CLAUDE_CODE_OAUTH_TOKEN": "tok-sync-123"})
+        assert synced.read_text(encoding="utf-8") == "tok-sync-123"
+
 
 class TestKeySets:
     def test_secret_keys_subset_of_allowed(self) -> None:

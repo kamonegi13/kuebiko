@@ -603,6 +603,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     runner = PipelineRunner(repo=repo)
     file_editor = FileEditor(project_root=project_root)
 
+    # HO-05: full instance 起動時に .env の CLAUDE_CODE_OAUTH_TOKEN を bridge 共有ファイルへ同期
+    if not READ_ONLY_FLAG:
+        try:
+            from src.tools.claude_token_file import sync_token_file
+            from src.ui.services.env_editor import parse_env
+
+            env_file = project_root / ".env"
+            token_val = (
+                parse_env(env_file.read_text(encoding="utf-8")).get("CLAUDE_CODE_OAUTH_TOKEN", "")
+                if env_file.is_file()
+                else ""
+            )
+            sync_token_file(token_val, path=project_root / "data" / "claude-bridge" / "oauth_token")
+        except Exception as e:  # noqa: BLE001 — 同期失敗でアプリ起動は止めない
+            _log.warning("claude_token_file_startup_sync_failed", error=str(e))
+
     # 運用 config の DB store seed (full instance のみ、未投入の key を yaml seed から取り込む)。
     # 以後 DB が正 (UI 編集は DB に版保存、git は触らない)。
     # FL-12: marker があるのに app_config_versions が 0 行なら DB 消失とみなし、
