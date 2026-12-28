@@ -93,6 +93,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     # 12-28: M13 内容の関門の当たり・失敗記録
     "content_gate_hit",
     "content_gate_failed",
+    # 12-28: IN-18 孤立した構成記事の検出 (EVENTNEWS_ISOLATED_MEMBER=shadow)
+    "eventnews_isolated_member",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 
