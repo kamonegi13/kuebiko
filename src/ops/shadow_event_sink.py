@@ -90,6 +90,9 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "followup_event_candidate",
     # 12-28: AN-09b 総括 pool の事象あたり上限適用記録 (SYNTHESIS_POOL_PER_EVENT)
     "synthesis_pool_capped",
+    # 12-28: M13 内容の関門の当たり・失敗記録
+    "content_gate_hit",
+    "content_gate_failed",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 
