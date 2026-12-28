@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.cti.actor_normalizer import load_actor_aliases
 from src.storage.event_roots import item_roots
 
 _CHUNK = 400
@@ -186,11 +187,18 @@ def _headlines(rows: Sequence[Any]) -> dict[str, tuple[str, str]]:
     return {str(i): (str(h), str(g)) for i, h, g in (tuple(r) for r in rows) if h}
 
 
+def _non_group_actor_ids() -> frozenset[str]:
+    """kind != 'group' (国家機関・請負組織等) のアクター id 集合 (CT-05 (c))。"""
+    return frozenset(a.id for a in load_actor_aliases().actors if a.kind != "group")
+
+
 def _attrs_of(
     a: _Acc,
     entities: Mapping[str, Mapping[str, set[str]]],
     headlines: Mapping[str, tuple[str, str]],
     last_evidence: str,
+    *,
+    non_group_ids: frozenset[str] = frozenset(),
 ) -> JudgmentAttrs:
     techniques = {v for art in a.articles for v in entities.get(art, {}).get(TECHNIQUE_ENTITY, ())}
     products = {v for art in a.articles for v in entities.get(art, {}).get(PRODUCT_ENTITY, ())}
@@ -199,6 +207,7 @@ def _attrs_of(
         for art in a.articles
         for t in LINK_ENTITY_TYPES
         for v in entities.get(art, {}).get(t, ())
+        if not (t == "actor" and v in non_group_ids)
     }
     event_headlines = tuple(
         EventHeadline(root, len(arts), headlines[root][1], headlines[root][0])
@@ -249,9 +258,18 @@ class JudgmentAttrsMixin:
                 for sid, at in (tuple(r) for r in _chunked(conn, _LAST_EVIDENCE_SQL, ids))
             }
         empty = _new_acc()
+        non_group_ids = _non_group_actor_ids()
         return {
             sid: attrs
             for sid in ids
-            if (attrs := _attrs_of(acc.get(sid, empty), entities, headlines, last.get(sid, "")))
+            if (
+                attrs := _attrs_of(
+                    acc.get(sid, empty),
+                    entities,
+                    headlines,
+                    last.get(sid, ""),
+                    non_group_ids=non_group_ids,
+                )
+            )
             != JudgmentAttrs()
         }

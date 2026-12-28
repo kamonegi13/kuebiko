@@ -235,3 +235,24 @@ def test_root_follows_chain(repo: RunHistoryRepository) -> None:
     assert [(h.root, h.articles, h.headline) for h in got.event_headlines] == [
         ("ev-root", 1, "根の見出し")
     ]
+
+
+def test_organization_actor_is_not_a_link(repo: RunHistoryRepository) -> None:
+    """CT-05 (c): kind != 'group' の機関アクターは共通実体 links から外し、攻撃グループは残す。"""
+    from src.cti.actor_normalizer import load_actor_aliases
+
+    reg = load_actor_aliases()
+    org = next(a for a in reg.actors if a.kind == "organization")
+    grp = next(a for a in reg.actors if a.kind == "group")
+
+    with repo._connect() as conn:
+        _article(conn, "a1", "JP", "breach")
+        _evidence(conn, "s1", "a1")
+        conn.execute(
+            "INSERT INTO article_entities (article_id, entity_type, value, created_at)"
+            " VALUES ('a1', 'actor', ?, ?), ('a1', 'actor', ?, ?)",
+            (org.id, NEW, grp.id, NEW),
+        )
+    got = repo.get_judgment_attrs(["s1"], since=SINCE, until=UNTIL)["s1"]
+    assert f"actor:{org.id}" not in got.links
+    assert f"actor:{grp.id}" in got.links
