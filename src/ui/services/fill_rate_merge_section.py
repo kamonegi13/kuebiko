@@ -27,6 +27,7 @@ class MergeAuditStats:
     undone: int
     emb_have: int
     emb_total: int
+    semantic_skips: int = 0
 
 
 def collect_merge_audit_stats(repo: Any, *, since: datetime) -> MergeAuditStats:
@@ -57,12 +58,17 @@ def collect_merge_audit_stats(repo: Any, *, since: datetime) -> MergeAuditStats:
             " WHERE i.merged_into IS NULL AND i.last_reported_at >= ?",
             (emb_since,),
         ).fetchone()
+        sem_skips = conn.execute(
+            "SELECT COUNT(*) AS n FROM dedup_semantic_skips WHERE ts >= ?",
+            (since_iso,),
+        ).fetchone()["n"]
     return MergeAuditStats(
         absorbed=int(absorbed),
         recorded=int(recorded),
         undone=int(undone),
         emb_have=int(emb["have"]),
         emb_total=int(emb["total"]),
+        semantic_skips=int(sem_skips),
     )
 
 
@@ -72,7 +78,8 @@ def merge_decision_line(stats: MergeAuditStats) -> tuple[str, bool]:
     line = (
         f"統合の判断記録 (7日): 吸収 {stats.absorbed} 件のうち記録あり "
         f"{stats.recorded}/{stats.absorbed}・戻した {stats.undone}。"
-        f"統合の要約埋込の被覆 {pct}% ({stats.emb_have}/{stats.emb_total})"
+        f"統合の要約埋込の被覆 {pct}% ({stats.emb_have}/{stats.emb_total})。"
+        f"意味の重複で落とした件数 (7日): {stats.semantic_skips} 件"
     )
     judged = stats.absorbed >= MIN_ABSORBED_TO_JUDGE
     warn = judged and stats.recorded < MIN_RECORD_COVERAGE * stats.absorbed

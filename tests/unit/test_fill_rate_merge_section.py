@@ -87,3 +87,33 @@ class TestCollectStats:
         assert stats.absorbed == 2
         assert stats.recorded == 1
         assert stats.undone == 0
+
+
+def test_reports_semantic_skip_count(tmp_path: Path) -> None:
+    """DA-09: dedup_semantic_skips の 7 日間件数が週次監査の節に出る。"""
+    repo = RunHistoryRepository(db_path=tmp_path / "skips.db")
+    with repo._connect() as conn:  # noqa: SLF001
+        for i in range(3):
+            conn.execute(
+                """
+                INSERT INTO dedup_semantic_skips (
+                    skipped_url, skipped_title, skipped_host, feed_title, feed_url,
+                    tier, matched_kind, matched_key, ts
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    f"https://example.invalid/{i}",
+                    f"T{i}",
+                    "example.invalid",
+                    "Feed",
+                    "https://example.invalid/rss",
+                    "cluster",
+                    "article_id",
+                    f"root-{i}",
+                    _NOW.isoformat(),
+                ),
+            )
+    stats = collect_merge_audit_stats(repo, since=datetime(2026, 10, 15, tzinfo=UTC))
+    assert stats.semantic_skips == 3
+    line, _ = merge_decision_line(stats)
+    assert "意味の重複で落とした件数 (7日): 3 件" in line
