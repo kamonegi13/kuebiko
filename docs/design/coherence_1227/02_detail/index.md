@@ -175,13 +175,13 @@
 | CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) (済: 4f7d26d3/8a478a4b/843cefa7, V21 第1段 100% 合格・4,836 版移行済 2026-12-27) |
 | IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (済: 00d8bed6, 配備済 2026-12-27; 1 日後確認待ち) |
 | IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) (V01: 腕 C は maxItems=5 ありでも unknowns[0] 暴走 3/16 のため gate へ降格・60 件監査 0/23 FP 合格・`EVENTNEWS_UNKNOWNS_STATED=gate` 実装済 `d55cdf37` 2026-12-28) |
-| IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) |
+| IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) (V03 合格 2026-12-28: 誤日付 0/35 [κ=0.86] → `CT-03` 候補化・`IN-03` 不要) |
 | IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
 | IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) (コード配備済: eaea67f6, df228035; 切替は V05 後) |
 | IN-06 | 日本の視点の注記を求めている | MEDIUM・S | CT-09。型: I6・I8 | 要 | [inducement](inducement.md) (済: a034402a, 32156d19, 配備済 2026-12-27) |
 | IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) ((a)コード配備・PG `rows_json` 済: 7cc8efbb, 63596c45; 30 件読み・(b)は V06 後) |
 | IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) ((a)済: 22 件 official 保存 v3 2026-12-28・(b)は V07 後) |
-| IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) (V08 実行・集計済 2026-12-28: 120組中 50件除外[41.7%]・盲検読み待ち) |
+| IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) (V08 不合格 2026-12-28 [κ=0.80]: 該当誤除外 16.7-23.1% > 5% → 旗未作成・次期世界知識/feed_title 課題) |
 | IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) (済・V09 中止 2026-12-28: s27det28c 期 56 更新中、新着変化ありで維持は 3 件 < 5 件のため §5.0 に従い実験中止・旗未作成) |
 | IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
 | IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) (試験済: f9a59d26) |
@@ -191,13 +191,13 @@
 | IN-16 | 行に、出典の記事の日付を出す | MEDIUM・S | **CT-16 (出典の番号の直し)。先に直さないと誤った日付が出る**。型: I3 |  | [inducement](inducement.md) |
 | IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) |
 | IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) (影配備済: 4fa51a13, `EVENTNEWS_ISOLATED_MEMBER=shadow` 2026-12-28) |
-| IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (V12 軸除去完全合格 0/40 [κ=1.00] → `SUMMARY_TTP_AXIS_FILTER=shadow` 実装 `a6637021`、P6 不要) |
 | IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (手順1・3・4済: c671c5eb, 配備済 2026-12-27; 分割は 4-12) |
 | IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) (手順 1 `select_excerpt` 済: `3d7e1eb5` 2026-12-28; V02 再生実行中) |
 | IS-04 | triage・判断分類・PIR 判定の先頭切り | MEDIUM・S | IS-03　型: I4 |  | [inducement_steps](inducement_steps.md) |
 | IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) (V15 決定論合格 0.0%・V15t `event_kind` 不合格 -2.0pt 除外 2026-12-28) |
 | IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) (済: 339906d8, 配備済 2026-12-28; 7 日後確認) |
-| IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) (V16 実行・集計済 2026-12-28: A/B とも valid 100/100・差分 35 件盲検読み待ち) |
+| IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) (V16 合格 2026-12-28: 悪化-改善 -2/+1/0 ≤ +2 → `TITLE_SYSTEM=1` 実装 `a6637021`) |
 | IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし (LM-07 と同じ束) |  | [inducement_steps](inducement_steps.md) (済: 55231071; 配備済 2026-12-28) |
 | IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | 現状維持 (見張りだけ。IS-12)。次の教師で直す　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (済: 現状維持・P1 文言不採用・見張り `91c0a349` 配備済・次の教師送り 2026-12-28) |
 | IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | AN-21 (標本)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (済・V11 不合格 2026-12-28: 日本語なし 45 件に国内企業/大学事案が 15 件以上含まれ消失 >1 のため `LEDGER_IMPLICATION_GATE` を `0ea0e555` で撤去・次の教師送り) |
