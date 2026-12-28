@@ -29,6 +29,9 @@ EVENTNEWS_SPLIT_DISCREPANCY_ENV = "EVENTNEWS_SPLIT_DISCREPANCY"
 #: ローカルの提案役・検証役が定義 (2 文を並べて明確な事実矛盾) の精度に届くまで出さない
 #: (docs/design/discrepancy_check_redesign_1226.md §5.9)。1 = 従来どおり関門を通った行を残す。
 EVENTNEWS_CONFLICT_ROWS_ENV = "EVENTNEWS_CONFLICT_ROWS"
+#: 事象ニュースの unknowns 欄で、入力に日本の語が無いのに日本への影響を書いた定型行を
+#: 機械の関門で落とすか (IN-02 / V01)。0 = 従来どおり全行を残す / gate = 未記載の日本行を落とす。
+EVENTNEWS_UNKNOWNS_STATED_ENV = "EVENTNEWS_UNKNOWNS_STATED"
 #: 多段 Spotlight の全体の上限 (秒)。未設定なら本番の step の上限 (STEP_REGISTRY の
 #: PIR_SPOTLIGHT = 600 秒) と同じ。⚠ 未決: 設計 D は 3,000 秒、本番は 600 秒 (契約 §5-10)。
 #: shadow の実測 (log ``spotlight_staged_shadow`` の elapsed_s) を見て決める。
@@ -67,6 +70,12 @@ def eventnews_split_discrepancy_on() -> bool:
 def eventnews_conflict_rows_on() -> bool:
     """相違欄の conflict の行を残すか (既定は落とす。shadow は off と同じ)。"""
     return _mode(EVENTNEWS_CONFLICT_ROWS_ENV) == "on"
+
+
+def eventnews_unknowns_stated_mode() -> Literal["off", "gate"]:
+    """事象ニュースの unknowns 関門モード (IN-02 / V01)。``gate`` で未記載の日本行を落とす。"""
+    raw = env.flag(EVENTNEWS_UNKNOWNS_STATED_ENV, "0").strip().lower()
+    return "gate" if raw == "gate" else "off"
 
 
 #: 多段 Spotlight の全体の上限の既定 (秒)。設計 D:140・263 の 3,000 秒 (H5、11-05 利用者判断)。

@@ -505,6 +505,14 @@ flags:
   decide_by: null
   decision: 12-26 n21b_sft 切替に合わせて有効化 (eventnews-v9-slim の前提)
   doc: docs/eventnews_attribution_gate.md
+- name: EVENTNEWS_UNKNOWNS_STATED
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|gate
+  state: implemented
+  decide_by: '2027-01-18'
+  decision: 'IN-02 / V01: P1 腕 C は maxItems=5 ありでも unknowns[0] で 3/16 暴走のため gate へ降格。入力に日本言及が無い場合の未記載日本 unknowns 行のみ落とす (保存 60 件で 0/23 誤爆)'
+  doc: docs/design/coherence_1227/02_detail/inducement.md
 - name: EVENTNEWS_VETO_JUDGED_NAMES
   code_default: shadow
   prod_expected: shadow

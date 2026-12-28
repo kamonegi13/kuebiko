@@ -33,7 +33,12 @@ from src.eventnews.v8_rows import (
     to_plain_draft,
     to_plain_slim_draft,
 )
+from src.tools.n20_flags import eventnews_unknowns_stated_mode
 from src.tools.script_leak import find_cjk_residue, find_hangul_leaks
+
+#: 入力に日本への言及が無いのに unknowns に書かれた日本向け定型行を検出する語 (IN-02 / V01 gate)。
+#: 単独の「国内」は他国の国内事情 (例: トルコ国内) に誤爆するため含めない (保存 60 件で 0/23 誤爆)。
+_JAPAN_MENTION_RE = re.compile(r"日本|邦人|Japan|JPCERT|IPA|NISC", re.IGNORECASE)
 
 _MEMBER_HEAD = re.compile(r"^\[(\d+)\] \*\*.*\*\* \((.*), ([^,()]*)\)$", re.M)
 _MEMBERS_END = "\n## 識別子カタログ"
@@ -161,6 +166,21 @@ def v9_slim_issues(
     return tuple(issues)
 
 
+def _filter_ungrounded_japan_unknowns(
+    unknowns: list[str],
+    members: PromptMembers,
+) -> tuple[list[str], int]:
+    """``EVENTNEWS_UNKNOWNS_STATED=gate`` 時に未記載の日本向け unknowns 行を落とす。"""
+    if eventnews_unknowns_stated_mode() != "gate" or not unknowns:
+        return unknowns, 0
+    if any(_JAPAN_MENTION_RE.search(text) for text in members.texts.values()) or any(
+        _JAPAN_MENTION_RE.search(outlet) for outlet in members.outlets.values()
+    ):
+        return unknowns, 0
+    kept = [u for u in unknowns if not _JAPAN_MENTION_RE.search(u)]
+    return kept, len(unknowns) - len(kept)
+
+
 def apply_v9_slim_gate(
     draft: EventNewsDraftV9Slim,
     members: PromptMembers,
@@ -171,9 +191,12 @@ def apply_v9_slim_gate(
     """v9-slim の facts/caveats を検査し、unknowns は重複排除後に SLIM_UNKNOWNS_MAX へ収める。"""
     issues = v9_slim_issues(draft, members, subject_gate)
     deduped_unknowns = dedup_items(draft.unknowns)[:SLIM_UNKNOWNS_MAX]
+    filtered_unknowns, unknowns_dropped = _filter_ungrounded_japan_unknowns(
+        deduped_unknowns, members
+    )
     if not drop:
-        plain = to_plain_slim_draft(draft.model_copy(update={"unknowns": deduped_unknowns}))
-        return V8GateResult(draft=plain, issues=issues, dropped=0)
+        plain = to_plain_slim_draft(draft.model_copy(update={"unknowns": filtered_unknowns}))
+        return V8GateResult(draft=plain, issues=issues, dropped=unknowns_dropped)
     hard_pos: dict[str, set[int]] = {"facts": set(), "caveats": set()}
     for issue in issues:
         if is_hard(issue) and issue.section in hard_pos:
@@ -182,6 +205,6 @@ def apply_v9_slim_gate(
         sec: [row for pos, row in enumerate(getattr(draft, sec)) if pos not in hard_pos[sec]]
         for sec in ("facts", "caveats")
     }
-    dropped = sum(len(v) for v in hard_pos.values())
-    cleaned = draft.model_copy(update={**kept, "unknowns": deduped_unknowns})
+    dropped = sum(len(v) for v in hard_pos.values()) + unknowns_dropped
+    cleaned = draft.model_copy(update={**kept, "unknowns": filtered_unknowns})
     return V8GateResult(draft=to_plain_slim_draft(cleaned), issues=issues, dropped=dropped)
