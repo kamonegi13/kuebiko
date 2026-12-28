@@ -101,6 +101,12 @@ def _check_sameness(repo: RunHistoryRepository, now: datetime) -> list[Finding] 
     return run_sameness_monitor(repo, now)
 
 
+def _check_delivery(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.delivery import check_delivery
+
+    return check_delivery(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -119,6 +125,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="config_seeds", check=_check_config_seeds),
     Monitor(name="data_integrity", check=_check_data_integrity),
     Monitor(name="sameness", check=_check_sameness),
+    Monitor(name="delivery", check=_check_delivery),
 )
 
 
