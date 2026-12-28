@@ -1084,6 +1084,7 @@ CREATE TABLE IF NOT EXISTS event_item_versions (
     prompt_text     TEXT,
     invalidated_at  TEXT,
     source_ids      TEXT,
+    rows_json       TEXT,
     repaired_ids    INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (item_id, version)
 );

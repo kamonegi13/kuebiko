@@ -1233,6 +1233,8 @@ ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS prompt_text TEXT;
 ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS invalidated_at TEXT;
 -- CT-16: 生成時の出典記事 id 配列 (JSON)。表示番号と生成時の [N] を一致させるため。
 ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS source_ids TEXT;
+-- IN-07: 行ごとの date / date_role / subject / status (anchor は除外) の JSON 配列。
+ALTER TABLE event_item_versions ADD COLUMN IF NOT EXISTS rows_json TEXT;
 
 -- BOOL は使わない (dual-backend 規律) ため contributed_new_facts は SMALLINT (0/1)。
 CREATE TABLE IF NOT EXISTS event_item_members (

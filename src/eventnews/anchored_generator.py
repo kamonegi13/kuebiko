@@ -24,7 +24,7 @@ from collections.abc import Sequence
 import structlog
 
 from src.cti.actor_normalizer import load_actor_aliases
-from src.eventnews import fact_anchor, v8_gate, v8_rows
+from src.eventnews import fact_anchor, handover, v8_gate, v8_rows
 from src.eventnews.entity_grounding import EntityGate
 from src.eventnews.generator import (
     _PROMPT_TEMPLATE_V7,
@@ -158,6 +158,7 @@ async def _generate_v8_draft(
     llm: LLMClient,
     prompt: str,
     subject_gate: EntityGate | None,
+    selected: Sequence[MemberArticle] = (),
 ) -> EventNewsDraft:
     """eventnews-v8 (EventNewsDraftV8 + v8_gate) で生成し、硬い違反の行を落とす。"""
     from src.tools.provenance import prompt_scope
@@ -210,6 +211,8 @@ async def _generate_v8_draft(
     draft, removed = dedup_draft(result.draft)
     if removed:
         _log.warning("eventnews_list_dedup", removed=removed)
+    if selected:
+        handover.record_captured_rows(handover.handover_facts(raw, selected))
     return draft
 
 
@@ -217,6 +220,7 @@ async def _generate_v9_slim_draft(
     llm: LLMClient,
     prompt: str,
     subject_gate: EntityGate | None,
+    selected: Sequence[MemberArticle] = (),
 ) -> EventNewsDraft:
     """eventnews-v9-slim (discrepancies 分離 + max_tokens=8192 + anchor 12〜160 字)。"""
     from src.tools.provenance import prompt_scope
@@ -269,6 +273,8 @@ async def _generate_v9_slim_draft(
     draft, removed = dedup_draft(result.draft)
     if removed:
         _log.warning("eventnews_list_dedup", removed=removed)
+    if selected:
+        handover.record_captured_rows(handover.handover_facts(raw, selected))
     return draft
 
 
@@ -289,7 +295,7 @@ async def generate_anchored_draft(
             rewrite_hint=rewrite_hint,
             template=_PROMPT_TEMPLATE_V9_SLIM,
         )
-        return await _generate_v9_slim_draft(llm, prompt, _entity_gate(selected, "on"))
+        return await _generate_v9_slim_draft(llm, prompt, _entity_gate(selected, "on"), selected)
     v8 = eventnews_subject_schema_on()
     if v8:
         prompt = build_prompt(
@@ -298,7 +304,7 @@ async def generate_anchored_draft(
             rewrite_hint=rewrite_hint,
             template=_PROMPT_TEMPLATE_V8,
         )
-        return await _generate_v8_draft(llm, prompt, _entity_gate(selected, "on"))
+        return await _generate_v8_draft(llm, prompt, _entity_gate(selected, "on"), selected)
     prompt = build_prompt(
         members, allowed_identifiers_text, rewrite_hint=rewrite_hint, template=_PROMPT_TEMPLATE_V7
     )

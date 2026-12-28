@@ -140,6 +140,7 @@ class EventVersionRecord:
     dropped_lines: int
     repaired_ids: int
     source_ids: tuple[str, ...] = ()
+    rows_json: str | None = None
 
 
 def _row_to_event_item(row: Any, member_ids: tuple[str, ...]) -> EventItemRecord:
@@ -202,6 +203,11 @@ def _row_to_event_version(row: Any) -> EventVersionRecord:
         raw_source_ids = row["source_ids"]
     except (KeyError, IndexError):
         raw_source_ids = None
+    raw_rows_json: Any = None
+    try:
+        raw_rows_json = row["rows_json"]
+    except (KeyError, IndexError):
+        raw_rows_json = None
     return EventVersionRecord(
         item_id=str(row["item_id"]),
         version=int(row["version"]),
@@ -215,6 +221,7 @@ def _row_to_event_version(row: Any) -> EventVersionRecord:
         dropped_lines=int(row["dropped_lines"] or 0),
         repaired_ids=int(row["repaired_ids"] or 0),
         source_ids=_parse_source_ids(raw_source_ids),
+        rows_json=str(raw_rows_json) if raw_rows_json else None,
     )
 
 
@@ -872,6 +879,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         repaired_ids: int,
         prompt_text: str = "",
         source_ids: Sequence[str] | None = None,
+        rows_json: str | None = None,
     ) -> None:
         """版を 1 件記録する (§6/§9)。
 
@@ -895,8 +903,8 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 INSERT INTO event_item_versions
                   (item_id, version, generated_at, model, prompt_version, headline,
                    body_json, new_facts_json, verified_at, dropped_lines, repaired_ids,
-                   prompt_text, source_ids)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   prompt_text, source_ids, rows_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(item_id, version) DO UPDATE SET
                   generated_at   = excluded.generated_at,
                   model          = excluded.model,
@@ -908,7 +916,8 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                   dropped_lines  = excluded.dropped_lines,
                   repaired_ids   = excluded.repaired_ids,
                   prompt_text    = excluded.prompt_text,
-                  source_ids     = excluded.source_ids
+                  source_ids     = excluded.source_ids,
+                  rows_json      = excluded.rows_json
                 """,
                 (
                     item_id,
@@ -924,6 +933,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                     repaired_ids,
                     prompt_text,
                     source_ids_json,
+                    rows_json,
                 ),
             )
             self._prune_event_versions(conn, item_id)

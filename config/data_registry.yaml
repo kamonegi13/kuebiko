@@ -461,7 +461,7 @@ tables:
     - src/ui/services/source_health.py::_build_external_tier_line
     - src/digest/high_threat_digest.py::_current_headlines
     reader_scope: src
-    note: VERSION_CAP=20
+    note: VERSION_CAP=20 (rows_json は IN-07 の受け渡し行。anchor 除外)
   event_items:
     purpose: prod
     disposition: keep

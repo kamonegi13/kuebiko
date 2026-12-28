@@ -26,6 +26,7 @@ from src.eventnews import (
     coverage,
     discrepancy_check,
     grouping,
+    handover,
     identifier_gate,
     quantities,
     state,
@@ -453,11 +454,13 @@ async def _generate_version(
         from src.tools.provenance import SentPrompt, capture_sent
 
         sent_prompts: list[SentPrompt] = []
-        with capture_sent() as captured:
+        captured_rows: list[tuple[handover.HandoverFact, ...]] = []
+        with capture_sent() as captured, handover.capture_handover_rows() as raw_rows:
             try:
                 draft: EventNewsDraft = await gen.generate_draft(selected, allowed, llm)
             finally:
                 sent_prompts.extend(captured)
+                captured_rows.extend(raw_rows)
         gate: GateResult = identifier_gate.verify_draft(draft, selected)
         # 表現と数値の関門。問題があれば **1 回だけ** 理由付きで書き直させる。
         # 書き直し後も残る場合は、種類を問わず **その行だけ落とす** (1 行のために
@@ -499,7 +502,10 @@ async def _generate_version(
                             tokens=[token for token, _, _ in still[:8]],
                         )
             if not kept_without_rewrite:
-                with capture_sent() as retry_captured:
+                with (
+                    capture_sent() as retry_captured,
+                    handover.capture_handover_rows() as retry_rows,
+                ):
                     rewritten = await gen.generate_draft(
                         selected, allowed, llm, rewrite_hint="\n".join(hints)
                     )
@@ -516,6 +522,8 @@ async def _generate_version(
                 else:
                     draft = rewritten
                     sent_prompts.extend(retry_captured)
+                    if retry_rows:
+                        captured_rows.extend(retry_rows)
                 gate = identifier_gate.verify_draft(draft, selected)
                 gate = _drop_transcribed_lines(gate, bodies, item.snapshot.item_id)
                 if not gate.draft.facts:
@@ -618,6 +626,12 @@ async def _generate_version(
             facts=len(gate.draft.facts),
         )
     pv = _prompt_version()
+    aligned_rows = handover.align_rows_to_facts(
+        captured_rows[-1] if captured_rows else (),
+        gate.draft.facts,
+        selected,
+    )
+    rows_json = handover.serialize_handover_rows(aligned_rows)
     with repo.atomic():
         version = target_version if target_version is not None else _next_event_version(repo, item)
         repo.record_event_version(
@@ -634,6 +648,7 @@ async def _generate_version(
             repaired_ids=gate.repaired_ids,
             prompt_text=prompt_text,
             source_ids=[m.article_id for m in selected],
+            rows_json=rows_json,
         )
         if bump_current_version_at is not None:
             repo.update_event_item(
