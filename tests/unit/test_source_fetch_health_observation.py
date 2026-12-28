@@ -51,7 +51,9 @@ class TestFetchObservation:
     def test_success_and_failure_round_trip(self) -> None:
         obs = FetchObservation()
         obs.record_success(7)
-        assert obs.to_outcome("k", "n") == SourceFetchOutcome("k", "n", True, 7, "")
+        assert obs.to_outcome("k", "n") == SourceFetchOutcome(
+            "k", "n", True, 7, "", items_offered=7, items_distinct=7, last_http_status=200
+        )
         obs.record_failure("selector 不一致")
         out = obs.to_outcome("k", "n")
         assert out is not None
@@ -59,7 +61,7 @@ class TestFetchObservation:
 
     def test_as_row_matches_upsert_shape(self) -> None:
         row = SourceFetchOutcome("https://x/y", "N", True, 3, "").as_row()
-        assert row == ("https://x/y", "N", True, "", 3)
+        assert row == ("https://x/y", "N", True, "", 3, None, 0, 0, None)
 
 
 class TestHtmlListingObservation:
@@ -217,8 +219,8 @@ class TestPersistenceSeam:
         _persist_feed_health(_ClusterSource(), repo)  # type: ignore[arg-type]
 
         assert repo.rows == [
-            (LISTING_URL, "Example Blog", True, "", 5),
-            (SITEMAP_URL, "Example Sitemap", False, "壊れた", 0),
+            (LISTING_URL, "Example Blog", True, "", 5, None, 0, 0, None),
+            (SITEMAP_URL, "Example Sitemap", False, "壊れた", 0, None, 0, 0, None),
         ]
 
     def test_legacy_last_results_still_supported(self) -> None:
@@ -242,4 +244,4 @@ class TestPersistenceSeam:
 
         repo = self._repo()
         _persist_feed_health(_LegacySource(), repo)  # type: ignore[arg-type]
-        assert repo.rows == [("https://f/rss", "F", True, "", 1)]
+        assert repo.rows == [("https://f/rss", "F", True, "", 1, None, 1, 1, None)]
