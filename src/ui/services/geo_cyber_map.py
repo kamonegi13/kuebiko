@@ -103,10 +103,17 @@ _IMPORTANCE_LEVELS: frozenset[str] = frozenset({"all", "medium_up", "high"})
 
 def _importance_clause(min_importance: str, col: str = "importance") -> str:
     """importance しきい値の AND 句。null importance は significance から除外 (= low 扱い)。"""
+    from src.cti.importance_tier import tier_consumer_enabled
+
+    expr = (
+        f"COALESCE({col.replace('importance', 'importance_tier')}, {col})"
+        if tier_consumer_enabled("map")
+        else col
+    )
     if min_importance == "high":
-        return f" AND {col} = 'high'"
+        return f" AND {expr} = 'high'"
     if min_importance == "medium_up":
-        return f" AND {col} IN ('high', 'medium')"
+        return f" AND {expr} IN ('high', 'medium')"
     return ""
 
 

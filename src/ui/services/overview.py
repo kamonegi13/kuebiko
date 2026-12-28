@@ -281,10 +281,15 @@ def _japan_targeted_count(con: Any, since: datetime, until: datetime) -> int:
 
     JP 防衛アナリストの最重要 KPI。importance low は除外し「読むべき日本案件」に絞る。
     """
+    from src.cti.importance_tier import tier_consumer_enabled
+
     pop = population(since=since, until=until)
+    imp_expr = (
+        "COALESCE(importance_tier, importance)" if tier_consumer_enabled("map") else "importance"
+    )
     sql = (
         f"SELECT COUNT(*) AS n FROM articles WHERE {pop.where} "  # noqa: S608
-        "AND importance IN ('high','medium') "
+        f"AND {imp_expr} IN ('high','medium') "
         f"AND {JAPAN_TARGETED_SQL_FRAGMENT}"
     )
     row = con.execute(sql, pop.params).fetchone()
@@ -300,10 +305,17 @@ def _actionable_count(con: Any, since: datetime, until: datetime) -> int:
     古い KEV の CVE の言及・まとめ記事も入って、1 事象で前期比 3 倍に跳ねた (2026-12-13)。
     H5: 生成物/ransomware 取込は importance=medium 固定のため、importance でなく述語側で拾う。
     """
+    from src.cti.importance_tier import tier_consumer_enabled
+
     pop = population(alias="a.", since=since, until=until)
+    imp_expr = (
+        "COALESCE(a.importance_tier, a.importance)"
+        if tier_consumer_enabled("map")
+        else "a.importance"
+    )
     sql = (
         "SELECT a.article_id AS aid, a.victim_country_iso AS vc, a.posted_channel AS ch, "  # noqa: S608
-        "a.importance AS imp, a.is_ransomware AS ransom, "
+        f"{imp_expr} AS imp, a.is_ransomware AS ransom, "
         "a.socio_political_intent AS intent, a.intent_confidence AS iconf "
         "FROM articles a "
         f"WHERE {pop.where}"

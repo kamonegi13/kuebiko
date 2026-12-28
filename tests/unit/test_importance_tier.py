@@ -186,3 +186,65 @@ def test_search_consumer_list_articles_and_facet_ok(
     assert [a.article_id for a in repo.list_articles(importance="high")] == ["s1"]
     assert _facet_ok(rec, SearchFacets(importance="high"), None)
     assert _facet_ok(rec, SearchFacets(importance_in=("medium", "high")), None)
+
+
+def test_map_consumer_clause_and_overview_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import timedelta
+
+    from src.ui.services.geo_cyber_map import _importance_clause
+    from src.ui.services.overview import _actionable_count, _japan_targeted_count
+
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+    assert _importance_clause("high") == " AND importance = 'high'"
+    assert _importance_clause("high", "a.importance") == " AND a.importance = 'high'"
+
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "map")
+    assert _importance_clause("high") == " AND COALESCE(importance_tier, importance) = 'high'"
+    assert (
+        _importance_clause("medium_up", "a.importance")
+        == " AND COALESCE(a.importance_tier, a.importance) IN ('high', 'medium')"
+    )
+
+    repo = RunHistoryRepository(tmp_path / "map.db")
+    now = datetime.now(UTC)
+    run_id = repo.start_run(RunRecord(started_at=now, pipeline="rss", dry_run=False))
+    repo.add_article(
+        ArticleRecord(
+            run_id=run_id,
+            article_id="m1",
+            title="JP S3 medium",
+            url="https://example.test/m1",
+            importance="medium",
+            status="posted",
+            posted_channel="japan_watch",
+            victim_country_iso="JP",
+            created_at=now,
+        )
+    )
+    repo.save_importance_v2(
+        "m1",
+        ImportanceV2(
+            severity="S3",
+            severity_basis="exploited",
+            strategic_weight=None,
+            jp="targeted",
+            nations=("JP",),
+            sir_ids=(),
+            relevant=True,
+            rule_version="v1",
+        ),
+    )
+    repo.update_importance_tiers(["m1"])
+
+    since = now - timedelta(days=1)
+    until = now + timedelta(days=1)
+    with repo._connect() as con:  # noqa: SLF001
+        monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+        assert _japan_targeted_count(con, since, until) == 1
+        assert _actionable_count(con, since, until) == 0
+
+        monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "map")
+        assert _japan_targeted_count(con, since, until) == 1
+        assert _actionable_count(con, since, until) == 1
