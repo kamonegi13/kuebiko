@@ -8,8 +8,8 @@ kuebiko の分析結果を STIX 2.1 (OASIS) に準拠した bundle で書き出�
 | 面 | 入口 | 中心 |
 |---|---|---|
 | 記事 1 件 | `GET /api/v1/articles/{id}/stix`・Discord 投稿の添付 | `report` |
-| 事象 1 件 | `GET /api/v1/eventnews/{id}/stix` (事象ニュースの「STIX」) | kuebiko が書いた `report` (見出し・BLUF・要点、事実は出典の記事 id つきで拡張へ) → 構成記事の `report` |
-| 台帳 1 件 | `GET /api/v1/situations/{id}/stix` (台帳画面の「STIX」) | `campaign` または `intrusion-set` + `grouping` + `note` |
+| 事象 1 件 | `GET /api/v1/eventnews/{id}/stix` (事象ニュースの「STIX」) | kuebiko が書いた `report` (見出し・BLUF・要点、事実は出典の記事 id つきで拡張へ) → 構成記事の `report` (並びの先頭から最大 30 件 `MAX_MEMBERS`) |
+| 台帳 1 件 | `GET /api/v1/situations/{id}/stix` (台帳画面の「STIX」) | `campaign` または `intrusion-set` + `grouping` + `note` (証拠記事は新しい順に最大 30 件 `MAX_EVIDENCE`) |
 | アクター 1 件 | `GET /api/v1/actors/{id}/stix` (アクター辞書の「STIX」) | `intrusion-set` / `threat-actor` + 主題の記事 (直近 180 日・最大 50 件) の `report` を `grouping` で束ねる |
 
 ## kuebiko → STIX の対応
@@ -17,13 +17,13 @@ kuebiko の分析結果を STIX 2.1 (OASIS) に準拠した bundle で書き出�
 | kuebiko | STIX 2.1 | 備考 |
 |---|---|---|
 | 記事 | `report` | `published` = 公開時刻、`external_references` = 出典 URL、`object_refs` = 記事から作った全オブジェクト |
-| 辞書のアクター (group) | `intrusion-set` | 別名・ATT&CK の G 番号・`primary_motivation` (記事の intent を attack-motivation-ov へ) |
+| 辞書のアクター (group) | `intrusion-set` | 別名・ATT&CK の G 番号 (記事ごとの `primary_motivation` は共有 SDO に置かず `report` の拡張へ) |
 | 辞書の機関・請負 | `threat-actor` (`nation-state`) | group → 機関は `attributed-to` (STIX で intrusion-set が帰属できる先は threat-actor) |
 | マルウェア / ツール | `malware` (is_family) / `tool` | `malware_types` = 辞書の種別 (malware_aliases.yaml の type) を malware-type-ov へ (rat→remote-access-trojan・botnet→bot・loader→downloader・infostealer→spyware) |
 | TTP | `attack-pattern` | ATT&CK の `external_id` + `kill_chain_phases` (技術の辞書 data/cti/attack_techniques.json) |
 | CVE | `vulnerability` | NVD への参照 |
 | 被害組織 / 業種 / 国 | `identity` (organization) / `identity` (class) / `location` | 業種の STIX 語彙は `config/cti/victim_sectors.yaml` の `stix` が SSoT |
-| IOC | `indicator` | STIX パターン (`valid_from` = 記事の公開時刻) |
+| IOC | `indicator` | STIX パターン (`valid_from` / `created` は固定値 `REFERENCE_TS`、観測時刻は `report` 側) |
 | 台帳 (キャンペーン) | `campaign` | `first_seen` = 開設、`last_seen` = 最終証拠。鍵の group へ `attributed-to` |
 | 台帳 (アクター追跡) | 鍵の group の `intrusion-set` | 持続的な主体 (期間の終わりが無い) |
 | 台帳の束 | `grouping` (`suspicious-activity`) | 中心のオブジェクト + 証拠の記事の `report` |
@@ -31,8 +31,11 @@ kuebiko の分析結果を STIX 2.1 (OASIS) に準拠した bundle で書き出�
 
 ## 決めごと
 
-- **関係は主題アクターにだけ張る** (`uses` / `targets` / `indicates` / `attributed-to`)。言及だけのアクターは
-  report の `object_refs` に載せるが手口・被害と結ばない。言及を帰属として外に出すと受け手の知識グラフを汚す。
+- **関係は主題アクター (group = `intrusion-set`) にだけ張る** (`uses` / `targets` / `indicates` / `attributed-to`)。言及だけのアクターは
+  report の `object_refs` に載せるが手口・被害と結ばない。また主題が機関・請負だけ (`threat-actor`) の報告にも
+  `uses` / `targets` / `indicates` 関係は張らない (`object_refs` に載せるのみ)。言及や組織単位の推測を帰属として外に出すと受け手の知識グラフを汚す。
+- **束の件数上限 (30 件打ち切り)**: 事象束は構成記事を並びの先頭から最大 30 件 (`MAX_MEMBERS`)、
+  台帳束は評価済み証拠記事を新しい順に最大 30 件 (`MAX_EVIDENCE`) で打ち切る (アクター束は直近 180 日・最大 50 件)。
 - **関係の confidence は主題の判定経路から**: フィード・見出しの別名 = high (85)、LLM = その確度
   (STIX 仕様 Appendix A の High-Medium-Low 尺度: 85 / 50 / 15)。`indicates` は主題が 1 つに定まるときだけ。
 - **ID は決定論** (uuid5 のハッシュを UUIDv4 の形に整える)。同じ対象は同じ ID になり、受け手で重複が畳まれる。
