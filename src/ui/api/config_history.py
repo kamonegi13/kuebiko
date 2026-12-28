@@ -31,7 +31,7 @@ _KNOWN_KEYS: dict[str, str] = {
     "channels": "チャンネル",
     "product_routing": "プロダクト配信 (朝刊/夕刊・recap・synthesis・spotlight)",
     "source_quality": "ソース品質 (降格・cap)",
-    "pir": "PIR (優先情報要件)",
+    "pir": "SIR (収集要求)",
     "match_lists": "マッチリスト (キーワード語彙)",
     "feeds": "ソース: RSS feed 購読",
     "watchers": "ソース: sitemap watcher",

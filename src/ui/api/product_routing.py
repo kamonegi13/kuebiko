@@ -27,7 +27,7 @@ PRODUCT_LABELS: dict[str, str] = {
     "evening_brief": "夕ブリーフィング (19:30)",
     "weekly_recap": "週次深掘りダイジェスト",
     "status_synthesis": "状況総括 (daily/weekly/monthly)",
-    "pir_spotlight": "PIR スポットライト",
+    "pir_spotlight": "SIR Spotlight",
 }
 
 

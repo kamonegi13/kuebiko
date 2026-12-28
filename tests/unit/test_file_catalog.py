@@ -90,7 +90,8 @@ class TestCatalogCompleteness:
         # -summarizer_rubric_v8r4/v8r5/v8r8 (FL-12: seed 更新に伴い削除、2026-12-28)
         # +data_registry.yaml (M10: 保存物の台帳、2026-12-28)
         # -synthesis_render_rubric.yaml (LM-06: 旧 render 経路撤去、2026-12-28)
-        assert len(actual) == 37
+        # +inducements.yaml (M14: 誘発の台帳、2026-12-28)
+        assert len(actual) == 38
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 

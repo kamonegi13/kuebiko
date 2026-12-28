@@ -41,11 +41,11 @@ TIER_META: dict[str, dict[str, str]] = {
     "narrative": {
         "label": "散文生成 (narrative)",
         "description": (
-            "読み物の散文生成 (事象ニュース / PIR Spotlight / 週次深掘り)。"
+            "読み物の散文生成 (事象ニュース / SIR Spotlight / 週次深掘り)。"
             "外部モデル割当時は拡張思考 (think) を使えます (下の設定)。"
             "夜間精査は 2026-09-10 に廃止 (実測: 判定変更の定着率がコイン投げ水準)。"
         ),
-        "examples": "事象ニュース / PIR Spotlight / 週次深掘り",
+        "examples": "事象ニュース / SIR Spotlight / 週次深掘り",
     },
     "fast": {
         "label": "軽量 (fast)",
@@ -62,7 +62,7 @@ TIER_META: dict[str, dict[str, str]] = {
             "user-facing の対話系。低頻度なので外部モデルを割り当てても収集系のコストに"
             "波及しない。ローカルモデル (kuebiko-sft:26b 等) への切替もここから可能。"
         ),
-        "examples": "分析チャット / LLM支援検索 / PIR compile / selector 提案",
+        "examples": "分析チャット / LLM支援検索 / SIR の構造化 / selector 提案",
     },
     "embedding": {
         "label": "埋込 (embedding)",

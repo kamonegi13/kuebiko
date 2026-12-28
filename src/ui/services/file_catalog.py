@@ -29,7 +29,7 @@ CONFIG_CATEGORY_ORDER: tuple[str, ...] = (
     "情報源",
     "パイプライン",
     "CTI 辞書・語彙",
-    "配信・PIR",
+    "配信・SIR",
     "プロンプト",
     "その他",
 )
@@ -61,14 +61,14 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
     ),
     "prompts/digest/pir_daily_focus.j2": FileInfo(
         "ダイジェスト",
-        "PIR Daily Focus",
-        "morning-brief の PIR 別 24h 集約 (PIR ごとに要点 1-2 文を生成)。"
+        "SIR Daily Focus",
+        "morning-brief の SIR 別 24h 集約 (SIR ごとに要点 1-2 文を生成)。"
         "**構造化編集が有効なため本ファイルは rollback 用の据置コピー** "
         "(実際の指示散文はプロンプトタブの骨格 + block 編集、層分け 3 本目 2026-08-20)",
     ),
     "prompts/digest/pir_daily_focus_skeleton.j2": FileInfo(
         "ダイジェスト",
-        "PIR Daily Focus の骨格 (code 所有)",
+        "SIR Daily Focus の骨格 (code 所有)",
         "pir_daily_focus の Jinja データ注入部 + block マーカー。指示散文 (blocks) は "
         "DB 所有でプロンプトタブから編集 (層分け 3 本目 2026-08-20)。"
         "seed 合成 = legacy .j2 と byte 一致が golden 不変量",
@@ -205,14 +205,14 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
     ),
     "prompts/spotlight/pir_spotlight.j2": FileInfo(
         "Spotlight",
-        "PIR Spotlight",
-        "PIR 縦断の週次 narrative (headline + key_events + outlook)。"
+        "SIR Spotlight",
+        "SIR 縦断の週次 narrative (headline + key_events + outlook)。"
         "**構造化編集が有効なため本ファイルは rollback 用の据置コピー** "
         "(実際の指示散文はプロンプトタブの骨格 + block 編集、層分け 3 本目 2026-08-20)",
     ),
     "prompts/spotlight/pir_spotlight_skeleton.j2": FileInfo(
         "Spotlight",
-        "PIR Spotlight の骨格 (code 所有)",
+        "SIR Spotlight の骨格 (code 所有)",
         "pir_spotlight の Jinja データ注入部 + block マーカー。指示散文 (blocks) は "
         "DB 所有でプロンプトタブから編集 (層分け 3 本目 2026-08-20)。"
         "seed 合成 = legacy .j2 と byte 一致が golden 不変量",
@@ -263,7 +263,7 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
     ),
     "prompts/spotlight/pir_spotlight_staged_v7.j2": FileInfo(
         "Spotlight",
-        "PIR Spotlight 多段 v7",
+        "SIR Spotlight 多段 v7",
         "n20 T5 (U-A)。主要事象 → 但し書き・未解明点 → 観点 a・b の 3 段。(c) は対応表、"
         "(d) なし。旗 SPOTLIGHT_STAGED=on / shadow のときだけ使う (既定 off、staged.py)",
     ),
@@ -349,6 +349,12 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "保存物の台帳 (M10)",
         "全テーブルの書き手・読み手・保持期間・退避表の期限の SSoT (test_data_registry.py が検査)",
     ),
+    "config/inducements.yaml": FileInfo(
+        "その他",
+        "誘発の台帳 (M14)",
+        "モデル出力の誘発項目 (IN/IS) と実験カード・状態の SSoT "
+        "(test_inducement_register.py が検査)",
+    ),
     "config/pipelines.yaml": FileInfo(
         "パイプライン",
         "パイプライン宣言",
@@ -400,14 +406,14 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "カテゴリ → PMESII 軸の既定対応 (taxonomy_normalizer が参照)",
     ),
     "config/delivery/routing_rules.yaml": FileInfo(
-        "配信・PIR",
+        "配信・SIR",
         "配信ルール",
         "チャンネル配信ルール (初回 seed 専用 — runtime SSoT は DB、UI 編集は情報フロー画面)",
     ),
     "config/delivery/pir.yaml": FileInfo(
-        "配信・PIR",
-        "PIR (優先情報要件)",
-        "PIR 定義 (初回 seed 専用 — runtime SSoT は DB、UI 編集は PIR 画面)",
+        "配信・SIR",
+        "SIR (収集要求)",
+        "SIR 定義 (初回 seed 専用 — runtime SSoT は DB、UI 編集は SIR 画面)",
     ),
     "config/prompts/summarizer_rubric.yaml": FileInfo(
         "プロンプト",
@@ -428,13 +434,13 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
     ),
     "config/prompts/pir_daily_focus_rubric.yaml": FileInfo(
         "プロンプト",
-        "PIR Daily Focus の編集層 (blocks)",
+        "SIR Daily Focus の編集層 (blocks)",
         "pir_daily_focus の指示散文 (初回 seed 専用 — runtime SSoT は DB、"
         "UI 編集はプロンプトタブ。層分け 3 本目 2026-08-20)",
     ),
     "config/prompts/pir_daily_focus_rubric_v6_2.yaml": FileInfo(
         "プロンプト",
-        "PIR Daily Focus v6.2 (s24c 用の編集層)",
+        "SIR Daily Focus v6.2 (s24c 用の編集層)",
         "s24c のときだけ使う SIR 別の要点の文面 (DB は介さない。モデルが s24c 系、または "
         "PIR_FOCUS_PROMPT_V6=1。2026-10-22)",
     ),
@@ -452,7 +458,7 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
     ),
     "config/prompts/pir_spotlight_rubric.yaml": FileInfo(
         "プロンプト",
-        "PIR Spotlight の編集層 (blocks)",
+        "SIR Spotlight の編集層 (blocks)",
         "pir_spotlight の指示散文 (初回 seed 専用 — runtime SSoT は DB、"
         "UI 編集はプロンプトタブ。層分け 3 本目 2026-08-20)",
     ),
@@ -509,8 +515,8 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
     "config/prompts/triage_rubric.yaml": FileInfo(
         "プロンプト",
         "記事 triage (重要度判定) の編集層 (blocks)",
-        "article_triage の PIR-driven 経路の指示散文 (初回 seed 専用 — runtime SSoT は DB、"
-        "UI 編集はプロンプトタブ。high/medium 判定基準は PIR レイヤの動的注入のため対象外。"
+        "article_triage の SIR-driven 経路の指示散文 (初回 seed 専用 — runtime SSoT は DB、"
+        "UI 編集はプロンプトタブ。high/medium 判定基準は SIR レイヤの動的注入のため対象外。"
         "Python コードが構造を所有する動的プロンプト = group 4 の 3 本目・最終、2026-08-21)",
     ),
 }

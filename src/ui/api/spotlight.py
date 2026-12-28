@@ -158,7 +158,7 @@ def get_spotlight(pir_id: str, period_type: SpotlightPeriod = "weekly") -> Spotl
     rec = repo.get_latest_spotlight(pir_id=pir_id, period_type=period_type)
     if rec is None:
         raise HTTPException(
-            status_code=404, detail="この PIR のスポットライトはまだ生成されていません"
+            status_code=404, detail="この SIR のスポットライトはまだ生成されていません"
         )
     now = datetime.now(UTC)
     matches_in_window: int | None = None
@@ -189,7 +189,7 @@ async def regenerate_spotlight(pir_id: str, req: RegenerateRequest) -> Spotlight
     pir_cfg = get_pir_config()
     pir = pir_cfg.find(pir_id)
     if pir is None:
-        raise HTTPException(status_code=404, detail=f"PIR が見つかりません: {pir_id}")
+        raise HTTPException(status_code=404, detail=f"SIR が見つかりません: {pir_id}")
 
     app_cfg = load_app_config()
     # 既定は PIR spotlight ティア (fast)。req.model は A/B 比較用の明示 override

@@ -90,7 +90,7 @@ class TestBuildMessages:
         assert msg.category == "status_synthesis"
         assert "今週は中国APT" in msg.summary
         assert "主な変化" in msg.summary  # section header
-        assert "PIR 達成度" in msg.summary
+        assert "SIR 達成度" in msg.summary
 
     def test_synthesis_message_includes_tradecraft_when_present(self) -> None:
         """S2: tradecraft があれば対立仮説等が Discord 本文に載る。"""
@@ -241,7 +241,7 @@ class TestBuildSynthesisCompact:
         # 全文 push を構成していた節は含めない (Web 全文で読む)
         assert "連鎖" not in text
         assert "波及" not in text
-        assert "PIR 達成度" not in text
+        assert "SIR 達成度" not in text
         assert "トレードクラフト" not in text
 
     def test_skips_empty_sections(self) -> None:

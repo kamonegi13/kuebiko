@@ -183,7 +183,7 @@ def _relevance(
     if v["allied_total"] >= ALLIED_GENERAL_MIN:
         r1.append(f"観測: 同盟国の被害 {v['allied_total']} 件 (90日)")
     if activity and activity.matched_pir_ids:
-        r1.append(f"PIR 掲載: {', '.join(activity.matched_pir_ids)}")
+        r1.append(f"SIR 掲載: {', '.join(activity.matched_pir_ids)}")
     if r1:
         return 1, tuple(r1), strategic_pressure
 

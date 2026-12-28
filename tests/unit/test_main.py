@@ -2297,7 +2297,7 @@ class TestComposeDailyBrief:
         msg = _compose_daily_brief(
             slot="morning",
             narrative="**状況総括 headline**\n\nチェーン...",
-            pir_body="📍 PIR Daily Focus — 2026-06-28\n### 中国系 APT ...",
+            pir_body="📍 SIR Daily Focus — 2026-06-28\n### 中国系 APT ...",
             sources=[],
             period_label="2026-06-28",
             section_count=3,
@@ -2305,7 +2305,7 @@ class TestComposeDailyBrief:
         assert msg is not None
         assert msg.title.startswith("朝ブリーフィング")  # 朝刊
         assert "状況総括 headline" in msg.summary
-        assert "PIR Daily Focus" in msg.summary
+        assert "SIR Daily Focus" in msg.summary
         assert msg.metadata["target_channel"] == "brief"
         assert msg.metadata["brief_slot"] == "morning"
         assert msg.metadata["pir_section_count"] == 3

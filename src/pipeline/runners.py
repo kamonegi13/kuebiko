@@ -231,7 +231,7 @@ def _compose_daily_brief(
     is_morning = slot == "morning"
     title = f"{'朝' if is_morning else '夕'}ブリーフィング ({period_label})"
     bluf = (
-        f"状況総括 + PIR {section_count} 領域の 24h focus"
+        f"状況総括 + SIR {section_count} 領域の 24h focus"
         if is_morning
         else "状況総括 (夕方の状況更新)"
     )

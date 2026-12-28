@@ -312,7 +312,7 @@ def get_pir(pir_id: str) -> Pir:
     cfg = load_current_pir_config()
     pir = cfg.find(pir_id)
     if pir is None:
-        raise HTTPException(status_code=404, detail=f"PIR が見つかりません: {pir_id}")
+        raise HTTPException(status_code=404, detail=f"SIR が見つかりません: {pir_id}")
     return pir
 
 
@@ -321,7 +321,7 @@ def get_pir_kpi(pir_id: str) -> KpiResponse:
     cfg = load_current_pir_config()
     pir = cfg.find(pir_id)
     if pir is None:
-        raise HTTPException(status_code=404, detail=f"PIR が見つかりません: {pir_id}")
+        raise HTTPException(status_code=404, detail=f"SIR が見つかりません: {pir_id}")
 
     def _compute() -> KpiResponse:
         latest_cfg = load_current_pir_config()
@@ -399,10 +399,10 @@ def save_pir(req: SavePirRequest) -> Pir:
     existing = cfg.find(req.pir.id)
 
     if req.is_new and existing is not None:
-        raise HTTPException(status_code=409, detail=f"PIR は既に存在します: {req.pir.id}")
+        raise HTTPException(status_code=409, detail=f"SIR は既に存在します: {req.pir.id}")
     if not req.is_new and existing is None:
         raise HTTPException(
-            status_code=404, detail=f"更新対象の PIR が見つかりません: {req.pir.id}"
+            status_code=404, detail=f"更新対象の SIR が見つかりません: {req.pir.id}"
         )
 
     now = datetime.now(UTC)
@@ -450,7 +450,7 @@ def approve_pir(pir_id: str) -> Pir:
     cfg = load_current_pir_config()
     pir = cfg.find(pir_id)
     if pir is None:
-        raise HTTPException(status_code=404, detail=f"PIR が見つかりません: {pir_id}")
+        raise HTTPException(status_code=404, detail=f"SIR が見つかりません: {pir_id}")
     if pir.metadata.approved_by_user:
         return pir
     updated = pir.model_copy(
@@ -476,7 +476,7 @@ def toggle_pir(pir_id: str) -> Pir:
     cfg = load_current_pir_config()
     pir = cfg.find(pir_id)
     if pir is None:
-        raise HTTPException(status_code=404, detail=f"PIR が見つかりません: {pir_id}")
+        raise HTTPException(status_code=404, detail=f"SIR が見つかりません: {pir_id}")
     updated = pir.model_copy(
         update={
             "enabled": not pir.enabled,
@@ -495,7 +495,7 @@ def delete_pir(pir_id: str) -> dict[str, Any]:
     cfg = load_current_pir_config()
     pir = cfg.find(pir_id)
     if pir is None:
-        raise HTTPException(status_code=404, detail=f"PIR が見つかりません: {pir_id}")
+        raise HTTPException(status_code=404, detail=f"SIR が見つかりません: {pir_id}")
     cfg.priorities = [p for p in cfg.priorities if p.id != pir_id]
     persist_pir_config(cfg)
     _invalidate_pir_caches()

@@ -925,7 +925,7 @@ async def run_weekly_fill_rate_audit() -> Any:
             if backlog:
                 mark = " ⚠️" if total_backlog > 50 else ""
                 rule_lines.append(
-                    f"PIR LLM判定: 対象 {len(backlog)} PIR / "
+                    f"SIR LLM判定: 対象 {len(backlog)} SIR / "
                     f"未判定 backlog {total_backlog} 件{mark}"
                 )
                 if total_backlog > 50:
@@ -940,12 +940,12 @@ async def run_weekly_fill_rate_audit() -> Any:
             for pir_id, (judged, matched) in sorted(rates.items()):
                 if judged >= 30 and matched / judged < 0.05:
                     rule_lines.append(
-                        f"⚠️ PIR {pir_id}: 7日 {judged} 判定中 適合 {matched} 件"
+                        f"⚠️ SIR {pir_id}: 7日 {judged} 判定中 適合 {matched} 件"
                         f" ({100.0 * matched / judged:.0f}%) — 候補ゲートが緩すぎる疑い"
                     )
                     rule_warn_count += 1
                 elif pir_id in backlog and judged < 10:
-                    rule_lines.append(f"⚠️ PIR {pir_id}: 7日 判定 {judged} 件のみ — 候補飢餓の疑い")
+                    rule_lines.append(f"⚠️ SIR {pir_id}: 7日 判定 {judged} 件のみ — 候補飢餓の疑い")
                     rule_warn_count += 1
         except Exception as e:  # noqa: BLE001
             _log.warning("pir_llm_judge_backlog_audit_failed", error=str(e))

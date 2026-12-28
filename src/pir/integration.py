@@ -151,7 +151,7 @@ def build_triage_medium_criteria(pirs: list[Pir]) -> str:
 def build_synthesis_pir_context(pirs: list[Pir]) -> list[dict[str, str]]:
     """synthesis prompt に渡す PIR list (簡易版)。
 
-    各 PIR の title + description だけを context として渡し、"PIR 達成度" section の
+    各 PIR の title + description だけを context として渡し、"SIR 達成度" section の
     生成に使う。
     """
     return [

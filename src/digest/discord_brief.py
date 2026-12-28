@@ -20,6 +20,7 @@ from typing import Any, Protocol
 
 from src.cti.source_basis import SOURCE_TIER_MARKER
 from src.digest import focus_v6
+from src.pir.labels import PIR_NAME, SIR_FOCUS_TITLE
 
 #: 1 通 (publisher の DESC_CHUNK_SAFE=3500) に収める本文の上限。BLUF・段落整形の余白を引いてある
 COMPACT_BUDGET = 3300
@@ -356,13 +357,13 @@ def _focus_variants(sections: list[dict[str, Any]]) -> list[str]:
     if not sections:
         return [""]
     red = [s for s in sections if _is_red(s)]
-    count_only = f"📍 **PIR Daily Focus** {len(sections)} 領域 (🔴 {len(red)}) → Web"
+    count_only = f"📍 **{SIR_FOCUS_TITLE}** {len(sections)} 領域 (🔴 {len(red)}) → Web"
     if not red:
         return [count_only]
 
     def render(n: int) -> str:
         shown = red[:n]
-        lines = [f"📍 **PIR Daily Focus** (last 24h · {len(sections)} 領域のうち 🔴 {len(red)})"]
+        lines = [f"📍 **{SIR_FOCUS_TITLE}** (last 24h · {len(sections)} 領域のうち 🔴 {len(red)})"]
         for s in shown:
             highs = [m for m in s.get("matches") or [] if str(m.get("importance")) == "high"]
             all_social = bool(highs) and all(str(m.get("tier")) == "social" for m in highs)
@@ -433,7 +434,7 @@ def _summary_line(
     parts = [f"高脅威 {ht_total} 件" + ("(朝以降)" if since_morning else "")]
     pb = payload.get("pir_brief")
     if pb and int(pb.get("total") or 0):
-        parts.append(f"PIR {len(pb.get('moved') or [])}/{pb['total']} 問が動いた")
+        parts.append(f"{PIR_NAME} {len(pb.get('moved') or [])}/{pb['total']} 問が動いた")
     if bursts:
         parts.append(f"急増 {len(bursts)} 件")
     return "📌 " + " / ".join(parts)

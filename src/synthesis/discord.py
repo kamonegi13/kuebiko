@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 from src.logging_config import get_logger
+from src.pir.labels import SIR_ACHIEVEMENT_TITLE
 from src.storage.run_history import RunHistoryRepository, StatusSynthesisRecord
 from src.tools.discord_publisher import BriefingMessage, DiscordPublisher
 
@@ -28,7 +29,7 @@ _SECTION_HEADERS: list[tuple[str, str]] = [
     ("chain_section", "■ 連鎖 (軸間の因果)"),
     ("cog_section", "■ 継続中の判定"),
     ("spillover_section", "■ 波及"),
-    ("pir_section", "■ PIR 達成度"),
+    ("pir_section", f"■ {SIR_ACHIEVEMENT_TITLE}"),
 ]
 
 

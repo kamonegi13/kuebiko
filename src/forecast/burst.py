@@ -275,7 +275,7 @@ def format_burst_compact(events: Sequence[BurstEvent]) -> str:
     lines = ["📈 急増検知 (I&W) — 言及件数の統計。収集網の観測であり活動量そのものではない"]
     for e in events[:_FORMAT_TOP_N]:
         prefix = _SCOPE_PREFIX_JA.get(e.scope, e.scope)
-        flag = " ⚑PIR" if e.scope == "actor" and e.matched_pir_ids else ""
+        flag = " ⚑SIR" if e.scope == "actor" and e.matched_pir_ids else ""
         lines.append(
             f"・{prefix} {e.label}: 本日 {e.today_count} 件 "
             f"(基準 {e.baseline_daily_avg:.1f} 件/日, z={e.z_score:.1f}){flag}"

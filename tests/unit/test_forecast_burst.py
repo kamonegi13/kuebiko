@@ -67,7 +67,7 @@ class TestFormatBurstCompact:
         assert text.startswith("📈 急増検知 (I&W)")
         assert "アクター" in text
         assert "Lazarus" in text
-        assert "⚑PIR" in text
+        assert "⚑SIR" in text
         assert "本日 5 件" in text
 
     def test_non_actor_scope_never_shows_pir_flag(self) -> None:
@@ -80,7 +80,7 @@ class TestFormatBurstCompact:
             z_score=2.9,
             matched_pir_ids=("pir_x",),  # sector には本来つかないが防御的に確認
         )
-        assert "⚑PIR" not in burst.format_burst_compact([event])
+        assert "⚑SIR" not in burst.format_burst_compact([event])
 
     def test_caps_at_five_entries(self) -> None:
         events = [

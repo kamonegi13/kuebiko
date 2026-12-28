@@ -35,6 +35,7 @@ from src.pir.evaluator import PirMatch, evaluate_pir_matches
 # PIR 定義は DB が正本 (yaml は初回の種)。2026-09-29 まで yaml を読んでいて、DB で削除した
 # PIR と古い説明文で朝ブリーフの PIR 別の要点を書いていた
 from src.pir.integration import load_current_pir_config
+from src.pir.labels import SIR_FOCUS_TITLE
 from src.pir.models import Pir
 from src.spotlight.identifier_check import find_unsupported_identifiers
 from src.tools import env
@@ -554,8 +555,8 @@ def _format_section(section: PirFocusSection) -> str:
 def _format_full_digest(sections: list[PirFocusSection], period_label: str) -> str:
     """全 PIR section を結合して 1 つの digest 本文に。"""
     header = (
-        f"📍 **PIR Daily Focus — {period_label}** (last 24h)\n"
-        f"各 PIR 領域で直近 24h に match した article (importance ≥ medium) を集約。\n"
+        f"📍 **{SIR_FOCUS_TITLE} — {period_label}** (last 24h)\n"
+        f"各 SIR 領域で直近 24h に match した article (importance ≥ medium) を集約。\n"
     )
     body = "\n\n".join(_format_section(s) for s in sections)
     return f"{header}\n{body}"
@@ -570,7 +571,7 @@ def format_compact_digest(sections: list[PirFocusSection], period_label: str) ->
     """Discord 用の PIR 要点射影: 1 PIR = 1 行 (決定論、LLM 追加呼出なし)。"""
     if not sections:
         return ""
-    lines = [f"📍 **PIR Daily Focus — {period_label}** (last 24h, {len(sections)} 領域)"]
+    lines = [f"📍 **{SIR_FOCUS_TITLE} — {period_label}** (last 24h, {len(sections)} 領域)"]
     for s in sections:
         imps = {(m.importance or "low").lower() for m in s.matches}
         icon = "🔴" if "high" in imps else ("🟡" if "medium" in imps else "⚪")
@@ -700,8 +701,8 @@ async def run_pir_daily_focus(
             break
 
     message = BriefingMessage(
-        title=f"PIR Daily Focus ({period_label})",
-        bluf=f"{len(sections)} PIR で match あり",
+        title=f"{SIR_FOCUS_TITLE} ({period_label})",
+        bluf=f"{len(sections)} 件の SIR に該当あり",
         importance="medium",
         category="pir_daily_focus",
         summary=body,
