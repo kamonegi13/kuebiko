@@ -238,7 +238,7 @@ def _check_content_victim_conflict(
     from src.eventnews.same_event import victims_conflict
     from src.tools import env
 
-    mode = env.flag("DEDUP_VICTIM_CONFLICT", "shadow").strip().lower()
+    mode = env.flag("DEDUP_VICTIM_CONFLICT", "1").strip().lower()
     if mode == "off":
         return False
     raw_new = (msg.metadata or {}).get("victim_orgs") or []

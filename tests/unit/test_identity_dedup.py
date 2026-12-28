@@ -314,10 +314,31 @@ class TestCheckContentDuplicate:
         assert "Acme" not in str(hits[0])
         assert "Globex" not in str(hits[0])
 
+    def test_content_dup_released_by_default_when_victims_conflict(
+        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """既定の DEDUP_VICTIM_CONFLICT=1 で被害組織が食い違うときは抑止を解除する (AN-01)。"""
+        _seed_article(repo, article_id="prior-art", victim_org="Acme Corp")
+        prior = repo.list_articles()[0]
+        monkeypatch.setattr(
+            "src.cti.identity_dedup.find_recent_content_duplicate",
+            lambda **kwargs: prior,
+        )
+        monkeypatch.delenv("DEDUP_VICTIM_CONFLICT", raising=False)
+
+        result = check_content_duplicate(
+            msg=_msg(metadata={"victim_orgs": ["Globex Inc"]}),
+            art_id="new-art",
+            channel="brief",
+            dedup_repo=repo,
+            article=_article(),
+        )
+        assert result is None
+
     def test_content_dup_kept_in_shadow_and_records_event(
         self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """既定の shadow では抑止を維持しつつ dedup_victim_conflict を記録する (AN-01)。"""
+        """shadow 指定時は抑止を維持しつつ dedup_victim_conflict を記録する (AN-01)。"""
         import structlog.testing
 
         _seed_article(repo, article_id="prior-art", victim_org="Acme Corp")
