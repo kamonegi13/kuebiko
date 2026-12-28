@@ -1321,6 +1321,8 @@ backups:
     expires: 2027-02-17
   _backup_event_importance_20261227:
     expires: '2027-02-25'
+  _backup_gi_prompt_version_20261227:
+    expires: '2027-02-25'
   _backup_ithome_published_20261120:
     expires: 2027-01-31
   _backup_qilin_agenda_rw_20261219:
