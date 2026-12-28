@@ -98,7 +98,9 @@ relation = `--kinds`、pair = `--kinds --llm-scores --llm-model`、deep_dive = �
 | relation | 正解集の適合率 >= 0.8 (`--min-precision`)、現行の同閾値の回収を下回らない | `train_relation_model.py` |
 | pair | 同じ入力で `same` 率が cos の帯ごとに現行から大きくずれない、正解集の適合率が現行を下回らない | 10-29 版 45 の教訓 |
 
-加えて、軸の S3 件数の増減と alert 候補の変化の見積り (`m3b_routing_replay.py --axes stored`、D1 §4-3)。
+加えて、軸の S3 件数の増減と alert 候補の変化の見積り (`m3b_routing_replay.py --axes stored`、D1 §4-3)、
+および本番の rubric / 固定プロンプトと教師データの一致検査 (`uv run python scripts/check_prompt_parity.py --train <train.jsonl>`、LM-10 / IS-13) と
+同一 100 入力での step ごとの出力 p90・上限到達率の比較 (LM-01) を関門として通す。
 1 本でも不合格なら**5 本とも出さない** (組で切替・組で戻す)。不合格の本は旧 S の JSON を維持し、
 その本が使う特徴だけを旧 S で付け直す案は採らない (分布の混在になる)。
 
