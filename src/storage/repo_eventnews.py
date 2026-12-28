@@ -402,6 +402,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         statuses: Sequence[str] | None = None,
         importances: Sequence[str] | None = None,
         importance_rules: Mapping[str, ImportanceRule] | None = None,
+        promote_level: int | None = None,
         level_filter: str | None = None,
         min_severity: str | None = None,
         relevant_only: bool = False,
@@ -488,6 +489,9 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 if rule.requires_news:
                     sub.append("current_version > 0")
                 parts.append("(" + " AND ".join(sub) + ")")
+            if promote_level is not None:
+                parts.append("(best_level <= ? AND current_version > 0)")
+                params.append(int(promote_level))
             clauses.append("(" + " OR ".join(parts) + ")")
         if min_severity or relevant_only or include_strategic:
             sev_cond = severity_relevance_exists_for_event(

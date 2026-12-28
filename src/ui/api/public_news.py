@@ -78,6 +78,15 @@ def _is_public(record: EventItemRecord) -> bool:
     """
     if record.merged_into:
         return False
+    from src.cti.importance_tier import tier_consumer_enabled
+
+    if (
+        tier_consumer_enabled("public")
+        and record.state.best_level is not None
+        and record.state.best_level <= 1
+        and record.state.current_version > 0
+    ):
+        return True
     importance = record.state.importance
     if importance not in _PUBLIC_IMPORTANCES:
         return False
@@ -453,10 +462,14 @@ def list_public_news(
     repo = _repo()
     term = (search or "").strip()
     search_item_ids = repo.search_event_versions(term) if term else None
+    from src.cti.importance_tier import tier_consumer_enabled
+
+    promote_level = 1 if tier_consumer_enabled("public") else None
     common: dict[str, Any] = {
         "origin": "live",
         "importances": list(_PUBLIC_IMPORTANCES),
         "importance_rules": _PUBLIC_IMPORTANCE_RULES,
+        "promote_level": promote_level,
         "exclude_merged": True,
         # **LIMIT より前**に効かせる (取得後の間引きはページングを壊す)
         "exclude_duplicate_only": True,
@@ -541,12 +554,15 @@ def get_public_map(days: int = 30) -> dict[str, Any]:
     if cached is not None and now - cached[0] < _MAP_TTL_SECONDS:
         return cached[1]
 
+    from src.cti.importance_tier import tier_consumer_enabled
+
     repo = _repo()
     since = datetime.now(UTC) - timedelta(days=window)
     records = repo.list_event_items(
         origin="live",
         importances=list(_PUBLIC_IMPORTANCES),
         importance_rules=_PUBLIC_IMPORTANCE_RULES,
+        promote_level=1 if tier_consumer_enabled("public") else None,
         exclude_merged=True,
         exclude_duplicate_only=True,
         since=since,
