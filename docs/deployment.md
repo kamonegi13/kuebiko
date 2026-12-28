@@ -38,6 +38,8 @@ CTI Briefing Pipeline の Docker ベース運用ガイド。
    ```
 3. `.env` に `CLAUDE_CODE_BRIDGE_URL=http://claude-bridge:8010`
 
+**役割分担 (HO-17)**: ホスト版の bridge (`http://127.0.0.1:8010`) は AGENTS.md §14 の開発用 (設計相談・教師生成等) として残す。アプリ本体 (`kuebiko`) はコンテナ版 sidecar (`http://claude-bridge:8010`) を使う。
+
 **rollback (旧ホスト方式)**: `.env` の `CLAUDE_CODE_BRIDGE_URL` 行を削除し、ホストで
 `bash scripts/install_claude_bridge_launchagent.sh` を再実行 (CLI 導入 +
 `claude login` が必要)。bridge スクリプトは両方式共通。
