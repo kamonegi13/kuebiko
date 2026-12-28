@@ -509,7 +509,7 @@ flags:
   code_default: '0'
   prod_expected: '0'
   values: 0|gate
-  state: implemented
+  state: 'off'
   decide_by: '2027-01-18'
   decision: 'IN-02 / V01: P1 腕 C は maxItems=5 ありでも unknowns[0] で 3/16 暴走のため gate へ降格。入力に日本言及が無い場合の未記載日本 unknowns 行のみ落とす (保存 60 件で 0/23 誤爆)'
   doc: docs/design/coherence_1227/02_detail/inducement.md
