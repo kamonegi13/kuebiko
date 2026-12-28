@@ -13,6 +13,7 @@ detect-new は旧 nominate の後継: **未割当の残余のみ**を対象に�
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
@@ -35,6 +36,7 @@ from src.synthesis.grounded.passes import (
     build_evidence_items,
     norm_claim_type,
 )
+from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.provenance import prompt_scope
 from src.tools.text_budget import cut_at_sentence
@@ -63,6 +65,30 @@ _HIRAGANA_RE = re.compile(r"[ぁ-ん]")
 
 #: 含意の上限 (従来の [:400] と同じ字数。文の境界で切る)
 _IMPLICATION_MAX_CHARS = 400
+#: 台帳更新で入力に日本の語が無いとき含意を落とす決定論の関門 (IS-10 / V11、既定 0)。
+LEDGER_IMPLICATION_GATE_ENV = "LEDGER_IMPLICATION_GATE"
+_JAPAN_EVIDENCE_RE = re.compile(r"日本|国内|邦人|Japan|JPCERT|IPA|NISC", re.IGNORECASE)
+
+
+def ledger_implication_gate_on() -> bool:
+    """``LEDGER_IMPLICATION_GATE=1`` か (IS-10)。既定 0 = 従来どおり全件を残す。"""
+    return env.flag(LEDGER_IMPLICATION_GATE_ENV, "0").strip().lower() in {"1", "on", "true"}
+
+
+def has_japan_evidence(
+    prior: PriorJudgmentView,
+    sources: Sequence[Mapping[str, str]],
+) -> bool:
+    """新着ソースまたは前回主要証拠抜粋に日本の語 (J) が含まれるか (IS-10 / V11)。"""
+    for src in sources:
+        for val in src.values():
+            if val and _JAPAN_EVIDENCE_RE.search(val):
+                return True
+    for ex in prior.key_excerpts:
+        txt = ex.get("excerpt", "")
+        if txt and _JAPAN_EVIDENCE_RE.search(txt):
+            return True
+    return False
 
 
 def is_sane_japanese_claim(text: str) -> bool:
@@ -225,6 +251,14 @@ async def incremental_ground_and_score(
         for h in a.hypotheses
         if is_known_hypothesis(h.hypothesis)
     )
+    implication = cut_at_sentence(a.implication.strip(), _IMPLICATION_MAX_CHARS)
+    if implication and ledger_implication_gate_on() and not has_japan_evidence(prior, sources):
+        _log.info(
+            "ledger_implication_dropped",
+            situation=situation_title[:60],
+            chars=len(implication),
+        )
+        implication = ""
     analysis = ClaimAnalysis(
         evidence=evidence,
         hypotheses=hyps,
@@ -235,7 +269,7 @@ async def incremental_ground_and_score(
         indicators=tuple(s.strip() for s in a.indicators[:3] if s.strip()),
         claim_type=norm_claim_type(a.claim_type.strip() or prior.claim_type),
         # 文の途中で切らない (2026-11-20、11-19 監査 D1)
-        implication=cut_at_sentence(a.implication.strip(), _IMPLICATION_MAX_CHARS),
+        implication=implication,
     )
     revised = a.claim.strip()
     if revised and revised != prior.claim and not is_sane_japanese_claim(revised):

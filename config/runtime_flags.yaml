@@ -880,6 +880,14 @@ flags:
   judge_cmd: uv run python scripts/read_content_gate_hits.py --check ledger_identifier
   decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13 (AN-13 G7)
   doc: docs/design/coherence_1227/02_detail/analysis.md
+- name: LEDGER_IMPLICATION_GATE
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: implemented
+  decide_by: '2027-01-18'
+  decision: 'IS-10 / V11: 新着ソースと前回証拠抜粋に日本の語が無いとき含意を空にする決定論の関門 (生成と形は変えない)'
+  doc: docs/design/coherence_1227/02_detail/inducement_steps.md
 - name: LEDGER_REASSESS_HOURLY
   code_default: '1'
   prod_expected: '1'
