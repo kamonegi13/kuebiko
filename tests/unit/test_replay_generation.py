@@ -124,3 +124,39 @@ def test_event_news_score_counts_fields() -> None:
     assert scores["facts_count"] == 1.0
     assert scores["unknowns_empty"] == 1.0
     assert scores["caveats_empty"] == 1.0
+
+
+def test_all_m14_steps_registered_and_score() -> None:
+    """M14 移行 3: 事象ニュース以外の全 step が登録され、rebuild / score が動作する。"""
+    expected = {
+        "event_news",
+        "article_summary",
+        "triage",
+        "judgment_classify",
+        "pir_llm_judge",
+        "pir_daily_focus",
+        "pir_spotlight",
+        "synthesis_analysis",
+        "synthesis_narrative",
+        "event_kind",
+        "detect_claim_write",
+        "title_translate",
+    }
+    assert expected.issubset(set(REPLAY_STEPS))
+
+    jp = REPLAY_STEPS["judgment_classify"].rebuild(
+        {
+            "title": "Vendor patches CVE-2026-99999",
+            "body": "The vendor patched CVE-2026-99999 today.",
+            "source": "Vendor Advisory",
+            "published_at": "2026-12-27",
+        }
+    )
+    assert "CVE-2026-99999" in jp
+
+    tk = REPLAY_STEPS["title_translate"].score("prompt", "見出しの日本語訳")
+    assert tk["parsed_ok"] == 1.0
+
+    ek = REPLAY_STEPS["event_kind"].score("prompt", json.dumps({"kind": "other"}))
+    assert ek["parsed_ok"] == 1.0
+    assert ek["kind_is_other"] == 1.0
