@@ -64,6 +64,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "EVENT_DATE_SOURCE_RULE_ONLY",
         "EVENT_KIND_SYSTEM_V2",
         "FOCUS_NUMBER_CHECK",
+        "FOCUS_REPETITION_CHECK",
         "FOLLOWUP_EVENT",
         "FULL_INSTANCE_URL",
         "GENERATION_INPUT_RECORD",

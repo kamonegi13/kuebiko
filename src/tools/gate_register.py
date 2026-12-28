@@ -96,7 +96,7 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
         "wrong_number": "src.content_gates.generation_checks:focus_number_hits",
         "unsupported": Missing("G4: PIR_FOCUS_CLAIM_GATE 影150件の判定待ち (W-4-2-28)"),
         "wrong_subject": NotApplicable("単一 PIR に絞った要点"),
-        "repetition": Missing("G5: focus_repetition (W-4-2-22)"),
+        "repetition": "src.content_gates.generation_checks:focus_repetition_hits",
         "copied": NotApplicable("材料が自前の要約で、記事本文を渡していない"),
         "format": NotApplicable("短文要点のみ"),
     },

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from src.content_gates.spec import CheckHit, CheckSpec
 from src.cti.translation_fidelity import find_suspicious_numbers
+from src.pipeline.summary_repetition import find_repetition
 from src.spotlight.identifier_check import STRICT_KINDS, find_unsupported_identifiers
+from src.tools.text_sanitizer import cut_repetition_tail
 
 SPEC_RECAP_IDENTIFIER = CheckSpec(
     name="recap_identifier",
@@ -28,6 +30,18 @@ SPEC_FOCUS_NUMBER = CheckSpec(
     mode_env="FOCUS_NUMBER_CHECK",
     where="src.digest.pir_daily_focus:_generate_llm_summary",
     checker="src.content_gates.generation_checks:focus_number_hits",
+)
+
+SPEC_FOCUS_REPETITION = CheckSpec(
+    name="focus_repetition",
+    product="pir_daily_focus",
+    fields=("llm_summary",),
+    failure="repetition",
+    compares="PIR 日次要点の文の反復",
+    action="observe",
+    mode_env="FOCUS_REPETITION_CHECK",
+    where="src.digest.pir_daily_focus:_generate_llm_summary",
+    checker="src.content_gates.generation_checks:focus_repetition_hits",
 )
 
 
@@ -68,5 +82,26 @@ def focus_number_hits(prompt: str, text: str) -> list[CheckHit]:
             before=text,
             after=None,
             detail=f"n={len(flags)} first={flags[0].broken[:30]}",
+        )
+    ]
+
+
+def focus_repetition_hits(text: str) -> list[CheckHit]:
+    """G5: PIR 日次要点内の反復を検出し、切り詰め後の文を after に載せる。"""
+    if not text:
+        return []
+    match = find_repetition(text)
+    if match is None:
+        return []
+    after = cut_repetition_tail(text)
+    return [
+        CheckHit(
+            field_name="llm_summary",
+            rule="sentence_repetition",
+            before=text,
+            after=after,
+            detail=(
+                f"count={match.count} chars={match.sentence_chars} len={len(text)}->{len(after)}"
+            ),
         )
     ]

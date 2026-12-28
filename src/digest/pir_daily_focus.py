@@ -460,10 +460,12 @@ async def _generate_llm_summary(
 
                 unsupported = find_unsupported_identifiers(text, prompt)
                 if not unsupported:
-                    # AN-13 G3: PIR 日次要点の数値検査 (FOCUS_NUMBER_CHECK=shadow)
+                    # AN-13 G3 / G5: PIR 日次要点の数値・反復検査 (shadow)
                     from src.content_gates.generation_checks import (
                         SPEC_FOCUS_NUMBER,
+                        SPEC_FOCUS_REPETITION,
                         focus_number_hits,
+                        focus_repetition_hits,
                     )
                     from src.content_gates.record import record_failure, record_hits
                     from src.content_gates.spec import check_mode
@@ -482,6 +484,20 @@ async def _generate_llm_summary(
                                 return ""
                         except Exception as _exc:  # noqa: BLE001 — M13
                             record_failure(SPEC_FOCUS_NUMBER, _exc)
+                    _fr_mode = check_mode(SPEC_FOCUS_REPETITION)
+                    if _fr_mode != "0" and text:
+                        try:
+                            _fr_hits = focus_repetition_hits(text)
+                            record_hits(
+                                SPEC_FOCUS_REPETITION,
+                                pir.id,
+                                _fr_hits,
+                                applied=_fr_mode == "1",
+                            )
+                            if _fr_mode == "1" and _fr_hits and _fr_hits[0].after is not None:
+                                text = _fr_hits[0].after
+                        except Exception as _exc:  # noqa: BLE001 — M13
+                            record_failure(SPEC_FOCUS_REPETITION, _exc)
                     return text
 
                 _log.warning(

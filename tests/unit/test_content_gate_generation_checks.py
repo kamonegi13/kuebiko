@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from src.content_gates.generation_checks import focus_number_hits, recap_identifier_hits
+from src.content_gates.generation_checks import (
+    focus_number_hits,
+    focus_repetition_hits,
+    recap_identifier_hits,
+)
 
 
 def test_recap_identifier_hits_detects_fabricated_cve() -> None:
@@ -19,3 +23,13 @@ def test_focus_number_hits_detects_digit_mismatch() -> None:
     assert len(hits) == 1
     assert hits[0].rule == "suspicious_number"
     assert focus_number_hits("被害件数は 150 件と報告された。", "被害件数は 150 件である。") == []
+
+
+def test_focus_repetition_hits_detects_repeated_sentence() -> None:
+    """G5: 同一文の反復を検知し切り詰め案を after に入れる。"""
+    rep = "これはテストの長い繰り返し文であり監視が必要です。" * 4
+    hits = focus_repetition_hits(rep)
+    assert len(hits) == 1
+    assert hits[0].after is not None
+    assert len(hits[0].after) < len(rep)
+    assert focus_repetition_hits("通常の簡潔な要点です。") == []
