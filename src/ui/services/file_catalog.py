@@ -103,8 +103,9 @@ PROMPT_CATALOG: dict[str, FileInfo] = {
     ),
     "prompts/synthesis/status_synthesis.j2": FileInfo(
         "状況総括 (synthesis)",
-        "状況総括 narrative",
-        "Intel Graph の状況総括レポート生成 (synthesis ティア、1 run 1 呼出)",
+        "状況総括 narrative（戻し先の写し）",
+        "Intel Graph の状況総括レポート生成 (synthesis ティア、1 run 1 呼出)。"
+        "構造化編集が有効なため本ファイルは戻し先の写し",
     ),
     "prompts/synthesis/nominate.j2": FileInfo(
         "状況総括 (synthesis)",
