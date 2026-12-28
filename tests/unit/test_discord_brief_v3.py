@@ -138,12 +138,6 @@ class TestForeignTitles:
         out = db.compose_morning(_payload(items), base_url=BASE).text
         assert "APT28 が造船企業を侵害" in out and "俄羅斯" not in out
 
-    def test_english_title_replaced_by_title_ja_field(self) -> None:
-        it = _item(0, "Prolific Chinese espionage group exploits zero-day")
-        it["title_ja"] = "中国系スパイ集団がゼロデイを悪用"
-        out = db.compose_morning(_payload([it]), base_url=BASE).text
-        assert "中国系スパイ集団がゼロデイを悪用" in out
-
     def test_foreign_title_kept_when_no_japanese_available(self) -> None:
         out = db.compose_morning(
             _payload([_item(0, "Prolific Chinese espionage group")]), base_url=BASE

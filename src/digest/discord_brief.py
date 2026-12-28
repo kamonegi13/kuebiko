@@ -125,16 +125,15 @@ def _group_threats(items: list[dict[str, Any]]) -> list[_ThreatGroup]:
 
 def _title_candidates(group: _ThreatGroup) -> list[str]:
     """表示する見出しの候補 (優先順)。複数報道は事象の見出しを先に、外国語の見出しは
-    日本語の欄 (title_ja → 事象の見出し) があればそれに替える。"""
+    日本語の事象見出しがあればそれに替える。"""
     lead = group.lead
     headline = str(lead.get("event_headline") or "")
     title = str(lead.get("title") or "")
-    ja = str(lead.get("title_ja") or "")
     if len(group.members) > 1 and headline:
         return [headline, title]
     if not is_foreign_title(title):
         return [title, headline] if headline and not is_foreign_title(headline) else [title]
-    japanese = [t for t in (ja, headline) if t and not is_foreign_title(t)]
+    japanese = [headline] if headline and not is_foreign_title(headline) else []
     return [*japanese, title]
 
 
