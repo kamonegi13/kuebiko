@@ -13,6 +13,8 @@
 // (grok_x_signal_* / recap / opinion 等) が残っており、写像漏れで空欄になると
 // 「値が無い」のか「訳が無い」のか区別できなくなるため。
 
+export const REQUIREMENT_NAME = { sir: "SIR", pir: "PIR" } as const;
+
 /** 写像に無いキーは原値をそのまま返す (空欄化を防ぐ)。 */
 export function label(map: Record<string, string>, value: string | null | undefined): string {
   if (!value) return "";

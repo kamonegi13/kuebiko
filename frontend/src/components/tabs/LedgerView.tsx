@@ -11,6 +11,7 @@ import {
   type SituationSummary,
 } from "../../api/situations";
 import { vocabLabel } from "../../hooks/useVocab";
+import { REQUIREMENT_NAME } from "../../utils/labels";
 
 // 台帳の型 (2026-09-27、docs/research/event_knowledge_graph.md §18)
 const TRACK_LABELS: Record<string, string> = { actor: "アクター追跡", campaign: "キャンペーン" };
@@ -155,7 +156,11 @@ function SituationCard({
             </span>
             <span>改訂 {s.latest?.rev ?? 0}</span>
             <span>最終 {fmtDate(s.last_evidence_at)}</span>
-            {s.pir_ids.length > 0 && <span>PIR {s.pir_ids.length}</span>}
+            {s.pir_ids.length > 0 && (
+              <span>
+                {REQUIREMENT_NAME.sir} {s.pir_ids.length}
+              </span>
+            )}
           </div>
           {s.latest?.implication && (
             <div className="mt-1.5 text-[13px] text-fg-default">含意: {s.latest.implication}</div>

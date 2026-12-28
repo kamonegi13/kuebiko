@@ -11,6 +11,7 @@ import { api } from "../api/client";
 import { pageContainer, PageHeader } from "../components/Page";
 import { MarkdownText } from "../components/MarkdownText";
 import { formatJst } from "../utils/date";
+import { REQUIREMENT_NAME } from "../utils/labels";
 import { vocabLabel } from "../hooks/useVocab";
 import { useCapability } from "../hooks/useCapability";
 import { actorPivotHref } from "../utils/intelNav";
@@ -239,7 +240,7 @@ export function StructuredBrief({ payload }: { payload: DailyBriefPayload }) {
       {payload.pir.length > 0 && (
         <div className="space-y-2">
           <h4 className={`${SUBHEAD} border-t border-border-subtle pt-3`}>
-            PIR Daily Focus — {payload.pir.length} 領域 (24h)
+            {REQUIREMENT_NAME.sir} Daily Focus — {payload.pir.length} 領域 (24h)
           </h4>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
             {payload.pir.map((p, i) => (

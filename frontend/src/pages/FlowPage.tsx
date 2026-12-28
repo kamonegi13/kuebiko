@@ -30,6 +30,7 @@ import { RuleEditorFields } from "./routing/RuleEditorFields";
 import { ChannelEditForm } from "./channels/ChannelEditForm";
 import { ChannelWebhookField, WebhookStatusDot } from "./channels/ChannelWebhookField";
 import { vocabLabel } from "../hooks/useVocab";
+import { REQUIREMENT_NAME } from "../utils/labels";
 
 // ---------- 色 (tailwind.config.ts のパレットと同期) ----------
 
@@ -1023,7 +1024,7 @@ function PirCard({
           href={sirHref(pir.id)}
           onClick={(ev) => ev.stopPropagation()}
           className="min-w-0 flex-1 truncate text-xs font-medium text-fg no-underline hover:text-accent"
-          title={`${pir.title} (${pir.id}) — クリックで PIR を編集`}
+          title={`${pir.title} (${pir.id}) — クリックで ${REQUIREMENT_NAME.sir} を開く`}
         >
           {pir.title}
         </a>
