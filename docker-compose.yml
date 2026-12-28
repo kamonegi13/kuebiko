@@ -45,6 +45,8 @@ services:
       resources:
         limits:
           memory: 1g
+    networks:
+      - core
 
   # Phase 0 F1: PostgreSQL 日次バックアップ sidecar (decoupled、app 障害時も動く)。
   # postgres:16-alpine は pg_dump 内蔵。./data/backups に -Fc dump を出力し 14 日 rotation。
@@ -67,6 +69,8 @@ services:
       resources:
         limits:
           memory: 256m
+    networks:
+      - core
 
   kuebiko:
     build:
@@ -292,6 +296,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    networks:
+      - core
 
   # Phase Diamond verify-mobile: 外部公開 (Cloudflare Tunnel 経由) 向けの read-only instance。
   # 同じ image / DB / config を共有するが、READ_ONLY=1 で write 全 API を 403 で block。
@@ -510,6 +516,9 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    networks:
+      - edge
+      - core
 
   # Claude Code サブスク bridge sidecar (2026-07-24 — ホスト LaunchAgent 常駐の解消)。
   # claude CLI は永続 volume (./data/claude-bridge) に自己インストール/更新され、
@@ -535,6 +544,8 @@ services:
       resources:
         limits:
           memory: 512m
+    networks:
+      - core
 
   # Phase Diamond verify-mobile: Cloudflare Tunnel sidecar。
   # readonly (port 8000 in container) を quick tunnel で外部公開。
@@ -571,6 +582,12 @@ services:
       resources:
         limits:
           memory: 256m
+    networks:
+      - edge
+
+networks:
+  edge: {}
+  core: {}
 
 volumes:
   # Phase Y: PostgreSQL data (named volume、virtiofs 回避)

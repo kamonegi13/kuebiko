@@ -33,3 +33,21 @@ def test_readonly_mounts_are_read_only_and_allowlisted() -> None:
     volumes = compose["services"]["readonly"]["volumes"]
     assert volumes == EXPECTED_READONLY_VOLUMES
     assert all(isinstance(v, str) and v.endswith(":ro") for v in volumes)
+
+
+def test_tunnel_shares_no_network_with_full_app_or_db() -> None:
+    """HO-11: tunnel は edge のみに属し、kuebiko/postgres/backup/claude-bridge と網を共有しない。"""
+    compose = _load_compose()
+    services = compose["services"]
+    networks = compose.get("networks")
+    assert isinstance(networks, dict)
+    assert "edge" in networks and "core" in networks
+
+    tunnel_nets = set(services["tunnel"]["networks"])
+    readonly_nets = set(services["readonly"]["networks"])
+    assert tunnel_nets == {"edge"}
+    assert readonly_nets == {"edge", "core"}
+    for core_svc in ("kuebiko", "postgres", "backup", "claude-bridge"):
+        core_nets = set(services[core_svc]["networks"])
+        assert core_nets == {"core"}, f"{core_svc} networks={core_nets}"
+        assert tunnel_nets.isdisjoint(core_nets)
