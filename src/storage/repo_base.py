@@ -623,3 +623,8 @@ class RunHistoryRepositoryBase:
                 )
             if "last_http_status" not in existing_sfh:
                 conn.execute("ALTER TABLE source_fetch_health ADD COLUMN last_http_status INTEGER")
+
+        # JB-17: translate_attempts に失敗時のモデル名を記録する
+        existing_ta = {row["name"] for row in conn.execute("PRAGMA table_info(translate_attempts)")}
+        if existing_ta and "model" not in existing_ta:
+            conn.execute("ALTER TABLE translate_attempts ADD COLUMN model TEXT NOT NULL DEFAULT ''")

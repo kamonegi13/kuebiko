@@ -33,10 +33,14 @@ _TIME_BUDGET_SECONDS = 12 * 60
 _REASON_MAX_CHARS = 200
 
 
-def _record_failure(repo: RunHistoryRepository, aid: str, error: Exception) -> bool:
+def _record_failure(
+    repo: RunHistoryRepository, aid: str, error: Exception, *, model: str = ""
+) -> bool:
     """失敗の印を付ける。印の失敗で本処理を止めず、失敗したら False (呼び手が計数)。"""
     try:
-        repo.record_translate_failure(aid, f"{type(error).__name__}: {error}"[:_REASON_MAX_CHARS])
+        repo.record_translate_failure(
+            aid, f"{type(error).__name__}: {error}"[:_REASON_MAX_CHARS], model=model
+        )
     except Exception as e:  # noqa: BLE001 — 印の記録失敗で翻訳ジョブを止めない
         _log.warning("translate_attempt_record_failed", article_id=aid, error=type(e).__name__)
         return False
@@ -44,7 +48,11 @@ def _record_failure(repo: RunHistoryRepository, aid: str, error: Exception) -> b
 
 
 def _record_content_failures(
-    repo: RunHistoryRepository, failures: list[tuple[str, Exception]], *, infra_failed: int
+    repo: RunHistoryRepository,
+    failures: list[tuple[str, Exception]],
+    *,
+    infra_failed: int,
+    model: str = "",
 ) -> int:
     """内容が原因の失敗を数える。記録に失敗した件数を返す。
 
@@ -59,7 +67,7 @@ def _record_content_failures(
             infra_failures=infra_failed,
         )
         return 0
-    return sum(not _record_failure(repo, aid, e) for aid, e in failures)
+    return sum(not _record_failure(repo, aid, e, model=model) for aid, e in failures)
 
 
 def _clear_attempts(repo: RunHistoryRepository, aid: str) -> None:
@@ -91,6 +99,13 @@ async def run_body_translate_backlog(
         from src.tools.model_tiers import Step, build_llm_for
 
         llm = build_llm_for(Step.ARTICLE_TRANSLATE, load_app_config())
+
+    current_model = str(getattr(llm, "model", "") or "")
+    reset_count = repo.reset_translate_attempts_for_other_models(current_model)
+    if reset_count:
+        _log.info(
+            "translate_attempts_reset_on_model_change", model=current_model, reset=reset_count
+        )
 
     article_ids = repo.list_articles_untranslated(limit=batch_limit, backoff=True)
     started = time.monotonic()
@@ -165,7 +180,9 @@ async def run_body_translate_backlog(
         _clear_attempts(repo, aid)
         translated += 1
 
-    record_errors = _record_content_failures(repo, content_failed, infra_failed=infra_failed)
+    record_errors = _record_content_failures(
+        repo, content_failed, infra_failed=infra_failed, model=current_model
+    )
     stats = {
         "picked": len(article_ids),
         "translated": translated,
@@ -175,6 +192,7 @@ async def run_body_translate_backlog(
         "skipped_garbled": skipped_garbled,
         "skipped_budget": skipped_budget,
         "echo_failed": echo_failed,
+        "reset": reset_count,
         "attempt_record_errors": record_errors,
         "elapsed_seconds": int(time.monotonic() - started),
     }

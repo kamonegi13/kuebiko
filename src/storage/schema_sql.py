@@ -756,7 +756,8 @@ CREATE TABLE IF NOT EXISTS translate_attempts (
     article_id     TEXT PRIMARY KEY,
     fail_count     INTEGER NOT NULL DEFAULT 0,
     last_failed_at TEXT NOT NULL,             -- ISO8601 UTC
-    last_reason    TEXT NOT NULL DEFAULT ''
+    last_reason    TEXT NOT NULL DEFAULT '',
+    model          TEXT NOT NULL DEFAULT ''   -- JB-17: 失敗時の翻訳モデル名
 );
 CREATE INDEX IF NOT EXISTS idx_translate_attempts_last_failed ON translate_attempts(last_failed_at);
 

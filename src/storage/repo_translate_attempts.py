@@ -37,20 +37,39 @@ class TranslateAttemptsMixin(RunHistoryRepositoryBase):
     """``translate_attempts`` テーブルの読み書きと、バックオフ付きの未訳キュー。"""
 
     def record_translate_failure(
-        self: Any, article_id: str, reason: str, *, when: datetime | None = None
+        self: Any,
+        article_id: str,
+        reason: str,
+        *,
+        when: datetime | None = None,
+        model: str = "",
     ) -> None:
         """失敗を 1 回数える (初回は行を作る)。理由は型名など本文を含まない短い文字列。"""
         at = _to_iso(when or datetime.now(UTC))
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO translate_attempts"
-                " (article_id, fail_count, last_failed_at, last_reason) VALUES (?, 1, ?, ?)"
+                " (article_id, fail_count, last_failed_at, last_reason, model)"
+                " VALUES (?, 1, ?, ?, ?)"
                 " ON CONFLICT(article_id) DO UPDATE SET"
                 " fail_count = translate_attempts.fail_count + 1,"
                 " last_failed_at = excluded.last_failed_at,"
-                " last_reason = excluded.last_reason",
-                (article_id, at, reason[:MAX_REASON_CHARS]),
+                " last_reason = excluded.last_reason,"
+                " model = excluded.model",
+                (article_id, at, reason[:MAX_REASON_CHARS], model[:120]),
             )
+
+    def reset_translate_attempts_for_other_models(self: Any, current: str) -> int:
+        """別モデルで付いた翻訳失敗の印を消して再試行対象に戻す (JB-17)。"""
+        model = current.strip()
+        if not model:
+            return 0
+        with self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM translate_attempts WHERE model <> '' AND model <> ?",
+                (model,),
+            )
+            return int(cur.rowcount or 0)
 
     def clear_translate_attempts(self: Any, article_id: str) -> None:
         """成功したら印を消す (数え直し)。"""
