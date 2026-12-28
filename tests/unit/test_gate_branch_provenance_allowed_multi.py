@@ -16,6 +16,7 @@ if not _GATE_SCRIPT.exists():
     pytest.skip("needs local data/mlx/s27_teacher/gate_branch", allow_module_level=True)
 sys.path.insert(0, str(BRANCH))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "training"))
 _spec = importlib.util.spec_from_file_location("sft_quality_gate_s27_branch", _GATE_SCRIPT)
 assert _spec and _spec.loader
 gate = importlib.util.module_from_spec(_spec)
