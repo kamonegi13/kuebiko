@@ -125,3 +125,36 @@ def test_source_index_maps_by_source_ids() -> None:
         {"text": "出典2の文", "article_id": "a1"},
         {"text": "抜けた出典の文", "article_id": ""},
     ]
+
+
+def test_absence_rows_are_exported_as_unknowns() -> None:
+    """DA-14: eventnews-v8 / v9-slim の不在行 (source_index=0) は unknowns へ移す。"""
+
+    class _V8Repo(_Repo):
+        def list_event_versions(self, item_id: str) -> list[Any]:
+            body = {
+                "bluf": "侵入事案。",
+                "key_points": [],
+                "facts": [],
+                "discrepancies": [
+                    {"text": "被害件数は報道により異なる", "source_index": 1},
+                    {"text": "初期侵入経路はいずれの記事も特定していない", "source_index": 0},
+                ],
+                "caveats": [],
+                "unknowns": ["悪用の有無"],
+            }
+            return [
+                SimpleNamespace(
+                    version=1,
+                    headline="侵入事案",
+                    body_json=json.dumps(body),
+                    prompt_version="eventnews-v8",
+                )
+            ]
+
+    b = build_event_bundle(_V8Repo(), ActorAliasRegistry(actors=()), "ev-1")  # type: ignore[arg-type]
+    assert b is not None
+    event = next(x for x in b["objects"] if x.get("name") == "侵入事案")
+    ext = event["extensions"][EXTENSION_ID]
+    assert ext["discrepancies"] == [{"text": "被害件数は報道により異なる", "article_id": "a1"}]
+    assert ext["unknowns"] == ["悪用の有無", "初期侵入経路はいずれの記事も特定していない"]

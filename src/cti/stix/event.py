@@ -17,6 +17,7 @@ from src.cti.stix.article import build_article_bundle
 from src.cti.stix.core import PRODUCER_ID, bundle, now_ts, sdo, to_ts, with_extension
 from src.cti.stix.facts import facts_from_db
 from src.eventnews.citation_order import citation_order
+from src.eventnews.discrepancy_view import split_absence_rows
 
 if TYPE_CHECKING:
     from src.cti.actor_normalizer import ActorAliasRegistry
@@ -84,6 +85,9 @@ def build_event_bundle(
         report_types=["threat-report"],
         object_refs=report_ids or [PRODUCER_ID],
     )
+    conflicts, unknowns = split_absence_rows(
+        str(getattr(latest, "prompt_version", "") or "") if latest else "", body
+    )
     event_report = with_extension(
         {**event_report, "modified": last},
         {
@@ -95,9 +99,9 @@ def build_event_bundle(
             "version": latest.version if latest else None,
             "key_points": key_points,
             "facts": _sourced(body.get("facts", []), ordered_ids, present_ids),
-            "discrepancies": _sourced(body.get("discrepancies", []), ordered_ids, present_ids),
+            "discrepancies": _sourced(conflicts, ordered_ids, present_ids),
             "caveats": _sourced(body.get("caveats", []), ordered_ids, present_ids),
-            "unknowns": [str(u) for u in body.get("unknowns", []) if u],
+            "unknowns": [str(u) for u in unknowns if u],
         },
     )
     return bundle([event_report, *objs], key=f"event|{item_id}")
