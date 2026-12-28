@@ -265,20 +265,6 @@ def default_jobs() -> list[JobDef]:
         ),
         # ----- K1: 学習・辞書 -----
         JobDef(
-            id="weekly-taxonomy-review",
-            kind="pipeline",
-            heavy=True,
-            max_runtime_minutes=10,
-            title="週次タクソノミレビュー",
-            description="分類辞書の改善提案を LLM 生成 (UI で承認)。",
-            disable_impact="分類辞書の改善提案が溜まらない。",
-            protection="important",
-            schedule_type="cron",
-            day_of_week="sun",
-            hour=1,
-            minute=10,
-        ),
-        JobDef(
             id="mitre-actor-sync",
             kind="pipeline",
             heavy=True,

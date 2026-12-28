@@ -1,4 +1,4 @@
-"""taxonomy / MITRE / actor / F1 / maintenance / aggregations のメソッド (run_history 分割)。"""
+"""MITRE / actor / F1 / maintenance / aggregations のメソッド (run_history 分割)。"""
 
 from __future__ import annotations
 
@@ -9,192 +9,17 @@ from typing import Any
 from src.storage.records import (
     ActorUpdateProposalRecord,
     F1SelectionRecord,
-    TaxonomyProposalRecord,
 )
 from src.storage.repo_base import RunHistoryRepositoryBase
 from src.storage.row_mappers import (
     _from_iso,
     _row_to_actor_proposal,
     _row_to_daily_brief,
-    _row_to_taxonomy_proposal,
     _to_iso,
 )
 
 
 class KnowledgeMixin(RunHistoryRepositoryBase):
-    # ----- Phase H: taxonomy review proposals -----
-
-    def insert_taxonomy_proposal(self, record: TaxonomyProposalRecord) -> int:
-        """1 件の提案を挿入。merge 時は呼び出し側で update_or_insert を使う想定。"""
-        with self._connect() as conn:
-            cur = conn.execute(
-                """
-                INSERT INTO taxonomy_review_proposals
-                  (run_id, proposal_type, tier, target_yaml, target_canonical,
-                   proposed_change, rationale, confidence, evidence_count,
-                   evidence_ids, status, created_at, reviewed_at, reviewed_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    record.run_id,
-                    record.proposal_type,
-                    record.tier,
-                    record.target_yaml,
-                    record.target_canonical,
-                    record.proposed_change,
-                    record.rationale,
-                    record.confidence,
-                    record.evidence_count,
-                    record.evidence_ids,
-                    record.status,
-                    _to_iso(record.created_at),
-                    _to_iso(record.reviewed_at) if record.reviewed_at else None,
-                    record.reviewed_by,
-                ),
-            )
-            assert cur.lastrowid is not None
-            return int(cur.lastrowid)
-
-    def list_taxonomy_proposals(
-        self,
-        *,
-        status: str | None = None,
-        tier: str | None = None,
-        limit: int = 200,
-    ) -> list[TaxonomyProposalRecord]:
-        """提案を status / tier でフィルタして新しい順に取得。"""
-        sql = "SELECT * FROM taxonomy_review_proposals"
-        clauses: list[str] = []
-        params: list[object] = []
-        if status:
-            clauses.append("status=?")
-            params.append(status)
-        if tier:
-            clauses.append("tier=?")
-            params.append(tier)
-        if clauses:
-            sql += " WHERE " + " AND ".join(clauses)
-        sql += " ORDER BY datetime(created_at) DESC LIMIT ?"
-        params.append(limit)
-        with self._connect() as conn:
-            rows = conn.execute(sql, params).fetchall()
-        return [_row_to_taxonomy_proposal(r) for r in rows]
-
-    def get_taxonomy_proposal(self, proposal_id: int) -> TaxonomyProposalRecord | None:
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM taxonomy_review_proposals WHERE id=?",
-                (proposal_id,),
-            ).fetchone()
-        return _row_to_taxonomy_proposal(row) if row else None
-
-    def update_taxonomy_proposal_status(
-        self,
-        proposal_id: int,
-        *,
-        status: str,
-        reviewed_by: str = "manual",
-        reviewed_at: datetime | None = None,
-    ) -> bool:
-        """提案の status を accepted / rejected / deferred / expired に変更。"""
-        ts = reviewed_at or datetime.now(UTC)
-        with self._connect() as conn:
-            cur = conn.execute(
-                """
-                UPDATE taxonomy_review_proposals
-                   SET status=?, reviewed_at=?, reviewed_by=?
-                 WHERE id=?
-                """,
-                (status, _to_iso(ts), reviewed_by, proposal_id),
-            )
-            return (cur.rowcount or 0) > 0
-
-    def find_pending_proposal(
-        self,
-        *,
-        proposal_type: str,
-        target_yaml: str,
-        target_canonical: str | None,
-        proposed_change: str,
-    ) -> TaxonomyProposalRecord | None:
-        """同じ提案が既に pending で存在するか (merge 用)。"""
-        # PG dialect fix (2026-07-06): 旧実装は `? IS NULL` で NULL 一致を判定していたが、
-        # PostgreSQL は `$N IS NULL` の param 型を推論できず
-        # "could not determine data type of parameter $N" で失敗する (SQLite は動くため
-        # tests をすり抜け、本番 weekly-taxonomy-review が毎週 11 件失敗していた)。
-        # target_canonical が NULL かを **整数フラグ (0/1)** で渡し param 型を確定させる。
-        tc_is_null = 1 if target_canonical is None else 0
-        with self._connect() as conn:
-            row = conn.execute(
-                """
-                SELECT * FROM taxonomy_review_proposals
-                 WHERE status='pending'
-                   AND proposal_type=?
-                   AND target_yaml=?
-                   AND (target_canonical = ? OR (target_canonical IS NULL AND ? = 1))
-                   AND proposed_change=?
-                 LIMIT 1
-                """,
-                (proposal_type, target_yaml, target_canonical, tc_is_null, proposed_change),
-            ).fetchone()
-        return _row_to_taxonomy_proposal(row) if row else None
-
-    def has_rejected_proposal(
-        self,
-        *,
-        proposal_type: str,
-        target_yaml: str,
-        target_canonical: str | None,
-        proposed_change: str,
-    ) -> bool:
-        """同一提案が過去に却下されているか (却下は再提案しない — MITRE sync と同原則)。
-
-        従来は pending のみ照合していたため、却下した同一提案が翌週の生成で再 INSERT され
-        レビューが学習しないループになっていた (2026-07-12 根治)。value が同じでも
-        proposal_type/change が異なる提案 (例: typo 却下後の new_canonical) は別主張なので通す。
-        """
-        tc_is_null = 1 if target_canonical is None else 0
-        with self._connect() as conn:
-            row = conn.execute(
-                """
-                SELECT 1 FROM taxonomy_review_proposals
-                 WHERE status='rejected'
-                   AND proposal_type=?
-                   AND target_yaml=?
-                   AND (target_canonical = ? OR (target_canonical IS NULL AND ? = 1))
-                   AND proposed_change=?
-                 LIMIT 1
-                """,
-                (proposal_type, target_yaml, target_canonical, tc_is_null, proposed_change),
-            ).fetchone()
-        return row is not None
-
-    def refresh_proposal_evidence(
-        self,
-        proposal_id: int,
-        *,
-        evidence_count: int,
-        evidence_ids: str,
-        rationale: str | None = None,
-        confidence: str | None = None,
-    ) -> bool:
-        """既存 pending 提案の evidence 件数を update (週次再生成での merge)。"""
-        sets = ["evidence_count=?", "evidence_ids=?"]
-        params: list[object] = [evidence_count, evidence_ids]
-        if rationale is not None:
-            sets.append("rationale=?")
-            params.append(rationale)
-        if confidence is not None:
-            sets.append("confidence=?")
-            params.append(confidence)
-        params.append(proposal_id)
-        with self._connect() as conn:
-            cur = conn.execute(
-                f"UPDATE taxonomy_review_proposals SET {', '.join(sets)} WHERE id=?",
-                params,
-            )
-            return (cur.rowcount or 0) > 0
-
     # ----- Actors Stage 4: MITRE 同期レビュー提案 -----
 
     def insert_actor_update_proposal(

@@ -58,7 +58,6 @@ BLOCKED_GET_PATHS = [
     "/api/v1/model-tiers",
     "/api/v1/mobile-tunnel/status",
     "/api/v1/host-watchdog/status",
-    "/api/v1/taxonomy-review",
     "/api/v1/editorial-quality",
     "/api/v1/flow",
     "/api/v1/routing-rules",
@@ -178,7 +177,7 @@ class TestAllowedPostJudgement:
 
     def test_other_posts_are_not_allowed(self) -> None:
         assert is_read_only_allowed_post("/api/v1/channels") is False
-        assert is_read_only_allowed_post("/api/v1/taxonomy-review/x/approve") is False
+        assert is_read_only_allowed_post("/api/v1/editorial-quality/review") is False
 
 
 def _write_spa_stub(project: Path) -> None:

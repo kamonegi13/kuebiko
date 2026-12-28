@@ -45,7 +45,6 @@ from src.storage.records import (
     RunStatus,
     SourceFetchHealth,
     StatusSynthesisRecord,
-    TaxonomyProposalRecord,
 )
 from src.storage.repo_actor_profile import ActorProfileMixin
 from src.storage.repo_articles import ArticlesMixin
@@ -89,7 +88,6 @@ from src.storage.row_mappers import (
     _row_to_run,
     _row_to_spotlight,
     _row_to_synthesis,
-    _row_to_taxonomy_proposal,
     _to_iso,
     _truncate_line,
 )
@@ -149,7 +147,6 @@ __all__ = [
     "RunStatus",
     "SourceFetchHealth",
     "StatusSynthesisRecord",
-    "TaxonomyProposalRecord",
     "_SCHEMA_SQL",
     "_from_iso",
     "_normalize_jsonb",
@@ -163,7 +160,6 @@ __all__ = [
     "_row_to_run",
     "_row_to_spotlight",
     "_row_to_synthesis",
-    "_row_to_taxonomy_proposal",
     "_to_iso",
     "_truncate_line",
 ]

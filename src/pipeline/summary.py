@@ -252,8 +252,7 @@ class SummaryOutput(BaseModel):
         default_factory=list, json_schema_extra=_max_items("pmesii_axes")
     )
     # Phase H: Diamond Model victim vertex (raw text、normalizer で canonical 化)。
-    # 未知値は articles.victim_*_canonical='uncategorized' + raw を保存して
-    # weekly-taxonomy-review で LLM 提案 → user 承認で yaml 拡充。
+    # 未知値は articles.victim_*_canonical='uncategorized' + raw を保存する。
     victim_sector: str | None = None
     victim_country: str | None = None
     # #7 (geo-map 精密化): 被害組織の所在都市/地域 (明示時のみ、原文ママ)。都市レベル plot 用。

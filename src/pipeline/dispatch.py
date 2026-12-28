@@ -31,7 +31,6 @@ from src.pipeline.runners import (
     _run_mitre_actor_sync_default,
     _run_pir_spotlight_default,
     _run_status_synthesis_default,
-    _run_taxonomy_review_default,
 )
 from src.storage.run_history import RunHistoryRepository
 from src.tools import env
@@ -86,15 +85,6 @@ async def run_default(
     # enrichment は通らない。digest_research は pir_daily_focus に置き換え済。
     if pipeline.source.type == "digest_weekly_recap":
         return await _run_digest_default(
-            config=config,
-            pipeline=pipeline,
-            dry_run=dry_run,
-            run_id=run_id,
-        )
-
-    # Phase H: weekly-taxonomy-review (LLM 提案生成、UI で承認)
-    if pipeline.source.type == "taxonomy_review":
-        return await _run_taxonomy_review_default(
             config=config,
             pipeline=pipeline,
             dry_run=dry_run,

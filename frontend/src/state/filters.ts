@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 export type Tab = "threats" | "operations";
 export type PeriodType = "daily" | "weekly";
-export type OperationsView = "taxonomy" | "editorial";
+export type OperationsView = "editorial";
 
 export interface FilterState {
   tab: Tab;
@@ -35,7 +35,7 @@ const initial = {
   search: "",
   actor: "",
   period_type: "weekly" as PeriodType,
-  op: "taxonomy" as OperationsView,
+  op: "editorial" as OperationsView,
 };
 
 // URL hash <-> state sync (bookmark / share / back-button 対応)。
@@ -55,8 +55,8 @@ function parseHash(): Partial<FilterState> {
     out.period_type = "weekly";
   }
   const op = p.get("op");
-  if (op && ["taxonomy", "editorial"].includes(op)) {
-    out.op = op as OperationsView;
+  if (op === "editorial") {
+    out.op = op;
   }
   const time = p.get("time");
   if (time) out.time = time;
@@ -84,7 +84,7 @@ function buildHash(state: FilterState): string {
   if (state.search) p.set("search", state.search);
   if (state.actor) p.set("actor", state.actor);
   if (state.period_type && state.period_type !== "weekly") p.set("period_type", state.period_type);
-  if (state.op && state.op !== "taxonomy") p.set("op", state.op);
+  if (state.op && state.op !== "editorial") p.set("op", state.op);
   return "#" + p.toString();
 }
 

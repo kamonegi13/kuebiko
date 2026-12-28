@@ -39,8 +39,6 @@ SourceType = Literal[
     # digest_research は Phase Diamond pir-daily-focus で pir_daily_focus に置き換え済
     "digest_weekly_recap",  # F1: weekly recap (中間層を 7d まとめ)
     # Phase G1 trend は Phase H で UI (V1/V3) に移行、配信 source としては廃止
-    # Phase H: 週次 LLM taxonomy review (新カテゴリ提案、UI で承認)
-    "taxonomy_review",
     # Phase 3 (Synthesis): 週次 / 月次 状況総括の永続化
     "status_synthesis",
     # Phase Diamond verify-spotlight: PIR 縦断 narrative

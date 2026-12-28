@@ -20,7 +20,6 @@ from src.storage.records import (
     LogLine,
     RunRecord,
     StatusSynthesisRecord,
-    TaxonomyProposalRecord,
 )
 
 
@@ -352,27 +351,6 @@ def _row_to_article_note(row: sqlite3.Row) -> ArticleNoteRecord:
         judgment=str(row["judgment"] or ""),
         created_at=_from_iso(row["created_at"]) or datetime.now(UTC),
         updated_at=_from_iso(row["updated_at"]) or datetime.now(UTC),
-    )
-
-
-def _row_to_taxonomy_proposal(row: sqlite3.Row) -> TaxonomyProposalRecord:
-    """sqlite3.Row → TaxonomyProposalRecord 変換 (Phase H)。"""
-    return TaxonomyProposalRecord(
-        id=int(row["id"]) if row["id"] is not None else None,
-        run_id=int(row["run_id"]) if row["run_id"] is not None else None,
-        proposal_type=str(row["proposal_type"]),
-        tier=str(row["tier"]),
-        target_yaml=str(row["target_yaml"]),
-        target_canonical=row["target_canonical"],
-        proposed_change=str(row["proposed_change"]),
-        rationale=str(row["rationale"]),
-        confidence=str(row["confidence"]),
-        evidence_count=int(row["evidence_count"] or 0),
-        evidence_ids=row["evidence_ids"],
-        status=str(row["status"]),
-        created_at=_from_iso(row["created_at"]) or datetime.now(UTC),
-        reviewed_at=_from_iso(row["reviewed_at"]) if row["reviewed_at"] else None,
-        reviewed_by=str(row["reviewed_by"] or "manual"),
     )
 
 

@@ -747,63 +747,6 @@ async def _run_pir_spotlight_default(
     )
 
 
-# ---------- Phase H: taxonomy review pipeline runner ----------
-
-
-async def _run_taxonomy_review_default(
-    *,
-    config: AppConfig,
-    pipeline: PipelineConfig,
-    dry_run: bool,
-    run_id: int | None = None,
-) -> PipelineRunResult:
-    """Phase H: weekly-taxonomy-review pipeline。
-
-    8 パターンの提案を生成 → taxonomy_review_proposals テーブルに永続化。
-    Discord 配信なし (UI のみ)。LLM 呼出は MVP では pattern 4/5 の機械検出のみ、
-    LLM ベース提案 (pattern 1) は Phase 3 で追加。
-    """
-    _ = config
-    from src.taxonomy.runner import run_taxonomy_review
-
-    repo: RunHistoryRepository | None = None if dry_run else RunHistoryRepository()
-    lookback_days = max(
-        1,
-        pipeline.source.digest_lookback_hours // 24
-        if pipeline.source.digest_lookback_hours
-        else 30,
-    )
-    result = await run_taxonomy_review(
-        repo=repo,
-        run_id=run_id,
-        lookback_days=lookback_days,
-    )
-
-    # 起票の ops 通知 (2026-07-31 運用レビュー完全調査): actor 提案と同じ病理で、
-    # pending 提案は通知が無いと気づかれず滞留する (実例: 07-18 起票が 13 日未レビュー)。
-    if result.new_proposals > 0 and not dry_run:
-        try:
-            from src.ui.services.ops_notify import post_ops_message
-
-            await post_ops_message(
-                title=f"taxonomy レビュー待ち: 新規提案 {result.new_proposals} 件",
-                body=(
-                    f"週次 taxonomy レビューで分類辞書の改善提案を"
-                    f" {result.new_proposals} 件起票しました。運用タブの"
-                    " Taxonomy Review パネルでレビューしてください。"
-                ),
-            )
-        except Exception as e:  # noqa: BLE001 — 通知失敗でレビュー結果を捨てない
-            _log.warning("taxonomy_proposal_ops_notify_failed", error=str(e))
-
-    return PipelineRunResult(
-        total_fetched=result.total_generated,
-        summarized=result.new_proposals,
-        posted=result.refreshed_proposals,  # 「reuse」相当を posted に流用
-        errors=result.errors,
-    )
-
-
 # ---------- Actors Stage 4: MITRE actor sync pipeline runner ----------
 
 

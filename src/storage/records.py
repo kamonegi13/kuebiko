@@ -266,32 +266,6 @@ class StatusSynthesisRecord(BaseModel):
     posted_at: datetime | None = None
 
 
-class TaxonomyProposalRecord(BaseModel):
-    """Phase H: taxonomy review pipeline が生成する 1 件の提案。
-
-    UI で user が accept/reject/defer する単位。Tier 1 (typo) は
-    複数まとめて 1-click 承認、Tier 2/3 は個別 review。
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    id: int | None = None
-    run_id: int | None = None
-    proposal_type: str  # 'pattern_1'..'pattern_8'
-    tier: str  # 'tier_1_auto' / 'tier_2_review' / 'tier_3_strategic'
-    target_yaml: str  # 'victim_sectors' / 'countries' / 'actor_aliases' / 'pmesii_default_mapping'
-    target_canonical: str | None = None
-    proposed_change: str  # JSON: { "kind": "add_alias", "alias": "...", ... }
-    rationale: str
-    confidence: str  # 'high' / 'medium' / 'low'
-    evidence_count: int = 0
-    evidence_ids: str | None = None  # JSON array
-    status: str = "pending"  # 'pending' / 'accepted' / 'rejected' / 'deferred' / 'expired'
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    reviewed_at: datetime | None = None
-    reviewed_by: str = "manual"
-
-
 class ActorUpdateProposalRecord(BaseModel):
     """Actors Stage 4: MITRE 同期が生成するレビュー提案 1 件。
 

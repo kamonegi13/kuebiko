@@ -925,31 +925,6 @@ def test_intel_graph_legacy_actor_id_redirects(client: TestClient) -> None:
     assert "actor=apt41" in resp.headers["location"]
 
 
-# Phase H Batch 8: Taxonomy Review UI (React SPA + JSON API)
-def test_taxonomy_review_legacy_redirects_to_app(client: TestClient) -> None:
-    """/intel-graph/taxonomy-review は Operations タブに統合 (redirect)。"""
-    resp = client.get("/intel-graph/taxonomy-review", follow_redirects=False)
-    assert resp.status_code in (302, 303)
-    assert resp.headers["location"] == "/app/intel/operations"
-
-
-def test_api_v1_taxonomy_review_returns_empty(client: TestClient) -> None:
-    """提案 0 件でも crash せず tier buckets を返す。"""
-    resp = client.get("/api/v1/taxonomy-review")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "tier_1" in data
-    assert "tier_2" in data
-    assert "tier_3" in data
-    assert "recent_reviewed" in data
-
-
-def test_taxonomy_review_invalid_action_returns_400(client: TestClient) -> None:
-    """不正な action は 400 を返す。"""
-    resp = client.post("/api/v1/taxonomy-review/1/invalid_action")
-    assert resp.status_code == 400
-
-
 # ---------- 統一ジョブ制御 API (2026-07-06) ----------
 
 

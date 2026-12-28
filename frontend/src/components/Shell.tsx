@@ -2,7 +2,6 @@ import {
   useFilters,
   type Tab,
   type FilterState,
-  type OperationsView,
 } from "../state/filters";
 import { pageContainer } from "./Page";
 import type { SnapshotResponse } from "../api/types";
@@ -18,10 +17,6 @@ export const TIMES: { v: string; label: string }[] = [
   { v: "30", label: "30d" },
   { v: "90", label: "90d" },
   { v: "365", label: "1y" },
-];
-const OPS: { v: OperationsView; label: string }[] = [
-  { v: "taxonomy", label: "分類語彙" },
-  { v: "editorial", label: "論調" },
 ];
 
 // Intel ビューの共有レイアウト。表示ビューは左 nav 由来の route (`tab` prop) が決める。
@@ -80,8 +75,7 @@ function renderTabControls(
       );
     }
     case "operations":
-      // 運用レビュー: サブビュー切替 (Taxonomy / Editorial) が本質。
-      return <Seg items={OPS} value={f.op} onChange={f.setOp} />;
+      return null;
     default:
       return null;
   }

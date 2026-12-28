@@ -1187,22 +1187,17 @@ tables:
     - src/ui/services/fill_rate_merge_section.py::collect_merge_audit_stats
   taxonomy_review_proposals:
     purpose: prod
-    disposition: keep
+    disposition: drop_after_export
     retention:
       current_days: null
       days: null
       column: null
       purge: none
     linked_flag: null
-    writers:
-    - src/storage/repo_knowledge.py::KnowledgeMixin.insert_taxonomy_proposal
-    - src/storage/repo_knowledge.py::KnowledgeMixin.update_taxonomy_proposal_status
-    - src/storage/repo_knowledge.py::KnowledgeMixin.refresh_proposal_evidence
-    readers:
-    - src/storage/repo_knowledge.py::KnowledgeMixin.list_taxonomy_proposals
-    - src/storage/repo_knowledge.py::KnowledgeMixin.get_taxonomy_proposal
-    - src/storage/repo_knowledge.py::KnowledgeMixin.find_pending_proposal
-    reader_scope: src
+    writers: []
+    readers: []
+    reader_scope: none
+    note: JB-13/IS-11 で週次分類見直しを退役済。表は後続の掃除で dump 後に削除
   translate_attempts:
     purpose: prod
     disposition: keep

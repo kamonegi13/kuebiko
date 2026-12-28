@@ -148,11 +148,6 @@ async def legacy_actor_redirect(actor_id: str) -> Any:
     return RedirectResponse(url=f"/app/#tab=threats&actor={actor_id}", status_code=302)
 
 
-@router.get("/intel-graph/taxonomy-review")
-async def legacy_taxonomy_redirect() -> Any:
-    return RedirectResponse(url="/app/intel/operations", status_code=302)
-
-
 @router.get("/intel-graph/editorial-quality")
 async def legacy_editorial_redirect() -> Any:
     return RedirectResponse(url="/app/intel/operations", status_code=302)

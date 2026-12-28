@@ -613,11 +613,6 @@ _REGISTRY: dict[str, Vocabulary] = {
         {"critical": "重要", "important": "通常", "optional": "任意"},
         canonical=frozenset({"critical", "important", "optional"}),
     ),
-    "taxonomy_proposal_status": _vocab(
-        "taxonomy_proposal_status",
-        {"accepted": "採用", "rejected": "却下", "deferred": "保留", "pending": "未処理"},
-        canonical=frozenset({"accepted", "rejected", "deferred", "pending"}),
-    ),
     # rubric_group: 判定基準エディタのグループ (作業単位)。値の源泉は
     # src/prompts/rubric_guide.GROUPS なので **導出** する (静的複製を作らない —
     # 複製時代に ach_hypothesis で仮説 3 件が欠落し生 ID が UI に漏出した前例)。

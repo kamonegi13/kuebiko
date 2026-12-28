@@ -53,7 +53,7 @@ export const JOB_CATEGORIES: JobCategoryDef[] = [
   {
     key: "learn",
     title: "学習・辞書",
-    ids: ["weekly-taxonomy-review", "mitre-actor-sync", "actor-history-distill", "weekly-goldset-eval", "weekly-triage-drift"],
+    ids: ["mitre-actor-sync", "actor-history-distill", "weekly-goldset-eval", "weekly-triage-drift"],
     icon: GraduationCap,
     accentText: "text-warning",
     accentBar: "bg-warning",
@@ -134,7 +134,6 @@ export const SHORT_LABELS: Record<string, string> = {
   "weekly-recap": "深掘",
   "weekly-status-synthesis": "週総",
   "pir-spotlight": "スポット",
-  "weekly-taxonomy-review": "分類",
   "mitre-actor-sync": "MITRE",
   "pir-entity-rebuild": "SIR整備",
   "grok-briefing": "Grok",

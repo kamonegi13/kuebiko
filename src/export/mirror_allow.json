@@ -2058,11 +2058,6 @@
       "order": true,
       "value": true
     },
-    "taxonomy_proposal_status": {
-      "label": true,
-      "order": true,
-      "value": true
-    },
     "threat_tier": {
       "label": true,
       "order": true,

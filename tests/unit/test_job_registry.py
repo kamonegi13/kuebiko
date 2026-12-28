@@ -436,3 +436,15 @@ class TestHourlyChains:
         jr.apply_job_registry(FakeScheduler(), jobs)
         assert ("interval", ("hourly-collect", 60, 5)) in calls
         assert ("pause", "direct-rss-fetch") in calls  # 段の単独ジョブは pause される
+
+
+def test_unknown_retired_job_override_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DB 上書きに退役済ジョブ id が残っていても読み込みは無視して壊れない (JB-13)。"""
+    monkeypatch.setattr(
+        "src.storage.config_store.get_config",
+        lambda _k: {"jobs": {"retired-legacy-job": {"enabled": True, "hour": 4, "minute": 30}}},
+    )
+    jobs = jr.load_jobs()
+    ids = {j.id for j in jobs}
+    assert "retired-legacy-job" not in ids
+    assert "mitre-actor-sync" in ids

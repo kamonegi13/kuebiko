@@ -164,10 +164,6 @@ export const pagesApi = {
     ),
   // 凍結ラベル資産 + goldset 切替評価の履歴
   tuningLabels: () => getJson<TuningLabelsResponse>("/api/v1/tuning-labels"),
-  // taxonomy review
-  taxonomyReview: () => getJson<TaxonomyResponse>("/api/v1/taxonomy-review"),
-  taxonomyAction: (id: number, action: "accept" | "reject" | "defer") =>
-    postForm<{ updated: boolean }>(`/api/v1/taxonomy-review/${id}/${action}`, new FormData()),
   // editorial quality
   editorialQuality: (params: { lookback_days?: number; stance_filter?: string; feed_filter?: string } = {}) => {
     const q = new URLSearchParams();
@@ -638,28 +634,6 @@ export interface ConfigResponse {
   env_masked: Record<string, string>;
   yaml_files: string[];
   yaml_groups: FileGroup[];
-}
-
-export interface TaxonomyProposal {
-  id: number;
-  proposal_type: string;
-  tier: string;
-  target_yaml: string;
-  target_canonical: string;
-  proposed_change: string;
-  rationale: string;
-  confidence: string;
-  evidence_count: number;
-  evidence_ids: string[];
-  status: string;
-  reviewed_at: string;
-}
-
-export interface TaxonomyResponse {
-  tier_1: TaxonomyProposal[];
-  tier_2: TaxonomyProposal[];
-  tier_3: TaxonomyProposal[];
-  recent_reviewed: TaxonomyProposal[];
 }
 
 // 較正格子 P1: 遅延正解ラベルの集計 (運用タブの件数カード)
