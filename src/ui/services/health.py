@@ -280,7 +280,9 @@ def check_bridge_token(
     if not app_has_token and not uses_bridge:
         return []
     url = (
-        bridge_url or env.flag("CLAUDE_CODE_BRIDGE_URL", "").strip() or "http://claude-bridge:8010"
+        bridge_url
+        or env.environ_view().get("CLAUDE_CODE_BRIDGE_URL", "").strip()
+        or "http://claude-bridge:8010"
     )
     try:
         resp = httpx.get(f"{url.rstrip('/')}/health", timeout=3.0)
