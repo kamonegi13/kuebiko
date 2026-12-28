@@ -22,7 +22,7 @@
 | HO-14 | デプロイの時間帯が守られていない | LOW・S | M4 |  | [host](host.md) (済: e5d49e9f, 64589033; 初回配備済 2026-12-28 ed2caf11) |
 | HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) (済: e5d49e9f; `data/logs/deploy/*.log.gz` 保存確認済 2026-12-28) |
 | HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) (済: 8b5b0504, 再導入・colima plist 削除・--verify 0 確認 2026-12-28) |
-| HO-17 | 小さな残り物 | LOW・S | M4 | 要 | [host](host.md) |
+| HO-17 | 小さな残り物 | LOW・S | M4 | 要 | [host](host.md) (済: `data/data` 削除・61a593be 2026-12-28) |
 | HO-18 | どのコンテナからも、ホストの 127.0.0.1 のサービスに届く | MEDIUM・S | HO-11 | 要 | [host](host.md) (済: 3ae129a0, 配備済 2026-12-27) |
 | HO-19 | 本番の DB のパスワードが公開リポの既定値のまま | MEDIUM・S | M5 (控えを先に取る) | 要 | [host](host.md) |
 | HO-20 | bridge が呼び出しのたびに本文入りの記録を残す | MEDIUM・S | なし | 要 | [host](host.md) (済: 68c891ad, 反映済 2026-12-27) |
@@ -72,7 +72,7 @@
 | DA-06 | 事象ニュースの日付・根拠の欄が保存で落ちる | MEDIUM・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) (済: 2f4966ae, ab50c0bc, 3309d167; 配備済 2026-12-28) |
 | DA-07 | entity を書いた時刻で窓を切る | MEDIUM・M | M9 |  | [data](data.md) (済: 8a1b11fe; 配備済 2026-12-28) |
 | DA-08 | low だけの事象の重要度が空になる | HIGH・S | なし (AN-11 はこの節を参照) |  | [data](data.md) (済: 97bac3c6, 移行済 2026-12-27) |
-| DA-09 | 書くだけで読まれないデータ | MEDIUM・M | M10 | 要 | [data](data.md) |
+| DA-09 | 書くだけで読まれないデータ | MEDIUM・M | M10 | 要 | [data](data.md) (済: 9094f3c3, f5e8c842, 645575bd; focus_log DROP は配備 1 週間後) |
 | DA-10 | 事象の根を 1 段しかたどらない | MEDIUM・S | M9 |  | [data](data.md) (済: af158d51; 配備済 2026-12-28) |
 | DA-11 | 分割の後も分割前の本文が出る | MEDIUM・M | なし |  | [data](data.md) (済: a010dc65, 16 事象移行済 2026-12-27) |
 | DA-12 | `generation_inputs` の版名が違う (データの直し) | MEDIUM・S | LM-05 (コードの修正) |  | [data](data.md) (済: 8e2993a8; 移行済 1,621 行 2026-12-28) |
@@ -103,38 +103,38 @@
 | SF-13 | 写しの脅威状況で日本を狙うランサムの欄が出ない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: d90833c2, 配信済 2026-12-27) |
 | SF-14 | 写しのアクター画面に運用画面へのリンク | LOW・S | M7 |  | [surfaces](surfaces.md) (済: 8520dbc9; 配信済 2026-12-28) |
 | SF-15 | 写しのアクター表が書き出していない承認待ちを呼ぶ | LOW・S | M7 |  | [surfaces](surfaces.md) (済: 8520dbc9; 配信済 2026-12-28) |
-| SF-16 | SIR の「集計期間」の設定が何も効かない | MEDIUM・S | なし |  | [surfaces](surfaces.md) |
-| SF-17 | 利用者に見える語で SIR が「PIR」と出る | MEDIUM・M | M9(e) (本節が語の定義元) |  | [surfaces](surfaces.md) |
-| SF-18 | 事象ニュースの既定で隠れる事象があることが分からない | MEDIUM・S | なし | 要 | [surfaces](surfaces.md) |
-| SF-19 | SIR の詳細 (閲覧) で承認と有効化ができる | LOW・S | なし |  | [surfaces](surfaces.md) |
-| SF-20 | 使われていない API が残る | LOW・S | flags FL-11、data DA-02/04/05 | 要 | [surfaces](surfaces.md) |
+| SF-16 | SIR の「集計期間」の設定が何も効かない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: 9e22dbde) |
+| SF-17 | 利用者に見える語で SIR が「PIR」と出る | MEDIUM・M | M9(e) (本節が語の定義元) |  | [surfaces](surfaces.md) (済: fc41614f, f307daeb) |
+| SF-18 | 事象ニュースの既定で隠れる事象があることが分からない | MEDIUM・S | なし | 要 | [surfaces](surfaces.md) (済: 5b16c4a4) |
+| SF-19 | SIR の詳細 (閲覧) で承認と有効化ができる | LOW・S | なし |  | [surfaces](surfaces.md) (変更なし確認済) |
+| SF-20 | 使われていない API が残る | LOW・S | flags FL-11、data DA-02/04/05 | 要 | [surfaces](surfaces.md) (済: ca04451f) |
 | SF-21 | 廃止した月次の状況総括が書き出しと画面に残る | LOW・S | SF-13 (一覧の JSON) |  | [surfaces](surfaces.md) (済: a489e807; 配信済 2026-12-28) |
-| SF-22 | websocket が閲覧専用の middleware を通らない | LOW・S | なし |  | [surfaces](surfaces.md) |
+| SF-22 | websocket が閲覧専用の middleware を通らない | LOW・S | なし |  | [surfaces](surfaces.md) (済: 20880aaf) |
 | SF-23 | 文書が存在しない denylist を指す | LOW・S | SF-03 の文書の修正と同じコミット可 |  | [surfaces](surfaces.md) (済: a81af604; 配備済 2026-12-28) |
-| SF-24 | 配信に添える STIX に tool と被害組織が無い | LOW・S | なし |  | [surfaces](surfaces.md) |
-| SF-25 | Discord の見出しの候補が、存在しない `title_ja` を読む | LOW・S | なし |  | [surfaces](surfaces.md) |
-| SF-26 | アクターの要約にモデルの生トークン `<0xE5>…` が残る | LOW・S | なし (M13 があればその関門を使う) |  | [surfaces](surfaces.md) |
+| SF-24 | 配信に添える STIX に tool と被害組織が無い | LOW・S | なし |  | [surfaces](surfaces.md) (済: 6de87dd3) |
+| SF-25 | Discord の見出しの候補が、存在しない `title_ja` を読む | LOW・S | なし |  | [surfaces](surfaces.md) (済: 4dffc469) |
+| SF-26 | アクターの要約にモデルの生トークン `<0xE5>…` が残る | LOW・S | なし (M13 があればその関門を使う) |  | [surfaces](surfaces.md) (済: 95c4efdd) |
 | SF-27 | ジョブ計画は版が残るのに、履歴の画面から戻せない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: b7469131; 配備済 2026-12-28) |
 | SF-28 | 接続先の URL を変えると、保存済みの API キーが新しい先へ送られる | MEDIUM・S | なし (SF-03 で遠隔の口は閉じる) |  | [surfaces](surfaces.md) (済: cd38dce9; 配備済 2026-12-28) |
 | SF-29 | channel の絞り込みが黙って無効になる | HIGH・S | なし |  | [surfaces](surfaces.md) (済: 7edafe75, 配備済 2026-12-27) |
 | SF-30 | 写しの検索とベンダー絞り込みが運用版と違う結果を出す | MEDIUM・M | M6 | 要 | [surfaces](surfaces.md) (済: 09cdbef1, faaa882e; 配信済 2026-12-28) |
-| SF-31 | STIX の同じ id の中身が書き出しごとに違う | LOW・M | SF-24 | 要 | [surfaces](surfaces.md) |
+| SF-31 | STIX の同じ id の中身が書き出しごとに違う | LOW・M | SF-24 | 要 | [surfaces](surfaces.md) (済: be14e5e0, c1321ed3) |
 | SF-32 | 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる | HIGH・M | M7 の `QueryState`、SF-13 | 要 | [surfaces](surfaces.md) (済: 2a2eefc3/4660a858/e6acef88, 配信済 2026-12-27) |
-| SF-33 | 狭い画面 (390px) で一部の画面がはみ出す | LOW・S | なし |  | [surfaces](surfaces.md) |
+| SF-33 | 狭い画面 (390px) で一部の画面がはみ出す | LOW・S | なし |  | [surfaces](surfaces.md) (済: cd5b8054) |
 | SF-34 | 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: 18e85864, 配信済 2026-12-27) |
 | LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) (測定ログ配備済: 91f15150; 2 日後集計と対策は 3-1) |
 | LM-01b | 再試行の決まり (c0060e5c は不足) | MEDIUM・S | M8 |  | [models](models.md) (済: 15158ec3; 配備済 2026-12-28) |
 | LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | MEDIUM・S | M8 |  | [models](models.md) (済: 15158ec3; 配備済 2026-12-28) |
-| LM-03 | 他の feed の SIR タグ率の低下は構成の違いで説明できる | LOW・S | なし |  | [models](models.md) |
+| LM-03 | 他の feed の SIR タグ率の低下は構成の違いで説明できる | LOW・S | なし |  | [models](models.md) (済: 14725cc4) |
 | LM-04 | pir_daily_focus が短くなった (意図どおり) | LOW・- | なし |  | [models](models.md) |
 | LM-05 | 事象ニュースの prompt_version の記録が常に v6 | MEDIUM・S | なし (M8 より先に出せる) |  | [models](models.md) (済: 28336bb5, 配備済 2026-12-27) |
 | LM-06 | synthesis_render の来歴が「送っていない prompt」。編集できる rubric が効かない | MEDIUM・M | M8 | 要 | [models](models.md) (済: b60aedcc, 9c92563d; 配備済 2026-12-28) |
 | LM-07 | 本番が通らない版の分岐の残り | LOW・M | LM-05、LM-06 |  | [models](models.md) (済: 6054367c, d53e5ab4, ae6b3586; 配備済 2026-12-28) |
 | LM-08 | 平たい地政学の再判定がほとんど何も救わない | MEDIUM・S | data DA-02 (影の記録の削除)、jobs JB-14 (段の削除) | 要 | [models](models.md) (済: c347e6f0; 配備済 2026-12-28, 2 日後観測) |
 | LM-09 | 判定モデルのファイルが、いま特徴を出すモデルと違うモデル向け | MEDIUM・M | M10、host の `scripts/prod_pause.sh` | 要 | [models](models.md) (済: 02607b35..ef08ad24; 配備済 2026-12-28, pair_judge_v3 は recall 不合格のため現行維持+期限 2027-01-31) |
-| LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) |
-| LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) |
-| LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) (手順1済: 4d39e8ff; 2は1-8, 3-5は5-2) |
+| LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) (検査済: ae8210a8; 版 4 保存は V13 B4 後) |
+| LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) (済: a5879f33) |
+| LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) (手順1-4済: 4d39e8ff, e39c2cfd, 590724b5; 手順5 Ollama 掃除は利用者待ち) |
 | LM-13 | 来歴を残す 1 か所が無い | MEDIUM・M | なし |  | [models](models.md) (済: 87dc4f9b, 9bcbd554, 2142cf73, d8e73552; 配備済 2026-12-28) |
 | AN-01 | 投稿直前の重複判定と群化が食い違う | HIGH・M | M9, M1 | 要 | [analysis](analysis.md) (影配備済: 6d806a38; 読了待ち W-3-5-07) |
 | AN-02 | pair probe が解除した組を群化が同じアイテムにする | LOW・対応なし | なし |  | [analysis](analysis.md) |
@@ -222,8 +222,8 @@
 | RP-16 | push 前の検査の対象語が公開済みの 2 ファイルにある | HIGH・S | なし | 要 | [repo](repo.md) (済: 5fd7fda9) |
 | RP-17 | home の path が 2 行 | LOW・S | なし |  | [repo](repo.md) (済: 1235a754) |
 | RP-18 | 本体 checkout の未追跡ファイル | LOW・S | なし | 要 | [repo](repo.md) |
-| RP-19 | 大きいファイル | LOW・S | M11 gates |  | [repo](repo.md) |
-| RP-20 | source の文字列を調べる test | MEDIUM・S | M11 gates |  | [repo](repo.md) |
+| RP-19 | 大きいファイル | LOW・S | M11 gates |  | [repo](repo.md) (済: 16c2d772) |
+| RP-20 | source の文字列を調べる test | MEDIUM・S | M11 gates |  | [repo](repo.md) (済: 16c2d772) |
 | RP-21 | テストが docker を動かし data/ に書く | LOW・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
 | RP-22 | 利用者の判断待ちが散らばる | LOW・S | 全台帳 |  | [repo](repo.md) (済: dae71e7b) |
 | RP-23 | 充足率の監視 2 本が 12-23 から母集団 0 で止まっている | HIGH・S | なし |  | [repo](repo.md) (済: f34ca3e4, 配備済 2026-12-27; 週次確認待ち) |
