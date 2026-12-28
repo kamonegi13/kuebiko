@@ -172,7 +172,7 @@ def test_level1_item_with_news_is_public(tmp_path: Path, monkeypatch: pytest.Mon
     assert rec is not None
     assert rec.state.best_level == 1
 
-    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "none")
     assert not _is_public(rec)
     assert (
         repo.list_event_items(

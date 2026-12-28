@@ -80,10 +80,11 @@ def _is_public(record: EventItemRecord) -> bool:
         return False
     from src.cti.importance_tier import tier_consumer_enabled
 
+    best_level = getattr(record.state, "best_level", None)
     if (
         tier_consumer_enabled("public")
-        and record.state.best_level is not None
-        and record.state.best_level <= 1
+        and best_level is not None
+        and best_level <= 1
         and record.state.current_version > 0
     ):
         return True

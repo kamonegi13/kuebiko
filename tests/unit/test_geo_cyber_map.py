@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
 from src.ui.api.geo import _parse_isos
 from src.ui.services.geo_cyber_map import (
@@ -245,8 +247,18 @@ def test_parse_isos_validates_alpha2() -> None:
 
 
 # ───────── 意義の地図 (A): importance しきい値 ─────────
-def test_importance_clause_levels() -> None:
+def test_importance_clause_levels(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _importance_clause("all") == ""
+    assert _importance_clause("high") == " AND COALESCE(importance_tier, importance) = 'high'"
+    assert (
+        _importance_clause("medium_up")
+        == " AND COALESCE(importance_tier, importance) IN ('high', 'medium')"
+    )
+    assert (
+        _importance_clause("high", "a.importance")
+        == " AND COALESCE(a.importance_tier, a.importance) = 'high'"
+    )
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "none")
     assert _importance_clause("high") == " AND importance = 'high'"
     assert _importance_clause("medium_up") == " AND importance IN ('high', 'medium')"
     assert _importance_clause("high", "a.importance") == " AND a.importance = 'high'"

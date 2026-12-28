@@ -51,9 +51,12 @@ def effective_tier(triage: str, severity: str | None, relevant: bool) -> str:
     return _RANK_TO_TIER[max(t_rank, f_rank)]
 
 
+DEFAULT_TIER_CONSUMERS = "digest,focus,solo,search,map,public"
+
+
 def tier_consumer_enabled(consumer: str) -> bool:
     """旗 ``IMPORTANCE_TIER_CONSUMERS`` (カンマ区切り) に ``consumer`` が含まれるか (AN-05)。"""
-    raw = env.flag("IMPORTANCE_TIER_CONSUMERS", "")
+    raw = env.flag("IMPORTANCE_TIER_CONSUMERS", DEFAULT_TIER_CONSUMERS)
     if not raw:
         return False
     names = {part.strip().lower() for part in raw.split(",") if part.strip()}

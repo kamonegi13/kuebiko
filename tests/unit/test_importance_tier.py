@@ -51,7 +51,7 @@ def test_empty_triage_and_no_severity_returns_empty() -> None:
 
 
 def test_tier_consumer_enabled_parses_comma_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "none")
     assert tier_consumer_enabled("digest") is False
 
     monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "digest, focus , map")
@@ -176,7 +176,7 @@ def test_search_consumer_list_articles_and_facet_ok(
     )
     repo.update_importance_tiers(["s1"])
 
-    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "none")
     assert [a.article_id for a in repo.list_articles(importance="high")] == []
     rec = repo.list_articles(importance="medium")[0]
     assert rec.importance_tier == "high"
@@ -196,7 +196,7 @@ def test_map_consumer_clause_and_overview_counts(
     from src.ui.services.geo_cyber_map import _importance_clause
     from src.ui.services.overview import _actionable_count, _japan_targeted_count
 
-    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "none")
     assert _importance_clause("high") == " AND importance = 'high'"
     assert _importance_clause("high", "a.importance") == " AND a.importance = 'high'"
 
@@ -241,7 +241,7 @@ def test_map_consumer_clause_and_overview_counts(
     since = now - timedelta(days=1)
     until = now + timedelta(days=1)
     with repo._connect() as con:  # noqa: SLF001
-        monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+        monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "none")
         assert _japan_targeted_count(con, since, until) == 1
         assert _actionable_count(con, since, until) == 0
 
