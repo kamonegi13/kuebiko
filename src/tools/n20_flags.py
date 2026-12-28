@@ -32,6 +32,9 @@ EVENTNEWS_CONFLICT_ROWS_ENV = "EVENTNEWS_CONFLICT_ROWS"
 #: 事象ニュースの unknowns 欄で、入力に日本の語が無いのに日本への影響を書いた定型行を
 #: 機械の関門で落とすか (IN-02 / V01)。gate (既定) = 落とす / 0 = 全行を残す。
 EVENTNEWS_UNKNOWNS_STATED_ENV = "EVENTNEWS_UNKNOWNS_STATED"
+#: 事象ニュースの事実行に speaker 欄を足し、出典外の speaker を空にするか (IN-17 / V22)。
+#: 0 (既定) = 欄なし / 1 = 欄あり (V22 合格まで既定 0)。
+EVENTNEWS_SPEAKER_COLUMN_ENV = "EVENTNEWS_SPEAKER_COLUMN"
 #: 多段 Spotlight の全体の上限 (秒)。未設定なら本番の step の上限 (STEP_REGISTRY の
 #: PIR_SPOTLIGHT = 600 秒) と同じ。⚠ 未決: 設計 D は 3,000 秒、本番は 600 秒 (契約 §5-10)。
 #: shadow の実測 (log ``spotlight_staged_shadow`` の elapsed_s) を見て決める。
@@ -76,6 +79,11 @@ def eventnews_unknowns_stated_mode() -> Literal["off", "gate"]:
     """事象ニュース unknowns 関門モード (IN-02 / V01)。既定 ``gate`` で未記載日本行を落とす。"""
     raw = env.flag(EVENTNEWS_UNKNOWNS_STATED_ENV, "gate").strip().lower()
     return "gate" if raw == "gate" else "off"
+
+
+def eventnews_speaker_column_on() -> bool:
+    """事象ニュースの事実行に speaker 欄を含めるか (IN-17 / V22)。既定 False。"""
+    return _mode(EVENTNEWS_SPEAKER_COLUMN_ENV, "0") == "on"
 
 
 #: 多段 Spotlight の全体の上限の既定 (秒)。設計 D:140・263 の 3,000 秒 (H5、11-05 利用者判断)。

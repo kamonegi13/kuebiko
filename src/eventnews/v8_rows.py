@@ -200,3 +200,59 @@ def to_plain_slim_draft(draft: EventNewsDraftV9Slim) -> EventNewsDraft:
         caveats=[f.to_plain() for f in draft.caveats],
         unknowns=list(draft.unknowns),
     )
+
+
+class FactRowV8Speaker(FactRowV8):
+    """facts の行 + 発言者欄 ``speaker`` (IN-17 / 旗 EVENTNEWS_SPEAKER_COLUMN=1)。"""
+
+    speaker: str
+
+    def to_base(self) -> FactRowV8:
+        return FactRowV8(
+            text=self.text,
+            source_index=self.source_index,
+            paragraph=self.paragraph,
+            section=self.section,
+            anchor=self.anchor,
+            subject=self.subject,
+            date=self.date,
+            date_role=self.date_role,
+        )
+
+
+class EventNewsDraftV9SlimSpeaker(BaseModel):
+    """eventnews-v9-slim + facts.speaker 欄の構造化出力 (IN-17 / V22、旗既定 0)。"""
+
+    model_config = ConfigDict(frozen=True)
+
+    headline: str
+    bluf: str
+    key_points: list[str] = Field(
+        default_factory=list, json_schema_extra={"maxItems": KEY_POINTS_MAX}
+    )
+    facts: list[FactRowV8Speaker] = Field(
+        default_factory=list, json_schema_extra={"maxItems": SLIM_FACTS_MAX}
+    )
+    caveats: list[FactRowV8] = Field(
+        default_factory=list, json_schema_extra={"maxItems": CAVEATS_MAX}
+    )
+    unknowns: list[str] = Field(
+        default_factory=list, json_schema_extra={"maxItems": SLIM_UNKNOWNS_MAX}
+    )
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return require_all_properties(dict(handler(core_schema)))
+
+    def to_base_slim(self) -> EventNewsDraftV9Slim:
+        """表示・保存用の既存 v9-slim 形へ戻す (speaker 欄は表示しない)。"""
+        return EventNewsDraftV9Slim(
+            headline=self.headline,
+            bluf=self.bluf,
+            key_points=list(self.key_points),
+            facts=[f.to_base() for f in self.facts],
+            caveats=list(self.caveats),
+            unknowns=list(self.unknowns),
+        )
