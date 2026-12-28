@@ -27,8 +27,18 @@ def _members(text: str, outlet: str = "BleepingComputer") -> PromptMembers:
     )
 
 
-def test_unknowns_gate_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unknowns_gate_on_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("EVENTNEWS_UNKNOWNS_STATED", raising=False)
+    draft = _sample_draft(["日本の組織・利用者への影響の有無", "侵入経路の詳細"])
+    members = _members("Acme confirmed unauthorized access to customer records in the US.")
+
+    res = apply_v9_slim_gate(draft, members, subject_gate=None, drop=True)
+    assert res.draft.unknowns == ["侵入経路の詳細"]
+    assert res.dropped == 1
+
+
+def test_unknowns_gate_off_when_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVENTNEWS_UNKNOWNS_STATED", "0")
     draft = _sample_draft(["日本の組織・利用者への影響の有無", "侵入経路の詳細"])
     members = _members("Acme confirmed unauthorized access to customer records in the US.")
 
