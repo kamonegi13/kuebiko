@@ -264,3 +264,62 @@ async def test_usage_record_carries_sha_and_ref(
         compute_prompt_sha("hello ext", "sys ext"),
         "inline:assistant",
     )
+
+
+class _SalvagingLLM(_RecordingLLM):
+    async def generate_structured(
+        self,
+        prompt: str,
+        schema: type[_T],
+        system: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 100,
+        think: bool | None = None,
+        max_attempts: int = 1,
+    ) -> _T:
+        from src.tools.llm_truncation import note_salvaged
+
+        note_salvaged()
+        return await super().generate_structured(
+            prompt=prompt,
+            schema=schema,
+            system=system,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            think=think,
+            max_attempts=max_attempts,
+        )
+
+
+@pytest.mark.asyncio
+async def test_salvaged_output_rejected_for_strict_step() -> None:
+    """IS-06: salvage=False の step では救済された構造化出力を例外にする。"""
+    from src.tools.llm_client import LLMStructuredOutputError
+    from src.tools.llm_truncation import watch_truncation
+
+    client = ProvenanceClient(_SalvagingLLM(), Step.TRIAGE)
+    with (
+        watch_truncation() as outer_probe,
+        pytest.raises(LLMStructuredOutputError, match="truncated"),
+    ):
+        await client.generate_structured("triage", _DummyOut)
+    assert outer_probe.salvaged is True
+
+
+@pytest.mark.asyncio
+async def test_salvaged_output_kept_for_allowed_step() -> None:
+    """IS-06: salvage=True の step では救済された構造化出力を通し、外側の probe にも印が届く。"""
+    from src.tools.llm_truncation import watch_truncation
+
+    for allowed_step in (
+        Step.ARTICLE_SUMMARY,
+        Step.SYNTHESIS_NARRATIVE,
+        Step.SYNTHESIS_ANALYSIS,
+        Step.PIR_SPOTLIGHT,
+        Step.EVENT_NEWS,
+    ):
+        client = ProvenanceClient(_SalvagingLLM(), allowed_step)
+        with watch_truncation() as outer_probe:
+            out = await client.generate_structured("prompt", _DummyOut)
+        assert out.value == "ok"
+        assert outer_probe.salvaged is True

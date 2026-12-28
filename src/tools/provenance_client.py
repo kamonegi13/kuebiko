@@ -6,22 +6,27 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, TypeVar
 
 from pydantic import BaseModel
 
+from src.logging_config import get_logger
 from src.tools.llm_client import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
     MAX_STRUCTURED_ATTEMPTS,
     LLMClient,
     LLMResponse,
+    LLMStructuredOutputError,
 )
+from src.tools.llm_truncation import current_probe, watch_truncation
 from src.tools.provenance import enter_call, exit_call
 
 if TYPE_CHECKING:
     from src.tools.model_tiers import Step
 
+_log = get_logger(__name__)
 _T = TypeVar("_T", bound=BaseModel)
 
 
@@ -72,18 +77,31 @@ class ProvenanceClient(LLMClient):
         think: bool | None = None,
         max_attempts: int = MAX_STRUCTURED_ATTEMPTS,
     ) -> _T:
+        from src.tools.model_tiers import STEP_REGISTRY
+
         _prov, token = enter_call(
             prompt=prompt, system=system, model=self.model, step=self._step.value
         )
+        existing_probe = current_probe()
+        was_salvaged = existing_probe.salvaged if existing_probe is not None else False
+        probe_cm = nullcontext(existing_probe) if existing_probe is not None else watch_truncation()
         try:
-            return await self._inner.generate_structured(
-                prompt=prompt,
-                schema=schema,
-                system=system,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                think=think,
-                max_attempts=max_attempts,
-            )
+            with probe_cm as probe:
+                result = await self._inner.generate_structured(
+                    prompt=prompt,
+                    schema=schema,
+                    system=system,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    think=think,
+                    max_attempts=max_attempts,
+                )
+                if probe is not None and probe.salvaged and not was_salvaged:
+                    spec = STEP_REGISTRY.get(self._step)
+                    allow_salvage = spec.salvage if spec is not None else False
+                    if not allow_salvage:
+                        raise LLMStructuredOutputError("truncated")
+                    _log.warning("llm_salvaged_used", step=self._step.value)
+                return result
         finally:
             exit_call(token)

@@ -228,12 +228,15 @@ class StepSpec:
     #: そのティアのローカルの受け皿 (``fallback:<tier>`` → BUILTIN) を使う (翻訳・MITRE 和訳 =
     #: 本文の量が多く、利用者が物語系に外部を割り当てても黙って外部へ流さない。2026-11-17)
     local_only: bool = False
+    #: IS-06: 途中で切れて括弧を補完 (salvage) した構造化出力の採用を許可するか。
+    #: 既定 False (strict)。後段で到達や欠けを検査する step のみ明示的に True にする。
+    salvage: bool = False
 
 
 # step → (tier, timeout)。散在していた 120/180/300/600/900 の magic number を集約。
 # timeout は同一ティアでも入力量で異なる (step 属性であることの証左)。
 STEP_REGISTRY: dict[Step, StepSpec] = {
-    Step.ARTICLE_SUMMARY: StepSpec(Tier.FAST, 300.0),
+    Step.ARTICLE_SUMMARY: StepSpec(Tier.FAST, 300.0, salvage=True),
     Step.IOC_LLM_VERIFY: StepSpec(Tier.FAST, 300.0),
     Step.JUDGMENT_CLASSIFY: StepSpec(Tier.FAST, 300.0),  # 旧 ARTICLE_SUMMARY 借用と同じ
     Step.TRIAGE: StepSpec(Tier.FAST, 300.0),
@@ -261,7 +264,7 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # 主題判定は 1 件 = 小さな分類呼出 (max_tokens 300)。候補ゲート通過分のみに走る。
     Step.PIR_LLM_JUDGE: StepSpec(Tier.FAST, 120.0),
     # spotlight は PIR 縦断 narrative (散文生成)。timeout は step 固有 600s。
-    Step.PIR_SPOTLIGHT: StepSpec(Tier.NARRATIVE, 600.0),
+    Step.PIR_SPOTLIGHT: StepSpec(Tier.NARRATIVE, 600.0, salvage=True),
     # MITRE の和訳は fast のまま step 上書きで N 枠のモデルへ
     # (翻訳と同じ理由、下の ARTICLE_TRANSLATE)
     Step.ACTOR_SYNC: StepSpec(Tier.NARRATIVE, 300.0, local_only=True),
@@ -294,14 +297,14 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # narrative は外部モデルを割り当てうるティアで、移すとバックログの翻訳 (量が多い・本文) が
     # 黙って外部へ流れる。fast はローカル専用の運用 (test_article_translate_is_fast_tier)
     Step.ARTICLE_TRANSLATE: StepSpec(Tier.NARRATIVE, 300.0, local_only=True),
-    Step.SYNTHESIS_NARRATIVE: StepSpec(Tier.NARRATIVE, 900.0),
+    Step.SYNTHESIS_NARRATIVE: StepSpec(Tier.NARRATIVE, 900.0, salvage=True),
     # 事象ニュース精製 (§14b)。実測 65 秒/回 (31B)。毎時 0.25 回なので timeout は 600s で足りる。
-    Step.EVENT_NEWS: StepSpec(Tier.NARRATIVE, 600.0),
+    Step.EVENT_NEWS: StepSpec(Tier.NARRATIVE, 600.0, salvage=True),
     Step.DISCREPANCY_CHECK: StepSpec(Tier.NARRATIVE, 180.0, local_only=True),
     # 夜間精査は「think を使う ACH」= narrative ティア経由でモデルと think 設定を継承する
     # (reasoning のモデルを factory 外で wrap すると UI の think 1:1 原則が壊れる)。
     # 台帳 ACH (増分評価は 1 呼出数百秒級) — narrative から分離 (2026-07-24 think ティア分離)。
-    Step.SYNTHESIS_ANALYSIS: StepSpec(Tier.REASONING, 900.0),
+    Step.SYNTHESIS_ANALYSIS: StepSpec(Tier.REASONING, 900.0, salvage=True),
     Step.LEDGER_ACH_AUX: StepSpec(Tier.REASONING, 900.0),
     Step.EMBED: StepSpec(Tier.EMBEDDING, 120.0),
 }

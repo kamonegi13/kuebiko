@@ -47,6 +47,11 @@ def watch_truncation() -> Iterator[TruncationProbe]:
         _PROBE.reset(token)
 
 
+def current_probe() -> TruncationProbe | None:
+    """現在アクティブな ``watch_truncation`` の probe を返す (無ければ None)。"""
+    return _PROBE.get()
+
+
 def note_observed() -> None:
     probe = _PROBE.get()
     if probe is not None:
@@ -75,6 +80,7 @@ def note_salvaged() -> None:
 
 __all__ = [
     "TruncationProbe",
+    "current_probe",
     "note_hit_cap",
     "note_observed",
     "note_response_stats",

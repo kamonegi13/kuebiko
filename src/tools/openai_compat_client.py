@@ -43,6 +43,7 @@ from src.tools.llm_client import (
     _repair_truncated_json,
     validate_model_name,
 )
+from src.tools.llm_truncation import note_salvaged
 
 _log = get_logger(__name__)
 
@@ -163,6 +164,7 @@ class OpenAICompatClient(LLMClient):
                 if salvaged is not None:
                     try:
                         obj = schema.model_validate(salvaged)
+                        note_salvaged()
                         _log.warning(
                             "openai_compat_structured_salvaged",
                             endpoint=self._endpoint_name,
