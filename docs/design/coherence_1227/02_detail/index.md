@@ -24,7 +24,7 @@
 | HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) (済: 8b5b0504, 再導入・colima plist 削除・--verify 0 確認 2026-12-28) |
 | HO-17 | 小さな残り物 | LOW・S | M4 | 要 | [host](host.md) (済: `data/data` 削除・61a593be 2026-12-28) |
 | HO-18 | どのコンテナからも、ホストの 127.0.0.1 のサービスに届く | MEDIUM・S | HO-11 | 要 | [host](host.md) (済: 3ae129a0, 配備済 2026-12-27) |
-| HO-19 | 本番の DB のパスワードが公開リポの既定値のまま | MEDIUM・S | M5 (控えを先に取る) | 要 | [host](host.md) |
+| HO-19 | 本番の DB のパスワードが公開リポの既定値のまま | MEDIUM・S | M5 (控えを先に取る) | 要 | [host](host.md) (済: fccd34ae; 48 桁ランダム値へ切替・全コンテナ再作成・旧値拒否確認済 2026-12-28) |
 | HO-20 | bridge が呼び出しのたびに本文入りの記録を残す | MEDIUM・S | なし | 要 | [host](host.md) (済: 68c891ad, 反映済 2026-12-27) |
 | JB-01 | 開発ツールが本番コンテナを止めたままにした (収集の空白) | HIGH・S | JB-02 (M4)、M2 |  | [jobs](jobs.md) (済: bab51934, 7221762d, 064c08c3, 64589033; 配備済 2026-12-28) |
 | JB-02 | アプリが止まると見張りも止まる | HIGH・M | M4 (host 台帳 HO-03/04 が持ち主)、JB-01 | 要 | [jobs](jobs.md) (済: 02bc9412, 064c08c3; 配備済 2026-12-28) |
@@ -68,7 +68,7 @@
 | DA-02 | 地政学の救済の shadow が積まれるだけで判定されない | MEDIUM・S | JB-14 (毎時の段の撤去)。再 triage の skip は LM-08。 |  | [data](data.md) (済: 6896ee4e, a5d2968a; 配備済 2026-12-28) |
 | DA-03 | severity_c shadow の指標 (修正済み) | LOW・S | なし |  | [data](data.md) |
 | DA-04 | `rss_carryover` の指標が偽の崩落を出す | MEDIUM・S | なし |  | [data](data.md) (済: 60c93056; 配備済 2026-12-28) |
-| DA-05 | 止まった書き手の指標・API・表が残る | LOW・M | DA-02、DA-04、FL-11 (旗と登録の側) | 要 | [data](data.md) (済: 60c93056, 844108a4, 73a123ff, a9808cd7, a19f35ca, a9e09aef, a5d2968a; 配備済 2026-12-28, 表 DROP は 5-1) |
+| DA-05 | 止まった書き手の指標・API・表が残る | LOW・M | DA-02、DA-04、FL-11 (旗と登録の側) | 要 | [data](data.md) (済: 60c93056..a5d2968a, 4d06b88a; 9 表 dump・DROP・台帳削除済 2026-12-28) |
 | DA-06 | 事象ニュースの日付・根拠の欄が保存で落ちる | MEDIUM・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) (済: 2f4966ae, ab50c0bc, 3309d167; 配備済 2026-12-28) |
 | DA-07 | entity を書いた時刻で窓を切る | MEDIUM・M | M9 |  | [data](data.md) (済: 8a1b11fe; 配備済 2026-12-28) |
 | DA-08 | low だけの事象の重要度が空になる | HIGH・S | なし (AN-11 はこの節を参照) |  | [data](data.md) (済: 97bac3c6, 移行済 2026-12-27) |
@@ -76,7 +76,7 @@
 | DA-10 | 事象の根を 1 段しかたどらない | MEDIUM・S | M9 |  | [data](data.md) (済: af158d51; 配備済 2026-12-28) |
 | DA-11 | 分割の後も分割前の本文が出る | MEDIUM・M | なし |  | [data](data.md) (済: a010dc65, 16 事象移行済 2026-12-27) |
 | DA-12 | `generation_inputs` の版名が違う (データの直し) | MEDIUM・S | LM-05 (コードの修正) |  | [data](data.md) (済: 8e2993a8; 移行済 1,621 行 2026-12-28) |
-| DA-13 | 保持期間の欠けと文書との食い違い | MEDIUM・S | M10 | 要 | [data](data.md) (済: 76112c84, c51d655a; 配備済 2026-12-28) |
+| DA-13 | 保持期間の欠けと文書との食い違い | MEDIUM・S | M10 | 要 | [data](data.md) (済: 76112c84, c51d655a; 旧 dump 15 個削除済 2026-12-28) |
 | DA-14 | 不在の行が食い違いとして書き出される | MEDIUM・S | なし | 要 | [data](data.md) (済: c64be5d9; 配備済 2026-12-28) |
 | DA-15 | `article_id` が一意でない | LOW・S | M9 |  | [data](data.md) (済: 166f1975..08b75410; 配備済 2026-12-28) |
 | DA-16 | 使われない列 | LOW・M | M9 (束の後が楽) | 要 | [data](data.md) (済: bc6aa967, 28b8ada1, e791cd01; 3 列 DROP 済 2026-12-28) |
@@ -156,8 +156,8 @@
 | AN-18 | 送れなかった運用通知が再送されない | LOW・S | JB-16 (jobs が持つ) |  | [analysis](analysis.md) |
 | AN-19 | entity_type `malware_type` の読み手 | LOW・対応なし |  |  | [analysis](analysis.md) |
 | AN-20 | 事象の統合の拒否 (被害組織の食い違い) が半分近く誤る | MEDIUM・S | なし | 要 | [analysis](analysis.md) (影配備済: d4635190; 有効化は 4-12) |
-| AN-21 | 台帳の自動割当が関門を通らずに証拠になる | HIGH・S | なし | 要 | [analysis](analysis.md) (影配備済: 6abd05e0, LEDGER_REFRESH_GATE=shadow 2026-12-28 開始・3 日観察待ち) |
-| CT-01 | 国内企業の被害が「海外」に数えられ、傾向の文が誤る | HIGH・M | JB-10 (拒否記事の補完。`briefing.py` :1062-1065 を持つ) | 要 | [content](content.md) ((a)済: 5650f3ee, 配備済; (b)は 4-1) |
+| AN-21 | 台帳の自動割当が関門を通らずに証拠になる | HIGH・S | なし | 要 | [analysis](analysis.md) (影配備済: 6abd05e0; 過去弱い割当 3,927 件刻印済 2026-12-28; 3 日観察待ち) |
+| CT-01 | 国内企業の被害が「海外」に数えられ、傾向の文が誤る | HIGH・M | JB-10 (拒否記事の補完。`briefing.py` :1062-1065 を持つ) | 要 | [content](content.md) (済: (a)5650f3ee, (b)実装・14 日補完 34 件 JP・訂正 3 日次総括 2 行再生成済 2026-12-28) |
 | CT-02 | 「媒体の食い違い」に、食い違いでない行が出る | HIGH・S | なし (STIX とグラフは DA-14) | 要 | [content](content.md) (済: 77595720, 配備済 2026-12-27) |
 | CT-03 | 事象ニュースが、古くなった事実を今の状態として書く | HIGH・M | M13 |  | [content](content.md) |
 | CT-04 | 向きや主体が逆の文が、すべての関門を通る | HIGH・M | なし (`src/semantic_gates/` を使う) | 要 | [content](content.md) |
@@ -174,7 +174,7 @@
 | CT-15 | 同じ語を延々とくり返す訳文が保存され、表示される | MEDIUM・S | なし |  | [content](content.md) (済: a726cc11, 移行済 2026-12-27) |
 | CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) (済: 4f7d26d3/8a478a4b/843cefa7, V21 第1段 100% 合格・4,836 版移行済 2026-12-27) |
 | IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (済: 00d8bed6, 配備済 2026-12-27; 1 日後確認待ち) |
-| IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) |
+| IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) (V01: 腕 C は maxItems=5 ありでも unknowns[0] 暴走 3/16 のため gate へ降格・60 件監査 0/23 FP 合格・`EVENTNEWS_UNKNOWNS_STATED=gate` 実装済 `d55cdf37` 2026-12-28) |
 | IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) |
 | IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
 | IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) (コード配備済: eaea67f6, df228035; 切替は V05 後) |
@@ -193,7 +193,7 @@
 | IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) (影配備済: 4fa51a13, `EVENTNEWS_ISOLATED_MEMBER=shadow` 2026-12-28) |
 | IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (手順1・3・4済: c671c5eb, 配備済 2026-12-27; 分割は 4-12) |
-| IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) (手順 1 `select_excerpt` 済: `3d7e1eb5` 2026-12-28; V02 再生実行中) |
 | IS-04 | triage・判断分類・PIR 判定の先頭切り | MEDIUM・S | IS-03　型: I4 |  | [inducement_steps](inducement_steps.md) |
 | IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) |
 | IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) (済: 339906d8, 配備済 2026-12-28; 7 日後確認) |
