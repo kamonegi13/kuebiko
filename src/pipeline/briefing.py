@@ -48,6 +48,7 @@ from src.tools.host_block import DENIED_REASONS
 from src.tools.llm_client import LLMClient
 from src.tools.model_tiers import Step
 from src.tools.probe_thresholds import effective_threshold
+from src.tools.text_budget import cut_at_sentence
 from src.tools.text_sanitizer import (
     cut_json_tail,
     cut_repetition_tail,
@@ -1147,9 +1148,10 @@ def _build_briefing(
         # 順序が肝: JSON 流入を切る → sanitize → 切り詰め。
         # 切り詰めを先にすると署名 (`"article_type": …`) が切断面で壊れて検知できず、
         # sanitize を先にするとタグ途中で切れた断片 `</d` が残る。
-        metadata["remediation"] = sanitize_for_display(cut_json_tail(summary.remediation)).strip()[
-            :300
-        ]
+        metadata["remediation"] = cut_at_sentence(
+            sanitize_for_display(cut_json_tail(summary.remediation)).strip(),
+            300,
+        )
     if diamond_axes.technical:
         metadata["technical_axis_summary"] = diamond_axes.technical
     # LLM 自由記述の HTML 残渣を一括除去 + 未登録キーの検出 (2026-08-15)。
