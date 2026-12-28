@@ -8,7 +8,7 @@ FROM alpine:3.20
 
 # 版を固定する (latest だと再ビルドしない限り古い版が残り、更新の有無も分からない)。
 # 2026.10.2 未満は弱い鍵の中間証明書を信頼するため、それ以降が必須 (2026-10 の Cloudflare 告知)。
-ARG CLOUDFLARED_VERSION=2026.10.3
+ARG CLOUDFLARED_VERSION=2026.12.2
 
 RUN apk add --no-cache curl bash ca-certificates \
  && ARCH=$(uname -m) \
@@ -25,6 +25,11 @@ COPY launcher.sh /launcher.sh
 RUN chmod +x /launcher.sh
 
 # /app/data は docker-compose で host から bind mount される (main app と共有)
+RUN adduser -D -u 1001 cf \
+ && mkdir -p /app/data/mobile_tunnel \
+ && chown -R 1001:1001 /app
 WORKDIR /app
+
+USER 1001
 
 ENTRYPOINT ["/launcher.sh"]

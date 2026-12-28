@@ -51,3 +51,15 @@ def test_tunnel_shares_no_network_with_full_app_or_db() -> None:
         core_nets = set(services[core_svc]["networks"])
         assert core_nets == {"core"}, f"{core_svc} networks={core_nets}"
         assert tunnel_nets.isdisjoint(core_nets)
+
+
+def test_tunnel_runs_as_non_root() -> None:
+    """HO-11: tunnel コンテナは非 root (uid 1001) で動き、cloudflared 2026.12.2 以上を使う。"""
+    dockerfile = (REPO_ROOT / "cloudflared" / "Dockerfile").read_text(encoding="utf-8")
+    user_lines = [
+        line.strip() for line in dockerfile.splitlines() if line.strip().upper().startswith("USER ")
+    ]
+    assert user_lines, "cloudflared/Dockerfile に USER 命令が無い"
+    last_user = user_lines[-1].split()[1]
+    assert last_user not in ("root", "0")
+    assert "CLOUDFLARED_VERSION=2026.12.2" in dockerfile
