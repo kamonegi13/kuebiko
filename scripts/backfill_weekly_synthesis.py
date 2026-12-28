@@ -32,12 +32,16 @@ from src.tools.model_tiers import Step, build_llm_for  # noqa: E402
 _DEFAULT_AS_OF = "2026-07-13T02:45:00+09:00"
 
 
-async def _main() -> int:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--as-of", default=_DEFAULT_AS_OF, help="期間解決に使う当時の時刻 (ISO)")
-    parser.add_argument("--period", default="weekly", choices=["weekly", "monthly"])
+    parser.add_argument("--period", default="weekly", choices=["daily", "weekly", "monthly"])
     parser.add_argument("--dry-run", action="store_true", help="生成のみ (upsert しない)")
-    args = parser.parse_args()
+    return parser
+
+
+async def _main() -> int:
+    args = _build_parser().parse_args()
 
     as_of = datetime.fromisoformat(args.as_of)
     config = load_app_config()
