@@ -119,6 +119,12 @@ def _check_bridge(repo: RunHistoryRepository, now: datetime) -> list[Finding] | 
     return check_bridge_token(repo, now)
 
 
+def _check_default_value_share(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.default_value_share import check_default_value_share
+
+    return check_default_value_share(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -140,6 +146,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="delivery", check=_check_delivery),
     Monitor(name="content_gates", check=_check_content_gates),
     Monitor(name="bridge", check=_check_bridge),
+    Monitor(name="default_value_share", check=_check_default_value_share),
 )
 
 
