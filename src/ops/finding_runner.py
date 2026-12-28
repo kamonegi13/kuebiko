@@ -107,6 +107,12 @@ def _check_delivery(repo: RunHistoryRepository, now: datetime) -> list[Finding] 
     return check_delivery(repo, now)
 
 
+def _check_content_gates(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.content_gates import check_content_gates
+
+    return check_content_gates(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -126,6 +132,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="data_integrity", check=_check_data_integrity),
     Monitor(name="sameness", check=_check_sameness),
     Monitor(name="delivery", check=_check_delivery),
+    Monitor(name="content_gates", check=_check_content_gates),
 )
 
 
