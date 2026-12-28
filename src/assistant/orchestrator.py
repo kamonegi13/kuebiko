@@ -16,6 +16,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.assistant.tools import TOOL_CATALOG_PROMPT, ToolContext, execute_tool
+from src.content_gates.chat_answer import SPEC_CHAT_ANSWER, unsupported_in_answer
+from src.content_gates.record import record_failure, record_hits
+from src.content_gates.spec import check_mode
 from src.logging_config import get_logger
 from src.tools.llm_client import LLMClient
 
@@ -158,6 +161,15 @@ async def chat_turn(
             think=False,
         )
     answer = resp.text.strip()
+    _ans_mode = check_mode(SPEC_CHAT_ANSWER)
+    if _ans_mode != "0" and answer:
+        try:
+            _ans_hits = unsupported_in_answer(answer, tool_results, msg)
+            record_hits(SPEC_CHAT_ANSWER, "", _ans_hits, applied=_ans_mode == "1")
+            if _ans_mode == "1" and _ans_hits and _ans_hits[0].after:
+                answer = _ans_hits[0].after
+        except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
+            record_failure(SPEC_CHAT_ANSWER, _exc)
     _log.info(
         "assistant_turn",
         tool_count=len(executed),

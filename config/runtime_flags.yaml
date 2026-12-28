@@ -75,6 +75,16 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-31)
+- name: ASSISTANT_ANSWER_CHECK
+  code_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2027-01-31'
+  evidence_source: shadow_event:content_gate_hit
+  judge_cmd: uv run python scripts/read_content_gate_hits.py --check chat_answer
+  decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13
+  doc: docs/design/coherence_1227/02_detail/content.md
 - name: AXES_FROM_BODY
   code_default: '1'
   prod_expected: '1'

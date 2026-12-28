@@ -11,6 +11,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "ADVERSARIAL_COMPOSER",
         "ARTICLE_CONCURRENCY",
         "ARTICLE_TIMEOUT_BUDGET_CAP",
+        "ASSISTANT_ANSWER_CHECK",
         "AXES_FROM_BODY",
         "AXES_LOW_JP_BREACH",
         "BODY_PURGE_DAYS",

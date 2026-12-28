@@ -47,7 +47,15 @@ def _uses_lexical_list(spec: CheckSpec) -> bool:
     )
     if fn_node is None:
         return False
-    used_names = {n.id for n in ast.walk(fn_node) if isinstance(n, ast.Name)}
+    defined_names: set[str] = set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            for tgt in stmt.targets:
+                if isinstance(tgt, ast.Name):
+                    defined_names.add(tgt.id)
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            defined_names.add(stmt.target.id)
+    used_names = {n.id for n in ast.walk(fn_node) if isinstance(n, ast.Name)} & defined_names
     for name in used_names:
         val = getattr(mod, name, None)
         if isinstance(val, re.Pattern) and _LEXICAL_ALT_RE.search(val.pattern):
