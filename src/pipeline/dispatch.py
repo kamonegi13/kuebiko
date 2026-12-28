@@ -6,6 +6,7 @@ import json
 import sys
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
+from datetime import datetime
 from pathlib import Path
 
 import jinja2
@@ -73,6 +74,7 @@ async def run_default(
     pipeline_name: str = DEFAULT_PIPELINE_NAME,
     skip_dedup: bool = False,
     run_id: int | None = None,
+    scheduled_for: datetime | None = None,
 ) -> PipelineRunResult:
     """``.env`` と ``config/*.yaml`` から実ツールを組み立てて実行する。"""
     config = load_app_config()
@@ -133,6 +135,7 @@ async def run_default(
             pipeline=pipeline,
             dry_run=dry_run,
             run_id=run_id,
+            scheduled_for=scheduled_for,
         )
 
     template = _load_template()

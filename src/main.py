@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from src.logging_config import get_logger
@@ -231,6 +232,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
             "data/run_results/{run_id}.json に PipelineRunResult を書き出す。"
         ),
     )
+    parser.add_argument(
+        "--scheduled-for",
+        type=datetime.fromisoformat,
+        default=None,
+        help="復旧再実行時に渡す本来の予定発火時刻 (ISO8601、JB-03)",
+    )
     return parser
 
 
@@ -260,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
             pipeline_name=args.pipeline,
             skip_dedup=args.no_dedup,
             run_id=args.run_id,
+            scheduled_for=args.scheduled_for,
         ),
     )
 

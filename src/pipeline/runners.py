@@ -6,6 +6,7 @@ src.main から分割。
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, cast, get_args
 
 from src.config_loader import AppConfig, PipelineConfig
@@ -414,6 +415,7 @@ async def _run_daily_brief_default(
     pipeline: PipelineConfig,
     dry_run: bool,
     run_id: int | None = None,
+    scheduled_for: datetime | None = None,
 ) -> PipelineRunResult:
     """朝刊/夕刊 統合 #brief。slot は pipeline 名 (morning/evening) で判定。
 
@@ -422,15 +424,29 @@ async def _run_daily_brief_default(
     ③ 1 つの BriefingMessage (朝/夕 ブリーフィング) に合成して #brief に 1 投稿。
     朝刊=synthesis+PIR focus / 夕刊=synthesis のみ (夕方の状況更新)。
     """
+    import math
+    from zoneinfo import ZoneInfo
+
     from src.digest.brief_payload import build_brief_payload
-    from src.digest.pir_daily_focus import _today_label
     from src.synthesis.discord import build_synthesis_compact, build_synthesis_message
     from src.synthesis.generator import generate_synthesis
     from src.tools.public_url import resolve_public_base_url
 
+    jst = ZoneInfo("Asia/Tokyo")
+    now = datetime.now(UTC)
+    if scheduled_for is not None:
+        slot_at = (
+            scheduled_for.replace(tzinfo=UTC)
+            if scheduled_for.tzinfo is None
+            else scheduled_for.astimezone(UTC)
+        )
+    else:
+        slot_at = now
     slot = "evening" if "evening" in pipeline.name else "morning"
     is_morning = slot == "morning"
-    period_label = _today_label()
+    period_label = slot_at.astimezone(jst).strftime("%Y-%m-%d")
+    late_hours = max(0, math.ceil((now - slot_at).total_seconds() / 3600))
+    late = late_hours if late_hours >= 2 else 0
     repo = None if dry_run else RunHistoryRepository()
 
     # ① ナラティブ (daily synthesis)。散文=narrative ティア / 台帳 ACH=reasoning ティア。
@@ -465,7 +481,9 @@ async def _run_daily_brief_default(
         )
 
         focus_llm = build_llm_for(Step.PIR_DAILY_FOCUS, config)
-        sections = await collect_pir_focus_sections(llm=focus_llm, lookback_hours=24, config=config)
+        sections = await collect_pir_focus_sections(
+            llm=focus_llm, lookback_hours=24 + late, config=config
+        )
         # PIR-persist rebuild は夜間独立ジョブ "pir-entity-rebuild" へ移設 (2026-07-06)。
         pir_body = _format_full_digest(sections, period_label) if sections else ""
         pir_compact = format_compact_digest(sections, period_label) if sections else ""
@@ -521,6 +539,11 @@ async def _run_daily_brief_default(
     if message is None:
         _log.info("daily_brief_empty", slot=slot, pipeline=pipeline.name)
         return PipelineRunResult(total_fetched=0, summarized=0, posted=0, errors=[])
+    if late_hours >= 2:
+        now_label = now.astimezone(jst).strftime("%m-%d %H:%M")
+        message = message.model_copy(
+            update={"title": f"{message.title} (遅延生成 {now_label}。内容は生成時点まで)"}
+        )
 
     # 高脅威 Recall 安全網 (2026-07-16): high 判定で alert 未 push の脅威を必ず日次通読に
     # 載せる。lookback は slot 分担で重複回避 (朝=24h / 夕=morning 以降 ~13h)。決定論・
@@ -536,7 +559,7 @@ async def _run_daily_brief_default(
             high_threats_payload,
         )
 
-        _ht_lookback = 24 if is_morning else 13
+        _ht_lookback = (24 if is_morning else 13) + late
         _ht_items, _ht_total = collect_high_threats(
             lookback_hours=_ht_lookback, limit=WEB_MAX_ITEMS
         )
@@ -565,7 +588,7 @@ async def _run_daily_brief_default(
             pir_brief=pir_brief,
             high_threats=high_threats_web,
         ),
-        24 if is_morning else 13,
+        (24 if is_morning else 13) + late,
     )
     compact_summary = _compose_discord_summary(
         slot=slot,
@@ -586,6 +609,8 @@ async def _run_daily_brief_default(
         _log.info(
             "daily_brief_dry_run",
             slot=slot,
+            period_label=period_label,
+            title=message.title,
             chars=len(message.summary),
             compact_chars=len(compact_summary),
             sections=len(sections),

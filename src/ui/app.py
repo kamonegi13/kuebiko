@@ -23,6 +23,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -688,6 +689,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         trigger: TriggerSource = "manual",
         deadline: float | None = None,
         on_skip: Callable[[str], None] | None = None,
+        scheduled_for: datetime | None = None,
     ) -> int | None:
         """APScheduler から呼ばれるコールバック。返り値 = run_id (抑止 / 起動失敗は None)。
 
@@ -726,6 +728,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 dry_run=False,
                 pipeline_name=pipeline_name,
                 deadline=deadline,
+                scheduled_for=scheduled_for,
             )
         except PipelineBusyError:
             _log.info("scheduled_run_skipped_busy", pipeline=pipeline_name)
@@ -761,9 +764,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             # 実行枠を run の完了まで持つ (起動だけで戻ると、手動実行と毎時チェーンが同じ
             # pipeline を続けて 2 本走らせ、チェーン側が timeout になった — 2026-09-26 レビュー)
             async def run_pipeline_to_end(
-                pipeline_name: str, *, manual: bool = False, trigger: TriggerSource = "manual"
+                pipeline_name: str,
+                *,
+                manual: bool = False,
+                trigger: TriggerSource = "manual",
+                scheduled_for: datetime | None = None,
             ) -> None:
-                run_id = await run_named_pipeline(pipeline_name, manual=manual, trigger=trigger)
+                run_id = await run_named_pipeline(
+                    pipeline_name,
+                    manual=manual,
+                    trigger=trigger,
+                    scheduled_for=scheduled_for,
+                )
                 if run_id is not None:
                     await wait_for_run(repo, run_id)
 

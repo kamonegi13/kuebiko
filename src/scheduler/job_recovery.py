@@ -65,6 +65,67 @@ _GRACE: dict[Cadence, timedelta] = {
 }
 
 
+_WEEKDAY_MAP: dict[str, int] = {
+    "mon": 0,
+    "tue": 1,
+    "wed": 2,
+    "thu": 3,
+    "fri": 4,
+    "sat": 5,
+    "sun": 6,
+}
+_JST = ZoneInfo("Asia/Tokyo")
+
+
+def last_scheduled_fire(
+    job: JobDef, now: datetime, *, grace: timedelta = timedelta(0)
+) -> datetime | None:
+    """直近で ``予定時刻 + grace <= now`` となる予定発火時刻 (UTC)。cron 以外は None (JB-03)。"""
+    if job.schedule_type != "cron" or job.hour is None:
+        return None
+    now_utc = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
+    now_jst = now_utc.astimezone(_JST)
+    minute = job.minute or 0
+
+    if job.day:
+        try:
+            target_day = int(job.day)
+        except ValueError:
+            return None
+        for back in range(62):
+            day = now_jst - timedelta(days=back)
+            if day.day != target_day:
+                continue
+            at = day.replace(hour=job.hour, minute=minute, second=0, microsecond=0)
+            if at + grace <= now_jst:
+                return at.astimezone(UTC)
+        return None
+
+    if job.day_of_week:
+        allowed = {
+            _WEEKDAY_MAP[tok.strip().lower()]
+            for tok in job.day_of_week.split(",")
+            if tok.strip().lower() in _WEEKDAY_MAP
+        }
+        if not allowed:
+            return None
+        for back in range(9):
+            day = now_jst - timedelta(days=back)
+            if day.weekday() not in allowed:
+                continue
+            at = day.replace(hour=job.hour, minute=minute, second=0, microsecond=0)
+            if at + grace <= now_jst:
+                return at.astimezone(UTC)
+        return None
+
+    for back in range(3):
+        day = now_jst - timedelta(days=back)
+        at = day.replace(hour=job.hour, minute=minute, second=0, microsecond=0)
+        if at + grace <= now_jst:
+            return at.astimezone(UTC)
+    return None
+
+
 def job_cadence(job: JobDef) -> Cadence | None:
     """回復対象の周期区分。cron 以外 (interval=自己回復 / reactive) は None。"""
     if job.schedule_type != "cron" or job.hour is None:
@@ -299,8 +360,12 @@ async def run_job_recovery(scheduler: Any, db_path: Any) -> list[RecoveryDecisio
         decisions.append(d)
 
         if d.action == "retry":
+            scheduled_for = last_scheduled_fire(job, now) if job.kind == "pipeline" else None
             try:
-                scheduler.trigger_now(job.id, source="recovery")
+                if scheduled_for is not None:
+                    scheduler.trigger_now(job.id, source="recovery", scheduled_for=scheduled_for)
+                else:
+                    scheduler.trigger_now(job.id, source="recovery")
             except Exception as e:  # noqa: BLE001 — 1 job の trigger 失敗で watchdog を止めない
                 _log.warning("job_recovery_trigger_failed", job_id=job.id, error=str(e))
                 continue

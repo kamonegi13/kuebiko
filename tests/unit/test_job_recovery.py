@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from src.scheduler.job_recovery import (
     RECOVERY_MAX_ATTEMPTS,
     decide,
@@ -261,3 +263,64 @@ def test_degraded_is_not_retried(tmp_path: Path) -> None:
         heavy_conflict=False,
     )
     assert d.action == "healthy"
+
+
+@pytest.mark.asyncio
+async def test_recovery_passes_scheduled_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pipeline ジョブの自動復旧は本来の予定時刻を scheduled_for で trigger_now へ渡す (JB-03)。"""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from src.scheduler import job_recovery as jr
+    from src.storage.run_history import RunHistoryRepository, RunRecord
+
+    db = tmp_path / "rec_sched.db"
+    repo = RunHistoryRepository(db_path=db)
+    # 30 時間前の成功 → stale で retry 対象
+    fixed_now = datetime(2026, 12, 27, 15, 0, tzinfo=UTC)  # 2026-12-28 00:00 JST
+    old_ok = fixed_now - timedelta(hours=30)
+    rid = repo.start_run(RunRecord(started_at=old_ok, pipeline="evening-brief", dry_run=False))
+    repo.finish_run(
+        rid,
+        finished_at=old_ok,
+        status="succeeded",
+        total_fetched=1,
+        summarized=1,
+        posted=1,
+        error_count=0,
+    )
+
+    evening = JobDef(
+        id="evening-brief",
+        kind="pipeline",
+        title="夕ブリーフ",
+        description="evening",
+        schedule_type="cron",
+        hour=19,
+        minute=30,
+    )
+
+    class _FixedDT(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> _FixedDT:
+            dt = fixed_now if tz is UTC else fixed_now.astimezone(tz)  # type: ignore[arg-type]
+            return cls.fromtimestamp(dt.timestamp(), tz=dt.tzinfo)
+
+    monkeypatch.setattr(jr, "datetime", _FixedDT)
+    monkeypatch.setattr(jr, "load_jobs", lambda: [evening])
+    monkeypatch.setattr(jr, "_attempts", {})
+    monkeypatch.setattr(jr, "_notify", AsyncMock())
+    monkeypatch.setattr(jr, "is_running", lambda _jid: False)
+
+    sched = MagicMock()
+    sched.next_run_at.return_value = fixed_now + timedelta(hours=19)
+
+    await jr.run_job_recovery(sched, db)
+
+    sched.trigger_now.assert_called_once()
+    args, kwargs = sched.trigger_now.call_args
+    assert args == ("evening-brief",)
+    assert kwargs["source"] == "recovery"
+    # 2026-12-27 19:30 JST = 2026-12-27 10:30 UTC
+    assert kwargs["scheduled_for"] == datetime(2026, 12, 27, 10, 30, tzinfo=UTC)

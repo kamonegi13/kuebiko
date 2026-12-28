@@ -261,6 +261,7 @@ class PipelineRunner:
         skip_dedup: bool = False,
         argv_override: list[str] | None = None,
         deadline: float | None = None,
+        scheduled_for: datetime | None = None,
     ) -> int:
         """``python -m src.main`` をサブプロセスで起動し、run_id を即返す。
 
@@ -304,6 +305,7 @@ class PipelineRunner:
                 skip_dedup=skip_dedup,
                 argv_override=argv_override,
                 deadline=deadline,
+                scheduled_for=scheduled_for,
             ),
         )
         self._tasks.add(task)
@@ -337,6 +339,7 @@ class PipelineRunner:
         skip_dedup: bool,
         argv_override: list[str] | None,
         deadline: float | None = None,
+        scheduled_for: datetime | None = None,
     ) -> None:
         """subprocess を起動し stdout を repo + registry に流す。
 
@@ -362,6 +365,8 @@ class PipelineRunner:
                     args.append("--no-dedup")
                 # 子側で articles テーブル書き込み + 結果 JSON 出力に使う
                 args.extend(["--run-id", str(run_id)])
+                if scheduled_for is not None:
+                    args.extend(["--scheduled-for", scheduled_for.isoformat()])
 
             await self._registry.broadcast(
                 run_id,

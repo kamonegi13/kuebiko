@@ -364,16 +364,23 @@ class BriefingScheduler:
                 schedule_label = f"cron:{dom_label}{dow_label}{sp.hour:02d}:{sp.minute:02d}"
 
             async def _run(
-                name: str = sp.name, *, manual: bool = False, trigger: str = "manual"
+                name: str = sp.name,
+                *,
+                manual: bool = False,
+                trigger: str = "manual",
+                scheduled_for: datetime | None = None,
             ) -> None:
                 # 手動のときだけ manual を渡す (受けない runner との後方互換)。
                 # 自動復旧は trigger="recovery" で区別する (2026-09-27)
+                extra: dict[str, Any] = {}
+                if scheduled_for is not None:
+                    extra["scheduled_for"] = scheduled_for
                 if not manual:
-                    await runner(name)
+                    await runner(name, **extra)
                 elif trigger == "manual":
-                    await runner(name, manual=True)
+                    await runner(name, manual=True, **extra)
                 else:
-                    await runner(name, manual=True, trigger=trigger)
+                    await runner(name, manual=True, trigger=trigger, **extra)
 
             self._pipeline_job_ids.add(sp.name)
             self._scheduler.add_job(
@@ -535,7 +542,13 @@ class BriefingScheduler:
         self._scheduler.resume_job(job_id)
         _log.info("scheduler_job_resumed", job_id=job_id)
 
-    def trigger_now(self, job_id: str = DAILY_JOB_ID, *, source: str = "manual") -> datetime:
+    def trigger_now(
+        self,
+        job_id: str = DAILY_JOB_ID,
+        *,
+        source: str = "manual",
+        scheduled_for: datetime | None = None,
+    ) -> datetime:
         """今すぐ 1 回だけ実行する。定時の予定 (一時停止中を含む) には触れない。
 
         旧実装は次回時刻を今に書き換えていた (2026-09-26 まで)。これには 2 つの欠陥があった:
@@ -555,19 +568,18 @@ class BriefingScheduler:
         if job is None:
             raise KeyError(f"スケジューラに登録されていないジョブ: {job_id}")
         run_at = datetime.now(UTC)
+        job_kwargs: dict[str, Any] | None = None
+        if job_id in self._pipeline_job_ids:
+            job_kwargs = {"manual": True}
+            if source != "manual":
+                job_kwargs["trigger"] = source
+            if scheduled_for is not None:
+                job_kwargs["scheduled_for"] = scheduled_for
         try:
             self._scheduler.add_job(
                 job.func,
                 trigger=DateTrigger(run_date=run_at, timezone=self._timezone),
-                kwargs=(
-                    (
-                        {"manual": True}
-                        if source == "manual"
-                        else {"manual": True, "trigger": source}
-                    )
-                    if job_id in self._pipeline_job_ids
-                    else None
-                ),
+                kwargs=job_kwargs,
                 id=f"{MANUAL_JOB_PREFIX}{job_id}",
                 name=f"{job.name} (手動)",
                 misfire_grace_time=self._misfire_grace_time,

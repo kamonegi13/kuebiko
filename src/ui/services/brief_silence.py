@@ -56,15 +56,9 @@ class MissingBrief:
 
 def _latest_due(job: JobDef, *, now: datetime, grace: timedelta) -> datetime | None:
     """猶予を過ぎた直近の予定時刻 (UTC)。cron でない/時刻未定義なら None。"""
-    if job.schedule_type != "cron" or job.hour is None:
-        return None
-    now_jst = now.astimezone(_JST)
-    for back in range(_LOOKBACK_DAYS + 1):
-        day = now_jst - timedelta(days=back)
-        at = day.replace(hour=job.hour, minute=job.minute or 0, second=0, microsecond=0)
-        if at + grace <= now_jst:
-            return at.astimezone(UTC)
-    return None
+    from src.scheduler.job_recovery import last_scheduled_fire
+
+    return last_scheduled_fire(job, now, grace=grace)
 
 
 def detect_missing_briefs(
