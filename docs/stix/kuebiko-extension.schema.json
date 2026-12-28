@@ -66,6 +66,10 @@
     "intent_confidence": {
       "type": "string"
     },
+    "primary_motivation": {
+      "type": "string",
+      "description": "記事の intent から写した STIX attack-motivation-ov の値 (report)"
+    },
     "actor_id": {
       "type": "string",
       "description": "アクター辞書の id (intrusion-set / threat-actor)"

@@ -66,11 +66,10 @@ def test_attack_pattern_uses_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_group_is_intrusion_set_with_mitre_reference() -> None:
     obj = o.actor_object(
         ActorAlias(id="apt28", canonical="APT28", mitre_group="G0007", nation="ru"),
-        primary_motivation="organizational-gain",
     )
 
     assert obj["type"] == "intrusion-set"
-    assert obj["primary_motivation"] == "organizational-gain"
+    assert "primary_motivation" not in obj
     assert obj["external_references"][0]["external_id"] == "G0007"
 
 
@@ -102,7 +101,8 @@ def test_victim_org_id_folds_spelling_variants() -> None:
     b = o.victim_org_object("example corp")
 
     assert a["id"] == b["id"]
-    assert a["name"] == "Example  Corp"  # 表示名は原文のまま
+    assert a["name"] == b["name"]
+    assert "sectors" not in a
 
 
 def test_malware_types_come_from_the_malware_dictionary() -> None:

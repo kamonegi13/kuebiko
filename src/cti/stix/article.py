@@ -71,12 +71,10 @@ def _resolve(registry: ActorAliasRegistry, ids: Sequence[str]) -> list[ActorAlia
     return out
 
 
-def _entity_objects(f: ArticleFacts, valid_from: str) -> dict[str, list[dict[str, Any]]]:
+def _entity_objects(f: ArticleFacts) -> dict[str, list[dict[str, Any]]]:
     sector = o.sector_stix(f.victim_sector) if f.victim_sector else None
-    victims = [
-        o.victim_org_object(n, sectors=[sector[1]] if sector else None) for n in f.victim_orgs
-    ]
-    indicators = [x for k, v in f.iocs if (x := o.indicator_object(k, v, valid_from=valid_from))]
+    victims = [o.victim_org_object(n) for n in f.victim_orgs]
+    indicators = [x for k, v in f.iocs if (x := o.indicator_object(k, v))]
     return {
         "uses": [
             *(o.malware_object(n) for n in f.malware),
@@ -126,7 +124,13 @@ def _subject_relationships(
     return rels, sponsors
 
 
-def _report(f: ArticleFacts, refs: list[str], created: str) -> dict[str, Any]:
+def _report(
+    f: ArticleFacts,
+    refs: list[str],
+    created: str,
+    *,
+    primary_motivation: str | None = None,
+) -> dict[str, Any]:
     rep = sdo(
         "report",
         f"article|{f.article_id}",
@@ -153,6 +157,7 @@ def _report(f: ArticleFacts, refs: list[str], created: str) -> dict[str, Any]:
             "mentioned_actor_ids": list(f.mentioned_actor_ids),
             "intent": f.intent,
             "intent_confidence": f.intent_confidence,
+            "primary_motivation": primary_motivation,
             **f.extra,
         },
     )
@@ -166,10 +171,10 @@ def build_article_bundle(f: ArticleFacts, registry: ActorAliasRegistry) -> dict[
     subject_ids = {a.id for a in subjects}
     mentioned = [a for a in _resolve(registry, f.mentioned_actor_ids) if a.id not in subject_ids]
     actor_objs = [
-        *(o.actor_object(a, primary_motivation=motivation) for a in subjects),
+        *(o.actor_object(a) for a in subjects),
         *(o.actor_object(a) for a in mentioned),
     ]
-    ents = _entity_objects(f, valid_from=f.published or created)
+    ents = _entity_objects(f)
     rels, sponsors = _subject_relationships(
         subjects,
         ents,
@@ -192,4 +197,7 @@ def build_article_bundle(f: ArticleFacts, registry: ActorAliasRegistry) -> dict[
         from src.cti.stix.core import PRODUCER_ID
 
         refs = [PRODUCER_ID]
-    return bundle([_report(f, refs, created), *body], key=f"article|{f.article_id}")
+    return bundle(
+        [_report(f, refs, created, primary_motivation=motivation), *body],
+        key=f"article|{f.article_id}",
+    )

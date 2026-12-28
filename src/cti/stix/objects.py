@@ -57,8 +57,11 @@ def _mitre_group_ref(actor: ActorAlias) -> list[dict[str, str]] | None:
     ]
 
 
-def actor_object(actor: ActorAlias, *, primary_motivation: str | None = None) -> dict[str, Any]:
-    """辞書のアクター → intrusion-set (group) / threat-actor (機関・請負)。"""
+def actor_object(actor: ActorAlias) -> dict[str, Any]:
+    """辞書のアクター → intrusion-set (group) / threat-actor (機関・請負)。
+
+    記事ごとの intent (primary_motivation) は共有 SDO には置かず report の拡張へ出す (SF-31)。
+    """
     from src.cti.actor_taxonomy import threat_actor_type
 
     common = {
@@ -74,7 +77,6 @@ def actor_object(actor: ActorAlias, *, primary_motivation: str | None = None) ->
             _ts=REFERENCE_TS,
             threat_actor_types=["nation-state"] if actor.nation else ["unknown"],
             sophistication="strategic",
-            primary_motivation=primary_motivation,
             **common,
         )
         return with_extension(obj, {"actor_id": actor.id, "actor_kind": actor.kind})
@@ -83,7 +85,6 @@ def actor_object(actor: ActorAlias, *, primary_motivation: str | None = None) ->
         actor.id,
         _ts=REFERENCE_TS,
         first_seen=None,
-        primary_motivation=primary_motivation,
         **common,
     )
     return with_extension(
@@ -144,19 +145,34 @@ def malware_types_of(name: str) -> list[str] | None:
     return [stix] if stix else None
 
 
+def _canonical_cap_name(name: str) -> str:
+    """マルウェア・ツールの安定した名前 (辞書の正規表記、未収録は小文字化、SF-31)。"""
+    from src.cti.malware_normalizer import load_malware_normalizer
+
+    stripped = name.strip()
+    mnorm = load_malware_normalizer()
+    disp_lo, kind_lo = mnorm.normalize(stripped.lower())
+    disp_up, kind_up = mnorm.normalize(stripped.upper())
+    if kind_lo != "drop" and kind_up != "drop" and disp_lo and disp_lo == disp_up:
+        return disp_lo
+    return stripped.lower()
+
+
 def malware_object(name: str) -> dict[str, Any]:
+    canonical = _canonical_cap_name(name)
     return sdo(
         "malware",
-        name.strip().lower(),
+        canonical.lower(),
         _ts=REFERENCE_TS,
-        name=name.strip(),
+        name=canonical,
         is_family=True,
-        malware_types=malware_types_of(name),
+        malware_types=malware_types_of(canonical),
     )
 
 
 def tool_object(name: str) -> dict[str, Any]:
-    return sdo("tool", name.strip().lower(), _ts=REFERENCE_TS, name=name.strip())
+    canonical = _canonical_cap_name(name)
+    return sdo("tool", canonical.lower(), _ts=REFERENCE_TS, name=canonical)
 
 
 def attack_pattern_object(technique_id: str) -> dict[str, Any]:
@@ -203,18 +219,17 @@ def vulnerability_object(cve: str) -> dict[str, Any]:
     )
 
 
-def victim_org_object(name: str, *, sectors: list[str] | None = None) -> dict[str, Any]:
-    """被害組織 → identity。ID の鍵は事象の群化と同じ正規化 (表記揺れを畳む) — 同じ組織を
-    記事ごとに別の identity に割らない (join_entity_key と同じ normalize_for_match)。"""
+def victim_org_object(name: str) -> dict[str, Any]:
+    """被害組織 → identity。ID・名前とも正規化で統一し、業種 (sectors) は付けない (SF-31)。"""
     from src.assessment.evidence_verify import normalize_for_match
 
+    canonical = normalize_for_match(name) or name.strip().lower()
     return sdo(
         "identity",
-        f"victim|{normalize_for_match(name)}",
+        f"victim|{canonical}",
         _ts=REFERENCE_TS,
-        name=name.strip(),
+        name=canonical,
         identity_class="organization",
-        sectors=sectors or None,
     )
 
 
@@ -234,22 +249,26 @@ def location_object(country_iso: str) -> dict[str, Any]:
     return sdo("location", f"country|{iso}", _ts=REFERENCE_TS, name=iso, country=iso)
 
 
-def indicator_object(kind: str, value: str, *, valid_from: str) -> dict[str, Any] | None:
-    """IOC → indicator。未知の種別は None。"""
+def indicator_object(
+    kind: str, value: str, *, valid_from: str = REFERENCE_TS
+) -> dict[str, Any] | None:
+    """IOC → indicator。未知の種別は None。valid_from / created は固定の REFERENCE_TS (SF-31)。"""
     spec = _IOC_PATTERN.get(kind)
     if spec is None:
         return None
     target, label = spec
     safe = value.replace("\\", "\\\\").replace("'", "\\'")
+    _ = valid_from  # 互換引数: 共有 SDO の安定性のため固定の REFERENCE_TS を使う
     return sdo(
         "indicator",
         f"{kind}|{value}",
+        _ts=REFERENCE_TS,
         name=f"{label} {value[:80]}",
         description=f"kuebiko が記事の本文から抽出した {label} の指標",
         indicator_types=["malicious-activity"],
         pattern=f"[{target} = '{safe}']",
         pattern_type="stix",
-        valid_from=valid_from,
+        valid_from=REFERENCE_TS,
     )
 
 
