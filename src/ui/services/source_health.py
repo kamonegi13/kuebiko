@@ -106,7 +106,6 @@ def build_heartbeat_text(
     failed = run_counts.get("failed", 0)
     parts = [
         f"24h run: ✅{ok} ⚠️{partial} ❌{failed}",
-        f"RSS feeds: 沈黙 {len(silent)}/{feeds_total}",
     ]
     if fill_line:
         parts.append(fill_line)

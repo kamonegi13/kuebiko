@@ -646,10 +646,26 @@ def subscriptions_list() -> dict[str, Any]:
     # 「stats なし」を『取得エラー / 取得OK・新着なし』に分解表示するための観測点
     # (2026-07-12: stats なし = 5 実態の混合で誤解を生んでいた根治)。
     try:
+        from src.ui.services.source_class import classify_source
+
         repo = RunHistoryRepository()
+        now_utc = datetime.now(UTC)
         health_by_key = {h.source_key: h for h in repo.list_source_fetch_health()}
         for s_row in subs:
             h = health_by_key.get(s_row["url"])
+            st = serialized.get(s_row["url"]) or serialized.get(s_row["title"] or "")
+            has_recent_articles = bool(
+                st
+                and (
+                    int(st.get("posted_count") or 0)
+                    + int(st.get("dup_skipped") or 0)
+                    + int(st.get("analysis_only_count") or 0)
+                )
+                > 0
+            )
+            last_art_at = now_utc if has_recent_articles else None
+            rejections_30d = int(st.get("triage_rejected") or 0) if st else 0
+            cls_label = classify_source(h, last_art_at, rejections_30d, now=now_utc)
             s_row["health"] = (
                 {
                     "consecutive_failures": h.consecutive_failures,
@@ -657,9 +673,23 @@ def subscriptions_list() -> dict[str, Any]:
                     "last_error_at": h.last_error_at or "",
                     "last_article_count": h.last_article_count,
                     "last_error": (h.last_error or "")[:160],
+                    "class": cls_label,
+                    "newest_item_at": h.newest_item_at.isoformat() if h.newest_item_at else None,
+                    "items_offered": h.items_offered,
+                    "items_distinct": h.items_distinct,
                 }
                 if h is not None
-                else None
+                else {
+                    "consecutive_failures": 0,
+                    "last_ok_at": "",
+                    "last_error_at": "",
+                    "last_article_count": 0,
+                    "last_error": "",
+                    "class": cls_label,
+                    "newest_item_at": None,
+                    "items_offered": 0,
+                    "items_distinct": 0,
+                }
             )
     except Exception as e:  # noqa: BLE001
         _log.warning("subscriptions_health_join_failed", error=str(e))

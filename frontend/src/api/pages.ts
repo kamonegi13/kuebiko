@@ -318,6 +318,10 @@ export interface SourceFetchHealth {
   last_error_at: string;
   last_article_count: number;
   last_error: string;
+  class?: string;
+  newest_item_at?: string | null;
+  items_offered?: number;
+  items_distinct?: number;
 }
 
 export type ReliabilityTier = "official" | "research" | "news" | "social" | "state_media";

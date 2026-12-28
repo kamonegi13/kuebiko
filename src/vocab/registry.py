@@ -26,6 +26,7 @@ from src.prompts.rubric_guide import GROUPS
 from src.scheduler.job_outcome import OutcomeStatus
 from src.storage.records import ArticleStatus, RunStatus, TriggerSource
 from src.synthesis.grounded.hypotheses import HYPOTHESIS_MENU
+from src.ui.services.source_class import SourceHealthClass
 
 
 @dataclass(frozen=True)
@@ -207,6 +208,22 @@ _REGISTRY: dict[str, Vocabulary] = {
         "health_status",
         {"ok": "正常", "warning": "注意", "error": "異常", "unknown": "不明"},
         canonical=frozenset({"ok", "warning", "error", "unknown"}),
+    ),
+    # source_health_class: JB-08 情報源の 9 分類 (購読ソース画面の札)
+    "source_health_class": _vocab(
+        "source_health_class",
+        {
+            "ok": "正常",
+            "blocked": "遮断",
+            "fetch_error": "取得失敗",
+            "parser": "抽出失敗",
+            "url_collapse": "URL 重複",
+            "dead": "配信停止",
+            "quiet": "更新なし",
+            "filtered": "選別で全落ち",
+            "no_yield": "原因不明",
+        },
+        canonical=frozenset(get_args(SourceHealthClass)),
     ),
     # category: KNOWN_ARTICLE_CATEGORIES + legacy "recap" (digest 由来の記事に現存)。
     "category": _vocab(

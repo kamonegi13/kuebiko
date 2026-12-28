@@ -54,20 +54,105 @@ def check_sources(
 
     findings: list[Finding] = []
 
-    # 1. sources.fetch_error:<sid>
+    # 1. sources.fetch_error:<sid> + JB-08 9 分類由来の異常 (url_collapse / parser / dead / blocked)
+    from src.ui.services.source_class import classify_source
+
+    since_30d = (now - timedelta(days=30)).isoformat()
+    recent_feeds: set[str] = set()
+    rej_counts: dict[str, int] = {}
+    with repo._connect() as conn:  # noqa: SLF001
+        for r in conn.execute(
+            "SELECT DISTINCT feed_url, feed_title FROM articles WHERE created_at >= ?",
+            (since_30d,),
+        ).fetchall():
+            if r["feed_url"]:
+                recent_feeds.add(str(r["feed_url"]))
+            if r["feed_title"]:
+                recent_feeds.add(str(r["feed_title"]))
+        try:
+            for r in conn.execute(
+                "SELECT feed_title, COUNT(*) AS n FROM triage_rejections"
+                " WHERE created_at >= ? GROUP BY feed_title",
+                (since_30d,),
+            ).fetchall():
+                if r["feed_title"]:
+                    rej_counts[str(r["feed_title"])] = int(r["n"] or 0)
+        except Exception:  # noqa: BLE001 — 表が無い軽量テスト DB 向け
+            pass
+
     for h in repo.list_source_fetch_health():
-        if h.consecutive_failures >= _FAILURE_THRESHOLD:
-            sid = source_sid(h.source_key)
+        sid = source_sid(h.source_key)
+        label = h.name or h.source_key
+        has_recent = h.source_key in recent_feeds or (h.name and h.name in recent_feeds)
+        cls = classify_source(
+            h,
+            now if has_recent else None,
+            rej_counts.get(h.name, 0),
+            now=now,
+        )
+        if cls == "blocked":
+            findings.append(
+                Finding(
+                    key=f"sources.blocked:{sid}",
+                    severity="warn",
+                    title=(
+                        f"取得遮断 (HTTP {h.last_http_status}): {label}"
+                        f" ({h.consecutive_failures} 回)"
+                    ),
+                    detail={
+                        "name": label,
+                        "failures": h.consecutive_failures,
+                        "status": int(h.last_http_status or 0),
+                    },
+                )
+            )
+        elif h.consecutive_failures >= _FAILURE_THRESHOLD:
             err = (h.last_error or "")[:160]
             findings.append(
                 Finding(
                     key=f"sources.fetch_error:{sid}",
                     severity="warn",
-                    title=f"取得連続失敗: {h.name or h.source_key} ({h.consecutive_failures} 回)",
+                    title=f"取得連続失敗: {label} ({h.consecutive_failures} 回)",
                     detail={
-                        "name": h.name or h.source_key,
+                        "name": label,
                         "failures": h.consecutive_failures,
                         "last_error": err,
+                    },
+                )
+            )
+        elif cls == "url_collapse":
+            findings.append(
+                Finding(
+                    key=f"sources.url_collapse:{sid}",
+                    severity="warn",
+                    title=f"URL 重複: {label} (提示 {h.items_offered} / 固有 {h.items_distinct})",
+                    detail={
+                        "name": label,
+                        "items_offered": h.items_offered,
+                        "items_distinct": h.items_distinct,
+                    },
+                )
+            )
+        elif cls == "parser":
+            findings.append(
+                Finding(
+                    key=f"sources.parser:{sid}",
+                    severity="warn",
+                    title=f"抽出ゼロ: {label}",
+                    detail={"name": label},
+                )
+            )
+        elif cls == "dead":
+            findings.append(
+                Finding(
+                    key=f"sources.dead:{sid}",
+                    severity="info",
+                    title=f"90 日超更新なし (配信停止疑い): {label}",
+                    detail={
+                        "name": label,
+                        "newest_item_at": (
+                            h.newest_item_at.isoformat() if h.newest_item_at else ""
+                        ),
                     },
                 )
             )
