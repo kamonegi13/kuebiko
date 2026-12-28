@@ -14,11 +14,11 @@
 | HO-06 | 控えを誰も確かめていない | MEDIUM・S | M5 |  | [host](host.md) (済: 1940ff31, a140d1e8, 3ab6932a; 復元訓練 100 tables 合格・rehearsal agent 導入済 2026-12-28) |
 | HO-07 | restore_db.sh が危ない | MEDIUM・S | HO-06 |  | [host](host.md) (済: 57422d20) |
 | HO-08 | 古い名前の dump が残り、控えの時刻がずれる | LOW・S | M5 | 要 | [host](host.md) (済: 1940ff31, backup sidecar 18:00Z 反映済 2026-12-28) |
-| HO-09 | Ollama の設定が再起動で消える | MEDIUM・M | M4 | 要 | [host](host.md) |
-| HO-10 | 公開側の readonly が data/ 全部を書き込み可能で持つ | MEDIUM・M | M4 (deploy_app) | 要 | [host](host.md) |
-| HO-11 | tunnel が書き込み可能な instance と同じ network にいる | MEDIUM・S | HO-10、HO-18 (network を分けても host 経由の到達は残る) |  | [host](host.md) |
+| HO-09 | Ollama の設定が再起動で消える | MEDIUM・M | M4 | 要 | [host](host.md) (済: f8495add, 5bf18466; `io.kuebiko.ollama-env` 導入・`OLLAMA_CONTEXT_LENGTH=65536` で 79.29→56.06 GB (-23.23 GB) 採用 2026-12-28) |
+| HO-10 | 公開側の readonly が data/ 全部を書き込み可能で持つ | MEDIUM・M | M4 (deploy_app) | 要 | [host](host.md) (済: 334c2dad, e1ec69bc; 配備・ro 確認・`.env.bak_pre_*` 5 個削除 2026-12-28) |
+| HO-11 | tunnel が書き込み可能な instance と同じ network にいる | MEDIUM・S | HO-10、HO-18 (network を分けても host 経由の到達は残る) |  | [host](host.md) (済: 4fc9a2eb, d607c625; `edge`/`core` 分離・`uid=1001(cf)`・`tunnel→kuebiko` exit 6・公開 200 確認 2026-12-28) |
 | HO-12 | 配信の失敗が見えない | MEDIUM・S | M3、M4 (JB-21 はここを参照) |  | [host](host.md) (済: aaae8c5e, 面別印 2 個確認 2026-12-28) |
-| HO-13 | ホストのログが回らない | LOW・S | M4 |  | [host](host.md) (切り詰め済: 365a9a66; ollama_env 側は 4-5) |
+| HO-13 | ホストのログが回らない | LOW・S | M4 |  | [host](host.md) (済: 365a9a66, f8495add 2026-12-28) |
 | HO-14 | デプロイの時間帯が守られていない | LOW・S | M4 |  | [host](host.md) (済: e5d49e9f, 64589033; 初回配備済 2026-12-28 ed2caf11) |
 | HO-15 | コンテナのログがデプロイで消える | LOW・S | HO-14 |  | [host](host.md) (済: e5d49e9f; `data/logs/deploy/*.log.gz` 保存確認済 2026-12-28) |
 | HO-16 | watchdog の plist が導入スクリプトと違う。colima の残骸 | LOW・S | M4 | 要 | [host](host.md) (済: 8b5b0504, 再導入・colima plist 削除・--verify 0 確認 2026-12-28) |
@@ -177,33 +177,33 @@
 | IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) |
 | IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) |
 | IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
-| IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) |
+| IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) (コード配備済: eaea67f6, df228035; 切替は V05 後) |
 | IN-06 | 日本の視点の注記を求めている | MEDIUM・S | CT-09。型: I6・I8 | 要 | [inducement](inducement.md) (済: a034402a, 32156d19, 配備済 2026-12-27) |
-| IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) |
-| IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) |
+| IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) ((a)コード配備・PG `rows_json` 済: 7cc8efbb, 63596c45; 30 件読み・(b)は V06 後) |
+| IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) ((a)候補 22 件一覧作成済 2026-12-28; 承認後設定・(b)は V07 後) |
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) |
 | IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
 | IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
 | IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) (試験済: f9a59d26) |
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
-| IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) |
+| IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) (コード配備済: 70444467; 切替は V19 後) |
 | IN-15 | 見出しと要点が、自分の事実の行と矛盾しないかを問う (影) | MEDIUM・S | V20。`src/semantic_gates/`。型: 読み違い |  | [inducement](inducement.md) |
 | IN-16 | 行に、出典の記事の日付を出す | MEDIUM・S | **CT-16 (出典の番号の直し)。先に直さないと誤った日付が出る**。型: I3 |  | [inducement](inducement.md) |
 | IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) |
-| IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) |
+| IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) (影配備済: 4fa51a13, `EVENTNEWS_ISOLATED_MEMBER=shadow` 2026-12-28) |
 | IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (手順1・3・4済: c671c5eb, 配備済 2026-12-27; 分割は 4-12) |
 | IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-04 | triage・判断分類・PIR 判定の先頭切り | MEDIUM・S | IS-03　型: I4 |  | [inducement_steps](inducement_steps.md) |
 | IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) |
-| IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) |
+| IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) (済: 339906d8, 配備済 2026-12-28; 7 日後確認) |
 | IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) |
 | IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし (LM-07 と同じ束) |  | [inducement_steps](inducement_steps.md) (済: 55231071; 配備済 2026-12-28) |
 | IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | 現状維持 (見張りだけ。IS-12)。次の教師で直す　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | AN-21 (標本)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
 | IS-11 | 被害業種の「未知の値」の信号が死んでいる | LOW・S (作業は jobs JB-13 に含む) | jobs JB-13　型: I1、I8 |  | [inducement_steps](inducement_steps.md) (JB-13 で済: 2485785a, 2026-12-28) |
-| IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) |
-| IS-13 | 教師の固定部が本番の今の prompt と違う step がある | MEDIUM・M | LM-10　型: I8 |  | [inducement_steps](inducement_steps.md) |
+| IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) (済: 91c0a349, 配備・PG 実行確認済 2026-12-28) |
+| IS-13 | 教師の固定部が本番の今の prompt と違う step がある | MEDIUM・M | LM-10　型: I8 |  | [inducement_steps](inducement_steps.md) (済: 2f19c60e, 8 step 登録済 2026-12-28) |
 | RP-01 | main のテストが赤い | HIGH・M | M12 の隔離 |  | [repo](repo.md) (済: 9fe4be33, e9827b18, 321162ce) |
 | RP-02 | DETECT_NONCLAIM_GATE=shadow が塊を飛ばす | MEDIUM・S | なし |  | [repo](repo.md) (済: 9ee01807, 配備済 2026-12-27) |
 | RP-03 | 常設の問いの指示が本番の prompt に届かない | MEDIUM・S | なし | 要 | [repo](repo.md) (済: 9550abf6, 配備済 2026-12-27) |
