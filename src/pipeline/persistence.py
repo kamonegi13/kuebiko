@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from src.cti.ioc_source_filter import is_source_reference
 from src.cti.ioc_victim_filter import is_victim_own_host
@@ -612,6 +614,61 @@ def _is_victim_host_dropped(value: str, kind: str, article_id: str, msg: Briefin
     return True
 
 
+def persisted_entities(
+    meta: Mapping[str, Any],
+    article_type: str,
+    *,
+    category: str = "",
+) -> tuple[list[str], list[str], list[str]]:
+    """保存時と STIX 添付で共有する (tools, malware, victim_orgs) の正規化純関数 (SF-24)。
+
+    - malware_families / tools は malware_normalizer で canonical 化・再分類・drop
+    - victim_orgs は recap / opinion / advisory では保存せず、表示正規化 + ベンダノイズ除外を通す
+    """
+    from src.cti.malware_normalizer import is_state_actor_name, load_malware_normalizer
+
+    mnorm = load_malware_normalizer()
+    seen_cap: set[tuple[str, str]] = set()
+    tools: list[str] = []
+    malware: list[str] = []
+
+    def _add_cap(etype: str, value: str) -> None:
+        ck = (etype, value.lower())
+        if not value or ck in seen_cap:
+            return
+        seen_cap.add(ck)
+        if etype == "tool":
+            tools.append(value)
+        elif etype == "malware_family":
+            malware.append(value)
+
+    for fam in meta.get("malware_families", []) or []:
+        disp, kind = mnorm.normalize(str(fam))
+        # 国家系アクターの名前はマルウェアにしない (LLM の取り違え、2026-09-27)
+        if kind != "drop" and disp and not is_state_actor_name(disp):
+            _add_cap(kind, disp)
+    for tool in meta.get("tools", []) or []:
+        disp, kind = mnorm.normalize_tool(str(tool))
+        if kind != "drop" and disp:
+            _add_cap(kind, disp)
+
+    art_type = (article_type or "").strip().lower()
+    raw_vorgs = meta.get("victim_orgs", []) or []
+    victim_orgs: list[str] = []
+    if art_type not in ("recap", "opinion", "advisory"):
+        seen_vorg: set[str] = set()
+        for org in raw_vorgs:
+            v = normalize_victim_org_display(str(org))
+            if not v or v.lower() in seen_vorg:
+                continue
+            if is_vendor_noise(v, category):
+                continue
+            seen_vorg.add(v.lower())
+            victim_orgs.append(v)
+
+    return tools, malware, victim_orgs
+
+
 def _persist_article_entities(
     *,
     dedup_repo: RunHistoryRepository,
@@ -699,39 +756,24 @@ def _persist_article_entities(
                 seen_cve.add(cu)
                 entities.append(("cve", cu))
 
-    # malware_family / tool (Phase 2: summarizer の新フィールド)。
-    # 2026-06-20: 生 LLM 文字列のままだと表記ゆれ ("The Gentlemen"/"Thegentlemen")・tool 誤分類
-    # ("Cobalt Strike")・generic noise ("ransomware") が混入し集計破綻 → malware_normalizer で
-    # canonical 化 / tool 再分類 / drop する (Capability 頂点の curated 語彙化)。
+    # malware_family / tool / victim_org (SF-24: facts_from_briefing と同じ純関数を共有)。
     from src.cti.malware_normalizer import load_malware_normalizer
 
     mnorm = load_malware_normalizer()
-    seen_cap: set[tuple[str, str]] = set()
-
-    def _add_cap(etype: str, value: str) -> None:
-        ck = (etype, value.lower())
-        if value and ck not in seen_cap:
-            seen_cap.add(ck)
-            entities.append((etype, value))
-
-    from src.cti.malware_normalizer import is_state_actor_name
-
-    for fam in msg.metadata.get("malware_families", []) or []:
-        disp, kind = mnorm.normalize(str(fam))
-        # 国家系アクターの名前はマルウェアにしない (LLM の取り違え、2026-09-27)
-        if kind != "drop" and disp and not is_state_actor_name(disp):
-            _add_cap(kind, disp)  # kind = 'malware_family' or (誤分類なら) 'tool'
-            # P2 (tagging survey): family → malware type の辞書導出 (決定論)。
-            # is_ransomware boolean の一般化 — wiper/infostealer/ransomware は状況認識上
-            # 意味が異なる。辞書 (malware_aliases.yaml type 列) 未宣言の family は付けない。
-            if kind == "malware_family":
-                mtype = mnorm.type_of(disp)
-                if mtype:
-                    _add_cap("malware_type", mtype)
-    for tool in msg.metadata.get("tools", []) or []:
-        disp, kind = mnorm.normalize_tool(str(tool))
-        if kind != "drop" and disp:
-            _add_cap(kind, disp)  # 未収録 tool は tool 維持、既知 malware のみ malware へ
+    _art_type = str(msg.metadata.get("article_type") or "").strip().lower()
+    _raw_vorgs = msg.metadata.get("victim_orgs", []) or []
+    norm_tools, norm_malware, norm_vorgs = persisted_entities(
+        msg.metadata, _art_type, category=msg.category
+    )
+    seen_mtype: set[str] = set()
+    for disp in norm_malware:
+        entities.append(("malware_family", disp))
+        mtype = mnorm.type_of(disp)
+        if mtype and mtype.lower() not in seen_mtype:
+            seen_mtype.add(mtype.lower())
+            entities.append(("malware_type", mtype))
+    for disp in norm_tools:
+        entities.append(("tool", disp))
 
     # P1 (tagging survey 全会一致 gap): CVE → NVD CPE 逆引きで影響ベンダ/製品を entity 化
     # (決定論、cache のみ参照 = LLM/network なし)。cache 未収録 (warming 中) は付かない —
@@ -756,10 +798,7 @@ def _persist_article_entities(
 
     # Phase 2 (geo-map): victim_org (実際に攻撃された組織のみ)。地図 geocode の対象。
     # 2026-12-20 監査: recap (週報)・opinion (論説)・advisory (勧告) は単一事案の
-    # 侵害報告ではないため、subject_actor / event_date と同様に単一事案の被害組織を
-    # 永続化しない (直近 7 日の全 victim_org の 29.1% を占めていた誤共起・二重計上の根絶)。
-    _art_type = str(msg.metadata.get("article_type") or "").strip().lower()
-    _raw_vorgs = msg.metadata.get("victim_orgs", []) or []
+    # 侵害報告ではないため、単一事案の被害組織を永続化しない。
     if _art_type in ("recap", "opinion", "advisory"):
         if _raw_vorgs:
             _log.info(
@@ -768,20 +807,7 @@ def _persist_article_entities(
                 count=len(_raw_vorgs),
             )
     else:
-        seen_vorg: set[str] = set()
-        for org in _raw_vorgs:
-            v = normalize_victim_org_display(str(org))
-            if not v or v.lower() in seen_vorg:
-                continue
-            # 判定基準は「ベンダ / ソフトメーカーを含めない」と明記しているが、30 日実測で
-            # Google 19 / Microsoft 17 / Cisco 6 等 49 件が混入し、地図と被害国 KPI に
-            # 偽の点を出していた (バグバウンティの報奨金記事・製品対応記事)。
-            # ⭐ 指示では止まらないので決定論で遮断する。
-            # ⚠ category が breach/incident なら遮断しない = ベンダ自身の侵害記事は残す。
-            if is_vendor_noise(v, msg.category):
-                _log.info("victim_org_vendor_filtered", value=v, category=msg.category)
-                continue
-            seen_vorg.add(v.lower())
+        for v in norm_vorgs:
             entities.append(("victim_org", v))
 
     # #7 (geo-map 精密化): victim_city (被害組織の所在都市、明示時のみ)。都市レベル geocode の対象。

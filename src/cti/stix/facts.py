@@ -135,6 +135,8 @@ def facts_from_briefing(
 
     ``mentioned_actor_ids`` を渡さなければ metadata の detected_actor_ids を言及とする。
     """
+    from src.pipeline.persistence import persisted_entities
+
     meta = msg.metadata
     source = msg.sources[0] if msg.sources else None
     mentioned = (
@@ -143,12 +145,28 @@ def facts_from_briefing(
         else _meta_list(meta, "detected_actor_ids")
     )
     subject_ids, subject_source, subject_conf = _subject_of(msg, mentioned, registry)
+    tools, malware, victim_orgs = persisted_entities(
+        meta,
+        _meta_str(meta, "article_type"),
+        category=str(msg.category or ""),
+    )
+    source_ts = (
+        to_ts(getattr(source, "published", None)) or to_ts(getattr(source, "published_at", None))
+        if source is not None
+        else None
+    )
+    published = (
+        source_ts or to_ts(_meta_str(meta, "published_at")) or to_ts(_meta_str(meta, "published"))
+    )
+    created = to_ts(_meta_str(meta, "created_at")) or published
     return ArticleFacts(
         article_id=article_id,
         title=msg.title,
         url=str(source.url) if source is not None else "",
         feed_title=str(source.title) if source is not None else "",
         summary=msg.summary or msg.bluf or "",
+        created=created,
+        published=published or created,
         importance=str(msg.importance or ""),
         category=str(msg.category or ""),
         pir_ids=_meta_list(meta, "pir_ids"),
@@ -156,10 +174,12 @@ def facts_from_briefing(
         subject_source=subject_source,
         subject_confidence=subject_conf,
         mentioned_actor_ids=mentioned,
-        malware=_meta_list(meta, "malware_families"),
+        malware=tuple(sorted(malware)),
+        tools=tuple(sorted(tools)),
         ttps=tuple(extracted.mitre_techniques),
         cves=tuple(extracted.cves),
         iocs=iocs_of(extracted),
+        victim_orgs=tuple(sorted(victim_orgs)),
         victim_country_iso=_meta_str(meta, "victim_country_iso"),
         victim_sector=_meta_str(meta, "victim_sector_canonical"),
         intent=_meta_str(meta, "socio_political_intent"),
