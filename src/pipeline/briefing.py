@@ -9,6 +9,13 @@ from typing import TYPE_CHECKING
 
 import jinja2
 
+from src.content_gates.article_fields import (
+    SPEC_OMISSION_REMARK,
+    SPEC_TITLE_LOOP,
+    check_omission_remarks,
+    fallback_looped_title,
+)
+from src.content_gates.record import record_failure, record_hits
 from src.cti.geopolitical_cap import cap_geopolitical_importance
 from src.cti.jp_victim_floor import floor_jp_victim_importance
 from src.cti.publication_event import apply_source_rule_event_date, resolve_publication_basis
@@ -1289,6 +1296,12 @@ def _build_briefing(
                 )
                 if _fallback_ok:
                     display_title = article.title
+    # CT-12: 同じ語の 3 連続ループを見出しから排除 (原題へ戻す、旗なし常時有効)
+    try:
+        display_title, _title_loop_hits = fallback_looped_title(display_title, article.title)
+        record_hits(SPEC_TITLE_LOOP, article.id, _title_loop_hits, applied=True)
+    except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
+        record_failure(SPEC_TITLE_LOOP, _exc)
     # Phase 5L-2: 表示用テキスト sanitize (二重防御)
     # feed の summary_html や LLM 出力に紛れる HTML タグ (例: </td>) や
     # HTML エンティティを除去。LLM 翻訳が元タイトルの HTML を引きずるケースを
@@ -1306,7 +1319,23 @@ def _build_briefing(
             before_len=len(summary_sanitized),
             after_len=len(summary_clean),
         )
+    # CT-12: 括弧内の「本文に記述がない・省略した」独り言を除去 (旗なし常時有効)
+    try:
+        summary_clean, _sum_omission_hits = check_omission_remarks(
+            summary_clean, field_name="summary"
+        )
+        record_hits(SPEC_OMISSION_REMARK, article.id, _sum_omission_hits, applied=True)
+    except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
+        record_failure(SPEC_OMISSION_REMARK, _exc)
     analyst_note_clean = _clean_analyst_note(summary.analyst_note)
+    if analyst_note_clean:
+        try:
+            analyst_note_clean, _note_omission_hits = check_omission_remarks(
+                analyst_note_clean, field_name="analyst_note"
+            )
+            record_hits(SPEC_OMISSION_REMARK, article.id, _note_omission_hits, applied=True)
+        except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
+            record_failure(SPEC_OMISSION_REMARK, _exc)
     # Phase B-cal2: vulnerability/advisory の high を悪用シグナル不在なら medium に降格。
     capped_importance = _cap_vuln_importance(
         summary.importance,
