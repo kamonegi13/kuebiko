@@ -63,3 +63,27 @@ def test_tunnel_runs_as_non_root() -> None:
     last_user = user_lines[-1].split()[1]
     assert last_user not in ("root", "0")
     assert "CLOUDFLARED_VERSION=2026.12.2" in dockerfile
+
+
+def test_db_password_has_no_default() -> None:
+    """HO-19: compose の DB パスワードは既定値を持たず :? 必須指定であること。"""
+    compose = _load_compose()
+    services = compose["services"]
+    expected = "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+
+    assert services["postgres"]["environment"]["POSTGRES_PASSWORD"] == expected
+    assert services["backup"]["environment"]["PGPASSWORD"] == expected
+    assert (
+        services["kuebiko"]["environment"]["DATABASE_URL"]
+        == f"postgresql://kuebiko:{expected}@postgres:5432/kuebiko"
+    )
+    assert (
+        services["readonly"]["environment"]["DATABASE_URL"]
+        == f"postgresql://kuebiko:{expected}@postgres:5432/kuebiko"
+    )
+    raw_text = COMPOSE_PATH.read_text(encoding="utf-8")
+    assert "POSTGRES_PASSWORD:-" not in raw_text
+
+    setup_sh = (REPO_ROOT / "scripts" / "setup.sh").read_text(encoding="utf-8")
+    assert "openssl rand -hex 24" in setup_sh
+    assert "POSTGRES_PASSWORD=" in setup_sh

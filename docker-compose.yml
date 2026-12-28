@@ -22,7 +22,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: kuebiko
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cti_local_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: kuebiko
       # initdb args: locale を設定し UTF-8 安定
       LANG: ja_JP.UTF-8
@@ -59,7 +59,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      PGPASSWORD: ${POSTGRES_PASSWORD:-cti_local_dev}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       BACKUP_RETENTION_DAYS: "14"
     volumes:
       - ./data/backups:/backups
@@ -102,7 +102,7 @@ services:
       # コンテナ再作成時にここへ補間される (設定・死活の画面統合 P3 — .env が SSoT)。
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       # PostgreSQL 接続先 (Phase Y 移行済・本番の SSoT。未設定時のみ SQLite fallback)
-      DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:-cti_local_dev}@postgres:5432/kuebiko
+      DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/kuebiko
       # Tier1 認証 (2026-08-02)。full では認証を行わないが設定画面の表示用に同じ値を渡す。
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
@@ -330,7 +330,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       READ_ONLY: "1"
-      DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:-cti_local_dev}@postgres:5432/kuebiko
+      DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/kuebiko
       # Tier1 認証 (2026-08-01)。両方セットしたときだけ Cloudflare Access 検証が有効になる。
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}

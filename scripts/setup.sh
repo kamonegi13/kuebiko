@@ -61,6 +61,18 @@ else
     echo "    .env: 存在 (上書きしません)"
 fi
 
+# --- POSTGRES_PASSWORD 自動生成 (HO-19) ---
+if [ -f "${PROJECT_ROOT}/.env" ] && ! grep -q '^POSTGRES_PASSWORD=.\+' "${PROJECT_ROOT}/.env"; then
+    if grep -q '^POSTGRES_PASSWORD=$' "${PROJECT_ROOT}/.env"; then
+        _pw="$(openssl rand -hex 24)"
+        sed -i.bak "s|^POSTGRES_PASSWORD=$|POSTGRES_PASSWORD=${_pw}|" "${PROJECT_ROOT}/.env"
+        rm -f "${PROJECT_ROOT}/.env.bak"
+    else
+        printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "${PROJECT_ROOT}/.env"
+    fi
+    echo "==> .env にランダムな POSTGRES_PASSWORD を設定しました"
+fi
+
 # --- ディレクトリ ---
 mkdir -p "${PROJECT_ROOT}/data" "${PROJECT_ROOT}/logs"
 echo "    data/ logs/: 作成"
