@@ -1081,6 +1081,16 @@ flags:
   decide_by: null
   decision: 12-25 s27det28c 切替で 1 有効化、48 時間監視を経て final 確定 (FL-08。コード既定は M1 移行 6 で揃える)
   doc: docs/article_time_contract.md T6
+- name: RECAP_IDENTIFIER_CHECK
+  code_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2027-01-31'
+  evidence_source: shadow_event:content_gate_hit
+  judge_cmd: uv run python scripts/read_content_gate_hits.py --check recap_identifier
+  decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13 (AN-13 G2)
+  doc: docs/design/coherence_1227/02_detail/analysis.md
 - name: REPROCESS_BODY_GATE
   code_default: '1'
   prod_expected: '1'

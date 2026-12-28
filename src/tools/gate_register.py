@@ -83,7 +83,7 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
         "format": "src.eventnews.draft_fixes:apply_draft_fixes",
     },
     Step.DIGEST_DEEP_DIVE: {
-        "fabricated_id": Missing("G2: recap_identifier (W-4-2-20)"),
+        "fabricated_id": "src.content_gates.generation_checks:recap_identifier_hits",
         "wrong_number": "src.digest.point_grounding:ground_points",
         "unsupported": "src.digest.point_grounding:ground_points",
         "wrong_subject": NotApplicable("週次総括の深掘り要約"),

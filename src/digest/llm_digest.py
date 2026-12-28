@@ -403,6 +403,41 @@ async def _generate_point_sections(
     # 要点ごとの裏付け関門。⚠ 出典の照合 (mismatched_citations) より前 — 取り違えた要点を先に
     # 落とさないと、本文が主語を誤った節で正しい記事の出典だけが黙って外れて誤りが隠れる。
     points = ground_points(points, sources=point_sources, apply=True)
+    # AN-13 G2: 深掘り要点の識別子を元記事の連結と比べる (RECAP_IDENTIFIER_CHECK=shadow)
+    from src.content_gates.generation_checks import SPEC_RECAP_IDENTIFIER, recap_identifier_hits
+    from src.content_gates.record import record_failure, record_hits
+    from src.content_gates.spec import check_mode
+
+    _recap_id_mode = check_mode(SPEC_RECAP_IDENTIFIER)
+    if _recap_id_mode != "0" and point_sources:
+        try:
+            _all_src = "\n".join(s.text for s in point_sources.values())
+            _kept_sections = []
+            for _si, _sec in enumerate(points.sections):
+                _kept_pts = []
+                for _pi, _pt in enumerate(_sec.points):
+                    _ref = (
+                        "\n".join(
+                            point_sources[aid].text
+                            for aid in _pt.article_ids
+                            if aid in point_sources
+                        )
+                        or _all_src
+                    )
+                    _hits = recap_identifier_hits(
+                        _pt.text, _ref, field_name=f"sections[{_si}].points[{_pi}]"
+                    )
+                    record_hits(SPEC_RECAP_IDENTIFIER, "", _hits, applied=_recap_id_mode == "1")
+                    if _recap_id_mode != "1" or not _hits:
+                        _kept_pts.append(_pt)
+                if _recap_id_mode != "1":
+                    _kept_sections.append(_sec)
+                elif _kept_pts:
+                    _kept_sections.append(_sec.model_copy(update={"points": _kept_pts}))
+            if _recap_id_mode == "1":
+                points = points.model_copy(update={"sections": _kept_sections})
+        except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
+            record_failure(SPEC_RECAP_IDENTIFIER, _exc)
     return to_recap(points, known_ids=known_ids)
 
 

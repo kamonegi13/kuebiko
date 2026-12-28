@@ -142,6 +142,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "PYTEST_CURRENT_TEST",
         "READ_ONLY",
         "RECAP_EVENT_DATE_NULL",
+        "RECAP_IDENTIFIER_CHECK",
         "RECENT_MERGE_SAMPLE_DIR",
         "REPROCESS_BODY_GATE",
         "RUN_LOGS_RETENTION_DAYS",
