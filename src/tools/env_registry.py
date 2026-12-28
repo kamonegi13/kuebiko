@@ -101,6 +101,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "JUDGMENT_COMPOSER",
         "KUEBIKO_LOCAL_CONFIG_DIR",
         "LATE_BODY_PROMOTE",
+        "LEDGER_ESCALATION_EVIDENCE",
         "LEDGER_REASSESS_HOURLY",
         "LEDGER_REASSESS_HOURLY_CAP",
         "LEDGER_REFRESH_GATE",

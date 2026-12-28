@@ -451,6 +451,53 @@ class TestFinalDelta:
         )
         assert got == "escalated"
 
+    def test_scope_expansion_without_new_support_is_not_escalated(self) -> None:
+        """CT-07 (a): 新しい支持証拠が無い場合は scope_expanded でも escalated にしない。"""
+        got = _final_delta(
+            prev=self._prev(),
+            was_dormant=False,
+            leading="organized_state_op",
+            confidence="moderate",
+            claim="c",
+            scope_expanded=True,
+            has_new_support=False,
+        )
+        assert got == "no_change"
+
+    def test_scope_expansion_with_only_old_support_is_not_escalated(self) -> None:
+        """CT-07 (a): 古い記事の supports のみで新規記事に supports が無ければ拡大しない。"""
+        from src.content_gates.ledger_escalation import has_new_support
+        from src.synthesis.grounded.estimate import EvidenceItem
+
+        ev = [
+            EvidenceItem(
+                article_id="old-1",
+                polarity="supports",
+                source_tier="tier1",
+                attribution_basis="vendor_confirmed",
+                excerpt="old",
+            ),
+            EvidenceItem(
+                article_id="new-1",
+                polarity="neutral",
+                source_tier="tier2",
+                attribution_basis="unattributed",
+                excerpt="new",
+            ),
+        ]
+        supported = has_new_support(ev, {"new-1"})
+        assert supported is False
+        got = _final_delta(
+            prev=self._prev(),
+            was_dormant=False,
+            leading="organized_state_op",
+            confidence="moderate",
+            claim="c (改訂)",
+            scope_expanded=True,
+            has_new_support=supported,
+        )
+        assert got == "claim_revised"
+
     def test_claim_text_change_is_claim_revised(self) -> None:
         got = _final_delta(
             prev=self._prev(),

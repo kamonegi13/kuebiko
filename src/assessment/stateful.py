@@ -86,6 +86,13 @@ from src.assessment.standing import (
     select_standing_reassessments,
     standing_reserve,
 )
+from src.content_gates.ledger_escalation import (
+    SPEC_LEDGER_ESCALATION,
+    escalation_evidence_hits,
+    has_new_support,
+)
+from src.content_gates.record import record_failure, record_hits
+from src.content_gates.spec import check_mode
 from src.cti.nation_gazetteer import nations_in_text
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
@@ -842,6 +849,7 @@ def _final_delta(
     claim: str,
     scope_expanded: bool,
     is_standing: bool = False,
+    has_new_support: bool = True,
 ) -> DeltaType:
     """delta 分類 (コード決定論)。基本分類の no_change を escalated/claim_revised で細分。
 
@@ -856,7 +864,7 @@ def _final_delta(
         confidence=confidence,
         was_dormant=was_dormant,
     )
-    if base == "no_change" and scope_expanded and not is_standing:
+    if base == "no_change" and scope_expanded and has_new_support and not is_standing:
         return "escalated"
     if base == "no_change" and claim.strip() != prev.claim.strip():
         return "claim_revised"
@@ -1933,6 +1941,18 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                     ),
                 )
                 j = guard.judgment
+                _esc_supported = has_new_support(j.evidence, p["new_aids"])
+                _esc_mode = check_mode(SPEC_LEDGER_ESCALATION)
+                _delta_without_check = _final_delta(
+                    prev=prev,
+                    was_dormant=bool(p["was_dormant"]),
+                    leading=j.leading_hypothesis,
+                    confidence=j.confidence,
+                    claim=j.claim,
+                    scope_expanded=bool(p["scope_expanded"]),
+                    is_standing=bool(p["standing"]),
+                    has_new_support=True,
+                )
                 delta = _final_delta(
                     prev=prev,
                     was_dormant=bool(p["was_dormant"]),
@@ -1941,7 +1961,24 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                     claim=j.claim,
                     scope_expanded=bool(p["scope_expanded"]),
                     is_standing=bool(p["standing"]),
+                    has_new_support=_esc_supported or _esc_mode != "1",
                 )
+                if _esc_mode != "0" and _delta_without_check == "escalated" and not _esc_supported:
+                    try:
+                        _esc_hits = escalation_evidence_hits(
+                            _delta_without_check,
+                            j.evidence,
+                            p["new_aids"],
+                            after_delta=delta,
+                        )
+                        record_hits(
+                            SPEC_LEDGER_ESCALATION,
+                            sid,
+                            _esc_hits,
+                            applied=_esc_mode == "1",
+                        )
+                    except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
+                        record_failure(SPEC_LEDGER_ESCALATION, _exc)
                 note = _delta_note(prev, j, delta)
                 for extra in (hold_note, *guard.notes):
                     if extra:
