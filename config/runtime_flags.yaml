@@ -334,6 +334,16 @@ flags:
   judge_cmd: uv run python scripts/read_content_gate_hits.py --check event_count_supersede
   decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13
   doc: docs/design/coherence_1227/02_detail/content.md
+- name: EVENTNEWS_COVERAGE_REWRITE
+  code_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: judging
+  decide_by: '2027-01-31'
+  evidence_source: table:event_draft_rejects
+  judge_cmd: 'manual: docs/replay_prereg/v05_v19_rewrite.md'
+  decision: 'IN-05: 0 のとき識別子の抜けだけでは全文を書き直さず eventnews_coverage_missing に記録する (V05 判定待ち)'
+  doc: docs/design/coherence_1227/02_detail/inducement.md
 - name: EVENTNEWS_ENTITY_GATE
   code_default: shadow
   prod_expected: shadow

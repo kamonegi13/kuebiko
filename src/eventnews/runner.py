@@ -46,6 +46,7 @@ from src.eventnews.tail_gate import looks_truncated, tail_all_empty
 from src.logging_config import get_logger
 from src.ops.generation_inputs import record_sent
 from src.storage.repo_eventnews import EventNewsMixin
+from src.tools import env
 from src.tools.identifier_catalog import IdentifierCatalog
 from src.tools.llm_client import LLMClient, LLMError
 from src.tools.model_tiers import Step
@@ -198,19 +199,27 @@ def _rewrite_hints(
     missing = identifier_gate.missing_important_identifiers(gate.draft, catalog)
     if missing:
         shown = missing[:_COVERAGE_HINT_MAX]
-        _log.warning(
-            "eventnews_coverage_rewrite",
-            item_id=item_id,
-            missing=len(missing),
-            tokens=[token for token, _, _ in shown],
-        )
-        hints.append(
-            "前回の出力には、識別子カタログにある**重要な値**が含まれていなかった: "
-            + " / ".join(f"{{{token}}} ({kind}: {raw})" for token, raw, kind in shown)
-            + "。**事象に関連するものは本文の適切な節に `{In}` 参照で含める**。"
-            "関連しない値 (別件の列挙等) は含めなくてよい。"
-            "他の内容の質は保ったまま書き直すこと。"
-        )
+        if env.flag("EVENTNEWS_COVERAGE_REWRITE", "1") == "1":
+            _log.warning(
+                "eventnews_coverage_rewrite",
+                item_id=item_id,
+                missing=len(missing),
+                tokens=[token for token, _, _ in shown],
+            )
+            hints.append(
+                "前回の出力には、識別子カタログにある**重要な値**が含まれていなかった: "
+                + " / ".join(f"{{{token}}} ({kind}: {raw})" for token, raw, kind in shown)
+                + "。**事象に関連するものは本文の適切な節に `{In}` 参照で含める**。"
+                "関連しない値 (別件の列挙等) は含めなくてよい。"
+                "他の内容の質は保ったまま書き直すこと。"
+            )
+        else:
+            _log.info(
+                "eventnews_coverage_missing",
+                item_id=item_id,
+                missing=len(missing),
+                tokens=[token for token, _, _ in shown],
+            )
     # 取り違え (長い識別子の 1 文字違い) を直したら記録する。⚠ 黙って直すと
     # 「モデルが識別子を壊している」という事実そのものが観測から消える (2026-09-19)。
     repaired = gate.stats.literal_repaired if gate.stats else 0

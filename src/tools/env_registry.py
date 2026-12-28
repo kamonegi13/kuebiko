@@ -44,6 +44,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "EVENTNEWS_CAVEAT_ASOF",
         "EVENTNEWS_CONFLICT_ROWS",
         "EVENTNEWS_COUNT_SUPERSEDE",
+        "EVENTNEWS_COVERAGE_REWRITE",
         "EVENTNEWS_ENTITY_GATE",
         "EVENTNEWS_HOURLY",
         "EVENTNEWS_MERGE",
