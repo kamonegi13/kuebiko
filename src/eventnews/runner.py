@@ -182,6 +182,30 @@ _VERBATIM_HINT = """前回の出力には、原文の文をほぼそのまま写
 #: 書き直しで指摘する不足識別子の上限 (一括列挙の記事で暴発させない)。
 _COVERAGE_HINT_MAX = 8
 
+#: IN-14: drop_first モードで草稿をそのまま採用するために残すべき最小事実行数。
+MIN_ROWS_AFTER_DROP = 5
+
+
+def keep_draft(before_rows: int, after_rows: int) -> bool:
+    """落とした後も 5 行以上残るか、草稿がもともと 5 行未満で 1 行も落ちていない (IN-14)。"""
+    return after_rows >= MIN_ROWS_AFTER_DROP or after_rows == before_rows
+
+
+def _hint_reasons(hints: Sequence[str]) -> list[str]:
+    reasons: list[str] = []
+    for h in hints:
+        if "識別子カタログ" in h:
+            reasons.append("coverage")
+        elif "原文の表現" in h:
+            reasons.append("verbatim")
+        elif "数値・日付" in h:
+            reasons.append("unsupported")
+        elif "重複" in h:
+            reasons.append("duplicate")
+        else:
+            reasons.append("other")
+    return reasons
+
 
 def _rewrite_hints(
     gate: GateResult,
@@ -449,47 +473,75 @@ async def _generate_version(
         hints.extend(content_checks.before_rewrite(gate, dated, item.snapshot.item_id))
         rejected_json = draft.model_dump_json() if hints else None  # DPO の rejected 側
         if hints:
-            with capture_sent() as retry_captured:
-                rewritten = await gen.generate_draft(
-                    selected, allowed, llm, rewrite_hint="\n".join(hints)
-                )
-            if rewrite_regressed(before=draft, after=rewritten):
-                # ⭐ 元を残す。DPO の対も作らない — どちらも「通った版」ではないので、
-                #    選好対にすると関門違反を正例として教えることになる。
-                _log.warning(
-                    "eventnews_rewrite_regressed",
-                    item_id=item.snapshot.item_id,
-                    facts_before=len(draft.facts),
-                    facts_after=len(rewritten.facts),
-                )
-                rejected_json = None
-            else:
-                draft = rewritten
-                sent_prompts.extend(retry_captured)
-            gate = identifier_gate.verify_draft(draft, selected)
-            gate = _drop_transcribed_lines(gate, bodies, item.snapshot.item_id)
-            if not gate.draft.facts:
-                _log.warning("eventnews_verbatim_blocked", item_id=item.snapshot.item_id)
-                record_sent(
-                    sent=sent_prompts,
-                    product_kind="eventnews",
-                    product_id=f"{item.snapshot.item_id}:blocked",
-                    step="eventnews",
-                    repo=repo,
-                    input_data=lambda: _generation_input_data(item, selected, 0, _prompt_version()),
-                )
-                return None, None
-            gate = _drop_unsupported_lines(gate, texts, item.snapshot.item_id)
-            gate = content_checks.after_rewrite(gate, dated, item.snapshot.item_id)
-            still = identifier_gate.missing_important_identifiers(gate.draft, catalog)
-            if still:
-                # 書き直しても残った分は観測のみ (該当識別子が本当に別件のこともある)
-                _log.info(
-                    "eventnews_coverage_missing",
-                    item_id=item.snapshot.item_id,
-                    missing=len(still),
-                    tokens=[token for token, _, _ in still[:8]],
-                )
+            use_drop_first = env.flag("EVENTNEWS_REWRITE_MODE", "always") == "drop_first"
+            kept_without_rewrite = False
+            if use_drop_first:
+                before_rows = len(gate.draft.facts)
+                candidate = _drop_transcribed_lines(gate, bodies, item.snapshot.item_id)
+                candidate = _drop_unsupported_lines(candidate, texts, item.snapshot.item_id)
+                after_rows = len(candidate.draft.facts)
+                if after_rows > 0 and keep_draft(before_rows, after_rows):
+                    gate = content_checks.after_rewrite(candidate, dated, item.snapshot.item_id)
+                    rejected_json = None
+                    kept_without_rewrite = True
+                    _log.info(
+                        "eventnews_draft_kept",
+                        item_id=item.snapshot.item_id,
+                        reasons=_hint_reasons(hints),
+                        dropped=before_rows - after_rows,
+                    )
+                    still = identifier_gate.missing_important_identifiers(gate.draft, catalog)
+                    if still:
+                        _log.info(
+                            "eventnews_coverage_missing",
+                            item_id=item.snapshot.item_id,
+                            missing=len(still),
+                            tokens=[token for token, _, _ in still[:8]],
+                        )
+            if not kept_without_rewrite:
+                with capture_sent() as retry_captured:
+                    rewritten = await gen.generate_draft(
+                        selected, allowed, llm, rewrite_hint="\n".join(hints)
+                    )
+                if rewrite_regressed(before=draft, after=rewritten):
+                    # ⭐ 元を残す。DPO の対も作らない — どちらも「通った版」ではないので、
+                    #    選好対にすると関門違反を正例として教えることになる。
+                    _log.warning(
+                        "eventnews_rewrite_regressed",
+                        item_id=item.snapshot.item_id,
+                        facts_before=len(draft.facts),
+                        facts_after=len(rewritten.facts),
+                    )
+                    rejected_json = None
+                else:
+                    draft = rewritten
+                    sent_prompts.extend(retry_captured)
+                gate = identifier_gate.verify_draft(draft, selected)
+                gate = _drop_transcribed_lines(gate, bodies, item.snapshot.item_id)
+                if not gate.draft.facts:
+                    _log.warning("eventnews_verbatim_blocked", item_id=item.snapshot.item_id)
+                    record_sent(
+                        sent=sent_prompts,
+                        product_kind="eventnews",
+                        product_id=f"{item.snapshot.item_id}:blocked",
+                        step="eventnews",
+                        repo=repo,
+                        input_data=lambda: _generation_input_data(
+                            item, selected, 0, _prompt_version()
+                        ),
+                    )
+                    return None, None
+                gate = _drop_unsupported_lines(gate, texts, item.snapshot.item_id)
+                gate = content_checks.after_rewrite(gate, dated, item.snapshot.item_id)
+                still = identifier_gate.missing_important_identifiers(gate.draft, catalog)
+                if still:
+                    # 書き直しても残った分は観測のみ (該当識別子が本当に別件のこともある)
+                    _log.info(
+                        "eventnews_coverage_missing",
+                        item_id=item.snapshot.item_id,
+                        missing=len(still),
+                        tokens=[token for token, _, _ in still[:8]],
+                    )
     except LLMError as exc:
         _log.warning("eventnews_generation_failed", item_id=item.snapshot.item_id, error=str(exc))
         if "sent_prompts" in locals() and sent_prompts:

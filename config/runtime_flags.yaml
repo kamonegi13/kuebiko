@@ -440,6 +440,16 @@ flags:
   doc: CLAUDE.md §7 (10-12)
   evidence_source: table:org_identity_pairs
   judge_cmd: 'manual: docs/replay_prereg/org_identity_s26_eval.md'
+- name: EVENTNEWS_REWRITE_MODE
+  code_default: always
+  prod_expected: always
+  values: always|drop_first
+  state: judging
+  decide_by: '2027-01-31'
+  evidence_source: table:event_draft_rejects
+  judge_cmd: 'manual: docs/replay_prereg/v05_v19_rewrite.md'
+  decision: 'IN-14: drop_first で草稿から悪い行だけ外し 5 行以上残れば書き直さない (V19 判定待ち)'
+  doc: docs/design/coherence_1227/02_detail/inducement.md
 - name: EVENTNEWS_SPLIT_DISCREPANCY
   code_default: '1'
   prod_expected: '1'
