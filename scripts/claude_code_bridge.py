@@ -380,9 +380,10 @@ async def health() -> dict[str, Any]:
         "auth": {
             "token_set": bool(token),
             "mode": "token" if token else "cli-default",
-            # 共有 .env が読めているか。読めていないのに token_set=false のときは
-            # 「未設定」ではなく **mount が切れている** 疑いが濃い。
+            # 共有 .env / token file が読めているか。読めていないのに token_set=false のときは
+            # 「未設定」ではなく mount 切断や同期失敗の疑いが濃い (HO-05)。
             "env_file_error": _ENV_FILE_ERROR.get("reason", ""),
+            "token_file_error": _TOKEN_FILE_ERROR.get("reason", ""),
         },
         # サブスク消費の自己観測 (5h 窓 = レート律速の単位 / 今日 / 7日)
         "usage": summarize_usage(_usage_records, time.time()),

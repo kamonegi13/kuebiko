@@ -7,13 +7,20 @@ UI の死活タブから利用される。各チェックは独立で、失敗�
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Literal
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict
 
 from src.config_loader import AppConfig
 from src.logging_config import get_logger
+
+if TYPE_CHECKING:
+    from src.ops.findings import Finding
+    from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
 
@@ -186,6 +193,41 @@ async def check_tier_model(config: AppConfig, tier: Any, role: str) -> HealthChe
     return await check_ollama_model(config.ollama_base_url, ref, role=role)
 
 
+def _app_has_claude_oauth_token(env_path: Path = Path(".env")) -> bool:
+    """app 側 (環境変数または .env) に CLAUDE_CODE_OAUTH_TOKEN が設定されているか。"""
+    if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip():
+        return True
+    try:
+        from src.ui.services.env_editor import parse_env
+
+        if env_path.is_file():
+            raw = env_path.read_text(encoding="utf-8")
+            return bool(parse_env(raw).get("CLAUDE_CODE_OAUTH_TOKEN", "").strip())
+    except OSError:
+        return False
+    return False
+
+
+def bridge_token_unavailable_reason(
+    payload: dict[str, Any],
+    *,
+    app_has_token: bool,
+) -> str:
+    """bridge `/health` 応答から認証 token 読取異常の理由を返す (正常時は空文字、HO-05)。"""
+    auth = payload.get("auth")
+    if not isinstance(auth, dict):
+        return ""
+    tok_err = str(auth.get("token_file_error") or "").strip()
+    if tok_err:
+        return f"token_file_error: {tok_err}"
+    env_err = str(auth.get("env_file_error") or "").strip()
+    if env_err:
+        return f"env_file_error: {env_err}"
+    if app_has_token and not bool(auth.get("token_set")):
+        return "app_token_present_but_bridge_unset"
+    return ""
+
+
 async def _check_claude_code_bridge(config: AppConfig, ref: str, role: str) -> HealthCheck:
     name = f"llm_{role}"
     try:
@@ -193,6 +235,16 @@ async def _check_claude_code_bridge(config: AppConfig, ref: str, role: str) -> H
             resp = await client.get(f"{config.claude_code_bridge_url.rstrip('/')}/health")
         payload = resp.json() if resp.status_code == 200 else {}
         if payload.get("ok"):
+            reason = bridge_token_unavailable_reason(
+                payload,
+                app_has_token=_app_has_claude_oauth_token(),
+            )
+            if reason:
+                return HealthCheck(
+                    name=name,
+                    status="warning",
+                    detail=f"{ref}: 橋渡し側が認証の token を読めません",
+                )
             return HealthCheck(name=name, status="ok", detail=f"{ref} (外部LLM接続 稼働)")
         detail = str(payload.get("detail") or f"HTTP {resp.status_code}")[:120]
         return HealthCheck(
@@ -206,6 +258,52 @@ async def _check_claude_code_bridge(config: AppConfig, ref: str, role: str) -> H
             status="warning",
             detail=f"{ref}: 外部LLM接続停止 ({type(e).__name__}) — ローカル既定へ自動切替中",
         )
+
+
+def check_bridge_token(
+    repo: RunHistoryRepository,
+    now: datetime,
+    *,
+    bridge_url: str | None = None,
+    env_path: Path = Path(".env"),
+) -> list[Finding] | None:
+    """M3 監視: claude-bridge が認証 token を読めない場合に ``bridge.token_unavailable`` を出す。"""
+    del repo, now
+    from src.ops.findings import Finding
+    from src.tools.model_tiers import Tier, resolve_tier_model
+
+    app_has_token = _app_has_claude_oauth_token(env_path)
+    uses_bridge = any(
+        resolve_tier_model(t).startswith("claudecode:")
+        for t in (Tier.FAST, Tier.NARRATIVE, Tier.REASONING, Tier.DIALOG)
+    )
+    if not app_has_token and not uses_bridge:
+        return []
+    url = (
+        bridge_url
+        or os.environ.get("CLAUDE_CODE_BRIDGE_URL", "").strip()
+        or "http://claude-bridge:8010"
+    )
+    try:
+        resp = httpx.get(f"{url.rstrip('/')}/health", timeout=3.0)
+        if resp.status_code != 200:
+            return None
+        payload = resp.json()
+    except Exception:  # noqa: BLE001 — 到達不能は判定保留 (別経路で検知)
+        return None
+    if not isinstance(payload, dict) or not payload.get("ok"):
+        return None
+    reason = bridge_token_unavailable_reason(payload, app_has_token=app_has_token)
+    if not reason:
+        return []
+    return [
+        Finding(
+            key="bridge.token_unavailable",
+            severity="warn",
+            title="claude-bridge が認証の token を読めません",
+            detail={"reason": reason[:160]},
+        )
+    ]
 
 
 async def _check_anthropic_api(config: AppConfig, ref: str, role: str) -> HealthCheck:

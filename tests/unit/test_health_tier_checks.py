@@ -82,3 +82,94 @@ class TestTierHealthDispatch:
         # Ollama 到達不可 → 従来どおり error (ローカルはフォールバックが無い真の障害)
         assert hc.status == "error"
         assert hc.name == "ollama_reasoning"
+
+    @pytest.mark.asyncio
+    async def test_bridge_warns_when_token_unreadable(
+        self, _clean_cache: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+    ) -> None:
+        from datetime import UTC, datetime
+        from typing import cast
+
+        import httpx
+
+        import src.tools.model_tiers as mt
+        from src.ops.finding_runner import MONITORS
+        from src.storage.run_history import RunHistoryRepository
+        from src.ui.services import health as health_mod
+
+        monkeypatch.setattr(mt, "resolve_tier_model", lambda tier, **kw: "claudecode:sonnet")
+        monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+
+        payload_box: dict[str, Any] = {
+            "ok": True,
+            "auth": {
+                "token_set": False,
+                "mode": "cli-default",
+                "env_file_error": "",
+                "token_file_error": "FileNotFoundError: missing",
+            },
+        }
+
+        class _FakeResp:
+            status_code = 200
+
+            def json(self) -> dict[str, Any]:
+                return payload_box
+
+        class _FakeAsyncClient:
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                pass
+
+            async def __aenter__(self) -> _FakeAsyncClient:
+                return self
+
+            async def __aexit__(self, *args: Any) -> None:
+                return None
+
+            async def get(self, url: str) -> _FakeResp:
+                return _FakeResp()
+
+        monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+        monkeypatch.setattr(httpx, "get", lambda url, timeout=3.0: _FakeResp())
+
+        # 1. token_file_error あり -> warning + 指定 detail
+        hc = await check_tier_model(_cfg(), Tier.DIALOG, "dialog")
+        assert hc.status == "warning"
+        assert hc.detail == "claudecode:sonnet: 橋渡し側が認証の token を読めません"
+
+        # 2. app 側に token があるのに token_set=False -> warning + M3 所見
+        payload_box["auth"] = {
+            "token_set": False,
+            "mode": "cli-default",
+            "env_file_error": "",
+            "token_file_error": "",
+        }
+        monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-test")
+        hc2 = await check_tier_model(_cfg(), Tier.DIALOG, "dialog")
+        assert hc2.status == "warning"
+        assert hc2.detail == "claudecode:sonnet: 橋渡し側が認証の token を読めません"
+
+        dummy_repo = cast(RunHistoryRepository, None)
+        findings = health_mod.check_bridge_token(
+            dummy_repo,
+            datetime.now(UTC),
+            bridge_url="http://127.0.0.1:8010",
+            env_path=tmp_path / ".env",
+        )
+        assert findings is not None
+        assert len(findings) == 1
+        assert findings[0].key == "bridge.token_unavailable"
+        assert findings[0].severity == "warn"
+        assert any(m.name == "bridge" for m in MONITORS)
+
+        # 3. token_set=True かつエラー無し -> ok、所見空
+        payload_box["auth"]["token_set"] = True
+        hc3 = await check_tier_model(_cfg(), Tier.DIALOG, "dialog")
+        assert hc3.status == "ok"
+        findings_ok = health_mod.check_bridge_token(
+            dummy_repo,
+            datetime.now(UTC),
+            bridge_url="http://127.0.0.1:8010",
+            env_path=tmp_path / ".env",
+        )
+        assert findings_ok == []

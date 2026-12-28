@@ -113,6 +113,12 @@ def _check_content_gates(repo: RunHistoryRepository, now: datetime) -> list[Find
     return check_content_gates(repo, now)
 
 
+def _check_bridge(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ui.services.health import check_bridge_token
+
+    return check_bridge_token(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -133,6 +139,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="sameness", check=_check_sameness),
     Monitor(name="delivery", check=_check_delivery),
     Monitor(name="content_gates", check=_check_content_gates),
+    Monitor(name="bridge", check=_check_bridge),
 )
 
 
