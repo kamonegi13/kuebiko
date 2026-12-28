@@ -1092,7 +1092,8 @@ def create_app() -> FastAPI:
     app.include_router(articles_feed_api)
     app.include_router(notes_api)
     app.include_router(vocabularies_api)
-    app.include_router(ws_router)
+    if not READ_ONLY_FLAG:
+        app.include_router(ws_router)
 
     # React SPA built artifact (frontend/dist) を /app 配下で serve。
     # client-side routing (pathname-based) のため、/app/* の任意 path で

@@ -637,3 +637,14 @@ def test_health_findings_writes_are_local_only(access_client: TestClient) -> Non
     ):
         res = access_client.post(path, json=payload, headers=_auth())
         assert res.status_code == 403
+
+
+def test_websocket_is_not_served_on_readonly(read_only_client: TestClient) -> None:
+    """SF-22: READ_ONLY=1 の instance では /ws/v1/events を登録しない。"""
+    from starlette.websockets import WebSocketDisconnect
+
+    with (
+        pytest.raises((WebSocketDisconnect, Exception)),
+        read_only_client.websocket_connect("/ws/v1/events"),
+    ):
+        pass
