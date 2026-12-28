@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from scripts.build_sft_teacher_detect import (
+from scripts.training.build_sft_teacher_detect import (
     EVAL_HOLDOUT_DAYS,
     RecordingClient,
     plan_days,

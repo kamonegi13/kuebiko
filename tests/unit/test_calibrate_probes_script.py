@@ -17,7 +17,9 @@ def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
 
 
-_PATH = Path(__file__).resolve().parents[2] / "scripts" / "calibrate_probes.py"
+_PATH = (
+    Path(__file__).resolve().parents[2] / "scripts" / "archive" / "research" / "calibrate_probes.py"
+)
 
 
 @pytest.fixture(name="cp")

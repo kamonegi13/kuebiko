@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from scripts.purge_llm_ioc_noise import is_noise, select_targets
+from scripts.archive.purge_llm_ioc_noise import is_noise, select_targets
 
 
 def test_is_noise_matches_ingest_gate() -> None:

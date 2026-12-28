@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from scripts.build_sft_teacher_synthesis import (
+from scripts.training.build_sft_teacher_synthesis import (
     Window,
     _done_keys,
     _oversize_path,
@@ -131,7 +131,7 @@ def test_accept_completion_reasons(completion: str, expected: str | None) -> Non
 def test_subsample_estimate_keeps_subset_and_filters_relations() -> None:
     from datetime import UTC, datetime
 
-    from scripts.build_sft_teacher_synthesis import subsample_estimate
+    from scripts.training.build_sft_teacher_synthesis import subsample_estimate
     from src.synthesis.grounded.estimate import Estimate, KeyJudgment
 
     def j(i: int) -> KeyJudgment:
@@ -168,7 +168,7 @@ def test_subsample_estimate_keeps_subset_and_filters_relations() -> None:
 def test_subsample_keeps_minimum_judgments() -> None:
     from datetime import UTC, datetime
 
-    from scripts.build_sft_teacher_synthesis import subsample_estimate
+    from scripts.training.build_sft_teacher_synthesis import subsample_estimate
     from src.synthesis.grounded.estimate import Estimate, KeyJudgment
 
     js = tuple(

@@ -140,6 +140,7 @@ def test_sft_gate_checks_subject_on_v8_prompts() -> None:
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "training"))
     import sft_gate_n20_schemas as n20
 
     v8 = conv.v8_prompt(_v7_user())

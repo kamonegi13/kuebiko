@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "archive" / "research"))
 
 from summarizer_diff_contract import (  # noqa: E402
     EXPECTED_DELETIONS,

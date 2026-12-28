@@ -105,7 +105,7 @@ def test_measure_severity_smoke_on_synthetic_items(tmp_path: Path) -> None:
 
     from src.cti import severity_c as sc
 
-    measure: Any = importlib.import_module("scripts.s_switch_measure")
+    measure: Any = importlib.import_module("scripts.training.s_switch_measure")
     rng = np.random.default_rng(0)
     items, probes = [], []
     for i in range(60):

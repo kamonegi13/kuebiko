@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from scripts.analyze_detect_goldset import EventRow, fold_events, held_out_days, report
+from scripts.archive.research.analyze_detect_goldset import (
+    EventRow,
+    fold_events,
+    held_out_days,
+    report,
+)
 
 
 def _g(

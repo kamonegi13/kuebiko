@@ -14,6 +14,7 @@ import pytest
 _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(_SCRIPTS / "gpu_window"))
 sys.path.insert(0, str(_SCRIPTS))
+sys.path.insert(0, str(_SCRIPTS / "archive" / "research"))
 
 import build_pair_input as bpi  # noqa: E402
 import day0_triage as d0  # noqa: E402

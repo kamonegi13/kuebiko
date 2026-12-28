@@ -2,9 +2,7 @@
 # RP-14 (段 5) でアーカイブ/削除する前の旧評価・監査スクリプトのみ許容する。
 scripts/gpu_window/grok_link_arms.py:src.pipeline.briefing._ensure_grounded_summary  # RP-14 整理対象 (旧 grok 実験アーム、2027-02-01 まで)
 scripts/gpu_window/grok_link_arms.py:src.pipeline.briefing._grounding_reasons  # RP-14 整理対象 (旧 grok 実験アーム、2027-02-01 まで)
-scripts/graphrag_ach_compare.py:src.spotlight.graph_context.RELATION_DAYS  # RP-14 移動前の旧比較スクリプト (2027-02-01 まで)
 scripts/judge_hostile_framing.py:src.tools.summary_schema  # RP-14 移動前の旧評価スクリプト (2027-02-01 まで)
-scripts/ledger_assign_fixes_replay.py:src.assessment.dup_rescue  # RP-14 移動前の旧再生スクリプト (2027-02-01 まで)
 scripts/s26_audit/full_aux_carry_common.py:src.cti.translation_untranslated  # RP-14 移動前の s26 監査スクリプト (2027-02-01 まで)
 scripts/s26_audit/summary_full/det.py:src.cti.translation_untranslated  # RP-14 移動前の s26 監査スクリプト (2027-02-01 まで)
 scripts/s26_audit/summary_full/finalize.py:src.cti.translation_untranslated  # RP-14 移動前の s26 監査スクリプト (2027-02-01 まで)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from scripts.keyfact_lib import (
+from scripts.archive.research.keyfact_lib import (
     Judgment,
     KeyFact,
     mcnemar_p,

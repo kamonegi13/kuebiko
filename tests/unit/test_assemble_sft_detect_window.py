@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scripts.assemble_sft_dataset import DETECT_EVAL_WINDOW, _day_range, _load_pairs
+from scripts.training.assemble_sft_dataset import DETECT_EVAL_WINDOW, _day_range, _load_pairs
 
 
 def _write(path: Path, rows: list[dict[str, str]]) -> None:

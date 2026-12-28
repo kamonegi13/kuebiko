@@ -545,7 +545,7 @@ tables:
     readers:
     - scripts/show_pair_shadow.py::main
     - scripts/pair_shift_report.py::_ROWS_SQL
-    - scripts/pair_same_input_control.py::fetch_shadow_features
+    - scripts/archive/research/pair_same_input_control.py::fetch_shadow_features
     reader_scope: scripts
   f1_selections:
     purpose: prod
@@ -1043,8 +1043,8 @@ tables:
     writers:
     - src/assessment/situation_store.py::SituationStore.log_detection
     readers:
-    - scripts/purge_replay_revisions.py::_COUNTS
-    - scripts/purge_replay_revisions.py::apply
+    - scripts/archive/purge_replay_revisions.py::_COUNTS
+    - scripts/archive/purge_replay_revisions.py::apply
     reader_scope: scripts
   situation_evidence:
     purpose: prod

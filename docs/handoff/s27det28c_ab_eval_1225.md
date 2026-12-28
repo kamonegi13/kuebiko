@@ -6,7 +6,7 @@
 - **対象**: `kuebiko-sft:s26r` vs `kuebiko-sft:s27det28c`（`057cdf7cd9c8`、`27 GB`、`int8`）
 - **条件**: 本番経路（`OllamaClient` + `TaskPrefixClient` + `format=<schema>` + `think=False`）。`article_summary` は `s26r=v8r4` vs `s27=v8r8 rev3`、`pir_daily_focus` は `v6.2` vs `v6.3`。
 - **評価データ**: `data/eval/s27_eval_1224/`（`fresh_1220_24` 70 対 + `valid_heldout` 144 対 = **214 対**、全 17 課題）
-- **Opus 盲検審査**: [judge_ab_opus.py](../../scripts/judge_ab_opus.py)（ホスト bridge `http://127.0.0.1:8010`、`claude-opus-5-6` / `high`、A/B ランダム入替、`ok: 214`, `refused: 0`、位置偏りなし: A 68 / B 72）
+- **Opus 盲検審査**: [judge_ab_opus.py](../../scripts/archive/research/judge_ab_opus.py)（ホスト bridge `http://127.0.0.1:8010`、`claude-opus-5-6` / `high`、A/B ランダム入替、`ok: 214`, `refused: 0`、位置偏りなし: A 68 / B 72）
 - **総合判断**: **再学習判断は `dedup_judge` の実害確認の結果を受けて更新済み（末尾 §7 参照）**。全体では `s27det28c` **87 勝** / `s26r` 53 勝 / 引分 74（重大差 `major`: **`38 : 8`**）。**§7 の訂正のとおり、速度差は GPU 競合由来・中国語題名 2 件は本番 `TITLE_ZH_RETRY=1` 対象・`@gemma4` `gate` 全滅は比較設計由来**だったが、**`dedup_judge` の `unclear` 0/4 崩壊は本番 Recall 直撃リスク（月 1,069 回呼出・救済 834 件/月）と判明**した。
 
 ---

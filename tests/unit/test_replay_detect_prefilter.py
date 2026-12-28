@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from scripts.replay_detect_prefilter import narrow, score_arm
+from scripts.training.replay_detect_prefilter import narrow, score_arm
 from src.synthesis.grounded.detect_features import DetectArticle
 from src.synthesis.grounded.incremental import DetectedClaim, DetectResult
 
@@ -65,7 +65,7 @@ def test_score_arm_counts_articles_by_judge_label() -> None:
 
 def test_select_arm_ranks_before_truncating() -> None:
     """ML 選定腕は「並べ替えてから切る」— 逆だと ML の順位を使っていないことになる。"""
-    from scripts.replay_detect_prefilter import rank_by_score
+    from scripts.training.replay_detect_prefilter import rank_by_score
 
     pool = [{"article_id": a} for a in ("low", "mid", "high")]
     scores = {"low": 0.1, "mid": 0.5, "high": 0.9}

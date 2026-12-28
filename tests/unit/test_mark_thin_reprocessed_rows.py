@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.mark_thin_reprocessed_rows import (
+from scripts.archive.mark_thin_reprocessed_rows import (
     EXCLUDED_REASON,
     apply_mark,
     select_targets,

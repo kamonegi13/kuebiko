@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from scripts.eval_eventnews_entity_gate import main, match_quote, opus_heavy, score
+from scripts.archive.research.eval_eventnews_entity_gate import main, match_quote, opus_heavy, score
 
 LINES = [("facts", 0, "Acme Corp が侵害を公表した。"), ("facts", 1, "Globex が停止した。")]
 

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from scripts.migrate_event_to_standing import draft_of, load_plan, plan_report
+from scripts.archive.migrate_event_to_standing import draft_of, load_plan, plan_report
 
 
 class _FakeStore:

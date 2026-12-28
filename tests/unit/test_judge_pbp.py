@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.judge_eventnews_pbp import mcnemar_p, verified_violations
+from scripts.archive.research.judge_eventnews_pbp import mcnemar_p, verified_violations
 
 
 class _V:

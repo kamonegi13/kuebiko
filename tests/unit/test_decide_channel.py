@@ -32,7 +32,7 @@ from src.pipeline.summary import SummaryOutput
 from src.tools.article_model import Article
 from src.tools.discord_publisher import BriefingMessage
 
-_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "m3b_routing_replay.py"
+_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "archive" / "m3b_routing_replay.py"
 _SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 
 

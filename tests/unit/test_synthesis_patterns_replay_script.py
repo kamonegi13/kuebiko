@@ -15,7 +15,13 @@ from src.storage.records import StatusSynthesisRecord
 from src.synthesis.grounded.estimate import estimate_to_dict
 from tests.unit.n20_t5_fixtures import BASE_TS, estimate
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "synthesis_patterns_replay.py"
+SCRIPT = (
+    Path(__file__).resolve().parents[2]
+    / "scripts"
+    / "archive"
+    / "research"
+    / "synthesis_patterns_replay.py"
+)
 
 
 @pytest.fixture(scope="module")

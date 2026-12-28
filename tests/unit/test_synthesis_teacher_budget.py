@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "training"))
 
 import build_sft_teacher_synthesis as harvest_mod  # noqa: E402
 from build_sft_teacher_synthesis import (  # noqa: E402

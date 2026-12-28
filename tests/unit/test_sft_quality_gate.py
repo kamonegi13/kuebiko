@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "training"))
 import sft_quality_gate as gate  # noqa: E402
 
 SUMMARY_BODY = "Attackers exploited CVE-2026-1111 at Example Corp. See https://example.test/a"

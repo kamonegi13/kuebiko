@@ -489,7 +489,7 @@ def cmd_measure(args: argparse.Namespace) -> int:
     開設の件数 (審判が要る) は None のまま = gate が未測定として止め、測り方を表示する。
     """
     # sklearn が要るので遅延 import (plan/gate/relabel は不要)
-    sm: Any = importlib.import_module("scripts.s_switch_measure")
+    sm: Any = importlib.import_module("scripts.training.s_switch_measure")
 
     paths = staging_paths(args.s)
     if args.axes_file:

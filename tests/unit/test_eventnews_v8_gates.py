@@ -226,7 +226,7 @@ def _sft_gate() -> object:
     scripts = Path(__file__).resolve().parents[2] / "scripts"
     sys.path.insert(0, str(scripts))
     spec = importlib.util.spec_from_file_location(
-        "sft_gate_n20_schemas", scripts / "sft_gate_n20_schemas.py"
+        "sft_gate_n20_schemas", scripts / "training" / "sft_gate_n20_schemas.py"
     )
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)

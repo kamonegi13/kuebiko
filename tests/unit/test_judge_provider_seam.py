@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.judge_eventnews_pairwise import build_judge_client
+from scripts.archive.research.judge_eventnews_pairwise import build_judge_client
 
 
 def test_default_is_the_external_bridge() -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.eval_ctibench import extract_ids, extract_letter, micro_f1
+from scripts.archive.research.eval_ctibench import extract_ids, extract_letter, micro_f1
 
 
 def test_extract_ids_reads_only_the_final_line_and_folds_subtechniques() -> None:
@@ -30,7 +30,7 @@ async def test_ask_all_keeps_input_order_and_caps_concurrency(
     """並列化 (2026-09-27) しても応答は入力と同じ順。同時実行は上限を超えない。"""
     import asyncio
 
-    import scripts.eval_ctibench as m
+    import scripts.archive.research.eval_ctibench as m
 
     running = 0
     peak = 0

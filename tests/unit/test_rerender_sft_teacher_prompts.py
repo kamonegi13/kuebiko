@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from scripts.rerender_sft_teacher_prompts import rerender_rows
+from scripts.training.rerender_sft_teacher_prompts import rerender_rows
 
 
 def test_rerender_swaps_prompt_and_reassigns_by_pair_budget() -> None:

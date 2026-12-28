@@ -149,7 +149,8 @@ def test_backfill_script_absolutizes_only_ransomware_live_rows(tmp_path: Path) -
 
     spec = importlib.util.spec_from_file_location(
         "bf_rl",
-        Path(__file__).resolve().parents[2] / "scripts/backfill_ransomware_relative_urls.py",
+        Path(__file__).resolve().parents[2]
+        / "scripts/archive/backfill_ransomware_relative_urls.py",
     )
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from scripts.backfill_publication_event_basis import render_preview, select_targets
+from scripts.archive.backfill_publication_event_basis import render_preview, select_targets
 
 
 def _row(**kw: object) -> dict[str, object]:

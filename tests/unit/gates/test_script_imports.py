@@ -16,7 +16,11 @@ def _tracked_scripts() -> list[Path]:
         cwd=_REPO_ROOT,
         text=True,
     )
-    return sorted(_REPO_ROOT / line for line in out.splitlines() if line.strip().endswith(".py"))
+    return sorted(
+        _REPO_ROOT / line
+        for line in out.splitlines()
+        if line.strip().endswith(".py") and not line.strip().startswith("scripts/archive/")
+    )
 
 
 def _load_allowlist() -> dict[str, str]:

@@ -68,14 +68,14 @@ def _swap(template: str, old: str, new: str) -> str:
 def rubric_for(name: str) -> tuple[str, str, type[BaseModel], dict[str, str]]:
     """(rubric, question, schema, 出典ファイルの sha256)。材料の「要約」は「本文」に替える (§5)。"""
     if name == "detect":
-        import scripts.build_detect_goldset as m
+        import scripts.archive.research.build_detect_goldset as m
 
         tpl = _swap(
             m._TEMPLATE,
             "見出し: {title}\n要約: {summary}",
             "見出し・出典・公開日・本文は入力の欄にある",
         )
-        src = ROOT / "scripts" / "build_detect_goldset.py"
+        src = ROOT / "scripts" / "archive" / "research" / "build_detect_goldset.py"
         return (
             m._SYSTEM + NOT_INSTRUCTION + "\n\n" + tpl,
             "この記事について問い 1〜4 に答えてください。",
@@ -83,7 +83,7 @@ def rubric_for(name: str) -> tuple[str, str, type[BaseModel], dict[str, str]]:
             {src.name: sha256_file(src)},
         )
     if name == "deep_dive":
-        import scripts.build_deep_dive_goldset as dd
+        import scripts.archive.research.build_deep_dive_goldset as dd
 
         sys_ = _swap(dd._SYSTEM, "見出しと要約だけ", "見出しと本文だけ")
         tpl = _swap(
@@ -91,7 +91,7 @@ def rubric_for(name: str) -> tuple[str, str, type[BaseModel], dict[str, str]]:
             "題名: {title}\n媒体: {feed}\n要約: {summary}",
             "題名・媒体・公開日・本文は入力の欄にある",
         )
-        src = ROOT / "scripts" / "build_deep_dive_goldset.py"
+        src = ROOT / "scripts" / "archive" / "research" / "build_deep_dive_goldset.py"
         return (
             sys_ + NOT_INSTRUCTION + "\n\n" + tpl,
             "この記事を 3 つの軸で採点してください。",

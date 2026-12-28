@@ -14,7 +14,12 @@ from src.cti.victim_record import (
     VictimRecord,
 )
 
-_PATH = Path(__file__).resolve().parents[2] / "scripts" / "build_sft_teacher_victim_record_v5.py"
+_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "scripts"
+    / "training"
+    / "build_sft_teacher_victim_record_v5.py"
+)
 _spec = importlib.util.spec_from_file_location("build_sft_teacher_victim_record_v5", _PATH)
 assert _spec and _spec.loader
 b = importlib.util.module_from_spec(_spec)

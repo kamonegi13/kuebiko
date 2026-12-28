@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 
-from scripts.judge_synthesis_pairwise import final_winner, notes_gate, visible_sections
+from scripts.archive.research.judge_synthesis_pairwise import (
+    final_winner,
+    notes_gate,
+    visible_sections,
+)
 
 
 def test_visible_sections_drops_analysis_notes_and_keeps_order() -> None:

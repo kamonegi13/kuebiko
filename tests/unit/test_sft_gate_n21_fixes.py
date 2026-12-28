@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "training"))
 import sft_gate_guard as guard_mod  # noqa: E402
 import sft_quality_gate as gate  # noqa: E402
 

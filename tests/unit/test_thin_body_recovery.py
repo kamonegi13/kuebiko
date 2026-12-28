@@ -259,7 +259,7 @@ def test_script_probe_only_reports_without_writing(
 
     spec = importlib.util.spec_from_file_location(
         "recover_script",
-        Path(__file__).resolve().parents[2] / "scripts/recover_thin_body_articles.py",
+        Path(__file__).resolve().parents[2] / "scripts/archive/recover_thin_body_articles.py",
     )
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)

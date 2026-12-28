@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from scripts.import_severity_axes_jsonl import load_rows
+from scripts.archive.import_severity_axes_jsonl import load_rows
 
 _AXES = {
     "scope": "single_org",
