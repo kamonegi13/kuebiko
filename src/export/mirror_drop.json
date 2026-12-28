@@ -13,6 +13,9 @@
     "items.item.article.extraction_failure_reason",
     "items.item.article.body_source"
   ],
+  "/api/v1/actors": [
+    "actors.alias_rules"
+  ],
   "/api/v1/dashboard/summary": [
     "db_stats.article_embeddings",
     "db_stats.dedup_seen_urls",

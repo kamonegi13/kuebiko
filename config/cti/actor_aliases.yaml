@@ -1439,6 +1439,10 @@ actors:
   - Quedagh
   - Seashell Blizzard
   - FROZENBARENTS
+  alias_rules:
+    ELECTRUM:
+      case_sensitive: true
+      requires_context: true
   mitre_group: G0034
   nation: ru
   sponsor: GRU Unit 74455

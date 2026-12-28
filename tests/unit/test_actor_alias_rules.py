@@ -79,3 +79,19 @@ def test_name_only_resolution_refuses_context_alias() -> None:
     resolved = resolve_actor_by_name("APT44", reg)
     assert resolved is not None
     assert resolved.id == "sandworm"
+
+
+def test_production_yaml_applies_electrum_rule() -> None:
+    """config/cti/actor_aliases.yaml の sandworm.ELECTRUM に大文字一致+文脈条件が付いている。"""
+    from src.cti.actor_normalizer import load_actor_aliases
+
+    reg = load_actor_aliases()
+    sandworm = reg.by_id("sandworm")
+    assert sandworm is not None
+    rule = sandworm.alias_rules.get("ELECTRUM")
+    assert rule is not None
+    assert rule.case_sensitive is True
+    assert rule.requires_context is True
+    assert reg.find("Electrum wallet phishing steals Bitcoin") is None
+    assert reg.find("ELECTRUM wallet phishing steals Bitcoin") is None
+    assert reg.find("ELECTRUM deployed Industroyer2") is not None
