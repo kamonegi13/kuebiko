@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.content_gates.spec import CheckHit, CheckSpec
+from src.cti.translation_fidelity import find_suspicious_numbers
 from src.spotlight.identifier_check import STRICT_KINDS, find_unsupported_identifiers
 
 SPEC_RECAP_IDENTIFIER = CheckSpec(
@@ -15,6 +16,18 @@ SPEC_RECAP_IDENTIFIER = CheckSpec(
     mode_env="RECAP_IDENTIFIER_CHECK",
     where="src.digest.llm_digest:_generate_point_sections",
     checker="src.content_gates.generation_checks:recap_identifier_hits",
+)
+
+SPEC_FOCUS_NUMBER = CheckSpec(
+    name="focus_number",
+    product="pir_daily_focus",
+    fields=("llm_summary",),
+    failure="wrong_number",
+    compares="PIR 日次要点の数値とプロンプトの数値",
+    action="observe",
+    mode_env="FOCUS_NUMBER_CHECK",
+    where="src.digest.pir_daily_focus:_generate_llm_summary",
+    checker="src.content_gates.generation_checks:focus_number_hits",
 )
 
 
@@ -37,5 +50,23 @@ def recap_identifier_hits(
             before=point_text,
             after=None,
             detail=f"n={len(unsupported)} first={unsupported[0].raw[:40]}",
+        )
+    ]
+
+
+def focus_number_hits(prompt: str, text: str) -> list[CheckHit]:
+    """G3: PIR 日次要点に含まれる数値のうちプロンプトに無い疑わしいものを検出する。"""
+    if not text:
+        return []
+    flags = find_suspicious_numbers(prompt, text)
+    if not flags:
+        return []
+    return [
+        CheckHit(
+            field_name="llm_summary",
+            rule="suspicious_number",
+            before=text,
+            after=None,
+            detail=f"n={len(flags)} first={flags[0].broken[:30]}",
         )
     ]

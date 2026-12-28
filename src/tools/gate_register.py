@@ -93,7 +93,7 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
     },
     Step.PIR_DAILY_FOCUS: {
         "fabricated_id": "src.spotlight.identifier_check:find_unsupported_identifiers",
-        "wrong_number": Missing("G3: focus_number (W-4-2-21)"),
+        "wrong_number": "src.content_gates.generation_checks:focus_number_hits",
         "unsupported": Missing("G4: PIR_FOCUS_CLAIM_GATE 影150件の判定待ち (W-4-2-28)"),
         "wrong_subject": NotApplicable("単一 PIR に絞った要点"),
         "repetition": Missing("G5: focus_repetition (W-4-2-22)"),

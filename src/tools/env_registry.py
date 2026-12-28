@@ -63,6 +63,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "EVENTNEWS_VETO_JUDGED_NAMES",
         "EVENT_DATE_SOURCE_RULE_ONLY",
         "EVENT_KIND_SYSTEM_V2",
+        "FOCUS_NUMBER_CHECK",
         "FOLLOWUP_EVENT",
         "FULL_INSTANCE_URL",
         "GENERATION_INPUT_RECORD",
