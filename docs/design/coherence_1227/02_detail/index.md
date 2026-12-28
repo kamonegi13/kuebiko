@@ -182,7 +182,7 @@
 | IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) ((a)コード配備・PG `rows_json` 済: 7cc8efbb, 63596c45; 30 件読み・(b)は V06 後) |
 | IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) ((a)済: 22 件 official 保存 v3 2026-12-28・(b)は V07 後) |
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) |
-| IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
+| IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) (済・V09 中止 2026-12-28: s27det28c 期 56 更新中、新着変化ありで維持は 3 件 < 5 件のため §5.0 に従い実験中止・旗未作成) |
 | IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
 | IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) (試験済: f9a59d26) |
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
@@ -199,7 +199,7 @@
 | IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) (済: 339906d8, 配備済 2026-12-28; 7 日後確認) |
 | IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) |
 | IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし (LM-07 と同じ束) |  | [inducement_steps](inducement_steps.md) (済: 55231071; 配備済 2026-12-28) |
-| IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | 現状維持 (見張りだけ。IS-12)。次の教師で直す　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | 現状維持 (見張りだけ。IS-12)。次の教師で直す　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (済: 現状維持・P1 文言不採用・見張り `91c0a349` 配備済・次の教師送り 2026-12-28) |
 | IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | AN-21 (標本)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (済・V11 不合格 2026-12-28: 日本語なし 45 件に国内企業/大学事案が 15 件以上含まれ消失 >1 のため `LEDGER_IMPLICATION_GATE` を `0ea0e555` で撤去・次の教師送り) |
 | IS-11 | 被害業種の「未知の値」の信号が死んでいる | LOW・S (作業は jobs JB-13 に含む) | jobs JB-13　型: I1、I8 |  | [inducement_steps](inducement_steps.md) (JB-13 で済: 2485785a, 2026-12-28) |
 | IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) (済: 91c0a349, 配備・PG 実行確認済 2026-12-28) |
