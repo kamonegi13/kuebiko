@@ -26,6 +26,7 @@ from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 from src.synthesis.grounded.detect_ml import build_detect_articles
 from src.tools.llm_client import LLMClient
+from src.tools.text_budget import trim_summary_for_step
 
 _log = get_logger(__name__)
 
@@ -131,7 +132,9 @@ def _render_prompt(
             "importance": c.importance or "",
             "category": c.category or "",
             "dedup_key": c.dedup_key,
-            "summary": (c.summary or "")[:SUMMARY_TRIM_CHARS],
+            "summary": trim_summary_for_step(
+                "deep_dive_select", c.summary or "", SUMMARY_TRIM_CHARS
+            ),
         }
         for i, c in enumerate(items)
     ]

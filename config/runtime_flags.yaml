@@ -1320,6 +1320,16 @@ flags:
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/analysis.md AN-13 G1'
   decision: 影の記録のみ (出力不変)。要約の識別子が本文に無い件数をログに出す (AN-13 G1 / CT-06 (c))
   doc: docs/design/s27_upstream_first_plan_1217.md §3
+- name: SUMMARY_TRIM_BOUNDARY
+  code_default: llm_digest,deep_dive_select,pair,detect_cluster_claim
+  prod_expected: llm_digest,deep_dive_select,pair,detect_cluster_claim
+  values: csv
+  state: judging
+  decide_by: '2027-01-18'
+  evidence_source: table:generation_inputs
+  judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement_steps.md#IS-05'
+  decision: 'IS-05: 合格した step の要約を文の境界で切り、detect_cluster_claim の題上限を 200 字へ拡大 (event_kind は V15t -2.0pt 不合格のため除外)'
+  doc: docs/design/coherence_1227/02_detail/inducement_steps.md
 - name: SUMMARY_TTP_AXIS_FILTER
   code_default: shadow
   prod_expected: shadow

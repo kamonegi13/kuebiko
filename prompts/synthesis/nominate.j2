@@ -17,7 +17,7 @@ article_ids に列挙**してください (本文精読で複数ソースを突�
 
 記事一覧 (各行末に時系列: 報道日/事象日、「再浮上」= 旧事案の再報道):
 {% for a in articles %}
-- [{{ a.feed_title|truncate(18) }}] {{ a.title|truncate(90) }} (id: {{ a.article_id }}){% if a.chronology is defined and a.chronology %} 〔{{ a.chronology }}〕{% endif %}
+- [{{ a.feed_title|truncate(18) }}] {{ a.title|truncate(200) }} (id: {{ a.article_id }}){% if a.chronology is defined and a.chronology %} 〔{{ a.chronology }}〕{% endif %}
 {% endfor %}
 
 時系列の扱い: **「再浮上」記事は本日の新規事象ではない**ので、新規動向の judgment に混ぜず、

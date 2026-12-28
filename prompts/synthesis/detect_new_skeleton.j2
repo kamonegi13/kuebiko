@@ -16,7 +16,7 @@
 
 【残余記事一覧】(行末: 重要度 / 時系列):
 {% for a in articles %}
-- [{{ (a.feed_title or "?")|truncate(18) }}] {{ a.title|truncate(90) }} (id: {{ a.article_id }}) 〔{{ a.importance }}{% if a.chronology is defined and a.chronology %} / {{ a.chronology }}{% endif %}〕
+- [{{ (a.feed_title or "?")|truncate(18) }}] {{ a.title|truncate(200) }} (id: {{ a.article_id }}) 〔{{ a.importance }}{% if a.chronology is defined and a.chronology %} / {{ a.chronology }}{% endif %}〕
 {% endfor %}
 
 出力 JSON (これ以外を出さない):

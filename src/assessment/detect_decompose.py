@@ -468,6 +468,9 @@ async def write_cluster_claim(
     """塊 1 つの claim を書かせる (出力は ``ClusterClaimWire``)。記事が無ければ None。"""
     if not articles:
         return None
+    from src.tools.text_budget import summary_trim_steps
+
+    title_limit = 200 if "detect_cluster_claim" in summary_trim_steps() else 90
     prompt = _render(
         _TEMPLATE,
         articles=articles,
@@ -476,6 +479,7 @@ async def write_cluster_claim(
         period_label=period_label,
         strict_rules=True,
         input_v2=True,
+        title_limit=title_limit,
     )
     from src.tools.provenance import prompt_scope
 

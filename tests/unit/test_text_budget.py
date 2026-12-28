@@ -6,7 +6,12 @@
 
 from __future__ import annotations
 
-from src.tools.text_budget import OMITTED_NOTE, cut_at_sentence, trim_to_boundary
+from src.tools.text_budget import (
+    OMITTED_NOTE,
+    cut_at_sentence,
+    trim_summary_for_step,
+    trim_to_boundary,
+)
 
 
 def test_under_cap_is_unchanged() -> None:
@@ -49,3 +54,19 @@ def test_cut_at_sentence_keeps_versions_whole() -> None:
     out = cut_at_sentence(text, len(s1) + 15)
     assert out == s1
     assert "12.3" not in out
+
+
+def test_trim_ends_at_sentence(monkeypatch: object) -> None:
+    """IS-05: 許可された step は文末境界で切り、対象外 step は字数で切る。"""
+    import pytest
+
+    mp = monkeypatch
+    assert isinstance(mp, pytest.MonkeyPatch)
+    mp.setenv("SUMMARY_TRIM_BOUNDARY", "llm_digest,pair")
+    text = "第一文の要約です。" * 10 + "途中で途切れる長い末尾の文章"
+    out_enabled = trim_summary_for_step("llm_digest", text, 60)
+    assert len(out_enabled) <= 60
+    assert out_enabled.rsplit("\n", 1)[0].endswith("。")
+
+    out_disabled = trim_summary_for_step("event_kind", text, 60)
+    assert out_disabled == text[:60]

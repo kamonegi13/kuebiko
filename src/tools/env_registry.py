@@ -170,6 +170,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "SUMMARY_ANALYST_NOTE",
         "SUMMARY_EVENT_DATE_CHECK",
         "SUMMARY_IDENTIFIER_CHECK",
+        "SUMMARY_TRIM_BOUNDARY",
         "SUMMARY_TTP_AXIS_FILTER",
         "SYNTHESIS_COMPOSER",
         "SYNTHESIS_GEO_RESERVE",

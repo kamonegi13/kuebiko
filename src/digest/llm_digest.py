@@ -40,6 +40,7 @@ from src.logging_config import get_logger
 from src.ops.generation_inputs import record_sent
 from src.pipeline.summary_repetition import RETRY_TEMPERATURE_DELTA
 from src.tools.llm_client import LLMClient, LLMStructuredOutputError
+from src.tools.text_budget import trim_summary_for_step
 
 _log = get_logger(__name__)
 
@@ -139,7 +140,7 @@ def _render_prompt(
             "category": c.category or "",
             # Phase 5T-P: summary を渡して digest に厚みを持たせる
             # (旧レコードで NULL の場合は空文字、プロンプト側で fallback)
-            "summary": (c.summary or "")[:per_item],  # 総量を固定して件数で配分
+            "summary": trim_summary_for_step("llm_digest", c.summary or "", per_item),
         }
         for c in candidates
     ]

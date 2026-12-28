@@ -57,7 +57,9 @@ def build_prompt(
     """判定用プロンプト。**本文ではなく要約を渡す** — 書式が揃い、入力も短くなる。"""
 
     def block(tag: str, feed: str, title: str, summary: str) -> str:
-        body = summary[:_SUMMARY_CHARS] or "(要約なし)"
+        from src.tools.text_budget import trim_summary_for_step
+
+        body = trim_summary_for_step("pair", summary, _SUMMARY_CHARS) or "(要約なし)"
         return f"【記事{tag}】媒体: {feed}\n見出し: {title}\n要約: {body}"
 
     return (

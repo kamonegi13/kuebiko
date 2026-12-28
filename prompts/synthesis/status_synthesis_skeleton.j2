@@ -30,7 +30,7 @@
 {%- if axis.total_current >= 100 %} **最低 5 events** (件数 100+){%- elif axis.total_current >= 50 %} **最低 3 events** (件数 50+){%- elif axis.total_current >= 20 %} **最低 2 events** (件数 20+){%- elif axis.total_current >= 1 %} **最低 1 event** (件数 1+){%- else %} 観測なし → "欠落"{%- endif %}
 
 - 主要事象 (時系列上位 12 件、軸内分布の手がかり):
-{% for inc in axis.recent_incidents %}  - [{{ inc.importance or "-" }}] {{ inc.title|truncate(80) }} [{{ inc.feed_title|truncate(20) }}] (id: {{ inc.article_id }})
+{% for inc in axis.recent_incidents %}  - [{{ inc.importance or "-" }}] {{ inc.title|truncate(200) }} [{{ inc.feed_title|truncate(20) }}] (id: {{ inc.article_id }})
 {% endfor %}
 {% endfor %}
 
@@ -43,7 +43,7 @@
 # 期間内 high-importance article (軸横断、recall 補強用)
 {# BLOCK: source_tiers #}
 {% for art in high_importance_articles %}
-- [{{ art.feed_title|truncate(18) }}] {{ art.title|truncate(90) }}
+- [{{ art.feed_title|truncate(18) }}] {{ art.title|truncate(200) }}
   axes: {{ art.axes|join(', ') }} | 信頼度: {{ {"official":"公式","research":"研究","news":"報道","social":"SNS","state_media":"⚠国営","unknown":"不明"}[art.reliability] | default(art.reliability) }}{% if art.stance == "propaganda" %} | ⚠プロパガンダ{% elif art.stance == "opinion" %} | 論説{% endif %} | id: {{ art.article_id }}
 {% endfor %}
 

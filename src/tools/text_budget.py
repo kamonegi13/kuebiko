@@ -7,9 +7,13 @@
 
 from __future__ import annotations
 
+from src.tools import env
 from src.tools.sentences import last_cut_position
 
 OMITTED_NOTE = "(ほか {n} 件は省略)"
+SUMMARY_TRIM_BOUNDARY_ENV = "SUMMARY_TRIM_BOUNDARY"
+#: IS-05 (V15 合格分のみ。event_kind は V15t -2.0pt 不合格のため除外)。
+DEFAULT_SUMMARY_TRIM_STEPS = "llm_digest,deep_dive_select,pair,detect_cluster_claim"
 
 
 def _note(n: int) -> str:
@@ -53,4 +57,29 @@ def cut_at_sentence(text: str, cap: int) -> str:
     return _cut_at_sentence(text, cap)
 
 
-__all__ = ["OMITTED_NOTE", "cut_at_sentence", "trim_to_boundary"]
+def summary_trim_steps() -> frozenset[str]:
+    """``SUMMARY_TRIM_BOUNDARY`` で文末切りを有効にする step 名の集合 (IS-05)。"""
+    raw = env.flag(SUMMARY_TRIM_BOUNDARY_ENV, DEFAULT_SUMMARY_TRIM_STEPS).strip()
+    if raw.lower() in {"", "0", "off", "none"}:
+        return frozenset()
+    return frozenset(part.strip() for part in raw.split(",") if part.strip())
+
+
+def trim_summary_for_step(step: str, text: str, limit: int) -> str:
+    """対象 step が旗に含まれるなら文の境界で切り、含まれなければ字数で切る (IS-05)。"""
+    if not text:
+        return ""
+    if step in summary_trim_steps():
+        return trim_to_boundary(text, limit)[0]
+    return text[:limit]
+
+
+__all__ = [
+    "DEFAULT_SUMMARY_TRIM_STEPS",
+    "OMITTED_NOTE",
+    "SUMMARY_TRIM_BOUNDARY_ENV",
+    "cut_at_sentence",
+    "summary_trim_steps",
+    "trim_summary_for_step",
+    "trim_to_boundary",
+]
