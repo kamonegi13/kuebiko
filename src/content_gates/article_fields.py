@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 
 from src.content_gates.spec import CheckHit, CheckSpec
+from src.pipeline.denied_body_grounding import is_date_grounded
 
 # CT-12: 2 字以上の語が 3 回以上連続する反復ループ。
 # 先頭は数字・記号・空白・アンダースコア以外 (数字列 "000000" は除外)。
@@ -41,6 +43,32 @@ SPEC_OMISSION_REMARK = CheckSpec(
     where="src.pipeline.briefing:_build_briefing",
     checker="src.content_gates.article_fields:check_omission_remarks",
     lexical="括弧 + 「本文・要約」 + 「無い・省略」— モデルが自分の作業を述べる文型だけ",
+)
+
+# CT-09: 7 曜日の語 (日英) と相対日表現
+_RELATIVE_DAY_RE = re.compile(r"今日|昨日|\b(?:today|yesterday)\b", re.IGNORECASE)
+_WEEKDAY_PATTERNS: tuple[tuple[int, re.Pattern[str]], ...] = (
+    (0, re.compile(r"月曜日?|\bmonday\b", re.IGNORECASE)),
+    (1, re.compile(r"火曜日?|\btuesday\b", re.IGNORECASE)),
+    (2, re.compile(r"水曜日?|\bwednesday\b", re.IGNORECASE)),
+    (3, re.compile(r"木曜日?|\bthursday\b", re.IGNORECASE)),
+    (4, re.compile(r"金曜日?|\bfriday\b", re.IGNORECASE)),
+    (5, re.compile(r"土曜日?|\bsaturday\b", re.IGNORECASE)),
+    (6, re.compile(r"日曜日?|\bsunday\b", re.IGNORECASE)),
+)
+_WEEKDAY_LABELS: tuple[str, ...] = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+SPEC_EVENT_WEEKDAY = CheckSpec(
+    name="summary_event_weekday",
+    product="article_summary",
+    fields=("event_date",),
+    failure="wrong_number",
+    compares="日付の曜日と、本文に書かれた曜日",
+    action="correct",
+    mode_env="SUMMARY_EVENT_DATE_CHECK",
+    where="src.pipeline.briefing:_build_briefing",
+    checker="src.content_gates.article_fields:event_weekday_hits",
+    lexical="曜日の語は 7 個 × 日英 — 曜日名は固定の閉じた集合",
 )
 
 
@@ -110,3 +138,39 @@ def check_omission_remarks(
         detail=f"removed={len(matches)}",
     )
     return after, [hit]
+
+
+def event_weekday_hits(
+    event_date: str,
+    precision: str,
+    body: str,
+    published: date,
+) -> list[CheckHit]:
+    """本文の曜日と食い違う発生日を検出し、曜日が 1 種類なら公開日以前の最近日を after に入れる。"""
+    if precision != "day" or not event_date or not body:
+        return []
+    try:
+        saved = date.fromisoformat(event_date.strip())
+    except ValueError:
+        return []
+    if is_date_grounded(event_date, body):
+        return []
+    if _RELATIVE_DAY_RE.search(body):
+        return []
+    found = [wd for wd, pat in _WEEKDAY_PATTERNS if pat.search(body)]
+    if not found or saved.weekday() in found:
+        return []
+    after: str | None = None
+    if len(found) == 1:
+        delta = (published.weekday() - found[0]) % 7
+        after = (published - timedelta(days=delta)).isoformat()
+    body_wds = ",".join(_WEEKDAY_LABELS[w] for w in found)
+    return [
+        CheckHit(
+            field_name="event_date",
+            rule="weekday_mismatch",
+            before=event_date,
+            after=after,
+            detail=f"saved={_WEEKDAY_LABELS[saved.weekday()]} body={body_wds}",
+        )
+    ]

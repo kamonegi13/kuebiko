@@ -156,6 +156,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "SUBJECT_HARM_GATE",
         "SUMMARIZER_COMPOSER",
         "SUMMARY_ANALYST_NOTE",
+        "SUMMARY_EVENT_DATE_CHECK",
         "SUMMARY_IDENTIFIER_CHECK",
         "SYNTHESIS_COMPOSER",
         "SYNTHESIS_GEO_RESERVE",
