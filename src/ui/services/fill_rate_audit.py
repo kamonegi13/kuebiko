@@ -492,6 +492,22 @@ METRICS: tuple[FillMetric, ...] = (
         " = substr(CAST(a.created_at AS TEXT), 1, 10))",
         None,
     ),
+    # IN-07: 事象ニュース版の受け渡し行 (rows_json) の充足率。
+    # 消費者は eventnews 詳細 API / 画面の行印 (試行・主張・疑い)。
+    FillMetric(
+        "event_version_rows_json",
+        "事象版 rows_json の記録",
+        "EXISTS (SELECT 1 FROM event_item_versions v"
+        " WHERE v.rows_json IS NOT NULL AND v.rows_json <> ''"
+        " AND substr(CAST(v.generated_at AS TEXT), 1, 10)"
+        " = substr(CAST(a.created_at AS TEXT), 1, 10))",
+        None,
+        population=(
+            "EXISTS (SELECT 1 FROM event_item_versions v"
+            " WHERE substr(CAST(v.generated_at AS TEXT), 1, 10)"
+            " = substr(CAST(a.created_at AS TEXT), 1, 10))"
+        ),
+    ),
 )
 
 # heartbeat 用の番兵 (今回の H1/H2 と同型の沈黙断線を 1 日で露見させる)

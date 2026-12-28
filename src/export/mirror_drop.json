@@ -41,17 +41,17 @@
   ],
   "shard:eventnews-detail": [
     "items.item.news.dropped_lines",
-    "items.item.news.facts.date",
-    "items.item.news.facts.date_role",
     "items.item.news.facts.kind",
     "items.item.news.facts.source_b",
     "items.item.news.discrepancies.date",
     "items.item.news.discrepancies.date_role",
     "items.item.news.discrepancies.kind",
     "items.item.news.discrepancies.source_b",
+    "items.item.news.discrepancies.status",
     "items.item.news.caveats.date",
     "items.item.news.caveats.date_role",
     "items.item.news.caveats.kind",
-    "items.item.news.caveats.source_b"
+    "items.item.news.caveats.source_b",
+    "items.item.news.caveats.status"
   ]
 }

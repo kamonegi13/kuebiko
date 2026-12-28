@@ -85,6 +85,12 @@ export function SourceChip({
  * グローバル・クリックインターセプトがこれを捕捉して右ドロワーで開くため、
  * 履歴統合 (バックで閉じる) や再入 guard をこちらで再実装しなくて済む。
  */
+const ROW_STATUS_BADGE: Record<string, string> = {
+  attempted: "試行",
+  claimed: "主張",
+  suspected: "疑い",
+};
+
 function Paragraph({
   facts,
   articleIdOf,
@@ -94,20 +100,28 @@ function Paragraph({
 }) {
   return (
         <p className="m-0 break-words">
-          {facts.map((f, i) => (
-            <span key={i}>
-              {f.text}
-              {f.source_index > 0 && articleIdOf(f.source_index) && (
-                <a
-                  href={`/app/article/${encodeURIComponent(articleIdOf(f.source_index)!)}`}
-                  title={`出典 [${f.source_index}] を開く`}
-                  className="align-super text-[12px] font-mono text-fg-subtle hover:text-accent ml-0.5 mr-0.5 no-underline"
-                >
-                  [{f.source_index}]
-                </a>
-              )}
-            </span>
-          ))}
+          {facts.map((f, i) => {
+            const badge = f.status ? ROW_STATUS_BADGE[f.status] : undefined;
+            return (
+              <span key={i}>
+                {f.text}
+                {badge && (
+                  <span className="ml-1 inline-block align-baseline rounded bg-warning-soft px-1 py-0 text-[12px] font-medium text-warning">
+                    {badge}
+                  </span>
+                )}
+                {f.source_index > 0 && articleIdOf(f.source_index) && (
+                  <a
+                    href={`/app/article/${encodeURIComponent(articleIdOf(f.source_index)!)}`}
+                    title={`出典 [${f.source_index}] を開く`}
+                    className="align-super text-[12px] font-mono text-fg-subtle hover:text-accent ml-0.5 mr-0.5 no-underline"
+                  >
+                    [{f.source_index}]
+                  </a>
+                )}
+              </span>
+            );
+          })}
         </p>
   );
 }

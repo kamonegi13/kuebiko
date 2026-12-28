@@ -66,6 +66,33 @@ def _version_payload(
         member_ids = [m.article_id for m in repo.list_event_members(item_id)]
         _, present_indices = present_citation_indices(getattr(latest, "source_ids", ()), member_ids)
     facts = clear_removed_source_indices(body.get("facts", []), present_indices)
+    from src.eventnews.handover import parse_handover_rows
+
+    handover_rows = parse_handover_rows(getattr(latest, "rows_json", None))
+    if handover_rows:
+        enriched_facts: list[dict[str, Any]] = []
+        by_text = {str(r.get("text", "")): r for r in handover_rows if r.get("text")}
+        for idx, row in enumerate(facts):
+            if not isinstance(row, dict):
+                enriched_facts.append(row)
+                continue
+            meta = (
+                handover_rows[idx]
+                if idx < len(handover_rows) and handover_rows[idx].get("text") == row.get("text")
+                else by_text.get(str(row.get("text", "")))
+            )
+            if meta:
+                merged = dict(row)
+                if meta.get("date") and not merged.get("date"):
+                    merged["date"] = str(meta["date"])
+                if meta.get("date_role") and not merged.get("date_role"):
+                    merged["date_role"] = str(meta["date_role"])
+                if meta.get("status"):
+                    merged["status"] = str(meta["status"])
+                enriched_facts.append(merged)
+            else:
+                enriched_facts.append(row)
+        facts = enriched_facts
     conflicts = clear_removed_source_indices(conflicts, present_indices)
     caveats = clear_removed_source_indices(body.get("caveats", []), present_indices)
     return {

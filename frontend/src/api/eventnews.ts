@@ -36,9 +36,10 @@ export interface EventNewsFact {
   paragraph: number;
   /** 節の key (SECTION_KEYS)。2026-08-26 より前の版は持たない。 */
   section?: string;
-  /** DA-06: 保存時の拡張欄 (日付・役割・相違種別・対向出典番号)。表示は別タスク。 */
+  /** DA-06 / IN-07: 保存時の拡張欄 (日付・役割・行為の状態・相違種別・対向出典番号)。 */
   date?: string;
   date_role?: string;
+  status?: "confirmed" | "attempted" | "claimed" | "suspected" | "unstated";
   kind?: string;
   source_b?: number;
 }

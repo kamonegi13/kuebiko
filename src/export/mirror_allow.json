@@ -2441,9 +2441,12 @@
             "text": true
           },
           "facts": {
+            "date": true,
+            "date_role": true,
             "paragraph": true,
             "section": true,
             "source_index": true,
+            "status": true,
             "text": true
           },
           "fidelity": {
