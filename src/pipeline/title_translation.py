@@ -24,6 +24,11 @@ _log = get_logger(__name__)
 
 TITLE_ZH_RETRY_ENV = "TITLE_ZH_RETRY"
 TITLE_TRANSLATE_VIA_N_ENV = "TITLE_TRANSLATE_VIA_N"
+TITLE_SYSTEM_ENV = "TITLE_SYSTEM"
+TITLE_SYSTEM_PROMPT = (
+    "あなたは CTI (サイバー脅威インテリジェンス) アナリスト向けの翻訳者です。"
+    "指示に従い自然な日本語の見出し 1 行のみを出力してください。"
+)
 _MAX_TOKENS = 200
 _CTX_MAX_CHARS = 180
 _PROMPT = (
@@ -55,6 +60,11 @@ def _via_n_mode() -> str:
     if raw in ("all", "retry"):
         return raw
     return "0"
+
+
+def _title_system_enabled() -> bool:
+    """IS-07: 旗 ``TITLE_SYSTEM=1`` で via_n 経路へ学習時と同じ system 文を送る (既定 1)。"""
+    return env.flag(TITLE_SYSTEM_ENV, "1").strip().lower() in ("1", "on", "true")
 
 
 def _first_sentence(text: str | None) -> str:
@@ -198,11 +208,21 @@ async def ensure_japanese_title(
 
     from src.tools.provenance import prompt_scope
 
+    use_title_system = event_prefix.startswith("title_via_n") and _title_system_enabled()
     try:
         with prompt_scope("inline:title_translation"), watch_truncation() as probe:
-            resp = await target_llm.generate(
-                prompt, temperature=0.0, max_tokens=_MAX_TOKENS, think=False
-            )
+            if use_title_system:
+                resp = await target_llm.generate(
+                    prompt,
+                    system=TITLE_SYSTEM_PROMPT,
+                    temperature=0.0,
+                    max_tokens=_MAX_TOKENS,
+                    think=False,
+                )
+            else:
+                resp = await target_llm.generate(
+                    prompt, temperature=0.0, max_tokens=_MAX_TOKENS, think=False
+                )
     except Exception as e:  # noqa: BLE001 — 見出しの作り直しの失敗で要約全体は落とさない
         _log.warning(f"{event_prefix}_failed", article_id=article_id, error=type(e).__name__)
         return summary
@@ -249,6 +269,8 @@ def title_grounding_policy(
 
 
 __all__ = [
+    "TITLE_SYSTEM_ENV",
+    "TITLE_SYSTEM_PROMPT",
     "TITLE_TRANSLATE_VIA_N_ENV",
     "TITLE_ZH_RETRY_ENV",
     "ensure_japanese_title",

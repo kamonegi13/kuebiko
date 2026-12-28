@@ -1320,6 +1320,16 @@ flags:
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/analysis.md AN-13 G1'
   decision: 影の記録のみ (出力不変)。要約の識別子が本文に無い件数をログに出す (AN-13 G1 / CT-06 (c))
   doc: docs/design/s27_upstream_first_plan_1217.md §3
+- name: SUMMARY_TTP_AXIS_FILTER
+  code_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2027-01-18'
+  evidence_source: shadow_event:ttp_axis_filter_would_drop
+  judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement_steps.md IS-01'
+  decision: 'IS-01 / V12 合格 (二重盲検 0/40 実悪用誤削除, κ=1.00)。disclosed_only 記事の T1190 を 3 日 shadow 観察後に 1 へ'
+  doc: docs/design/coherence_1227/02_detail/inducement_steps.md
 - name: SYNTHESIS_COMPOSER
   code_default: '1'
   prod_expected: '1'
@@ -1387,6 +1397,16 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: TITLE_SYSTEM
+  code_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: judging
+  decide_by: '2027-01-18'
+  evidence_source: 'manual: docs/replay_prereg/v16_title_system.md'
+  judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement_steps.md IS-07'
+  decision: 'IS-07 / V16 合格 (二重盲検 悪化-改善 Claude -2 / Gemini +1 / 一致 0 <= +2, valid 100/100)。via_n 見出し翻訳へ学習時 system 文を送る'
+  doc: docs/design/coherence_1227/02_detail/inducement_steps.md
 - name: TITLE_TRANSLATE_VIA_N
   code_default: all
   prod_expected: all

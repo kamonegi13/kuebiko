@@ -67,6 +67,7 @@ class StepParitySpec:
     rubric_key: str | None = None
     template_path: str | None = None
     min_ratio: float = 0.90
+    expected_system_text: str | None = None
     note: str = ""
 
 
@@ -137,7 +138,11 @@ IS13_STEP_SPECS: dict[str, StepParitySpec] = {
         task_prefix="[task: translate]",
         required_lines=(),
         forbidden_lines=("識別子スロット",),
-        note="TRANSLATE_IDENTIFIER_SLOTS=0 の本番では識別子差し込み指示行を送らないこと",
+        expected_system_text=(
+            "あなたは CTI (サイバー脅威インテリジェンス) アナリスト向けの翻訳者です。"
+            "指示に従い自然な日本語の見出し 1 行のみを出力してください。"
+        ),
+        note="TRANSLATE_IDENTIFIER_SLOTS=0・IS-07 (見出し翻訳行の system 文一致) を検査する",
     ),
     "spotlight": StepParitySpec(
         step="spotlight",
@@ -160,10 +165,16 @@ class StepParityReport:
     row_count: int
     missing_required: tuple[str, ...]
     unexpected_forbidden: tuple[str, ...]
+    system_mismatches: int = 0
 
     @property
     def ok(self) -> bool:
-        return self.row_count > 0 and not self.missing_required and not self.unexpected_forbidden
+        return (
+            self.row_count > 0
+            and not self.missing_required
+            and not self.unexpected_forbidden
+            and self.system_mismatches == 0
+        )
 
 
 def check_step_spec(
@@ -195,6 +206,11 @@ def check_step_spec(
         hits = sum(1 for s, u in matched if forb in u or forb in s)
         if hits > 0:
             forbidden_hits.append(forb)
+    sys_mismatches = 0
+    if spec.expected_system_text is not None:
+        # IS-07: 見出し翻訳行 (「自然な日本語 1 行に翻訳」を含む行) があれば system 一致を検査。
+        scope = [(s, u) for s, u in matched if "自然な日本語 1 行に翻訳" in u]
+        sys_mismatches = sum(1 for s, _ in scope if spec.expected_system_text not in s)
     return StepParityReport(
         step=spec.step,
         slot=spec.slot,
@@ -202,6 +218,7 @@ def check_step_spec(
         row_count=n,
         missing_required=tuple(missing),
         unexpected_forbidden=tuple(forbidden_hits),
+        system_mismatches=sys_mismatches,
     )
 
 

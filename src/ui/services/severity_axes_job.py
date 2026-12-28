@@ -12,6 +12,7 @@ detect 側にも穴埋め (上限 40) はあるが、朝夕の run でまとめ�
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -23,6 +24,8 @@ _log = structlog.get_logger(__name__)
 
 _FLAG = "SEVERITY_AXES_HOURLY"
 _CAP_ENV = "SEVERITY_AXES_HOURLY_CAP"
+SUMMARY_TTP_AXIS_FILTER_ENV = "SUMMARY_TTP_AXIS_FILTER"
+_TTP_FILTER_TARGET = "T1190"
 DEFAULT_CAP = 40
 #: 対象の窓。detect の候補窓 (24h) より広く取り、止まっていた時間の取りこぼしを拾う
 LOOKBACK_HOURS = 72
@@ -51,6 +54,53 @@ def hourly_axes_enabled() -> bool:
 def hourly_axes_cap() -> int:
     raw = env.flag(_CAP_ENV, str(DEFAULT_CAP)).strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_CAP
+
+
+def ttp_axis_filter_mode() -> str:
+    """IS-01: ``SUMMARY_TTP_AXIS_FILTER`` (``0``|``shadow``|``1``、既定 ``shadow``)。"""
+    raw = env.flag(SUMMARY_TTP_AXIS_FILTER_ENV, "shadow").strip().lower()
+    if raw in ("0", "shadow", "1"):
+        return raw
+    return "0"
+
+
+def _delete_article_entity(repo: Any, article_id: str, entity_type: str, value: str) -> int:
+    with repo._connect() as conn:  # noqa: SLF001 — repo 接続 seam 共有
+        cur = conn.execute(
+            "DELETE FROM article_entities WHERE article_id = ? AND entity_type = ? AND value = ?",
+            (article_id, entity_type, value),
+        )
+        return int(cur.rowcount or 0)
+
+
+def apply_ttp_axis_filter(repo: Any, article_ids: Sequence[str]) -> dict[str, int]:
+    """IS-01: 軸保存後、``exploitation='disclosed_only'`` の記事から T1190 だけを外す。
+
+    ``shadow`` は削除せず ``ttp_axis_filter_would_drop`` を記録する。``1`` でも同じ event を
+    書き、戻すときに再投入できるようにする。過去の記事は遡って消さない。
+    """
+    mode = ttp_axis_filter_mode()
+    if mode == "0" or not article_ids:
+        return {"checked": 0, "candidates": 0, "dropped": 0}
+    axes_map = repo.get_severity_axes(list(article_ids))
+    candidates = 0
+    dropped = 0
+    for aid in article_ids:
+        axes = axes_map.get(aid)
+        if not axes or str(axes.get("exploitation") or "") != "disclosed_only":
+            continue
+        entities = repo.get_article_entities(aid)
+        t1190_vals = [
+            val for etype, val in entities if etype == "ttp" and val.upper() == _TTP_FILTER_TARGET
+        ]
+        if not t1190_vals:
+            continue
+        candidates += 1
+        _log.info("ttp_axis_filter_would_drop", article_id=aid, mode=mode)
+        if mode == "1":
+            for val in t1190_vals:
+                dropped += _delete_article_entity(repo, aid, "ttp", val)
+    return {"checked": len(article_ids), "candidates": candidates, "dropped": dropped}
 
 
 def pending_articles(
@@ -108,8 +158,14 @@ async def _run_axes_stage() -> dict[str, Any]:
         bodies=fetch_bodies(repo, [t[0] for t in todo]),
         published=fetch_published(repo, [t[0] for t in todo]),
     )
-    _log.info("severity_axes_hourly_done", pending=len(todo), saved=saved)
-    return {"pending": len(todo), "saved": saved, "importance_v2": _record_v2(repo)}
+    ttp_filter = apply_ttp_axis_filter(repo, [t[0] for t in todo])
+    _log.info("severity_axes_hourly_done", pending=len(todo), saved=saved, ttp_filter=ttp_filter)
+    return {
+        "pending": len(todo),
+        "saved": saved,
+        "ttp_filter": ttp_filter,
+        "importance_v2": _record_v2(repo),
+    }
 
 
 def _record_v2(repo: Any) -> dict[str, Any]:

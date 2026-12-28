@@ -341,3 +341,81 @@ class TestTitleGroundingPolicy:
             "ロシア、Signal 偽装フィッシングを展開", grounding
         )
         assert fallback_ok is True
+
+
+class TestTitleSystemFlag:
+    """IS-07: TITLE_SYSTEM=1 で via_n 経路のみ学習時と同じ system 文を送る。"""
+
+    @pytest.mark.asyncio
+    async def test_via_n_sends_system_prompt_when_flag_enabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.pipeline.title_translation import TITLE_SYSTEM_ENV, TITLE_SYSTEM_PROMPT
+
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "all")
+        monkeypatch.setenv(TITLE_SYSTEM_ENV, "1")
+        captured: dict[str, Any] = {}
+
+        class _FakeN:
+            async def generate(self, prompt: str, **kwargs: Any) -> Any:
+                captured["prompt"] = prompt
+                captured["kwargs"] = kwargs
+                return LLMResponse(text="Cisco、重大な脆弱性を修正", model="test")
+
+        out = await ensure_japanese_title(
+            _summary("Cisco fixes critical bug", "Cisco は修正を公開した。"),
+            _FakeN(),  # type: ignore[arg-type]
+            article_id="a1",
+            original_title="Cisco fixes critical bug",
+            title_llm=_FakeN(),  # type: ignore[arg-type]
+        )
+        assert out.title_ja == "Cisco、重大な脆弱性を修正"
+        assert captured["kwargs"]["system"] == TITLE_SYSTEM_PROMPT
+
+    @pytest.mark.asyncio
+    async def test_via_n_omits_system_prompt_when_flag_off(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.pipeline.title_translation import TITLE_SYSTEM_ENV
+
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "all")
+        monkeypatch.setenv(TITLE_SYSTEM_ENV, "0")
+        captured: dict[str, Any] = {}
+
+        class _FakeN:
+            async def generate(self, prompt: str, **kwargs: Any) -> Any:
+                captured["kwargs"] = kwargs
+                return LLMResponse(text="Cisco、重大な脆弱性を修正", model="test")
+
+        await ensure_japanese_title(
+            _summary("Cisco fixes critical bug", "Cisco は修正を公開した。"),
+            _FakeN(),  # type: ignore[arg-type]
+            article_id="a1",
+            original_title="Cisco fixes critical bug",
+            title_llm=_FakeN(),  # type: ignore[arg-type]
+        )
+        assert "system" not in captured["kwargs"]
+
+    @pytest.mark.asyncio
+    async def test_s_retry_path_never_sends_title_system_prompt(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.pipeline.title_translation import TITLE_SYSTEM_ENV
+
+        monkeypatch.setenv("TITLE_TRANSLATE_VIA_N", "0")
+        monkeypatch.setenv("TITLE_ZH_RETRY", "1")
+        monkeypatch.setenv(TITLE_SYSTEM_ENV, "1")
+        captured: dict[str, Any] = {}
+
+        class _FakeS:
+            async def generate(self, prompt: str, **kwargs: Any) -> Any:
+                captured["kwargs"] = kwargs
+                return LLMResponse(text="微軟、ゼロデイ脆弱性を修正", model="test")
+
+        await ensure_japanese_title(
+            _summary("微軟緊急修補零時差漏洞", "Microsoft は修正を公開した。"),
+            _FakeS(),  # type: ignore[arg-type]
+            article_id="a1",
+            original_title="微軟緊急修補零時差漏洞",
+        )
+        assert "system" not in captured["kwargs"]

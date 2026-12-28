@@ -95,6 +95,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "content_gate_failed",
     # 12-28: IN-18 孤立した構成記事の検出 (EVENTNEWS_ISOLATED_MEMBER=shadow)
     "eventnews_isolated_member",
+    # 12-28: IS-01 disclosed_only 記事からの T1190 除去候補/適用記録 (SUMMARY_TTP_AXIS_FILTER)
+    "ttp_axis_filter_would_drop",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 
