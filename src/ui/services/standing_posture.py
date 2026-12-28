@@ -142,13 +142,13 @@ def _window_counts(conn: Any, sid: str, since: str, *, clause: str = "") -> tupl
     extra = f" AND {clause}" if clause else ""
     ts = event_ts_dt_sql("a.")
     row = conn.execute(
-        "SELECT COUNT(DISTINCT e.article_id),"
-        " COUNT(DISTINCT CASE WHEN a.victim_country_iso = 'JP' THEN e.article_id END)"
+        "SELECT COUNT(DISTINCT e.article_id) AS total_n,"
+        " COUNT(DISTINCT CASE WHEN a.victim_country_iso = 'JP' THEN e.article_id END) AS jp_n"
         " FROM situation_evidence e JOIN articles a ON a.article_id = e.article_id"
         f" WHERE e.situation_id = ? AND {ts} >= datetime(?){extra}",  # noqa: S608
         (sid, since),
     ).fetchone()
-    return int(row[0] or 0), int(row[1] or 0)
+    return int(row["total_n"] or 0), int(row["jp_n"] or 0)
 
 
 def build_standing_posture(
