@@ -43,7 +43,7 @@ def test_pir_full_fields_round_trip() -> None:
             feed_titles=["JPCERT"],
         ),
         target_importance="high",
-        spotlight=SpotlightConfig(enabled=True, title="🇯🇵 JP", window="daily"),
+        spotlight=SpotlightConfig(enabled=True, title="🇯🇵 JP"),
         metadata=PirMetadata(
             created_at=now,
             updated_at=now,
@@ -57,7 +57,7 @@ def test_pir_full_fields_round_trip() -> None:
     p2 = Pir.model_validate(data)
     assert p2.id == p.id
     assert p2.strong_signals.actors == ["APT41"]
-    assert p2.spotlight.window == "daily"
+    assert p2.spotlight.title == "🇯🇵 JP"
     assert p2.metadata.approved_by_user is False
 
 

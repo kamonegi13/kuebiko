@@ -20,7 +20,6 @@ from src.pir.models import (
     PirMetadata,
     RoutingImportance,
     SpotlightConfig,
-    SpotlightWindow,
     StrongSignals,
 )
 
@@ -30,7 +29,6 @@ __all__ = [
     "PirMetadata",
     "RoutingImportance",
     "SpotlightConfig",
-    "SpotlightWindow",
     "StrongSignals",
     "load_pir_config",
     "save_pir_config",

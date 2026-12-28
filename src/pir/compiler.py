@@ -25,7 +25,6 @@ from src.pir.models import (
     PirMetadata,
     RoutingImportance,
     SpotlightConfig,
-    SpotlightWindow,
     StrongSignals,
 )
 from src.pir.signal_match import LEAF_OPS, tree_uses_only_keywords, validate_match_tree
@@ -77,7 +76,6 @@ class _CompiledSpotlight(BaseModel):
 
     enabled: bool = False
     title: str = ""
-    window: SpotlightWindow = "weekly"
 
 
 class _CompiledConfidence(BaseModel):

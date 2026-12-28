@@ -19,7 +19,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 RoutingImportance = Literal["high", "medium", "low", "auto"]
-SpotlightWindow = Literal["daily", "weekly", "monthly"]
 
 # B2: 派生 signal 条件。routing_signals が算出する高精度 boolean に PIR を紐付ける。
 # keyword/actor では表現できない CISA KEV カタログ照合・0day・japan-critical 等を
@@ -60,13 +59,12 @@ class StrongSignals(BaseModel):
 
 
 class SpotlightConfig(BaseModel):
-    """Spotlight 自動生成設定。"""
+    """Spotlight 自動生成設定 (直近 7 日分を毎日生成。旧 window 欄は loader で読み捨て)。"""
 
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
     title: str = ""
-    window: SpotlightWindow = "weekly"
 
 
 class LlmJudgeConfig(BaseModel):

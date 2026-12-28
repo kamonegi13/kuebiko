@@ -235,7 +235,6 @@ def test_cross_scale_bridges_are_total_and_land_in_the_target_scale() -> None:
 
 def test_period_type_matches_all_backend_constants() -> None:
     """period_type の複数分散定数がすべて vocab と一致する (SSoT 未指定の drift 検出)。"""
-    from src.pir.models import SpotlightWindow
     from src.scheduler.job_recovery import Cadence
     from src.spotlight.models import SPOTLIGHT_ONLY_PERIODS, SpotlightPeriod
     from src.synthesis.runner import _VALID_PERIODS
@@ -248,7 +247,6 @@ def test_period_type_matches_all_backend_constants() -> None:
     # 他は共有部分だけ。専用値がこちらへ紛れ込んでいないことも同時に確認する。
     shared = keys - set(SPOTLIGHT_ONLY_PERIODS)
     assert set(_VALID_PERIODS) == shared
-    assert set(get_args(SpotlightWindow)) == shared
     assert set(get_args(Cadence)) == shared
 
 

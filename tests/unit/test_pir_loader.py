@@ -100,3 +100,25 @@ class TestActorNationMigration:
         assert by_id["pir_china_apt"].strong_signals.actor_nations == ["CN"]
         assert by_id["pir_china_apt"].strong_signals.countries == []
         assert by_id["pir_jp_targeted"].strong_signals.countries == ["JP"]
+
+
+def test_legacy_spotlight_window_is_ignored() -> None:
+    """SF-16: 保存済みの spotlight.window キーは strip_legacy_pir_keys で読み捨てて検証を通る。"""
+    from src.pir.loader import strip_legacy_pir_keys
+    from src.pir.models import PirConfig
+
+    raw: dict[str, object] = {
+        "version": 1,
+        "priorities": [
+            {
+                "id": "pir_legacy",
+                "title": "Legacy SIR",
+                "spotlight": {"enabled": True, "title": "Legacy", "window": "weekly"},
+            }
+        ],
+    }
+    cleaned = strip_legacy_pir_keys(raw)
+    cfg = PirConfig.model_validate(cleaned)
+    assert len(cfg.priorities) == 1
+    assert cfg.priorities[0].spotlight.enabled is True
+    assert cfg.priorities[0].spotlight.title == "Legacy"

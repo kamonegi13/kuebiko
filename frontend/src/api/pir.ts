@@ -31,7 +31,6 @@ async function deleteJson<T>(path: string): Promise<T> {
 // ===== Types =====
 
 export type RoutingImportance = "high" | "medium" | "low" | "auto";
-export type SpotlightWindow = "daily" | "weekly" | "monthly";
 export type ConfidenceLevel = "high" | "medium" | "low";
 
 // B2: 派生 signal 条件 (routing 時の高精度フラグ)。
@@ -80,7 +79,6 @@ export interface LlmJudgeConfig {
 export interface SpotlightConfig {
   enabled: boolean;
   title: string;
-  window: SpotlightWindow;
 }
 
 export interface PirMetadata {
@@ -204,7 +202,7 @@ export function newEmptyPir(id = ""): Pir {
     match: null,
     llm_judge: { enabled: false, question: "" },
     target_importance: "auto",
-    spotlight: { enabled: false, title: "", window: "weekly" },
+    spotlight: { enabled: false, title: "" },
     metadata: {
       created_at: null,
       updated_at: null,

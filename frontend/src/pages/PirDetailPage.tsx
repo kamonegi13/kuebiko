@@ -96,7 +96,7 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
             )}
             <span className="text-fg-muted">重要度: <code className="text-fg">{importanceOrAuto(pir.target_importance)}</code></span>
             {pir.spotlight.enabled && (
-              <span className="bg-accent-soft text-accent-hover px-2 py-0.5 rounded font-mono uppercase">spotlight: {pir.spotlight.window}</span>
+              <span className="bg-accent-soft text-accent-hover px-2 py-0.5 rounded font-mono uppercase">Spotlight</span>
             )}
             {!pir.metadata.approved_by_user && (
               <span className="bg-warning-soft text-warning px-2 py-0.5 rounded font-mono uppercase">下書き</span>
@@ -201,7 +201,6 @@ export function PirDetailPage({ pirId, embedded = false }: { pirId: string; embe
           <dl className="text-sm space-y-1.5">
             <div className="flex justify-between"><dt className="text-fg-muted">有効</dt><dd className="text-fg font-mono">{pir.spotlight.enabled ? "はい" : "いいえ"}</dd></div>
             <div className="flex justify-between"><dt className="text-fg-muted">タイトル</dt><dd className="text-fg">{pir.spotlight.title || "—"}</dd></div>
-            <div className="flex justify-between"><dt className="text-fg-muted">集計期間</dt><dd className="text-fg font-mono">{pir.spotlight.window}</dd></div>
           </dl>
         </Section>
       </div>

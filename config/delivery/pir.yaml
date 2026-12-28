@@ -27,7 +27,6 @@ priorities:
   spotlight:
     enabled: true
     title: 🇨🇳 中国 APT 動向
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -67,7 +66,6 @@ priorities:
   spotlight:
     enabled: true
     title: 🇰🇵 北朝鮮 APT 動向
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -109,7 +107,6 @@ priorities:
   spotlight:
     enabled: true
     title: 🇷🇺 ロシア APT 動向
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -148,7 +145,6 @@ priorities:
   spotlight:
     enabled: true
     title: 🇯🇵 日本標的
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -193,7 +189,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -232,7 +227,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -275,7 +269,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -316,7 +309,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -355,7 +347,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -393,7 +384,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -437,7 +427,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -477,7 +466,6 @@ priorities:
   spotlight:
     enabled: false
     title: ⚡ Emergency Alerts
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -523,7 +511,6 @@ priorities:
   spotlight:
     enabled: true
     title: ⚔️ 地政学・国家戦略サイバー
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -565,7 +552,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -611,7 +597,6 @@ priorities:
   spotlight:
     enabled: false
     title: 🇯🇵 JP company breach
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -645,7 +630,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -682,7 +666,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -724,7 +707,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -762,7 +744,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -806,7 +787,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []
@@ -845,7 +825,6 @@ priorities:
   spotlight:
     enabled: false
     title: ''
-    window: weekly
   valid_from: null
   valid_until: null
   tags: []

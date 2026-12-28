@@ -52,6 +52,14 @@ def _migrate_actor_nation_countries(p: dict[str, object]) -> dict[str, object]:
     return {**p, "strong_signals": {**ss, "countries": [], "actor_nations": countries}}
 
 
+def _strip_legacy_spotlight_keys(p: dict[str, object]) -> dict[str, object]:
+    """SF-16: 廃止した spotlight.window キーを読み捨てる (新 dict を返す)。"""
+    sp = p.get("spotlight")
+    if isinstance(sp, dict) and "window" in sp:
+        return {**p, "spotlight": {k: v for k, v in sp.items() if k != "window"}}
+    return p
+
+
 def strip_legacy_pir_keys(raw: dict[str, object]) -> dict[str, object]:
     """過去 schema の残存キー除去 + 既知の意味反転データの正規化を行った新 dict を返す。
 
@@ -62,8 +70,10 @@ def strip_legacy_pir_keys(raw: dict[str, object]) -> dict[str, object]:
     if not isinstance(priorities, list):
         return raw
     cleaned = [
-        _migrate_actor_nation_countries(
-            {k: v for k, v in p.items() if k not in _LEGACY_PIR_PRIORITY_KEYS}
+        _strip_legacy_spotlight_keys(
+            _migrate_actor_nation_countries(
+                {k: v for k, v in p.items() if k not in _LEGACY_PIR_PRIORITY_KEYS}
+            )
         )
         if isinstance(p, dict)
         else p

@@ -24,7 +24,6 @@ import {
   type Pir,
   type DerivedSignal,
   type RoutingImportance,
-  type SpotlightWindow,
   type ConfidenceLevel,
 } from "../api/pir";
 import { pagesApi } from "../api/pages";
@@ -441,6 +440,9 @@ export function PirEditPage({ pirId }: { pirId: string | null }) {
               />
               <span>有効</span>
             </label>
+            <div className="text-[12px] text-fg-subtle">
+              Spotlight は直近 7 日分を毎日作ります。
+            </div>
             <div>
               <label className="block text-[12px] uppercase tracking-wider text-fg-muted mb-1">タイトル</label>
               <input
@@ -451,17 +453,6 @@ export function PirEditPage({ pirId }: { pirId: string | null }) {
                 className="w-full h-8 px-2 bg-surface-2 border border-border-subtle rounded text-sm"
               />
             </div>
-            <Selector
-              label="集計期間"
-              value={pir.spotlight.window}
-              options={["daily", "weekly", "monthly"]}
-              optionLabels={{
-                daily: vocabLabel("period_type", "daily"),
-                weekly: vocabLabel("period_type", "weekly"),
-                monthly: vocabLabel("period_type", "monthly"),
-              }}
-              onChange={(v) => updatePir({ spotlight: { ...pir.spotlight, window: v as SpotlightWindow } })}
-            />
           </div>
         </Section>
       </div>

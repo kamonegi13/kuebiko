@@ -266,7 +266,7 @@ _REGISTRY: dict[str, Vocabulary] = {
         canonical=frozenset({"high", "medium", "moderate", "low"}),
     ),
     # period_type: 運用語 (日本語)。backend は複数定数 (_VALID_PERIODS/SpotlightPeriod/
-    # SpotlightWindow/Cadence) に分散、値は共通。test が全定数の一致を確認する。
+    # SpotlightPeriod/Cadence) に分散、値は共通。test が全定数の一致を確認する。
     #
     # ⚠ rolling7 は **Spotlight 専用**で共有ではない (2026-08-29)。synthesis の期間にも
     # ジョブの周期にも存在しない。ラベルの SSoT はここ 1 箇所なので語彙には載せるが、
