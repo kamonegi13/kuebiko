@@ -196,14 +196,17 @@ export function JobTimeline({
         <DowSelector selected={selectedDow} onChange={setSelectedDow} />
       </div>
 
-      {/* ルーラーはガター分だけ右から始める (plot と x 座標を一致させる) */}
-      <div className="flex">
-        <div className="shrink-0" style={{ width: LABEL_GUTTER_PX }} aria-hidden />
-        <div className="flex-1 min-w-0"><AxisRuler /></div>
-      </div>
+      {/* ルーラーと統合軸は狭い画面 (390px) でもラベルが切れないよう横スクロール枠で包む */}
+      <div className="overflow-x-auto">
+        <div className="min-w-[520px]">
+          {/* ルーラーはガター分だけ右から始める (plot と x 座標を一致させる) */}
+          <div className="flex">
+            <div className="shrink-0" style={{ width: LABEL_GUTTER_PX }} aria-hidden />
+            <div className="flex-1 min-w-0"><AxisRuler /></div>
+          </div>
 
-      {/* 左=interval ラベル列 (plot 外) / 右=統合軸 (グリッド/帯/バー/now-line + marker rows) */}
-      <div className="flex">
+          {/* 左=interval ラベル列 (plot 外) / 右=統合軸 (グリッド/帯/バー/now-line + marker rows) */}
+          <div className="flex">
         <div className="relative shrink-0" style={{ width: LABEL_GUTTER_PX, height: bodyHeight + AXIS_HEIGHT }}>
           {intervals.map((iv, i) => (
             <div key={`ilabel-${iv.job.id}`} className="absolute inset-x-0" style={{ top: rowY(intervalRowBase + i), height: ROW_HEIGHT }}>
@@ -323,6 +326,8 @@ export function JobTimeline({
                 />
               </div>
             ))}
+        </div>
+      </div>
         </div>
       </div>
 

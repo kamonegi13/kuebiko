@@ -213,7 +213,7 @@ export function IntervalLaneLabel({ marker, isSelected, onSelectJob }: {
         type="button"
         onClick={() => onSelectJob(job.id)}
         title={buildMarkerTitle(job, offsetMinutes)}
-        className={`inline-flex max-w-full items-center gap-1 text-[12px] rounded px-1.5 py-0.5 border bg-surface-2 ${color.text} ${color.border} ${
+        className={`inline-flex max-w-full min-w-0 items-center gap-1 text-[12px] rounded px-1.5 py-0.5 border bg-surface-2 ${color.text} ${color.border} ${
           isSelected ? "ring-2 ring-accent-ring" : ""
         } ${!job.enabled ? "opacity-45 line-through decoration-1" : ""}`}
       >
@@ -266,7 +266,7 @@ export function ReactiveZone({ markers, selectedJobId, onSelectJob }: {
         <Zap className="h-3.5 w-3.5 text-warning" aria-hidden />
         状況に応じて自動実行 (時刻非依存)
       </span>
-      <span className="text-fg-subtle shrink-0">RSS の取込が急増したときに実行。定刻を持たないため軸外に表示。</span>
+      <span className="text-fg-subtle min-w-0">RSS の取込が急増したときに実行。定刻を持たないため軸外に表示。</span>
       {markers.map((rc) => {
         const { job } = rc;
         const isSelected = selectedJobId === job.id;

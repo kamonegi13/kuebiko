@@ -25,8 +25,8 @@ function Selections({ week }: { week: DeepDiveWeek }) {
       </summary>
       <ol className="mt-2 space-y-1.5 pl-5 list-decimal">
         {week.selections.map((s) => (
-          <li key={s.article_id} className="text-sm">
-            <a href={`/app/article/${encodeURIComponent(s.article_id)}`} className="text-fg hover:text-accent">
+          <li key={s.article_id} className="text-sm min-w-0 break-words">
+            <a href={`/app/article/${encodeURIComponent(s.article_id)}`} className="text-fg hover:text-accent break-all">
               {s.title || s.article_id}
             </a>
             <span className="ml-2 text-[12px] text-fg-subtle">
@@ -58,7 +58,7 @@ function WeekCard({ week }: { week: DeepDiveWeek }) {
       {empty ? (
         <p className="mt-2 text-sm text-fg-subtle">この週は本文が生成されませんでした。</p>
       ) : (
-        <MarkdownText className="mt-3">{week.recap_text}</MarkdownText>
+        <MarkdownText className="mt-3 min-w-0 break-words">{week.recap_text}</MarkdownText>
       )}
       <Selections week={week} />
     </article>

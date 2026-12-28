@@ -110,7 +110,7 @@ function TradecraftSection({ tc }: { tc: Tradecraft }) {
 
   return (
     <div id="syn-tradecraft" className="bg-surface-1 border border-accent-soft rounded-lg p-4 mb-5 scroll-mt-24">
-      <h4 className="m-0 mb-3 text-md text-fg font-semibold tracking-tight flex items-center gap-2">
+      <h4 className="m-0 mb-3 text-md text-fg font-semibold tracking-tight flex flex-wrap items-center gap-2">
         分析トレードクラフト
         <span className="text-[12px] text-fg-subtle font-normal">— トンネル視を防ぐ別解・前提・監視指標 (ICD 203)</span>
       </h4>
@@ -179,7 +179,7 @@ function GroundedEstimateSection({ est, generatedAt }: { est: GroundedEstimate; 
           — 競合仮説・根拠となる証拠・確度の根拠 (本文と照合可能・対称客観性)
         </span>
         {generatedAt && (
-          <span className="text-[12px] text-fg-subtle font-normal ml-auto whitespace-nowrap">
+          <span className="text-[12px] text-fg-subtle font-normal ml-auto min-w-0 break-words">
             {formatJstDate(generatedAt)} 生成時点のスナップショット — 台帳更新がある判定には現在値を併記
           </span>
         )}
@@ -213,7 +213,7 @@ function GroundedJudgmentCard({ j }: { j: GroundedJudgment }) {
             台帳がその後更新/是正されていれば現在値を chip で併記する (記録は改変しない)。 */}
         {j.ledger_now?.differs && (
           <span
-            className="text-[12px] px-1.5 py-px rounded-sm bg-accent-subtle text-accent-hover font-semibold whitespace-nowrap"
+            className="text-[12px] px-1.5 py-px rounded-sm bg-accent-subtle text-accent-hover font-semibold break-words"
             title={`このカードはレポート生成時点の評価。台帳は rev${j.ledger_now.rev} (${formatJstDate(j.ledger_now.updated_at)}) で更新済み`}
           >
             台帳の現在値: {vocabLabel("ach_hypothesis", j.ledger_now.leading_hypothesis)} / {vocabLabel("confidence", j.ledger_now.confidence)}

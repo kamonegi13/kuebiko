@@ -569,7 +569,7 @@ export function FlowPage() {
                 {rules.map((r, i) => (
                   <li
                     key={i}
-                    className="flex items-center gap-1.5 rounded border border-border-subtle/60 bg-surface-1 px-1.5 py-1"
+                    className="flex flex-wrap items-center gap-1.5 rounded border border-border-subtle/60 bg-surface-1 px-1.5 py-1"
                   >
                     <span className="tnum w-4 shrink-0 text-right text-[13px] text-fg-subtle">
                       {i + 1}
@@ -850,7 +850,7 @@ export function FlowPage() {
               保存すると配信ルール全体が版として記録されます (順序の未保存変更も併せて確定)。
             </p>
             {!readOnly && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => persistRule("save")}
                   disabled={saveRulesMut.isPending}
@@ -935,7 +935,7 @@ export function FlowPage() {
               </p>
             )}
             {!readOnly && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => persistChannel("save")}
                   disabled={saveChannelsMut.isPending || (chDraft.index === null && !chDraft.channel.id)}
