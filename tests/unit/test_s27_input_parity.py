@@ -46,6 +46,7 @@ S26R_MARKERS: dict[str, str] = {
     "actor_sync": "",
     "thin_body_judge": "",
     "pir_focus_claim_judge": "",
+    "claim_support_judge": "",
     "assign_evidence_judge": "",
     "org_identity_judge": "[task: org_identity]\n",
     "subject_harm_judge": "",

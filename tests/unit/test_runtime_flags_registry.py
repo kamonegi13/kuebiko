@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 import yaml
 
+from src.content_gates.register import CHECKS
 from src.ops.shadow_event_sink import SHADOW_EVENT_ALLOWLIST
 from src.prompts.registry import all_specs
 from src.semantic_gates.registry import GATES
@@ -36,6 +37,7 @@ def _collect_code_flag_names(src_root: Path) -> set[str]:
     names: set[str] = set()
     names.update(s.env_flag for s in all_specs())
     names.update(g.mode_env for g in GATES)
+    names.update(c.mode_env for c in CHECKS if c.mode_env)
 
     for path in sorted(src_root.rglob("*.py")):
         if path.name == "env_registry.py":
