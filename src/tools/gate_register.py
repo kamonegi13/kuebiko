@@ -128,7 +128,7 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
         "format": "src.assessment.claim_guard:log_internal_claim",
     },
     Step.SYNTHESIS_NARRATIVE: {
-        "fabricated_id": Missing("G8: synthesis_identifier (W-4-2-25)"),
+        "fabricated_id": "src.content_gates.generation_checks:synthesis_identifier_hits",
         "wrong_number": "src.synthesis.grounded.overall_gates:gate_one",
         "unsupported": "src.synthesis.grounded.overall_gates:gate_note",
         "wrong_subject": "src.synthesis.grounded.pattern_gates:subjects_missing",

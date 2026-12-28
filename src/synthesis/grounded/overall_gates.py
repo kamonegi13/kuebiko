@@ -372,6 +372,25 @@ def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
         return None, "japan"
     if name == "overall" and any(w in text for w in COMPARISON_WORDS):
         return None, "comparison_in_overall"
+    # AN-13 G8: 状況総括の識別子検査 (SYNTHESIS_IDENTIFIER_CHECK=shadow)
+    from src.content_gates.generation_checks import (
+        SPEC_SYNTHESIS_IDENTIFIER,
+        synthesis_identifier_hits,
+    )
+    from src.content_gates.record import record_failure, record_hits
+    from src.content_gates.spec import check_mode
+
+    _si_mode = check_mode(SPEC_SYNTHESIS_IDENTIFIER)
+    if _si_mode != "0":
+        try:
+            _si_hits = synthesis_identifier_hits(
+                text, "\n".join(source_corpus(inp)), field_name=name
+            )
+            record_hits(SPEC_SYNTHESIS_IDENTIFIER, "", _si_hits, applied=_si_mode == "1")
+            if _si_mode == "1" and _si_hits:
+                return None, "identifier"
+        except Exception as _exc:  # noqa: BLE001 — M13
+            record_failure(SPEC_SYNTHESIS_IDENTIFIER, _exc)
     return text, ""
 
 

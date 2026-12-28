@@ -8,6 +8,7 @@ from src.content_gates.generation_checks import (
     ledger_identifier_hits,
     recap_identifier_hits,
     spotlight_number_hits,
+    synthesis_identifier_hits,
 )
 
 
@@ -51,3 +52,18 @@ def test_ledger_identifier_hits_detects_ungrounded_cve() -> None:
     assert len(hits) == 1
     assert hits[0].field_name == "claim"
     assert ledger_identifier_hits("CVE-2026-12345 の悪用が拡大。", "CVE-2026-12345 の報道。") == []
+
+
+def test_synthesis_identifier_hits_detects_ungrounded_cve() -> None:
+    """G8: source_corpus に無い CVE を含む状況総括に当たりを返す。"""
+    hits = synthesis_identifier_hits(
+        "CVE-2026-77777 が主要事案となった。",
+        "CVE-2026-11111 の侵入事例。",
+        field_name="overall",
+    )
+    assert len(hits) == 1
+    assert hits[0].field_name == "overall"
+    assert (
+        synthesis_identifier_hits("CVE-2026-11111 が主要事案。", "CVE-2026-11111 の侵入事例。")
+        == []
+    )

@@ -68,6 +68,18 @@ SPEC_LEDGER_IDENTIFIER = CheckSpec(
     checker="src.content_gates.generation_checks:ledger_identifier_hits",
 )
 
+SPEC_SYNTHESIS_IDENTIFIER = CheckSpec(
+    name="synthesis_identifier",
+    product="synthesis_narrative",
+    fields=("overall", "change", "japan"),
+    failure="fabricated_id",
+    compares="状況総括の識別子と source_corpus の連結",
+    action="observe",
+    mode_env="SYNTHESIS_IDENTIFIER_CHECK",
+    where="src.synthesis.grounded.overall_gates:gate_one",
+    checker="src.content_gates.generation_checks:synthesis_identifier_hits",
+)
+
 
 def recap_identifier_hits(
     point_text: str,
@@ -161,6 +173,29 @@ def ledger_identifier_hits(claim: str, evidence_text: str) -> list[CheckHit]:
             field_name="claim",
             rule="unsupported_identifier",
             before=claim,
+            after=None,
+            detail=f"n={len(unsupported)} first={unsupported[0].raw[:40]}",
+        )
+    ]
+
+
+def synthesis_identifier_hits(
+    text: str,
+    corpus_text: str,
+    *,
+    field_name: str = "overall",
+) -> list[CheckHit]:
+    """G8: 状況総括の識別子のうち source_corpus に無いものを検出する。"""
+    if not text or not corpus_text:
+        return []
+    unsupported = find_unsupported_identifiers(text, corpus_text, kinds=STRICT_KINDS)
+    if not unsupported:
+        return []
+    return [
+        CheckHit(
+            field_name=field_name,
+            rule="unsupported_identifier",
+            before=text,
             after=None,
             detail=f"n={len(unsupported)} first={unsupported[0].raw[:40]}",
         )
