@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -75,7 +76,9 @@ def test_inherit_table_covers_exactly_the_pairs() -> None:
 
 @pytest.mark.parametrize(("new", "old"), PAIRS)
 def test_tier_timeout_and_marker_match_donor(new: Step, old: Step) -> None:
-    assert STEP_REGISTRY[new] == STEP_REGISTRY[old]
+    spec_new, spec_old = STEP_REGISTRY[new], STEP_REGISTRY[old]
+    # IS-06 で salvage は step ごとに明示する (strict step は False、借り元は True) ため除外
+    assert replace(spec_new, salvage=spec_old.salvage) == spec_old
     assert prefix_for(new) == prefix_for(old) != ""
 
 

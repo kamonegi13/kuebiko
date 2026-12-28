@@ -763,7 +763,7 @@ def _persist_article_entities(
     _art_type = str(msg.metadata.get("article_type") or "").strip().lower()
     _raw_vorgs = msg.metadata.get("victim_orgs", []) or []
     norm_tools, norm_malware, norm_vorgs = persisted_entities(
-        msg.metadata, _art_type, category=msg.category
+        msg.metadata, _art_type, category=str(getattr(msg, "category", "") or "")
     )
     seen_mtype: set[str] = set()
     for disp in norm_malware:

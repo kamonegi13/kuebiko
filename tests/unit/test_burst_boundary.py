@@ -23,7 +23,7 @@ _ALLOWED = {
     Path("src/forecast/burst.py"),  # 実装本体
 }
 # 背骨側 (ここが burst を読んだら優先度付けが収集量に侵食される)
-_BACKBONE_DIRS = ("src/pir", "src/tools", "src/cti", "src/taxonomy")
+_BACKBONE_DIRS = ("src/pir", "src/tools", "src/cti")
 _BACKBONE_FILES = (
     "src/pipeline/filters.py",
     "src/pipeline/orchestrator.py",

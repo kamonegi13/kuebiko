@@ -171,7 +171,6 @@ ui/api/articles_feed.py::_build_facets: search
 ui/api/articles_feed.py::entity_pivot: display
 ui/api/articles_feed.py::get_article_detail: display
 ui/api/articles_feed.py::list_articles_feed: display
-ui/api/articles_feed.py::semantic_search: display
 ui/api/articles_feed.py::unified_search: display
 ui/api/deep_dives.py::_selections: display_pass
 ui/api/eventnews.py::_matching_article_ids: display
@@ -180,7 +179,6 @@ ui/api/eventnews.py::list_event_news: display
 ui/api/flow.py::_compute_flow: display
 ui/api/notes.py::list_notes: display
 ui/api/pages.py::editorial_quality: display
-ui/api/pages.py::export_articles_csv: display_pass
 ui/api/pages.py::history_list: display_pass
 ui/api/pages.py::routing_v2_shadow_summary: routing
 ui/api/pages.py::subscriptions_triage_rejections: aggregate
@@ -215,6 +213,8 @@ ui/services/ops_notify.py::notify_pipeline_partial: out_of_scope
 ui/services/ops_notify.py::post_ops_message: out_of_scope
 ui/services/ops_notify.py::retry_unsent: out_of_scope
 ui/services/output_drift_watch.py::_fetch: aggregate
+ui/services/output_drift_watch.py::_weighted: aggregate
+ui/services/output_drift_watch.py::same_mix_stats: aggregate
 ui/services/output_drift_watch.py::window_stats: aggregate
 ui/services/overview.py::_actionable_count: map
 ui/services/overview.py::_japan_targeted_count: map
@@ -233,3 +233,7 @@ ui/services/subscription_analytics.py::fetch_all_feed_stats: aggregate
 ui/services/threat_operations.py::_build_detail_index: display_pass
 ui/services/threat_operations.py::_compute_snapshot_core: aggregate
 ui/services/threat_operations.py::fetch_actor_detail: display_pass
+replay/variants.py::_member_from_dict: out_of_scope
+replay/variants.py::_score_triage: out_of_scope
+replay/variants.py::parse_members_from_prompt: out_of_scope
+ui/api/eventnews.py::build_related_identifiers: display_pass

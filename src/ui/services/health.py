@@ -7,7 +7,6 @@ UI の死活タブから利用される。各チェックは独立で、失敗�
 from __future__ import annotations
 
 import asyncio
-import os
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -17,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 
 from src.config_loader import AppConfig
 from src.logging_config import get_logger
+from src.tools import env
 
 if TYPE_CHECKING:
     from src.ops.findings import Finding
@@ -195,7 +195,7 @@ async def check_tier_model(config: AppConfig, tier: Any, role: str) -> HealthChe
 
 def _app_has_claude_oauth_token(env_path: Path = Path(".env")) -> bool:
     """app 側 (環境変数または .env) に CLAUDE_CODE_OAUTH_TOKEN が設定されているか。"""
-    if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip():
+    if env.environ_view().get("CLAUDE_CODE_OAUTH_TOKEN", "").strip():
         return True
     try:
         from src.ui.services.env_editor import parse_env
@@ -280,9 +280,7 @@ def check_bridge_token(
     if not app_has_token and not uses_bridge:
         return []
     url = (
-        bridge_url
-        or os.environ.get("CLAUDE_CODE_BRIDGE_URL", "").strip()
-        or "http://claude-bridge:8010"
+        bridge_url or env.flag("CLAUDE_CODE_BRIDGE_URL", "").strip() or "http://claude-bridge:8010"
     )
     try:
         resp = httpx.get(f"{url.rstrip('/')}/health", timeout=3.0)

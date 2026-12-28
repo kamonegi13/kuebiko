@@ -406,9 +406,9 @@ tables:
     disposition: drop_after_export
     retention:
       current_days: 180
-      days: 180
-      column: changed_at
-      purge: registry
+      days: null
+      column: null
+      purge: none
     linked_flag: null
     writers: []
     readers: []
