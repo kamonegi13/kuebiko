@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.logging_config import get_logger
 
@@ -40,9 +40,19 @@ def _alias_pattern(name: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])", re.IGNORECASE)
 
 
+@lru_cache(maxsize=4096)
+def _alias_pattern_exact(name: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])")
+
+
 def _name_in_text(name: str, text: str) -> bool:
     """actor 名 (canonical/alias) が text 中に word-boundary 付きで出現するか。"""
     return bool(name) and _alias_pattern(name).search(text) is not None
+
+
+def _exact_case(name: str, text: str) -> bool:
+    """actor 名が大小文字そのままの word-boundary 付きで text 中に出現するか。"""
+    return bool(name) and _alias_pattern_exact(name).search(text) is not None
 
 
 def _norm_slug(s: str) -> str:
@@ -141,6 +151,15 @@ def _text_has_cue(text_lower: str, cues: tuple[str, ...]) -> bool:
 DEFAULT_ALIASES_PATH = Path("config/cti/actor_aliases.yaml")
 
 
+class AliasRule(BaseModel):
+    """別名ごとの照合条件 (CT-05)。"""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    case_sensitive: bool = False
+    requires_context: bool = False
+
+
 class ActorAlias(BaseModel):
     """1 つのアクター定義 (frozen)。"""
 
@@ -149,6 +168,7 @@ class ActorAlias(BaseModel):
     id: str
     canonical: str
     aliases: tuple[str, ...] = ()
+    alias_rules: dict[str, AliasRule] = Field(default_factory=dict)
     mitre_group: str | None = None
     nation: str | None = None
     sponsor: str | None = None
@@ -213,6 +233,19 @@ class ActorAlias(BaseModel):
         全読者がここを通るので、正規化はこの 1 点に置く。
         """
         return v.lower() if v else v
+
+    @model_validator(mode="after")
+    def _validate_alias_rules_keys(self) -> ActorAlias:
+        """alias_rules の鍵は canonical / aliases の表記そのままに一致する (CT-05)。"""
+        if not self.alias_rules:
+            return self
+        known = set(self.all_names)
+        unknown = [k for k in self.alias_rules if k not in known]
+        if unknown:
+            raise ValueError(
+                f"actor {self.id!r} の alias_rules に未知の別名があります: {unknown!r}"
+            )
+        return self
 
     @property
     def is_merged(self) -> bool:
@@ -462,6 +495,18 @@ def has_identity_evidence(actor: ActorAlias, matched_name: str, text: str) -> bo
     return bool(actor.context_cues) and _text_has_cue(text_lower, actor.context_cues)
 
 
+def _name_hit(actor: ActorAlias, name: str, text: str) -> bool:
+    """name が actor の別名条件 (alias_rules) を含めて text に一致するか (CT-05)。"""
+    if not _name_in_text(name, text):
+        return False
+    rule = actor.alias_rules.get(name)
+    if rule is None:
+        return True
+    if rule.case_sensitive and not _exact_case(name, text):
+        return False
+    return not rule.requires_context or has_identity_evidence(actor, name, text)
+
+
 class ActorAliasRegistry(BaseModel):
     """全アクター定義のレジストリ (frozen)。"""
 
@@ -476,7 +521,7 @@ class ActorAliasRegistry(BaseModel):
         曖昧アクター (ambiguous=true) は **名前一致 + ハクティビズム文脈 cue の共起** を要求し、
         一般語 (匿名情報源 等) の誤検出を排除する (Part B)。非曖昧は従来の word-boundary 一致。
         """
-        hit = next((name for name in actor.all_names if _name_in_text(name, text)), None)
+        hit = next((name for name in actor.all_names if _name_hit(actor, name, text)), None)
         if hit is None:
             return None
         if actor.ambiguous and not has_identity_evidence(actor, hit, text):
@@ -539,7 +584,7 @@ class ActorAliasRegistry(BaseModel):
         """
         if not text:
             return ()
-        hits = tuple(name for name in actor.all_names if _name_in_text(name, text))
+        hits = tuple(name for name in actor.all_names if _name_hit(actor, name, text))
         if not hits:
             return ()
         if actor.ambiguous and not has_identity_evidence(actor, hits[0], text):

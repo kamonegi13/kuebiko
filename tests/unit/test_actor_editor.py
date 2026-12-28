@@ -11,6 +11,7 @@ from src.cti.actor_editor import (
     apply_actor_edit,
     list_actors,
     load_actors_raw,
+    move_alias,
     render_actors_yaml,
     validate_actor_edit,
     validate_new_actor,
@@ -233,3 +234,39 @@ def test_validate_new_actor_honors_payload_ambiguous(path: Path) -> None:
 
     assert validate_new_actor(data, actor) is not None
     assert validate_new_actor(data, {**actor, "ambiguous": True}) is None
+
+
+def test_removed_alias_drops_rule(path: Path) -> None:
+    """CT-05: apply_actor_edit で別名を消すと、その別名の alias_rules も消える。"""
+    data = load_actors_raw(path)
+    data["actors"][0]["alias_rules"] = {
+        "Vanguard Panda": {"case_sensitive": True, "requires_context": True},
+        "BRONZE SILHOUETTE": {"case_sensitive": True},
+    }
+    updated = apply_actor_edit(
+        data,
+        "volt_typhoon",
+        {"aliases": ["BRONZE SILHOUETTE"]},
+    )
+    volt = next(a for a in updated["actors"] if a["id"] == "volt_typhoon")
+    assert volt["alias_rules"] == {"BRONZE SILHOUETTE": {"case_sensitive": True}}
+
+    # 最後の条件付き別名も消せば alias_rules 自体が消える
+    updated2 = apply_actor_edit(updated, "volt_typhoon", {"aliases": []})
+    volt2 = next(a for a in updated2["actors"] if a["id"] == "volt_typhoon")
+    assert "alias_rules" not in volt2
+
+
+def test_move_alias_moves_rule(path: Path) -> None:
+    """CT-05: move_alias は移す別名の alias_rules を元から消し先へ移す。"""
+    data = load_actors_raw(path)
+    data["actors"][0]["alias_rules"] = {
+        "Vanguard Panda": {"case_sensitive": True, "requires_context": True},
+    }
+    moved = move_alias(data, "Vanguard Panda", "volt_typhoon", "lazarus")
+    src = next(a for a in moved["actors"] if a["id"] == "volt_typhoon")
+    dst = next(a for a in moved["actors"] if a["id"] == "lazarus")
+    assert "alias_rules" not in src
+    assert dst["alias_rules"] == {
+        "Vanguard Panda": {"case_sensitive": True, "requires_context": True},
+    }

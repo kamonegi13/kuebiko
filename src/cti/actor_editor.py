@@ -224,6 +224,18 @@ def apply_actor_edit(data: dict[str, Any], actor_id: str, edit: dict[str, Any]) 
         else:
             sv = str(v).strip() if v is not None else ""
             actor[k] = sv or None  # 空は None (yaml で未指定相当)
+    # CT-05: 別名を消したときに alias_rules に孤立キーが残らないよう削る
+    raw_rules = actor.get("alias_rules")
+    if isinstance(raw_rules, dict):
+        valid_names = {
+            str(actor.get("canonical") or ""),
+            *(str(x) for x in (actor.get("aliases") or [])),
+        }
+        pruned = {k: val for k, val in raw_rules.items() if str(k) in valid_names}
+        if pruned:
+            actor["alias_rules"] = pruned
+        else:
+            actor.pop("alias_rules", None)
     new_actors = [*actors]
     new_actors[idx] = actor
     return {**data, "actors": new_actors}
@@ -297,14 +309,37 @@ def move_alias(data: dict[str, Any], alias: str, from_id: str, to_id: str) -> di
     if low not in {str(x).strip().lower() for x in dst_aliases}:
         dst_aliases.append(alias)
 
+    # CT-05: 移す別名の alias_rules を元から消し、先へ移す
+    moved_rule: Any = None
+    src_rules_raw = src.get("alias_rules")
+    src_rules_next: dict[str, Any] | None = None
+    if isinstance(src_rules_raw, dict):
+        src_rules_next = {}
+        for rk, rv in src_rules_raw.items():
+            if str(rk).strip().lower() == low:
+                moved_rule = rv
+            else:
+                src_rules_next[str(rk)] = rv
+
     new_actors: list[Any] = []
     for a in data["actors"]:
         if not isinstance(a, dict):
             new_actors.append(a)
         elif str(a.get("id")) == from_id:
-            new_actors.append({**a, "aliases": src_aliases})
+            updated_src = {**a, "aliases": src_aliases}
+            if src_rules_next is not None:
+                if src_rules_next:
+                    updated_src["alias_rules"] = src_rules_next
+                else:
+                    updated_src.pop("alias_rules", None)
+            new_actors.append(updated_src)
         elif str(a.get("id")) == to_id:
-            new_actors.append({**a, "aliases": dst_aliases})
+            updated_dst = {**a, "aliases": dst_aliases}
+            if moved_rule is not None:
+                dst_rules = dict(dst.get("alias_rules") or {})
+                dst_rules[alias] = moved_rule
+                updated_dst["alias_rules"] = dst_rules
+            new_actors.append(updated_dst)
         else:
             new_actors.append(a)
     return {**data, "actors": new_actors}

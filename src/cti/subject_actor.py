@@ -123,7 +123,11 @@ def resolve_actor_by_name(name_text: str, registry: ActorAliasRegistry) -> Actor
     if not key:
         return None
     for actor in registry.actors:
-        if any(n.lower() == key for n in actor.all_names):
+        if any(
+            n.lower() == key
+            and not (actor.alias_rules.get(n) and actor.alias_rules[n].requires_context)
+            for n in actor.all_names
+        ):
             return actor
     return registry.find(name_text)
 

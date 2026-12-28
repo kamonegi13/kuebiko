@@ -679,3 +679,32 @@ async def test_save_technique_catalog_keeps_old_file_when_extra_fetch_fails(
     monkeypatch.setattr(at, "save_technique_catalog", lambda *a, **k: called.append(1))
     await ms._save_technique_catalog([])
     assert called == []  # enterprise だけで ICS/Mobile を消す上書きをしない
+
+
+def test_auto_update_keeps_alias_rules() -> None:
+    """CT-05: MITRE 同期の apply_auto_update は既存の alias_rules を壊さずに残す。"""
+    actor = {
+        "id": "sandworm",
+        "canonical": "Sandworm",
+        "aliases": ["APT44", "ELECTRUM"],
+        "alias_rules": {
+            "ELECTRUM": {"case_sensitive": True, "requires_context": True},
+        },
+        "mitre_group": "G0034",
+        "associated_malware": [],
+        "references": [],
+    }
+    data = _data([actor])
+    grp = _group(
+        mitre_id="G0034",
+        canonical="Sandworm",
+        aliases=("APT44", "ELECTRUM", "Voodoo Bear"),
+    )
+    plan = compute_sync_plan(data, [grp])
+    assert len(plan.auto_updates) == 1
+    updated = apply_auto_update(data, plan.auto_updates[0], summary_ja=None)
+    out = next(a for a in updated["actors"] if a["id"] == "sandworm")
+    assert out["alias_rules"] == {
+        "ELECTRUM": {"case_sensitive": True, "requires_context": True},
+    }
+    assert "Voodoo Bear" in out["aliases"]
