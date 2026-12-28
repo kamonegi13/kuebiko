@@ -209,10 +209,10 @@ def _build_template(drop: list[str], rubric_version: int | None = None) -> Any:
     from src.prompts.rubric_store import load_rubric
     from src.prompts.summarizer_composer import build_template
 
-    rubric = load_rubric()
-    if rubric is None:
+    loaded = load_rubric()
+    if loaded is None:
         raise RuntimeError("DB から rubric を取得できないため変種を作れない")
-    return build_template(drop_fields(rubric, drop), path=DEFAULT_TEMPLATE_PATH)
+    return build_template(drop_fields(loaded, drop), path=DEFAULT_TEMPLATE_PATH)
 
 
 async def _run_all(
@@ -222,6 +222,7 @@ async def _run_all(
     target: str = "summarizer",
     model: str | None = None,
     rubric_version: int | None = None,
+    resume: bool = False,
 ) -> Path:
     from src.config_loader import load_app_config
     from src.tools.model_tiers import Step, build_llm_for, build_llm_for_ref
@@ -249,15 +250,28 @@ async def _run_all(
 
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     path = RUNS_DIR / f"{label}.jsonl"
-    with path.open("w", encoding="utf-8") as f:
-        for i, art in enumerate(articles, 1):
+    done_ids: set[str] = set()
+    if resume and path.exists():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            if not raw.strip():
+                continue
+            try:
+                rec = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict) and "_error" not in rec and rec.get("article_id"):
+                done_ids.add(str(rec["article_id"]))
+    mode = "a" if (resume and path.exists()) else "w"
+    todo = [art for art in articles if art.article_id not in done_ids]
+    with path.open(mode, encoding="utf-8") as f:
+        for i, art in enumerate(todo, 1):
             try:
                 rec = await run_one(llm, template, art)
             except Exception as e:  # noqa: BLE001 — 1 件の失敗で評価全体を止めない
                 rec = {"article_id": art.article_id, "_error": f"{type(e).__name__}: {e}"[:200]}
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             f.flush()
-            print(f"  {i}/{len(articles)}", end="\r", file=sys.stderr)
+            print(f"  {len(done_ids) + i}/{len(articles)}", end="\r", file=sys.stderr)
     return path
 
 
@@ -274,6 +288,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             args.target,
             args.model,
             getattr(args, "rubric_version", None),
+            resume=bool(getattr(args, "resume", False)),
         )
     )
     print(f"{len(articles)} 件を実行 → {path}")
@@ -475,6 +490,11 @@ def main() -> int:
         "--rubric-version",
         type=int,
         help="config_store の版履歴からこの版の rubric を pin して実行する (summarizer のみ)",
+    )
+    r.add_argument(
+        "--resume",
+        action="store_true",
+        help="既存の jsonl の正常行 (_error なし) を引き継ぎ、残りの article_id のみ追記実行する",
     )
     r.set_defaults(func=cmd_run)
 

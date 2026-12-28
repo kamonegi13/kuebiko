@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -28,11 +29,48 @@ _log = get_logger(__name__)
 _PROMPT_ID = "summarizer"
 _CONFIG_KEY = "summarizer_rubric"
 _KIND = "goldset_cutover"
-# 最新版がこれより古ければ評価しない (cron 導入以前の古い切替を今さら測らない)
-_RECENT_DAYS = 14
-# 1 回の goldset run (~86 件 × LLM) の上限。3 回で job 予算 90 分に収まる幅
-_RUN_TIMEOUT_SEC = 1800
+# 最新版がこれより古ければ評価しない (JB-05: 翌週再開のため 28 日)
+_RECENT_DAYS = 28
+# 件数に応じた予算 (JB-05): 1 件 60s 目安、1 run 最低 1800s、全体 135 分
+_PER_ITEM_BUDGET_SECONDS = 60
+_MIN_RUN_BUDGET_SECONDS = 1800
+_TOTAL_BUDGET_SECONDS = 135 * 60
 _GOLDSET_PATH = Path("data/eval/goldset.jsonl")
+_RUNS_DIR = Path("data/eval/runs")
+
+
+def _count_goldset_items(goldset_path: Path) -> int:
+    """goldset.jsonl の非空行数を返す。"""
+    try:
+        return sum(1 for ln in goldset_path.read_text(encoding="utf-8").splitlines() if ln.strip())
+    except OSError:
+        return 0
+
+
+def _count_completed_rows(run_path: Path) -> int:
+    """実行済み jsonl のうち _error を含まない正常行の件数を返す。"""
+    if not run_path.is_file():
+        return 0
+    done = 0
+    try:
+        for raw in run_path.read_text(encoding="utf-8").splitlines():
+            if not raw.strip():
+                continue
+            try:
+                rec = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict) and "_error" not in rec and rec.get("article_id"):
+                done += 1
+    except OSError:
+        return 0
+    return done
+
+
+def compute_run_budget(items: int) -> int:
+    """標本件数に応じた 1 run あたりの秒予算 (JB-05)。"""
+    return max(_MIN_RUN_BUDGET_SECONDS, items * _PER_ITEM_BUDGET_SECONDS)
+
 
 RunScript = Callable[[list[str], int], Awaitable[tuple[int, str]]]
 
@@ -78,6 +116,7 @@ async def run_weekly_goldset_eval(
     repo: Any | None = None,
     run_script: RunScript | None = None,
     goldset_path: Path = _GOLDSET_PATH,
+    runs_dir: Path | None = None,
     now: datetime | None = None,
 ) -> GoldsetCronOutcome:
     """週次: rubric の版が変わっていれば goldset 3 者比較を実行する。
@@ -90,6 +129,7 @@ async def run_weekly_goldset_eval(
             repo=repo,
             run_script=run_script or _run_script,
             goldset_path=goldset_path,
+            runs_dir=runs_dir if runs_dir is not None else _RUNS_DIR,
             now=now or datetime.now(UTC),
         )
     except Exception as e:  # noqa: BLE001 — 評価の失敗で scheduler を汚さない
@@ -103,6 +143,7 @@ async def _run_impl(
     repo: Any | None,
     run_script: RunScript,
     goldset_path: Path,
+    runs_dir: Path,
     now: datetime,
 ) -> GoldsetCronOutcome:
     from src.storage.config_store import list_history
@@ -135,7 +176,12 @@ async def _run_impl(
         )
         return GoldsetCronOutcome(status="skipped_no_goldset", detail=str(goldset_path))
 
-    label_prev = f"cron-v{prev.version}"
+    items = _count_goldset_items(goldset_path)
+    prev_reuse_label = f"cron-v{prev.version}-a"
+    reuse_prev = (
+        items > 0 and _count_completed_rows(runs_dir / f"{prev_reuse_label}.jsonl") >= items
+    )
+    label_prev = prev_reuse_label if reuse_prev else f"cron-v{prev.version}"
     label_cur_a = f"cron-v{latest.version}-a"
     label_cur_b = f"cron-v{latest.version}-b"
     if dry_run:
@@ -147,13 +193,18 @@ async def _run_impl(
             ),
         )
 
-    # 3 者を全て明示版で pin する (実行中に rubric が動いても評価は汚れない)
-    runs = [
-        (label_prev, prev.version),
-        (label_cur_a, latest.version),
-        (label_cur_b, latest.version),
-    ]
+    # 3 者を全て明示版で pin する (実行中に rubric が動いても評価は汚れない)。
+    # 前回の新版 run (cron-v{prev}-a.jsonl) が全件揃っていれば再利用し旧版を走らせない (JB-05)。
+    runs: list[tuple[str, int]] = []
+    if not reuse_prev:
+        runs.append((label_prev, prev.version))
+    runs.extend([(label_cur_a, latest.version), (label_cur_b, latest.version)])
+
+    run_budget = compute_run_budget(items)
+    started = time.monotonic()
     for label, version in runs:
+        remaining = max(1, int(_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)))
+        timeout = min(run_budget, remaining)
         exit_code, out = await run_script(
             [
                 "scripts.eval_goldset",
@@ -162,8 +213,9 @@ async def _run_impl(
                 label,
                 "--rubric-version",
                 str(version),
+                "--resume",
             ],
-            _RUN_TIMEOUT_SEC,
+            timeout,
         )
         if exit_code != 0:
             _log.warning("goldset_cron_run_failed", label=label, out=out[-200:])

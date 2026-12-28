@@ -296,7 +296,7 @@ def default_jobs() -> list[JobDef]:
             id="weekly-goldset-eval",
             kind="bespoke",
             heavy=True,
-            max_runtime_minutes=90,
+            max_runtime_minutes=150,
             title="goldset 切替評価",
             description=(
                 "rubric の版が変わった週だけ、凍結 gold set で旧版 vs 新版の同一入力"
@@ -309,9 +309,8 @@ def default_jobs() -> list[JobDef]:
             protection="important",
             schedule_type="cron",
             day_of_week="sat",
-            # 深夜帯の空白 (旧 03:20 の台帳夜間精査 (2026-09-10 廃止) の後の帯、
-            # 06:30 朝ブリーフまで)。LLM heavy 同士を重ねない。
-            hour=4,
+            # JB-05: 03:45 開始・150 分枠 (06:15 まで、06:30 朝ブリーフに掛からない)
+            hour=3,
             minute=45,
         ),
         # ----- K2/K3: 保守 -----

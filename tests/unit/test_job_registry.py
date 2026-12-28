@@ -269,10 +269,9 @@ class TestDynamicCollectionSuppression:
         by_id = {j.id: j for j in jr.default_jobs()}
         weekly = by_id["weekly-status-synthesis"].max_runtime_minutes
         mitre = by_id["mitre-actor-sync"].max_runtime_minutes
-        # 帯幅で差が付く (weekly > mitre)。全体最長は pir-spotlight (100 分、11-15 の多段化。
-        # 次点は goldset 切替評価 90 分)。
+        # 帯幅で差が付く (weekly > mitre)。全体最長は weekly-goldset-eval (150 分、JB-05)。
         assert weekly > mitre
-        assert by_id["pir-spotlight"].max_runtime_minutes == max(
+        assert by_id["weekly-goldset-eval"].max_runtime_minutes == max(
             j.max_runtime_minutes for j in jr.default_jobs()
         )
 

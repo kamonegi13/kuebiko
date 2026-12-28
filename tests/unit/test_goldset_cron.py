@@ -205,3 +205,119 @@ class TestGoldsetCron:
         assert isinstance(out, GoldsetCronOutcome)
         assert out.status == "dry_run"
         assert "v4→v5" in out.detail
+
+    @pytest.mark.asyncio
+    async def test_budget_scales_with_items(
+        self,
+        repo: RunHistoryRepository,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        monkeypatch.setattr(
+            "src.storage.config_store.list_history", lambda key, *, limit=50: _versions(_NOW)
+        )
+        goldset = tmp_path / "goldset.jsonl"
+        goldset.write_text("\n".join(json.dumps({"article_id": f"a{i}"}) for i in range(86)) + "\n")
+        timeouts: list[int] = []
+
+        async def fake_run(args: list[str], timeout: int) -> tuple[int, str]:
+            if args[1] == "run":
+                timeouts.append(timeout)
+                assert "--resume" in args
+                return (0, "ok")
+            return (0, json.dumps({"shared": 86, "floor_shared": 86, "fields": []}))
+
+        out = await run_weekly_goldset_eval(
+            repo=repo,
+            now=_NOW,
+            goldset_path=goldset,
+            runs_dir=tmp_path / "runs",
+            run_script=fake_run,
+        )
+        assert out.status == "ran"
+        # 86 件 × 60s = 5160s (> 1800s)
+        assert timeouts and all(t == 86 * 60 for t in timeouts)
+
+    @pytest.mark.asyncio
+    async def test_partial_output_is_resumed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """scripts/eval_goldset.py の --resume は既存正常行を飛ばし残りだけ追記する (JB-05)。"""
+        from scripts import eval_goldset as eg
+        from src.eval.goldset import GoldArticle
+
+        monkeypatch.setattr(eg, "RUNS_DIR", tmp_path)
+        existing = tmp_path / "demo.jsonl"
+        existing.write_text(
+            json.dumps({"article_id": "a1", "summary": "ok"})
+            + "\n"
+            + json.dumps({"article_id": "a2", "_error": "timeout"})
+            + "\n",
+            encoding="utf-8",
+        )
+        seen: list[str] = []
+
+        async def _fake_one(_llm: object, _tpl: object, art: GoldArticle) -> dict[str, str]:
+            seen.append(art.article_id)
+            return {"article_id": art.article_id, "summary": "new"}
+
+        monkeypatch.setattr(eg, "_TARGETS", {"summarizer": (_fake_one, False)})
+        monkeypatch.setattr("src.config_loader.load_app_config", lambda: object())
+        monkeypatch.setattr("src.tools.model_tiers.build_llm_for", lambda *_a, **_k: object())
+
+        articles = [
+            GoldArticle(
+                article_id=aid,
+                title="t",
+                body="b",
+                feed_title="f",
+                published=None,
+                category="incident",
+                importance="high",
+            )
+            for aid in ("a1", "a2", "a3")
+        ]
+        out_path = await eg._run_all(articles, "demo", [], resume=True)
+        # a1 は既存正常なのでスキップ、a2 (前回 _error) と a3 のみ実行される
+        assert seen == ["a2", "a3"]
+        rows = [json.loads(ln) for ln in out_path.read_text(encoding="utf-8").splitlines() if ln]
+        assert len(rows) == 4  # 元の 2 行 + 追記 2 行
+
+    @pytest.mark.asyncio
+    async def test_reuses_previous_version_run(
+        self,
+        repo: RunHistoryRepository,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        monkeypatch.setattr(
+            "src.storage.config_store.list_history", lambda key, *, limit=50: _versions(_NOW)
+        )
+        goldset = tmp_path / "goldset.jsonl"
+        goldset.write_text(
+            "\n".join(json.dumps({"article_id": f"a{i}"}) for i in range(3)) + "\n",
+            encoding="utf-8",
+        )
+        runs_dir = tmp_path / "runs"
+        runs_dir.mkdir()
+        (runs_dir / "cron-v4-a.jsonl").write_text(
+            "\n".join(json.dumps({"article_id": f"a{i}", "summary": "x"}) for i in range(3)) + "\n",
+            encoding="utf-8",
+        )
+        calls: list[list[str]] = []
+
+        async def fake_run(args: list[str], timeout: int) -> tuple[int, str]:
+            calls.append(args)
+            if args[1] == "run":
+                return (0, "ok")
+            return (0, json.dumps({"shared": 3, "floor_shared": 3, "fields": []}))
+
+        out = await run_weekly_goldset_eval(
+            repo=repo, now=_NOW, goldset_path=goldset, runs_dir=runs_dir, run_script=fake_run
+        )
+        assert out.status == "ran"
+        run_labels = [c[c.index("--label") + 1] for c in calls if c[1] == "run"]
+        # cron-v4 は走らせず cron-v4-a を compare に渡す
+        assert run_labels == ["cron-v5-a", "cron-v5-b"]
+        compare_call = next(c for c in calls if c[1] == "compare")
+        assert compare_call[2] == "cron-v4-a"
