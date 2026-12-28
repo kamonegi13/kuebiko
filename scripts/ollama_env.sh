@@ -58,7 +58,7 @@ if curl -sf --max-time 3 "${OLLAMA_URL}/api/tags" >/dev/null 2>&1; then
   fi
   if [[ "$needs_restart" -eq 1 ]]; then
     log "server config mismatch; restarting Ollama"
-    osascript -e 'quit app "Ollama"' >/dev/null 2>&1 || true
+    osascript -e 'quit app "Ollama"' >/dev/null 2>&1 || pkill -TERM -x Ollama >/dev/null 2>&1 || true
     sleep 10
     open -g -a Ollama >/dev/null 2>&1 || true
     log "restarted Ollama"
