@@ -180,6 +180,10 @@ class FetchResult:
     # どの段で取得できたか (fetch_policy)。"browser" = bot UA がブロックされ
     # エスカレーションで取得した feed (WAF 側の方針変化の観測点)
     stage: str = "bot"
+    newest_item_at: str | None = None
+    items_offered: int = 0
+    items_distinct: int = 0
+    last_http_status: int | None = None
 
 
 #: pubDate の末尾の時間帯 (Z・±hh:mm・GMT/UTC/略号)。無ければ時間帯なし
@@ -344,8 +348,15 @@ async def _fetch_one_feed(
         )
         r.raise_for_status()
     except httpx.HTTPError as e:
+        status_code = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
         _log.warning("rss_feed_http_error", feed=feed.name, url=feed.url, error=str(e))
-        return FetchResult(feed=feed, articles=[], error=f"http: {e}", stage=stage)
+        return FetchResult(
+            feed=feed,
+            articles=[],
+            error=f"http: {e}",
+            stage=stage,
+            last_http_status=status_code,
+        )
 
     # RSS が Cloudflare 等で取れず REST API だけ開いているサイト (WordPress) は、購読 URL に
     # /wp-json/wp/v2/posts を指定できる。応答が JSON のときだけ変換し、それ以外は従来どおり。
@@ -398,6 +409,10 @@ async def _fetch_one_feed(
             pattern=feed.url_exclude_pattern,
         )
 
+    dated = [a.published for a in articles if a.published_source != PUBLISHED_SOURCE_INGEST]
+    newest_iso = max(_aware(dt) for dt in dated).isoformat() if dated else None
+    items_offered = len(articles)
+    items_distinct = len({url_hash(a.url) for a in articles})
     log_future_published(feed, articles)
     _log.info(
         "rss_feed_fetched",
@@ -407,7 +422,15 @@ async def _fetch_one_feed(
         article_count=len(articles),
         stage=stage,
     )
-    return FetchResult(feed=feed, articles=articles, stage=stage)
+    return FetchResult(
+        feed=feed,
+        articles=articles,
+        stage=stage,
+        newest_item_at=newest_iso,
+        items_offered=items_offered,
+        items_distinct=items_distinct,
+        last_http_status=r.status_code,
+    )
 
 
 class DirectRssSource:
@@ -508,6 +531,10 @@ class DirectRssSource:
                 ok=r.error is None,
                 item_count=len(r.articles),
                 error=r.error or "",
+                newest_item_at=r.newest_item_at,
+                items_offered=r.items_offered,
+                items_distinct=r.items_distinct,
+                last_http_status=r.last_http_status,
             )
             for r in self.last_results
         ]

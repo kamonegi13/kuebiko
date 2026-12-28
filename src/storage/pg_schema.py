@@ -610,8 +610,16 @@ CREATE TABLE IF NOT EXISTS source_fetch_health (
     last_error           TEXT,
     consecutive_failures INTEGER NOT NULL DEFAULT 0,
     last_article_count   INTEGER NOT NULL DEFAULT 0,
+    newest_item_at       TEXT,
+    items_offered        INTEGER NOT NULL DEFAULT 0,
+    items_distinct       INTEGER NOT NULL DEFAULT 0,
+    last_http_status     INTEGER,
     updated_at           TEXT    NOT NULL
 );
+ALTER TABLE source_fetch_health ADD COLUMN IF NOT EXISTS newest_item_at TEXT;
+ALTER TABLE source_fetch_health ADD COLUMN IF NOT EXISTS items_offered INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE source_fetch_health ADD COLUMN IF NOT EXISTS items_distinct INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE source_fetch_health ADD COLUMN IF NOT EXISTS last_http_status INTEGER;
 
 -- 認証の監査証跡 (2026-08-02、SQLite _SCHEMA と対)。Tier1 の成功・失敗を両方残す。
 -- stdout ログは deploy とローテーションで消えるため監査には DB 永続が要る。

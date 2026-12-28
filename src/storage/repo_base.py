@@ -603,3 +603,23 @@ class RunHistoryRepositoryBase:
             "CREATE INDEX IF NOT EXISTS idx_job_run_log_outcome"
             " ON job_run_log(job_id, outcome, ran_at DESC)"
         )
+
+        # JB-08: source_fetch_health に新しさ・件数・固有数・HTTP 状態を追加
+        existing_sfh = {
+            row["name"] for row in conn.execute("PRAGMA table_info(source_fetch_health)")
+        }
+        if existing_sfh:
+            if "newest_item_at" not in existing_sfh:
+                conn.execute("ALTER TABLE source_fetch_health ADD COLUMN newest_item_at TEXT")
+            if "items_offered" not in existing_sfh:
+                conn.execute(
+                    "ALTER TABLE source_fetch_health"
+                    " ADD COLUMN items_offered INTEGER NOT NULL DEFAULT 0"
+                )
+            if "items_distinct" not in existing_sfh:
+                conn.execute(
+                    "ALTER TABLE source_fetch_health"
+                    " ADD COLUMN items_distinct INTEGER NOT NULL DEFAULT 0"
+                )
+            if "last_http_status" not in existing_sfh:
+                conn.execute("ALTER TABLE source_fetch_health ADD COLUMN last_http_status INTEGER")

@@ -105,9 +105,13 @@ class DedupMixin(RunHistoryRepositoryBase):
         return seen
 
     def upsert_source_fetch_health(
-        self, outcomes: Sequence[tuple[str, str, bool, str, int]]
+        self,
+        outcomes: Sequence[
+            tuple[str, str, bool, str, int]
+            | tuple[str, str, bool, str, int, str | None, int, int, int | None]
+        ],
     ) -> None:
-        """(url, name, ok, error, entry_count) を一括 upsert (監査 2026-07-05 P2)。
+        """(url, name, ok, error, entry_count[, newest, offered, distinct, http_status]) を upsert。
 
         ok=True で consecutive_failures をリセット、False で加算。
         last_error_at/last_error は上書きせず残す (いつから回復したかの手掛かり)。
@@ -116,38 +120,77 @@ class DedupMixin(RunHistoryRepositoryBase):
             return
         now_iso = _to_iso(datetime.now(UTC))
         with self._connect() as conn:
-            for url, name, ok, error, entry_count in outcomes:
+            for item in outcomes:
+                match item:
+                    case (
+                        url,
+                        name,
+                        ok,
+                        error,
+                        entry_count,
+                        newest_item_at,
+                        items_offered,
+                        items_distinct,
+                        last_http_status,
+                    ):
+                        pass
+                    case (url, name, ok, error, entry_count):
+                        newest_item_at = None
+                        items_offered = entry_count if ok else 0
+                        items_distinct = entry_count if ok else 0
+                        last_http_status = None
                 if ok:
                     conn.execute(
                         """
                         INSERT INTO source_fetch_health
                           (source_key, name, last_ok_at, consecutive_failures,
-                           last_article_count, updated_at)
-                        VALUES (?, ?, ?, 0, ?, ?)
+                           last_article_count, newest_item_at, items_offered,
+                           items_distinct, last_http_status, updated_at)
+                        VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(source_key) DO UPDATE SET
                           name = excluded.name,
                           last_ok_at = excluded.last_ok_at,
                           consecutive_failures = 0,
                           last_article_count = excluded.last_article_count,
+                          newest_item_at = COALESCE(
+                            excluded.newest_item_at, source_fetch_health.newest_item_at
+                          ),
+                          items_offered = excluded.items_offered,
+                          items_distinct = excluded.items_distinct,
+                          last_http_status = excluded.last_http_status,
                           updated_at = excluded.updated_at
                         """,
-                        (url, name, now_iso, entry_count, now_iso),
+                        (
+                            url,
+                            name,
+                            now_iso,
+                            entry_count,
+                            newest_item_at,
+                            items_offered,
+                            items_distinct,
+                            last_http_status,
+                            now_iso,
+                        ),
                     )
                 else:
                     conn.execute(
                         """
                         INSERT INTO source_fetch_health
                           (source_key, name, last_error_at, last_error,
-                           consecutive_failures, last_article_count, updated_at)
-                        VALUES (?, ?, ?, ?, 1, 0, ?)
+                           consecutive_failures, last_article_count,
+                           last_http_status, updated_at)
+                        VALUES (?, ?, ?, ?, 1, 0, ?, ?)
                         ON CONFLICT(source_key) DO UPDATE SET
                           name = excluded.name,
                           last_error_at = excluded.last_error_at,
                           last_error = excluded.last_error,
                           consecutive_failures = source_fetch_health.consecutive_failures + 1,
+                          last_http_status = COALESCE(
+                            excluded.last_http_status, source_fetch_health.last_http_status
+                          ),
                           updated_at = excluded.updated_at
                         """,
-                        (url, name, now_iso, (error or "")[:300], now_iso),
+                        (url, name, now_iso, (error or "")[:300], last_http_status, now_iso),
                     )
 
     def list_source_fetch_health(self) -> list[SourceFetchHealth]:
@@ -155,7 +198,8 @@ class DedupMixin(RunHistoryRepositoryBase):
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT source_key, name, last_ok_at, last_error_at, last_error, "
-                "consecutive_failures, last_article_count, updated_at "
+                "consecutive_failures, last_article_count, newest_item_at, "
+                "items_offered, items_distinct, last_http_status, updated_at "
                 "FROM source_fetch_health"
             ).fetchall()
         return [
@@ -167,6 +211,12 @@ class DedupMixin(RunHistoryRepositoryBase):
                 last_error=r["last_error"],
                 consecutive_failures=int(r["consecutive_failures"] or 0),
                 last_article_count=int(r["last_article_count"] or 0),
+                newest_item_at=_from_iso(r["newest_item_at"]),
+                items_offered=int(r["items_offered"] or 0),
+                items_distinct=int(r["items_distinct"] or 0),
+                last_http_status=(
+                    int(r["last_http_status"]) if r["last_http_status"] is not None else None
+                ),
                 updated_at=_from_iso(r["updated_at"]),
             )
             for r in rows

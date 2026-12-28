@@ -40,10 +40,26 @@ class SourceFetchOutcome:
     ok: bool
     item_count: int
     error: str = ""
+    newest_item_at: str | None = None
+    items_offered: int = 0
+    items_distinct: int = 0
+    last_http_status: int | None = None
 
-    def as_row(self) -> tuple[str, str, bool, str, int]:
-        """``upsert_source_fetch_health`` が受け取る tuple 形式。"""
-        return (self.source_key, self.name, self.ok, self.error, self.item_count)
+    def as_row(
+        self,
+    ) -> tuple[str, str, bool, str, int, str | None, int, int, int | None]:
+        """``upsert_source_fetch_health`` が受け取る 9 要素 tuple 形式 (JB-08)。"""
+        return (
+            self.source_key,
+            self.name,
+            self.ok,
+            self.error,
+            self.item_count,
+            self.newest_item_at,
+            self.items_offered,
+            self.items_distinct,
+            self.last_http_status,
+        )
 
 
 @dataclass
@@ -58,19 +74,44 @@ class FetchObservation:
     ok: bool = False
     item_count: int = 0
     error: str = ""
+    newest_item_at: str | None = None
+    items_offered: int = 0
+    items_distinct: int = 0
+    last_http_status: int | None = None
     # 一度も取得していない状態と「取得して失敗した」状態を区別する
     attempted: bool = False
 
-    def record_success(self, item_count: int) -> None:
+    def record_success(
+        self,
+        item_count: int,
+        *,
+        newest_item_at: str | None = None,
+        items_offered: int | None = None,
+        items_distinct: int | None = None,
+        last_http_status: int | None = 200,
+    ) -> None:
         self.ok = True
         self.item_count = item_count
         self.error = ""
+        self.newest_item_at = newest_item_at
+        self.items_offered = item_count if items_offered is None else items_offered
+        self.items_distinct = item_count if items_distinct is None else items_distinct
+        self.last_http_status = last_http_status
         self.attempted = True
 
-    def record_failure(self, error: str, item_count: int = 0) -> None:
+    def record_failure(
+        self,
+        error: str,
+        item_count: int = 0,
+        *,
+        last_http_status: int | None = None,
+    ) -> None:
         self.ok = False
         self.item_count = item_count
         self.error = error
+        self.items_offered = 0
+        self.items_distinct = 0
+        self.last_http_status = last_http_status
         self.attempted = True
 
     def to_outcome(self, source_key: str, name: str) -> SourceFetchOutcome | None:
@@ -83,4 +124,8 @@ class FetchObservation:
             ok=self.ok,
             item_count=self.item_count,
             error=self.error,
+            newest_item_at=self.newest_item_at,
+            items_offered=self.items_offered,
+            items_distinct=self.items_distinct,
+            last_http_status=self.last_http_status,
         )

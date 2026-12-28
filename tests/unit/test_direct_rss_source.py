@@ -773,3 +773,40 @@ class TestDuplicateAndCategoryLinks:
         link = "https://blog.qualys.com/category/research"
         assert _pick_link({"link": link, "id": "urn:uuid:12345"}, {link: 2}) == link
         assert _pick_link({"link": link, "id": "https://other.example/?p=1"}, {link: 2}) == link
+
+
+@pytest.mark.asyncio
+async def test_outcome_records_newest_and_distinct() -> None:
+    """JB-08: SourceFetchOutcome が newest_item_at / offered / distinct / http status を持つ。"""
+    xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>Test</title>
+      <item>
+        <title>Older</title>
+        <link>https://example.com/same</link>
+        <pubDate>Mon, 01 Dec 2026 00:00:00 GMT</pubDate>
+      </item>
+      <item>
+        <title>Newer duplicate link</title>
+        <link>https://example.com/same</link>
+        <pubDate>Tue, 15 Dec 2026 12:30:00 GMT</pubDate>
+      </item>
+      <item>
+        <title>Second unique</title>
+        <link>https://example.com/other</link>
+        <pubDate>Sun, 10 Dec 2026 00:00:00 GMT</pubDate>
+      </item>
+    </channel></rss>"""
+    feed = FeedDef(name="Dup Feed", url="https://example.com/feed.xml")
+    src = DirectRssSource([feed])
+    resp = httpx.Response(200, content=xml, request=httpx.Request("GET", feed.url))
+    with patch("src.tools.direct_rss_source.staged_get", new=AsyncMock(return_value=(resp, "bot"))):
+        await src.fetch(max_count=10)
+    outcomes = src.last_fetch_health()
+    assert len(outcomes) == 1
+    o = outcomes[0]
+    assert o.ok is True
+    assert o.items_offered == 3
+    assert o.items_distinct == 2
+    assert o.newest_item_at is not None and o.newest_item_at.startswith("2026-12-15T12:30:00")
+    assert o.last_http_status == 200
+    assert len(o.as_row()) == 9

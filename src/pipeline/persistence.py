@@ -940,7 +940,17 @@ def _persist_feed_health(source: ArticleSource, dedup_repo: RunHistoryRepository
             if not results:
                 return
             outcomes = [
-                (r.feed.url, r.feed.name, r.error is None, r.error or "", len(r.articles))
+                (
+                    r.feed.url,
+                    r.feed.name,
+                    r.error is None,
+                    r.error or "",
+                    len(r.articles),
+                    getattr(r, "newest_item_at", None),
+                    getattr(r, "items_offered", len(r.articles) if r.error is None else 0),
+                    getattr(r, "items_distinct", len(r.articles) if r.error is None else 0),
+                    getattr(r, "last_http_status", None),
+                )
                 for r in results
             ]
         if not outcomes:

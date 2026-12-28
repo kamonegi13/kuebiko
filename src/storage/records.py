@@ -383,4 +383,8 @@ class SourceFetchHealth(BaseModel):
     last_error: str | None = None
     consecutive_failures: int = 0
     last_article_count: int = 0
+    newest_item_at: datetime | None = None
+    items_offered: int = 0
+    items_distinct: int = 0
+    last_http_status: int | None = None
     updated_at: datetime | None = None
