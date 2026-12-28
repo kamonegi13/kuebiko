@@ -56,6 +56,156 @@ MIN_STATIC_LINE_CHARS = 18
 
 
 @dataclass(frozen=True)
+class StepParitySpec:
+    """IS-13: step ごとの本番固定部・禁止旧文言の検査仕様。"""
+
+    step: str
+    slot: str  # "S" or "N"
+    task_prefix: str
+    required_lines: tuple[str, ...]
+    forbidden_lines: tuple[str, ...] = ()
+    rubric_key: str | None = None
+    template_path: str | None = None
+    min_ratio: float = 0.90
+    note: str = ""
+
+
+#: IS-13: 教師の固定部が本番の今の prompt と違う 8 step の登録簿。
+#: 次回教師再構築時の関門として、各 step で本番の必須固定行と旧版残留行を機械検査する。
+IS13_STEP_SPECS: dict[str, StepParitySpec] = {
+    "judgment": StepParitySpec(
+        step="judgment",
+        slot="S",
+        task_prefix="[task: judgment]",
+        required_lines=(
+            "article_type",
+            "event_date",
+        ),
+        rubric_key="judgment_rubric",
+        note="DB 版 3 の article_type 定義と event_date 行と一致すること (LM-10 / V13)",
+    ),
+    "ioc_verify": StepParitySpec(
+        step="ioc_verify",
+        slot="S",
+        task_prefix="[task: ioc_verify]",
+        required_lines=("KEEP", "DROP"),
+        rubric_key="ioc_llm_verifier_rubric",
+        note="本番 rubric 版 1 と教師 (v2 混入) の版を揃えること",
+    ),
+    "ach": StepParitySpec(
+        step="ach",
+        slot="S",
+        task_prefix="[task: ach]",
+        required_lines=(
+            "key_assumptions",
+            "missing_evidence",
+        ),
+        rubric_key="ground_incremental_rubric",
+        note="本番 rubric 版 7 の固定指示を含み、下書き文を含まないこと",
+    ),
+    "deep_dive_select": StepParitySpec(
+        step="deep_dive_select",
+        slot="N",
+        task_prefix="[task: deep_dive_select]",
+        required_lines=("deep_dive",),
+        template_path="prompts/digest/deep_dive_rubric.j2",
+        note="DB 版 5 の採点基準と一致し、旧 deep_dive_rubric.j2 固定行を残さないこと",
+    ),
+    "event_news": StepParitySpec(
+        step="event_news",
+        slot="N",
+        task_prefix="[task: event_news]",
+        required_lines=("識別子カタログ",),
+        template_path="prompts/eventnews/refine_v9_slim.j2",
+        note="本番 refine_v9_slim.j2 の短い識別子注意と一致し、v8 の長い箇条を残さないこと",
+    ),
+    "synthesis": StepParitySpec(
+        step="synthesis",
+        slot="N",
+        task_prefix="[task: synthesis]",
+        required_lines=(
+            "pattern_note",
+            "entity_note",
+            "japan_note",
+        ),
+        template_path="prompts/synthesis/overall_assessment.j2",
+        note="本番の 3 欄分割 (pattern_note/entity_note/japan_note) 形式であること",
+    ),
+    "translate": StepParitySpec(
+        step="translate",
+        slot="N",
+        task_prefix="[task: translate]",
+        required_lines=(),
+        forbidden_lines=("識別子スロット",),
+        note="TRANSLATE_IDENTIFIER_SLOTS=0 の本番では識別子差し込み指示行を送らないこと",
+    ),
+    "spotlight": StepParitySpec(
+        step="spotlight",
+        slot="N",
+        task_prefix="[task: spotlight]",
+        required_lines=("台帳と矛盾させない",),
+        template_path="prompts/spotlight/pir_spotlight_staged_v7.j2",
+        note="本番の「台帳と矛盾させない」の行を教師に含めること",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class StepParityReport:
+    """IS-13 の 1 step 分の検査結果。"""
+
+    step: str
+    slot: str
+    task_prefix: str
+    row_count: int
+    missing_required: tuple[str, ...]
+    unexpected_forbidden: tuple[str, ...]
+
+    @property
+    def ok(self) -> bool:
+        return self.row_count > 0 and not self.missing_required and not self.unexpected_forbidden
+
+
+def check_step_spec(
+    spec: StepParitySpec,
+    messages: Sequence[tuple[str, str]],
+    *,
+    min_ratio: float | None = None,
+) -> StepParityReport:
+    """1 つの IS-13 step 仕様について教師行を検査する。"""
+    ratio = spec.min_ratio if min_ratio is None else min_ratio
+    matched = [(s, u) for s, u in messages if spec.task_prefix in u or spec.task_prefix in s]
+    n = len(matched)
+    if n == 0:
+        return StepParityReport(
+            step=spec.step,
+            slot=spec.slot,
+            task_prefix=spec.task_prefix,
+            row_count=0,
+            missing_required=spec.required_lines,
+            unexpected_forbidden=(),
+        )
+    missing: list[str] = []
+    for req in spec.required_lines:
+        hits = sum(1 for s, u in matched if req in u or req in s)
+        if hits / n < ratio:
+            missing.append(req)
+    forbidden_hits: list[str] = []
+    for forb in spec.forbidden_lines:
+        hits = sum(1 for s, u in matched if forb in u or forb in s)
+        if hits > 0:
+            forbidden_hits.append(forb)
+    return StepParityReport(
+        step=spec.step,
+        slot=spec.slot,
+        task_prefix=spec.task_prefix,
+        row_count=n,
+        missing_required=tuple(missing),
+        unexpected_forbidden=tuple(forbidden_hits),
+    )
+
+
+@dataclass(frozen=True)
 class ParityReport:
     """1 rubric / step の一致検査結果。"""
 
@@ -243,6 +393,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="Restrict check to specific rubric_key(s)",
     )
+    p.add_argument(
+        "--steps",
+        action="store_true",
+        help="Also run IS-13 per-step fixed-frame checks (8 steps)",
+    )
+    p.add_argument(
+        "--step-only",
+        action="append",
+        default=[],
+        help="Restrict --steps check to specific step name(s)",
+    )
     return p
 
 
@@ -255,8 +416,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     for k, v in _parse_kv(args.task_ratio).items():
         task_ratios[k] = float(v)
 
-    selected_keys = list(args.only) if args.only else list(RUBRIC_TARGETS)
     exit_code = 0
+    if args.steps or args.step_only:
+        step_names = list(args.step_only) if args.step_only else list(IS13_STEP_SPECS)
+        for name in step_names:
+            if name not in IS13_STEP_SPECS:
+                print(f"ERROR unknown step: {name}", file=sys.stderr)
+                return 2
+            spec = IS13_STEP_SPECS[name]
+            srep = check_step_spec(spec, messages)
+            print(
+                f"step:{srep.step} [{srep.slot}] ({srep.task_prefix}, rows={srep.row_count}): "
+                + ("OK" if srep.ok else "FAIL")
+            )
+            for req in srep.missing_required:
+                print(f"  MISSING_REQUIRED: {req}")
+            for forb in srep.unexpected_forbidden:
+                print(f"  UNEXPECTED_FORBIDDEN: {forb}")
+            if not srep.ok:
+                exit_code = 1
+        if not args.only and not args.rubric_json:
+            return exit_code
+
+    selected_keys = list(args.only) if args.only else list(RUBRIC_TARGETS)
     for key in selected_keys:
         if key not in RUBRIC_TARGETS:
             print(f"ERROR unknown rubric key: {key}", file=sys.stderr)

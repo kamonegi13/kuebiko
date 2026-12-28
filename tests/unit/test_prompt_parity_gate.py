@@ -132,3 +132,122 @@ def test_prefix_placement_and_system_check() -> None:
     assert not rep.ok
     assert any("system instead of user" in w for w in rep.system_warnings)
     assert any("unexpected system prompt" in w for w in rep.system_warnings)
+
+
+def test_is13_all_eight_steps_registered() -> None:
+    """IS-13 の 8 step がすべて検査レジストリに登録されている。"""
+    expected = {
+        "judgment",
+        "ioc_verify",
+        "ach",
+        "deep_dive_select",
+        "event_news",
+        "synthesis",
+        "translate",
+        "spotlight",
+    }
+    assert set(parity.IS13_STEP_SPECS) == expected
+
+
+def test_is13_step_fixtures_pass_and_detect_drift(tmp_path: Path) -> None:
+    """IS-13 の 8 step ごとの fixture で、一致時は成功し欠落/旧文言混入で失敗する。"""
+    good_rows: list[dict[str, object]] = [
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "[task: judgment]\narticle_type と event_date を判定せよ",
+                },
+                {"role": "assistant", "content": "{}"},
+            ]
+        },
+        {
+            "messages": [
+                {"role": "user", "content": "[task: ioc_verify]\nKEEP または DROP を返せ"},
+                {"role": "assistant", "content": "{}"},
+            ]
+        },
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "[task: ach]\nkey_assumptions と missing_evidence を記述せよ",
+                },
+                {"role": "assistant", "content": "{}"},
+            ]
+        },
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "[task: deep_dive_select]\ndeep_dive の採点基準に従う",
+                },
+                {"role": "assistant", "content": "{}"},
+            ]
+        },
+        {
+            "messages": [
+                {"role": "user", "content": "[task: event_news]\n## 識別子カタログ を参照せよ"},
+                {"role": "assistant", "content": "{}"},
+            ]
+        },
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "[task: synthesis]\npattern_note / entity_note / japan_note を出力",
+                },
+                {"role": "assistant", "content": "{}"},
+            ]
+        },
+        {
+            "messages": [
+                {"role": "user", "content": "[task: translate]\n以下の本文を日本語に翻訳せよ"},
+                {"role": "assistant", "content": "訳文"},
+            ]
+        },
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "[task: spotlight]\n台帳と矛盾させない範囲で要約せよ",
+                },
+                {"role": "assistant", "content": "{}"},
+            ]
+        },
+    ]
+    good_train = tmp_path / "good.jsonl"
+    _write_train(good_train, good_rows)
+    assert parity.main(["--train", str(good_train), "--steps"]) == 0
+
+    # 各 step で 1 つずつ欠落または禁止語混入すると落ちる
+    bad_spotlight = tmp_path / "bad_spotlight.jsonl"
+    _write_train(
+        bad_spotlight,
+        [
+            {
+                "messages": [
+                    {"role": "user", "content": "[task: spotlight]\n古い教師プロンプト"},
+                    {"role": "assistant", "content": "{}"},
+                ]
+            }
+        ],
+    )
+    assert parity.main(["--train", str(bad_spotlight), "--step-only", "spotlight"]) == 1
+
+    bad_translate = tmp_path / "bad_translate.jsonl"
+    _write_train(
+        bad_translate,
+        [
+            {
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "[task: translate]\n識別子スロット を保持して翻訳せよ",
+                    },
+                    {"role": "assistant", "content": "訳文"},
+                ]
+            }
+        ],
+    )
+    assert parity.main(["--train", str(bad_translate), "--step-only", "translate"]) == 1
