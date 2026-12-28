@@ -46,7 +46,7 @@ def _capture(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]
 
 
 def test_flag_off_logs_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(m.SUMMARY_IDENTIFIER_CHECK_ENV, raising=False)
+    monkeypatch.setenv(m.SUMMARY_IDENTIFIER_CHECK_ENV, "0")
     calls = _capture(monkeypatch)
     m.record_summary_identifier_shadow(
         article_id="a1", fields={"summary": "CVE-2026-9999"}, body=BODY

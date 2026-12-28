@@ -56,7 +56,7 @@ GENERATING_STEPS: tuple[Step, ...] = (
 
 GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
     Step.ARTICLE_SUMMARY: {
-        "fabricated_id": Missing("G1: SUMMARY_IDENTIFIER_CHECK=shadow (W-4-2-26)"),
+        "fabricated_id": "src.pipeline.summary_identifier_check:record_summary_identifier_shadow",
         "wrong_number": "src.content_gates.article_fields:event_weekday_hits",
         "unsupported": "src.pipeline.denied_body_grounding:clamp_denied_summary",
         "wrong_subject": "src.pipeline.subject_harm_routing:apply_subject_harm_gate",

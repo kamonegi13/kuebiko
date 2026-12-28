@@ -91,7 +91,7 @@ def _lookup_eventnews(conn: Any, item_ref: str, field_name: str) -> tuple[str, s
 def _lookup_situation(conn: Any, item_ref: str, field_name: str) -> tuple[str, str]:
     rev = conn.execute(
         "SELECT claim, implication, delta_type FROM situation_revisions"
-        " WHERE situation_id = ? ORDER BY version DESC LIMIT 1",
+        " WHERE situation_id = ? ORDER BY rev DESC LIMIT 1",
         (item_ref,),
     ).fetchone()
     target = ""

@@ -45,7 +45,7 @@ class UngroundedCounts:
 
 
 def summary_identifier_check_enabled() -> bool:
-    return env.flag(SUMMARY_IDENTIFIER_CHECK_ENV, "0").strip() == "shadow"
+    return env.flag(SUMMARY_IDENTIFIER_CHECK_ENV, "shadow").strip() == "shadow"
 
 
 def is_body_checkable(body: str) -> bool:
