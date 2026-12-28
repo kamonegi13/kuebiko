@@ -50,7 +50,9 @@ def _flags_off(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_gates_use_fast_tier_small_probe_steps() -> None:
-    assert GATES == (sh.SUBJECT_HARM,)
+    from src.semantic_gates import claim_support as cs
+
+    assert GATES == (sh.SUBJECT_HARM, cs.CLAIM_SUPPORT)
     for g in GATES:
         assert STEP_REGISTRY[g.step].tier is Tier.FAST
         assert len({c[0] for c in g.choices}) == len(g.choices)  # 先頭の字が互いに違う
@@ -82,7 +84,10 @@ def test_label_for_threshold_and_argmax() -> None:
 
 
 def test_registry_lists_only_enabled_gates(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.semantic_gates import claim_support as cs
+
     monkeypatch.setenv(sh.SUBJECT_HARM.mode_env, "0")
+    monkeypatch.setenv(cs.CLAIM_SUPPORT.mode_env, "0")
     assert active_gates() == ()
     monkeypatch.setenv(sh.MODE_ENV, "shadow")
     assert active_gates() == (sh.SUBJECT_HARM,)
@@ -154,7 +159,10 @@ def test_store_purges_old_rows(repo: RunHistoryRepository) -> None:
 async def test_job_skips_without_touching_db_when_flags_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from src.semantic_gates import claim_support as cs
+
     monkeypatch.setenv(sh.SUBJECT_HARM.mode_env, "0")
+    monkeypatch.setenv(cs.CLAIM_SUPPORT.mode_env, "0")
     from src.ui.services.semantic_gates_job import run_gates
 
     broken = MagicMock()
@@ -166,8 +174,59 @@ async def test_job_succeeds_with_zero_candidates(
     repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """毎時バッチ対象の候補が 0 件でも失敗せず正常終了する (FL-08 8-1 / CT-04 向け枠維持)。"""
+    from src.semantic_gates import claim_support as cs
     from src.ui.services.semantic_gates_job import run_gates
 
     monkeypatch.setenv(sh.MODE_ENV, "shadow")
+    monkeypatch.setenv(cs.MODE_ENV, "0")
     res = await run_gates(repo, _CONFIG)
     assert res == {"subject_harm": {"judged": 0, "unavailable": 0, "failed": 0, "deferred": 0}}
+
+
+def test_support_items_skip_judged_revisions(repo: RunHistoryRepository) -> None:
+    """CT-04: _support_items は既に判定済みの revision を飛ばし未判定だけを返す。"""
+    from src.semantic_gates.claim_support import CLAIM_SUPPORT, SUPPORTED
+    from src.tools.model_tiers import resolve_step_model
+    from src.tools.probe_format import probe_format_for
+    from src.ui.services.semantic_gates_job import _support_items
+
+    now_iso = datetime.now(UTC).isoformat()
+    with repo._connect() as conn:
+        conn.execute(
+            "INSERT INTO situation_revisions"
+            " (situation_id, rev, claim, leading_hypothesis, confidence, delta_type, created_at)"
+            " VALUES ('s1', 1, '結論文1', 'h1', 'moderate', 'opened', ?),"
+            "        ('s2', 1, '結論文2', 'h1', 'moderate', 'escalated', ?)",
+            (now_iso, now_iso),
+        )
+        conn.execute(
+            "INSERT INTO situation_evidence"
+            " (situation_id, article_id, polarity, excerpt, added_at)"
+            " VALUES ('s1', 'a1', 'supports', '抜粋1', ?),"
+            "        ('s2', 'a2', 'supports', '抜粋2', ?)",
+            (now_iso, now_iso),
+        )
+        revs = {
+            str(r["situation_id"]): str(r["id"])
+            for r in conn.execute("SELECT id, situation_id FROM situation_revisions").fetchall()
+        }
+
+    store = DecisionStore(repo)
+    model = resolve_step_model(CLAIM_SUPPORT.step)
+    fmt = probe_format_for(CLAIM_SUPPORT.step.value)
+    store.put(
+        GateDecision(
+            gate=CLAIM_SUPPORT.name,
+            subject_id=revs["s1"],
+            label=SUPPORTED,
+            probs={SUPPORTED: 0.9},
+            calibrated=False,
+            model=model,
+            probe_format=fmt,
+            question_version=CLAIM_SUPPORT.question_version,
+        ),
+        input_sha(CLAIM_SUPPORT, {"claim": "結論文1", "excerpts": "- 抜粋1"}),
+    )
+
+    items = _support_items(repo, store, _CONFIG)
+    assert [sid for sid, _ in items] == [revs["s2"]]

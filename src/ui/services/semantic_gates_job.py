@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -25,6 +26,8 @@ _log = structlog.get_logger(__name__)
 WINDOW_HOURS = 48
 BUDGET_SECONDS = 120.0
 PER_CALL_TIMEOUT_SECONDS = 30.0
+SUPPORT_PER_RUN = 20
+_SUPPORT_DELTAS: tuple[str, ...] = ("opened", "claim_revised", "escalated", "hypothesis_flip")
 
 
 class _Budget:
@@ -62,6 +65,73 @@ def _inline_only_items(
     return []
 
 
+def _support_items(
+    repo: Any, store: DecisionStore, config: AppConfig
+) -> list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]]:
+    """CT-04: 直近 48 時間の未判定な台帳改訂と支持抜粋 (最大 8 件) を最大 SUPPORT_PER_RUN 件集める。"""
+    from src.semantic_gates.claim_support import CLAIM_SUPPORT, MAX_EXCERPTS, judge_claim_support
+    from src.tools.model_tiers import resolve_step_model
+    from src.tools.probe_format import probe_format_for
+
+    since_iso = (datetime.now(UTC) - timedelta(hours=WINDOW_HOURS)).isoformat()
+    delta_ph = ",".join("?" for _ in _SUPPORT_DELTAS)
+    with repo._connect() as conn:  # noqa: SLF001
+        revs = conn.execute(
+            "SELECT id, situation_id, claim FROM situation_revisions"
+            f" WHERE created_at >= ? AND delta_type IN ({delta_ph})"
+            " ORDER BY created_at DESC",
+            (since_iso, *_SUPPORT_DELTAS),
+        ).fetchall()
+        if not revs:
+            return []
+        rev_ids = [str(r["id"]) for r in revs]
+        model = resolve_step_model(CLAIM_SUPPORT.step)
+        fmt = probe_format_for(CLAIM_SUPPORT.step.value)
+        judged = store.latest(
+            CLAIM_SUPPORT.name,
+            rev_ids,
+            model,
+            fmt,
+            CLAIM_SUPPORT.question_version,
+        )
+        items: list[tuple[str, Callable[[], Awaitable[GateDecision | None]]]] = []
+        for r in revs:
+            rid = str(r["id"])
+            if rid in judged:
+                continue
+            claim = str(r["claim"] or "").strip()
+            if not claim:
+                continue
+            ev_rows = conn.execute(
+                "SELECT excerpt FROM situation_evidence"
+                " WHERE situation_id = ? AND polarity = 'supports'"
+                " AND COALESCE(excerpt, '') <> ''"
+                " ORDER BY added_at DESC LIMIT ?",
+                (str(r["situation_id"]), MAX_EXCERPTS),
+            ).fetchall()
+            excerpts = [str(er["excerpt"]) for er in ev_rows if str(er["excerpt"] or "").strip()]
+            if not excerpts:
+                continue
+
+            async def _call(
+                _rid: str = rid,
+                _claim: str = claim,
+                _excerpts: list[str] = excerpts,
+            ) -> GateDecision | None:
+                return await judge_claim_support(
+                    _rid,
+                    _claim,
+                    _excerpts,
+                    config=config,
+                    store=store,
+                )
+
+            items.append((rid, _call))
+            if len(items) >= SUPPORT_PER_RUN:
+                break
+    return items
+
+
 _COLLECTORS: dict[
     str,
     Callable[
@@ -70,6 +140,7 @@ _COLLECTORS: dict[
     ],
 ] = {
     "subject_harm": _inline_only_items,
+    "claim_support": _support_items,
 }
 
 

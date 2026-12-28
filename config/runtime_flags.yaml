@@ -115,6 +115,16 @@ flags:
   decide_by: null
   decision: Phase 1 で層化標本較正後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.A)
   doc: docs/design/s27_structural_gates_design_1225.md
+- name: CLAIM_SUPPORT_PROBE
+  code_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2027-01-31'
+  evidence_source: table:semantic_gate_decisions
+  judge_cmd: 'manual: docs/design/coherence_1227/02_detail/content.md CT-04'
+  decision: 逆最大40件と支持40件を読み適合率70%以上かつ見落とし10%以下で継続 (CT-04)
+  doc: docs/design/coherence_1227/02_detail/content.md
 - name: CLAUDECODE_EFFORT
   code_default: ''
   prod_expected: ''
