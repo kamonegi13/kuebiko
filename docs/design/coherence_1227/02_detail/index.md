@@ -183,7 +183,7 @@
 | IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) ((a)済: 22 件 official 保存 v3 2026-12-28・(b)は V07 後) |
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) (V08 不合格 2026-12-28 [κ=0.80]: 該当誤除外 16.7-23.1% > 5% → 旗未作成・次期世界知識/feed_title 課題) |
 | IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) (済・V09 中止 2026-12-28: s27det28c 期 56 更新中、新着変化ありで維持は 3 件 < 5 件のため §5.0 に従い実験中止・旗未作成) |
-| IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
+| IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) (V02 不合格 2026-12-28 [κ_subj=0.903]: B/C とも欠落半減未達・主体誤り +2〜+4 悪化 → 先頭切り維持) |
 | IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) (試験済: f9a59d26) |
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
 | IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) (コード配備済: 70444467; 切替は V19 後) |
