@@ -13,11 +13,17 @@ import { GrokSessionCard } from "./GrokSessionCard";
 import { GrokTasksCard } from "./GrokTasksCard";
 import { QueryError } from "./QueryState";
 
-type DotLevel = "ok" | "warning" | "error";
+type DotLevel = "ok" | "warning" | "error" | "muted";
 
 function StatusDot({ level, label }: { level: DotLevel; label: string }) {
   const color =
-    level === "ok" ? "bg-success" : level === "error" ? "bg-critical" : "bg-warning";
+    level === "ok"
+      ? "bg-success"
+      : level === "error"
+        ? "bg-critical"
+        : level === "muted"
+          ? "bg-fg-subtle"
+          : "bg-warning";
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
       <span className={`h-2 w-2 rounded-full ${color}`} />
@@ -49,10 +55,12 @@ export function GrokHubCard({ readOnly }: { readOnly: boolean }) {
   const mailLevel: DotLevel = mailHealth.data?.status ?? "warning";
 
   const s = session.data;
+  const sessionUnavailable = s?.state?.unavailable === true;
   const sessionExpired =
     s?.last_verify?.status === "session_expired" || s?.last_run?.session_expired === true;
-  const sessionLevel: DotLevel =
-    !s?.state?.exists || sessionExpired
+  const sessionLevel: DotLevel = sessionUnavailable
+    ? "muted"
+    : !s?.state?.exists || sessionExpired
       ? "error"
       : s?.last_verify?.status === "ok"
         ? "ok"
@@ -82,7 +90,10 @@ export function GrokHubCard({ readOnly }: { readOnly: boolean }) {
           Grok (X 経由収集)
         </span>
         <StatusDot level={mailLevel} label="メール受信" />
-        <StatusDot level={sessionLevel} label="セッション" />
+        <StatusDot
+          level={sessionLevel}
+          label={sessionUnavailable ? "セッション: この面では確認できません" : "セッション"}
+        />
         <StatusDot
           level={runLevel}
           label={`直近実行${lastRun ? `: 取得 ${lastRun.total_fetched}` : ""}`}

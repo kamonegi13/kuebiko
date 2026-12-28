@@ -39,6 +39,8 @@ ACQUIRE_COMMAND = "uv run python scripts/grok_extract_cookies.py"
 
 def _state_summary() -> dict[str, Any]:
     """state.json の概況 (cookie の値・名前は含めない)。"""
+    if not _STATE_PATH.parent.exists():
+        return {"exists": False, "unavailable": True}
     if not _STATE_PATH.exists():
         return {"exists": False}
     stat = _STATE_PATH.stat()

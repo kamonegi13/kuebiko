@@ -3,6 +3,7 @@
 
 export interface GrokStateSummary {
   exists: boolean;
+  unavailable?: boolean;
   modified_at?: string;
   age_hours?: number;
   cookie_count?: number;

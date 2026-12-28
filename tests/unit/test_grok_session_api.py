@@ -29,6 +29,17 @@ class TestSessionStatus:
         assert out["acquire_command"].startswith("uv run")
 
     @pytest.mark.asyncio
+    async def test_reports_unavailable_without_state_dir(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """HO-10: readonly など playwright ディレクトリ自体が無い面では unavailable=True。"""
+        monkeypatch.setattr(gs, "_STATE_PATH", tmp_path / "unmounted" / "state.json")
+        monkeypatch.setattr(gs, "_VERIFY_STATUS_PATH", tmp_path / "unmounted" / "verify.json")
+        monkeypatch.setattr(gs, "_last_grok_run", lambda: None)
+        out = gs.get_session_status()
+        assert out["state"] == {"exists": False, "unavailable": True}
+
+    @pytest.mark.asyncio
     async def test_status_never_leaks_cookie_values(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

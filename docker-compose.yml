@@ -492,9 +492,11 @@ services:
       WEEKLY_RECAP_COMPOSER: ${WEEKLY_RECAP_COMPOSER:-}
       # <<< generated flags <<<
     volumes:
-      # readonly side は config / prompts / .env を :ro でマウント (改変防止の二重防御)
-      # data は SQLite WAL を共有のため :rw (read のみだが lock 用)
-      - ./data:/app/data:rw
+      # HO-10: readonly には閲覧に必要な最小限のディレクトリ/ファイルのみ :ro で渡す
+      - ./data/mobile_tunnel:/app/data/mobile_tunnel:ro
+      - ./data/host_watchdog:/app/data/host_watchdog:ro
+      - ./data/cti:/app/data/cti:ro
+      - ./data/cache:/app/data/cache:ro
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
       - ./.env:/app/.env:ro

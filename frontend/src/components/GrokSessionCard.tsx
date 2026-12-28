@@ -45,16 +45,19 @@ export function GrokSessionCard() {
   }, [data?.state?.modified_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const state = data?.state;
+  const unavailable = state?.unavailable === true;
   const lastVerify = data?.last_verify ?? null;
   const lastRun = data?.last_run ?? null;
 
   const expired =
     lastVerify?.status === "session_expired" || lastRun?.session_expired === true;
-  const level: "error" | "warning" | "ok" = !state?.exists || expired
-    ? "error"
-    : lastVerify?.status === "ok"
-      ? "ok"
-      : "warning";
+  const level: "error" | "warning" | "ok" | "unavailable" = unavailable
+    ? "unavailable"
+    : !state?.exists || expired
+      ? "error"
+      : lastVerify?.status === "ok"
+        ? "ok"
+        : "warning";
 
   return (
     <div
@@ -63,7 +66,9 @@ export function GrokSessionCard() {
           ? "border-l-critical bg-critical-soft"
           : level === "ok"
             ? "border-l-success bg-surface-1"
-            : "border-l-warning bg-surface-1"
+            : level === "unavailable"
+              ? "border-l-border-subtle bg-surface-1"
+              : "border-l-warning bg-surface-1"
       }`}
     >
       <div className="flex items-center justify-between flex-wrap gap-2">
@@ -75,12 +80,15 @@ export function GrokSessionCard() {
               <Check className="h-3.5 w-3.5" /> 有効
             </span>
           )}
-          {expired && (
+          {unavailable && (
+            <span className="text-fg-muted text-xs">この面では確認できません</span>
+          )}
+          {!unavailable && expired && (
             <span className="inline-flex items-center gap-1 text-critical text-xs font-semibold">
               <X className="h-3.5 w-3.5" /> セッション失効 — 再取得が必要
             </span>
           )}
-          {!state?.exists && (
+          {!unavailable && !state?.exists && (
             <span className="text-critical text-xs font-semibold">認証情報が未取得</span>
           )}
         </div>
@@ -88,7 +96,7 @@ export function GrokSessionCard() {
           <button
             className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-2 px-3 py-1.5 text-xs text-fg hover:bg-surface-3 disabled:opacity-50"
             onClick={() => verify.mutate()}
-            disabled={verify.isPending}
+            disabled={verify.isPending || unavailable}
           >
             {verify.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -108,7 +116,12 @@ export function GrokSessionCard() {
 
       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-fg-muted">
         <span>
-          認証情報: {state?.exists ? `${state.cookie_count} cookies · ${ageLabel(state.age_hours)} 取得` : "未取得"}
+          認証情報:{" "}
+          {unavailable
+            ? "この面では確認できません"
+            : state?.exists
+              ? `${state.cookie_count} cookies · ${ageLabel(state.age_hours)} 取得`
+              : "未取得"}
         </span>
         {lastVerify && (
           <span>
