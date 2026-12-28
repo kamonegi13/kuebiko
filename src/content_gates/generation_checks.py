@@ -56,6 +56,18 @@ SPEC_SPOTLIGHT_NUMBER = CheckSpec(
     checker="src.content_gates.generation_checks:spotlight_number_hits",
 )
 
+SPEC_LEDGER_IDENTIFIER = CheckSpec(
+    name="ledger_identifier",
+    product="detect_claim_write",
+    fields=("claim",),
+    failure="fabricated_id",
+    compares="台帳結論文の識別子と証拠の見出し・要約",
+    action="observe",
+    mode_env="LEDGER_IDENTIFIER_CHECK",
+    where="src.assessment.stateful:build_estimate_stateful",
+    checker="src.content_gates.generation_checks:ledger_identifier_hits",
+)
+
 
 def recap_identifier_hits(
     point_text: str,
@@ -133,5 +145,23 @@ def spotlight_number_hits(prompt: str, generated_text: str) -> list[CheckHit]:
             before=generated_text,
             after=None,
             detail=f"n={len(flags)} first={flags[0].broken[:30]}",
+        )
+    ]
+
+
+def ledger_identifier_hits(claim: str, evidence_text: str) -> list[CheckHit]:
+    """G7: 台帳結論文の識別子のうち証拠の見出し・要約に無いものを検出する。"""
+    if not claim or not evidence_text:
+        return []
+    unsupported = find_unsupported_identifiers(claim, evidence_text, kinds=STRICT_KINDS)
+    if not unsupported:
+        return []
+    return [
+        CheckHit(
+            field_name="claim",
+            rule="unsupported_identifier",
+            before=claim,
+            after=None,
+            detail=f"n={len(unsupported)} first={unsupported[0].raw[:40]}",
         )
     ]

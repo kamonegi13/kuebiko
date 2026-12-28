@@ -5,6 +5,7 @@ from __future__ import annotations
 from src.content_gates.generation_checks import (
     focus_number_hits,
     focus_repetition_hits,
+    ledger_identifier_hits,
     recap_identifier_hits,
     spotlight_number_hits,
 )
@@ -42,3 +43,11 @@ def test_spotlight_number_hits_detects_digit_mismatch() -> None:
     assert len(hits) == 1
     assert hits[0].rule == "suspicious_number"
     assert spotlight_number_hits("影響を受けた組織は 250 社。", "影響は 250 社に及ぶ。") == []
+
+
+def test_ledger_identifier_hits_detects_ungrounded_cve() -> None:
+    """G7: 証拠に無い CVE を含む台帳結論文に当たりを返す。"""
+    hits = ledger_identifier_hits("CVE-2026-88888 の悪用が拡大。", "CVE-2026-12345 に関する報道。")
+    assert len(hits) == 1
+    assert hits[0].field_name == "claim"
+    assert ledger_identifier_hits("CVE-2026-12345 の悪用が拡大。", "CVE-2026-12345 の報道。") == []

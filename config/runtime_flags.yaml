@@ -832,6 +832,16 @@ flags:
   judge_cmd: uv run python scripts/read_content_gate_hits.py --check ledger_escalation_evidence
   decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13
   doc: docs/design/coherence_1227/02_detail/content.md
+- name: LEDGER_IDENTIFIER_CHECK
+  code_default: shadow
+  prod_expected: shadow
+  values: 0|shadow|1
+  state: shadow
+  decide_by: '2027-01-31'
+  evidence_source: shadow_event:content_gate_hit
+  judge_cmd: uv run python scripts/read_content_gate_hits.py --check ledger_identifier
+  decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13 (AN-13 G7)
+  doc: docs/design/coherence_1227/02_detail/analysis.md
 - name: LEDGER_REASSESS_HOURLY
   code_default: '1'
   prod_expected: '1'

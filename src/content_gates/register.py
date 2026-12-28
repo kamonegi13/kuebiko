@@ -12,6 +12,7 @@ from src.content_gates.event_supersede import SPEC_CAVEAT_ASOF, SPEC_COUNT_SUPER
 from src.content_gates.generation_checks import (
     SPEC_FOCUS_NUMBER,
     SPEC_FOCUS_REPETITION,
+    SPEC_LEDGER_IDENTIFIER,
     SPEC_RECAP_IDENTIFIER,
     SPEC_SPOTLIGHT_NUMBER,
 )
@@ -30,4 +31,5 @@ CHECKS: tuple[CheckSpec, ...] = (
     SPEC_FOCUS_NUMBER,
     SPEC_FOCUS_REPETITION,
     SPEC_SPOTLIGHT_NUMBER,
+    SPEC_LEDGER_IDENTIFIER,
 )

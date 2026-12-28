@@ -86,6 +86,10 @@ from src.assessment.standing import (
     select_standing_reassessments,
     standing_reserve,
 )
+from src.content_gates.generation_checks import (
+    SPEC_LEDGER_IDENTIFIER,
+    ledger_identifier_hits,
+)
 from src.content_gates.ledger_escalation import (
     SPEC_LEDGER_ESCALATION,
     escalation_evidence_hits,
@@ -1266,6 +1270,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     pool_ids = [str(a.get("article_id", "")) for a in pool if a.get("article_id")]
     entities_by_id = repo.entity_keys_for_articles(pool_ids)
     title_by_id = {str(a.get("article_id", "")): str(a.get("title", "")) for a in pool}
+    summary_by_id = {str(a.get("article_id", "")): str(a.get("summary", "") or "") for a in pool}
 
     situations = store.load_situations(("active", "dormant"))
     standing_sids = {r.situation_id for r in situations if r.kind == STANDING_KIND}
@@ -1928,6 +1933,28 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                         note = f"{note} / {extra}"
             else:
                 j, hold_note = _hold_unconfirmed_flip(j, prev, was_dormant=bool(p["was_dormant"]))
+                # AN-13 G7: 結論文の識別子を証拠と比べる (LEDGER_IDENTIFIER_CHECK=shadow)
+                _li_note = ""
+                _li_mode = check_mode(SPEC_LEDGER_IDENTIFIER)
+                if _li_mode != "0" and j.claim:
+                    try:
+                        _ev_parts = [
+                            f"{title_by_id.get(e.article_id, '')}\n"
+                            f"{summary_by_id.get(e.article_id, '')}\n{e.excerpt or ''}"
+                            for e in j.evidence
+                        ]
+                        _li_hits = ledger_identifier_hits(j.claim, "\n".join(_ev_parts))
+                        record_hits(
+                            SPEC_LEDGER_IDENTIFIER,
+                            sid,
+                            _li_hits,
+                            applied=_li_mode == "1",
+                        )
+                        if _li_mode == "1" and _li_hits and prev.claim:
+                            j = replace(j, claim=prev.claim)
+                            _li_note = "根拠外識別子を検知し前回結論文へ戻し"
+                    except Exception as _exc:  # noqa: BLE001 — M13
+                        record_failure(SPEC_LEDGER_IDENTIFIER, _exc)
                 # 反転確定時の claim 書き直し + 問いの主語の関門 (claim_guard)
                 guard = await guard_claim(
                     llm=aux_llm,
@@ -1980,7 +2007,7 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                     except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
                         record_failure(SPEC_LEDGER_ESCALATION, _exc)
                 note = _delta_note(prev, j, delta)
-                for extra in (hold_note, *guard.notes):
+                for extra in (hold_note, _li_note, *guard.notes):
                     if extra:
                         note = f"{note} / {extra}" if note else extra
             touched_row = row

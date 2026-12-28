@@ -110,7 +110,7 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
         "format": NotApplicable("構造化スキーマで固定"),
     },
     Step.DETECT_CLAIM_WRITE: {
-        "fabricated_id": Missing("G7: ledger_identifier (W-4-2-24)"),
+        "fabricated_id": "src.content_gates.generation_checks:ledger_identifier_hits",
         "wrong_number": "src.assessment.revision_grounding:gate_analysis",
         "unsupported": "src.assessment.claim_guard:guard_claim",
         "wrong_subject": "src.assessment.claim_guard:apply_subject_gate",
@@ -119,7 +119,7 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
         "format": "src.assessment.claim_guard:log_internal_claim",
     },
     Step.SYNTHESIS_ANALYSIS: {
-        "fabricated_id": Missing("G7: ledger_identifier (W-4-2-24)"),
+        "fabricated_id": "src.content_gates.generation_checks:ledger_identifier_hits",
         "wrong_number": "src.assessment.revision_grounding:gate_analysis",
         "unsupported": "src.content_gates.ledger_escalation:escalation_evidence_hits",
         "wrong_subject": "src.assessment.claim_guard:apply_subject_gate",
