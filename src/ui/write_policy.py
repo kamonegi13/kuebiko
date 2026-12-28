@@ -35,7 +35,6 @@ _CREDENTIAL: Final[tuple[tuple[str, str], ...]] = (
     ("POST", "/api/v1/model-tiers/claudecode-token"),
     ("POST", "/api/v1/model-tiers/endpoint-key"),
     ("POST", "/api/v1/model-tiers/ollama-url"),
-    ("POST", "/api/v1/config/env"),
     ("POST", "/api/v1/mobile-tunnel/named-config"),
     ("POST", "/api/v1/mobile-tunnel/named-config/clear"),
 )

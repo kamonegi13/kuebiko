@@ -35,8 +35,6 @@ class TestAnonymousSurface:
             "/api/v1/grok-mail",
             "/api/v1/intel-graph/synthesis",
             "/api/v1/actors",
-            "/api/v1/export/articles.csv",
-            "/api/v1/semantic-search",
         ):
             assert not is_public_get(path), f"{path} が匿名に露出している"
 

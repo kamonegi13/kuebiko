@@ -306,13 +306,12 @@ def test_prompt_save_creates_backup_and_commit(client: TestClient) -> None:
     )
 
 
-def test_env_save_updates_only_provided_fields(client: TestClient) -> None:
-    resp = client.post("/api/v1/config/env", data={"LOG_LEVEL": "DEBUG"})
-    assert resp.status_code == 200
-    env_text = (Path.cwd() / ".env").read_text(encoding="utf-8")
-    assert "LOG_LEVEL=DEBUG" in env_text
-    # 既存のシークレットは残る
-    assert "DISCORD_WEBHOOK_ALERT=https://discord.com/api/webhooks/1/a" in env_text
+def test_removed_routes_return_404(client: TestClient) -> None:
+    """SF-20: 削除された未使用 API 経路は 404 を返す。"""
+    assert client.post("/api/v1/config/env", data={"LOG_LEVEL": "DEBUG"}).status_code == 404
+    assert client.get("/api/v1/semantic-search", params={"query": "anything"}).status_code == 404
+    assert client.get("/api/v1/pir/suggestions").status_code == 404
+    assert client.get("/api/v1/export/articles.csv").status_code == 404
 
 
 def test_history_delete_removes_finished_run(client: TestClient) -> None:
@@ -511,70 +510,6 @@ def test_entity_pivot_endpoint(client: TestClient) -> None:
     )
 
 
-def test_semantic_search_endpoint(client: TestClient) -> None:
-    """Phase 2 K1: 意味的検索 — fake embedder で top-K cosine + url→article 解決。"""
-    from datetime import UTC, datetime
-
-    from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
-    from src.tools.embedding_client import EmbeddingClient, EmbeddingResponse
-
-    repo = RunHistoryRepository(db_path=Path.cwd() / "data" / "run_history.db")
-    rid = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="x", dry_run=False))
-    seed = [
-        ("a1", "https://e/a", [1.0, 0.0], "a" * 32),
-        ("a2", "https://e/b", [0.0, 1.0], "b" * 32),
-    ]
-    for aid, url, vec, h in seed:
-        repo.add_article(
-            ArticleRecord(
-                run_id=rid,
-                article_id=aid,
-                title=f"t-{aid}",
-                url=url,
-                status="posted",
-                summary=f"summary-{aid}",
-            ),
-        )
-        repo.mark_url_seen(url_hash=h, url=url, title="t")
-        repo.add_article_embedding(url_hash=h, url=url, vector=vec, model="fake-embed")
-
-    class _FakeEmbedder(EmbeddingClient):
-        @property
-        def model(self) -> str:
-            return "fake-embed"
-
-        @property
-        def dim(self) -> int:
-            return 2
-
-        async def embed(self, text: str, *, kind: str = "document") -> EmbeddingResponse:
-            return EmbeddingResponse(vector=(1.0, 0.0), model="fake-embed", dim=2)
-
-    client.app.state.embedder = _FakeEmbedder()  # type: ignore[attr-defined]
-
-    resp = client.get(
-        "/api/v1/semantic-search",
-        params={"query": "china apt telecom", "min_similarity": "0.5"},
-    )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["model"] == "fake-embed"
-    # クエリ [1,0] に近いのは a のみ (b は直交)
-    assert data["count"] == 1
-    top = data["results"][0]
-    assert top["url"] == "https://e/a"
-    assert top["article_id"] == "a1"
-    assert top["summary"] == "summary-a1"
-    assert top["similarity"] >= 0.99
-
-
-def test_semantic_search_disabled_returns_503(client: TestClient) -> None:
-    """embedding ティア未割当 (embedder None) のとき 503 を返す。"""
-    client.app.state.embedder = None  # type: ignore[attr-defined]
-    resp = client.get("/api/v1/semantic-search", params={"query": "anything"})
-    assert resp.status_code == 503
-
-
 def test_article_detail_endpoint(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -652,39 +587,6 @@ def test_article_detail_endpoint(
 
     # 存在しない article は 404
     assert client.get("/api/v1/articles/tag:nope").status_code == 404
-
-
-def test_export_articles_csv(client: TestClient) -> None:
-    """Phase 2.5 A1: 記事 CSV export (header + enrichment 列 + filter)。"""
-    from datetime import UTC, datetime
-
-    from src.storage.run_history import ArticleRecord, RunHistoryRepository, RunRecord
-
-    repo = RunHistoryRepository(db_path=Path.cwd() / "data" / "run_history.db")
-    rid = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="x", dry_run=False))
-    repo.add_article(
-        ArticleRecord(
-            run_id=rid,
-            article_id="csv1",
-            title="CSV テスト記事",
-            url="https://e/csv1",
-            importance="high",
-            category="apt",
-            status="posted",
-            summary="要約",
-            socio_political_intent="espionage",
-        )
-    )
-    resp = client.get(
-        "/api/v1/export/articles.csv", params={"since_days": "30", "importance": "high"}
-    )
-    assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith("text/csv")
-    assert "attachment" in resp.headers.get("content-disposition", "")
-    body = resp.text
-    lines = body.strip().splitlines()
-    assert lines[0].startswith("article_id,created_at")
-    assert any("csv1" in ln and "espionage" in ln for ln in lines[1:])
 
 
 def test_notes_crud_endpoint(client: TestClient) -> None:

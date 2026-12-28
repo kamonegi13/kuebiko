@@ -562,7 +562,7 @@ class TestRemoteWriteRemoved:
         monkeypatch.setattr(rop, "_record_audit", _spy)
         for path in (
             "/api/v1/match-lists",
-            "/api/v1/config/env",
+            "/api/v1/config/system",
             "/api/v1/model-tiers/anthropic-key",
             "/api/v1/channels/alert/webhook",
             "/api/v1/config-history/pir/revert",

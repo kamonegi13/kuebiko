@@ -1,5 +1,7 @@
 """Phase 5 (学習・記憶): 記事への memo / bookmark / tag / judgment API。
 
+GET / DELETE /notes/{article_id} は CLI・調査用として維持 (PUT の空保存が画面の削除を兼ねる)。
+
 アナリストの判断・気づきを記事に紐づけて蓄積する。write 系 (PUT/DELETE) は
 READ_ONLY instance では middleware が 403 で block するため、公開 readonly からは
 編集不可 (閲覧専用)。将来の過去参照 (Phase 6) / 学習の基盤データになる。

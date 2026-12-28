@@ -4,18 +4,16 @@ schedule / subscriptions / health / stix / editorial-quality)。"""
 from __future__ import annotations
 
 import contextlib
-import csv
-import io
 import json
 import re
 from collections.abc import Collection
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import APIRouter, Form, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Form, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 
 from src.config_loader import (
@@ -28,7 +26,6 @@ from src.storage.run_history import RunHistoryRepository
 from src.tools import env
 from src.ui.services.env_editor import (
     EnvEditError,
-    allowed_env_keys,
     displayed_env_keys,
     env_key_descriptions,
     mask_value,
@@ -495,85 +492,7 @@ async def health_status() -> dict[str, Any]:
     return await _health_status_cache.get_or_compute("status", _compute)
 
 
-# ---------- /export (Phase 2.5 A1: CSV export) ----------
-
-_EXPORT_CSV_COLUMNS = [
-    "article_id",
-    "created_at",
-    "published_at",
-    "importance",
-    "category",
-    "feed_title",
-    "posted_channel",
-    "victim_sector",
-    "victim_country",
-    "socio_political_intent",
-    "editorial_stance",
-    "title",
-    "url",
-    "summary",
-]
-_EXPORT_MAX_ROWS = 10000
-_EXPORT_SUMMARY_MAX = 1000
-
-
-@pages_api.get("/export/articles.csv")
-def export_articles_csv(
-    request: Request,
-    since_days: int = Query(default=90, ge=0, le=3650),
-    importance: str | None = Query(default=None),
-    category: str | None = Query(default=None),
-    status: str = Query(default="posted"),
-    limit: int = Query(default=_EXPORT_MAX_ROWS, ge=1, le=_EXPORT_MAX_ROWS),
-) -> Response:
-    """記事 (enrichment 付き) を CSV で download する (Phase 2.5 A1)。
-
-    Excel / pandas での二次分析用。本文 (body) は重いので除外し、要約・Diamond 軸・
-    被害・チャンネル等の表形式メタを出力。read-only (readonly instance でも安全)。
-    STIX (機械取込) と CSV (人/表計算) で export 経路を補完する。
-    """
-    repo: RunHistoryRepository = request.app.state.repo
-    since = datetime.now(UTC) - timedelta(days=since_days) if since_days > 0 else None
-    imp = importance if importance in ("high", "medium", "low") else None
-    cat = category.strip() if category and category.strip() else None
-
-    articles = repo.list_articles(
-        importance=imp,
-        category=cat,
-        status=status or None,
-        since=since,
-        limit=limit,
-    )
-
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow(_EXPORT_CSV_COLUMNS)
-    for a in articles:
-        writer.writerow(
-            [
-                a.article_id,
-                a.created_at.isoformat() if a.created_at else "",
-                a.published_at.isoformat() if a.published_at else "",
-                a.importance or "",
-                a.category or "",
-                a.feed_title or "",
-                a.posted_channel or "",
-                a.victim_sector_canonical or "",
-                a.victim_country_iso or "",
-                a.socio_political_intent or "",
-                a.editorial_stance or "",
-                a.title or "",
-                a.url or "",
-                (a.summary or "")[:_EXPORT_SUMMARY_MAX],
-            ]
-        )
-    csv_text = buf.getvalue()
-    ts = datetime.now(UTC).strftime("%Y%m%d")
-    return Response(
-        content=csv_text,
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="cti_articles_{ts}.csv"'},
-    )
+# SF-20: /export/articles.csv は 2026-12-27 に廃止 (未使用)
 
 
 # ---------- /subscriptions ----------
@@ -788,7 +707,7 @@ _LOCAL_LLM_USAGE_MAX_DAYS = 30
 
 @pages_api.get("/llm-usage/local-summary")
 def local_llm_usage_summary(request: Request, days: int = 7) -> dict[str, Any]:
-    """ローカル LLM の step 別の使用量 (P0-16、s26 の容量の計画用)。
+    """ローカル LLM の step 別の使用量 (画面なし・CLI 用、P0-16、s26 の容量の計画用)。
 
     (step, model) ごとの 回/日・秒/回・トークン・暴走率・失敗数と、プロセス内の
     記録失敗の計数 (API プロセス分のみ。subprocess 側はログ ``ops_write_failed``)。
@@ -995,29 +914,6 @@ def config_yaml_get(request: Request, path: str) -> dict[str, Any]:
         return {"path": path, "content": editor.read_file(path, kind="yaml")}
     except EditError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-
-
-@pages_api.post("/config/env")
-async def config_env_save(request: Request) -> dict[str, Any]:
-    editor: FileEditor = request.app.state.file_editor
-    form = await request.form()
-    secret_keys = secret_env_keys()
-    updates: dict[str, str] = {}
-    for key in allowed_env_keys():
-        raw = form.get(key)
-        if raw is None or not isinstance(raw, str):
-            continue
-        if key in secret_keys and not raw:
-            continue
-        if not raw and key not in secret_keys:
-            updates[key] = ""
-        else:
-            updates[key] = raw
-    try:
-        update_env(editor.env_path(), updates)
-    except EnvEditError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    return {"saved": True, "count": len(updates)}
 
 
 _LOG_LEVELS: tuple[str, ...] = ("DEBUG", "INFO", "WARNING", "ERROR")

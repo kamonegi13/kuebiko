@@ -601,22 +601,6 @@ def dashboard_overview() -> DashboardOverviewResponse:
         return resp
 
 
-# ---------- 自動 PIR 提案 (Shadow F5) ----------
-
-
-class SuggestedPirItem(BaseModel):
-    title: str
-    description: str
-    rationale: str
-    sample_articles: list[dict[str, Any]]
-
-
-@pir_api.get("/suggestions", response_model=list[SuggestedPirItem])
-def list_pir_suggestions() -> list[SuggestedPirItem]:
-    """Shadow F5: 自動 PIR 提案 (現状は placeholder、Phase 3 で実装)。"""
-    return []
-
-
 # ---------- internals ----------
 
 

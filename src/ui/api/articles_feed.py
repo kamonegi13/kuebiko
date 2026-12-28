@@ -29,7 +29,6 @@ articles_feed_api = APIRouter(prefix="/api/v1", tags=["articles"])
 # embedder 未解決を表す sentinel (None=「解決済だが embedding 無効」と区別する)。
 _EMBEDDER_UNSET = object()
 # semantic search の結果整形で返す summary の最大長 (記事フィードと揃える)。
-_SEMANTIC_SUMMARY_CHARS = 300
 
 # K2 逆引き pivot で許可する entity_type (任意文字列を SQL に流さない)。
 _PIVOT_ENTITY_TYPES = {
@@ -737,92 +736,6 @@ def _resolve_embedder(request: Request) -> EmbeddingClient | None:
             embedder = None
     state.embedder = embedder
     return embedder
-
-
-@articles_feed_api.get("/semantic-search")
-async def semantic_search(
-    request: Request,
-    query: str = Query(..., min_length=2),
-    limit: int = Query(default=20, ge=1, le=100),
-    since_hours: int = Query(default=0, ge=0, le=24 * 365),
-    min_similarity: float = Query(default=0.4, ge=0.0, le=1.0),
-) -> dict[str, Any]:
-    """意味的類似度で過去記事を検索する (Phase 2 K1)。
-
-    死蔵していた ``article_embeddings`` を read 経路で活用。クエリ文を同一
-    embedding モデルで vector 化し、全 article embedding との cosine 上位 K 件を返す。
-    substring 検索 (``/articles`` の ``search``) では拾えない言い換え・多言語の
-    同一インシデントを過去参照できる。read-only (書込み無し)。
-    """
-    embedder = _resolve_embedder(request)
-    if embedder is None:
-        raise HTTPException(
-            status_code=503,
-            detail="意味検索は無効です (設定 → モデル の embedding ティアを割り当ててください)",
-        )
-
-    term = query.strip()
-    if not term:
-        raise HTTPException(status_code=400, detail="query は必須")
-
-    try:
-        response = await embedder.embed(term, kind="query")
-    except Exception as e:  # noqa: BLE001
-        _log.warning("semantic_search_embed_failed", error=str(e))
-        raise HTTPException(
-            status_code=502,
-            detail=f"クエリの embedding 生成に失敗しました: {type(e).__name__}",
-        ) from e
-
-    repo = request.app.state.repo
-    hits = repo.find_similar_embeddings(
-        list(response.vector),
-        model=embedder.model,
-        top_k=limit,
-        threshold=min_similarity,
-        window_hours=since_hours,
-    )
-    # hit の url を article metadata に解決 (purge 済で article が無い hit は url のみ)。
-    by_url = repo.get_articles_by_urls([url for _, url, _ in hits])
-
-    results: list[dict[str, Any]] = []
-    for _url_hash, url, sim in hits:
-        a = by_url.get(url)
-        if a is not None:
-            results.append(
-                {
-                    "article_id": a.article_id,
-                    "title": a.title,
-                    "url": a.url,
-                    "feed_title": a.feed_title,
-                    "importance": a.importance,
-                    "category": a.category,
-                    "posted_channel": a.posted_channel,
-                    "socio_political_intent": a.socio_political_intent,
-                    "intent_confidence": a.intent_confidence,
-                    "summary": (a.summary or "")[:_SEMANTIC_SUMMARY_CHARS] or None,
-                    "published_at": a.published_at.isoformat() if a.published_at else None,
-                    "created_at": a.created_at.isoformat() if a.created_at else None,
-                    "similarity": round(sim, 4),
-                }
-            )
-        else:
-            # embedding は残るが article 行が purge された (or 別経路) ケース。
-            results.append(
-                {
-                    "article_id": None,
-                    "title": url,
-                    "url": url,
-                    "similarity": round(sim, 4),
-                }
-            )
-
-    return {
-        "query": term,
-        "model": embedder.model,
-        "count": len(results),
-        "results": results,
-    }
 
 
 _READ_ONLY = env.flag("READ_ONLY", "0").strip() in ("1", "true", "yes", "on")
