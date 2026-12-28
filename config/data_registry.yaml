@@ -185,6 +185,7 @@ tables:
     reader_scope: src
     monitors:
     - src/ui/services/fill_rate_audit.py::METRICS
+    note: 'DA-09: recent_action / recoverability / credential_compromise は評価の材料 (fill-rate 監視対象)'
   articles:
     purpose: prod
     disposition: keep
@@ -284,7 +285,7 @@ tables:
     reader_scope: src
   dedup_semantic_skips:
     purpose: prod
-    disposition: add_reader
+    disposition: keep
     retention:
       current_days: 365
       days: 365
@@ -293,8 +294,9 @@ tables:
     linked_flag: null
     writers:
     - src/storage/repo_eventnews.py::EventNewsMixin.record_semantic_skips
-    readers: []
-    reader_scope: none
+    readers:
+    - src/ui/services/fill_rate_merge_section.py::collect_merge_audit_stats
+    reader_scope: src
   detect_bundles:
     purpose: eval
     disposition: keep
@@ -401,17 +403,17 @@ tables:
     - src/ui/services/fill_rate_focus_section.py::collect_focus_audit_stats
   event_item_focus_log:
     purpose: prod
-    disposition: stop_writing
+    disposition: drop_after_export
     retention:
       current_days: 180
       days: 180
       column: changed_at
       purge: registry
     linked_flag: null
-    writers:
-    - src/storage/repo_event_focus.py::EventFocusMixin.append_focus_log
+    writers: []
     readers: []
     reader_scope: none
+    note: 'DA-09: 書き込み停止済。配備 1 週間後に dump して DROP する'
   event_item_members:
     purpose: prod
     disposition: keep
@@ -495,7 +497,6 @@ tables:
     - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.mark_merge_decisions_undone
     readers:
     - src/ui/services/recent_merge_sample.py::_SQL
-    - src/storage/repo_event_focus.py::EventFocusMixin.latest_merge_decision_id
     - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.list_merge_decisions
     reader_scope: src
     monitors:

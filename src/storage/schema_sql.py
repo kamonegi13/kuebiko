@@ -956,18 +956,7 @@ CREATE TABLE IF NOT EXISTS event_item_focus (
     updated_at     TEXT    NOT NULL
 );
 
--- 焦点が変わった記録 (追記のみ、180 日)。cause = seed / join / merge / undo / split / rebuild
-CREATE TABLE IF NOT EXISTS event_item_focus_log (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_id      TEXT    NOT NULL,
-    changed_at   TEXT    NOT NULL,
-    cause        TEXT    NOT NULL,
-    decision_id  INTEGER,
-    added_json   TEXT    NOT NULL DEFAULT '[]',
-    removed_json TEXT    NOT NULL DEFAULT '[]'
-);
-CREATE INDEX IF NOT EXISTS idx_event_item_focus_log_item ON event_item_focus_log(item_id);
-CREATE INDEX IF NOT EXISTS idx_event_item_focus_log_changed ON event_item_focus_log(changed_at);
+-- DA-09: event_item_focus_log の起動時 CREATE は停止 (既存表は配備 1 週間後に DROP)
 
 -- 記事の種別キャッシュ (event_kind、2026-09-03)。群化の特徴量。記事ごとに 1 回だけ分類する
 CREATE TABLE IF NOT EXISTS article_kinds (

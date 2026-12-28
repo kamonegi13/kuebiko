@@ -250,21 +250,6 @@ def _stored_from(item_id: str, focus: Focus) -> StoredFocus:
     )
 
 
-def _cause_for(
-    repo: RunHistoryRepository, item_id: str, prev: StoredFocus | None
-) -> tuple[str, int | None]:
-    if prev is None:
-        return CAUSE_SEED, None
-    if prev.rule_version != DEFAULT_RULE.version:
-        return CAUSE_REBUILD, None
-    since = prev.updated_at
-    if since is not None:
-        decision_id, undone = repo.latest_merge_decision_id(item_id, since=since)
-        if decision_id is not None:
-            return (CAUSE_UNDO if undone else CAUSE_MERGE), decision_id
-    return CAUSE_JOIN, None
-
-
 def _record_one(
     repo: RunHistoryRepository,
     item_id: str,
@@ -272,24 +257,13 @@ def _record_one(
     prev: StoredFocus | None,
     now: datetime,
 ) -> bool:
-    """1 事象の焦点を書く。名前が変わった (または初回の) とき True (ログも書く)。"""
+    """1 事象の焦点を書く。名前が変わった (または初回の) とき True (DA-09: log 停止)。"""
     stored = _stored_from(item_id, focus)
     repo.upsert_item_focus(stored, updated_at=now)
     old_names = _name_keys(prev.names_json) if prev else set()
     new_names = set(focus.name_set)
     added, removed = sorted(new_names - old_names), sorted(old_names - new_names)
-    if prev is not None and not added and not removed:
-        return False
-    cause, decision_id = _cause_for(repo, item_id, prev)
-    repo.append_focus_log(
-        item_id=item_id,
-        changed_at=now,
-        cause=cause,
-        decision_id=decision_id,
-        added_json=json.dumps([list(n) for n in added], ensure_ascii=False),
-        removed_json=json.dumps([list(n) for n in removed], ensure_ascii=False),
-    )
-    return True
+    return not (prev is not None and not added and not removed)
 
 
 def record_focuses(

@@ -138,12 +138,8 @@ class TestRecordFocuses:
         )
 
         assert (stats.recorded, stats.changed) == (1, 1)
-        with repo._connect() as conn:
-            rows = conn.execute(
-                "SELECT cause, added_json FROM event_item_focus_log ORDER BY id"
-            ).fetchall()
-        assert [r["cause"] for r in rows] == ["seed", "join"]
-        assert "orgx" in rows[1]["added_json"]
+        stored = repo.get_item_focuses(["ev-1"])["ev-1"]
+        assert "orgx" in stored.names_json
 
     def test_absorbed_item_focus_is_dropped(self, repo: RunHistoryRepository) -> None:
         _item(repo, "ev-1", ["a1", "a2"])
@@ -160,47 +156,19 @@ class TestRecordFocuses:
         assert stats.dropped_merged == 1
         assert repo.get_item_focuses(["ev-1"]) == {}
 
-    def test_merge_cause_links_the_decision(self, repo: RunHistoryRepository) -> None:
+    def test_focus_job_does_not_write_log(self, repo: RunHistoryRepository) -> None:
+        """DA-09: 焦点の更新は event_item_focus_log を作成・書き込みしない。"""
         _item(repo, "ev-1", ["a1", "a2"])
-        members = {
-            "a1": _member("a1", CVE_A),
-            "a2": _member("a2", CVE_A),
-            "b1": _member("b1", CVE_A, ("victim_org", "orgx")),
-            "b2": _member("b2", CVE_A, ("victim_org", "orgx")),
-        }
-        record_focuses(repo, now=_T0 + timedelta(hours=1), load_members=_loader(members), counts={})
-        repo.record_merge_decisions(
-            [
-                MergeDecisionRow(
-                    target_id="ev-1",
-                    absorbed_id="ev-2",
-                    run_kind="hourly",
-                    edges_json="[]",
-                    edge_count=0,
-                    rescued=False,
-                    flags_json="{}",
-                )
-            ],
-            decided_at=_T0 + timedelta(hours=2),
+        members = {"a1": _member("a1", CVE_A), "a2": _member("a2", CVE_A)}
+        stats = record_focuses(
+            repo, now=_T0 + timedelta(hours=1), load_members=_loader(members), counts={}
         )
-        for aid in ("b1", "b2"):
-            repo.add_event_member(
-                item_id="ev-1",
-                article_id=aid,
-                joined_at=_T0 + timedelta(hours=2),
-                contributed_new_facts=0,
-                join_signal="retro_merge",
-            )
-        repo.update_event_item("ev-1", {"updated_at": _T0 + timedelta(hours=2)})
-
-        record_focuses(repo, now=_T0 + timedelta(hours=3), load_members=_loader(members), counts={})
-
+        assert stats.recorded == 1
         with repo._connect() as conn:
-            row = conn.execute(
-                "SELECT cause, decision_id FROM event_item_focus_log ORDER BY id DESC LIMIT 1"
+            tbl = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='event_item_focus_log'"
             ).fetchone()
-        assert row["cause"] == "merge"
-        assert row["decision_id"] is not None
+        assert tbl is None
 
     def test_replay_matches_db_value(self, repo: RunHistoryRepository) -> None:
         _item(repo, "ev-1", ["a1", "a2", "a3"])

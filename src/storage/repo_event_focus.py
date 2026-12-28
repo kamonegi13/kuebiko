@@ -122,41 +122,6 @@ class EventFocusMixin(RunHistoryRepositoryBase):
                 ),
             )
 
-    def append_focus_log(
-        self: Any,
-        *,
-        item_id: str,
-        changed_at: datetime,
-        cause: str,
-        decision_id: int | None,
-        added_json: str,
-        removed_json: str,
-    ) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                "INSERT INTO event_item_focus_log (item_id, changed_at, cause, decision_id,"
-                " added_json, removed_json) VALUES (?, ?, ?, ?, ?, ?)",
-                (item_id, _to_iso(changed_at), cause, decision_id, added_json, removed_json),
-            )
-
-    def latest_merge_decision_id(
-        self: Any, target_id: str, *, since: datetime
-    ) -> tuple[int | None, bool]:
-        """``since`` 以降に ``target_id`` を統合先とした最新の判断 (id, 戻したか)。
-
-        無ければ (None, False)。
-        """
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT id, undone_at FROM event_merge_decisions"
-                " WHERE target_id = ? AND (decided_at >= ? OR undone_at >= ?)"
-                " ORDER BY id DESC LIMIT 1",
-                (target_id, _to_iso(since), _to_iso(since)),
-            ).fetchone()
-        if row is None:
-            return None, False
-        return int(row["id"]), row["undone_at"] is not None
-
     def delete_focus_of_merged(self: Any) -> int:
         """吸収された事象の焦点を消す (戻して生き返れば次の回で作り直される)。"""
         with self._connect() as conn:
