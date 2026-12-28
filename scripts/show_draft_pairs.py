@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, "/app")
 
+from src.eventnews.models import plain_body_json
 from src.storage.run_history import RunHistoryRepository
 
 
@@ -40,7 +41,7 @@ def main() -> None:
                 "model": r["model"],
                 "hints": r["hints"],
                 "prompt": prompt,
-                "chosen": v.body_json,
+                "chosen": plain_body_json(v.body_json),
                 "rejected": r["draft_json"],
             }
         )

@@ -190,3 +190,29 @@ def test_llm_schema_of_event_news_draft_is_unchanged() -> None:
     fact_props = schema["$defs"]["FactItem"]["properties"]
     assert set(fact_props) == {"text", "source_index", "paragraph", "section"}
     assert "StoredFactItem" not in schema.get("$defs", {})
+
+
+def test_plain_row_and_plain_body_json_project_to_four_fields() -> None:
+    from src.eventnews.models import plain_body_json, plain_row
+
+    row = {
+        "text": "事実",
+        "source_index": 1,
+        "paragraph": 2,
+        "section": "how",
+        "date": "2026-12-20",
+        "date_role": "event",
+        "kind": "conflict",
+        "source_b": 2,
+    }
+    assert plain_row(row) == {
+        "text": "事実",
+        "source_index": 1,
+        "paragraph": 2,
+        "section": "how",
+    }
+    projected = json.loads(
+        plain_body_json(json.dumps({"headline": "h", "facts": [row], "discrepancies": [row]}))
+    )
+    assert projected["facts"] == [plain_row(row)]
+    assert projected["discrepancies"] == [plain_row(row)]

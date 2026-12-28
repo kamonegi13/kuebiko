@@ -6,8 +6,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, SerializeAsAny
 from pydantic.json_schema import JsonSchemaValue
@@ -278,6 +280,31 @@ class StoredFactItem(FactItem):
     date_role: str = ""
     kind: str = ""  # discrepancies のみ: conflict / absence
     source_b: int = 0
+
+
+def plain_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    """DA-06: 保存行を LLM schema の 4 欄 (text/source_index/paragraph/section) へ射影する。"""
+    return {
+        "text": str(row.get("text", "")),
+        "source_index": int(row.get("source_index", 0) or 0),
+        "paragraph": int(row.get("paragraph", 1) or 1),
+        "section": str(row.get("section", "what") or "what"),
+    }
+
+
+def plain_body_json(body_json: str) -> str:
+    """DA-06: 教師データ作成用に body_json の facts/discrepancies/caveats を 4 欄へ射影する。"""
+    import json
+
+    parsed = json.loads(body_json)
+    if not isinstance(parsed, dict):
+        return body_json
+    out = dict(parsed)
+    for key in ("facts", "discrepancies", "caveats"):
+        rows = out.get(key)
+        if isinstance(rows, list):
+            out[key] = [plain_row(r) if isinstance(r, Mapping) else r for r in rows]
+    return json.dumps(out, ensure_ascii=False)
 
 
 class EventNewsDraft(BaseModel):
