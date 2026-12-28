@@ -28,7 +28,7 @@ from src.eventnews.models import (
     KEY_POINTS_MAX,
     UNKNOWNS_MAX,
     EventNewsDraft,
-    FactItem,
+    StoredFactItem,
 )
 from src.tools.llm_schema import require_all_properties
 
@@ -56,6 +56,16 @@ class FactRowV8(SubjectFactItem):
 
     date: str
     date_role: DateRole
+
+    def to_plain(self) -> StoredFactItem:
+        return StoredFactItem(
+            text=self.text,
+            source_index=self.source_index,
+            paragraph=self.paragraph,
+            section=self.section,
+            date=self.date,
+            date_role=self.date_role,
+        )
 
 
 class DiscrepancyV8(BaseModel):
@@ -95,9 +105,17 @@ class DiscrepancyV8(BaseModel):
             subject=self.subject,
         )
 
-    def to_plain(self) -> FactItem:
+    def to_plain(self) -> StoredFactItem:
         source = self.source_a if self.kind == "conflict" else 0
-        return FactItem(text=self.text, source_index=source, paragraph=1, section="what")
+        source_b = self.source_b if self.kind == "conflict" else 0
+        return StoredFactItem(
+            text=self.text,
+            source_index=source,
+            paragraph=1,
+            section="what",
+            kind=self.kind,
+            source_b=source_b,
+        )
 
 
 class EventNewsDraftV8(BaseModel):

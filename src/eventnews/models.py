@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler
+from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, SerializeAsAny
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
@@ -271,6 +271,15 @@ class FactItem(BaseModel):
         return _require_all_properties(dict(handler(core_schema)))
 
 
+class StoredFactItem(FactItem):
+    """DA-06: 保存用の派生行 (LLM schema の FactItem には足さず、保存時にだけ日付・根拠を残す)。"""
+
+    date: str = ""
+    date_role: str = ""
+    kind: str = ""  # discrepancies のみ: conflict / absence
+    source_b: int = 0
+
+
 class EventNewsDraft(BaseModel):
     """LLM の structured 出力。散文は表示層で組む。"""
 
@@ -284,9 +293,11 @@ class EventNewsDraft(BaseModel):
     key_points: list[str] = Field(
         default_factory=list, json_schema_extra={"maxItems": KEY_POINTS_MAX}
     )
-    facts: list[FactItem] = Field(default_factory=list, json_schema_extra={"maxItems": FACTS_MAX})
+    facts: list[SerializeAsAny[FactItem]] = Field(
+        default_factory=list, json_schema_extra={"maxItems": FACTS_MAX}
+    )
     # 相違・不在の主張は [N] を要求しない (関門は識別子のみ適用)
-    discrepancies: list[FactItem] = Field(
+    discrepancies: list[SerializeAsAny[FactItem]] = Field(
         default_factory=list, json_schema_extra={"maxItems": DISCREPANCIES_MAX}
     )
     # 原文が自ら付けた但し書き。**要約すると最初に落ちる種類の情報**で、落ちると
@@ -295,7 +306,7 @@ class EventNewsDraft(BaseModel):
     # 例: 原文「週 80 件超は公開サンドボックスへの投稿数であり被害組織数とは別の指標」
     # → 生成が「週 80 件超が確認された」だけになると、観測量が被害規模に化ける。
     # 散文の指示では 2 度とも効かなかったため、**構造 (独立した欄) で保持させる**。
-    caveats: list[FactItem] = Field(
+    caveats: list[SerializeAsAny[FactItem]] = Field(
         default_factory=list, json_schema_extra={"maxItems": CAVEATS_MAX}
     )
     unknowns: list[str] = Field(default_factory=list, json_schema_extra={"maxItems": UNKNOWNS_MAX})

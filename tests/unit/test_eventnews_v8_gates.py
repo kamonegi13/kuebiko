@@ -194,13 +194,21 @@ def test_v8_issues_combines_sections() -> None:
 
 
 def test_to_plain_drops_v8_fields() -> None:
+    """DA-06: anchor/subject は保存に落とさず、date/date_role/kind/source_b は保持する。"""
     draft = EventNewsDraftV8(
         headline="h", bluf="b", facts=[_fact()], discrepancies=[_disc(), _disc(kind="absence")]
     )
     plain = to_plain_draft(draft)
     assert plain.facts[0].source_index == 1
     assert [d.source_index for d in plain.discrepancies] == [1, 0]
-    assert "date" not in plain.facts[0].model_dump()
+    dumped_fact = plain.facts[0].model_dump()
+    assert "anchor" not in dumped_fact
+    assert "subject" not in dumped_fact
+    assert dumped_fact["date"] == "2026-05-02"
+    assert dumped_fact["date_role"] == "event"
+    dumped_disc = plain.discrepancies[0].model_dump()
+    assert dumped_disc["kind"] == "conflict"
+    assert dumped_disc["source_b"] == 2
 
 
 def test_schema_requires_all_fields() -> None:

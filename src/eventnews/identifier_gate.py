@@ -141,14 +141,7 @@ def verify_draft(draft: EventNewsDraft, members: Sequence[MemberArticle]) -> Gat
         # ⚠ **フィールドを 1 つでも渡し忘れると既定値に落ちる**。2026-08-26 まで
         # section を渡しておらず、本番 542 版の全 fact が既定の "what" に潰れていた
         # (生成側は節を振れていたのに、保存された時点で失われていた)。
-        facts.append(
-            FactItem(
-                text=text,
-                source_index=item.source_index,
-                paragraph=item.paragraph,
-                section=item.section,
-            )
-        )
+        facts.append(item.model_copy(update={"text": text}))
 
     discrepancies: list[FactItem] = []
     for item in draft.discrepancies:
@@ -161,11 +154,11 @@ def verify_draft(draft: EventNewsDraft, members: Sequence[MemberArticle]) -> Gat
         text, st = resolve_text(item.text, catalog, cited_member=cited)
         total = total.merged(st)
         discrepancies.append(
-            FactItem(
-                text=text,
-                source_index=0 if has_graph_cite else item.source_index,
-                paragraph=item.paragraph,
-                section=item.section,
+            item.model_copy(
+                update={
+                    "text": text,
+                    "source_index": 0 if has_graph_cite else item.source_index,
+                }
             )
         )
 
@@ -186,11 +179,11 @@ def verify_draft(draft: EventNewsDraft, members: Sequence[MemberArticle]) -> Gat
         text, st = resolve_text(item.text, catalog, cited_member=cited)
         total = total.merged(st)
         caveats.append(
-            FactItem(
-                text=text,
-                source_index=0 if has_graph_cite else item.source_index,
-                paragraph=item.paragraph,
-                section=item.section,
+            item.model_copy(
+                update={
+                    "text": text,
+                    "source_index": 0 if has_graph_cite else item.source_index,
+                }
             )
         )
 

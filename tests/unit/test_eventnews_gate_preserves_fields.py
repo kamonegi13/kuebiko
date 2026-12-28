@@ -41,8 +41,21 @@ def test_gate_passes_every_draft_field() -> None:
 
 
 def test_gate_passes_every_fact_field() -> None:
-    # Arrange / Act
-    passed = _keywords_passed_to("FactItem")
-
-    # Assert
-    assert set(FactItem.model_fields) <= passed
+    """DA-06: verify_draft は FactItem(...) の作り直しでなく item.model_copy で全欄を保つ。"""
+    tree = ast.parse(inspect.getsource(identifier_gate))
+    direct_fact_calls = 0
+    model_copy_calls = 0
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef) or node.name != "verify_draft":
+            continue
+        for call in ast.walk(node):
+            if not isinstance(call, ast.Call):
+                continue
+            func = call.func
+            if isinstance(func, ast.Name) and func.id == "FactItem":
+                direct_fact_calls += 1
+            elif isinstance(func, ast.Attribute) and func.attr == "model_copy":
+                model_copy_calls += 1
+    assert direct_fact_calls == 0
+    assert model_copy_calls >= 3
+    assert set(FactItem.model_fields) == {"text", "source_index", "paragraph", "section"}
