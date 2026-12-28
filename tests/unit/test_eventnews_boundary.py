@@ -125,6 +125,9 @@ _ALLOWLIST: frozenset[str] = frozenset(
         "src/synthesis/generator.py",
         "src/synthesis/grounded/render.py",
         "src/ui/api/situations.py",
+        # 2026-12-28 M13 (CT-03 / chat_answer): 内容の関門の検査器
+        "src/content_gates/chat_answer.py",
+        "src/content_gates/event_supersede.py",
     }
 )
 

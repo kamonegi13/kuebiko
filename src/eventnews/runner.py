@@ -434,7 +434,7 @@ async def _generate_version(
         #    落とすのは転記した行だけで、残りは自分の言葉で書かれた要約なので出せる。
         #    **全部落ちたときだけ版を書かない** (空の本文は出せない)。
         texts = dict(enumerate(quantities.supporting_texts(selected), start=1))
-        dated = [DatedText(i, m.anchor_ts, texts[i]) for i, m in enumerate(selected, 1)]
+        dated = [DatedText(i, m.anchor_ts, texts.get(i, "")) for i, m in enumerate(selected, 1)]
         catalog = identifier_gate.build_member_catalog(selected)
         hints = _rewrite_hints(gate, bodies, texts, item.snapshot.item_id, catalog)
         hints.extend(content_checks.before_rewrite(gate, dated, item.snapshot.item_id))
