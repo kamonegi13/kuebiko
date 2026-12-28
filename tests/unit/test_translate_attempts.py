@@ -100,3 +100,35 @@ async def test_same_model_keeps_giveup(tmp_path: Path) -> None:
     assert stats["picked"] == 0
     assert repo.get_translate_attempt("art-same") is not None
     assert repo.get_translate_attempt("art-legacy") is not None
+
+
+def test_queue_monitor_reports_translate_gave_up_and_pending_refetch(tmp_path: Path) -> None:
+    """JB-17: 翻訳打ち切り (>=20/7d) と再取得待ち (>14d) を M3 所見で出す。"""
+    from src.ops.monitors.queue import check_queue
+
+    repo = RunHistoryRepository(db_path=tmp_path / "queue_jb17.db")
+    for i in range(20):
+        for _ in range(3):
+            repo.record_translate_failure(
+                f"t-{i}", "TranslationEchoError", when=_NOW - timedelta(days=1), model="m1"
+            )
+    rid = repo.start_run(RunRecord(started_at=_NOW, pipeline="rss", dry_run=False))
+    repo.add_article(
+        ArticleRecord(
+            run_id=rid,
+            article_id="stump-old",
+            title="old stump",
+            url="https://example.invalid/stump",
+            status="posted",
+            created_at=_NOW - timedelta(days=20),
+            body_source="feed_summary",
+        )
+    )
+
+    findings = check_queue(repo, _NOW)
+    by_key = {f.key: f for f in findings}
+    assert "queue.translate_gave_up" in by_key
+    assert by_key["queue.translate_gave_up"].detail == {"count_7d": 20, "total": 20}
+    assert "queue.pending_refetch" in by_key
+    assert by_key["queue.pending_refetch"].detail["count"] == 1
+    assert int(by_key["queue.pending_refetch"].detail["oldest_days"]) >= 20
