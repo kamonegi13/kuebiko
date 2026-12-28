@@ -33,6 +33,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.cti.ingest_relevance import is_domestic_feed  # noqa: E402
 from src.cti.victim_country_fill import (  # noqa: E402
     FILL_ARTICLE_TYPE,
     FILL_CATEGORIES,
@@ -59,7 +60,7 @@ def _fetch_empty_rows(cur: Any, since_iso: str) -> list[dict[str, Any]]:
     cat_ph = _placeholders(len(_CATEGORIES))
     cur.execute(
         f"""
-        SELECT id, article_id, category, title, summary
+        SELECT id, article_id, category, title, summary, feed_title
         FROM articles
         WHERE status = 'posted' AND article_type = ?
           AND category IN ({cat_ph})
@@ -89,7 +90,9 @@ def _fetch_victim_orgs(cur: Any, article_ids: list[str]) -> dict[str, list[str]]
     return orgs
 
 
-def _plan(cur: Any, since_iso: str) -> list[tuple[dict[str, Any], CountryFill]]:
+def _plan(
+    cur: Any, since_iso: str, *, rule: str | None = None
+) -> list[tuple[dict[str, Any], CountryFill]]:
     rows = _fetch_empty_rows(cur, since_iso)
     orgs = _fetch_victim_orgs(cur, sorted({str(r["article_id"]) for r in rows}))
     history = load_org_history()
@@ -102,8 +105,9 @@ def _plan(cur: Any, since_iso: str) -> list[tuple[dict[str, Any], CountryFill]]:
             title=str(row["title"] or ""),
             summary=str(row["summary"] or ""),
             org_history=history,
+            is_domestic_feed=is_domestic_feed(str(row.get("feed_title") or "")),
         )
-        if fill is not None:
+        if fill is not None and (not rule or fill.rule == rule):
             plan.append((row, fill))
     return plan
 
@@ -131,12 +135,12 @@ def _apply(cur: Any, plan: list[tuple[dict[str, Any], CountryFill]]) -> str:
     return backup
 
 
-def main(*, apply: bool, days: int) -> int:
+def main(*, apply: bool, days: int, rule: str | None = None) -> int:
     since_iso = (datetime.now(UTC) - timedelta(days=days)).isoformat()
     conn = connect()
     try:
         cur = conn.cursor()
-        plan = _plan(cur, since_iso)
+        plan = _plan(cur, since_iso, rule=rule)
         print(f"=== victim_country_fill 遡及適用: 補完できる行 {len(plan)} 件 (直近 {days} 日) ===")
         print("  規則別:", dict(Counter(f.rule for _, f in plan)))
         print("  国別:", dict(Counter(f.iso for _, f in plan)))
@@ -165,9 +169,14 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         default=DEFAULT_WINDOW_DAYS,
         help=f"created_at の窓 (既定 {DEFAULT_WINDOW_DAYS} 日)",
     )
+    parser.add_argument(
+        "--rule",
+        default=None,
+        help="指定した規則名だけに限定して適用する (例: jp_domestic_feed)",
+    )
     return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
     args = _parse_args(sys.argv[1:])
-    sys.exit(main(apply=args.apply, days=args.days))
+    sys.exit(main(apply=args.apply, days=args.days, rule=args.rule))

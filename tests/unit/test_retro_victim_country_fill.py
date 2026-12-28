@@ -29,7 +29,8 @@ def _seed(con: sqlite3.Connection) -> None:
         CREATE TABLE articles (
             id INTEGER PRIMARY KEY, article_id TEXT, status TEXT, article_type TEXT,
             category TEXT, title TEXT, summary TEXT, victim_country_iso TEXT,
-            victim_country_raw TEXT, victim_country_scope TEXT, created_at TEXT
+            victim_country_raw TEXT, victim_country_scope TEXT, created_at TEXT,
+            feed_title TEXT
         );
         CREATE TABLE article_entities (article_id TEXT, entity_type TEXT, value TEXT);
         """
@@ -48,6 +49,7 @@ def _seed(con: sqlite3.Connection) -> None:
             None,
             None,
             now,
+            "JP News",
         ),
         (
             2,
@@ -61,6 +63,7 @@ def _seed(con: sqlite3.Connection) -> None:
             None,
             None,
             now,
+            "Global Feed",
         ),
         (
             3,
@@ -74,6 +77,7 @@ def _seed(con: sqlite3.Connection) -> None:
             "Taiwan",
             None,
             now,
+            "JP News",
         ),
         (
             4,
@@ -87,9 +91,10 @@ def _seed(con: sqlite3.Connection) -> None:
             None,
             None,
             now,
+            "JP News",
         ),
     ]
-    con.executemany("INSERT INTO articles VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+    con.executemany("INSERT INTO articles VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     con.execute("INSERT INTO article_entities VALUES ('a1','victim_org','架空商事株式会社')")
 
 
@@ -155,3 +160,39 @@ def test_apply_updates_only_fillable_rows_and_backs_up(
     assert len(backups) == 1
     saved = con.execute(f"SELECT id, victim_country_iso FROM {backups[0]}").fetchall()  # noqa: S608
     assert [tuple(r) for r in saved] == [(1, None)]
+
+
+def test_rule_option_limits_plan(
+    env: tuple[ModuleType, sqlite3.Connection], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script, con = env
+    now = datetime.now(UTC).isoformat()
+    con.execute(
+        "INSERT INTO articles VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            5,
+            "a5",
+            "posted",
+            "breaking",
+            "breach",
+            "架空商店街の顧客情報が流出",
+            "不正アクセスによる漏えい",
+            None,
+            None,
+            None,
+            now,
+            "JP News",
+        ),
+    )
+    con.execute("INSERT INTO article_entities VALUES ('a5','victim_org','架空商店街')")
+    monkeypatch.setattr(script, "is_domestic_feed", lambda feed: feed == "JP News")
+
+    code = script.main(apply=True, days=30, rule="jp_domestic_feed")
+
+    assert code == 0
+    rows = {
+        r["id"]: (r["victim_country_iso"], r["victim_country_raw"])
+        for r in con.execute("SELECT id, victim_country_iso, victim_country_raw FROM articles")
+    }
+    assert rows[1] == (None, None)  # jp_legal_form は --rule jp_domestic_feed 対象外
+    assert rows[5] == ("JP", "inferred:jp_domestic_feed")
