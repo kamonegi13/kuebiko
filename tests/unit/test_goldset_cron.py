@@ -53,14 +53,15 @@ def _versions(latest_at: datetime) -> list[ConfigVersion]:
 
 class TestGoldsetCron:
     @pytest.fixture(autouse=True)
-    def silence_notify(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
-        titles: list[str] = []
+    def silence_notify(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+        notices: list[tuple[str, str]] = []
 
         async def _capture(*, title: str, body: str, importance: str) -> None:
-            titles.append(title)
+            del importance
+            notices.append((title, body))
 
         monkeypatch.setattr("src.eval.goldset_cron._notify", _capture)
-        return titles
+        return notices
 
     @pytest.mark.asyncio
     async def test_no_second_version_skips(
@@ -90,7 +91,7 @@ class TestGoldsetCron:
         repo: RunHistoryRepository,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
-        silence_notify: list[str],
+        silence_notify: list[tuple[str, str]],
     ) -> None:
         monkeypatch.setattr(
             "src.storage.config_store.list_history", lambda key, *, limit=50: _versions(_NOW)
@@ -99,7 +100,7 @@ class TestGoldsetCron:
             repo=repo, now=_NOW, goldset_path=tmp_path / "missing.jsonl"
         )
         assert out.status == "skipped_no_goldset"
-        assert any("未整備" in t for t in silence_notify)
+        assert any("未整備" in t for t, _ in silence_notify)
 
     @pytest.mark.asyncio
     async def test_full_run_records_verdict_and_is_idempotent(
@@ -116,10 +117,10 @@ class TestGoldsetCron:
 
         calls: list[list[str]] = []
 
-        async def fake_run(args: list[str], timeout: int) -> tuple[int, str]:
+        async def fake_run(args: list[str], timeout: int) -> tuple[int, str, str]:
             calls.append(args)
             if args[1] == "run":
-                return (0, "ok")
+                return (0, "ok", "")
             payload = {
                 "label_a": "cron-v4",
                 "label_b": "cron-v5-a",
@@ -141,7 +142,7 @@ class TestGoldsetCron:
                     },
                 ],
             }
-            return (0, json.dumps(payload))
+            return (0, json.dumps(payload), "")
 
         out = await run_weekly_goldset_eval(
             repo=repo, now=_NOW, goldset_path=goldset, run_script=fake_run
@@ -174,8 +175,8 @@ class TestGoldsetCron:
         goldset = tmp_path / "goldset.jsonl"
         goldset.write_text("{}\n", encoding="utf-8")
 
-        async def fail_run(args: list[str], timeout: int) -> tuple[int, str]:
-            return (1, "boom")
+        async def fail_run(args: list[str], timeout: int) -> tuple[int, str, str]:
+            return (1, "boom", "RuntimeError: ollama unreachable")
 
         out = await run_weekly_goldset_eval(
             repo=repo, now=_NOW, goldset_path=goldset, run_script=fail_run
@@ -196,7 +197,7 @@ class TestGoldsetCron:
         goldset = tmp_path / "goldset.jsonl"
         goldset.write_text("{}\n", encoding="utf-8")
 
-        async def must_not_run(args: list[str], timeout: int) -> tuple[int, str]:
+        async def must_not_run(args: list[str], timeout: int) -> tuple[int, str, str]:
             raise AssertionError("dry_run で subprocess を呼んではいけない")
 
         out = await run_weekly_goldset_eval(
@@ -220,12 +221,12 @@ class TestGoldsetCron:
         goldset.write_text("\n".join(json.dumps({"article_id": f"a{i}"}) for i in range(86)) + "\n")
         timeouts: list[int] = []
 
-        async def fake_run(args: list[str], timeout: int) -> tuple[int, str]:
+        async def fake_run(args: list[str], timeout: int) -> tuple[int, str, str]:
             if args[1] == "run":
                 timeouts.append(timeout)
                 assert "--resume" in args
-                return (0, "ok")
-            return (0, json.dumps({"shared": 86, "floor_shared": 86, "fields": []}))
+                return (0, "ok", "")
+            return (0, json.dumps({"shared": 86, "floor_shared": 86, "fields": []}), "")
 
         out = await run_weekly_goldset_eval(
             repo=repo,
@@ -306,11 +307,11 @@ class TestGoldsetCron:
         )
         calls: list[list[str]] = []
 
-        async def fake_run(args: list[str], timeout: int) -> tuple[int, str]:
+        async def fake_run(args: list[str], timeout: int) -> tuple[int, str, str]:
             calls.append(args)
             if args[1] == "run":
-                return (0, "ok")
-            return (0, json.dumps({"shared": 3, "floor_shared": 3, "fields": []}))
+                return (0, "ok", "")
+            return (0, json.dumps({"shared": 3, "floor_shared": 3, "fields": []}), "")
 
         out = await run_weekly_goldset_eval(
             repo=repo, now=_NOW, goldset_path=goldset, runs_dir=runs_dir, run_script=fake_run
@@ -321,3 +322,76 @@ class TestGoldsetCron:
         assert run_labels == ["cron-v5-a", "cron-v5-b"]
         compare_call = next(c for c in calls if c[1] == "compare")
         assert compare_call[2] == "cron-v4-a"
+
+    @pytest.mark.asyncio
+    async def test_failure_notice_contains_reason(
+        self,
+        repo: RunHistoryRepository,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        silence_notify: list[tuple[str, str]],
+    ) -> None:
+        """失敗通知に n/total と stderr の末尾行が入り、時間切れは partial (通知なし) になる。"""
+        monkeypatch.setattr(
+            "src.storage.config_store.list_history", lambda key, *, limit=50: _versions(_NOW)
+        )
+        goldset = tmp_path / "goldset.jsonl"
+        goldset.write_text(
+            "\n".join(json.dumps({"article_id": f"a{i}"}) for i in range(10)) + "\n",
+            encoding="utf-8",
+        )
+        runs_dir = tmp_path / "runs"
+        runs_dir.mkdir()
+        (runs_dir / "cron-v4.jsonl").write_text(
+            "\n".join(json.dumps({"article_id": f"a{i}", "summary": "x"}) for i in range(4)) + "\n",
+            encoding="utf-8",
+        )
+
+        async def fail_with_stderr(args: list[str], timeout: int) -> tuple[int, str, str]:
+            del args, timeout
+            return (1, "", "  4/10\rValueError: rubric key missing\n")
+
+        out = await run_weekly_goldset_eval(
+            repo=repo,
+            now=_NOW,
+            goldset_path=goldset,
+            runs_dir=runs_dir,
+            run_script=fail_with_stderr,
+        )
+        assert out.status == "error"
+        assert out.done == 4 and out.total == 10
+        assert len(silence_notify) == 1
+        _title, body = silence_notify[0]
+        assert "4/10" in body
+        assert "ValueError: rubric key missing" in body
+
+        # 時間切れ (残件あり) は status=partial で通知しない (M3 eval.goldset_failed が受ける)
+        silence_notify.clear()
+
+        async def timeout_run(args: list[str], timeout: int) -> tuple[int, str, str]:
+            del args, timeout
+            return (1, "", "(timeout)")
+
+        out_t = await run_weekly_goldset_eval(
+            repo=repo,
+            now=_NOW,
+            goldset_path=goldset,
+            runs_dir=runs_dir,
+            run_script=timeout_run,
+        )
+        assert out_t.status == "partial"
+        assert out_t.done == 4 and out_t.total == 10
+        assert silence_notify == []
+
+        from src.ops.monitors.models import check_models
+        from src.scheduler.job_outcome import legacy_status
+        from src.scheduler.job_outcome_adapters import adapt_goldset_eval
+
+        job_out = adapt_goldset_eval(out_t)
+        assert job_out.status == "degraded"
+        repo.record_job_run("weekly-goldset-eval", status=legacy_status(job_out), outcome=job_out)
+        findings = check_models(repo, _NOW)
+        gs_findings = [f for f in findings if f.key == "eval.goldset_failed"]
+        assert len(gs_findings) == 1
+        assert gs_findings[0].detail["done"] == 4
+        assert gs_findings[0].detail["total"] == 10

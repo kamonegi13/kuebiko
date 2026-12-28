@@ -72,34 +72,54 @@ def compute_run_budget(items: int) -> int:
     return max(_MIN_RUN_BUDGET_SECONDS, items * _PER_ITEM_BUDGET_SECONDS)
 
 
-RunScript = Callable[[list[str], int], Awaitable[tuple[int, str]]]
+_STDERR_TAIL_CHARS = 2000
+
+RunScript = Callable[[list[str], int], Awaitable[tuple[int, str, str]]]
 
 
 @dataclass(frozen=True)
 class GoldsetCronOutcome:
     """1 回の cron 実行の結末 (テスト・ログ用)。"""
 
-    status: str  # ran / skipped_no_change / skipped_already / skipped_no_goldset /
+    status: str  # ran / partial / skipped_no_change / skipped_already / skipped_no_goldset /
     # dry_run / error
     detail: str = ""
     verdict: str = ""
+    done: int = 0
+    total: int = 0
+    label: str = ""
 
 
-async def _run_script(args: list[str], timeout_sec: int) -> tuple[int, str]:
-    """repo 内 script を subprocess で実行し (exit_code, stdout) を返す。"""
+async def _run_script(args: list[str], timeout_sec: int) -> tuple[int, str, str]:
+    """repo 内 script を subprocess で実行し (exit_code, stdout, stderr_tail) を返す (JB-05)。"""
     proc = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
         *args,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
     )
     try:
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
     except TimeoutError:
         proc.kill()
-        return (1, "(timeout)")
-    return (proc.returncode or 0, out.decode("utf-8", errors="replace"))
+        await proc.wait()
+        return (1, "", "(timeout)")
+    return (
+        proc.returncode or 0,
+        out.decode("utf-8", errors="replace"),
+        err.decode("utf-8", errors="replace")[-_STDERR_TAIL_CHARS:],
+    )
+
+
+def _last_nonempty_line(text: str) -> str:
+    """進捗の \\r を除き、理由として使える末尾の非空行を返す。"""
+    cleaned = text.replace("\r", "\n")
+    for line in reversed(cleaned.splitlines()):
+        stripped = line.strip()
+        if stripped:
+            return stripped[:240]
+    return ""
 
 
 def _parse_created_at(raw: str) -> datetime | None:
@@ -205,7 +225,7 @@ async def _run_impl(
     for label, version in runs:
         remaining = max(1, int(_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)))
         timeout = min(run_budget, remaining)
-        exit_code, out = await run_script(
+        exit_code, out, err = await run_script(
             [
                 "scripts.eval_goldset",
                 "run",
@@ -218,15 +238,42 @@ async def _run_impl(
             timeout,
         )
         if exit_code != 0:
-            _log.warning("goldset_cron_run_failed", label=label, out=out[-200:])
+            done = _count_completed_rows(runs_dir / f"{label}.jsonl")
+            reason_line = _last_nonempty_line(err) or _last_nonempty_line(out) or "unknown error"
+            is_timeout = "(timeout)" in err or "(timeout)" in out
+            _log.warning(
+                "goldset_cron_run_failed",
+                label=label,
+                done=done,
+                total=items,
+                timeout=is_timeout,
+                reason=reason_line,
+            )
+            if is_timeout and (items == 0 or done < items):
+                return GoldsetCronOutcome(
+                    status="partial",
+                    detail=f"{label} timeout ({done}/{items})",
+                    done=done,
+                    total=items,
+                    label=label,
+                )
             await _notify(
                 title="goldset 切替評価: 実行失敗",
-                body=f"{label} (rubric v{version}) の実行が失敗しました。来週再試行します。",
+                body=(
+                    f"{label} (rubric v{version}) の実行が失敗しました "
+                    f"({done}/{items} 件完了)。\n理由: {reason_line}\n来週再試行します。"
+                ),
                 importance="medium",
             )
-            return GoldsetCronOutcome(status="error", detail=f"run {label} failed")
+            return GoldsetCronOutcome(
+                status="error",
+                detail=f"run {label} failed ({done}/{items}): {reason_line}"[:200],
+                done=done,
+                total=items,
+                label=label,
+            )
 
-    exit_code, out = await run_script(
+    exit_code, out, err = await run_script(
         [
             "scripts.eval_goldset",
             "compare",
@@ -240,7 +287,10 @@ async def _run_impl(
         300,
     )
     if exit_code != 0:
-        return GoldsetCronOutcome(status="error", detail=f"compare failed: {out[-200:]}")
+        reason_line = _last_nonempty_line(err) or _last_nonempty_line(out) or "compare failed"
+        return GoldsetCronOutcome(
+            status="error", detail=f"compare failed: {reason_line}"[:200], done=items, total=items
+        )
     payload = json.loads(out)
 
     fields = payload.get("fields", [])
@@ -294,7 +344,7 @@ async def _run_impl(
         degraded=len(degraded),
         improved=len(improved),
     )
-    return GoldsetCronOutcome(status="ran", verdict=verdict)
+    return GoldsetCronOutcome(status="ran", verdict=verdict, done=items, total=items)
 
 
 async def _notify(*, title: str, body: str, importance: str) -> None:
