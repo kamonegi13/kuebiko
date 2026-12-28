@@ -36,6 +36,11 @@ export interface EventNewsFact {
   paragraph: number;
   /** 節の key (SECTION_KEYS)。2026-08-26 より前の版は持たない。 */
   section?: string;
+  /** DA-06: 保存時の拡張欄 (日付・役割・相違種別・対向出典番号)。表示は別タスク。 */
+  date?: string;
+  date_role?: string;
+  kind?: string;
+  source_b?: number;
 }
 
 export interface EventNewsMember {

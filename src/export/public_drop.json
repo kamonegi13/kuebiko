@@ -1,0 +1,16 @@
+{
+  "public:news/{id}": [
+    "facts.date",
+    "facts.date_role",
+    "facts.kind",
+    "facts.source_b",
+    "discrepancies.date",
+    "discrepancies.date_role",
+    "discrepancies.kind",
+    "discrepancies.source_b",
+    "caveats.date",
+    "caveats.date_role",
+    "caveats.kind",
+    "caveats.source_b"
+  ]
+}
