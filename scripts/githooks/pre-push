@@ -15,6 +15,7 @@ while read -r _local_ref _local_sha remote_ref _remote_sha; do
   esac
 done
 
+bash scripts/check_noreply_author.sh
 bash scripts/check_unpushed_private_terms.sh
 bash scripts/check_unpushed_private_terms.sh --tree
 

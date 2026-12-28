@@ -69,3 +69,41 @@ def test_tree_mode_counts_without_printing(tmp_path: Path) -> None:
     assert res_ok.returncode == 0
     assert "0" in (res_ok.stdout + res_ok.stderr)
     assert secret_token not in (res_ok.stdout + res_ok.stderr)
+
+
+def test_rejects_non_noreply_author(tmp_path: Path) -> None:
+    """RP-25: pre-push の noreply 検査が個人メールを拒否し noreply を通す。"""
+    noreply_script = Path(__file__).resolve().parents[2] / "scripts" / "check_noreply_author.sh"
+    repo = tmp_path / "repo_noreply"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.name", "tester")
+    _git(repo, "config", "user.email", "personal@example.com")
+
+    (repo / "a.txt").write_text("hello\n", encoding="utf-8")
+    _git(repo, "add", "a.txt")
+    _git(repo, "commit", "-m", "initial personal")
+
+    res_bad = subprocess.run(
+        ["bash", str(noreply_script)],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_bad.returncode == 1
+    assert "noreply" in (res_bad.stdout + res_bad.stderr)
+
+    # Fix email on the unpushed commit -> must pass.
+    _git(repo, "config", "user.email", "12345+tester@users.noreply.github.com")
+    _git(repo, "commit", "--amend", "--no-edit", "--reset-author")
+
+    res_good = subprocess.run(
+        ["bash", str(noreply_script)],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_good.returncode == 0
+    assert "OK:" in res_good.stdout
