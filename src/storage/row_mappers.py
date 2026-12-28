@@ -164,6 +164,7 @@ def _row_to_article(row: sqlite3.Row) -> ArticleRecord:
         feed_title=row["feed_title"],
         feed_url=_opt_text("feed_url"),
         importance=row["importance"],
+        importance_tier=_opt_text("importance_tier"),
         category=row["category"],
         status=row["status"],
         failure_reason=row["failure_reason"],

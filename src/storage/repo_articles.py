@@ -1530,13 +1530,21 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         if run_id is not None:
             clauses.append("run_id = ?")
             params.append(run_id)
-        if importance is not None:
-            clauses.append("importance = ?")
-            params.append(importance)
-        if importance_in:
-            placeholders = ", ".join("?" for _ in importance_in)
-            clauses.append(f"importance IN ({placeholders})")
-            params.extend(importance_in)
+        if importance is not None or importance_in:
+            from src.cti.importance_tier import tier_consumer_enabled
+
+            imp_col = (
+                "COALESCE(importance_tier, importance)"
+                if tier_consumer_enabled("search")
+                else "importance"
+            )
+            if importance is not None:
+                clauses.append(f"{imp_col} = ?")
+                params.append(importance)
+            if importance_in:
+                placeholders = ", ".join("?" for _ in importance_in)
+                clauses.append(f"{imp_col} IN ({placeholders})")
+                params.extend(importance_in)
         if status is not None:
             clauses.append("status = ?")
             params.append(status)

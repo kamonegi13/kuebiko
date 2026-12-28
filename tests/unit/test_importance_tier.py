@@ -140,3 +140,49 @@ def test_record_importance_v2_calls_update_importance_tiers(
     res = record_importance_v2(_FakeRepo())
     assert res["recorded"] == 1
     assert calls == [["a1"]]
+
+
+def test_search_consumer_list_articles_and_facet_ok(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.search.models import SearchFacets
+    from src.search.retriever import _facet_ok
+
+    repo = RunHistoryRepository(tmp_path / "search.db")
+    run_id = repo.start_run(RunRecord(started_at=datetime.now(UTC), pipeline="rss", dry_run=False))
+    repo.add_article(
+        ArticleRecord(
+            run_id=run_id,
+            article_id="s1",
+            title="Level 1 promoted",
+            url="https://example.test/s1",
+            importance="medium",
+            status="posted",
+            posted_channel="alert",
+        )
+    )
+    repo.save_importance_v2(
+        "s1",
+        ImportanceV2(
+            severity="S3",
+            severity_basis="exploited",
+            strategic_weight=None,
+            jp="targeted",
+            nations=("JP",),
+            sir_ids=(),
+            relevant=True,
+            rule_version="v1",
+        ),
+    )
+    repo.update_importance_tiers(["s1"])
+
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "")
+    assert [a.article_id for a in repo.list_articles(importance="high")] == []
+    rec = repo.list_articles(importance="medium")[0]
+    assert rec.importance_tier == "high"
+    assert not _facet_ok(rec, SearchFacets(importance="high"), None)
+
+    monkeypatch.setenv("IMPORTANCE_TIER_CONSUMERS", "search")
+    assert [a.article_id for a in repo.list_articles(importance="high")] == ["s1"]
+    assert _facet_ok(rec, SearchFacets(importance="high"), None)
+    assert _facet_ok(rec, SearchFacets(importance_in=("medium", "high")), None)

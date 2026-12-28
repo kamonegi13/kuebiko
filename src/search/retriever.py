@@ -64,9 +64,16 @@ def _rrf(ranked_lists: list[list[str]]) -> dict[str, float]:
 
 def _facet_ok(rec: ArticleRecord, facets: SearchFacets, allowed_ids: set[str] | None) -> bool:
     """``rec`` が hard facet を全て満たすか (scalar 属性 + entity 集合)。"""
-    if facets.importance and rec.importance != facets.importance:
+    from src.cti.importance_tier import tier_consumer_enabled
+
+    eff_imp = (
+        (rec.importance_tier or rec.importance)
+        if tier_consumer_enabled("search")
+        else rec.importance
+    )
+    if facets.importance and eff_imp != facets.importance:
         return False
-    if facets.importance_in and rec.importance not in facets.importance_in:
+    if facets.importance_in and eff_imp not in facets.importance_in:
         return False
     if facets.category and rec.category != facets.category:
         return False

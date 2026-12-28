@@ -246,6 +246,7 @@ class TestArticleRecording:
             "body_source",
             "extraction_failure_reason",
             "refetch_attempts",
+            "importance_tier",
         }
         run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="daily", dry_run=False))
         sentinel: dict[str, object] = {

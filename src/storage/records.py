@@ -108,6 +108,8 @@ class ArticleRecord(BaseModel):
     # 安定 source キー (= ManagedSource.url)。表示名 feed_title と分離した結合キー。
     feed_url: str | None = None
     importance: str | None = None
+    # AN-05: 実効重要度ティア (update_importance_tiers が書く)
+    importance_tier: str | None = None
     category: str | None = None
     status: ArticleStatus
     failure_reason: str | None = None
