@@ -8,6 +8,10 @@ from pathlib import Path
 import pytest
 
 import src.tools.kev_client as kc
+import src.tools.nvd_client as nc
+
+_default_kev_cache_path = kc._CACHE_PATH
+_default_nvd_cache_path = nc._CACHE_PATH
 
 
 @pytest.fixture(autouse=True)
@@ -102,3 +106,10 @@ def test_legacy_list_cache_has_unknown_dates(tmp_path: Path) -> None:
     (tmp_path / "kev.json").write_text('["CVE-2020-1"]', encoding="utf-8")
     assert kc.get_kev_added_dates() == {"CVE-2020-1": None}
     assert kc.any_cve_on_kev_at(["CVE-2020-1"], date(2026, 1, 1)) is True
+
+
+@pytest.mark.unit
+def test_cache_path_under_data_cache() -> None:
+    """HO-10: KEV / NVD の cache は readonly が ro mount する data/cache/ 下に置く。"""
+    assert _default_kev_cache_path == Path("data/cache/kev_cache.json")
+    assert _default_nvd_cache_path == Path("data/cache/nvd_cache.json")

@@ -8,7 +8,7 @@ KEV は「実際に悪用が確認された CVE」の **権威ある catalog** (
 - ``get_kev_cve_set`` / ``is_cve_on_kev`` は **cache を読むだけで fetch しない**
   (routing/triage の hot-path や test で network を踏まない)。cache 無しは空集合に degrade。
 - ``refresh_kev_catalog`` のみが fetch する。**TTL を見て stale な時だけ** 取得し
-  ``data/kev_cache.json`` を更新。app 起動時 + pipeline 開始時に呼ぶ。
+  ``data/cache/kev_cache.json`` を更新。app 起動時 + pipeline 開始時に呼ぶ。
 - 公開 catalog (CVE-ID list) の取得のみ。記事本文等は一切送信しない (CLAUDE.md §9 適合)。
 """
 
@@ -26,7 +26,7 @@ from src.logging_config import get_logger
 _log = get_logger(__name__)
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-_CACHE_PATH = Path("data/kev_cache.json")
+_CACHE_PATH = Path("data/cache/kev_cache.json")
 _CACHE_TTL_SECONDS = 24 * 3600
 _FETCH_TIMEOUT_SECONDS = 20.0
 

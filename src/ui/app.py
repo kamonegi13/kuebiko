@@ -561,18 +561,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     orphans = repo.cleanup_orphan_article_entities()
     if orphans > 0:
         _log.info("cleaned_orphan_entities", count=orphans)
-    # Phase 1 K5: CISA KEV catalog を起動時に最新化 (TTL gated、fail-safe)。
-    # pipeline subprocess は data/kev_cache.json を読むだけなので hot-path で fetch しない。
-    try:
-        from src.tools.kev_client import refresh_kev_catalog
+    # Phase 1 K5: CISA KEV catalog を起動時に最新化 (TTL gated、fail-safe、full instance のみ)。
+    # pipeline subprocess は data/cache/kev_cache.json を読むだけなので hot-path で fetch しない。
+    if not READ_ONLY_FLAG:
+        try:
+            from src.tools.kev_client import refresh_kev_catalog
 
-        kev_n = refresh_kev_catalog()
-        _log.info("kev_catalog_ready", count=kev_n)
-    except Exception as e:  # noqa: BLE001
-        _log.warning("kev_refresh_failed_at_startup", error=str(e))
+            kev_n = refresh_kev_catalog()
+            _log.info("kev_catalog_ready", count=kev_n)
+        except Exception as e:  # noqa: BLE001
+            _log.warning("kev_refresh_failed_at_startup", error=str(e))
 
     # Phase 2.5 K5b: NVD CVSS を bounded に warm (full instance のみ、deploy 時に少しずつ)。
-    # routing/表示は data/nvd_cache.json を cache 読みするだけ。readonly では fetch しない。
+    # routing/表示は data/cache/nvd_cache.json を cache 読みするだけ。readonly では fetch しない。
     if not READ_ONLY_FLAG:
         try:
             from src.tools.nvd_client import refresh_cvss
@@ -597,8 +598,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         _log.info("purged_old_dedup", count=purged_dedup)
     # - VACUUM: SQLite は DELETE 後に領域を返さないので、定期的な物理回収が必要。
     #   毎回はコストが高い (DB 全体を rewrite) ので、sentinel ファイルの mtime で
-    #   30 日に 1 度に絞る。個人運用規模 (~100MB) なら数秒で完了する。
-    _maybe_vacuum(repo, project_root / "data" / ".last_vacuum")
+    #   30 日に 1 度に絞る。readonly では書込先が無いので実行しない (HO-10)。
+    if not READ_ONLY_FLAG:
+        _maybe_vacuum(repo, project_root / "data" / ".last_vacuum")
 
     runner = PipelineRunner(repo=repo)
     file_editor = FileEditor(project_root=project_root)

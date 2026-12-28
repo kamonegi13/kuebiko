@@ -1,6 +1,6 @@
 """CVSS 補給ジョブ (2026-08-15)。
 
-routing の深刻度ゲート (``max_cvss``) と記事表示は ``data/nvd_cache.json`` を
+routing の深刻度ゲート (``max_cvss``) と記事表示は ``data/cache/nvd_cache.json`` を
 **cache 読みするだけ**で、補給は本ジョブが担う。
 
 背景: 従来の補給は app 起動時の 8 件のみで、直近 30 日の CVE 2,000 件に対し

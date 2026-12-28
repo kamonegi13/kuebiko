@@ -28,7 +28,7 @@ _log = get_logger(__name__)
 
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 CVEORG_API_URL = "https://cveawg.mitre.org/api/cve/{cve_id}"
-_CACHE_PATH = Path("data/nvd_cache.json")
+_CACHE_PATH = Path("data/cache/nvd_cache.json")
 _CACHE_TTL_SECONDS = 30 * 24 * 3600  # 採点済み CVSS は安定するので 30 日
 _UNSCORED_TTL_SECONDS = 24 * 3600  # 未採点 CVE は NVD/CNA の採点反映を拾うため 24h で再取得
 _FETCH_TIMEOUT_SECONDS = 20.0
