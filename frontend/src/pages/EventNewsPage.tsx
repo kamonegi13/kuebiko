@@ -329,6 +329,19 @@ export function EventNewsPage() {
         </div>
       )}
 
+      {isDefaultSeverity(q.severity) && (
+        <div className="flex flex-wrap items-center gap-2 text-[13px] text-fg-subtle">
+          <span>深刻さ「注意以上」の事象を表示しています。参考程度の事象は含みません。</span>
+          <button
+            type="button"
+            onClick={() => setQ((prev) => ({ ...prev, severity: { ...prev.severity, minSeverity: "" } }))}
+            className="text-accent hover:underline font-medium"
+          >
+            すべて表示
+          </button>
+        </div>
+      )}
+
       {isFetching && !data && <div className="text-fg-subtle text-sm">読み込み中…</div>}
       {error && <QueryError what="事象ニュース" error={error} onRetry={() => void listQ.refetch()} />}
       {data && items.length === 0 && (
