@@ -132,20 +132,12 @@ def _nations_from_text(text: str, aliases: Mapping[str, tuple[str, ...]]) -> set
     return out
 
 
-def _collect_article_ids(
-    judgments: Sequence[dict[str, Any]], axes_evidence: Mapping[str, Sequence[dict[str, Any]]]
-) -> list[str]:
+def _collect_article_ids(judgments: Sequence[dict[str, Any]]) -> list[str]:
     ids: set[str] = set()
     for j in judgments:
         for ev in j.get("evidence") or []:
             if isinstance(ev, dict) and ev.get("article_id"):
                 ids.add(str(ev["article_id"]))
-    for entries in axes_evidence.values():
-        for ent in entries:
-            if isinstance(ent, dict):
-                for aid in ent.get("article_ids") or []:
-                    if aid:
-                        ids.add(str(aid))
     return sorted(ids)
 
 
@@ -344,14 +336,20 @@ def structure_synthesis_by_nation(
     maps: _Maps | None = None,
 ) -> dict[str, Any]:
     """``latest`` (``SynthesisRecord``) を国別の構造化 dict へ変換する (純粋寄り)。"""
-    axes_raw = _safe_json_dict(getattr(latest, "axes_evidence", None))
-    axes_evidence = {k: v for k, v in axes_raw.items() if isinstance(v, list)}
+    from src.ui.services.estimate_events import derive_axis_events
+
     tradecraft = _safe_json_dict(getattr(latest, "tradecraft", None))
     ge = tradecraft.get("grounded_estimate")
     raw_judgments = ge.get("judgments") if isinstance(ge, dict) else None
     judgments = [j for j in (raw_judgments or []) if isinstance(j, dict)]
 
-    all_aids = _collect_article_ids(judgments, axes_evidence)
+    all_aids = _collect_article_ids(judgments)
+    articles_by_id = (
+        repo.get_articles_by_ids(all_aids, prefer_delivered=True)
+        if all_aids and repo is not None and hasattr(repo, "get_articles_by_ids")
+        else {}
+    )
+    axes_evidence = derive_axis_events(judgments, articles_by_id)
     entity_map = (
         repo.entity_keys_for_articles(all_aids, types=("involved_country", "actor"))
         if all_aids and repo is not None

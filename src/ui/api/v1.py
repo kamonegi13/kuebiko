@@ -383,15 +383,22 @@ def _compute_synthesis(period_type: str) -> dict[str, Any]:
     latest = repo.get_latest_synthesis(period_type=period_type)
     if latest is None:
         return {"period_type": period_type, "has_data": False}
+    # S2: 分析トレードクラフト (主見立て+対立仮説+前提+覆る指標) を parse して返す。
     try:
-        parsed = json.loads(latest.axes_evidence)
-        axes_evidence = (
-            {k: v for k, v in parsed.items() if isinstance(v, list)}
-            if isinstance(parsed, dict)
-            else {}
-        )
+        tradecraft = json.loads(latest.tradecraft) if latest.tradecraft else {}
+        if not isinstance(tradecraft, dict):
+            tradecraft = {}
     except (json.JSONDecodeError, ValueError):
-        axes_evidence = {}
+        tradecraft = {}
+    # DA-01: grounded_estimate の根拠記事から軸別事案を導出 (axes_evidence 列は使わない)
+    from src.ui.services.estimate_events import collect_judgment_article_ids, derive_axis_events
+
+    _ge = tradecraft.get("grounded_estimate")
+    _raw_judgments = _ge.get("judgments") if isinstance(_ge, dict) else None
+    _judgments = [j for j in (_raw_judgments or []) if isinstance(j, dict)]
+    _j_aids = collect_judgment_article_ids(_judgments)
+    _articles_by_id = repo.get_articles_by_ids(_j_aids, prefer_delivered=True) if _j_aids else {}
+    axes_evidence = derive_axis_events(_judgments, _articles_by_id)
     # S1: 各 evidence の出典基盤 (信頼度) を source メタから決定的に付与する。
     from src.cti.source_basis import compute_source_basis
     from src.tools.kev_client import get_kev_cve_set
@@ -413,27 +420,16 @@ def _compute_synthesis(period_type: str) -> dict[str, Any]:
                 "social_only": sb.social_only,
                 "reason": sb.reason,
             }
-    # S2: 分析トレードクラフト (主見立て+対立仮説+前提+覆る指標) を parse して返す。
-    try:
-        tradecraft = json.loads(latest.tradecraft) if latest.tradecraft else {}
-        if not isinstance(tradecraft, dict):
-            tradecraft = {}
-    except (json.JSONDecodeError, ValueError):
-        tradecraft = {}
     # 台帳現在値 overlay (2026-07-25 ACH 整合監査): 射影 (tradecraft) は生成時点の凍結
     # スナップショットで、台帳がその後是正されても古い判定を表示し続ける (週次で最大 1 週間)。
     # 各判定に最新 revision の現在値を併記し、UI が「台帳の現在値」を示せるようにする。
     # judgment の id は situation_id (台帳照合キー)。台帳未接続の旧形式判定は素通し。
     try:
-        _ge = tradecraft.get("grounded_estimate")
-        _judgments = _ge.get("judgments") if isinstance(_ge, dict) else None
-        if isinstance(_judgments, list) and _judgments:
+        if _judgments:
             from src.assessment.situation_store import SituationStore
 
             _store = SituationStore()
             for _j in _judgments:
-                if not isinstance(_j, dict):
-                    continue
                 _sid = str(_j.get("id") or "")
                 if not _sid.startswith("s-"):
                     continue

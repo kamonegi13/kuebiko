@@ -7,8 +7,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from src.storage.records import ArticleRecord
 from src.ui.services.synthesis_by_nation import (
+    _empty_buckets,
     _Maps,
+    _place_events,
     build_synthesis_by_nation,
     structure_synthesis_by_nation,
 )
@@ -36,12 +39,19 @@ class _FakeRepo:
         self,
         latest: _FakeSynthesis | None = None,
         entities: dict[str, set[str]] | None = None,
+        articles: dict[str, ArticleRecord] | None = None,
     ) -> None:
         self._latest = latest
         self._entities = entities or {}
+        self._articles = articles or {}
 
     def get_latest_synthesis(self, *, period_type: str = "weekly") -> _FakeSynthesis | None:
         return self._latest
+
+    def get_articles_by_ids(
+        self, article_ids: list[str], *, prefer_delivered: bool = False
+    ) -> dict[str, ArticleRecord]:
+        return {aid: self._articles[aid] for aid in article_ids if aid in self._articles}
 
     def entity_keys_for_articles(
         self, article_ids: list[str], *, types: tuple[str, ...] | None = None
@@ -176,6 +186,33 @@ def test_classifies_events_by_entities_with_text_fallback_and_dedup() -> None:
             {"label": "一般的な脆弱性", "summary": "修正版公開", "article_ids": []},
         ]
     }
+    buckets = _empty_buckets()
+    _place_events(
+        buckets,
+        axes,
+        entity_map={"a1": {"involved_country:CN"}},
+        maps=_MAPS,
+    )
+
+    assert len(buckets["cn"]["events"]) == 1
+    assert buckets["cn"]["events"][0]["matched_via"] == "evidence"
+    assert buckets["kp"]["events"][0]["matched_via"] == "text"
+    assert buckets["cross"]["events"][0]["label"] == "一般的な脆弱性"
+
+
+def test_events_come_from_estimate_when_axes_evidence_is_empty_object() -> None:
+    """DA-01: status_synthesis.axes_evidence が '{}' でも判定根拠記事から events を導出する。"""
+    tradecraft = {
+        "grounded_estimate": {
+            "judgments": [
+                {
+                    "id": "s-1",
+                    "claim": "中国系アクターによる通信網標的の活動",
+                    "evidence": [{"article_id": "a1"}],
+                }
+            ]
+        }
+    }
     latest = _FakeSynthesis(
         headline="h",
         chain_section="c",
@@ -185,19 +222,32 @@ def test_classifies_events_by_entities_with_text_fallback_and_dedup() -> None:
         generated_at=_T1,
         article_count=5,
         llm_model="m",
-        axes_evidence=json.dumps(axes),
-        tradecraft=json.dumps({}),
+        axes_evidence="{}",
+        tradecraft=json.dumps(tradecraft),
     )
-    repo = _FakeRepo(latest=latest, entities={"a1": {"involved_country:CN"}})
-
+    art = ArticleRecord(
+        run_id=1,
+        article_id="a1",
+        title="通信事業者への侵入報告",
+        url="https://example.test/a1",
+        status="posted",
+        pmesii_i_cyber=True,
+        created_at=_T1,
+    )
+    repo = _FakeRepo(
+        latest=latest,
+        entities={"a1": {"actor:Volt Typhoon"}},
+        articles={"a1": art},
+    )
     out = structure_synthesis_by_nation(
         latest, period_type="weekly", repo=repo, store=None, maps=_MAPS
     )
-
-    assert len(out["nations"]["cn"]["events"]) == 1
-    assert out["nations"]["cn"]["events"][0]["matched_via"] == "evidence"
-    assert out["nations"]["kp"]["events"][0]["matched_via"] == "text"
-    assert out["nations"]["cross"]["events"][0]["label"] == "一般的な脆弱性"
+    cn_events = out["nations"]["cn"]["events"]
+    assert len(cn_events) == 1
+    assert cn_events[0]["axis"] == "I-cyber"
+    assert cn_events[0]["label"] == "通信事業者への侵入報告"
+    assert cn_events[0]["summary"] == "中国系アクターによる通信網標的の活動"
+    assert cn_events[0]["article_ids"] == ["a1"]
 
 
 def test_evidence_classification_prefers_actor_and_drops_stray_multi_mentions() -> None:
