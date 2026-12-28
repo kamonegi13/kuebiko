@@ -3787,7 +3787,7 @@ actors:
   canonical: admin@338
   aliases: []
   mitre_group: G0018
-  summary: admin@338は、中国を拠点とするサイバー脅威グループです。過去にニュース性の高いイベントをlure（<0xE5><0x9B><0xAE>）として使用し、マルウェアを配信してきました。主に金融、経済、通商政策に関わる組織を標的としており、PoisonIvyなどの公開されているRATや、一部の非公開のbackdoorを使用するのが特徴です。
+  summary: admin@338は、中国を拠点とするサイバー脅威グループです。過去にニュース性の高いイベントをlure（囮）として使用し、マルウェアを配信してきました。主に金融、経済、通商政策に関わる組織を標的としており、PoisonIvyなどの公開されているRATや、一部の非公開のbackdoorを使用するのが特徴です。
   associated_malware:
   - BUBBLEWRAP
   - LOWBALL

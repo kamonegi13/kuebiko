@@ -609,6 +609,9 @@ TRANSLATE_SYSTEM_PROMPT = (
 )
 
 
+_RAW_BYTE_TOKEN = re.compile(r"<0x[0-9A-Fa-f]{2}>")
+
+
 async def translate_summary(llm: LLMClient, text: str) -> str:
     """MITRE 英語 summary をローカル LLM で和訳する。
 
@@ -635,7 +638,10 @@ async def translate_summary(llm: LLMClient, text: str) -> str:
         _log.warning("mitre_sync_translate_capped", max_tokens=_TRANSLATE_MAX_TOKENS)
         return text
     out = resp.text.strip()
-    return out or text
+    if not out or _RAW_BYTE_TOKEN.search(out):
+        _log.warning("mitre_sync_translate_garbled")
+        return text
+    return out
 
 
 # ---------- runner (pipeline から呼ばれる) ----------

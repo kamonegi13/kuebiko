@@ -708,3 +708,50 @@ def test_auto_update_keeps_alias_rules() -> None:
         "ELECTRUM": {"case_sensitive": True, "requires_context": True},
     }
     assert "Voodoo Bear" in out["aliases"]
+
+
+@pytest.mark.asyncio
+async def test_garbled_translation_is_rejected() -> None:
+    """SF-26: 生バイトトークン (<0xE5> 等) や空出力の和訳は拒否し原文を返す。"""
+    from src.cti.mitre_sync import translate_summary
+    from src.tools.llm_client import LLMClient, LLMResponse
+
+    class _GarbledLLM(LLMClient):
+        model = "test"
+
+        async def generate(
+            self,
+            prompt: str,
+            system: str | None = None,
+            temperature: float = 0.0,
+            max_tokens: int = 100,
+            think: bool | None = None,
+        ) -> LLMResponse:
+            del prompt, system, temperature, max_tokens, think
+            return LLMResponse(text="lure（<0xE5><0x9B><0xAE>）を使用", model="test")
+
+        async def generate_structured(
+            self,
+            prompt: str,
+            schema: Any,
+            system: str | None = None,
+            temperature: float = 0.0,
+            max_tokens: int = 100,
+            think: bool | None = None,
+            max_attempts: int = 1,
+        ) -> Any:
+            raise NotImplementedError
+
+    src_text = "admin@338 is a China-based cyber threat group."
+    assert await translate_summary(_GarbledLLM(), src_text) == src_text
+
+
+def test_actor_summaries_have_no_raw_byte_tokens() -> None:
+    """SF-26: actor_aliases.yaml の全アクター要約に生バイトトークンが残っていない。"""
+    import re
+    from pathlib import Path
+
+    raw = (Path(__file__).resolve().parents[2] / "config" / "cti" / "actor_aliases.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert re.search(r"<0x[0-9A-Fa-f]{2}>", raw) is None
