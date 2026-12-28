@@ -200,7 +200,7 @@
 | IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) |
 | IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし (LM-07 と同じ束) |  | [inducement_steps](inducement_steps.md) (済: 55231071; 配備済 2026-12-28) |
 | IS-09 | 弱い根拠でも intent を書かせている | MEDIUM・S | 現状維持 (見張りだけ。IS-12)。次の教師で直す　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
-| IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | AN-21 (標本)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) |
+| IS-10 | 台帳の更新で欄を必ず埋めさせる | LOW・S | AN-21 (標本)　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (済・V11 不合格 2026-12-28: 日本語なし 45 件に国内企業/大学事案が 15 件以上含まれ消失 >1 のため `LEDGER_IMPLICATION_GATE` を `0ea0e555` で撤去・次の教師送り) |
 | IS-11 | 被害業種の「未知の値」の信号が死んでいる | LOW・S (作業は jobs JB-13 に含む) | jobs JB-13　型: I1、I8 |  | [inducement_steps](inducement_steps.md) (JB-13 で済: 2485785a, 2026-12-28) |
 | IS-12 | 既定値への寄せ (測るだけ) | LOW・S | jobs M3　型: I1 |  | [inducement_steps](inducement_steps.md) (済: 91c0a349, 配備・PG 実行確認済 2026-12-28) |
 | IS-13 | 教師の固定部が本番の今の prompt と違う step がある | MEDIUM・M | LM-10　型: I8 |  | [inducement_steps](inducement_steps.md) (済: 2f19c60e, 8 step 登録済 2026-12-28) |
