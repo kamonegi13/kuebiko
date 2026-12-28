@@ -1,0 +1,281 @@
+# 誘発の台帳 (M14 / docs/design/coherence_1227/02_detail/inducement.md)
+# IN-01〜IN-18 と IS-01〜IS-13 の全 31 件を登録する。
+inducements:
+  - id: IN-01
+    cls: [I1, I2, I8]
+    step: discrepancy_check
+    location: src/eventnews/runner.py:_maybe_check_discrepancies
+    touches_trained_input: false
+    flag: EVENTNEWS_DISCREPANCY_CHECK
+    status: fixed
+    next_teacher: true
+
+  - id: IN-02
+    cls: [I1, I8]
+    step: event_news
+    location: prompts/eventnews/refine_v9_slim.j2:unknowns
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IN-03
+    cls: [I3, I8]
+    step: event_news
+    location: prompts/eventnews/refine_v9_slim.j2:timeline
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IN-04
+    cls: [I2]
+    step: event_news
+    location: prompts/eventnews/refine_v9_slim.j2:same_event_premise
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IN-05
+    cls: [I9, I7, I8]
+    step: event_news
+    location: src/eventnews/runner.py:_refine_and_check
+    touches_trained_input: false
+    flag: EVENTNEWS_COVERAGE_REWRITE
+    status: open
+    next_teacher: false
+
+  - id: IN-06
+    cls: [I6, I8]
+    step: article_summary
+    location: prompts/briefing/summarizer.j2:analyst_note
+    touches_trained_input: false
+    flag: SUMMARY_ANALYST_NOTE
+    status: fixed
+    next_teacher: true
+
+  - id: IN-07
+    cls: [I5]
+    step: event_news
+    location: src/eventnews/handover.py:serialize_handover_rows
+    touches_trained_input: false
+    flag: null
+    status: open
+    next_teacher: false
+
+  - id: IN-08
+    cls: [I5, I4]
+    step: pir_spotlight
+    location: prompts/spotlight/pir_spotlight_staged_v7.j2:candidate_summary
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: false
+
+  - id: IN-09
+    cls: [I1, I8]
+    step: pir_daily_focus
+    location: src/digest/pir_daily_focus.py:build_pir_daily_focus
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IN-10
+    cls: [I3, I1]
+    step: synthesis_analysis
+    location: src/synthesis/grounded/incremental.py:incremental_ground_and_score
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IN-11
+    cls: [I4]
+    step: event_news
+    location: src/eventnews/anchored_generator.py:_format_article_body
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: false
+
+  - id: IN-12
+    cls: [I7]
+    step: article_summary
+    location: src/eventnews/identifier_gate.py:extract_identifiers
+    touches_trained_input: false
+    flag: null
+    status: fixed
+    next_teacher: false
+
+  - id: IN-13
+    cls: [I8]
+    step: synthesis_analysis
+    location: src/synthesis/grounded/incremental.py:teacher_stance
+    touches_trained_input: true
+    flag: null
+    status: accepted
+    next_teacher: true
+
+  - id: IN-14
+    cls: [I9]
+    step: event_news
+    location: src/eventnews/runner.py:_refine_and_check
+    touches_trained_input: false
+    flag: EVENTNEWS_REWRITE_MODE
+    status: open
+    next_teacher: false
+
+  - id: IN-15
+    cls: [I9]
+    step: event_news
+    location: src/semantic_gates/registry.py:eventnews_lead_consistency
+    touches_trained_input: false
+    flag: null
+    status: replay
+    next_teacher: false
+
+  - id: IN-16
+    cls: [I3]
+    step: event_news
+    location: frontend/src/pages/eventnews/EventNewsDetail.tsx:cite_date
+    touches_trained_input: false
+    flag: null
+    status: open
+    next_teacher: false
+
+  - id: IN-17
+    cls: [I5]
+    step: event_news
+    location: prompts/eventnews/refine_v9_slim.j2:speaker_column
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IN-18
+    cls: [I2]
+    step: event_news
+    location: src/eventnews/mixed_signal.py:isolated_members
+    touches_trained_input: false
+    flag: EVENTNEWS_ISOLATED_MEMBER
+    status: open
+    next_teacher: false
+
+  - id: IS-01
+    cls: [I1, I6]
+    step: article_summary
+    location: prompts/briefing/summarizer.j2:mitre_techniques
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IS-02
+    cls: [I4, I9]
+    step: article_translate
+    location: src/cti/body_translator.py:_generate_translation
+    touches_trained_input: false
+    flag: null
+    status: open
+    next_teacher: false
+
+  - id: IS-03
+    cls: [I4]
+    step: synthesis_analysis
+    location: src/synthesis/grounded/passes.py:truncate_body
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: false
+
+  - id: IS-04
+    cls: [I4]
+    step: triage
+    location: src/pipeline/article_triage.py:triage_article
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: false
+
+  - id: IS-05
+    cls: [I4, I5]
+    step: event_kind
+    location: src/tools/text_budget.py:trim_to_boundary
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: false
+
+  - id: IS-06
+    cls: [I9]
+    step: all
+    location: src/tools/provenance_client.py:ProvenanceClient.generate_structured
+    touches_trained_input: false
+    flag: null
+    status: fixed
+    next_teacher: false
+
+  - id: IS-07
+    cls: [I8]
+    step: title_translate
+    location: src/pipeline/title_translation.py:translate_title
+    touches_trained_input: true
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IS-08
+    cls: [I1]
+    step: article_summary
+    location: src/cti/ioc_extractor.py:extract_iocs_with_context
+    touches_trained_input: false
+    flag: null
+    status: fixed
+    next_teacher: false
+
+  - id: IS-09
+    cls: [I1, I6]
+    step: judgment_classify
+    location: src/ops/default_value_share.py:check_default_value_share
+    touches_trained_input: false
+    flag: null
+    status: accepted
+    next_teacher: true
+
+  - id: IS-10
+    cls: [I1, I6]
+    step: synthesis_analysis
+    location: src/synthesis/grounded/incremental.py:incremental_ground_and_score
+    touches_trained_input: false
+    flag: null
+    status: replay
+    next_teacher: true
+
+  - id: IS-11
+    cls: [I1, I8]
+    step: article_summary
+    location: src/taxonomy/proposal_generator.py:retired
+    touches_trained_input: false
+    flag: null
+    status: fixed
+    next_teacher: false
+
+  - id: IS-12
+    cls: [I1]
+    step: judgment_classify
+    location: src/ops/default_value_share.py:check_default_value_share
+    touches_trained_input: false
+    flag: null
+    status: fixed
+    next_teacher: false
+
+  - id: IS-13
+    cls: [I8]
+    step: all
+    location: scripts/check_prompt_parity.py:IS13_STEP_SPECS
+    touches_trained_input: false
+    flag: null
+    status: fixed
+    next_teacher: true
