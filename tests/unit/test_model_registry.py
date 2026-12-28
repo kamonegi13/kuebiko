@@ -75,3 +75,18 @@ def test_no_expired_model_exception() -> None:
     assert not expired_models and not expired_steps, (
         f"期限切れのモデル例外が残っている: {expired_models + expired_steps}"
     )
+
+
+def test_live_untrained_steps_are_listed_with_reason() -> None:
+    """LM-11: S 枠の未学習 step はすべて KNOWN_UNTRAINED に理由つきで登録されている。"""
+    from src.tools.model_tiers import STEP_REGISTRY, Tier
+    from src.tools.task_prefix import prefix_for
+
+    s_model = reg.RESIDENT_SLOTS["S"]
+    missing: list[str] = []
+    for step, spec in STEP_REGISTRY.items():
+        if spec.tier in (Tier.FAST, Tier.REASONING) and not prefix_for(step, s_model):
+            reason = reg.KNOWN_UNTRAINED.get(step.value, "").strip()
+            if not reason:
+                missing.append(step.value)
+    assert not missing, f"KNOWN_UNTRAINED に未登録の未学習 step がある: {missing}"

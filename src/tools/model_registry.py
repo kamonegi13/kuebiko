@@ -225,6 +225,18 @@ UNTRAINED_STEP_VALUES: Final[dict[str, frozenset[str]]] = {
     c.name: c.untrained_steps for c in _CAPABILITIES if c.untrained_steps
 }
 
+#: LM-11: S 枠 (fast / reasoning) で動くが SFT 教師を持たず印なしで呼ばれる step と理由。
+#: 次回の S 枠教師設計で見直す一覧を兼ねる (test_live_untrained_steps_are_listed_with_reason)。
+KNOWN_UNTRAINED: Final[dict[str, str]] = {
+    "synthesis_detect": "大量入力の検出は意図的に印なし (教師は detect 枠の別形式)",
+    "triage_geo_rescue": "地政学救済は triage と同じ基準の再判定で専用教師なし",
+    "geo_rescue_judge": "logprob 1 トークン判定 (教師後に追加)",
+    "thin_body_judge": "薄い本文の logprob 1 トークン判定 (教師後に追加)",
+    "assign_evidence_judge": "台帳割当の logprob 1 トークン判定 (素のモデル/教師なし)",
+    "subject_harm_judge": "主題被害確認の logprob 1 トークン判定 (教師後に追加)",
+    "claim_support_judge": "CT-04 結論文と抜粋の意味関門 (shadow・教師なし)",
+}
+
 
 def find_capability(model: str) -> ModelCapability | None:
     """登録済みの能力 (完全一致を優先、なければ最も長い前方一致)。未登録は None。"""
