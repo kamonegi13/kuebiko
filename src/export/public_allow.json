@@ -92,6 +92,11 @@
         "member_count": true
       }
     },
+    "related_identifiers": {
+      "kind": true,
+      "sources": true,
+      "value": true
+    },
     "revisions": {
       "added": {
         "label": true,

@@ -869,6 +869,62 @@ def event_news_stix(item_id: str) -> Response:
     )
 
 
+def build_related_identifiers(
+    repo: RunHistoryRepository,
+    latest: Any,
+    ordered_ids: Sequence[str],
+    present_member_ids: set[str],
+) -> list[dict[str, Any]]:
+    """構成記事に出てくるが生成本文に無い cve / cvss を決定論で抽出する (IN-05 手順2)。"""
+    if latest is None or not ordered_ids:
+        return []
+    from src.eventnews import identifier_gate
+    from src.eventnews.models import MemberArticle
+
+    indexed: list[tuple[int, str]] = [
+        (idx, aid) for idx, aid in enumerate(ordered_ids, start=1) if aid in present_member_ids
+    ]
+    if not indexed:
+        return []
+    aids = [aid for _, aid in indexed]
+    articles = repo.get_articles_by_ids(aids)
+    get_bodies = getattr(repo, "get_article_bodies", None)
+    bodies: dict[str, str] = get_bodies(aids) if callable(get_bodies) else {}
+    member_objs: list[MemberArticle] = []
+    index_map: list[int] = []
+    for idx, aid in indexed:
+        art = articles.get(aid)
+        if art is None and aid not in bodies:
+            continue
+        member_objs.append(
+            MemberArticle(
+                article_id=aid,
+                title=str(getattr(art, "title", "") or "") if art else "",
+                summary=str(getattr(art, "summary", "") or "") if art else "",
+                body=str(bodies.get(aid, "") or ""),
+                url=str(getattr(art, "url", "") or "") if art else "",
+                feed_title=str(getattr(art, "feed_title", "") or "") if art else "",
+                feed_url=str(getattr(art, "feed_url", "") or "") if art else "",
+                host="",
+                anchor_ts=datetime.now(UTC),
+                importance=str(getattr(art, "importance", "") or "medium") if art else "medium",
+                category=str(getattr(art, "category", "") or "other") if art else "other",
+                status=str(getattr(art, "status", "") or "posted") if art else "posted",
+                entities=frozenset(),
+            )
+        )
+        index_map.append(idx)
+    if not member_objs:
+        return []
+    body = json.loads(latest.body_json) if latest.body_json else {}
+    return identifier_gate.related_identifiers(
+        body,
+        member_objs,
+        headline=str(getattr(latest, "headline", "") or ""),
+        index_map=index_map,
+    )
+
+
 @eventnews_api.get("/{item_id}")
 def get_event_news(item_id: str) -> dict[str, Any]:
     """1 事象の詳細 — 生成本文 + 構成記事 (全件)。"""
@@ -883,7 +939,8 @@ def get_event_news(item_id: str) -> dict[str, Any]:
     latest = versions[0] if versions else None
     source_ids = getattr(latest, "source_ids", ()) if latest is not None else ()
     members = repo.list_event_members(item_id)
-    _, present_indices = present_citation_indices(source_ids, [m.article_id for m in members])
+    member_ids = [m.article_id for m in members]
+    ordered_ids, present_indices = present_citation_indices(source_ids, member_ids)
     members_payload = _members_payload(repo, item_id, source_ids=source_ids, members=members)
     return {
         "id": record.state.item_id,
@@ -897,6 +954,9 @@ def get_event_news(item_id: str) -> dict[str, Any]:
         "first_reported_at": record.state.first_reported_at.isoformat(),
         "last_reported_at": record.state.last_reported_at.isoformat(),
         "news": _version_payload(repo, item_id, versions=versions, present_indices=present_indices),
+        "related_identifiers": build_related_identifiers(
+            repo, latest, ordered_ids, set(member_ids)
+        ),
         "members": members_payload,
         # 裏取りの内訳 (媒体単位の tier 分布)。「独立 N 媒体」の中身を見せる
         "corroboration": _corroboration_payload(members_payload),

@@ -95,6 +95,12 @@ export interface EventNewsMetadata {
   judgement: EventNewsJudgement;
 }
 
+export interface RelatedIdentifier {
+  kind: string;
+  value: string;
+  sources: number[];
+}
+
 export interface EventNewsDetail {
   id: string;
   status: string;
@@ -126,6 +132,8 @@ export interface EventNewsDetail {
     fidelity?: { checked: number; missing: { type: string; value: string }[] } | null;
     history: { version: number; generated_at: string }[];
   } | null;
+  /** 構成記事に出てくるが生成本文に無い cve / cvss (IN-05)。 */
+  related_identifiers?: RelatedIdentifier[];
   members: EventNewsMember[];
   /** 裏取りの内訳 = 媒体単位の tier 分布 (記事数ではない)。 */
   corroboration: { tier: string; media: number }[];

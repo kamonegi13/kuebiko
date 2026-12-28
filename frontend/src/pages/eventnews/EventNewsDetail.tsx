@@ -611,6 +611,39 @@ export function EventNewsDetailBody({
             <Body facts={d.news.facts} articleIdOf={articleIdOf} />
           </details>
 
+          {(d.related_identifiers ?? []).length > 0 && (
+            <div className={READ_PANEL}>
+              <div className={`${READ_LABEL} mb-1.5`}>記事に出てくるほかの識別子</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(d.related_identifiers ?? []).map((ident) => (
+                  <span
+                    key={`${ident.kind}:${ident.value}`}
+                    className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-surface-1 border border-border-subtle text-fg-muted font-mono"
+                  >
+                    <span className="text-[12px] uppercase text-fg-subtle">{ident.kind}</span>
+                    <span className="text-fg">{ident.value}</span>
+                    {ident.sources.map((idx) => {
+                      const aid = articleIdOf(idx);
+                      return aid ? (
+                        <a
+                          key={idx}
+                          href={`/app/article/${encodeURIComponent(aid)}`}
+                          className="text-fg-subtle hover:text-accent no-underline"
+                        >
+                          [{idx}]
+                        </a>
+                      ) : (
+                        <span key={idx} className="text-fg-subtle">
+                          [{idx}]
+                        </span>
+                      );
+                    })}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {(d.news.caveats ?? []).length > 0 && (
             <div className={READ_PANEL}>
               <div className={`${READ_LABEL} mb-1.5`}>読むうえでの但し書き</div>

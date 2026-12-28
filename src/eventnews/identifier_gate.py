@@ -19,7 +19,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from src.eventnews.models import EventNewsDraft, FactItem, GateResult, MemberArticle
 from src.tools.identifier_catalog import (
@@ -116,6 +117,61 @@ def missing_important_identifiers(
         if entry.identifier.normalized not in used:
             found.append((entry.token, entry.identifier.raw, entry.identifier.kind))
     return tuple(found)
+
+
+#: 詳細 API の「記事に出てくるほかの識別子」に出す種類 (IN-05)。
+#: version は分割の誤りがあるため出さない。
+RELATED_IDENTIFIER_KINDS: frozenset[str] = frozenset({"cve", "cvss"})
+
+
+def _body_text_for_identifiers(body: Mapping[str, Any], headline: str = "") -> str:
+    parts: list[str] = [headline, str(body.get("bluf") or "")]
+    for key in ("key_points", "unknowns"):
+        vals = body.get(key)
+        if isinstance(vals, Sequence) and not isinstance(vals, str):
+            parts.extend(str(v) for v in vals if v)
+    for key in ("facts", "discrepancies", "caveats"):
+        rows = body.get(key)
+        if isinstance(rows, Sequence) and not isinstance(rows, str):
+            for row in rows:
+                if isinstance(row, Mapping) and row.get("text"):
+                    parts.append(str(row["text"]))
+    return "\n".join(p for p in parts if p)
+
+
+def related_identifiers(
+    body: Mapping[str, Any],
+    members: Sequence[MemberArticle],
+    *,
+    headline: str = "",
+    index_map: Sequence[int] | None = None,
+) -> list[dict[str, Any]]:
+    """本文に含まれていない cve / cvss を、構成記事の番号つきで返す (IN-05 手順2)。"""
+    if not members:
+        return []
+    catalog = build_member_catalog(members)
+    text = _body_text_for_identifiers(body, headline=headline)
+    used = {i.normalized for i in extract_identifiers(text, version_v2=catalog.version_v2)}
+    out: list[dict[str, Any]] = []
+    for entry in catalog.entries:
+        if not entry.token or entry.identifier.kind not in RELATED_IDENTIFIER_KINDS:
+            continue
+        if entry.identifier.normalized in used:
+            continue
+        if index_map is not None:
+            sources = sorted(
+                {index_map[pos - 1] for pos in entry.members if 1 <= pos <= len(index_map)}
+            )
+        else:
+            sources = sorted(entry.members)
+        out.append(
+            {
+                "kind": entry.identifier.kind,
+                "value": entry.identifier.raw,
+                "sources": sources,
+            }
+        )
+    return out
 
 
 def fact_row_kept(item: FactItem, n_members: int) -> bool:

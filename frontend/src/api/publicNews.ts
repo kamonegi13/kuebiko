@@ -72,6 +72,12 @@ export interface PublicNewsFact {
   section?: string;
 }
 
+export interface PublicRelatedIdentifier {
+  kind: string;
+  value: string;
+  sources: number[];
+}
+
 export interface PublicNewsDetail {
   id: string;
   headline: string;
@@ -82,6 +88,8 @@ export interface PublicNewsDetail {
    *  2026-08-26 より前の版には無いので、空配列を必ず既定にする。 */
   key_points: string[];
   facts: PublicNewsFact[];
+  /** 構成記事に出てくるが生成本文に無い cve / cvss (IN-05)。 */
+  related_identifiers?: PublicRelatedIdentifier[];
   /** ⚠ facts と同じ形 (オブジェクト)。string[] ではない — 2026-08-25 に取り違えて
    *  公開サイトを真っ黒にした (React は object を子に渡すと throw する)。 */
   discrepancies: PublicNewsFact[];

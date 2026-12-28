@@ -2480,6 +2480,11 @@
             "member_count": true
           }
         },
+        "related_identifiers": {
+          "kind": true,
+          "sources": true,
+          "value": true
+        },
         "state_media_count": true,
         "status": true,
         "unclassified_sources": true

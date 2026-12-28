@@ -303,3 +303,113 @@ def test_merged_404_points_to_final_root(monkeypatch: pytest.MonkeyPatch) -> Non
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "merged into ev-root"
+
+
+def test_related_identifiers_listed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """IN-05: 本文に無い cve/cvss だけが related_identifiers に出、version や記載済は省かれる。"""
+    import json
+    from datetime import UTC, datetime
+
+    from src.ui.api import eventnews as api
+
+    now = datetime(2026, 12, 28, 1, 0, tzinfo=UTC)
+    body_json = json.dumps(
+        {
+            "bluf": "CVE-2026-11111 の脆弱性。",
+            "key_points": [],
+            "facts": [{"text": "悪用が確認された。", "source_index": 1, "paragraph": 1}],
+            "discrepancies": [],
+            "caveats": [],
+            "unknowns": [],
+        },
+        ensure_ascii=False,
+    )
+    version = SimpleNamespace(
+        version=1,
+        generated_at=now,
+        model="m",
+        prompt_version="v9-slim",
+        headline="脆弱性対応",
+        body_json=body_json,
+        dropped_lines=0,
+        repaired_ids=0,
+        source_ids=("a1", "a2"),
+    )
+    record = SimpleNamespace(
+        state=SimpleNamespace(
+            item_id="ev-1",
+            status="new",
+            importance="high",
+            member_ids=("a1", "a2"),
+            first_reported_at=now,
+            last_reported_at=now,
+            current_version=1,
+        ),
+        merged_into=None,
+        change_kind=None,
+        independent_sources=2,
+        state_media_count=0,
+        unclassified_sources=0,
+        best_source_tier="news",
+        related_to=None,
+    )
+    members = [
+        SimpleNamespace(article_id="a1", joined_at=now, contributed_new_facts=True),
+        SimpleNamespace(article_id="a2", joined_at=now, contributed_new_facts=True),
+    ]
+    articles = {
+        "a1": SimpleNamespace(
+            article_id="a1",
+            title="CVE-2026-11111 advisory",
+            url="https://ex.com/1",
+            feed_title="Feed1",
+            feed_url="",
+            account_class="",
+            published_at=now.isoformat(),
+            summary="version 1.2.3 patched",
+            category="vulnerability",
+        ),
+        "a2": SimpleNamespace(
+            article_id="a2",
+            title="Related CVE-2026-22222",
+            url="https://ex.com/2",
+            feed_title="Feed2",
+            feed_url="",
+            account_class="",
+            published_at=now.isoformat(),
+            summary="CVSS 9.8 critical flaw.",
+            category="vulnerability",
+        ),
+    }
+    bodies = {
+        "a1": "CVE-2026-11111 affects version 1.2.3.",
+        "a2": "Also tracks CVE-2026-22222. Rated CVSS 9.8.",
+    }
+    repo = SimpleNamespace(
+        get_event_item=lambda iid: record,
+        list_event_versions=lambda iid: [version],
+        list_event_members=lambda iid: members,
+        get_articles_by_ids=lambda ids, **kw: {i: articles[i] for i in ids if i in articles},
+        get_article_bodies=lambda ids: {i: bodies[i] for i in ids if i in bodies},
+        list_related_events=lambda iid: [],
+        get_event_focus=lambda iid: None,
+        get_entities_for_articles=lambda ids: {},
+    )
+    monkeypatch.setattr(api, "_repo", lambda: repo)
+    monkeypatch.setattr(
+        api,
+        "_metadata_payload",
+        lambda *a, **kw: {"entities": [], "subject_actors": [], "facets": [], "judgement": {}},
+    )
+    monkeypatch.setattr(api, "focus_payload", lambda *a, **kw: None)
+
+    out = api.get_event_news("ev-1")
+    rels = out["related_identifiers"]
+    kinds = {r["kind"] for r in rels}
+    values = {r["value"] for r in rels}
+    assert "version" not in kinds
+    assert "CVE-2026-11111" not in values
+    assert any(
+        r["kind"] == "cve" and r["value"] == "CVE-2026-22222" and r["sources"] == [2] for r in rels
+    )
+    assert any(r["kind"] == "cvss" and "9.8" in r["value"] and r["sources"] == [2] for r in rels)

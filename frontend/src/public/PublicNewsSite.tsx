@@ -1186,6 +1186,24 @@ function NewsDetail({ id }: { id: string }) {
             </ArticleSection>
           )}
 
+      {(data.related_identifiers ?? []).length > 0 && (
+        <ArticleSection title="記事に出てくるほかの識別子">
+          <div className="flex flex-wrap gap-1.5">
+            {(data.related_identifiers ?? []).map((ident) => (
+              <span
+                key={`${ident.kind}:${ident.value}`}
+                className="inline-flex items-center gap-1 text-[13px] px-2 py-0.5 rounded bg-surface-2 border border-border-subtle text-fg-muted font-mono"
+              >
+                <span className="text-[12px] uppercase text-fg-subtle">{ident.kind}</span>
+                <span className="text-fg">{ident.value}</span>
+                {showCitations &&
+                  ident.sources.map((idx) => <CiteRef key={idx} index={idx} />)}
+              </span>
+            ))}
+          </div>
+        </ArticleSection>
+      )}
+
       {/* 原文が付けた但し書き。**本文の直後・食い違いより前**に置く —
           数字の読み方を限定する情報なので、数字を読んだ直後に目に入る必要がある。 */}
       {(data.caveats ?? []).length > 0 && (

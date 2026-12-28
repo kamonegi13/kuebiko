@@ -647,10 +647,17 @@ def get_public_news(item_id: str) -> dict[str, Any]:
     revisions = _revisions(repo, versions)
     # 「どの記事も特定していない」の行は食い違いではなく不明点として出す (v8 以降の版だけ)
     conflicts, unknowns = split_absence_rows(latest.prompt_version if latest else "", body)
-    _, present_indices = present_citation_indices(source_ids, list(record.state.member_ids))
+    from src.ui.api.eventnews import build_related_identifiers
+
+    ordered_ids, present_indices = present_citation_indices(
+        source_ids, list(record.state.member_ids)
+    )
     facts = clear_removed_source_indices(body.get("facts", []), present_indices)
     conflicts = clear_removed_source_indices(conflicts, present_indices)
     caveats = clear_removed_source_indices(body.get("caveats", []), present_indices)
+    related_idents = build_related_identifiers(
+        repo, latest, ordered_ids, set(record.state.member_ids)
+    )
     if latest is not None:
         bluf = str(body.get("bluf", ""))
     else:
@@ -670,6 +677,8 @@ def get_public_news(item_id: str) -> dict[str, Any]:
         "key_points": body.get("key_points", []),
         # 事実行は出典番号を持つ (どの媒体が報じたかを本文中で示す)
         "facts": facts,
+        # 構成記事に出てくるが本文に無い cve / cvss (IN-05)
+        "related_identifiers": related_idents,
         # 続報の経緯。本文は毎回書き直されるので行単位の差分は出せない — 代わりに
         # 合流判定が決定論で記録した「加わった要素」を時系列で見せる (2026-08-27)
         "revisions": revisions,
