@@ -27,3 +27,4 @@
 | 2026-12-11 | 中露語記事の翻訳検証 (`cnru_translate`) を実行するか取り下げるか | `TRANSLATE_FIDELITY_GATE=ident` 稼働中のため必要性を再判断し不要なら終了 | [replay_prereg/cnru_translate.md](replay_prereg/cnru_translate.md) |
 | 2026-12-05 | 短本文記事 S 枠評価 (`thin_body_s`) を現行 S 枠で再実行するか終了とするか | 切替済のため不要なら終了 (superseded) として閉じる | [replay_prereg/thin_body_s.md](replay_prereg/thin_body_s.md) |
 | 2026-11-20 | §3 の triage 価値検証の選択肢の採否 | 現行平らな rubric での週次監査結果を見て選択 | [replay_prereg/triage_value_probe.md](replay_prereg/triage_value_probe.md) |
+| 2026-12-28 | 世界知識の扱い: ローカル KB (`geo_orgs`・法人番号公表データ・GeoNames・NVD CPE 等) による決定論的エンティティ解決と、LLM 入力への最小事実カード注入・下流ゲート連携を設計するか | `coherence_1227` 完了後の次期テーマとして設計（国内記事で「日本」と明記されない組織の誤削除＝V11 失敗の根本対策） | [replay_prereg/v11_implication.md](replay_prereg/v11_implication.md) |
