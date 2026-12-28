@@ -88,8 +88,8 @@
 | DA-22 | 同じ記事の複数行を文字列の MAX で畳む | LOW・S | M9 |  | [data](data.md) (済: 9f9c4fa8; 配備済 2026-12-28) |
 | DA-23 | 配信しなかった重複が投稿件数に入る | LOW・S | M9 | 要 | [data](data.md) (済: d2bdd5f5; 配備済 2026-12-28) |
 | DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (済: 7356b5a3, 8a872e34; 配備後 `check_data_integrity` 0 件確認 2026-12-28) |
-| SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
-| SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) (配信済: 5025b351 / 古い配信削除は利用者操作待ち) |
+| SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) (済: 5025b351; 古い配信全削除・現行 1 件確認済 2026-12-28) |
+| SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) (済: 5025b351; 古い配信全削除・現行 1 件確認済 2026-12-28) |
 | SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) (済: 2dc006d0, a81af604, b999c4c6; 配備・.env 削除済 2026-12-28) |
 | SF-04 | 画面の無い `/api/v1/schedule/*` の write が残り、遠隔から設定ファイルを書ける | HIGH・M | なし (SF-03 より先) |  | [surfaces](surfaces.md) (済: 1d74687b, 0b367dff; 配備済 2026-12-28) |
 | SF-05 | 「この情勢を見る」リンクが行き先を失う | HIGH・S | SF-08 と同じ部品 |  | [surfaces](surfaces.md) (済: 43d0b195; 配信済 2026-12-28) |
@@ -98,7 +98,7 @@
 | SF-08 | 旧画面を指す内部リンク (404 や別画面に着く) | HIGH (`/app/synthesis` は 404)・他 LOW・M | SF-05 と同じ部品 |  | [surfaces](surfaces.md) (済: 7dc2b10d, bcf37899; 配信済 2026-12-28) |
 | SF-09 | 到達できないコードが残る | MEDIUM・M | SF-08 の後 |  | [surfaces](surfaces.md) (済: 8e04843e, d532425e; 配備・knip 0 件済 2026-12-28) |
 | SF-10 | 写しに編集ボタンと動かないリンクが出る | MEDIUM・M | M7 |  | [surfaces](surfaces.md) (済: 7f4e801f, 8520dbc9; 配信済 2026-12-28) |
-| SF-11 | 運用の値が匿名公開に出る | MEDIUM・S | M6 | 要 | [surfaces](surfaces.md) (済: ca547e0d, 1a1fd2b8; 配信済 2026-12-28 / 古い配信削除待ち) |
+| SF-11 | 運用の値が匿名公開に出る | MEDIUM・S | M6 | 要 | [surfaces](surfaces.md) (済: ca547e0d, 1a1fd2b8; 配信済・古い配信全削除済 2026-12-28) |
 | SF-12 | 関門が「禁止を列挙する」方式 (SF-01/02/11 の根) | HIGH・L | M6 |  | [surfaces](surfaces.md) (済: ca547e0d, eb478ba8, 1a1fd2b8, 42d040ae, aaeed8ba; 配信済 2026-12-28) |
 | SF-13 | 写しの脅威状況で日本を狙うランサムの欄が出ない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: d90833c2, 配信済 2026-12-27) |
 | SF-14 | 写しのアクター画面に運用画面へのリンク | LOW・S | M7 |  | [surfaces](surfaces.md) (済: 8520dbc9; 配信済 2026-12-28) |
