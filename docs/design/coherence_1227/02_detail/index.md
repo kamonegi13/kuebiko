@@ -87,7 +87,7 @@
 | DA-21 | 記事の処理で落ちる構造の値 | LOW・S | なし | 要 | [data](data.md) (済: 2026-12-28 利用者確認・不保存のまま維持) |
 | DA-22 | 同じ記事の複数行を文字列の MAX で畳む | LOW・S | M9 |  | [data](data.md) (済: 9f9c4fa8; 配備済 2026-12-28) |
 | DA-23 | 配信しなかった重複が投稿件数に入る | LOW・S | M9 | 要 | [data](data.md) (済: d2bdd5f5; 配備済 2026-12-28) |
-| DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (済: 7356b5a3, 8a872e34; 配備後 `check_data_integrity` 0 件確認 2026-12-28) |
+| DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (完了: 7356b5a3, 8a872e34; 配備 24h 後 SQL `0 rows` 再統合なし確認 2026-12-28) |
 | SF-01 | 匿名の写しの記事詳細に個人メモの欄 `note` が入る | HIGH・S | なし (M6 より先) |  | [surfaces](surfaces.md) (済: 5025b351; 古い配信全削除・現行 1 件確認済 2026-12-28) |
 | SF-02 | 匿名の写しに Discord の投稿先 id が入る | HIGH・S | SF-01 と同じコミット | 要 | [surfaces](surfaces.md) (済: 5025b351; 古い配信全削除・現行 1 件確認済 2026-12-28) |
 | SF-03 | 遠隔編集が半分だけある (画面は閲覧専用、サーバは書き込み可) | HIGH・M | M6 (write_policy) | 要 | [surfaces](surfaces.md) (済: 2dc006d0, a81af604, b999c4c6; 配備・.env 削除済 2026-12-28) |
@@ -173,7 +173,7 @@
 | CT-14 | Spotlight の但し書きが、題を識別子の途中で切る | MEDIUM・S | なし |  | [content](content.md) (済: 6fe14b07, 配備済 2026-12-27) |
 | CT-15 | 同じ語を延々とくり返す訳文が保存され、表示される | MEDIUM・S | なし |  | [content](content.md) (済: a726cc11, 移行済 2026-12-27) |
 | CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) (済: 4f7d26d3/8a478a4b/843cefa7, V21 第1段 100% 合格・4,836 版移行済 2026-12-27) |
-| IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (済: 00d8bed6, 配備済 2026-12-27; 1 日後確認待ち) |
+| IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (完了: 00d8bed6; 24h 後 `discrepancy_check` 0 件・新版 95/95 `discrepancies` 空確認 2026-12-28) |
 | IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) (完了 `89b50534`: V01 腕 C は暴走 3/16 のため gate へ降格・60 件監査 0/23 FP 合格・`EVENTNEWS_UNKNOWNS_STATED=gate` 配備済 2026-12-28) |
 | IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) (V03 合格 2026-12-28: 誤日付 0/35 [κ=0.86] → `CT-03` 候補化・`IN-03` 不要) |
 | IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
