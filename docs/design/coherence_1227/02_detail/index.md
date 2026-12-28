@@ -7,7 +7,7 @@
 | 項目 | 題 | 重大度・規模 | 依存 | 利用者の判断 | 文書 |
 |---|---|---|---|---|---|
 | HO-01 | DB の控えが DB と同じディスクにしかない | HIGH・M | M5 | 要 | [host](host.md) (スクリプト・age 導入済: 84f33071, 317749c7; 鍵保管と offsite.conf は利用者待ち) |
-| HO-02 | ディスクが 2027 年 1 月下旬から 3 月中旬に尽きる | HIGH・M | M4 | 要 | [host](host.md) (変更3・片付け1-3済: f2a11954, 2026-12-27; 4-13は 5-2) |
+| HO-02 | ディスクが 2027 年 1 月下旬から 3 月中旬に尽きる | HIGH・M | M4 | 要 | [host](host.md) (変更3・片付け1-3済: f2a11954, 2026-12-27; 片付け8,10-13済 2026-12-28; 4-7,9は USB 後) |
 | HO-03 | 本番が止まったまま気付かない | HIGH・M | M4、JB-01/02 | 要 | [host](host.md) (済: 02bc9412, 3524205e, 2d12ac7b, 64589033; `prod_pause.sh` 実地確認済 2026-12-28) |
 | HO-04 | ホストの外から死活を見ていない | MEDIUM・S | M4 | 要 | [host](host.md) (実装済: 17a3158c; 外部監視登録 W-1-3-09 は利用者待ち) |
 | HO-05 | claude-bridge が .env を読めないまま「稼働」と出る | HIGH・M | M4 (deploy_app)、M1 |  | [host](host.md) (恒久修正・配備済: 5e752f2a, 4b6023d3, `/data/oauth_token` 0600・`token_set=true` 2026-12-28) |
@@ -84,7 +84,7 @@
 | DA-18 | 決定の記録と実体の食い違い 1 件 | LOW・S | DA-24 (同じ原因) | 要 | [data](data.md) (済: 8a872e34; 配備後 `data.merge_not_applied` 0 件確認 2026-12-28) |
 | DA-19 | Web の朝夕ブリーフに速報の節と別チャンネルの行が無い | HIGH・M | M6 (書き出しの許可一覧) | 要 | [data](data.md) (済: 8fa32c67, d0eaaaf6; 配備済 2026-12-28) |
 | DA-20 | 状況総括の留保が brief に来ない | LOW・S | DA-19 (同じ画面) | 要 | [data](data.md) (済: 5c10cd4e; 配備済 2026-12-28) |
-| DA-21 | 記事の処理で落ちる構造の値 | LOW・S | なし | 要 | [data](data.md) |
+| DA-21 | 記事の処理で落ちる構造の値 | LOW・S | なし | 要 | [data](data.md) (済: 2026-12-28 利用者確認・不保存のまま維持) |
 | DA-22 | 同じ記事の複数行を文字列の MAX で畳む | LOW・S | M9 |  | [data](data.md) (済: 9f9c4fa8; 配備済 2026-12-28) |
 | DA-23 | 配信しなかった重複が投稿件数に入る | LOW・S | M9 | 要 | [data](data.md) (済: d2bdd5f5; 配備済 2026-12-28) |
 | DA-24 | 手で分けた巨大な事象が統合の段で再び結ばれた | HIGH・S | なし (grouping を持つ台帳と同じ話。統合の条件の見直しはそちら) | 要 | [data](data.md) (済: 7356b5a3, 8a872e34; 配備後 `check_data_integrity` 0 件確認 2026-12-28) |
@@ -180,7 +180,7 @@
 | IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) (コード配備済: eaea67f6, df228035; 切替は V05 後) |
 | IN-06 | 日本の視点の注記を求めている | MEDIUM・S | CT-09。型: I6・I8 | 要 | [inducement](inducement.md) (済: a034402a, 32156d19, 配備済 2026-12-27) |
 | IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) ((a)コード配備・PG `rows_json` 済: 7cc8efbb, 63596c45; 30 件読み・(b)は V06 後) |
-| IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) ((a)候補 22 件一覧作成済 2026-12-28; 承認後設定・(b)は V07 後) |
+| IN-08 | Spotlight が出典の種別と要約の後半を失う | MEDIUM・S | IS-05、再生 (b)。型: I5・I4 | 要 | [inducement](inducement.md) ((a)済: 22 件 official 保存 v3 2026-12-28・(b)は V07 後) |
 | IN-09 | SIR に当たらない記事でも、要点を書かせている | MEDIUM・S | V08。型: I1・I8 |  | [inducement](inducement.md) |
 | IN-10 | 台帳が前回の結論文に引きずられる | MEDIUM・S | IS-03 (同じ再生に入れる)、CT-10。型: I3・I1 |  | [inducement](inducement.md) |
 | IN-11 | 事象の本文を先頭だけで切る | MEDIUM・S | IS-03 の 1 つ目のコミット (`src/tools/excerpt.py`) が先、再生。型: I4 |  | [inducement](inducement.md) |
@@ -216,12 +216,12 @@
 | RP-10 | AGENTS.md に誤りがある | HIGH・M | FL-02, host M4 |  | [repo](repo.md) (済: c15531ce) |
 | RP-11 | AGENTS.md が長い | MEDIUM・M | RP-10 | 要 | [repo](repo.md) (済: bf9183c4) |
 | RP-12 | 置き換えた物が残る | MEDIUM・M | 各台帳 |  | [repo](repo.md) (済: 7b2d3ce9, 14dc327b, 8e04843e, bf9183c4; M11 gates 15 passed + knip 0 件) |
-| RP-13 | ブランチ 86・worktree 64 | MEDIUM・S | RP-04 の後 | 要 | [repo](repo.md) |
-| RP-14 | 使われていない script | LOW・M | RP-01, M11 の script 検査 | 要 | [repo](repo.md) |
+| RP-13 | ブランチ 86・worktree 64 | MEDIUM・S | RP-04 の後 | 要 | [repo](repo.md) (済: 2026-12-28 bundle 作成・63 worktree 削除・95 枝削除/8 タグ化・残 6 枝) |
+| RP-14 | 使われていない script | LOW・M | RP-01, M11 の script 検査 | 要 | [repo](repo.md) (済: 3c64d367; 204 本を training/archive へ移動、未完了束用 4 本は残置) |
 | RP-15 | 文書の状態が実装と違う・リンク切れ | LOW・S | なし |  | [repo](repo.md) (済: d5d09ff2) |
 | RP-16 | push 前の検査の対象語が公開済みの 2 ファイルにある | HIGH・S | なし | 要 | [repo](repo.md) (済: 5fd7fda9) |
 | RP-17 | home の path が 2 行 | LOW・S | なし |  | [repo](repo.md) (済: 1235a754) |
-| RP-18 | 本体 checkout の未追跡ファイル | LOW・S | なし | 要 | [repo](repo.md) |
+| RP-18 | 本体 checkout の未追跡ファイル | LOW・S | なし | 要 | [repo](repo.md) (済: 2026-12-28 `data/scratch/1227/` 移動・非秘密 `*.bak` 退避削除・`.env.bak.*` 未開封残置) |
 | RP-19 | 大きいファイル | LOW・S | M11 gates |  | [repo](repo.md) (済: 16c2d772) |
 | RP-20 | source の文字列を調べる test | MEDIUM・S | M11 gates |  | [repo](repo.md) (済: 16c2d772) |
 | RP-21 | テストが docker を動かし data/ に書く | LOW・S | なし |  | [repo](repo.md) (済: da5ced0c, 321162ce) |
