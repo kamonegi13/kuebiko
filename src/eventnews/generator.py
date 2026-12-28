@@ -201,13 +201,14 @@ def build_prompt(
     字で切詰め、本文が無ければ要約) / 省略件数 / 使ってよい識別子一覧 (呼び手が整形済み)。
     ``template`` 未指定は旗に従う (既定 ``_template_name()``)。
     """
+    from src.eventnews.speaker_check import apply_speaker_prompt
     from src.tools.n20_flags import eventnews_speaker_column_on
 
     selected, omitted = select_members(members)
     numbered = _numbered_members(selected)
     tmpl = _prompt_env().get_template(template or _template_name())
     use_speaker = eventnews_speaker_column_on() if speaker_column is None else speaker_column
-    return tmpl.render(
+    rendered = tmpl.render(
         members=numbered,
         omitted=omitted,
         # 単独報は「統合」ではなく 1 記事の再構成。節ごとの要約で読み物にする
@@ -216,8 +217,8 @@ def build_prompt(
         # 書き直しの理由 (runner が組み立てる。空なら通常生成)。
         rewrite_hint=rewrite_hint,
         allowed_identifiers_text=allowed_identifiers_text,
-        speaker_column=use_speaker,
     )
+    return apply_speaker_prompt(rendered) if use_speaker else rendered
 
 
 async def generate_draft(

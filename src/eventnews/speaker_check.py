@@ -21,6 +21,28 @@ _log = structlog.get_logger(__name__)
 ARTICLE_SPEAKER = "記事"
 _ARTICLE_SPEAKER_ALIASES = frozenset({ARTICLE_SPEAKER, "[記事]"})
 
+_FACTS_LINE_TARGET = '"date_role": "event / report / plan (date が空なら空文字)"}'
+_FACTS_LINE_SPEAKER = (
+    '"date_role": "event / report / plan (date が空なら空文字)", '
+    '"speaker": "anchor に書かれた発言者名 (記事自身なら 記事、言えないときは 記事 または空文字)"}'
+)
+_RULE_ANCHOR = (
+    '- **subject**: anchor と同じ箇所で言う・する・受ける主体の原文表記 / 記事自身は `"[記事]"` / '
+    '主体なしは `""`。text の主語と一致させる。'
+)
+_RULE_SPEAKER = (
+    _RULE_ANCHOR
+    + '\n- **speaker**: 事実の行の発言者。値は `"記事"` か `anchor` の中に書かれた名前。'
+    '言えないときは `"記事"` (空文字も可)。記事の筆者や第三者の発言を当事者の発言にしない。'
+)
+
+
+def apply_speaker_prompt(prompt: str) -> str:
+    """render 済み v9-slim プロンプトへ IN-17 の speaker 欄とルールを足す (旗 1 のみ)。"""
+    out = prompt.replace(_FACTS_LINE_TARGET, _FACTS_LINE_SPEAKER, 1)
+    return out.replace(_RULE_ANCHOR, _RULE_SPEAKER, 1)
+
+
 # 「〇〇は〜と述べた/発表した/主張した/...」のような発言帰属表現
 _SPEECH_ATTRIBUTION_RE = re.compile(
     r"[^、。]{1,40}?\s*は[^。]{0,60}"

@@ -50,11 +50,11 @@ JSON で以下の構造で出力してください (`discrepancies` 欄は別工
   "key_points": ["要点 1 (1 文)", "要点 2 (1 文)", "要点 3 (1 文)", "要点 4 (1 文)"],
 {%- if solo %}
   "facts": [
-    {"text": "何が起きたかを 2-4 文でまとめた段落。", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 12〜160 字の逐語", "subject": "anchor の箇所で言う・する主体の原文表記 (記事自身なら [記事])", "date": "YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"{% if speaker_column %}, "speaker": "anchor に書かれた発言者名 (記事自身なら 記事、言えないときは 記事 または空文字)"{% endif %}}
+    {"text": "何が起きたかを 2-4 文でまとめた段落。", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 12〜160 字の逐語", "subject": "anchor の箇所で言う・する主体の原文表記 (記事自身なら [記事])", "date": "YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"}
   ],
 {%- else %}
   "facts": [
-    {"text": "報じられている内容 1 件 (1 文)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 12〜160 字の逐語", "subject": "anchor の箇所で言う・する主体の原文表記 (記事自身なら [記事])", "date": "YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"{% if speaker_column %}, "speaker": "anchor に書かれた発言者名 (記事自身なら 記事、言えないときは 記事 または空文字)"{% endif %}}
+    {"text": "報じられている内容 1 件 (1 文)", "source_index": 1, "paragraph": 1, "section": "what", "anchor": "出典 [N] の原文から写した 12〜160 字の逐語", "subject": "anchor の箇所で言う・する主体の原文表記 (記事自身なら [記事])", "date": "YYYY-MM-DD / YYYY-MM (無ければ空文字)", "date_role": "event / report / plan (date が空なら空文字)"}
   ],
 {%- endif %}
   "caveats": [
@@ -82,8 +82,7 @@ JSON で以下の構造で出力してください (`discrepancies` 欄は別工
 - **unknowns (最大 10 件・重複なし)**: どの記事の末尾にも書かれていない不明点のみ。同じ論点を繰り返さない。
 - **date / date_role**: text が述べる主題の出来事の日付 (`YYYY-MM-DD` / `YYYY-MM` / `""`) と役割 (`event` / `report` / `plan` / `""`)。報告の日を行為の日にしない。相対日付は text では本文表現を保ち、解決した日付は `date` にのみ書く。
 - **anchor (12〜160 字)**: 出典 `[source_index]` の本文からそのまま逐語を写す (翻訳・要約しない)。anchor に留保・伝聞語があれば text にも留保・帰属を残す。
-- **subject**: anchor と同じ箇所で言う・する・受ける主体の原文表記 / 記事自身は `"[記事]"` / 主体なしは `""`。text の主語と一致させる。{% if speaker_column %}
-- **speaker**: 事実の行の発言者。値は `"記事"` か `anchor` の中に書かれた名前。言えないときは `"記事"` (空文字も可)。記事の筆者や第三者の発言を当事者の発言にしない。{% endif %}
+- **subject**: anchor と同じ箇所で言う・する・受ける主体の原文表記 / 記事自身は `"[記事]"` / 主体なしは `""`。text の主語と一致させる。
 - 出力は **JSON のみ**、前後に説明文不要。
 {%- if rewrite_hint %}
 
