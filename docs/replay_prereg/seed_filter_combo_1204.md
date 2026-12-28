@@ -128,3 +128,5 @@ D1 (下流の被害を含める) に近い 11-28 の正解では拡張の約 4 �
 ---
 
 > 結果 (2026-12-28 棚卸し): LEDGER_SEED_E2 baked (was 1, judging)
+
+> 結果 (2026-12-28 `FL-01` s27 裁定 `scripts/judge_seed_e2.py score`): `n_items=235`, `decided=213` (`boundary=22`), `kept_decided=75` (`same_event=67`, `other=8`, `kept_other_rate=10.67%`, **`kept_other_wilson_upper=0.1966 <= 0.25`**), `removed_dist={other: 138}` (**`same_event_loss_rate=0.0% [0/67] <= 0.05`**) → **`verdict: pass`**。`LEDGER_SEED_E2` を `final` 確定。

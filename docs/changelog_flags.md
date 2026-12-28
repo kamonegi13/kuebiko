@@ -259,3 +259,4 @@
   | (12-28) `EVENTNEWS_UNKNOWNS_STATED=gate` 有効化 (IN-02 / V01、保存 60 件監査 0/23 誤爆で合格、21 日観察 `decide_by: 2027-01-18`)。`SUMMARY_TTP_AXIS_FILTER=shadow` (IS-01、V12 40/40 誤除外 0)・`TITLE_SYSTEM=1` (IS-07、V16 100/100 合格) とあわせて本番配備 | 各旗を `0` に戻して `scripts/deploy_app.sh` |
   | (12-28) `DEDUP_VICTIM_CONFLICT=1` 有効化 (AN-01、過去 30 日 `content_dedup` 被害組織食い違い 41 件から 30 件を二重盲検し別事象 29/30 = 96.7% >= 80%・κ=1.00 で合格) | `DEDUP_VICTIM_CONFLICT=off` |
   | (12-28) `SUMMARY_TRIM_BOUNDARY=llm_digest,deep_dive_select,pair,detect_cluster_claim` 導入 (IS-05、V15 決定論合格分のみ文末切り + `prompts/synthesis/` 題上限 200 字化。`event_kind` は V15t -2.0pt 不合格のため除外、`decide_by: 2027-01-18`) | `SUMMARY_TRIM_BOUNDARY=none` |
+  | (12-28) `LEDGER_SEED_E2` を `final` 確定 (FL-01: s27 記録 235 件を Opus 2 回独立裁定、`kept_other_wilson_upper=0.1966 <= 0.25`・`same_event_loss=0.0% [0/67] <= 5%` で合格) | `.env` に `LEDGER_SEED_E2=0` |

@@ -32,7 +32,7 @@
 | JB-04 | 見送り・内部の失敗・段の失敗が「成功」になる | HIGH・M | M2 |  | [jobs](jobs.md) (済: 0da91f46..0c74992f; 配備済 2026-12-28) |
 | JB-05 | goldset の週次評価が 30 分の打ち切りで終わらない | MEDIUM・M | M2、M3 |  | [jobs](jobs.md) (済: 490bf616, 533a3711, 配備済 2026-12-28) |
 | JB-06 | URL の正規化が断片を落とし、GCP の速報が全部「既読」になる | HIGH・S | なし (所見は M3) |  | [jobs](jobs.md) (済: 98822689, DB feeds v97, 配備済 2026-12-27) |
-| JB-07 | Qualys の記事の URL がカテゴリの頁になる | MEDIUM・S | なし |  | [jobs](jobs.md) (済: 57d9e13e, 配備済 2026-12-27; 次毎時確認待ち) |
+| JB-07 | Qualys の記事の URL がカテゴリの頁になる | MEDIUM・S | なし |  | [jobs](jobs.md) (完了: 57d9e13e, 非 `/category/` 9 行増加確認 2026-12-28) |
 | JB-08 | 30 日成果ゼロの 21 ソースが「OK」に見える | MEDIUM・M | M3、JB-06、JB-07 | 要 | [jobs](jobs.md) |
 | JB-09 | 古い URL・名前の健全性の行が消えない | LOW・S | なし |  | [jobs](jobs.md) (済: d2226c03; 配備済 2026-12-28) |
 | JB-10 | 遮断された媒体で、被害国の補完・SIR・alert が黙って消える | HIGH・M | なし (所見は M3) | 要 | [jobs](jobs.md) (shadow・表示・短記事保持済: db746687, 98e350d9, a11ee318; 有効化は 4-1, 期日 2027-01-17) |
@@ -49,7 +49,7 @@
 | JB-21 | 停止中の公開の書き出し・配信の失敗が host のログだけにある | LOW・- | host 台帳 HO-12 が持ち主 |  | [jobs](jobs.md) (HO-12 で済: aaae8c5e, 2026-12-28) |
 | JB-22 | ransomware.live の取得失敗が「成功・0 件」になる | MEDIUM・S | M2 |  | [jobs](jobs.md) (済: 04aaefc2; 配備済 2026-12-28) |
 | JB-23 | 消した仕組みの fill-rate の行が残り、週次監査が「沈黙」と出す | LOW・S | なし |  | [jobs](jobs.md) (済: 5bb9ff29, 配備済 2026-12-27) |
-| FL-01 | `LEDGER_SEED_PROBE` が何も切り替えず、E2 が止められない | HIGH・S (修正) と M (測定) | なし。M1 より先に単独で入れる | 要 | [flags](flags.md) (修正・配備済: 8e9f45ed; 測定は 4-3, 期日 2027-01-15) |
+| FL-01 | `LEDGER_SEED_PROBE` が何も切り替えず、E2 が止められない | HIGH・S (修正) と M (測定) | なし。M1 より先に単独で入れる | 要 | [flags](flags.md) (完了: 8e9f45ed; s27 235 件 Opus 2 回裁定 `kept_other_wilson_upper=0.1966<=0.25`・`same_event_loss=0.0%` 合格、`LEDGER_SEED_E2` final 確定 2026-12-28) |
 | FL-02 | 文書の戻し方 `PIR_DRIVEN_TRIAGE=0` が効かない | HIGH・S (文書) と M (掃除) | テストは M1 と M11 |  | [flags](flags.md) (済: 45e3b482, 8394e5d1) |
 | FL-03 | 52 の旗が container に渡らない | HIGH・M | M1 | 要 | [flags](flags.md) (済: d1cc2c2c, c6a800fa; 配備・確認済 2026-12-28) |
 | FL-04 | 走査器が 4 種類の読み方を見落とす | MEDIUM・M | M1 |  | [flags](flags.md) (済: b5e22629..43c98a4d; `flag_scan.py` 削除・AST 禁止テスト導入済) |
@@ -188,7 +188,7 @@
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
 | IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) (コード配備済: 70444467; 切替は V19 後) |
 | IN-15 | 見出しと要点が、自分の事実の行と矛盾しないかを問う (影) | MEDIUM・S | V20。`src/semantic_gates/`。型: 読み違い |  | [inducement](inducement.md) |
-| IN-16 | 行に、出典の記事の日付を出す | MEDIUM・S | **CT-16 (出典の番号の直し)。先に直さないと誤った日付が出る**。型: I3 |  | [inducement](inducement.md) |
+| IN-16 | 行に、出典の記事の日付を出す | MEDIUM・S | **CT-16 (出典の番号の直し)。先に直さないと誤った日付が出る**。型: I3 |  | [inducement](inducement.md) (完了 `5878c6ee`: V21 第 2 段 119/120 一致・120/120 日付一致合格、`citeDate.ts` + Public/Detail 実装・20/20 確認済 2026-12-28) |
 | IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) |
 | IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) (影配備済: 4fa51a13, `EVENTNEWS_ISOLATED_MEMBER=shadow` 2026-12-28) |
 | IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (V12 軸除去完全合格 0/40 [κ=1.00] → `SUMMARY_TTP_AXIS_FILTER=shadow` 実装 `a6637021`、P6 不要) |

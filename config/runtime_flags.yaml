@@ -910,11 +910,9 @@ flags:
   code_default: '1'
   prod_expected: '1'
   values: 0|1
-  state: judging
-  decide_by: '2027-01-15'
-  evidence_source: shadow_event:ledger_seed_probe_shadow
-  judge_cmd: uv run python scripts/judge_seed_e2.py score
-  decision: 開設時の seed 根拠から E2 (p2<0.15 または cos<0.5 の拡張/過去文脈) を外すスイッチ。問いの記録は常に行い、s27 の記録で judge_seed_e2.py により裁定する
+  state: final
+  decide_by: null
+  decision: 開設時の seed 根拠から E2 (p2<0.15 または cos<0.5 の拡張/過去文脈) を外すスイッチ。2026-12-28 s27 記録 235 件を Opus 2 回独立裁定し kept_other_wilson_upper=0.1966<=0.25・same_event_loss=0.0%<=5% (0/67) で合格・final 確定 (FL-01)
   doc: docs/replay_prereg/seed_filter_combo_1204.md
 - name: LLM_LOCAL_FALLBACK
   code_default: '1'
