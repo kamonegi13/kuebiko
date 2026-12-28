@@ -102,7 +102,7 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
     },
     Step.PIR_SPOTLIGHT: {
         "fabricated_id": "src.spotlight.identifier_check:find_unsupported_identifiers",
-        "wrong_number": Missing("G6: spotlight_number (W-4-2-23)"),
+        "wrong_number": "src.content_gates.generation_checks:spotlight_number_hits",
         "unsupported": "src.spotlight.staged:check_and_render",
         "wrong_subject": NotApplicable("単一 PIR の縦断レポート"),
         "repetition": "src.spotlight.repetition_guard:guard_spotlight_text",

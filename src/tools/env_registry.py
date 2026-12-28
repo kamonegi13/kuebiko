@@ -156,6 +156,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "SNAPSHOT_WARMUP",
         "SOURCES_CONFIG_DB",
         "SOURCE_RELIABILITY_OVERRIDES_DB",
+        "SPOTLIGHT_NUMBER_CHECK",
         "SPOTLIGHT_STAGED_TIMEOUT_SECONDS",
         "SPOTLIGHT_TAIL_V2",
         "STANDING_RESERVE",

@@ -13,6 +13,7 @@ from src.content_gates.generation_checks import (
     SPEC_FOCUS_NUMBER,
     SPEC_FOCUS_REPETITION,
     SPEC_RECAP_IDENTIFIER,
+    SPEC_SPOTLIGHT_NUMBER,
 )
 from src.content_gates.ledger_escalation import SPEC_LEDGER_ESCALATION
 from src.content_gates.spec import CheckSpec
@@ -28,4 +29,5 @@ CHECKS: tuple[CheckSpec, ...] = (
     SPEC_RECAP_IDENTIFIER,
     SPEC_FOCUS_NUMBER,
     SPEC_FOCUS_REPETITION,
+    SPEC_SPOTLIGHT_NUMBER,
 )

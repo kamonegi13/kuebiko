@@ -6,6 +6,7 @@ from src.content_gates.generation_checks import (
     focus_number_hits,
     focus_repetition_hits,
     recap_identifier_hits,
+    spotlight_number_hits,
 )
 
 
@@ -33,3 +34,11 @@ def test_focus_repetition_hits_detects_repeated_sentence() -> None:
     assert hits[0].after is not None
     assert len(hits[0].after) < len(rep)
     assert focus_repetition_hits("通常の簡潔な要点です。") == []
+
+
+def test_spotlight_number_hits_detects_digit_mismatch() -> None:
+    """G6: Spotlight 出力とプロンプトで桁が異なる数値に当たりを返す。"""
+    hits = spotlight_number_hits("影響を受けた組織は 250 社。", "影響を受けた組織は 2500 社。")
+    assert len(hits) == 1
+    assert hits[0].rule == "suspicious_number"
+    assert spotlight_number_hits("影響を受けた組織は 250 社。", "影響は 250 社に及ぶ。") == []

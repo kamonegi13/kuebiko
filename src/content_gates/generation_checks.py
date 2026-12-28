@@ -44,6 +44,18 @@ SPEC_FOCUS_REPETITION = CheckSpec(
     checker="src.content_gates.generation_checks:focus_repetition_hits",
 )
 
+SPEC_SPOTLIGHT_NUMBER = CheckSpec(
+    name="spotlight_number",
+    product="pir_spotlight",
+    fields=("headline", "outlook", "caveats", "unknowns"),
+    failure="wrong_number",
+    compares="Spotlight 出力の数値とプロンプトの数値",
+    action="observe",
+    mode_env="SPOTLIGHT_NUMBER_CHECK",
+    where="src.spotlight.generator:generate_spotlight",
+    checker="src.content_gates.generation_checks:spotlight_number_hits",
+)
+
 
 def recap_identifier_hits(
     point_text: str,
@@ -103,5 +115,23 @@ def focus_repetition_hits(text: str) -> list[CheckHit]:
             detail=(
                 f"count={match.count} chars={match.sentence_chars} len={len(text)}->{len(after)}"
             ),
+        )
+    ]
+
+
+def spotlight_number_hits(prompt: str, generated_text: str) -> list[CheckHit]:
+    """G6: Spotlight 出力に含まれる数値のうちプロンプトに無い疑わしいものを検出する。"""
+    if not generated_text:
+        return []
+    flags = find_suspicious_numbers(prompt, generated_text)
+    if not flags:
+        return []
+    return [
+        CheckHit(
+            field_name="generated_text",
+            rule="suspicious_number",
+            before=generated_text,
+            after=None,
+            detail=f"n={len(flags)} first={flags[0].broken[:30]}",
         )
     ]

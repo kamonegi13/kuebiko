@@ -563,6 +563,26 @@ async def generate_spotlight(
                         pir_id=pir.id,
                         values=[i.raw for i in soft][:10],
                     )
+                # AN-13 G6: Spotlight 出力の数値検査 (SPOTLIGHT_NUMBER_CHECK=shadow)
+                from src.content_gates.generation_checks import (
+                    SPEC_SPOTLIGHT_NUMBER,
+                    spotlight_number_hits,
+                )
+                from src.content_gates.record import record_failure, record_hits
+                from src.content_gates.spec import check_mode
+
+                _sn_mode = check_mode(SPEC_SPOTLIGHT_NUMBER)
+                if _sn_mode != "0" and generated_text:
+                    try:
+                        _sn_hits = spotlight_number_hits(prompt, generated_text)
+                        record_hits(
+                            SPEC_SPOTLIGHT_NUMBER,
+                            pir.id,
+                            _sn_hits,
+                            applied=_sn_mode == "1",
+                        )
+                    except Exception as _exc:  # noqa: BLE001 — M13
+                        record_failure(SPEC_SPOTLIGHT_NUMBER, _exc)
                 unsupported = find_unsupported_identifiers(
                     generated_text, prompt, kinds=STRICT_KINDS
                 )
