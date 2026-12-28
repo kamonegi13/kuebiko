@@ -50,7 +50,7 @@ class ReplayStep:
 
 
 _PROMPT_HEADER_RE = re.compile(
-    r"^\[(\d+)\] \*\*(.+?)\*\* \(([^)]*)\)(?: \[([^\]]*)\])?$",
+    r"^\[(\d+)\] \*\*(.+)\*\* \((.+), (\d{4}-\d{2}-\d{2} \d{2}:\d{2})\)$",
     re.M,
 )
 
@@ -69,15 +69,15 @@ def _parse_ts(raw: Any) -> datetime:
 
 
 def parse_members_from_prompt(prompt_text: str) -> list[MemberArticle]:
-    """保存済み ``prompt_text`` の ``[N] **title** (source)`` 節からメンバーを復元する。"""
+    """保存済み ``prompt_text`` の ``[N] **title** (source, YYYY-MM-DD HH:MM)`` 節から復元する。"""
     body_section = prompt_text.split("\n## 識別子カタログ", 1)[0]
     headers = list(_PROMPT_HEADER_RE.finditer(body_section))
     members: list[MemberArticle] = []
     for idx, m in enumerate(headers):
         end = headers[idx + 1].start() if idx + 1 < len(headers) else len(body_section)
         num = m.group(1)
-        title = m.group(2).strip()
-        feed_title = m.group(3).strip()
+        title = m.group(2)
+        feed_title = m.group(3)
         ts = _parse_ts(m.group(4))
         content = body_section[m.end() : end].strip()
         members.append(
