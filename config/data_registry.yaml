@@ -1,4 +1,3 @@
-# 保存物の台帳 (M10 / W-2-2-01)。全テーブルの書き手・読み手・保持期間の SSoT。
 tables:
   access_audit:
     purpose: prod
@@ -185,7 +184,8 @@ tables:
     reader_scope: src
     monitors:
     - src/ui/services/fill_rate_audit.py::METRICS
-    note: 'DA-09: recent_action / recoverability / credential_compromise は評価の材料 (fill-rate 監視対象)'
+    note: 'DA-09: recent_action / recoverability / credential_compromise は評価の材料 (fill-rate
+      監視対象)'
   articles:
     purpose: prod
     disposition: keep
@@ -224,18 +224,6 @@ tables:
     monitors:
     - src/ui/services/fill_rate_sections.py::fetch_duplicate_body_rows
     note: 行は消さない。本文は BODY_PURGE_DAYS (既定 0)
-  axes_backfill_log:
-    purpose: eval
-    disposition: drop_after_export
-    retention:
-      current_days: null
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
   body_ja_chunks:
     purpose: prod
     disposition: keep
@@ -326,19 +314,6 @@ tables:
     reader_scope: monitor
     monitors:
     - src/ui/services/fill_rate_audit.py::METRICS
-  detect_ml_shadow:
-    purpose: shadow
-    disposition: drop_after_export
-    retention:
-      current_days: null
-      days: null
-      column: null
-      purge: none
-    linked_flag: DETECT_ML_PREFILTER
-    writers: []
-    readers: []
-    reader_scope: none
-    note: 最終書込 11-13
   editorial_stance_reviews:
     purpose: prod
     disposition: keep
@@ -655,30 +630,6 @@ tables:
     readers:
     - src/pipeline/geo_rescue_reuse.py::GeoRescueDecisionCache.get
     reader_scope: src
-  geo_rescue_learned_shadow:
-    purpose: shadow
-    disposition: drop_after_export
-    retention:
-      current_days: 180
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
-  geo_rescue_shadow:
-    purpose: shadow
-    disposition: drop_after_export
-    retention:
-      current_days: 180
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
   grok_fetch_attempts:
     purpose: prod
     disposition: keep
@@ -713,18 +664,6 @@ tables:
     - src/storage/repo_findings.py::FindingsMixin.get_finding
     reader_scope: src
     note: M3 健全性の所見 (解消から 90 日で purge_old_resolved_findings)
-  intent_backfill_log:
-    purpose: eval
-    disposition: drop_after_export
-    retention:
-      current_days: null
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
   job_last_run:
     purpose: prod
     disposition: keep
@@ -866,18 +805,6 @@ tables:
     - src/storage/repo_org_identity.py::OrgIdentityMixin.get_org_identity_logits
     - src/storage/repo_org_identity.py::OrgIdentityMixin.list_org_identity_same_pairs
     reader_scope: src
-  pair_judge_v2_shadow:
-    purpose: shadow
-    disposition: drop_after_export
-    retention:
-      current_days: 180
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
   pir_llm_judgments:
     purpose: prod
     disposition: keep
@@ -926,19 +853,6 @@ tables:
     - src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.summarize_routing_v2_shadow
     - src/storage/repo_routing_v2_shadow.py::RoutingV2ShadowMixin.list_routing_v2_shadow_changed
     reader_scope: src
-  rss_carryover:
-    purpose: shadow
-    disposition: drop_after_export
-    retention:
-      current_days: null
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
-    note: writer は f472827a で削除済
   run_logs:
     purpose: prod
     disposition: keep
@@ -1006,18 +920,6 @@ tables:
     reader_scope: src
     monitors:
     - src/ui/services/fill_rate_audit.py::METRICS
-  severity_c_shadow:
-    purpose: shadow
-    disposition: drop_after_export
-    retention:
-      current_days: 180
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
   shadow_events:
     purpose: shadow
     disposition: keep
@@ -1242,18 +1144,6 @@ tables:
     - src/storage/repo_triage_rejections.py::TriageRejectionsMixin.list_triage_rejections
     - src/storage/repo_triage_rejections.py::TriageRejectionsMixin.count_triage_rejections_by_feed
     reader_scope: src
-  triage_shadow:
-    purpose: shadow
-    disposition: drop_after_export
-    retention:
-      current_days: 180
-      days: null
-      column: null
-      purge: none
-    linked_flag: null
-    writers: []
-    readers: []
-    reader_scope: none
   tuning_evals:
     purpose: eval
     disposition: keep
