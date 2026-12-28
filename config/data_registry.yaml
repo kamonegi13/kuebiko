@@ -1307,6 +1307,12 @@ tables:
 backups:
   _backup_actor_fp_entities_20261219:
     expires: 2027-02-17
+  _backup_article_entities_ct05:
+    expires: '2027-02-26'
+  _backup_articles_ct05:
+    expires: '2027-02-26'
+  _backup_articles_ct12:
+    expires: '2027-02-26'
   _backup_body_ja_ct15:
     expires: '2027-02-25'
   _backup_decision_mismatch_20261227:

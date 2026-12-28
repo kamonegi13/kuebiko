@@ -2043,6 +2043,11 @@
       "order": true,
       "value": true
     },
+    "source_health_class": {
+      "label": true,
+      "order": true,
+      "value": true
+    },
     "source_tier": {
       "label": true,
       "order": true,
