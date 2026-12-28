@@ -136,7 +136,7 @@
 | LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) (済: a5879f33) |
 | LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) (手順1-4済: 4d39e8ff, e39c2cfd, 590724b5; 手順5 Ollama 掃除は利用者待ち) |
 | LM-13 | 来歴を残す 1 か所が無い | MEDIUM・M | なし |  | [models](models.md) (済: 87dc4f9b, 9bcbd554, 2142cf73, d8e73552; 配備済 2026-12-28) |
-| AN-01 | 投稿直前の重複判定と群化が食い違う | HIGH・M | M9, M1 | 要 | [analysis](analysis.md) (影配備済: 6d806a38; 読了待ち W-3-5-07) |
+| AN-01 | 投稿直前の重複判定と群化が食い違う | HIGH・M | M9, M1 | 要 | [analysis](analysis.md) (完了 `2bb3a1e0`: 過去 30 日 41 件から 30 件二重盲検で別事象 29/30=96.7%・κ=1.00 合格、`DEDUP_VICTIM_CONFLICT=1` 有効化 2026-12-28) |
 | AN-02 | pair probe が解除した組を群化が同じアイテムにする | LOW・対応なし | なし |  | [analysis](analysis.md) |
 | AN-03 | 群化が共有の CVE や委託先で別の被害者を束ねる | LOW・対応なし (測定は完了) | なし |  | [analysis](analysis.md) |
 | AN-04 | 同じ出来事が 2 回通知される | MEDIUM・M | AN-01 |  | [analysis](analysis.md) (影配備済: dc712073; 14 日観察待ち) |
@@ -174,7 +174,7 @@
 | CT-15 | 同じ語を延々とくり返す訳文が保存され、表示される | MEDIUM・S | なし |  | [content](content.md) (済: a726cc11, 移行済 2026-12-27) |
 | CT-16 | 事象ニュースの出典番号が、別の記事を指す | HIGH・S | なし (DA-11 と同じ関数を触る。同じ配備にする)。IN-16 と IN-18 の前提 | 要 | [content](content.md) (済: 4f7d26d3/8a478a4b/843cefa7, V21 第1段 100% 合格・4,836 版移行済 2026-12-27) |
 | IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (済: 00d8bed6, 配備済 2026-12-27; 1 日後確認待ち) |
-| IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) (V01: 腕 C は maxItems=5 ありでも unknowns[0] 暴走 3/16 のため gate へ降格・60 件監査 0/23 FP 合格・`EVENTNEWS_UNKNOWNS_STATED=gate` 実装済 `d55cdf37` 2026-12-28) |
+| IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) (完了 `89b50534`: V01 腕 C は暴走 3/16 のため gate へ降格・60 件監査 0/23 FP 合格・`EVENTNEWS_UNKNOWNS_STATED=gate` 配備済 2026-12-28) |
 | IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) (V03 合格 2026-12-28: 誤日付 0/35 [κ=0.86] → `CT-03` 候補化・`IN-03` 不要) |
 | IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
 | IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) (コード配備済: eaea67f6, df228035; 切替は V05 後) |
@@ -195,7 +195,7 @@
 | IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (手順1・3・4済: c671c5eb, 配備済 2026-12-27; 分割は 4-12) |
 | IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) (手順 1 `select_excerpt` 済: `3d7e1eb5` 2026-12-28; V02 再生実行中) |
 | IS-04 | triage・判断分類・PIR 判定の先頭切り | MEDIUM・S | IS-03　型: I4 |  | [inducement_steps](inducement_steps.md) |
-| IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) (V15 決定論合格 0.0%・V15t `event_kind` 不合格 -2.0pt 除外 2026-12-28) |
+| IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) (完了 `b76effc4`: V15 決定論合格分 `llm_digest,deep_dive_select,pair,detect_cluster_claim` + synthesis 題 200 字化、V15t 不合格の `event_kind` 除外 2026-12-28) |
 | IS-06 | 途中で切れた構造化出力を黙って使う | MEDIUM・S | M8　型: I9 |  | [inducement_steps](inducement_steps.md) (済: 339906d8, 配備済 2026-12-28; 7 日後確認) |
 | IS-07 | 見出し翻訳の入力が教師と違う | MEDIUM・S | replay　型: I8 |  | [inducement_steps](inducement_steps.md) (V16 合格 2026-12-28: 悪化-改善 -2/+1/0 ≤ +2 → `TITLE_SYSTEM=1` 実装 `a6637021`) |
 | IS-08 | 呼び手の無い「IOC を補わせる」prompt | LOW・S | なし (LM-07 と同じ束) |  | [inducement_steps](inducement_steps.md) (済: 55231071; 配備済 2026-12-28) |
