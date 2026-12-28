@@ -324,3 +324,94 @@ async def test_recovery_passes_scheduled_for(
     assert kwargs["source"] == "recovery"
     # 2026-12-27 19:30 JST = 2026-12-27 10:30 UTC
     assert kwargs["scheduled_for"] == datetime(2026, 12, 27, 10, 30, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_superseded_brief_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """夕版は次の朝版の予定時刻を過ぎていれば起動せず superseded を 1 回だけ記録する (JB-03)。"""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from src.scheduler import job_recovery as jr
+    from src.storage.run_history import RunHistoryRepository, RunRecord
+
+    db = tmp_path / "rec_superseded.db"
+    repo = RunHistoryRepository(db_path=db)
+    # 2026-12-28 08:00 JST (2026-12-27 23:00 UTC): 06:30 の朝版を過ぎた後
+    fixed_now = datetime(2026, 12, 27, 23, 0, tzinfo=UTC)
+    old_ok = fixed_now - timedelta(hours=36)
+    rid = repo.start_run(RunRecord(started_at=old_ok, pipeline="evening-brief", dry_run=False))
+    repo.finish_run(
+        rid,
+        finished_at=old_ok,
+        status="succeeded",
+        total_fetched=1,
+        summarized=1,
+        posted=1,
+        error_count=0,
+    )
+
+    morning = JobDef(
+        id="morning-brief",
+        kind="pipeline",
+        title="朝ブリーフ",
+        description="morning",
+        schedule_type="cron",
+        hour=6,
+        minute=30,
+    )
+    evening = JobDef(
+        id="evening-brief",
+        kind="pipeline",
+        title="夕ブリーフ",
+        description="evening",
+        schedule_type="cron",
+        hour=19,
+        minute=30,
+    )
+
+    class _FixedDT(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> _FixedDT:
+            dt = fixed_now if tz is UTC else fixed_now.astimezone(tz)  # type: ignore[arg-type]
+            return cls.fromtimestamp(dt.timestamp(), tz=dt.tzinfo)
+
+    monkeypatch.setattr(jr, "datetime", _FixedDT)
+    monkeypatch.setattr(jr, "load_jobs", lambda: [morning, evening])
+    monkeypatch.setattr(jr, "_attempts", {})
+    monkeypatch.setattr(jr, "_notify", AsyncMock())
+    monkeypatch.setattr(jr, "is_running", lambda _jid: False)
+
+    sched = MagicMock()
+    sched.next_run_at.return_value = fixed_now + timedelta(hours=11)
+
+    decisions = await jr.run_job_recovery(sched, db)
+    sched.trigger_now.assert_not_called()
+    by_id = {d.job_id: d for d in decisions}
+    assert by_id["evening-brief"].action == "skip"
+    assert "superseded" in by_id["evening-brief"].reason
+
+    # job_last_run に outcome=skipped, reason=superseded が記録され、2 回目は重複書き込みしない
+    with repo._connect() as conn:  # noqa: SLF001
+        row = conn.execute(
+            "SELECT status, outcome, reason, detail FROM job_last_run"
+            " WHERE job_id = 'evening-brief'"
+        ).fetchone()
+        assert row is not None
+        assert row["status"] == "succeeded"
+        assert row["outcome"] == "skipped"
+        assert row["reason"] == "superseded"
+        assert "2026-12-27T10:30:00+00:00" in str(row["detail"])
+        before_log = int(
+            conn.execute(
+                "SELECT COUNT(*) AS n FROM job_run_log WHERE job_id = 'evening-brief'"
+            ).fetchone()["n"]
+        )
+
+    await jr.run_job_recovery(sched, db)
+    with repo._connect() as conn:  # noqa: SLF001
+        after_log = int(
+            conn.execute(
+                "SELECT COUNT(*) AS n FROM job_run_log WHERE job_id = 'evening-brief'"
+            ).fetchone()["n"]
+        )
+    assert after_log == before_log

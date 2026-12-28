@@ -126,6 +126,61 @@ def last_scheduled_fire(
     return None
 
 
+_BRIEF_COUNTERPART: dict[str, str] = {
+    "evening-brief": "morning-brief",
+    "morning-brief": "evening-brief",
+}
+
+
+def is_superseded_brief(job: JobDef, jobs: list[JobDef], *, now: datetime) -> datetime | None:
+    """次の版 (夕なら朝、朝なら夕) の予定時刻が過ぎていれば追い越された予定時刻を返す (JB-03)。"""
+    other_id = _BRIEF_COUNTERPART.get(job.id)
+    if other_id is None:
+        return None
+    slot = last_scheduled_fire(job, now)
+    if slot is None:
+        return None
+    other = next((j for j in jobs if j.id == other_id and j.enabled), None)
+    if other is None:
+        return None
+    other_fire = last_scheduled_fire(other, now)
+    if other_fire is not None and other_fire > slot:
+        return slot
+    return None
+
+
+def _record_superseded_once(db_path: Any, job_id: str, slot: datetime) -> bool:
+    """直近の記録が同じ予定時刻の superseded でなければ記録する。書いたら True。"""
+    from src.scheduler.job_outcome import JobOutcome
+    from src.storage.db_backend import connect
+    from src.storage.run_history import RunHistoryRepository
+
+    detail = f"superseded slot={slot.isoformat()}"
+    conn = connect(db_path)
+    try:
+        if isinstance(conn, sqlite3.Connection):
+            conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT outcome, detail FROM job_last_run WHERE job_id = ?",
+            (job_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if (
+        row is not None
+        and str(row["outcome"] or "") == "skipped"
+        and str(row["detail"] or "") == detail
+    ):
+        return False
+    RunHistoryRepository(db_path=db_path).record_job_run(
+        job_id,
+        status="succeeded",
+        detail=detail,
+        outcome=JobOutcome("skipped", reason="superseded"),
+    )
+    return True
+
+
 def job_cadence(job: JobDef) -> Cadence | None:
     """回復対象の周期区分。cron 以外 (interval=自己回復 / reactive) は None。"""
     if job.schedule_type != "cron" or job.hour is None:
@@ -360,6 +415,25 @@ async def run_job_recovery(scheduler: Any, db_path: Any) -> list[RecoveryDecisio
         decisions.append(d)
 
         if d.action == "retry":
+            superseded_slot = is_superseded_brief(job, jobs, now=now)
+            if superseded_slot is not None:
+                decisions[-1] = RecoveryDecision(
+                    job.id, "skip", f"superseded ({superseded_slot.isoformat()})"
+                )
+                try:
+                    wrote = _record_superseded_once(db_path, job.id, superseded_slot)
+                except Exception as e:  # noqa: BLE001 — 記録失敗で watchdog を止めない
+                    _log.warning(
+                        "job_recovery_superseded_record_failed", job_id=job.id, error=str(e)
+                    )
+                    wrote = False
+                if wrote:
+                    _log.info(
+                        "job_recovery_superseded_skipped",
+                        job_id=job.id,
+                        slot=superseded_slot.isoformat(),
+                    )
+                continue
             scheduled_for = last_scheduled_fire(job, now) if job.kind == "pipeline" else None
             try:
                 if scheduled_for is not None:
