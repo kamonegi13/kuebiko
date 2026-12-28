@@ -1227,6 +1227,8 @@ backups:
     expires: 2027-01-31
   _backup_stale_versions_20261227:
     expires: '2027-02-25'
+  _backup_status_synthesis_ct01:
+    expires: '2027-01-27'
   _backup_subject_actor_fp_20261219:
     expires: 2027-02-17
   _backup_thin_entities_20261120:
@@ -1235,6 +1237,8 @@ backups:
     expires: 2027-01-31
   _backup_unsafe_url_requeue_20261120:
     expires: 2027-01-31
+  _backup_victim_country_fill_20261228_060430:
+    expires: '2027-01-27'
   _backup_victim_org_non_incident_20261220:
     expires: 2027-02-18
   _bak_actor_proposals_1119:
