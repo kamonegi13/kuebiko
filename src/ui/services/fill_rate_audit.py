@@ -192,6 +192,28 @@ METRICS: tuple[FillMetric, ...] = (
         None,
     ),
     FillMetric(
+        # DA-09: 学習済み出力の形を保ち評価の材料として充足率を監視する 3 軸
+        "sev_recent_action",
+        "深刻度軸 recent_action",
+        "EXISTS (SELECT 1 FROM article_severity_axes x WHERE x.article_id = a.article_id"
+        " AND x.recent_action IS NOT NULL)",
+        None,
+    ),
+    FillMetric(
+        "sev_recoverability",
+        "深刻度軸 recoverability",
+        "EXISTS (SELECT 1 FROM article_severity_axes x WHERE x.article_id = a.article_id"
+        " AND x.recoverability IS NOT NULL)",
+        None,
+    ),
+    FillMetric(
+        "sev_credential_compromise",
+        "深刻度軸 credential_compromise",
+        "EXISTS (SELECT 1 FROM article_severity_axes x WHERE x.article_id = a.article_id"
+        " AND x.credential_compromise IS NOT NULL)",
+        None,
+    ),
+    FillMetric(
         # 重要度の再設計の記録 (2026-10-03、記録のみ)。2026-10-04 に深刻度の軸の有無を
         # 問わず投稿済み全件を対象化 (「日本との関係」フィルタの母数)。軸は無くても
         # jp/relevant は計算できるため上限は posted 全件 (= severity_axes の充足率に
