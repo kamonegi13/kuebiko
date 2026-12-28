@@ -54,6 +54,7 @@ def check_surfaces(
         DEFAULT_DATA_DIR,
         STALE_HOURS,
         _age_hours,
+        check_deploy_stale,
     )
 
     root = data_dir if data_dir is not None else DEFAULT_DATA_DIR
@@ -82,6 +83,9 @@ def check_surfaces(
                 detail={"age_hours": round(deploy_age, 1)},
             )
         )
+
+    # 1b. site.deploy_stale:<side> (HO-12: 面ごとの配信成功印)
+    findings.extend(check_deploy_stale(root, now))
 
     # 2. surfaces.unreachable / surfaces.probe_broken (job_last_run の public-reachability)
     with repo._connect() as conn:  # noqa: SLF001

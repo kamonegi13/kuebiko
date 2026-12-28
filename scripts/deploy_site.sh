@@ -33,6 +33,9 @@ if [ "${KUEBIKO_SCHEDULED_MIRROR:-0}" = "1" ] && [ "$(( 10#$(date +%H) % 3 ))" !
   exit 0
 fi
 
+_log() { echo "$(date '+%F %T') $*"; }
+_err() { echo "$(date '+%F %T') $*" >&2; }
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # 組み立て (build_public_site.sh は OPERATOR_ORIGIN を要する) より前に .env を読む
 set -a && [ -f "$ROOT/.env" ] && . "$ROOT/.env"; set +a
@@ -42,7 +45,7 @@ LOCK="$ROOT/data/.deploy_site.lock"
 # shellcheck source=lib/deploy_lock.sh
 . "$ROOT/scripts/lib/deploy_lock.sh"
 # 古いロック (持ち主の pid が死んでいる / 2 時間超) は奪う。残留で配信が止まり続けるのを防ぐ。
-acquire_lock "$LOCK" 2400 10 || { echo "配信のロックを取れませんでした ($LOCK)" >&2; exit 1; }
+acquire_lock "$LOCK" 2400 10 || { _err "配信のロックを取れませんでした ($LOCK)"; exit 1; }
 trap 'release_lock "$LOCK"' EXIT
 PUBLIC_DIST="$ROOT/data/public_site_dist"
 MIRROR_DIST="$ROOT/data/mirror_dist"
@@ -65,17 +68,17 @@ case "$SIDE" in
     bash "$ROOT/scripts/build_mirror.sh" >/dev/null
     ;;
   *)
-    echo "使い方: $0 public|mirror [--force]" >&2
+    _err "使い方: $0 public|mirror [--force]"
     exit 1
     ;;
 esac
 
 [ -d "$PUBLIC_DIST" ] || {
-  echo "公開サイトの配信物がありません ($PUBLIC_DIST)。先に scripts/build_public_site.sh を実行してください" >&2
+  _err "公開サイトの配信物がありません ($PUBLIC_DIST)。先に scripts/build_public_site.sh を実行してください"
   exit 1
 }
 [ -d "$MIRROR_DIST" ] || {
-  echo "アドバンスドの配信物がありません ($MIRROR_DIST)。先に scripts/build_mirror.sh を実行してください" >&2
+  _err "アドバンスドの配信物がありません ($MIRROR_DIST)。先に scripts/build_mirror.sh を実行してください"
   exit 1
 }
 
@@ -113,16 +116,18 @@ REDIRECTS
 # 4) ファイル数の上限 (Pages は 1 デプロイ 20,000 ファイルまで)。
 FILE_COUNT="$(cd "$COMBINED" && find . -type f | wc -l | tr -d ' ')"
 if [ "$FILE_COUNT" -ge "$MAX_FILES" ]; then
-  echo "配信物が ${FILE_COUNT} ファイル (上限 ${MAX_FILES}) に達しています。配信しません" >&2
+  _err "配信物が ${FILE_COUNT} ファイル (上限 ${MAX_FILES}) に達しています。配信しません"
   exit 1
 fi
 
 # 5) 変更なしなら配信しない (公開サイト・アドバンスドのどちらも変わっていなければ
 #    combined のハッシュも変わらない)。
+SIDE_OK_STAMP="$ROOT/data/deploy_site_last_ok.${SIDE}.json"
 DIGEST="$(cd "$COMBINED" && find . -type f -print0 | sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)"
 if [ "${1:-}" != "--force" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$DIGEST" ]; then
-  echo "変更なし (sha256 ${DIGEST:0:12}) — 配信しない"
+  _log "変更なし (sha256 ${DIGEST:0:12}) — 配信しない"
   write_success_stamp "$OK_STAMP" "$SIDE" "$DIGEST" unchanged "$WRANGLER_VERSION"
+  write_success_stamp "$SIDE_OK_STAMP" "$SIDE" "$DIGEST" unchanged "$WRANGLER_VERSION"
   exit 0
 fi
 
@@ -136,10 +141,11 @@ run_with_timeout "$WRANGLER_TIMEOUT" "Deployment complete" \
   --project-name "$CLOUDFLARE_PAGES_PROJECT" \
   --branch main \
   --commit-dirty=true || {
-  echo "wrangler が失敗または ${WRANGLER_TIMEOUT} 秒の上限を超えました。成功の印は書きません" >&2
+  _err "wrangler が失敗または ${WRANGLER_TIMEOUT} 秒の上限を超えました。成功の印は書きません"
   exit 1
 }
 
 echo "$DIGEST" > "$STAMP"
 write_success_stamp "$OK_STAMP" "$SIDE" "$DIGEST" deployed "$WRANGLER_VERSION"
-echo "配信しました (${FILE_COUNT} ファイル, sha256 ${DIGEST:0:12})"
+write_success_stamp "$SIDE_OK_STAMP" "$SIDE" "$DIGEST" deployed "$WRANGLER_VERSION"
+_log "配信しました (${FILE_COUNT} ファイル, sha256 ${DIGEST:0:12})"
