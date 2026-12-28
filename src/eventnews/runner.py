@@ -19,8 +19,10 @@ from typing import Any
 
 import numpy as np
 
+from src.content_gates.event_supersede import DatedText
 from src.eventnews import (
     anchored_generator,
+    content_checks,
     coverage,
     discrepancy_check,
     grouping,
@@ -432,8 +434,10 @@ async def _generate_version(
         #    落とすのは転記した行だけで、残りは自分の言葉で書かれた要約なので出せる。
         #    **全部落ちたときだけ版を書かない** (空の本文は出せない)。
         texts = dict(enumerate(quantities.supporting_texts(selected), start=1))
+        dated = [DatedText(i, m.anchor_ts, texts[i]) for i, m in enumerate(selected, 1)]
         catalog = identifier_gate.build_member_catalog(selected)
         hints = _rewrite_hints(gate, bodies, texts, item.snapshot.item_id, catalog)
+        hints.extend(content_checks.before_rewrite(gate, dated, item.snapshot.item_id))
         rejected_json = draft.model_dump_json() if hints else None  # DPO の rejected 側
         if hints:
             with capture_sent() as retry_captured:
@@ -467,6 +471,7 @@ async def _generate_version(
                 )
                 return None, None
             gate = _drop_unsupported_lines(gate, texts, item.snapshot.item_id)
+            gate = content_checks.after_rewrite(gate, dated, item.snapshot.item_id)
             still = identifier_gate.missing_important_identifiers(gate.draft, catalog)
             if still:
                 # 書き直しても残った分は観測のみ (該当識別子が本当に別件のこともある)
@@ -488,6 +493,7 @@ async def _generate_version(
                 input_data=lambda: _generation_input_data(item, selected, 0, _prompt_version()),
             )
         return None, None
+    gate = content_checks.apply_caveat_asof_gate(gate, dated, item.snapshot.item_id)
     if eventnews_split_discrepancy_on():
         if not discrepancy_check.should_check(selected):
             _log.info(

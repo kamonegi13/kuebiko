@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from src.content_gates.article_fields import SPEC_OMISSION_REMARK, SPEC_TITLE_LOOP
+from src.content_gates.event_supersede import SPEC_CAVEAT_ASOF, SPEC_COUNT_SUPERSEDE
 from src.content_gates.spec import CheckSpec
 
 CHECKS: tuple[CheckSpec, ...] = (
     SPEC_TITLE_LOOP,
     SPEC_OMISSION_REMARK,
+    SPEC_COUNT_SUPERSEDE,
+    SPEC_CAVEAT_ASOF,
 )
