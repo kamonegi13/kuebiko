@@ -862,6 +862,16 @@ flags:
   doc: docs/design/local_kb_world_knowledge/03_detail_schema_and_ingest.md
   evidence_source: replay_prereg:kb_v01_resolver
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V01'
+- name: KB_PROMPT_FACT_CARD_STEPS
+  code_default: ''
+  prod_expected: ''
+  values: csv
+  state: 'off'
+  decide_by: '2027-02-28'
+  decision: Stage 2 最小事実カード (KBContextCard) を注入する step 名の CSV (KB-V07m/V08m または KB-V07/V08 合格 step のみ設定)
+  doc: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md
+  evidence_source: replay_prereg:kb_v07m_fact_card
+  judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V07m'
 - name: LATE_BODY_PROMOTE
   code_default: '1'
   prod_expected: '1'

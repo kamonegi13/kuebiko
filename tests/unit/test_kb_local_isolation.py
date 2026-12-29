@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from src.kb.collision import redact_entity_id
+from src.kb.fact_card import render_fact_card, render_fact_card_for_mentions
 from src.kb.models import ResolutionContext
 from src.kb.provenance import record_provenance
 from src.kb.resolver import KnowledgeResolver
@@ -39,6 +40,10 @@ def test_local_override_isolated_from_exports_and_articles(tmp_path: Path) -> No
     assert r_priv.kind == "entity" and r_priv.entity is not None
     assert r_priv.entity.has_local_override is True
     assert redact_entity_id(r_priv.entity.cluster_id) == "local:<redacted>"
+
+    # Stage 2 最小事実カードにも local: エンティティは 1 バイトも出ない (M-a)
+    assert render_fact_card([r_priv]) == ""
+    assert render_fact_card_for_mentions(resolver, orgs=["秘密組織X"]) == ""
 
     # 公開・STIX・ORG_HQ・articles 補完文脈 (allow_local_override=False) では 1 バイトも出ない
     r_pub = resolver.resolve_org("秘密組織X", ctx=ResolutionContext(allow_local_override=False))

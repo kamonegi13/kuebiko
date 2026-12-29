@@ -108,6 +108,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "JUDGMENT_COMPOSER",
         "KB_JAPAN_EVIDENCE",
         "KB_NTA_FALLBACK",
+        "KB_PROMPT_FACT_CARD_STEPS",
         "KUEBIKO_LOCAL_CONFIG_DIR",
         "LATE_BODY_PROMOTE",
         "LEDGER_ESCALATION_EVIDENCE",
