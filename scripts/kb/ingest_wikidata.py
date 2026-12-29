@@ -4,11 +4,12 @@
 特徴:
 - 実行時 Egress ゼロのオフライン一括構築 (個別被害名は一切送信しない)。
 - 本取得の前に `kb_wikidata_sector_map.yaml` 全 QID のライブ英語ラベルを検証 (C1)。
-- Blazegraph 60 秒タイムアウトおよび JOIN 爆発を防ぐ 2 段階取得:
+- Blazegraph 60 秒タイムアウトおよび JOIN 爆発を防ぐ 2 段階・UNION ゼロ取得:
+  Phase 0: 国 QID → ISO-3166-1 alpha-2 表を 1 回だけ取得 (`country_iso_map.json`)
   Phase 1: 型ごとに QID 集合のみ高速取得 (`seed_<qid>.json`)
-  Phase 2: 重複排除した QID を 800 件チャンクの `VALUES ?org` + `UNION` クエリで
-           全属性 (ラベル/別名/P17/P452/P749/P856/P1366/P3225/P576/P159座標) を一括取得
-           (`chunk_<NNNN>.json` へ逐次保存、タイムアウト時は自動半分割リトライ・途中再開可)。
+  Phase 2: 重複排除した QID を 4,000 件チャンクに分割し、UNION・OPTIONAL ゼロの
+           `VALUES ?org` + `VALUES ?p` 4 本 (props / labels / coord / ended) で高速取得
+           (`chunks_<size>/c<NNNN>_<part>.json` へ逐次保存、自動半分割リトライ・途中再開可)。
 
 使い方:
     uv run python scripts/kb/ingest_wikidata.py --verify-only      # QID ライブ検証のみ
@@ -48,24 +49,36 @@ from src.tools.user_agent import bot_user_agent  # noqa: E402
 
 _WDQS_ENDPOINT = "https://query.wikidata.org/sparql"
 _DEFAULT_CACHE_DIR = Path("data/kb/wdqs_cache")
-_SEED_PACE_SECONDS = 2.0
-_CHUNK_PACE_SECONDS = 1.0
-_DEFAULT_CHUNK_SIZE = 1000
+_SEED_PACE_SECONDS = 1.5
+_CHUNK_PACE_SECONDS = 0.5
+_DEFAULT_CHUNK_SIZE = 4000
 _POINT_RE = re.compile(r"Point\(\s*([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)\s*\)")
 
 # 大型クラスは Wikipedia 記事リンク (sitelinks >= 1) 付きまたは日本法人番号 (P3225) 付きに絞る
-_SITELINK_GATED_CLASSES = frozenset({"Q4830453", "Q163740", "Q16917"})
+_SITELINK_GATED_CLASSES = frozenset(
+    {"Q4830453", "Q163740", "Q16917", "Q2085381", "Q11032", "Q1616075"}
+)
+
+_PROP_URI_MAP = {
+    "http://www.wikidata.org/prop/direct/P17": "p17",
+    "http://www.wikidata.org/prop/direct/P452": "p452",
+    "http://www.wikidata.org/prop/direct/P749": "p749",
+    "http://www.wikidata.org/prop/direct/P856": "p856",
+    "http://www.wikidata.org/prop/direct/P1366": "p1366",
+    "http://www.wikidata.org/prop/direct/P3225": "p3225",
+    "http://www.wikidata.org/prop/direct/P576": "p576",
+}
 
 
 class _WDQSTimeoutError(RuntimeError):
-    """WDQS 応答途切れ (HTTP 200 途中 JSON 切断 / 504 / ReadTimeout)。"""
+    """WDQS 応答途切れ (HTTP 200 途中 JSON 切断 / 504 / ReadTimeout / RemoteProtocolError)。"""
 
 
 def _wdqs_query(
     client: httpx.Client,
     sparql: str,
     *,
-    retries: int = 4,
+    retries: int = 3,
 ) -> list[dict[str, Any]]:
     for attempt in range(retries):
         try:
@@ -73,11 +86,11 @@ def _wdqs_query(
                 _WDQS_ENDPOINT,
                 data={"query": sparql},
                 headers={"Accept": "application/sparql-results+json"},
-                timeout=120.0,
+                timeout=90.0,
             )
         except (httpx.ReadTimeout, httpx.ConnectTimeout, httpx.RemoteProtocolError) as exc:
             if attempt < retries - 1:
-                wait = 10.0 * (attempt + 1)
+                wait = 8.0 * (attempt + 1)
                 print(
                     f"  [net {type(exc).__name__}] retry in {wait:.0f}s...",
                     file=sys.stderr,
@@ -91,9 +104,8 @@ def _wdqs_query(
             try:
                 data = resp.json()
             except ValueError as exc:
-                # Blazegraph 60s タイムアウトは HTTP 200 のまま JSON を途中切断する
                 if attempt < retries - 1:
-                    wait = 10.0 * (attempt + 1)
+                    wait = 8.0 * (attempt + 1)
                     print(
                         f"  [truncated JSON] retry in {wait:.0f}s...",
                         file=sys.stderr,
@@ -104,17 +116,21 @@ def _wdqs_query(
                 raise _WDQSTimeoutError("WDQS truncated JSON response") from exc
             return list(data.get("results", {}).get("bindings", []))
 
-        if resp.status_code in (429, 502, 503, 504) and attempt < retries - 1:
-            wait = 65.0 if resp.status_code == 429 else 15.0 * (attempt + 1)
-            print(
-                f"  [HTTP {resp.status_code}] retry in {wait:.0f}s...",
-                file=sys.stderr,
-                flush=True,
-            )
-            time.sleep(wait)
+        if resp.status_code == 429 and attempt < retries - 1:
+            print("  [HTTP 429] backoff 65s...", file=sys.stderr, flush=True)
+            time.sleep(65.0)
             continue
-        if resp.status_code == 504:
-            raise _WDQSTimeoutError("HTTP 504")
+        if resp.status_code in (502, 503, 504):
+            if attempt < retries - 1:
+                wait = 12.0 * (attempt + 1)
+                print(
+                    f"  [HTTP {resp.status_code}] retry in {wait:.0f}s...",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(wait)
+                continue
+            raise _WDQSTimeoutError(f"HTTP {resp.status_code}")
         resp.raise_for_status()
     return []
 
@@ -138,23 +154,49 @@ SELECT ?item ?label WHERE {{
     return out
 
 
-def _cached_fetch(
+def _cached_json(
     cache_path: Path,
     fetcher: Any,
     *,
     refresh: bool,
     pace: float,
-) -> list[Any]:
+) -> Any:
     if cache_path.exists() and not refresh:
-        return list(json.loads(cache_path.read_text(encoding="utf-8")))
-    rows = list(fetcher())
+        return json.loads(cache_path.read_text(encoding="utf-8"))
+    data = fetcher()
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = cache_path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tmp.replace(cache_path)
     if pace > 0:
         time.sleep(pace)
-    return rows
+    return data
+
+
+def _fetch_country_iso_map(
+    client: httpx.Client,
+    cache_dir: Path,
+    *,
+    refresh: bool,
+) -> dict[str, str]:
+    def _go() -> dict[str, str]:
+        rows = _wdqs_query(client, "SELECT ?c ?iso WHERE { ?c wdt:P297 ?iso . }")
+        out: dict[str, str] = {}
+        for r in rows:
+            q = extract_qid(str(r["c"]["value"]))
+            iso = str(r["iso"]["value"]).strip().upper()
+            if q and len(iso) == 2:
+                out[q] = iso
+        return out
+
+    return dict(
+        _cached_json(
+            cache_dir / "country_iso_map.json",
+            _go,
+            refresh=refresh,
+            pace=_CHUNK_PACE_SECONDS,
+        )
+    )
 
 
 def _fetch_seed_qids_for_type(
@@ -164,7 +206,6 @@ def _fetch_seed_qids_for_type(
     *,
     refresh: bool,
 ) -> list[str]:
-    """Phase 1: 指定型 QID に属する著名組織の QID リストを取得する。"""
     if type_qid in _SITELINK_GATED_CLASSES:
         q_sl = f"""
 SELECT DISTINCT ?org WHERE {{
@@ -172,7 +213,7 @@ SELECT DISTINCT ?org WHERE {{
   FILTER(?sl >= 1)
 }}
 """
-        sl_rows = _cached_fetch(
+        sl_rows = _cached_json(
             cache_dir / f"seed_{type_qid}_sl.json",
             lambda: [
                 q
@@ -182,13 +223,12 @@ SELECT DISTINCT ?org WHERE {{
             refresh=refresh,
             pace=_SEED_PACE_SECONDS,
         )
-        # 日本法人 (P3225 あり) は sitelinks=0 でも網羅する
         q_jp = f"""
 SELECT DISTINCT ?org WHERE {{
   ?org wdt:P31 wd:{type_qid} ; wdt:P3225 ?corp .
 }}
 """
-        jp_rows = _cached_fetch(
+        jp_rows = _cached_json(
             cache_dir / f"seed_{type_qid}_p3225.json",
             lambda: [
                 q
@@ -205,7 +245,7 @@ SELECT DISTINCT ?org WHERE {{
   ?org wdt:P31 wd:{type_qid} ; wdt:P17 ?c .
 }}
 """
-    std_rows = _cached_fetch(
+    std_rows = _cached_json(
         cache_dir / f"seed_{type_qid}.json",
         lambda: [
             q
@@ -218,75 +258,106 @@ SELECT DISTINCT ?org WHERE {{
     return sorted(set(std_rows))
 
 
-def _fetch_chunk_union(client: httpx.Client, qids: list[str]) -> list[dict[str, Any]]:
-    """Phase 2: VALUES ?org + UNION で 1 チャンクの全属性を取得 (タイムアウト時は自動半分割)。"""
+def _query_adaptive(
+    client: httpx.Client,
+    qids: list[str],
+    builder: Any,
+    parser: Any,
+) -> list[Any]:
+    """タイムアウト時はチャンクを自動半分割して完走させる汎用ヘルパ。"""
     if not qids:
         return []
-    vals = " ".join(f"wd:{q}" for q in qids)
-    sparql = f"""
-SELECT ?org ?prop ?val ?lang ?flag WHERE {{
-  VALUES ?org {{ {vals} }}
-  {{
-    ?org rdfs:label ?val . FILTER(LANG(?val) IN ("en", "ja"))
-    BIND("label" AS ?prop) BIND(LANG(?val) AS ?lang)
-  }} UNION {{
-    ?org skos:altLabel ?val . FILTER(LANG(?val) IN ("en", "ja"))
-    BIND("alt" AS ?prop) BIND(LANG(?val) AS ?lang)
-  }} UNION {{
-    ?org p:P17 ?s . ?s ps:P17 ?c . ?c wdt:P297 ?val .
-    OPTIONAL {{ ?s pq:P582 ?e }}
-    BIND("p17" AS ?prop) BIND(IF(BOUND(?e), "1", "0") AS ?flag)
-  }} UNION {{
-    ?org wdt:P452 ?val . BIND("p452" AS ?prop)
-  }} UNION {{
-    ?org p:P749 ?s . ?s ps:P749 ?val .
-    OPTIONAL {{ ?s pq:P582 ?e }}
-    BIND("p749" AS ?prop) BIND(IF(BOUND(?e), "1", "0") AS ?flag)
-  }} UNION {{
-    ?org wdt:P856 ?val . BIND("p856" AS ?prop)
-  }} UNION {{
-    ?org wdt:P576 ?d . ?org wdt:P1366 ?val . BIND("p1366" AS ?prop)
-  }} UNION {{
-    ?org wdt:P3225 ?val . BIND("p3225" AS ?prop)
-  }} UNION {{
-    ?org wdt:P576 ?val . BIND("p576" AS ?prop)
-  }} UNION {{
-    ?org wdt:P159 ?hq . ?hq wdt:P625 ?val . BIND("coord" AS ?prop)
-  }}
-}}
-"""
     try:
-        raw = _wdqs_query(client, sparql, retries=3)
+        raw = _wdqs_query(client, builder(qids), retries=3)
     except _WDQSTimeoutError:
-        if len(qids) <= 50:
+        if len(qids) <= 250:
             raise
         mid = len(qids) // 2
-        print(
-            f"  [split chunk] {len(qids)} -> {mid} + {len(qids) - mid}",
-            file=sys.stderr,
-            flush=True,
-        )
-        left = _fetch_chunk_union(client, qids[:mid])
+        print(f"  [split] {len(qids)} -> {mid} + {len(qids) - mid}", file=sys.stderr, flush=True)
+        left = _query_adaptive(client, qids[:mid], builder, parser)
         time.sleep(_CHUNK_PACE_SECONDS)
-        right = _fetch_chunk_union(client, qids[mid:])
+        right = _query_adaptive(client, qids[mid:], builder, parser)
         return left + right
+    return list(parser(raw))
 
-    compact: list[dict[str, Any]] = []
+
+def _q_props(qids: list[str]) -> str:
+    vals = " ".join(f"wd:{q}" for q in qids)
+    return (
+        f"SELECT ?org ?p ?val WHERE {{ VALUES ?org {{ {vals} }} "
+        "VALUES ?p { wdt:P17 wdt:P452 wdt:P749 wdt:P856 wdt:P1366 wdt:P3225 wdt:P576 } "
+        "?org ?p ?val . }"
+    )
+
+
+def _parse_props(raw: list[dict[str, Any]]) -> list[list[str]]:
+    out: list[list[str]] = []
     for r in raw:
-        q = extract_qid(str(r.get("org", {}).get("value", "")))
+        q = extract_qid(str(r["org"]["value"]))
+        ptag = _PROP_URI_MAP.get(str(r["p"]["value"]))
+        if q and ptag:
+            out.append([q, ptag, str(r["val"]["value"])])
+    return out
+
+
+def _q_labels(qids: list[str]) -> str:
+    vals = " ".join(f"wd:{q}" for q in qids)
+    return (
+        f"SELECT ?org ?p ?val WHERE {{ VALUES ?org {{ {vals} }} "
+        "VALUES ?p { rdfs:label skos:altLabel } ?org ?p ?val . "
+        'FILTER(LANG(?val) IN ("en", "ja")) }'
+    )
+
+
+def _parse_labels(raw: list[dict[str, Any]]) -> list[list[str]]:
+    out: list[list[str]] = []
+    for r in raw:
+        q = extract_qid(str(r["org"]["value"]))
         if not q:
             continue
-        rec: dict[str, Any] = {
-            "q": q,
-            "p": str(r.get("prop", {}).get("value", "")),
-            "v": str(r.get("val", {}).get("value", "")),
-        }
-        if "lang" in r:
-            rec["l"] = str(r["lang"].get("value", ""))
-        if "flag" in r:
-            rec["f"] = str(r["flag"].get("value", ""))
-        compact.append(rec)
-    return compact
+        p_uri = str(r["p"]["value"])
+        kind = "label" if p_uri.endswith("#label") else "alt"
+        val_obj = r["val"]
+        out.append([q, kind, str(val_obj.get("xml:lang", "")), str(val_obj["value"])])
+    return out
+
+
+def _q_coords(qids: list[str]) -> str:
+    vals = " ".join(f"wd:{q}" for q in qids)
+    return (
+        f"SELECT ?org ?val WHERE {{ VALUES ?org {{ {vals} }} "
+        "?org wdt:P159 ?hq . ?hq wdt:P625 ?val . }"
+    )
+
+
+def _parse_coords(raw: list[dict[str, Any]]) -> list[list[str]]:
+    out: list[list[str]] = []
+    for r in raw:
+        q = extract_qid(str(r["org"]["value"]))
+        if not q:
+            continue
+        m = _POINT_RE.search(str(r["val"]["value"]))
+        if m:
+            out.append([q, m.group(2), m.group(1)])  # [qid, lat, lon]
+    return out
+
+
+def _q_ended(qids: list[str]) -> str:
+    vals = " ".join(f"wd:{q}" for q in qids)
+    return (
+        f"SELECT ?org ?tag ?val WHERE {{ VALUES ?org {{ {vals} }} "
+        'VALUES (?p ?ps ?tag) { (p:P17 ps:P17 "p17") (p:P749 ps:P749 "p749") } '
+        "?org ?p ?s . ?s pq:P582 ?e ; ?ps ?val . }"
+    )
+
+
+def _parse_ended(raw: list[dict[str, Any]]) -> list[list[str]]:
+    out: list[list[str]] = []
+    for r in raw:
+        q = extract_qid(str(r["org"]["value"]))
+        if q:
+            out.append([q, str(r["tag"]["value"]), str(r["val"]["value"])])
+    return out
 
 
 def fetch_all_split_tables(
@@ -297,8 +368,10 @@ def fetch_all_split_tables(
     refresh: bool = False,
     chunk_size: int = _DEFAULT_CHUNK_SIZE,
 ) -> dict[str, list[dict[str, Any]]]:
-    """2 段階分割取得 (Phase 1: 型シード QID → Phase 2: VALUES+UNION チャンク属性)。"""
-    # Phase 1: 型ごとの QID 集合
+    """2 段階・UNION ゼロ分割取得。"""
+    country_iso_map = _fetch_country_iso_map(client, cache_dir, refresh=refresh)
+    print(f"[phase 0] loaded {len(country_iso_map)} country QID -> ISO2 mappings", flush=True)
+
     org_types: dict[str, list[str]] = {}
     for idx, t in enumerate(sector_map.entity_types, 1):
         qids = _fetch_seed_qids_for_type(client, t.qid, cache_dir, refresh=refresh)
@@ -313,68 +386,106 @@ def fetch_all_split_tables(
     all_qids = sorted(org_types.keys())
     total_chunks = (len(all_qids) + chunk_size - 1) // chunk_size
     print(
-        f"=== Phase 2: Fetching attributes for {len(all_qids)} unique QIDs "
+        f"=== Phase 2: Fetching 4 zero-UNION streams for {len(all_qids)} unique QIDs "
         f"in {total_chunks} chunks (size={chunk_size}) ===",
         flush=True,
     )
 
-    chunks_dir = cache_dir / f"chunks_{chunk_size}"
+    chunks_dir = cache_dir / f"v2_chunks_{chunk_size}"
     coord_by_q: dict[str, tuple[str, str]] = {}
     corp_by_q: dict[str, str] = {}
     dissolved_q: set[str] = set()
     labels: list[dict[str, Any]] = []
-    countries: list[dict[str, Any]] = []
+    raw_p17: list[tuple[str, str]] = []
+    ended_p17: set[tuple[str, str]] = set()
     industries: list[dict[str, Any]] = []
-    parents: list[dict[str, Any]] = []
+    raw_p749: list[tuple[str, str]] = []
+    ended_p749: set[tuple[str, str]] = set()
     websites: list[dict[str, Any]] = []
     replaced: list[dict[str, Any]] = []
 
     for cidx in range(total_chunks):
-        batch_qids = all_qids[cidx * chunk_size : (cidx + 1) * chunk_size]
-        rows = _cached_fetch(
-            chunks_dir / f"chunk_{cidx:04d}.json",
-            lambda bq=batch_qids: _fetch_chunk_union(client, bq),
+        bq = all_qids[cidx * chunk_size : (cidx + 1) * chunk_size]
+        p_rows = _cached_json(
+            chunks_dir / f"c{cidx:04d}_props.json",
+            lambda qlist=bq: _query_adaptive(client, qlist, _q_props, _parse_props),
             refresh=refresh,
             pace=_CHUNK_PACE_SECONDS,
         )
-        for r in rows:
-            q = str(r["q"])
-            prop = str(r["p"])
-            val = str(r["v"])
-            if prop in ("label", "alt"):
-                labels.append(
-                    {
-                        "qid": q,
-                        "value": val,
-                        "lang": str(r.get("l", "")),
-                        "kind": prop,
-                    }
-                )
-            elif prop == "p17":
-                countries.append({"qid": q, "iso": val, "ended": r.get("f") == "1"})
-            elif prop == "p452":
+        l_rows = _cached_json(
+            chunks_dir / f"c{cidx:04d}_labels.json",
+            lambda qlist=bq: _query_adaptive(client, qlist, _q_labels, _parse_labels),
+            refresh=refresh,
+            pace=_CHUNK_PACE_SECONDS,
+        )
+        c_rows = _cached_json(
+            chunks_dir / f"c{cidx:04d}_coords.json",
+            lambda qlist=bq: _query_adaptive(client, qlist, _q_coords, _parse_coords),
+            refresh=refresh,
+            pace=_CHUNK_PACE_SECONDS,
+        )
+        e_rows = _cached_json(
+            chunks_dir / f"c{cidx:04d}_ended.json",
+            lambda qlist=bq: _query_adaptive(client, qlist, _q_ended, _parse_ended),
+            refresh=refresh,
+            pace=_CHUNK_PACE_SECONDS,
+        )
+
+        for q, ptag, val in p_rows:
+            if ptag == "p17":
+                cq = extract_qid(val)
+                if cq and cq in country_iso_map:
+                    raw_p17.append((q, country_iso_map[cq]))
+            elif ptag == "p452":
                 industries.append({"qid": q, "industry_qid": val})
-            elif prop == "p749":
-                parents.append({"qid": q, "parent_qid": val, "ended": r.get("f") == "1"})
-            elif prop == "p856":
+            elif ptag == "p749":
+                raw_p749.append((q, val))
+            elif ptag == "p856":
                 websites.append({"qid": q, "url": val})
-            elif prop == "p1366":
+            elif ptag == "p1366":
                 replaced.append({"qid": q, "replaced_by_qid": val})
-            elif prop == "p3225":
+            elif ptag == "p3225":
                 if q not in corp_by_q and val:
                     corp_by_q[q] = val
-            elif prop == "p576":
+            elif ptag == "p576":
                 dissolved_q.add(q)
-            elif prop == "coord" and q not in coord_by_q:
-                m = _POINT_RE.search(val)
-                if m:
-                    coord_by_q[q] = (m.group(2), m.group(1))  # (lat, lon)
-        if (cidx + 1) % 20 == 0 or cidx + 1 == total_chunks:
+
+        for q, kind, lang, val in l_rows:
+            labels.append({"qid": q, "value": val, "lang": lang, "kind": kind})
+
+        for q, lat, lon in c_rows:
+            if q not in coord_by_q:
+                coord_by_q[q] = (lat, lon)
+
+        for q, tag, val in e_rows:
+            if tag == "p17":
+                cq = extract_qid(val)
+                if cq and cq in country_iso_map:
+                    ended_p17.add((q, country_iso_map[cq]))
+            elif tag == "p749":
+                pq = extract_qid(val)
+                if pq:
+                    ended_p749.add((q, pq))
+
+        if (cidx + 1) % 5 == 0 or cidx + 1 == total_chunks:
             print(
                 f"  [chunk {cidx + 1:3d}/{total_chunks}] labels={len(labels)} "
-                f"p17={len(countries)} p452={len(industries)} p856={len(websites)}",
+                f"p17={len(raw_p17)} p452={len(industries)} p856={len(websites)} "
+                f"coords={len(coord_by_q)}",
                 flush=True,
             )
+
+    countries = [{"qid": q, "iso": iso, "ended": (q, iso) in ended_p17} for q, iso in raw_p17]
+    parents = [
+        {
+            "qid": q,
+            "parent_qid": pval,
+            "ended": (q, extract_qid(pval) or "") in ended_p749,
+        }
+        for q, pval in raw_p749
+    ]
+    # P1366 は廃止済み (P576) のエンティティのみ保持
+    replaced_dissolved = [r for r in replaced if r["qid"] in dissolved_q]
 
     base_rows: list[dict[str, Any]] = []
     for q in all_qids:
@@ -400,7 +511,7 @@ def fetch_all_split_tables(
         "industries": industries,
         "parents": parents,
         "websites": websites,
-        "replaced": replaced,
+        "replaced": replaced_dissolved,
     }
 
 
