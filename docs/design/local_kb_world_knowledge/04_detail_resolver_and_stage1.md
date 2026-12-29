@@ -43,9 +43,18 @@ src/kb/
   cli.py           # 運用診断 CLI: python -m src.kb.cli resolve <name> (読取専用・根拠/棄権理由表示)
 ```
 
-### 2.1 PG トランザクション安全・スレッド安全・キャッシュ鮮度・私的上書き非漏えい（H11・H12）
-- **トランザクション汚染防止（H11）**: `KBStore` 初期化時に独立した短命読取接続（または起動時チェック）で `SELECT to_regclass('public.kb_entities')` と `kb_meta.norm_version == NORM_VERSION` を事前検査する（SQLite は `sqlite_master`）。不在または版不一致なら `available=False` として以後一切 SQL を投げずフェイルオープンし、呼び出し元の PG 書き込みトランザクションを絶対に `aborted` にしない。単体テストに「`kb_*` 表そのものが存在しない DB での解決 + 直後の通常クエリ成功」を必須化する。
-- **Tier A キャッシュ鮮度**: `jp_ci_operators`（DB `config_store`）の UI 編集をコンテナ再起動なしで反映するため、Tier A メモリキャッシュは `config_store` 版チェック付き **60 秒 TTL** で自動更新する。`nta_store.py` は `mode=ro&immutable=1` + `check_same_thread=False`（スレッドローカル接続）で asyncio 並列安全にする。
+### 2.1 実行面ごとの依存性注入（DI）・ライフサイクル・PG トランザクション安全（H11・H12）
+- **純粋関数と境界の分離（既存 10,890 単体テストと完全互換）**:
+  - 下流の純粋関数（`victim_country_fill.infer_victim_country`, `ioc_victim_filter.is_victim_own_host`, `victim_org_filter.is_vendor_noise`, `same_event.victims_conflict`, `claim_grounding.check_grounding`, `stix/objects.victim_org_object`, `ingest_relevance._japan_reason`, `japan_evidence.has_japan_evidence`）は **すべて任意のキーワード専用引数 `kb: KnowledgeResolver | None = None`** を受け取る。未指定時は従来どおり KB なしで動作するため、既存単体テスト・呼び出し元を一切壊さない。
+  - 単体テストではインメモリ `KBStore` を持つ `KnowledgeResolver` を `kb=...` で直接注入でき、PG・SQLite ファイル・ネットワークなしで完結する（`test_network_block.py` 完全適合）。
+  - **プロセス境界での取得（`src/kb/resolver.py::get_default_resolver()`）**: 実行境界（`briefing.py`, `persistence.py`, `filters.py`, `eventnews/runner.py`, `eventnews_merge_job.py`, `geo_cyber_map.py`, `stix/article.py`）がプロセス単位の遅延シングルトン `get_default_resolver()` を取得し、`kb=resolver` を明示的に渡す。
+  - **実行面ごとの振る舞い**:
+    - `kuebiko`（常駐 FastAPI + APScheduler + `python -m src.main` 子プロセス）: Tier A（メモリ + 60s TTL）＋ Tier B（PG 独立短命読取接続）＋ Tier C（`data/kb/nta_houjin.sqlite` `mode=ro&immutable=1` + スレッドローカル接続）。
+    - `readonly` コンテナ（`READ_ONLY=1`）: Tier A（`local_override` 除外）＋ Tier B（PG 読取のみ）。Tier C 不在時は自動スキップ、`kb.nta_missing` 抑止。
+    - ホスト LaunchAgent（`scripts/export_mirror.py` / `export_public_site.py`）: PG `127.0.0.1:5433` 経由で Tier B を読取（`local_override` は公開面・STIX・`ORG_HQ` から明示除外）。
+    - 単体テスト（`DATABASE_URL` 未設定またはソケット遮断環境）: `get_default_resolver()` は Tier A のみの軽量フェイルオープン解決器を返す。
+- **トランザクション汚染防止（H11）**: `KBStore` 初期化時に独立した短命読取接続で `SELECT to_regclass('public.kb_entities')` と `kb_meta.norm_version == NORM_VERSION` を事前検査する（SQLite は `sqlite_master`）。不在または版不一致なら `available=False` として以後一切 SQL を投げずフェイルオープンし、呼び出し元の PG 書き込みトランザクションを絶対に `aborted` にしない。単体テストに「`kb_*` 表そのものが存在しない DB での解決 + 直後の通常クエリ成功」を必須化する。
+- **Tier A キャッシュ鮮度**: `jp_ci_operators`（DB `config_store`）の UI 編集をコンテナ再起動なしで反映するため、Tier A メモリキャッシュは `config_store` 版チェック付き **60 秒 TTL** で自動更新する。
 - **私的上書き `config/local/kb_overrides.yaml` の完全隔離（H12）**:
   - `local_override` は **`KBStore` インメモリ辞書にのみ保持**し、PG への書き込み・`pg_dump`・STIX 出力・公開ミラー書き出しに一切渡さない。
   - ログ/shadow イベントでは `entity_id` が `local:` で始まる場合 `"local:<redacted>"` へ自動マスクする。

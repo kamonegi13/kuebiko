@@ -136,6 +136,7 @@ CREATE TABLE nta_meta (
     value TEXT NOT NULL
 );
 ```
+- **実行インターフェース（オフライン ZIP 明示指定）**: 国税庁サイトは固定直リンクを持たないため、手動ダウンロードした全国版 Unicode CSV ZIP を明示指定して投入する: `uv run python scripts/kb/ingest_nta_houjin.py --zip data/kb/00_zenkoku_all_YYYYMMDD.zip [--apply]`（都道府県分割 ZIP 用の `--from-dir` も併設）。
 - **読取安全性・スレッド安全（M6）**: ランタイムは `sqlite3.connect("file:data/kb/nta_houjin.sqlite?mode=ro&immutable=1", uri=True, check_same_thread=False)`（またはスレッドローカル接続）で開き、FastAPI / `asyncio.to_thread` の並列呼び出しでも安全に参照する。更新時は一時ファイルへビルド完了後に `os.replace()` で原子置換する。
 - **日本の国の機関・地方公共団体の PG 昇格（漏れ補強）**: Wikidata の型指定クエリでは日本の省庁・警察・都道府県・市区町村（`防衛省`, `厚生労働省`, `警視庁`, `熊本県`, `大阪市` 等）の網羅漏れが起きやすい。国税庁法人番号データの `kind IN ('101', '201')`（国の機関・地方公共団体）は全国で **約 2,000 件（~200 KB）のみ** のため、`ingest_nta_houjin.py` からこの約 2,000 件だけを PG `kb_entities`（`entity_id='nta_gov:<corp_number>'`, `entity_kind='government'`, `country_iso='JP'`, `sector_canonical='government'`, `source='nta_gov'`, `source_priority=35`）へ投入し、公的機関の 100% 網羅を PG 肥大ゼロで実現する。
 - **配置とコンテナ境界（M7）**: `kuebiko` のみ `./data:/app/data` 経由で参照。`readonly` コンテナにはマウントせず、`kb.nta_missing` 所見も `READ_ONLY=1` 時は抑止する。
@@ -178,5 +179,12 @@ JOIN 爆発と誤属性付与を防ぐため、WDQS クエリは **①エンテ�
 - 生成する ID は統一体系 `vendor:<norm_key>` と `prod:<vendor_key>:<prod_key>` を用い、`kb_relations(prod, 'product_of', vendor)` で結ぶ。
 - **`geo_orgs` 退役条件（M10）**: 新 `kb_entities`（`hq_lat IS NOT NULL`）投入後、旧 `geo_orgs` 233,746 行との **名称単位カバレッジ差分** を出し、直近 90 日 `victim_org` に対する本社座標ヒット数が旧 `geo_orgs` を下回らないことを確認してから退役させる。
 
-### 3.6 `config/data_registry.yaml` への登録（M10 準拠）
-`kb_entities`, `kb_aliases`, `kb_entity_domains`, `kb_relations`, `kb_meta`, `kb_snapshots`, `geo_cities`, `geo_admin1` を登録し、`tests/unit/test_data_registry.py` で網羅性を固定する。
+### 3.6 `config/data_registry.yaml`・`file_catalog.py`・M3 所見の厳密契約（現行ワークフロー整合）
+- **`config/data_registry.yaml`（`src/storage/data_registry.py` 厳密スキーマ準拠）**:
+  - `kb_entities` / `kb_aliases` / `kb_entity_domains` / `kb_relations` / `kb_meta` / `kb_snapshots`: `purpose: prod`, `disposition: keep`, `retention: {days: null, column: null, purge: none}`, `linked_flag: null`, `writers: [scripts/kb/ingest_wikidata.py, scripts/kb/ingest_nvd_products.py, scripts/kb/ingest_nta_houjin.py]`, `readers: [src/kb/store.py]`, `reader_scope: src`, `monitors: [kb.stale, kb.empty]`。
+  - `article_kb_provenance`: `purpose: prod`, `disposition: keep`, `retention: {days: 180, column: applied_at, purge: registry}`, `linked_flag: KB_VICTIM_COUNTRY_FILL`, `writers: [src/pipeline/briefing.py]`, `readers: [scripts/kb/revert_consumer.py]`, `reader_scope: scripts`。
+  - `geo_cities` / `geo_admin1`: 既存登録の `readers` へ `src/kb/store.py` を追記。
+- **定期更新のワークフロー統合（新規 APScheduler ジョブを増やさない）**:
+  - `ingest_nvd_products` は `data/cache/nvd_cache.json` の読込のみ（< 1 秒・通信ゼロ）のため、39 本目の新規ジョブを作らず、既存の週次 `mitre-actor-sync` 末尾（または `daily-hygiene` で `nvd_cache.json` mtime 変更時のみ実行）へ軽量ステップとして統合する（`job_registry.py`・DB `job_schedules`・`JobOutcome` 契約を肥大させない）。
+- **M3 所見（`src/ops/findings.py`）**: `Monitor(name="kb_health", check=_check_kb_health)`（署名 `(RunHistoryRepository, datetime) -> list[Finding] | None`、DB 確認失敗時は `None` を返し既存所見を誤解消しない）を `MONITORS` へ登録する。
+- **Web UI `src/ui/services/file_catalog.py`**: 新設する公開辞書 4 ファイル（`config/cti/vendors.yaml`, `kb_wikidata_sector_map.yaml`, `kb_curated_links.yaml`, `kb_homonym_risk.yaml`）を `"CTI 辞書・語彙"` カテゴリへ登録する。
