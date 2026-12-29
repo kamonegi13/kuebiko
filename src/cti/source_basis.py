@@ -452,7 +452,7 @@ def _adversary_pattern_match(title: str, host: str, p: _ReliabilityPatterns) -> 
 
 
 def adversary_official_matches(feed_title: str, feed_url: str) -> bool:
-    """config の adversary_official の hosts / titles に一致するか (HOSTILE_PROMPT_FRAMING 用)。"""
+    """config の adversary_official の hosts / titles に一致するか。"""
     p = load_reliability_patterns()
     try:
         host = (urlparse(feed_url or "").hostname or "").lower()
@@ -486,7 +486,7 @@ def classify_source_tier(feed_title: str, feed_url: str, *, account_class: str =
         host = (urlparse(feed_url).hostname or "").lower()
     except ValueError:
         host = ""
-    # 敵対的発信元の実効ティアは UI 上書きのみ (HOSTILE_PROMPT_FRAMING は別途)
+    # 敵対的発信元の実効ティアは UI 上書きのみ
     if _title_match(title, p.social_titles) or _host_match(host, p.social_hosts):
         return "social"
     if _title_match(title, p.official_titles) or _host_match(host, p.official_hosts):

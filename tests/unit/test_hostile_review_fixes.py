@@ -302,17 +302,6 @@ class TestClassifierFailuresNeverBreakFetching:
         final.history = [first]
         hf.observe_redirect_history(final)  # 例外を出さない
 
-    def test_untrusted_framing_check_survives_classifier_error(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from src.cti import adversary_claims as ac
-
-        def boom(*_a: object, **_k: object) -> None:
-            raise RuntimeError("boom")
-
-        monkeypatch.setattr(ac, "classify_source_tier", boom)
-        assert ac.needs_untrusted_framing("t", "https://www.cisa.gov/f", "https://www.cisa.gov/a")
-
 
 class TestNeutralTokenAndRefetchOrder:
     def test_neutral_token_does_not_resemble_a_known_crawler(self) -> None:

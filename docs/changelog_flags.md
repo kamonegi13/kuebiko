@@ -8,6 +8,7 @@
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|
+  | (12-29) `FL-08 8-7` 廃止 (`HOSTILE_PROMPT_FRAMING` 削除): 30 記事 × 2 腕の盲検 2 回 Opus 裁定で `states_claim_as_fact` が枠なし `1/30` → 枠あり `3/30` と悪化 (`pass=false`, 2 回一致率 96.7%、枠文言の要約混入も確認) したため旗・枠・sink 名を削除 | コミット revert + `scripts/deploy_app.sh` 再配備 |
   | (12-29) `LM-01` 対策 (`SummaryEvidenceOutput.mitre_evidence` `maxItems` 30→12): `summary_output_shape` 386 件集計で支配欄 `len_mitre_evidence` (+848 字) を特定し、V18 同一 100 入力前後比較で全守り合格 (`parse_fail` 3→2, `hit_cap` 3→2, `summary_nonempty` 97→98, 有効 TTP 216→222 = 102.8%, 中央値 14.19s→14.33s) を確認し適用 | `src/pipeline/summary.py` の `_LIST_MAX_ITEMS["mitre_evidence"]` を 30 に戻して `scripts/deploy_app.sh` 再配備 |
   | (12-29) `FL-08 8-8` 確定 (`JP_VICTIM_IMPORTANCE_FLOOR=1`, final): 全期間 63 記事の Opus 2 回独立裁定で 2 回一致 `54/57 = 94.7%` (Wilson 下限 `85.6% >= 70%`)・境界外 `31/32 = 96.9% >= 80%` と全線合格し、既定を `1` (`final`) へ切替 | `JP_VICTIM_IMPORTANCE_FLOOR=shadow` または `0` にして `scripts/deploy_app.sh` 再配備 |
   | (12-29) `AN-09b` 有効化 (`SYNTHESIS_POOL_PER_EVENT=3`, final): 使い捨て読取専用コンテナの週次総括比較で 150 記事枠の収録事象数 `117→126` (+9・欠落 0)・主要判定および確度一致 (`low`, `ACH=low / source_basis=medium`, 証拠 6 件) を確認し既定を `3` へ切替 | `SYNTHESIS_POOL_PER_EVENT=0` に戻して `scripts/deploy_app.sh` 再配備 |

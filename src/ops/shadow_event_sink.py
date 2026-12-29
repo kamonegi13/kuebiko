@@ -34,7 +34,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "jp_victim_importance_floor",
     "subject_kind_gate",
     "translate_retain_lines_v2",
-    "hostile_prompt_framing",
     "summary_meta_sentence",
     "dedup_periodic_exempt",
     "victim_country_fill",
