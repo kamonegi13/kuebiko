@@ -1,14 +1,14 @@
 """NISC 重要インフラ分野の派生タクソノミ (二層の下層)。
 
-coarse な ``victim_sector`` (victim_sectors.yaml の 22 canonical) は global 用に維持し、
+coarse な ``victim_sector`` (victim_sectors.yaml の 21 canonical) は global 用に維持し、
 JP 重要インフラ board 専用に**派生**する NISC 分野 (〜15 + 防衛) をここで導出する。
 新規抽出タグでなく **読み時導出 + curated mapping** (tag_registry の保存最小化規律)。
 
 - ``nisc_sector_for(canonical, text)``: canonical 既定 + JP キーワード精緻化で NISC 分野を返す。
-- ``operator_nisc_sector(org)``: 主要 JP CI 事業者名 → 分野 (観測事案の分野配置。curated 小表)。
+- ``operator_nisc_sector(org)``: ``ci_operator_roster`` へ委譲し、事業者名 → 分野を返す。
 - ``sectors_for_tech(product_or_vendor)``: 製品/ベンダ → 一般的な分野 (潜在露出のリンク・露出仮説)。
 
-curated 表 (JP_CI_OPERATORS / SECTOR_TECH) は**資産インベントリではない** — 分野レベルの典型知識で
+curated 表 (SECTOR_TECH) は**資産インベントリではない** — 分野レベルの典型知識で
 あり特定事業者の実導入を確定しない (docs/jp_critical_infra_board_design.md §8)。
 """
 
@@ -46,7 +46,6 @@ _CANONICAL_TO_NISC: dict[str, str] = {
     "national_security": "defense",
     "defense": "defense",
     "energy": "electricity",  # 既定。text で ガス/石油 に精緻化
-    "transportation": "railway",  # 既定。text で 航空/空港/物流/港湾 に精緻化
     # critical_infra は catch-all のため text 精緻化に委ねる (既定なし)
 }
 
@@ -78,7 +77,6 @@ _CANONICAL_ALLOWED: dict[str, frozenset[str]] = {
     "defense": frozenset({"defense"}),
     "national_security": frozenset({"defense"}),
     "energy": frozenset({"electricity", "gas", "oil"}),
-    "transportation": frozenset({"railway", "aviation", "airport", "logistics", "port"}),
     # 製造業は CI 事業者ではないが、化学プラント/防衛産業は text で精緻化可
     "manufacturing": frozenset({"chemical", "defense"}),
 }
@@ -188,52 +186,6 @@ _NISC_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
 )
 
-# 主要 JP CI 事業者 → 分野 (観測事案で victim_org が名指しされた時の分野配置。curated 小表)。
-JP_CI_OPERATORS: dict[str, str] = {
-    "東京電力": "electricity",
-    "tepco": "electricity",
-    "関西電力": "electricity",
-    "中部電力": "electricity",
-    "九州電力": "electricity",
-    "東北電力": "electricity",
-    "東京ガス": "gas",
-    "大阪ガス": "gas",
-    "東邦ガス": "gas",
-    "eneos": "oil",
-    "出光": "oil",
-    "コスモ石油": "oil",
-    "ntt": "it_telecom",
-    "kddi": "it_telecom",
-    "ソフトバンク": "it_telecom",
-    "softbank": "it_telecom",
-    "楽天モバイル": "it_telecom",
-    "jr東日本": "railway",
-    "jr東海": "railway",
-    "jr西日本": "railway",
-    "東京メトロ": "railway",
-    "近鉄": "railway",
-    "ana": "aviation",
-    "全日空": "aviation",
-    "jal": "aviation",
-    "日本航空": "aviation",
-    "三菱ufj": "finance",
-    "三井住友": "finance",
-    "みずほ": "finance",
-    "ゆうちょ": "finance",
-    "野村": "finance",
-    "jcb": "credit",
-    "楽天カード": "credit",
-    "三井住友カード": "credit",
-    "日本郵便": "logistics",
-    "ヤマト": "logistics",
-    "佐川": "logistics",
-    "日本通運": "logistics",
-    "三菱重工": "defense",
-    "川崎重工": "defense",
-    "ihi": "defense",
-    "富士通防衛": "defense",
-}
-
 # 分野ごとの典型製品/ベンダ (潜在露出の分野リンク。露出仮説であって実導入の確定ではない)。
 SECTOR_TECH: dict[str, tuple[str, ...]] = {
     "electricity": (
@@ -326,14 +278,13 @@ def nisc_sector_for(canonical: str | None, title: str, summary: str = "") -> str
 
 
 def operator_nisc_sector(org: str | None) -> str | None:
-    """事業者名 → NISC 分野 (curated 小表の部分一致)。未知は None。"""
+    """事業者名 → NISC 分野 (``ci_operator_roster`` SSoT へ委譲)。未知は None。"""
     if not org:
         return None
-    lowered = org.lower()
-    for alias, nisc_id in JP_CI_OPERATORS.items():
-        if _kw_hit(alias, lowered):
-            return nisc_id
-    return None
+    from src.cti.ci_operator_roster import classify_org
+
+    matched = classify_org(org)
+    return matched.sector if matched is not None else None
 
 
 def sectors_for_tech(product_or_vendor: str | None) -> list[str]:

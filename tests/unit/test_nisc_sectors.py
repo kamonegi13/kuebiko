@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
+import yaml
 
 from src.cti.attack_catalog import is_ics_technique
 from src.cti.nisc_sectors import (
+    _CANONICAL_ALLOWED,
+    _CANONICAL_TO_NISC,
     NISC_SECTORS,
+    NON_CI_CANONICALS,
     nisc_sector_for,
     operator_nisc_sector,
     sector_label,
@@ -108,12 +114,24 @@ class TestNiscSectorFor:
         for nisc_id in NISC_SECTORS:
             assert sector_label(nisc_id) != nisc_id  # 日本語ラベルがある
 
+    def test_canonical_keys_exist_in_victim_sectors_yaml(self) -> None:
+        """G-01: NISC マップの canonical キーが victim_sectors.yaml SSoT と整合すること。"""
+        data = yaml.safe_load(Path("config/cti/victim_sectors.yaml").read_text(encoding="utf-8"))
+        canonical = set(data["canonical"].keys())
+        assert set(_CANONICAL_TO_NISC) <= canonical
+        assert set(_CANONICAL_ALLOWED) <= canonical
+        assert canonical >= NON_CI_CANONICALS
+
 
 class TestOperator:
     def test_known_operators(self) -> None:
         assert operator_nisc_sector("東京電力ホールディングス") == "electricity"
         assert operator_nisc_sector("JR東日本") == "railway"
         assert operator_nisc_sector("NTTドコモ") == "it_telecom"
+        assert operator_nisc_sector("三井住友カード") == "credit"
+        # G-02: ci_operator_roster 委譲により 340+ 事業者名簿・事業者型が効く
+        assert operator_nisc_sector("アフラック生命保険株式会社") == "finance"
+        assert operator_nisc_sector("半田病院") == "medical"
 
     def test_unknown_operator(self) -> None:
         assert operator_nisc_sector("架空商事株式会社") is None

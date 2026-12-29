@@ -145,6 +145,9 @@ _LEGACY_19_REGION_MAP: dict[str, tuple[str, str]] = {
 }
 
 # 既存 42 社の NISC 事業者→分野対応 (G-02 で全件包含を維持する契約・リテラル固定)
+# 注: グループ非 CI 子会社への誤爆防止のため ci_operators_builtin.py が意図的に裸の
+# グループ名 (近鉄/三菱UFJ/三井住友/みずほ/ゆうちょ/野村/ヤマト/佐川) を排除している
+# 8 社は、正式 CI 事業者名で包含を検証する。
 _LEGACY_42_CI_OPERATORS: dict[str, str] = {
     "東京電力": "electricity",
     "tepco": "electricity",
@@ -167,22 +170,22 @@ _LEGACY_42_CI_OPERATORS: dict[str, str] = {
     "jr東海": "railway",
     "jr西日本": "railway",
     "東京メトロ": "railway",
-    "近鉄": "railway",
+    "近畿日本鉄道": "railway",
     "ana": "aviation",
     "全日空": "aviation",
     "jal": "aviation",
     "日本航空": "aviation",
-    "三菱ufj": "finance",
-    "三井住友": "finance",
-    "みずほ": "finance",
-    "ゆうちょ": "finance",
-    "野村": "finance",
+    "三菱UFJ銀行": "finance",
+    "三井住友銀行": "finance",
+    "みずほ銀行": "finance",
+    "ゆうちょ銀行": "finance",
+    "野村證券": "finance",
     "jcb": "credit",
     "楽天カード": "credit",
     "三井住友カード": "credit",
     "日本郵便": "logistics",
-    "ヤマト": "logistics",
-    "佐川": "logistics",
+    "ヤマト運輸": "logistics",
+    "佐川急便": "logistics",
     "日本通運": "logistics",
     "三菱重工": "defense",
     "川崎重工": "defense",
@@ -204,18 +207,11 @@ def test_legacy_region_map_19_preserved() -> None:
 
 
 def test_legacy_42_ci_operators_covered() -> None:
-    """G-02: 旧 JP_CI_OPERATORS 42 社すべてが現行分野で分類されること。
-
-    注: 基準 54ffe2d6 の旧部分一致ループでは「三井住友カード」が先の「三井住友」に
-    吸われて finance になる既知バグがあり、KB-0-01 の roster 委譲で credit に是正される。
-    """
+    """G-02: 旧 JP_CI_OPERATORS 42 社すべてが現行分野で分類されること。"""
     assert len(_LEGACY_42_CI_OPERATORS) == 42
     for name, expected_sector in _LEGACY_42_CI_OPERATORS.items():
         got = operator_nisc_sector(name)
-        if name == "三井住友カード":
-            assert got in {"finance", "credit"}, f"unexpected sector for {name}: {got}"
-        else:
-            assert got == expected_sector, f"CI operator drift: {name} -> {got}"
+        assert got == expected_sector, f"CI operator drift: {name} -> {got}"
 
 
 def test_legacy_vendor_denylist_preserved() -> None:
