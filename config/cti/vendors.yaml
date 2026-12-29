@@ -1,0 +1,152 @@
+# 公開 IT ベンダ / 正規 AI プラットフォーム / 非アクター固有名の統一辞書 (G-08, KB-0-04)
+#
+# 3 カテゴリを厳密分離して保守する (H7):
+#   1. vendors        : victim_org の提供元ベンダ混入を遮断する公開 IT・AI ベンダ (KB entity_kind='vendor' 対象)
+#   2. ai_platforms   : tools / actor 候補経路から正規 AI 製品・モデル名を除外する collapse-key パターン
+#   3. non_actor_orgs : 新興アクター候補 (actor_candidates) から除外する非アクター固有名・人物・総称
+#                       (KB entity_kind='vendor' には混ぜない)
+
+vendors:
+  # AI プラットフォーム提供元
+  - openai
+  - anthropic
+  - hugging face
+  - huggingface
+  - google deepmind
+  - deepmind
+  - meta ai
+  - mistral
+  - mistral ai
+  - cohere
+  - stability ai
+  - xai
+  - perplexity
+  - perplexity ai
+  # 一般 IT / セキュリティベンダ
+  - microsoft
+  - google
+  - apple
+  - cisco
+  - oracle
+  - adobe
+  - sap
+  - vmware
+  - citrix
+  - fortinet
+  - ivanti
+  - atlassian
+  - gitlab
+  - github
+  - amazon
+  - aws
+  - meta
+  - ibm
+  - intel
+  - nvidia
+  - salesforce
+  - zoom
+  - slack
+  - mozilla
+  - docker
+  - red hat
+  - canonical
+  - broadcom
+  - palo alto networks
+  - crowdstrike
+  - sophos
+  - trend micro
+  - kaspersky
+  - eset
+  - checkpoint
+  - check point
+
+# 正規 AI モデル / プラットフォーム (tools / actor 候補経路限定、末尾 `*` は前方一致)。
+# 悪性 LLM サービス (WormGPT / FraudGPT / PentestGPT) は攻撃ツールなので入れない。
+ai_platforms:
+  - claude*
+  - chatgpt*
+  - gpt4*
+  - gpt5*
+  - gemini*
+  - googlegemini*
+  - openai*
+  - copilot*
+  - githubcopilot*
+  - deepseek*
+  - perplexity*
+  - ollama
+  - msty
+  - lmstudio
+  - midjourney
+  - stablediffusion
+  - comfyui
+  - lora
+  - mythos*
+  - grok*
+  - anthropic*
+
+# 新興アクター候補 (actor_candidates) の非アクター遮断リスト。
+# ⚠ KB の entity_kind='vendor' には混入させない (人物・政党・軍・総称を含むため)。
+non_actor_orgs:
+  # vendors のうち actor 候補としても確実に非アクターである代表企業
+  from_vendors:
+    - openai
+    - anthropic
+    - microsoft
+    - google
+    - apple
+    - amazon
+    - meta
+  # 上記以外の非アクター固有名・モデル・防衛産業・研究チーム・人物・総称
+  extra:
+    - claude
+    - chatgpt
+    - gemini
+    - copilot
+    - mythos
+    - mythos 5
+    - poison claude
+    - grok
+    - boeing
+    - lockheed martin
+    - l3harris
+    - spacex
+    - alibaba
+    - tencent
+    - shield ai
+    - edge group
+    - iai
+    - silent push
+    - team82
+    - us space command
+    - spacecom
+    - a security
+    - dpp
+    - nightmare eclipse
+    - nightmare-eclipse
+    - chaotic eclipse
+    - ai agents
+    - ai agent
+    - north korean it workers
+    - it workers
+    - tucker carlson
+    - maria zakharova
+    - trump
+    - donald trump
+    - putin
+    - vladimir putin
+    - kim jong un
+    - kim yo jong
+    - xi jinping
+    - biden
+    - pentagon
+    - pla
+    - chinese communist party
+    - russian
+    - chinese
+    - iranian
+    - north korean
+    - russian hackers
+    - chinese hackers
+    - iranian hackers
+    - north korean hackers

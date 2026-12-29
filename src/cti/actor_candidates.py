@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from src.cti.actor_normalizer import ActorAliasRegistry
+from src.cti.vendors_vocab import load_vendors_vocab
 
 # ベンダが新規侵入クラスタに付ける一時 designation。\b は ASCII 境界で機能 (英数記号トークン)。
 # 2026-08-01: UAT (Talos) / APT 番号 を追加 — taxonomy pattern_5 (タイトル正規表現の旧 MVP) を
@@ -73,89 +74,8 @@ _GEOPOLITICAL_JA_SUFFIXES: tuple[str, ...] = (
     "当局",
 )
 
-# named_primary_actor 由来の非アクター汚染対策 (2026-08-13 カテゴリ混同監査):
-# 承認キュー実測で 人物 (Putin/Kim Jong Un)・政党・一般企業/防衛産業/AI 企業・AI モデル名・
-# 形容詞的総称が新興アクター候補に混入していた。列挙不能な长尾は人レビューに残すが、
-# 実測で頻出した曖昧さゼロの非アクターのみここで決定論遮断する (SSoT、purge script と共有)。
-_KNOWN_NON_ACTOR_NAMES: frozenset[str] = frozenset(
-    {
-        # AI 企業・モデル名 (AI 記事で LLM が主体として答えがち)
-        "openai",
-        "anthropic",
-        "claude",
-        "chatgpt",
-        "gemini",
-        "copilot",
-        "mythos",
-        "mythos 5",
-        "poison claude",
-        "grok",
-        # 一般企業・防衛産業 (被害/供給側であり攻撃主体ではない)
-        "microsoft",
-        "google",
-        "apple",
-        "amazon",
-        "meta",
-        "boeing",
-        "lockheed martin",
-        "l3harris",
-        "spacex",
-        "alibaba",
-        "tencent",
-        "shield ai",
-        "edge group",
-        "iai",
-        "silent push",
-        # 防御側・研究チーム・軍組織 (2026-08-19 承認キュー実測)。
-        # ⚠ judgment のプロンプトは「防御側・報告機関」を既に禁じているが止まっていない。
-        "team82",
-        "us space command",
-        "spacecom",
-        "a security",
-        # 政党 (2026-08-19)。⚠ プロパガンダ記事は政党を「攪乱役」と framing するため
-        # LLM が攻撃主体として抽出する (GlobalTimes の台湾 DPP 批判記事群で実測)。
-        "dpp",
-        # 脆弱性記事の周辺固有名 (2026-08-19)。根拠記事はすべて Windows/Defender/
-        # BitLocker の脆弱性報道で、記事に出る固有名は LegacyHive / ShieldBreak /
-        # YellowKey という **脆弱性のニックネーム**。候補名自体はタイトルに一度も
-        # 現れず、研究者ハンドルか脆弱性群の総称とみられる。
-        # ⚠ 「候補名がタイトルに出ない」を機械判定に使うのは不可 — UNC5537 /
-        #    CL-STA-0049 / Famous Chollima という実在アクターも同じ形になる
-        #    (ベンダー命名は本文で言及されタイトルに出ない)。列挙で対処する。
-        "nightmare eclipse",
-        "nightmare-eclipse",
-        "chaotic eclipse",
-        # 一般語・総称 (2026-08-19)。攻撃主体の固有名ではない
-        "ai agents",
-        "ai agent",
-        "north korean it workers",
-        "it workers",
-        # 人物 (政治家・要人)
-        "tucker carlson",
-        "maria zakharova",
-        "trump",
-        "donald trump",
-        "putin",
-        "vladimir putin",
-        "kim jong un",
-        "kim yo jong",
-        "xi jinping",
-        "biden",
-        # 政府・軍の総称 (suffix 一致で拾えない形)
-        "pentagon",
-        "pla",
-        "chinese communist party",
-        # 形容詞的総称
-        "russian",
-        "chinese",
-        "iranian",
-        "north korean",
-        "russian hackers",
-        "chinese hackers",
-        "iranian hackers",
-        "north korean hackers",
-    }
-)
+# named_primary_actor 由来の非アクター遮断 (SSoT = config/cti/vendors.yaml non_actor_orgs)。
+_KNOWN_NON_ACTOR_NAMES: frozenset[str] = load_vendors_vocab().non_actor_names
 
 # 既知アクターの版数亜種 ("LockBit5"/"LockBit 3.0" 等) を親名へ畳む正規表現。
 # 末尾の v?数字(.数字)? を 1 回だけ剥がし、剥がした残りが辞書一致なら候補化しない。

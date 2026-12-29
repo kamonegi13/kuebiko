@@ -390,6 +390,11 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "被害セクタ語彙",
         "被害組織セクタの正規化語彙 (sector ラベルの SSoT)",
     ),
+    "config/cti/vendors.yaml": FileInfo(
+        "CTI 辞書・語彙",
+        "ベンダ・AI基盤・非アクター辞書",
+        "IT ベンダ / 正規 AI プラットフォーム / 非アクター固有名の 3 区分統一 SSoT",
+    ),
     "config/cti/ttp_evidence.yaml": FileInfo(
         "CTI 辞書・語彙",
         "TTP の裏付け語",

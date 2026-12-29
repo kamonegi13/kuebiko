@@ -18,65 +18,11 @@
 from __future__ import annotations
 
 from src.cti.org_normalizer import org_match_key
+from src.cti.vendors_vocab import load_vendors_vocab
 
-# 実測で victim_org に混入した提供元。⚠ 列挙は攻めてよい — 実侵害は下の
-# category 条件が保護するため、過剰に弾いても実害記事は残る。
-VENDOR_DENYLIST: frozenset[str] = frozenset(
-    {
-        # AI プラットフォーム (2026-08-01 の掃除 script から継承)
-        "openai",
-        "anthropic",
-        "hugging face",
-        "huggingface",
-        "google deepmind",
-        "deepmind",
-        "meta ai",
-        "mistral",
-        "mistral ai",
-        "cohere",
-        "stability ai",
-        "xai",
-        "perplexity",
-        "perplexity ai",
-        # 一般 IT ベンダ (2026-08-19 実測。旧 denylist は AI 限定で素通りしていた)
-        "microsoft",
-        "google",
-        "apple",
-        "cisco",
-        "oracle",
-        "adobe",
-        "sap",
-        "vmware",
-        "citrix",
-        "fortinet",
-        "ivanti",
-        "atlassian",
-        "gitlab",
-        "github",
-        "amazon",
-        "aws",
-        "meta",
-        "ibm",
-        "intel",
-        "nvidia",
-        "salesforce",
-        "zoom",
-        "slack",
-        "mozilla",
-        "docker",
-        "red hat",
-        "canonical",
-        "broadcom",
-        "palo alto networks",
-        "crowdstrike",
-        "sophos",
-        "trend micro",
-        "kaspersky",
-        "eset",
-        "checkpoint",
-        "check point",
-    }
-)
+# 実測で victim_org に混入した提供元。SSoT は config/cti/vendors.yaml (G-08)。
+# ⚠ 列挙は攻めてよい — 実侵害は下の category 条件が保護するため、過剰に弾いても実害記事は残る。
+VENDOR_DENYLIST: frozenset[str] = load_vendors_vocab().vendors
 
 # 実被害の可能性があるため遮断しない category (そのベンダ自身が侵害された記事)。
 PROTECTED_CATEGORIES: frozenset[str] = frozenset({"breach", "incident"})

@@ -91,7 +91,8 @@ class TestCatalogCompleteness:
         # +data_registry.yaml (M10: 保存物の台帳、2026-12-28)
         # -synthesis_render_rubric.yaml (LM-06: 旧 render 経路撤去、2026-12-28)
         # +inducements.yaml (M14: 誘発の台帳、2026-12-28)
-        assert len(actual) == 38
+        # +config/cti/vendors.yaml (KB-0-04 / G-08: ベンダ・AI基盤・非アクター統一辞書、2026-12-29)
+        assert len(actual) == 39
         missing = actual - set(CONFIG_CATALOG)
         assert not missing, f"カタログ未登録の設定ファイル: {sorted(missing)}"
 
