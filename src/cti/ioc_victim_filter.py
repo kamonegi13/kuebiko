@@ -16,9 +16,13 @@
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 
 from src.cti.ioc_source_filter import normalize_host
 from src.cti.org_normalizer import org_match_key, org_names_compatible
+
+if TYPE_CHECKING:
+    from src.kb.resolver import KnowledgeResolver
 
 #: 登録ドメインの手前に 2 段目ラベル (co/com/…) が入る ccTLD の 2 段目
 _SECOND_LEVEL = frozenset(
@@ -97,8 +101,14 @@ def is_victim_own_host(
     *,
     victim_orgs: list[str],
     context_texts: tuple[str | None, ...] = (),
+    kb: KnowledgeResolver | None = None,
 ) -> str | None:
-    """``value`` が被害組織の正規サイトなら一致した組織名を返す (純粋判定)。なければ None。"""
+    """``value`` が被害組織の正規サイトなら一致した組織名を返す (純粋判定)。なければ None。
+
+    消費者 #5 (`KB_VICTIM_DOMAIN_FILTER`, H6):
+    - 悪性ホスティング/改ざん文脈 (`has_hosting_cue`) は最優先で保護 (絶対除外しない)。
+    - `resolve_domain` 側で共有ホスト除外・`lg.jp`/`go.jp`/`gov.*`/`ac.jp`/`edu` 完全一致を強制。
+    """
     host = normalize_host(value)
     if not host or not victim_orgs:
         return None
@@ -107,4 +117,28 @@ def is_victim_own_host(
     for org in victim_orgs:
         if org and host_matches_org(host, org):
             return org
+    if kb is not None:
+        from src.kb.flags import emit_kb_shadow, kb_victim_domain_filter_mode
+        from src.kb.models import ResolutionContext
+
+        mode = kb_victim_domain_filter_mode()
+        if mode != "0":
+            dom_res = kb.resolve_domain(host, allow_local_override=False)
+            if dom_res.kind == "entity" and dom_res.confidence == "high" and dom_res.entity:
+                target_cid = dom_res.entity.cluster_id
+                pub_ctx = ResolutionContext(domains_in_article=(host,), allow_local_override=False)
+                for org in victim_orgs:
+                    if not org:
+                        continue
+                    o_res = kb.resolve_org(org, ctx=pub_ctx)
+                    if (
+                        o_res.kind == "entity"
+                        and o_res.confidence == "high"
+                        and o_res.entity is not None
+                        and o_res.entity.cluster_id == target_cid
+                    ):
+                        if mode == "shadow":
+                            emit_kb_shadow("victim_domain_filter", host=host, cluster_id=target_cid)
+                            return None
+                        return org
     return None

@@ -249,7 +249,14 @@ def _check_content_victim_conflict(
         prior_orgs = dedup_repo.entities_for_articles(
             [prior_article_id], entity_type="victim_org"
         ).get(prior_article_id, [])
-        if not victims_conflict(new_orgs, prior_orgs):
+        from src.kb.flags import kb_org_alias_merge_mode
+
+        kb_res = None
+        if kb_org_alias_merge_mode() != "0":
+            from src.kb.resolver import get_default_resolver
+
+            kb_res = get_default_resolver()
+        if not victims_conflict(new_orgs, prior_orgs, kb=kb_res):
             return False
         applied = mode == "1"
         _log.info(

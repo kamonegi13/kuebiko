@@ -104,7 +104,8 @@ async def resolve_org_identity(
     try:
         members = [m for _, ms in existing for m in ms]
         pool_ids = list({a.article_id for a in (*candidates, *members)})
-        tasks = oi.build_tasks(candidates, members, vectors, _victim_names(repo, pool_ids))
+        vnames = _victim_names(repo, pool_ids)
+        tasks = oi.build_tasks(candidates, members, vectors, vnames)
 
         async def judge(task: oi.NamePairTask) -> float | None:
             return await oi.judge_name_pair(
@@ -113,6 +114,24 @@ async def resolve_org_identity(
 
         same, stats = await oi.resolve_same_pairs(tasks, _RepoVerdictStore(repo), judge)
         alias = oi.build_alias_map(same)
+        # 消費者 #4 (C3): KB_ORG_ALIAS_MERGE=1/shadow 時は same_entity のみ AliasMap へ注入
+        from src.kb.flags import emit_kb_shadow, kb_org_alias_merge_mode
+
+        kb_mode = kb_org_alias_merge_mode()
+        if kb_mode != "0":
+            from src.kb.resolver import get_default_resolver
+            from src.kb.stage1_consumers import build_kb_same_entity_alias_mapping
+
+            all_raw = [n for ns in vnames.values() for n in ns]
+            kb_map = build_kb_same_entity_alias_mapping(all_raw, kb=get_default_resolver())
+            if kb_map:
+                if kb_mode == "shadow":
+                    emit_kb_shadow("org_alias_merge", surface="alias_map", keys=len(kb_map))
+                else:
+                    merged_map = dict(alias.mapping)
+                    for k, v in kb_map.items():
+                        merged_map.setdefault(k, v)
+                    alias = oi.AliasMap(merged_map)
     except Exception as e:  # noqa: BLE001 — 別名判定が作れなくても群化は続ける
         _log.warning("org_identity_failed", error=str(e)[:200])
         return unchanged

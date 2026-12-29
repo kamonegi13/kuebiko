@@ -603,12 +603,16 @@ def _append_pir_entities(
 
 
 def _is_victim_host_dropped(value: str, kind: str, article_id: str, msg: BriefingMessage) -> bool:
-    """被害組織自身の正規 host を IOC として保存しない (2026-11-15 確定)。
+    """被害組織自身の正規 host を IOC として保存しない (2026-11-15 + KB #5)。"""
+    from src.kb.stage1_consumers import resolver_for_domain_filter
 
-    ログは値 (ドメイン) のみで記事本文・組織名は出さない。
-    """
     orgs = [str(o).strip() for o in msg.metadata.get("victim_orgs", []) or []]
-    if not is_victim_own_host(value, victim_orgs=orgs, context_texts=(msg.title, msg.summary)):
+    if not is_victim_own_host(
+        value,
+        victim_orgs=orgs,
+        context_texts=(msg.title, msg.summary),
+        kb=resolver_for_domain_filter(),
+    ):
         return False
     _log.info("ioc_victim_host_filtered", kind=kind, article_id=article_id, value=value)
     return True
@@ -656,12 +660,19 @@ def persisted_entities(
     raw_vorgs = meta.get("victim_orgs", []) or []
     victim_orgs: list[str] = []
     if art_type not in ("recap", "opinion", "advisory"):
+        from src.kb.stage1_consumers import resolver_for_vendor_filter
+
+        kb_vf = resolver_for_vendor_filter()
+        art_vendors = [str(x) for x in meta.get("affected_vendors", []) or []]
+        art_products = [str(x) for x in meta.get("affected_products", []) or []]
         seen_vorg: set[str] = set()
         for org in raw_vorgs:
             v = normalize_victim_org_display(str(org))
             if not v or v.lower() in seen_vorg:
                 continue
-            if is_vendor_noise(v, category):
+            if is_vendor_noise(
+                v, category, article_vendors=art_vendors, article_products=art_products, kb=kb_vf
+            ):
                 continue
             seen_vorg.add(v.lower())
             victim_orgs.append(v)
@@ -680,18 +691,7 @@ def _persist_article_entities(
     subject_actor_source: str | None = None,
     raise_on_error: bool = False,
 ) -> None:
-    """Phase Diamond: 1 article の Diamond Model entities を永続化。
-
-    ``raise_on_error=True`` なら保存の失敗を握らず再送出する (呼び出し側の
-    ``repo.atomic()`` をロールバックさせる用。既定は従来どおり警告ログのみ)。
-
-    保存対象:
-        - **Adversary**: actor (canonical id、detected_actor_ids 由来。Phase 0 F2)
-        - **Capability**: cve / ttp / malware_family / tool
-        - **Infrastructure**: ioc_ip / ioc_domain / ioc_sha256 / ioc_sha1 / ioc_md5 / ioc_url
-
-    Victim は articles 列 (victim_sector_canonical / victim_country_iso) に直接持つため対象外。
-    """
+    """Phase Diamond: 1 article の Diamond Model entities を永続化 (raise_on_error 対応)。"""
     if msg is None:
         return
     entities: list[tuple[str, str]] = []

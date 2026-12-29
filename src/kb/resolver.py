@@ -575,6 +575,22 @@ class KnowledgeResolver:
             snapshot_id=snap_id,
         )
 
+    def vendor_cluster_for_product(self, product_name: str) -> str | None:
+        """製品名から提供元ベンダーの ``cluster_id`` を返す (H7 ベンダーノイズ除去用)。"""
+        pres = self.resolve_product(product_name)
+        if pres.kind != "entity" or pres.entity is None:
+            return None
+        for eid in pres.entity.entity_ids:
+            parts = eid.split(":")
+            if len(parts) >= 3 and parts[0] == "prod":
+                v_recs = self._store.lookup_by_norm_key(
+                    parts[1], allowed_kinds=_ORG_KINDS, allow_local_override=False
+                )
+                cids = list(dict.fromkeys(r.cluster_id for r, _ in v_recs))
+                if len(cids) == 1:
+                    return cids[0]
+        return None
+
     def resolve_domain(
         self,
         raw_url_or_host: str,

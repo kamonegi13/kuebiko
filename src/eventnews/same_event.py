@@ -10,8 +10,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
+from typing import TYPE_CHECKING
 
 from src.cti.dedup_v2 import org_keys
+
+if TYPE_CHECKING:
+    from src.kb.resolver import KnowledgeResolver
 
 #: 部分文字列による同一視を許す短い側の最小文字数
 _MIN_CONTAINMENT_LEN = 4
@@ -24,17 +28,36 @@ def _keys_overlap(a: str, b: str) -> bool:
     return len(shorter) >= _MIN_CONTAINMENT_LEN and shorter in longer
 
 
-def victims_conflict(new: Sequence[str], prior: Sequence[str]) -> bool:
+def victims_conflict(
+    new: Sequence[str],
+    prior: Sequence[str],
+    *,
+    kb: KnowledgeResolver | None = None,
+) -> bool:
     """両方に被害組織があり、``org_keys`` が 1 つも重ならないとき ``True``。
 
     片方の鍵が他方の鍵の部分文字列 (短い側が 4 文字以上) なら重なりとみなす。
     片方でも被害組織が空なら ``False`` (情報が無いだけでは食い違いとしない)。
+    消費者 #4 (`KB_ORG_ALIAS_MERGE`): `same_entity` のみ同一扱い (`related_org` 不可)。
     """
     new_keys = org_keys(new)
     prior_keys = org_keys(prior)
     if not new_keys or not prior_keys:
         return False
-    return not any(_keys_overlap(a, b) for a in new_keys for b in prior_keys)
+    if any(_keys_overlap(a, b) for a in new_keys for b in prior_keys):
+        return False
+    if kb is not None:
+        from src.kb.flags import emit_kb_shadow, kb_org_alias_merge_mode
+
+        mode = kb_org_alias_merge_mode()
+        if mode != "0":
+            same = any(kb.same_entity(a, b)[0] for a in new for b in prior if a and b)
+            if same:
+                if mode == "shadow":
+                    emit_kb_shadow("org_alias_merge", surface="victims_conflict", same_entity=True)
+                    return True
+                return False
+    return True
 
 
 def count_events(article_ids: Sequence[str], roots: Mapping[str, str]) -> int:

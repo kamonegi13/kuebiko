@@ -155,3 +155,73 @@ def restore_pre_kb_field_map(
 ) -> dict[str, str | None]:
     """未検証 S/N プロンプト・ML 読取側へ KB 適用前の `prev_value` を返す (H-G)。"""
     return get_prev_values(con, article_ids, field)
+
+
+def build_kb_same_entity_alias_mapping(
+    raw_names: Sequence[str],
+    *,
+    kb: KnowledgeResolver,
+) -> dict[str, str]:
+    """消費者 #4 (C3): `same_entity` (同一 cluster_id かつ high) のみを `AliasMap` 辞書へ変換。
+
+    ⚠ `related_org` (親子/改称) は絶対にここへ入れない (推移閉包による誤統合防止)。
+    """
+    from src.cti.dedup_v2 import org_keys
+
+    by_cluster: dict[str, list[str]] = {}
+    for name in raw_names:
+        if not name or not name.strip():
+            continue
+        res = kb.resolve_org(name)
+        if res.kind != "entity" or res.confidence != "high" or res.entity is None:
+            continue
+        keys = org_keys([name])
+        if not keys:
+            continue
+        by_cluster.setdefault(res.entity.cluster_id, []).extend(sorted(keys))
+
+    mapping: dict[str, str] = {}
+    for keys_list in by_cluster.values():
+        uniq = sorted(set(keys_list))
+        if len(uniq) < 2:
+            continue
+        rep = uniq[0]
+        for k in uniq[1:]:
+            mapping[k] = rep
+    return mapping
+
+
+def kb_related_org_relaxes_veto(
+    name_a: str,
+    name_b: str,
+    *,
+    kb: KnowledgeResolver | None,
+) -> bool:
+    """消費者 #4 (C3): `related_org` (1 ホップ親子/改称) は AN-20 拒否緩和にのみ使用。"""
+    from src.kb.flags import kb_org_alias_merge_mode
+
+    if kb is None or kb_org_alias_merge_mode() != "1":
+        return False
+    return kb.related_org(name_a, name_b)[0]
+
+
+def resolver_for_domain_filter() -> KnowledgeResolver | None:
+    """`persistence.py` 境界用: 消費者 #5 旗 ON/shadow 時に既定解決器を返す。"""
+    from src.kb.flags import kb_victim_domain_filter_mode
+
+    if kb_victim_domain_filter_mode() == "0":
+        return None
+    from src.kb.resolver import get_default_resolver
+
+    return get_default_resolver()
+
+
+def resolver_for_vendor_filter() -> KnowledgeResolver | None:
+    """`persistence.py` 境界用: 消費者 #6 旗 ON/shadow 時に既定解決器を返す。"""
+    from src.kb.flags import kb_vendor_noise_filter_mode
+
+    if kb_vendor_noise_filter_mode() == "0":
+        return None
+    from src.kb.resolver import get_default_resolver
+
+    return get_default_resolver()
