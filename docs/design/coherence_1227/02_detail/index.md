@@ -176,7 +176,7 @@
 | IN-01 | 食い違いが無いのに、食い違いの欄を埋めさせている | HIGH・S | CT-02 (表示)。型: I1・I2・I8 | 要 | [inducement](inducement.md) (完了: 00d8bed6; 24h 後 `discrepancy_check` 0 件・新版 95/95 `discrepancies` 空確認 2026-12-28) |
 | IN-02 | 不明点を必ず書かせている | HIGH・S | M14 の再生。型: I1・I8 | 要 | [inducement](inducement.md) (完了 `89b50534`: V01 腕 C は暴走 3/16 のため gate へ降格・60 件監査 0/23 FP 合格・`EVENTNEWS_UNKNOWNS_STATED=gate` 配備済 2026-12-28) |
 | IN-03 | 記事の新旧を伝えていない | HIGH・M | CT-03、再生。型: I3・I8 |  | [inducement](inducement.md) (V03 合格 2026-12-28: 誤日付 0/35 [κ=0.86] → `CT-03` 候補化・`IN-03` 不要) |
-| IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) |
+| IN-04 | 「同一事象」と言い切って渡している | HIGH・M | AN-01・AN-03 (群化)、再生。型: I2 |  | [inducement](inducement.md) (済: V04 32 件二重盲検不合格 [混在一致 A=4→B=7/22, κ=0.650] により旗未作成、群化・次期教師 5/30 へ 2026-12-29) |
 | IN-05 | 識別子 1 つのために全文を書き直させている | HIGH・S | CT-06 (a) (版の番号)。型: I9・I7・I8 | 要 | [inducement](inducement.md) (コード配備済: eaea67f6, df228035; 切替は V05 後) |
 | IN-06 | 日本の視点の注記を求めている | MEDIUM・S | CT-09。型: I6・I8 | 要 | [inducement](inducement.md) (済: a034402a, 32156d19, 配備済 2026-12-27) |
 | IN-07 | 受け渡しで、留保と日付の役割を捨てている | HIGH・M | M10 (列の登録)、DA-06、再生 (渡すとき)。型: I5 |  | [inducement](inducement.md) ((a)済: `rows_json` 36/36=100% 埋まり `7cc8efbb,63596c45`; (b)V06 二重盲検不合格 A=8 vs B=14/C=13 過度強化悪化、旗未作成・次期教師送り 2026-12-28) |
