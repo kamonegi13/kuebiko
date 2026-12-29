@@ -38,9 +38,9 @@ flowchart TD
         S1E["脅威地図 ORG_HQ / ingest 安全網 / STIX (local: 非出力)"]
     end
 
-    subgraph Stage2["Stage 2: 次期 SFT 統合 (スナップショット固定 + 対照群付き評価)"]
-        S2T["次期 SFT 教師生成 (IS-13 同一関数 + 30% 空カード + 反例)"]
-        S2P["severity_axes / judgment / event_news / ach / pir_judge<br/>(article_summary は言及抽出器設計まで暫定保留)"]
+    subgraph Stage2["Stage 2: 最小事実カード (まず現行モデルで実測 → 結果で即導入 or 次期 SFT)"]
+        S2P["現行モデル パイロット再生 (KB-V07p/V08p)<br/>severity_axes / judgment / event_news / ach / pir_judge"]
+        S2T["不合格時のみ次期 SFT 教師生成へ送る<br/>(IS-13 同一関数 + 30% 空カード + 反例)"]
     end
 
     CUR --> TA
@@ -48,6 +48,7 @@ flowchart TD
     N --> TB
     G --> TB
     NTA --> TC
+    NTA -. "国の機関・自治体 (~2,000件)" .-> TB
 
     TA --> RES
     TB --> RES
@@ -57,8 +58,8 @@ flowchart TD
 
     RES --> Stage1
     RES --> FC
-    FC --> S2T
     FC --> S2P
+    S2P -. "不合格時" .-> S2T
 ```
 
 ---
@@ -91,9 +92,10 @@ flowchart TD
   - `vendor:<norm_key>`（`vendors.yaml` または NVD ベンダーを統一。`nvd_vendor:` は作らない）
   - `prod:<vendor_key>:<prod_key>`（NVD 製品。`nvd_prod:` は作らない）
   - `local:<key>`（Tier A メモリ専用。DB・外部出力・ログ生出力禁止）
-- **ソース横断リンク（`kb_relations.rel_type='same_as'` および `ci_wikidata_map.yaml`）**:
-  - Tier A（`jp_ci_roster` / `vendors.yaml`）と Tier B（`wd:*` / `vendor:*`）を **① 13 桁法人番号（`P3225`） ② 公式ドメイン一致 ③ レビュー済み `config/cti/kb_curated_links.yaml`** の順で 1 つの `cluster_id`（優先: `wd:<QID>` があればそれ、無ければ最上位 ID）へ束ねる。
+- **ソース横断リンク（`kb_relations.rel_type='same_as'` および `config/cti/kb_curated_links.yaml`）**:
+  - `jp_ci_operators`（`(id, canonical, aliases, nisc_sector)` のみで法人番号/ドメインを持たない）と Wikidata `wd:*` を紐づけるため、専用ビルド補助スクリプト `scripts/kb/build_curated_links.py` で `org_match_key` 一致かつ `country_iso=='JP'`・業種整合の 1 対 1 候補を抽出し、人手確認済みの `config/cti/kb_curated_links.yaml` として固定する（Tier B 内の `wd:*` ↔ `vendor:*` は公式ドメイン・法人番号・レビュー済マップで統合）。
   - これにより、`ci:jp_tepco` と `wd:Q333519` が別エンティティに分裂せず、`same_entity("東京電力", "TEPCO")` が層を跨いで成立する。
+- **Tier A キャッシュ鮮度（UI 編集との同期）**: DB `jp_ci_operators` は Web UI から随時編集されるため、`KBStore` の Tier A メモリキャッシュは `config_store` 版チェック付き **60 秒 TTL**（`rubric_store` / `model_tiers` と同一契約）で自動更新する。
 
 ### 3.2 項目別優先マージ（Per-Field Merge）
 同一クラスタに複数ソースが紐づく場合、**行単位ではなく項目（フィールド）ごとに優先順位と出典（`field_sources`）を合成**する：
@@ -121,9 +123,12 @@ flowchart TD
 ## 5. 段階導入・間接影響管理・戻し方の原則
 
 - **Stage 0（出力不変）**: 束 `KB-0` は既存出力を変えない純粋な SSoT 統一のみとし、主要プロンプトのゴールデン出力スナップショットおよび `kb` 変更前後の間接入力棚卸し表を完了条件とする。
-- **Stage 1 の間接入力影響管理（C6）**:
-  - Stage 1 で埋める列（`victim_country_iso`・`victim_sector_canonical`・`victim_org` フィルタ結果・`AliasMap`）を下流の S/N プロンプトや固定 ML 特徴量（`pair_model` / `detect_model`）が読む箇所を全件列挙する。
-  - 各箇所について「次期再学習まで KB 前値（raw）を渡す」か「旗 ON/OFF 再生比較で事前登録したドリフト上限内に収まることを確認する」かを明示的に決める。
+- **Stage 1 の即時オフライン検証・間接入力影響管理（C6）・前方適用方針**:
+  - **7 日間の事前 shadow 待ちは置かない**。本番 DB に蓄積済みの直近 30 日（`articles` 9,841 件・`triage_rejections`・`event_merge_vetoes`・`org_identity_pairs` 50,647 組）に対するオフライン再生＋盲検精度評価（`KB-V01..V06c`）で合否を即時判定し、合格経路はそのまま `1` へ昇格できる（`coherence_1227` の 12/31 観測と交絡する旗のみ 12/31 締めと同時に ON）。
+  - Stage 1 で埋める列（`victim_country_iso`・`victim_sector_canonical`・`victim_org` フィルタ結果・`AliasMap`）を下流の S/N プロンプトや固定 ML 特徴量（`pair_model` / `detect_model`）が読む箇所を全件列挙し、統合再生（`KB-V06c`）でドリフト上限内であることを確認する（乖離が出る ML 経路は次期再学習まで KB 前値を渡す）。
+  - 旗有効化は **新規記事への前方適用のみ** とし、過去記事の一括バックフィルは自動実行しない（`fill_rate_audit` の変化を明確に観測するため）。
+- **Stage 2 の実測ファースト判定**:
+  - 「再学習必須」と決め打ちせず、まず現行 S/N モデルに対して `KBContextCard` パイロット再生（`KB-V07p` / `KB-V08p`、使い捨てコンテナ・空き時間 30〜60 件）を実測し、合格すれば再学習なしで本番導入、不合格の場合のみ次期 SFT サイクルへ送る。
 - **書き換えを伴う消費者の戻し方（C5）**:
   - 旗を `0` に戻す操作は **「新規適用を止める」** ものであり、過去の DB 書き込み・統合・配信済み通知を自動では消さない。
   - DB へ書く全消費者（#1 被害国・#2 業種・#5 ドメイン除外記録・#10 STIX）は、書き込んだ由来（`value_source`, `kb_rule`, `kb_snapshot_id`）を記録し、**昇格（`shadow → 1`）前に巻き戻しスクリプトを作成・単体テストで検証**しておく。

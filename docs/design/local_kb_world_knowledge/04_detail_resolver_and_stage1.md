@@ -40,10 +40,12 @@ src/kb/
   nta_store.py     # Tier C Cold SQLite (mode=ro&immutable=1, norm_version 検証, 不在時フェイルオープン)
   resolver.py      # KnowledgeResolver (per-field merge, same_entity, related_org, resolve_place, aliases_for)
   fact_card.py     # Stage 2: render_fact_card()
+  cli.py           # 運用診断 CLI: python -m src.kb.cli resolve <name> (読取専用・根拠/棄権理由表示)
 ```
 
-### 2.1 PG トランザクション安全と私的上書き非漏えい（H11・H12）
-- **トランザクション汚染防止（H11）**: `KBStore` 初期化時に `SELECT to_regclass('public.kb_entities')` で表存在と `kb_meta.norm_version == NORM_VERSION` を事前検査する（SQLite は `sqlite_master`）。不在または版不一致なら `available=False` として以後一切 SQL を投げずフェイルオープンし、呼び出し元の PG トランザクションを絶対に `aborted` にしない。単体テストに「`kb_*` 表そのものが存在しない DB での解決 + 直後の通常クエリ成功」を必須化する。
+### 2.1 PG トランザクション安全・スレッド安全・キャッシュ鮮度・私的上書き非漏えい（H11・H12）
+- **トランザクション汚染防止（H11）**: `KBStore` 初期化時に独立した短命読取接続（または起動時チェック）で `SELECT to_regclass('public.kb_entities')` と `kb_meta.norm_version == NORM_VERSION` を事前検査する（SQLite は `sqlite_master`）。不在または版不一致なら `available=False` として以後一切 SQL を投げずフェイルオープンし、呼び出し元の PG 書き込みトランザクションを絶対に `aborted` にしない。単体テストに「`kb_*` 表そのものが存在しない DB での解決 + 直後の通常クエリ成功」を必須化する。
+- **Tier A キャッシュ鮮度**: `jp_ci_operators`（DB `config_store`）の UI 編集をコンテナ再起動なしで反映するため、Tier A メモリキャッシュは `config_store` 版チェック付き **60 秒 TTL** で自動更新する。`nta_store.py` は `mode=ro&immutable=1` + `check_same_thread=False`（スレッドローカル接続）で asyncio 並列安全にする。
 - **私的上書き `config/local/kb_overrides.yaml` の完全隔離（H12）**:
   - `local_override` は **`KBStore` インメモリ辞書にのみ保持**し、PG への書き込み・`pg_dump`・STIX 出力・公開ミラー書き出しに一切渡さない。
   - ログ/shadow イベントでは `entity_id` が `local:` で始まる場合 `"local:<redacted>"` へ自動マスクする。
@@ -137,7 +139,7 @@ class KBResolution:
 ### 3.2 下流 10 経路の厳密仕様
 | # | 消費者 | 旗（`runtime_flags.yaml`） | 厳密ルールと安全ガード | 巻き戻し / 影響範囲 |
 |---|---|---|---|---|
-| **1** | `victim_country_fill.py` | `KB_VICTIM_COUNTRY_FILL` (`0\|shadow\|1`) | 既存 5 ルール未ヒット時、記事の `victim_orgs` を解決し、**`high`（または `country_only`）の解決結果が 1 件以上あり、かつ解決できた全組織の国が完全一致（異国混在 0）** のときのみ補完（未解決の組織名が混在していても異国衝突が無ければ許容するかは `KB-V02` で `strict_all` vs `resolved_unanimous` の両方を計測し、事前登録で定義固定）。`victim_city` 逆引きは `resolve_place` の `high` のみ。`_has_foreign_nation`・`_SUBSIDIARY_WORDS` ガード維持。 | `revert_consumer.py --consumer victim_country` |
+| **1** | `victim_country_fill.py` | `KB_VICTIM_COUNTRY_FILL` (`0\|shadow\|1`) | 既存 5 ルール未ヒット時かつ **`briefing.py` の `should_drop_victim_country`（L1003）が発火していない `breaking` サイバー記事（`FILL_CATEGORIES`）に限り**、記事の `victim_orgs` を解決し、`high`（または `country_only`）の解決結果が 1 件以上あり異国衝突 0 のときのみ補完（`strict_all` vs `resolved_unanimous` は `KB-V02` で事前固定）。`victim_city` 逆引きは `resolve_place` の `high` のみ。`_has_foreign_nation`・`_SUBSIDIARY_WORDS` ガード維持。 | `revert_consumer.py --consumer victim_country` |
 | **2** | `briefing.py` + `nisc_sectors.py` | `KB_VICTIM_SECTOR_FILL` (`0\|shadow\|1`) | `victim_sector_canonical` が `None`/`uncategorized` 時、`victim_orgs` の `high` 解決で非 NULL `sector_canonical` が全員一致するときのみ補完。`is_critical_infra` は `jp_ci_roster` 由来のみ。 | `revert_consumer.py --consumer victim_sector` |
 | **3** | `japan_evidence.py` → V11 / `v8_gate` / `revision_grounding` / `claim_guard` | `KB_JAPAN_EVIDENCE` (`0\|shadow\|1`) | `is_japan_entity(org)`（`high` または `country_only='JP'`）+ `resolve_place(city)=='JP'` + `victim_country_iso=='JP'` を統合。`KB_JAPAN_EVIDENCE=1` 時に `revision_grounding` の旧 `_CJK_RE` 推定を置換。 | 旗 `0` で新規適用停止 |
 | **4** | `same_event.py` / `dedup_v2.py` / `org_identity.py` / `identity/focus.py` | `KB_ORG_ALIAS_MERGE` (`0\|shadow\|1`) | **`same_entity()` のみ** `AliasMap` と `victims_conflict` へ注入（推移統合の安全保証、C3）。**`related_org()`（1 ホップ親子/改称）は `AliasMap` に絶対入れず**、AN-20 拒否判定でハード拒否を「未確定（GPU `org_identity` プローブへ委譲）」へ緩和するのみ。 | 旗 `0` で新規停止（誤統合時は `eventnews_merge_undo.py` 経由のみ） |
@@ -148,6 +150,8 @@ class KBResolution:
 | **9** | `geo_cyber_map.py` + `geocoder.py` | `KB_GEO_ORG_HQ` (`0\|shadow\|1`) | `sub_country_points` で `city`/`admin1` 未ヒット時に `kb_entities` (`hq_lat, hq_lon`, `confidence="high"`) を `precision="org_hq"` で表示。`local:` 由来は除外。 | 旗 `0` で即時表示復帰 |
 | **10** | `src/cti/stix/objects.py` | `KB_STIX_CANONICAL_ORG` (`0\|shadow\|1`) | `resolve_org` (`high`, `source != 'local_override'`) で同一 `cluster_id` を同一 STIX `identity` UUIDv5 へ統合し、`external_references` に公開 Wikidata QID のみ記載。**ID 安定性テスト（`KB-V06b`）通過後のみ有効化**。 | 旗 `0` で従来 UUID へ復帰 |
 
-### 3.3 間接入力影響の管理（C6）
+### 3.3 間接入力影響の管理・M1 旗登録・前方適用方針（C6）
 - `KB-0` 出口の `prompt_feature_inventory.md` で、`victim_country_iso`・`victim_sector_canonical`・`victim_org`・`AliasMap` を読む全プロンプトと全 ML 特徴量（`pair_features`・`detect_features`・`deep_dive_features`）を一覧化する。
-- Stage 1 昇格前に、**合格した全 `KB_*` 旗を同時 ON にした統合オフライン再生（`KB-V06c`）** を実施し、下流 ML スコア分布（`pair_model` same 率・`detect_model` 日次選抜件数）と下流プロンプトのドリフトが事前登録範囲内であることを確認する（乖離が出る ML 経路は次期再学習まで KB 前値を参照する）。
+- Stage 1 昇格前に、**過去 30 日の本番 DB データ上で合格した全 `KB_*` 旗を同時 ON にした統合オフライン再生（`KB-V06c`）** を実施し、下流 ML スコア分布（`pair_model` same 率・`detect_model` 日次選抜件数）と下流プロンプトのドリフトが事前登録範囲内であることを確認する（乖離が出る ML 経路は次期再学習まで KB 前値を参照する）。
+- 全 11 本の `KB_*` 旗は M1 契約（`test_pending_flags_declare_evidence_and_judge`）に従い、`config/runtime_flags.yaml` へ `evidence_source`・`judge_cmd`・`decide_by`・`doc` を漏れなく登録し、`scripts/gen_compose_env.py` で同期する。
+- **過去記事の扱い**: 旗有効化は新規記事への前方適用のみとし、既存記事の一括バックフィルは自動実行しない（必要なら別承認 `--apply` スクリプト）。

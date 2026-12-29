@@ -22,10 +22,10 @@
 ## 束 KB-1 — Stage 1a: ローカル KB スキーマ・スナップショット・オフライン取込・統一解決器（GPU 0）
 
 - [ ] KB-1-01 〔スキーマ・スナップショット・台帳・監視〕`kb_entities`・`kb_aliases`（3 列 PK）・`kb_entity_domains`・`kb_relations`・`kb_meta`（`norm_version` 付）・`kb_snapshots`・`article_kb_provenance` の DDL を `pg_schema.py` / `schema_sql.py` へ追加し、`config/data_registry.yaml`・M3 所見（`kb.stale` ソース別閾値・`kb.empty`・`kb.nta_missing`［readonly 抑止］）を登録 ／ 確認: `uv run pytest tests/unit/test_data_registry.py tests/unit/test_findings.py -q` ／ 印: — ／ 前提: KB-0-09
-- [ ] KB-1-02 〔Wikidata 業種写像・QID ラベル検証・分割取込〕ライブ英語ラベル検証済みの `config/cti/kb_wikidata_sector_map.yaml`（`qid, expected_label_en, canonical`）・`config/cti/kb_curated_links.yaml`・`config/cti/kb_homonym_risk.yaml` と `scripts/kb/ingest_wikidata.py`（属性別分割クエリ・ライブ QID ラベルアサーション・多値 P17/P452/P749/P856/P1366 規則・型別 90% 下限＋最小絶対件数ガード・原子入替・スナップショット記録）を実装 ／ 確認: dry-run で全 QID ラベル一致 & 件数検証 + 単体テスト緑 ／ 印: —
+- [ ] KB-1-02 〔Wikidata 業種写像・QID ラベル検証・分割取込・Curated リンク生成〕ライブ英語ラベル検証済みの `config/cti/kb_wikidata_sector_map.yaml`（`qid, expected_label_en, canonical`）・`config/cti/kb_homonym_risk.yaml` と `scripts/kb/ingest_wikidata.py`（属性別分割クエリ・ライブ QID ラベルアサーション・多値 P17/P452/P749/P856/P1366 規則・型別 90% 下限＋最小絶対件数ガード・原子入替・スナップショット記録）、および `jp_ci_operators` ↔ `wd:*` 紐づけ候補抽出スクリプト `scripts/kb/build_curated_links.py` → `config/cti/kb_curated_links.yaml` を実装 ／ 確認: dry-run で全 QID ラベル一致 & 件数検証 + 単体テスト緑 ／ 印: —
 - [ ] KB-1-03 〔NVD ベンダー/製品取込 & 週次ジョブ〕`scripts/kb/ingest_nvd_products.py`（`n/a`/`unknown`/個人名除外、`vendor:<key>`/`prod:<v>:<p>` 統一 ID、`non_actor_orgs` 非混入）と週次軽量ジョブ登録を実装 ／ 確認: dry-run 検証 + 単体テスト緑 ／ 印: —
-- [ ] KB-1-04 〔Cold NTA 集計 SQLite 取込〕`scripts/kb/ingest_nta_houjin.py`（`nta_norm_index` 集計型 `WITHOUT ROWID`・`norm_version` 記録・原子 `os.replace`）と `src/kb/nta_store.py`（`mode=ro&immutable=1`・不在時フェイルオープン）を実装 ／ 確認: ミニ CSV で作成・照会・版不一致拒否・不在時フェイルオープン確認 ／ 印: —
-- [ ] KB-1-05 〔統一解決器 `src/kb/` & 巻き戻し基盤〕`src/kb/{models,normalize,collision,store,resolver}.py`（Tier A メモリ専用・`local:` 非漏えい隔離・`to_regclass` PG トランザクション安全・項目別優先マージ・`homonym_risk` 全層適用・`high` 裏付け要件・`same_entity` / `related_org` 分離・`country_only`・`resolve_place` 国名衝突遮断）および `scripts/kb/revert_consumer.py` を実装 ／ 確認: `uv run mypy src/kb/ tests/unit/test_kb_*.py && uv run pytest tests/unit/test_kb_*.py -q`（表不在テスト・`local:` 非漏えいテスト・revert テスト含む） ／ 印: —
+- [ ] KB-1-04 〔Cold NTA 集計 SQLite + 国の機関/自治体 PG 昇格〕`scripts/kb/ingest_nta_houjin.py`（民間法人を `nta_norm_index` 集計型 `WITHOUT ROWID`・`norm_version` 記録・原子 `os.replace`、国の機関 `101`・地方公共団体 `201` 約 2,000 件を PG `kb_entities` `source='nta_gov'` へ投入）と `src/kb/nta_store.py`（`mode=ro&immutable=1`・スレッド安全・不在時フェイルオープン）を実装 ／ 確認: ミニ CSV で作成・照会・版不一致拒否・不在時フェイルオープン確認 ／ 印: —
+- [ ] KB-1-05 〔統一解決器 `src/kb/`・巻き戻し基盤・診断 CLI〕`src/kb/{models,normalize,collision,store,resolver,cli}.py`（Tier A メモリ専用＋60s TTL 版同期・`local:` 非漏えい隔離・`to_regclass` PG トランザクション安全・`entity_kind` 衝突分離・Python 側決定的ソート・項目別優先マージ・`homonym_risk` 全層適用・`high` 裏付け要件・`same_entity` / `related_org` 分離・`country_only`・`resolve_place` 国名衝突遮断・診断 CLI `python -m src.kb.cli resolve`）および `scripts/kb/revert_consumer.py` を実装 ／ 確認: `uv run mypy src/kb/ tests/unit/test_kb_*.py && uv run pytest tests/unit/test_kb_*.py -q`（表不在テスト・`local:` 非漏えいテスト・SQLite/PG ソート一致・revert テスト含む） ／ 印: —
 - [ ] KB-1-06 〔初回データ投入 & 実サイズ・矛盾監査〕本番 PG へ `ingest_wikidata --apply`・`ingest_nvd_products --apply` を投入し、任意で `ingest_nta_houjin` を `data/kb/nta_houjin.sqlite` へ構築。① PG `kb_*` 実サイズと `pg_dump -Fc` 増分計測 ② 既存 `org_identity_pairs` 50,647 組との無料全件整合突合 ③ 旧 `geo_orgs` との名称単位カバレッジ差分計測を実施 ／ 確認: PG 純増 `<= 120 MB`、NTA SQLite `<= 300 MB`、`kb_snapshots` 初版記録、プローブ 20 社一致 ／ 印: W ／ 前提: KB-1-05
 - [ ] KB-1-07 〔KB-V01 事前登録 & 評価〕`docs/replay_prereg/kb_v01_resolver.md` をコミットし、Tier A/B 発火 120 件＋Tier C NTA 発火 60 件（別枠）＋曖昧 40 件＋実 `victim_city` 60 件で二重盲検＋人手監査（割れ全件＋一致 10%）を実施 ／ 確認: `report.json` 全線合格 ／ 印: O ／ 前提: KB-1-06
 
@@ -37,22 +37,22 @@
 - [ ] KB-2-02 〔被害国・業種・日本根拠の配線〕消費者 #1（由来記録＋`revert_consumer` 対応）・#2（由来記録＋`revert_consumer` 対応）・#3（`japan_evidence` → V11/`v8_gate`/`revision_grounding`/`claim_guard`）を実装（既定 `shadow`） ／ 確認: 単体テスト緑、既定 `0` でバイト不変 ／ 印: —
 - [ ] KB-2-03 〔別名統合・ノイズ除去・根拠照合の配線〕消費者 #4（`same_entity` のみ `AliasMap`、`related_org` は AN-20 拒否緩和のみ）・#5（`full_host` 厳格一致・共有ホスティング除外・悪性文脈保護）・#6（記事内 CVE/製品ベンダー限定）・#7（`claim_grounding`/`entity_grounding`/`title_translation`）を実装（既定 `shadow`） ／ 確認: 単体テスト緑 ／ 印: —
 - [ ] KB-2-04 〔収集安全網・脅威地図・STIX の配線〕消費者 #8（`ingest_relevance`）・#9（`geo_cyber_map`/`geocoder` → `kb_entities`、`local:` 非出力）・#10（`stix/objects.py`、STIX validator 適合・`local:` 非出力）を実装（既定 `shadow`） ／ 確認: 単体テスト + `test_stix_exporter.py` + `test_kb_local_isolation.py` 緑 ／ 印: —
-- [ ] KB-2-05 〔束 KB-2 配備〕`scripts/deploy_app.sh` で本番配備し、shadow 記録開始を確認 ／ 確認: `shadow_events` に `kb_*` 記録開始、`health-status` 緑 ／ 印: D
-- [ ] KB-2-06 〔KB-V02〜KB-V06c 事前登録 & オフライン評価〕各経路の事前登録をコミットし、新規ホールドアウト標本＋7 日 shadow ログで `KB-V02`・`KB-V03`（新規 80 件＋旧 V11 参考）・`KB-V04`（拒否解除 100 組＋新規統合 60 組）・`KB-V05`・`KB-V06`（地図/収集/STIX 安定性 `KB-V06b`）および **全合格旗同時 ON 統合再生（`KB-V06c` — 相互作用＋ML ドリフト確認）** を実施 ／ 確認: 全 `report.json` に合否記録・人手監査済 ／ 印: O ／ 前提: KB-2-05
+- [ ] KB-2-05 〔KB-V02〜KB-V06c 事前登録 & 過去 30 日即時オフライン評価（7 日 shadow 待ち不要）〕各経路の事前登録をコミットし、本番 DB に蓄積済みの直近 30 日データ（`articles`・`triage_rejections`・`event_merge_vetoes`・`org_identity_pairs`）で `KB-V02`・`KB-V03`（新規 80 件＋旧 V11 参考）・`KB-V04`（拒否解除 100 組＋新規統合 60 組）・`KB-V05`・`KB-V06`（地図/収集/STIX 安定性 `KB-V06b`）および **全合格旗同時 ON 統合再生（`KB-V06c` — 相互作用＋ML ドリフト確認）** を即時実施 ／ 確認: 全 `report.json` に合否記録・人手監査済 ／ 印: O ／ 前提: KB-2-04
 
 ---
 
-## 束 KB-3 — Stage 1c: 合格経路の本番有効化と旧 `geo_orgs` 退役（GPU 0）
+## 束 KB-3 — Stage 1c: 合格経路の即時本番有効化と旧 `geo_orgs` 退役（GPU 0）
 
-- [ ] KB-3-01 〔合格旗の有効化〕`KB-V02`〜`KB-V06c` で合格した経路の既定値を `1`（`final`）へ昇格し、不合格経路はコードと旗を削除。`docs/changelog_flags.md` 更新（戻し方に `revert_consumer.py` 明記） ／ 確認: `uv run pytest tests/unit && uv run mypy src/ tests/` ／ 印: F D ／ 前提: KB-2-06
-- [ ] KB-3-02 〔配備後 7 日監視〕`fill_rate_audit`・`alert`/`japan_watch` 件数・`kb_*` 所見・下流 ML 選抜件数を確認し記録 ／ 確認: 誤発火 0・充足率向上を確認 ／ 印: O
+- [ ] KB-3-01 〔合格旗の有効化 & 配備〕`KB-V02`〜`KB-V06c` で合格した経路の既定値を `1`（`final`）へ昇格し（`coherence_1227` の 12/31 観測と交絡する旗のみ 12/31 締めと同時に ON）、不合格経路はコードと旗を削除。`docs/changelog_flags.md` 更新のうえ `scripts/deploy_app.sh` 配備 ／ 確認: `uv run pytest tests/unit && uv run mypy src/ tests/`、`health-status` 緑 ／ 印: F D ／ 前提: KB-2-05
+- [ ] KB-3-02 〔配備後 7 日監視〕有効化後の `fill_rate_audit`・`alert`/`japan_watch` 件数・`kb_*` 所見・下流 ML 選抜件数を確認し記録 ／ 確認: 誤発火 0・充足率向上を確認 ／ 印: O
 - [ ] KB-3-03 〔旧 `geo_orgs` 退役〕`Geocoder.org()` 移行後 2 週間安定および `KB-1-06` の名称単位カバレッジ差分合格を確認し、旧 `geo_orgs` 表をダンプ後 DROP、`scripts/ingest_wikidata_orgs.py` と `data_registry.yaml` 行を削除（AGENTS.md §7 置き換え完了 10 項目） ／ 確認: `git grep geo_orgs src tests scripts config` が 0 件 ／ 印: W D ／ 前提: KB-3-02
 
 ---
 
-## 束 KB-4 — Stage 2: 最小事実カード (`KBContextCard`) と次期 SFT 統合（次期 SFT サイクル）
+## 束 KB-4 — Stage 2: 最小事実カード (`KBContextCard`)（現行モデル実測 → 結果で即導入 or 次期 SFT）
 
-- [ ] KB-4-01 〔事実カード実装〕`src/kb/fact_card.py::render_fact_card()`（`<= 300` 字・最大 5 件・単一決定的ソート鍵・高信頼公開事実のみ・`local:` 非出力）と旗 `KB_PROMPT_FACT_CARD_STEPS`（既定 空）を実装 ／ ファイル: `src/kb/fact_card.py`, `tests/unit/test_kb_fact_card.py`, `config/runtime_flags.yaml` ／ 確認: 決定的・300 字超過なし・空解決時空文字・現行モデル無効をテスト固定 ／ 印: — ／ 前提: KB-3-01
-- [ ] KB-4-02 〔次期 SFT 教師生成への組込み〕不変スナップショット `snapshot_id` を凍結し、第 1 波 5 step（`severity_axes`, `judgment`, `event_news`, `ach/incremental`, `pir_llm_judge`。`article_summary` は言及抽出器設計まで保留）の教師生成から本番同一 `render_fact_card()` を呼ぶ（空カード ≥ 30%・本文優先反例 5〜10%・無関係混入 5〜10%、**KB 補完列を正解ラベルにしない**）。`scripts/check_prompt_parity.py` 登録 ／ 確認: `check_prompt_parity.py` 0 件違反・`sft_manifest.json` に `snapshot_id` 固定 ／ 印: —
-- [ ] KB-4-03 〔KB-V07 / KB-V08 3 腕再生評価〕次期 S/N モデル学習後、**(A) 現行本番 (B) 次期カードなし (C) 次期カードあり** の 3 腕比較（`KB-V07` S 枠・`KB-V08` N 枠）を事前登録し実施 ／ 確認: (C) が (A)(B) 双方を有意改善 + 反例本文優先 `>= 90%` + 幻覚純増 0 ／ 印: G O ／ 前提: KB-4-02
-- [ ] KB-4-04 〔Stage 2 本番切替〕合格した step のみ `KB_PROMPT_FACT_CARD_STEPS` に設定し次期 S/N モデルと組で切替（`docs/s_switch_retrain.md` 準拠） ／ 確認: 配備後 1 週間監視緑 ／ 印: F D ／ 前提: KB-4-03
+- [ ] KB-4-01 〔事実カード実装〕`src/kb/fact_card.py::render_fact_card()`（`<= 300` 字・最大 5 件・単一決定的ソート鍵・高信頼公開事実のみ・`local:` 非出力）と旗 `KB_PROMPT_FACT_CARD_STEPS`（既定 空）を実装 ／ ファイル: `src/kb/fact_card.py`, `tests/unit/test_kb_fact_card.py`, `config/runtime_flags.yaml` ／ 確認: 決定的・300 字超過なし・空解決時空文字をテスト固定 ／ 印: — ／ 前提: KB-1-05
+- [ ] KB-4-02 〔KB-V07p / KB-V08p 現行モデル パイロット再生（再学習要否の実測判定）〕事前登録をコミットし、使い捨て読取専用コンテナ（空き時間）で現行 S 枠（`KB-V07p` 各 60 件）および現行 N 枠（`KB-V08p` 30+30 対）に `KBContextCard` を差し込んで A/B 比較 ／ 確認: 合格 step は再学習なしで `KB-4-05` へ即昇格可、不合格 step は実測根拠つきで `KB-4-03`（次期 SFT）へ送る ／ 印: G O ／ 前提: KB-4-01
+- [ ] KB-4-03 〔次期 SFT 教師生成への組込み（`KB-V07p`/`V08p` 不合格 step のみ）〕不変スナップショット `snapshot_id` を凍結し、次期 SFT 教師生成から本番同一 `render_fact_card()` を呼ぶ（空カード ≥ 30%・本文優先反例 5〜10%・無関係混入 5〜10%、**KB 補完列を正解ラベルにしない**）。`scripts/check_prompt_parity.py` 登録 ／ 確認: `check_prompt_parity.py` 0 件違反・`sft_manifest.json` に `snapshot_id` 固定 ／ 印: —
+- [ ] KB-4-04 〔KB-V07 / KB-V08 3 腕本評価（`KB-4-03` 実施時のみ）〕次期 S/N モデル学習後、**(A) 現行本番 (B) 次期カードなし (C) 次期カードあり** の 3 腕比較を実施 ／ 確認: (C) が (A)(B) 双方を有意改善 + 反例本文優先 `>= 90%` + 幻覚純増 0 ／ 印: G O ／ 前提: KB-4-03
+- [ ] KB-4-05 〔Stage 2 本番切替〕`KB-V07p`/`V08p`（現行モデル）または `KB-V07`/`V08`（次期 SFT）に合格した step のみ `KB_PROMPT_FACT_CARD_STEPS` に設定して本番配備 ／ 確認: 配備後 1 週間監視緑 ／ 印: F D

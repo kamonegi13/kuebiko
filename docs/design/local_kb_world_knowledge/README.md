@@ -5,8 +5,8 @@
 
 ## 目的（3 行要約）
 1. 散在・重複している既存の辞書・正規化・地理テーブル（`geo_orgs` 23.4 万件、`geo_cities` 339k、`geo_admin1`、`ci_operator_roster`、`nvd_cache`、`countries.yaml`、`victim_sectors.yaml` 等）の「チグハグ」を、**出力不変の Stage 0** で 1 つの整合した土台へ整理する。
-2. オフライン一次データ（拡張 Wikidata + NVD CPE + 国税庁法人番号公表データ + GeoNames）を 3 層ストレージ（メモリ上 Tier A Curated SSoT / PG Hot KB / 冷ローカル SQLite）で統合し、ソース横断の **項目別優先マージ（per-field merge）** と **厳格な棄権規則** を備えた決定論的解決層（**Stage 1**）を段階導入する。
-3. `coherence_1227` の実証教訓を守り、LLM 入力への **最小事実カード（`KBContextCard`）注入** は次期 SFT 教師生成と組で学習・不変スナップショット固定・対照比較して導入する（**Stage 2**。`ARTICLE_SUMMARY` への適用は言及抽出器を別途設計するまで暫定保留）。
+2. オフライン一次データ（拡張 Wikidata + NVD CPE + 国税庁法人番号［国の機関・自治体約 2,000 件を PG へ、民間全法人は冷 SQLite 集計索引へ］+ GeoNames）を 3 層ストレージで統合し、項目別優先マージと厳格な棄権規則を備えた決定論的解決層（**Stage 1**）を構築する。検証は 7 日 shadow 待ちを置かず、**過去 30 日の本番 DB データによる即時オフライン再生（`KB-V01..V06c`）** で合否判定し、合格経路から本番有効化する。
+3. LLM 入力への **最小事実カード（`KBContextCard`）注入（Stage 2）** は再学習必須と決め打ちせず、まず **現行 S/N モデルに対するパイロット再生（`KB-V07p` / `KB-V08p`）を実測** し、合格すれば現行モデルのまま導入、不合格（効果なし・悪化）の場合のみ実測根拠をもって次期 SFT 再学習へ送る（`ARTICLE_SUMMARY` への適用は言及抽出器を別途設計するまで暫定保留）。
 
 ## 文書構成（読む順）
 
@@ -16,7 +16,7 @@
 | 2 | [02_architecture.md](02_architecture.md) | 全体構成・既存 SSoT との融合方針・3 層ストレージ（Tier A メモリ専用・Tier B PG・Tier C 冷 SQLite）・項目別マージ・Stage 0/1/2 構成 |
 | 3 | [03_detail_schema_and_ingest.md](03_detail_schema_and_ingest.md) | PG/SQLite スキーマ DDL（`kb_entities`/`kb_aliases`/`kb_entity_domains`/`kb_relations`/`kb_snapshots`/`kb_meta`）・外部一次データ仕様・QID ラベル検証・多値属性規則・ライセンス・`data_registry.yaml` 登録 |
 | 4 | [04_detail_resolver_and_stage1.md](04_detail_resolver_and_stage1.md) | Stage 0 出力不変整理・`src/kb/` API（`same_entity` / `related_org` 分離・`country_only` 結果・`homonym_risk`・PG トランザクション安全）・Stage 1 全 10 消費者接続・間接入力棚卸し・戻しスクリプト仕様 |
-| 5 | [05_detail_stage2_sft_and_eval.md](05_detail_stage2_sft_and_eval.md) | Stage 2 最小事実カード仕様・不変スナップショット固定・対照群付き SFT 評価・事前登録検証計画（`KB-V01..KB-V08`、発火標本下限・新規ホールドアウト・人手監査） |
+| 5 | [05_detail_stage2_sft_and_eval.md](05_detail_stage2_sft_and_eval.md) | Stage 2 最小事実カード仕様・現行モデルパイロット（`KB-V07p`/`KB-V08p`）と次期 SFT 対照評価・過去 30 日即時オフライン検証計画（`KB-V01..KB-V08`） |
 | 6 | [06_worklist.md](06_worklist.md) | 束 `KB-0`〜`KB-4` の作業一覧・依存関係・検証コマンド・承認印・戻し方 |
 
 ## 設計を貫く絶対制約（AGENTS.md §4・§7・§12 準拠）

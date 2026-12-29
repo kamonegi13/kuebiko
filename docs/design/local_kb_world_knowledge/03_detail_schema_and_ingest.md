@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS kb_aliases (
 
 CREATE INDEX IF NOT EXISTS idx_kb_aliases_entity ON kb_aliases (entity_id);
 ```
-- **決定的順序**: 検索時は必ず `ORDER BY a.source_priority ASC, a.entity_id COLLATE "C" ASC, a.alias_raw COLLATE "C" ASC` を付ける（PG/SQLite でロケール差による順序揺れを根絶）。
+- **決定的順序（PG/SQLite 完全互換）**: SQL 側で PostgreSQL 固有の `COLLATE "C"` を使わず（SQLite 単体テストで `no such collation sequence: C` になるため）、取得後の Python 側で `sorted(rows, key=lambda r: (r.source_priority, r.entity_id, r.alias_raw))` の ASCII コードポイント昇順ソートを行う。
+- **`entity_kind` 衝突分離**: `kb_aliases` 自体は全種別を格納するため、`resolve_org()` は必ず `e.entity_kind IN ('organization', 'government', 'vendor')` で絞り込み（`prod:*` の一般製品名 `server`/`mail`/`edge`/`box` 等との誤衝突を遮断）、`resolve_product()` は `e.entity_kind = 'product'` のみを対象にする。
 - **複数表記の保持**: `(norm_key, entity_id, alias_raw)` を PK にすることで、`alias_raw` の大文字略称判定（`JR` 等）や `aliases_for()` の全表記返却が欠落しない。
 
 ### 1.3 `kb_entity_domains`（複数公式ドメイン・完全ホスト保持）
@@ -135,7 +136,8 @@ CREATE TABLE nta_meta (
     value TEXT NOT NULL
 );
 ```
-- **読取安全性（M6）**: ランタイムは `sqlite3.connect("file:data/kb/nta_houjin.sqlite?mode=ro&immutable=1", uri=True)` で開き、更新時は一時ファイルへビルド完了後に `os.replace()` で原子置換する。
+- **読取安全性・スレッド安全（M6）**: ランタイムは `sqlite3.connect("file:data/kb/nta_houjin.sqlite?mode=ro&immutable=1", uri=True, check_same_thread=False)`（またはスレッドローカル接続）で開き、FastAPI / `asyncio.to_thread` の並列呼び出しでも安全に参照する。更新時は一時ファイルへビルド完了後に `os.replace()` で原子置換する。
+- **日本の国の機関・地方公共団体の PG 昇格（漏れ補強）**: Wikidata の型指定クエリでは日本の省庁・警察・都道府県・市区町村（`防衛省`, `厚生労働省`, `警視庁`, `熊本県`, `大阪市` 等）の網羅漏れが起きやすい。国税庁法人番号データの `kind IN ('101', '201')`（国の機関・地方公共団体）は全国で **約 2,000 件（~200 KB）のみ** のため、`ingest_nta_houjin.py` からこの約 2,000 件だけを PG `kb_entities`（`entity_id='nta_gov:<corp_number>'`, `entity_kind='government'`, `country_iso='JP'`, `sector_canonical='government'`, `source='nta_gov'`, `source_priority=35`）へ投入し、公的機関の 100% 網羅を PG 肥大ゼロで実現する。
 - **配置とコンテナ境界（M7）**: `kuebiko` のみ `./data:/app/data` 経由で参照。`readonly` コンテナにはマウントせず、`kb.nta_missing` 所見も `READ_ONLY=1` 時は抑止する。
 
 ---
