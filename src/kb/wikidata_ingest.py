@@ -157,6 +157,7 @@ def build_wikidata_bundle(
     website_rows: list[dict[str, Any]],
     replaced_rows: list[dict[str, Any]],
     now_iso: str | None = None,
+    prune_low_signal: bool = False,
 ) -> WikidataBundle:
     """分割クエリ結果をローカル結合し、H5 多値規則を適用して投入バンドルを構築する。"""
     ts = now_iso or datetime.now(UTC).isoformat()
@@ -239,6 +240,12 @@ def build_wikidata_bundle(
             sectors_by_qid.setdefault(qid, set()).add(spec.canonical)
 
     # 5. エンティティ構築
+    qids_with_website: set[str] = set()
+    for row in website_rows:
+        q_w = extract_qid(str(row.get("qid") or ""))
+        if q_w:
+            qids_with_website.add(q_w)
+
     entities: list[dict[str, Any]] = []
     entity_kind_by_qid: dict[str, str] = {}
     aliases_out: list[tuple[str, str, str, str, str, int]] = []
@@ -255,7 +262,6 @@ def build_wikidata_bundle(
             if any(type_by_qid[t].entity_kind == "government" for t in types)
             else "organization"
         )
-        entity_kind_by_qid[qid] = ekind
         c_set = countries_by_qid.get(qid, set())
         country_iso = next(iter(c_set)) if len(c_set) == 1 else None
 
@@ -264,6 +270,23 @@ def build_wikidata_bundle(
             s_set = {c for t in types if (c := type_by_qid[t].canonical) is not None}
         sector_canonical = next(iter(s_set)) if len(s_set) == 1 else None
 
+        if prune_low_signal:
+            has_web = qid in qids_with_website
+            keep = (
+                name_ja is not None
+                or rec["nta_corp_number"] is not None
+                or "Q891723" in types
+                or (ekind == "government" and has_web)
+                or (
+                    has_web
+                    and sector_canonical is not None
+                    and not (types <= {"Q2085381", "Q11032", "Q1616075"})
+                )
+            )
+            if not keep:
+                continue
+
+        entity_kind_by_qid[qid] = ekind
         eid = f"wd:{qid}"
         entities.append(
             {
@@ -286,10 +309,25 @@ def build_wikidata_bundle(
             }
         )
         seen_alias_keys: set[tuple[str, str]] = set()
-        for raw_val, akind, lang in sorted(raw_aliases.get(qid, set())):
+        seen_nkey_lang: set[tuple[str, str]] = set()
+        alt_counts: dict[str, int] = {}
+        ordered_aliases = sorted(
+            raw_aliases.get(qid, set()),
+            key=lambda item: (0 if item[1].startswith("label") else 1, len(item[0]), item[0]),
+        )
+        for raw_val, akind, lang in ordered_aliases:
             nkey = org_match_key(raw_val)
             if not nkey or (nkey, raw_val) in seen_alias_keys:
                 continue
+            if prune_low_signal:
+                if (nkey, lang) in seen_nkey_lang:
+                    continue
+                if akind.startswith("alt"):
+                    cnt = alt_counts.get(lang, 0)
+                    if cnt >= 4:
+                        continue
+                    alt_counts[lang] = cnt + 1
+                seen_nkey_lang.add((nkey, lang))
             seen_alias_keys.add((nkey, raw_val))
             aliases_out.append((nkey, eid, raw_val, akind, lang, WIKIDATA_PRIORITY))
 

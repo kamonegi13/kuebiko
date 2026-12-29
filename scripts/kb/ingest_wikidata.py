@@ -555,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
         parent_rows=tables["parents"],
         website_rows=tables["websites"],
         replaced_rows=tables["replaced"],
+        prune_low_signal=True,
     )
     print(
         f"=== Bundle built: entities={len(bundle.entities)} aliases={len(bundle.aliases)} "

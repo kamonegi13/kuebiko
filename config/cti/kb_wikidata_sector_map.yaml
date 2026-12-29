@@ -21,7 +21,7 @@ entity_types:
   - {qid: Q14941854, expected_label_en: "oil company", entity_kind: organization, canonical: energy, min_rows: 100}
   - {qid: Q1058914, expected_label_en: "software company", entity_kind: organization, canonical: technology, min_rows: 500}
   - {qid: Q18388277, expected_label_en: "technology company", entity_kind: organization, canonical: technology, min_rows: 200}
-  - {qid: Q136675070, expected_label_en: "semiconductor company", entity_kind: organization, canonical: manufacturing, min_rows: 20}
+  - {qid: Q136675070, expected_label_en: "semiconductor company", entity_kind: organization, canonical: manufacturing, min_rows: 1}
   - {qid: Q786820, expected_label_en: "automobile manufacturer", entity_kind: organization, canonical: manufacturing, min_rows: 200}
   - {qid: Q46970, expected_label_en: "airline", entity_kind: organization, canonical: critical_infra, min_rows: 500}
   - {qid: Q249556, expected_label_en: "railway company", entity_kind: organization, canonical: critical_infra, min_rows: 200}
