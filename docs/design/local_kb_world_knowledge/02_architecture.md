@@ -89,19 +89,24 @@ flowchart TD
 - **正規 ID 規則（1 系統のみ）**:
   - `wd:<QID>`（例 `wd:Q41187`）
   - `ci:<roster_id>`（例 `ci:jp_tepco`、Tier A メモリ上）
+  - `nta_gov:<corp_number>`（例 `nta_gov:1000012010001`、国税庁の国の機関 `101`・地方公共団体 `201` の PG 昇格行）
   - `vendor:<norm_key>`（`vendors.yaml` または NVD ベンダーを統一。`nvd_vendor:` は作らない）
   - `prod:<vendor_key>:<prod_key>`（NVD 製品。`nvd_prod:` は作らない）
   - `local:<key>`（Tier A メモリ専用。DB・外部出力・ログ生出力禁止）
-- **ソース横断リンク（`kb_relations.rel_type='same_as'` および `config/cti/kb_curated_links.yaml`）**:
-  - `jp_ci_operators`（`(id, canonical, aliases, nisc_sector)` のみで法人番号/ドメインを持たない）と Wikidata `wd:*` を紐づけるため、専用ビルド補助スクリプト `scripts/kb/build_curated_links.py` で `org_match_key` 一致かつ `country_iso=='JP'`・業種整合の 1 対 1 候補を抽出し、人手確認済みの `config/cti/kb_curated_links.yaml` として固定する（Tier B 内の `wd:*` ↔ `vendor:*` は公式ドメイン・法人番号・レビュー済マップで統合）。
-  - これにより、`ci:jp_tepco` と `wd:Q333519` が別エンティティに分裂せず、`same_entity("東京電力", "TEPCO")` が層を跨いで成立する。
+- **ソース横断クラスタ統合（`scripts/kb/reconcile_clusters.py` + `config/cti/kb_curated_links.yaml`）**:
+  - 未統合のまま同一 `norm_key` が複数クラスタに分かれると、有名企業・省庁・主要ベンダーまで `ambiguous` / `medium` に落ちて自動消費が発火しない（C-A 対策）。
+  - `reconcile_clusters.py` を初回・更新取込の直後に必ず実行し、以下の順で `kb_relations(rel_type='same_as')` と `kb_entities.cluster_id` を統一する：
+    1. **13 桁法人番号一致**: `nta_gov:<corp_number>` ↔ `wd:*`（Wikidata `P3225`）を自動統合。
+    2. **公式ドメイン完全一致**: 1 対 1 で一致する `vendor:*` / `wd:*` を自動統合。
+    3. **人手確認済みリンク表（`config/cti/kb_curated_links.yaml`）**: `jp_ci_operators` (`ci:*`)・法人番号未記載の `nta_gov:*`・ドメイン無しの主要 NVD `vendor:*` と `wd:*` の 1 対 1 候補を `reconcile_clusters.py --propose` で抽出し、人手レビュー後に固定する。
+  - **完了関門**: `ci:*` / `nta_gov:*` / `vendor:*` と `wd:*` 間の **未レビュー `norm_key` 衝突 0 件** を `KB-1-06b` の必須ゲートとする。
 - **Tier A キャッシュ鮮度（UI 編集との同期）**: DB `jp_ci_operators` は Web UI から随時編集されるため、`KBStore` の Tier A メモリキャッシュは `config_store` 版チェック付き **60 秒 TTL**（`rubric_store` / `model_tiers` と同一契約）で自動更新する。
 
 ### 3.2 項目別優先マージ（Per-Field Merge）
 同一クラスタに複数ソースが紐づく場合、**行単位ではなく項目（フィールド）ごとに優先順位と出典（`field_sources`）を合成**する：
 - `is_critical_infra` / `is_systemic_node` / `nisc_sector`: **`jp_ci_roster` が唯一の権威**（他ソースの `sector_canonical` から `is_critical_infra=True` を自動推定しない）。
-- `country_iso` / `sector_canonical`: `local_override` > `jp_ci_roster` > `curated_vendor` > `wikidata`。
-- `website_domains` / `hq_lat` / `hq_lon` / 多言語 `aliases` / `nta_corp_number`: Tier A に値が無ければ Tier B（`wikidata`）から継承・和集合マージする（**340 社の日本 CI 事業者が Wikidata の英語名・ドメイン・本社座標を失わない**）。
+- `country_iso` / `sector_canonical`: `local_override` > `jp_ci_roster` > `curated_vendor` > `nta_gov` > `wikidata` > `nvd_cpe`。
+- `website_domains` / `hq_lat` / `hq_lon` / 多言語 `aliases` / `nta_corp_number`: 上位ソースに値が無ければ下位ソース（`wikidata` / `nta_gov`）から継承・和集合マージする（**340 社の日本 CI 事業者や日本の省庁・自治体が Wikidata の英語名・ドメイン・本社座標を失わない**）。
 
 ---
 
@@ -109,11 +114,13 @@ flowchart TD
 
 1. **全層共通の `homonym_risk` 衝突ガード**:
    - Tier A であっても例外にしない（例: `中国銀行` = 岡山県の地方銀行 vs 中国の Bank of China）。`homonym_risk` に載る名称は、文脈裏付け（ドメイン・都市/都道府県・英語表記）が無い限り **Tier A でも棄権（`ambiguous=True`）** する。
-2. **「候補 1 件 = high」の禁止（裏付け要件）**:
-   - 疎な KB で偶然 1 件しかヒットしない場合、それは一意性ではなく未収録を意味しうる。`confidence="high"` は **①公式ドメイン一致 ②原文に法人格あり ③都市/都道府県と国が一致 ④特徴的な多語/登録済み一意名（`homonym_risk` 非該当かつ 2 語以上または CJK 4 文字以上の固有名）** のいずれかを満たす場合のみ付与し、それ以外は `medium` に留める。
+2. **「候補 1 件 = high」の禁止・法人格の厳格分離（C4・H-C）**:
+   - 疎な KB で偶然 1 件しかヒットしない場合、それは一意性ではなく未収録を意味しうる。エンティティとしての `confidence="high"`（`same_entity`・ドメイン除外・業種補完に利用可）は **①公式ドメイン一致 ②都市/都道府県と国が一致 ③Tier A 登録済みかつ `homonym_risk` 非該当 ④特徴的な多語名（ASCII 2 語以上かつ合計 8 文字以上、または CJK 4 文字以上の固有名）かつ `homonym_risk` 非該当** のいずれかを満たす場合のみ付与し、それ以外は `medium` に留める。
+   - **法人格接尾辞（`legal_form`）は「組織の同一性」を裏付けない**: `株式会社`/`Inc.`/`Ltd.` 等は国確認（`country_only`）の裏付けにのみ使い（かつ法人格の法域が候補の `country_iso` と一致するときのみ）、**`legal_form` 単独では絶対に `entity` の `high`・`same_entity()`・ドメイン除外・業種補完を許可しない**。さらに **日本の法人格（`株式会社`/`合同会社` 等）が付いた外資候補（例: `グーグル合同会社` → `wd:Q95` US）は現地法人（`is_local_subsidiary=True, subsidiary_country_iso="JP"`）として扱い、米国本社と誤認しない**。
+   - **同一国内の複数候補（例: `府中市`［東京都/広島県］・`伊達市`［北海道/福島県］）**: 1 クラスタに絞れないが全候補の `country_iso` が同一の 1 か国に一致する場合は、`entity_id=None` の **`country_only` 結果** を返す（国補完・日本判定には使え、`same_entity()` や業種補完には使わない）。
 3. **Cold NTA（Tier C）の厳格化（`country_only` 結果）**:
    - 外資系日本法人（例: `グーグル合同会社`、`インテル株式会社`）の法人格剥ぎ取りで海外企業が `JP` に化けるのを防ぐため、**Tier B で既知の海外エンティティに一致するカタカナ/英字名は Tier C を遮断**する。
-   - Tier C は **原文に日本の法人格があるか、記事中に日本の都道府県/都市が共起する場合のみ** 発火し（`feed_is_jp_domestic` 単独は根拠にしない）、返す型は `entity_id=None` の **`country_only` 結果** とする（`same_entity()` には絶対に使わない）。
+   - Tier C は **原文に日本の法人格があるか、記事中の日本都道府県が `nta_norm_index.pref_codes` と一致する場合のみ** 発火し（`feed_is_jp_domestic` 単独や無関係な東京発デイトラインでは発火させない）、返す型は `entity_id=None` の **`country_only` 結果** とする（`same_entity()` には絶対に使わない）。
 4. **`same_entity()` と `related_org()` の厳格分離**:
    - `same_entity(a, b)`: 同一 `cluster_id` に帰着する場合のみ `True`（`AliasMap`・`victims_conflict` へ投入可）。
    - `related_org(a, b)`: `subsidiary_of`（政府階層除く）や `renamed_to` で関連する場合のみ `True`。**推移的 `AliasMap` には絶対に入れない**（企業グループ全体の誤統合を防止）。AN-20 の過剰拒否を「未確定（既存 GPU プローブへ回す）」へ格下げする用途にのみ使う。
@@ -122,13 +129,13 @@ flowchart TD
 
 ## 5. 段階導入・間接影響管理・戻し方の原則
 
-- **Stage 0（出力不変）**: 束 `KB-0` は既存出力を変えない純粋な SSoT 統一のみとし、主要プロンプトのゴールデン出力スナップショットおよび `kb` 変更前後の間接入力棚卸し表を完了条件とする。
-- **Stage 1 の即時オフライン検証・間接入力影響管理（C6）・前方適用方針**:
-  - **7 日間の事前 shadow 待ちは置かない**。本番 DB に蓄積済みの直近 30 日（`articles` 9,841 件・`triage_rejections`・`event_merge_vetoes`・`org_identity_pairs` 50,647 組）に対するオフライン再生＋盲検精度評価（`KB-V01..V06c`）で合否を即時判定し、合格経路はそのまま `1` へ昇格できる（`coherence_1227` の 12/31 観測と交絡する旗のみ 12/31 締めと同時に ON）。
-  - Stage 1 で埋める列（`victim_country_iso`・`victim_sector_canonical`・`victim_org` フィルタ結果・`AliasMap`）を下流の S/N プロンプトや固定 ML 特徴量（`pair_model` / `detect_model`）が読む箇所を全件列挙し、統合再生（`KB-V06c`）でドリフト上限内であることを確認する（乖離が出る ML 経路は次期再学習まで KB 前値を渡す）。
+- **Stage 0（出力不変リファクタ + 承認つき意図的 SSoT 拡充）**: 束 `KB-0` は着手前（`KB-0-00`、基準 `54ffe2d6`）に主要プロンプトのゴールデン出力スナップショットおよび間接入力棚卸し表を固定する。出力不変グループと意図的拡充グループ（`G-02..07, G-12`）を分離し、後者は 30 日前後差分の確認と承認（プロンプト/ML に到達する変更は旗ガード）を完了条件とする。
+- **Stage 1 の即時オフライン検証・間接入力影響管理（C6・H-F・H-G）・前方適用方針**:
+  - **7 日間の事前 shadow 待ちは置かない**。合否判定（`KB-V01..V06b`）には、設計ベースライン期間（`2026-11-29〜2026-12-29`）と**完全分離したホールドアウト 30 日（`2026-10-30〜2026-11-28`、`articles` 8,588 件・`event_merge_decisions` 698 組・`triage_rejections` 6,628 件を実測確認済）** を使い、直近 30 日は統合ドリフト検査（`KB-V06c`）に用いる。合格経路はそのまま `1` へ昇格できる（`coherence_1227` の 12/31 観測と交絡する旗のみ 12/31 締めと同時に ON）。
+  - **S/N プロンプトへの既定隔離（H-G）**: Stage 1 で埋める列を S/N プロンプトが読む箇所は、**既定では KB 前値（`prev_value`）を渡し**、GPU ありの個別 ON/OFF 再生（`KB-2-06`）で検証・解除した step のみ KB 補完値を開放する。ML 特徴量（`pair_model`/`detect_model`）は `KB-V06c` でドリフト上限内を確認する（乖離が出る経路は次期再学習まで KB 前値を渡す）。
   - 旗有効化は **新規記事への前方適用のみ** とし、過去記事の一括バックフィルは自動実行しない（`fill_rate_audit` の変化を明確に観測するため）。
-- **Stage 2 の実測ファースト判定**:
-  - 「再学習必須」と決め打ちせず、まず現行 S/N モデルに対して `KBContextCard` パイロット再生（`KB-V07p` / `KB-V08p`、使い捨てコンテナ・空き時間 30〜60 件）を実測し、合格すれば再学習なしで本番導入、不合格の場合のみ次期 SFT サイクルへ送る。
+- **Stage 2 の実測ファースト 2 段判定（パイロット → 独立本実験）**:
+  - 「再学習必須」と決め打ちせず、まず現行 S/N モデルに対して `KBContextCard` パイロット再生（`KB-V07p` / `KB-V08p`、棄却または本実験進行の判定のみ）→ 合格候補のみ独立新規標本（120 入力＋反例 40 件以上）による **唯一の採用本実験（`KB-V07m` / `KB-V08m`）** を実測し、合格すれば再学習なしで本番導入、不合格の場合のみ次期 SFT サイクルへ送る。
 - **書き換えを伴う消費者の戻し方（C5）**:
   - 旗を `0` に戻す操作は **「新規適用を止める」** ものであり、過去の DB 書き込み・統合・配信済み通知を自動では消さない。
   - DB へ書く全消費者（#1 被害国・#2 業種・#5 ドメイン除外記録・#10 STIX）は、書き込んだ由来（`value_source`, `kb_rule`, `kb_snapshot_id`）を記録し、**昇格（`shadow → 1`）前に巻き戻しスクリプトを作成・単体テストで検証**しておく。

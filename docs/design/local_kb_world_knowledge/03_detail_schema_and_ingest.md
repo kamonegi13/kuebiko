@@ -12,21 +12,21 @@ SQLite 3.8+ と PostgreSQL 16 はともに partial index (`WHERE ...`) をサポ
 ### 1.1 `kb_entities`（Tier B 公開エンティティ正本）
 ```sql
 CREATE TABLE IF NOT EXISTS kb_entities (
-    entity_id TEXT PRIMARY KEY,          -- 統一 ID 体系: 'wd:Q41187' | 'vendor:<norm_key>' | 'prod:<vendor_key>:<prod_key>'
-    cluster_id TEXT NOT NULL,            -- 同一実体クラスタ ID（通常は entity_id。same_as 統合時は代表 wd:QID 等）
+    entity_id TEXT PRIMARY KEY,          -- 統一 ID 体系: 'wd:Q41187' | 'nta_gov:<corp_number>' | 'vendor:<norm_key>' | 'prod:<vendor_key>:<prod_key>'
+    cluster_id TEXT NOT NULL,            -- 同一実体クラスタ ID（通常は entity_id。reconcile_clusters 後は代表 wd:QID 等）
     entity_kind TEXT NOT NULL,           -- 'organization' | 'government' | 'vendor' | 'product'
     canonical_name TEXT NOT NULL,
     canonical_name_ja TEXT,
     canonical_name_en TEXT,
     country_iso TEXT,                    -- countries.yaml 244 大文字 ISO2（多値・不明は NULL）
     sector_canonical TEXT,               -- victim_sectors.yaml 21 canonical（多値・汎用は NULL）
-    nta_corp_number TEXT,                -- 国税庁 13 桁法人番号（Wikidata P3225 等、判明時のみ）
+    nta_corp_number TEXT,                -- 国税庁 13 桁法人番号（Wikidata P3225・nta_gov 等、判明時のみ）
     hq_lat DOUBLE PRECISION,             -- 本社緯度（旧 geo_orgs.lat 互換）
     hq_lon DOUBLE PRECISION,             -- 本社経度（旧 geo_orgs.lon 互換）
     cve_count INTEGER NOT NULL DEFAULT 0,-- NVD ベンダーの出現 CVE 件数（参考値）
-    source TEXT NOT NULL,                -- 'wikidata' | 'nvd_cpe'
-    source_priority INTEGER NOT NULL,    -- 40=wikidata, 50=nvd_cpe（Tier A はメモリ側 10/20/30）
-    external_ref TEXT,                   -- 元 ID（例 'Q41187', 'cpe:2.3:a:...'）
+    source TEXT NOT NULL,                -- 'wikidata' | 'nta_gov' | 'nvd_cpe'
+    source_priority INTEGER NOT NULL,    -- 35=nta_gov, 40=wikidata, 50=nvd_cpe（Tier A はメモリ側 10/20/30）
+    external_ref TEXT,                   -- 元 ID（例 'Q41187', '1000012010001', 'cpe:2.3:a:...'）
     updated_at TEXT NOT NULL             -- ISO-8601 UTC
 );
 
@@ -86,10 +86,10 @@ CREATE INDEX IF NOT EXISTS idx_kb_relations_dst ON kb_relations (dst_entity_id, 
 - `subsidiary_of`: Wikidata `P749`（終了日 `pq:P582` 無し・かつ親が政府機関 `entity_kind='government'` でない企業親子のみ）。
 - `renamed_to`: Wikidata `P1366`（replaced by、後継組織が 1 件一意かつ旧組織が解散/改称済みの場合のみ）。
 
-### 1.5 `kb_meta` & `kb_snapshots`（版・正規化版・再現性保証）
+### 1.5 `kb_meta`・`kb_snapshots`・`article_kb_provenance`（版・再現性・巻き戻し・SFT 衛生、H-E）
 ```sql
 CREATE TABLE IF NOT EXISTS kb_meta (
-    source TEXT PRIMARY KEY,             -- 'wikidata' | 'nvd_cpe' | 'geo_cities' | 'geo_admin1' | 'nta_houjin'
+    source TEXT PRIMARY KEY,             -- 'wikidata' | 'nta_gov' | 'nvd_cpe' | 'geo_cities' | 'geo_admin1' | 'nta_houjin'
     version_tag TEXT NOT NULL,           -- ISO 日付または sha256 先頭 12 桁
     norm_version TEXT NOT NULL,          -- 例 'org_match_key:v1'（起動時にコード定数と一致検査）
     row_count INTEGER NOT NULL,
@@ -101,14 +101,33 @@ CREATE TABLE IF NOT EXISTS kb_meta (
 
 CREATE TABLE IF NOT EXISTS kb_snapshots (
     snapshot_id TEXT PRIMARY KEY,        -- 例 'kb-20261229-<combined_sha12>'
-    combined_sha256 TEXT NOT NULL,       -- 全ソース version_tag + norm_version + Tier A yaml sha の結合ハッシュ
+    combined_sha256 TEXT NOT NULL,       -- 全ソース version_tag + norm_version + Tier A yaml + DB jp_ci_operators (version & content sha) の結合ハッシュ
     norm_version TEXT NOT NULL,
-    sources_json TEXT NOT NULL,          -- 各ソースの version_tag / row_count スナップショット
+    sources_json TEXT NOT NULL,          -- 各ソースの version_tag / row_count + jp_ci_operators 版情報
+    archive_path TEXT NOT NULL DEFAULT '',-- 凍結アーカイブ相対パス（例 'data/kb/snapshots/<snapshot_id>.sqlite.zst'）
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS article_kb_provenance (
+    id BIGSERIAL PRIMARY KEY,            -- SQLite 単体テスト時は INTEGER PRIMARY KEY AUTOINCREMENT
+    article_id TEXT NOT NULL,
+    consumer TEXT NOT NULL,              -- 'victim_country' | 'victim_sector'
+    field TEXT NOT NULL,                 -- 'victim_country_iso' | 'victim_sector_canonical'
+    prev_value TEXT,                     -- KB 適用前の値（NULL 可。S/N プロンプト前値参照・巻き戻しに使用）
+    new_value TEXT NOT NULL,             -- KB が書き込んだ値
+    value_source TEXT NOT NULL,          -- 例 'kb_wikidata', 'kb_jp_ci_roster', 'kb_nta_country_only'
+    kb_rule TEXT NOT NULL,               -- 適用規則名（例 'kb_org_high', 'kb_city_unique'）
+    snapshot_id TEXT NOT NULL,           -- kb_snapshots.snapshot_id
+    applied_at TEXT NOT NULL,            -- ISO-8601 UTC
+    reverted_at TEXT                     -- 巻き戻し済みのとき ISO-8601 UTC
+);
+
+CREATE INDEX IF NOT EXISTS idx_article_kb_prov_article ON article_kb_provenance (article_id, field);
+CREATE INDEX IF NOT EXISTS idx_article_kb_prov_consumer_time ON article_kb_provenance (consumer, applied_at);
 ```
-- **正規化版整合（H10）**: `src/kb/normalize.py::NORM_VERSION = "org_match_key:v1"` を定義し、解決器起動時に `kb_meta.norm_version` / `nta_meta.norm_version` と不一致なら警告を出して該当ストアを安全無効化する（サイレント不一致を防止）。
-- **不変スナップショット（H14）**: 評価・SFT 教師生成時に `kb_snapshots.snapshot_id` と凍結ダンプ（`data/kb/snapshots/<snapshot_id>.sqlite.zst`、git 管理外）をピン留めすることで、後日の再生・SFT パリティー検証を 100% 再現可能にする。
+- **正規化版整合（H10）**: `src/kb/normalize.py::NORM_VERSION = "org_match_key:v1"` を定義し、解決器起動時および 60 秒 TTL 再検査時に `kb_meta.norm_version` / `nta_meta.norm_version` と不一致なら警告を出して該当ストアを安全無効化する（サイレント不一致を防止）。
+- **永続保持（H-E）**: `article_kb_provenance` は **180 日 purge をしない（`purge: none` 永続保持）**。過去の任意時点での巻き戻しと、次期 SFT 教師生成時に `value_source LIKE 'kb_%'` の列を正解ラベル（gold）から完全除外する衛生保証、および未検証 S/N プロンプトへ KB 前値（`prev_value`）を渡す契約の 3 役を担う（年間増加は数万行・数 MB 未満）。
+- **不変スナップショット＆凍結アーカイブ（H14・H-E）**: `scripts/kb/snapshot.py` が Tier B（PG `kb_*`）＋ Tier A 公開 YAML ＋ **DB `jp_ci_operators`（UI 編集可能名簿の現行スナップショット）**＋ Tier C メタをまとめた凍結アーカイブ（`data/kb/snapshots/<snapshot_id>.sqlite.zst`）を `KB-1-06` 完了時に作成し、`src/kb/store.py::SnapshotKBStore` から再生用・SFT 教師生成用に 100% 同一条件でロードできるようにする。
 
 ### 1.6 既存 `geo_cities`・`geo_admin1` の DDL 昇格（G-09 解消）
 `pg_schema.py` / `schema_sql.py` に `geo_cities`・`geo_admin1` の `CREATE TABLE IF NOT EXISTS` と `name_lower` 逆引き索引（`idx_geo_cities_name_lower`, `idx_geo_admin1_name_lower`）を正式登録する。
@@ -136,9 +155,11 @@ CREATE TABLE nta_meta (
     value TEXT NOT NULL
 );
 ```
-- **実行インターフェース（オフライン ZIP 明示指定）**: 国税庁サイトは固定直リンクを持たないため、手動ダウンロードした全国版 Unicode CSV ZIP を明示指定して投入する: `uv run python scripts/kb/ingest_nta_houjin.py --zip data/kb/00_zenkoku_all_YYYYMMDD.zip [--apply]`（都道府県分割 ZIP 用の `--from-dir` も併設）。
-- **読取安全性・スレッド安全（M6）**: ランタイムは `sqlite3.connect("file:data/kb/nta_houjin.sqlite?mode=ro&immutable=1", uri=True, check_same_thread=False)`（またはスレッドローカル接続）で開き、FastAPI / `asyncio.to_thread` の並列呼び出しでも安全に参照する。更新時は一時ファイルへビルド完了後に `os.replace()` で原子置換する。
-- **日本の国の機関・地方公共団体の PG 昇格（漏れ補強）**: Wikidata の型指定クエリでは日本の省庁・警察・都道府県・市区町村（`防衛省`, `厚生労働省`, `警視庁`, `熊本県`, `大阪市` 等）の網羅漏れが起きやすい。国税庁法人番号データの `kind IN ('101', '201')`（国の機関・地方公共団体）は全国で **約 2,000 件（~200 KB）のみ** のため、`ingest_nta_houjin.py` からこの約 2,000 件だけを PG `kb_entities`（`entity_id='nta_gov:<corp_number>'`, `entity_kind='government'`, `country_iso='JP'`, `sector_canonical='government'`, `source='nta_gov'`, `source_priority=35`）へ投入し、公的機関の 100% 網羅を PG 肥大ゼロで実現する。
+- **実行インターフェース（`--fetch` 自動取得対応 + オフライン `--zip` フォールバック）**:
+  - 国税庁 法人番号公表サイト（`https://www.houjin-bangou.nta.go.jp/download/zenken/`）は CAPTCHA・ログイン不要の公開フォームであり、`#csv-unicode` 欄の最新 `fileNo` と CSRF トークンを取得して `/download/zenken/index.html` へ POST することで全国版 Unicode CSV ZIP（例 `00_zenkoku_all_20261228.zip`）を自動取得できることを実測確認済み（HTTP 200）。
+  - 標準実行: `uv run python scripts/kb/ingest_nta_houjin.py --fetch [--apply]`（一時ディレクトリへ取得・検証後に処理）。オフライン手動指定用に `--zip data/kb/00_zenkoku_all_YYYYMMDD.zip` および都道府県分割用 `--from-dir` も併設する。
+- **読取安全性・スレッド安全・原子置換追従（M6・M-b）**: ランタイムは `sqlite3.connect("file:data/kb/nta_houjin.sqlite?mode=ro&immutable=1", uri=True, check_same_thread=False)`（またはスレッドローカル接続）で開き、FastAPI / `asyncio.to_thread` の並列呼び出しでも安全に参照する。更新時は一時ファイルへビルド完了後に `os.replace()` で原子置換し、**読取側は 60 秒 TTL ごとにファイルの `(st_ino, st_mtime_ns)` を監視して、置換を検知したら接続を閉じて開き直す**（旧 inode への張り付き防止）。
+- **日本の国の機関・地方公共団体の PG 昇格（漏れ補強、M-f）**: Wikidata の型指定クエリでは日本の省庁・都道府県・市区町村（`防衛省`, `厚生労働省`, `熊本県`, `大阪市` 等）の網羅漏れが起きやすい。国税庁法人番号データの `kind IN ('101', '201')`（国の機関・地方公共団体、全国で約 1,900〜2,000 件・~200 KB の見込み、初回投入時に実測確定）を `ingest_nta_houjin.py` から PG `kb_entities`（`entity_id='nta_gov:<corp_number>'`, `entity_kind='government'`, `country_iso='JP'`, `sector_canonical='government'`, `source='nta_gov'`, `source_priority=35`）へ投入する。*(注: 独立した法人番号を持たない都道府県警察［警視庁等］や内部部局は所属自治体の番号下にあるため、Wikidata および `kb_curated_links.yaml` / curated aliases で補う。)*
 - **配置とコンテナ境界（M7）**: `kuebiko` のみ `./data:/app/data` 経由で参照。`readonly` コンテナにはマウントせず、`kb.nta_missing` 所見も `READ_ONLY=1` 時は抑止する。
 
 ---
@@ -153,7 +174,7 @@ CREATE TABLE nta_meta (
 | **NVD CPE / CVE.org** | 既存 `data/cache/nvd_cache.json`（通信ゼロ） | **NVD: US Govt Public Domain / CVE.org: CVE Program Terms of Use** | 週次（軽量バッチ） / 鮮度警告 **30 日** | `scripts/kb/ingest_nvd_products.py` |
 | **GeoNames** | 既存 `geo_cities` / `geo_admin1` | **CC-BY 4.0** | 年次 / 鮮度警告 **400 日** | 既存 `scripts/ingest_geonames_{cities,admin1}.py` |
 | **国税庁 法人番号** | 国税庁 法人番号公表サイト 全件データ ZIP | **公共データ利用規約（第 1.0 版、CC-BY 4.0 互換）** | 四半期 / 鮮度警告 **120 日** | `scripts/kb/ingest_nta_houjin.py` |
-| **MITRE ATT&CK** *(G-12 参照)* | 既存 `data/cti/attack_techniques.json` | **MITRE ATT&CK Terms of Use (`mitre-attack/attack-stix-data` Apache-2.0)** | 既存週次 `mitre-actor-sync` | 既存 `src/cti/mitre_sync.py` |
+| **MITRE ATT&CK** *(G-12 参照)* | 既存 `data/cti/attack_techniques.json` | **MITRE ATT&CK Terms of Use** | 既存週次 `mitre-actor-sync` | 既存 `src/cti/mitre_sync.py` |
 
 ### 3.2 Wikidata QID 検証ゲート（C1 対策 — 誤 QID 混入の構造的防止）
 - **絶対規則**: 設計書やコードに未検証の QID を直書きしない。`config/cti/kb_wikidata_sector_map.yaml` のすべての型 (`P31`)・業種 (`P452`) エントリは **`qid`・`expected_label_en`・`canonical`（または `null`）の 3 つ組** で定義する。
@@ -179,12 +200,16 @@ JOIN 爆発と誤属性付与を防ぐため、WDQS クエリは **①エンテ�
 - 生成する ID は統一体系 `vendor:<norm_key>` と `prod:<vendor_key>:<prod_key>` を用い、`kb_relations(prod, 'product_of', vendor)` で結ぶ。
 - **`geo_orgs` 退役条件（M10）**: 新 `kb_entities`（`hq_lat IS NOT NULL`）投入後、旧 `geo_orgs` 233,746 行との **名称単位カバレッジ差分** を出し、直近 90 日 `victim_org` に対する本社座標ヒット数が旧 `geo_orgs` を下回らないことを確認してから退役させる。
 
-### 3.6 `config/data_registry.yaml`・`file_catalog.py`・M3 所見の厳密契約（現行ワークフロー整合）
+### 3.6 `config/data_registry.yaml`・`file_catalog.py`・M3 所見の厳密契約（現行ワークフロー整合、H-D・H-E・M-c）
+- **段階登録原則（H-D）**: `data_registry.yaml`・`file_catalog.py`・`runtime_flags.yaml` への登録は、**参照先ファイル・スクリプト・旗が実在する作業行で同時に追加する**（存在しない writer/reader/file/linked_flag を先行登録して自動関門を落とさない）。
 - **`config/data_registry.yaml`（`src/storage/data_registry.py` 厳密スキーマ準拠）**:
-  - `kb_entities` / `kb_aliases` / `kb_entity_domains` / `kb_relations` / `kb_meta` / `kb_snapshots`: `purpose: prod`, `disposition: keep`, `retention: {days: null, column: null, purge: none}`, `linked_flag: null`, `writers: [scripts/kb/ingest_wikidata.py, scripts/kb/ingest_nvd_products.py, scripts/kb/ingest_nta_houjin.py]`, `readers: [src/kb/store.py]`, `reader_scope: src`, `monitors: [kb.stale, kb.empty]`。
-  - `article_kb_provenance`: `purpose: prod`, `disposition: keep`, `retention: {days: 180, column: applied_at, purge: registry}`, `linked_flag: KB_VICTIM_COUNTRY_FILL`, `writers: [src/pipeline/briefing.py]`, `readers: [scripts/kb/revert_consumer.py]`, `reader_scope: scripts`。
-  - `geo_cities` / `geo_admin1`: 既存登録の `readers` へ `src/kb/store.py` を追記。
-- **定期更新のワークフロー統合（新規 APScheduler ジョブを増やさない）**:
-  - `ingest_nvd_products` は `data/cache/nvd_cache.json` の読込のみ（< 1 秒・通信ゼロ）のため、39 本目の新規ジョブを作らず、既存の週次 `mitre-actor-sync` 末尾（または `daily-hygiene` で `nvd_cache.json` mtime 変更時のみ実行）へ軽量ステップとして統合する（`job_registry.py`・DB `job_schedules`・`JobOutcome` 契約を肥大させない）。
+  - `kb_entities` / `kb_aliases` / `kb_entity_domains` / `kb_relations` / `kb_meta` / `kb_snapshots`: `purpose: prod`, `disposition: keep`, `retention: {days: null, column: null, purge: none}`, `linked_flag: null`, `writers: [scripts/kb/ingest_wikidata.py, src/kb/nvd_ingest.py, scripts/kb/ingest_nta_houjin.py, scripts/kb/reconcile_clusters.py, scripts/kb/snapshot.py]`（各ファイル作成行で順次追記）, `readers: [src/kb/store.py]`, `reader_scope: src`, `monitors: [kb.stale, kb.empty]`。
+  - `article_kb_provenance`: `purpose: prod`, `disposition: keep`, **`retention: {days: null, column: null, purge: none}`（永続保持、H-E）**, `linked_flag: KB_VICTIM_COUNTRY_FILL`（`KB-2-02` で接続時に設定、それ以前は `null`）, `writers: [src/pipeline/briefing.py]`, `readers: [scripts/kb/revert_consumer.py, src/kb/provenance.py]`, `reader_scope: src`。
+  - `geo_cities` / `geo_admin1`: 既存登録の `readers` へ `src/kb/store.py` を追記（`KB-1-05`）。
+- **定期更新のワークフロー統合（M-c、新規 APScheduler ジョブを増やさない）**:
+  - NVD ベンダー/製品取込の本体ロジックは **`src/kb/nvd_ingest.py`** に置き、`scripts/kb/ingest_nvd_products.py` は薄い CLI ラッパとする。
+  - 既存の週次 `mitre-actor-sync` の末尾へ独立した `try / except` ブロックとして組み込む（**MITRE 側の失敗で NVD ステップを飛ばさず、逆に NVD 側の失敗で `mitre-actor-sync` 全体を失敗させない**。`data/cache/nvd_cache.json` の読込のみで `< 1 秒`・通信ゼロ）。
+- **ソース横断クラスタ統合（`scripts/kb/reconcile_clusters.py`、C-A）**:
+  - `wikidata` / `nta_gov` / `nvd_cpe` 投入後に必ず実行し、法人番号（P3225）→ 公式ドメイン → `config/cti/kb_curated_links.yaml`（`ci:*` / `nta_gov:*` / `vendor:*` ↔ `wd:*`）の順で `kb_relations(rel_type='same_as')` と `kb_entities.cluster_id` を同期し、未レビューの層間 `norm_key` 衝突件数を報告する（0 件でない場合は `--propose` で候補を出力し人手レビュー必須）。
 - **M3 所見（`src/ops/findings.py`）**: `Monitor(name="kb_health", check=_check_kb_health)`（署名 `(RunHistoryRepository, datetime) -> list[Finding] | None`、DB 確認失敗時は `None` を返し既存所見を誤解消しない）を `MONITORS` へ登録する。
-- **Web UI `src/ui/services/file_catalog.py`**: 新設する公開辞書 4 ファイル（`config/cti/vendors.yaml`, `kb_wikidata_sector_map.yaml`, `kb_curated_links.yaml`, `kb_homonym_risk.yaml`）を `"CTI 辞書・語彙"` カテゴリへ登録する。
+- **Web UI `src/ui/services/file_catalog.py`**: 新設する公開辞書 4 ファイル（`config/cti/vendors.yaml`, `kb_wikidata_sector_map.yaml`, `kb_curated_links.yaml`, `kb_homonym_risk.yaml`）を各ファイル作成行で `"CTI 辞書・語彙"` カテゴリへ登録する。

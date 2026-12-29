@@ -37,8 +37,8 @@
    - 脆弱性・勧告記事でベンダー名が `victim_org` に混入するのを防ぐ `VENDOR_DENYLIST` が 50 社ハードコード止まり。
    - CVE が無いゼロデイ・SaaS 事案では `affected_vendor` が埋まらない。
    - `jp_ci_board.py` の `SECTOR_TECH` は NISC 16 分野中 8 分野のみ。
-4. **現行 SFT モデルへの未学習入力の制約（`coherence_1227` V02/V04/V06/V07/V13/V20/V22 教訓）**:
-   - 現行の学習済み S/N 枠モデルへ未学習のプロンプト注意文やスキーマ欄を後付けすると、効果が出ないだけでなく構造暴走・誇張増加を招く。よって「決定論の下流解決（Stage 1）」と「LLM 入力への事実注入（Stage 2・次期 SFT と同時学習）」を厳格に分離する必要がある。
+4. **現行 SFT モデルへの未学習入力の制約と実測ファースト原則（`coherence_1227` V02/V04/V06/V07/V13/V20/V22 教訓）**:
+   - 現行の学習済み S/N 枠モデルへ未学習のプロンプト注意文やスキーマ欄を無検証で後付けすると、効果が出ないだけでなく構造暴走・誇張増加を招く。よって「決定論の下流解決（Stage 1）」と「LLM 入力への事実注入（Stage 2）」を厳格に分離し、Stage 2 は再学習必須と決め打ちせず、**まず現行モデルに対する事前登録パイロット＋独立本実験で可否を実測**し、不合格の step のみを次期 SFT 再学習へ送る。
 
 ---
 
@@ -79,16 +79,17 @@
   - 組織名・別名・略称・ドメイン・都市名から正規エンティティを解決する。
   - 一般語・短語・多義語（例: 複数国に同名組織が存在、または `GENERIC_ALIAS_WORDS` 該当）は **推測で 1 つに決めず `ambiguous=True` として棄権（abstain）** する。文脈ヒント（ドメイン・都市・記事言語・法人格）で一意化できる場合のみ解決する。
 - **FR-05（Stage 1 下流消費者 10 経路への段階接続）**:
-  - すべての新規消費は `KB_*` 旗（`0 | shadow | 1`、`config/runtime_flags.yaml` 登録）で制御し、shadow 観察と事前登録評価を通過した経路のみ `1` へ昇格する。
-  - 対象経路: ①被害国補完（`victim_country_fill`） ②業種補完（`briefing` / `nisc_sectors`） ③日本根拠判定統一（`japan_evidence` → `V11`・`v8_gate`・`revision_grounding`・`claim_guard`） ④組織別名/親子統合（`same_event`・`dedup`・`eventnews` `AliasMap` 事前注入 → AN-01/AN-20） ⑤自社ドメイン IOC 誤抽出抑止（`ioc_victim_filter`） ⑥ベンダー誤混入抑止（`victim_org_filter`） ⑦根拠照合の漢字/略称↔英字対応（`claim_grounding` / `entity_grounding` / `title_translation`） ⑧収集日本安全網（`ingest_relevance`） ⑨脅威地図 `ORG_HQ` 接続（`geo_cyber_map`） ⑩STIX `identity` 正規化（任意・検証後）。
+  - すべての新規消費は `KB_*` 旗（`0 | shadow | 1`、`config/runtime_flags.yaml` 登録）で制御し、**設計期間と分離した過去 30 日ホールドアウト DB での事前登録オフライン評価（`KB-V01..V06c`）および人手監査を通過した経路のみ** `1` へ昇格する（7 日間の事前 shadow 待ちは不要）。
+  - 対象経路: ①被害国補完（`victim_country_fill`） ②業種補完（`briefing` / `nisc_sectors`） ③日本根拠判定統一（`japan_evidence` → `V11`・`v8_gate`・`revision_grounding`・`claim_guard`） ④組織別名/親子統合（`same_event`・`dedup`・`eventnews` `AliasMap` 事前注入 → AN-01/AN-20） ⑤自社ドメイン IOC 誤抽出抑止（`ioc_victim_filter`） ⑥ベンダー誤混入抑止（`victim_org_filter`） ⑦根拠照合の漢字/略称↔英字対応（`claim_grounding` / `entity_grounding` / `title_translation`） ⑧収集日本安全網（`ingest_relevance`） ⑨脅威地図 `ORG_HQ` 接続（`geo_cyber_map`） ⑩STIX `identity` 正規化（ID 安定性検証後）。
 - **FR-06（オフライン更新と健全性監視）**:
   - 外部一次データの取込は手動または月次/四半期のオフラインバッチで行い（原子入替・dry-run 対応）、KB の鮮度・件数異常・ヒット率を M3 所見（`src/ops/findings.py`）および `fill_rate_audit.py` で監視できること。
 
 ### Stage 2: LLM 入力への最小事実カード注入と次期 SFT 統合
 - **FR-07（最小事実カード `KBContextCard`）**:
   - 記事・事象から高信頼で解決された事実のみを固定フォーマット・厳格な文字数上限（`<= 300` 字、最大 5 件、決定的順序）に整形して返す純粋関数 `render_fact_card()` を提供する。
-- **FR-08（SFT 教師・推論の完全一致）**:
-  - 稼働中の S/N 枠 SFT モデルには注入しない。次期 SFT サイクルで `build_sft_teacher` が本番と同一の `render_fact_card()` を呼び（`IS-13` / `check_prompt_parity.py` 準拠）、空カード例（30% 以上）と境界例を含めて学習し、事前登録再生比較に合格した step のみ有効化する。
+- **FR-08（2 段実測判定と SFT 教師・推論完全一致）**:
+  - まず現行 S/N モデルに対する事前登録パイロット再生（`KB-V07p` / `KB-V08p`、棄却または本実験進行の判定のみ）→ 独立新規標本による採用本実験（`KB-V07m` / `KB-V08m`）で実測判定し、合格した step は再学習なしで導入できる。
+  - 不合格となった step のみ次期 SFT サイクルへ送り、`build_sft_teacher` が本番と同一の `render_fact_card()` と固定スナップショットを呼び（`IS-13` / `check_prompt_parity.py` 準拠）、空カード例（30% 以上）と反例を含めて学習したうえで 3 腕対照比較に合格した step のみ有効化する。
 - **FR-09（ML 特徴量・プロンプト間接影響の管理）**:
   - 既存 ML モデル（`pair_model` / `detect_model` 等）の列順は変えない。Stage 0 出口で KB が書き換える列を読む全プロンプト・全 ML 特徴量を棚卸しし、未再学習の経路は KB 前値を渡すか統合再生（`KB-V06c`）でドリフト上限内を確認する。新規 KB 特徴列の追加は次期 S 枠再学習（`docs/s_switch_retrain.md`）と組で行う。
 
@@ -106,7 +107,7 @@
 | **NFR-06** | **読取専用コンテナ互換** | `readonly` コンテナ（`READ_ONLY=1`）は PG 読取のみ。`data/kb/` は必要時のみ `:ro` マウントとし、`readonly` の最小権限（`HO-10`）を壊さない。 |
 | **NFR-07** | **公開面・API 境界** | 公開 API のホワイトリスト（`PUBLIC_GET_ALLOWLIST`）と書き出し許可木（`mirror_allow.json` / `public_allow.json`）を厳守し、新規内部管理 API は匿名公開しない。 |
 | **NFR-08** | **既存自動関門準拠** | `src/tools/env.py`（生 `os.environ` 禁止）、`config/runtime_flags.yaml`、`config/data_registry.yaml`、`shadow_event_sink.py`、`fill_rate_audit.py`、`test_vocab_sets.py`、`test_size_ratchet.py`（ファイル 400 行目安/800 行上限）、`mypy --strict`、`ruff` をすべて満たす。 |
-| **NFR-09** | **ライセンス適合** | 外部一次データは利用規約・帰属表示条件が明確なもの（Wikidata CC0 1.0、GeoNames CC-BY 4.0、国税庁法人番号公表データ 公共データ利用規約/CC-BY 4.0 互換、NVD US Govt Public Domain、CVE.org CVE Program Terms of Use、MITRE ATT&CK Terms of Use / `attack-stix-data` Apache-2.0）のみ採用し、出典を `docs/` に明記する。 |
+| **NFR-09** | **ライセンス適合** | 外部一次データは利用規約・帰属表示条件が明確なもの（Wikidata CC0 1.0、GeoNames CC-BY 4.0、国税庁法人番号公表データ 公共データ利用規約/CC-BY 4.0 互換、NVD US Govt Public Domain、CVE.org CVE Program Terms of Use、MITRE ATT&CK / `attack-stix-data` MITRE ATT&CK Terms of Use）のみ採用し、出典を `docs/` に明記する。 |
 | **NFR-10** | **決定論・再現性** | 同一入力・同一 KB 版に対して解決結果は 100% 決定的（乱数・非決定順序禁止）。評価・再生時に KB 版（`kb_meta.version`）を記録できること。 |
 
 ---
@@ -115,5 +116,5 @@
 - **ランタイムでの外部 Web 検索 / Wikipedia / 企業サイトへの問い合わせ**: 個別被害組織名の外部漏えい防止とレイテンシ・再現性のため禁止。
 - **組織ごとの私的資産・導入製品・脆弱性露出管理**: 公開 CTI 知識（事実）に限定し、特定組織の内部資産台帳は持たない（`ci_operator_roster.py` の既存原則を継承）。
 - **外部 LLM や中国系モデルを使った KB 自動拡充**: KB 構築は公的一次データと決定論ルールのみ。
-- **稼働中の現行 S/N 枠 SFT モデルへの無検証プロンプト注入**: Stage 2 は必ず次期 SFT 学習と事前登録評価を通す。
+- **稼働中の現行 S/N 枠 SFT モデルへの無検証プロンプト注入**: Stage 2 は必ず事前登録パイロット＋独立本実験（不合格時は次期 SFT 3 腕評価）を通した step のみ有効化する。
 - **汎用知識グラフ推論エンジン（Neo4j / RDF トリプルストア等）の導入**: PostgreSQL 16 + 軽量 SQLite で十分であり、運用コンテナ数を増やさない（YAGNI）。
