@@ -22,489 +22,606 @@ canonical:
   # ===== 東アジア =====
   JP:
     display: 日本
+    region: east_asia
     aliases: [日本, Japan, 日系, JP, JPN]
 
   CN:
     display: 中国
+    region: east_asia
     aliases: [中国, China, PRC, CN, CHN, 中華人民共和国]
 
   TW:
     display: 台湾
+    region: east_asia
     alliance: ally
     aliases: [台湾, Taiwan, TW, TWN, 台湾省, ROC]
 
   KR:
     display: 韓国
+    region: east_asia
     alliance: ally
     aliases: [韓国, "South Korea", ROK, KR, KOR, "S. Korea"]
 
   KP:
     display: 北朝鮮
+    region: east_asia
     aliases: [北朝鮮, "North Korea", DPRK, KP, PRK, "N. Korea"]
 
   HK:
     display: 香港
+    region: east_asia
     aliases: [香港, "Hong Kong", HK, HKG]
 
   MN:
     display: モンゴル
+    region: east_asia
     aliases: [モンゴル, Mongolia, MN, MNG]
 
   # ===== 東南アジア =====
   VN:
     display: ベトナム
+    region: se_asia
     aliases: [ベトナム, Vietnam, VN, VNM]
 
   PH:
     display: フィリピン
+    region: se_asia
     alliance: ally
     aliases: [フィリピン, Philippines, PH, PHL]
 
   TH:
     display: タイ
+    region: se_asia
     aliases: [タイ, Thailand, TH, THA]
 
   ID:
     display: インドネシア
+    region: se_asia
     aliases: [インドネシア, Indonesia, ID, IDN]
 
   MY:
     display: マレーシア
+    region: se_asia
     aliases: [マレーシア, Malaysia, MY, MYS]
 
   SG:
     display: シンガポール
+    region: se_asia
     aliases: [シンガポール, Singapore, SG, SGP]
 
   KH:
     display: カンボジア
+    region: se_asia
     aliases: [カンボジア, Cambodia, KH, KHM]
 
   MM:
     display: ミャンマー
+    region: se_asia
     aliases: [ミャンマー, Myanmar, Burma, MM, MMR]
 
   LA:
     display: ラオス
+    region: se_asia
     aliases: [ラオス, Laos, LA, LAO]
 
   # ===== 南アジア =====
   IN:
     display: インド
+    region: s_asia
     aliases: [インド, India, IN, IND]
 
   PK:
     display: パキスタン
+    region: s_asia
     aliases: [パキスタン, Pakistan, PK, PAK]
 
   BD:
     display: バングラデシュ
+    region: s_asia
     aliases: [バングラデシュ, Bangladesh, BD, BGD]
 
   LK:
     display: スリランカ
+    region: s_asia
     aliases: [スリランカ, "Sri Lanka", LK, LKA]
 
   NP:
     display: ネパール
+    region: s_asia
     aliases: [ネパール, Nepal, NP, NPL]
 
   AF:
     display: アフガニスタン
+    region: s_asia
     aliases: [アフガニスタン, Afghanistan, AF, AFG]
 
   # ===== 中央アジア =====
   KZ:
     display: カザフスタン
+    region: c_asia
     aliases: [カザフスタン, Kazakhstan, KZ, KAZ]
 
   KG:
     display: キルギス
+    region: c_asia
     aliases: [キルギス, Kyrgyzstan, KG, KGZ]
 
   UZ:
     display: ウズベキスタン
+    region: c_asia
     aliases: [ウズベキスタン, Uzbekistan, UZ, UZB]
 
   TJ:
     display: タジキスタン
+    region: c_asia
     aliases: [タジキスタン, Tajikistan, TJ, TJK]
 
   TM:
     display: トルクメニスタン
+    region: c_asia
     aliases: [トルクメニスタン, Turkmenistan, TM, TKM]
 
   # ===== 中東 =====
   IR:
     display: イラン
+    region: mideast
     aliases: [イラン, Iran, IR, IRN, Tehran, テヘラン]
 
   IL:
     display: イスラエル
+    region: mideast
     aliases: [イスラエル, Israel, IL, ISR]
 
   SA:
     display: サウジアラビア
+    region: mideast
     aliases: [サウジアラビア, "Saudi Arabia", SA, SAU]
 
   AE:
     display: アラブ首長国連邦
+    region: mideast
     aliases: [アラブ首長国連邦, UAE, "United Arab Emirates", AE, ARE]
 
   QA:
     display: カタール
+    region: mideast
     aliases: [カタール, Qatar, QA, QAT]
 
   KW:
     display: クウェート
+    region: mideast
     aliases: [クウェート, Kuwait, "Kuwait City", KW, KWT]
 
   OM:
     display: オマーン
+    region: mideast
     aliases: [オマーン, Oman, OM, OMN]
 
   BH:
     display: バーレーン
+    region: mideast
     aliases: [バーレーン, Bahrain, BH, BHR]
 
   JO:
     display: ヨルダン
+    region: mideast
     aliases: [ヨルダン, Jordan, JO, JOR]
 
   LB:
     display: レバノン
+    region: mideast
     aliases: [レバノン, Lebanon, LB, LBN]
 
   SY:
     display: シリア
+    region: mideast
     aliases: [シリア, Syria, SY, SYR]
 
   IQ:
     display: イラク
+    region: mideast
     aliases: [イラク, Iraq, IQ, IRQ]
 
   YE:
     display: イエメン
+    region: mideast
     aliases: [イエメン, Yemen, YE, YEM]
 
   PS:
     display: パレスチナ
+    region: mideast
     aliases: [パレスチナ, Palestine, "Palestinian Territories", Gaza, PS, PSE]
 
   TR:
     display: トルコ
+    region: mideast
     aliases: [トルコ, Turkey, Türkiye, Turkiye, TR, TUR]
 
   # ===== ヨーロッパ =====
   GB:
     display: 英国
+    region: europe
     alliance: ally
     aliases: [英国, UK, "United Kingdom", Britain, GB, GBR]
 
   DE:
     display: ドイツ
+    region: europe
     aliases: [ドイツ, Germany, DE, DEU]
 
   FR:
     display: フランス
+    region: europe
     aliases: [フランス, France, FR, FRA]
 
   NL:
     display: オランダ
+    region: europe
     aliases: [オランダ, Netherlands, NL, NLD]
 
   PL:
     display: ポーランド
+    region: europe
     aliases: [ポーランド, Poland, PL, POL]
 
   IT:
     display: イタリア
+    region: europe
     aliases: [イタリア, Italy, IT, ITA]
 
   ES:
     display: スペイン
+    region: europe
     aliases: [スペイン, Spain, ES, ESP]
 
   PT:
     display: ポルトガル
+    region: europe
     aliases: [ポルトガル, Portugal, PT, PRT]
 
   BE:
     display: ベルギー
+    region: europe
     aliases: [ベルギー, Belgium, BE, BEL]
 
   CH:
     display: スイス
+    region: europe
     aliases: [スイス, Switzerland, CH, CHE]
 
   AT:
     display: オーストリア
+    region: europe
     aliases: [オーストリア, Austria, AT, AUT]
 
   SE:
     display: スウェーデン
+    region: europe
     aliases: [スウェーデン, Sweden, SE, SWE]
 
   "NO":  # YAML 1.1 は無引用 NO を false と解釈するため必ず quote
     display: ノルウェー
+    region: europe
     aliases: [ノルウェー, Norway, "NO", NOR]
 
   DK:
     display: デンマーク
+    region: europe
     aliases: [デンマーク, Denmark, DK, DNK]
 
   FI:
     display: フィンランド
+    region: europe
     aliases: [フィンランド, Finland, FI, FIN]
 
   IE:
     display: アイルランド
+    region: europe
     aliases: [アイルランド, Ireland, IE, IRL]
 
   IS:
     display: アイスランド
+    region: europe
     aliases: [アイスランド, Iceland, IS, ISL]
 
   LU:
     display: ルクセンブルク
+    region: europe
     aliases: [ルクセンブルク, Luxembourg, LU, LUX]
 
   CZ:
     display: チェコ
+    region: europe
     aliases: [チェコ, Czechia, "Czech Republic", CZ, CZE]
 
   SK:
     display: スロバキア
+    region: europe
     aliases: [スロバキア, Slovakia, SK, SVK]
 
   HU:
     display: ハンガリー
+    region: europe
     aliases: [ハンガリー, Hungary, HU, HUN]
 
   RO:
     display: ルーマニア
+    region: europe
     aliases: [ルーマニア, Romania, RO, ROU]
 
   BG:
     display: ブルガリア
+    region: europe
     aliases: [ブルガリア, Bulgaria, BG, BGR]
 
   GR:
     display: ギリシャ
+    region: europe
     aliases: [ギリシャ, Greece, GR, GRC]
 
   HR:
     display: クロアチア
+    region: europe
     aliases: [クロアチア, Croatia, HR, HRV]
 
   SI:
     display: スロベニア
+    region: europe
     aliases: [スロベニア, Slovenia, SI, SVN]
 
   RS:
     display: セルビア
+    region: europe
     aliases: [セルビア, Serbia, RS, SRB]
 
   EE:
     display: エストニア
+    region: europe
     aliases: [エストニア, Estonia, EE, EST]
 
   LV:
     display: ラトビア
+    region: europe
     aliases: [ラトビア, Latvia, LV, LVA]
 
   LT:
     display: リトアニア
+    region: europe
     aliases: [リトアニア, Lithuania, LT, LTU]
 
   BY:
     display: ベラルーシ
+    region: europe
     aliases: [ベラルーシ, Belarus, BY, BLR]
 
   MD:
     display: モルドバ
+    region: europe
     aliases: [モルドバ, Moldova, MD, MDA]
 
   MC:
     display: モナコ
+    region: europe
     aliases: [モナコ, Monaco, MC, MCO]
 
   UA:
     display: ウクライナ
+    region: europe
     aliases: [ウクライナ, Ukraine, UA, UKR]
 
   RU:
     display: ロシア
+    region: europe
     aliases: [ロシア, Russia, "Russian Federation", RU, RUS]
 
   ME:
     display: モンテネグロ
+    region: europe
     aliases: [モンテネグロ, Montenegro, ME, MNE]
 
   # ===== コーカサス =====
   GE:
     display: ジョージア
+    region: europe
     aliases: [ジョージア, Georgia, GE, GEO]
 
   AM:
     display: アルメニア
+    region: europe
     aliases: [アルメニア, Armenia, AM, ARM]
 
   AZ:
     display: アゼルバイジャン
+    region: europe
     aliases: [アゼルバイジャン, Azerbaijan, AZ, AZE]
 
   # ===== アフリカ =====
   EG:
     display: エジプト
+    region: africa
     aliases: [エジプト, Egypt, EG, EGY]
 
   ZA:
     display: 南アフリカ
+    region: africa
     aliases: [南アフリカ, "South Africa", ZA, ZAF]
 
   NG:
     display: ナイジェリア
+    region: africa
     aliases: [ナイジェリア, Nigeria, NG, NGA]
 
   DZ:
     display: アルジェリア
+    region: africa
     aliases: [アルジェリア, Algeria, DZ, DZA]
 
   MA:
     display: モロッコ
+    region: africa
     aliases: [モロッコ, Morocco, MA, MAR]
 
   # 2026-07-16 監査 4e: 実データで victim_country_raw に現れながら正規化されず
   # 盤外 (unplaced) に落ちていた尾部を補完 (アフリカ 3 + 中南米 4 + 欧州 1)。
   GH:
     display: ガーナ
+    region: africa
     aliases: [ガーナ, Ghana, GH, GHA]
 
   ML:
     display: マリ
+    region: africa
     aliases: [マリ, Mali, ML, MLI]
 
   BW:
     display: ボツワナ
+    region: africa
     aliases: [ボツワナ, Botswana, BW, BWA]
 
   TN:
     display: チュニジア
+    region: africa
     aliases: [チュニジア, Tunisia, TN, TUN]
 
   LY:
     display: リビア
+    region: africa
     aliases: [リビア, Libya, LY, LBY]
 
   SD:
     display: スーダン
+    region: africa
     aliases: [スーダン, Sudan, SD, SDN]
 
   ET:
     display: エチオピア
+    region: africa
     aliases: [エチオピア, Ethiopia, ET, ETH]
 
   KE:
     display: ケニア
+    region: africa
     aliases: [ケニア, Kenya, KE, KEN]
 
   TZ:
     display: タンザニア
+    region: africa
     aliases: [タンザニア, Tanzania, TZ, TZA]
 
   CD:
     display: コンゴ民主共和国
+    region: africa
     aliases: [コンゴ民主共和国, "Democratic Republic of the Congo", DRC, CD, COD]
 
   CF:
     display: 中央アフリカ共和国
+    region: africa
     aliases: [中央アフリカ共和国, "Central African Republic", CAR, CF, CAF]
 
   GQ:
     display: 赤道ギニア
+    region: africa
     aliases: [赤道ギニア, "Equatorial Guinea", GQ, GNQ]
 
   # ===== 北米 =====
   US:
     display: 米国
+    region: n_america
     alliance: ally
     aliases: [米国, USA, アメリカ, "United States", US, USA, "U.S.", "U.S.A."]
 
   CA:
     display: カナダ
+    region: n_america
     alliance: ally
     aliases: [カナダ, Canada, CA, CAN]
 
   MX:
     display: メキシコ
+    region: latam
     aliases: [メキシコ, Mexico, MX, MEX]
 
   # ===== 中南米 =====
   BR:
     display: ブラジル
+    region: latam
     aliases: [ブラジル, Brazil, BR, BRA]
 
   AR:
     display: アルゼンチン
+    region: latam
     aliases: [アルゼンチン, Argentina, AR, ARG]
 
   CL:
     display: チリ
+    region: latam
     aliases: [チリ, Chile, CL, CHL]
 
   CO:
     display: コロンビア
+    region: latam
     aliases: [コロンビア, Colombia, CO, COL]
 
   PE:
     display: ペルー
+    region: latam
     aliases: [ペルー, Peru, PE, PER]
 
   VE:
     display: ベネズエラ
+    region: latam
     aliases: [ベネズエラ, Venezuela, VE, VEN]
 
   BO:
     display: ボリビア
+    region: latam
     aliases: [ボリビア, Bolivia, BO, BOL]
 
   EC:
     display: エクアドル
+    region: latam
     aliases: [エクアドル, Ecuador, EC, ECU]
 
   CU:
     display: キューバ
+    region: latam
     aliases: [キューバ, Cuba, CU, CUB]
 
   PA:
     display: パナマ
+    region: latam
     aliases: [パナマ, Panama, PA, PAN]
 
   PY:
     display: パラグアイ
+    region: latam
     aliases: [パラグアイ, Paraguay, PY, PRY]
 
   UY:
     display: ウルグアイ
+    region: latam
     aliases: [ウルグアイ, Uruguay, UY, URY]
 
   DO:
     display: ドミニカ共和国
+    region: latam
     aliases: [ドミニカ共和国, "Dominican Republic", DO, DOM]
 
   HN:
     display: ホンジュラス
+    region: latam
     aliases: [ホンジュラス, Honduras, HN, HND]
 
   # ===== オセアニア =====
   AU:
     display: 豪州
+    region: oceania
     alliance: ally
     aliases: [豪州, オーストラリア, Australia, AU, AUS]
 
   NZ:
     display: ニュージーランド
+    region: oceania
     alliance: ally
     aliases: [ニュージーランド, "New Zealand", NZ, NZL]
 
@@ -514,382 +631,509 @@ canonical:
   # alias は LLM が返しうる表記 = 日本語名 / 英語名 / ISO2。
   AD:
     display: アンドラ
+    region: europe
     aliases: ["アンドラ", "Andorra", "AD"]
   AG:
     display: アンティグア・バーブーダ
+    region: latam
     aliases: ["アンティグア・バーブーダ", "Antigua & Barbuda", "AG"]
   AI:
     display: アンギラ
+    region: latam
     aliases: ["アンギラ", "Anguilla", "AI"]
   AL:
     display: アルバニア
+    region: europe
     aliases: ["アルバニア", "Albania", "AL"]
   AO:
     display: アンゴラ
+    region: africa
     aliases: ["アンゴラ", "Angola", "AO"]
   AS:
     display: 米領サモア
+    region: oceania
     aliases: ["米領サモア", "American Samoa", "AS"]
   AW:
     display: アルバ
+    region: latam
     aliases: ["アルバ", "Aruba", "AW"]
   AX:
     display: オーランド諸島
+    region: europe
     aliases: ["オーランド諸島", "Åland Islands", "AX"]
   BA:
     display: ボスニア・ヘルツェゴビナ
+    region: europe
     aliases: ["ボスニア・ヘルツェゴビナ", "Bosnia & Herzegovina", "BA"]
   BB:
     display: バルバドス
+    region: latam
     aliases: ["バルバドス", "Barbados", "BB"]
   BF:
     display: ブルキナファソ
+    region: africa
     aliases: ["ブルキナファソ", "Burkina Faso", "BF"]
   BI:
     display: ブルンジ
+    region: africa
     aliases: ["ブルンジ", "Burundi", "BI"]
   BJ:
     display: ベナン
+    region: africa
     aliases: ["ベナン", "Benin", "BJ"]
   BL:
     display: サン・バルテルミー
+    region: latam
     aliases: ["サン・バルテルミー", "St. Barthélemy", "BL"]
   BM:
     display: バミューダ
+    region: n_america
     aliases: ["バミューダ", "Bermuda", "BM"]
   BN:
     display: ブルネイ
+    region: se_asia
     aliases: ["ブルネイ", "Brunei", "BN"]
   BQ:
     display: オランダ領カリブ
+    region: latam
     aliases: ["オランダ領カリブ", "Caribbean Netherlands", "BQ"]
   BS:
     display: バハマ
+    region: latam
     aliases: ["バハマ", "Bahamas", "BS"]
   BT:
     display: ブータン
+    region: s_asia
     aliases: ["ブータン", "Bhutan", "BT"]
   BZ:
     display: ベリーズ
+    region: latam
     aliases: ["ベリーズ", "Belize", "BZ"]
   CC:
     display: ココス(キーリング)諸島
+    region: oceania
     aliases: ["ココス(キーリング)諸島", "Cocos (Keeling) Islands", "CC"]
   CG:
     display: コンゴ共和国(ブラザビル)
+    region: africa
     aliases: ["コンゴ共和国(ブラザビル)", "Congo - Brazzaville", "CG"]
   CI:
     display: コートジボワール
+    region: africa
     aliases: ["コートジボワール", "Côte d’Ivoire", "CI"]
   CK:
     display: クック諸島
+    region: oceania
     aliases: ["クック諸島", "Cook Islands", "CK"]
   CM:
     display: カメルーン
+    region: africa
     aliases: ["カメルーン", "Cameroon", "CM"]
   CR:
     display: コスタリカ
+    region: latam
     aliases: ["コスタリカ", "Costa Rica", "CR"]
   CV:
     display: カーボベルデ
+    region: africa
     aliases: ["カーボベルデ", "Cape Verde", "CV"]
   CW:
     display: キュラソー
+    region: latam
     aliases: ["キュラソー", "Curaçao", "CW"]
   CX:
     display: クリスマス島
+    region: oceania
     aliases: ["クリスマス島", "Christmas Island", "CX"]
   CY:
     display: キプロス
+    region: mideast
     aliases: ["キプロス", "Cyprus", "CY"]
   DJ:
     display: ジブチ
+    region: africa
     aliases: ["ジブチ", "Djibouti", "DJ"]
   DM:
     display: ドミニカ国
+    region: latam
     aliases: ["ドミニカ国", "Dominica", "DM"]
   EH:
     display: 西サハラ
+    region: africa
     aliases: ["西サハラ", "Western Sahara", "EH"]
   ER:
     display: エリトリア
+    region: africa
     aliases: ["エリトリア", "Eritrea", "ER"]
   FJ:
     display: フィジー
+    region: oceania
     aliases: ["フィジー", "Fiji", "FJ"]
   FK:
     display: フォークランド諸島
+    region: latam
     aliases: ["フォークランド諸島", "Falkland Islands", "FK"]
   FM:
     display: ミクロネシア連邦
+    region: oceania
     aliases: ["ミクロネシア連邦", "Micronesia", "FM"]
   FO:
     display: フェロー諸島
+    region: europe
     aliases: ["フェロー諸島", "Faroe Islands", "FO"]
   GA:
     display: ガボン
+    region: africa
     aliases: ["ガボン", "Gabon", "GA"]
   GD:
     display: グレナダ
+    region: latam
     aliases: ["グレナダ", "Grenada", "GD"]
   GF:
     display: 仏領ギアナ
+    region: latam
     aliases: ["仏領ギアナ", "French Guiana", "GF"]
   GG:
     display: ガーンジー
+    region: europe
     aliases: ["ガーンジー", "Guernsey", "GG"]
   GI:
     display: ジブラルタル
+    region: europe
     aliases: ["ジブラルタル", "Gibraltar", "GI"]
   GL:
     display: グリーンランド
+    region: n_america
     aliases: ["グリーンランド", "Greenland", "GL"]
   GM:
     display: ガンビア
+    region: africa
     aliases: ["ガンビア", "Gambia", "GM"]
   GN:
     display: ギニア
+    region: africa
     aliases: ["ギニア", "Guinea", "GN"]
   GP:
     display: グアドループ
+    region: latam
     aliases: ["グアドループ", "Guadeloupe", "GP"]
   GS:
     display: サウスジョージア・サウスサンドウィッチ諸島
+    region: latam
     aliases: ["サウスジョージア・サウスサンドウィッチ諸島", "South Georgia & South Sandwich Islands", "GS"]
   GT:
     display: グアテマラ
+    region: latam
     aliases: ["グアテマラ", "Guatemala", "GT"]
   GU:
     display: グアム
+    region: oceania
     aliases: ["グアム", "Guam", "GU"]
   GW:
     display: ギニアビサウ
+    region: africa
     aliases: ["ギニアビサウ", "Guinea-Bissau", "GW"]
   GY:
     display: ガイアナ
+    region: latam
     aliases: ["ガイアナ", "Guyana", "GY"]
   HT:
     display: ハイチ
+    region: latam
     aliases: ["ハイチ", "Haiti", "HT"]
   IM:
     display: マン島
+    region: europe
     aliases: ["マン島", "Isle of Man", "IM"]
   JE:
     display: ジャージー
+    region: europe
     aliases: ["ジャージー", "Jersey", "JE"]
   JM:
     display: ジャマイカ
+    region: latam
     aliases: ["ジャマイカ", "Jamaica", "JM"]
   KI:
     display: キリバス
+    region: oceania
     aliases: ["キリバス", "Kiribati", "KI"]
   KM:
     display: コモロ
+    region: africa
     aliases: ["コモロ", "Comoros", "KM"]
   KN:
     display: セントクリストファー・ネーヴィス
+    region: latam
     aliases: ["セントクリストファー・ネーヴィス", "St. Kitts & Nevis", "KN"]
   KY:
     display: ケイマン諸島
+    region: latam
     aliases: ["ケイマン諸島", "Cayman Islands", "KY"]
   LC:
     display: セントルシア
+    region: latam
     aliases: ["セントルシア", "St. Lucia", "LC"]
   LI:
     display: リヒテンシュタイン
+    region: europe
     aliases: ["リヒテンシュタイン", "Liechtenstein", "LI"]
   LR:
     display: リベリア
+    region: africa
     aliases: ["リベリア", "Liberia", "LR"]
   LS:
     display: レソト
+    region: africa
     aliases: ["レソト", "Lesotho", "LS"]
   MF:
     display: サン・マルタン
+    region: latam
     aliases: ["サン・マルタン", "St. Martin", "MF"]
   MG:
     display: マダガスカル
+    region: africa
     aliases: ["マダガスカル", "Madagascar", "MG"]
   MH:
     display: マーシャル諸島
+    region: oceania
     aliases: ["マーシャル諸島", "Marshall Islands", "MH"]
   MK:
     display: 北マケドニア
+    region: europe
     aliases: ["北マケドニア", "North Macedonia", "MK"]
   MO:
     display: 中華人民共和国マカオ特別行政区
+    region: east_asia
     aliases: ["中華人民共和国マカオ特別行政区", "Macao SAR China", "MO"]
   MP:
     display: 北マリアナ諸島
+    region: oceania
     aliases: ["北マリアナ諸島", "Northern Mariana Islands", "MP"]
   MQ:
     display: マルティニーク
+    region: latam
     aliases: ["マルティニーク", "Martinique", "MQ"]
   MR:
     display: モーリタニア
+    region: africa
     aliases: ["モーリタニア", "Mauritania", "MR"]
   MS:
     display: モントセラト
+    region: latam
     aliases: ["モントセラト", "Montserrat", "MS"]
   MT:
     display: マルタ
+    region: europe
     aliases: ["マルタ", "Malta", "MT"]
   MU:
     display: モーリシャス
+    region: africa
     aliases: ["モーリシャス", "Mauritius", "MU"]
   MV:
     display: モルディブ
+    region: s_asia
     aliases: ["モルディブ", "Maldives", "MV"]
   MW:
     display: マラウイ
+    region: africa
     aliases: ["マラウイ", "Malawi", "MW"]
   MZ:
     display: モザンビーク
+    region: africa
     aliases: ["モザンビーク", "Mozambique", "MZ"]
   NA:
     display: ナミビア
+    region: africa
     aliases: ["ナミビア", "Namibia", "NA"]
   NC:
     display: ニューカレドニア
+    region: oceania
     aliases: ["ニューカレドニア", "New Caledonia", "NC"]
   NE:
     display: ニジェール
+    region: africa
     aliases: ["ニジェール", "Niger", "NE"]
   NF:
     display: ノーフォーク島
+    region: oceania
     aliases: ["ノーフォーク島", "Norfolk Island", "NF"]
   NI:
     display: ニカラグア
+    region: latam
     aliases: ["ニカラグア", "Nicaragua", "NI"]
   NR:
     display: ナウル
+    region: oceania
     aliases: ["ナウル", "Nauru", "NR"]
   NU:
     display: ニウエ
+    region: oceania
     aliases: ["ニウエ", "Niue", "NU"]
   PF:
     display: 仏領ポリネシア
+    region: oceania
     aliases: ["仏領ポリネシア", "French Polynesia", "PF"]
   PG:
     display: パプアニューギニア
+    region: oceania
     aliases: ["パプアニューギニア", "Papua New Guinea", "PG"]
   PM:
     display: サンピエール島・ミクロン島
+    region: n_america
     aliases: ["サンピエール島・ミクロン島", "St. Pierre & Miquelon", "PM"]
   PN:
     display: ピトケアン諸島
+    region: oceania
     aliases: ["ピトケアン諸島", "Pitcairn Islands", "PN"]
   PR:
     display: プエルトリコ
+    region: latam
     aliases: ["プエルトリコ", "Puerto Rico", "PR"]
   PW:
     display: パラオ
+    region: oceania
     aliases: ["パラオ", "Palau", "PW"]
   RE:
     display: レユニオン
+    region: africa
     aliases: ["レユニオン", "Réunion", "RE"]
   RW:
     display: ルワンダ
+    region: africa
     aliases: ["ルワンダ", "Rwanda", "RW"]
   SB:
     display: ソロモン諸島
+    region: oceania
     aliases: ["ソロモン諸島", "Solomon Islands", "SB"]
   SC:
     display: セーシェル
+    region: africa
     aliases: ["セーシェル", "Seychelles", "SC"]
   SH:
     display: セントヘレナ
+    region: africa
     aliases: ["セントヘレナ", "St. Helena", "SH"]
   SJ:
     display: スバールバル諸島・ヤンマイエン島
+    region: europe
     aliases: ["スバールバル諸島・ヤンマイエン島", "Svalbard & Jan Mayen", "SJ"]
   SL:
     display: シエラレオネ
+    region: africa
     aliases: ["シエラレオネ", "Sierra Leone", "SL"]
   SM:
     display: サンマリノ
+    region: europe
     aliases: ["サンマリノ", "San Marino", "SM"]
   SN:
     display: セネガル
+    region: africa
     aliases: ["セネガル", "Senegal", "SN"]
   SO:
     display: ソマリア
+    region: africa
     aliases: ["ソマリア", "Somalia", "SO"]
   SR:
     display: スリナム
+    region: latam
     aliases: ["スリナム", "Suriname", "SR"]
   SS:
     display: 南スーダン
+    region: africa
     aliases: ["南スーダン", "South Sudan", "SS"]
   ST:
     display: サントメ・プリンシペ
+    region: africa
     aliases: ["サントメ・プリンシペ", "São Tomé & Príncipe", "ST"]
   SV:
     display: エルサルバドル
+    region: latam
     aliases: ["エルサルバドル", "El Salvador", "SV"]
   SX:
     display: シント・マールテン
+    region: latam
     aliases: ["シント・マールテン", "Sint Maarten", "SX"]
   SZ:
     display: エスワティニ
+    region: africa
     aliases: ["エスワティニ", "Eswatini", "SZ"]
   TC:
     display: タークス・カイコス諸島
+    region: latam
     aliases: ["タークス・カイコス諸島", "Turks & Caicos Islands", "TC"]
   TD:
     display: チャド
+    region: africa
     aliases: ["チャド", "Chad", "TD"]
   TF:
     display: 仏領極南諸島
+    region: africa
     aliases: ["仏領極南諸島", "French Southern Territories", "TF"]
   TG:
     display: トーゴ
+    region: africa
     aliases: ["トーゴ", "Togo", "TG"]
   TL:
     display: 東ティモール
+    region: se_asia
     aliases: ["東ティモール", "Timor-Leste", "TL"]
   TO:
     display: トンガ
+    region: oceania
     aliases: ["トンガ", "Tonga", "TO"]
   TT:
     display: トリニダード・トバゴ
+    region: latam
     aliases: ["トリニダード・トバゴ", "Trinidad & Tobago", "TT"]
   TV:
     display: ツバル
+    region: oceania
     aliases: ["ツバル", "Tuvalu", "TV"]
   UG:
     display: ウガンダ
+    region: africa
     aliases: ["ウガンダ", "Uganda", "UG"]
   VA:
     display: バチカン市国
+    region: europe
     aliases: ["バチカン市国", "Vatican City", "VA"]
   VC:
     display: セントビンセント及びグレナディーン諸島
+    region: latam
     aliases: ["セントビンセント及びグレナディーン諸島", "St. Vincent & Grenadines", "VC"]
   VG:
     display: 英領ヴァージン諸島
+    region: latam
     aliases: ["英領ヴァージン諸島", "British Virgin Islands", "VG"]
   VI:
     display: 米領ヴァージン諸島
+    region: latam
     aliases: ["米領ヴァージン諸島", "U.S. Virgin Islands", "VI"]
   VU:
     display: バヌアツ
+    region: oceania
     aliases: ["バヌアツ", "Vanuatu", "VU"]
   WF:
     display: ウォリス・フツナ
+    region: oceania
     aliases: ["ウォリス・フツナ", "Wallis & Futuna", "WF"]
   WS:
     display: サモア
+    region: oceania
     aliases: ["サモア", "Samoa", "WS"]
   XK:
     display: コソボ
+    region: europe
     aliases: ["コソボ", "Kosovo", "XK"]
   YT:
     display: マヨット
+    region: africa
     aliases: ["マヨット", "Mayotte", "YT"]
   ZM:
     display: ザンビア
+    region: africa
     aliases: ["ザンビア", "Zambia", "ZM"]
   ZW:
     display: ジンバブエ
+    region: africa
     aliases: ["ジンバブエ", "Zimbabwe", "ZW"]

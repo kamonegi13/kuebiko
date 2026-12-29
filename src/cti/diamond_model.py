@@ -91,22 +91,57 @@ INTENT_LABELS_JA: dict[str, str] = {
     "unknown": "不明",
 }
 
+
 # actor 辞書 nation コード (小文字) → 日本語ラベル。overview / geo_cyber_map /
-# standing_posture が共有する SSoT (有機的結合監査 M3: 4 箇所複製と収録国差異の解消)。
-# victim 国 (108 ヶ国) の SSoT は config/cti/countries.yaml で別物 — こちらは actor 帰属国のみ。
-NATION_LABELS_JA: dict[str, str] = {
-    "cn": "中国",
-    "ru": "ロシア",
-    "kp": "北朝鮮",
-    "ir": "イラン",
-    "us": "米国",
-    "kr": "韓国",
-    "il": "イスラエル",
-    "vn": "ベトナム",
-    "in": "インド",
-    "gb": "英国",
-    "pk": "パキスタン",
-}
+def _load_nation_labels_ja() -> dict[str, str]:
+    """config/cti/countries.yaml の display を SSoT に小文字 ISO2 → 日本語ラベルを導出 (G-05)。
+
+    actor 帰属国は小文字 ISO2 (cn/ru/au 等)、countries.yaml は大文字 ISO2 (CN/RU/AU 等) のため
+    ここで大小文字境界を明示変換する。YAML 読取失敗時は既存 11 か国をフォールバック返す。
+    """
+    fallback: dict[str, str] = {
+        "cn": "中国",
+        "ru": "ロシア",
+        "kp": "北朝鮮",
+        "ir": "イラン",
+        "us": "米国",
+        "kr": "韓国",
+        "il": "イスラエル",
+        "vn": "ベトナム",
+        "in": "インド",
+        "gb": "英国",
+        "pk": "パキスタン",
+    }
+    from pathlib import Path
+
+    import yaml
+
+    path = Path(__file__).resolve().parents[2] / "config" / "cti" / "countries.yaml"
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return fallback
+    canonical = data.get("canonical") if isinstance(data, dict) else None
+    if not isinstance(canonical, dict):
+        return fallback
+    labels = dict(fallback)
+    for iso, body in canonical.items():
+        if isinstance(body, dict) and isinstance(body.get("display"), str):
+            labels[str(iso).strip().lower()] = body["display"].strip()
+    return labels
+
+
+# actor 帰属国コード (小文字 ISO2) → 日本語表示ラベル (SSoT = config/cti/countries.yaml、G-05)。
+NATION_LABELS_JA: dict[str, str] = _load_nation_labels_ja()
+
+
+def nation_label_ja(iso: str | None) -> str:
+    """国コード (大小文字不問) → 日本語表示ラベル。未知は入力をそのまま返す。"""
+    if not iso:
+        return ""
+    cleaned = iso.strip()
+    return NATION_LABELS_JA.get(cleaned.lower(), cleaned)
+
 
 # チップ/バッジ用の短縮ラベル SSoT (frontend/src/utils/diamond.ts の INTENT_META と対)。
 # 有機的結合監査 M3: jp_ci_board「事前潜伏」/「工作」等の方言を排除し、短縮形もここに一本化。

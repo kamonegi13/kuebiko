@@ -68,29 +68,65 @@ _JP_PREFECTURES: dict[str, str] = {
     "沖縄": "okinawa",
 }
 
+#: 47 都道府県の日本語名 (都/道/府/県なし、北海道のみ例外)。ingest_relevance の SSoT。
+JP_PREFECTURES: tuple[str, ...] = tuple(_JP_PREFECTURES)
 
-# 米国州のカタカナ表記 → GeoNames の英語名。⚠ 実データに「カリフォルニア州」9 件、
-# 「ミネソタ州」3 件、「ワシントン州」1 件。50 州の固定集合なので長尾にならない。
-# 実測で出現したものから順次足す (全 50 州を先回りで書かない = YAGNI)。
+
+# 米国全 50 州 + DC のカタカナ表記 → GeoNames の英語名 (G-04: 50 州 + DC 固定集合)。
 _US_STATES_JA: dict[str, str] = {
-    "カリフォルニア": "california",
-    "ミネソタ": "minnesota",
-    "ワシントン": "washington",
-    "ジョージア": "georgia",
-    "ミシガン": "michigan",
-    "テキサス": "texas",
-    "ニューヨーク": "new york",
-    "フロリダ": "florida",
-    "オハイオ": "ohio",
-    "イリノイ": "illinois",
-    "ペンシルベニア": "pennsylvania",
-    "マサチューセッツ": "massachusetts",
-    "バージニア": "virginia",
-    "コロラド": "colorado",
-    "オレゴン": "oregon",
+    "アラバマ": "alabama",
+    "アラスカ": "alaska",
     "アリゾナ": "arizona",
+    "アーカンソー": "arkansas",
+    "カリフォルニア": "california",
+    "コロラド": "colorado",
+    "コネチカット": "connecticut",
+    "デラウェア": "delaware",
+    "フロリダ": "florida",
+    "ジョージア": "georgia",
+    "ハワイ": "hawaii",
+    "アイダホ": "idaho",
+    "イリノイ": "illinois",
+    "インディアナ": "indiana",
+    "アイオワ": "iowa",
+    "カンザス": "kansas",
+    "ケンタッキー": "kentucky",
+    "ルイジアナ": "louisiana",
+    "メイン": "maine",
+    "メリーランド": "maryland",
+    "マサチューセッツ": "massachusetts",
+    "ミシガン": "michigan",
+    "ミネソタ": "minnesota",
+    "ミシシッピ": "mississippi",
+    "ミズーリ": "missouri",
+    "モンタナ": "montana",
+    "ネブラスカ": "nebraska",
     "ネバダ": "nevada",
+    "ニューハンプシャー": "new hampshire",
+    "ニュージャージー": "new jersey",
+    "ニューメキシコ": "new mexico",
+    "ニューヨーク": "new york",
+    "ノースカロライナ": "north carolina",
+    "ノースダコタ": "north dakota",
+    "オハイオ": "ohio",
+    "オクラホマ": "oklahoma",
+    "オレゴン": "oregon",
+    "ペンシルベニア": "pennsylvania",
+    "ロードアイランド": "rhode island",
+    "サウスカロライナ": "south carolina",
+    "サウスダコタ": "south dakota",
+    "テネシー": "tennessee",
+    "テキサス": "texas",
     "ユタ": "utah",
+    "バーモント": "vermont",
+    "バージニア": "virginia",
+    "ワシントン": "washington",
+    "ウェストバージニア": "west virginia",
+    "ウィスコンシン": "wisconsin",
+    "ワイオミング": "wyoming",
+    "コロンビア特別区": "district of columbia",
+    "ワシントンd.c.": "district of columbia",
+    "ワシントンdc": "district of columbia",
 }
 
 
@@ -134,11 +170,11 @@ def normalize_admin1_key(name: str, country_iso: str | None) -> str | None:
         if en is not None:
             return en
 
-    # 米国州のカタカナ表記 (「カリフォルニア州」)。⚠ 「〜州」を落として辞書で引く。
-    if cleaned.endswith("州"):
-        en_us = _US_STATES_JA.get(cleaned[:-1])
-        if en_us is not None:
-            return en_us
+    # 米国州のカタカナ表記 (「カリフォルニア州」) および DC 表記。
+    key_ja = cleaned[:-1] if cleaned.endswith("州") else cleaned
+    en_us = _US_STATES_JA.get(key_ja.lower())
+    if en_us is not None:
+        return en_us
 
     # 英語表記はそのまま (アクセント除去 + 小文字化)。
     return strip_accents(cleaned).lower() or None

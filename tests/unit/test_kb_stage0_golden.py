@@ -195,15 +195,44 @@ _LEGACY_42_CI_OPERATORS: dict[str, str] = {
 
 
 def test_legacy_nation_labels_11_preserved() -> None:
-    """G-05: 既存 11 か国の日本語ラベルが完全一致すること。"""
+    """G-05: 既存 11 か国の日本語ラベル一致と新規 8 か国の countries.yaml 導出を検証。"""
+    from src.cti.diamond_model import nation_label_ja
+
     for iso, label in _LEGACY_11_NATION_LABELS.items():
         assert NATION_LABELS_JA.get(iso) == label, f"nation label changed for {iso}"
+        assert nation_label_ja(iso) == label
+    for extra_iso in ("au", "by", "ca", "de", "fr", "kz", "nz", "ua"):
+        assert extra_iso in NATION_LABELS_JA
+        assert nation_label_ja(extra_iso.upper()) == NATION_LABELS_JA[extra_iso]
 
 
 def test_legacy_region_map_19_preserved() -> None:
-    """G-06: 既存 19 か国の地域割当が不変であること。"""
+    """G-06: 既存 19 か国の地域割当が不変で、countries.yaml 全 244 か国を網羅すること。"""
+    from pathlib import Path
+
+    import yaml
+
     for iso, region in _LEGACY_19_REGION_MAP.items():
         assert _REGION_MAP.get(iso) == region, f"region changed for {iso}"
+    data = yaml.safe_load(Path("config/cti/countries.yaml").read_text(encoding="utf-8"))
+    assert set(_REGION_MAP) == set(data["canonical"])
+
+
+def test_g04_admin1_50_us_states_and_47_prefectures() -> None:
+    """G-04: 47 都道府県 SSoT と米国全 50 州 + DC 和訳が機能すること。"""
+    from src.cti.admin1_normalizer import JP_PREFECTURES, normalize_admin1_key
+
+    assert len(JP_PREFECTURES) == 47
+    assert normalize_admin1_key("ノースカロライナ州", "US") == "north carolina"
+    assert normalize_admin1_key("コロンビア特別区", "US") == "district of columbia"
+    assert normalize_admin1_key("ワシントンD.C.", "US") == "district of columbia"
+
+
+def test_g07_jp_ci_board_allied_nations_include_tw_kr() -> None:
+    """G-07 / M11: jp_ci_board._ALLY_ISOS が TW/KR 含む 8 同盟・同志国を保持すること。"""
+    from src.ui.services.jp_ci_board import _ALLY_ISOS
+
+    assert frozenset({"AU", "CA", "GB", "KR", "NZ", "PH", "TW", "US"}) == _ALLY_ISOS
 
 
 def test_legacy_42_ci_operators_covered() -> None:

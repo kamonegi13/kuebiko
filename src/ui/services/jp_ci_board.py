@@ -30,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+from src.cti.alliance import allied_nations
 from src.cti.attack_catalog import is_ics_technique
 from src.cti.ci_operator_roster import classify_org, designated_counts_by_sector
 from src.cti.ci_posture import (
@@ -70,8 +71,8 @@ DEFAULT_DB_PATH = Path("data/run_history.db")
 # 事業者システムへの侵入ではないため観測に含めない。
 _OBSERVED_CATEGORIES: tuple[str, ...] = ("breach", "incident", "apt", "apt_leak", "malware")
 _POTENTIAL_CATEGORIES: tuple[str, ...] = ("vulnerability", "advisory")
-# read-across の対象同盟国 (JP で観測される前に同分野を警戒)。
-_ALLY_ISOS: frozenset[str] = frozenset({"US", "TW", "KR", "GB", "AU"})
+# read-across の対象同盟国 (JP で観測される前に同分野を警戒。SSoT = countries.yaml、G-07)。
+_ALLY_ISOS: frozenset[str] = frozenset(iso.upper() for iso in allied_nations())
 # 1 分野 1 段階あたりの表示上限 (bound)。counts は全数を保持。
 _PER_STAGE_CAP = 6
 _FETCH_CAP = 800

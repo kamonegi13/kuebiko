@@ -36,29 +36,47 @@ DEFAULT_DB_PATH = Path("data/run_history.db")
 # drill-in 先 (脅威アクター) の path。triage 行・KPI から深掘りへ。
 _INTEL_THREATS_HREF = "/app/intel/threats"
 
-# ISO 3166-1 alpha-2 → (region_id, 表示ラベル)。被害国を地政学的地域に集約 (戦略レンズ)。
-_REGION_MAP: dict[str, tuple[str, str]] = {
-    "JP": ("east_asia", "東アジア"),
-    "CN": ("east_asia", "東アジア"),
-    "KP": ("east_asia", "東アジア"),
-    "KR": ("east_asia", "東アジア"),
-    "TW": ("east_asia", "東アジア"),
-    "UA": ("europe", "欧州"),
-    "GB": ("europe", "欧州"),
-    "DE": ("europe", "欧州"),
-    "FR": ("europe", "欧州"),
-    "NL": ("europe", "欧州"),
-    "PL": ("europe", "欧州"),
-    "IR": ("mideast", "中東"),
-    "IL": ("mideast", "中東"),
-    "US": ("n_america", "北米"),
-    "CA": ("n_america", "北米"),
-    "IN": ("s_asia", "南アジア"),
-    "PH": ("se_asia", "東南アジア"),
-    "VN": ("se_asia", "東南アジア"),
-    "AU": ("oceania", "オセアニア"),
+# 地域 ID → 日本語表示ラベル。config/cti/countries.yaml の region 属性と対 (G-06)。
+REGION_LABELS_JA: dict[str, str] = {
+    "east_asia": "東アジア",
+    "se_asia": "東南アジア",
+    "s_asia": "南アジア",
+    "c_asia": "中央アジア",
+    "mideast": "中東",
+    "europe": "欧州",
+    "africa": "アフリカ",
+    "n_america": "北米",
+    "latam": "中南米",
+    "oceania": "オセアニア",
 }
-_REGION_LABELS: dict[str, str] = dict(_REGION_MAP.values())
+
+
+def _load_region_map() -> dict[str, tuple[str, str]]:
+    """countries.yaml の region 属性から ISO2 → (region_id, 表示ラベル) を導出 (G-06)。"""
+    import yaml
+
+    path = Path(__file__).resolve().parents[3] / "config" / "cti" / "countries.yaml"
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return {}
+    canonical = data.get("canonical") if isinstance(data, dict) else None
+    if not isinstance(canonical, dict):
+        return {}
+    out: dict[str, tuple[str, str]] = {}
+    for iso, body in canonical.items():
+        if not isinstance(body, dict):
+            continue
+        reg = str(body.get("region") or "").strip()
+        label = REGION_LABELS_JA.get(reg)
+        if reg and label:
+            out[str(iso).strip().upper()] = (reg, label)
+    return out
+
+
+# ISO 3166-1 alpha-2 → (region_id, 表示ラベル)。被害国を地政学的地域に集約 (SSoT = countries.yaml)。
+_REGION_MAP: dict[str, tuple[str, str]] = _load_region_map()
+_REGION_LABELS: dict[str, str] = dict(REGION_LABELS_JA)
 
 # actor nation コード → 表示ラベル (SSoT = diamond_model.NATION_LABELS_JA、M3 複製解消)。
 _NATION_LABELS: dict[str, str] = NATION_LABELS_JA

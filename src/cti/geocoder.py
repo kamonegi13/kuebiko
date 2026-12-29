@@ -319,6 +319,9 @@ _REGION_CENTROIDS: dict[str, tuple[float, float]] = {
     "n_america": (40.0, -100.0),
     "s_asia": (22.0, 78.0),
     "se_asia": (12.0, 105.0),
+    "c_asia": (43.0, 67.0),
+    "africa": (2.0, 21.0),
+    "latam": (-14.0, -60.0),
     "oceania": (-25.0, 134.0),
 }
 
