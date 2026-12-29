@@ -1,14 +1,7 @@
-"""PostgreSQL schema definition (Phase Y-2)。
+"""PostgreSQL schema definition (Phase Y-2: SQLite `_SCHEMA_SQL` の PG dialect 翻訳)。
 
-SQLite ``_SCHEMA_SQL`` を PG dialect に翻訳。
-
-主な翻訳ルール:
-- ``INTEGER PRIMARY KEY AUTOINCREMENT`` → ``BIGSERIAL PRIMARY KEY``
-- ``REAL`` → ``DOUBLE PRECISION``
-- ``BLOB`` → ``BYTEA``
-- ``TEXT`` はそのまま
-- 日時は ``TIMESTAMPTZ`` に翻訳 (SQLite は TEXT に ISO-8601 を入れていた)
-- ``CREATE INDEX IF NOT EXISTS`` は PG でも互換
+- INTEGER PRIMARY KEY AUTOINCREMENT → BIGSERIAL PRIMARY KEY / REAL → DOUBLE PRECISION
+- BLOB → BYTEA / TEXT そのまま / 日時 → TIMESTAMPTZ / CREATE INDEX IF NOT EXISTS 互換
 """
 
 from __future__ import annotations
@@ -1388,4 +1381,6 @@ ALTER TABLE event_items ADD COLUMN IF NOT EXISTS best_level INTEGER;
 
 def get_schema_sql() -> str:
     """全 schema を 1 つの SQL string で返す (idempotent、CREATE TABLE IF NOT EXISTS のみ)。"""
-    return PG_SCHEMA_SQL
+    from src.storage.kb_schema import GEO_PG_SCHEMA_SQL
+
+    return PG_SCHEMA_SQL + "\n" + GEO_PG_SCHEMA_SQL

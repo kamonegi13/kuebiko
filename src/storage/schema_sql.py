@@ -1,12 +1,11 @@
-"""SQLite スキーマ SQL テキスト (run_history 分割の一部)。
-
-``_SCHEMA_SQL`` は ``src.storage.run_history`` から re-export され、
-``situation_store`` 等が参照する idempotent なスキーマ定義。
-"""
+"""SQLite スキーマ SQL テキスト (`run_history` から re-export される idempotent 定義)。"""
 
 from __future__ import annotations
 
-_SCHEMA_SQL = """
+from src.storage.kb_schema import GEO_SQLITE_SCHEMA_SQL
+
+_SCHEMA_SQL = (
+    """
 CREATE TABLE IF NOT EXISTS runs (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at      TEXT    NOT NULL,
@@ -1202,9 +1201,7 @@ CREATE TABLE IF NOT EXISTS kev_observations (
 CREATE INDEX IF NOT EXISTS idx_kev_observations_observed
     ON kev_observations(observed_at);
 
--- 地政学の救済の判定の記録 (2026-11-28、GEO_RESCUE_DECISION_REUSE)。
--- 鍵 = 判定を変えうる入力の sha256。
--- 本文は持たない。48h より古い行は書き込みのついでに消す
+-- 地政学の救済の判定の記録 (2026-11-28、GEO_RESCUE_DECISION_REUSE、48h TTL)。
 CREATE TABLE IF NOT EXISTS geo_rescue_decision_cache (
     decision_key TEXT PRIMARY KEY,
     rescued      INTEGER NOT NULL,
@@ -1214,3 +1211,5 @@ CREATE TABLE IF NOT EXISTS geo_rescue_decision_cache (
 CREATE INDEX IF NOT EXISTS idx_geo_rescue_decision_cache_decided
     ON geo_rescue_decision_cache(decided_at);
 """
+    + GEO_SQLITE_SCHEMA_SQL
+)

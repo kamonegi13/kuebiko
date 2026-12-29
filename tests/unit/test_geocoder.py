@@ -167,3 +167,25 @@ def test_org_resolves_and_failsafe() -> None:
     empty = sqlite3.connect(":memory:")  # geo_orgs 不在 → fail-safe
     empty.row_factory = sqlite3.Row
     assert g.org(empty, "Morgan Stanley") is None
+
+
+def test_resolve_db_with_injected_connection() -> None:
+    """G-10: con を注入したとき resolve() が city/org を DB 経由で解決すること。"""
+    import sqlite3
+
+    from src.storage.schema_sql import _SCHEMA_SQL
+
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.executescript(_SCHEMA_SQL)
+    con.execute("INSERT INTO geo_cities VALUES ('JP', 'osaka', 34.69, 135.50, 2750000)")
+    con.execute("CREATE TABLE geo_orgs (name_lower TEXT PRIMARY KEY, lat REAL, lon REAL)")
+    con.execute("INSERT INTO geo_orgs VALUES ('samplecorp', 35.68, 139.69)")
+    con.commit()
+
+    g = Geocoder(con=con)
+    pt_city = g.resolve("Osaka", kind="city", country_hint="JP")
+    assert pt_city is not None and pt_city.precision == GeoPrecision.CITY
+    pt_org = g.resolve("SampleCorp Inc.", kind="org")
+    assert pt_org is not None and pt_org.precision == GeoPrecision.ORG_HQ
+    assert Geocoder().resolve("SampleCorp Inc.", kind="org") is None

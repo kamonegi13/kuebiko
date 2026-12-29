@@ -327,10 +327,13 @@ _REGION_CENTROIDS: dict[str, tuple[float, float]] = {
 
 
 class Geocoder:
-    """オフライン gazetteer による座標解決。1a は国/地域、後続で city/org を DB から。"""
+    """オフライン gazetteer による座標解決。DB 接続指定時は city/admin1/org も解決。"""
 
-    def __init__(self, normalizer: TaxonomyNormalizer | None = None) -> None:
+    def __init__(
+        self, normalizer: TaxonomyNormalizer | None = None, con: object | None = None
+    ) -> None:
         self._normalizer = normalizer or load_normalizer()
+        self._con = con
 
     def country(self, iso: str | None) -> GeoPoint | None:
         """ISO 3166-1 alpha-2 → 国代表点 (首都)。"""
@@ -472,9 +475,19 @@ class Geocoder:
         return None
 
     def _resolve_db(self, name: str, *, kind: str, country_hint: str | None) -> GeoPoint | None:
-        """city / org_hq / facility の DB gazetteer 解決 (Phase 1b/1c で実装)。
+        """city / admin1 / org_hq の DB gazetteer 解決 (G-10、con 未指定時は常に None)。
 
-        現状は未取込のため常に None。GeoNames (city) / Wikidata (org_hq) /
-        法人番号+位置参照情報 (facility, 後続) をここに配線する。
+        geo_cyber_map からの org_hq 呼出は Stage 1 旗 ``KB_GEO_ORG_HQ`` まで未変更。
         """
+        if self._con is None:
+            return None
+        if kind in ("city", "auto") and country_hint:
+            pt = self.city(self._con, name, country_hint)
+            if pt is not None:
+                return pt
+            pt = self.admin1(self._con, name, country_hint)
+            if pt is not None:
+                return pt
+        if kind == "org":
+            return self.org(self._con, name)
         return None
