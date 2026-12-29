@@ -779,15 +779,20 @@ async def _run_mitre_actor_sync_default(
             commit_message=commit_message,
         )
 
-    result = await run_mitre_actor_sync(
-        llm=llm,
-        repo=repo,
-        run_id=run_id,
-        dry_run=dry_run,
-        write_yaml=_write_yaml,
-    )
-    # Actor Recall Layer (Part C2): MITRE 同期に相乗りしてコーパス由来の新興アクター候補も
-    # 裏取り集計 → proposal キューに上げる (同じ承認 UI でレビュー)。MITRE と独立に失敗を握る。
+    try:
+        result = await run_mitre_actor_sync(
+            llm=llm,
+            repo=repo,
+            run_id=run_id,
+            dry_run=dry_run,
+            write_yaml=_write_yaml,
+        )
+    finally:
+        # M-c (KB-1-03): NVD KB 同期は MITRE 成否と独立実行し、失敗してもジョブ全体を落とさない
+        from src.kb.nvd_ingest import sync_nvd_kb_safely
+
+        sync_nvd_kb_safely(dry_run=dry_run)
+    # Actor Recall Layer (Part C2): MITRE 同期に相乗りして新興アクター候補を起票 (独立失敗許容)。
     emerging_new = 0
     if repo is not None and not dry_run:
         try:
@@ -797,8 +802,7 @@ async def _run_mitre_actor_sync_default(
             emerging_new = stats["proposed"]
         except Exception as e:  # noqa: BLE001 — 集計失敗で MITRE 同期結果を捨てない
             _log.warning("emerging_actor_proposal_failed", error=str(e))
-    # F3 (アクター辞書 Phase2): 報道の aka 併記から既知アクターの未収録別名を収穫し
-    # 同じ承認キューに上げる (identity 昇格は人承認のみ)。これも独立に失敗を握る。
+    # F3: 報道の aka 併記から既知アクターの未収録別名を収穫 (独立失敗許容)。
     news_alias_new = 0
     if repo is not None and not dry_run:
         try:
@@ -808,9 +812,7 @@ async def _run_mitre_actor_sync_default(
             news_alias_new = na_stats["proposed"]
         except Exception as e:  # noqa: BLE001
             _log.warning("news_alias_proposal_failed", error=str(e))
-    # 帰属の粒度低下 (2026-08-22): タイトルの辞書未収録名を無視して本文の別アクターへ
-    # 寄せた記事を検出し、同じ別名キューへ「同一性を確認せよ」と起票する。dedup_key は
-    # news_alias 収穫と同一名前空間なので二重起票しない。独立に失敗を握る。
+    # 帰属粒度低下の検出 (独立失敗許容)。
     downgrade_new = 0
     if repo is not None and not dry_run:
         try:
@@ -820,9 +822,7 @@ async def _run_mitre_actor_sync_default(
             downgrade_new = dg_stats["proposed"]
         except Exception as e:  # noqa: BLE001
             _log.warning("downgrade_alias_proposal_failed", error=str(e))
-    # 起票の ops 通知 (2026-07-31): pending 提案は通知が無いと気づかれず滞留する
-    # (実例: 07-28 起票の 5 件が 3 日間未レビュー)。新規起票のあった週次同期後に 1 行
-    # 通知してレビュー UI (アクター辞書ページ) へ誘導する。通知失敗は同期結果を汚さない。
+    # 新規起票があれば ops 通知 (通知失敗は同期結果を汚さない)。
     proposals_total = result.proposals_new + emerging_new + news_alias_new + downgrade_new
     if proposals_total > 0 and not dry_run:
         try:
