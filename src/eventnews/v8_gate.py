@@ -15,8 +15,14 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
-from src.cti.japan_evidence import JAPAN_MENTION_RE, has_japan_mention
+from src.cti.japan_evidence import (
+    JAPAN_MENTION_RE,
+    has_japan_mention,
+    has_japan_org_or_city_evidence,
+    kb_japan_evidence_mode,
+)
 from src.eventnews.date_gate import date_findings
 from src.eventnews.discrepancy_gate import discrepancy_findings
 from src.eventnews.entity_grounding import EntityGate
@@ -169,6 +175,9 @@ def v9_slim_issues(
 def _filter_ungrounded_japan_unknowns(
     unknowns: list[str],
     members: PromptMembers,
+    *,
+    subject_gate: EntityGate | None = None,
+    kb: Any = None,
 ) -> tuple[list[str], int]:
     """``EVENTNEWS_UNKNOWNS_STATED=gate`` 時に未記載の日本向け unknowns 行を落とす。"""
     if eventnews_unknowns_stated_mode() != "gate" or not unknowns:
@@ -177,6 +186,16 @@ def _filter_ungrounded_japan_unknowns(
         has_japan_mention(outlet) for outlet in members.outlets.values()
     ):
         return unknowns, 0
+    # 消費者 #3: KB_JAPAN_EVIDENCE=1/shadow 時は構成記事の組織名から日本根拠を検査
+    if kb_japan_evidence_mode() != "0" and subject_gate is not None:
+        resolver = kb
+        if resolver is None:
+            from src.kb.resolver import get_default_resolver
+
+            resolver = get_default_resolver()
+        orgs = getattr(subject_gate, "victim_orgs", ()) or ()
+        if orgs and has_japan_org_or_city_evidence(orgs=orgs, kb=resolver):
+            return unknowns, 0
     kept = [u for u in unknowns if not has_japan_mention(u)]
     return kept, len(unknowns) - len(kept)
 
@@ -187,12 +206,13 @@ def apply_v9_slim_gate(
     subject_gate: EntityGate | None,
     *,
     drop: bool,
+    kb: Any = None,
 ) -> V8GateResult:
     """v9-slim の facts/caveats を検査し、unknowns は重複排除後に SLIM_UNKNOWNS_MAX へ収める。"""
     issues = v9_slim_issues(draft, members, subject_gate)
     deduped_unknowns = dedup_items(draft.unknowns)[:SLIM_UNKNOWNS_MAX]
     filtered_unknowns, unknowns_dropped = _filter_ungrounded_japan_unknowns(
-        deduped_unknowns, members
+        deduped_unknowns, members, subject_gate=subject_gate, kb=kb
     )
     if not drop:
         plain = to_plain_slim_draft(draft.model_copy(update={"unknowns": filtered_unknowns}))

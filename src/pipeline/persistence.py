@@ -397,8 +397,7 @@ def _persist_article_outcomes(
                     ),
                 ),
             )
-            # Phase Diamond: IoC / CVE / TTP / malware_family / tool を article_entities
-            # に永続化 (Threats tab の Capability / Infrastructure 軸表示 + 逆引き検索用)
+            # Phase Diamond: IoC / CVE / TTP / malware_family / tool を article_entities に永続化
             _persist_article_entities(
                 dedup_repo=dedup_repo,
                 article_id=article_id,
@@ -408,13 +407,16 @@ def _persist_article_outcomes(
                 subject_actor_ids=subject_ids_val,
                 subject_actor_source=subject_source_val,
             )
-            # Phase Diamond L2: trafilatura 取得本文を articles.body へ永続化
-            # (entity 再抽出 / dictionary lookup の基盤)
+            if msg is not None and msg.metadata.get("_kb_provenance"):
+                from src.kb.stage1_consumers import persist_article_kb_provenance
+
+                persist_article_kb_provenance(
+                    dedup_repo, article_id, msg.metadata["_kb_provenance"]
+                )
+            # 本文・linked_context・severity_axes の永続化
             if msg is not None:
                 body_raw = msg.metadata.get("_article_body")
                 if isinstance(body_raw, str) and body_raw:
-                    # 本文完全性 (2026-07-27): body_source を必ず添えて書く
-                    # (body 非 NULL ⇒ body_source 非 NULL の不変条件、seam=update_article_body)。
                     _src = msg.metadata.get("_article_body_source")
                     body_source_val = str(_src) if isinstance(_src, str) and _src else "unknown"
                     _fr = msg.metadata.get("_extraction_failure_reason")
@@ -440,9 +442,7 @@ def _persist_article_outcomes(
                         _log.debug(
                             "linked_context_persist_failed", article_id=article_id, error=str(e)
                         )
-                # M3b 段1 (2026-10-10): routing 時点で inline 計算した深刻度の軸を、毎時の段
-                # (severity_axes_job) と同じ setter で保存する (INSERT OR IGNORE なので
-                # 毎時の段はこの記事を「既に軸あり」としてスキップする)。失敗しても投稿は止めない。
+                # M3b 段1 (2026-10-10): inline 計算した深刻度の軸を保存 (INSERT OR IGNORE)
                 _axes_raw = msg.metadata.get("_severity_axes")
                 if isinstance(_axes_raw, dict):
                     try:

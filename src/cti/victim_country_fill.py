@@ -37,11 +37,14 @@ import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from src.cti.nation_gazetteer import nations_in_text
 from src.cti.org_normalizer import SUBSIDIARY_WORDS, org_match_key
 from src.logging_config import get_logger
+
+if TYPE_CHECKING:
+    from src.kb.resolver import KnowledgeResolver
 
 _log = get_logger(__name__)
 
@@ -105,6 +108,8 @@ class CountryFill:
 
     iso: str
     rule: str
+    value_source: str | None = None
+    snapshot_id: str = ""
 
 
 def _non_empty(orgs: Sequence[str]) -> list[str]:
@@ -184,6 +189,113 @@ def _rule_jp_domestic_feed(
     return _JP if all(_JA_SCRIPT.search(o) for o in orgs) else None
 
 
+def _infer_country_via_kb(
+    *,
+    orgs: list[str],
+    victim_cities: Sequence[str],
+    title: str,
+    summary: str,
+    kb: KnowledgeResolver,
+    multi_org_policy: Literal["strict_all", "resolved_unanimous"],
+) -> CountryFill | None:
+    """消費者 #1: ローカル KB による被害国フォールバック解決 (KB_VICTIM_COUNTRY_FILL)。"""
+    from src.kb.flags import emit_kb_shadow, kb_victim_country_fill_mode
+    from src.kb.models import ResolutionContext
+
+    mode = kb_victim_country_fill_mode()
+    if mode == "0":
+        return None
+    prose = f"{title}\n{summary}"
+    cities_clean = tuple(c.strip() for c in victim_cities if c and c.strip())
+    ctx = ResolutionContext(
+        cities_in_article=cities_clean,
+        article_countries=frozenset(nations_in_text(prose)),
+        allow_local_override=False,  # M-a: local_override は articles 列へ書かない
+    )
+
+    chosen_iso: str | None = None
+    chosen_rule = ""
+    chosen_vsrc = ""
+    if orgs:
+        resolved_isos: list[str] = []
+        rules_used: set[str] = set()
+        sources_used: set[str] = set()
+        all_resolved = True
+        for org in orgs:
+            res = kb.resolve_org(org, ctx=ctx)
+            if (
+                res.kind == "entity"
+                and res.confidence == "high"
+                and res.entity is not None
+                and not res.entity.has_local_override
+                and res.effective_country_iso
+            ):
+                if res.effective_country_iso == _JP and _has_foreign_nation(prose):
+                    if res.is_local_subsidiary or not _SUBSIDIARY_WORDS.search(prose):
+                        resolved_isos.append(res.effective_country_iso)
+                    else:
+                        all_resolved = False
+                        continue
+                else:
+                    resolved_isos.append(res.effective_country_iso)
+                rules_used.add("kb_org_high")
+                sources_used.add(res.entity.field_sources.get("country_iso", "wikidata"))
+            elif (
+                res.kind == "country_only"
+                and res.confidence == "high"
+                and res.effective_country_iso
+            ):
+                # Tier C NTA / JP legal form 補完は他国言及・現地法人語があれば慎重に棄権
+                if res.effective_country_iso == _JP and (
+                    _has_foreign_nation(prose) or _SUBSIDIARY_WORDS.search(prose)
+                ):
+                    all_resolved = False
+                    continue
+                resolved_isos.append(res.effective_country_iso)
+                rules_used.add(f"kb_{res.matched_via}")
+                sources_used.add("nta_sqlite" if res.matched_via.startswith("nta_") else "kb_rule")
+            else:
+                all_resolved = False
+
+        if (
+            resolved_isos
+            and len(set(resolved_isos)) == 1
+            and (multi_org_policy == "resolved_unanimous" or all_resolved)
+        ):
+            chosen_iso = resolved_isos[0]
+            chosen_rule = sorted(rules_used)[0]
+            chosen_vsrc = f"kb_{sorted(sources_used)[0]}"
+
+    # 組織未解決時は victim_city の高信頼逆引きへフォールバック (H8)
+    if chosen_iso is None and cities_clean:
+        city_isos: set[str] = set()
+        for city in cities_clean:
+            pr = kb.resolve_place(city, article_countries=ctx.article_countries)
+            if pr.confidence == "high" and pr.country_iso:
+                city_isos.add(pr.country_iso)
+        if len(city_isos) == 1:
+            chosen_iso = next(iter(city_isos))
+            chosen_rule = "kb_city_high"
+            chosen_vsrc = "kb_geonames"
+
+    if chosen_iso is None:
+        return None
+    if mode == "shadow":
+        emit_kb_shadow(
+            "victim_country",
+            iso=chosen_iso,
+            rule=chosen_rule,
+            snapshot_id=kb.snapshot_id,
+        )
+        return None
+    return CountryFill(
+        iso=chosen_iso,
+        rule=chosen_rule,
+        value_source=chosen_vsrc,
+        snapshot_id=kb.snapshot_id,
+    )
+
+
 def infer_victim_country(
     *,
     article_type: str,
@@ -193,6 +305,9 @@ def infer_victim_country(
     summary: str,
     org_history: Mapping[str, OrgHistory] | None = None,
     is_domestic_feed: bool = False,
+    victim_cities: Sequence[str] = (),
+    kb: KnowledgeResolver | None = None,
+    kb_multi_org_policy: Literal["strict_all", "resolved_unanimous"] = "resolved_unanimous",
 ) -> CountryFill | None:
     """被害国が空の速報サイバー記事に、確実な根拠がある場合だけ国を返す。"""
     if article_type != FILL_ARTICLE_TYPE or category not in FILL_CATEGORIES:
@@ -209,9 +324,20 @@ def infer_victim_country(
     for name, iso in rules:
         if iso:
             candidates.append(CountryFill(iso=iso, rule=name))
-    if not candidates or len({c.iso for c in candidates}) != 1:
-        return None
-    return candidates[0]
+    if candidates:
+        if len({c.iso for c in candidates}) != 1:
+            return None
+        return candidates[0]
+    if kb is not None:
+        return _infer_country_via_kb(
+            orgs=orgs,
+            victim_cities=victim_cities,
+            title=title,
+            summary=summary,
+            kb=kb,
+            multi_org_policy=kb_multi_org_policy,
+        )
+    return None
 
 
 #: build_org_history の入力行: (article_id, 被害組織名, 被害国 ISO, その記事の被害組織数, 媒体名)

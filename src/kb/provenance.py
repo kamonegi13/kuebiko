@@ -76,12 +76,15 @@ def get_prev_values(
         return {}
     ids = list(dict.fromkeys(article_ids))
     ph = ",".join("?" for _ in ids)
-    rows = con.execute(
-        f"SELECT article_id, prev_value FROM article_kb_provenance "  # noqa: S608 — ph は ? プレースホルダのみ
-        f"WHERE field = ? AND reverted_at IS NULL AND article_id IN ({ph}) "
-        "ORDER BY id ASC",
-        [field, *ids],
-    ).fetchall()
+    try:
+        rows = con.execute(
+            f"SELECT article_id, prev_value FROM article_kb_provenance "  # noqa: S608 — ph は ? プレースホルダのみ
+            f"WHERE field = ? AND reverted_at IS NULL AND article_id IN ({ph}) "
+            "ORDER BY id ASC",
+            [field, *ids],
+        ).fetchall()
+    except Exception:  # noqa: BLE001 — 表不在テスト DB でもフェイルオープン (H11)
+        return {}
     # 最初の適用行の prev_value が「KB 介入前の元の値」
     out: dict[str, str | None] = {}
     for row in rows:

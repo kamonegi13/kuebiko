@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import BaseModel
 
@@ -86,13 +86,19 @@ def question_subject_nations(question: str) -> frozenset[str]:
     return frozenset({_JAPAN}) if _JAPAN in nations else nations
 
 
-def claim_mentions_subject(claim: str, subjects: frozenset[str]) -> bool:
+def claim_mentions_subject(claim: str, subjects: frozenset[str], *, kb: Any = None) -> bool:
     """claim が対象国のいずれかに言及するか (日本は japan_evidence SSoT、G-11)。"""
-    from src.cti.japan_evidence import claim_has_japan_subject
+    from src.cti.japan_evidence import claim_has_japan_subject, kb_japan_evidence_mode
     from src.cti.nation_gazetteer import nations_in_text
 
-    if _JAPAN in subjects and claim_has_japan_subject(claim):
-        return True
+    if _JAPAN in subjects:
+        resolver = kb
+        if resolver is None and kb_japan_evidence_mode() != "0":
+            from src.kb.resolver import get_default_resolver
+
+            resolver = get_default_resolver()
+        if claim_has_japan_subject(claim, kb=resolver):
+            return True
     return bool(subjects - {_JAPAN} & nations_in_text(claim))
 
 

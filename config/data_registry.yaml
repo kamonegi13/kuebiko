@@ -141,14 +141,16 @@ tables:
       days: null
       column: null
       purge: none
-    linked_flag: null
+    linked_flag: KB_VICTIM_COUNTRY_FILL
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
     - src/kb/provenance.py::record_provenance
+    - src/kb/stage1_consumers.py::persist_article_kb_provenance
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     - src/kb/provenance.py::get_prev_values
     - src/kb/provenance.py::revert_consumer_rows
+    - src/kb/stage1_consumers.py::restore_pre_kb_field_map
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health

@@ -866,17 +866,24 @@ def _fill_victim_country(
     *,
     article_id: str,
     feed_title: str = "",
-) -> tuple[str | None, str | None]:
-    """LLM が被害国を出さなかった行を決定論の規則で埋める (2026-11-28 確定)。"""
+    country_dropped_by_gate: bool = False,
+) -> tuple[str | None, str | None, dict[str, object] | None]:
+    """LLM が被害国を出さなかった行を決定論の規則 (+ 任意で KB #1) で埋める。"""
     from src.cti.ingest_relevance import is_domestic_feed
     from src.cti.victim_country_fill import (
         INFERRED_RAW_PREFIX,
         get_org_history,
         infer_victim_country,
     )
+    from src.kb.flags import kb_victim_country_fill_mode
 
     if country_iso or country_raw:
-        return country_iso, country_raw
+        return country_iso, country_raw, None
+    kb_res = None
+    if not country_dropped_by_gate and kb_victim_country_fill_mode() != "0":
+        from src.kb.resolver import get_default_resolver
+
+        kb_res = get_default_resolver()
     fill = infer_victim_country(
         article_type=summary.article_type,
         category=summary.category,
@@ -885,16 +892,24 @@ def _fill_victim_country(
         summary=summary.summary or "",
         org_history=get_org_history(),
         is_domestic_feed=is_domestic_feed(feed_title),
+        victim_cities=[summary.victim_city] if summary.victim_city else [],
+        kb=kb_res,
     )
     if fill is None:
-        return country_iso, country_raw
-    _log.info(
-        "victim_country_fill",
-        iso=fill.iso,
-        rule=fill.rule,
-        article_id=article_id,
-    )
-    return fill.iso, f"{INFERRED_RAW_PREFIX}{fill.rule}"
+        return country_iso, country_raw, None
+    _log.info("victim_country_fill", iso=fill.iso, rule=fill.rule, article_id=article_id)
+    prov: dict[str, object] | None = None
+    if fill.value_source:
+        prov = {
+            "consumer": "victim_country",
+            "field": "victim_country_iso",
+            "prev_value": country_iso,
+            "new_value": fill.iso,
+            "value_source": fill.value_source,
+            "kb_rule": fill.rule,
+            "snapshot_id": fill.snapshot_id,
+        }
+    return fill.iso, f"{INFERRED_RAW_PREFIX}{fill.rule}", prov
 
 
 def _final_pmesii_axes(
@@ -993,46 +1008,49 @@ def _build_briefing(
     )
     sector_canonical, sector_raw = _taxonomy.normalize_sector(summary.victim_sector)
     country_iso, country_raw = _taxonomy.normalize_country(summary.victim_country)
-    # 被害国の過剰付与対策 (2026-10-10 監査): advisory/press/research/opinion/tutorial
-    # は被害組織が無いインシデントでない記事。発行元の国 (CISA→US、BSI→DE 等) を
-    # 被害国と誤認する例が多かったため、被害組織名が無いときは落とす
-    # (誤った国名より欠落の方が許容できる判断、rollback=VICTIM_COUNTRY_GATE=0)。
-    # 案 A (VICTIM_COUNTRY_GATE_KEYWORD、既定 on、2026-10-11): 被害組織名があっても
-    # 本文+要約に侵害・攻撃の語彙 (事故由来の漏えいの語を含む) が無ければなお落とす。
-    # JP (victim_country_iso) の行は語の関門の対象外 (gate 内部で判定、回収率優先)。
-    if should_drop_victim_country(
+    # 被害国過剰付与の関門 (2026-10-10/11) + KB #1/#2 フォールバック (KB-2-02)
+    country_dropped = should_drop_victim_country(
         summary.article_type,
         summary.victim_orgs or [],
         body_text=f"{body_text}\n{summary.summary or ''}",
         victim_country_iso=country_iso,
-    ):
+    )
+    if country_dropped:
         country_iso, country_raw = None, None
-    # 取りこぼしの補完 (VICTIM_COUNTRY_FILL、既定 shadow、2026-10-22): LLM が国を出さなかった
-    # 速報のサイバー記事に、確実な根拠 (日本の法人格・開示文の定型・過去の同一組織) がある
-    # ときだけ国を足す。shadow は埋める値をログに出すだけ。raw には出所 (inferred:規則) を残す。
-    # 取得拒否記事は見出し+概要に無い被害国を推測で補わない。
+    kb_provs: list[dict[str, object]] = []
     if extraction_failure_reason not in DENIED_REASONS:
-        country_iso, country_raw = _fill_victim_country(
+        country_iso, country_raw, _c_prov = _fill_victim_country(
             summary,
             article.title or "",
             country_iso,
             country_raw,
             article_id=article.id,
             feed_title=article.feed_title or "",
+            country_dropped_by_gate=country_dropped,
         )
+        if _c_prov is not None:
+            kb_provs.append(_c_prov)
     else:
         from src.pipeline.denied_body_grounding import fill_denied_victim_country
 
         country_iso, country_raw = fill_denied_victim_country(
-            summary,
-            article.title or "",
-            body_text,
-            country_iso,
-            country_raw,
-            article_id=article.id,
+            summary, article.title or "", body_text, country_iso, country_raw, article_id=article.id
         )
-    # 状態分離監査 2026-07-16: T 軸は廃止 (書かない)、I-infra は NISC 写像の決定論
-    # フロアで補強する (決定論供給は枯れない — feed_default だけが生き残った実測の一般化)。
+    from src.kb.stage1_consumers import apply_kb_sector_fill_boundary
+
+    sector_canonical, sector_raw, _s_prov = apply_kb_sector_fill_boundary(
+        sector_canonical,
+        sector_raw,
+        article_type=summary.article_type,
+        category=summary.category,
+        victim_orgs=summary.victim_orgs or [],
+        article_id=article.id,
+    )
+    if _s_prov is not None:
+        kb_provs.append(_s_prov)
+    if kb_provs:
+        metadata["_kb_provenance"] = kb_provs
+    # T 軸は廃止、I-infra は NISC 写像の決定論フロアで補強 (2026-07-16)
     merged_axes = _final_pmesii_axes(
         merged_axes,
         sector_canonical=sector_canonical,
@@ -1047,9 +1065,7 @@ def _build_briefing(
     if country_iso or country_raw:
         metadata["victim_country_iso"] = country_iso
         metadata["victim_country_raw"] = country_raw
-    # 被害国スコープ (監査 2026-08-01 ⑥): ISO2 に解決できない "global"/"EU"/複数国は
-    # scope として保持 (従来は正規化器が黙って捨てて iso=NULL 落ちしていた —
-    # briefing/summarizer.j2 が指示している語彙なのに受け皿が無かった断線)。
+    # 被害国スコープ (2026-08-01 ⑥): ISO2 以外の "global"/"EU"/複数国を保持
     country_scope: str | None = None
     if country_iso is None and country_raw:
         country_scope, _scope_isos = _taxonomy.normalize_country_scope(country_raw)

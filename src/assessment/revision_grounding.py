@@ -150,8 +150,13 @@ def has_japan_link(
     kb: Any = None,
 ) -> bool:
     """証拠・anchor・claim のどこかに日本との接点があるか (japan_evidence SSoT へ委譲、G-11)。"""
-    from src.cti.japan_evidence import has_japan_link_evidence
+    from src.cti.japan_evidence import has_japan_link_evidence, kb_japan_evidence_mode
 
+    resolver = kb
+    if resolver is None and kb_japan_evidence_mode() != "0":
+        from src.kb.resolver import get_default_resolver
+
+        resolver = get_default_resolver()
     return has_japan_link_evidence(
         claim=claim,
         anchors=anchors,
@@ -159,7 +164,7 @@ def has_japan_link(
         evidence_text=evidence_text,
         jp_keys=_JP_KEYS,
         evidence_prefix_chars=_EVIDENCE_TITLE_CHARS * 8,
-        kb=kb,
+        kb=resolver,
     )
 
 

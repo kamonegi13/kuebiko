@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from src.cti.japan_relevance import japan_claim_relevance
 from src.cti.nation_gazetteer import nations_in_text
@@ -56,9 +56,54 @@ def claim_has_japan_subject(claim: str, *, kb: JapanEntityChecker | None = None)
     """claim が日本を当事者として主題に含むか (claim_guard 共通入口)。"""
     if japan_claim_relevance(claim, ()) == "party":
         return True
-    if kb_japan_evidence_mode() == "1" and kb is not None:
-        return kb.is_japan_entity(claim)
+    mode = kb_japan_evidence_mode()
+    if mode != "0" and kb is not None:
+        kb_hit = kb.is_japan_entity(claim)
+        if mode == "shadow":
+            if kb_hit:
+                from src.kb.flags import emit_kb_shadow
+
+                emit_kb_shadow("japan_evidence", surface="claim_subject", kb_hit=True)
+            return False
+        return kb_hit
     return False
+
+
+def has_japan_org_or_city_evidence(
+    *,
+    orgs: Iterable[str] = (),
+    cities: Iterable[str] = (),
+    victim_country_iso: str | None = None,
+    kb: Any = None,
+) -> bool:
+    """消費者 #3: 組織・都市・被害国から日本根拠の有無を決定論判定する (KB_JAPAN_EVIDENCE)。"""
+    if (victim_country_iso or "").strip().upper() == "JP":
+        return True
+    mode = kb_japan_evidence_mode()
+    if mode == "0" or kb is None:
+        return False
+    hit = False
+    for org in orgs:
+        if org and org.strip() and kb.is_japan_entity(org):
+            hit = True
+            break
+    if not hit and hasattr(kb, "resolve_place"):
+        for city in cities:
+            if city and city.strip():
+                pr = kb.resolve_place(city)
+                if (
+                    getattr(pr, "confidence", None) == "high"
+                    and getattr(pr, "country_iso", None) == "JP"
+                ):
+                    hit = True
+                    break
+    if mode == "shadow":
+        if hit:
+            from src.kb.flags import emit_kb_shadow
+
+            emit_kb_shadow("japan_evidence", surface="org_or_city", kb_hit=True)
+        return False
+    return hit
 
 
 def has_japan_link_evidence(
@@ -82,14 +127,30 @@ def has_japan_link_evidence(
     if keys & jp_keys or japan_claim_relevance(claim, keys) != "none":
         return True
 
-    use_kb = kb_japan_evidence_mode() == "1" and kb is not None
-    if use_kb and kb is not None:
+    mode = kb_japan_evidence_mode()
+    legacy_cjk = any(k.startswith("victim_org:") and _LEGACY_CJK_RE.search(k) for k in anchor_list)
+    if mode == "1" and kb is not None:
         for k in anchor_list:
             if k.startswith("victim_org:"):
                 org = k.partition(":")[2].strip()
                 if org and kb.is_japan_entity(org):
                     return True
-    elif any(k.startswith("victim_org:") and _LEGACY_CJK_RE.search(k) for k in anchor_list):
-        return True
+    else:
+        if mode == "shadow" and kb is not None:
+            kb_hit = any(
+                k.startswith("victim_org:") and kb.is_japan_entity(k.partition(":")[2].strip())
+                for k in anchor_list
+            )
+            if kb_hit != legacy_cjk:
+                from src.kb.flags import emit_kb_shadow
+
+                emit_kb_shadow(
+                    "japan_evidence",
+                    surface="revision_grounding",
+                    legacy=legacy_cjk,
+                    kb_hit=kb_hit,
+                )
+        if legacy_cjk:
+            return True
 
     return "JP" in nations_in_text(evidence_text[:evidence_prefix_chars])
