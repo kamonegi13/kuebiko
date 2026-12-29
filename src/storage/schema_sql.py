@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.storage.kb_schema import GEO_SQLITE_SCHEMA_SQL
+from src.storage.kb_schema import KB_SQLITE_SCHEMA_SQL
 
 _SCHEMA_SQL = (
     """
@@ -1211,5 +1211,5 @@ CREATE TABLE IF NOT EXISTS geo_rescue_decision_cache (
 CREATE INDEX IF NOT EXISTS idx_geo_rescue_decision_cache_decided
     ON geo_rescue_decision_cache(decided_at);
 """
-    + GEO_SQLITE_SCHEMA_SQL
+    + KB_SQLITE_SCHEMA_SQL
 )

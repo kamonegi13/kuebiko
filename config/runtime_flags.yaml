@@ -852,6 +852,16 @@ flags:
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v03_japan_evidence
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V03'
+- name: KB_NTA_FALLBACK
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|shadow|1
+  state: 'off'
+  decide_by: '2027-01-31'
+  decision: Cold NTA SQLite による日本法人 country_only フォールバック (KB-V01 評価後に 1 判定)
+  doc: docs/design/local_kb_world_knowledge/03_detail_schema_and_ingest.md
+  evidence_source: replay_prereg:kb_v01_resolver
+  judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V01'
 - name: LATE_BODY_PROMOTE
   code_default: '1'
   prod_expected: '1'

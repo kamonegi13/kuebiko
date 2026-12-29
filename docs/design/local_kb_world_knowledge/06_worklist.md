@@ -17,7 +17,7 @@
 - [x] KB-0-06 〔G-11(A)〕共通 `src/cti/japan_evidence.py` を新設し 4 か所を集約、**`KB_JAPAN_EVIDENCE`（既定 `0`）をこの行で `config/runtime_flags.yaml`・`gen_compose_env.py` へ同時登録（H-D）**（既定 `0` で現行 `_CJK_RE` 動作を完全再現・出力不変） ／ ファイル: `src/cti/japan_evidence.py`, `src/eventnews/v8_gate.py`, `src/assessment/revision_grounding.py`, `src/assessment/claim_guard.py`, `config/runtime_flags.yaml`, `tests/unit/test_japan_evidence.py` ／ 確認: `uv run pytest tests/unit/test_japan_evidence.py tests/unit/test_v8_gate.py tests/unit/test_revision_grounding.py tests/unit/test_runtime_flags*.py -q` ／ 印: F ／ 前提: KB-0-00 `a226c0fa`
 - [x] KB-0-07 〔G-12(B), G-13(A)〕`ioc_extractor.is_plausible_technique_id()` の ATT&CK 実カタログ優先照合（`replaced_by` 旧 ID も受理）、`actor_aliases.translated.yaml` 整理、旧旗 docstring 訂正 ／ ファイル: `src/cti/ioc_extractor.py`, `src/cti/attack_catalog.py`, 該当 docstring ／ 確認: `uv run pytest tests/unit/test_ioc_extractor.py tests/unit/gates/ -q` ／ 印: — ／ 前提: KB-0-00 `1e4872e5`
 - [x] KB-0-08 〔G-14 出口比較 & 区分 B 30 日差分確認 (H-A, H-B)〕`KB-0-00` で固定した `test_kb_stage0_golden.py` の変更ゼロ確認に加え、区分 B（`G-02..07, G-12`）の過去 30 日前後差分レポートを算出・確認（8/8 golden PASS、G-03 +0、G-06 85.0%→100.0% [+483]、G-07 +65、G-12 誤拒否 0/9,279） ／ 確認: ゴールデンテスト緑・区分 B 差分承認済 ／ 印: O ／ 前提: KB-0-07 `2026-12-29`
-- [ ] KB-0-09 〔束 KB-0 配備〕全テスト・mypy・pre-push 確認のうえ `scripts/deploy_app.sh` で配備 ／ 確認: `health-status` 正常・`geo_cities`/`geo_admin1` 索引作成確認 ／ 印: D ／ 前提: KB-0-08
+- [x] KB-0-09 〔束 KB-0 配備〕全テスト・mypy・pre-push 確認のうえ `scripts/deploy_app.sh` で配備 ／ 確認: `health-status` 正常・`geo_cities`/`geo_admin1` 索引作成確認 ／ 印: D ／ 前提: KB-0-08 `2026-12-29 (sha=412ff5fe)`
 
 ---
 

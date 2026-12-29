@@ -133,6 +133,23 @@ tables:
     reader_scope: src
     monitors:
     - src/ui/services/fill_rate_audit.py::METRICS
+  article_kb_provenance:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/kb_schema.py::ensure_kb_schema
+    readers:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    note: KB 補完列の変更前後値・スナップショット由来を永続保持 (巻き戻し・SFT 衛生・S/N 前値隔離用、H-E)
   article_kinds:
     purpose: prod
     disposition: keep
@@ -698,6 +715,108 @@ tables:
     - src/ui/services/source_health.py::_build_chain_gap_line
     - src/storage/repo_runs.py::RunsMixin.runs_for_job
     reader_scope: src
+  kb_aliases:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/kb_schema.py::ensure_kb_schema
+    readers:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    note: ローカル KB (Tier B) 正規化別名・略称の逆引き索引 (3 列 PK)
+  kb_entities:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/kb_schema.py::ensure_kb_schema
+    readers:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    note: ローカル KB (Tier B) 公開エンティティ正本 (Wikidata / nta_gov / NVD CPE)
+  kb_entity_domains:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/kb_schema.py::ensure_kb_schema
+    readers:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    note: ローカル KB (Tier B) エンティティ公式ドメイン (完全ホスト・登録ドメイン・共有ホスト除外)
+  kb_meta:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/kb_schema.py::ensure_kb_schema
+    readers:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    note: ローカル KB 一次データの版・norm_version・鮮度・型別件数メタ
+  kb_relations:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/kb_schema.py::ensure_kb_schema
+    readers:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    note: ローカル KB エンティティ関係 (same_as / subsidiary_of / product_of / renamed_to)
+  kb_snapshots:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/kb_schema.py::ensure_kb_schema
+    readers:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/kb_health.py::check_kb_health
+    note: 評価・SFT 教師再現性のための不変 KB スナップショット台帳
   kev_observations:
     purpose: prod
     disposition: keep

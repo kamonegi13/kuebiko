@@ -1381,6 +1381,6 @@ ALTER TABLE event_items ADD COLUMN IF NOT EXISTS best_level INTEGER;
 
 def get_schema_sql() -> str:
     """全 schema を 1 つの SQL string で返す (idempotent、CREATE TABLE IF NOT EXISTS のみ)。"""
-    from src.storage.kb_schema import GEO_PG_SCHEMA_SQL
+    from src.storage.kb_schema import KB_PG_SCHEMA_SQL
 
-    return PG_SCHEMA_SQL + "\n" + GEO_PG_SCHEMA_SQL
+    return PG_SCHEMA_SQL + "\n" + KB_PG_SCHEMA_SQL

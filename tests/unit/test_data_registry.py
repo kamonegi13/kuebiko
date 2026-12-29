@@ -13,6 +13,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DDL_FILES = (
     _REPO_ROOT / "src/storage/pg_schema.py",
     _REPO_ROOT / "src/storage/schema_sql.py",
+    _REPO_ROOT / "src/storage/kb_schema.py",
     _REPO_ROOT / "src/storage/repo_base.py",
     _REPO_ROOT / "src/storage/config_store.py",
 )
