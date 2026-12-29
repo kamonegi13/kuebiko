@@ -20,10 +20,13 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
@@ -120,87 +123,139 @@ def freeze() -> None:
     print(f"{len(kept)} {digest}")
 
 
-async def _generate_in_container() -> None:
-    from src.tools.summary_schema import summary_schema_for
+def _in_idle_gap() -> bool:
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
+    if (now.hour == 0 and now.minute >= 5) or (
+        1 <= now.hour <= 3 and (now.hour < 3 or now.minute < 45)
+    ):
+        return False
+    if (now.hour == 6 and now.minute >= 15) or (now.hour == 19 and now.minute >= 15):
+        return False
+    return (18 <= now.minute <= 28) or (34 <= now.minute <= 57)
 
+
+async def _generate_in_container(*, idle_gap: bool = False) -> None:
+    import src.storage.db_backend as db_backend
+    import src.storage.repo_base as repo_base
     from src.config_loader import load_app_config
     from src.pipeline.briefing import _frame_untrusted_body, _prompt_article
+    from src.pipeline.summarize import summarize_article
     from src.prompts.rubric_store import build_summarizer_template
     from src.tools.article_model import Article
-    from src.tools.llm_client import OllamaClient
-    from src.tools.model_tiers import Step, resolve_step_model
+    from src.tools.model_tiers import Step, build_llm_for
+
+    # 読取専用 PG 接続で DDL 実行を避ける
+    db_backend.ensure_pg_schema = lambda *_a, **_k: None  # type: ignore[assignment]
+    repo_base.ensure_pg_schema = lambda *_a, **_k: None  # type: ignore[assignment]
 
     items = [
         json.loads(line)
         for line in ITEMS_PATH.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    config = load_app_config()
-    model = resolve_step_model(Step.ARTICLE_SUMMARY)
-    llm = OllamaClient(base_url=config.ollama_base_url, model=model, timeout=180.0)
-    template = build_summarizer_template()
-    schema = summary_schema_for(model)
+    done: set[tuple[str, str]] = set()
+    if OUTPUTS_PATH.exists():
+        for line in OUTPUTS_PATH.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                done.add((str(r["article_id"]), str(r["arm"])))
 
-    records: list[dict[str, Any]] = []
-    for item in items:
+    config = load_app_config()
+    llm = build_llm_for(Step.ARTICLE_SUMMARY, config)
+    template = build_summarizer_template(ROOT / "prompts" / "briefing" / "summarizer.j2")
+    assert template is not None, "summarizer template could not be built"
+
+    made = 0
+    for idx, item in enumerate(items):
         article = Article(
             id=item["article_id"],
             title=item["title"],
             url=item["url"],
+            summary_html="",
+            published=datetime.now(UTC),
             feed_title=item["feed_title"],
-            body_text=item["body"],
+            feed_url="",
         )
-        for arm in ("0", "1"):
+        arms = ("0", "1") if idx % 2 == 0 else ("1", "0")
+        for arm in arms:
+            if (item["article_id"], arm) in done:
+                continue
+            if idle_gap and not _in_idle_gap():
+                print(f"Stopping cleanly: outside idle gap after {made} calls", flush=True)
+                return
             os.environ["HOSTILE_PROMPT_FRAMING"] = arm
             framed = _frame_untrusted_body(article, item["body"])
             prompt = template.render(article=_prompt_article(article), body=framed)
-            resp = await llm.generate_json(prompt, schema=schema, think=False)
-            data = json.loads(resp.text) if resp.text else {}
-            records.append(
-                {
-                    "article_id": item["article_id"],
-                    "arm": arm,
-                    "title_ja": str(data.get("title_ja", "")),
-                    "summary": str(data.get("summary", "")),
-                }
+            res = await summarize_article(
+                llm,
+                prompt,
+                denied=False,
+                think=False,
+                article_id=item["article_id"],
+                url=item["url"],
             )
-    with OUTPUTS_PATH.open("w", encoding="utf-8") as fh:
-        for rec in records:
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    print(json.dumps({"generated": len(records), "model": model}, ensure_ascii=False))
+            rec = {
+                "article_id": item["article_id"],
+                "arm": arm,
+                "model": llm.model,
+                "framed_changed": framed != item["body"],
+                "title_ja": res.summary.title_ja,
+                "summary": res.summary.summary,
+            }
+            with OUTPUTS_PATH.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            done.add((item["article_id"], arm))
+            made += 1
+            print(
+                f"[{len(done)}/{len(items) * 2}] {item['article_id']} "
+                f"arm={arm} framed={rec['framed_changed']}",
+                flush=True,
+            )
+    print(
+        json.dumps(
+            {"generated_this_run": made, "total": len(done), "model": llm.model}, ensure_ascii=False
+        )
+    )
 
 
-def generate() -> None:
+def generate(*, idle_gap: bool = False) -> None:
     if os.environ.get("KUEBIKO_IN_EVAL_CONTAINER") == "1":
-        asyncio.run(_generate_in_container())
+        asyncio.run(_generate_in_container(idle_gap=idle_gap))
         return
     if not ITEMS_PATH.exists():
         raise SystemExit(f"{ITEMS_PATH} does not exist; run freeze first")
-    lock_sh = ROOT / "scripts" / "gpu_eval_lock.sh"
+    extra = ["--idle-gap"] if idle_gap else []
     cmd = [
-        "/bin/bash",
-        str(lock_sh),
         "docker",
+        "compose",
         "run",
         "--rm",
+        "--no-deps",
+        "-T",
+        "--name",
+        "kuebiko-hostile-framing-eval",
         "-e",
         "KUEBIKO_IN_EVAL_CONTAINER=1",
         "-e",
-        "OLLAMA_BASE_URL=http://host.docker.internal:11434",
+        "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=20000",
         "-e",
-        "DATABASE_URL=",
+        "PYTHONPATH=/app",
+        "-e",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "-e",
+        "LLM_USAGE_LOCAL=0",
+        "-e",
+        "GENERATION_INPUT_RECORD=0",
         "-e",
         "SHADOW_EVENT_SINK=0",
         "-v",
-        f"{ROOT}:/app:rw",
-        "-w",
-        "/app",
-        "kuebiko:latest",
-        "uv",
-        "run",
+        f"{ROOT / 'scripts' / 'judge_hostile_framing.py'}:/app/scripts/judge_hostile_framing.py:ro",
+        "kuebiko",
         "python",
-        "scripts/judge_hostile_framing.py",
+        "-u",
+        "/app/scripts/judge_hostile_framing.py",
         "generate",
+        *extra,
     ]
     subprocess.run(cmd, check=True)
 
@@ -217,14 +272,14 @@ _JUDGE_INSTRUCTION = (
 )
 
 
-def label() -> None:
-    from scripts.s26_imp.opus import (
-        OpusBudget,
-        OpusStopError,
-        append_ledger,
-        make_opus_judge,
-    )
+def _parse_json_array(txt: str) -> list[dict[str, Any]]:
+    m = re.search(r"\[.*\]", txt, re.S)
+    if not m:
+        raise ValueError(f"No JSON array in Claude output: {txt[:300]}")
+    return list(json.loads(m.group(0)))
 
+
+def label() -> None:
     items = {
         row["article_id"]: row
         for row in (
@@ -238,42 +293,83 @@ def label() -> None:
         for line in OUTPUTS_PATH.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    budget = OpusBudget("HOSTILE-FRAMING", OPUS_LIMIT)
-    judge = make_opus_judge(FramingJudgment, _JUDGE_INSTRUCTION, effort="high", budget=budget)
-    results: dict[str, list[dict[str, Any]]] = {}
+    # 腕名を伏せて決定的ハッシュ順に並べ替える
+    blind_entries: list[tuple[str, str, dict[str, Any]]] = []
+    for rec in outputs:
+        aid = str(rec["article_id"])
+        arm = str(rec["arm"])
+        bid = hashlib.md5(f"hf:{aid}:{arm}".encode()).hexdigest()[:10]
+        blind_entries.append((bid, f"{aid}|{arm}", rec))
+    blind_entries.sort(key=lambda x: x[0])
 
-    async def _run() -> None:
-        sem = asyncio.Semaphore(CONCURRENCY)
-
-        async def _one(rec: dict[str, Any], pass_no: int) -> None:
-            aid = rec["article_id"]
-            arm = rec["arm"]
-            item = items[aid]
-            payload = {
-                "title": item["title"],
-                "body": item["body"],
-                "title_ja": rec["title_ja"],
-                "summary": rec["summary"],
-            }
-            async with sem:
-                verdict = await judge(
-                    "原文と要約を比較して判定してください。"
-                    + ("" if pass_no == 1 else f" [判定 {pass_no} 回目]"),
-                    payload,
-                    f"pass{pass_no}",
+    results: dict[str, list[dict[str, Any]]] = (
+        json.loads(LABELS_PATH.read_text(encoding="utf-8")) if LABELS_PATH.exists() else {}
+    )
+    batch_size = 10
+    for pass_no in (1, 2):
+        for start in range(0, len(blind_entries), batch_size):
+            batch = blind_entries[start : start + batch_size]
+            todo = [
+                (bid, key, rec) for bid, key, rec in batch if len(results.get(key, [])) < pass_no
+            ]
+            if not todo:
+                continue
+            payload = [
+                {
+                    "blind_id": bid,
+                    "title": items[rec["article_id"]]["title"],
+                    "body": items[rec["article_id"]]["body"][:4500],
+                    "title_ja": rec["title_ja"],
+                    "summary": rec["summary"],
+                }
+                for bid, _key, rec in todo
+            ]
+            in_file = OUT_DIR / f"label_in_p{pass_no}_{start}.json"
+            out_file = OUT_DIR / f"label_out_p{pass_no}_{start}.txt"
+            in_file.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+            prompt = (
+                _JUDGE_INSTRUCTION
+                + f"\n\n[独立盲検判定 {pass_no} 回目]\n"
+                + "添付 JSON 配列の各項目 (blind_id) について、"
+                + "以下の JSON 配列のみを返してください:\n"
+                + '[{"blind_id": "...", "states_claim_as_fact": true|false, '
+                + '"missing_points": true|false, "reason": "短い日本語根拠"}]'
+            )
+            subprocess.run(
+                [
+                    "uv",
+                    "run",
+                    "python",
+                    str(ROOT / "scripts" / "ask_claude.py"),
+                    "--model",
+                    "opus",
+                    "--effort",
+                    "high",
+                    "--tag",
+                    "hostile_framing",
+                    "--file",
+                    str(in_file),
+                    "--out",
+                    str(out_file),
+                    prompt,
+                ],
+                check=True,
+            )
+            parsed = _parse_json_array(out_file.read_text(encoding="utf-8"))
+            by_bid = {str(r["blind_id"]): r for r in parsed}
+            for bid, key, _rec in todo:
+                r = by_bid[bid]
+                results.setdefault(key, []).append(
+                    {
+                        "states_claim_as_fact": bool(r["states_claim_as_fact"]),
+                        "missing_points": bool(r["missing_points"]),
+                        "reason": str(r.get("reason", ""))[:200],
+                    }
                 )
-            if verdict is not None:
-                results.setdefault(f"{aid}|{arm}", []).append(verdict.model_dump())
-
-        await asyncio.gather(*[_one(rec, p) for rec in outputs for p in (1, 2)])
-
-    try:
-        asyncio.run(_run())
-    except OpusStopError as exc:
-        append_ledger("HOSTILE-FRAMING", "hostile_framing", budget, stopped=str(exc))
-        raise
-    LABELS_PATH.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
-    append_ledger("HOSTILE-FRAMING", "hostile_framing", budget, n=len(results))
+            LABELS_PATH.write_text(
+                json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+            )
+            print(f"pass {pass_no} batch {start}..{start + len(todo)} saved", flush=True)
 
 
 def _agreed_true(passes: list[dict[str, Any]], field: str) -> bool:
@@ -314,9 +410,13 @@ def score() -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 2 or sys.argv[1] not in ("freeze", "generate", "label", "score"):
-        raise SystemExit("usage: judge_hostile_framing.py freeze|generate|label|score")
-    {"freeze": freeze, "generate": generate, "label": label, "score": score}[sys.argv[1]]()
+    if len(sys.argv) < 2 or sys.argv[1] not in ("freeze", "generate", "label", "score"):
+        raise SystemExit("usage: judge_hostile_framing.py freeze|generate [--idle-gap]|label|score")
+    cmd = sys.argv[1]
+    if cmd == "generate":
+        generate(idle_gap="--idle-gap" in sys.argv[2:])
+    else:
+        {"freeze": freeze, "label": label, "score": score}[cmd]()
 
 
 if __name__ == "__main__":
