@@ -8,6 +8,7 @@
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|
+  | (12-29) `LM-01` 対策 (`SummaryEvidenceOutput.mitre_evidence` `maxItems` 30→12): `summary_output_shape` 386 件集計で支配欄 `len_mitre_evidence` (+848 字) を特定し、V18 同一 100 入力前後比較で全守り合格 (`parse_fail` 3→2, `hit_cap` 3→2, `summary_nonempty` 97→98, 有効 TTP 216→222 = 102.8%, 中央値 14.19s→14.33s) を確認し適用 | `src/pipeline/summary.py` の `_LIST_MAX_ITEMS["mitre_evidence"]` を 30 に戻して `scripts/deploy_app.sh` 再配備 |
   | (12-29) `FL-08 8-8` 確定 (`JP_VICTIM_IMPORTANCE_FLOOR=1`, final): 全期間 63 記事の Opus 2 回独立裁定で 2 回一致 `54/57 = 94.7%` (Wilson 下限 `85.6% >= 70%`)・境界外 `31/32 = 96.9% >= 80%` と全線合格し、既定を `1` (`final`) へ切替 | `JP_VICTIM_IMPORTANCE_FLOOR=shadow` または `0` にして `scripts/deploy_app.sh` 再配備 |
   | (12-29) `AN-09b` 有効化 (`SYNTHESIS_POOL_PER_EVENT=3`, final): 使い捨て読取専用コンテナの週次総括比較で 150 記事枠の収録事象数 `117→126` (+9・欠落 0)・主要判定および確度一致 (`low`, `ACH=low / source_basis=medium`, 証拠 6 件) を確認し既定を `3` へ切替 | `SYNTHESIS_POOL_PER_EVENT=0` に戻して `scripts/deploy_app.sh` 再配備 |
   | (12-28) 束 4-12 二重盲検 (Claude bridge × Antigravity) 合格 2 件の実装と配備 (`IS-01` / `IS-07`): `SUMMARY_TTP_AXIS_FILTER=shadow` (V12 合格: 実悪用誤削除 0/40, κ=1.00、`disclosed_only` 記事の `T1190` 除去候補を `ttp_axis_filter_would_drop` へ 3 日記録、過去 T1190 非削除)・`TITLE_SYSTEM=1` (V16 合格: 悪化−改善 Claude -2 / Gemini +1 / 一致 0 ≤ +2、valid 100/100、via_n 見出し翻訳へ学習時 system 文を送信 + `check_prompt_parity.py` 検査追加) | `SUMMARY_TTP_AXIS_FILTER=0` / `TITLE_SYSTEM=0` に戻して `scripts/deploy_app.sh` 再配備 |

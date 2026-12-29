@@ -122,7 +122,7 @@
 | SF-32 | 写しの脅威アクターと地図の絞り込みが失敗し、アクターは黙って 0 件になる | HIGH・M | M7 の `QueryState`、SF-13 | 要 | [surfaces](surfaces.md) (済: 2a2eefc3/4660a858/e6acef88, 配信済 2026-12-27) |
 | SF-33 | 狭い画面 (390px) で一部の画面がはみ出す | LOW・S | なし |  | [surfaces](surfaces.md) (済: cd5b8054) |
 | SF-34 | 写しの絞り込み済みの記事一覧が、期間外と分析専用の行を公開し、開けない | MEDIUM・S | なし |  | [surfaces](surfaces.md) (済: 18e85864, 配信済 2026-12-27) |
-| LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) (測定ログ配備済: 91f15150; 2 日後集計と対策は 3-1) |
+| LM-01 | S 枠の切替後、記事の要約が長く・遅く・上限に当たりやすい | HIGH・S (測定)、M (対策) | M8 | 要 | [models](models.md) (済: 386 件集計で `len_mitre_evidence` 支配特定 → V18 100 対全守り合格 [`parse_fail` 3→2, `hit_cap` 3→2, TTP 216→222] → `mitre_evidence` `maxItems` 30→12 適用・`s_switch_retrain.md` §4 関門追記済 2026-12-29) |
 | LM-01b | 再試行の決まり (c0060e5c は不足) | MEDIUM・S | M8 |  | [models](models.md) (済: 15158ec3; 配備済 2026-12-28) |
 | LM-02 | 取得拒否の記事の要約が 800 token で切れ、関門を通らない | MEDIUM・S | M8 |  | [models](models.md) (済: 15158ec3; 配備済 2026-12-28) |
 | LM-03 | 他の feed の SIR タグ率の低下は構成の違いで説明できる | LOW・S | なし |  | [models](models.md) (済: 14725cc4) |

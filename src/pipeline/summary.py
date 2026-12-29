@@ -181,6 +181,7 @@ _LLM_REQUIRED_FIELDS = frozenset(
 _LIST_MAX_ITEMS: dict[str, int] = {
     "iocs": 200,
     "mitre_techniques": 30,  # 本番 99.9% 20 / 最大 23
+    "mitre_evidence": 12,  # LM-01 (2026-12-29): V18 100件比較合格後に 30→12 へ短縮
     "malware_families": 30,  # 25 / 26
     "tools": 30,  # 19 / 25
     "victim_orgs": 60,  # 21 / 46 (リークサイトの一覧)
@@ -319,7 +320,7 @@ class SummaryEvidenceOutput(SummaryOutput):
     """
 
     mitre_evidence: list[MitreEvidence] = Field(
-        default_factory=list, json_schema_extra=_max_items("mitre_techniques")
+        default_factory=list, json_schema_extra=_max_items("mitre_evidence")
     )
 
     @classmethod
