@@ -124,7 +124,7 @@ class KBResolution:
        1. `ctx.domains_in_article` が候補の `website_hosts`/`website_reg_domains` と一致 (`corroboration += ('domain',)`),
        2. `ctx.cities_in_article` の一意国が候補の `country_iso` と一致 (`'city_match'`),
        3. Tier A 登録済みかつ `homonym_risk` 非該当 (`'curated'`),
-       4. 特徴的多語名（ASCII 2 語以上かつ合計 8 文字以上、または CJK 4 文字以上で一般名詞でない）かつ `homonym_risk` 非該当 (`'distinctive_name'`).
+       4. 特徴的多語名（**法人格および `SUBSIDIARY_WORDS` を除去した後の `norm_key` で計測**し、ASCII 2 語以上かつ合計 8 文字以上、または CJK 4 文字以上で一般名詞でない。生文字列で `"Delta Corp."` や `"大和株式会社"` が誤昇格するのを禁止、H-C）かつ `homonym_risk` 非該当 (`'distinctive_name'`)。
      - 上記のいずれも満たさない単独ヒット（例: `"Apex Inc."` のように単一語＋法人格だけで疎な Wikidata に 1 件ヒットした場合）:
        - `legal_form_jurisdiction` が **1 か国に一意（例 `{'JP'}`）かつ候補の `country_iso` と一致する場合に限り**、`kind="country_only", country_only_iso=cand.country_iso, entity=None, confidence="high"` を返してよい（国確認のみ、エンティティ同一性には使わない）。
        - それ以外は **`confidence="medium"`** に留める（自動補完・自動統合には使わない）。
@@ -179,7 +179,7 @@ class KBResolution:
 
 ### 3.3 間接入力影響の管理・S/N プロンプト既定隔離・M1 旗登録・前方適用方針（C6・H-G）
 - `KB-0-00` で固定した `prompt_feature_inventory.md` で、`victim_country_iso`・`victim_sector_canonical`・`victim_org`・`AliasMap` を読む全プロンプトと全 ML 特徴量（`pair_features`・`detect_features`・`deep_dive_features`）を一覧化する。
-- **S/N プロンプトへの既定隔離（H-G）**: `KB-V06c`（GPU 0）ではプロンプト文字列差分と ML スコア分布は測れるが、S/N モデルの出力変化自体は測れない。よって **既定では S/N プロンプト構築時に `article_kb_provenance.prev_value`（KB 前値）を渡し**、KB 補完値をプロンプトへ流すのは step ごとの GPU ON/OFF 再生（`KB-2-06`）に合格した step に限る。
+- **S/N プロンプトへの既定隔離と昇格条件（H-G）**: `KB-V06c`（GPU 0）ではプロンプト文字列差分と ML スコア分布は測れるが、S/N モデルの出力変化自体は測れない。よって、① `victim_country_iso` / `victim_sector_canonical` は **既定で S/N プロンプト構築時に `article_kb_provenance.prev_value`（KB 前値）を渡し**、② `victim_org` フィルタや `AliasMap` 変更を含め **`KB-V06c` で S/N プロンプト入力を依然として変化させる旗は、step ごとの GPU ON/OFF 再生（`KB-2-06`）に合格するまで本番昇格（`KB-3-01`）を保留する**。
 - Stage 1 昇格前に、**直近 30 日（`2026-11-29〜2026-12-29`）上で合格した全 `KB_*` 旗を同時 ON にした統合オフライン再生（`KB-V06c`）** を実施し、下流 ML スコア分布（`pair_model` same 率・`detect_model` 日次選抜件数）とプロンプト差分のドリフトが事前登録範囲内であることを確認する（乖離が出る ML 経路は次期再学習まで KB 前値を参照する）。さらに本番昇格前スモークテスト（`KB-2-07`）で NFR-04 レイテンシ・欠損表フェイルオープン・並列アクセスを実測する。
 - 全 11 本の `KB_*` 旗は M1 契約（`test_pending_flags_declare_evidence_and_judge`）に従い、**最初に読み込む作業行で** `config/runtime_flags.yaml` へ `evidence_source`・`judge_cmd`・`decide_by`・`doc` を登録し、`scripts/gen_compose_env.py` で同期する。
 - **過去記事の扱い**: 旗有効化は新規記事への前方適用のみとし、既存記事の一括バックフィルは自動実行しない（必要なら別承認 `--apply` スクリプト）。

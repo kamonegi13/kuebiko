@@ -127,7 +127,7 @@ CREATE INDEX IF NOT EXISTS idx_article_kb_prov_consumer_time ON article_kb_prove
 ```
 - **正規化版整合（H10）**: `src/kb/normalize.py::NORM_VERSION = "org_match_key:v1"` を定義し、解決器起動時および 60 秒 TTL 再検査時に `kb_meta.norm_version` / `nta_meta.norm_version` と不一致なら警告を出して該当ストアを安全無効化する（サイレント不一致を防止）。
 - **永続保持（H-E）**: `article_kb_provenance` は **180 日 purge をしない（`purge: none` 永続保持）**。過去の任意時点での巻き戻しと、次期 SFT 教師生成時に `value_source LIKE 'kb_%'` の列を正解ラベル（gold）から完全除外する衛生保証、および未検証 S/N プロンプトへ KB 前値（`prev_value`）を渡す契約の 3 役を担う（年間増加は数万行・数 MB 未満）。
-- **不変スナップショット＆凍結アーカイブ（H14・H-E）**: `scripts/kb/snapshot.py` が Tier B（PG `kb_*`）＋ Tier A 公開 YAML ＋ **DB `jp_ci_operators`（UI 編集可能名簿の現行スナップショット）**＋ Tier C メタをまとめた凍結アーカイブ（`data/kb/snapshots/<snapshot_id>.sqlite.zst`）を `KB-1-06` 完了時に作成し、`src/kb/store.py::SnapshotKBStore` から再生用・SFT 教師生成用に 100% 同一条件でロードできるようにする。
+- **不変スナップショット＆凍結アーカイブ（H14・H-E）**: `scripts/kb/snapshot.py` が Tier B（PG `kb_*`）＋ Tier A 公開 YAML ＋ **DB `jp_ci_operators`（UI 編集可能名簿の現行スナップショット）**＋ Tier C メタをまとめた凍結アーカイブ（`data/kb/snapshots/<snapshot_id>.sqlite.zst`）を `KB-1-06b` 完了時に作成し、`src/kb/store.py::SnapshotKBStore` から再生用・SFT 教師生成用に 100% 同一条件でロードできるようにする。
 
 ### 1.6 既存 `geo_cities`・`geo_admin1` の DDL 昇格（G-09 解消）
 `pg_schema.py` / `schema_sql.py` に `geo_cities`・`geo_admin1` の `CREATE TABLE IF NOT EXISTS` と `name_lower` 逆引き索引（`idx_geo_cities_name_lower`, `idx_geo_admin1_name_lower`）を正式登録する。
@@ -206,9 +206,10 @@ JOIN 爆発と誤属性付与を防ぐため、WDQS クエリは **①エンテ�
   - `kb_entities` / `kb_aliases` / `kb_entity_domains` / `kb_relations` / `kb_meta` / `kb_snapshots`: `purpose: prod`, `disposition: keep`, `retention: {days: null, column: null, purge: none}`, `linked_flag: null`, `writers: [scripts/kb/ingest_wikidata.py, src/kb/nvd_ingest.py, scripts/kb/ingest_nta_houjin.py, scripts/kb/reconcile_clusters.py, scripts/kb/snapshot.py]`（各ファイル作成行で順次追記）, `readers: [src/kb/store.py]`, `reader_scope: src`, `monitors: [kb.stale, kb.empty]`。
   - `article_kb_provenance`: `purpose: prod`, `disposition: keep`, **`retention: {days: null, column: null, purge: none}`（永続保持、H-E）**, `linked_flag: KB_VICTIM_COUNTRY_FILL`（`KB-2-02` で接続時に設定、それ以前は `null`）, `writers: [src/pipeline/briefing.py]`, `readers: [scripts/kb/revert_consumer.py, src/kb/provenance.py]`, `reader_scope: src`。
   - `geo_cities` / `geo_admin1`: 既存登録の `readers` へ `src/kb/store.py` を追記（`KB-1-05`）。
-- **定期更新のワークフロー統合（M-c、新規 APScheduler ジョブを増やさない）**:
+- **定期更新のワークフロー統合（M-c・C-A、新規 APScheduler ジョブを増やさない）**:
   - NVD ベンダー/製品取込の本体ロジックは **`src/kb/nvd_ingest.py`** に置き、`scripts/kb/ingest_nvd_products.py` は薄い CLI ラッパとする。
   - 既存の週次 `mitre-actor-sync` の末尾へ独立した `try / except` ブロックとして組み込む（**MITRE 側の失敗で NVD ステップを飛ばさず、逆に NVD 側の失敗で `mitre-actor-sync` 全体を失敗させない**。`data/cache/nvd_cache.json` の読込のみで `< 1 秒`・通信ゼロ）。
+  - **週次更新時のクラスタ維持（C-A）**: `src/kb/nvd_ingest.py` は既存行の `cluster_id` を上書き破壊せず、投入直後に `reconcile_clusters`（人手確認済み `kb_curated_links.yaml` を適用、`KB-1-05` で接続）を再実行する。新規に未レビューの `norm_key` 衝突が生じた場合は M3 所見（`kb.unreconciled_collision`）として報告し、内容変化があれば新しい `snapshot_id` を記録する。
 - **ソース横断クラスタ統合（`scripts/kb/reconcile_clusters.py`、C-A）**:
   - `wikidata` / `nta_gov` / `nvd_cpe` 投入後に必ず実行し、法人番号（P3225）→ 公式ドメイン → `config/cti/kb_curated_links.yaml`（`ci:*` / `nta_gov:*` / `vendor:*` ↔ `wd:*`）の順で `kb_relations(rel_type='same_as')` と `kb_entities.cluster_id` を同期し、未レビューの層間 `norm_key` 衝突件数を報告する（0 件でない場合は `--propose` で候補を出力し人手レビュー必須）。
 - **M3 所見（`src/ops/findings.py`）**: `Monitor(name="kb_health", check=_check_kb_health)`（署名 `(RunHistoryRepository, datetime) -> list[Finding] | None`、DB 確認失敗時は `None` を返し既存所見を誤解消しない）を `MONITORS` へ登録する。
