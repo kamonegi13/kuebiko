@@ -143,6 +143,12 @@ def test_consumer9_geo_org_hq_points_and_country_guard(
     # 異国ヒント (US なのに TEPCO=JP) は誤国プロット防止で None
     assert Geocoder.org_from_kb("TEPCO", country_hint="US", kb=kb) is None
 
+    # KB-V06 検出バグ回帰固定: "JP Morgan" が \bjp\b で JP 現地法人扱いされないこと
+    from src.kb.collision import detect_local_subsidiary
+
+    assert detect_local_subsidiary("JP Morgan") == (False, None)
+    assert detect_local_subsidiary("Google Japan") == (True, "JP")
+
     monkeypatch.setenv("KB_GEO_ORG_HQ", "1")
     buckets: dict[tuple[float, float, str], dict[str, object]] = {}
     added = append_kb_org_hq_points(

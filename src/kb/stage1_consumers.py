@@ -227,6 +227,10 @@ def resolver_for_vendor_filter() -> KnowledgeResolver | None:
     return get_default_resolver()
 
 
+_ORG_HQ_CACHE: dict[tuple[str, str | None], tuple[float, Any]] = {}
+_ORG_HQ_CACHE_TTL_SEC = 60.0
+
+
 def append_kb_org_hq_points(
     con: Any,
     buckets: dict[tuple[float, float, str], dict[str, Any]],
@@ -237,6 +241,8 @@ def append_kb_org_hq_points(
     kb: KnowledgeResolver | None = None,
 ) -> int:
     """消費者 #9 (`KB_GEO_ORG_HQ`): city/admin1 未解決記事を KB 組織本社座標で補完する。"""
+    import time
+
     from src.cti.geocoder import Geocoder
     from src.kb.flags import emit_kb_shadow, kb_geo_org_hq_mode
 
@@ -244,19 +250,53 @@ def append_kb_org_hq_points(
     if mode == "0":
         return 0
     resolver = kb
-    if resolver is None:
-        from src.kb.resolver import get_default_resolver
+    use_cache = kb is None
 
-        resolver = get_default_resolver()
+    def _get_resolver() -> KnowledgeResolver:
+        nonlocal resolver
+        if resolver is None:
+            if con is not None:
+                import sqlite3 as _sqlite3
+                from typing import Literal
 
+                from src.kb.resolver import KnowledgeResolver as KBResolver
+                from src.kb.store import KBStore
+
+                dialect: Literal["postgres", "sqlite"] = (
+                    "sqlite" if isinstance(con, _sqlite3.Connection) else "postgres"
+                )
+                resolver = KBResolver(
+                    KBStore(shared_con=con, dialect=dialect, allow_local_overrides=False)
+                )
+            else:
+                from src.kb.resolver import get_default_resolver
+
+                resolver = get_default_resolver()
+        return resolver
+
+    now = time.monotonic()
+    local_memo: dict[tuple[str, str | None], Any] = {}
     added = 0
     seen_art: set[str] = set()
     for r in org_rows:
         aid = str(r["article_id"])
         if aid in resolved_article_ids or aid in seen_art:
             continue
+        raw_name = str(r["raw_name"] or "").strip()
+        if not raw_name:
+            continue
         iso = str(r["iso"] or "").strip().upper() or None
-        pt = Geocoder.org_from_kb(str(r["raw_name"] or ""), country_hint=iso, kb=resolver)
+        ckey = (raw_name.lower(), iso)
+        if ckey in local_memo:
+            pt = local_memo[ckey]
+        elif use_cache and (cached := _ORG_HQ_CACHE.get(ckey)) is not None and cached[0] > now:
+            pt = cached[1]
+            local_memo[ckey] = pt
+        else:
+            pt = Geocoder.org_from_kb(raw_name, country_hint=iso, kb=_get_resolver())
+            local_memo[ckey] = pt
+            if use_cache:
+                _ORG_HQ_CACHE[ckey] = (now + _ORG_HQ_CACHE_TTL_SEC, pt)
         if pt is None:
             continue
         seen_art.add(aid)
@@ -284,4 +324,73 @@ def append_kb_org_hq_points(
     if mode == "shadow" and added > 0:
         emit_kb_shadow("geo_org_hq", candidates=added)
         return 0
+    return added
+
+
+_ORG_HQ_SNAPSHOT_CACHE: dict[
+    tuple[Any, ...], tuple[float, list[tuple[str, float, float, str]]]
+] = {}
+
+
+def append_kb_org_hq_points_cached(
+    con: Any,
+    buckets: dict[tuple[float, float, str], dict[str, Any]],
+    *,
+    cache_key: tuple[Any, ...],
+    resolved_article_ids: set[str],
+    fetch_org_rows: Any,
+    title_limit: int = 10,
+) -> int:
+    """`sub_country_points` 向け 60s TTL キャッシュ付き ORG_HQ 追記 (地図 API 遅延 +10% 以内)。"""
+    import time
+
+    from src.kb.flags import emit_kb_shadow, kb_geo_org_hq_mode
+
+    mode = kb_geo_org_hq_mode()
+    if mode == "0":
+        return 0
+    now = time.monotonic()
+    cached = _ORG_HQ_SNAPSHOT_CACHE.get(cache_key)
+    if cached is not None and cached[0] > now:
+        entries = cached[1]
+    else:
+        tmp_buckets: dict[tuple[float, float, str], dict[str, Any]] = {}
+        org_rows = fetch_org_rows()
+        append_kb_org_hq_points(
+            con,
+            tmp_buckets,
+            resolved_article_ids=resolved_article_ids,
+            org_rows=org_rows,
+            title_limit=10000,
+        )
+        entries = []
+        for (lat, lon, _prec), b in tmp_buckets.items():
+            for aid, title in zip(b["article_ids"], b["titles"], strict=False):
+                entries.append((str(aid), float(lat), float(lon), str(title)))
+        _ORG_HQ_SNAPSHOT_CACHE[cache_key] = (now + _ORG_HQ_CACHE_TTL_SEC, entries)
+    if mode == "shadow":
+        if entries:
+            emit_kb_shadow("geo_org_hq", candidates=len(entries))
+        return 0
+    added = 0
+    for aid, lat, lon, title in entries:
+        if aid in resolved_article_ids:
+            continue
+        key = (lat, lon, "org_hq")
+        bucket = buckets.setdefault(
+            key,
+            {
+                "lat": lat,
+                "lon": lon,
+                "precision": "org_hq",
+                "count": 0,
+                "titles": [],
+                "article_ids": [],
+            },
+        )
+        bucket["count"] = int(bucket["count"]) + 1
+        if len(bucket["titles"]) < title_limit:
+            bucket["titles"].append(title)
+            bucket["article_ids"].append(aid)
+        added += 1
     return added

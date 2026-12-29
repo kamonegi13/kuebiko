@@ -371,9 +371,10 @@ def _victim_place_rows(
 ) -> list[Any]:
     """窓内の cyber-attack 記事の victim_city/victim_org entity 行を返す。"""
     status_clause, status_params = _status_filter(source_status, "a.status")
+    sum_col = "a.summary AS summary" if entity_type == "victim_city" else "'' AS summary"
     sql = (
-        "SELECT ae.value AS raw_name, a.victim_country_iso AS iso, a.article_id AS article_id, "
-        "a.title AS title, a.summary AS summary "
+        f"SELECT ae.value AS raw_name, a.victim_country_iso AS iso, "
+        f"a.article_id AS article_id, a.title AS title, {sum_col} "
         "FROM article_entities ae JOIN articles a ON a.article_id = ae.article_id "
         f"WHERE ae.entity_type=? AND {status_clause} "
         "AND a.victim_country_iso IS NOT NULL AND a.victim_country_iso != '' "
@@ -670,6 +671,9 @@ def sub_country_points(
     now = datetime.now(UTC)
     since = now - timedelta(days=window_days) if window_days else None
 
+    from src.kb.flags import kb_geo_org_hq_mode
+    from src.kb.stage1_consumers import append_kb_org_hq_points_cached
+
     con = _connect(db_path)
     try:
         rows = _victim_place_rows(
@@ -708,24 +712,14 @@ def sub_country_points(
                 titles.append(str(r["title"] or r["article_id"]))
                 article_ids: list[str] = bucket["article_ids"]
                 article_ids.append(str(r["article_id"]))
-        from src.kb.flags import kb_geo_org_hq_mode
-        from src.kb.stage1_consumers import append_kb_org_hq_points
-
         if kb_geo_org_hq_mode() != "0":
-            org_rows = _victim_place_rows(
-                con,
-                since,
-                threat_class,
-                source_status,
-                min_importance,
-                time_basis,
-                entity_type="victim_org",
-            )
-            append_kb_org_hq_points(
+            qargs = (since, threat_class, source_status, min_importance, time_basis)
+            append_kb_org_hq_points_cached(
                 con,
                 buckets,
+                cache_key=(str(db_path), window_days, *qargs[1:]),
                 resolved_article_ids=resolved_aids,
-                org_rows=org_rows,
+                fetch_org_rows=lambda: _victim_place_rows(con, *qargs, entity_type="victim_org"),
                 title_limit=_SUB_COUNTRY_TITLE_LIMIT,
             )
     finally:

@@ -111,7 +111,7 @@ _KANA_ONLY_RE = re.compile(r"^[\u3041-\u309f\u30a1-\u30ffー]+$")
 
 #: 組織名内の現地法人マーカ (「日本〜」「〜ジャパン」「〜 Japan」「〜 UK」等)。
 _LOCAL_SUBSIDIARY_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"(?:^日本(?![語本])|ジャパン$|\bjapan\b|\bjp\b)", re.IGNORECASE), "JP"),
+    (re.compile(r"(?:^日本(?![語本])|ジャパン$|\bjapan\b|\(jp\)$)", re.IGNORECASE), "JP"),
     (re.compile(r"(?:\b(?:u\.?k\.?|united\s+kingdom)\b|英国)", re.IGNORECASE), "GB"),
     (re.compile(r"(?:\b(?:u\.?s\.?a?\.?|america)\b|米国)", re.IGNORECASE), "US"),
     (re.compile(r"(?:\bgermany\b|\bdeutschland\b)", re.IGNORECASE), "DE"),

@@ -514,12 +514,13 @@ class Geocoder:
             or res.confidence != "high"
             or res.entity is None
             or res.entity.has_local_override
+            or res.entity.country_iso is None
             or res.entity.hq_lat is None
             or res.entity.hq_lon is None
         ):
             return None
         hint_iso = (country_hint or "").strip().upper() or None
-        if hint_iso and res.entity.country_iso and res.entity.country_iso != hint_iso:
+        if hint_iso and res.entity.country_iso != hint_iso:
             return None
         return GeoPoint(
             lat=res.entity.hq_lat,
