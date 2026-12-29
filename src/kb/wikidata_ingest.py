@@ -241,10 +241,18 @@ def build_wikidata_bundle(
 
     # 5. エンティティ構築
     qids_with_website: set[str] = set()
+    qids_hk_domain: set[str] = set()
+    qids_mo_domain: set[str] = set()
     for row in website_rows:
         q_w = extract_qid(str(row.get("qid") or ""))
         if q_w:
             qids_with_website.add(q_w)
+            parsed_w = extract_host_and_reg_domain(str(row.get("url") or ""))
+            if parsed_w is not None:
+                if parsed_w[0].endswith(".hk"):
+                    qids_hk_domain.add(q_w)
+                elif parsed_w[0].endswith(".mo"):
+                    qids_mo_domain.add(q_w)
 
     entities: list[dict[str, Any]] = []
     entity_kind_by_qid: dict[str, str] = {}
@@ -264,6 +272,33 @@ def build_wikidata_bundle(
         )
         c_set = countries_by_qid.get(qid, set())
         country_iso = next(iter(c_set)) if len(c_set) == 1 else None
+        # Wikidata では香港/マカオ組織の P17 が CN (Q148) になるため、HK/MO 証拠で ISO2 を補正
+        if country_iso == "CN":
+            lat_v, lon_v = rec["hq_lat"], rec["hq_lon"]
+            in_hk_box = (
+                lat_v is not None
+                and lon_v is not None
+                and 22.15 <= lat_v <= 22.56
+                and 113.82 <= lon_v <= 114.44
+            )
+            in_mo_box = (
+                lat_v is not None
+                and lon_v is not None
+                and 22.10 <= lat_v <= 22.22
+                and 113.52 <= lon_v <= 113.60
+            )
+            en_l = (name_en or "").lower()
+            ja_l = name_ja or ""
+            if qid in qids_hk_domain or "hong kong" in en_l or "香港" in ja_l or in_hk_box:
+                country_iso = "HK"
+            elif (
+                qid in qids_mo_domain
+                or "macau" in en_l
+                or "macao" in en_l
+                or "マカオ" in ja_l
+                or in_mo_box
+            ):
+                country_iso = "MO"
 
         s_set = set(sectors_by_qid.get(qid, set()))
         if not s_set:

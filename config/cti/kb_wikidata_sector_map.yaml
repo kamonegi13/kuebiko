@@ -53,7 +53,7 @@ industry_map:
   - {qid: Q3510521, expected_label_en: "computer security", canonical: technology}
   - {qid: Q880371, expected_label_en: "software industry", canonical: technology}
   - {qid: Q483639, expected_label_en: "cloud computing", canonical: technology}
-  - {qid: Q941594, expected_label_en: "video game industry", canonical: technology}
+  - {qid: Q941594, expected_label_en: "video game industry", canonical: media}
   # energy
   - {qid: Q2151621, expected_label_en: "energy industry", canonical: energy}
   - {qid: Q2316331, expected_label_en: "electric power industry", canonical: energy}

@@ -45,3 +45,19 @@ homonym_risk:
   - united
   - universal
   - vanguard
+  # 国名修飾なしの汎用政府機関名 (複数国に同名機関が実在)
+  - 大統領府
+  - presidential office
+  - office of the president
+  - ministry of defense
+  - ministry of defence
+  - ministry of finance
+  - ministry of foreign affairs
+  - ministry of interior
+  - ministry of justice
+  - ministry of health
+  - ministry of intelligence
+  - securities and exchange commission
+  - revenue administration
+  - supreme court
+  - central bank

@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -146,6 +147,44 @@ def merge_cluster_records(cluster_id: str, records: list[KBEntityRecord]) -> Mer
     )
 
 
+_DOMAIN_LIKE_RE = re.compile(
+    r"^(?:https?://)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\.[a-z]{2,6}(?:/.*)?$",
+    re.IGNORECASE,
+)
+_DOMAIN_SIMPLE_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\."
+    r"(?:com|org|net|gov|edu|io|co|ai|jp|uk|sg|de|fr|au|ca|kr|tw|hk|cn|eu|us|ch|nl|se|"
+    r"no|dk|fi|es|it|br|in|mx|ru|ua|il|za|nz|id|my|th|vn|ph|tr|pl|cz|at|be|ie|pt|gr|ro|hu|cl|ar|pe)$",
+    re.IGNORECASE,
+)
+_SUBSIDIARY_SUFFIX_RE = re.compile(
+    r"(?:\s+(?:japan|uk|u\.k\.|united\s+kingdom|singapore|netherlands|germany|france|"
+    r"australia|canada|india|china|hong\s+kong|korea|taiwan)(?:\s+(?:k\.?k\.?|g\.?k\.?|inc\.?|"
+    r"ltd\.?|llc|co\.?,?\s*ltd\.?|pte\.?\s*ltd\.?|corp\.?))?$"
+    r"|\(\s*(?:japan|uk|united\s+kingdom|singapore|netherlands|germany|france|"
+    r"australia|canada|india|china|hong\s+kong|korea|taiwan)\s*\)$"
+    r"|ジャパン$|日本法人$)",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_domain_query(raw: str) -> bool:
+    s = raw.strip()
+    if not s or " " in s or "\t" in s:
+        return False
+    return bool(_DOMAIN_LIKE_RE.match(s) or _DOMAIN_SIMPLE_RE.match(s))
+
+
+def _is_country_specific_subsidiary_entity(ent: MergedEntity) -> bool:
+    if "jp_ci_roster" in ent.sources:
+        return False
+    for nm in (ent.canonical_name_en, ent.canonical_name_ja, ent.canonical_name):
+        if nm and _SUBSIDIARY_SUFFIX_RE.search(nm.strip()):
+            return True
+    return False
+
+
 def _article_domain_matches(entity: MergedEntity, domains: tuple[str, ...]) -> bool:
     if not domains or (not entity.website_hosts and not entity.website_reg_domains):
         return False
@@ -209,6 +248,10 @@ class KnowledgeResolver:
         if not query or not nkey:
             return KBResolution(query=query, norm_key="", kind="miss", snapshot_id=snap_id)
 
+        # ドメイン形式の被害組織入力 (例: globalair.com.sg) は TLD 剥がし誤爆を防ぎドメイン逆引きへ
+        if _looks_like_domain_query(query):
+            return self.resolve_domain(query, allow_local_override=context.allow_local_override)
+
         is_sub, sub_iso = detect_local_subsidiary(query)
         has_jp_lf = has_japanese_legal_form(query)
         _, lf_juris = detect_legal_form_jurisdiction(query)
@@ -244,6 +287,22 @@ class KnowledgeResolver:
 
         homonym = is_homonym_risk(nkey, homonyms=self._homonyms)
         city_isos = self._ctx_city_countries(context)
+
+        # 素の親会社名クエリ (現地法人マーカなし・日本法人格なし) に対して、
+        # 候補が国別現地法人 ("Eli Lilly Japan" / "HSBC Insurance (Singapore)" 等) なら除外する
+        if not is_sub and not has_jp_lf and merged_clusters:
+            q_cf = query.casefold()
+            merged_clusters = [
+                c
+                for c in merged_clusters
+                if not _is_country_specific_subsidiary_entity(c)
+                or q_cf
+                in {
+                    n.casefold()
+                    for n in (c.canonical_name, c.canonical_name_ja, c.canonical_name_en)
+                    if n
+                }
+            ]
 
         # 候補 0 件 → Tier C (Cold NTA) フォールバック判定
         if not merged_clusters:

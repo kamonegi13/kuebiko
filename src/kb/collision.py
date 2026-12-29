@@ -121,6 +121,10 @@ _LOCAL_SUBSIDIARY_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:\bsingapore\b)", re.IGNORECASE), "SG"),
     (re.compile(r"(?:\bkorea\b)", re.IGNORECASE), "KR"),
     (re.compile(r"(?:\btaiwan\b)", re.IGNORECASE), "TW"),
+    (re.compile(r"(?:\bhong\s+kong\b|香港)", re.IGNORECASE), "HK"),
+    (re.compile(r"(?:\bnetherlands\b)", re.IGNORECASE), "NL"),
+    (re.compile(r"(?:\bindia\b)", re.IGNORECASE), "IN"),
+    (re.compile(r"(?:\bchina\b)", re.IGNORECASE), "CN"),
 )
 
 
