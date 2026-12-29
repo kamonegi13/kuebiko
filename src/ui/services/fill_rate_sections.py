@@ -15,6 +15,10 @@ from src.logging_config import get_logger
 _log = get_logger(__name__)
 
 _FULL_BODY_COND = "body_source IN ('full_extract','playwright_extract','prefetch','scraper')"
+_KB_PROVENANCE_COND = (
+    "EXISTS (SELECT 1 FROM article_kb_provenance p"
+    " WHERE p.article_id = a.article_id AND p.reverted_at IS NULL)"
+)
 
 # 本文同一性監査 (2026-08-21): サイト改装で抽出がナビ/ティーザー列に化けると「取得成立・
 # 本文非空・長さ妥当」のまま複数記事が同一 body になり、既存の全監視 (死活 / 充足率 /

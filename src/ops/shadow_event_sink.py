@@ -96,6 +96,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_isolated_member",
     # 12-28: IS-01 disclosed_only 記事からの T1190 除去候補/適用記録 (SUMMARY_TTP_AXIS_FILTER)
     "ttp_axis_filter_would_drop",
+    # 12-30: Local KB Stage 1b 下流消費者 shadow 記録 (KB-2-01、consumer= で識別)
+    "kb_consumer_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

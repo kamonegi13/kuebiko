@@ -26,6 +26,7 @@ from src.logging_config import get_logger
 from src.storage.event_time import occurred_date_clause
 from src.ui.services.fill_rate_sections import (  # 分離した節 (2026-09-27、名前は再公開)
     _FULL_BODY_COND,
+    _KB_PROVENANCE_COND,
     _actor_skew_lines,
     _eventnews_fidelity_line,
     _scan_duplicate_situations,
@@ -108,19 +109,12 @@ def _entity_cond_any(*entity_types: str) -> str:
 # 監視対象の SSoT。**新しい分析列 / entity_type を追加する PR はここにも 1 行追加する**
 # (CLAUDE.md §7 の規約)。
 METRICS: tuple[FillMetric, ...] = (
+    # 公開時刻の出どころ (2026-11-28 T4)
     FillMetric(
-        # 公開時刻の出どころ (2026-11-28、docs/article_time_contract.md T4)。旧行は NULL
-        # (遡及しない) なので導入直後は低く、新規行で 100% に近づくのが正常。低下は
-        # 「出どころを付けない経路が増えた」。消費者は記事詳細 API の published_at_source
-        "published_at_source",
-        "公開時刻の出どころ",
-        "a.published_at_source IS NOT NULL",
-        None,
+        "published_at_source", "公開時刻の出どころ", "a.published_at_source IS NOT NULL", None
     ),
+    # 分析専用の行の要約 (2026-10-30 GEO_RESCUE_MODE=analysis)
     FillMetric(
-        # 分析専用の行 (articles.analysis_only、2026-10-30 GEO_RESCUE_MODE=analysis) の要約。
-        # 配信しない行は要約が唯一の読み物 (PIR 評価・台帳・群化の入力) — 欠けたら分析で使えない。
-        # 消費者は PIR 評価 (evaluator) と日次の要点の除外 (pir_daily_focus)
         "analysis_only_summary",
         "分析専用の行の要約",
         "a.summary IS NOT NULL AND a.summary <> ''",
@@ -354,12 +348,17 @@ METRICS: tuple[FillMetric, ...] = (
     FillMetric("ent_malware_type", "malware_type", _entity_cond("malware_type"), _CYBER),
     FillMetric("ent_affected_vendor", "affected_vendor", _entity_cond("affected_vendor"), _VULN),
     FillMetric("ent_victim_org", "victim_org", _entity_cond("victim_org"), _CYBER),
-    # 2026-09-27 監査: tool / 影響製品は書くだけで沈黙の見張りが無かった
+    # 2026-12-30: KB victim_org 補完率 (KB-2-01)
+    FillMetric(
+        "kb_victim_org_resolve_rate",
+        "KB victim_org 補完率",
+        _KB_PROVENANCE_COND,
+        _CYBER,
+        population=_entity_cond("victim_org"),
+    ),
     FillMetric("ent_tool", "tool", _entity_cond("tool"), _CYBER),
     FillMetric("ent_affected_product", "affected_product", _entity_cond("affected_product"), _VULN),
-    # 国は当事国 (involved_country、LLM) ∪ 言及国 (mentioned_country、当事国に無い分の補完) で見る。
-    # 補完側だけを見ると、LLM が当事国をよく拾うほど減って「急落」に見える (2026-09-27: 42%→14% の
-    # 警告の実態は当事国 13%→58% への移動で、国の網羅は 50%→61% に上がっていた)
+    # 国は当事国 (involved_country) ∪ 言及国 (mentioned_country) で監視 (2026-09-27)
     FillMetric(
         "ent_country",
         "国 (当事国∪言及)",
@@ -367,8 +366,7 @@ METRICS: tuple[FillMetric, ...] = (
         None,
     ),
     FillMetric("ent_campaign", "campaign", _entity_cond("campaign"), _CYBER),
-    # 2026-09-27 監査の続き: IOC・暫定アクター・当事国 (単独) も書くだけで見張りが無かった。
-    # 当事国は上の和集合では言及国の補完に隠れる — LLM の抽出が落ちても和集合は落ちない
+    # 2026-09-27: IOC・暫定アクター・当事国 (単独)
     FillMetric(
         "ent_ioc",
         "IOC (いずれか)",
