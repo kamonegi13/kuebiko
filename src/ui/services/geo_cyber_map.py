@@ -366,24 +366,22 @@ def _victim_place_rows(
     source_status: str = "all",
     min_importance: str = "all",
     time_basis: str = "report",
+    *,
+    entity_type: str = "victim_city",
 ) -> list[Any]:
-    """窓内の cyber-attack 記事の victim_city entity (article_id, raw_name, iso, title, summary)。
-
-    国バブル (``_country_sector_rows``) と **同じ cyber-attack フィルタ** を適用し、
-    victim_city entity が付いた記事だけを対象にする (地図の精密点レイヤー、Phase 1b 後半)。
-    """
+    """窓内の cyber-attack 記事の victim_city/victim_org entity 行を返す。"""
     status_clause, status_params = _status_filter(source_status, "a.status")
     sql = (
         "SELECT ae.value AS raw_name, a.victim_country_iso AS iso, a.article_id AS article_id, "
         "a.title AS title, a.summary AS summary "
         "FROM article_entities ae JOIN articles a ON a.article_id = ae.article_id "
-        f"WHERE ae.entity_type='victim_city' AND {status_clause} "
+        f"WHERE ae.entity_type=? AND {status_clause} "
         "AND a.victim_country_iso IS NOT NULL AND a.victim_country_iso != '' "
         f"AND {_cyber_category_clause('a.category')}"
         + _class_clause(threat_class, "a.is_ransomware")
         + _importance_clause(min_importance, "a.importance")
     )
-    params: list[Any] = [*status_params, *_cyber_category_params()]
+    params: list[Any] = [entity_type, *status_params, *_cyber_category_params()]
     if since is not None:
         sql += _win_frag(time_basis, "a.")
         params.append(since.isoformat())
@@ -667,17 +665,7 @@ def sub_country_points(
     time_basis: str = "report",
     db_path: Path = DEFAULT_DB_PATH,
 ) -> dict[str, Any]:
-    """victim_city を CITY/ADMIN1 tier で解決し、同一座標に集約したピン群を返す (Phase 1b 後半)。
-
-    国バブル (``build_cyber_map``) と **同じ cyber-attack フィルタ** (threat_class /
-    source_status / min_importance / time_basis) を適用し、victim_city entity を
-    ``Geocoder.city`` → 解決不能なら ``Geocoder.admin1`` の順で解決する。国バブルは
-    このレスポンスに一切影響しない別レイヤー (設計原則: 国は集計で honest に、精密点は
-    実際に解決できた分だけ鋭いピンで示す — 首都に鋭いピンを刺して精度を捏造しない)。
-    同一座標 (lat/lon を小数 4 桁で丸めた key) の複数記事は 1 ピンに集約し、タイトルは
-    ``_SUB_COUNTRY_TITLE_LIMIT`` 件までポップアップ用に保持する。read-only・counts +
-    タイトルのみ返すため secret 非露出。
-    """
+    """victim_city を CITY/ADMIN1 tier (および KB_GEO_ORG_HQ=1 時 ORG_HQ) で解決しピン群を返す。"""
     geo = Geocoder()
     now = datetime.now(UTC)
     since = now - timedelta(days=window_days) if window_days else None
@@ -688,6 +676,7 @@ def sub_country_points(
             con, since, threat_class, source_status, min_importance, time_basis
         )
         buckets: dict[tuple[float, float, str], dict[str, Any]] = {}
+        resolved_aids: set[str] = set()
         unresolved = 0
         for r in rows:
             text = f"{r['title'] or ''} {r['summary'] or ''}"
@@ -700,6 +689,7 @@ def sub_country_points(
             if pt is None:
                 unresolved += 1
                 continue
+            resolved_aids.add(str(r["article_id"]))
             key = (round(pt.lat, 4), round(pt.lon, 4), pt.precision.value)
             bucket = buckets.setdefault(
                 key,
@@ -718,6 +708,26 @@ def sub_country_points(
                 titles.append(str(r["title"] or r["article_id"]))
                 article_ids: list[str] = bucket["article_ids"]
                 article_ids.append(str(r["article_id"]))
+        from src.kb.flags import kb_geo_org_hq_mode
+        from src.kb.stage1_consumers import append_kb_org_hq_points
+
+        if kb_geo_org_hq_mode() != "0":
+            org_rows = _victim_place_rows(
+                con,
+                since,
+                threat_class,
+                source_status,
+                min_importance,
+                time_basis,
+                entity_type="victim_org",
+            )
+            append_kb_org_hq_points(
+                con,
+                buckets,
+                resolved_article_ids=resolved_aids,
+                org_rows=org_rows,
+                title_limit=_SUB_COUNTRY_TITLE_LIMIT,
+            )
     finally:
         con.close()
 
@@ -748,13 +758,7 @@ def country_articles(
     pmesii: str = "all",
     db_path: Path = DEFAULT_DB_PATH,
 ) -> dict[str, Any]:
-    """指定国 (ISO) の被害/事象 記事を新しい順で返す (click-to-drill 用)。
-
-    ``domain='cyber'`` はサイバー攻撃被害 (バブル)、``'geopolitical'`` は地政学イベント
-    (動機色ダイヤ)。``source_status`` で報道/台帳を絞る。``min_importance`` は cyber、
-    ``pmesii`` は geopolitical の直交フィルタで、それぞれ地図の同一フィルタを適用し
-    マーカが表す記事集合と一致させる。記事には動機 (socio_political_intent) も載せる。read-only。
-    """
+    """指定国 (ISO) の被害/事象 記事を新しい順で返す (click-to-drill 用、read-only)。"""
     iso_u = iso.strip().upper()
     country_labels = _yaml_display_map(str(_COUNTRIES_YAML))
     sector_labels = _yaml_display_map(str(_SECTORS_YAML))
@@ -834,13 +838,7 @@ def trend(
     pmesii: str = "all",
     db_path: Path = DEFAULT_DB_PATH,
 ) -> dict[str, Any]:
-    """被害/事象の **日次件数推移** を国別/セクター別の上位系列で返す (地図下の推移グラフ用)。
-
-    ``domain`` = 'cyber' / 'geopolitical' で対象を切替 (地図レイヤーと連動)。``source_status``
-    で報道/台帳を絞る (地図 Seg と連動)。``isos`` 指定で victim_country を地域に絞る (P2 地域
-    ブラッシング)。``group_by`` = 'country' / 'sector'。日次バケットは backend 非依存に Python
-    集計。上位 _TREND_TOP_N + その他。
-    """
+    """被害/事象の日次件数推移を国別/セクター別の上位系列で返す (地図下の推移グラフ用)。"""
     gb = "sector" if group_by == "sector" else "country"
     col = "victim_sector_canonical" if gb == "sector" else "victim_country_iso"
     labels = _yaml_display_map(str(_SECTORS_YAML if gb == "sector" else _COUNTRIES_YAML))

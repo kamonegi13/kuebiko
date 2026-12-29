@@ -72,8 +72,16 @@ def _resolve(registry: ActorAliasRegistry, ids: Sequence[str]) -> list[ActorAlia
 
 
 def _entity_objects(f: ArticleFacts) -> dict[str, list[dict[str, Any]]]:
+    from src.kb.flags import kb_stix_canonical_org_mode
+
+    kb_res = None
+    if kb_stix_canonical_org_mode() != "0":
+        from src.kb.resolver import get_default_resolver
+
+        kb_res = get_default_resolver()
     sector = o.sector_stix(f.victim_sector) if f.victim_sector else None
-    victims = [o.victim_org_object(n) for n in f.victim_orgs]
+    raw_victims = [o.victim_org_object(n, kb=kb_res) for n in f.victim_orgs]
+    victims = list({v["id"]: v for v in raw_victims}.values())
     indicators = [x for k, v in f.iocs if (x := o.indicator_object(k, v))]
     return {
         "uses": [

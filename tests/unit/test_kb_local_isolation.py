@@ -45,6 +45,15 @@ def test_local_override_isolated_from_exports_and_articles(tmp_path: Path) -> No
     assert render_fact_card([r_priv]) == ""
     assert render_fact_card_for_mentions(resolver, orgs=["秘密組織X"]) == ""
 
+    # 地図 ORG_HQ / STIX 2.1 にも local: エンティティは 1 バイトも出ない (M-a)
+    from src.cti.geocoder import Geocoder
+    from src.cti.stix.objects import victim_org_object
+
+    assert Geocoder.org_from_kb("秘密組織X", kb=resolver) is None
+    stix_obj = victim_org_object("秘密組織X", kb=resolver)
+    assert "local:" not in str(stix_obj)
+    assert "external_references" not in stix_obj
+
     # 公開・STIX・ORG_HQ・articles 補完文脈 (allow_local_override=False) では 1 バイトも出ない
     r_pub = resolver.resolve_org("秘密組織X", ctx=ResolutionContext(allow_local_override=False))
     assert r_pub.kind == "miss" and r_pub.entity is None

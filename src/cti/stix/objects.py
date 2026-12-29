@@ -13,12 +13,15 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from src.cti.actor_normalizer import ActorAlias
 from src.cti.stix.core import REFERENCE_TS, sdo, with_extension
+
+if TYPE_CHECKING:
+    from src.kb.resolver import KnowledgeResolver
 
 #: kuebiko の IOC 種別 → (STIX パターンの対象, 表示名)
 _IOC_PATTERN = {
@@ -219,9 +222,50 @@ def vulnerability_object(cve: str) -> dict[str, Any]:
     )
 
 
-def victim_org_object(name: str) -> dict[str, Any]:
-    """被害組織 → identity。ID・名前とも正規化で統一し、業種 (sectors) は付けない (SF-31)。"""
+def victim_org_object(name: str, *, kb: KnowledgeResolver | None = None) -> dict[str, Any]:
+    """被害組織 → identity。ID・名前とも正規化で統一し、業種 (sectors) は付けない (SF-31)。
+
+    消費者 #10 (`KB_STIX_CANONICAL_ORG`, M-a):
+      高信頼公開解決 (非 `local:`) 時は `cluster_id` ベースの同一 UUIDv5 へ統合し、
+      公開 Wikidata QID のみを `external_references` へ付与する。
+    """
     from src.assessment.evidence_verify import normalize_for_match
+
+    if kb is not None:
+        from src.kb.flags import emit_kb_shadow, kb_stix_canonical_org_mode
+        from src.kb.models import ResolutionContext
+
+        mode = kb_stix_canonical_org_mode()
+        if mode != "0":
+            res = kb.resolve_org(name, ctx=ResolutionContext(allow_local_override=False))
+            if (
+                res.kind == "entity"
+                and res.confidence == "high"
+                and res.entity is not None
+                and not res.entity.has_local_override
+                and not res.entity.cluster_id.startswith("local:")
+            ):
+                ent = res.entity
+                if mode == "shadow":
+                    emit_kb_shadow("stix_canonical_org", cluster_id=ent.cluster_id)
+                else:
+                    ext_refs = [
+                        {
+                            "source_name": "wikidata",
+                            "external_id": eid.removeprefix("wd:"),
+                            "url": f"https://www.wikidata.org/wiki/{eid.removeprefix('wd:')}",
+                        }
+                        for eid in ent.entity_ids
+                        if eid.startswith("wd:Q")
+                    ]
+                    return sdo(
+                        "identity",
+                        f"victim|kb|{ent.cluster_id}",
+                        _ts=REFERENCE_TS,
+                        name=ent.canonical_name_en or ent.canonical_name,
+                        identity_class="organization",
+                        external_references=ext_refs or None,
+                    )
 
     canonical = normalize_for_match(name) or name.strip().lower()
     return sdo(

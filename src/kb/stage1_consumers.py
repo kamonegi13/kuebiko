@@ -225,3 +225,63 @@ def resolver_for_vendor_filter() -> KnowledgeResolver | None:
     from src.kb.resolver import get_default_resolver
 
     return get_default_resolver()
+
+
+def append_kb_org_hq_points(
+    con: Any,
+    buckets: dict[tuple[float, float, str], dict[str, Any]],
+    *,
+    resolved_article_ids: set[str],
+    org_rows: Sequence[Mapping[str, Any]],
+    title_limit: int = 10,
+    kb: KnowledgeResolver | None = None,
+) -> int:
+    """消費者 #9 (`KB_GEO_ORG_HQ`): city/admin1 未解決記事を KB 組織本社座標で補完する。"""
+    from src.cti.geocoder import Geocoder
+    from src.kb.flags import emit_kb_shadow, kb_geo_org_hq_mode
+
+    mode = kb_geo_org_hq_mode()
+    if mode == "0":
+        return 0
+    resolver = kb
+    if resolver is None:
+        from src.kb.resolver import get_default_resolver
+
+        resolver = get_default_resolver()
+
+    added = 0
+    seen_art: set[str] = set()
+    for r in org_rows:
+        aid = str(r["article_id"])
+        if aid in resolved_article_ids or aid in seen_art:
+            continue
+        iso = str(r["iso"] or "").strip().upper() or None
+        pt = Geocoder.org_from_kb(str(r["raw_name"] or ""), country_hint=iso, kb=resolver)
+        if pt is None:
+            continue
+        seen_art.add(aid)
+        added += 1
+        if mode == "shadow":
+            continue
+        key = (round(pt.lat, 4), round(pt.lon, 4), pt.precision.value)
+        bucket = buckets.setdefault(
+            key,
+            {
+                "lat": pt.lat,
+                "lon": pt.lon,
+                "precision": pt.precision.value,
+                "count": 0,
+                "titles": [],
+                "article_ids": [],
+            },
+        )
+        bucket["count"] = int(bucket["count"]) + 1
+        titles: list[str] = bucket["titles"]
+        if len(titles) < title_limit:
+            titles.append(str(r["title"] or aid))
+            article_ids: list[str] = bucket["article_ids"]
+            article_ids.append(aid)
+    if mode == "shadow" and added > 0:
+        emit_kb_shadow("geo_org_hq", candidates=added)
+        return 0
+    return added

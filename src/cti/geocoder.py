@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from src.cti.admin1_normalizer import normalize_admin1_key
 from src.cti.org_normalizer import org_match_key
@@ -491,3 +492,39 @@ class Geocoder:
         if kind == "org":
             return self.org(self._con, name)
         return None
+
+    @staticmethod
+    def org_from_kb(
+        name: str,
+        *,
+        country_hint: str | None = None,
+        kb: Any = None,
+    ) -> GeoPoint | None:
+        """消費者 #9: ローカル KB (`kb_entities.hq_lat/hq_lon`) から公開組織本社座標を解決。
+
+        M-a: `allow_local_override=False` で私的上書きを完全除外する。
+        """
+        if kb is None or not name or not name.strip():
+            return None
+        from src.kb.models import ResolutionContext
+
+        res = kb.resolve_org(name.strip(), ctx=ResolutionContext(allow_local_override=False))
+        if (
+            res.kind != "entity"
+            or res.confidence != "high"
+            or res.entity is None
+            or res.entity.has_local_override
+            or res.entity.hq_lat is None
+            or res.entity.hq_lon is None
+        ):
+            return None
+        hint_iso = (country_hint or "").strip().upper() or None
+        if hint_iso and res.entity.country_iso and res.entity.country_iso != hint_iso:
+            return None
+        return GeoPoint(
+            lat=res.entity.hq_lat,
+            lon=res.entity.hq_lon,
+            precision=GeoPrecision.ORG_HQ,
+            matched_name=res.entity.canonical_name,
+            source="kb_org_hq",
+        )
