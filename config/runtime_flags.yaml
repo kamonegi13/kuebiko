@@ -1390,12 +1390,12 @@ flags:
     を確認し本番有効化
   doc: docs/synthesis_overall_assessment.md
 - name: SYNTHESIS_POOL_PER_EVENT
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '3'
+  prod_expected: '3'
   values: int
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 事象あたりの総括 pool 上限 (既定 0 = 無効、有効値 3 は AN-09b 測定後に判断)
+  decision: 'AN-09b 週次総括比較 (2026-12-29): 0→3 で 150 記事枠の事象数 117→126 (+9、欠落 0)、主要判定・確度一致を確認し 3 を有効化'
   doc: docs/design/coherence_1227/02_detail/analysis.md#AN-09b
 - name: SYNTHESIS_REASSESS_CAP
   code_default: ''

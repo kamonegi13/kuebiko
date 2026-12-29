@@ -144,7 +144,7 @@
 | AN-06 | 配信時の重要度が保存されない | MEDIUM・M | なし |  | [analysis](analysis.md) (済: e49ccd24, 93f40651; 移行 21,353 件 2026-12-28) |
 | AN-07 | 重要インフラ (critical_infra) が常設の問いの証拠から漏れる | HIGH・M | AN-16 | 要 | [analysis](analysis.md) (済: 8f53f02c, c6b0e19a; v7 保存・29 件収穫 2026-12-28) |
 | AN-08 | 問いの SIR 欄が定義でなく証拠のタグから来る | MEDIUM・S | なし | 要 | [analysis](analysis.md) (済: d8559e36; 配備済 2026-12-28) |
-| AN-09 | 台帳・事象・総括が同じ記事を別々に数える | MEDIUM・S/M/L (3 作業) | M9 |  | [analysis](analysis.md) (AN-09a 済: 664b4cf2; AN-09b コード済: b02a1b0f, GPU 比較待ち) |
+| AN-09 | 台帳・事象・総括が同じ記事を別々に数える | MEDIUM・S/M/L (3 作業) | M9 |  | [analysis](analysis.md) (済: AN-09a `664b4cf2`・AN-09b 週次比較 117→126 事象/欠落 0 確認により `SYNTHESIS_POOL_PER_EVENT=3` 確定 2026-12-29) |
 | AN-10 | 面ごとに時刻の錨と重複の扱いが違う | MEDIUM・M | M9(c) (data) |  | [analysis](analysis.md) (済: 97c0910d; 配備済 2026-12-28) |
 | AN-11 | 重要度が空の事象 | LOW・S | DA-08 (data が仕様を持つ) |  | [analysis](analysis.md) (DA-08 で済: 97bac3c6, 2026-12-27) |
 | AN-12 | 材料不足の SIR の Spotlight が古いまま最新に見える | MEDIUM・S | なし |  | [analysis](analysis.md) (済: 0650def2; 配備済 2026-12-28) |

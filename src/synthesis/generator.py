@@ -128,9 +128,9 @@ def _build_high_importance_cross_axis(
     since = datetime.now(UTC) - timedelta(hours=lookback_hours)
     levels = importance_levels or ("high",)
     placeholders = ",".join("?" for _ in levels)
-    raw_per_event = env.flag("SYNTHESIS_POOL_PER_EVENT", "0").strip()
+    raw_per_event = env.flag("SYNTHESIS_POOL_PER_EVENT", "3").strip()
     try:
-        per_event = max(0, int(raw_per_event or "0"))
+        per_event = max(0, int(raw_per_event or "3"))
     except ValueError:
         per_event = 0
     fetch_limit = limit * 2 if per_event > 0 else limit
