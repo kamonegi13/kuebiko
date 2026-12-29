@@ -6,7 +6,7 @@ article_type = breaking ∧ importance = low ∧ 見出しに攻撃の語 (攻�
 (high にはしない)。
 s26r が自社公表の小さな情報漏えいを low にする型 (段 2 で 4 件) の受け皿。
 
-- ``0`` (コードの既定): 何もしない / ``shadow``: 当たる件数をログに出すだけ / ``1``: medium にする
+- ``0``: 何もしない / ``shadow``: 当たる件数をログに出すだけ / ``1`` (コードの既定、2026-12-29 確定): medium にする
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ class FloorResult:
 
 
 def mode() -> str:
-    v = env.flag(MODE_ENV, "shadow").strip().lower()
+    v = env.flag(MODE_ENV, "1").strip().lower()
     return v if v in ("shadow", "1") else "0"
 
 

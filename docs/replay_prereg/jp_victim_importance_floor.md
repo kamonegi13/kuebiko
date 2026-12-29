@@ -34,3 +34,10 @@
 - 標本: 2026-12-01〜12-10 に配信された記事で v2 に当たるもの全件 (上限 80)。正解の付け方は 1 回目と同じ
 - 標本期間の改定 (2026-12-29、`FL-08 8-8`・判定実行前): 12-01〜12-10 は `articles` に残る行が 18 件のみで検出力が不足するため、期間を区切らず `shadow_events` (`event='jp_victim_importance_floor'`) の全記録から `articles` に存在する全 **63 件** へ期間を広げた (`data/eval/jp_victim_floor_v2/items.jsonl`, `sha256=c3e6dc04e7dfe23a63b84daba1d17c54d50032883f23d60601be9297a93e99fd`)。線は不変。
 - 線: 2 回一致 (境界の印は問わない) の記事で medium 以上の率 ≥ 0.85 かつ Wilson 下限 ≥ 0.70、かつ境界の印つきを除いた記事でも ≥ 0.80 → 1
+
+## 結果 2 回目 (2026-12-29、`FL-08 8-8`、63 記事・Opus 2 回独立裁定)
+
+- `data/eval/jp_victim_floor_v2/report.json` (`items.jsonl` `sha256=c3e6dc04e7dfe23a63b84daba1d17c54d50032883f23d60601be9297a93e99fd`)
+- 全 63 件中 2 回一致 **57 件**（不一致 6 件）: **medium 54 / low 3** → `p = 54/57 = 94.74%`（線 `≥ 85%` 合格）、Wilson 95% 下限 **`85.63%`**（線 `≥ 70%` 合格）
+- 境界の印つきを除いた **32 件**: **medium 31 / low 1** → `p = 31/32 = 96.88%`（線 `≥ 80%` 合格）
+- **判定: 合格** → `JP_VICTIM_IMPORTANCE_FLOOR` の既定を `1`、`config/runtime_flags.yaml` を `final` へ確定。

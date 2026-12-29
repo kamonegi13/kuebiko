@@ -47,12 +47,25 @@ def test_shadow_counts_without_changing() -> None:
     assert (r.importance, r.would_floor, r.applied) == ("low", True, False)
 
 
-def test_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_on_by_default_and_can_be_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("JP_VICTIM_IMPORTANCE_FLOOR", raising=False)
     r = floor_jp_victim_importance(
-        "low", victim_country_iso="JP", category="incident", article_type="breaking"
+        "low",
+        victim_country_iso="JP",
+        category="incident",
+        article_type="breaking",
+        title="国内企業への不正アクセスで個人情報漏えい",
     )
-    assert (r.importance, r.would_floor) == ("low", False)
+    assert (r.importance, r.would_floor, r.applied) == ("medium", True, True)
+    monkeypatch.setenv("JP_VICTIM_IMPORTANCE_FLOOR", "0")
+    r_off = floor_jp_victim_importance(
+        "low",
+        victim_country_iso="JP",
+        category="incident",
+        article_type="breaking",
+        title="国内企業への不正アクセスで個人情報漏えい",
+    )
+    assert (r_off.importance, r_off.would_floor, r_off.applied) == ("low", False, False)
 
 
 @pytest.mark.parametrize(

@@ -835,12 +835,12 @@ flags:
   evidence_source: shadow_event:job_recovery_timeout_retry_shadow
   judge_cmd: 'manual: docs/design/flag_ledger_1218.md D'
 - name: JP_VICTIM_IMPORTANCE_FLOOR
-  code_default: shadow
-  prod_expected: shadow
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: judging
-  decide_by: '2027-01-31'
-  decision: 1 回目不合格 (p 0.48、誤りは攻撃でない事故)。全期間の 63 記事を Opus 2 回裁定で再判定 (p>=0.85, wilson_low>=0.70, 境界外>=0.80, FL-08 8-8)
+  state: final
+  decide_by: null
+  decision: 'FL-08 8-8 v2 裁定合格 (2026-12-29、全期間 63 記事 Opus 2 回独立): 2 回一致 57 件中 medium 54/low 3 (p=94.7% >= 85%, Wilson 下限 85.6% >= 70%)、境界外 32 件で 31/32 (96.9% >= 80%) → 既定 1・final 確定'
   doc: docs/replay_prereg/jp_victim_importance_floor.md
   evidence_source: shadow_event:jp_victim_importance_floor
   judge_cmd: uv run python data/eval/jp_victim_floor_v2/run.py score
