@@ -16,6 +16,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from src.cti.japan_evidence import JAPAN_MENTION_RE, has_japan_mention
 from src.eventnews.date_gate import date_findings
 from src.eventnews.discrepancy_gate import discrepancy_findings
 from src.eventnews.entity_grounding import EntityGate
@@ -36,9 +37,8 @@ from src.eventnews.v8_rows import (
 from src.tools.n20_flags import eventnews_unknowns_stated_mode
 from src.tools.script_leak import find_cjk_residue, find_hangul_leaks
 
-#: 入力に日本への言及が無いのに unknowns に書かれた日本向け定型行を検出する語 (IN-02 / V01 gate)。
-#: 単独の「国内」は他国の国内事情 (例: トルコ国内) に誤爆するため含めない (保存 60 件で 0/23 誤爆)。
-_JAPAN_MENTION_RE = re.compile(r"日本|邦人|Japan|JPCERT|IPA|NISC", re.IGNORECASE)
+#: 後方互換エイリアス (正本は src.cti.japan_evidence.JAPAN_MENTION_RE、G-11)。
+_JAPAN_MENTION_RE = JAPAN_MENTION_RE
 
 _MEMBER_HEAD = re.compile(r"^\[(\d+)\] \*\*.*\*\* \((.*), ([^,()]*)\)$", re.M)
 _MEMBERS_END = "\n## 識別子カタログ"
@@ -173,11 +173,11 @@ def _filter_ungrounded_japan_unknowns(
     """``EVENTNEWS_UNKNOWNS_STATED=gate`` 時に未記載の日本向け unknowns 行を落とす。"""
     if eventnews_unknowns_stated_mode() != "gate" or not unknowns:
         return unknowns, 0
-    if any(_JAPAN_MENTION_RE.search(text) for text in members.texts.values()) or any(
-        _JAPAN_MENTION_RE.search(outlet) for outlet in members.outlets.values()
+    if any(has_japan_mention(text) for text in members.texts.values()) or any(
+        has_japan_mention(outlet) for outlet in members.outlets.values()
     ):
         return unknowns, 0
-    kept = [u for u in unknowns if not _JAPAN_MENTION_RE.search(u)]
+    kept = [u for u in unknowns if not has_japan_mention(u)]
     return kept, len(unknowns) - len(kept)
 
 

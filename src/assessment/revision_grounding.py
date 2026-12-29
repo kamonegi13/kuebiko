@@ -142,23 +142,25 @@ def anchor_values_text(anchors: Iterable[str]) -> str:
 
 
 def has_japan_link(
-    *, claim: str, anchors: Iterable[str], entity_keys: Iterable[str], evidence_text: str
+    *,
+    claim: str,
+    anchors: Iterable[str],
+    entity_keys: Iterable[str],
+    evidence_text: str,
+    kb: Any = None,
 ) -> bool:
-    """証拠・anchor・claim のどこかに日本との接点があるか (日本関連性の SSoT を再利用)。
+    """証拠・anchor・claim のどこかに日本との接点があるか (japan_evidence SSoT へ委譲、G-11)。"""
+    from src.cti.japan_evidence import has_japan_link_evidence
 
-    接点 = 当事国/言及国の JP キー、日本語表記の被害組織 anchor、claim・証拠の見出し部の日本の言及。
-    迷えば接点あり (含意を黙らせる側に倒さない)。
-    """
-    from src.cti.japan_relevance import japan_claim_relevance
-    from src.cti.nation_gazetteer import nations_in_text
-
-    anchor_list = list(anchors)
-    keys = {*entity_keys, *anchor_list}
-    if keys & _JP_KEYS or japan_claim_relevance(claim, keys) != "none":
-        return True
-    if any(k.startswith("victim_org:") and _CJK_RE.search(k) for k in anchor_list):
-        return True
-    return "JP" in nations_in_text(evidence_text[: _EVIDENCE_TITLE_CHARS * 8])
+    return has_japan_link_evidence(
+        claim=claim,
+        anchors=anchors,
+        entity_keys=entity_keys,
+        evidence_text=evidence_text,
+        jp_keys=_JP_KEYS,
+        evidence_prefix_chars=_EVIDENCE_TITLE_CHARS * 8,
+        kb=kb,
+    )
 
 
 def _ascii_proper_nouns(text: str) -> list[str]:

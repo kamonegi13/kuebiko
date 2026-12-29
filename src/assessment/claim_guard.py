@@ -87,11 +87,11 @@ def question_subject_nations(question: str) -> frozenset[str]:
 
 
 def claim_mentions_subject(claim: str, subjects: frozenset[str]) -> bool:
-    """claim が対象国のいずれかに言及するか (日本は japan_relevance の SSoT)。"""
-    from src.cti.japan_relevance import japan_claim_relevance
+    """claim が対象国のいずれかに言及するか (日本は japan_evidence SSoT、G-11)。"""
+    from src.cti.japan_evidence import claim_has_japan_subject
     from src.cti.nation_gazetteer import nations_in_text
 
-    if _JAPAN in subjects and japan_claim_relevance(claim, ()) == "party":
+    if _JAPAN in subjects and claim_has_japan_subject(claim):
         return True
     return bool(subjects - {_JAPAN} & nations_in_text(claim))
 

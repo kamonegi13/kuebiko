@@ -106,6 +106,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "JOB_RECOVERY_TIMEOUT_RETRY",
         "JP_VICTIM_IMPORTANCE_FLOOR",
         "JUDGMENT_COMPOSER",
+        "KB_JAPAN_EVIDENCE",
         "KUEBIKO_LOCAL_CONFIG_DIR",
         "LATE_BODY_PROMOTE",
         "LEDGER_ESCALATION_EVIDENCE",
