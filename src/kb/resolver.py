@@ -257,6 +257,23 @@ class KnowledgeResolver:
                 sub_iso=sub_iso,
             )
 
+        # 候補 2 件以上かつ homonym 非該当: 正規名完全一致が 1 クラスタのみなら絞り込む
+        # (例: "Microsoft" が現地法人に、"ANAホールディングス" が "ANA" に埋もれない)
+        if len(merged_clusters) > 1 and not homonym:
+            q_cf = query.casefold()
+            exact_hits = [
+                c
+                for c in merged_clusters
+                if q_cf
+                in {
+                    n.casefold()
+                    for n in (c.canonical_name, c.canonical_name_ja, c.canonical_name_en)
+                    if n
+                }
+            ]
+            if len(exact_hits) == 1:
+                merged_clusters = exact_hits
+
         # 候補 1 クラスタ
         if len(merged_clusters) == 1:
             cand = merged_clusters[0]
@@ -353,6 +370,21 @@ class KnowledgeResolver:
         )
         if narrowed is not None:
             cand, reason = narrowed
+            # H-C: 日本法人格による絞り込みは国確認 (country_only) に留め、entity 同一性には使わない
+            if reason == "jp_legal_form" and not homonym and cand.country_iso == "JP":
+                return KBResolution(
+                    query=query,
+                    norm_key=nkey,
+                    kind="country_only",
+                    entity=None,
+                    country_only_iso="JP",
+                    matched_via="jp_legal_form_country_only",
+                    confidence="high",
+                    corroboration=("jp_legal_form",),
+                    snapshot_id=snap_id,
+                    is_local_subsidiary=True,
+                    subsidiary_country_iso="JP",
+                )
             return KBResolution(
                 query=query,
                 norm_key=nkey,

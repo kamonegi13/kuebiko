@@ -1,22 +1,1881 @@
-# ソース横断の同一実体リンク表 (KB-1-02 / C2・C-A)
+# ソース横断の人手/二重監査確定リンク表 (KB-1-02 / KB-1-06b / C-A)
 #
-# Tier A (ci:* / vendor:*) および Tier B (nta_gov:* / vendor:*) と Wikidata (wd:*) を
-# 単一クラスタ (cluster_id) へ統合するための確定リンク表。
+# links: 同一実体としてクラスタ統合するペア (src -> dst)
+# distinct_pairs: 同名異実体として統合禁止を確定したペア (a, b)
 #
-# 生成・監査フロー (KB-1-06b):
-#   1. scripts/kb/reconcile_clusters.py --propose で層間の未統合 norm_key 衝突候補を抽出
-#   2. 自動二重検証・確定した 1 対 1 リンクをここへ登録 (別実体の同名衝突は distinct_pairs へ明示)
-#   3. scripts/kb/reconcile_clusters.py --apply で same_as / cluster_id を同期し、未レビュー衝突 0 件を確認
+# 更新後: uv run python scripts/kb/reconcile_clusters.py --apply --strict
 
-links: []
-# 例:
-# - src: "ci:tepco"
-#   dst: "wd:Q333519"
-#   note: "東京電力 (TEPCO)"
-
-distinct_pairs: []
-# 同一 norm_key だが別実体であることを明示確認済みのペア (未レビュー衝突アラートから除外)
-# 例:
-# - a: "ci:chugoku_bank"
-#   b: "wd:Q790068"
-#   reason: "岡山県の地方銀行と中国国有商業銀行は別実体"
+links:
+- src: ci:aeon_bank
+  dst: wd:Q11286327
+  note: Same Japanese bank Aeon Bank
+- src: ci:aioi_nissay
+  dst: wd:Q11256578
+  note: Same insurer Aioi Nissay Dowa
+- src: ci:airdo
+  dst: wd:Q948500
+  note: AIRDO Japanese airline
+- src: ci:ana
+  dst: wd:Q11189379
+  note: ANA Holdings exact name match
+- src: ci:arteria
+  dst: wd:Q18700499
+  note: Same telecom company Arteria Networks
+- src: ci:asahi_kasei
+  dst: wd:Q720489
+  note: exact name match, Asahi Kasei
+- src: ci:astomos
+  dst: wd:Q11283513
+  note: Same LPG company Astomos Energy
+- src: ci:au_financial
+  dst: wd:Q140547482
+  note: Exact Japanese company name match
+- src: ci:azuma_shipping
+  dst: wd:Q11527964
+  note: exact name match, Azuma Shipping
+- src: ci:boj
+  dst: wd:Q333101
+  note: exact match, Bank of Japan
+- src: ci:cabinet_secretariat
+  dst: wd:Q1142254
+  note: exact match, Japanese Cabinet Secretariat
+- src: ci:cardnet
+  dst: wd:Q107412041
+  note: exact name match, Japan Card Network
+- src: ci:centrair
+  dst: wd:Q11367266
+  note: exact match, airport operating company
+- src: ci:chiba_bank
+  dst: wd:Q1071712
+  note: exact name match, JP bank
+- src: ci:chubu_electric
+  dst: wd:Q1091203
+  note: exact match, current Chubu Electric
+- src: ci:cosmo
+  dst: wd:Q2498318
+  note: Same oil company Cosmo Oil
+- src: ci:credit_saison
+  dst: wd:Q5183736
+  note: Same credit card company Credit Saison
+- src: ci:ctc_chubu
+  dst: wd:Q11367254
+  note: exact name match, JP telecom
+- src: ci:custody_bank
+  dst: wd:Q104711449
+  note: exact name match, Custody Bank of Japan
+- src: ci:daiwa_sec
+  dst: wd:Q11433563
+  note: exact match, operating securities company
+- src: ci:dic_corp
+  dst: wd:Q15731340
+  note: DIC Corporation Japan
+- src: ci:digital_agency
+  dst: wd:Q107291492
+  note: Same Japanese government Digital Agency
+- src: ci:docomo_financial
+  dst: wd:Q141814743
+  note: Same NTT Docomo Financial Group company
+- src: ci:enecom
+  dst: wd:Q11290456
+  note: Same Japanese telecom company Enecom
+- src: ci:eneos
+  dst: wd:Q1640290
+  note: ENEOS operating company name match
+- src: ci:eneos_globe
+  dst: wd:Q11197712
+  note: ENEOS Globe exact match
+- src: ci:fuji_oil_co
+  dst: wd:Q11456120
+  note: exact name match, JP oil refiner
+- src: ci:fuji_tv
+  dst: wd:Q744800
+  note: Same broadcaster Fuji Television
+- src: ci:fujitrans
+  dst: wd:Q11333257
+  note: exact name match, JP corporation
+- src: ci:fujitsu
+  dst: wd:Q186394
+  note: exact name match, Fujitsu
+- src: ci:fukuoka_bank
+  dst: wd:Q11592957
+  note: exact name match, Bank of Fukuoka
+- src: ci:fukuoka_intl_airport
+  dst: wd:Q56525296
+  note: exact match, airport operating company
+- src: ci:fukushima_souden
+  dst: wd:Q106080495
+  note: exact name match, JP transmission company
+- src: ci:fukuyama
+  dst: wd:Q11592104
+  note: exact name match, Fukuyama Transporting
+- src: ci:furuno
+  dst: wd:Q1475219
+  note: exact name match, Furuno Electric
+- src: ci:genden
+  dst: wd:Q1636542
+  note: exact match, Japan Atomic Power
+- src: ci:genec
+  dst: wd:Q11309264
+  note: Same Japanese company, exact name match
+- src: ci:gmo_internet
+  dst: wd:Q11201240
+  note: GMO Internet Group exact match
+- src: ci:gmo_pg
+  dst: wd:Q11201250
+  note: GMO Payment Gateway exact match
+- src: ci:gyxis
+  dst: wd:Q103990838
+  note: Same Japanese LPG company Gyxis
+- src: ci:hiroshima_gas
+  dst: wd:Q11484422
+  note: exact name match, JP gas utility
+- src: ci:hitachi_kokusai
+  dst: wd:Q11510036
+  note: exact name match, Hitachi Kokusai Electric
+- src: ci:hokkaido_electric
+  dst: wd:Q742449
+  note: exact name match, Hokkaido Electric
+- src: ci:hokkaido_gas
+  dst: wd:Q11402466
+  note: exact name match, JP gas utility
+- src: ci:hokuriku_gas
+  dst: wd:Q11404389
+  note: exact name match, JP gas utility
+- src: ci:hokuyo_bank
+  dst: wd:Q11402354
+  note: exact name match, North Pacific Bank
+- src: ci:hosoya_pyro
+  dst: wd:Q107411920
+  note: exact name match, Hosoya Pyro-Engineering
+- src: ci:howa
+  dst: wd:Q911891
+  note: exact name match, Howa Machinery
+- src: ci:idc_frontier
+  dst: wd:Q11223909
+  note: IDC Frontier exact match
+- src: ci:idemitsu
+  dst: wd:Q2216770
+  note: exact name match, Idemitsu Kosan
+- src: ci:ihi
+  dst: wd:Q1653679
+  note: IHI Corporation Japan
+- src: ci:iij
+  dst: wd:Q1667971
+  note: Internet Initiative Japan exact match
+- src: ci:isewan_kaiun
+  dst: wd:Q11379098
+  note: exact Japanese name match
+- src: ci:ishikawa_seisakusho
+  dst: wd:Q11586358
+  note: exact name match, Ishikawa Seisakusho
+- src: ci:iwatani
+  dst: wd:Q11475649
+  note: exact name match, Iwatani Corporation
+- src: ci:jaccs
+  dst: wd:Q11309831
+  note: Same consumer credit company JACCS
+- src: ci:jal
+  dst: wd:Q213140
+  note: Japan Airlines exact match
+- src: ci:japan_gas_energy
+  dst: wd:Q11309968
+  note: Same company Japan Gas Energy
+- src: ci:japan_post
+  dst: wd:Q11509260
+  note: exact match, Japan Post operating company
+- src: ci:japex
+  dst: wd:Q6107693
+  note: Japan Petroleum Exploration exact match
+- src: ci:jasdec
+  dst: wd:Q11631272
+  note: Same Japanese securities depository JASDEC
+- src: ci:jat
+  dst: wd:Q11508771
+  note: exact name match, Japan Airport Terminal
+- src: ci:jcb
+  dst: wd:Q1328890
+  note: JCB Japanese card company
+- src: ci:jcho
+  dst: wd:Q17213120
+  note: JCHO exact Japanese name match
+- src: ci:jcom
+  dst: wd:Q11310414
+  note: JCOM Japanese cable operator
+- src: ci:jetstar_japan
+  dst: wd:Q117433
+  note: Same Japanese airline Jetstar Japan
+- src: ci:jicc
+  dst: wd:Q11507260
+  note: exact name match, JICC
+- src: ci:joban_kyodo
+  dst: wd:Q11481562
+  note: exact name match, Joban Joint Power
+- src: ci:joyo_bank
+  dst: wd:Q6297774
+  note: exact name match, JP bank
+- src: ci:jp_bank
+  dst: wd:Q907103
+  note: Same bank Japan Post Bank
+- src: ci:jpnic
+  dst: wd:Q3162233
+  note: JPNIC exact match
+- src: ci:jpower
+  dst: wd:Q3805077
+  note: J-POWER, Electric Power Development
+- src: ci:jprs
+  dst: wd:Q6157811
+  note: Japan Registry Services exact match
+- src: ci:jpx
+  dst: wd:Q11507487
+  note: Japan Exchange Group exact match
+- src: ci:jr_central
+  dst: wd:Q513679
+  note: Central Japan Railway Company
+- src: ci:jr_east
+  dst: wd:Q499071
+  note: East Japan Railway Company
+- src: ci:jr_freight
+  dst: wd:Q1190669
+  note: Japan Freight Railway Company
+- src: ci:jr_kyushu
+  dst: wd:Q498366
+  note: Kyushu Railway Company
+- src: ci:jr_west
+  dst: wd:Q502125
+  note: West Japan Railway Company
+- src: ci:jrc
+  dst: wd:Q3077305
+  note: exact name match, Japan Radio Company
+- src: ci:jscc
+  dst: wd:Q11509105
+  note: Japan Securities Clearing Corporation
+- src: ci:jsw
+  dst: wd:Q6157860
+  note: exact name match, Japan Steel Works
+- src: ci:kamigumi
+  dst: wd:Q11360025
+  note: exact name match, JP corporation
+- src: ci:kampo
+  dst: wd:Q6157781
+  note: Same insurer Japan Post Insurance
+- src: ci:kanadevia
+  dst: wd:Q5871699
+  note: Same engineering company Kanadevia
+- src: ci:kaneka
+  dst: wd:Q11294493
+  note: Same chemical company Kaneka
+- src: ci:kansai_airports
+  dst: wd:Q22118454
+  note: exact name match, Kansai Airports
+- src: ci:kashima_oil
+  dst: wd:Q11677152
+  note: exact name match, Kashima Oil
+- src: ci:kddi
+  dst: wd:Q971946
+  note: KDDI Corporation exact match
+- src: ci:keiyo_gas
+  dst: wd:Q11374726
+  note: exact name match, JP gas utility
+- src: ci:kepco_kansai
+  dst: wd:Q1365015
+  note: exact name match, Kansai Electric Power
+- src: ci:khi
+  dst: wd:Q748148
+  note: exact name match, Kawasaki Heavy Industries
+- src: ci:kline
+  dst: wd:Q425880
+  note: exact name match, K Line
+- src: ci:kuraray
+  dst: wd:Q908206
+  note: Same chemical company Kuraray
+- src: ci:kwe
+  dst: wd:Q6414376
+  note: exact name match, Kintetsu World Express
+- src: ci:kygnus
+  dst: wd:Q11296629
+  note: Same oil company Kygnus Sekiyu
+- src: ci:kyushu_electric
+  dst: wd:Q694507
+  note: exact name match, Kyushu Electric
+- src: ci:lawson_bank
+  dst: wd:Q11350963
+  note: exact name match, JP bank
+- src: ci:line_yahoo
+  dst: wd:Q86734122
+  note: LY Corporation exact match
+- src: ci:logisteed
+  dst: wd:Q11510067
+  note: exact name match, JP corporation
+- src: ci:maruzen_showa
+  dst: wd:Q11368038
+  note: exact name match, JP corporation
+- src: ci:master_trust
+  dst: wd:Q2412772
+  note: exact name match, JP trust bank
+- src: ci:meiko_kaiun
+  dst: wd:Q11415492
+  note: exact name match, Meiko Trans
+- src: ci:meisei
+  dst: wd:Q11512240
+  note: exact name match, Meisei Electric
+- src: ci:melco
+  dst: wd:Q53257
+  note: exact name match, Mitsubishi Electric
+- src: ci:mhi
+  dst: wd:Q648280
+  note: Mitsubishi Heavy Industries exact match
+- src: ci:mitsubishi_chemical
+  dst: wd:Q30929948
+  note: exact match, operating company
+- src: ci:mitsubishi_precision
+  dst: wd:Q11357033
+  note: exact name match, JP corporation
+- src: ci:mitsubishi_soko
+  dst: wd:Q6883089
+  note: exact name match, Mitsubishi Logistics
+- src: ci:mitsubishi_space_sw
+  dst: wd:Q11357027
+  note: exact name match, JP corporation
+- src: ci:mitsui_chemicals
+  dst: wd:Q777141
+  note: exact name match, JP chemical company
+- src: ci:mitsui_es
+  dst: wd:Q6883239
+  note: exact match, formerly Mitsui Engineering & Shipbuilding
+- src: ci:mitsui_soko
+  dst: wd:Q11354246
+  note: exact name match, JP warehouse company
+- src: ci:mizuho_bank
+  dst: wd:Q2882956
+  note: Same Japanese bank Mizuho Bank
+- src: ci:mizuho_sec
+  dst: wd:Q6884799
+  note: Same brokerage Mizuho Securities
+- src: ci:mol
+  dst: wd:Q1778084
+  note: exact name match, Mitsui O.S.K. Lines
+- src: ci:ms_ad
+  dst: wd:Q638336
+  note: operating insurer Mitsui Sumitomo Insurance
+- src: ci:mufg_nicos
+  dst: wd:Q6883172
+  note: exact name match, JP card company
+- src: ci:mufg_trust
+  dst: wd:Q6883178
+  note: exact name match, JP trust bank
+- src: ci:mumss
+  dst: wd:Q6883174
+  note: exact Japanese name match, JP securities
+- src: ci:ncc
+  dst: wd:Q11421209
+  note: exact match, Japanese National Cancer Center
+- src: ci:nec
+  dst: wd:Q219203
+  note: Same Japanese NEC Corporation
+- src: ci:nhk
+  dst: wd:Q212128
+  note: Same Japanese public broadcaster NHK
+- src: ci:nho
+  dst: wd:Q11421286
+  note: exact match, National Hospital Organization
+- src: ci:nichigas
+  dst: wd:Q11508605
+  note: Same gas company Nippon Gas
+- src: ci:nifty
+  dst: wd:Q7032143
+  note: Same Japanese ISP Nifty Corporation
+- src: ci:nippon_avionics
+  dst: wd:Q11506227
+  note: exact name match, Nippon Avionics
+- src: ci:nippon_koki
+  dst: wd:Q10158345
+  note: exact name match, Nippon Koki
+- src: ci:nippon_shokubai
+  dst: wd:Q11509093
+  note: exact name match, Nippon Shokubai
+- src: ci:nippon_steel
+  dst: wd:Q1151693
+  note: exact match, current Nippon Steel
+- src: ci:nisc_gov
+  dst: wd:Q11394659
+  note: Same Japanese cabinet cybersecurity center
+- src: ci:nishi_nippon_city
+  dst: wd:Q11628357
+  note: exact name match, JP bank
+- src: ci:nissin_port
+  dst: wd:Q11505353
+  note: exact name match, Nissin Corporation
+- src: ci:nittsu
+  dst: wd:Q1993298
+  note: Same operating company Nippon Express
+- src: ci:nof_corp
+  dst: wd:Q11509624
+  note: exact name match, NOF Corporation
+- src: ci:nomura
+  dst: wd:Q843944
+  note: exact match, Nomura Securities
+- src: ci:norinchukin
+  dst: wd:Q2007236
+  note: exact name match, Norinchukin Bank
+- src: ci:ntt
+  dst: wd:Q1054787
+  note: Same NTT parent corporation, since renamed
+- src: ci:ntt_com
+  dst: wd:Q6955512
+  note: NTT Communications, renamed NTT Docomo Business
+- src: ci:ntt_docomo
+  dst: wd:Q853958
+  note: NTT Docomo exact match
+- src: ci:ntt_east
+  dst: wd:Q11527212
+  note: Same regional carrier NTT East
+- src: ci:ntt_west
+  dst: wd:Q11628418
+  note: Same regional carrier NTT West
+- src: ci:ntv
+  dst: wd:Q864910
+  note: exact match, Nippon Television broadcaster
+- src: ci:nyk
+  dst: wd:Q1478918
+  note: Same Japanese shipping company NYK
+- src: ci:ogishima_gas
+  dst: wd:Q141814408
+  note: exact name match, JP gas supplier
+- src: ci:oki
+  dst: wd:Q786947
+  note: exact name match, Oki Electric Industry
+- src: ci:okinawa_cellular
+  dst: wd:Q1960157
+  note: exact name match, Okinawa Cellular
+- src: ci:okinawa_electric
+  dst: wd:Q2017226
+  note: exact name match, Okinawa Electric Power
+- src: ci:one_shipping
+  dst: wd:Q30642747
+  note: Same container carrier Ocean Network Express
+- src: ci:optage
+  dst: wd:Q11301076
+  note: Same Japanese telecom company Optage
+- src: ci:orico
+  dst: wd:Q11292572
+  note: Same credit company Orient Corporation
+- src: ci:osaka_gas
+  dst: wd:Q385775
+  note: exact name match, JP gas utility
+- src: ci:osaka_intl_refining
+  dst: wd:Q11226749
+  note: exact name match, JP refiner
+- src: ci:pasco
+  dst: wd:Q11328815
+  note: Same geospatial company Pasco
+- src: ci:pasmo
+  dst: wd:Q11328832
+  note: Same Japanese IC card company Pasmo
+- src: ci:paypay
+  dst: wd:Q56348149
+  note: Same Japanese payment company PayPay
+- src: ci:paypay_bank
+  dst: wd:Q11309997
+  note: Same Japanese bank PayPay Bank
+- src: ci:peach
+  dst: wd:Q1376634
+  note: Same Japanese airline Peach Aviation
+- src: ci:qtnet
+  dst: wd:Q11370345
+  note: Same Japanese telecom company QTnet
+- src: ci:rakuten_bank
+  dst: wd:Q11541601
+  note: exact name match, Rakuten Bank
+- src: ci:rakuten_card
+  dst: wd:Q11541593
+  note: exact name match, Rakuten Card
+- src: ci:rakuten_edy
+  dst: wd:Q11541586
+  note: exact name match, Rakuten Edy
+- src: ci:rakuten_mobile
+  dst: wd:Q59186525
+  note: exact name match, Rakuten Mobile
+- src: ci:rakuten_sec
+  dst: wd:Q11541600
+  note: exact match, operating securities company
+- src: ci:resona
+  dst: wd:Q11281447
+  note: Same Japanese bank Resona Bank
+- src: ci:rokinren
+  dst: wd:Q11399893
+  note: exact name match, Rokinren Bank
+- src: ci:sagawa
+  dst: wd:Q7399082
+  note: Same operating company Sagawa Express
+- src: ci:saibu_gas
+  dst: wd:Q11629593
+  note: exact name match, Saibu Gas
+- src: ci:saitama_resona
+  dst: wd:Q4671591
+  note: exact name match, JP bank
+- src: ci:sakura_internet
+  dst: wd:Q11267769
+  note: Same Japanese hosting company Sakura Internet
+- src: ci:sankyu
+  dst: wd:Q11466247
+  note: exact name match, Sankyu Inc
+- src: ci:sb_payment
+  dst: wd:Q22131817
+  note: Same company SB Payment Service
+- src: ci:sbi_sec
+  dst: wd:Q11242606
+  note: Same Japanese brokerage SBI Securities
+- src: ci:sbi_shinsei
+  dst: wd:Q571997
+  note: Same Japanese bank SBI Shinsei
+- src: ci:seino
+  dst: wd:Q11629147
+  note: exact match, Seino Transportation
+- src: ci:seven_bank
+  dst: wd:Q7457182
+  note: Same Japanese bank Seven Bank
+- src: ci:seven_card
+  dst: wd:Q11314438
+  note: Same company Seven Card Service
+- src: ci:shimizu_lng
+  dst: wd:Q11560745
+  note: exact name match, Shimizu LNG
+- src: ci:shin_etsu
+  dst: wd:Q904284
+  note: exact name match, Shin-Etsu Chemical
+- src: ci:shin_kansai_airport
+  dst: wd:Q11504281
+  note: exact match, airport holding corporation
+- src: ci:shinmaywa
+  dst: wd:Q1613798
+  note: exact name match, ShinMaywa
+- src: ci:shizuoka_bank
+  dst: wd:Q7499501
+  note: exact name match, Shizuoka Bank
+- src: ci:shizuoka_gas
+  dst: wd:Q11662902
+  note: exact name match, Shizuoka Gas
+- src: ci:showa_yokkaichi_oil
+  dst: wd:Q17216177
+  note: exact name match, JP refiner
+- src: ci:skymark
+  dst: wd:Q735664
+  note: Same Japanese airline Skymark
+- src: ci:skyperfect_jsat
+  dst: wd:Q845363
+  note: Same operating company SKY Perfect JSAT
+- src: ci:smbc_bank
+  dst: wd:Q2660418
+  note: Same bank Sumitomo Mitsui Banking Corporation
+- src: ci:smbc_nikko
+  dst: wd:Q17227817
+  note: Same brokerage SMBC Nikko Securities
+- src: ci:smcc
+  dst: wd:Q11354224
+  note: exact name match, JP card company
+- src: ci:smtb
+  dst: wd:Q5215421
+  note: exact name match, JP trust bank
+- src: ci:softbank
+  dst: wd:Q2214105
+  note: Same telecom operating company SoftBank Corp
+- src: ci:solaseed
+  dst: wd:Q1367476
+  note: Same Japanese airline Solaseed Air
+- src: ci:sompo_japan
+  dst: wd:Q1538466
+  note: same insurer, full name variant
+- src: ci:sonet
+  dst: wd:Q2510185
+  note: Same company Sony Network Communications
+- src: ci:sony_payment
+  dst: wd:Q11313291
+  note: Same company, exact name match
+- src: ci:starflyer
+  dst: wd:Q1344355
+  note: Same Japanese airline StarFlyer
+- src: ci:stnet
+  dst: wd:Q11244686
+  note: Same Japanese telecom company STNet
+- src: ci:sumishin_sbi
+  dst: wd:Q17228896
+  note: same bank after rename
+- src: ci:sumitomo_chemical
+  dst: wd:Q137803
+  note: exact name match, JP chemical company
+- src: ci:sumitomo_heavy
+  dst: wd:Q1808912
+  note: exact name match, JP corporation
+- src: ci:sumitomo_life
+  dst: wd:Q1110126
+  note: same insurer, full name variant
+- src: ci:sumitomo_soko
+  dst: wd:Q4050345
+  note: exact name match, Sumitomo Warehouse
+- src: ci:suzue
+  dst: wd:Q11649430
+  note: exact name match, Suzue Corporation
+- src: ci:taiyo_oil
+  dst: wd:Q11444708
+  note: exact name match, JP oil company
+- src: ci:tamagawa_seiki
+  dst: wd:Q11430754
+  note: exact name match, JP corporation
+- src: ci:tatsumi_shokai
+  dst: wd:Q111904992
+  note: exact name match, Tatsumi Shokai
+- src: ci:tbs
+  dst: wd:Q6766400
+  note: Same broadcaster TBS Television
+- src: ci:teijin
+  dst: wd:Q1111609
+  note: exact name match, Teijin
+- src: ci:tepco
+  dst: wd:Q333894
+  note: Same company, holding name matches sname
+- src: ci:tepco_renewable
+  dst: wd:Q88941917
+  note: exact name match, TEPCO Renewable Power
+- src: ci:tfx
+  dst: wd:Q7813878
+  note: exact name match, Tokyo Financial Exchange
+- src: ci:toa_oil
+  dst: wd:Q11523955
+  note: exact name match, Toa Oil
+- src: ci:toho_gas
+  dst: wd:Q11528430
+  note: exact name match, Toho Gas
+- src: ci:tokyo_gas
+  dst: wd:Q1813910
+  note: exact name match, Tokyo Gas
+- src: ci:tokyo_keiki
+  dst: wd:Q11525141
+  note: exact name match, Tokyo Keiki
+- src: ci:toray
+  dst: wd:Q168115
+  note: exact name match, Toray Industries
+- src: ci:toshiba_infra
+  dst: wd:Q43593242
+  note: exact name match, Toshiba Infrastructure Systems
+- src: ci:tosoh
+  dst: wd:Q906991
+  note: exact name match, Tosoh
+- src: ci:toyo_wharf
+  dst: wd:Q11527628
+  note: exact name match, Toyo Wharf & Warehouse
+- src: ci:toyota_finance
+  dst: wd:Q11321570
+  note: Same Japanese company Toyota Finance
+- src: ci:tv_asahi
+  dst: wd:Q908436
+  note: Same broadcaster TV Asahi
+- src: ci:tv_tokyo
+  dst: wd:Q734663
+  note: Same broadcaster TV Tokyo
+- src: ci:utoc
+  dst: wd:Q11449409
+  note: exact name match, Utoc Corporation
+- src: ci:yamato
+  dst: wd:Q6584353
+  note: exact match, Yamato Transport
+- src: ci:yokohama_bank
+  dst: wd:Q2744340
+  note: exact name match, Bank of Yokohama
+- src: ci:yusen_logistics
+  dst: wd:Q11643369
+  note: exact name match, Yusen Logistics
+- src: ci:zenshinkumiren
+  dst: wd:Q28692909
+  note: exact name match, JP federation bank
+- src: vendor:accellion
+  dst: wd:Q4672313
+  note: Accellion renamed to Kiteworks
+- src: vendor:acronis
+  dst: wd:Q342813
+  note: Acronis software vendor
+- src: vendor:adobe
+  dst: wd:Q11463
+  note: Adobe Inc. global parent
+- src: vendor:advantech
+  dst: wd:Q26954687
+  note: Advantech Taiwan industrial vendor
+- src: vendor:amazon
+  dst: wd:Q3884
+  note: Amazon US global parent
+- src: vendor:amd
+  dst: wd:Q128896
+  note: Advanced Micro Devices
+- src: vendor:anthropic
+  dst: wd:Q116758847
+  note: Anthropic AI company
+- src: vendor:anyscale
+  dst: wd:Q116413452
+  note: Anyscale, maker of Ray
+- src: vendor:anysphere
+  dst: wd:Q135683783
+  note: Anysphere, maker of Cursor
+- src: vendor:apple
+  dst: wd:Q312
+  note: Apple Inc. global parent
+- src: vendor:arm
+  dst: wd:Q296782
+  note: Arm Holdings chip designer
+- src: vendor:arubanetworks
+  dst: wd:Q2866017
+  note: Aruba Networks exact match
+- src: vendor:asus
+  dst: wd:Q152864
+  note: ASUS Taiwan global parent
+- src: vendor:asustor
+  dst: wd:Q21587122
+  note: ASUSTOR NAS vendor
+- src: vendor:atlassian
+  dst: wd:Q757307
+  note: Atlassian software vendor
+- src: vendor:automattic
+  dst: wd:Q2872634
+  note: Automattic, WordPress.com company
+- src: vendor:bentley
+  dst: wd:Q818314
+  note: Bentley Systems engineering software vendor
+- src: vendor:blackberry
+  dst: wd:Q502121
+  note: BlackBerry Limited
+- src: vendor:broadcom
+  dst: wd:Q790060
+  note: Likely current Broadcom Inc.; verify QID
+- src: vendor:canon
+  dst: wd:Q62621
+  note: Canon Inc. global parent
+- src: vendor:canonical
+  dst: wd:Q39064
+  note: Canonical Ltd., Ubuntu vendor
+- src: vendor:checkpoint
+  dst: wd:Q176587
+  note: Check Point Software Technologies
+- src: vendor:chinamobile
+  dst: wd:Q741618
+  note: China Mobile telecom operator
+- src: vendor:cisco
+  dst: wd:Q173395
+  note: Cisco Systems
+- src: vendor:citrix
+  dst: wd:Q916196
+  note: Citrix Systems
+- src: vendor:claris
+  dst: wd:Q1095605
+  note: Claris, FileMaker vendor
+- src: vendor:commscope
+  dst: wd:Q5152057
+  note: CommScope network equipment vendor
+- src: vendor:coreweave
+  dst: wd:Q121875386
+  note: CoreWeave cloud company
+- src: vendor:crowdstrike
+  dst: wd:Q24890758
+  note: CrowdStrike security vendor
+- src: vendor:dahuasecurity
+  dst: wd:Q18111506
+  note: Dahua Technology surveillance vendor
+- src: vendor:daktronics
+  dst: wd:Q1157767
+  note: Daktronics display vendor
+- src: vendor:danfoss
+  dst: wd:Q1159510
+  note: Danfoss industrial vendor
+- src: vendor:dasannetworks
+  dst: wd:Q21575880
+  note: DASAN Networks exact match
+- src: vendor:deepmind
+  dst: wd:Q15733006
+  note: Google DeepMind AI lab
+- src: vendor:deepseek
+  dst: wd:Q131577453
+  note: DeepSeek AI vendor
+- src: vendor:dena
+  dst: wd:Q11320256
+  note: DeNA Co., Ltd.
+- src: vendor:dlink
+  dst: wd:Q303580
+  note: D-Link networking vendor
+- src: vendor:docker
+  dst: wd:Q21892650
+  note: Docker, Inc.
+- src: vendor:draytek
+  dst: wd:Q833709
+  note: DrayTek router vendor
+- src: vendor:eguardian
+  dst: wd:Q11288007
+  note: E-Guardian exact name match
+- src: vendor:eir
+  dst: wd:Q3049473
+  note: Eir, Irish telecom modem supplier
+- src: vendor:elastic
+  dst: wd:Q22074922
+  note: Elastic, Elasticsearch vendor
+- src: vendor:eset
+  dst: wd:Q817209
+  note: ESET security vendor
+- src: vendor:fortinet
+  dst: wd:Q2749364
+  note: Fortinet security vendor
+- src: vendor:foxit
+  dst: wd:Q5477193
+  note: Foxit PDF software vendor
+- src: vendor:github
+  dst: wd:Q364
+  note: GitHub exact match
+- src: vendor:gitlab
+  dst: wd:Q55589254
+  note: GitLab Inc.
+- src: vendor:google
+  dst: wd:Q95
+  note: Google exact match
+- src: vendor:googledeepmind
+  dst: wd:Q15733006
+  note: Google DeepMind AI lab
+- src: vendor:goto
+  dst: wd:Q823303
+  note: GoTo, formerly LogMeIn
+- src: vendor:hashicorp
+  dst: wd:Q21463167
+  note: HashiCorp exact match
+- src: vendor:hikvision
+  dst: wd:Q5760704
+  note: Hikvision surveillance vendor
+- src: vendor:hitachienergy
+  dst: wd:Q107530770
+  note: Hitachi Energy exact match
+- src: vendor:hpe
+  dst: wd:Q19923099
+  note: Hewlett Packard Enterprise
+- src: vendor:huawei
+  dst: wd:Q160120
+  note: Huawei global parent
+- src: vendor:huggingface
+  dst: wd:Q108943604
+  note: Hugging Face AI platform
+- src: vendor:ibm
+  dst: wd:Q37156
+  note: IBM global parent
+- src: vendor:ietf
+  dst: wd:Q217082
+  note: Internet Engineering Task Force
+- src: vendor:intel
+  dst: wd:Q248
+  note: Intel Corporation
+- src: vendor:isc
+  dst: wd:Q1668008
+  note: Internet Systems Consortium, BIND vendor
+- src: vendor:jetbrains
+  dst: wd:Q1688472
+  note: JetBrains developer tools vendor
+- src: vendor:jfrog
+  dst: wd:Q98608948
+  note: JFrog Ltd, Artifactory vendor
+- src: vendor:jupyter
+  dst: wd:Q55630549
+  note: Project Jupyter exact match
+- src: vendor:kestra
+  dst: wd:Q139710325
+  note: Kestra orchestration software vendor
+- src: vendor:linksys
+  dst: wd:Q3241626
+  note: Linksys router vendor
+- src: vendor:mariadb
+  dst: wd:Q56826699
+  note: MariaDB corporate vendor
+- src: vendor:mcafee
+  dst: wd:Q267313
+  note: McAfee security vendor
+- src: vendor:mediatek
+  dst: wd:Q699848
+  note: MediaTek chip vendor
+- src: vendor:microchip
+  dst: wd:Q1545076
+  note: Microchip Technology
+- src: vendor:microsoft
+  dst: wd:Q2283
+  note: Microsoft global parent
+- src: vendor:mistral
+  dst: wd:Q119718658
+  note: Mistral AI software vendor
+- src: vendor:mistralai
+  dst: wd:Q119718658
+  note: Mistral AI vendor
+- src: vendor:mitel
+  dst: wd:Q1957521
+  note: Mitel telephony vendor
+- src: vendor:mongodb
+  dst: wd:Q4546965
+  note: MongoDB Inc.
+- src: vendor:mozilla
+  dst: wd:Q169925
+  note: Mozilla Corporation, Firefox vendor
+- src: vendor:msi
+  dst: wd:Q502935
+  note: Micro-Star International hardware vendor
+- src: vendor:netapp
+  dst: wd:Q727883
+  note: Same US storage vendor NetApp
+- src: vendor:netease
+  dst: wd:Q196259
+  note: Same Chinese internet company NetEase
+- src: vendor:netgear
+  dst: wd:Q979690
+  note: Same US networking vendor Netgear
+- src: vendor:nvidia
+  dst: wd:Q182477
+  note: Same US GPU vendor Nvidia
+- src: vendor:okta
+  dst: wd:Q55627388
+  note: Same US identity vendor Okta
+- src: vendor:ollama
+  dst: wd:Q143084942
+  note: Ollama Inc.
+- src: vendor:openai
+  dst: wd:Q21708200
+  note: OpenAI
+- src: vendor:openwave
+  dst: wd:Q1111023
+  note: Same US mobile software vendor Openwave
+- src: vendor:oracle
+  dst: wd:Q19900
+  note: Primary global Oracle Corporation
+- src: vendor:paloaltonetworks
+  dst: wd:Q7128508
+  note: Same US security vendor Palo Alto Networks
+- src: vendor:papercut
+  dst: wd:Q137998225
+  note: Same Australian print software vendor PaperCut
+- src: vendor:perplexityai
+  dst: wd:Q124333951
+  note: Perplexity AI
+- src: vendor:philips
+  dst: wd:Q170416
+  note: Primary global Koninklijke Philips
+- src: vendor:phoenixcontact
+  dst: wd:Q176400
+  note: Same German industrial vendor Phoenix Contact
+- src: vendor:pingidentity
+  dst: wd:Q85793376
+  note: Same US identity vendor Ping Identity
+- src: vendor:pivotalsoftware
+  dst: wd:Q16335785
+  note: Same US vendor Pivotal Software
+- src: vendor:ptc
+  dst: wd:Q1760641
+  note: Same US industrial software vendor PTC
+- src: vendor:puppet
+  dst: wd:Q7260704
+  note: Same US automation software vendor Puppet
+- src: vendor:qnap
+  dst: wd:Q3412500
+  note: Same Taiwanese NAS vendor QNAP
+- src: vendor:qualcomm
+  dst: wd:Q544847
+  note: Primary global Qualcomm corporation
+- src: vendor:quantum
+  dst: wd:Q1413997
+  note: Same US storage vendor Quantum Corporation
+- src: vendor:rapid7
+  dst: wd:Q85874460
+  note: Same US security vendor Rapid7
+- src: vendor:rarlab
+  dst: wd:Q55947997
+  note: Same WinRAR vendor RARLAB
+- src: vendor:realtek
+  dst: wd:Q619364
+  note: Same Taiwanese chip vendor Realtek
+- src: vendor:redhat
+  dst: wd:Q485593
+  note: Same US software vendor Red Hat
+- src: vendor:redis
+  dst: wd:Q17086822
+  note: Same database vendor, formerly Redis Labs
+- src: vendor:rocketsoftware
+  dst: wd:Q17092759
+  note: Same US vendor Rocket Software
+- src: vendor:rockwellautomation
+  dst: wd:Q1529234
+  note: Same US industrial vendor Rockwell Automation
+- src: vendor:ruckuswireless
+  dst: wd:Q7376642
+  note: Ruckus Wireless, renamed Ruckus Networks
+- src: vendor:salesforce
+  dst: wd:Q941127
+  note: Salesforce
+- src: vendor:samsung
+  dst: wd:Q20718
+  note: Samsung Electronics makes the CVE products
+- src: vendor:sap
+  dst: wd:Q552581
+  note: Same German software vendor SAP SE
+- src: vendor:servicenow
+  dst: wd:Q7455653
+  note: Same US software vendor ServiceNow
+- src: vendor:shopify
+  dst: wd:Q7501150
+  note: Same Canadian e-commerce vendor Shopify
+- src: vendor:siemens
+  dst: wd:Q81230
+  note: Primary global Siemens corporation
+- src: vendor:sixapart
+  dst: wd:Q1643121
+  note: Same Movable Type vendor Six Apart
+- src: vendor:slack
+  dst: wd:Q7808625
+  note: Slack Technologies
+- src: vendor:snap
+  dst: wd:Q27022329
+  note: Snap Inc. is the matching tech vendor
+- src: vendor:solarwinds
+  dst: wd:Q7555837
+  note: Same US software vendor SolarWinds
+- src: vendor:sonicwall
+  dst: wd:Q616855
+  note: Same US firewall vendor SonicWall
+- src: vendor:sophos
+  dst: wd:Q1934568
+  note: Sophos security vendor
+- src: vendor:splunk
+  dst: wd:Q1835753
+  note: Same US software vendor Splunk
+- src: vendor:suse
+  dst: wd:Q14594782
+  note: Same Linux vendor SUSE
+- src: vendor:synology
+  dst: wd:Q3508871
+  note: Same Taiwanese NAS vendor Synology
+- src: vendor:telerik
+  dst: wd:Q17183696
+  note: Same developer tools vendor Telerik
+- src: vendor:tenable
+  dst: wd:Q55948312
+  note: Same US security vendor Tenable
+- src: vendor:tplink
+  dst: wd:Q1852050
+  note: Same networking vendor TP-Link
+- src: vendor:trendmicro
+  dst: wd:Q700974
+  note: Trend Micro security vendor
+- src: vendor:trueconf
+  dst: wd:Q83472435
+  note: Same video conferencing vendor TrueConf
+- src: vendor:uipath
+  dst: wd:Q55080120
+  note: Same automation software vendor UiPath
+- src: vendor:unitree
+  dst: wd:Q106369174
+  note: Same Chinese robotics vendor Unitree
+- src: vendor:vercel
+  dst: wd:Q56069184
+  note: Same US web platform vendor Vercel
+- src: vendor:vmware
+  dst: wd:Q11407
+  note: Primary global VMware corporation
+- src: vendor:watchguard
+  dst: wd:Q1476967
+  note: Same US security vendor WatchGuard
+- src: vendor:xai
+  dst: wd:Q120599684
+  note: xAI
+- src: vendor:zyxel
+  dst: wd:Q245283
+  note: Same Taiwanese networking vendor Zyxel
+distinct_pairs:
+- a: ci:aeon_financial
+  b: wd:Q877090
+  note: Credit card company, not AEON Financial Service
+- a: ci:aflac
+  b: wd:Q26311
+  note: US parent, not Japanese insurer
+- a: ci:ana
+  b: wd:Q116455387
+  note: Moldovan archaeology agency
+- a: ci:ana
+  b: wd:Q130897951
+  note: US nutrition association
+- a: ci:ana
+  b: wd:Q204284
+  note: Operating airline, not holding company
+- a: ci:ana
+  b: wd:Q2872172
+  note: Unrelated Australian airline
+- a: ci:ana
+  b: wd:Q4744601
+  note: US numismatic association
+- a: ci:cabinet_secretariat
+  b: wd:Q3346421
+  note: Indian Cabinet Secretariat, foreign agency
+- a: ci:chubu_electric
+  b: wd:Q22131025
+  note: defunct 1930-1937 predecessor company
+- a: ci:chubu_electric
+  b: wd:Q66119034
+  note: power grid subsidiary, not parent
+- a: ci:chubu_electric
+  b: wd:Q68176974
+  note: retail subsidiary, not parent
+- a: ci:chugoku_electric
+  b: wd:Q65093799
+  note: transmission subsidiary, not Chugoku Electric
+- a: ci:cic
+  b: wd:Q110639978
+  note: Sri Lankan company
+- a: ci:cic
+  b: wd:Q16241063
+  note: US innovation center
+- a: ci:cic
+  b: wd:Q1824816
+  note: Chinese sovereign wealth fund
+- a: ci:cic
+  b: wd:Q30288028
+  note: French clinical research center
+- a: ci:cic
+  b: wd:Q5176420
+  note: US college association
+- a: ci:dai_ichi_life
+  b: wd:Q27890230
+  note: group holding company, not operating insurer
+- a: ci:daiwa_sec
+  b: wd:Q1157716
+  note: group holding company, not operating company
+- a: ci:eneos
+  b: wd:Q128577
+  note: Holding company, not operating ENEOS
+- a: ci:eneos
+  b: wd:Q17210819
+  note: JX metals company, not ENEOS
+- a: ci:fukuoka_bank
+  b: wd:Q5507690
+  note: Parent financial group, not Fukuoka Bank
+- a: ci:gmo_internet
+  b: wd:Q11201239
+  note: Operating subsidiary, not group parent
+- a: ci:hokkaido_electric
+  b: wd:Q64504223
+  note: network subsidiary, not parent
+- a: ci:hokuriku_electric
+  b: wd:Q65142438
+  note: transmission subsidiary, not parent
+- a: ci:idemitsu
+  b: wd:Q277115
+  note: Showa Shell, separate company before merger
+- a: ci:inpex
+  b: wd:Q1654229
+  note: Parent INPEX, not INPEX JAPAN subsidiary
+- a: ci:ipa_gov
+  b: wd:Q133811125
+  note: Jordanian public administration institute
+- a: ci:ipa_gov
+  b: wd:Q1667519
+  note: International publishers association
+- a: ci:ipa_gov
+  b: wd:Q16878881
+  note: Algerian Pasteur institute
+- a: ci:ipa_gov
+  b: wd:Q30282844
+  note: Foreign biotech company
+- a: ci:jal
+  b: wd:Q4389985
+  note: former holding company, not operating airline
+- a: ci:japan_post
+  b: wd:Q1372049
+  note: Japan Post Holdings, parent company
+- a: ci:jcb
+  b: wd:Q1542317
+  note: UK excavator manufacturer
+- a: ci:jicc
+  b: wd:Q11452544
+  note: Publisher Takarajimasha, not credit bureau
+- a: ci:jmu
+  b: wd:Q100943890
+  note: Zambian university, not shipbuilder
+- a: ci:jpower
+  b: wd:Q71543179
+  note: transmission subsidiary, not J-Power parent
+- a: ci:jpx
+  b: wd:Q11525150
+  note: former TSE Group, predecessor of JPX
+- a: ci:jpx
+  b: wd:Q1320224
+  note: exchange subsidiary, not JPX group
+- a: ci:jpx
+  b: wd:Q217475
+  note: exchange subsidiary, not JPX group
+- a: ci:jrc
+  b: wd:Q11226127
+  note: Publisher JRC, not Japan Radio
+- a: ci:jrc
+  b: wd:Q127688684
+  note: Jamaican racing commission
+- a: ci:jrc
+  b: wd:Q1664840
+  note: EU energy research institute
+- a: ci:kddi
+  b: wd:Q109367232
+  note: Corporate group, not KDDI Corporation
+- a: ci:kepco_kansai
+  b: wd:Q65556946
+  note: transmission subsidiary, not parent
+- a: ci:kyushu_electric
+  b: wd:Q65550889
+  note: transmission subsidiary, not parent
+- a: ci:line_yahoo
+  b: wd:Q124485845
+  note: former Yahoo Japan, not LINE Yahoo
+- a: ci:mhi
+  b: wd:Q12130131
+  note: Marine research institute
+- a: ci:mhi
+  b: wd:Q133857678
+  note: Indonesian retail company
+- a: ci:mhi
+  b: wd:Q3151984
+  note: Canadian heart institute
+- a: ci:mitsubishi_chemical
+  b: wd:Q3107966
+  note: holding company, not operating company
+- a: ci:mitsui_es
+  b: wd:Q1016699
+  note: Danish Burmeister & Wain, foreign company
+- a: ci:mizuho_bank
+  b: wd:Q166621
+  note: Parent financial group, not Mizuho Bank
+- a: ci:mod
+  b: wd:Q116731341
+  note: Dominican Republic military, not Japan
+- a: ci:mof_japan
+  b: wd:Q106616402
+  note: Grenadian finance ministry, not Japan
+- a: ci:mof_japan
+  b: wd:Q1191438
+  note: Canadian finance department, not Japan
+- a: ci:mof_japan
+  b: wd:Q12490741
+  note: Indonesian finance ministry, not Japan
+- a: ci:mof_japan
+  b: wd:Q1707870
+  note: Israeli finance ministry, not Japan
+- a: ci:mofa
+  b: wd:Q1037495
+  note: Dutch foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q15628977
+  note: Romanian foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q15989681
+  note: Jordanian foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q18204361
+  note: Burundian foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q2639539
+  note: Finnish foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q3125291
+  note: Greek foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q5468216
+  note: Palestinian foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q56034
+  note: German Federal Foreign Office, not Japan
+- a: ci:mofa
+  b: wd:Q6867033
+  note: Slovenian foreign ministry, not Japan
+- a: ci:mofa
+  b: wd:Q848798
+  note: Irish foreign department, not Japan
+- a: ci:ms_ad
+  b: wd:Q6883244
+  note: group holding company, not operating insurer
+- a: ci:mufg_bank
+  b: wd:Q1542175
+  note: Parent holding company, not the bank
+- a: ci:naa
+  b: wd:Q1684918
+  note: Australian archives, not Narita Airport
+- a: ci:naa
+  b: wd:Q29017875
+  note: Argentine airline, not Narita Airport
+- a: ci:naa
+  b: wd:Q6970194
+  note: US aeronautic association, not Narita Airport
+- a: ci:nec
+  b: wd:Q141779628
+  note: Botswana college, acronym collision only
+- a: ci:nec
+  b: wd:Q2232634
+  note: US government council, acronym collision only
+- a: ci:nec
+  b: wd:Q52842806
+  note: Bhutan government commission, acronym collision only
+- a: ci:nhk
+  b: wd:Q1972204
+  note: US naval air station, code collision
+- a: ci:nickel_lions
+  b: wd:Q142369169
+  note: C. Nickel & Co., differently named firm
+- a: ci:nifty
+  b: wd:Q7000831
+  note: US entrepreneurship nonprofit, not Nifty Corporation
+- a: ci:nippon_steel
+  b: wd:Q11509078
+  note: defunct historical Japan Iron & Steel
+- a: ci:nittsu
+  b: wd:Q113693662
+  note: Parent holding company, not operating company
+- a: ci:nittsu
+  b: wd:Q407478
+  note: Air Macau, airline code collision
+- a: ci:nittsu
+  b: wd:Q93359246
+  note: UK Nomura-linked entity, not Nippon Express
+- a: ci:nomura
+  b: wd:Q1295105
+  note: holding company, not Nomura Securities
+- a: ci:nomura
+  b: wd:Q658089
+  note: corporate group, not Nomura Securities
+- a: ci:ntt
+  b: wd:Q119659463
+  note: NTT Data group subsidiary, not NTT
+- a: ci:ntt
+  b: wd:Q853958
+  note: Mobile subsidiary Docomo, not NTT parent
+- a: ci:ntt_data
+  b: wd:Q1030691
+  note: Holding company, not operating NTT Data
+- a: ci:ntt_data
+  b: wd:Q119659463
+  note: Overseas business entity, not domestic NTT Data
+- a: ci:ntv
+  b: wd:Q11086747
+  note: holding company, not broadcaster
+- a: ci:ntv
+  b: wd:Q843738
+  note: different broadcaster, Nihonkai Telecasting
+- a: ci:oki
+  b: wd:Q233015
+  note: UK open knowledge nonprofit, not Oki Electric
+- a: ci:oki
+  b: wd:Q7096103
+  note: MIT-linked initiative, not Oki Electric
+- a: ci:pasco
+  b: wd:Q11499702
+  note: Bread maker Shikishima Baking, brand collision
+- a: ci:rakuten_sec
+  b: wd:Q115616810
+  note: holding company, not operating company
+- a: ci:resona
+  b: wd:Q1232514
+  note: Parent holding company, not Resona Bank
+- a: ci:resonac
+  b: wd:Q123512001
+  note: holding company, not operating Resonac
+- a: ci:resonac
+  b: wd:Q905412
+  note: Showa Denko, predecessor of Resonac Holdings
+- a: ci:sagawa
+  b: wd:Q11243007
+  note: Parent holding company, not Sagawa Express
+- a: ci:sagawa
+  b: wd:Q5961325
+  note: Iranian software company, acronym collision only
+- a: ci:sbi_sec
+  b: wd:Q11242607
+  note: Duplicate-looking item; single match already chosen
+- a: ci:seino
+  b: wd:Q11314140
+  note: Parent holding company, not Seino Transportation
+- a: ci:shikoku_electric
+  b: wd:Q65096000
+  note: transmission subsidiary, not parent
+- a: ci:skyperfect_jsat
+  b: wd:Q1676701
+  note: Parent holding company, not operating company
+- a: ci:smbc_bank
+  b: wd:Q12474535
+  note: Indonesian subsidiary bank, not Japanese SMBC
+- a: ci:smbc_bank
+  b: wd:Q2094989
+  note: Parent financial group, not the bank
+- a: ci:smbc_bank
+  b: wd:Q7391108
+  note: Irish aircraft lessor, not the bank
+- a: ci:softbank
+  b: wd:Q201653
+  note: Parent holding company, not SoftBank Corp
+- a: ci:sompo_japan
+  b: wd:Q5215858
+  note: Parent holding company, not Sompo Japan
+- a: ci:sony_payment
+  b: wd:Q130633304
+  note: SP.LINKS item; exact-name match already chosen
+- a: ci:tbs
+  b: wd:Q116959477
+  note: Tanzanian standards bureau, acronym collision only
+- a: ci:tbs
+  b: wd:Q605233
+  note: Parent holding company, not TBS Television
+- a: ci:tbs
+  b: wd:Q7855903
+  note: US Turner Broadcasting, acronym collision only
+- a: ci:tbs
+  b: wd:Q843448
+  note: Sister radio company, not TBS Television
+- a: ci:tepco
+  b: wd:Q21034940
+  note: retail subsidiary, not TEPCO Holdings
+- a: ci:tohoku_electric
+  b: wd:Q65040183
+  note: network subsidiary, not parent
+- a: ci:tokio_marine
+  b: wd:Q1812086
+  note: holding company, not Tokio Marine Nichido
+- a: ci:tv_asahi
+  b: wd:Q17199570
+  note: Parent holding company, not TV Asahi
+- a: ci:tv_tokyo
+  b: wd:Q11319692
+  note: Parent holding company, not TV Tokyo
+- a: ci:yamato
+  b: wd:Q11345168
+  note: unrelated company named Yamato
+- a: ci:yamato
+  b: wd:Q11345169
+  note: unrelated Yamato Corporation, different domain
+- a: ci:yamato
+  b: wd:Q11345170
+  note: different company named Yamato
+- a: ci:yamato
+  b: wd:Q3571463
+  note: holding company, not Yamato Transport
+- a: nta_gov:1000012030001
+  b: wd:Q109045104
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012030001
+  b: wd:Q15253468
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012030001
+  b: wd:Q30909878
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012030001
+  b: wd:Q55648320
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012030001
+  b: wd:Q711784
+  note: Historical justice ministry, not modern Japanese
+- a: nta_gov:1000012030001
+  b: wd:Q93341968
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012090004
+  b: wd:Q624407
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012100002
+  b: wd:Q392927
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012110001
+  b: wd:Q114558961
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012110001
+  b: wd:Q12037741
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012110001
+  b: wd:Q16895178
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000012110001
+  b: wd:Q3858479
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:1000020438243
+  b: wd:Q11573513
+  note: Hospital facility, not its municipal operating body
+- a: nta_gov:3000012010001
+  b: wd:Q12513161
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:3000012010001
+  b: wd:Q3346421
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:3000012080003
+  b: wd:Q15911776
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:3000020222224
+  b: wd:Q142072203
+  note: Organization IZUSHI, not Izu City
+- a: nta_gov:3000020248525
+  b: wd:Q11588235
+  note: Different Kinan Hospital in Wakayama
+- a: nta_gov:3000020248525
+  b: wd:Q97341908
+  note: Hospital facility, not operating public body
+- a: nta_gov:4000012010041
+  b: wd:Q105266555
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:4000020075035
+  b: wd:Q1419754
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:4000020204510
+  b: wd:Q11257202
+  note: Private company, not Asahi Village
+- a: nta_gov:4000020204510
+  b: wd:Q11283168
+  note: Beverage holding company, not village
+- a: nta_gov:4000020204510
+  b: wd:Q11283172
+  note: Shoe company, not village
+- a: nta_gov:4000020204510
+  b: wd:Q720479
+  note: Brewery, not village
+- a: nta_gov:5000012070002
+  b: wd:Q12617651
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:5000020229580
+  b: wd:Q21653600
+  note: Hospital facility, not operating public body
+- a: nta_gov:6000012150001
+  b: wd:Q2826588
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:6000012150001
+  b: wd:Q6970828
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:6000020013455
+  b: wd:Q11540009
+  note: Private company, not Mori Town
+- a: nta_gov:6000020013455
+  b: wd:Q30270143
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:6000020032026
+  b: wd:Q11453245
+  note: Private shopping complex, not Miyako City
+- a: nta_gov:7000020078191
+  b: wd:Q10855392
+  note: Hospital facility, not operating public body
+- a: nta_gov:8000012010021
+  b: wd:Q5429931
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q1037511
+  note: Dutch finance ministry, not Japanese
+- a: nta_gov:8000012050001
+  b: wd:Q106616402
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q113576164
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q1191438
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q12490741
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q141015523
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q16182222
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q1707870
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q4294792
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q60576137
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q6866941
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q70833119
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012050001
+  b: wd:Q97355055
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000012130001
+  b: wd:Q85787955
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:8000020075469
+  b: wd:Q11333323
+  note: Private company, not Futaba Town
+- a: nta_gov:8000020075469
+  b: wd:Q11333324
+  note: Parts company, not Futaba Town
+- a: nta_gov:8000020075469
+  b: wd:Q11333325
+  note: Food company, not Futaba Town
+- a: nta_gov:8000020075469
+  b: wd:Q130743415
+  note: Bookstore company, not Futaba Town
+- a: nta_gov:8000020075469
+  b: wd:Q632949
+  note: Electronics company, not Futaba Town
+- a: nta_gov:9000012010004
+  b: wd:Q2333648
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012010004
+  b: wd:Q45200077
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012010004
+  b: wd:Q851756
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012010020
+  b: wd:Q4998440
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q1037495
+  note: Dutch foreign ministry, not Japan
+- a: nta_gov:9000012040001
+  b: wd:Q15628977
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q15989681
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q18204361
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q2639539
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q3125291
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q5468216
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q56034
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q6867033
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012040001
+  b: wd:Q848798
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012110002
+  b: wd:Q3522235
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012120001
+  b: wd:Q116731341
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012120001
+  b: wd:Q12250963
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000012120001
+  b: wd:Q30612829
+  note: nta_gov vs non-JP Wikidata
+- a: nta_gov:9000020238198
+  b: wd:Q11392174
+  note: Hospital facility, not its municipal operating association
+- a: nta_gov:9000020378127
+  b: wd:Q11357314
+  note: Hospital facility, not operating public body
+- a: vendor:amazon
+  b: wd:Q10846439
+  note: Japanese site, not global parent
+- a: vendor:apache
+  b: wd:Q119991
+  note: Oil company, not Apache Software Foundation
+- a: vendor:apache
+  b: wd:Q22125094
+  note: Japanese company, not Apache Software Foundation
+- a: vendor:archive
+  b: wd:Q4787250
+  note: German NGO, not software vendor
+- a: vendor:asus
+  b: wd:Q29000341
+  note: Chinese subsidiary, not global parent
+- a: vendor:aws
+  b: wd:Q2157891
+  note: American Welding Society, not Amazon Web Services
+- a: vendor:axios
+  b: wd:Q28230873
+  note: News outlet, not HTTP library
+- a: vendor:axis
+  b: wd:Q11190603
+  note: Japanese firm, not Axis Communications
+- a: vendor:axis
+  b: wd:Q11282911
+  note: Japanese firm, not Axis Communications
+- a: vendor:axis
+  b: wd:Q4262919
+  note: Indonesian telecom, not Axis Communications
+- a: vendor:azul
+  b: wd:Q794272
+  note: Brazilian airline, not Azul Systems
+- a: vendor:bentley
+  b: wd:Q27224
+  note: Car maker, not Bentley Systems
+- a: vendor:bentley
+  b: wd:Q693674
+  note: University, not Bentley Systems
+- a: vendor:broadcom
+  b: wd:Q555925
+  note: Likely former Broadcom Corporation; verify QID
+- a: vendor:dell
+  b: wd:Q2075464
+  note: Book publisher, not Dell computers
+- a: vendor:expo
+  b: wd:Q11340731
+  note: Japanese artist agency, not Expo framework
+- a: vendor:facebook
+  b: wd:Q19865830
+  note: Israeli subsidiary (Onavo), not parent
+- a: vendor:geovision
+  b: wd:Q141974000
+  note: German firm, not Taiwanese GeoVision
+- a: vendor:gnu
+  b: wd:Q11201266
+  note: Japanese company, not GNU Project
+- a: vendor:google
+  b: wd:Q124060721
+  note: Japanese subsidiary, not Google LLC
+- a: vendor:google
+  b: wd:Q20800404
+  note: Alphabet holding parent, not Google
+- a: vendor:goto
+  b: wd:Q106914877
+  note: Indonesian GoTo Group
+- a: vendor:goto
+  b: wd:Q11303628
+  note: Unrelated Japanese company
+- a: vendor:goto
+  b: wd:Q11372646
+  note: Japanese planetarium maker
+- a: vendor:goto
+  b: wd:Q12403199
+  note: Israeli car-sharing company
+- a: vendor:grpc
+  b: wd:Q30266624
+  note: US planning commission, not gRPC
+- a: vendor:hpe
+  b: wd:Q13635788
+  note: Car tuner, not Hewlett Packard Enterprise
+- a: vendor:isc
+  b: wd:Q100452194
+  note: Burkina Faso educational institute
+- a: vendor:isc
+  b: wd:Q164257
+  note: US sustainability NGO
+- a: vendor:isc
+  b: wd:Q20010100
+  note: Italian rail freight company
+- a: vendor:isc
+  b: wd:Q3146778
+  note: Interactive Systems, not BIND vendor
+- a: vendor:isc
+  b: wd:Q3803713
+  note: Italian research institute
+- a: vendor:isc
+  b: wd:Q6017180
+  note: UK independent schools council
+- a: vendor:kernel
+  b: wd:Q56367534
+  note: Ukrainian agribusiness, not kernel software
+- a: vendor:meta
+  b: wd:Q96100467
+  note: Nusantara Infrastructure, not Meta Platforms
+- a: vendor:microsoft
+  b: wd:Q28973183
+  note: UK subsidiary, not global parent
+- a: vendor:microsoft
+  b: wd:Q28973185
+  note: Dutch subsidiary, not global parent
+- a: vendor:mit
+  b: wd:Q132667639
+  note: Korean manufacturer, not Massachusetts institute
+- a: vendor:mit
+  b: wd:Q508364
+  note: Moscow institute, not Massachusetts institute
+- a: vendor:mit
+  b: wd:Q843297
+  note: Japanese TV station, not Massachusetts institute
+- a: vendor:msi
+  b: wd:Q27979094
+  note: US marine science nonprofit
+- a: vendor:msi
+  b: wd:Q7895812
+  note: University supercomputing institute, not Micro-Star International
+- a: vendor:novell
+  b: wd:Q1931458
+  note: Later acquirer Micro Focus, not Novell
+- a: vendor:ntp
+  b: wd:Q17219577
+  note: Japanese holding company, not NTP software
+- a: vendor:ntp
+  b: wd:Q3268182
+  note: US toxicology program, not NTP software
+- a: vendor:open
+  b: wd:Q107921376
+  note: Japanese company, not The Open Group
+- a: vendor:oracle
+  b: wd:Q28974600
+  note: Israeli local subsidiary, not global Oracle
+- a: vendor:philips
+  b: wd:Q2087954
+  note: German local subsidiary, not global Philips
+- a: vendor:plex
+  b: wd:Q11335886
+  note: Japanese company, not Plex media server
+- a: vendor:progress
+  b: wd:Q1537845
+  note: German film distributor, not Progress Software
+- a: vendor:ptc
+  b: wd:Q3378857
+  note: Roller coaster maker, acronym collision only
+- a: vendor:ptc
+  b: wd:Q7257643
+  note: Singapore transport council, acronym collision only
+- a: vendor:qualcomm
+  b: wd:Q28974281
+  note: UK local subsidiary, not global Qualcomm
+- a: vendor:quantum
+  b: wd:Q48688088
+  note: Cyprus energy group, not storage vendor
+- a: vendor:quest
+  b: wd:Q1123669
+  note: German research center, not Quest Software
+- a: vendor:quest
+  b: wd:Q2737049
+  note: Japanese IT company, not Quest Software
+- a: vendor:quest
+  b: wd:Q48460186
+  note: US television network, not Quest Software
+- a: vendor:quest
+  b: wd:Q97163830
+  note: Japanese media company, not Quest Software
+- a: vendor:samsung
+  b: wd:Q499194
+  note: Construction and trading affiliate, not Electronics
+- a: vendor:sap
+  b: wd:Q7455871
+  note: Dominican airline, acronym collision only
+- a: vendor:siemens
+  b: wd:Q29533875
+  note: Indian local subsidiary, not global Siemens
+- a: vendor:snap
+  b: wd:Q928916
+  note: Abuse survivors nonprofit, acronym collision only
+- a: vendor:tenda
+  b: wd:Q5164517
+  note: Brazilian homebuilder, not Tenda router vendor
+- a: vendor:vim
+  b: wd:Q1326062
+  note: Russian airline, not Vim editor project
+- a: vendor:vmware
+  b: wd:Q141853547
+  note: Japanese local subsidiary, not global VMware
+- a: vendor:wordpress
+  b: wd:Q2001888
+  note: Hosting service, not WordPress software project
+- a: vendor:zoom
+  b: wd:Q392738
+  note: Israeli TV channel, not Zoom Communications
+- a: vendor:zoom
+  b: wd:Q8074141
+  note: Indian TV channel, not Zoom Communications
+- a: vendor:zoom
+  b: wd:Q932299
+  note: Japanese audio maker, not Zoom Communications

@@ -21,6 +21,7 @@ from typing import Any
 import yaml
 
 from src.cti.ci_operator_roster import load_operators
+from src.cti.vendors_vocab import load_vendors_vocab
 from src.kb.normalize import org_match_key
 from src.kb.store import DEFAULT_CURATED_LINKS_PATH
 
@@ -185,15 +186,24 @@ def reconcile_clusters_in_conn(
         elif eid.startswith(("nta_gov:", "vendor:")):
             other_by_key.setdefault(nk, set()).add(eid)
 
-    # Tier A jp_ci_operators も衝突検査に含める
-    ci_names: dict[str, str] = {}
+    # Tier A jp_ci_operators および vendors.yaml (curated_vendor) も衝突検査に含める
+    tier_a_names: dict[str, str] = {}
     for op in load_operators():
         cid = f"ci:{op.id}"
-        ci_names[cid] = op.canonical
+        tier_a_names[cid] = op.canonical
         for name in (op.canonical, *op.aliases):
             nk = org_match_key(name)
             if nk:
                 other_by_key.setdefault(nk, set()).add(cid)
+    vocab = load_vendors_vocab()
+    for vname in sorted(set(vocab.vendors) | set(vocab.ai_platforms)):
+        nk = org_match_key(vname)
+        if not nk:
+            continue
+        vid = f"vendor:{nk}"
+        if vid not in entities:
+            tier_a_names[vid] = vname
+            other_by_key.setdefault(nk, set()).add(vid)
 
     collisions: list[CollisionCandidate] = []
     seen_pairs: set[tuple[str, str]] = set()
@@ -204,7 +214,7 @@ def reconcile_clusters_in_conn(
         for s_id in sorted(src_ids):
             s_cluster = (
                 curated_map.get(s_id, s_id)
-                if s_id.startswith("ci:")
+                if s_id in tier_a_names
                 else entities[s_id]["cluster_id"]
             )
             for w_id in sorted(wd_ids):
@@ -217,7 +227,7 @@ def reconcile_clusters_in_conn(
                     continue
                 seen_pairs.add(pair)
                 s_name = (
-                    ci_names[s_id] if s_id.startswith("ci:") else entities[s_id]["canonical_name"]
+                    tier_a_names[s_id] if s_id in tier_a_names else entities[s_id]["canonical_name"]
                 )
                 w_rec = entities[w_id]
                 collisions.append(

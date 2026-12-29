@@ -198,8 +198,16 @@ def build_nvd_bundle(
                 "updated_at": ts,
             }
         )
+        seen_pkeys: set[tuple[str, str]] = set()
         for disp in sorted(prod_raw_names[(vkey, pkey)]):
             aliases.append((pkey, pid, disp, "canonical", "en", NVD_PRIORITY))
+            seen_pkeys.add((pkey, disp))
+        # ベンダー名 + 製品名 ("Ivanti Connect Secure" 等) での直接解決用別名を追加
+        v_disp = sorted(vendor_raw_names[vkey], key=lambda x: (-len(x), x))[0]
+        combined_raw = f"{v_disp} {canonical}"
+        combined_key = org_match_key(combined_raw)
+        if combined_key and (combined_key, combined_raw) not in seen_pkeys:
+            aliases.append((combined_key, pid, combined_raw, "canonical", "en", NVD_PRIORITY))
         relations.append((pid, "product_of", vid, "nvd_cpe", ts))
 
     return NvdBundle(
