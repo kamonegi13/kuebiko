@@ -728,6 +728,7 @@ tables:
     - src/storage/kb_schema.py::ensure_kb_schema
     - src/kb/wikidata_ingest.py::apply_wikidata_rows
     - src/kb/nvd_ingest.py::apply_nvd_rows
+    - src/kb/nta_ingest.py::apply_nta_gov_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src
@@ -747,6 +748,7 @@ tables:
     - src/storage/kb_schema.py::ensure_kb_schema
     - src/kb/wikidata_ingest.py::apply_wikidata_rows
     - src/kb/nvd_ingest.py::apply_nvd_rows
+    - src/kb/nta_ingest.py::apply_nta_gov_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src
@@ -784,6 +786,7 @@ tables:
     - src/storage/kb_schema.py::ensure_kb_schema
     - src/kb/wikidata_ingest.py::apply_wikidata_rows
     - src/kb/nvd_ingest.py::apply_nvd_rows
+    - src/kb/nta_ingest.py::apply_nta_gov_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src
