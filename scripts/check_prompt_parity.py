@@ -44,11 +44,14 @@ DEFAULT_TASK_RATIOS: dict[str, float] = {
 
 #: 既知の差分 (再学習まで許可する行の部分一致 -> 理由)。
 #: LM-10: judgment_rubric v3 の 7 行 (article_type 定義と event_date 例外 3 種) は
-#: V13 の腕 B4 判定または次回教師再構築まで許可する。
+#: V13 B4 不合格 (-6.5pt / -1.5pt, 盲検 A 15 vs B4 8) のため次回教師再構築まで版 3 維持。
 ALLOWED_MISSING: dict[str, tuple[tuple[str, str], ...]] = {
     "judgment_rubric": (
         ("例外", "LM-10: EVENT_DATE_SOURCE_RULE_ONLY=1 のためコードが出所を決定"),
-        ("article_type", "LM-10: 版 4 の適用は V13 (束 4-12) の結果で判断"),
+        (
+            "article_type",
+            "LM-10: V13 B4 不合格 (-6.5pt / 盲検 A 15 vs B4 8) のため版 3 維持・次期教師で統一",
+        ),
     ),
 }
 

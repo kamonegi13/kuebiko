@@ -132,7 +132,7 @@
 | LM-07 | 本番が通らない版の分岐の残り | LOW・M | LM-05、LM-06 |  | [models](models.md) (済: 6054367c, d53e5ab4, ae6b3586; 配備済 2026-12-28) |
 | LM-08 | 平たい地政学の再判定がほとんど何も救わない | MEDIUM・S | data DA-02 (影の記録の削除)、jobs JB-14 (段の削除) | 要 | [models](models.md) (済: c347e6f0; 配備済 2026-12-28, 2 日後観測) |
 | LM-09 | 判定モデルのファイルが、いま特徴を出すモデルと違うモデル向け | MEDIUM・M | M10、host の `scripts/prod_pause.sh` | 要 | [models](models.md) (済: 02607b35..ef08ad24; 配備済 2026-12-28, pair_judge_v3 は recall 不合格のため現行維持+期限 2027-01-31) |
-| LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) (検査済: ae8210a8; 版 4 保存は V13 B4 後) |
+| LM-10 | 本番の prompt と教師の入力の一致を見る仕組みが無い | LOW・S | なし | 要 | [models](models.md) (済: 検査 `ae8210a8`、V13 B4 600 呼出・30 件二重盲検不合格 [一致 -6.5pt / A 15 vs B4 8] により版 3 維持・許可リスト記録 2026-12-29) |
 | LM-11 | S 枠が学習していない step を受け持つ | LOW・S | なし |  | [models](models.md) (済: a5879f33) |
 | LM-12 | 例外の期限が効かない・文書とディスクが古い・上書きが印を通らない | LOW・S | M8 (spotlight の行は M8 の後が楽) | 要 | [models](models.md) (手順1-4済: 4d39e8ff, e39c2cfd, 590724b5; 手順5 Ollama 掃除は利用者待ち) |
 | LM-13 | 来歴を残す 1 か所が無い | MEDIUM・M | なし |  | [models](models.md) (済: 87dc4f9b, 9bcbd554, 2142cf73, d8e73552; 配備済 2026-12-28) |
