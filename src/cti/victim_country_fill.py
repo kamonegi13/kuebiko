@@ -27,9 +27,7 @@
    推論した行は履歴に入れない (循環強化の防止)。
 
 規則どうしが食い違えば何も埋めない。LLM が値を出していた行 (raw が空でない) には触れない。
-
-``VICTIM_COUNTRY_FILL``: ``shadow`` (既定、埋める値をログに出すだけ) / ``1`` / ``on`` で適用 /
-``0`` / ``off`` で無効。不明な値は off に倒す (fail-safe)。
+(注: ``VICTIM_COUNTRY_FILL`` は常時有効に確定済み — `config/runtime_flags.yaml` 参照)。
 """
 
 from __future__ import annotations

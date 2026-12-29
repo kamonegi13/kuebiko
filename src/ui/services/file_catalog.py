@@ -365,11 +365,6 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "アクター辞書",
         "脅威アクターの canonical + 別名辞書 (actor_normalizer / リコール層の基盤)",
     ),
-    "config/cti/actor_aliases.translated.yaml": FileInfo(
-        "CTI 辞書・語彙",
-        "アクター辞書 和訳",
-        "アクター辞書の説明文 和訳キャッシュ (MITRE 同期の LLM 和訳出力)",
-    ),
     "config/cti/malware_aliases.yaml": FileInfo(
         "CTI 辞書・語彙",
         "マルウェア別名辞書",

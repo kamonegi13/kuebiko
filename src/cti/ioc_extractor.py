@@ -52,11 +52,10 @@ _TECH_BASE_MAX = 1699
 
 
 def is_plausible_technique_id(tid: str) -> bool:
-    """ATT&CK technique ID (T####[.###]) が format + 現実的 base レンジを満たすか。"""
-    m = _TECH_ID_RE.fullmatch(tid.upper().strip())
-    if not m:
-        return False
-    return _TECH_BASE_MIN <= int(m.group(1)) <= _TECH_BASE_MAX
+    """ATT&CK technique ID (T####[.###]) を実カタログ優先で検証 (G-12 / KB-0-07)。"""
+    from src.cti.attack_catalog import is_valid_technique_id
+
+    return is_valid_technique_id(tid)
 
 
 # MITRE ATT&CK Group ID: G0016 等 (大文字小文字非区別)

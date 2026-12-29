@@ -611,3 +611,35 @@ def test_dot_one_domains_are_not_filenames() -> None:
     from src.cti.ioc_extractor import looks_like_filename
 
     assert not looks_like_filename("openai-backup.one")
+
+
+def test_revoked_attack_id_still_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """G-12 / H1: 実カタログ存在時は active + replaced_by 付き旧 ID を受理し未存在 ID を拒否。"""
+    from src.cti import attack_techniques
+    from src.cti.attack_techniques import TechniqueInfo
+    from src.cti.ioc_extractor import is_plausible_technique_id
+
+    fake_catalog = {
+        "T1078": TechniqueInfo(
+            technique_id="T1078",
+            name="Valid Accounts",
+            tactics=("defense-evasion",),
+            parent=None,
+        ),
+        "T1086": TechniqueInfo(
+            technique_id="T1086",
+            name="PowerShell",
+            tactics=("execution",),
+            parent=None,
+            replaced_by="T1059.001",
+        ),
+    }
+    monkeypatch.setattr(attack_techniques, "load_technique_catalog", lambda: fake_catalog)
+    assert is_plausible_technique_id("T1078") is True
+    assert is_plausible_technique_id("T1086") is True  # replaced_by 旧 ID も受理
+    assert is_plausible_technique_id("T1299") is False  # 範囲内でも実カタログに無い ID は拒否
+
+    # カタログ未取得時は範囲フォールバック
+    monkeypatch.setattr(attack_techniques, "load_technique_catalog", lambda: {})
+    assert is_plausible_technique_id("T1299") is True
+    assert is_plausible_technique_id("T9999") is False
