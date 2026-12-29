@@ -192,7 +192,7 @@
 | IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) |
 | IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) (影配備済: 4fa51a13, `EVENTNEWS_ISOLATED_MEMBER=shadow` 2026-12-28) |
 | IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (V12 軸除去完全合格 0/40 [κ=1.00] → `SUMMARY_TTP_AXIS_FILTER=shadow` 実装 `a6637021`、P6 不要) |
-| IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (手順1・3・4済: c671c5eb, 配備済 2026-12-27; 分割は 4-12) |
+| IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (済: 手順1・3・4 `c671c5eb` 配備済; V17 40組検証で英語 0/30・中国語 1/10 上限到達かつ分割でも 0/1 未解消のため手順 2 分割は不採用・保存拒否のみ維持 2026-12-29) |
 | IS-03 | 台帳の証拠評価が本文の先頭しか読まない | HIGH・M | replay　型: I4 | 要 | [inducement_steps](inducement_steps.md) (手順 1 `select_excerpt` 済: `3d7e1eb5` 2026-12-28; V02 再生実行中) |
 | IS-04 | triage・判断分類・PIR 判定の先頭切り | MEDIUM・S | IS-03　型: I4 |  | [inducement_steps](inducement_steps.md) |
 | IS-05 | 要約と題を字数で切って次の step へ渡す | MEDIUM・S | replay　型: I4、I5 |  | [inducement_steps](inducement_steps.md) (完了 `b76effc4`: V15 決定論合格分 `llm_digest,deep_dive_select,pair,detect_cluster_claim` + synthesis 題 200 字化、V15t 不合格の `event_kind` 除外 2026-12-28) |
