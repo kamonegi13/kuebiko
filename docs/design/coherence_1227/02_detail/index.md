@@ -187,7 +187,7 @@
 | IN-12 | 正規化が事実を変える | HIGH・S | CT-06 (a) (試験は CT-06 のコミットに入れる)。CT-01・CT-05 は各項目。型: I7 |  | [inducement](inducement.md) (試験済: f9a59d26) |
 | IN-13 | 台帳の教師が、支持の証拠を「中立」と付けている | MEDIUM・S | CT-07 (a)。S 枠の次の教師。型: I8 |  | [inducement](inducement.md) |
 | IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) (コード配備済: 70444467; 切替は V19 後) |
-| IN-15 | 見出しと要点が、自分の事実の行と矛盾しないかを問う (影) | MEDIUM・S | V20。`src/semantic_gates/`。型: 読み違い |  | [inducement](inducement.md) |
+| IN-15 | 見出しと要点が、自分の事実の行と矛盾しないかを問う (影) | MEDIUM・S | V20。`src/semantic_gates/`。型: 読み違い |  | [inducement](inducement.md) (済: V20 2,520 呼出で P1 24.5%/P2 18.4%/P3 10.2%・監査 7 件全腕 0/7 で未達、旗未作成・次期教師 27 へ 2026-12-29) |
 | IN-16 | 行に、出典の記事の日付を出す | MEDIUM・S | **CT-16 (出典の番号の直し)。先に直さないと誤った日付が出る**。型: I3 |  | [inducement](inducement.md) (完了 `5878c6ee`: V21 第 2 段 119/120 一致・120/120 日付一致合格、`citeDate.ts` + Public/Detail 実装・20/20 確認済 2026-12-28) |
 | IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) |
 | IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) (影配備済: 4fa51a13, `EVENTNEWS_ISOLATED_MEMBER=shadow` 2026-12-28) |
