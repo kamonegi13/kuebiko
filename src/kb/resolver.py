@@ -231,7 +231,7 @@ class KnowledgeResolver:
     def _nta_enabled(self) -> bool:
         if self._nta is None:
             return False
-        mode = env.flag("KB_NTA_FALLBACK", "0").strip().lower()
+        mode = env.flag("KB_NTA_FALLBACK", "1").strip().lower()
         return mode in ("1", "shadow")
 
     def resolve_org(

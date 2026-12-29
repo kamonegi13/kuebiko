@@ -866,24 +866,17 @@ def _fill_victim_country(
     *,
     article_id: str,
     feed_title: str = "",
-    country_dropped_by_gate: bool = False,
-) -> tuple[str | None, str | None, dict[str, object] | None]:
-    """LLM が被害国を出さなかった行を決定論の規則 (+ 任意で KB #1) で埋める。"""
+) -> tuple[str | None, str | None]:
+    """LLM が被害国を出さなかった行を決定論の規則で埋める。"""
     from src.cti.ingest_relevance import is_domestic_feed
     from src.cti.victim_country_fill import (
         INFERRED_RAW_PREFIX,
         get_org_history,
         infer_victim_country,
     )
-    from src.kb.flags import kb_victim_country_fill_mode
 
     if country_iso or country_raw:
-        return country_iso, country_raw, None
-    kb_res = None
-    if not country_dropped_by_gate and kb_victim_country_fill_mode() != "0":
-        from src.kb.resolver import get_default_resolver
-
-        kb_res = get_default_resolver()
+        return country_iso, country_raw
     fill = infer_victim_country(
         article_type=summary.article_type,
         category=summary.category,
@@ -892,24 +885,11 @@ def _fill_victim_country(
         summary=summary.summary or "",
         org_history=get_org_history(),
         is_domestic_feed=is_domestic_feed(feed_title),
-        victim_cities=[summary.victim_city] if summary.victim_city else [],
-        kb=kb_res,
     )
     if fill is None:
-        return country_iso, country_raw, None
+        return country_iso, country_raw
     _log.info("victim_country_fill", iso=fill.iso, rule=fill.rule, article_id=article_id)
-    prov: dict[str, object] | None = None
-    if fill.value_source:
-        prov = {
-            "consumer": "victim_country",
-            "field": "victim_country_iso",
-            "prev_value": country_iso,
-            "new_value": fill.iso,
-            "value_source": fill.value_source,
-            "kb_rule": fill.rule,
-            "snapshot_id": fill.snapshot_id,
-        }
-    return fill.iso, f"{INFERRED_RAW_PREFIX}{fill.rule}", prov
+    return fill.iso, f"{INFERRED_RAW_PREFIX}{fill.rule}"
 
 
 def _final_pmesii_axes(
@@ -1008,48 +988,29 @@ def _build_briefing(
     )
     sector_canonical, sector_raw = _taxonomy.normalize_sector(summary.victim_sector)
     country_iso, country_raw = _taxonomy.normalize_country(summary.victim_country)
-    # 被害国過剰付与の関門 (2026-10-10/11) + KB #1/#2 フォールバック (KB-2-02)
-    country_dropped = should_drop_victim_country(
+    # 被害国過剰付与の関門 (2026-10-10/11)
+    if should_drop_victim_country(
         summary.article_type,
         summary.victim_orgs or [],
         body_text=f"{body_text}\n{summary.summary or ''}",
         victim_country_iso=country_iso,
-    )
-    if country_dropped:
+    ):
         country_iso, country_raw = None, None
-    kb_provs: list[dict[str, object]] = []
     if extraction_failure_reason not in DENIED_REASONS:
-        country_iso, country_raw, _c_prov = _fill_victim_country(
+        country_iso, country_raw = _fill_victim_country(
             summary,
             article.title or "",
             country_iso,
             country_raw,
             article_id=article.id,
             feed_title=article.feed_title or "",
-            country_dropped_by_gate=country_dropped,
         )
-        if _c_prov is not None:
-            kb_provs.append(_c_prov)
     else:
         from src.pipeline.denied_body_grounding import fill_denied_victim_country
 
         country_iso, country_raw = fill_denied_victim_country(
             summary, article.title or "", body_text, country_iso, country_raw, article_id=article.id
         )
-    from src.kb.stage1_consumers import apply_kb_sector_fill_boundary
-
-    sector_canonical, sector_raw, _s_prov = apply_kb_sector_fill_boundary(
-        sector_canonical,
-        sector_raw,
-        article_type=summary.article_type,
-        category=summary.category,
-        victim_orgs=summary.victim_orgs or [],
-        article_id=article.id,
-    )
-    if _s_prov is not None:
-        kb_provs.append(_s_prov)
-    if kb_provs:
-        metadata["_kb_provenance"] = kb_provs
     # T 軸は廃止、I-infra は NISC 写像の決定論フロアで補強 (2026-07-16)
     merged_axes = _final_pmesii_axes(
         merged_axes,

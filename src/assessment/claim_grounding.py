@@ -21,10 +21,6 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from src.kb.resolver import KnowledgeResolver
 
 #: 固有名詞らしい語: 英数字の語で大文字か数字を含むもの (CVE-2026-1234・LockBit・APT29 等) と、
 #: 3 字以上のカタカナ語。一般語 (小文字だけの英単語) と漢字語は決定論では判定しない
@@ -171,28 +167,11 @@ def extract_terms(text: str) -> list[str]:
     return _terms(text)
 
 
-def check_grounding(
-    claim: str,
-    sources: GroundingSources,
-    *,
-    kb: KnowledgeResolver | None = None,
-) -> GroundingReport:
-    """claim の固有名詞を ``sources`` に照らし、違反 (本文に無い) と出典名だけの語に分ける。
-
-    消費者 #7 (`KB_GROUNDING_ALIASES`): `aliases_for` (同一クラスタ高信頼別名のみ、親子不可)
-    で漢字/略称⇔英字の同値性を許容する。
-    """
-    from src.kb.flags import emit_kb_shadow, kb_grounding_aliases_mode
-
+def check_grounding(claim: str, sources: GroundingSources) -> GroundingReport:
+    """claim の固有名詞を ``sources`` に照らし、違反 (本文に無い) と出典名だけの語に分ける。"""
     text_norm = _normalize(sources.text)
     attr_norm = _normalize(sources.attribution)
     sound_latin = _latin_words_by_sound(claim, sources.text)
-    kb_mode = kb_grounding_aliases_mode()
-    resolver = kb
-    if resolver is None and kb_mode != "0":
-        from src.kb.resolver import get_default_resolver
-
-        resolver = get_default_resolver()
 
     violations: list[str] = []
     attributions: list[str] = []
@@ -205,17 +184,5 @@ def check_grounding(
         if key in attr_norm:
             attributions.append(term)
             continue
-        if kb_mode != "0" and resolver is not None:
-            aliases = resolver.aliases_for(term)
-            alias_hit = any(
-                len(ak) >= _MIN_KATAKANA_CHARS and ak in text_norm
-                for a in aliases
-                if (ak := _normalize(a))
-            )
-            if alias_hit:
-                if kb_mode == "shadow":
-                    emit_kb_shadow("grounding_aliases", term=term)
-                else:
-                    continue
         violations.append(term)
     return GroundingReport(violations=tuple(violations), attributions=tuple(attributions))

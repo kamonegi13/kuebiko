@@ -407,12 +407,6 @@ def _persist_article_outcomes(
                 subject_actor_ids=subject_ids_val,
                 subject_actor_source=subject_source_val,
             )
-            if msg is not None and msg.metadata.get("_kb_provenance"):
-                from src.kb.stage1_consumers import persist_article_kb_provenance
-
-                persist_article_kb_provenance(
-                    dedup_repo, article_id, msg.metadata["_kb_provenance"]
-                )
             # 本文・linked_context・severity_axes の永続化
             if msg is not None:
                 body_raw = msg.metadata.get("_article_body")
@@ -660,19 +654,10 @@ def persisted_entities(
     raw_vorgs = meta.get("victim_orgs", []) or []
     victim_orgs: list[str] = []
     if art_type not in ("recap", "opinion", "advisory"):
-        from src.kb.stage1_consumers import resolver_for_vendor_filter
-
-        kb_vf = resolver_for_vendor_filter()
-        art_vendors = [str(x) for x in meta.get("affected_vendors", []) or []]
-        art_products = [str(x) for x in meta.get("affected_products", []) or []]
         seen_vorg: set[str] = set()
         for org in raw_vorgs:
             v = normalize_victim_org_display(str(org))
-            if not v or v.lower() in seen_vorg:
-                continue
-            if is_vendor_noise(
-                v, category, article_vendors=art_vendors, article_products=art_products, kb=kb_vf
-            ):
+            if not v or v.lower() in seen_vorg or is_vendor_noise(v, category):
                 continue
             seen_vorg.add(v.lower())
             victim_orgs.append(v)

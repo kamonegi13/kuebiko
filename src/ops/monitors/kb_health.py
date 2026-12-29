@@ -125,7 +125,7 @@ def check_kb_health(
                 )
             )
 
-    nta_flag = env.flag("KB_NTA_FALLBACK", "0").strip().lower()
+    nta_flag = env.flag("KB_NTA_FALLBACK", "1").strip().lower()
     if not _is_readonly() and nta_flag in ("1", "shadow") and not nta_path.exists():
         findings.append(
             Finding(

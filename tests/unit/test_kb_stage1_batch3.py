@@ -1,4 +1,4 @@
-"""Stage 1b 消費者 #8/#9/#10 配線・STIX 統一・local: 非漏えい・M-i 境界 DI テスト (KB-2-04)。"""
+"""Stage 1b 消費者 #9 (KB_GEO_ORG_HQ) / #10 (KB_STIX_CANONICAL_ORG) テスト。"""
 
 from __future__ import annotations
 
@@ -11,9 +11,10 @@ import pytest
 from src.cti.actor_normalizer import ActorAliasRegistry
 from src.cti.ci_operator_roster import OperatorDef
 from src.cti.geocoder import Geocoder, GeoPrecision
-from src.cti.ingest_relevance import ingest_relevance_hint
 from src.cti.stix.article import ArticleFacts, build_article_bundle
+from src.cti.stix.core import PRODUCER_ID
 from src.cti.stix.objects import victim_org_object
+from src.kb.collision import detect_local_subsidiary
 from src.kb.resolver import KnowledgeResolver
 from src.kb.stage1_consumers import append_kb_org_hq_points
 from src.kb.store import KBStore
@@ -46,21 +47,21 @@ def _build_resolver(tmp_path: Path) -> KnowledgeResolver:
                 ts,
             ),
             (
-                "wd:Q11463",
-                "wd:Q11463",
+                "wd:Q696061",
+                "wd:Q696061",
                 "organization",
-                "Adobe",
-                "アドビ",
-                "Adobe",
-                "US",
+                "Amadeus IT Group",
+                "アマデウスITグループ",
+                "Amadeus IT Group",
+                None,
                 "technology",
                 None,
-                37.33,
-                -121.89,
+                40.42,
+                -3.70,
                 0,
                 "wikidata",
                 40,
-                "Q11463",
+                "Q696061",
                 ts,
             ),
         ],
@@ -70,7 +71,7 @@ def _build_resolver(tmp_path: Path) -> KnowledgeResolver:
         [
             ("東京電力", "wd:Q333894", "東京電力", "label_ja", "ja", 40),
             ("tepco", "wd:Q333894", "TEPCO", "label_en", "en", 40),
-            ("adobe", "wd:Q11463", "Adobe", "label_en", "en", 40),
+            ("amadeusitgroup", "wd:Q696061", "Amadeus IT Group", "label_en", "en", 40),
         ],
     )
     con.execute(
@@ -98,54 +99,19 @@ def _build_resolver(tmp_path: Path) -> KnowledgeResolver:
     return KnowledgeResolver(store)
 
 
-def test_consumer8_ingest_jp_hint_and_boundary_di(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """消費者 #8: 英語フィード見出しの日本 CI 事業者を救済 + 境界 DI 非 None 確認。"""
-    kb = _build_resolver(tmp_path)
-    monkeypatch.setenv("KB_INGEST_JP_HINT", "0")
-    h_off = ingest_relevance_hint(
-        feed="BleepingComputer",
-        title="TEPCO discloses network intrusion",
-        summary_preview="Details emerging",
-        kb=kb,
-    )
-    assert "jp:kb_org" not in h_off.reasons
-
-    monkeypatch.setenv("KB_INGEST_JP_HINT", "1")
-    with patch("src.kb.resolver.get_default_resolver", return_value=kb) as mock_get:
-        h_on = ingest_relevance_hint(
-            feed="BleepingComputer",
-            title="TEPCO discloses network intrusion",
-            summary_preview="Details emerging",
-        )
-        assert mock_get.called
-        assert h_on.fired is True and "jp:kb_org" in h_on.reasons
-
-    # 海外企業は救済しない
-    h_us = ingest_relevance_hint(
-        feed="BleepingComputer",
-        title="Adobe discloses breach",
-        summary_preview="Customer data",
-        kb=kb,
-    )
-    assert "jp:kb_org" not in h_us.reasons
-
-
 def test_consumer9_geo_org_hq_points_and_country_guard(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """消費者 #9: KB_GEO_ORG_HQ=1 で未解決記事に ORG_HQ ピン付与、異国衝突・local: 除外。"""
+    """消費者 #9: KB_GEO_ORG_HQ=1 で未解決記事に ORG_HQ ピン付与、異国/国NULL/local: 除外。"""
     kb = _build_resolver(tmp_path)
     pt = Geocoder.org_from_kb("TEPCO", country_hint="JP", kb=kb)
     assert pt is not None and pt.precision == GeoPrecision.ORG_HQ
     assert pt.lat == pytest.approx(35.67)
-    # 異国ヒント (US なのに TEPCO=JP) は誤国プロット防止で None
+    # 異国ヒント・国 NULL エンティティは誤国プロット防止で None
     assert Geocoder.org_from_kb("TEPCO", country_hint="US", kb=kb) is None
+    assert Geocoder.org_from_kb("Amadeus IT Group", country_hint="HK", kb=kb) is None
 
-    # KB-V06 検出バグ回帰固定: "JP Morgan" が \bjp\b で JP 現地法人扱いされないこと
-    from src.kb.collision import detect_local_subsidiary
-
+    # KB-V06 検出バグ回帰固定: "JP Morgan" が JP 現地法人扱いされないこと
     assert detect_local_subsidiary("JP Morgan") == (False, None)
     assert detect_local_subsidiary("Google Japan") == (True, "JP")
 
@@ -185,7 +151,6 @@ def test_consumer10_stix_canonical_org_unifies_ja_en_and_blocks_local(
     assert ja_on["external_references"][0]["source_name"] == "wikidata"
     assert ja_on["external_references"][0]["external_id"] == "Q333894"
 
-    # M-i: build_article_bundle 境界が非 None kb を渡し、同一組織を 1 SDO に重複排除する
     facts = ArticleFacts(
         article_id="art-stix-1",
         title="TEPCO breach",
@@ -198,11 +163,9 @@ def test_consumer10_stix_canonical_org_unifies_ja_en_and_blocks_local(
     with patch("src.kb.resolver.get_default_resolver", return_value=kb) as mock_get:
         bundle = build_article_bundle(facts, reg)
         assert mock_get.called
-    from src.cti.stix.core import PRODUCER_ID
-
     identities = [
         o for o in bundle["objects"] if o["type"] == "identity" and o["id"] != PRODUCER_ID
     ]
     ids = [o["id"] for o in identities]
-    assert len(ids) == 2 and len(ids) == len(set(ids))  # 東京電力+TEPCO は 1 SDO に重複排除
+    assert len(ids) == 2 and len(ids) == len(set(ids))
     assert "local:" not in str(bundle)

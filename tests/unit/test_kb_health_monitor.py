@@ -45,8 +45,11 @@ def test_ensure_kb_schema_is_idempotent() -> None:
     assert expected <= tables
 
 
-def test_kb_health_clean_before_initial_ingest(tmp_path: Path) -> None:
-    """初回投入前 (kb_meta 0 行) は誤報を出さない。"""
+def test_kb_health_clean_before_initial_ingest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """初回投入前 (kb_meta 0 行・NTA 旗 0) は誤報を出さない。"""
+    monkeypatch.setenv("KB_NTA_FALLBACK", "0")
     repo = _repo(tmp_path)
     now = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
     findings = check_kb_health(repo, now, nta_path=tmp_path / "missing.sqlite")

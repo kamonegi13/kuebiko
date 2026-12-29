@@ -247,18 +247,13 @@ def build_detect_articles(
                     if nation:
                         counts[aid][f"actor_nation:{nation}"] += 1
                     counts[aid][KNOWN_ACTOR_KEY] += 1
-            from src.kb.stage1_consumers import restore_pre_kb_field_map
-
-            kb_prev_country = restore_pre_kb_field_map(conn, chunk, "victim_country_iso")
             for r in conn.execute(
                 "SELECT article_id, title, summary, importance, category, feed_title, feed_url, "  # noqa: S608
                 f"victim_country_iso, posted_channel FROM articles WHERE article_id IN ({ph})",
                 tuple(chunk),
             ).fetchall():
                 aid = str(r["article_id"])
-                eff_country = (
-                    kb_prev_country[aid] if aid in kb_prev_country else r["victim_country_iso"]
-                )
+                eff_country = r["victim_country_iso"]
                 out[aid] = DetectArticle(
                     article_id=aid,
                     title=str(r["title"] or ""),

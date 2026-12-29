@@ -23,7 +23,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import TYPE_CHECKING
 
 from src.cti.actor_normalizer import load_actor_aliases
 from src.cti.admin1_normalizer import JP_PREFECTURES
@@ -32,9 +31,6 @@ from src.cti.keyword_match import keyword_in_text
 from src.cti.nation_gazetteer import nations_in_text
 from src.cti.vocab_sets import WATCHED_NATIONS as WATCHED_NATIONS
 from src.logging_config import get_logger
-
-if TYPE_CHECKING:
-    from src.kb.resolver import KnowledgeResolver
 
 _log = get_logger(__name__)
 
@@ -112,60 +108,14 @@ def is_domestic_feed(feed_title: str) -> bool:
     return bool(feed_title) and feed_title in _jp_feed_names()
 
 
-_KB_CANDIDATE_EN_RE = re.compile(r"\b[A-Z][A-Za-z0-9&\-]{1,}(?:\s+[A-Z][A-Za-z0-9&\-]{1,}){0,3}\b")
-_KB_CANDIDATE_JA_RE = re.compile(r"[ァ-ヴー一-龥]{3,20}")
-
-
-def _kb_jp_org_reason(text: str, title: str, kb: KnowledgeResolver) -> str | None:
-    """消費者 #8: 英語/一般フィード見出しから高信頼 JP 企業・CI を救済 (KB_INGEST_JP_HINT)。"""
-    from src.kb.flags import emit_kb_shadow, kb_ingest_jp_hint_mode
-    from src.kb.models import ResolutionContext
-
-    mode = kb_ingest_jp_hint_mode()
-    if mode == "0":
-        return None
-    head = title or text[:200]
-    cands: list[str] = []
-    for m in _KB_CANDIDATE_EN_RE.finditer(head):
-        cands.append(m.group(0))
-    for m in _KB_CANDIDATE_JA_RE.finditer(head):
-        cands.append(m.group(0))
-    if not cands:
-        return None
-    has_sec = _SECURITY_CONTEXT.search(text) is not None
-    ctx = ResolutionContext(allow_local_override=True)
-    for cand in dict.fromkeys(cands):
-        res = kb.resolve_org(cand, ctx=ctx)
-        if (
-            res.kind == "entity"
-            and res.confidence == "high"
-            and res.entity is not None
-            and res.effective_country_iso == JAPAN_ISO
-            and (res.entity.is_critical_infra or has_sec)
-        ):
-            if mode == "shadow":
-                emit_kb_shadow("ingest_jp_hint", cluster_id=res.entity.cluster_id)
-                return None
-            return "jp:kb_org"
-    return None
-
-
-def _japan_reason(
-    text: str,
-    feed: str = "",
-    *,
-    title: str = "",
-    kb: KnowledgeResolver | None = None,
-) -> str | None:
-    """日本の手がかり (2026-10-08 に国内の地名・組織・媒体を追加 + 消費者 #8 KB 救済)。"""
+def _japan_reason(text: str, feed: str = "") -> str | None:
+    """日本の手がかり (2026-10-08 に国内の地名・組織・媒体を追加)。"""
     if JAPAN_ISO in nations_in_text(text):
         return "jp"
     if any(p in text for p in _PREFECTURES) or _JP_DOMESTIC.search(text):
         return "jp:domestic"
     if feed and feed in _jp_feed_names():
         return "jp:feed"
-    if kb is not None:
-        return _kb_jp_org_reason(text, title or text[:200], kb)
     return None
 
 
@@ -315,7 +265,6 @@ def ingest_relevance_hint(
     feed: str,
     title: str,
     summary_preview: str,
-    kb: KnowledgeResolver | None = None,
 ) -> RelevanceHint:
     """タイトル + 概要から関連性ヒントを判定する (title+preview のみ、本文は見ない)。
 
@@ -325,15 +274,7 @@ def ingest_relevance_hint(
     text = f"{title}\n{summary_preview}"
     reasons: list[str] = []
 
-    resolver = kb
-    if resolver is None:
-        from src.kb.flags import kb_ingest_jp_hint_mode
-
-        if kb_ingest_jp_hint_mode() != "0":
-            from src.kb.resolver import get_default_resolver
-
-            resolver = get_default_resolver()
-    jp = _japan_reason(text, feed, title=title, kb=resolver)
+    jp = _japan_reason(text, feed)
     if jp:
         reasons.append(jp)
     reasons.extend(_watched_nation_reasons(text))

@@ -843,32 +843,12 @@ flags:
   decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
   doc: コード (src/prompts/registry.py)
 - name: KB_GEO_ORG_HQ
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による脅威地図 ORG_HQ 補完 (KB-V06 評価後に 1 判定)
-  doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
-  evidence_source: replay_prereg:kb_v06_map_ingest_stix
-  judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V06'
-- name: KB_GROUNDING_ALIASES
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による根拠照合・翻訳の別名同値化 (KB-V05 評価後に 1 判定)
-  doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
-  evidence_source: replay_prereg:kb_v05_filters_grounding
-  judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V05'
-- name: KB_INGEST_JP_HINT
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による英語フィード国内組織取り込み救済 (KB-V06 評価後に 1 判定)
+  state: final
+  decide_by: '2026-12-30'
+  decision: 'Stage 1 KB による脅威地図 ORG_HQ 補完 (KB-V06 合格: 誤国 0/60・応答 -7.89%・+201 ピン)'
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v06_map_ingest_stix
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V06'
@@ -877,28 +857,28 @@ flags:
   prod_expected: '0'
   values: 0|shadow|1
   state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による日本根拠判定統一 (KB-V03 評価後に 1 判定、KB-0-06 では既定 0 で出力不変)
+  decide_by: '2027-01-05'
+  decision: Stage 1 KB による日本根拠判定統一 (KB-V03 中台漢字偽陽性 74->0 合格、12/31 coherence_1227 観測締め後に有効化)
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v03_japan_evidence
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V03'
 - name: KB_NTA_FALLBACK
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Cold NTA SQLite による日本法人 country_only フォールバック (KB-V01 評価後に 1 判定)
+  state: final
+  decide_by: '2026-12-30'
+  decision: 'Cold NTA SQLite による日本法人 country_only フォールバック (KB-V01r2 合格: 60/60=100%・0.011ms)'
   doc: docs/design/local_kb_world_knowledge/03_detail_schema_and_ingest.md
-  evidence_source: replay_prereg:kb_v01_resolver
+  evidence_source: replay_prereg:kb_v01_r2_resolver
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V01'
 - name: KB_ORG_ALIAS_MERGE
   code_default: '0'
   prod_expected: '0'
   values: 0|shadow|1
   state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による組織別名・親子統合 (KB-V04 評価後に 1 判定、12/31 V23 観測締め後)
+  decide_by: '2027-01-05'
+  decision: 'Stage 1 KB による組織別名・親子統合 (KB-V04 合格: T1 96.6%・T2 95.0%・T3 0/50163、12/31 V23 観測締め後に有効化)'
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v04_org_alias_merge
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V04'
@@ -913,55 +893,25 @@ flags:
   evidence_source: replay_prereg:kb_v07m_fact_card
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V07m'
 - name: KB_STIX_CANONICAL_ORG
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による STIX 2.1 被害組織 UUID 統一と公開 QID 付与 (KB-V06b 評価後に 1 判定)
+  state: final
+  decide_by: '2026-12-30'
+  decision: 'Stage 1 KB による STIX 2.1 被害組織 UUID 統一と公開 QID 付与 (KB-V06b 合格: 違反 0・漏えい 0・意図外変化 0)'
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v06_map_ingest_stix
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V06'
-- name: KB_VENDOR_NOISE_FILTER
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による記事内 CVE/製品ベンダーの victim_org ノイズ除去 (KB-V05 評価後に 1 判定)
-  doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
-  evidence_source: replay_prereg:kb_v05_filters_grounding
-  judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V05'
-- name: KB_VICTIM_COUNTRY_FILL
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による被害国フォールバック補完 (KB-V02 評価後に 1 判定、12/31 AN-21 観測締め後)
-  doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
-  evidence_source: replay_prereg:kb_v02_country_sector
-  judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V02'
 - name: KB_VICTIM_DOMAIN_FILTER
-  code_default: '0'
-  prod_expected: '0'
+  code_default: shadow
+  prod_expected: shadow
   values: 0|shadow|1
-  state: 'off'
+  state: shadow
   decide_by: '2027-01-31'
-  decision: Stage 1 KB による被害組織公式ドメインの IOC 除外 (KB-V05 評価後に 1 判定)
+  decision: Stage 1 KB による被害組織公式ドメインの IOC 除外 (KB-V05 6/6=100% だが少数標本のため shadow 観察継続)
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v05_filters_grounding
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V05'
-- name: KB_VICTIM_SECTOR_FILL
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による被害業種フォールバック補完 (KB-V02 評価後に 1 判定)
-  doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
-  evidence_source: replay_prereg:kb_v02_country_sector
-  judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V02'
 - name: LATE_BODY_PROMOTE
   code_default: '1'
   prod_expected: '1'

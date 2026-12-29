@@ -605,6 +605,13 @@ class KBStore:
             return []
 
 
+def _open_snapshot_sqlite(path: Path) -> sqlite3.Connection:
+    """凍結スナップショット SQLite を開く。閉鎖責任は SnapshotKBStore.close()。"""
+    con = sqlite3.connect(str(path), check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    return con
+
+
 class SnapshotKBStore(KBStore):
     """凍結アーカイブ (.sqlite.gz) から 100% 再現可能にロードする再生/SFT 専用ストア (H-E)。"""
 
@@ -614,11 +621,10 @@ class SnapshotKBStore(KBStore):
         with gzip.open(archive_path, "rb") as src, self._tmp_path.open("wb") as dst:
             while chunk := src.read(1 << 20):
                 dst.write(chunk)
-        con = sqlite3.connect(str(self._tmp_path), check_same_thread=False)
-        con.row_factory = sqlite3.Row
-        frozen_ops = self._read_frozen_operators(con)
+        opened = _open_snapshot_sqlite(self._tmp_path)
+        frozen_ops = self._read_frozen_operators(opened)
         super().__init__(
-            shared_con=con,
+            shared_con=opened,
             dialect="sqlite",
             allow_local_overrides=False,  # 凍結再生・SFT は私的上書きを絶対に含めない
             operators_loader=lambda: frozen_ops,

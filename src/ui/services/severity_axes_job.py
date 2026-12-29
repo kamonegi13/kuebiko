@@ -114,18 +114,9 @@ def pending_articles(
     low_jp = _LOW_JP_CLAUSE if low_jp_breach_mode() == "1" else ""
     with repo._connect() as conn:  # noqa: SLF001 — 読み取り専用の接続 seam 共有
         rows = conn.execute(_SQL.format(low_jp=low_jp), (since, cap * 2)).fetchall()
-        # H-G: low JP 選抜は KB-2-06 通過まで KB 補完前値 (prev_value) で隔離する
-        low_ids = [str(r["article_id"]) for r in rows if str(r["importance"] or "") == "low"]
-        kb_prev: dict[str, str | None] = {}
-        if low_ids:
-            from src.kb.stage1_consumers import restore_pre_kb_field_map
-
-            kb_prev = restore_pre_kb_field_map(conn, low_ids, "victim_country_iso")
     seen: dict[str, tuple[str, str, str]] = {}
     for r in rows:
         aid = str(r["article_id"])
-        if str(r["importance"] or "") == "low" and aid in kb_prev and kb_prev[aid] != "JP":
-            continue
         seen.setdefault(aid, (aid, str(r["title"] or ""), str(r["summary"] or "")))
     return list(seen.values())[:cap]
 

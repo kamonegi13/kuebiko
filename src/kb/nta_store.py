@@ -36,6 +36,12 @@ class NTAHit:
     has_gov_or_muni: bool
 
 
+def _open_nta_ro(uri: str) -> sqlite3.Connection:
+    """Cold NTA SQLite を読取専用 (immutable) で開く。閉鎖責任は NTAStore._close_locked。"""
+    con = sqlite3.connect(uri, uri=True, check_same_thread=False)
+    return con
+
+
 class NTAStore:
     """スレッド安全・フェイルオープン・inode 追従つきの読取専用 NTA SQLite ストア。"""
 
@@ -94,10 +100,13 @@ class NTAStore:
             return
         self._close_locked()
         uri = f"file:{self._path.resolve().as_posix()}?mode=ro&immutable=1"
+        opened: sqlite3.Connection | None = None
         try:
-            con = sqlite3.connect(uri, uri=True, check_same_thread=False)
-            meta = dict(con.execute("SELECT key, value FROM nta_meta").fetchall())
+            opened = _open_nta_ro(uri)
+            meta = dict(opened.execute("SELECT key, value FROM nta_meta").fetchall())
         except sqlite3.Error as e:
+            if opened is not None:
+                opened.close()
             _log.warning("kb_nta_open_failed", path=str(self._path), error=str(e))
             return
         norm_ver = str(meta.get("norm_version") or "")
@@ -108,9 +117,9 @@ class NTAStore:
                 db_norm=norm_ver,
                 code_norm=NORM_VERSION,
             )
-            con.close()
+            opened.close()
             return
-        self._con = con
+        self._con = opened
         self._file_sig = sig
         self._version_tag = str(meta.get("version_tag") or "")
         self._available = True
