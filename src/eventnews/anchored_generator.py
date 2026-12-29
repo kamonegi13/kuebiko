@@ -24,7 +24,7 @@ from collections.abc import Sequence
 import structlog
 
 from src.cti.actor_normalizer import load_actor_aliases
-from src.eventnews import fact_anchor, handover, speaker_check, v8_gate, v8_rows
+from src.eventnews import fact_anchor, handover, v8_gate, v8_rows
 from src.eventnews.entity_grounding import EntityGate
 from src.eventnews.generator import (
     _PROMPT_TEMPLATE_V7,
@@ -42,7 +42,6 @@ from src.tools.llm_client import LLMClient, LLMError
 from src.tools.n20_flags import (
     FlagMode,
     eventnews_entity_gate_mode,
-    eventnews_speaker_column_on,
     eventnews_split_discrepancy_on,
     eventnews_subject_schema_on,
 )
@@ -217,35 +216,15 @@ async def _generate_v8_draft(
     return draft
 
 
-def v9_slim_schema() -> (
-    type[v8_rows.EventNewsDraftV9Slim] | type[v8_rows.EventNewsDraftV9SlimSpeaker]
-):
-    """旗 EVENTNEWS_SPEAKER_COLUMN に応じた v9-slim スキーマを返す (既定は従来スキーマ)。"""
-    if eventnews_speaker_column_on():
-        return v8_rows.EventNewsDraftV9SlimSpeaker
-    return v8_rows.EventNewsDraftV9Slim
-
-
 async def _call_v9_slim(
     llm: LLMClient,
     prompt: str,
-    members: v8_gate.PromptMembers,
     *,
     temperature: float,
 ) -> v8_rows.EventNewsDraftV9Slim:
     from src.tools.provenance import prompt_scope
 
     with prompt_scope("eventnews/refine_v9_slim.j2"):
-        if eventnews_speaker_column_on():
-            raw_sp: v8_rows.EventNewsDraftV9SlimSpeaker = await llm.generate_structured(
-                prompt=prompt,
-                schema=v8_rows.EventNewsDraftV9SlimSpeaker,
-                temperature=temperature,
-                max_tokens=v8_rows.SLIM_EVENT_NEWS_MAX_TOKENS,
-                think=False,
-            )
-            checked = speaker_check.validate_speaker_rows(raw_sp.facts, members.texts)
-            return raw_sp.model_copy(update={"facts": list(checked.rows)}).to_base_slim()
         raw_base: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
             prompt=prompt,
             schema=v8_rows.EventNewsDraftV9Slim,
@@ -264,7 +243,7 @@ async def _generate_v9_slim_draft(
 ) -> EventNewsDraft:
     """eventnews-v9-slim (discrepancies 分離 + max_tokens=8192 + anchor 12〜160 字)。"""
     members = v8_gate.prompt_members(prompt)
-    raw = await _call_v9_slim(llm, prompt, members, temperature=0.2)
+    raw = await _call_v9_slim(llm, prompt, temperature=0.2)
     issues = v8_gate.v9_slim_issues(raw, members, subject_gate)
     hedge_where = [f"{i.section}[{i.position}]" for i in issues if i.kind == "hedge_dropped"]
     repeated = repeated_field_counts(raw)
@@ -273,7 +252,6 @@ async def _generate_v9_slim_draft(
         again = await _call_v9_slim(
             llm,
             prompt + "\n\n" + _retry_hint(hedge_where, repeated),
-            members,
             temperature=0.2 + RETRY_TEMPERATURE_DELTA if repeated else 0.2,
         )
         again_issues = v8_gate.v9_slim_issues(again, members, subject_gate)

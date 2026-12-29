@@ -189,7 +189,7 @@
 | IN-14 | 書き直さずに、草稿から悪い行だけを外す | HIGH・S | IN-05 (識別子の一覧)。型: I9 | 要 | [inducement](inducement.md) (コード配備済: 70444467; 切替は V19 後) |
 | IN-15 | 見出しと要点が、自分の事実の行と矛盾しないかを問う (影) | MEDIUM・S | V20。`src/semantic_gates/`。型: 読み違い |  | [inducement](inducement.md) (済: V20 2,520 呼出で P1 24.5%/P2 18.4%/P3 10.2%・監査 7 件全腕 0/7 で未達、旗未作成・次期教師 27 へ 2026-12-29) |
 | IN-16 | 行に、出典の記事の日付を出す | MEDIUM・S | **CT-16 (出典の番号の直し)。先に直さないと誤った日付が出る**。型: I3 |  | [inducement](inducement.md) (完了 `5878c6ee`: V21 第 2 段 119/120 一致・120/120 日付一致合格、`citeDate.ts` + Public/Detail 実装・20/20 確認済 2026-12-28) |
-| IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) |
+| IN-17 | 行ごとに、誰の発言かを書かせる | MEDIUM・M | V22。型: 読み違い (発言者・役割) |  | [inducement](inducement.md) (済: V22 不合格 — 24 対で B パース失敗 3 vs A 0 [守り③違反]、有効 21 対二重盲検 κ=0.767 でも一致 A=6→B=5 行で半減せず。旗とコード削除・次期教師 26 へ 2026-12-29) |
 | IN-18 | ほかのどの記事とも同じ出来事でない記事を、入力から外す | MEDIUM・S | CT-16、AN-01・AN-03 (群化の持ち主)、V23。型: I2 | 要 | [inducement](inducement.md) (影配備済: 4fa51a13, `EVENTNEWS_ISOLATED_MEMBER=shadow` 2026-12-28) |
 | IS-01 | 脆弱性の公表に攻撃手法を付けさせている | HIGH・M | M8、replay の仕組み　型: I1、I6 | 要 | [inducement_steps](inducement_steps.md) (V12 軸除去完全合格 0/40 [κ=1.00] → `SUMMARY_TTP_AXIS_FILTER=shadow` 実装 `a6637021`、P6 不要) |
 | IS-02 | 上限で切れた翻訳を完訳として保存する | HIGH・S | なし　型: I4、I9 |  | [inducement_steps](inducement_steps.md) (済: 手順1・3・4 `c671c5eb` 配備済; V17 40組検証で英語 0/30・中国語 1/10 上限到達かつ分割でも 0/1 未解消のため手順 2 分割は不採用・保存拒否のみ維持 2026-12-29) |

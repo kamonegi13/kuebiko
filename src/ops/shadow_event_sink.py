@@ -97,8 +97,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "eventnews_isolated_member",
     # 12-28: IS-01 disclosed_only 記事からの T1190 除去候補/適用記録 (SUMMARY_TTP_AXIS_FILTER)
     "ttp_axis_filter_would_drop",
-    # 12-29: IN-17 事実行 speaker="記事" なのに発言帰属文がある候補 (EVENTNEWS_SPEAKER_COLUMN)
-    "eventnews_speaker_attribution_mismatch",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

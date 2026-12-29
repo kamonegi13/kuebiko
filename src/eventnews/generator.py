@@ -193,7 +193,6 @@ def build_prompt(
     *,
     rewrite_hint: str = "",
     template: str | None = None,
-    speaker_column: bool | None = None,
 ) -> str:
     """事象ニュース精製プロンプト (``refine_v7/v8/v9_slim.j2``) を render する (§9)。
 
@@ -201,14 +200,10 @@ def build_prompt(
     字で切詰め、本文が無ければ要約) / 省略件数 / 使ってよい識別子一覧 (呼び手が整形済み)。
     ``template`` 未指定は旗に従う (既定 ``_template_name()``)。
     """
-    from src.eventnews.speaker_check import apply_speaker_prompt
-    from src.tools.n20_flags import eventnews_speaker_column_on
-
     selected, omitted = select_members(members)
     numbered = _numbered_members(selected)
     tmpl = _prompt_env().get_template(template or _template_name())
-    use_speaker = eventnews_speaker_column_on() if speaker_column is None else speaker_column
-    rendered = tmpl.render(
+    return tmpl.render(
         members=numbered,
         omitted=omitted,
         # 単独報は「統合」ではなく 1 記事の再構成。節ごとの要約で読み物にする
@@ -218,7 +213,6 @@ def build_prompt(
         rewrite_hint=rewrite_hint,
         allowed_identifiers_text=allowed_identifiers_text,
     )
-    return apply_speaker_prompt(rendered) if use_speaker else rendered
 
 
 async def generate_draft(
