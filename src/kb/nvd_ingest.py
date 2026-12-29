@@ -325,20 +325,38 @@ def sync_nvd_kb_safely(
             return None
         bundle = build_nvd_bundle(raw)
         version_tag = datetime.now(UTC).strftime("%Y%m%d")
-        if con is None:
-            from src.storage.db_backend import connect
-            from src.storage.kb_schema import ensure_kb_schema
+        db_con: Any | None = None
+        try:
+            if con is None:
+                from src.storage.db_backend import connect
+                from src.storage.kb_schema import ensure_kb_schema
 
-            db_con = connect()
-            dialect = (
-                "postgres"
-                if hasattr(db_con, "_conn") or "Pg" in type(db_con).__name__
-                else "sqlite"
-            )
-            ensure_kb_schema(db_con, dialect=dialect)
-            stats = apply_nvd_rows(db_con, bundle, version_tag=version_tag)
-        else:
-            stats = apply_nvd_rows(con, bundle, version_tag=version_tag)
+                db_con = connect()
+                dialect = (
+                    "postgres"
+                    if hasattr(db_con, "_conn") or "Pg" in type(db_con).__name__
+                    else "sqlite"
+                )
+                ensure_kb_schema(db_con, dialect=dialect)
+                target_con = db_con
+            else:
+                target_con = con
+            stats = apply_nvd_rows(target_con, bundle, version_tag=version_tag)
+            # C-A: NVD 更新後にソース横断クラスタを再統合し、変更があれば snapshot_id を更新
+            from src.kb.reconcile import reconcile_clusters_in_conn
+            from src.kb.snapshot import create_kb_snapshot
+
+            rec = reconcile_clusters_in_conn(target_con, apply=True)
+            stats["unreconciled_collisions"] = len(rec.unreconciled_collisions)
+            if rec.unreconciled_collisions:
+                _log.warning(
+                    "kb_nvd_unreconciled_collisions",
+                    count=len(rec.unreconciled_collisions),
+                )
+            create_kb_snapshot(target_con, write_archive=False)
+        finally:
+            if db_con is not None:
+                db_con.close()
         _log.info("kb_nvd_sync_ok", **stats)
         return stats
     except Exception as e:  # noqa: BLE001 — M-c: NVD 同期失敗で mitre-actor-sync を落とさない

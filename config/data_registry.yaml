@@ -144,8 +144,11 @@ tables:
     linked_flag: null
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
+    - src/kb/provenance.py::record_provenance
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
+    - src/kb/provenance.py::get_prev_values
+    - src/kb/provenance.py::revert_consumer_rows
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health
@@ -601,6 +604,7 @@ tables:
     - scripts/ingest_geonames_admin1.py::main
     readers:
     - src/cti/geocoder.py::Geocoder.admin1
+    - src/kb/store.py::KBStore.query_geo_place
     reader_scope: src
     note: 静的な参照データ
   geo_cities:
@@ -616,6 +620,7 @@ tables:
     - scripts/ingest_geonames_cities.py::main
     readers:
     - src/cti/geocoder.py::Geocoder.city
+    - src/kb/store.py::KBStore.query_geo_place
     reader_scope: src
     note: 静的な参照データ
   geo_orgs:
@@ -731,6 +736,7 @@ tables:
     - src/kb/nta_ingest.py::apply_nta_gov_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
+    - src/kb/store.py::KBStore.lookup_by_norm_key
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health
@@ -749,8 +755,10 @@ tables:
     - src/kb/wikidata_ingest.py::apply_wikidata_rows
     - src/kb/nvd_ingest.py::apply_nvd_rows
     - src/kb/nta_ingest.py::apply_nta_gov_rows
+    - src/kb/reconcile.py::reconcile_clusters_in_conn
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
+    - src/kb/store.py::KBStore.fetch_cluster_records
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health
@@ -769,6 +777,7 @@ tables:
     - src/kb/wikidata_ingest.py::apply_wikidata_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
+    - src/kb/store.py::KBStore.lookup_by_domain
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health
@@ -787,8 +796,10 @@ tables:
     - src/kb/wikidata_ingest.py::apply_wikidata_rows
     - src/kb/nvd_ingest.py::apply_nvd_rows
     - src/kb/nta_ingest.py::apply_nta_gov_rows
+    - src/kb/reconcile.py::reconcile_clusters_in_conn
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
+    - src/kb/store.py::KBStore._refresh_tier_b_status_locked
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health
@@ -806,8 +817,10 @@ tables:
     - src/storage/kb_schema.py::ensure_kb_schema
     - src/kb/wikidata_ingest.py::apply_wikidata_rows
     - src/kb/nvd_ingest.py::apply_nvd_rows
+    - src/kb/reconcile.py::reconcile_clusters_in_conn
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
+    - src/kb/store.py::KBStore.find_relation
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health
@@ -823,8 +836,10 @@ tables:
     linked_flag: null
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
+    - src/kb/snapshot.py::create_kb_snapshot
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
+    - src/kb/store.py::KBStore._refresh_tier_b_status_locked
     reader_scope: src
     monitors:
     - src/ops/monitors/kb_health.py::check_kb_health
