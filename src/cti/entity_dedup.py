@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
+from src.cti.org_normalizer import org_match_key
 from src.storage.run_history import ArticleRecord, RunHistoryRepository
 
 # ---------- ±window_days 窓の index 照合 (ransomware_ingest 汎用化) ----------
@@ -49,15 +50,21 @@ def _coerce_datetime(value: object) -> datetime | None:
 
 
 def build_org_date_index(rows: list[tuple[str, Any]]) -> dict[str, list[datetime]]:
-    """(victim_org小文字, 日付) の行群を org→日付 list の index にする (日付不明は除外)。
+    """(victim_org, 日付) の行群を org→日付 list の index にする (日付不明は除外)。
 
-    ``src.sources.ransomware_ingest._build_news_index`` から汎用化して移設。
+    lower/trim と ``org_match_key`` の双方で索引化し、法人格・Group/HD の表記ゆれを吸収する (G-03)。
     """
     idx: dict[str, list[datetime]] = {}
     for org, d in rows:
         dt = _coerce_datetime(d)
-        if dt is not None:
-            idx.setdefault(org, []).append(dt)
+        if dt is None:
+            continue
+        raw = org.strip().lower()
+        if raw:
+            idx.setdefault(raw, []).append(dt)
+        mkey = org_match_key(org)
+        if mkey and mkey != raw:
+            idx.setdefault(mkey, []).append(dt)
     return idx
 
 
@@ -73,7 +80,9 @@ def is_covered_within_window(
     ``when`` が None (日付不明) の場合は org 一致のみで保守的に True を返す
     (``src.sources.ransomware_ingest._covered_by_news`` と同じ仕様)。
     """
-    dates = index.get(org.strip().lower())
+    raw = org.strip().lower()
+    mkey = org_match_key(org)
+    dates = index.get(raw) or (index.get(mkey) if mkey else None)
     if not dates:
         return False
     if when is None:

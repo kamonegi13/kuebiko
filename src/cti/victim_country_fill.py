@@ -42,6 +42,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.cti.nation_gazetteer import nations_in_text
+from src.cti.org_normalizer import SUBSIDIARY_WORDS, org_match_key
 from src.logging_config import get_logger
 
 _log = get_logger(__name__)
@@ -71,7 +72,7 @@ INFERRED_RAW_PREFIX = "inferred:"
 _JP = "JP"
 _JP_LEGAL_FORM = re.compile(r"株式会社|有限会社|合同会社|㈱|\(株\)|（株）")
 _JA_SCRIPT = re.compile(r"[\u3041-\u309f\u30a1-\u30fa\u4e00-\u9fff]")
-_SUBSIDIARY_WORDS = re.compile(r"子会社|現地法人|海外|グループ会社|関連会社|支社|支店|拠点")
+_SUBSIDIARY_WORDS = SUBSIDIARY_WORDS  # 正本: src.cti.org_normalizer.SUBSIDIARY_WORDS (M9)
 _NOTICE_TITLE = re.compile(r"お詫び|お知らせ|第\s*[0-9０-９一二三四五六七八九十]+\s*報|最終報告")
 
 #: 法人格 → 国。単一国に決まるものだけ。GmbH・Co., Ltd・Inc・SARL に加え、S.r.l. (IT/RO/AR)・
@@ -147,12 +148,20 @@ def _rule_org_legal_suffix(orgs: list[str]) -> str | None:
     return next(iter(isos)) if len(isos) == 1 else None
 
 
+def _history_key(org: str) -> str:
+    """履歴照合キー (org_match_key 統一、空文字時は lower/trim へフォールバック)。"""
+    raw = org.strip().lower()
+    if not raw:
+        return ""
+    return org_match_key(org) or raw
+
+
 def _rule_org_history(
     orgs: list[str], title: str, history: Mapping[str, OrgHistory] | None
 ) -> str | None:
     if not history or len(orgs) != 1 or orgs[0].lower() not in title.lower():
         return None
-    record = history.get(orgs[0].lower())
+    record = history.get(_history_key(orgs[0])) or history.get(orgs[0].lower())
     if record is None or len(record.countries) != 1:
         return None  # 記録なし、または別の国の記録がある (多国籍・誤った過去の記録)
     iso = next(iter(record.countries))
@@ -224,7 +233,7 @@ def build_org_history(rows: Iterable[HistoryRow]) -> dict[str, OrgHistory]:
     feeds: dict[str, dict[str, set[str]]] = {}
     single_total: Counter[str] = Counter()
     for article_id, org, iso, org_count, feed in rows:
-        name = org.strip().lower()
+        name = _history_key(org)
         key = (article_id, name)
         if not name or key in seen:
             continue

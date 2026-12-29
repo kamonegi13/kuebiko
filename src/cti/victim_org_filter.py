@@ -17,6 +17,8 @@
 
 from __future__ import annotations
 
+from src.cti.org_normalizer import org_match_key
+
 # 実測で victim_org に混入した提供元。⚠ 列挙は攻めてよい — 実侵害は下の
 # category 条件が保護するため、過剰に弾いても実害記事は残る。
 VENDOR_DENYLIST: frozenset[str] = frozenset(
@@ -79,6 +81,10 @@ VENDOR_DENYLIST: frozenset[str] = frozenset(
 # 実被害の可能性があるため遮断しない category (そのベンダ自身が侵害された記事)。
 PROTECTED_CATEGORIES: frozenset[str] = frozenset({"breach", "incident"})
 
+_VENDOR_DENYLIST_KEYS: frozenset[str] = frozenset(
+    k for v in VENDOR_DENYLIST if (k := org_match_key(v))
+)
+
 
 def is_vendor_noise(org: str, category: str | None) -> bool:
     """``org`` を victim_org として保存すべきでないか (純粋関数)。
@@ -87,4 +93,8 @@ def is_vendor_noise(org: str, category: str | None) -> bool:
     """
     if category is not None and category.strip().lower() in PROTECTED_CATEGORIES:
         return False
-    return org.strip().lower() in VENDOR_DENYLIST
+    low = org.strip().lower()
+    if low in VENDOR_DENYLIST:
+        return True
+    key = org_match_key(org)
+    return bool(key) and key in _VENDOR_DENYLIST_KEYS

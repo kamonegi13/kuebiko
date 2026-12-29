@@ -208,7 +208,7 @@ class TestBuildOrgHistory:
             ("a4", "Example Cloud", None, 1, "Feed C"),  # 国なし: 単独の記録の総数にだけ数える
             ("a5", "Example Cloud", "", 1, "Feed C"),
         ]
-        got = build_org_history(rows)["example cloud"]
+        got = build_org_history(rows)["examplecloud"]
         assert got.countries == {"US": 2, "NL": 1}
         assert got.single_by_country == {"US": 2}
         assert got.single_feeds == {"US": frozenset({"Feed A", "Feed B"})}
@@ -219,15 +219,15 @@ class TestBuildOrgHistory:
             ("a1", "Example Cloud", "US", 1, "Feed A"),
             ("a1", "Example Cloud", "NL", 1, "Feed A"),  # 古い行 (新しい順で後) は数えない
         ]
-        got = build_org_history(rows)["example cloud"]
+        got = build_org_history(rows)["examplecloud"]
         assert got.countries == {"US": 1}
         assert got.single_total == 1
 
     def test_built_history_drives_the_rule(self) -> None:
         rows: list[HistoryRow] = [
-            ("a1", "Example Cloud", "US", 1, "Feed A"),
+            ("a1", "Example Cloud, Inc.", "US", 1, "Feed A"),
             ("a2", "Example Cloud", "US", 1, "Feed B"),
-            ("a3", "Example Cloud", "US", 1, "Feed A"),
+            ("a3", "Example Cloud Corp.", "US", 1, "Feed A"),
         ]
         got = _infer(
             title="Example Cloud が侵害を公表",

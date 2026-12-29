@@ -15,6 +15,14 @@ from __future__ import annotations
 import re
 import unicodedata
 
+#: 照合キー仕様の版。kb_meta / nta_meta と突き合わせ、不一致時のサイレント破損を防ぐ (H10)。
+NORM_VERSION: str = "org_match_key:v1"
+
+#: 現地法人・子会社・海外拠点を示唆する語 (victim_country_fill と kb/collision の共有 SSoT)。
+SUBSIDIARY_WORDS: re.Pattern[str] = re.compile(
+    r"子会社|現地法人|海外|グループ会社|関連会社|支社|支店|拠点"
+)
+
 # 法人格 (日本語)。部分文字列として現れても組織名の一部にならない語だけ。
 _JP_LEGAL = re.compile(
     "株式会社|\\(株\\)|有限会社|\\(有\\)|合同会社|合資会社|一般社団法人|一般財団法人|"

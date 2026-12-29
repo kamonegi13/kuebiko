@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from src.cti.admin1_normalizer import normalize_admin1_key
+from src.cti.org_normalizer import org_match_key
 from src.cti.taxonomy_normalizer import TaxonomyNormalizer, load_normalizer
 from src.logging_config import get_logger
 
@@ -413,10 +414,15 @@ class Geocoder:
         if not name or not name.strip():
             return None
         nm = name.strip().lower()
+        mkey = org_match_key(name)
         try:
             row = con.execute(  # type: ignore[attr-defined]
                 "SELECT lat, lon FROM geo_orgs WHERE name_lower=? LIMIT 1", (nm,)
             ).fetchone()
+            if row is None and mkey and mkey != nm:
+                row = con.execute(  # type: ignore[attr-defined]
+                    "SELECT lat, lon FROM geo_orgs WHERE name_lower=? LIMIT 1", (mkey,)
+                ).fetchone()
         except Exception as e:  # noqa: BLE001 — gazetteer 未取込/query 失敗は fallback
             _log.debug("geo_orgs_lookup_failed", error=str(e))
             return None

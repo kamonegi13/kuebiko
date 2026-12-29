@@ -91,3 +91,18 @@ class TestNormalizeVictimOrgDisplay:
         assert normalize_victim_org_display("  BIG   W  ") == "BIG W"
         assert normalize_victim_org_display("株式会社サンプル") == "株式会社サンプル"
         assert normalize_victim_org_display("") == ""
+
+
+def test_norm_version_and_subsidiary_words_exported() -> None:
+    """G-03 / H10 / M9: NORM_VERSION と共有 SUBSIDIARY_WORDS が中立モジュールから公開されること。"""
+    from src.cti.org_normalizer import NORM_VERSION, SUBSIDIARY_WORDS
+    from src.cti.victim_country_fill import _SUBSIDIARY_WORDS
+    from src.cti.victim_org_filter import is_vendor_noise
+
+    assert NORM_VERSION == "org_match_key:v1"
+    assert _SUBSIDIARY_WORDS is SUBSIDIARY_WORDS
+    assert SUBSIDIARY_WORDS.search("海外子会社への不正アクセス") is not None
+    # G-03: 法人格付きベンダ名も org_match_key 統一でノイズ除去されること
+    assert is_vendor_noise("Microsoft Corporation", "advisory") is True
+    assert is_vendor_noise("Google LLC", "vulnerability") is True
+    assert is_vendor_noise("Microsoft Corporation", "breach") is False

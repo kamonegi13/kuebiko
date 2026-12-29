@@ -24,6 +24,7 @@ from typing import Any
 
 from src.cti.ci_operators_builtin import BUILTIN_OPERATORS_DATA
 from src.cti.nisc_sectors import NISC_SECTORS, kw_hit
+from src.cti.org_normalizer import org_match_key
 from src.logging_config import get_logger
 from src.storage.db_backend import raise_if_infrastructure
 
@@ -134,6 +135,8 @@ def _normalize_org(org: str) -> str:
 _OPERATORS_CACHE: dict[str, tuple[OperatorDef, ...]] = {}
 # 照合用の (NFKC 正規化済み小文字名, OperatorDef) index。名簿と同時に無効化する。
 _NAME_INDEX_CACHE: dict[str, tuple[tuple[str, OperatorDef], ...]] = {}
+# 照合用の org_match_key 完全一致 index (G-03: 法人格・Group/HD 揺れを直接吸収)。
+_MATCH_KEY_INDEX_CACHE: dict[str, dict[str, OperatorDef]] = {}
 
 
 def _name_index() -> tuple[tuple[str, OperatorDef], ...]:
@@ -148,6 +151,21 @@ def _name_index() -> tuple[tuple[str, OperatorDef], ...]:
     )
     _NAME_INDEX_CACHE["default"] = index
     return index
+
+
+def _match_key_index() -> dict[str, OperatorDef]:
+    """照合用 org_match_key 完全一致 index (同一キー衝突時は先勝ち・曖昧回避)。"""
+    cached = _MATCH_KEY_INDEX_CACHE.get("default")
+    if cached is not None:
+        return cached
+    idx: dict[str, OperatorDef] = {}
+    for op in load_operators():
+        for name in (op.canonical, *op.aliases):
+            key = org_match_key(name)
+            if key and key not in idx:
+                idx[key] = op
+    _MATCH_KEY_INDEX_CACHE["default"] = idx
+    return idx
 
 
 def _parse_entry(raw: Any) -> OperatorDef | None:
@@ -193,6 +211,7 @@ def invalidate_operators_cache() -> None:
     """UI 保存 / config-history revert 後に呼ぶ。"""
     _OPERATORS_CACHE.clear()
     _NAME_INDEX_CACHE.clear()
+    _MATCH_KEY_INDEX_CACHE.clear()
 
 
 def seed_operators_if_absent() -> bool:
@@ -248,7 +267,18 @@ def classify_org(org: str | None) -> OrgMatch | None:
         return None
     org = unicodedata.normalize("NFKC", org)
     lowered = org.lower()
-    # 層1: 名簿。複数事業者に一致した場合は最長の名前が勝つ
+    # 層1a: 名簿 (org_match_key 完全一致 — 法人格/Group/HD の表記ゆれを吸収、G-03)
+    mkey = org_match_key(org)
+    exact_op = _match_key_index().get(mkey) if mkey else None
+    if exact_op is not None:
+        return OrgMatch(
+            tier="designated",
+            sector=exact_op.sector,
+            operator_id=exact_op.id,
+            canonical=exact_op.canonical,
+            systemic=exact_op.id in SYSTEMIC_NODE_IDS,
+        )
+    # 層1b: 名簿。複数事業者に一致した場合は最長の名前が勝つ
     # (「近鉄エクスプレス」が仮に「近鉄」系の別名と両方に当たっても具体側に解決)。
     best: tuple[int, OperatorDef] | None = None
     for name, op in _name_index():
