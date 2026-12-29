@@ -251,3 +251,195 @@ def test_is13_step_fixtures_pass_and_detect_drift(tmp_path: Path) -> None:
         ],
     )
     assert parity.main(["--train", str(bad_translate), "--step-only", "translate"]) == 1
+
+
+def test_kb_fact_card_parity_passes_on_clean_sft_dataset_and_manifest(tmp_path: Path) -> None:
+    """KB-4-03: 生産同一ヘッダ + 空カード >= 30% + 凍結スナップショット manifest で 0 件違反。"""
+    from src.kb.fact_card import FACT_CARD_HEADER
+    from src.kb.sft_parity import build_kb_sft_manifest
+
+    card = f"{FACT_CARD_HEADER}\n- 東京電力 (TEPCO): 日本 / 重要インフラ(電力・energy)"
+    rows: list[dict[str, object]] = []
+    # 7 card rows + 3 empty rows => 30% empty
+    for i in range(7):
+        rows.append(
+            {
+                "messages": [
+                    {"role": "user", "content": f"{card}\n\n[task: severity_axes]\n記事 {i}"},
+                    {"role": "assistant", "content": "{}"},
+                ]
+            }
+        )
+    for i in range(3):
+        rows.append(
+            {
+                "messages": [
+                    {"role": "user", "content": f"[task: severity_axes]\n空カード記事 {i}"},
+                    {"role": "assistant", "content": "{}"},
+                ]
+            }
+        )
+
+    train_file = tmp_path / "kb_train.jsonl"
+    _write_train(train_file, rows)
+
+    manifest_file = tmp_path / "sft_manifest.json"
+    manifest = build_kb_sft_manifest(
+        snapshot_id="kb-20261229-f836aca1838a",
+        combined_sha256="f836aca1838a28fe3a136a34b0f84c539c7d7fbda97f03f067eac218564f2e27",
+        archive_path="data/kb/snapshots/kb-20261229-f836aca1838a.sqlite.gz",
+        steps=["severity_axes", "judgment", "event_news", "synthesis", "pir_llm_judge"],
+        total_rows=100,
+        empty_card_rows=35,
+        counterexample_rows=8,
+        unrelated_mention_rows=7,
+        kb_provenance_gold_excluded=True,
+    )
+    manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    rc = parity.main(["--train", str(train_file), "--kb-manifest", str(manifest_file)])
+    assert rc == 0
+
+
+def test_kb_fact_card_parity_fails_on_ratio_leak_overflow_and_bad_manifest(
+    tmp_path: Path,
+) -> None:
+    """KB-4-03: 空カード < 30%・local: 漏えい・300 字超・H14 汚染許可 manifest をすべて検出。"""
+    from src.kb.fact_card import FACT_CARD_HEADER
+    from src.kb.sft_parity import build_kb_sft_manifest
+
+    card = f"{FACT_CARD_HEADER}\n- 東京電力: 日本 / 重要インフラ(電力・energy)"
+
+    # 1. 空カード < 30% (1/10 = 10%)
+    low_empty = tmp_path / "low_empty.jsonl"
+    low_rows: list[dict[str, object]] = []
+    for i in range(9):
+        low_rows.append(
+            {"messages": [{"role": "user", "content": f"{card}\n\n[task: severity_axes]\n{i}"}]}
+        )
+    low_rows.append({"messages": [{"role": "user", "content": "[task: severity_axes]\nempty"}]})
+    _write_train(low_empty, low_rows)
+    assert parity.main(["--train", str(low_empty), "--kb-fact-card"]) == 1
+
+    # 2. local: ID 漏えい (M-a)
+    leak_file = tmp_path / "leak.jsonl"
+    _write_train(
+        leak_file,
+        [
+            {
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": f"{card}\n- local:private_org: 非公開\n\n[task: severity_axes]",
+                    }
+                ]
+            },
+            {"messages": [{"role": "user", "content": "[task: severity_axes]\nempty"}]},
+        ],
+    )
+    assert parity.main(["--train", str(leak_file), "--kb-fact-card"]) == 1
+
+    # 3. 300 字超過
+    long_card = FACT_CARD_HEADER + "\n" + "\n".join(f"- 組織{i}: " + ("あ" * 70) for i in range(4))
+    overflow_file = tmp_path / "overflow.jsonl"
+    _write_train(
+        overflow_file,
+        [
+            {"messages": [{"role": "user", "content": f"{long_card}\n\n[task: event_news]"}]},
+            {"messages": [{"role": "user", "content": "[task: event_news]\nempty"}]},
+        ],
+    )
+    assert parity.main(["--train", str(overflow_file), "--kb-fact-card"]) == 1
+
+    # 4. H14 違反 manifest (kb_provenance_gold_excluded=False / snapshot_id 欠落)
+    clean_file = tmp_path / "clean.jsonl"
+    _write_train(
+        clean_file,
+        [
+            {"messages": [{"role": "user", "content": f"{card}\n\n[task: synthesis]"}]},
+            {"messages": [{"role": "user", "content": "[task: synthesis]\nempty"}]},
+        ],
+    )
+    bad_manifest = tmp_path / "bad_manifest.json"
+    bad_payload = build_kb_sft_manifest(
+        snapshot_id="",
+        combined_sha256="not-a-sha",
+        archive_path="",
+        steps=["synthesis"],
+        total_rows=100,
+        empty_card_rows=20,
+        counterexample_rows=2,
+        unrelated_mention_rows=15,
+        kb_provenance_gold_excluded=False,
+    )
+    bad_manifest.write_text(json.dumps(bad_payload), encoding="utf-8")
+    assert parity.main(["--train", str(clean_file), "--kb-manifest", str(bad_manifest)]) == 1
+
+
+def test_kb_sft_helpers_inject_and_provenance_filter() -> None:
+    """`inject_fact_card_for_teacher` と `filter_non_kb_provenance_gold_ids` の契約確認。"""
+    import sqlite3
+    from unittest.mock import MagicMock
+
+    from src.kb.models import KBResolution, MergedEntity
+    from src.kb.sft_parity import (
+        filter_non_kb_provenance_gold_ids,
+        inject_fact_card_for_teacher,
+    )
+
+    ent = MergedEntity(
+        cluster_id="wd:Q333718",
+        entity_ids=("wd:Q333718",),
+        entity_kind="organization",
+        canonical_name="東京電力",
+        canonical_name_ja="東京電力",
+        canonical_name_en="TEPCO",
+        country_iso="JP",
+        sector_canonical="energy",
+        nisc_sector="electric",
+        is_critical_infra=True,
+        is_systemic_node=False,
+        website_hosts=(),
+        website_reg_domains=(),
+        aliases=(),
+        hq_lat=None,
+        hq_lon=None,
+        sources=frozenset({"wikidata"}),
+    )
+    resolver = MagicMock()
+    resolver.resolve_org.return_value = KBResolution(
+        query="東京電力",
+        norm_key="東京電力",
+        kind="entity",
+        confidence="high",
+        entity=ent,
+    )
+
+    prompt = "[task: severity_axes]\n本文"
+    injected = inject_fact_card_for_teacher(prompt, resolver, orgs=["東京電力"])
+    assert injected.startswith("[参考: 確認済み基本情報")
+    assert injected.endswith(prompt)
+    # drop_card=True で空カード枠を再現
+    assert (
+        inject_fact_card_for_teacher(prompt, resolver, orgs=["東京電力"], drop_card=True) == prompt
+    )
+
+    # article_kb_provenance 循環汚染除外テスト (H14)
+    con = sqlite3.connect(":memory:")
+    con.execute(
+        """
+        CREATE TABLE article_kb_provenance (
+            article_id TEXT,
+            field_name TEXT,
+            reverted_at TEXT
+        )
+        """
+    )
+    con.execute("INSERT INTO article_kb_provenance VALUES ('a1', 'victim_country_iso', NULL)")
+    con.execute(
+        "INSERT INTO article_kb_provenance VALUES ('a2', 'victim_country_iso', '2026-12-30')"
+    )
+    con.execute("INSERT INTO article_kb_provenance VALUES ('a3', 'victim_sector_canonical', NULL)")
+    excluded = filter_non_kb_provenance_gold_ids(con, ["a1", "a2", "a3", "a4"])
+    con.close()
+    assert excluded == {"a1", "a3"}

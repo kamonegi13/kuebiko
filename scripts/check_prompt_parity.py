@@ -27,6 +27,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from src.kb.sft_parity import (  # noqa: E402
+    FACT_CARD_HEADER_PREFIX,
+    check_kb_fact_card_parity,
+)
+
 #: rubric key -> (prompt_id, task_prefix)
 RUBRIC_TARGETS: dict[str, tuple[str, str]] = {
     "summarizer_rubric": ("summarizer", "[task: summary]"),
@@ -424,6 +433,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="Restrict --steps check to specific step name(s)",
     )
+    p.add_argument(
+        "--kb-fact-card",
+        action="store_true",
+        help="Run KB-4-03 Stage 2 fact card teacher parity checks",
+    )
+    p.add_argument(
+        "--kb-manifest",
+        default=None,
+        help="Path to sft_manifest.json pinning kb_snapshot_id and KB-4-03 ratios",
+    )
     return p
 
 
@@ -437,6 +456,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         task_ratios[k] = float(v)
 
     exit_code = 0
+    has_fact_card_rows = any(FACT_CARD_HEADER_PREFIX in u for _, u in messages)
+    if args.kb_fact_card or args.kb_manifest or has_fact_card_rows:
+        manifest_obj: dict[str, Any] | None = None
+        if args.kb_manifest:
+            manifest_obj = json.loads(Path(args.kb_manifest).read_text(encoding="utf-8"))
+        kb_rep = check_kb_fact_card_parity(messages, manifest=manifest_obj)
+        print(
+            f"kb_fact_card (rows={kb_rep.inspected_rows}, cards={kb_rep.card_rows}, "
+            f"empty={kb_rep.empty_card_rows} [{kb_rep.empty_card_ratio:.1%}]): "
+            + ("OK" if kb_rep.ok else "FAIL")
+        )
+        for v in kb_rep.violations:
+            print(f"  KB_VIOLATION: {v}")
+        if not kb_rep.ok:
+            exit_code = 1
+        if (
+            (args.kb_fact_card or args.kb_manifest)
+            and not args.steps
+            and not args.step_only
+            and not args.only
+            and not args.rubric_json
+        ):
+            return exit_code
+
     if args.steps or args.step_only:
         step_names = list(args.step_only) if args.step_only else list(IS13_STEP_SPECS)
         for name in step_names:
