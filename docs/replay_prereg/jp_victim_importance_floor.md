@@ -32,4 +32,5 @@
 
 - 規則 v2: 上の条件 ∧ 見出しが `ATTACK_TITLE` に当たり `NON_ATTACK_TITLE` に当たらない (`src/cti/jp_victim_floor.py`)。旗は shadow で記録 (`shadow_events` の `jp_victim_importance_floor`)
 - 標本: 2026-12-01〜12-10 に配信された記事で v2 に当たるもの全件 (上限 80)。正解の付け方は 1 回目と同じ
+- 標本期間の改定 (2026-12-29、`FL-08 8-8`・判定実行前): 12-01〜12-10 は `articles` に残る行が 18 件のみで検出力が不足するため、期間を区切らず `shadow_events` (`event='jp_victim_importance_floor'`) の全記録から `articles` に存在する全 **63 件** へ期間を広げた (`data/eval/jp_victim_floor_v2/items.jsonl`, `sha256=c3e6dc04e7dfe23a63b84daba1d17c54d50032883f23d60601be9297a93e99fd`)。線は不変。
 - 線: 2 回一致 (境界の印は問わない) の記事で medium 以上の率 ≥ 0.85 かつ Wilson 下限 ≥ 0.70、かつ境界の印つきを除いた記事でも ≥ 0.80 → 1
