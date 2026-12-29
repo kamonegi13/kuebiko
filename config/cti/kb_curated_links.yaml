@@ -1,0 +1,22 @@
+# ソース横断の同一実体リンク表 (KB-1-02 / C2・C-A)
+#
+# Tier A (ci:* / vendor:*) および Tier B (nta_gov:* / vendor:*) と Wikidata (wd:*) を
+# 単一クラスタ (cluster_id) へ統合するための確定リンク表。
+#
+# 生成・監査フロー (KB-1-06b):
+#   1. scripts/kb/reconcile_clusters.py --propose で層間の未統合 norm_key 衝突候補を抽出
+#   2. 自動二重検証・確定した 1 対 1 リンクをここへ登録 (別実体の同名衝突は distinct_pairs へ明示)
+#   3. scripts/kb/reconcile_clusters.py --apply で same_as / cluster_id を同期し、未レビュー衝突 0 件を確認
+
+links: []
+# 例:
+# - src: "ci:tepco"
+#   dst: "wd:Q333519"
+#   note: "東京電力 (TEPCO)"
+
+distinct_pairs: []
+# 同一 norm_key だが別実体であることを明示確認済みのペア (未レビュー衝突アラートから除外)
+# 例:
+# - a: "ci:chugoku_bank"
+#   b: "wd:Q790068"
+#   reason: "岡山県の地方銀行と中国国有商業銀行は別実体"

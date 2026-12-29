@@ -1,0 +1,92 @@
+# Wikidata P31 (型) / P452 (業種) → victim_sectors.yaml 21 canonical 写像辞書 (KB-1-02 / C1・H9)
+#
+# 絶対規則 (C1):
+#   すべての QID は `expected_label_en` と 3 つ組で定義し、ingest_wikidata.py が
+#   取込前に WDQS のライブ rdfs:label (en) と全件照合し、1 件でも不一致なら exit 1 で中断する。
+# 絶対規則 (H9):
+#   汎用的な輸送 (transport) や汎用ビジネス (business) は NULL に落とし、
+#   critical_infra や uncategorized を汚染しない。is_critical_infra は jp_ci_roster のみが設定する。
+
+entity_types:
+  # 企業・重要産業・一般組織 (entity_kind: organization)
+  - {qid: Q891723, expected_label_en: "public company", entity_kind: organization, canonical: null, min_rows: 5000}
+  - {qid: Q4830453, expected_label_en: "business", entity_kind: organization, canonical: null, min_rows: 10000}
+  - {qid: Q22687, expected_label_en: "bank", entity_kind: organization, canonical: financial, min_rows: 1000}
+  - {qid: Q11691, expected_label_en: "stock exchange", entity_kind: organization, canonical: financial, min_rows: 50}
+  - {qid: Q16917, expected_label_en: "hospital", entity_kind: organization, canonical: healthcare, min_rows: 2000}
+  - {qid: Q3918, expected_label_en: "university", entity_kind: organization, canonical: education, min_rows: 3000}
+  - {qid: Q31855, expected_label_en: "research institute", entity_kind: organization, canonical: research, min_rows: 1000}
+  - {qid: Q2401749, expected_label_en: "telecommunications company", entity_kind: organization, canonical: telecom, min_rows: 200}
+  - {qid: Q1341478, expected_label_en: "energy company", entity_kind: organization, canonical: energy, min_rows: 100}
+  - {qid: Q14941854, expected_label_en: "oil company", entity_kind: organization, canonical: energy, min_rows: 100}
+  - {qid: Q1058914, expected_label_en: "software company", entity_kind: organization, canonical: technology, min_rows: 500}
+  - {qid: Q18388277, expected_label_en: "technology company", entity_kind: organization, canonical: technology, min_rows: 200}
+  - {qid: Q136675070, expected_label_en: "semiconductor company", entity_kind: organization, canonical: manufacturing, min_rows: 20}
+  - {qid: Q786820, expected_label_en: "automobile manufacturer", entity_kind: organization, canonical: manufacturing, min_rows: 200}
+  - {qid: Q46970, expected_label_en: "airline", entity_kind: organization, canonical: critical_infra, min_rows: 500}
+  - {qid: Q249556, expected_label_en: "railway company", entity_kind: organization, canonical: critical_infra, min_rows: 200}
+  - {qid: Q1807108, expected_label_en: "shipping line", entity_kind: organization, canonical: critical_infra, min_rows: 100}
+  - {qid: Q1934969, expected_label_en: "defense contractor", entity_kind: organization, canonical: defense, min_rows: 30}
+  - {qid: Q2085381, expected_label_en: "publishing house", entity_kind: organization, canonical: media, min_rows: 500}
+  - {qid: Q11032, expected_label_en: "newspaper", entity_kind: organization, canonical: media, min_rows: 1000}
+  - {qid: Q1254874, expected_label_en: "television network", entity_kind: organization, canonical: media, min_rows: 200}
+  - {qid: Q1616075, expected_label_en: "television station", entity_kind: organization, canonical: media, min_rows: 500}
+  - {qid: Q163740, expected_label_en: "nonprofit organization", entity_kind: organization, canonical: ngo, min_rows: 2000}
+  # 政府・省庁・公的機関 (entity_kind: government)
+  - {qid: Q327333, expected_label_en: "government agency", entity_kind: government, canonical: government, min_rows: 2000}
+  - {qid: Q2659904, expected_label_en: "government organization", entity_kind: government, canonical: government, min_rows: 500}
+  - {qid: Q192350, expected_label_en: "ministry", entity_kind: government, canonical: government, min_rows: 200}
+
+industry_map:
+  # financial
+  - {qid: Q837171, expected_label_en: "financial services", canonical: financial}
+  - {qid: Q22687, expected_label_en: "bank", canonical: financial}
+  - {qid: Q43183, expected_label_en: "insurance", canonical: financial}
+  # healthcare
+  - {qid: Q31207, expected_label_en: "health care", canonical: healthcare}
+  - {qid: Q507443, expected_label_en: "pharmaceutical industry", canonical: healthcare}
+  - {qid: Q7108, expected_label_en: "biotechnology", canonical: healthcare}
+  # telecom
+  - {qid: Q418, expected_label_en: "telecommunications", canonical: telecom}
+  # technology
+  - {qid: Q11661, expected_label_en: "information technology", canonical: technology}
+  - {qid: Q3510521, expected_label_en: "computer security", canonical: technology}
+  - {qid: Q880371, expected_label_en: "software industry", canonical: technology}
+  - {qid: Q483639, expected_label_en: "cloud computing", canonical: technology}
+  - {qid: Q941594, expected_label_en: "video game industry", canonical: technology}
+  # energy
+  - {qid: Q2151621, expected_label_en: "energy industry", canonical: energy}
+  - {qid: Q2316331, expected_label_en: "electric power industry", canonical: energy}
+  - {qid: Q862571, expected_label_en: "petroleum industry", canonical: energy}
+  # manufacturing
+  - {qid: Q187939, expected_label_en: "industrial manufacturing", canonical: manufacturing}
+  - {qid: Q190117, expected_label_en: "automotive industry", canonical: manufacturing}
+  - {qid: Q2986369, expected_label_en: "semiconductor industry", canonical: manufacturing}
+  - {qid: Q207652, expected_label_en: "chemical industry", canonical: manufacturing}
+  # defense / space
+  - {qid: Q392933, expected_label_en: "arms industry", canonical: defense}
+  - {qid: Q16955053, expected_label_en: "defence industry", canonical: defense}
+  - {qid: Q2876213, expected_label_en: "aerospace", canonical: space}
+  - {qid: Q2729047, expected_label_en: "space industry", canonical: space}
+  # critical_infra (明確な基幹運輸のみ。汎用 transport は入れない: H9)
+  - {qid: Q3565868, expected_label_en: "rail transport", canonical: critical_infra}
+  - {qid: Q765633, expected_label_en: "aviation", canonical: critical_infra}
+  - {qid: Q155930, expected_label_en: "water transport", canonical: critical_infra}
+  # retail / food_agriculture / media / education / government / professional_services
+  - {qid: Q126793, expected_label_en: "retail", canonical: retail}
+  - {qid: Q484847, expected_label_en: "e-commerce", canonical: retail}
+  - {qid: Q540912, expected_label_en: "food industry", canonical: food_agriculture}
+  - {qid: Q11451, expected_label_en: "agriculture", canonical: food_agriculture}
+  - {qid: Q11033, expected_label_en: "mass media", canonical: media}
+  - {qid: Q3972943, expected_label_en: "publishing", canonical: media}
+  - {qid: Q15078788, expected_label_en: "broadcasting", canonical: media}
+  - {qid: Q136822, expected_label_en: "higher education", canonical: education}
+  - {qid: Q8434, expected_label_en: "education", canonical: education}
+  - {qid: Q31728, expected_label_en: "public administration", canonical: government}
+  - {qid: Q1494322, expected_label_en: "legal services", canonical: professional_services}
+  - {qid: Q63769412, expected_label_en: "consulting", canonical: professional_services}
+  - {qid: Q4116214, expected_label_en: "accounting", canonical: professional_services}
+  # 明示的に NULL へ落とす汎用業種 (H9)
+  - {qid: Q44497, expected_label_en: "mining", canonical: null}
+  - {qid: Q385378, expected_label_en: "construction", canonical: null}
+  - {qid: Q1495452, expected_label_en: "hospitality industry", canonical: null}

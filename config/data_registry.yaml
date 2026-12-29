@@ -726,6 +726,7 @@ tables:
     linked_flag: null
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
+    - src/kb/wikidata_ingest.py::apply_wikidata_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src
@@ -743,6 +744,7 @@ tables:
     linked_flag: null
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
+    - src/kb/wikidata_ingest.py::apply_wikidata_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src
@@ -760,6 +762,7 @@ tables:
     linked_flag: null
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
+    - src/kb/wikidata_ingest.py::apply_wikidata_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src
@@ -777,6 +780,7 @@ tables:
     linked_flag: null
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
+    - src/kb/wikidata_ingest.py::apply_wikidata_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src
@@ -794,6 +798,7 @@ tables:
     linked_flag: null
     writers:
     - src/storage/kb_schema.py::ensure_kb_schema
+    - src/kb/wikidata_ingest.py::apply_wikidata_rows
     readers:
     - src/ops/monitors/kb_health.py::check_kb_health
     reader_scope: src

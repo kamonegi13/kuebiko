@@ -390,6 +390,21 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "ベンダ・AI基盤・非アクター辞書",
         "IT ベンダ / 正規 AI プラットフォーム / 非アクター固有名の 3 区分統一 SSoT",
     ),
+    "config/cti/kb_wikidata_sector_map.yaml": FileInfo(
+        "CTI 辞書・語彙",
+        "KB Wikidata 業種写像辞書",
+        "Wikidata P31/P452 QID と英語ラベル検証・victim_sectors 21 canonical 写像の SSoT",
+    ),
+    "config/cti/kb_homonym_risk.yaml": FileInfo(
+        "CTI 辞書・語彙",
+        "KB 同音異義・多義組織名ガード",
+        "全層 (Tier A 含む) で文脈裏付け無しの単独解決を禁じる曖昧組織名一覧",
+    ),
+    "config/cti/kb_curated_links.yaml": FileInfo(
+        "CTI 辞書・語彙",
+        "KB ソース横断リンク表",
+        "ci:* / nta_gov:* / vendor:* と Wikidata wd:* の確定 same_as クラスタ統合表",
+    ),
     "config/cti/ttp_evidence.yaml": FileInfo(
         "CTI 辞書・語彙",
         "TTP の裏付け語",

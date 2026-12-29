@@ -1,0 +1,47 @@
+# 全層共通の同音異義・多義組織名ガード (KB-1-02 / C4)
+#
+# ここに載る norm_key (org_match_key 適用後) は、Tier A (jp_ci_roster 等) であっても
+# 文脈裏付け (公式ドメイン一致・都市/都道府県の一意国一致・法人番号一致) 無しの単独解決を禁止し、
+# 必ず kind='ambiguous' で棄権する。
+
+homonym_risk:
+  # 日本語: 国内外・別企業で衝突する代表名
+  - 中国銀行      # 岡山県の地方銀行 (JP) vs Bank of China (CN)
+  - 大和          # 大和証券 / 大和ハウス / 大和運輸 等
+  - 富士          # 富士通 / 富士フイルム / 富士電機 / 富士山 等
+  - 朝日          # 朝日新聞 / アサヒビール / 朝日生命 等
+  - 太陽          # 太陽生命 / 太陽ホールディングス 等
+  - 中央          # 中央大学 / 中央銀行 等
+  - 日本橋        # 地名・複数社名
+  - 府中          # 東京都府中市 vs 広島県府中市
+  - 伊達          # 北海道伊達市 vs 福島県伊達市
+  - 東京          # 都市名・一般接頭辞
+  - 大阪          # 都市名・一般接頭辞
+  # 英語: 複数国・複数業界に同名組織が実在する一般・短語
+  - abc
+  - apex
+  - atlas
+  - atlantic
+  - central
+  - century
+  - citizen
+  - delta
+  - firstbank
+  - general
+  - horizon
+  - liberty
+  - mercury
+  - metro
+  - nationalbank
+  - orange
+  - pacific
+  - phoenix
+  - pioneer
+  - premier
+  - standard
+  - sterling
+  - summit
+  - target
+  - united
+  - universal
+  - vanguard
