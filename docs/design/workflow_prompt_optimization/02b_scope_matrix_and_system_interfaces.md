@@ -56,7 +56,7 @@
 | # | 連接先サブシステム | To-Be における連接要領と不変条件 |
 |---|---|---|
 | **J-1** | **上流取込 & 事象時刻の錨** (`body_limits.py`, `event_time.py`) | `ArticleViewInput.anchor_ts` は必ず `event_time.py` (`EVENT_TS_EXPR`) 由来（`created_at` 禁止）。保存上限 100k / 要約上限 40k は `body_limits.py` を唯一の正とする。 |
-| **J-2** | **DB `config_store`・UI プロンプト編集画面・週次統治ジョブ & 旧資産退役** (`WF-3-00b`, `WF-3-10`, H-5) | ・**`EnvelopeSpec` 登録簿 (`src/prompts/envelope.py`)** が全 35 ステップの構造を所有し、DB `config_store` は Slot 1 の編集可能ポリシー文（`schema_version=2`）のみを管理。<br>・**`WF-3-00b` 必須要件 (H-5)**: ① UI で編集済の現行 DB 版を seed で上書きせず `schema_version=1 → 2` へ無損失変換、② `schema_version` をまたぐ `revert` を API 側で拒否、③ UI 保存時に Slot 1 への動的変数（`{candidates}` 等）混入を機械拒否、④ `s28`/`n22` 学習時 `trained_policy_sha` との不一致を UI・M3 所見で警告、⑤ `weekly-prompt-governance` ジョブの新形式対応。<br>・**退役 (`WF-3-10`)**: `WF-3-00`（全 35 ステップ移行）＋`WF-3-09`（7 日監視）合格後、旧 `summarizer_composer.py`・`block_composer.py`・10 本 `legacy .j2`・3 本 `_build_prompt_legacy`・生 `.j2` 7 本・14 本 `*_COMPOSER` 旗・正規表現逆パーサを 10 項目削除。 |
+| **J-2** | **DB `config_store`・UI プロンプト編集画面・週次統治ジョブ & 旧資産退役** (`WF-3-00b`, `WF-3-10`, H-5) | ・**`EnvelopeSpec` 登録簿 (`src/prompts/envelope.py`)** が全 35 ステップの構造を所有し、DB `config_store` は Slot 1 の編集可能ポリシー文（`schema_version=2`）のみを管理。<br>・**`WF-3-00b` 必須要件 (H-5)**: ① 本番は `WF-3-08b` まで旧配置で動くため **DB 上で `schema_version=1`（現行）と `2`（To-Be）を併存**させ、`release_manifest` の指定版で読み分ける（現行 DB 編集版を seed で上書きしない）、② 単体 UI の形式跨ぎ `revert` は API 側で拒否（**例外: `release_manifest` による v1 リリース一括復旧のみ許可**）、③ UI 保存時に Slot 1 への動的変数（`{candidates}` 等）混入を機械拒否、④ `trained_policy_sha` 不一致を UI・M3 所見で警告、⑤ `weekly-prompt-governance` ジョブの新形式対応。<br>・**退役 (`WF-3-10`)**: `WF-3-00`（全 35 ステップ移行）＋`WF-3-09`（7 日監視）合格後、旧 `summarizer_composer.py`・`block_composer.py`・10 本 `legacy .j2`・3 本 `_build_prompt_legacy`・生 `.j2` 7 本・14 本 `*_COMPOSER` 旗・正規表現逆パーサを 10 項目削除。 |
 | **J-3** | **来歴 ContextVar & `call_id` 1:1 結合** (`provenance.py`, `llm_usage`, `generation_inputs`, `prompt_budget_log`, H-4) | ・`assemble_prompt()` は純関数（DB 書込なし）。LLM クライアント層が一意の `call_id`（UUID）を発行し、`TaskPrefixClient` のタスク印付与**直後**に実送信文字列から `prompt_sha` を算出。<br>・`llm_usage`・`generation_inputs`・`prompt_budget_log` の 3 表に `call_id` 列を追加し（NULL 許容で過去行互換）、**再試行・再実行でも 1:1 結合**可能にする。`asyncio.to_thread` 実行時の ContextVar 伝播（`copy_context()`）を単体テストで固定する。 |
 | **J-4** | **DB デュアルバックエンド・自動 Purge・周期別 M3 監視** (`pg_schema.py`, `schema_sql.py`, `data_registry.yaml`, `registry_purge.py`, `ops/findings.py`) | ・`prompt_budget_log` は PG/SQLite 両 DDL に追加（`SMALLINT`/`INTEGER`、BOOL 禁止）。`data_registry.yaml` の `retention: {purge: registry, days: 30, column: ts}` で `daily-maintenance` が自動 purge。<br>・`Monitor(name="prompt_budget_health")` の「記録 0 件検知」は **各ステップのジョブ周期（毎時=6h / 日次=36h / 週次=10日）** に合わせて閾値を設定し、週次ステップの誤報を防ぐ（Low 反映）。 |
 | **J-5** | **ローカル KB & 下流ゲート群** (`src/kb/`, `content_gates/`, `semantic_gates/`, `v8_gate`, `staged.py`, `revision_grounding`, `point_grounding`, H-12) | ・番号付き引用ステップは `AssembledPrompt.sources`、**番号なし KB ステップ（`judgment_classify`, `severity_axes`, `pir_llm_judge`, `synthesis_narrative`）は `AssembledPrompt.evidence_texts`** を接地母体とする（KB カード文面はどちらにも絶対に含めない）。<br>・`event_news` 生成物を次工程へ再入力する際は、元記事の `evidence_texts` まで遡って照合する。 |
@@ -190,6 +190,7 @@ class PromptEnvelope:
     kb_snapshot_id: str | None = None
     ephemeral_query: str = ""                       # Slot 4b: 設問・stage 指示 (末尾固定、H-7)
     ephemeral_untrusted: bool = False               # 前段 LLM 出力を含む場合 True (無害化対象、H-2)
+    verbatim_segments: tuple[str, ...] = ()         # layout=="verbatim" 専用: 任意順の文字列列を無加工連結 (記事先行の triage_geo_rescue 等でバイト一致保証)
     input_budget: InputBudget | None = None
 
 @dataclass(frozen=True)
@@ -206,7 +207,7 @@ class AssembledPrompt:
 
 def assemble_prompt(envelope: PromptEnvelope) -> AssembledPrompt:
     """純関数:
-    - layout=="verbatim": 無害化・終端を追加せず既存バイト完全一致を返す (H-1)。
+    - layout=="verbatim": verbatim_segments を無加工連結 (空なら policy_text) し、無害化・終端を追加せず既存バイト完全一致を返す (H-1)。
     - layout=="five_slot": Slot 2/3 の全 is_untrusted DataBlock を無害化し、sources と evidence_texts を
       自動導出、外部データを含む最終 Slot 直後に END_DATA_MARKER + 再指示を挿入、Slot 4 は必ず
       KB -> ephemeral_query の順で連結する (H-2, H-7, H-12)。"""

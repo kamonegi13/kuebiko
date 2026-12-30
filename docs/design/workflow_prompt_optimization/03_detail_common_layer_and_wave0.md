@@ -24,6 +24,8 @@
 | **G4** | `event_news` 安全カバレッジ選抜 | 30 事象（現行選抜 vs カバレッジ選抜） | 新事実被覆と捏造の方向を確認（Wave 2 の 3 値判定材料） |
 
 **2×2 診断規則（`gemma4:26b` × `s27/n21b`、H-8）**:
+- **2×2 診断の適用対象**: `G1`/`G2`（5-Slot・KB 配置: `severity_axes`/`judgment_classify`）、`G3`（`pir_spotlight`）、`G4`（`event_news`）。
+- **2×2 診断の対象外**: `synthesis_detect`・`discrepancy_check`・`SINGLE_ARTICLE_PRIORITY_BODY` は gemma 生成比較腕を持たず、`G0`（決定論的被覆）および本番モデル上の `WF-V01`/`WF-V03`/`WF-V05` で直接判定する。
 - 双方改善 → `WF-V` 本評価へ / `gemma` 改善・`s27/n21b` 悪化 → **SFT 分布外劣化の疑いにつき削除せず Wave 3 へ持越し** / 双方悪化 → 設計不良として修正または棄却。
 - **禁止事項**: `WF-G` を `WF-V01`〜`V08` の合格代替・本番旗有効化・プローブ閾値/ML 判定・prefill 削減率予測・反例耐性 90% 証明には絶対に使わない。
 
