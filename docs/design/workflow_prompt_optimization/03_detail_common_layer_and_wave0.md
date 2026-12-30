@@ -1,6 +1,6 @@
 # 03. 詳細設計 — 事前計測 (`WF-P`)・Wave 0a/0b・Wave 1（横断共通基盤層）
 
-> 前提: [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 6: 実コード突合監査反映済）。
+> 前提: [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 7: 実コード突合＋Opus 最終ゲート B-1〜B-7 全件反映済）。
 
 ---
 
@@ -85,9 +85,9 @@
 | 新規：差異箇所窓抜粋 | `text_budget.excerpt_head_plus_windows(text, head_chars, needles, ...)` | — |
 | 新規：優先段落抽出 | `text_budget.extract_priority_paragraphs(text, max_chars, ...)` | — |
 
-- **専用記録テーブル `prompt_budget_log` (M-6・H-4・Low 反映)**:
-  - `generation_inputs.input_json` は一切変更せず、独立テーブル `prompt_budget_log`（`id, ts, call_id, step, prompt_sha, prompt_ref, total_items, included_items, omitted_items, original_chars, emitted_chars, truncated_items, hit_output_cap, salvage_used`、保持 30 日、`config/data_registry.yaml` 登録）へ **`call_id` 1:1 結合**で記録する（`InputBudget` 組立時確定＋`CallOutcome` 呼出後確定、クライアント層書込）。
-  - `Monitor(name="prompt_budget_health", ...)` の記録 0 件検知はステップのジョブ周期（毎時=6h / 日次=36h / 週次=10日）に合わせる。
+- **専用記録テーブル `prompt_budget_log` (B-1・M-6・H-4)**:
+  - `generation_inputs.input_json` は一切変更せず、独立テーブル `prompt_budget_log`（入力統計 6 列は `budget_scope` 未接続呼出のため **NULL 許容**、保持 30 日、`config/data_registry.yaml` 登録）へ **`prompt_budget_log` 1 行 対 `llm_usage` 0..N 行の `call_id` 結合**で記録する（`InputBudget` 組立時確定＋`CallOutcome` 呼出後確定、再試行時の `hit_output_cap` は `any_attempt`、`salvage_used` は最終採用応答、クライアント層書込）。
+  - `Monitor(name="prompt_budget_health", ...)` は `src/ops/monitors/prompt_budget.py` 自身が持つ明示対象リスト `MONITORED_BUDGET_STEPS`（`WF-1-05a` 接続済の非プローブ 10 ステップ＋独立した周期定義: 毎時=6h / 日次=36h / 週次=10日）のみを 0 件監視対象とする。
 
 **出力切断 (`hit_token_cap`) の記録と Wave 2 分離規約 (M-12・R-1)**:
 - **Wave 1 では計測記録のみを行い、既存ステップの破棄・再試行挙動は一切変えない（既定挙動 100% 不変、R-1）**。全ステップの `watch_truncation()` 結果（`hit_output_cap` / `salvage_used`）を `prompt_budget_log` へ記録し実態を可視化する。

@@ -1,15 +1,16 @@
 # 02b. 全 35 ステップ To-Be マトリクス・全体フロー 8 連接要領・詳細インターフェース仕様
 
-> 本書は [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 6: 実コード突合監査 C-1〜C-5 / H-1〜H-7 / M-1〜M-9 全件反映済）の具体的設計図である。
-> **複数プロンプト所有ステップの `prompt_id` 展開（C-2）**: `EnvelopeSpec` は `step` ではなく `prompt_id` を主キーとする。複数プロンプトを持つステップは以下の全 `prompt_id` を個別に登録する：
+> 本書は [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 7: 実コード突合＋Opus 最終ゲート B-1〜B-7・Minor 11 件全件反映済）の具体的設計図である。
+> **複数プロンプト所有ステップの `prompt_id` 展開（C-2・B-6）**: `EnvelopeSpec` は `step` ではなく `prompt_id` を主キーとする。複数プロンプトを持つステップは以下の全 `prompt_id` を個別に登録する（全 36 `.j2`＋3 `python_block`＋Wave 0b 旧資産の処遇は §1.2 網羅表を参照）：
 > - `ledger_ach_aux`: `ground_ach`, `adversarial`, `claim_rewrite`, `claim_direction_rewrite`（計 4）
-> - `synthesis_narrative`: `render_patterns`, `overall_assessment`, `render_v9`（fallback）, `status_synthesis`（legacy・退役対象）
+> - `synthesis_narrative`: `render_patterns`, `overall_assessment`, `render_v9`（fallback・`verbatim`）, `status_synthesis`（legacy・`10a1` 退役）
+> - `event_news`: `event_news_refine_v9_slim`（現行主経路・`five_slot`）, `event_news_refine_v8`（fallback・`verbatim`）, `event_news_refine_v7`（shadow/fallback・`verbatim`）
 > - `article_translate`: `article_translate_body`, `article_translate_title`（計 2）
 > - `assistant_chat`: `assistant_chat_plan`, `assistant_chat_answer`（計 2）
 > - `precise_search`: `precise_search_plan`, `precise_search_rerank`（計 2）
-> - `pir_spotlight`: `pir_spotlight_staged`（3 stage）, `pir_spotlight_single`（fallback）
-> - `digest_deep_dive`: `weekly_recap_v3`, `weekly_recap_v2`（legacy・退役対象）
-> - `synthesis_detect`: `detect_new`（fallback）, `detect_ml_select`（fallback）
+> - `pir_spotlight`: `pir_spotlight_staged`（3 stage・`five_slot`）, `pir_spotlight`（single fallback・`verbatim`）
+> - `digest_deep_dive`: `weekly_recap_v3`（現行主経路・`five_slot`）, `weekly_recap`（legacy v2・`10a1` 退役）
+> - `synthesis_detect`: `detect_new`（fallback・`verbatim`）, `detect_ml_select`（fallback・`verbatim`）※`WF-V01` で `DETECT_CLAIM_STEP_FIX` が不合格時も `verbatim` 存続（B-6）
 
 ---
 
@@ -21,7 +22,7 @@
 | # | Step (`STEP_REGISTRY`) | ジョブ周期 | パターン | Slot 1 (静的 Policy) | Slot 2 (共有 `DataBlock`) | Slot 3 (可変 `DataBlock`) | Slot 4 (`KB → 設問/段階`) | 接地契約 | 移行期 & 方針 |
 |---:|---|---|---|---|---|---|---|---|---|
 | 1 | `triage` | 毎時 | P1 | DB `triage_rubric` / flat 基準 (1.7k) | — | 記事 1,500 字 | — | × | W1 計測 → **W3-5slot** |
-| 2 | `triage_geo_rescue` | 毎時 | P1 | DB `triage_rubric` + PIR 基準 | — | 記事 1,500 字 | — | × | W1 計測 → **W3-verb**（非学習・DB 移行互換） |
+| 2 | `triage_geo_rescue` | 毎時 | P1 | DB `triage_geo_rescue_rubric` (v2 分離) + PIR 基準 | — | 記事 1,500 字 | — | × | **W3-verb**（非学習・DB キー分離でバイト一致） |
 | 3 | `geo_rescue_judge` | 毎時 | **P2** | 短い役割指示 | **同一記事 1,500 字** | — | 設問 QW/QC/QD | × | **W3-verb**（既に Slot 2→4 最適） |
 | 4 | `thin_body_judge` | 毎時 | P1 | 役割指示 | — | `<600` 字本文 | 1 行質問 | × | **W3-verb** |
 | 5 | `article_summary` | 毎時 | P1 | DB `summarizer_rubric` (14.8k→圧縮別腕) | — | 本文 `<=40k` + Grok link | —（KB 保留 H13） | × | W1 計測 → **W3-5slot** |
@@ -56,7 +57,31 @@
 | 34 | `selector_proposal` | 対話 | P1 | task＋制約＋JSON スキーマ | — | URL＋hint＋HTML 12k | — | × | **W0b: 先行 5-Slot 完全移行** |
 | 35 | `actor_sync` | 週次 | P1 | system 翻訳規則 | — | MITRE 英語解説 | — | × | W1 計測 → **W3-verb** |
 
-*注*: 全 35 ステップのうち 18 ステップが `W0b`/`W3-5slot`、統合対象 #21 を除く残り **16 ステップすべてが `WF-3-00` で `W3-verb` (`layout="verbatim"`) へ移行**されるため、旧管理層退役（`WF-3-10`）で壊れるステップは **0 件**（H-1 解消）。
+*注*: 全 35 ステップのうち 18 ステップが `W0b`/`W3-5slot`、統合対象 #21 を除く残り **16 ステップすべて（および #21 `synthesis_detect` の fallback 2 本）が `WF-3-00a`/`00b2` で `W3-verb` (`layout="verbatim"`) へ移行**されるため、旧管理層退役（`WF-3-10a1`）で壊れるステップ・fallback 経路は **0 件**（H-1・B-6 解消）。
+
+### 1.2 全旧資産（全 36 `.j2`・3 `python_block`・Wave 0b 旧経路）の完全処遇対応表（B-6）
+
+| 区分 | 旧資産ファイル / 経路 | 所属 Step | 移行後 `prompt_id` | 処遇 | 担当行 |
+|---|---|---|---|---|---|
+| 共通部分 (2) | `prompts/_persona.j2`, `_persona_local.j2` | 共通ペルソナ | *(Slot 1 参照部品)* | **維持**（削除対象外） | — |
+| `field_rubric` legacy (1) | `prompts/briefing/summarizer.j2` | `article_summary` | `summarizer` | `five_slot` 移行 → 旧 `.j2` 退役 | `WF-3-00b2` → `10a1` |
+| `block` legacy (10)＋`skeleton` (10) | `deep_dive_rubric(.j2/_skeleton.j2)` | `digest_deep_dive_select` | `deep_dive_rubric` | `verbatim` (DB v2 直読) → 旧 `.j2` 退役 | `WF-3-00b2` → `10a1` |
+| 〃 | `pir_daily_focus`, `ground_ach`, `ground_incremental`, `adversarial` | 各対応 step | 同名 `prompt_id` | `five_slot` 移行 → 旧 `.j2` 退役 | `WF-3-00b2` → `10a1` |
+| 〃 | `pir_spotlight(.j2/_skeleton.j2)` | `pir_spotlight` (single fallback) | `pir_spotlight` | `verbatim` (DB v2 直読) → 旧 `.j2` 退役 | `WF-3-00b2` → `10a1` |
+| 〃 | `detect_new(.j2/_skeleton.j2)` | `synthesis_detect` (fallback) | `detect_new` | `verbatim` (DB v2 直読・存続保証) → 旧 `.j2` 退役 | `WF-3-00b2` → `10a1` |
+| 〃 | `status_synthesis`, `weekly_recap`, `nominate` (各 legacy+skeleton) | legacy / 補助 | 同名 (`nominate` は `verbatim`) | `status_synthesis`/`weekly_recap` 退役、`nominate` は `verbatim` 移管後 `.j2` 退役 | `WF-3-00b2` → `10a1` |
+| `python_block` (3) | `article_triage.py` (`_build_prompt_pir_driven_legacy`) | `triage` / `triage_geo_rescue` | `triage` (`five_slot`) / `triage_geo_rescue` (`verbatim`) | DB キー分離（`triage_rubric` vs `triage_geo_rescue_rubric`）→ legacy 関数退役 | `WF-3-00b1/b2` → `10a1` |
+| 〃 | `judgment_classifier.py`, `ioc_llm_verifier.py` (legacy 関数) | `judgment_classify`, `ioc_llm_verify` | `judgment_classifier` (`five_slot`), `ioc_llm_verifier` (`verbatim`) | DB v2 直読 → legacy 関数退役 | `WF-3-00b2` → `10a1` |
+| 生 `.j2` (13) | `prompts/digest/weekly_recap_v3.j2` | `digest_deep_dive` | `weekly_recap_v3` | `five_slot` 移行 → 生 `.j2` 退役 | `WF-3-01a` → `10a1` |
+| 〃 | `prompts/eventnews/discrepancy_check.j2` | `discrepancy_check` | `discrepancy_check` | `five_slot` 移行 → 生 `.j2` 退役 | `WF-3-01a` → `10a1` |
+| 〃 | `prompts/eventnews/refine_v9_slim.j2` | `event_news` (主経路) | `event_news_refine_v9_slim` | `five_slot` 移行 → 生 `.j2` 退役 | `WF-3-01a` → `10a1` |
+| 〃 | `prompts/eventnews/refine_v8.j2`, `refine_v7.j2` | `event_news` (fallback/shadow) | `event_news_refine_v8`, `event_news_refine_v7` | `verbatim` 移管（fallback 保護）→ 生 `.j2` 退役 | `WF-3-00a` → `10a1` |
+| 〃 | `prompts/spotlight/pir_spotlight_staged_v7.j2` | `pir_spotlight` (主経路) | `pir_spotlight_staged` | `five_slot` 移行 → 生 `.j2` 退役 | `WF-3-01a` → `10a1` |
+| 〃 | `prompts/synthesis/detect_cluster_claim.j2` | `detect_claim_write` | `detect_cluster_claim` | `five_slot` 移行 → 生 `.j2` 退役 | `WF-3-01a` → `10a1` |
+| 〃 | `prompts/synthesis/detect_ml_select.j2` | `synthesis_detect` (fallback) | `detect_ml_select` | `verbatim` 移管（fallback 保護）→ 生 `.j2` 退役 | `WF-3-00a` → `10a1` |
+| 〃 | `prompts/synthesis/claim_rewrite.j2`, `claim_direction_rewrite.j2` | `ledger_ach_aux` | 同名 2 本 | `verbatim` 移管 → 生 `.j2` 退役 | `WF-3-00a` → `10a1` |
+| 〃 | `prompts/synthesis/overall_assessment.j2`, `render_patterns.j2`, `render_v9.j2` | `synthesis_narrative` | 同名 3 本 (`render_v9` は fallback) | `overall_assessment`/`render_patterns` `five_slot`、`render_v9` `verbatim` → 生 `.j2` 退役 | `WF-3-00a/01a` → `10a1` |
+| Wave 0b 旧経路 | `orchestrator.py` / `compiler.py` / `_source_html_preview.py` / `planner.py` / `reranker.py` の旧プロンプト・旧移行旗 7 本 | `dialog` 4 step | 6 `prompt_id` | 既定切替後 `WF-3-10a1` で旧分岐・旧旗を削除 | `WF-0b-04` → `10a1` |
 
 ---
 
@@ -65,13 +90,13 @@
 | # | 連接先サブシステム | To-Be における連接要領と不変条件 |
 |---|---|---|
 | **J-1** | **上流取込 & 事象時刻の錨** (`body_limits.py`, `event_time.py`) | `ArticleViewInput.anchor_ts` は必ず `event_time.py` (`EVENT_TS_EXPR`) 由来（`created_at` 禁止）。保存上限 100k / 要約上限 40k は `body_limits.py` を唯一の正とする。 |
-| **J-2** | **DB `config_store`・UI 編集・週次統治ジョブ & 旧資産退役** (`WF-3-00c` → `WF-3-00b` → `WF-3-10a`, C-1・C-2・H-5) | ・**`EnvelopeSpec` 登録簿 (`src/prompts/envelope.py`)** は **`prompt_id`** を主キーとして全プロンプトを所有する。DB `app_config_versions` へ `schema_version INTEGER NOT NULL DEFAULT 1` 列を追加（`src/storage/prompt_budget_schema.py` 同様に専用マイグレーションモジュールへ分離し `test_size_ratchet.py` 遵守）し、`get_config(key, *, schema_version=None)` / `list_history(key, *, schema_version=None)` で v1 本番が v2 行を誤読する事故を構造遮断する（`SummarizerRubric` の `extra="forbid"` 対策、C-1）。<br>・**v2 DB ペイロード契約 (H-5)**: `summarizer_rubric` は既存 `SummarizerRubricEditor.tsx`（24 フィールドカード・`field-stats`/`contract`/`/rubric/test`）を維持するため構造化 `sections` 形式を継承し、それ以外の `block`/`python_block` 系は `PolicyDocumentV2(schema_version=2, prompt_id, policy_text)` へ変換する。`W3-verb` の DB 依存 3 本（`triage_geo_rescue`, `ioc_llm_verify`, `digest_deep_dive_select`）も `EnvelopeSpec` 経由で `schema_version=2` を直接読めるようにしてから旧 `block_composer`/`prompt_store` を削除する（C-2）。<br>・**保存時変数検査 (H-5)**: Slot 1 の JSON 例に含まれる正当な `{...}` を誤拒否しないよう、禁止対象を **Jinja 制御（`{{`, `{%`, `{#`）および予約プレースホルダ（`{candidates}`, `{body}`, `{summary}`, `{title}`, `{articles}`）** に限定する。<br>・**キャッシュ無効化＆統治**: `config_history.py::_invalidate()` の欠落を修正し全 prompt key＋`release_manifest` を無効化。単体 UI 形式跨ぎ `revert` 拒否（`release_manifest` による v1 一括復旧のみ例外許可）、`trained_policy_sha` 不一致の M3 所見（`Finding.key="prompt.policy_drift"`, severity=`warn`）、`weekly-prompt-governance` の `EnvelopeSpec` 対応、新 API ルートと `src/ui/write_policy.py` (`test_write_policy.py`) の 1:1 同期を含む。 |
-| **J-3** | **来歴 ContextVar・`budget_scope` & `call_id` 結合** (`provenance.py`, `provenance_client.py`, `llm_usage`, `generation_inputs`, `prompt_budget_log`, C-4・H-4) | ・`assemble_prompt()` は純関数（DB 書込なし）。呼び出し側は `with budget_scope(assembled.input_budget):` で `InputBudget` を伝播し、`ProvenanceClient`（`generate` と `generate_structured` **双方**で `watch_truncation()` を有効化）が `CallProvenance.call_id`（UUID）を発行、`TaskPrefixClient` のタスク印付与**直後**に実送信 `prompt_sha` を算出、応答受信後に `CallOutcome` と合体させて記録する。<br>・`llm_usage`（内部再試行により `call_id` 1:N あり・`decision_probe.py` 由来は NULL のため `UNIQUE` 禁止）および `generation_inputs` へ NULL 許容の `call_id TEXT` 列を追加（`repo_base.py` の SQLite 移行含む、`test_schema_parity.py` 準拠）。<br>・`PROMPT_BUDGET_LOG` 旗（既定 `1`、`tests/conftest.py` と教師生成では `0`）を `config/runtime_flags.yaml`＋`gen_compose_env.py` へ登録。`asyncio.to_thread` の `copy_context()` 伝播をテスト固定。 |
-| **J-4** | **DB デュアルバックエンド・800 行ラチェット回避・自動 Purge・M3 監視** (`prompt_budget_schema.py`, `repo_prompt_budget.py`, `data_registry.yaml`, `finding_runner.py`, C-3・H-1) | ・`pg_schema.py`（1386/1391L）・`schema_sql.py`（1215/1216L）・`model_tiers.py`（933/933L）の `test_size_ratchet.py` 上限に抵触しないよう、DDL は **`src/storage/prompt_budget_schema.py`**、CRUD は **`src/storage/repo_prompt_budget.py`** へ分離し、`tests/unit/test_data_registry.py::_DDL_FILES` へ追加する（`kb_schema.py` と同一方式）。<br>・`config/data_registry.yaml` に `writers`（`repo_prompt_budget.py::PromptBudgetMixin.insert_prompt_budget`）と `readers`（`src/ops/monitors/prompt_budget.py::check_prompt_budget_health`）双方と `retention: {current_days: 30, days: 30, column: ts, purge: registry}` を登録（`test_data_registry.py` 必須要件）。<br>・M3 監視は **`src/ops/monitors/prompt_budget.py`** に実装し **`src/ops/finding_runner.py::MONITORS`** へ登録（`findings.py` ではない、H-1）。記録 0 件検知はステップ周期（毎時 6h / 日次 36h / 週次 10 日）に合わせる。 |
+| **J-2** | **DB `config_store`・UI 編集・週次統治ジョブ & 旧資産退役** (`WF-3-00c` → `WF-3-00b` → `WF-3-10a`, B-3・C-1・C-2・H-5) | ・**`EnvelopeSpec` 登録簿 (`src/prompts/envelope.py`)** は **`prompt_id`** を主キーとして全プロンプトを所有する。DB `app_config_versions` へ `schema_version INTEGER NOT NULL DEFAULT 1` 列を専用マイグレーションモジュールで追加し（`test_size_ratchet.py` 遵守）、`get_config(key, *, schema_version=None)` / `list_history(key, *, schema_version=None)` を設ける。<br>・**`schema_version=None` の解決規則 (B-3)**: **`None` は「有効な `release_manifest.policy_schema_version`（未設定時は `1`）」へ解決**し、循環回避のため **`release_manifest` 自身の読み書きは常に `schema_version=1` 固定**とする。これにより既存呼出が v2 行を誤読して `SummarizerRubric` (`extra="forbid"`) で落ちる事故を構造遮断する。<br>・**v2 DB ペイロード契約 & `triage_rubric` 共用解消 (B-3・H-5)**: `summarizer_rubric` は既存 `SummarizerRubricEditor.tsx`（24 フィールドカード・`field-stats`/`contract`/`/rubric/test`）を維持するため構造化 `sections` 形式を継承し、それ以外は `PolicyDocumentV2(schema_version=2, prompt_id, policy_text)` とする。共用キーだった `triage_rubric` は v2 で **`triage` (`triage_rubric`, 5-slot) と `triage_geo_rescue` (`triage_geo_rescue_rubric`, `verbatim`, v1 `triage_rubric` から自動 seed) へ分離**し、バイト一致と 1:1 `prompt_id` を両立する。<br>・**保存時変数検査の範囲 (B-3・H-5)**: **適用対象を `schema_version == 2` かつ `EnvelopeSpec.layout == "five_slot"` のみに限定**（v1 の `judgment_rubric` にある `{candidates}` 編集や `verbatim` 編集を拒否しない）。禁止対象は Jinja 制御（`{{`, `{%`, `{#`）および予約プレースホルダ（`{candidates}`, `{body}`, `{summary}`, `{title}`, `{articles}`）のみで、JSON 例 `{...}` は許可する。<br>・**移行中の編集統制 & 勝者登録 (B-3)**: `WF-3-01c`（教師生成）開始時点で v1 プロンプト編集を凍結（または開始直前に再同期）し、B1/B2 勝者確定後に **`WF-3-02c` で勝者ポリシーを `schema_version=2` として DB 登録＆`trained_policy_shas` を算出**する。<br>・**キャッシュ無効化＆統治**: `config_history.py::_invalidate()` の欠落を修正し全 prompt key＋`release_manifest` を無効化。単体 UI 形式跨ぎ `revert` 拒否（`release_manifest` による v1 一括復旧のみ例外許可、`WF-3-10a1` 退役時に v1 復旧 API も無効化）、`trained_policy_sha` 不一致の M3 所見（`Finding.key="prompt.policy_drift"`, severity=`warn`）、`weekly-prompt-governance` の `EnvelopeSpec` 対応、`src/ui/write_policy.py` (`test_write_policy.py`) の 1:1 同期を含む。 |
+| **J-3** | **来歴 ContextVar・`budget_scope` & `call_id` 結合** (`provenance.py`, `provenance_client.py`, `llm_usage`, `generation_inputs`, `prompt_budget_log`, B-1・C-4・H-4) | ・`assemble_prompt()` は純関数（DB 書込なし）。呼び出し側は `with budget_scope(assembled.input_budget):` で `InputBudget` を伝播し、`ProvenanceClient`（`generate` と `generate_structured` **双方**で `watch_truncation()` を有効化）が `CallProvenance.call_id`（UUID）を発行する。`TaskPrefixClient` との内外順は **`[task: ...]` 付与後の実送信文字列から `prompt_sha` を算出する構成を単体テストで固定**する。<br>・**`prompt_budget_log` 1 行に対し `llm_usage` 0..N 行（B-1）**: 内部再試行で `llm_usage` 側が複数行になるため `UNIQUE` 禁止。`decision_probe.py` 由来（`pair_judge` 等）は `call_id IS NULL`。再試行時は **`hit_output_cap` = いずれかの試行で上限到達（`any_attempt`）、`salvage_used` = 最終採用応答で salvage 使用**と定義する。`budget_scope` 未接続ステップは入力統計 6 列を `NULL` にして `CallOutcome` のみ記録する。<br>・`llm_usage` / `generation_inputs` への `call_id TEXT` 追加（PG・SQLite 双方の `ALTER TABLE`）は **`src/storage/prompt_budget_schema.py` に集約**し、`pg_schema.py`/`schema_sql.py` の行数を 1 行も増やさない（ラチェット厳守）。<br>・`PROMPT_BUDGET_LOG` 旗（既定 `1`、`tests/conftest.py` と教師生成では `0`）を `config/runtime_flags.yaml`＋`gen_compose_env.py` へ登録。`asyncio.to_thread` の `copy_context()` 伝播をテスト固定。 |
+| **J-4** | **DB デュアルバックエンド・800 行ラチェット回避・自動 Purge・M3 監視** (`prompt_budget_schema.py`, `repo_prompt_budget.py`, `data_registry.yaml`, `finding_runner.py`, B-1・C-3・H-1) | ・`pg_schema.py`（1386/1391L）・`schema_sql.py`（1215/1216L）・`model_tiers.py`（933/933L）の `test_size_ratchet.py` 上限に抵触しないよう、DDL＋既存表 `ALTER` はすべて **`src/storage/prompt_budget_schema.py`**、CRUD は **`src/storage/repo_prompt_budget.py`** へ分離し、`tests/unit/test_data_registry.py::_DDL_FILES` へ追加する（`kb_schema.py` と同一方式）。<br>・`config/data_registry.yaml` に `writers`（`repo_prompt_budget.py::PromptBudgetMixin.insert_prompt_budget`）と `readers`（`src/ops/monitors/prompt_budget.py::check_prompt_budget_health`）双方と `retention: {current_days: 30, days: 30, column: ts, purge: registry}` を登録（`test_data_registry.py` 必須要件）。<br>・M3 監視は **`src/ops/monitors/prompt_budget.py`** に実装し **`src/ops/finding_runner.py::MONITORS`** へ登録。**記録 0 件検知の対象は、同モジュール自身が保持する明示リスト `MONITORED_BUDGET_STEPS`（`WF-1-05a` 接続済の非プローブ 10 ステップ＋独立した周期辞書: 毎時 6h / 日次 36h / 週次 10 日）に限定**し、`WF-1-04` への先行依存と `decision_probe.py` 系（`pair_judge` 等）の誤報を排除する（B-1）。 |
 | **J-5** | **ローカル KB & 下流ゲート群** (`src/kb/`, `content_gates/`, `semantic_gates/`, `v8_gate`, `staged.py`, `revision_grounding`, `point_grounding`, H-12) | ・番号付き引用ステップ（`event_news`, `discrepancy_check`, `pir_spotlight`, `synthesis_analysis`, `ledger_ach_aux`, `digest_deep_dive`）は `AssembledPrompt.sources`、全 6 KB ステップ（`judgment_classify`, `severity_axes`, `pir_llm_judge`, `synthesis_narrative`＋上記 `event_news`, `pir_spotlight`）は `AssembledPrompt.evidence_texts` を接地母体とする（KB カード文面は絶対に含めない）。<br>・`event_news` 生成物を次工程へ再入力する際は元記事の `evidence_texts` まで遡って照合する。既存 `content_gates/`・`semantic_gates/` の出力契約は不変。 |
 | **J-6** | **公開面・アクセス制御・機密隔離** (`export_public_site.py`, `export_mirror.py`, `read_only_policy.py`) | ・`prompt_budget_log` は Tier2 ローカル専用（`PUBLIC_GET_ALLOWLIST` 非追加・Tier0 公開面非出力・記事本文/URL/PII 非保存）。`local:` 漏えい 0 件を維持。 |
 | **J-7** | **APScheduler ジョブ帯 & タイムアウト枠** (`job_registry.py`, `job_recovery.py`, `PIPELINE_TIMEOUT_SECONDS`) | ・`WF-P` / `WF-G` は朝夕（06:30/19:30）・深夜（00:10〜03:30）を避け、`prod_pause.sh` の枠内で実施。Wave 2 `pir_spotlight`（GPU 0 選抜＋18 件 L1）・`weekly-recap`（+78 秒/週）は既存 timeout 枠内。`WF-P01` でキャッシュ保持不可の場合のステップ連続バッチ順変更は Wave 3 `WF-3-08a2` で `s28` 切替と同時に導入する（途中再開・速報遅延上限つき）。 |
-| **J-8** | **`build_envelope()` 共有 & `release_manifest` 原子ロールバック** (`WF-3-00c`, `WF-3-08a1`, C-1・H-3・H-4・H-5・H-10) | ・`build_envelope(prompt_id, inputs, as_of, release_id) -> PromptEnvelope` を本番と `scripts/training/` で共有し、`generation_inputs` 再生の最終送信バイト一致を golden test 固定。<br>・**`release_manifest`**（`config_store` key=`release_manifest`）は `{release_id, policy_schema_version (1|2), model_tiers, policy_versions, flags, ml_model_dir ("config/models/releases/<id>/"), probe_thresholds_path, kb_fact_card_steps, trained_policy_shas}` を保持し、ジョブ開始時に ContextVar へスナップショット固定。9 ML モデルと `probe_thresholds.json` はリリース別ディレクトリから読み分けることで原子切替・v1 即時復旧を実現する。なお `article_kinds` と `article_severity_axes` には既に `model TEXT NOT NULL` 列が存在するため、新規追加は `model` 列を欠く特徴量表のみとする。 |
+| **J-8** | **`build_envelope()` 共有・特徴量版分離 & `release_manifest` 原子ロールバック** (`WF-3-00c`, `WF-3-04b`, `WF-3-08a1/a3/b`, B-4・B-5・C-1・H-3・H-4・H-5・H-10) | ・`build_envelope(prompt_id, inputs, as_of, release_id) -> PromptEnvelope` を本番と `scripts/training/` で共有し、`generation_inputs` 再生の最終送信バイト一致を golden test 固定。<br>・**`release_manifest`**（`config_store` key=`release_manifest`、常に `schema_version=1`）は `{release_id, policy_schema_version (1|2), model_tiers, policy_versions, flags, ml_model_dir ("config/models/releases/<id>/"), probe_thresholds_path, kb_fact_card_steps, trained_policy_shas}` を保持し、ジョブ開始時に ContextVar へスナップショット固定。**優先順位は `release_manifest` を `.env` / DB `model_tiers` より上位**とし、緊急キルスイッチ `RELEASE_MANIFEST_FORCE_V1=1` のみ最上位例外とする（B-5）。<br>・**特徴量表の複合 PK 版分離 (B-4)**: `article_kinds` / `article_severity_axes` / `article_importance_v2` は現行 `PRIMARY KEY (article_id)` のため、`WF-3-04b` で専用マイグレーションにより複合 PK **`(article_id, model)`** へ移行し（`article_importance_v2` へ `model TEXT NOT NULL DEFAULT ''` 追加）、全読取側が有効 `release_manifest` の S モデルで絞り込むようにする。これにより切替前の `s28` 特徴量再生成が本番 `s27` を上書きせず、v1 即時復旧も完全保証される。<br>・**切替前のコード先行配備と復旧演習 (B-5)**: `WF-3-08a3` で新コード＋DDL 移行を **v1 manifest のまま先行配備・24 時間観測・v2→v1 復旧演習**した後に、`WF-3-08b` で manifest のみを原子切替する。 |
 
 ---
 
@@ -155,17 +180,18 @@ class InputBudget:
 
 @dataclass(frozen=True)
 class CallOutcome:
-    """LLM 呼出後にクライアント層で確定する実行結果 (H-4)。"""
-    call_id: str                                    # UUID: llm_usage / generation_inputs / prompt_budget_log 1:1 結合鍵
-    prompt_sha: str                                 # タスク印付与後の実送信直前に算出
+    """LLM 呼出後にクライアント層で確定する実行結果 (B-1・H-4)。"""
+    call_id: str                                    # UUID: prompt_budget_log 1 行に対し llm_usage 0..N 行・generation_inputs と結合
+    prompt_sha: str                                 # TaskPrefixClient 印付与後の実送信直前に算出
     prompt_ref: str
-    hit_output_cap: bool = False
-    salvage_used: bool = False
+    hit_output_cap: bool = False                    # 再試行時は「いずれかの試行で上限到達 (any_attempt)」
+    salvage_used: bool = False                      # 最終採用応答で salvage を使った場合 True
 
 def record_prompt_budget(
-    budget: InputBudget, outcome: CallOutcome, *, con: Any | None = None, enabled: bool = True,
+    budget: InputBudget | None, outcome: CallOutcome, *, con: Any | None = None, enabled: bool = True,
 ) -> None:
-    """クライアント層から呼ぶ。DB 障害時は Fail-Open (WARNING のみ)。教師生成時は enabled=False (H-4)。"""
+    """クライアント層から呼ぶ。budget=None (scope 未接続) は入力統計 6 列を NULL にして CallOutcome のみ記録。
+    DB 障害時は Fail-Open (WARNING のみ)。教師生成・テスト時は PROMPT_BUDGET_LOG=0 / enabled=False (B-1・H-4)。"""
     ...
 ```
 
@@ -220,34 +246,35 @@ class AssembledPrompt:
 def assemble_prompt(envelope: PromptEnvelope) -> AssembledPrompt:
     """純関数:
     - layout=="verbatim": verbatim_segments を無加工連結 (空なら policy_text) し、無害化・終端を追加せず既存バイト完全一致を返す (H-1)。
+      input_budget が None の場合は 0 切断統計 InputBudget(step, 1, 1, 0, len(user), len(user), 0) を自動補完する。
     - layout=="five_slot": Slot 2/3 の全 is_untrusted DataBlock を無害化し、sources と evidence_texts を
-      自動導出、外部データを含む最終 Slot 直後に END_DATA_MARKER + 再指示を挿入、Slot 4 は必ず
-      KB -> ephemeral_query の順で連結する (H-2, H-7, H-12)。"""
+      自動導出 (KB 文面は除外)。kb_placement=="inline" 時は最後の variable_blocks 末尾・END_DATA_MARKER 直前へ
+      kb_fact_card を挿入、kb_placement=="suffix" 時は END_DATA_MARKER + 再指示の後に KB -> ephemeral_query 順で連結する (H-2, H-7, H-12)。"""
     ...
 ```
 
-### 3.5 `prompt_budget_log` DDL（`call_id` 1:1 結合対応、H-4）
+### 3.5 `prompt_budget_log` DDL（`prompt_budget_log` 1 行 対 `llm_usage` 0..N 行、B-1・H-4）
 ```sql
 CREATE TABLE IF NOT EXISTS prompt_budget_log (
     id              BIGSERIAL PRIMARY KEY,  -- SQLite: INTEGER PRIMARY KEY AUTOINCREMENT
     ts              TEXT NOT NULL,          -- ISO-8601 UTC (registry_purge.py retention.column)
-    call_id         TEXT NOT NULL,          -- UUID: llm_usage.call_id / generation_inputs.call_id と 1:1 結合
+    call_id         TEXT NOT NULL,          -- UUID: llm_usage.call_id (0..N 行, 非 UNIQUE) / generation_inputs.call_id と結合
     step            TEXT NOT NULL,
     prompt_sha      TEXT NOT NULL DEFAULT '',
     prompt_ref      TEXT NOT NULL DEFAULT '',
-    total_items     INTEGER NOT NULL,
-    included_items  INTEGER NOT NULL,
-    omitted_items   INTEGER NOT NULL,
-    original_chars  INTEGER NOT NULL,
-    emitted_chars   INTEGER NOT NULL,
-    truncated_items INTEGER NOT NULL,
-    hit_output_cap  SMALLINT NOT NULL DEFAULT 0,
-    salvage_used    SMALLINT NOT NULL DEFAULT 0
+    total_items     INTEGER,                -- budget_scope 未接続呼出は NULL 許容 (CallOutcome のみ記録, B-1)
+    included_items  INTEGER,
+    omitted_items   INTEGER,
+    original_chars  INTEGER,
+    emitted_chars   INTEGER,
+    truncated_items INTEGER,
+    hit_output_cap  SMALLINT NOT NULL DEFAULT 0,  -- any_attempt で 1
+    salvage_used    SMALLINT NOT NULL DEFAULT 0   -- 最終採用応答で 1
 );
 CREATE INDEX IF NOT EXISTS idx_prompt_budget_log_ts_step ON prompt_budget_log (ts, step);
 CREATE INDEX IF NOT EXISTS idx_prompt_budget_log_call_id ON prompt_budget_log (call_id);
 ```
-*(あわせて `llm_usage` と `generation_inputs` へ `call_id TEXT` 列を NULL 許容で追加移行する。)*
+*(あわせて `llm_usage` と `generation_inputs` へ `call_id TEXT` 列を NULL 許容で追加移行する。PG/SQLite 双方の `ALTER TABLE` は `src/storage/prompt_budget_schema.py` に集約し `pg_schema.py`/`schema_sql.py` には一切追記しない。)*
 
 ### 3.6 エラー・異常時のフェイルモード（M-4 反映）
 - **薄い/空要約記事の扱い (M-4)**: `render_l1_citation_pool` / `render_l2_citation_pool` の整形時に事前除外して `[1]..[K]` を振り直し、`InputBudget.omitted_items` へ計上する（1 件の薄い記事で事象全体の生成を落とさない）。`assert_substantive_citation_pool()` の `ValueError` は呼び出し側バグ検知専用とする。

@@ -13,7 +13,7 @@
 4. `registry.py` 非管理の **生 `.j2` 13 本**（`weekly_recap_v3`, `discrepancy_check`, `refine_v7`, `refine_v8`, `refine_v9_slim`, `pir_spotlight_staged_v7`, `claim_direction_rewrite`, `claim_rewrite`, `detect_cluster_claim`, `detect_ml_select`, `overall_assessment`, `render_patterns`, `render_v9`。他に共通 `_persona.j2` / `_persona_local.j2`）
 5. インライン Python f-string（`severity_axes.py`, `pir/llm_judge.py`, `pair_judge.py`, `assistant/orchestrator.py`, `pir/compiler.py`, `search/planner.py`, `search/reranker.py` 等 10 本超）
 
-本書では、**「最初に理想の最終形（To-Be）を 1 つ定義し、全 `prompt_id`（全 35 ステップ＋全サブプロンプト）を `PromptEnvelope` 傘下へ収めた後、旧 5 方式・10 本 `legacy .j2`・10 本 `*_skeleton.j2`・3 本 `_build_prompt_legacy`・生 `.j2` 13 本・14 本 `*_COMPOSER`・正規表現逆パーサを Wave 3 完了時に完全退役させる」** 方針を採る（C-2・`test_prompts_referenced.py` 遵守）。
+本書では、**「最初に理想の最終形（To-Be）を 1 つ定義し、全 `prompt_id`（全 35 ステップ＋全サブプロンプト）を `PromptEnvelope` 傘下へ収めた後、旧 5 方式・11 本 `legacy .j2`・10 本 `*_skeleton.j2`・3 本 `_build_prompt_legacy`・生 `.j2` 13 本・14 本 `*_COMPOSER`・Wave 0b 旧経路/旗・正規表現逆パーサを Wave 3 完了時に完全退役させる」** 方針を採る（B-6・C-2・`test_prompts_referenced.py` 遵守）。
 
 ---
 
@@ -91,13 +91,13 @@
 - **FR-01（全 35 ステップの `PromptEnvelope` 傘下統一）**: 変更ステップは 5-Slot、維持 16 ステップは `layout="verbatim"` で `PromptEnvelope` へ統一し、全プロンプトに `build_envelope(prompt_id, inputs, as_of, release_id)` を設ける（H-1・H-3・C-2）。
 - **FR-02（切断基本処理と段階的記事ビューの分離）**: 切断は `text_budget.py`、整形は `article_views.py`（割当 `<ref: N>` の L0 と引用 `[N]` の有界 L1/L2 を厳格分離）へ集約し、新規生スライスを AST ゲートで禁止。
 - **FR-03（`InputBudget`/`CallOutcome` 分離・`call_id` 結合・記録のみ Wave 1）**: 専用テーブル `prompt_budget_log`（30 日自動 purge）へ `call_id` で結合記録し、M3 監視 `prompt_budget_health` は各ステップのジョブ周期（毎時/日次/週次）に応じて記録 0 件を検知する（Low 誤報防止）。Wave 1 は記録のみで挙動不変、`OUTPUT_CAP_STRICT_RETRY` はステップ別 allowlist 旗として Wave 2 へ分離（M-6）。
-- **FR-04（`DataBlock` 自動導出 `sources`/`evidence_texts` と制御トークン含む無害化）**: Slot 2・Slot 3 双方を `DataBlock` 化し、`END_DATA_MARKER` 一本化・無害化・KB 除外・番号なし `EvidenceText`（全 6 KB ステップ必須）を強制（H-2・H-12）。
+- **FR-04（`DataBlock` 自動導出 `sources`/`evidence_texts` と制御トークン含む無害化）**: `layout="five_slot"` の Slot 2・Slot 3 双方を `DataBlock` 化し、`END_DATA_MARKER` 一本化・無害化・KB 除外・番号なし `EvidenceText`（全 6 KB ステップ必須）を強制（H-2・H-12）。※`layout="verbatim"`（維持 16 ステップ）は既存バイト完全一致を保つため無害化・区切り追加の対象外（例外明記）。
 - **FR-05（DB `config_store`・UI 編集画面・週次統治ジョブの新形式対応、`WF-3-00b`）**: 現行 DB 編集済版を seed で上書きせず自動マイグレーションし、`schema_version` 列・形式跨ぎ `revert` 拒否・保存時変数混入検査・`trained_policy_sha` 不一致警告・週次統治ジョブ対応を実装（H-5）。
-- **FR-06（原子 `release_manifest` と旧資産完全退役）**: モデル・DB Policy 版・旗・9 ML モデル・S 枠 5 プローブ（6 設問）閾値・KB 旗を 1 つの `release_manifest` で切替・復旧可能にし、特徴量へ生成モデル版を記録。7 日監視完了後（`WF-3-10`）に旧 5 方式・10 本 `legacy .j2`・3 本 `_build_prompt_legacy`・生 `.j2` 13 本・14 本 `*_COMPOSER`・逆パーサを 10 項目削除する（H-10・C-2）。
+- **FR-06（原子 `release_manifest` と旧資産完全退役）**: モデル・DB Policy 版・旗・9 ML モデル・S 枠 5 プローブ（6 設問）閾値・特徴量表（`(article_id, model)` 複合 PK）・KB 旗を 1 つの `release_manifest` で切替・復旧可能にし、新コードの v1 配備＋復旧演習を経てから manifest 切替を行う。7 日監視完了後（`WF-3-10`）に旧 5 方式・11 本 `legacy .j2`・10 本 `*_skeleton.j2`・3 本 `_build_prompt_legacy`・退役対象生 `.j2`・14 本 `*_COMPOSER`・Wave 0b 旧旗/旧経路・逆パーサ・v1 復旧 API を 10 項目削除する（H-10・C-2・B-4〜B-6）。
 
 ### 4.2 非機能要件（NFR）
 - **NFR-01（現行 SFT 保護・3 値判定）**: 現行 `s27`/`n21b` 学習済みステップの配置変更は Wave 3 とセットのみ。Wave 2 評価は `WF-G` と組み合わせて「採用／Wave 3 へ持越し／棄却」の 3 値で判定する（H-8）。
 - **NFR-02（厳格直列 SFT/ML 依存順＋全ステップ非劣性）**: `Wave 2 3 値確定` → `WF-3-00c (release_manifest 読取り)` → `WF-3-00 (全 prompt_id verbatim 移管)` → `WF-3-00b (DB v1/v2 併存・UI/統治)` → `s28 小規模試験` → `s28 B1/B2 学習 → dev 勝者選択 → C 学習 → 未使用窓 A WF-V06（全 S 非劣性含む）` → `config/models/probe_thresholds.json の S 枠 5 プローブ（6 設問）再較正` → `s28 特徴量再生成 (~75 GPU 時間) & 全 9 ML モデル再学習（窓 B WF-V06b）` → `s28 実要約からの n22 教師生成・学習 → 未使用窓 C WF-V07（全 N 非劣性含む）` → `release_manifest 一括切替（条件付きバッチ順変更含む）→ 7 日監視 (WF-V08) → 旧資産退役`。
 - **NFR-03（正規化 prefill 目標＋条件付きバッチ順変更）**: 対象ステップ合計の **呼出/1k トークンあたり prefill `-40〜70%`**（`WF-P01` でキャッシュ保持可の場合。保持不可時は `WF-3-08a2` でステップ連続バッチ順変更＋途中再開＋速報遅延上限を同時適用、未実施時参考目標 `-10〜20%`）。総 GPU 時間 `-2.6〜5.3%` は参考値。
 - **NFR-04（退役後ロールバック定義）**: 退役前の即時戻しは `release_manifest` 切替、退役後の戻し先は **「旧コンテナイメージ ＋ DB Policy 版 ＋ 旧モデル 1 世代」の組** として明文化する（H-10）。
-- **NFR-05（インジェクション緩和・`local:` 隔離・時間的漏えい防止）**: 外部データ＋前段 LLM 出力を無害化＋`END_DATA_MARKER`＋末尾再指示で防御し、攻撃文テストを固定。`local:` 漏えい 0 件を維持。
+- **NFR-05（インジェクション緩和・`local:` 隔離・時間的漏えい防止）**: `layout="five_slot"` 対象ステップの外部データ＋前段 LLM 出力を無害化＋`END_DATA_MARKER`＋末尾再指示で防御し、攻撃文テストを固定（`layout="verbatim"` 16 ステップは既存バイト一致保護のため例外）。`local:` 漏えい 0 件を維持。

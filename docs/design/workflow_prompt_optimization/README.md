@@ -8,7 +8,7 @@
 
 ## 1. 基本思想：既存枠組みの継ぎ足しをやめ、「あるべき姿（To-Be）」から逆算する
 
-現行 kuebiko のプロンプト・ワークフローは、**5 種類のバラバラなプロンプト管理方式**（`field_rubric` 1 本 / `block` 10 本 / `python_block` 3 本 / `registry.py` 非管理の生 `.j2` **13 本** / インライン f-string 10 本超）と旧互換契約（10 本 `legacy .j2` ＋ 10 本 `*_skeleton.j2` ＋ 3 本 `_build_prompt_legacy` ＋ 14 本 `*_COMPOSER` 旗 ＋ 正規表現逆パーサ）が絡み合い、情報欠落・KV キャッシュ破壊・Train/Serve Skew を生んでいる。
+現行 kuebiko のプロンプト・ワークフローは、**5 種類のバラバラなプロンプト管理方式**（`field_rubric` 1 本 / `block` 10 本 / `python_block` 3 本 / `registry.py` 非管理の生 `.j2` **13 本** / インライン f-string 10 本超）と旧互換契約（11 本 `legacy .j2` ＋ 10 本 `*_skeleton.j2` ＋ 3 本 `_build_prompt_legacy` ＋ 14 本 `*_COMPOSER` 旗 ＋ 正規表現逆パーサ）が絡み合い、情報欠落・KV キャッシュ破壊・Train/Serve Skew を生んでいる。
 
 本書は **ゼロベースのあるべき姿（To-Be）** を次の 4 本柱で定義し、非 SFT `gemma4:26b` 先行評価（`WF-G`）と `s28` 小規模試験学習で高額投資前に設計の妥当性を確かめた上で段階移行し、旧資産を完全退役させる：
 
@@ -43,7 +43,7 @@
 | **WF-1** | **To-Be 共通基盤 5 モジュール新設＋計測接続** | **今すぐ着手可**（100% 既定挙動不変・GPU 0） | `text_budget.py`、`prompt_budget_schema.py`＋`repo_prompt_budget.py`＋`src/ops/monitors/prompt_budget.py`（`finding_runner.py::MONITORS` 登録）＋`budget_scope`/`call_id`、`citation_contract.py`、`article_views.py`、`envelope.py`（`prompt_id` キー＋`verbatim_segments`）、明示 10 ステップ計測接続 |
 | **WF-0b** | **To-Be 先行完全移行（非 SFT `dialog` 4 step / 6 prompt）** | 2027-01-01+（`gemma4:26b` 本評価） | `assistant_chat`（plan+answer 2 本・全 6 ツール配列キー対応）、`pir_compile`（Slot 2 全 200 アクター）、`selector_proposal`、`precise_search`（`planner`+`reranker`・1-based→0-based 変換・20×3→上位 24 最終 rerank） |
 | **WF-2 実装 → WF-G → WF-2 評価** | **タスク固有適正化（実装 → `gemma4:26b` 診断 `WF-G` → 本番 3 値評価）** | 2027-01-01+ | `discrepancy_check`（`EVENTNEWS_CONFLICT_ROWS=1` 明記・1,800 字維持＋最大 3 窓）、`synthesis_detect`/`detect_claim_write`（較正＋210+ クラスタ 2×2）、`pir_spotlight`（`src/spotlight/selection.py` 事象集約＋多様性選抜＋有界 L1 16k＋`.j2` `[:300]` 解除）、大型 `event_news`（`src/eventnews/coverage_select.py`＋`preselected` 二重呼出防止）、`digest_deep_dive`（12k `hit_cap` 原因解消→予算拡張）、`adversarial`（`salience`＋`entities_by_sid`）、長文単一記事 L2 |
-| **WF-3** | **全プロンプト移行・`s28` 小規模試験→本学習→5+1 プローブ→9 ML→`n22`→原子切替→完全退役** | Wave 2 3 値確定後・**厳格 DAG 順** | `WF-3-00c`（`release_manifest` 読取り先行）→ `WF-3-00`（残り全プロンプト `verbatim` 移行）→ `WF-3-00b`（DB v1/v2 併存・UI/API/統治対応）→ `build_envelope()`＋golden → `s28` 3 step 小規模試験 → `B1/B2`＋dev 勝者 → `C` → `WF-V06`（全 S 非劣性）→ プローブ再較正（`config/models/probe_thresholds.json` 実 5 S ステップ＋`calibrate_probes.py` 復元）→ 9 ML 再学習（`WF-V06b`）→ `n22` 学習＆`WF-V07`（全 N 非劣性）→ `release_manifest` 一括切替（バージョン別 ML 配置含む）→ 7 日監視（`WF-V08`）→ 旧資産 10 項目完全退役 |
+| **WF-3** | **全プロンプト移行・`s28` 小規模試験→本学習→5 プローブ→特徴量版分離→9 ML→`n22`→v1 先行配備→原子切替→完全退役** | Wave 2 3 値確定後・**厳格 DAG 順** | `WF-3-00c`（`release_manifest` 読取り先行）→ `WF-3-00a/b`（全 36 `.j2`・DB v1/v2 併存・`triage_geo_rescue_rubric` 分離・UI/API/統治）→ `build_envelope()`＋golden → `s28` 小規模試験 → `B1/B2`＋勝者 DB 登録 (`02c`) → `C` → `WF-V06`（全 S 非劣性＋プローブ AUC）→ プローブ再較正 → 特徴量複合 PK 移行 (`04b`) → 9 ML 再学習（`WF-V06b`）→ `n22` 学習＆`WF-V07` → 新コード v1 先行配備＆復旧演習 (`08a3`) → `release_manifest` 原子切替 (`08b`) → 7 日監視（`WF-V08`）→ 旧資産 10 項目完全退役 |
 
 ---
 

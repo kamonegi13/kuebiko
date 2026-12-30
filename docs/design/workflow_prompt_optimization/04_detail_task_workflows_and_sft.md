@@ -1,6 +1,6 @@
 # 04. 詳細設計 — Wave 2（タスク固有ワークフロー適正化）& Wave 3（次期 SFT 抜本改革）
 
-> 前提: [03_detail_common_layer_and_wave0.md](03_detail_common_layer_and_wave0.md)（Rev 6: 実コード突合監査 C-1〜C-5 / H-1〜H-7 / M-1〜M-9 全件反映済）。
+> 前提: [03_detail_common_layer_and_wave0.md](03_detail_common_layer_and_wave0.md)（Rev 7: 実コード突合＋Opus 最終ゲート B-1〜B-7 全件反映済）。
 > Wave 2 は全項目にロールアウト旗（既定 `0`、`config/runtime_flags.yaml`＋`gen_compose_env.py`＋`changelog_flags.md` 同時登録）を設け、**2027-01-01 以降**に事前登録評価（`WF-V01`〜`WF-V05`）で 3 値判定する。
 
 ---
@@ -37,9 +37,11 @@
   3. **二重呼出 `[N]` ズレ防止 (C-5)**: `runner.py:458` で選抜した `selected` を `build_prompt(selected, ..., preselected=True)` / `anchored_generator` へ渡し、2 回目の `select_members()` 再ソートによる `[N]` ズレを構造遮断する。
   4. 5 安全制約（中心類似度下限 `>= 0.55`、`original_title` 込みの `digest_form.is_digest_article` まとめ除外、識別子加点上限 `+3`、前回 `prev_source_ids` 優先、公式不在時フォールバック）を適用。
 
-### W2-05: `digest_deep_dive` `12k hit_cap` 解消後の予算拡張（H-2・M-12）
+### W2-05: `digest_deep_dive` `12k hit_cap` 解消後の予算拡張（B-2・H-2・M-12）
 - **実コード整合 (H-2)**: `ProvenanceClient` はすでに `Step.DIGEST_DEEP_DIVE`（`salvage=False`）で salvage 出力を `LLMStructuredOutputError` として拒否している。現状の 2/10 件 `hit_cap` は `_DIGEST_MAX_TOKENS_CEILING = 12_000` 到達（過密 point 生成・反復）が原因。
-- `WF-2-08a` で 2 件の `hit_cap` 実ログを解析し、`RecapPointsOutput` の point 冗長抑制／上限調整と、salvage 無しでも `probe.hit_cap=True` を検知して再試行する **`OUTPUT_CAP_STRICT_RETRY`**（ステップ別 csv allowlist 旗）を実装して `hit_cap=0` を確認した後、`WF-2-09a` で `DEEP_DIVE_BUDGET_V2`（プール 100・L1 予算 24k）を実装する。
+- **`WF-2-08a`（旗 `DIGEST_DEEP_DIVE_CAP_GUARD`、既定 `0`、印 `F G`）**: 過去 2 件の `hit_cap` 実ログを解析し、`RecapPointsOutput` の point 冗長抑制／上限調整をロールアウト旗つきで実装、使い捨てコンテナ上で過去 12 週再生し `hit_cap=0` を確認する（棄却時は旗で即時戻し可能）。
+- **`WF-2-08b`（旗 `OUTPUT_CAP_STRICT_RETRY`、既定 `""`、印 `F`）**: salvage 無しでも `probe.hit_cap=True` を検知して再試行する共通規約をステップ別 csv allowlist 旗として実装する。
+- **`WF-2-09a`（旗 `DEEP_DIVE_BUDGET_V2`、既定 `0`、印 `F`）**: 上記 2 件確認後、プール 100・L1 予算 24k 拡張を実装する。
 
 ### W2-06: `synthesis_analysis`・`adversarial_review`・単一記事長文（H-3・H-7・M-5）
 - `WF-2-09b`: `passes.py:436` の `implication[:400]` → `cut_at_sentence(..., 400)`（旗 `ACH_IMPLICATION_SENTENCE_CUT`、句点なしフォールバックテスト固定）。
@@ -75,11 +77,11 @@
 
 ### 2.2 厳格な直列実行順（H-1・H-5・H-6・H-9・H-10 反映）
 
-1. **Stage 3-0（`release_manifest` 読取り先行 → 全 `prompt_id` 包含 → DB/UI/統治移行、C-1・C-2・H-5）**: `WF-3-00c`（`release_manifest` 既定 v1 読取り）→ `WF-3-00`（残り全 `prompt_id` を `layout="verbatim"` で移管）→ `WF-3-00b`（`app_config_versions.schema_version=1/2` 併存・UI/API/`write_policy`/変数禁止/週次統治対応）。
-2. **Stage 3-1（`s28` 3 ステップ小規模試験学習）**: `severity_axes`・`judgment_classify`・`pir_llm_judge` の 3 ステップ限定で `WF-G2` 通過候補を小規模 SFT し、KB 配置を確定。
-3. **Stage 3-2（`s28` 本学習：B1/B2 → dev 勝者選択 → C 学習 → 窓 A `WF-V06`）**: `build_envelope()` から教師生成＋`generation_inputs` 再生最終送信バイト一致 golden test。`B1`/`B2` 学習 → dev 窓勝者選択 → `C` 学習 → 窓 A で全未変更 S 非劣性（各 200 件+）込みの `WF-V06` 評価。
-4. **Stage 3-3（プローブ再較正 → `s28` 特徴量再生成 ~75 GPU 時間 & 全 9 ML 再学習 → 窓 B `WF-V06b`、H-4 反映）**:
-   - `scripts/archive/research/calibrate_probes.py` を復元・整備し、`config/models/probe_thresholds.json` の **S 枠 5 プローブ・6 設問**（`thin_body_judge`, `pir_focus_claim_judge`, `org_identity_judge`［`event_logit`/`org_logit`］, `subject_harm_judge`, `claim_support_judge`。`assign_evidence_judge` は `gemma4:26b` 固定のため対象外）を再較正。
-   - `s28` 特徴量再生成＆全 9 ML モデル再学習（`config/models/releases/<release_id>/` へ配置）→ 窓 B `WF-V06b`。
-5. **Stage 3-4（`s28` 実要約からの `n22` 教師生成・学習 & 窓 C `WF-V07` 評価）**: `build_envelope()` から `n22`（カードなし / KB あり）を生成・学習し、窓 C で全未変更 N 非劣性込みの評価。
-6. **Stage 3-5（`release_manifest` 原子切替 → 7 日監視 `WF-V08` → 旧資産 10 項目完全退役）**: 7 日監視合格後にのみ旧 5 方式（`summarizer_composer`/`block_composer`/10 本 `legacy .j2`/10 本 `*_skeleton.j2`/3 本 `_build_prompt_legacy`/生 `.j2` 13 本/14 本 `*_COMPOSER`/逆パーサ）と不要旧モデル（`ollama rm`）を削除。
+1. **Stage 3-0（`release_manifest` 読取り先行 → 全 `prompt_id` 包含 → DB/UI/統治移行、B-3・B-6・C-1・C-2・H-5）**: `WF-3-00c`（`release_manifest` 既定 v1 読取り、manifest 自身は常に `schema_version=1`）→ `WF-3-00a`（非 DB 維持・fallback `prompt_id` 群を `layout="verbatim"` 移管）→ `WF-3-00b1`/`00b2`（`app_config_versions.schema_version=1/2` 併存、`triage_rubric` と `triage_geo_rescue_rubric` 分離、`schema_version=2 & five_slot` 限定の変数禁止、UI/API/`write_policy`/週次統治対応）。
+2. **Stage 3-1（`s28` 3 ステップ小規模試験学習）**: `severity_axes`・`judgment_classify`・`pir_llm_judge` の 3 ステップ限定で `WF-G2` 通過候補を小規模 SFT し（評価は窓 A〜C と非重複の事前 dev 部分集合）、KB 配置を確定。
+3. **Stage 3-2（`s28` 本学習：v1 編集凍結 → B1/B2 → dev 勝者選択 → 勝者 DB v2 登録 `WF-3-02c` → C 学習 → 窓 A `WF-V06`）**: `WF-3-01c` 開始時に v1 プロンプト編集を凍結し、`build_envelope()` から教師生成＋最終送信バイト一致 golden test。`B1`/`B2` 学習 → dev 窓勝者選択 → `WF-3-02c` で勝者ポリシーを DB `schema_version=2` 登録＆`trained_policy_shas` 算出 → `C` 学習 → 窓 A で `WF-V06` 評価（プローブは AUC のみ評価、閾値込みは `WF-V06b` へ分離、B-7）。
+4. **Stage 3-3（プローブ再較正 → 特徴量表複合 PK 移行 `WF-3-04b` → `s28` 特徴量再生成 ~75 GPU 時間 & 全 9 ML 再学習 → 窓 B `WF-V06b`、B-4・H-4）**:
+   - `scripts/archive/research/calibrate_probes.py` を復元・整備し、窓 A〜C と非重複の較正専用標本で **S 枠 5 プローブ・6 設問**（`thin_body_judge`, `pir_focus_claim_judge`, `org_identity_judge`［`event_logit`/`org_logit`］, `subject_harm_judge`, `claim_support_judge`。`assign_evidence_judge` は `gemma4:26b` 固定のため対象外）を再較正。
+   - **`WF-3-04b`** で `article_kinds` / `article_severity_axes` / `article_importance_v2` を複合 PK `(article_id, model)` へ移行し読取側を有効 `release_manifest` の S モデルで絞込。これにより本番 `s27` 特徴量を一切上書きせず `s28` 特徴量を併存再生成し、全 9 ML モデル再学習（`config/models/releases/<id>/`）→ 窓 B `WF-V06b`（全 5 プローブ閾値込み＋全 9 ML 検証）。
+5. **Stage 3-4（`s28` 実要約からの `n22` 教師生成・学習 & 窓 C `WF-V07` 評価）**: `build_envelope()` から `n22`（カードなし / KB あり）を生成・学習し、窓 C で未変更 N 非劣性（標本数・許容幅明記、B-7）込みの評価。
+6. **Stage 3-5（新コード v1 先行配備＋復旧演習 `WF-3-08a3` → `release_manifest` のみ原子切替 `WF-3-08b` → 7 日監視 `WF-V08` → 旧資産 10 項目完全退役、B-5・B-6）**: 先に新コードを v1 manifest のまま配備して 24h 観測＆v2→v1 復旧演習を通過した後、`WF-3-08b` で manifest のみを原子切替。7 日監視合格後にのみ旧 5 方式・旧 `.j2`・Wave 0b 旧旗/旧経路・v1 復旧 API・逆パーサ・不要旧モデル（`ollama rm`）を削除。
