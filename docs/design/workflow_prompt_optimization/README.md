@@ -57,6 +57,7 @@ kuebiko の LLM ワークフローは機能追加の積み重ねにより、以�
 
 1. [01_step_inventory_and_baseline.md](01_step_inventory_and_baseline.md) — 全 35 稼働 LLM ステップ（＋退役 2）の完全棚卸しと 30 日本番ベースライン実測
 2. [02_requirements_and_architecture.md](02_requirements_and_architecture.md) — 要件定義・2 層分離アーキテクチャ・KV Prefix Cache / SFT / ML / インジェクション耐性の不変条件
-3. [03_detail_common_layer_and_wave0.md](03_detail_common_layer_and_wave0.md) — 事前計測 `WF-P`・Wave 0a/0b・Wave 1（横断共通基盤 4 モジュール＋出力 `hit_cap` 規約）の詳細設計
-4. [04_detail_task_workflows_and_sft.md](04_detail_task_workflows_and_sft.md) — Wave 2（タスク固有ワークフロー適正化 6 系統）と Wave 3（単一 SSoT 表・厳格 6 段階 SFT/ML 依存順）の詳細設計
-5. [05_verification_and_worklist.md](05_verification_and_worklist.md) — 事前登録検証計画（`WF-P01`〜`P03`, `WF-V00`〜`WF-V08`、統計検出力・ホールドアウト分離・バイアス対策）と 1 行 = 1 コミットの完全作業一覧（`WF-P`, `WF-0a`, `WF-0b`, `WF-1`, `WF-2`, `WF-3`）
+3. [02b_scope_matrix_and_system_interfaces.md](02b_scope_matrix_and_system_interfaces.md) — **全 35 ステップ適用範囲マトリクス・全体フローとの 8 連接要領・共通層 4 モジュールの詳細インターフェース仕様**
+4. [03_detail_common_layer_and_wave0.md](03_detail_common_layer_and_wave0.md) — 事前計測 `WF-P`・Wave 0a/0b・Wave 1（横断共通基盤 4 モジュール＋出力 `hit_cap` 規約）の詳細設計
+5. [04_detail_task_workflows_and_sft.md](04_detail_task_workflows_and_sft.md) — Wave 2（タスク固有ワークフロー適正化 6 系統）と Wave 3（単一 SSoT 表・厳格 6 段階 SFT/ML 依存順）の詳細設計
+6. [05_verification_and_worklist.md](05_verification_and_worklist.md) — 事前登録検証計画（`WF-P01`〜`P03`, `WF-V00`〜`WF-V08`、統計検出力・ホールドアウト分離・バイアス対策）と 1 行 = 1 コミットの完全作業一覧（`WF-P`, `WF-0a`, `WF-0b`, `WF-1`, `WF-2`, `WF-3`）
