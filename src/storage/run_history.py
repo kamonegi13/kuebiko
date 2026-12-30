@@ -65,6 +65,7 @@ from src.storage.repo_ops_notices import OpsNoticesMixin
 from src.storage.repo_org_identity import OrgIdentityMixin
 from src.storage.repo_pair_judge_v2 import PairJudgeV2Mixin
 from src.storage.repo_pir import PirJudgmentsMixin
+from src.storage.repo_prompt_budget import PromptBudgetMixin
 from src.storage.repo_routing_v2_shadow import RoutingV2ShadowMixin
 from src.storage.repo_runs import RunsMixin
 from src.storage.repo_severity_axes import SeverityAxesMixin
@@ -123,6 +124,7 @@ class RunHistoryRepository(
     TranslateAttemptsMixin,
     GrokAttemptsMixin,
     FindingsMixin,
+    PromptBudgetMixin,
     RunHistoryRepositoryBase,
 ):
     """SQLite/PostgreSQL ベースの run / article / live_log 履歴リポジトリ (mixin 合成)。"""

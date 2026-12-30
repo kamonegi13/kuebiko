@@ -984,6 +984,25 @@ tables:
     - src/storage/repo_synthesis.py::SynthesisMixin.get_latest_spotlight
     - src/storage/repo_synthesis.py::SynthesisMixin.get_previous_spotlight
     reader_scope: src
+  prompt_budget_log:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: 30
+      days: 30
+      column: ts
+      purge: registry
+    linked_flag: null
+    writers:
+    - src/storage/repo_prompt_budget.py::PromptBudgetMixin.insert_prompt_budget
+    readers:
+    - src/storage/repo_prompt_budget.py::PromptBudgetMixin.prompt_budget_total_count
+    - src/storage/repo_prompt_budget.py::PromptBudgetMixin.prompt_budget_counts_since
+    - src/storage/repo_prompt_budget.py::PromptBudgetMixin.list_recent_prompt_budget
+    - src/ops/monitors/prompt_budget.py::check_prompt_budget_health
+    reader_scope: src
+    monitors:
+    - src/ops/monitors/prompt_budget.py::check_prompt_budget_health
   routing_v2_shadow:
     purpose: shadow
     disposition: keep

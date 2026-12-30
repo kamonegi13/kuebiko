@@ -630,3 +630,8 @@ class RunHistoryRepositoryBase:
         existing_ta = {row["name"] for row in conn.execute("PRAGMA table_info(translate_attempts)")}
         if existing_ta and "model" not in existing_ta:
             conn.execute("ALTER TABLE translate_attempts ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+
+        # WF-1-01b: prompt_budget_log 作成 + llm_usage/generation_inputs の call_id 列移行
+        from src.storage.prompt_budget_schema import ensure_prompt_budget_schema_sqlite
+
+        ensure_prompt_budget_schema_sqlite(conn)

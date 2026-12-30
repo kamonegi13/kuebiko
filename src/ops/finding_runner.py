@@ -131,6 +131,12 @@ def _check_kb_health(repo: RunHistoryRepository, now: datetime) -> list[Finding]
     return check_kb_health(repo, now)
 
 
+def _check_prompt_budget_health(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.prompt_budget import check_prompt_budget_health
+
+    return check_prompt_budget_health(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -154,6 +160,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="bridge", check=_check_bridge),
     Monitor(name="default_value_share", check=_check_default_value_share),
     Monitor(name="kb_health", check=_check_kb_health),
+    Monitor(name="prompt_budget_health", check=_check_prompt_budget_health),
 )
 
 
