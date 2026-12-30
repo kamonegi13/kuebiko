@@ -2670,7 +2670,6 @@ async def _ensure_severity_axes(
         _classify,
         model_label=label,
         bodies=severity_axes.fetch_bodies(repo, [t[0] for t in triples]),
-        published=severity_axes.fetch_published(repo, [t[0] for t in triples]),
     )
 
 

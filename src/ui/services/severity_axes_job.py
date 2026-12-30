@@ -131,7 +131,7 @@ async def _run_axes_stage() -> dict[str, Any]:
         _log.info("severity_axes_hourly_disabled")
         return {"skipped": "flag_off"}
     from src.config_loader import load_app_config
-    from src.cti.severity_axes import classify_axes, fetch_bodies, fetch_published
+    from src.cti.severity_axes import classify_axes, fetch_bodies
     from src.storage.run_history import RunHistoryRepository
     from src.synthesis.grounded.detect_ml import ensure_axes
     from src.tools.model_tiers import Step, build_llm_for
@@ -156,7 +156,6 @@ async def _run_axes_stage() -> dict[str, Any]:
         model_label=str(getattr(llm, "model", "")),
         limit=cap,
         bodies=fetch_bodies(repo, [t[0] for t in todo]),
-        published=fetch_published(repo, [t[0] for t in todo]),
     )
     ttp_filter = apply_ttp_axis_filter(repo, [t[0] for t in todo])
     _log.info("severity_axes_hourly_done", pending=len(todo), saved=saved, ttp_filter=ttp_filter)
