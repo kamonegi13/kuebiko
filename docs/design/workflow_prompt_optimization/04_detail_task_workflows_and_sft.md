@@ -86,15 +86,15 @@
 
 `s28` と `n22` を同時並行で学習してはならない（N 枠が S 枠の要約を消費するため、同時学習すると `n22` が `s27` 要約で学び本番で `s28` 要約を読むズレが生じる）。以下 6 段階を厳守する：
 
-1. **Stage 3-1（Wave 2 採否確定）**: **`WF-2-13`** 完了後に、本番採用された Wave 2 の入力形式を教師生成コードへ反映。
+1. **Stage 3-1（Wave 2 採否確定 & `PromptEnvelope` 教師ビルダー統合）**: **`WF-2-13`** 完了後に、本番採用された Wave 2 の入力形式を `assemble_prompt()` へ統合し、**本番と `scripts/training/` が同一の `assemble_prompt()` を直接呼ぶ構成（Zero Train/Serve Skew）** を確立する。
 2. **Stage 3-2（`s28` 学習 & `WF-V06` 評価）**:
-   - `s28` を 3 系統で比較学習：`(B1) STATIC_FIRST のみ（rubric 原文）`・`(B2) STATIC_FIRST + importance rubric 圧縮（M-9 独立腕）`・`(C) 勝者 + WF-P02 確定配置の KB カード`。
+   - `s28` を 3 系統で比較学習：`(B1) PromptEnvelope 5-Slot のみ（rubric 原文）`・`(B2) PromptEnvelope + importance rubric 圧縮（M-9 独立腕）`・`(C) 勝者 + WF-P02 確定配置の KB カード`。
    - `importance` 圧縮腕（B2）は教師ラベル再検証と `importance` クラス分布ドリフト合格線を必須とする（M-9）。
 3. **Stage 3-3（全 7 Logprob プローブ閾値再較正）**:
    - `s28` の重み上で全 7 プローブ（`org_identity_judge`, `thin_body_judge`, `claim_support_judge`, `subject_harm_judge`, `assign_evidence_judge`, `pir_focus_claim_judge`, `geo_rescue_judge`）の閾値を再較正し、`probe_thresholds.json` へ新モデル版エントリを登録。
 4. **Stage 3-4（`s28` 特徴量再生成 & 全 9 ML モデル再学習 → 関門 `WF-V06b`）**:
    - 30 日分以上の特徴量再生成には **約 75 GPU 時間**（現行実績換算）を要する前提で空き時間バッチ計画を立て、全 9 ML モデル（[01 §5](01_step_inventory_and_baseline.md)）を再学習・検証する（`WF-V06b` 合格を Stage 3-5 の前提とする、R-4）。
 5. **Stage 3-5（`s28` 出力からの `n22` 教師生成・学習 & `WF-V07` 評価）**:
-   - **`s28` が生成した実要約・実抽出結果** を入力にして `n22` 教師（カードなし / `WF-P02` 確定配置 KB カードあり）を作成し学習。
-6. **Stage 3-6（S+N 結合評価 → 一括版切替 → 7 日監視 → 旧資源削除、H-11）**:
-   - モデル・テンプレート・ML モデル・プローブ閾値・KB 設定を **1 つのリリース版** として切替え、7 日監視が緑になった後でのみ旧レイアウト削除と `ollama rm` を実行する。
+   - **`s28` が生成した実要約・実抽出結果** を入力にして、`assemble_prompt()` から `n22` 教師（カードなし / `WF-P02` 確定配置 KB カードあり）を作成し学習。
+6. **Stage 3-6（S+N 結合・一括版切替 → 7 日監視 → 旧 5 方式プロンプト管理層の 10 項目完全退役、H-11）**:
+   - モデル・DB Slot 1 Policy 版・切替旗・9 ML モデル・7 プローブ閾値・KB 設定を **1 つのリリース版** として切替え、7 日監視が緑になった後でのみ、旧 `summarizer_composer.py`・`block_composer.py`・14 本 `legacy .j2`・14 本 `*_COMPOSER` 旗・正規表現逆パーサおよび不要旧モデル（`ollama rm`）を AGENTS.md §2・§7 の 10 項目手順で完全削除する。

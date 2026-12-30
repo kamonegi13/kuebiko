@@ -60,9 +60,9 @@
 
 ### 束 WF-0b — Wave 0b: 非 SFT (`dialog`) 出力変更修正（旗つき・2027-01-01 以降有効化）
 
-- [ ] WF-0b-01 〔`assistant_chat` valid JSON クリップ (W0b-01)〕旗 `CHAT_TOOL_JSON_CLIP`（既定 `0`）＋`_clip_tool_result_json` 実装 ／ 確認: 100% valid JSON テスト緑 ／ 印: F
-- [ ] WF-0b-02 〔`pir_compile`・`selector_proposal` `STATIC_FIRST` 化 (W0b-02)〕旗 `DIALOG_STATIC_FIRST`（既定 `0`）で `known_actors` 200 件一致＋静的先頭化を実装 ／ 確認: 単体テスト緑 ／ 印: F
-- [ ] WF-0b-03 〔`precise_search` 基準記事つき分割 rerank (W0b-03, M-13)〕旗 `SEARCH_RERANK_CHUNKED`（既定 `0`）を実装し `WF-V00` (0b) で順位品質・p95 遅延を計測 ／ 確認: nDCG 維持・遅延許容内 ／ 印: F G
+- [ ] WF-0b-01 〔`assistant_chat` To-Be `PromptEnvelope` 移行＋valid JSON クリップ (W0b-01)〕旗 `CHAT_TOOL_JSON_CLIP`（既定 `0`）で `assistant_chat` を `assemble_prompt()` へ移行＋`_clip_tool_result_json` 実装 ／ 確認: 100% valid JSON・`Envelope` テスト緑 ／ 印: F ／ 前提: WF-1-04
+- [ ] WF-0b-02 〔`pir_compile`・`selector_proposal` To-Be `PromptEnvelope` 移行 (W0b-02)〕旗 `DIALOG_STATIC_FIRST`（既定 `0`）で 2 step を `assemble_prompt()` へ移行＋`known_actors` 200 件一致を実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-04
+- [ ] WF-0b-03 〔`precise_search` To-Be `PromptEnvelope` 移行＋基準記事つき分割 rerank (W0b-03, M-13)〕旗 `SEARCH_RERANK_CHUNKED`（既定 `0`）で `assemble_prompt()` へ移行し `WF-V00` (0b) で順位品質・p95 遅延を計測 ／ 確認: nDCG 維持・遅延許容内 ／ 印: F G ／ 前提: WF-1-04
 - [ ] WF-0b-04 〔束 WF-0b 合格旗有効化 & 配備（2027-01-01 以降）〕合格旗を有効化し `docs/changelog_flags.md` 更新後 `scripts/deploy_app.sh` 配備 ／ 確認: `health-status` 緑 ／ 印: F D ／ 前提: WF-0b-01..03
 
 ### 束 WF-1 — Wave 1: 横断共通基盤層（今すぐ着手可・既定挙動不変・GPU 0）
@@ -70,7 +70,7 @@
 - [ ] WF-1-01 〔`text_budget.py` 切断基本処理＋`prompt_budget_log` 表＋`hit_cap` 計測記録 (M-6, M-7, R-1)〕`cut_at_paragraph`・`excerpt_head_plus_windows`・`extract_priority_paragraphs`（定型除去＋見出し共起）、別表 `prompt_budget_log` DDL（`pg_schema.py`/`schema_sql.py`/`data_registry.yaml`）、`Monitor(name="prompt_budget_health")`（記録 0 件検知含む）、`hit_output_cap`/`salvage_used` **計測記録のみ（挙動不変、R-1）**を実装 ／ 確認: 単体テスト・`test_data_registry.py`・`test_findings.py` 緑 ／ 印: —
 - [ ] WF-1-02 〔`article_views.py` L0 (`<ref: N>`) / L1・L2 (`[N]`) 整形＋直接スライス禁止ゲート (H-7, M-7, R-2)〕`src/tools/article_views.py`（L0 割当 ID と L1/L2 引用 `[N]` の厳格分離・有界 L1 必須引数）と新規無言スライス禁止 AST ゲートを追加 ／ 確認: `tests/unit/test_article_views.py`・`gates/` 緑 ／ 印: — ／ 前提: WF-1-01
 - [ ] WF-1-03 〔`citation_contract.py` 無害化後 `shown_text` 正・終端記号・内容判定 (H-8, M-8, R-2, M-14)〕`IndexedSource`・無害化（行頭 `[N]`/`##`/`---`/`<!-- END_CANDIDATES -->`/`[task:`）・`view_level in (L1,L2)` かつ 20 字以上判定・最小 16 字一意一致解決・攻撃文テスト・KB 限定 CVE 不通過テストを実装 ／ 確認: `tests/unit/test_citation_contract.py` 緑 ／ 印: — ／ 前提: WF-1-02
-- [ ] WF-1-04 〔本番・教師同一 KB 配置ヘルパ＋`STATIC_FIRST` パリティ関門 (H-10)〕`src/kb/fact_card.py::attach_fact_card`（本番既定は Wave 3 切替まで現行維持、欠落 manifest は `"prefix"` 互換、inline 時は `shown_text` 除外）を `sft_parity.py` と共有、`check_prompt_parity.py --check-layout` と現行モデル保護テストを追加 ／ 確認: バイト一致・パリティテスト緑 ／ 印: — ／ 前提: WF-P-02
+- [ ] WF-1-04 〔`src/prompts/envelope.py`（5-Slot `PromptEnvelope` + `AssembledPrompt`）& 本番・教師同一 KB 配置ヘルパ＋パリティ関門 (To-Be 中核, H-10)〕`src/prompts/envelope.py`（Slot 0〜4 組立・`END_DATA_MARKER`・`sources` fail-closed 検査・`budget`/`prompt_sha` 確定）と `src/kb/fact_card.py::attach_fact_card`（本番既定は Wave 3 まで現行維持、`sft_parity.py` と共有）を実装し、`check_prompt_parity.py --check-layout` と現行モデル保護テストを追加 ／ 確認: `tests/unit/test_prompt_envelope.py`・バイト一致・パリティテスト緑 ／ 印: — ／ 前提: WF-1-03, WF-P-02
 - [ ] WF-1-05 〔既存主要 10 step への `prompt_budget_log` 読取り計測接続 & 束 WF-1 配備 (M-6)〕既存挙動 0 バイト不変のまま計測記録のみ接続し、`scripts/deploy_app.sh` で `prompt_budget_log` DDL とともに配備 ／ 確認: 本番 `prompt_budget_log` に記録開始・`health-status` 緑 ／ 印: D ／ 前提: WF-1-01..04
 
 ### 束 WF-2 — Wave 2: タスク固有ワークフロー適正化（全項目旗つき・2027-01-01 以降有効化）
@@ -91,7 +91,7 @@
 
 ### 束 WF-3 — Wave 3: 次期 SFT（`s28` → 7 閾値再較正 → 9 ML 再学習 → `n22`）厳格直列展開（H-9・H-11・R-4・L-9）
 
-- [ ] WF-3-01 〔S 枠 `s28` 教師パイプライン構築（04 §2.1 SSoT 表準拠）〕Wave 2 確定入力（`detect_claim_write` 含む）＋`WF-P01` キャッシュ方式＋`WF-P02` KB 配置を反映し、`s28` 用 `STATIC_FIRST` テンプレート（`editorial_stance` 47c 削除含む）と `importance` 圧縮独立腕（M-9）の教師データ＋`sft_manifest.json` を作成 ／ 確認: `check_prompt_parity.py --steps --kb-manifest --check-layout` 0 違反 ／ 印: — ／ 前提: WF-2-13, WF-P-01
+- [ ] WF-3-01 〔S 枠 `s28` `PromptEnvelope` 教師パイプライン構築（04 §2.1 SSoT 表準拠）〕Wave 2 確定入力（`detect_claim_write` 含む）＋`WF-P01` キャッシュ方式＋`WF-P02` KB 配置を反映し、**本番と同一の `assemble_prompt()` から直接** `s28` 教師（`editorial_stance` 47c 削除含む）と `importance` 圧縮独立腕（M-9）＋`sft_manifest.json` を生成 ／ 確認: `check_prompt_parity.py --steps --kb-manifest --check-layout` 0 違反 ／ 印: — ／ 前提: WF-2-13, WF-P-01
 - [ ] WF-3-02 〔`s28` 学習（3 系統: B1 / B2 / C）(L-9)〕`(B1 STATIC_FIRST)`・`(B2 rubric 圧縮)`・`(C KB あり)` を学習 ／ 確認: 学習完了・artifact 検証緑 ／ 印: G ／ 前提: WF-3-01
 - [ ] WF-3-03 〔`WF-V06` 事前登録 & `s28` 単体評価（Wave 3 未使用新規ホールドアウト、R-4, L-9）〕Holm 補正つき `WF-V06` 評価で勝者モデル・KB 採用 step を確定 ／ 確認: S 枠対象合計 prefill `-40%` 以上・品質改善・反例 `>= 90%`・幻覚純増 0 ／ 印: G O ／ 前提: WF-3-02
 - [ ] WF-3-04 〔全 7 Logprob プローブ閾値再較正 (H-9)〕確定 `s28` 重み上で全 **7** プローブ（`org_identity`, `thin_body`, `claim_support`, `subject_harm`, `assign_evidence`, `pir_focus_claim`, `geo_rescue`）の閾値を再較正し `probe_thresholds.json` へ登録 ／ 確認: 較正レポート＋単体テスト緑 ／ 印: G ／ 前提: WF-3-03
@@ -100,4 +100,4 @@
 - [ ] WF-3-07 〔`WF-V07` 事前登録 & `n22` 3 腕評価 (L-9)〕Wave 3 未使用新規ホールドアウトで `WF-V07` 3 腕評価を実施 ／ 確認: `spotlight` prefill `-50%` 以上・品質有意改善・反例 `>= 90%`・幻覚純増 0 ／ 印: G O ／ 前提: WF-3-06
 - [ ] WF-3-08 〔S+N 結合・一括リリース版の本番切替配備 (H-11)〕`s28`/`n22`・新テンプレート・新 9 ML モデル・新 `probe_thresholds.json`・合格 `KB_PROMPT_FACT_CARD_STEPS` を 1 つの版として切替配備（旧資源は未削除のままロールバック可能維持） ／ 確認: `health-status` 緑・一括ロールバック手順確認済 ／ 印: F D ／ 前提: WF-3-07
 - [ ] WF-3-09 〔`WF-V08` 切替後 7 日本番監視 (H-1, R-5, H-11)〕7 日間の `llm_usage`・`prompt_budget_log`・`health_findings` を集計し、対象合計 prefill `-40〜70%`・総 GPU `-2.6〜5.3%`・誤発火 0 を確認 ／ 確認: `WF-V08` 全線合格 ／ 印: O ／ 前提: WF-3-08
-- [ ] WF-3-10 〔旧レイアウト・旧モデルの 10 項目削除と `ollama rm` (H-11)〕7 日監視合格後にのみ旧テンプレート・旧旗・不要旧モデル（戻し先 1 世代は残す）を AGENTS.md §2・§7 に従い削除 ／ 確認: `git grep` 残骸 0 件・pre-push 緑 ／ 印: D ／ 前提: WF-3-09
+- [ ] WF-3-10 〔旧プロンプト管理層・14 本 `legacy .j2`・逆パーサ・旧モデルの 10 項目完全退役 (To-Be 完了, H-11)〕7 日監視合格後にのみ旧 3 種コンポーザ（`summarizer_composer.py`/`block_composer.py`）・14 本 `legacy .j2`・14 本 `*_COMPOSER` 旗・正規表現逆パーサ・不要旧モデル（戻し先 1 世代は残す）を AGENTS.md §2・§7 の 10 項目手順で完全削除 ／ 確認: `git grep` 残骸 0 件・pre-push 緑 ／ 印: D ／ 前提: WF-3-09

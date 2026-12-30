@@ -42,7 +42,9 @@ Wave 0b〜Wave 3 の設計前提を実測で固めるため、実装に先立っ
 
 ---
 
-## 2. Wave 0b: 出力変更を伴う非 SFT (`dialog`) 修正（旗つき・2027-01-01 以降有効化）
+## 2. Wave 0b: To-Be `PromptEnvelope` 先行完全移行（非 SFT `dialog` 4 step・旗つき・2027-01-01 以降有効化）
+
+非 SFT の `dialog` ティア（`gemma4:26b`）は SFT パリティ制約がないため、Wave 1 で新設する **`PromptEnvelope` + `AssembledPrompt` の最初の完全移行パイロット** として位置づける（旧インライン f-string を `assemble_prompt()` へ置換）：
 
 ### W0b-01: `assistant_chat` の valid JSON 境界クリップ（旗 `CHAT_TOOL_JSON_CLIP=1`）
 - **対象 (`src/assistant/orchestrator.py:31`)**: `block[:6000]` の文字列ぶつ切りを `_clip_tool_result_json(obj, max_chars=6000)` へ置換。配列（`articles` / `situations` / `items`）を末尾要素から落として `{"_truncated": true, "_omitted_items": N}` を付与し、**100% valid JSON** のまま収める。
@@ -57,7 +59,7 @@ Wave 0b〜Wave 3 の設計前提を実測で固めるため、実装に先立っ
 
 ---
 
-## 3. Wave 1: 横断共通基盤層（4 モジュール＋既存計測接続・既定挙動不変）
+## 3. Wave 1: To-Be 横断共通基盤層（5 モジュール＋既存計測接続・既定挙動不変）
 
 ### 3.1 `src/tools/text_budget.py` 拡張 — 切断基本処理・別表記録・出力 `hit_cap` 規約（M-6・M-7・M-12）
 
@@ -106,3 +108,10 @@ Wave 0b〜Wave 3 の設計前提を実測で固めるため、実装に先立っ
 2. **`scripts/check_prompt_parity.py --check-layout`**:
    - Wave 3 教師データで各ステップの静的指示が可変記事より前にあるか・`[task: ...]` ロールが `task_prefix.py` と一致するかを自動検査。
    - 現行 `s27` / `n21b` 向けには意図しないレイアウト変更をブロックする保護テスト `tests/unit/test_prompt_layout_guard.py` を追加。
+
+### 3.5 `src/prompts/envelope.py` — 単一 5-Slot `PromptEnvelope` + `AssembledPrompt`（To-Be 中核）
+
+- 5 方式に分裂している既存プロンプト管理を将来的に一本化するための中核モジュール（詳細インターフェースは [02b §3.2](02b_scope_matrix_and_system_interfaces.md)）。
+- **Slot 0（タスク印）→ Slot 1（静的ポリシー）→ Slot 2（共有文脈）→ Slot 3（無害化済データ＋`END_DATA_MARKER`＋再指示）→ Slot 4（段階/設問/KB）** を単一の `assemble_prompt(envelope) -> AssembledPrompt` で組み立てる。
+- `sources` 非空時は `assert_substantive_citation_pool()` を fail-closed で強制し、`prompt_sha` / `prompt_ref` / `budget` を確定して返す。
+- Wave 1 では新設と網羅単体テストのみ（既存 S/N ステップは不変）。Wave 0b（`dialog` 4 step）で先行実戦移行し、Wave 3（`s28`/`n22`）で全 S/N ステップへ全面移行する。
