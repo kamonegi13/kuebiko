@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from collections import OrderedDict
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -33,6 +36,7 @@ if TYPE_CHECKING:
 from src.tools.reason_trim import trim_reason_logged
 
 _log = get_logger(__name__)
+_JST = ZoneInfo("Asia/Tokyo")
 
 DEFAULT_WINDOW_DAYS = 90
 _ROW_LIMIT = 20000
@@ -194,6 +198,30 @@ def judge_backlog_stats(
     return out
 
 
+def _group_and_rotate_by_pir(
+    capped: list[tuple[Pir, Any]],
+    *,
+    now_jst: datetime | None = None,
+) -> list[tuple[Pir, Any]]:
+    """公平選出済みの (pir, row) 列を pir.id でグルーピングし、JST 時刻で開始群を回す (WF-0a-02)。
+
+    同一 PIR の判定を連続させることで SIR 前置プロンプトの KV キャッシュを再利用しつつ、
+    連続エラー打ち切り時の先頭 PIR 偏りを防ぐため ``(tm_yday + hour) % len(groups)`` で回転する。
+    """
+    if len(capped) <= 1:
+        return list(capped)
+    grouped: OrderedDict[str, list[tuple[Pir, Any]]] = OrderedDict()
+    for item in capped:
+        grouped.setdefault(item[0].id, []).append(item)
+    groups = list(grouped.values())
+    if len(groups) <= 1:
+        return list(capped)
+    dt = now_jst if now_jst is not None else datetime.now(_JST)
+    offset = (dt.timetuple().tm_yday + dt.hour) % len(groups)
+    rotated = groups[offset:] + groups[:offset]
+    return [item for grp in rotated for item in grp]
+
+
 async def judge_pending(
     *,
     repo: RunHistoryRepository | None = None,
@@ -249,7 +277,7 @@ async def judge_pending(
         if item is not None
     ]
 
-    capped = work[: max(max_judgments, 0)]
+    capped = _group_and_rotate_by_pir(work[: max(max_judgments, 0)])
     stats = {
         "disabled": 0,
         "pirs": len(pirs),

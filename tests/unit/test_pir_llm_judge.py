@@ -371,3 +371,46 @@ def test_judge_prompt_uses_sir_wording() -> None:
     assert "(PIR)" not in prompt
     assert prompt.count("SIR") == 3
     assert "reason: 40 字以内で判定理由。\n" in prompt
+
+
+# ---- WF-0a-02: PIR グループ化 + 時刻ローテーション ----
+
+
+def test_group_and_rotate_by_pir_keeps_multiset_and_rotates() -> None:
+    from zoneinfo import ZoneInfo
+
+    from src.pir.llm_judge import _group_and_rotate_by_pir
+
+    p1 = Pir(id="p1", title="P1")
+    p2 = Pir(id="p2", title="P2")
+    p3 = Pir(id="p3", title="P3")
+    capped: list[tuple[Pir, Any]] = [
+        (p1, "a1"),
+        (p2, "b1"),
+        (p3, "c1"),
+        (p1, "a2"),
+        (p2, "b2"),
+    ]
+    jst = ZoneInfo("Asia/Tokyo")
+    # 2026-01-01 (tm_yday=1): hour=0 -> offset=(1+0)%3=1 -> p2, p3, p1
+    r0 = _group_and_rotate_by_pir(capped, now_jst=datetime(2026, 1, 1, 0, 0, tzinfo=jst))
+    assert [(p.id, x) for p, x in r0] == [
+        ("p2", "b1"),
+        ("p2", "b2"),
+        ("p3", "c1"),
+        ("p1", "a1"),
+        ("p1", "a2"),
+    ]
+    # hour=1 -> offset=(1+1)%3=2 -> p3, p1, p2
+    r1 = _group_and_rotate_by_pir(capped, now_jst=datetime(2026, 1, 1, 1, 0, tzinfo=jst))
+    assert [(p.id, x) for p, x in r1] == [
+        ("p3", "c1"),
+        ("p1", "a1"),
+        ("p1", "a2"),
+        ("p2", "b1"),
+        ("p2", "b2"),
+    ]
+    assert _group_and_rotate_by_pir([], now_jst=datetime(2026, 1, 1, 0, 0, tzinfo=jst)) == []
+    assert _group_and_rotate_by_pir(
+        [(p1, "a1"), (p1, "a2")], now_jst=datetime(2026, 1, 1, 0, 0, tzinfo=jst)
+    ) == [(p1, "a1"), (p1, "a2")]
