@@ -3246,10 +3246,10 @@ class TestRunPipelineTimeBudget:
         app_cfg: Any,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        # Arrange: 1 件目の LLM 呼出が per-article timeout (0.05s) を超えて hang
+        # Arrange: 1 件目の LLM 呼出が per-article timeout (0.5s) を超えて hang
         import asyncio as _asyncio
 
-        monkeypatch.setenv("PER_ARTICLE_TIMEOUT_SECONDS", "0.05")
+        monkeypatch.setenv("PER_ARTICLE_TIMEOUT_SECONDS", "0.5")
         articles = [
             _article(article_id="slow-1", url="https://x.com/1"),
             _article(article_id="ok-2", url="https://x.com/2"),
@@ -3263,7 +3263,7 @@ class TestRunPipelineTimeBudget:
         async def _gen(prompt: object, schema: object = None, **kw: object) -> object:
             if _call_state["first"]:
                 _call_state["first"] = False
-                await _asyncio.sleep(1.0)  # timeout を確実に超える
+                await _asyncio.sleep(1.5)  # timeout を確実に超える
             return await _fast(prompt, schema=schema, **kw)
 
         llm = AsyncMock()
