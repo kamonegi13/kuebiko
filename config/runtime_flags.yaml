@@ -1273,6 +1273,22 @@ flags:
   decide_by: null
   decision: 確定済み (run_logs 保持日数)
   doc: src/ui/services/maintenance.py
+- name: SEARCH_ENVELOPE_V2
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: '2027-02-28'
+  decision: "未判定 (WF-0b-03: precise_search planner+reranker の 5-Slot PromptEnvelope 移行)"
+  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+- name: SEARCH_RERANK_CHUNKED
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: '2027-02-28'
+  decision: "未判定 (WF-0b-03: precise_search 2 段分割 rerank 20x3 -> 上位 24)"
+  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
 - name: SELECTOR_PROPOSAL_ENVELOPE_V2
   code_default: '0'
   prod_expected: '0'
