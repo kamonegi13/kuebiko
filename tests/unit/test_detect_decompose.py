@@ -810,3 +810,84 @@ class TestPriorityOrder:
             tier_by_aid={"a": 2, "b": 2, "c": 0},
         )
         assert [o.cluster for o in res.opened()] == [("c",), ("a",)]
+
+
+class TestClusterActiveTitles:
+    """WF-2-02a: DETECT_CLUSTER_ACTIVE_TITLES の絞り込み・安全枠・fail-open。"""
+
+    @staticmethod
+    def _sit_key(sid: str, title: str, last_ev: str, strong: frozenset[str] = frozenset()) -> Any:
+        from src.assessment.assignment import SituationKeys
+        from src.assessment.situation_store import SituationRow
+
+        row = SituationRow(
+            situation_id=sid,
+            title=title,
+            domain="cyber_incident",
+            status="active",
+            anchors=strong,
+            pir_ids=(),
+            opened_at=last_ev,
+            last_evidence_at=last_ev,
+        )
+        return SituationKeys(row=row, strong=strong, nations=frozenset(), tokens=frozenset())
+
+    def test_filters_by_cosine_and_preserves_top5_recent_safety(self) -> None:
+        import numpy as np
+
+        from src.assessment.detect_cluster_titles import filter_cluster_active_titles
+
+        # 7 active situations: s0 matches cos=1.0, s1..s5 newest (s5 outside narrow list)
+        sits = [
+            self._sit_key("s0", "Target Incident", "2026-10-01T00:00:00+00:00"),
+            self._sit_key("s1", "Recent 1", "2026-10-20T00:00:00+00:00"),
+            self._sit_key("s2", "Recent 2", "2026-10-19T00:00:00+00:00"),
+            self._sit_key("s3", "Recent 3", "2026-10-18T00:00:00+00:00"),
+            self._sit_key("s4", "Recent 4", "2026-10-17T00:00:00+00:00"),
+            self._sit_key("s5", "Recent 5 Outside Narrow", "2026-10-16T00:00:00+00:00"),
+            self._sit_key("s6", "Unrelated Old", "2026-10-02T00:00:00+00:00"),
+        ]
+        sit_vecs = {
+            "s0": np.array([1.0, 0.0]),
+            "s1": np.array([0.0, 1.0]),
+            "s2": np.array([0.0, 1.0]),
+            "s3": np.array([0.0, 1.0]),
+            "s4": np.array([0.0, 1.0]),
+            "s6": np.array([0.0, 1.0]),
+        }
+        art_vecs = {"a1": np.array([1.0, 0.0])}
+        active = [
+            "Target Incident",
+            "Recent 1",
+            "Recent 2",
+            "Recent 3",
+            "Recent 4",
+            "Unrelated Old",
+        ]
+        out = filter_cluster_active_titles(
+            cluster_ids=["a1"],
+            active_titles=active,
+            situation_keys=sits,
+            sit_vecs=sit_vecs,
+            art_vecs=art_vecs,
+        )
+        assert out[0] == "Target Incident"
+        assert "Unrelated Old" not in out
+        # Top-5 recent from pre-narrowed situation_keys are all preserved
+        for r in ("Recent 1", "Recent 2", "Recent 3", "Recent 4", "Recent 5 Outside Narrow"):
+            assert r in out
+
+    def test_fail_open_when_vectors_missing(self) -> None:
+        from src.assessment.detect_cluster_titles import filter_cluster_active_titles
+
+        active = ["Sit A", "Sit B"]
+        assert (
+            filter_cluster_active_titles(
+                cluster_ids=["a1"],
+                active_titles=active,
+                situation_keys=[],
+                sit_vecs={},
+                art_vecs={},
+            )
+            == active
+        )

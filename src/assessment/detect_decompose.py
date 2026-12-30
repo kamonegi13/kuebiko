@@ -32,6 +32,11 @@ from src.assessment.detect_bundle_log import (
     Variant,
     make_claim_id,
 )
+from src.assessment.detect_cluster_titles import (
+    detect_cluster_active_titles_enabled,
+    filter_cluster_active_titles,
+    load_cluster_situation_vectors,
+)
 from src.assessment.detect_merge_gate import MergeConflictGate
 from src.assessment.detect_recall_flags import WRITER_CAP_REFILL_MAX
 from src.logging_config import get_logger
@@ -673,12 +678,39 @@ async def run_decompose(
             return verdict
         return None
 
+    cluster_sit_vecs: dict[str, Any] = {}
+    cluster_art_vecs: dict[str, Any] = {}
+    use_cluster_titles = detect_cluster_active_titles_enabled()
+    if use_cluster_titles:
+        try:
+            cluster_sit_vecs, cluster_art_vecs = await load_cluster_situation_vectors(
+                candidate_ids=ids,
+                active_titles=inp.active_titles,
+                situation_keys=inp.situation_keys,
+                repo=inp.repo,
+                save_fresh=persist,
+            )
+        except Exception as exc:  # noqa: BLE001 — fail-open (全 active_titles 維持)
+            _log.warning("detect_cluster_titles_vec_failed", error=type(exc).__name__)
+
     async def write(cluster: Sequence[str]) -> WrittenClaim | None:
         articles = writer_articles_v2([by_id[a] for a in cluster if a in by_id], summaries)
+        titles_for_cluster = (
+            filter_cluster_active_titles(
+                cluster_ids=cluster,
+                active_titles=inp.active_titles,
+                situation_keys=inp.situation_keys,
+                sit_vecs=cluster_sit_vecs,
+                art_vecs=cluster_art_vecs,
+                art_keys=inp.art_keys,
+            )
+            if use_cluster_titles
+            else inp.active_titles
+        )
         return await write_cluster_claim(
             llm=inp.llm,
             articles=articles,
-            active_titles=inp.active_titles,
+            active_titles=titles_for_cluster,
             pir_context=inp.pir_context,
             period_label=inp.period_label,
         )

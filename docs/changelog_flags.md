@@ -272,3 +272,4 @@
   | (12-30) `SEARCH_ENVELOPE_V2` / `SEARCH_RERANK_CHUNKED` (既定 0) を追加 (WF-0b-03: `precise_search` の planner/reranker 5-Slot 化および 2 段分割 rerank。`WF-V00` 評価後に有効化判断) | `.env` に `0` を設定 |
   | (12-30) `KB_JAPAN_EVIDENCE=1`・`KB_ORG_ALIAS_MERGE=1` を `final` 昇格・本番有効化 (KB-V03 中台漢字偽陽性 74→0・KB-V04 T1 96.6%/T2 95.0%/T3 0 誤統合合格済。`eventnews_stale_regen` 48h 安定確認のうえ前倒し適用) | `.env` に `KB_JAPAN_EVIDENCE=0`・`KB_ORG_ALIAS_MERGE=0` を設定して再配備 |
   | (12-30) `DISCREPANCY_WINDOW_EXCERPT` (既定 0) を追加 (WF-2-01: `discrepancy_check` の先頭 1,800 字を維持しつつ 1,800 字以降の差異候補周辺最大 3 窓・計 3,600 字を追加し `shown_excerpt` 辞書で照合。`WF-V03` 評価後に採否確定) | `.env` に `DISCREPANCY_WINDOW_EXCERPT=0` |
+  | (12-30) `DETECT_CLUSTER_ACTIVE_TITLES` (既定 0) を追加 (WF-2-02a: `synthesis_detect` のクラスタ別 `active_titles` 絞り込み＋直近更新上位 5 件安全枠＋独立ベクトル取得 `load_cluster_situation_vectors()`。`WF-V01` 2x2 評価後に採否確定) | `.env` に `DETECT_CLUSTER_ACTIVE_TITLES=0` |

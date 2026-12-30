@@ -268,6 +268,14 @@ flags:
     run python scripts/replay_denied_fill.py
   evidence_source: shadow_event:denied_victim_fill_shadow
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/jobs.md JB-10'
+- name: DETECT_CLUSTER_ACTIVE_TITLES
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-02a: synthesis_detect のクラスタ別 active_titles 絞り込み（cos 類似度＋強アンカー＋直近更新上位 5 件安全枠）。WF-V01 2x2 評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DETECT_ML_PREFILTER
   code_default: ''
   prod_expected: ''

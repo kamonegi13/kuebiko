@@ -37,6 +37,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "DEEPDIVE_ML_PREFILTER",
         "DEEP_DIVE_RUBRIC_COMPOSER",
         "DENIED_DETERMINISTIC_FILL",
+        "DETECT_CLUSTER_ACTIVE_TITLES",
         "DETECT_ML_PREFILTER",
         "DETECT_ML_UNION",
         "DETECT_NEW_COMPOSER",
