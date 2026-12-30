@@ -32,12 +32,13 @@ _log = get_logger(__name__)
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS app_config_versions (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    config_key  TEXT    NOT NULL,
-    value_json  TEXT    NOT NULL,
-    version     INTEGER NOT NULL,
-    note        TEXT    NOT NULL DEFAULT '',
-    created_at  TEXT    NOT NULL
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    config_key     TEXT    NOT NULL,
+    value_json     TEXT    NOT NULL,
+    version        INTEGER NOT NULL,
+    note           TEXT    NOT NULL DEFAULT '',
+    created_at     TEXT    NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_app_config_key_version
     ON app_config_versions(config_key, version);
