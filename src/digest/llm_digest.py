@@ -381,28 +381,28 @@ async def _generate_point_sections(
     effective_prompt = prompt + CAP_GUARD_PROMPT_NOTE if cap_guard else prompt
 
     async def _gen_points(temp: float) -> RecapPointsOutput:
-        if cap_guard:
-            raw = await llm.generate_structured(
+        with prompt_scope(template_name, "weekly_recap_rubric"):
+            if cap_guard:
+                raw = await llm.generate_structured(
+                    prompt=effective_prompt,
+                    schema=GuardedRecapPointsOutput,
+                    temperature=temp,
+                    max_tokens=max_tokens,
+                    think=think,
+                )
+                return to_recap_points(raw)
+            return await llm.generate_structured(
                 prompt=effective_prompt,
-                schema=GuardedRecapPointsOutput,
+                schema=RecapPointsOutput,
                 temperature=temp,
                 max_tokens=max_tokens,
                 think=think,
             )
-            return to_recap_points(raw)
-        return await llm.generate_structured(
-            prompt=effective_prompt,
-            schema=RecapPointsOutput,
-            temperature=temp,
-            max_tokens=max_tokens,
-            think=think,
-        )
 
     points: RecapPointsOutput | None = None
     first_error: LLMStructuredOutputError | None = None
     try:
-        with prompt_scope(template_name, "weekly_recap_rubric"):
-            points = await _gen_points(DIGEST_TEMPERATURE)
+        points = await _gen_points(DIGEST_TEMPERATURE)
     except LLMStructuredOutputError as e:
         first_error = e
         _log.warning("digest_recap_structured_retry", reason="first_attempt_failed")
@@ -414,10 +414,9 @@ async def _generate_point_sections(
                 repeated_id_points=repeated_article_id_points(points),
             )
         try:
-            with prompt_scope(template_name, "weekly_recap_rubric"):
-                retry_points: RecapPointsOutput = await _gen_points(
-                    DIGEST_TEMPERATURE + RETRY_TEMPERATURE_DELTA
-                )
+            retry_points: RecapPointsOutput = await _gen_points(
+                DIGEST_TEMPERATURE + RETRY_TEMPERATURE_DELTA
+            )
         except LLMStructuredOutputError:
             if points is None:
                 assert first_error is not None
