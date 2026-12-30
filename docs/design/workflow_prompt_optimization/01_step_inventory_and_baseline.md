@@ -2,8 +2,8 @@
 
 > 計測基準日: 2026-12-30（直近 30 日 PG 実測: `llm_usage`・`generation_inputs`・`articles`・`event_items`・`pir_spotlight`・`status_synthesis`・`weekly_recaps`）
 > 常駐モデル: `S = kuebiko-sft:s27det28c`（49 GB MLX, 65k ctx）、`N = kuebiko-sft:n21b_sft`（41 GB MLX, 65k ctx）、`dialog = gemma4:26b`、`OLLAMA_NUM_PARALLEL = 1`。
-> 退役確認済（2 step）: `article_scope_judge`・`claim_direction_judge` は `bdffecb7` で廃止削除済（`src/eventnews/article_scope.py:83-113` に空返却 shim のみ残存）。
-> 注記 (L-1, L-2): 見出し翻訳（`src/pipeline/title_translation.py`）は `Step.ARTICLE_TRANSLATE` を共用しているため表の `article_translate` に含まれる（30 日 12,681 calls の内訳＝本文翻訳＋見出し翻訳）。`dedup_cluster_judge` は現行コード既定 `DEDUP_CLUSTER_SKIP=0` だが、30 日集計の 931 calls は `.env` 上書きまたは無効化前の期間に実行された実績である。
+> 退役確認済（2 step）: `article_scope_judge`・`claim_direction_judge` は `bdffecb7` で廃止削除済（`src/eventnews/article_scope.py` の `SemanticGateScopeProvider` は `jp_ci_board`・`vuln_notability_query`・`detect_decompose`・`one_path_shadow` から現役参照されているため削除対象外）。
+> 注記 (L-1, L-2, L-3): 見出し翻訳（`src/pipeline/title_translation.py`）は `Step.ARTICLE_TRANSLATE` を共用しているため表の `article_translate` に含まれる（30 日 12,681 calls の内訳＝本文翻訳＋見出し翻訳）。`dedup_cluster_judge` はコード既定 `DEDUP_CLUSTER_SKIP=0`（スキップ無効＝クラスタ判定抑止中）だが、30 日集計の 931 calls は `.env` 上書きまたは旧設定期間に実行された実績である。
 
 ---
 
@@ -63,8 +63,8 @@
 
 | 類型 | 所属ステップ（計 35） | 共通課題 | 最適化アプローチ |
 |---|---|---|---|
-| **A. 単一記事・構造化抽出/分類**（高頻度 S 枠＋翻訳 N 枠） | `triage`, `triage_geo_rescue`, `article_summary`, `judgment_classify`, `severity_axes`, `victim_record`, `ioc_llm_verify`, `event_kind`, `pir_llm_judge`, `article_translate` (10) | 可変本文が固定 rubric より前（KV キャッシュ破壊）、`max_tokens` 未指定、8k〜12k 超の無言切断、`article_summary` / `article_translate` の出力 `hit_cap` | Wave 0a: `max_tokens`・PIR バッチ順<br>Wave 1: L2 抽出・省略記録・出力 `hit_cap` 規約<br>Wave 3 (次期 SFT): **`STATIC_FIRST` 化＋KB 配置（`WF-P02` 確定形）＋別腕での rubric 圧縮検証** |
-| **B. 軽量 Logprob プローブ / ペア比較**（超多回数 S 枠） | `pair_judge`, `org_identity_judge`, `geo_rescue_judge`, `thin_body_judge`, `pir_focus_claim_judge`, `subject_harm_judge`, `assign_evidence_judge`, `claim_support_judge`, `dedup_cluster_judge` (9) | ループ順によるキャッシュ破棄、`pair_probe_v3` の要約無制限、一部 `max_tokens` 未指定、重み変更時の閾値再較正必須 | Wave 0a: ループ順反転・`max_tokens`<br>Wave 1: L0/L1 統一<br>Wave 3: **全 7 プローブ閾値の再較正を必須化** |
+| **A. 単一記事・構造化抽出/分類**（高頻度 S 枠＋翻訳 N 枠） | `triage`, `triage_geo_rescue`, `article_summary`, `judgment_classify`, `severity_axes`, `victim_record`, `ioc_llm_verify`, `event_kind`, `pir_llm_judge`, `article_translate` (10) | 可変本文が固定 rubric より前（KV キャッシュ破壊）、`max_tokens` 未指定、8k〜12k 超の無言切断、`article_summary` / `article_translate` の出力 `hit_cap` | Wave 0a: `max_tokens`・PIR バッチ順<br>Wave 1: L2 抽出・省略記録・出力 `hit_cap` 計測<br>Wave 3 (次期 SFT): **`STATIC_FIRST` 化＋KB 配置（`WF-G2`＋`s28` 小規模試験確定形）＋別腕での rubric 圧縮検証** |
+| **B. 軽量 Logprob プローブ / ペア比較**（超多回数 S 枠） | `pair_judge`, `org_identity_judge`, `geo_rescue_judge`, `thin_body_judge`, `pir_focus_claim_judge`, `subject_harm_judge`, `assign_evidence_judge`, `claim_support_judge`, `dedup_cluster_judge` (9) | ループ順によるキャッシュ破棄、`pair_probe_v3` の要約無制限、一部 `max_tokens` 未指定、重み変更時の閾値再較正必須 | Wave 0a: ループ順反転・`max_tokens`<br>Wave 1: L0/L1 統一<br>Wave 3: **`config/models/probe_thresholds.json` の S 枠 5 プローブ（6 設問）閾値再較正を必須化** |
 | **C. 同一事象・複数記事統合**（N 枠最大消費） | `event_news`, `discrepancy_check` (2) | 8 件上限で大型事象（最大 184 記事）が欠落、`body[:cap]` 無言切断、`discrepancy_check` の 1,800 字可視性バグ、可変先頭 | Wave 2: `discrepancy_check` 1,800 字維持＋差異窓追加（旗つき）、9 件超事象の**類似度下限＋前回優先つきカバレッジ選抜**（L0 のみ記事は `[N]` 非混入厳守）<br>Wave 3: `STATIC_FIRST`＋KB |
 | **D. 異種事象・横断まとめ / 選定**（N 枠＋S 枠） | `pir_spotlight`, `digest_deep_dive_select`, `digest_deep_dive`, `pir_daily_focus` (4) | `pir_spotlight` の 55.4% 超過 30 件足切り＋300 字切り＋3 段階間 KV キャッシュ破壊、`deep_dive` 60 件足切り＋300〜600 字切り＋**20% `hit_cap`** | Wave 2: **`pir_spotlight` 事象集約＋決定論的多様性選抜＋有界 L1（総予算 16k 字）**（LLM 選抜は `s28` 学習後の Wave 3 で比較）、`deep_dive` 出力 `hit_cap` 解消後の予算拡張<br>Wave 3: `stage` 行後置による 3 段階間 KV キャッシュ解放 |
 | **E. 情勢台帳・クラスタ検出・増分 ACH**（S/N 枠） | `synthesis_detect`, `detect_claim_write`, `synthesis_analysis`, `ledger_ach_aux`, `synthesis_narrative` (5) | `synthesis_detect` 31k tok 注意散漫＋`[task: detect_claim]` 配線漏れ、`truncate_body` 切断無表示、`ground_and_score` の `implication[:400]` ハードカット | Wave 2: **再現率較正済のクラスタ別 `active_titles` 絞り込み＋`Step.DETECT_CLAIM_WRITE` 2×2 評価**（目的＝重複判定・品質改善）、切断明示・文境界統一<br>Wave 3: `synthesis_analysis`/`ledger_ach_aux` の `STATIC_FIRST` 化 |
@@ -80,9 +80,9 @@
 | 2 | `stateful.py:1464` + `detect_decompose.py:562` | `active_titles` が ML prefilter 前 500 記事分の和集合のまま全クラスタへ投入され 31k〜43k tok に肥大（`score_merge_pairs` の `sit_vecs`/`art_vecs` を再利用可能とコード確認済） | **Wave 2 (`WF-2-02`)** |
 | 3 | `discrepancy_check.py:48-49,176` | 機械抽出 `diff_lines` と後段検証は 2,600〜12,000 字を読むが、プロンプトは `body[:1800]` で無言切断し差異箇所が見えない（SFT 学習済み step のため旗つき Wave 2 へ） | **Wave 2 (`WF-2-01`)** |
 | 4 | `assistant/orchestrator.py:31` | `_TOOL_RESULT_CLIP = 6000` が JSON 文字列を `block[:6000]` で途中切断し壊れた JSON を渡す | **Wave 0b (`WF-0b-01`)** |
-| 5 | `event_kind.py:155` / `dedup_judge.py:58` / `judgment_classifier.py:397` | `max_tokens` 未指定で `4096` 継承（繰り返し暴走で 50〜80 秒 GPU 専有リスク） | **Wave 0a (`WF-0a-02`)** |
-| 6 | `pir/compiler.py:269` vs `:414` | プロンプト提示は `known_actors[:60]` なのに後段検証は `[:200]` | **Wave 0b (`WF-0b-02`)** |
-| 7 | `severity_axes_job.py:159` + `severity_axes.py:364` | `PROMPT_BODY` から削除済の `published` のために毎回 DB クエリ `fetch_published` を実行しフォーマット先で捨てている | **Wave 0a (`WF-0a-02`)** |
+| 5 | `event_kind.py:155` / `dedup_judge.py:58` / `judgment_classifier.py:397` | `max_tokens` 未指定で `4096` 継承（繰り返し暴走で 50〜80 秒 GPU 専有リスク） | **Wave 0a (`WF-0a-03`)** |
+| 6 | `pir/compiler.py:269` vs `:414` | プロンプト提示は `known_actors[:60]` なのに後段検証は `[:200]` | **Wave 0b (`WF-0b-02a`)** |
+| 7 | `severity_axes_job.py:159` + `stateful.py:2673` | `PROMPT_BODY` から削除済の `published` のために毎回 DB クエリ `fetch_published` を実行しフォーマット先で捨てている（ヘルパ自体は `test_severity_axes.py`/`s_switch_retrain.py` 互換のため残す） | **Wave 0a (`WF-0a-04`)** |
 
 ---
 

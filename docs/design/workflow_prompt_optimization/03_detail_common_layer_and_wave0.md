@@ -1,6 +1,6 @@
 # 03. 詳細設計 — 事前計測 (`WF-P`)・Wave 0a/0b・Wave 1（横断共通基盤層）
 
-> 前提: [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 2: Opus レビュー反映済）。
+> 前提: [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 6: 実コード突合監査反映済）。
 
 ---
 
@@ -8,7 +8,7 @@
 
 ### 0.1 前提計測 (`WF-P01`・`WF-P03`、GPU 計 <10 分)
 2027-01-01 以降（または毎時ジョブ間の空き枠で予定ジョブを 1 本もスキップしない時間帯）に、本番モデル自身（`s27det28c` / `n21b_sft`）で計測する（キャッシュ特性は量子化・実行系依存のため非 SFT で代替しない）：
-1. **`WF-P01`（Ollama MLX KV キャッシュ保持方式の実測、M-1・H-11）**: `s27det28c` で連続（AAA BBB CCC）vs 交互（ABC ABC ABC）の `prompt_eval_ms` を実測。交互でキャッシュが消える場合は条件付き `WF-2-14`（バッチ順変更＋途中再開＋速報遅延上限）を計画へ組み込む。
+1. **`WF-P01`（Ollama MLX KV キャッシュ保持方式の実測、M-1・H-11）**: `s27det28c` で連続（AAA BBB CCC）vs 交互（ABC ABC ABC）の `prompt_eval_ms` を実測。交互でキャッシュが消える場合は条件付き `WF-3-08a2`（バッチ順変更＋途中再開＋速報遅延上限）を計画へ組み込む。
 2. **`WF-P03`（logprob A/A 揺れ基準、M-2）**: `pir_focus_claim_judge`・`geo_rescue_judge` 各 50 件でキャッシュ有無 A/A の揺れ上限を実測固定。
 *(旧 `WF-P02` は現行配置と 5-Slot 配置で `suffix` の意味が異なるため廃止し、真の 5-Slot 上で比較する `WF-G2` へ統合、H-7。)*
 
@@ -31,44 +31,43 @@
 
 ---
 
-## 1. Wave 0a: ゼロリスク即効最適化（実装は今すぐ可・配備は 2027-01-01 以降が安全、Low 反映）
+## 1. Wave 0a: ゼロリスク即効最適化（実装は今すぐ可・配備は 2027-01-01 以降が安全）
 
-### W0a-01: `pir_focus_claim_judge` のループ順反転（0 バイト変更）
-- **対象 (`src/digest/pir_daily_focus.py:180,197`)**: 外側 `for match in matches:` × 内側 `for sentence in sentences:` へ反転し、既存の `max` 集約および既達文スキップ（`if not passed[s_idx]:`）を維持する。
-- **不変性**: 各 `(match, sentence)` のプロンプト文字列・呼出集合は 100% 一致。
+### W0a-01: `pir_focus_claim_judge` のループ順反転（0 バイト変更・実コード整合 C-2）
+- **対象 (`src/digest/pir_daily_focus.py`)**: **本番既定の `shadow` 経路 (`_shadow_claim_gate`: L271–310)** と **`on` 経路 (`_score_claim_sentences`: L187–210)** の双方を、共通の反転バッチヘルパ `_score_sentences_max(sentences, matches, *, config)`（外側 `for match in matches:` × 内側 `for sentence in sentences:`）へ統合する。
+- **不変性**: 現行 `_claim_max_score` には早期打ち切り skip が存在せず、`shadow` 校正ログは全記事の真の `max` を要求するため **skip は入れない**（呼出集合 100% 一致）。`tests/unit/test_claim_support_form.py` が直接 import する `_claim_max_score` は維持する。
 
-### W0a-02: `pir_llm_judge` のローテーション付 PIR グループ化（0 バイト変更・M-3 反映）
-- **対象 (`src/pir/llm_judge.py:252`)**: 既存の `zip_longest` による公平件数配分 (`capped = work[:max_judgments]`) は維持し、**LLM 投入直前に `capped` を `pir_id` ごとにグループ化**する。
-- **途中終了時の公平性（M-3 修正）**: 時間切れ・中断で後ろの PIR が毎回取り残されないよう、グループ実行開始位置を **`offset = (now_jst.timetuple().tm_yday + now_jst.hour) % len(groups)`**（24 の約数のグループ数でも同時刻に毎日固定されない式）でローテーションする。
+### W0a-02: `pir_llm_judge` のローテーション付 PIR グループ化（0 バイト変更・M-3/M-6 反映）
+- **対象 (`src/pir/llm_judge.py:252`)**: 既存の `zip_longest` 公平選出 (`capped = work[:max_judgments]`) は維持し、純関数ヘルパ `_group_and_rotate_by_pir(capped, *, now_jst=None)` で `pir_id` グループ化＋`offset = (now_jst.timetuple().tm_yday + now_jst.hour) % len(groups)` ローテーションを行う（テストで `datetime` モック不要）。
 
-### W0a-03: 3 ステップへの明示的 `max_tokens` 設定（暴走防止・L-6 反映）
-- `src/eventnews/event_kind.py:155`: **`max_tokens=64`**（30 日実測 max `7 tok`）
+### W0a-03: 3 ステップへの明示的 `max_tokens` 設定（暴走防止・H-2 反映）
+- `src/eventnews/event_kind.py:155`: **`max_tokens=64`**（実測 max `7 tok`、`v.kind not in KINDS` 時は WARNING ログ追加）
 - `src/pipeline/dedup_judge.py:58`: **`max_tokens=256`**（実測 max `111 tok`）
 - `src/cti/judgment_classifier.py:397`: **`max_tokens=1024`**（実測 max `371 tok`）
-- **必須テスト (L-6)**: 上限到達で JSON が途中で切れた際、壊れた JSON を黙って既定値（例: `"unknown"` や空配列）へ握りつぶさず、失敗としてログ記録・安全フォールバックすることを単体テスト固定。
+- **必須テスト (H-2)**: `JudgmentOut` は全フィールド既定値を持つため、単体テストは裸の `OllamaClient` ではなく **`ProvenanceClient(OllamaClient, Step.<STEP>)`** 経由で切断 JSON → `LLMStructuredOutputError("truncated")` → WARNING ログ → 安全フォールバック（`FALLBACK_KIND` / `None` / `None`）を検証する。
 
-### W0a-04: バイト不変の死コード・無駄クエリ掃除（L-7 反映）
-- `src/ui/services/severity_axes_job.py:159`: `PROMPT_BODY` で未使用の `fetch_published()` DB クエリを削除（関数シグネチャの `published` は後方互換の optional 維持）。
-- `src/eventnews/article_scope.py:83-113`: 退役済 `article_scope_judge` の死んだ `importlib` shim を、全リポジトリ `git grep` で動的 import・テスト参照 0 件を確認したうえで削除。
-
-*(除外・移設した旧 Wave 0 項目: `title_translation` 後置は根拠薄弱＆途中失敗リスクのため除外［H-3］、`discrepancy_check` は SFT 学習済みのため旗つき Wave 2 へ移設［H-4］、`editorial_stance` 47 字削除は SFT パリティ保護のため Wave 3 へ移設［H-5］。)*
+### W0a-04: 未使用 `fetch_published` DB クエリ呼出の削除（C-1 反映）
+- `src/ui/services/severity_axes_job.py:159` および `src/assessment/stateful.py:2673` の未使用 `fetch_published()` 呼出を削除する（`fetch_published` 関数自体は `tests/unit/test_severity_axes.py:491` と `scripts/s_switch_retrain.py` 互換のため残す）。
+- *削除除外確認済 (C-1)*: `src/eventnews/article_scope.py::SemanticGateScopeProvider` は 4 本番モジュール（`jp_ci_board`, `vuln_notability_query`, `detect_decompose`, `one_path_shadow`）と 2 テストから現役参照されているため Wave 0a では削除しない。
 
 ---
 
-## 2. Wave 0b: To-Be `PromptEnvelope` 先行完全移行（非 SFT `dialog` 4 step・旗つき・2027-01-01 以降有効化）
+## 2. Wave 0b: To-Be `PromptEnvelope` 先行完全移行（非 SFT `dialog` 4 step / 6 prompt・旗分離・2027-01-01+）
 
-非 SFT の `dialog` ティア（`gemma4:26b`）は SFT パリティ制約がないため、Wave 1 で新設する **`PromptEnvelope` + `AssembledPrompt` の最初の完全移行パイロット** として位置づける（旧インライン f-string を `assemble_prompt()` へ置換）：
+> **全 `印: F` 必須手順**: 新規旗は `config/runtime_flags.yaml` 追加 → `uv run python scripts/gen_compose_env.py`（`env_registry.py` / `docker-compose.yml` 同期）→ `docs/changelog_flags.md` 追記を同一コミットで行う。
 
-### W0b-01: `assistant_chat` の valid JSON 境界クリップ（旗 `CHAT_TOOL_JSON_CLIP=1`）
-- **対象 (`src/assistant/orchestrator.py:31`)**: `block[:6000]` の文字列ぶつ切りを `_clip_tool_result_json(obj, max_chars=6000)` へ置換。配列（`articles` / `situations` / `items`）を末尾要素から落として `{"_truncated": true, "_omitted_items": N}` を付与し、**100% valid JSON** のまま収める。
+### W0b-01: `assistant_chat` 2 本（`plan`＋`answer`）Envelope 移行＋valid JSON クリップ（H-4 反映）
+- **旗**: `CHAT_ENVELOPE_V2`（構造移行）・`CHAT_TOOL_JSON_CLIP`（クリップ修正）を分離（既定 `0`）。
+- **対象 (`src/assistant/orchestrator.py`)**: `_PLAN_PROMPT`（`assistant_chat_plan`）と `_ANSWER_PROMPT`（`assistant_chat_answer`）の **2 本とも** `PromptEnvelope` へ移行。`_clip_tool_result_json(obj, max_chars=6000)` は `obj["result"]` 内の全 6 配列キー（`articles`, `buckets`, `situations`, `actors`, `recent_articles`, `items`）から最長配列を末尾要素ずつ削減し、単一要素でも 6,000 字超なら最長文字列フィールドを `cut_at_sentence` で縮める。`SPEC_CHAT_ANSWER` へは実際に LLM へ見せたクリップ＆無害化済テキストを渡す。
 
-### W0b-02: `pir_compile`・`selector_proposal` の整合修正＆`STATIC_FIRST` 化（旗 `DIALOG_STATIC_FIRST=1`）
-- `src/pir/compiler.py:269`: `known_actors[:60]` → 後段検証（`:414`）と同じ全件（最大 200 件）へ一致させ、`## SIR title / description` を静的語彙・規則ブロックの後ろへ移動。
-- `src/ui/api/_source_html_preview.py:143`: `## task / ## 制約 / JSON schema` を静的先頭、`listing_url / hint / HTML` を末尾へ移動。
+### W0b-02a / W0b-02b: `pir_compile` & `selector_proposal` Envelope 移行（M-7/M-13 反映）
+- **`WF-0b-02a` (`src/pir/compiler.py`)**: 旗 `PIR_COMPILE_ENVELOPE_V2`・`PIR_COMPILE_ALL_ACTORS`（既定 `0`）。Slot 1 に DNF 規則・スキーマ、Slot 2 に全 200 アクター語彙（見出し文言「上位 60 件」も同期更新）、Slot 3 に SIR タイトル・説明文。
+- **`WF-0b-02b` (`src/ui/api/_source_html_preview.py`)**: 旗 `SELECTOR_PROPOSAL_ENVELOPE_V2`（既定 `0`）。Slot 1 に task＋制約＋JSON スキーマ、Slot 3 に URL/hint/HTML 12k。単体テストを新設。
 
-### W0b-03: `precise_search` の基準記事つき分割 rerank（旗 `SEARCH_RERANK_CHUNKED=1`、M-13 反映）
-- **対象 (`src/search/reranker.py:20`)**: 60 件一括採点（`_RERANK_MAX_TOKENS=2000` 圧迫）を改善する際、単純な 3 バッチ独立採点ではバッチ間スコアが比較不能になる（M-13）。
-- **方式**: 20 件×3 チャンクで各チャンク上位 8 件（計 24 件）を抽出したのち、**上位 24 件のみを 1 回だけ最終 rerank**（または各チャンクに上位 2 件の基準アンカー記事を含めて相対補正）する 2 段階採点を採用し、順位品質（nDCG）と p95 対話遅延の双方を計測して採否判定する。
+### W0b-03: `precise_search`（`planner`＋`reranker`）Envelope 移行＋2 段分割 rerank（H-3 反映）
+- **旗**: `SEARCH_ENVELOPE_V2`・`SEARCH_RERANK_CHUNKED`（既定 `0`）。
+- **対象**: `src/search/planner.py::plan_query`（`precise_search_plan`）と `src/search/reranker.py::rerank`（`precise_search_rerank`）の双方を移行。
+- **アルゴリズム確定 (H-3)**: 20 件×3 チャンクで各チャンク上位 8 件（計最大 24 件）を抽出し、**上位 24 件のみを 1 回だけ最終 rerank** する 2 段階方式を採用（L1 要約 1 件上限 400 字、`max_tokens=2000`）。プロンプト内は 1-based `[1]..[N]` に統一し、**`reranker.py` 内部で 0-based（`index - 1`）へ変換して返す**ことで `src/search/service.py:150` との互換を完全維持する。
 
 ---
 
@@ -117,4 +116,4 @@
 
 ### 3.5 `src/prompts/envelope.py` — 単一 5-Slot `PromptEnvelope` + `verbatim` + `EnvelopeSpec`（H-1〜H-4）
 
-- 詳細シグネチャは [02b §3.4](02b_scope_matrix_and_system_interfaces.md) を正とする。`assemble_prompt()` は DB 書き込みをしない純関数、`layout="verbatim"` で維持 16 ステップをバイト一致包含（H-1）、各ステップの `build_envelope(step, inputs, as_of, release_id)` を本番と `scripts/training/` で共有する（H-3）。
+- 詳細シグネチャは [02b §3.4](02b_scope_matrix_and_system_interfaces.md) を正とする。`assemble_prompt()` は DB 書き込みをしない純関数、`layout="verbatim"` で維持 16 ステップをバイト一致包含（H-1）、各プロンプトの `build_envelope(prompt_id, inputs, as_of, release_id)` を本番と `scripts/training/` で共有する（H-3・C-2）。

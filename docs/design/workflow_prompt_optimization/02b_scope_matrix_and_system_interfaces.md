@@ -1,6 +1,15 @@
 # 02b. 全 35 ステップ To-Be マトリクス・全体フロー 8 連接要領・詳細インターフェース仕様
 
-> 本書は [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 5: Opus Rev 4 全指摘 H-1〜H-12 / M-1〜M-13 反映済）の具体的設計図である。
+> 本書は [02_requirements_and_architecture.md](02_requirements_and_architecture.md)（Rev 6: 実コード突合監査 C-1〜C-5 / H-1〜H-7 / M-1〜M-9 全件反映済）の具体的設計図である。
+> **複数プロンプト所有ステップの `prompt_id` 展開（C-2）**: `EnvelopeSpec` は `step` ではなく `prompt_id` を主キーとする。複数プロンプトを持つステップは以下の全 `prompt_id` を個別に登録する：
+> - `ledger_ach_aux`: `ground_ach`, `adversarial`, `claim_rewrite`, `claim_direction_rewrite`（計 4）
+> - `synthesis_narrative`: `render_patterns`, `overall_assessment`, `render_v9`（fallback）, `status_synthesis`（legacy・退役対象）
+> - `article_translate`: `article_translate_body`, `article_translate_title`（計 2）
+> - `assistant_chat`: `assistant_chat_plan`, `assistant_chat_answer`（計 2）
+> - `precise_search`: `precise_search_plan`, `precise_search_rerank`（計 2）
+> - `pir_spotlight`: `pir_spotlight_staged`（3 stage）, `pir_spotlight_single`（fallback）
+> - `digest_deep_dive`: `weekly_recap_v3`, `weekly_recap_v2`（legacy・退役対象）
+> - `synthesis_detect`: `detect_new`（fallback）, `detect_ml_select`（fallback）
 
 ---
 
@@ -56,13 +65,13 @@
 | # | 連接先サブシステム | To-Be における連接要領と不変条件 |
 |---|---|---|
 | **J-1** | **上流取込 & 事象時刻の錨** (`body_limits.py`, `event_time.py`) | `ArticleViewInput.anchor_ts` は必ず `event_time.py` (`EVENT_TS_EXPR`) 由来（`created_at` 禁止）。保存上限 100k / 要約上限 40k は `body_limits.py` を唯一の正とする。 |
-| **J-2** | **DB `config_store`・UI プロンプト編集画面・週次統治ジョブ & 旧資産退役** (`WF-3-00b`, `WF-3-10`, H-5) | ・**`EnvelopeSpec` 登録簿 (`src/prompts/envelope.py`)** が全 35 ステップの構造を所有し、DB `config_store` は Slot 1 の編集可能ポリシー文（`schema_version=2`）のみを管理。<br>・**`WF-3-00b` 必須要件 (H-5)**: ① 本番は `WF-3-08b` まで旧配置で動くため **DB 上で `schema_version=1`（現行）と `2`（To-Be）を併存**させ、`release_manifest` の指定版で読み分ける（現行 DB 編集版を seed で上書きしない）、② 単体 UI の形式跨ぎ `revert` は API 側で拒否（**例外: `release_manifest` による v1 リリース一括復旧のみ許可**）、③ UI 保存時に Slot 1 への動的変数（`{candidates}` 等）混入を機械拒否、④ `trained_policy_sha` 不一致を UI・M3 所見で警告、⑤ `weekly-prompt-governance` ジョブの新形式対応。<br>・**退役 (`WF-3-10`)**: `WF-3-00`（全 35 ステップ移行）＋`WF-3-09`（7 日監視）合格後、旧 `summarizer_composer.py`・`block_composer.py`・10 本 `legacy .j2`・3 本 `_build_prompt_legacy`・生 `.j2` 7 本・14 本 `*_COMPOSER` 旗・正規表現逆パーサを 10 項目削除。 |
-| **J-3** | **来歴 ContextVar & `call_id` 1:1 結合** (`provenance.py`, `llm_usage`, `generation_inputs`, `prompt_budget_log`, H-4) | ・`assemble_prompt()` は純関数（DB 書込なし）。LLM クライアント層が一意の `call_id`（UUID）を発行し、`TaskPrefixClient` のタスク印付与**直後**に実送信文字列から `prompt_sha` を算出。<br>・`llm_usage`・`generation_inputs`・`prompt_budget_log` の 3 表に `call_id` 列を追加し（NULL 許容で過去行互換）、**再試行・再実行でも 1:1 結合**可能にする。`asyncio.to_thread` 実行時の ContextVar 伝播（`copy_context()`）を単体テストで固定する。 |
-| **J-4** | **DB デュアルバックエンド・自動 Purge・周期別 M3 監視** (`pg_schema.py`, `schema_sql.py`, `data_registry.yaml`, `registry_purge.py`, `ops/findings.py`) | ・`prompt_budget_log` は PG/SQLite 両 DDL に追加（`SMALLINT`/`INTEGER`、BOOL 禁止）。`data_registry.yaml` の `retention: {purge: registry, days: 30, column: ts}` で `daily-maintenance` が自動 purge。<br>・`Monitor(name="prompt_budget_health")` の「記録 0 件検知」は **各ステップのジョブ周期（毎時=6h / 日次=36h / 週次=10日）** に合わせて閾値を設定し、週次ステップの誤報を防ぐ（Low 反映）。 |
-| **J-5** | **ローカル KB & 下流ゲート群** (`src/kb/`, `content_gates/`, `semantic_gates/`, `v8_gate`, `staged.py`, `revision_grounding`, `point_grounding`, H-12) | ・番号付き引用ステップは `AssembledPrompt.sources`、**番号なし KB ステップ（`judgment_classify`, `severity_axes`, `pir_llm_judge`, `synthesis_narrative`）は `AssembledPrompt.evidence_texts`** を接地母体とする（KB カード文面はどちらにも絶対に含めない）。<br>・`event_news` 生成物を次工程へ再入力する際は、元記事の `evidence_texts` まで遡って照合する。 |
+| **J-2** | **DB `config_store`・UI 編集・週次統治ジョブ & 旧資産退役** (`WF-3-00c` → `WF-3-00b` → `WF-3-10a`, C-1・C-2・H-5) | ・**`EnvelopeSpec` 登録簿 (`src/prompts/envelope.py`)** は **`prompt_id`** を主キーとして全プロンプトを所有する。DB `app_config_versions` へ `schema_version INTEGER NOT NULL DEFAULT 1` 列を追加（`src/storage/prompt_budget_schema.py` 同様に専用マイグレーションモジュールへ分離し `test_size_ratchet.py` 遵守）し、`get_config(key, *, schema_version=None)` / `list_history(key, *, schema_version=None)` で v1 本番が v2 行を誤読する事故を構造遮断する（`SummarizerRubric` の `extra="forbid"` 対策、C-1）。<br>・**v2 DB ペイロード契約 (H-5)**: `summarizer_rubric` は既存 `SummarizerRubricEditor.tsx`（24 フィールドカード・`field-stats`/`contract`/`/rubric/test`）を維持するため構造化 `sections` 形式を継承し、それ以外の `block`/`python_block` 系は `PolicyDocumentV2(schema_version=2, prompt_id, policy_text)` へ変換する。`W3-verb` の DB 依存 3 本（`triage_geo_rescue`, `ioc_llm_verify`, `digest_deep_dive_select`）も `EnvelopeSpec` 経由で `schema_version=2` を直接読めるようにしてから旧 `block_composer`/`prompt_store` を削除する（C-2）。<br>・**保存時変数検査 (H-5)**: Slot 1 の JSON 例に含まれる正当な `{...}` を誤拒否しないよう、禁止対象を **Jinja 制御（`{{`, `{%`, `{#`）および予約プレースホルダ（`{candidates}`, `{body}`, `{summary}`, `{title}`, `{articles}`）** に限定する。<br>・**キャッシュ無効化＆統治**: `config_history.py::_invalidate()` の欠落を修正し全 prompt key＋`release_manifest` を無効化。単体 UI 形式跨ぎ `revert` 拒否（`release_manifest` による v1 一括復旧のみ例外許可）、`trained_policy_sha` 不一致の M3 所見（`Finding.key="prompt.policy_drift"`, severity=`warn`）、`weekly-prompt-governance` の `EnvelopeSpec` 対応、新 API ルートと `src/ui/write_policy.py` (`test_write_policy.py`) の 1:1 同期を含む。 |
+| **J-3** | **来歴 ContextVar・`budget_scope` & `call_id` 結合** (`provenance.py`, `provenance_client.py`, `llm_usage`, `generation_inputs`, `prompt_budget_log`, C-4・H-4) | ・`assemble_prompt()` は純関数（DB 書込なし）。呼び出し側は `with budget_scope(assembled.input_budget):` で `InputBudget` を伝播し、`ProvenanceClient`（`generate` と `generate_structured` **双方**で `watch_truncation()` を有効化）が `CallProvenance.call_id`（UUID）を発行、`TaskPrefixClient` のタスク印付与**直後**に実送信 `prompt_sha` を算出、応答受信後に `CallOutcome` と合体させて記録する。<br>・`llm_usage`（内部再試行により `call_id` 1:N あり・`decision_probe.py` 由来は NULL のため `UNIQUE` 禁止）および `generation_inputs` へ NULL 許容の `call_id TEXT` 列を追加（`repo_base.py` の SQLite 移行含む、`test_schema_parity.py` 準拠）。<br>・`PROMPT_BUDGET_LOG` 旗（既定 `1`、`tests/conftest.py` と教師生成では `0`）を `config/runtime_flags.yaml`＋`gen_compose_env.py` へ登録。`asyncio.to_thread` の `copy_context()` 伝播をテスト固定。 |
+| **J-4** | **DB デュアルバックエンド・800 行ラチェット回避・自動 Purge・M3 監視** (`prompt_budget_schema.py`, `repo_prompt_budget.py`, `data_registry.yaml`, `finding_runner.py`, C-3・H-1) | ・`pg_schema.py`（1386/1391L）・`schema_sql.py`（1215/1216L）・`model_tiers.py`（933/933L）の `test_size_ratchet.py` 上限に抵触しないよう、DDL は **`src/storage/prompt_budget_schema.py`**、CRUD は **`src/storage/repo_prompt_budget.py`** へ分離し、`tests/unit/test_data_registry.py::_DDL_FILES` へ追加する（`kb_schema.py` と同一方式）。<br>・`config/data_registry.yaml` に `writers`（`repo_prompt_budget.py::PromptBudgetMixin.insert_prompt_budget`）と `readers`（`src/ops/monitors/prompt_budget.py::check_prompt_budget_health`）双方と `retention: {current_days: 30, days: 30, column: ts, purge: registry}` を登録（`test_data_registry.py` 必須要件）。<br>・M3 監視は **`src/ops/monitors/prompt_budget.py`** に実装し **`src/ops/finding_runner.py::MONITORS`** へ登録（`findings.py` ではない、H-1）。記録 0 件検知はステップ周期（毎時 6h / 日次 36h / 週次 10 日）に合わせる。 |
+| **J-5** | **ローカル KB & 下流ゲート群** (`src/kb/`, `content_gates/`, `semantic_gates/`, `v8_gate`, `staged.py`, `revision_grounding`, `point_grounding`, H-12) | ・番号付き引用ステップ（`event_news`, `discrepancy_check`, `pir_spotlight`, `synthesis_analysis`, `ledger_ach_aux`, `digest_deep_dive`）は `AssembledPrompt.sources`、全 6 KB ステップ（`judgment_classify`, `severity_axes`, `pir_llm_judge`, `synthesis_narrative`＋上記 `event_news`, `pir_spotlight`）は `AssembledPrompt.evidence_texts` を接地母体とする（KB カード文面は絶対に含めない）。<br>・`event_news` 生成物を次工程へ再入力する際は元記事の `evidence_texts` まで遡って照合する。既存 `content_gates/`・`semantic_gates/` の出力契約は不変。 |
 | **J-6** | **公開面・アクセス制御・機密隔離** (`export_public_site.py`, `export_mirror.py`, `read_only_policy.py`) | ・`prompt_budget_log` は Tier2 ローカル専用（`PUBLIC_GET_ALLOWLIST` 非追加・Tier0 公開面非出力・記事本文/URL/PII 非保存）。`local:` 漏えい 0 件を維持。 |
-| **J-7** | **APScheduler ジョブ帯 & タイムアウト枠** (`job_registry.py`, `job_recovery.py`, `PIPELINE_TIMEOUT_SECONDS`) | ・`WF-P` / `WF-G` は朝夕（06:30/19:30）・深夜（00:10〜03:30）を避け、`prod_pause.sh` の枠内で実施。Wave 2 の `pir_spotlight`（GPU 0 選抜＋18 件 L1）・`weekly-recap`（+78 秒/週）は既存 timeout 枠内。`WF-P01` でキャッシュ保持不可の場合の条件付き `WF-2-14`（バッチ順変更）には途中再開・速報遅延上限を設ける（H-11）。 |
-| **J-8** | **`build_envelope()` 共有 & `release_manifest` 原子ロールバック** (H-3, H-10) | ・ステップ別 `build_envelope(step, inputs, as_of, release_id) -> PromptEnvelope` を本番と `scripts/training/` で共有し、`generation_inputs` 再生で最終送信バイト（タスク印・system・chat template 込み）一致を golden test 固定。<br>・**`release_manifest`**（`config_store` key=`release_manifest`）にモデル・DB Policy 版・旗・9 ML モデル版・7 プローブ閾値版・KB 旗を束ね、実行中ジョブは開始時の版を保持。生成特徴量（`article_severity_axes`・`article_kinds` 等）に `model_version` 列を記録して混在を防止。退役後の戻し先は「旧コンテナイメージ＋DB Policy 版＋旧モデル 1 世代」と定義する。 |
+| **J-7** | **APScheduler ジョブ帯 & タイムアウト枠** (`job_registry.py`, `job_recovery.py`, `PIPELINE_TIMEOUT_SECONDS`) | ・`WF-P` / `WF-G` は朝夕（06:30/19:30）・深夜（00:10〜03:30）を避け、`prod_pause.sh` の枠内で実施。Wave 2 `pir_spotlight`（GPU 0 選抜＋18 件 L1）・`weekly-recap`（+78 秒/週）は既存 timeout 枠内。`WF-P01` でキャッシュ保持不可の場合のステップ連続バッチ順変更は Wave 3 `WF-3-08a2` で `s28` 切替と同時に導入する（途中再開・速報遅延上限つき）。 |
+| **J-8** | **`build_envelope()` 共有 & `release_manifest` 原子ロールバック** (`WF-3-00c`, `WF-3-08a1`, C-1・H-3・H-4・H-5・H-10) | ・`build_envelope(prompt_id, inputs, as_of, release_id) -> PromptEnvelope` を本番と `scripts/training/` で共有し、`generation_inputs` 再生の最終送信バイト一致を golden test 固定。<br>・**`release_manifest`**（`config_store` key=`release_manifest`）は `{release_id, policy_schema_version (1|2), model_tiers, policy_versions, flags, ml_model_dir ("config/models/releases/<id>/"), probe_thresholds_path, kb_fact_card_steps, trained_policy_shas}` を保持し、ジョブ開始時に ContextVar へスナップショット固定。9 ML モデルと `probe_thresholds.json` はリリース別ディレクトリから読み分けることで原子切替・v1 即時復旧を実現する。なお `article_kinds` と `article_severity_axes` には既に `model TEXT NOT NULL` 列が存在するため、新規追加は `model` 列を欠く特徴量表のみとする。 |
 
 ---
 
@@ -167,20 +176,23 @@ EnvelopeLayout = Literal["five_slot", "verbatim"]
 
 @dataclass(frozen=True)
 class EnvelopeSpec:
-    """全 35 ステップの登録簿エントリ (J-2 の単一構造所有者、H-3)。"""
-    step: str
+    """全プロンプト (全 35 ステップ＋サブプロンプト) の登録簿エントリ (C-2)。"""
+    prompt_id: str                                  # 主キー (例: "ground_ach", "assistant_chat_plan")
+    step: str                                       # 所属 Step 値 (多対一)
     pattern: Literal["P1", "P2", "P3", "P4"]
-    layout: EnvelopeLayout                          # 移行完了ステップは "five_slot"、維持 16 ステップは "verbatim"
+    layout: EnvelopeLayout                          # 移行完了は "five_slot"、維持は "verbatim"
     policy_config_key: str | None = None            # DB config_store key (Slot 1 編集面がある場合)
+    policy_format: Literal["flat", "field_rubric", "none"] = "none"
     expects_citations: bool = False
     requires_evidence_texts: bool = False           # KB 対象 6 ステップは True (H-12)
     schedule_cadence: Literal["hourly", "daily", "weekly", "ondemand"] = "hourly"
 
 @dataclass(frozen=True)
 class PromptEnvelope:
+    prompt_id: str
     step: str
     layout: EnvelopeLayout
-    policy_text: str                                # Slot 1 (verbatim 時はそのままの静的先頭)
+    policy_text: str                                # Slot 1
     policy_ref: str                                 # 例: "envelope:v1|summarizer_rubric:v9"
     system_text: str | None = None
     shared_blocks: tuple[DataBlock, ...] = ()       # Slot 2 (共有外部データも必ず DataBlock 経由、H-2)
