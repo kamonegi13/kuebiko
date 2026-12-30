@@ -2,7 +2,7 @@
 
 > 運用規約: **厳格 1 行 = 1 コミットまたは承認つき 1 操作**（全複合行を分割済・DAG 順上から下へ完全整合）。前提行が済んでいない行は始めない。
 > 記号: `D` = 本番配備 (`scripts/deploy_app.sh`), `F` = 旗変更（**必須セット: `config/runtime_flags.yaml`＋`scripts/gen_compose_env.py`＋`docs/changelog_flags.md`**）, `G` = GPU 使用（使い捨て読取専用コンテナ＋`scripts/prod_pause.sh`）, `O` = Opus × Gemini 二重盲検＋10% 人手抜き取り確認（Opus 大量実行は `CLAUDECODE_USAGE_TAG`・費用上限・`--health`・利用者承認必須、AGENTS.md §14）, `W` = DB 書き込み/スキーマ移行・Web UI 変更。
-> **時期制約**: `coherence_1227` 観測窓（〜2026-12-31）を守るため、本番配備（`WF-0a` 含む）と出力変更旗（`WF-0b`/`WF-2`）の有効化は **2027-01-01 以降** とする。`WF-0a` / `WF-1` のコード実装・単体テストは今すぐ着手可能。
+> **時期制約（2026-12-30 更新）**: 利用者承認により `coherence_1227`（残件 `eventnews_stale_regen` は 48h+ 正常稼働・shadow 確認済）の 12/31 待ちを前倒しし、2026-12-30 より `WF-0a`/`WF-1`/`WF-0b`/`WF-2` を順次配備・評価へ移行する。
 
 ---
 
@@ -40,8 +40,8 @@
 ## 3. 作業一覧（Worklist: 厳格 1 行 = 1 コミットまたは 1 操作・上から下へ完全 DAG 順）
 
 ### 束 WF-P — 前提計測（2027-01-01 以降またはジョブ非スキップ空き枠・GPU <10 分）
-- [ ] WF-P-01 〔MLX キャッシュ保持実測 (`WF-P01`)〕`s27det28c` 連続 vs 交互 3 step の `prompt_eval_ms` を計測し `data/eval/wf_p01/report.json` へ記録 ／ 印: G
-- [ ] WF-P-03 〔logprob A/A 揺れ基準 (`WF-P03`)〕`pir_focus_claim`・`geo_rescue` 各 50 件でキャッシュ有無 A/A 揺れ上限を記録 ／ 印: G
+- [x] WF-P-01 〔MLX キャッシュ保持実測 (`WF-P01`)〕`s27det28c` 連続 vs 交互 3 step の `prompt_eval_ms` を計測し `data/eval/wf_p01/report.json` へ記録 ／ 印: G — 2026-12-30 実測済（連続中央値 `71.66ms` / 平均 `70.44ms` vs 交互中央値 `102.91ms` / 平均 `175.51ms`、比 `1.436x` / `2.49x` → **`WF-3-08a2` バッチ順変更要 (`true`)**）
+- [x] WF-P-03 〔logprob A/A 揺れ基準 (`WF-P03`)〕`pir_focus_claim`・`geo_rescue` 各 50 件でキャッシュ有無 A/A 揺れ上限を記録 ／ 印: G — 2026-12-30 実測済（`geo_rescue`: 0/50 反転・diff `0.0`、`pir_focus_claim`: 1/50 境界反転 `2.0%`・`prob_diff_p95=0.02885`）
 
 ### 束 WF-0a — Wave 0a: ゼロリスク即効修正（コード実装は今すぐ可、配備は 2027-01-01 以降）
 - [x] WF-0a-01 〔`pir_focus_claim_judge` ループ反転〕`src/digest/pir_daily_focus.py` の `_shadow_claim_gate`（本番既定）と `_score_claim_sentences` 双方を共通の反転バッチヘルパへ統合（skip なし・`_claim_max_score` 維持） ／ 確認: 単体テスト緑 ／ 印: — — `ef33dc76`
