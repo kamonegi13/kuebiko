@@ -33,11 +33,11 @@ def _parse_mode(raw: str) -> FlagMode:
 
 
 def kb_japan_evidence_mode() -> FlagMode:
-    return _parse_mode(env.flag("KB_JAPAN_EVIDENCE", "0"))
+    return _parse_mode(env.flag("KB_JAPAN_EVIDENCE", "1"))
 
 
 def kb_org_alias_merge_mode() -> FlagMode:
-    return _parse_mode(env.flag("KB_ORG_ALIAS_MERGE", "0"))
+    return _parse_mode(env.flag("KB_ORG_ALIAS_MERGE", "1"))
 
 
 def kb_victim_domain_filter_mode() -> FlagMode:

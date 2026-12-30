@@ -20,9 +20,9 @@ class _StubKB:
         return raw_name in self._jp
 
 
-def test_default_flag_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_default_flag_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("KB_JAPAN_EVIDENCE", raising=False)
-    assert kb_japan_evidence_mode() == "0"
+    assert kb_japan_evidence_mode() == "1"
 
 
 def test_has_japan_mention() -> None:

@@ -869,12 +869,12 @@ flags:
   evidence_source: replay_prereg:kb_v06_map_ingest_stix
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V06'
 - name: KB_JAPAN_EVIDENCE
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-05'
-  decision: Stage 1 KB による日本根拠判定統一 (KB-V03 中台漢字偽陽性 74->0 合格、12/31 coherence_1227 観測締め後に有効化)
+  state: final
+  decide_by: '2026-12-30'
+  decision: "Stage 1 KB による日本根拠判定統一 (KB-V03 中台漢字偽陽性 74->0 合格、2026-12-30 前倒し有効化)"
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v03_japan_evidence
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V03'
@@ -889,12 +889,12 @@ flags:
   evidence_source: replay_prereg:kb_v01_r2_resolver
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V01'
 - name: KB_ORG_ALIAS_MERGE
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
-  decide_by: '2027-01-05'
-  decision: 'Stage 1 KB による組織別名・親子統合 (KB-V04 合格: T1 96.6%・T2 95.0%・T3 0/50163、12/31 V23 観測締め後に有効化)'
+  state: final
+  decide_by: '2026-12-30'
+  decision: "Stage 1 KB による組織別名・親子統合 (KB-V04 合格: T1 96.6%・T2 95.0%・T3 0/50163、2026-12-30 前倒し有効化)"
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v04_org_alias_merge
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V04'

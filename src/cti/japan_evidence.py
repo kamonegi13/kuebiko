@@ -38,8 +38,8 @@ class JapanEntityChecker(Protocol):
 
 
 def kb_japan_evidence_mode() -> JapanEvidenceMode:
-    """``KB_JAPAN_EVIDENCE`` の現在値 (既定 ``"0"``)。未知の値は ``"0"`` へ倒す。"""
-    raw = env.flag(_KB_JAPAN_EVIDENCE_ENV, "0").strip().lower()
+    """``KB_JAPAN_EVIDENCE`` の現在値 (既定 ``"1"``)。未知の値は ``"0"`` へ倒す。"""
+    raw = env.flag(_KB_JAPAN_EVIDENCE_ENV, "1").strip().lower()
     if raw == "shadow":
         return "shadow"
     if raw == "1":

@@ -270,3 +270,4 @@
   | (12-30) `PIR_COMPILE_ENVELOPE_V2` / `PIR_COMPILE_ALL_ACTORS` (既定 0) を追加 (WF-0b-02a: `pir_compile` の 5-Slot 化と全 200 アクター語彙提示。`WF-V00` 評価後に有効化判断) | `.env` に `0` を設定 |
   | (12-30) `SELECTOR_PROPOSAL_ENVELOPE_V2` (既定 0) を追加 (WF-0b-02b: `selector_proposal` の 5-Slot 化。`WF-V00` 評価後に有効化判断) | `.env` に `0` を設定 |
   | (12-30) `SEARCH_ENVELOPE_V2` / `SEARCH_RERANK_CHUNKED` (既定 0) を追加 (WF-0b-03: `precise_search` の planner/reranker 5-Slot 化および 2 段分割 rerank。`WF-V00` 評価後に有効化判断) | `.env` に `0` を設定 |
+  | (12-30) `KB_JAPAN_EVIDENCE=1`・`KB_ORG_ALIAS_MERGE=1` を `final` 昇格・本番有効化 (KB-V03 中台漢字偽陽性 74→0・KB-V04 T1 96.6%/T2 95.0%/T3 0 誤統合合格済。`eventnews_stale_regen` 48h 安定確認のうえ前倒し適用) | `.env` に `KB_JAPAN_EVIDENCE=0`・`KB_ORG_ALIAS_MERGE=0` を設定して再配備 |
