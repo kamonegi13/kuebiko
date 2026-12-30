@@ -394,7 +394,9 @@ async def classify_judgment(
 
     try:
         with prompt_scope("inline:judgment_classifier", "judgment_rubric"):
-            out = await llm.generate_structured(prompt, schema=JudgmentOut, think=False)
+            out = await llm.generate_structured(
+                prompt, schema=JudgmentOut, max_tokens=1024, think=False
+            )
     except Exception as e:  # noqa: BLE001 — 分類失敗で記事処理を止めない
         _log.warning("judgment_classify_failed", error=str(e)[:80])
         return None

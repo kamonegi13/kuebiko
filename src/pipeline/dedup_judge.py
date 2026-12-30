@@ -56,7 +56,12 @@ async def is_duplicate(
     try:
         with prompt_scope("inline:dedup_judge"):
             v = await llm.generate_structured(
-                prompt, DuplicateVerdict, system=SYSTEM, max_attempts=2, think=False
+                prompt,
+                DuplicateVerdict,
+                system=SYSTEM,
+                max_tokens=256,
+                max_attempts=2,
+                think=False,
             )
     except Exception as e:  # noqa: BLE001 — 判定できないときは取り込む (Recall 優先)
         # 理由つきで残す (黙って取込側へ倒れた件数を後から数えられるように)

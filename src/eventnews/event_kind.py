@@ -153,9 +153,17 @@ async def classify(llm: LLMClient, title: str, summary: str) -> str:
     try:
         with prompt_scope("inline:event_kind"):
             v = await llm.generate_structured(
-                prompt, KindVerdict, system=system_prompt(), max_attempts=2, think=False
+                prompt,
+                KindVerdict,
+                system=system_prompt(),
+                max_tokens=64,
+                max_attempts=2,
+                think=False,
             )
-        return v.kind if v.kind in KINDS else FALLBACK_KIND
+        if v.kind not in KINDS:
+            _log.warning("event_kind_invalid_value", raw_kind=str(v.kind)[:40])
+            return FALLBACK_KIND
+        return v.kind
     except Exception as e:  # noqa: BLE001 — 分類の失敗で群化を止めない
         _log.warning("event_kind_classify_failed", error=str(e)[:120])
         return FALLBACK_KIND
