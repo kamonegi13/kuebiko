@@ -70,3 +70,107 @@ def test_trim_ends_at_sentence(monkeypatch: object) -> None:
 
     out_disabled = trim_summary_for_step("event_kind", text, 60)
     assert out_disabled == text[:60]
+
+
+# ---- WF-1-01a: 切断基本処理 + InputBudget / CallOutcome ----
+
+
+def test_cut_at_paragraph_and_sentence_report() -> None:
+    from src.tools.text_budget import cut_at_paragraph, cut_at_sentence_with_report
+
+    text = "第一段落です。詳細あり。\n\n第二段落です。ここは長い本文が続きます。"
+    out, trunc = cut_at_paragraph(text, 20)
+    assert trunc is True
+    assert out == "第一段落です。詳細あり。"
+
+    unchanged, trunc2 = cut_at_paragraph(text, 200)
+    assert unchanged == text
+    assert trunc2 is False
+
+    s_out, s_trunc = cut_at_sentence_with_report("一文目。二文目の途中が長い。", 8)
+    assert s_trunc is True
+    assert s_out == "一文目。"
+
+
+def test_excerpt_head_plus_windows_preserves_head_and_captures_tail_needles() -> None:
+    from src.tools.text_budget import excerpt_head_plus_windows
+
+    head = "A" * 1800
+    middle = "B" * 800
+    needle_area = " 被害件数は 12,345 件と確認された。"
+    tail = middle + needle_area + ("C" * 1000) + " CVE-2026-9999 が悪用された。"
+    full = head + tail
+
+    excerpt, matched, dropped = excerpt_head_plus_windows(
+        full,
+        1800,
+        ["12,345", "CVE-2026-9999"],
+        max_windows=3,
+        window_radius=80,
+        max_total_chars=3600,
+    )
+    assert excerpt.startswith(head)
+    assert "12,345" in excerpt
+    assert "CVE-2026-9999" in excerpt
+    assert set(matched) == {"12,345", "CVE-2026-9999"}
+    assert dropped == []
+
+
+def test_excerpt_head_plus_windows_reports_dropped_when_cap_exceeded() -> None:
+    from src.tools.text_budget import excerpt_head_plus_windows
+
+    head = "H" * 100
+    tail = ("x" * 200) + "NEEDLE1" + ("y" * 200) + "NEEDLE2" + ("z" * 200)
+    excerpt, matched, dropped = excerpt_head_plus_windows(
+        head + tail, 100, ["NEEDLE1", "NEEDLE2"], max_windows=1, window_radius=20
+    )
+    assert excerpt.startswith(head)
+    assert matched == ["NEEDLE1"]
+    assert dropped == ["NEEDLE2"]
+
+
+def test_extract_priority_paragraphs_filters_unrelated_and_boilerplate() -> None:
+    from src.tools.text_budget import extract_priority_paragraphs
+
+    p1 = "AcmeCorp でランサムウェア侵害が発生し、CVE-2026-1111 が悪用された。"
+    p2 = "調査チームが初期侵入経路と横展開を分析している。"
+    p_noise = "別の企業 FooBarInc の四半期決算は過去最高益 500 億円を記録した。" * 3
+    p_rel = "AcmeCorp は顧客 45,000 名の個人情報が流出したと発表した。"
+    p_boiler = "関連記事\nAcmeCorp の過去のプレスリリース一覧はこちら 99 件。"
+    full = "\n\n".join([p1, p2, p_noise, p_rel, p_boiler])
+
+    out, trunc, used_marker = extract_priority_paragraphs(
+        full, 220, title="AcmeCorp ランサムウェア侵害"
+    )
+    assert trunc is True
+    assert used_marker is True
+    assert "AcmeCorp" in out
+    assert "45,000" in out
+    assert "FooBarInc" not in out
+    assert "関連記事" not in out
+    assert len(out) <= 220
+
+
+def test_input_budget_and_call_outcome_dataclasses() -> None:
+    from src.tools.text_budget import CallOutcome, InputBudget
+
+    b = InputBudget(
+        step="event_news",
+        total_items=10,
+        included_items=8,
+        omitted_items=2,
+        original_chars=5000,
+        emitted_chars=3200,
+        truncated_items=1,
+    )
+    o = CallOutcome(
+        call_id="uuid-1",
+        step="event_news",
+        prompt_sha="abc",
+        prompt_ref="inline:test",
+        hit_output_cap=True,
+        salvage_used=False,
+    )
+    assert b.omitted_items == 2
+    assert o.step == "event_news"
+    assert o.hit_output_cap is True

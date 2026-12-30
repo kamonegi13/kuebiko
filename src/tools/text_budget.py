@@ -7,6 +7,10 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+
 from src.tools import env
 from src.tools.sentences import last_cut_position
 
@@ -74,11 +78,246 @@ def trim_summary_for_step(step: str, text: str, limit: int) -> str:
     return text[:limit]
 
 
+@dataclass(frozen=True)
+class InputBudget:
+    """組立時 (LLM 呼出前) に純関数で確定する入力予算統計 (WF-1-01a)。"""
+
+    step: str
+    total_items: int
+    included_items: int
+    omitted_items: int
+    original_chars: int
+    emitted_chars: int
+    truncated_items: int
+
+
+@dataclass(frozen=True)
+class CallOutcome:
+    """LLM 呼出後にクライアント層で確定する実行結果 (WF-1-01a / R-1)。"""
+
+    call_id: str
+    step: str
+    prompt_sha: str
+    prompt_ref: str
+    hit_output_cap: bool = False
+    salvage_used: bool = False
+
+
+def cut_at_sentence_with_report(text: str, max_chars: int) -> tuple[str, bool]:
+    """文末境界で切り、(結果テキスト, 切断発生か) を返す。"""
+    if max_chars <= 0:
+        return "", bool(text)
+    if len(text) <= max_chars:
+        return text, False
+    return _cut_at_sentence(text, max_chars), True
+
+
+def cut_at_paragraph(text: str, max_chars: int) -> tuple[str, bool]:
+    """段落境界 (\\n\\n) → 行境界 (\\n) → 文末境界の順で切り、(結果, 切断有無) を返す。"""
+    if max_chars <= 0:
+        return "", bool(text)
+    if len(text) <= max_chars:
+        return text, False
+    head = text[:max_chars]
+    min_keep = max_chars // 2
+    for sep in ("\n\n", "\n"):
+        pos = head.rfind(sep)
+        if pos >= min_keep:
+            return head[:pos].rstrip(), True
+    return _cut_at_sentence(text, max_chars), True
+
+
+def _merge_spans(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if not spans:
+        return []
+    ordered = sorted(spans)
+    merged: list[tuple[int, int]] = [ordered[0]]
+    for start, end in ordered[1:]:
+        prev_s, prev_e = merged[-1]
+        if start <= prev_e:
+            merged[-1] = (prev_s, max(prev_e, end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def excerpt_head_plus_windows(
+    text: str,
+    head_chars: int,
+    needles: Sequence[str],
+    *,
+    max_windows: int = 3,
+    window_radius: int = 220,
+    max_total_chars: int = 3600,
+) -> tuple[str, list[str], list[str]]:
+    """先頭 head_chars を一切削らず維持し、以降の needle 周辺窓を最大 max_windows 個追加する。
+
+    Returns:
+        (抜粋テキスト, 収録された needle 一覧, 本文に存在するが収まらなかった needle 一覧)
+    """
+    if not text:
+        return "", [], []
+    head = text[:head_chars]
+    tail = text[head_chars:]
+    clean_needles = [n for n in needles if n]
+    if not tail or not clean_needles or max_windows <= 0 or max_total_chars <= len(head):
+        head_l = head.lower()
+        tail_l = tail.lower()
+        matched = [n for n in clean_needles if n.lower() in head_l]
+        dropped = [n for n in clean_needles if n.lower() not in head_l and n.lower() in tail_l]
+        return head, matched, dropped
+
+    head_l = head.lower()
+    tail_l = tail.lower()
+    raw_spans: list[tuple[int, int]] = []
+    tail_only_needles: list[str] = []
+    for needle in clean_needles:
+        nl = needle.lower()
+        if nl in head_l:
+            continue
+        pos = tail_l.find(nl)
+        if pos >= 0:
+            tail_only_needles.append(needle)
+            s = max(0, pos - window_radius)
+            e = min(len(tail), pos + len(nl) + window_radius)
+            raw_spans.append((s, e))
+
+    spans = _merge_spans(raw_spans)[:max_windows]
+    parts = [head]
+    used = len(head)
+    sep = "\n...\n"
+    for s, e in spans:
+        chunk = tail[s:e].strip()
+        if not chunk:
+            continue
+        avail = max_total_chars - used - len(sep)
+        if avail <= 0:
+            break
+        if len(chunk) > avail:
+            chunk = _cut_at_sentence(chunk, avail)
+        parts.append(sep + chunk)
+        used += len(sep) + len(chunk)
+
+    excerpt = "".join(parts)
+    exc_l = excerpt.lower()
+    matched = [n for n in clean_needles if n.lower() in exc_l]
+    dropped = [n for n in tail_only_needles if n.lower() not in exc_l]
+    return excerpt, matched, dropped
+
+
+_BOILERPLATE_HEAD_RE = re.compile(
+    r"^\s*(?:#{1,4}\s*)?"
+    r"(?:related\s+(?:articles|posts|stories|news)|read\s+more|about\s+the\s+author|"
+    r"recommended\s+reading|more\s+from|follow\s+us|subscribe\b|copyright\s*©|"
+    r"関連記事|おすすめ記事|あわせて読みたい|著者について|編集部おすすめ)",
+    re.IGNORECASE,
+)
+_ANCHOR_TOKEN_RE = re.compile(
+    r"CVE-\d{4}-\d{4,7}|[A-Z][A-Za-z0-9_.-]{2,}|[ァ-ヶー]{3,}|[一-龥]{2,}"
+)
+_CONCRETE_SIGNAL_RE = re.compile(
+    r"CVE-\d{4}-\d{4,7}|\d+(?:[.,]\d+)?\s*(?:%|億|万|件|名|人|社|GB|TB|MB|million|thousand)"
+)
+_STOP_ANCHORS = frozenset({"The", "This", "That", "With", "From", "Into", "Also", "More", "News"})
+
+
+def _strip_trailing_boilerplate(paragraphs: list[str]) -> list[str]:
+    for idx, para in enumerate(paragraphs):
+        if idx >= 2 and _BOILERPLATE_HEAD_RE.match(para):
+            return paragraphs[:idx]
+    return paragraphs
+
+
+def _anchor_tokens(text: str) -> set[str]:
+    return {
+        tok.lower()
+        for tok in _ANCHOR_TOKEN_RE.findall(text)
+        if tok not in _STOP_ANCHORS and len(tok) >= 2
+    }
+
+
+def extract_priority_paragraphs(
+    text: str,
+    max_chars: int,
+    *,
+    title: str = "",
+    marker: str = "\n[...中略...]\n",
+) -> tuple[str, bool, bool]:
+    """定型末尾を除去し、見出し＋先頭 2 段落の固有名詞と共起する重要段落を優先抽出する (M-5)。
+
+    Returns:
+        (抽出テキスト, 切断発生か, 中略マーカを含むか)
+    """
+    if max_chars <= 0:
+        return "", bool(text), False
+    if len(text) <= max_chars:
+        return text, False, False
+
+    raw_paras = [p.strip() for p in re.split(r"\n{2,}", text) if p.strip()]
+    paras = _strip_trailing_boilerplate(raw_paras)
+    if len(paras) <= 2:
+        cut, trunc = cut_at_paragraph("\n\n".join(paras) if paras else text, max_chars)
+        return cut, trunc, False
+
+    anchors = _anchor_tokens(title + "\n" + "\n".join(paras[:2]))
+    lead_budget = max_chars // 2
+    selected: dict[int, str] = {}
+    used = 0
+    for i in range(min(2, len(paras))):
+        p = paras[i]
+        sep_len = 2 if selected else 0
+        if used + sep_len + len(p) <= lead_budget or i == 0:
+            if used + sep_len + len(p) > max_chars:
+                p = _cut_at_sentence(p, max(0, max_chars - used - sep_len))
+            selected[i] = p
+            used += sep_len + len(p)
+
+    scored: list[tuple[int, int, str]] = []
+    for i in range(len(selected), len(paras)):
+        p = paras[i]
+        toks = _anchor_tokens(p)
+        overlap = len(toks & anchors)
+        if overlap == 0:
+            continue
+        concrete = len(_CONCRETE_SIGNAL_RE.findall(p))
+        scored.append((overlap * 3 + concrete * 2, i, p))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+
+    for _score, idx, p in scored:
+        extra = len(p) + max(len(marker), 2)
+        if used + extra > max_chars:
+            continue
+        selected[idx] = p
+        used += extra
+
+    ordered_indices = sorted(selected)
+    out_parts: list[str] = []
+    used_marker = False
+    for pos, idx in enumerate(ordered_indices):
+        if pos > 0:
+            if idx - ordered_indices[pos - 1] > 1:
+                out_parts.append(marker)
+                used_marker = True
+            else:
+                out_parts.append("\n\n")
+        out_parts.append(selected[idx])
+    result = "".join(out_parts)
+    if len(result) > max_chars:
+        result = _cut_at_sentence(result, max_chars)
+    return result, True, used_marker
+
+
 __all__ = [
+    "CallOutcome",
     "DEFAULT_SUMMARY_TRIM_STEPS",
+    "InputBudget",
     "OMITTED_NOTE",
     "SUMMARY_TRIM_BOUNDARY_ENV",
+    "cut_at_paragraph",
     "cut_at_sentence",
+    "cut_at_sentence_with_report",
+    "excerpt_head_plus_windows",
+    "extract_priority_paragraphs",
     "summary_trim_steps",
     "trim_summary_for_step",
     "trim_to_boundary",
