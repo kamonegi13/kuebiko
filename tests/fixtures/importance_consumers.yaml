@@ -118,6 +118,7 @@ scheduler/job_registry.py::default_jobs: out_of_scope
 search/models.py::is_empty: search
 search/models.py::to_query_kwargs: search
 search/reranker.py::_build_prompt: display
+search/reranker.py::_build_prompt_v2: display
 search/retriever.py::_facet_ok: search
 search/service.py::search: search
 sources/ransomware_ingest.py::_to_briefing: writer
@@ -158,6 +159,8 @@ tools/article_triage.py::_build_prompt_legacy_hardcoded: writer
 tools/article_triage.py::_build_prompt_pir_driven_legacy: writer
 tools/article_triage.py::triage: writer
 tools/article_triage.py::triage_flat: writer
+tools/article_views.py::_build_citation_header: display
+tools/article_views.py::render_l0_list: display
 tools/discord_publisher.py::_build_multi_embed_webhooks: display
 tools/discord_publisher.py::_build_section_title_line: display
 tools/discord_publisher.py::_build_webhooks: display
