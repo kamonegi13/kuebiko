@@ -25,10 +25,29 @@ from src.synthesis.grounded.estimate import (
     derive_verdict,
 )
 from src.synthesis.grounded.hypotheses import Hypothesis, hypotheses_for_domain, is_known_hypothesis
+from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.provenance import prompt_scope
+from src.tools.text_budget import cut_at_sentence
 
 _log = get_logger(__name__)
+ACH_IMPLICATION_SENTENCE_CUT_ENV = "ACH_IMPLICATION_SENTENCE_CUT"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
+_IMPLICATION_MAX_CHARS = 400
+
+
+def ach_implication_sentence_cut_enabled() -> bool:
+    """``ACH_IMPLICATION_SENTENCE_CUT=1`` 時のみ implication を文末境界で切る (既定 0)。"""
+    return env.flag(ACH_IMPLICATION_SENTENCE_CUT_ENV, "0").strip().lower() in _ON_VALUES
+
+
+def _trim_implication(text: str) -> str:
+    cleaned = text.strip()
+    if ach_implication_sentence_cut_enabled():
+        return cut_at_sentence(cleaned, _IMPLICATION_MAX_CHARS)
+    return cleaned[:_IMPLICATION_MAX_CHARS]
+
+
 _PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"
 # registry の legacy_path (相対 Path) との一致判定・build_prompt_template 呼出に使う相対 root
 # (dispatch/digest 系の seam と同じ規約。_PROMPTS_DIR は絶対 path なので legacy_path と比較不可)。
@@ -433,7 +452,7 @@ async def ground_and_score(
         missing_evidence=tuple(s.strip() for s in a.missing_evidence[:3] if s.strip()),
         indicators=tuple(s.strip() for s in a.indicators[:3] if s.strip()),
         claim_type=norm_claim_type(a.claim_type.strip()),
-        implication=a.implication.strip()[:400],
+        implication=_trim_implication(a.implication),
     )
 
 

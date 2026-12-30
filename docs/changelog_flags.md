@@ -277,3 +277,4 @@
   | (12-30) `SPOTLIGHT_EVENT_DIVERSE_L1` (既定 0) を追加 (WF-2-04: `pir_spotlight` の事象集約＋決定論的多様性選抜 18 件＋有界 L1 16k 要約＋テンプレート二重切断解消。`WF-V02` 48 窓評価後に採否確定) | `.env` に `SPOTLIGHT_EVENT_DIVERSE_L1=0` |
   | (12-30) `EVENTNEWS_COVERAGE_SELECT` (既定 0) を追加 (WF-2-06: 大型 `event_news` 9 記事超の 5 安全制約カバレッジ選抜＋`preselected=True` 二重呼出ズレ防止。`WF-V03` 40 事象評価後に採否確定) | `.env` に `EVENTNEWS_COVERAGE_SELECT=0` |
   | (12-30) `SINGLE_ARTICLE_PRIORITY_BODY` (既定 0) を追加 (WF-2-11: `judgment_classify` (>8k・summary fallback 除外) と `severity_axes` (>12k・中略注記切替) の優先段落抽出。`WF-V05` 各 80 件評価後に採否確定) | `.env` に `SINGLE_ARTICLE_PRIORITY_BODY=0` |
+  | (12-30) `ACH_IMPLICATION_SENTENCE_CUT` (既定 0) を追加 (WF-2-09b: `passes.py` の `implication` 400 字上限を文末境界カットへ切替。`WF-V04` 評価後に採否確定) | `.env` に `ACH_IMPLICATION_SENTENCE_CUT=0` |

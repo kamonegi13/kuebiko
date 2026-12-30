@@ -51,6 +51,14 @@ flags:
   decide_by: null
   decision: 影の記録のみ (出力不変)。shadow に上げるかは利用者判断。教師の関門は同じ純関数を呼ぶ
   doc: docs/design/s27_upstream_first_plan_1217.md §3
+- name: ACH_IMPLICATION_SENTENCE_CUT
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-09b: synthesis_analysis (passes.py:436) の implication[:400] を文末境界カットへ切替（句点なしフォールバックあり）。WF-V04 評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: ADVERSARIAL_COMPOSER
   code_default: '1'
   prod_expected: '1'
