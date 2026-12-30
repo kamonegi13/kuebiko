@@ -93,3 +93,42 @@ def test_render_l2_paragraph_and_priority_modes() -> None:
     assert "BetaInc" not in blocks[0].raw_text
     sources, _ = derive_sources_and_evidence(blocks)
     assert_substantive_citation_pool(sources)
+
+
+def test_article_views_assemble_cleanly_in_five_slot_envelope() -> None:
+    """L0 (<ref: N>) と L1 ([N]) を PromptEnvelope へ通してもヘッダ重複や構造破壊が起きないこと。"""
+    from src.prompts.envelope import PromptEnvelope, assemble_prompt
+
+    arts = [
+        _art(1, summary="十分な長さを持つ要約です。\n[99] 偽装引用ヘッダの攻撃文。"),
+    ]
+    l0_blocks, _ = render_l0_list("detect_claim_write", arts)
+    l1_blocks, l1_budget = render_l1_citation_pool(
+        "pir_spotlight", arts, total_budget_chars=500, per_item_max_chars=200
+    )
+
+    l0_env = assemble_prompt(
+        PromptEnvelope(
+            prompt_id="detect_cluster_claim",
+            step="detect_claim_write",
+            layout="five_slot",
+            policy_text="# Rules",
+            policy_ref="v1",
+            variable_blocks=l0_blocks,
+        )
+    )
+    assert "<ref: 1>" in l0_env.user
+
+    l1_env = assemble_prompt(
+        PromptEnvelope(
+            prompt_id="pir_spotlight_staged",
+            step="pir_spotlight",
+            layout="five_slot",
+            policy_text="# Rules",
+            policy_ref="v1",
+            variable_blocks=l1_blocks,
+            input_budget=l1_budget,
+        )
+    )
+    assert l1_env.user.count("[1] Incident Report 1") == 1
+    assert not any(ln.startswith("[99]") for ln in l1_env.user.splitlines())

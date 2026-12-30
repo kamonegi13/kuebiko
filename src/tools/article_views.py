@@ -11,7 +11,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from src.tools.citation_contract import MIN_SUBSTANTIVE_CHARS, DataBlock
+from src.tools.citation_contract import (
+    MIN_SUBSTANTIVE_CHARS,
+    DataBlock,
+    sanitize_untrusted_text,
+)
 from src.tools.text_budget import (
     InputBudget,
     cut_at_paragraph,
@@ -62,8 +66,10 @@ def render_l0_list(
         meta = f" ({' / '.join(meta_parts)})" if meta_parts else ""
         tags_s = f" #{' #'.join(art.tags[:max_tags])}" if art.tags else ""
         short_sum, sum_cut = cut_at_sentence_with_report(sum_s, summary_chars)
-        body_part = f" — {short_sum}" if short_sum else ""
-        raw_line = f"<ref: {idx}>{meta} {title_s}{tags_s}{body_part}"
+        safe_title = sanitize_untrusted_text(title_s)
+        safe_sum = sanitize_untrusted_text(short_sum)
+        body_part = f" — {safe_sum}" if safe_sum else ""
+        raw_line = f"<ref: {idx}>{meta} {safe_title}{tags_s}{body_part}"
         if len(raw_line) > max_line_chars:
             raw_line = cut_at_sentence(raw_line, max_line_chars)
             sum_cut = True
@@ -72,9 +78,9 @@ def render_l0_list(
         emitted_chars += len(raw_line)
         blocks.append(
             DataBlock(
-                label=f"L0-{idx}",
+                label="",
                 raw_text=raw_line,
-                is_untrusted=True,
+                is_untrusted=False,
                 citation_index=None,
                 article_id=art.article_id,
                 view_level="L0",
@@ -96,7 +102,8 @@ def render_l0_list(
 def _build_citation_header(index: int, art: ArticleViewInput) -> str:
     meta_parts = [p for p in (art.anchor_ts[:10], art.source, art.importance) if p]
     meta = f" ({' / '.join(meta_parts)})" if meta_parts else ""
-    return f"[{index}] {_one_line(art.title)}{meta}"
+    safe_title = sanitize_untrusted_text(_one_line(art.title))
+    return f"[{index}] {safe_title}{meta}"
 
 
 def render_l1_citation_pool(
@@ -131,12 +138,11 @@ def render_l1_citation_pool(
             continue
         if was_cut:
             truncated += 1
-        block_text = f"{header}\n{clipped}"
-        emitted_chars += len(block_text)
+        emitted_chars += len(header) + 1 + len(clipped)
         blocks.append(
             DataBlock(
                 label=header,
-                raw_text=block_text,
+                raw_text=clipped,
                 is_untrusted=True,
                 citation_index=next_idx,
                 article_id=art.article_id,
@@ -194,12 +200,11 @@ def render_l2_citation_pool(
             continue
         if was_cut:
             truncated += 1
-        block_text = f"{header}\n{clipped}"
-        emitted_chars += len(block_text)
+        emitted_chars += len(header) + 1 + len(clipped)
         blocks.append(
             DataBlock(
                 label=header,
-                raw_text=block_text,
+                raw_text=clipped,
                 is_untrusted=True,
                 citation_index=next_idx,
                 article_id=art.article_id,
