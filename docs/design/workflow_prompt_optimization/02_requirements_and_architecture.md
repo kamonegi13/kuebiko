@@ -1,113 +1,103 @@
 # 02. 要件定義 & あるべき姿（To-Be）アーキテクチャ
 
-> 前提: [01_step_inventory_and_baseline.md](01_step_inventory_and_baseline.md)（Rev 4: 既存プロンプト管理の制約を外した「あるべき姿（To-Be）」基準で再設計済）。
+> 前提: [01_step_inventory_and_baseline.md](01_step_inventory_and_baseline.md)（Rev 5: Opus Rev 4 レビュー H-1〜H-12 / M-1〜M-13 全件反映＋非 SFT `gemma4:26b` 検証層 `WF-G` 統合済）。
 
 ---
 
 ## 1. なぜ既存の枠組み（5 方式混在）を前提にすべきでないか
 
 現行の `src/prompts/` および各呼び出し側には、歴史的経緯で **5 種類のプロンプト管理方式** が併存している：
-1. `field_rubric`（`summarizer_composer.py`：記事本文を先頭 400 字目に埋め、14.8k rubric を後ろに置く構造）
-2. `block`（10 本の Jinja skeleton ＋ DB YAML blocks ＋ 10 本の凍結 `legacy .j2` ＋ 10 本の `*_COMPOSER` 旗）
-3. `python_block`（3 本の動的 Python 合成 ＋ 3 本の `_build_prompt_legacy`）
-4. `registry.py` 非管理の生 `.j2`（`refine_v9_slim.j2`, `discrepancy_check.j2`, `pir_spotlight_staged_v7.j2`, `weekly_recap_v3.j2`, `detect_cluster_claim.j2`, `overall_assessment.j2`, `render_patterns.j2`）
+1. `field_rubric`（`summarizer_composer.py` 1 本：記事本文を先頭 400 字目に埋め、14.8k rubric を後ろに置く構造）
+2. `block`（10 本の Jinja skeleton ＋ DB YAML blocks ＋ **10 本の凍結 `legacy .j2`** ＋ 10 本の `*_COMPOSER` 旗）
+3. `python_block`（3 本の動的 Python 合成 ＋ **3 本の `_build_prompt_legacy`** ＋ 3 本の `*_COMPOSER` 旗）
+4. `registry.py` 非管理の **生 `.j2` 7 本**（`refine_v9_slim.j2`, `discrepancy_check.j2`, `pir_spotlight_staged_v7.j2`, `weekly_recap_v3.j2`, `detect_cluster_claim.j2`, `overall_assessment.j2`, `render_patterns.j2`）
 5. インライン Python f-string（`severity_axes.py`, `pir/llm_judge.py`, `pair_judge.py`, `assistant/orchestrator.py`, `pir/compiler.py` 等 10 本超）
 
-この 5 方式を維持したまま部分改修すると、① KV キャッシュ規約・無害化・予算計測・KB 配置を 5 か所で重複実装することになり、② 本番と `scripts/training/` の間でプロンプトが再び乖離し、③ 2026-08 時代の `legacy .j2` バイト一致テストや正規表現逆パーサが改善の足かせになり続ける。
-
-よって本書では、**「最初に理想の最終形（To-Be）を 1 つ定義し、既存 5 方式と旧 `legacy .j2`・逆パーサは Wave 3 完了時に完全退役させる」** 方針を採る。
+本書では、**「最初に理想の最終形（To-Be）を 1 つ定義し、全 35 ステップを `PromptEnvelope` 傘下へ収めた後、旧 5 方式・10 本 `legacy .j2`・3 本 `_build_prompt_legacy`・生 `.j2` 7 本・14 本 `*_COMPOSER`・正規表現逆パーサを Wave 3 完了時に完全退役させる」** 方針を採る（H-1・Low 整理）。
 
 ---
 
-## 2. あるべき姿（To-Be）：単一 5-Slot `PromptEnvelope` + `AssembledPrompt`
+## 2. あるべき姿（To-Be）：単一 5-Slot `PromptEnvelope` + `DataBlock` 統合 + `AssembledPrompt`
 
 ### 2.1 5-Slot `PromptEnvelope`（全 35 ステップを例外なく表現する単一構造）
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ Slot 0: Task Switch                                                      │
-│   [task: <marker>] (model_registry / task_prefix が所有・ロール不変)     │
+│   [task: <marker>] (TaskPrefixClient が実送信直前に付与・ロール不変)      │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Slot 1: Policy & Schema（100% 静的・DB config_store で版管理する唯一の面）│
 │   Persona + 判定基準・採点ルール・出力スキーマ・Few-shot 例              │
-│   → 全記事・全バッチ間で KV Prefix Cache が 100% ヒットする              │
+│   ※ 動的変数 ({candidates} 等) の混入を DB 保存時に機械拒否 (H-5)        │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Slot 2: Shared Context（バッチ / 段階 / プローブ群の共通文脈）            │
-│   - 単一記事系: 空、または共通 SIR 定義 (`pir_llm_judge`)                │
-│   - プローブ系: 基準記事 (`geo_rescue_judge` / `pir_focus_claim` /       │
-│     `pair_probe_v3` の Article A) または 基準情勢 (`assign_evidence`)    │
-│   - 複数記事系: 候補記事プール (`pir_spotlight` の 3 段階共通 18 件)     │
+│ Slot 2: Shared Context (`tuple[DataBlock, ...]`)                         │
+│   バッチ / 段階 / プローブ群で共有する文脈（SIR 定義・語彙・共通記事・    │
+│   pir_spotlight の 3 段階共通 18 候補など）。外部テキストはすべて無害化   │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Slot 3: Variable Data Payload（毎呼出で変わる外部データ・必ず無害化済）   │
-│   - 割当・俯瞰用 L0 (<ref: N>) と 引用用 L1/L2 ([N], IndexedSource 正)   │
-│   - すべての外部テキストは sanitize 済 (行頭 [N]/##/---/終端/[task: 無害化)│
-│   - 末尾に明示的終端記号 <!-- END_DATA --> + 1 行の再指示                │
+│ Slot 3: Variable Data Payload (`tuple[DataBlock, ...]`)                  │
+│   毎呼出で変わる外部データ（L0 `<ref: N>` / L1・L2 `[N]` 等）。           │
+│   ★ 外部データを含む最後の Slot (Slot 2 または Slot 3) の直後に          │
+│     `END_DATA_MARKER` (`<!-- END_DATA -->`) + 1 行の再指示を自動挿入(H-2)│
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Slot 4: Ephemeral Query & Verified KB Reference（任意・末尾隔離）         │
-│   - 段階指示 (`events`/`notes`/`outlook`)・個別設問 (QW/QC/QD)・判定文    │
-│   - 検証済 KB 事実ブロック (`attach_fact_card()`, local: 0, 300字上限)   │
-│     ※ 最終配置は WF-P02 実測で確定。inline 採用時も shown_text から除外  │
+│ Slot 4: Verified KB Reference → Ephemeral Query（順序固定、H-7）          │
+│   1. 先に検証済 KB 事実ブロック (`attach_fact_card()`, local: 0, <=300字) │
+│      ※ To-Be では `prefix` 禁止。`suffix` vs `inline` は WF-G2+小規模SFT │
+│   2. 最後に設問・段階指示 (`events`/`notes`/`outlook`・QW/QC/QD・判定文)  │
+│      ※ 前段 LLM 出力を含む場合は非信頼データとして無害化 (H-2)            │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-**この 5-Slot 構造がもたらす本質的な統一**:
-1. **「例外ステップ」の消滅**:
-   - `article_summary` / `severity_axes` / `triage` / `judgment_classify` / `event_news` → Slot 1 に静的 rubric、Slot 3 に記事 → **全記事間でキャッシュ**。
-   - `pir_spotlight`（3 段階 `events`→`notes`→`outlook`）→ Slot 2 に共通 18 候補、Slot 4 に `stage` 指示 → **3 段階間で 95%+ キャッシュ**。
-   - `geo_rescue_judge`（3 問）・`pir_focus_claim_judge`（文単位）・`pair_probe_v3`（A×複数 B）・`assign_evidence_judge`（情勢×40 記事）→ Slot 2 に共通記事/情勢、Slot 4 に設問/相手記事 → **同一モデルで自然に表現**。
-2. **編集面（DB `config_store`）と構造面（Python コード）の純粋分離**:
-   - **DB `config_store` が所有するもの**: Slot 1 のテキスト（`policy_text` / `field_rubric`）のみ。UI 編集・版履歴・`revert` は引き続き全ステップ共通で機能する。
-   - **Python コードが所有するもの**: `PromptEnvelope` の 5-Slot 組立、予算制御、無害化、`IndexedSource` 構築、終端記号、出力スキーマ（Pydantic）。
-   - **廃止するもの（Wave 3 完了後）**: 3 種分裂コンポーザ（`field_rubric` / `block` / `python_block`）、14 本の `legacy .j2`、14 本の `*_COMPOSER` 旗、正規表現逆パーサ（`parse_prompt_member_texts` / `prompt_candidates`）。
-3. **`AssembledPrompt` による構造的不変条件の強制**:
-   - プロンプト組立の戻り値を単なる `str` ではなく **`AssembledPrompt(system, user, sources, budget, prompt_sha, prompt_ref, kb_snapshot_id)`** とする。
-   - 接地検証（`v8_gate`・`staged.py`・`discrepancy_check`・`evidence_verify`・`point_grounding`）は **必ず `assembled.sources`（無害化後・KB 除外済 `shown_text`）だけ** を読む。
-   - 計測記録は `assembled.budget` と `provenance.py` ContextVar を通じ `prompt_budget_log` へ自動記録される。
-   - **SFT 教師生成 (`scripts/training/`) も本番と同一の `assemble_prompt()` を直接呼ぶ**（Train / Serve Skew ゼロ）。
+**Rev 5 で強化した 5 つの構造的不変条件（Opus H-1〜H-5・H-12 反映）**:
+1. **`DataBlock` からの `sources` / `evidence_texts` 自動導出（H-2・H-12）**:
+   - Slot 2・Slot 3 の外部データはすべて `DataBlock` として渡し、`assemble_prompt()` が **`sources`（引用番号 `[N]` つき）** と **番号なし `evidence_texts`（KB 対象全 6 ステップ必須の元記事根拠テキスト、H-12）** を同一オブジェクトから自動導出する。
+   - 無害化対象を拡張し、行頭 `[N]`/`##`/`---` に加え **`<ref: N>`・`END_DATA_MARKER`・`[task:`・Gemma/Chat 制御トークン（`<start_of_turn>`/`<end_of_turn>`/`<|...|>` 等）** を全廃エスケープする（H-2）。
+2. **`layout="verbatim"` による全 35 ステップ完全包含（H-1）**:
+   - 配置変更しない 16 ステップも `layout="verbatim"`（区切り・終端・無害化を追加せず既存バイト完全一致）で `PromptEnvelope` 傘下へ移管（`WF-3-00`）してから旧管理層を削除する。
+3. **`build_envelope(step, inputs, as_of, release_id)` の本番・教師完全共有（H-3）**:
+   - 連結だけの `assemble_prompt()` ではなく、**選抜・L1/L2 整形・`active_titles`・DB Policy 版解決まで含む `build_envelope()`** をステップ別に定義し、本番と `scripts/training/` の双方がこれを呼ぶ。さらに `generation_inputs` 再生でタスク印・`system`・chat template を含む **最終送信バイト一致 golden test** を `WF-3-01` の合格条件にする。
+4. **`InputBudget`（組立時）と `CallOutcome`（呼出後）の厳格分離 & `call_id` 1:1 結合（H-4）**:
+   - `assemble_prompt()` は DB 書き込みを一切しない純関数とし、`InputBudget` のみを確定する。
+   - LLM クライアント層が呼出単位の一意 `call_id`（UUID）を発行し、タスク印付与後の実送信文字列から `prompt_sha` を計算、応答受信後に `CallOutcome(hit_output_cap, salvage_used)` と合体させて `prompt_budget_log`・`llm_usage`・`generation_inputs` へ記録する（教師生成時は DB 記録を無効化）。
+5. **KB 由来事実の次工程汚染防止（H-12）**:
+   - `event_news` 等の生成物を後続工程へ再入力する場合、接地照合は元記事の `evidence_texts` まで遡って確認する契約を明記する。
 
 ---
 
-## 3. タスク固有層：全 35 ステップを整理する 4 つの標準ワークフローパターン
+## 3. タスク固有層（4 標準パターン）と非 SFT `gemma4:26b` 先行評価（`WF-G`）の位置づけ
 
-下回り（`PromptEnvelope` + `AssembledPrompt`）を全ステップで共通化した上で、**上回りの「絞り込み方・LLM の呼び方」** はタスクの本質に応じて以下の 4 パターンに分離する（全タスクに一律の 2 段階後読みを押し付けない）：
+下回り（`PromptEnvelope` + `DataBlock` + `AssembledPrompt`）を全 35 ステップで共通化した上で、上回りの処理フローは **P1 (Single-Shot) / P2 (Multi-Probe over Shared Data) / P3 (Bounded Selection → Substantive Generation) / P4 (Pre-Decomposed Clustering)** の 4 パターンへ分離する。
 
-```mermaid
-flowchart TD
-    subgraph Foundation["横断共通基盤 (To-Be Foundation)"]
-        ENV["src/prompts/envelope.py<br>5-Slot PromptEnvelope + AssembledPrompt"]
-        TB["src/tools/text_budget.py<br>切断基本処理・prompt_budget_log・hit_cap 計測"]
-        CC["src/tools/citation_contract.py<br>無害化・IndexedSource.shown_text 正・終端記号"]
-        AV["src/tools/article_views.py<br>L0 (&lt;ref: N&gt;) / 有界 L1 ([N]) / L2 ([N])"]
-        KB["src/kb/fact_card.py::attach_fact_card<br>本番・教師同一 KB 配置 (local: 0)"]
-        TB --> CC --> AV --> ENV
-        KB --> ENV
-    end
+### 3.1 非 SFT `gemma4:26b` 先行評価（束 `WF-G`）の役割と厳格な境界
 
-    subgraph Patterns["タスク固有ワークフロー層 (4 Standard Patterns)"]
-        P1["Pattern 1: Single-Shot (単一記事 1 発)<br>triage / summary / judgment / axes / ioc / pir_judge / translate 等<br>Slot 1 キャッシュ + 必要時のみ L2 優先段落"]
-        P2["Pattern 2: Multi-Probe over Shared Data (共通データ×多設問)<br>geo_rescue / pir_focus_claim / pair_probe_v3 / assign_evidence / spotlight 3段階<br>Slot 2 共通データ固定 + Slot 4 設問/段階を連続ループ"]
-        P3["Pattern 3: Bounded Selection -> Substantive Generation (絞り込み→根拠生成)<br>pir_spotlight (事象集約+多様性選抜->有界 L1) / event_news (安全カバレッジ->L2)<br>digest_deep_dive (チャンク採点->L1) / assistant_chat (plan->fetch->answer)"]
-        P4["Pattern 4: Pre-Decomposed Clustering (事前分解→束単位判定)<br>synthesis_detect / detect_claim_write (事前クラスタ+較正 active_titles)<br>synthesis_analysis / ledger_ach_aux / ioc_verify / article_translate (チャンク)"]
-    end
+`s27det28c` / `n21b_sft` だけで新設計を評価すると「設計自体が悪いのか、SFT の分布外劣化なのか」が切り分けられない。そこで、Wave 1 完了後にローカル常駐の非 SFT `gemma4:26b` を用いた **診断・足切り束 `WF-G`（G0〜G4）** を組み込む：
 
-    Foundation --> Patterns
-```
+- **使ってよい判断（同一モデル内差分のみ比較）**:
+  1. `{gemma4:26b, s27/n21b} × {As-Is, To-Be}` の 2×2 診断による **Wave 2 の 3 値判定（採用 / Wave 3 へ持越し / 棄却）**（H-8）。
+  2. 5-Slot 配置（G1）および 5-Slot 上の KB 配置（G2: なし/枠内/後置・反例 40 件+）で明らかに劣る候補の事前足切り（H-7）。
+  3. Spotlight 入力設計（G3）で **決定論的選抜＋L1 vs LLM 選抜＋L1 vs Opus 選抜＋L1（上限天井）** を比較し、Opus でも決定論的選抜に勝てなければ `pir_spotlight_select` の教師作成を中止。
+  4. `dialog` 4 ステップ（Wave 0b）は本番自体が `gemma4:26b` のため直接の本評価として採用可。
+- **絶対に使ってはならない判断（外挿禁止）**:
+  - `WF-V01`〜`WF-V08` の合格代替、S/N 枠の本番旗有効化
+  - 7 プローブ閾値・9 ML モデル・特徴量ドリフトの合否判定
+  - `s28`/`n22` の prefill 削減率（`WF-P01` は `s27`/`n21b` 自身で計測）・`parse_fail`・`hit_cap`・日本語文体の予測
+  - KB 反例耐性 `>= 90%` の最終証明
+- **SFT 本学習への橋渡し**: `WF-G` の後いきなり全 75 GPU 時間＋全タスク本学習へ進まず、**3 ステップ限定（`severity_axes`・`judgment_classify`・`pir_llm_judge`）の `s28` 小規模試験学習** を挟み、「SFT 後も 5-Slot 配置と KB の効果が残るか」を実測確認する。
 
 ---
 
 ## 4. 要件定義（FR / NFR）
 
 ### 4.1 機能要件（FR）
-- **FR-01（単一 `PromptEnvelope` + `AssembledPrompt` への統一）**: 新規・移行ステップはすべて `src/prompts/envelope.py::assemble_prompt()` を経由し、`system`/`user`/`sources`/`budget`/`prompt_sha`/`prompt_ref` を一括生成する。
-- **FR-02（切断基本処理と段階的記事ビューの責務分離）**: すべての切断は `text_budget.py`、すべての記事整形は `article_views.py`（割当専用 `<ref: N>` の L0 と引用専用 `[N]` の有界 L1/L2 を厳格分離）へ集約し、新規生スライスを AST ゲートで禁止する。
-- **FR-03（別表 `prompt_budget_log` と出力 `hit_cap` 可視化）**: `generation_inputs.input_json` を汚さず専用テーブル `prompt_budget_log`（30 日自動 purge）へ省略・切断・`hit_output_cap` を記録し、M3 監視 `prompt_budget_health` で記録 0 件も検知する。Wave 1 は記録のみで挙動不変（R-1）、厳格再試行・破棄規約は Wave 2 旗（`OUTPUT_CAP_STRICT_RETRY`）へ分離。
-- **FR-04（無害化後 `IndexedSource.shown_text` 正の接地契約）**: 行頭 `[N]`/`##`/`---`・`<!-- END_DATA -->`・`[task:` を無害化した文字列のみを `IndexedSource.shown_text` とし、KB カード文面は絶対に含めない（KB 限定 CVE が記事接地テストで必ず不通過）。`article_id` 前方一致は最小 16 字かつ一意一致のみ許可。
-- **FR-05（タスク固有ワークフロー 6 系統の適正化）**: `discrepancy_check`（1,800 字維持＋最大 3 窓上限 3,600 字＋`shown_text` 照合）、`synthesis_detect`/`detect_claim_write`（較正期間分離のクラスタ別 `active_titles`＋2×2 評価＋大型クラスタ `<ref: N>` L0 併用）、`pir_spotlight`（`event_items` 事前事象集約＋決定論的多様性選抜最大 18 件＋有界 L1 総予算 16k 字）、大型 `event_news`（類似度下限・まとめ除外・加点上限・前回優先カバレッジ選抜）、`digest_deep_dive`（出力 `hit_cap` 0 化→予算拡張）、単一記事長文（定型除去・見出し共起優先段落抽出）。
-- **FR-06（旧プロンプト管理層の計画的退役）**: Wave 3 の `s28`/`n22` 切替・7 日監視合格後に、旧 3 種コンポーザ・14 本 `legacy .j2`・14 本 `*_COMPOSER` 旗・正規表現逆パーサを AGENTS.md §7 の 10 項目手順で完全削除する。
+- **FR-01（全 35 ステップの `PromptEnvelope` 傘下統一）**: 変更ステップは 5-Slot、維持 16 ステップは `layout="verbatim"` で `PromptEnvelope` へ統一し、全ステップに `build_envelope(step, inputs, as_of, release_id)` を設ける（H-1・H-3）。
+- **FR-02（切断基本処理と段階的記事ビューの分離）**: 切断は `text_budget.py`、整形は `article_views.py`（割当 `<ref: N>` の L0 と引用 `[N]` の有界 L1/L2 を厳格分離）へ集約し、新規生スライスを AST ゲートで禁止。
+- **FR-03（`InputBudget`/`CallOutcome` 分離・`call_id` 結合・記録のみ Wave 1）**: 専用テーブル `prompt_budget_log`（30 日自動 purge）へ `call_id` で結合記録し、M3 監視 `prompt_budget_health` は各ステップのジョブ周期（毎時/日次/週次）に応じて記録 0 件を検知する（Low 誤報防止）。Wave 1 は記録のみで挙動不変、`OUTPUT_CAP_STRICT_RETRY` はステップ別 allowlist 旗として Wave 2 へ分離（M-6）。
+- **FR-04（`DataBlock` 自動導出 `sources`/`evidence_texts` と制御トークン含む無害化）**: Slot 2・Slot 3 双方を `DataBlock` 化し、`END_DATA_MARKER` 一本化・無害化・KB 除外・番号なし `EvidenceText`（全 6 KB ステップ必須）を強制（H-2・H-12）。
+- **FR-05（DB `config_store`・UI 編集画面・週次統治ジョブの新形式対応、`WF-3-00b`）**: 現行 DB 編集済版を seed で上書きせず自動マイグレーションし、`schema_version` 列・形式跨ぎ `revert` 拒否・保存時変数混入検査・`trained_policy_sha` 不一致警告・週次統治ジョブ対応を実装（H-5）。
+- **FR-06（原子 `release_manifest` と旧資産完全退役）**: モデル・DB Policy 版・旗・9 ML モデル・7 プローブ閾値・KB 旗を 1 つの `release_manifest` で切替・復旧可能にし、特徴量へ生成モデル版を記録。7 日監視完了後（`WF-3-10`）に旧 5 方式・10 本 `legacy .j2`・3 本 `_build_prompt_legacy`・生 `.j2` 7 本・14 本 `*_COMPOSER`・逆パーサを 10 項目削除する（H-10）。
 
 ### 4.2 非機能要件（NFR）
-- **NFR-01（現行 SFT パリティ厳守・段階移行）**: 理想の To-Be（`PromptEnvelope`）を設計基準にしつつ、現行 `s27det28c`/`n21b_sft` が学習済みのステップのトークン配置変更は **Wave 3（`s28`/`n22` 再学習）とセットでのみ** 本番適用する。非 SFT の `dialog` 系（Wave 0b）から先行して To-Be へ完全移行し実戦検証する。
-- **NFR-02（厳格 6 段階直列 SFT/ML 依存順）**: `Wave 2 確定` → `s28 学習 (WF-V06)` → `全 7 プローブ閾値再較正` → `s28 特徴量再生成 (~75 GPU 時間) & 全 9 ML モデル再学習 (WF-V06b)` → `s28 実要約からの n22 教師生成・学習 (WF-V07)` → `一括リリース版切替 → 7 日監視 (WF-V08) → 旧資産退役`。
-- **NFR-03（現実的 GPU 目標とキャッシュ前提実測）**: 対象 `STATIC_FIRST` ステップ合計の **prefill `-40〜70%`（総 GPU `-2.6〜5.3%`、380〜780 分/月削減）**。Wave 3 前に `WF-P01` で MLX キャッシュ保持方式を実測確認する。
-- **NFR-04（一括リリース版ロールバック）**: Wave 3 切替時はモデル・DB Policy 版・テンプレート・9 ML モデル・7 プローブ閾値・KB 旗を 1 つの版として切替・即時復旧可能にし、7 日監視完了まで旧モデル（`ollama rm`）と旧資産を削除しない。
-- **NFR-05（インジェクション緩和・`local:` 隔離・時間的漏えい防止）**: 外部記事テキストは Slot 3 へ隔離・無害化＋終端記号＋末尾再指示で防御し、攻撃文テストを固定。バッチ工程に自律ツールループを持たない。`local:` 漏えい 0 件を維持。過去記事評価・SFT 教師では静的基礎属性のみを KB カード対象とする。
+- **NFR-01（現行 SFT 保護・3 値判定）**: 現行 `s27`/`n21b` 学習済みステップの配置変更は Wave 3 とセットのみ。Wave 2 評価は `WF-G` と組み合わせて「採用／Wave 3 へ持越し／棄却」の 3 値で判定する（H-8）。
+- **NFR-02（厳格直列 SFT/ML 依存順＋全ステップ非劣性）**: `Wave 2 3 値確定` → `WF-3-00 / 3-00b` → `s28 小規模試験` → `s28 B1/B2 学習 → dev 勝者選択 → C 学習 → 未使用期間 WF-V06（全 S 非劣性含む）` → `全 7 プローブ再較正` → `s28 特徴量再生成 (~75 GPU 時間) & 全 9 ML モデル再学習（WF-V06b 数値許容線）` → `s28 実要約からの n22 教師生成・学習 → 未使用期間 WF-V07（全 N 非劣性含む）` → `release_manifest 一括切替 → 7 日監視 (WF-V08) → 旧資産退役`（H-6・H-9・H-10）。
+- **NFR-03（正規化 prefill 目標＋条件付きバッチ順変更）**: 対象ステップ合計の **呼出/1k トークンあたり prefill `-40〜70%`**（`WF-P01` でキャッシュ保持可の場合。保持不可時は条件付き `WF-2-14` でバッチ順変更＋途中再開＋速報遅延上限を設計、未実施時参考目標 `-10〜20%`、H-11・M-9）。総 GPU 時間 `-2.6〜5.3%` は参考値。
+- **NFR-04（退役後ロールバック定義）**: 退役前の即時戻しは `release_manifest` 切替、退役後の戻し先は **「旧コンテナイメージ ＋ DB Policy 版 ＋ 旧モデル 1 世代」の組** として明文化する（H-10）。
+- **NFR-05（インジェクション緩和・`local:` 隔離・時間的漏えい防止）**: 外部データ＋前段 LLM 出力を無害化＋`END_DATA_MARKER`＋末尾再指示で防御し、攻撃文テストを固定。`local:` 漏えい 0 件を維持。

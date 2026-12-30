@@ -21,7 +21,8 @@
 ## 2. 30 日 GPU 時間・トークン消費・Prefill 内訳（`llm_usage` 実測）
 
 > **総 GPU 時間（全ステップ合計）**: 約 **14,860 分/月（約 247.7 時間）**。
-> うち上位 2 ステップ（`event_news` 3,332 分＋`article_translate` 2,542 分）だけで **全体の 39.5%**、decode（出力生成）が全体の約 80% 以上を占める。実測速度のある `STATIC_FIRST` 対象 6 ステップの prefill 合計は **約 953 分/月（総 GPU の 6.4%）**、未計測対象を加えても **約 7.5%（~1,115 分/月）** である（H-1）。
+> うち上位 2 ステップ（`event_news` 3,332 分＋`article_translate` 2,542 分）だけで **全体の 39.5%**、decode（出力生成）が全体の約 80% 以上を占める。実測速度のある `STATIC_FIRST` 対象 6 ステップの prefill 合計は、入力総量÷実効速度の再計算値で **約 953 分/月（総 GPU の 6.4%）**、下表の `sum(prompt_eval_ms)` 生集計値で **約 981 分/月**、未計測対象を加えても **約 7.5%（~1,115 分/月）** である（H-1・Low 算術明記）。
+> 基盤モデル確認済: `kuebiko-sft:s27det28c` の Ollama Modelfile は `RENDERER gemma4 / PARSER gemma4`（27 GB）であり、ローカル常駐の非 SFT `gemma4:26b`（17 GB）と同系統（量子化差あり）。`geo_rescue_model_gemma4.json` は `PROBE_FORMAT_GEMMA4`（`Step.GEO_RESCUE_JUDGE`）用であり、`ml_s_dependency.py` に登録済の再学習対象 9 モデルの 1 つであることを実コード確認済。
 
 | 順位 (GPU 時間) | Step | 30日呼出数 | 入力 tok (p50 / p95 / max) | 30日入力総量 | `hit_cap` | 総 GPU 分 | Prefill 推計 (分/月) | 実効 Prefill (tok/s, 14日) | KV Prefix Cache 診断 |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -63,7 +64,7 @@
 | 類型 | 所属ステップ（計 35） | 共通課題 | 最適化アプローチ |
 |---|---|---|---|
 | **A. 単一記事・構造化抽出/分類**（高頻度 S 枠＋翻訳 N 枠） | `triage`, `triage_geo_rescue`, `article_summary`, `judgment_classify`, `severity_axes`, `victim_record`, `ioc_llm_verify`, `event_kind`, `pir_llm_judge`, `article_translate` (10) | 可変本文が固定 rubric より前（KV キャッシュ破壊）、`max_tokens` 未指定、8k〜12k 超の無言切断、`article_summary` / `article_translate` の出力 `hit_cap` | Wave 0a: `max_tokens`・PIR バッチ順<br>Wave 1: L2 抽出・省略記録・出力 `hit_cap` 規約<br>Wave 3 (次期 SFT): **`STATIC_FIRST` 化＋KB 配置（`WF-P02` 確定形）＋別腕での rubric 圧縮検証** |
-| **B. 軽量 Logprob プローブ / ペア比較**（超多回数 S 枠） | `pair_judge`, `org_identity_judge`, `geo_rescue_judge`, `thin_body_judge`, `pir_focus_claim_judge`, `subject_harm_judge`, `assign_evidence_judge`, `claim_support_judge`, `dedup_cluster_judge` (9) | ループ順によるキャッシュ破棄、`pair_probe_v3` の要約無制限、一部 `max_tokens` 未指定、重み変更時の閾値再較正必須 | Wave 0a: ループ順反転・`max_tokens`<br>Wave 1: L0/L1 統一<br>Wave 3: **全 6 プローブ閾値の再較正を必須化** |
+| **B. 軽量 Logprob プローブ / ペア比較**（超多回数 S 枠） | `pair_judge`, `org_identity_judge`, `geo_rescue_judge`, `thin_body_judge`, `pir_focus_claim_judge`, `subject_harm_judge`, `assign_evidence_judge`, `claim_support_judge`, `dedup_cluster_judge` (9) | ループ順によるキャッシュ破棄、`pair_probe_v3` の要約無制限、一部 `max_tokens` 未指定、重み変更時の閾値再較正必須 | Wave 0a: ループ順反転・`max_tokens`<br>Wave 1: L0/L1 統一<br>Wave 3: **全 7 プローブ閾値の再較正を必須化** |
 | **C. 同一事象・複数記事統合**（N 枠最大消費） | `event_news`, `discrepancy_check` (2) | 8 件上限で大型事象（最大 184 記事）が欠落、`body[:cap]` 無言切断、`discrepancy_check` の 1,800 字可視性バグ、可変先頭 | Wave 2: `discrepancy_check` 1,800 字維持＋差異窓追加（旗つき）、9 件超事象の**類似度下限＋前回優先つきカバレッジ選抜**（L0 のみ記事は `[N]` 非混入厳守）<br>Wave 3: `STATIC_FIRST`＋KB |
 | **D. 異種事象・横断まとめ / 選定**（N 枠＋S 枠） | `pir_spotlight`, `digest_deep_dive_select`, `digest_deep_dive`, `pir_daily_focus` (4) | `pir_spotlight` の 55.4% 超過 30 件足切り＋300 字切り＋3 段階間 KV キャッシュ破壊、`deep_dive` 60 件足切り＋300〜600 字切り＋**20% `hit_cap`** | Wave 2: **`pir_spotlight` 事象集約＋決定論的多様性選抜＋有界 L1（総予算 16k 字）**（LLM 選抜は `s28` 学習後の Wave 3 で比較）、`deep_dive` 出力 `hit_cap` 解消後の予算拡張<br>Wave 3: `stage` 行後置による 3 段階間 KV キャッシュ解放 |
 | **E. 情勢台帳・クラスタ検出・増分 ACH**（S/N 枠） | `synthesis_detect`, `detect_claim_write`, `synthesis_analysis`, `ledger_ach_aux`, `synthesis_narrative` (5) | `synthesis_detect` 31k tok 注意散漫＋`[task: detect_claim]` 配線漏れ、`truncate_body` 切断無表示、`ground_and_score` の `implication[:400]` ハードカット | Wave 2: **再現率較正済のクラスタ別 `active_titles` 絞り込み＋`Step.DETECT_CLAIM_WRITE` 2×2 評価**（目的＝重複判定・品質改善）、切断明示・文境界統一<br>Wave 3: `synthesis_analysis`/`ledger_ach_aux` の `STATIC_FIRST` 化 |

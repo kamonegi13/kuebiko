@@ -4,21 +4,32 @@
 
 ---
 
-## 0. 着手前の安価な事前計測 (`WF-P01` 〜 `WF-P03`、GPU 計 <15 分)
+## 0. 着手前の安価な前提計測 (`WF-P01`, `WF-P03`) & 非 SFT `gemma4:26b` 設計検証束 (`WF-G`)
 
-Wave 0b〜Wave 3 の設計前提を実測で固めるため、実装に先立って以下の 3 計測を使い捨て読取専用コンテナで実行する（`scripts/prod_pause.sh --max-minutes 15` は **毎時ジョブ間の空き枠で予定ジョブを 1 本もスキップせずに実施**し、`coherence_1227` 観測窓への影響を 0 にする。空き枠確保が難しい場合は 2027-01-01 以降に実施、H-5）：
+### 0.1 前提計測 (`WF-P01`・`WF-P03`、GPU 計 <10 分)
+2027-01-01 以降（または毎時ジョブ間の空き枠で予定ジョブを 1 本もスキップしない時間帯）に、本番モデル自身（`s27det28c` / `n21b_sft`）で計測する（キャッシュ特性は量子化・実行系依存のため非 SFT で代替しない）：
+1. **`WF-P01`（Ollama MLX KV キャッシュ保持方式の実測、M-1・H-11）**: `s27det28c` で連続（AAA BBB CCC）vs 交互（ABC ABC ABC）の `prompt_eval_ms` を実測。交互でキャッシュが消える場合は条件付き `WF-2-14`（バッチ順変更＋途中再開＋速報遅延上限）を計画へ組み込む。
+2. **`WF-P03`（logprob A/A 揺れ基準、M-2）**: `pir_focus_claim_judge`・`geo_rescue_judge` 各 50 件でキャッシュ有無 A/A の揺れ上限を実測固定。
+*(旧 `WF-P02` は現行配置と 5-Slot 配置で `suffix` の意味が異なるため廃止し、真の 5-Slot 上で比較する `WF-G2` へ統合、H-7。)*
 
-1. **`WF-P01`（Ollama MLX KV キャッシュ保持方式の実測、M-1）**:
-   - `kuebiko-sft:s27det28c` に対し、同一 3 ステップ（`article_summary` / `judgment_classify` / `severity_axes`）を **① ステップ連続（AAA BBB CCC）** vs **② 記事単位交互（ABC ABC ABC）** で 10 記事実行し、`prompt_eval_ms` を比較。
-   - もし交互実行でキャッシュが破棄される（単一系列保持）なら、Wave 3 の `STATIC_FIRST` 化と併せて「1 収集バッチ内でステップ単位連続実行する」オーケストレーション変更を要件化する。
-2. **`WF-P02`（後置 KB 独立ブロックの予備実測 `KB-V07p3`、H-10）**:
-   - 既存パイロット標本（`severity_axes` 55 件・`pir_llm_judge` 55 件）で **後置独立ブロック（プロンプト末尾）** を実測（約 3 分）し、先頭前置（`V07p`）・記事枠内（`V07p2`）と 3 方式で反例耐性（末尾による過影響がないか）・幻覚・品質を直接比較して Wave 3 の配置既定を確定する。
-3. **`WF-P03`（logprob A/A 揺れ基準の実測、M-2）**:
-   - `pir_focus_claim_judge`・`geo_rescue_judge` で同一入力のキャッシュあり/なし A/A 実行を 50 件行い、浮動小数点差による判定反転幅の上限を実測固定する（`WF-V00` の合格線に使用）。
+### 0.2 非 SFT `gemma4:26b` 先行設計検証束（`WF-G`: `G0`〜`G4`、`WF-1-04` 後・`WF-2` 評価前）
+現行 `s27`/`n21b` だけでは「設計不良」と「SFT 分布外劣化」を分離できない。そこでローカル常駐の非 SFT `gemma4:26b`（`s27` と同系統 Gemma 4）を用い、**同一モデル内差分のみ**で設計の妥当性と腕の絞り込みを行う（温度・thinking・`max_tokens`・JSON 制約を固定、G3/G4 実行前に各 5 件で速度実測し専用 GPU 枠を確保）：
+
+| ID | 検証対象 | 標本・比較腕 | 判断用途（足切り・切り分け専用） |
+|---|---|---|---|
+| **G0** | 選抜アルゴリズムの情報被覆（GPU 0） | `pir_spotlight`・`event_news`・長文抽出 | 重要事象の決定論的被覆が悪化する案を GPU 0 で事前棄却 |
+| **G1** | 5-Slot 配置の妥当性 | `severity_axes`・`judgment_classify` 各 60 件（旧配置 vs 5-Slot） | 大幅悪化時は Slot 4 に短い再指示を追加し `s28` 腕を見直す |
+| **G2** | 5-Slot 上の KB 配置（H-7） | 上記 2 ステップ・5-Slot 上で **なし / 記事枠内 / 後置 (`KB→設問`)** ＋反例 40 件+ | 明らかに劣る配置を棄却し、`s28` 小規模試験の候補を絞る |
+| **G3** | `pir_spotlight` 入力設計 | 24 窓：**現行 / 決定論的選抜+L1 / gemma LLM 選抜+L1 / Opus 選抜+L1（上限天井）** | **Opus 選抜でも決定論的選抜に勝てなければ `pir_spotlight_select` の教師作成を中止** |
+| **G4** | `event_news` 安全カバレッジ選抜 | 30 事象（現行選抜 vs カバレッジ選抜） | 新事実被覆と捏造の方向を確認（Wave 2 の 3 値判定材料） |
+
+**2×2 診断規則（`gemma4:26b` × `s27/n21b`、H-8）**:
+- 双方改善 → `WF-V` 本評価へ / `gemma` 改善・`s27/n21b` 悪化 → **SFT 分布外劣化の疑いにつき削除せず Wave 3 へ持越し** / 双方悪化 → 設計不良として修正または棄却。
+- **禁止事項**: `WF-G` を `WF-V01`〜`V08` の合格代替・本番旗有効化・プローブ閾値/ML 判定・prefill 削減率予測・反例耐性 90% 証明には絶対に使わない。
 
 ---
 
-## 1. Wave 0a: 100% バイト不変の即効修正（今すぐ着手可・SFT/ML 影響 0）
+## 1. Wave 0a: ゼロリスク即効最適化（実装は今すぐ可・配備は 2027-01-01 以降が安全、Low 反映）
 
 ### W0a-01: `pir_focus_claim_judge` のループ順反転（0 バイト変更）
 - **対象 (`src/digest/pir_daily_focus.py:180,197`)**: 外側 `for match in matches:` × 内側 `for sentence in sentences:` へ反転し、既存の `max` 集約および既達文スキップ（`if not passed[s_idx]:`）を維持する。
@@ -73,9 +84,9 @@ Wave 0b〜Wave 3 の設計前提を実測で固めるため、実装に先立っ
 | 新規：差異箇所窓抜粋 | `text_budget.excerpt_head_plus_windows(text, head_chars, needles, ...)` | — |
 | 新規：優先段落抽出 | `text_budget.extract_priority_paragraphs(text, max_chars, ...)` | — |
 
-**専用記録テーブル `prompt_budget_log` (M-6)**:
-- `generation_inputs.input_json` は再生・教師生成のハッシュ対象になり得るため一切変更せず、独立テーブル `prompt_budget_log`（`id, ts, step, total_items, included_items, omitted_items, original_chars, emitted_chars, truncated_items, hit_output_cap, salvage_used`、保持 30 日、`config/data_registry.yaml` 登録）へ記録する。
-- **Wave 1 完了時点で既存主要 10 ステップの計測（読取り専用記録）を先行接続**し、監視 `Monitor(name="prompt_budget_health", ...)` は ① 切り詰め率・`hit_output_cap` 急増、② **直近 24h の記録件数 0（計測漏れ）** の双方を検知する。
+- **専用記録テーブル `prompt_budget_log` (M-6・H-4・Low 反映)**:
+  - `generation_inputs.input_json` は一切変更せず、独立テーブル `prompt_budget_log`（`id, ts, call_id, step, prompt_sha, prompt_ref, total_items, included_items, omitted_items, original_chars, emitted_chars, truncated_items, hit_output_cap, salvage_used`、保持 30 日、`config/data_registry.yaml` 登録）へ **`call_id` 1:1 結合**で記録する（`InputBudget` 組立時確定＋`CallOutcome` 呼出後確定、クライアント層書込）。
+  - `Monitor(name="prompt_budget_health", ...)` の記録 0 件検知はステップのジョブ周期（毎時=6h / 日次=36h / 週次=10日）に合わせる。
 
 **出力切断 (`hit_token_cap`) の記録と Wave 2 分離規約 (M-12・R-1)**:
 - **Wave 1 では計測記録のみを行い、既存ステップの破棄・再試行挙動は一切変えない（既定挙動 100% 不変、R-1）**。全ステップの `watch_truncation()` 結果（`hit_output_cap` / `salvage_used`）を `prompt_budget_log` へ記録し実態を可視化する。
@@ -90,28 +101,18 @@ Wave 0b〜Wave 3 の設計前提を実測で固めるため、実装に先立っ
 - **`extract_priority_paragraphs` の安全設計 (M-5)**: 単純な数値・組織密度抽出では後半の関連記事・会社概要・別事件を誤抽出するため、① 定型フッタ・関連記事ブロックの事前除去、② 見出し＋先頭 2 段落の固有名詞/キーワードと共起する段落のみ加点対象とする関連性条件を必須とする。
 - **静的ゲート**: 新規コード（`src/eventnews/`, `src/spotlight/`, `src/digest/`, `src/synthesis/` 等）での生スライス `summary[:N]` / `body[:N]` を検知する AST ゲート（既存箇所は allowlist＋移行期日つき）を `tests/unit/gates/` へ追加。
 
-### 3.3 `src/tools/citation_contract.py` — 無害化後 `IndexedSource.shown_text` 正の接地契約（H-8・M-8・R-2・M-14）
+### 3.3 `src/tools/citation_contract.py` — `DataBlock` 自動導出＆無害化契約（H-2・H-8・H-12・M-14）
 
-1. **`IndexedSource` (frozen dataclass)**: `index: int`（1-based）、`article_id: str`、`view_level: Literal["L1", "L2"]`、`shown_text: str`（**無害化後かつ KB 補足文を含まない**、実際にプロンプトへ入れた実本文/実要約文字列）。
-2. **無害化 (`sanitize_article_text_for_prompt`, M-14)**: 記事テキスト内の行頭 `^\[(\d+)\]`、`^#{1,6}\s`、`^---$`、および任意の `<!-- END_CANDIDATES -->`・`\[task:` を全角/安全文字列へエスケープし、外部テキストによる区切り・終端・タスク印の偽装を防ぐ。`IndexedSource.shown_text` は必ずこの無害化後の文字列を格納する。
-3. **明示的終端記号**: 候補記事ブロック末尾に固定終端記号 `<!-- END_CANDIDATES -->` を置き、後置 KB カードや `stage` 行が最終記事の範囲へ取り込まれる事故を防ぐ（H-8）。
-4. **厳格な引用プール検査 (`assert_substantive_citation_pool`, R-2・M-8)**: `view_level in ("L1", "L2")` かつタイトル・KB 補足を除いた `shown_text` が **20 字以上** の記事のみ引用用 `[N]` を許可する（要約が空の L1 や L0 1 行要約を確実に弾く）。L0 記事は `<ref: N>` の割当用途のみに限定する。
-5. **厳格な参照解決 (`resolve_citation_index`)**: `index` / `[N]` 優先。`article_id` 前方一致は **最小長 16 字かつ一意一致のみ許可**し、複数一致（曖昧）なら即破棄＋ログ記録する（M-8）。
-6. **必須単体テスト (H-8・M-14)**: ①「KB カードにのみ記載された CVE・組織名が、記事根拠検証で **必ず不通過（ungrounded）** になること」、②「`<!-- END_CANDIDATES -->`・`---`・`[task: ...]` を含む攻撃文混入記事が無害化されること」を固定する。
+- 詳細シグネチャは [02b §3.2](02b_scope_matrix_and_system_interfaces.md) を正とする。
+- Slot 2・Slot 3 のすべての外部データと前段 LLM 出力を `DataBlock(is_untrusted=True)` で渡し、`sanitize_untrusted_text()` が行頭 `[N]`/`##`/`---`/`<ref: N>`、`END_DATA_MARKER`（`<!-- END_DATA -->` 統一）、`[task:`、チャット制御トークンを無害化する。
+- 引用ステップ向け `IndexedSource`（1-based `[1]..[K]`）および **全 6 KB 対象ステップ向け番号なし `EvidenceText`（H-12）** を `DataBlock` から自動導出する。
+- 整形時に空要約・薄い記事を事前除外して番号を振り直す（M-4）。`resolve_citation_index` は完全一致を最優先し、前方一致は最小長 `min_prefix_chars`（16 字、既定）かつ一意一致のみ許可する（M-11）。
 
-### 3.4 本番・教師同一の KB 配置ヘルパ & `STATIC_FIRST` パリティ関門（H-10）
+### 3.4 本番・教師同一の KB 配置ヘルパ & `STATIC_FIRST` パリティ関門（H-7・H-10）
 
-1. **単一配置関数 (`src/kb/fact_card.py::attach_fact_card(prompt, card, *, placement=...)`)**:
-   - 本番推論側と `src/kb/sft_parity.py::inject_fact_card_for_teacher` の **双方が必ず同じ `attach_fact_card()` を呼ぶ**（バイト一致を単体テストで固定）。
-   - **本番推論側の既定配置は Wave 3 の切替まで現行設定のまま固定**し、`WF-P02` で確定した新配置は Wave 3 教師・モデル切替時にのみ有効化する（H-10）。万一 `"inline"` を採用する場合、`IndexedSource.shown_text` へ KB 補足文を含めないことをテスト固定する。
-   - 既存 `sft_manifest.json` で `kb_fact_card_placement` キーが欠落している場合は後方互換として `"prefix"` と解釈する（H-10）。
-2. **`scripts/check_prompt_parity.py --check-layout`**:
-   - Wave 3 教師データで各ステップの静的指示が可変記事より前にあるか・`[task: ...]` ロールが `task_prefix.py` と一致するかを自動検査。
-   - 現行 `s27` / `n21b` 向けには意図しないレイアウト変更をブロックする保護テスト `tests/unit/test_prompt_layout_guard.py` を追加。
+- `src/kb/fact_card.py::attach_fact_card(prompt, card, *, placement=...)` が本番・教師の唯一の配置実装。**To-Be（`PromptEnvelope`）では `prefix` を型レベルで禁止し、Slot 4 は必ず `KB → ephemeral_query` 順**とする（H-7）。
+- 本番既定配置は Wave 3 切替まで現行互換を維持し、`WF-G2`＋`s28` 小規模試験の結果で `"suffix"` vs `"inline"` を確定する（`inline` 採用時は `sources`/`evidence_texts` から KB 文面を除外）。
 
-### 3.5 `src/prompts/envelope.py` — 単一 5-Slot `PromptEnvelope` + `AssembledPrompt`（To-Be 中核）
+### 3.5 `src/prompts/envelope.py` — 単一 5-Slot `PromptEnvelope` + `verbatim` + `EnvelopeSpec`（H-1〜H-4）
 
-- 5 方式に分裂している既存プロンプト管理を将来的に一本化するための中核モジュール（詳細インターフェースは [02b §3.2](02b_scope_matrix_and_system_interfaces.md)）。
-- **Slot 0（タスク印）→ Slot 1（静的ポリシー）→ Slot 2（共有文脈）→ Slot 3（無害化済データ＋`END_DATA_MARKER`＋再指示）→ Slot 4（段階/設問/KB）** を単一の `assemble_prompt(envelope) -> AssembledPrompt` で組み立てる。
-- `sources` 非空時は `assert_substantive_citation_pool()` を fail-closed で強制し、`prompt_sha` / `prompt_ref` / `budget` を確定して返す。
-- Wave 1 では新設と網羅単体テストのみ（既存 S/N ステップは不変）。Wave 0b（`dialog` 4 step）で先行実戦移行し、Wave 3（`s28`/`n22`）で全 S/N ステップへ全面移行する。
+- 詳細シグネチャは [02b §3.4](02b_scope_matrix_and_system_interfaces.md) を正とする。`assemble_prompt()` は DB 書き込みをしない純関数、`layout="verbatim"` で維持 16 ステップをバイト一致包含（H-1）、各ステップの `build_envelope(step, inputs, as_of, release_id)` を本番と `scripts/training/` で共有する（H-3）。
