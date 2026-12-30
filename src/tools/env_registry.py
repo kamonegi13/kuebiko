@@ -37,6 +37,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "DEDUP_PAIR_PROBE_QUESTION",
         "DEDUP_VICTIM_CONFLICT",
         "DEEPDIVE_ML_PREFILTER",
+        "DEEP_DIVE_BUDGET_V2",
         "DEEP_DIVE_RUBRIC_COMPOSER",
         "DENIED_DETERMINISTIC_FILL",
         "DETECT_CLAIM_STEP_FIX",

@@ -168,6 +168,22 @@ DEEP_DIVE_SAFETY_MAX = 1200
 # (RUBRIC_CHUNK_SIZE=120) で、LLM 呼出が候補プールの成長と独立に O(1) になる。
 # 週次選定は最終 ~10 件のため 6 倍の候補で十分。
 RUBRIC_POOL_MAX = 60
+RUBRIC_POOL_MAX_V2 = 100
+DEEP_DIVE_BUDGET_V2_ENV = "DEEP_DIVE_BUDGET_V2"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def deep_dive_budget_v2_enabled() -> bool:
+    """``DEEP_DIVE_BUDGET_V2=1`` 時のみプール 100・L1 予算 24k 拡張を有効化 (既定 0)。"""
+    from src.tools import env
+
+    return env.flag(DEEP_DIVE_BUDGET_V2_ENV, "0").strip().lower() in _ON_VALUES
+
+
+def effective_rubric_pool_max() -> int:
+    """現行の rubric 候補プール上限 (旗 OFF=60 / ON=100)。"""
+    return RUBRIC_POOL_MAX_V2 if deep_dive_budget_v2_enabled() else RUBRIC_POOL_MAX
+
 
 # 決定論 composite の重み (コード所有)。取込時に計算済みのシグナルの射影であり、
 # LLM の再判定ではない。値の根拠:
@@ -264,7 +280,7 @@ def fetch_for_deep_dive_candidates(
     db_path: Path = DEFAULT_DB_PATH,
     novelty_excluded_dedup_keys: set[str] | None = None,
     safety_max: int = DEEP_DIVE_SAFETY_MAX,
-    pool_max: int = RUBRIC_POOL_MAX,
+    pool_max: int | None = None,
 ) -> DeepDivePrefilterResult:
     """F1 deep dive の候補を Stage 0 (機械) + Stage 1 (cluster) + Stage 2 (rank) で用意する。
 
@@ -296,6 +312,7 @@ def fetch_for_deep_dive_candidates(
             切り口の外側にも教師が要る (プール 60 は high 記事の 33% しか覆わず、
             180 で 96%。実測 2026-09-20)
     """
+    resolved_pool_max = effective_rubric_pool_max() if pool_max is None else pool_max
     base = now or datetime.now(UTC)
     since = base - timedelta(hours=lookback_hours)
     all_watch = _fetch_watch_articles_in_range(
@@ -347,7 +364,7 @@ def fetch_for_deep_dive_candidates(
             -_deterministic_composite(c, _corroboration(c), signals.get(c.article_id), kev_set)
         ),
     )
-    after_cap = scored[: min(safety_max, pool_max)]
+    after_cap = scored[: min(safety_max, resolved_pool_max)]
     dropped = len(scored) - len(after_cap)
     if dropped > 0:
         _log.info(
@@ -355,7 +372,7 @@ def fetch_for_deep_dive_candidates(
             total=len(scored),
             kept=len(after_cap),
             dropped=dropped,
-            pool_max=pool_max,
+            pool_max=resolved_pool_max,
         )
 
     stage_counts = {

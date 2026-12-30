@@ -61,18 +61,21 @@ _DIGEST_MAX_TOKENS_CEILING = 12_000
 
 
 #: 要約に回す字数の総量と 1 件あたりの上限・下限 (2026-09-27)。選定を 20 → 40 件に増やしても
-#: 入力を増やさない (20 件 × 600 字 = 今の総量)。週次のプロンプトは既に 22.4k tok で
-#: 目標 14k を超えている
+#: 入力を増やさない (20 件 × 600 字 = 今の総量)。``DEEP_DIVE_BUDGET_V2=1`` 時は 24,000 字。
 _SUMMARY_BUDGET_CHARS = 12_000
+_SUMMARY_BUDGET_CHARS_V2 = 24_000
 _SUMMARY_MAX_CHARS = 600
 _SUMMARY_MIN_CHARS = 200
 
 
 def _summary_chars_per_item(item_count: int) -> int:
     """1 件あたりの要約の字数 (総量 ÷ 件数を上限・下限で挟む)。"""
+    from src.digest.db_filter import deep_dive_budget_v2_enabled
+
     if item_count <= 0:
         return _SUMMARY_MAX_CHARS
-    return max(_SUMMARY_MIN_CHARS, min(_SUMMARY_MAX_CHARS, _SUMMARY_BUDGET_CHARS // item_count))
+    budget = _SUMMARY_BUDGET_CHARS_V2 if deep_dive_budget_v2_enabled() else _SUMMARY_BUDGET_CHARS
+    return max(_SUMMARY_MIN_CHARS, min(_SUMMARY_MAX_CHARS, budget // item_count))
 
 
 def _digest_max_tokens(item_count: int) -> int:

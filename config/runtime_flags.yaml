@@ -265,6 +265,14 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: DEEP_DIVE_BUDGET_V2
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-09a: digest_deep_dive の候補プール 60->100・L1 要約予算 12k->24k 拡張（WF-2-08a/b 確認前提）。WF-V04 評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DEEP_DIVE_RUBRIC_COMPOSER
   code_default: '1'
   prod_expected: '1'
