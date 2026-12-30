@@ -68,12 +68,12 @@
 - [ ] WF-0b-04 〔`WF-V00` (0b) 事前登録 & `gemma4:26b` 本評価＋合格旗配備〕`docs/replay_prereg/wf_v00_dialog.md` コミット後、全 4 step を `gemma4:26b` で評価し合格旗を配備 ／ 確認: nDCG/遅延/JSON 破損 0 合格 ／ 印: F G D ／ 前提: WF-0b-01, WF-0b-02a, WF-0b-02b, WF-0b-03
 
 ### 束 WF-2（実装）→ 束 WF-G（非 SFT 診断）→ 束 WF-2（本番 3 値評価・配備）（2027-01-01+）
-- [ ] WF-2-01 〔`discrepancy_check` 1,800 字維持＋最大 3 差異窓 (3,600 字)＋`shown_excerpt` 照合〕旗 `DISCREPANCY_WINDOW_EXCERPT`＋`build_discrepancy_prompt_with_texts()`（0 件時スキップ含む）実装 ／ 確認: `test_discrepancy_check.py` 緑 ／ 印: F ／ 前提: WF-1-05b
-- [ ] WF-2-02a 〔`synthesis_detect` `cos` 閾値較正（`10-01〜10-29` 専用）& `DETECT_CLUSTER_ACTIVE_TITLES` 実装〕再現率 `>= 98%` の `cos` 閾値を較正し、`load_cluster_situation_vectors()`（既存 `score_merge_pairs` 2-tuple 互換維持）＋`SituationRow.updated_at` 上位 5 件安全枠＋旗 `DETECT_CLUSTER_ACTIVE_TITLES` を実装 ／ 確認: `test_detect_decompose.py` 緑 ／ 印: F ／ 前提: WF-1-05b
-- [ ] WF-2-02b 〔`DETECT_CLAIM_STEP_FIX` 配線修正実装〕`src/assessment/detect_step.py:72` で旗 `DETECT_CLAIM_STEP_FIX=1` 時に `client_for_step(self.llm, Step.DETECT_CLAIM_WRITE)` を渡す実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-2-02a
-- [ ] WF-2-04 〔`pir_spotlight` 事象集約＋決定論的多様性選抜＋有界 L1 (16k) 実装〕新規 `src/spotlight/selection.py`（`PirMatch` 欠落列バッチ取得・事象集約・`<5` 件補完・必須 5 枠＋多様性 18 件）＋`generator.py`（`selected_matches` 統一）＋`pir_spotlight_staged_v7.j2:47` 旗連動 300 字解除＋旗 `SPOTLIGHT_EVENT_DIVERSE_L1` を実装（`prompt_candidates` 互換維持） ／ 確認: `test_spotlight*.py`・`test_size_ratchet.py` 緑 ／ 印: F ／ 前提: WF-1-05b
-- [ ] WF-2-06 〔大型 `event_news` 安全カバレッジ選抜実装〕新規 `src/eventnews/coverage_select.py`（`SelectionContext`・5 安全制約）＋`select_members(..., context=None)` 後方互換＋`build_prompt(..., preselected=True)` 二重呼出ズレ防止＋旗 `EVENTNEWS_COVERAGE_SELECT` を実装 ／ 確認: `test_eventnews*.py`・`test_size_ratchet.py` 緑 ／ 印: F ／ 前提: WF-1-05b
-- [ ] WF-2-11 〔単一記事長文優先段落抽出実装（`judgment_classify`・`severity_axes` 限定）〕旗 `SINGLE_ARTICLE_PRIORITY_BODY` を両モジュールへ実装（定型除去・見出し共起・中略マーカ切替） ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-05b
+- [x] WF-2-01 〔`discrepancy_check` 1,800 字維持＋最大 3 差異窓 (3,600 字)＋`shown_excerpt` 照合〕旗 `DISCREPANCY_WINDOW_EXCERPT`＋`build_discrepancy_prompt_with_texts()`（0 件時スキップ含む）実装 ／ 確認: `test_discrepancy_check.py` 緑 ／ 印: F ／ 前提: WF-1-05b — `9575388e`
+- [x] WF-2-02a 〔`synthesis_detect` `cos` 閾値較正（`10-01〜10-29` 専用）& `DETECT_CLUSTER_ACTIVE_TITLES` 実装〕再現率 `>= 98%` の `cos` 閾値を較正し、`load_cluster_situation_vectors()`（既存 `score_merge_pairs` 2-tuple 互換維持）＋`SituationRow.updated_at` 上位 5 件安全枠＋旗 `DETECT_CLUSTER_ACTIVE_TITLES` を実装 ／ 確認: `test_detect_decompose.py` 緑 ／ 印: F ／ 前提: WF-1-05b — `37b2cf47`
+- [x] WF-2-02b 〔`DETECT_CLAIM_STEP_FIX` 配線修正実装〕`src/assessment/detect_step.py:72` で旗 `DETECT_CLAIM_STEP_FIX=1` 時に `client_for_step(self.llm, Step.DETECT_CLAIM_WRITE)` を渡す実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-2-02a — `44d625cb`
+- [x] WF-2-04 〔`pir_spotlight` 事象集約＋決定論的多様性選抜＋有界 L1 (16k) 実装〕新規 `src/spotlight/selection.py`（`PirMatch` 欠落列バッチ取得・事象集約・`<5` 件補完・必須 5 枠＋多様性 18 件）＋`generator.py`（`selected_matches` 統一）＋`pir_spotlight_staged_v7.j2:47` 旗連動 300 字解除＋旗 `SPOTLIGHT_EVENT_DIVERSE_L1` を実装（`prompt_candidates` 互換維持） ／ 確認: `test_spotlight*.py`・`test_size_ratchet.py` 緑 ／ 印: F ／ 前提: WF-1-05b — `92947127`
+- [x] WF-2-06 〔大型 `event_news` 安全カバレッジ選抜実装〕新規 `src/eventnews/coverage_select.py`（`SelectionContext`・5 安全制約）＋`select_members(..., context=None)` 後方互換＋`build_prompt(..., preselected=True)` 二重呼出ズレ防止＋旗 `EVENTNEWS_COVERAGE_SELECT` を実装 ／ 確認: `test_eventnews*.py`・`test_size_ratchet.py` 緑 ／ 印: F ／ 前提: WF-1-05b — `e10c7679`
+- [x] WF-2-11 〔単一記事長文優先段落抽出実装（`judgment_classify`・`severity_axes` 限定）〕旗 `SINGLE_ARTICLE_PRIORITY_BODY` を両モジュールへ実装（定型除去・見出し共起・中略マーカ切替） ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-05b — `ff72d7df`
 - [ ] WF-G-00 〔`WF-G` 評価ハーネス構築（`G1`/`G2` 5-Slot 変換器＋`G3` gemma/Opus 選抜ハーネス）〕`data/eval/wf_g/` 用オフライン評価ハーネス（`CLAUDECODE_USAGE_TAG`・費用上限・resume つき）を整備 ／ 確認: dry-run 緑 ／ 印: — ／ 前提: WF-2-04, WF-2-06, WF-2-11
 - [ ] WF-G-01 〔`WF-G` 事前登録 & `G0` 決定論的被覆計測 (GPU 0)〕`docs/replay_prereg/wf_g_non_sft_diagnostic.md` コミット後、`G0`（spotlight / event_news / 長文抽出の決定論的被覆）を計測 ／ 確認: 劣化案を事前棄却 ／ 印: — ／ 前提: WF-G-00
 - [ ] WF-G-02 〔`G1` 5-Slot 配置 & `G2` 5-Slot 上 KB 配置評価 (`gemma4:26b`)〕各 5 件速度実測後、`severity_axes`/`judgment_classify` 各 60 件＋反例 40+ で 5-Slot と KB 3 腕を計測・盲検 ／ 確認: `s28` 小規模試験候補を絞り込み ／ 印: G O ／ 前提: WF-G-01
@@ -81,11 +81,11 @@
 - [ ] WF-2-03 〔`WF-V01` 事前登録 & 210+ クラスタ 2×2 評価〕予備期間流用禁止で 4 腕評価（直接判定） ／ 確認: 対応のある差 CI `<= +2.0pt` ／ 印: G O ／ 前提: WF-2-02b
 - [ ] WF-2-05 〔`WF-V02` 事前登録 & PIR 単位並べ替え検定 48 窓評価〕層別 48 窓で `WF-V02` 実施＋`WF-G3` 併用 3 値判定 ／ 確認: 並べ替え検定 `p < 0.05`・GPU `<= +10%` ／ 印: G O ／ 前提: WF-2-04, WF-G-03
 - [ ] WF-2-07 〔`WF-V03` 事前登録 & 40 事象＋`discrepancy_check` 30 件評価〕**`EVENTNEWS_CONFLICT_ROWS=1` 明示**、主張単位事実照合＋`WF-G4` 併用 3 値判定 ／ 確認: 捏造増 0・1,800 字外検出向上 ／ 印: G O ／ 前提: WF-2-01, WF-2-06, WF-G-03
-- [ ] WF-2-08a 〔`digest_deep_dive` 12k `hit_cap` 原因解消（旗 `DIGEST_DEEP_DIVE_CAP_GUARD`）〕過去 2 件の `hit_cap` 実ログ原因を修正し、`RecapPointsOutput` の反復/過密抑制をロールアウト旗つきで実装・12 週再生確認（B-2） ／ 確認: 過去 12 週再生で `hit_cap=0`・単体テスト緑 ／ 印: F G ／ 前提: WF-1-05b
-- [ ] WF-2-08b 〔`OUTPUT_CAP_STRICT_RETRY` ステップ別 csv allowlist 実装〕`probe.hit_cap=True`（非 salvage 含む）時の再試行規約をステップ別 allowlist 旗で実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-2-08a
-- [ ] WF-2-09a 〔`digest_deep_dive` 予算拡張実装〕旗 `DEEP_DIVE_BUDGET_V2`（プール 100・L1 予算 24k）実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-2-08b
-- [ ] WF-2-09b 〔`ACH_IMPLICATION_SENTENCE_CUT` 実装〕`passes.py:436` の文境界カット旗実装＋句点なしテスト固定 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-05b
-- [ ] WF-2-09c 〔`ADVERSARIAL_CHUNK_GUARD` 実装〕`salience(j)`＋`entities_by_sid`（optional 引数）で 20 件超バッチの安全チャンク化を実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-05b
+- [ ] WF-2-08a 〔`digest_deep_dive` 12k `hit_cap` 原因解消（旗 `DIGEST_DEEP_DIVE_CAP_GUARD`）〕過去 2 件の `hit_cap` 実ログ原因を修正し、`RecapPointsOutput` の反復/過密抑制をロールアウト旗つきで実装・12 週再生確認（B-2） ／ 確認: 過去 12 週再生で `hit_cap=0`・単体テスト緑 ／ 印: F G ／ 前提: WF-1-05b — コード・旗・単体テスト実装済 (`ff973e24`)、12 週 GPU 再生待ち
+- [x] WF-2-08b 〔`OUTPUT_CAP_STRICT_RETRY` ステップ別 csv allowlist 実装〕`probe.hit_cap=True`（非 salvage 含む）時の再試行規約をステップ別 allowlist 旗で実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-2-08a — `6904f231`
+- [x] WF-2-09a 〔`digest_deep_dive` 予算拡張実装〕旗 `DEEP_DIVE_BUDGET_V2`（プール 100・L1 予算 24k）実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-2-08b — `4d8a2caf`
+- [x] WF-2-09b 〔`ACH_IMPLICATION_SENTENCE_CUT` 実装〕`passes.py:436` の文境界カット旗実装＋句点なしテスト固定 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-05b — `ac509ae3`
+- [x] WF-2-09c 〔`ADVERSARIAL_CHUNK_GUARD` 実装〕`salience(j)`＋`entities_by_sid`（optional 引数）で 20 件超バッチの安全チャンク化を実装 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-05b — `d9bd6879`
 - [ ] WF-2-10 〔`WF-V04` 事前登録 & 12 週被覆＋30 情勢＋`adversarial` 評価〕 ／ 確認: `hit_cap=0`・被覆向上・`adversarial` 一致 `>= 95%` ／ 印: G O ／ 前提: WF-2-09a, WF-2-09b, WF-2-09c
 - [ ] WF-2-12 〔`WF-V05` 事前登録 & 各 80 件評価〕別事件混在層含む各 80 件で直接判定（`G0` 併用） ／ 確認: 純改善 `>= +6`・混在誤爆 0・ML ドリフト `<= ±10%` ／ 印: G O ／ 前提: WF-2-11, WF-G-01
 - [ ] WF-2-13 〔束 WF-2 3 値確定・採用旗配備・棄却のみ削除〕採用旗を有効化、持越し旗は Wave 3 まで保持、棄却旗のみ 10 項目削除し `scripts/deploy_app.sh` 配備 ／ 確認: 配備後 7 日監視緑 ／ 印: F D ／ 前提: WF-2-03, WF-2-05, WF-2-07, WF-2-10, WF-2-12
