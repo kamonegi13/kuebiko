@@ -176,6 +176,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "SFT_EVIDENCE_MODELS",
         "SFT_TASK_PREFIX_MODELS",
         "SHADOW_EVENT_SINK",
+        "SINGLE_ARTICLE_PRIORITY_BODY",
         "SNAPSHOT_WARMUP",
         "SOURCES_CONFIG_DB",
         "SOURCE_RELIABILITY_OVERRIDES_DB",

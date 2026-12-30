@@ -1369,6 +1369,14 @@ flags:
   decide_by: null
   decision: 確定済み (shadow のイベントを DB に残す)
   doc: CLAUDE.md §7 (11-27)
+- name: SINGLE_ARTICLE_PRIORITY_BODY
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-11: judgment_classify (>8k, summary fallback 除外) と severity_axes (AXES_FROM_BODY=1 かつ >12k) の長文優先段落抽出と中略注記切替。WF-V05 各 80 件評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: SNAPSHOT_WARMUP
   code_default: '1'
   prod_expected: '1'

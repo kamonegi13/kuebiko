@@ -21,7 +21,9 @@ _log = get_logger(__name__)
 OMITTED_NOTE = "(ほか {n} 件は省略)"
 SUMMARY_TRIM_BOUNDARY_ENV = "SUMMARY_TRIM_BOUNDARY"
 PROMPT_BUDGET_LOG_ENV = "PROMPT_BUDGET_LOG"
+SINGLE_ARTICLE_PRIORITY_BODY_ENV = "SINGLE_ARTICLE_PRIORITY_BODY"
 _OFF_VALUES = frozenset({"0", "false", "off", "no", ""})
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
 #: IS-05 (V15 合格分のみ。event_kind は V15t -2.0pt 不合格のため除外)。
 DEFAULT_SUMMARY_TRIM_STEPS = "llm_digest,deep_dive_select,pair,detect_cluster_claim"
 
@@ -112,6 +114,11 @@ class CallOutcome:
 def prompt_budget_log_enabled() -> bool:
     """``PROMPT_BUDGET_LOG`` が有効かを返す (既定 1、テスト・教師生成では 0)。"""
     return env.flag(PROMPT_BUDGET_LOG_ENV, "1").strip().lower() not in _OFF_VALUES
+
+
+def single_article_priority_body_enabled() -> bool:
+    """``SINGLE_ARTICLE_PRIORITY_BODY=1`` 時のみ長文優先段落抽出を有効化 (既定 0、WF-2-11)。"""
+    return env.flag(SINGLE_ARTICLE_PRIORITY_BODY_ENV, "0").strip().lower() in _ON_VALUES
 
 
 def record_prompt_budget(
@@ -351,6 +358,7 @@ __all__ = [
     "InputBudget",
     "OMITTED_NOTE",
     "PROMPT_BUDGET_LOG_ENV",
+    "SINGLE_ARTICLE_PRIORITY_BODY_ENV",
     "SUMMARY_TRIM_BOUNDARY_ENV",
     "cut_at_paragraph",
     "cut_at_sentence",
@@ -359,6 +367,7 @@ __all__ = [
     "extract_priority_paragraphs",
     "prompt_budget_log_enabled",
     "record_prompt_budget",
+    "single_article_priority_body_enabled",
     "summary_trim_steps",
     "trim_summary_for_step",
     "trim_to_boundary",

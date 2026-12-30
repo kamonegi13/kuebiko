@@ -357,8 +357,28 @@ def build_body_prompt(title: str, body: str, published: str | None = None) -> st
     """本文入力版の prompt。本文は教師作成時と同じ上限で切る (``BODY_MAX_CHARS``)。
 
     ``published`` は ``YYYY-MM-DD`` (無ければ「不明」。教師の ``build_body_prompt_v10`` と同じ)。
+    ``SINGLE_ARTICLE_PRIORITY_BODY=1`` かつ ``BODY_MAX_CHARS`` 超時は優先段落抽出し、
+    中略マーカが含まれる場合は末尾注記を「(本文は中略を含みます)」へ切り替える (WF-2-11)。
     """
+    from src.tools.text_budget import (
+        extract_priority_paragraphs,
+        single_article_priority_body_enabled,
+    )
+
     text = body or ""
+    if single_article_priority_body_enabled() and len(text) > BODY_MAX_CHARS:
+        body_shown, truncated, used_marker = extract_priority_paragraphs(
+            text, BODY_MAX_CHARS, title=title
+        )
+        if used_marker:
+            cut = "\n(本文は中略を含みます)"
+        elif truncated:
+            cut = "\n(本文はここで切れています)"
+        else:
+            cut = ""
+        return PROMPT_BODY.format(
+            title=title, published=published or "不明", body=body_shown, cut=cut
+        )
     cut = "" if len(text) <= BODY_MAX_CHARS else "\n(本文はここで切れています)"
     return PROMPT_BODY.format(
         title=title, published=published or "不明", body=text[:BODY_MAX_CHARS], cut=cut

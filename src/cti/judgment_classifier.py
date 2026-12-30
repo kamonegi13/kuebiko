@@ -350,14 +350,32 @@ def build_judgment_prompt(
     body: str | None,
     published: str | None,
     candidates: list[ActorAlias],
+    used_summary_fallback: bool = False,
 ) -> str:
+    from src.tools.text_budget import (
+        extract_priority_paragraphs,
+        single_article_priority_body_enabled,
+    )
+
     cand = ", ".join(c.id for c in candidates) or "(候補なし — subject_actor_id は空)"
+    title_clean = (title or "").strip()
+    body_clean = (body or "").strip()
+    if (
+        not used_summary_fallback
+        and single_article_priority_body_enabled()
+        and len(body_clean) > _BODY_MAX_CHARS
+    ):
+        body_shown, _trunc, _marker = extract_priority_paragraphs(
+            body_clean, _BODY_MAX_CHARS, title=title_clean
+        )
+    else:
+        body_shown = body_clean[:_BODY_MAX_CHARS]
     context: dict[str, str] = {
         "candidates": cand,
         "category": (category or "").strip() or "?",
         "published": (published or "?"),
-        "title": (title or "").strip(),
-        "body": (body or "").strip()[:_BODY_MAX_CHARS],
+        "title": title_clean,
+        "body": body_shown,
     }
     return _build_prompt(context)
 
@@ -383,12 +401,18 @@ async def classify_judgment(
     """
     _body = (body or "").strip()
     _summary = (summary_text or "").strip()
-    if len(_body) < _SHORT_BODY_CHARS and len(_summary) > len(_body):
+    used_summary_fallback = len(_body) < _SHORT_BODY_CHARS and len(_summary) > len(_body)
+    if used_summary_fallback:
         _body = _summary
     if not _body:
         return None
     prompt = build_judgment_prompt(
-        title=title, category=category, body=_body, published=published, candidates=candidates
+        title=title,
+        category=category,
+        body=_body,
+        published=published,
+        candidates=candidates,
+        used_summary_fallback=used_summary_fallback,
     )
     from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
