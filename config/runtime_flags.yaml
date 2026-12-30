@@ -1190,6 +1190,14 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
+- name: PROMPT_BUDGET_LOG
+  code_default: '1'
+  prod_expected: '1'
+  values: 0|1
+  state: final
+  decide_by: null
+  decision: "確定済み (WF-1-01c: 計測専用、テスト・教師生成時は 0)"
+  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
 - name: READ_ONLY
   code_default: '0'
   prod_expected: '0'

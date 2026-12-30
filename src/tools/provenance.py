@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.tools.text_budget import InputBudget
 
 PROMPT_REF_MAX_CHARS = 160
 _RUBRIC_CACHE_TTL_SECONDS = 60.0
@@ -27,6 +32,7 @@ class CallProvenance:
     prompt_sha: str  # sha256(system + "\n\x00\n" + prompt)。system 無しは prompt だけ
     prompt_ref: str | None  # 例: "briefing/summarizer.j2|summarizer_rubric:v8"
     step: str
+    call_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
 @dataclass(frozen=True)
@@ -62,6 +68,7 @@ _STATS_BOX_VAR: ContextVar[list[ResponseStats] | None] = ContextVar(
 _LAST_STATS_VAR: ContextVar[ResponseStats | None] = ContextVar(
     "kuebiko_last_response_stats", default=None
 )
+_BUDGET_VAR: ContextVar[InputBudget | None] = ContextVar("kuebiko_input_budget", default=None)
 
 
 def compute_prompt_sha(prompt: str, system: str | None = None) -> str:
@@ -149,6 +156,21 @@ def last_response_stats() -> ResponseStats | None:
     if box:
         return box[-1]
     return _LAST_STATS_VAR.get()
+
+
+@contextmanager
+def budget_scope(budget: InputBudget) -> Iterator[None]:
+    """スコープ内の生成呼び出しに ``InputBudget`` を紐付ける (WF-1-01c)。"""
+    token = _BUDGET_VAR.set(budget)
+    try:
+        yield
+    finally:
+        _BUDGET_VAR.reset(token)
+
+
+def current_budget() -> InputBudget | None:
+    """現在の budget_scope の InputBudget (スコープ外なら None)。"""
+    return _BUDGET_VAR.get()
 
 
 def current_prompt_ref() -> str | None:

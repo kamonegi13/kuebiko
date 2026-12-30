@@ -10,12 +10,18 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
+from src.logging_config import get_logger
 from src.tools import env
 from src.tools.sentences import last_cut_position
 
+_log = get_logger(__name__)
+
 OMITTED_NOTE = "(ほか {n} 件は省略)"
 SUMMARY_TRIM_BOUNDARY_ENV = "SUMMARY_TRIM_BOUNDARY"
+PROMPT_BUDGET_LOG_ENV = "PROMPT_BUDGET_LOG"
+_OFF_VALUES = frozenset({"0", "false", "off", "no", ""})
 #: IS-05 (V15 合格分のみ。event_kind は V15t -2.0pt 不合格のため除外)。
 DEFAULT_SUMMARY_TRIM_STEPS = "llm_digest,deep_dive_select,pair,detect_cluster_claim"
 
@@ -101,6 +107,38 @@ class CallOutcome:
     prompt_ref: str
     hit_output_cap: bool = False
     salvage_used: bool = False
+
+
+def prompt_budget_log_enabled() -> bool:
+    """``PROMPT_BUDGET_LOG`` が有効かを返す (既定 1、テスト・教師生成では 0)。"""
+    return env.flag(PROMPT_BUDGET_LOG_ENV, "1").strip().lower() not in _OFF_VALUES
+
+
+def record_prompt_budget(
+    budget: InputBudget | None,
+    outcome: CallOutcome,
+    *,
+    repo: Any | None = None,
+    enabled: bool | None = None,
+) -> None:
+    """クライアント層から prompt_budget_log へ 1 行記録する (DB 障害時は Fail-Open)。"""
+    is_on = prompt_budget_log_enabled() if enabled is None else enabled
+    if not is_on:
+        return
+    try:
+        target = repo
+        if target is None:
+            from src.storage.run_history import RunHistoryRepository
+
+            target = RunHistoryRepository()
+        target.insert_prompt_budget(budget, outcome)
+    except Exception as exc:  # noqa: BLE001 — Fail-Open (記録失敗で LLM 呼出を止めない)
+        _log.warning(
+            "prompt_budget_log_failed",
+            step=outcome.step,
+            error_type=type(exc).__name__,
+            error=str(exc)[:120],
+        )
 
 
 def cut_at_sentence_with_report(text: str, max_chars: int) -> tuple[str, bool]:
@@ -312,12 +350,15 @@ __all__ = [
     "DEFAULT_SUMMARY_TRIM_STEPS",
     "InputBudget",
     "OMITTED_NOTE",
+    "PROMPT_BUDGET_LOG_ENV",
     "SUMMARY_TRIM_BOUNDARY_ENV",
     "cut_at_paragraph",
     "cut_at_sentence",
     "cut_at_sentence_with_report",
     "excerpt_head_plus_windows",
     "extract_priority_paragraphs",
+    "prompt_budget_log_enabled",
+    "record_prompt_budget",
     "summary_trim_steps",
     "trim_summary_for_step",
     "trim_to_boundary",

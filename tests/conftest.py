@@ -131,6 +131,8 @@ def _disable_local_llm_usage_recording(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GENERATION_INPUT_RECORD", "0")
     # 影の記録の永続化 (SHADOW_EVENT_SINK) もテストでは止める。試すテストは自分で setenv する
     monkeypatch.setenv("SHADOW_EVENT_SINK", "0")
+    # プロンプト予算ログ (WF-1-01c) もテストでは止める。試すテストは自分で setenv する
+    monkeypatch.setenv("PROMPT_BUDGET_LOG", "0")
 
 
 @pytest.fixture(autouse=True)

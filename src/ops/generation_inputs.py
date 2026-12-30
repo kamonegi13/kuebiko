@@ -127,6 +127,7 @@ def record_generation_input(
     prompt_text: str,
     repo: Any | None = None,
     input_data: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None = None,
+    call_id: str | None = None,
 ) -> None:
     """prompt を 1 行残す。例外は出さない (失敗は計数してログ)。
 
@@ -151,6 +152,7 @@ def record_generation_input(
             prompt_sha256=prompt_sha256(prompt_text),
             prompt_text=prompt_text,
             input_json=input_json,
+            call_id=call_id,
         )
     except Exception as exc:  # noqa: BLE001 - 記録は本流を止めない。計数して握る
         record_failure(COMPONENT, exc)
@@ -182,4 +184,5 @@ def record_sent(
         prompt_text=prompt_text,
         repo=repo,
         input_data=input_data,
+        call_id=last.provenance.call_id,
     )

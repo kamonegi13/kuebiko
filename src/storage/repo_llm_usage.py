@@ -59,12 +59,13 @@ class LlmUsageMixin(RunHistoryRepositoryBase):
         step: str | None = None,
         prompt_sha: str | None = None,
         prompt_ref: str | None = None,
+        call_id: str | None = None,
     ) -> None:
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO llm_usage (ts, provider, model, input_tokens, output_tokens,"
-                " duration_ms, cache_read_tokens, cost_usd, step, prompt_sha, prompt_ref)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " duration_ms, cache_read_tokens, cost_usd, step, prompt_sha, prompt_ref, call_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now(UTC).isoformat(),
                     provider[:40],
@@ -77,6 +78,7 @@ class LlmUsageMixin(RunHistoryRepositoryBase):
                     (step or "")[:80] or None,
                     (prompt_sha or "")[:64] or None,
                     (prompt_ref or "")[:160] or None,
+                    (call_id or "")[:64] or None,
                 ),
             )
 
@@ -107,6 +109,7 @@ class LlmUsageMixin(RunHistoryRepositoryBase):
                 _opt_ms(r.eval_ms),
                 (r.prompt_sha or "")[:64] or None,
                 (r.prompt_ref or "")[:160] or None,
+                (r.call_id or "")[:64] or None,
             )
             for r in batch
         ]
@@ -115,8 +118,8 @@ class LlmUsageMixin(RunHistoryRepositoryBase):
                 "INSERT INTO llm_usage (ts, provider, model, input_tokens, output_tokens,"
                 " duration_ms, step, max_tokens, hit_token_cap, structured, output_chars,"
                 " error_class, choices_present, floor_used, fallback,"
-                " load_ms, prompt_eval_ms, eval_ms, prompt_sha, prompt_ref)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " load_ms, prompt_eval_ms, eval_ms, prompt_sha, prompt_ref, call_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 rows,
             )
 

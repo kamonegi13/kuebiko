@@ -150,6 +150,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "PLAYWRIGHT_EXTRACT_CAP",
         "PLAYWRIGHT_LISTING_CAP",
         "PROBE_THRESHOLDS_TABLE",
+        "PROMPT_BUDGET_LOG",
         "PUBLIC_SITE_ORIGIN",
         "PUBLIC_SITE_URL",
         "PYTEST_CURRENT_TEST",

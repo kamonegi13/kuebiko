@@ -21,7 +21,8 @@ from src.tools.llm_client import (
     LLMStructuredOutputError,
 )
 from src.tools.llm_truncation import current_probe, watch_truncation
-from src.tools.provenance import enter_call, exit_call
+from src.tools.provenance import current_budget, enter_call, exit_call
+from src.tools.text_budget import CallOutcome, record_prompt_budget
 
 if TYPE_CHECKING:
     from src.tools.model_tiers import Step
@@ -53,18 +54,35 @@ class ProvenanceClient(LLMClient):
         max_tokens: int = DEFAULT_MAX_TOKENS,
         think: bool | None = None,
     ) -> LLMResponse:
-        _prov, token = enter_call(
+        prov, token = enter_call(
             prompt=prompt, system=system, model=self.model, step=self._step.value
         )
+        existing_probe = current_probe()
+        probe_cm = nullcontext(existing_probe) if existing_probe is not None else watch_truncation()
+        hit_cap = False
         try:
-            return await self._inner.generate(
-                prompt=prompt,
-                system=system,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                think=think,
-            )
+            with probe_cm as probe:
+                resp = await self._inner.generate(
+                    prompt=prompt,
+                    system=system,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    think=think,
+                )
+                hit_cap = bool(probe is not None and probe.hit_cap)
+                return resp
         finally:
+            record_prompt_budget(
+                current_budget(),
+                CallOutcome(
+                    call_id=prov.call_id,
+                    step=prov.step,
+                    prompt_sha=prov.prompt_sha,
+                    prompt_ref=prov.prompt_ref or "",
+                    hit_output_cap=hit_cap,
+                    salvage_used=False,
+                ),
+            )
             exit_call(token)
 
     async def generate_structured(
@@ -79,29 +97,46 @@ class ProvenanceClient(LLMClient):
     ) -> _T:
         from src.tools.model_tiers import STEP_REGISTRY
 
-        _prov, token = enter_call(
+        prov, token = enter_call(
             prompt=prompt, system=system, model=self.model, step=self._step.value
         )
         existing_probe = current_probe()
         was_salvaged = existing_probe.salvaged if existing_probe is not None else False
         probe_cm = nullcontext(existing_probe) if existing_probe is not None else watch_truncation()
+        hit_cap = False
+        salvage_used = False
         try:
             with probe_cm as probe:
-                result = await self._inner.generate_structured(
-                    prompt=prompt,
-                    schema=schema,
-                    system=system,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    think=think,
-                    max_attempts=max_attempts,
-                )
+                try:
+                    result = await self._inner.generate_structured(
+                        prompt=prompt,
+                        schema=schema,
+                        system=system,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        think=think,
+                        max_attempts=max_attempts,
+                    )
+                finally:
+                    hit_cap = bool(probe is not None and probe.hit_cap)
                 if probe is not None and probe.salvaged and not was_salvaged:
                     spec = STEP_REGISTRY.get(self._step)
                     allow_salvage = spec.salvage if spec is not None else False
                     if not allow_salvage:
                         raise LLMStructuredOutputError("truncated")
+                    salvage_used = True
                     _log.warning("llm_salvaged_used", step=self._step.value)
                 return result
         finally:
+            record_prompt_budget(
+                current_budget(),
+                CallOutcome(
+                    call_id=prov.call_id,
+                    step=prov.step,
+                    prompt_sha=prov.prompt_sha,
+                    prompt_ref=prov.prompt_ref or "",
+                    hit_output_cap=hit_cap,
+                    salvage_used=salvage_used,
+                ),
+            )
             exit_call(token)

@@ -451,6 +451,7 @@ class OllamaClient(LLMClient):
                     prompt_sha=prov.prompt_sha,
                     prompt_ref=prov.prompt_ref,
                     step=record.step or prov.step,
+                    call_id=prov.call_id,
                 )
             self._usage_recorder(record)
         except Exception as e:  # noqa: BLE001 — 記録の失敗で LLM 呼び出しを壊さない

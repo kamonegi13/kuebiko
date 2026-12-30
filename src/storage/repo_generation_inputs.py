@@ -25,12 +25,13 @@ class GenerationInputsMixin(RunHistoryRepositoryBase):
         prompt_sha256: str,
         prompt_text: str,
         input_json: str | None = None,
+        call_id: str | None = None,
     ) -> None:
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO generation_inputs (recorded_at, step, model, product_kind,"
-                " product_id, prompt_sha256, prompt_chars, prompt_text, input_json)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " product_id, prompt_sha256, prompt_chars, prompt_text, input_json, call_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now(UTC).isoformat(),
                     step[:80],
@@ -41,6 +42,7 @@ class GenerationInputsMixin(RunHistoryRepositoryBase):
                     len(prompt_text),
                     prompt_text,
                     input_json,
+                    (call_id or "")[:64] or None,
                 ),
             )
 

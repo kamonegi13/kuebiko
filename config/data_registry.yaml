@@ -992,7 +992,7 @@ tables:
       days: 30
       column: ts
       purge: registry
-    linked_flag: null
+    linked_flag: PROMPT_BUDGET_LOG
     writers:
     - src/storage/repo_prompt_budget.py::PromptBudgetMixin.insert_prompt_budget
     readers:

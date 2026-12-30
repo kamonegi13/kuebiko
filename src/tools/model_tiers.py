@@ -653,10 +653,7 @@ def build_llm_for_ref(
 
 
 def _usage_recorder(provider: str, model: str) -> UsageRecorder:
-    """llm_usage への消費記録 callback (UI のモデルタブ表示用)。失敗は client 側が握る。
-
-    cache_read_tokens / cost_usd は自己申告できる provider (claudecode) のみ非 0。
-    """
+    """llm_usage への消費記録 callback (失敗は client 側が握る)。"""
 
     def _record(
         input_tokens: int,
@@ -680,6 +677,7 @@ def _usage_recorder(provider: str, model: str) -> UsageRecorder:
             step=prov.step if prov else None,
             prompt_sha=prov.prompt_sha if prov else None,
             prompt_ref=prov.prompt_ref if prov else None,
+            call_id=prov.call_id if prov else None,
         )
 
     return _record

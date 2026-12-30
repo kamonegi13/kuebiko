@@ -71,6 +71,8 @@ class LocalUsageRecord:
     # M8 / LM-13: 呼び出しの来歴 (送信 prompt の SHA-256 と出どころ ref)
     prompt_sha: str | None = None
     prompt_ref: str | None = None
+    # WF-1-01c: prompt_budget_log / generation_inputs との結合鍵 (probe 由来は None)
+    call_id: str | None = None
 
 
 LocalUsageRecorder = Callable[[LocalUsageRecord], None]
