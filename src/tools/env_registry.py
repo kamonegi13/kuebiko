@@ -143,6 +143,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "OLLAMA_BASE_URL",
         "OLLAMA_KEEP_ALIVE",
         "ORG_IDENTITY_CONTEXT_WINDOW",
+        "OUTPUT_CAP_STRICT_RETRY",
         "PAIR_MODEL_CHECK",
         "PER_ARTICLE_TIMEOUT_SECONDS",
         "PIPELINE_SHUTDOWN_GRACE_SECONDS",

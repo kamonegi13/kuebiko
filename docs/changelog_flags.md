@@ -280,3 +280,4 @@
   | (12-30) `ACH_IMPLICATION_SENTENCE_CUT` (既定 0) を追加 (WF-2-09b: `passes.py` の `implication` 400 字上限を文末境界カットへ切替。`WF-V04` 評価後に採否確定) | `.env` に `ACH_IMPLICATION_SENTENCE_CUT=0` |
   | (12-30) `ADVERSARIAL_CHUNK_GUARD` (既定 0) を追加 (WF-2-09c: `adversarial_review` の 20 件超バッチを `salience` 上位 20 件＋残余アクター同群チャンクへ分割。`WF-V04` 評価後に採否確定) | `.env` に `ADVERSARIAL_CHUNK_GUARD=0` |
   | (12-30) `DIGEST_DEEP_DIVE_CAP_GUARD` (既定 0) を追加 (WF-2-08a: `digest_deep_dive` 12k `hit_cap` 対策として `GuardedRecapPointsOutput` 制約＋重複除去＋注記を追加。12 週再生 `hit_cap=0` 確認後に採否確定) | `.env` に `DIGEST_DEEP_DIVE_CAP_GUARD=0` |
+  | (12-30) `OUTPUT_CAP_STRICT_RETRY` (既定空) を追加 (WF-2-08b: `probe.hit_cap=True`（非 salvage 含む）時に温度 +0.2 で 1 回厳格再試行するステップ別 csv allowlist 旗。`WF-V04` 評価後に採否確定) | `.env` に `OUTPUT_CAP_STRICT_RETRY=` |

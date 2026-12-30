@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, TypeVar
 from pydantic import BaseModel
 
 from src.logging_config import get_logger
+from src.tools import env
 from src.tools.llm_client import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
@@ -29,6 +30,17 @@ if TYPE_CHECKING:
 
 _log = get_logger(__name__)
 _T = TypeVar("_T", bound=BaseModel)
+
+OUTPUT_CAP_STRICT_RETRY_ENV = "OUTPUT_CAP_STRICT_RETRY"
+_STRICT_RETRY_TEMP_DELTA = 0.2
+
+
+def output_cap_strict_retry_steps() -> frozenset[str]:
+    """``OUTPUT_CAP_STRICT_RETRY`` (csv) に含まれる step 名の集合を返す (既定空 = 無効)。"""
+    raw = env.flag(OUTPUT_CAP_STRICT_RETRY_ENV, "").strip()
+    if not raw or raw.lower() in {"0", "off", "none"}:
+        return frozenset()
+    return frozenset(p.strip() for p in raw.split(",") if p.strip())
 
 
 class ProvenanceClient(LLMClient):
@@ -119,6 +131,38 @@ class ProvenanceClient(LLMClient):
                     )
                 finally:
                     hit_cap = bool(probe is not None and probe.hit_cap)
+                if (
+                    probe is not None
+                    and probe.hit_cap
+                    and not was_salvaged
+                    and self._step.value in output_cap_strict_retry_steps()
+                ):
+                    _log.warning(
+                        "llm_output_cap_strict_retry",
+                        step=self._step.value,
+                        max_tokens=max_tokens,
+                    )
+                    with watch_truncation() as retry_probe:
+                        result = await self._inner.generate_structured(
+                            prompt=prompt,
+                            schema=schema,
+                            system=system,
+                            temperature=min(1.0, temperature + _STRICT_RETRY_TEMP_DELTA),
+                            max_tokens=max_tokens,
+                            think=think,
+                            max_attempts=max_attempts,
+                        )
+                    hit_cap = bool(retry_probe.hit_cap)
+                    if retry_probe.hit_cap:
+                        raise LLMStructuredOutputError("output_cap_exceeded")
+                    if retry_probe.salvaged:
+                        spec = STEP_REGISTRY.get(self._step)
+                        allow_salvage = spec.salvage if spec is not None else False
+                        if not allow_salvage:
+                            raise LLMStructuredOutputError("truncated")
+                        salvage_used = True
+                        _log.warning("llm_salvaged_used", step=self._step.value)
+                    return result
                 if probe is not None and probe.salvaged and not was_salvaged:
                     spec = STEP_REGISTRY.get(self._step)
                     allow_salvage = spec.salvage if spec is not None else False
