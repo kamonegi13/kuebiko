@@ -39,7 +39,7 @@ _RERANK_POLICY_V2 = (
 
 
 def _flag_on(name: str) -> bool:
-    return env.flag(name, "0").strip().lower() in _ON_VALUES
+    return env.flag(name, "1").strip().lower() in _ON_VALUES
 
 
 def _build_prompt(

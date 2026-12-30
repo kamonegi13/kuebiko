@@ -265,7 +265,7 @@ _ON_VALUES = frozenset({"1", "true", "yes", "on"})
 def _flag_on(name: str) -> bool:
     from src.tools import env
 
-    return env.flag(name, "0").strip().lower() in _ON_VALUES
+    return env.flag(name, "1").strip().lower() in _ON_VALUES
 
 
 def _compile_policy_text(known_categories: list[str], known_intents: list[str]) -> str:

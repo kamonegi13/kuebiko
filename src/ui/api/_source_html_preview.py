@@ -55,7 +55,7 @@ _SELECTOR_POLICY_V2 = (
 
 
 def _selector_envelope_v2_enabled() -> bool:
-    return env.flag(SELECTOR_PROPOSAL_ENVELOPE_V2_ENV, "0").strip().lower() in _ON_VALUES
+    return env.flag(SELECTOR_PROPOSAL_ENVELOPE_V2_ENV, "1").strip().lower() in _ON_VALUES
 
 
 def _build_selector_prompt_v2(listing_url: str, hint: str, snippet: str) -> tuple[str, object]:

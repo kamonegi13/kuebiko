@@ -162,7 +162,7 @@ _ANSWER_POLICY_V2 = """あなたは CTI 分析ツールのアシスタント。�
 
 
 def _flag_on(name: str) -> bool:
-    return env.flag(name, "0").strip().lower() in _ON_VALUES
+    return env.flag(name, "1").strip().lower() in _ON_VALUES
 
 
 def _shrink_longest_string_in_result(obj: Any, excess: int) -> bool:

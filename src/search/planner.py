@@ -49,7 +49,7 @@ _PLAN_POLICY_V2 = (
 
 
 def _search_envelope_v2_enabled() -> bool:
-    return env.flag(SEARCH_ENVELOPE_V2_ENV, "0").strip().lower() in _ON_VALUES
+    return env.flag(SEARCH_ENVELOPE_V2_ENV, "1").strip().lower() in _ON_VALUES
 
 
 def _build_prompt_v2(query: str) -> tuple[str, object]:

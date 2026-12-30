@@ -134,21 +134,21 @@ flags:
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
 - name: CHAT_ENVELOPE_V2
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: '2027-02-28'
-  decision: "未判定 (WF-0b-01: assistant_chat 2 本の 5-Slot PromptEnvelope 移行)"
-  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+  state: final
+  decide_by: null
+  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: valid JSON 0%->100%, 中央遅延 7.80s->7.11s)"
+  doc: docs/replay_prereg/wf_v00_dialog.md
 - name: CHAT_TOOL_JSON_CLIP
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: '2027-02-28'
-  decision: "未判定 (WF-0b-01: ツール結果 JSON の valid JSON クリップ修正)"
-  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+  state: final
+  decide_by: null
+  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: valid JSON 0/14->16/16)"
+  doc: docs/replay_prereg/wf_v00_dialog.md
 - name: CI_POSTURE_SIGNAL_V2
   code_default: '0'
   prod_expected: '0'
@@ -1210,21 +1210,21 @@ flags:
   decision: 確定済み
   doc: コード (docstring)
 - name: PIR_COMPILE_ALL_ACTORS
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: '2027-02-28'
-  decision: "未判定 (WF-0b-02a: pir_compile へ全 200 アクター語彙を提示し検証側と一致)"
-  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+  state: final
+  decide_by: null
+  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: 200 actors 12/12 valid, tail 10/10, 遅延 5.97s->4.49s)"
+  doc: docs/replay_prereg/wf_v00_dialog.md
 - name: PIR_COMPILE_ENVELOPE_V2
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: '2027-02-28'
-  decision: "未判定 (WF-0b-02a: pir_compile の 5-Slot PromptEnvelope 移行)"
-  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+  state: final
+  decide_by: null
+  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: prefill 0.82s->0.13s -84%, 遅延 5.97s->4.49s)"
+  doc: docs/replay_prereg/wf_v00_dialog.md
 - name: PIR_DAILY_FOCUS_COMPOSER
   code_default: '1'
   prod_expected: '1'
@@ -1354,29 +1354,29 @@ flags:
   decision: 確定済み (run_logs 保持日数)
   doc: src/ui/services/maintenance.py
 - name: SEARCH_ENVELOPE_V2
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: '2027-02-28'
-  decision: "未判定 (WF-0b-03: precise_search planner+reranker の 5-Slot PromptEnvelope 移行)"
-  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+  state: final
+  decide_by: null
+  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: plan 6/6, Recall@5/10 66.7%->100%)"
+  doc: docs/replay_prereg/wf_v00_dialog.md
 - name: SEARCH_RERANK_CHUNKED
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: '2027-02-28'
-  decision: "未判定 (WF-0b-03: precise_search 2 段分割 rerank 20x3 -> 上位 24)"
-  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+  state: final
+  decide_by: null
+  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: HTTP 500 2/6->0/6, Recall@5/10 66.7%->100%)"
+  doc: docs/replay_prereg/wf_v00_dialog.md
 - name: SELECTOR_PROPOSAL_ENVELOPE_V2
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
-  decide_by: '2027-02-28'
-  decision: "未判定 (WF-0b-02b: selector_proposal の 5-Slot PromptEnvelope 移行)"
-  doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
+  state: final
+  decide_by: null
+  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: 6/6 成功・30/30 抽出・遅延同等)"
+  doc: docs/replay_prereg/wf_v00_dialog.md
 - name: SEVERITY_AXES_HOURLY
   code_default: '1'
   prod_expected: '1'
