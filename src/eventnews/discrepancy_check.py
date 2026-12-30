@@ -36,9 +36,11 @@ from src.eventnews.v8_rows import (
     SLIM_ANCHOR_MIN_CHARS,
     DiscrepancyV8,
 )
+from src.tools import env
 from src.tools.llm_client import LLMClient, LLMError
 from src.tools.llm_schema import require_all_properties
 from src.tools.n20_flags import eventnews_conflict_rows_on
+from src.tools.text_budget import InputBudget, excerpt_head_plus_windows
 
 _log = structlog.get_logger(__name__)
 
@@ -47,10 +49,19 @@ _PROMPTS_DIR = Path("prompts")
 _CVE_RE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.IGNORECASE)
 _SUMMARY_CAP = 600
 _EXCERPT_CAP = 1800
+_WINDOW_EXCERPT_MAX_CHARS = 3600
+_MAX_DIFF_WINDOWS = 3
 _MAX_HINTS = 12
 DISCREPANCY_CHECK_MAX_TOKENS = 2048
+DISCREPANCY_WINDOW_EXCERPT_ENV = "DISCREPANCY_WINDOW_EXCERPT"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
 #: conflict の行を旗で落としたときの記録名 (``eventnews_discrepancy_check`` ログの issues)
 CONFLICT_FROZEN = "conflict_frozen"
+
+
+def discrepancy_window_excerpt_enabled() -> bool:
+    """``DISCREPANCY_WINDOW_EXCERPT=1`` 時のみ 1,800 字維持＋差異窓抜粋を使う (既定 0)。"""
+    return env.flag(DISCREPANCY_WINDOW_EXCERPT_ENV, "0").strip().lower() in _ON_VALUES
 
 
 class DiscrepancyCheckOutput(BaseModel):
@@ -158,14 +169,95 @@ def _prompt_env() -> jinja2.Environment:
     )
 
 
-def build_discrepancy_prompt(
+def _candidate_needles(candidates: DiffCandidates) -> list[str]:
+    """DiffCandidates から 1,800 字以降の周辺窓抽出に使う検索語リストを組み立てる。"""
+    needles: list[str] = []
+    needles.extend(candidates.cve_diffs)
+    needles.extend(candidates.quantity_diffs)
+    for item in candidates.entity_diffs:
+        val = item.split(":", 1)[1] if ":" in item else item
+        if val:
+            needles.append(val)
+    for md in candidates.date_diffs:
+        parts = md.split("-")
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            m_int, d_int = int(parts[0]), int(parts[1])
+            needles.extend((md, f"{m_int}/{d_int}", f"{m_int}月{d_int}日"))
+        else:
+            needles.append(md)
+    return list(dict.fromkeys(n for n in needles if n))
+
+
+def _raw_member_bodies(
+    selected: Sequence[MemberArticle],
+    texts: Mapping[int, str] | None = None,
+) -> dict[int, str]:
+    return {
+        i: (texts[i] if texts is not None and i in texts else (m.body or m.summary or ""))
+        for i, m in enumerate(selected, start=1)
+    }
+
+
+def _prepare_discrepancy_inputs(
     selected: Sequence[MemberArticle],
     *,
     texts: Mapping[int, str] | None = None,
-) -> str:
-    """``prompts/eventnews/discrepancy_check.j2`` を render する。"""
-    shown = texts if texts is not None else prompt_member_texts(selected)
-    candidates = extract_diff_candidates(selected, shown)
+) -> tuple[str, dict[int, str], tuple[str, ...], InputBudget]:
+    """プロンプト・実際に提示した抜粋辞書・有効な差異候補行・InputBudget を一括算出する。"""
+    if not discrepancy_window_excerpt_enabled():
+        shown = texts if texts is not None else prompt_member_texts(selected)
+        candidates = extract_diff_candidates(selected, shown)
+        diff_lines = candidates.as_lines()
+        shown_excerpts = {
+            i: shown.get(i, m.body or "")[:_EXCERPT_CAP] for i, m in enumerate(selected, start=1)
+        }
+        orig_chars = sum(len(shown.get(i, m.body or "")) for i, m in enumerate(selected, start=1))
+        emitted_chars = sum(len(v) for v in shown_excerpts.values())
+        truncated = sum(
+            1
+            for i, m in enumerate(selected, start=1)
+            if len(shown.get(i, m.body or "")) > _EXCERPT_CAP
+        )
+        budget = InputBudget(
+            step="discrepancy_check",
+            total_items=len(selected),
+            included_items=len(selected),
+            omitted_items=0,
+            original_chars=orig_chars,
+            emitted_chars=emitted_chars,
+            truncated_items=truncated,
+        )
+    else:
+        raw_bodies = _raw_member_bodies(selected, texts)
+        raw_cands = extract_diff_candidates(selected, raw_bodies)
+        needles = _candidate_needles(raw_cands)
+        shown_excerpts = {}
+        omitted_needles = 0
+        truncated = 0
+        for i, raw_text in raw_bodies.items():
+            excerpt, _matched, dropped = excerpt_head_plus_windows(
+                raw_text,
+                _EXCERPT_CAP,
+                needles,
+                max_windows=_MAX_DIFF_WINDOWS,
+                max_total_chars=_WINDOW_EXCERPT_MAX_CHARS,
+            )
+            shown_excerpts[i] = excerpt
+            omitted_needles += len(dropped)
+            if len(excerpt) < len(raw_text):
+                truncated += 1
+        effective_cands = extract_diff_candidates(selected, shown_excerpts)
+        diff_lines = effective_cands.as_lines()
+        budget = InputBudget(
+            step="discrepancy_check",
+            total_items=len(selected),
+            included_items=len(selected),
+            omitted_items=omitted_needles,
+            original_chars=sum(len(v) for v in raw_bodies.values()),
+            emitted_chars=sum(len(v) for v in shown_excerpts.values()),
+            truncated_items=truncated,
+        )
+
     articles = [
         {
             "index": i,
@@ -173,18 +265,41 @@ def build_discrepancy_prompt(
             "outlet": m.feed_title[:160],
             "anchor": m.anchor_ts.isoformat(),
             "summary": (m.summary or "")[:_SUMMARY_CAP],
-            "body": shown.get(i, m.body or "")[:_EXCERPT_CAP],
+            "body": shown_excerpts[i],
         }
         for i, m in enumerate(selected, start=1)
     ]
-    return (
+    prompt = (
         _prompt_env()
         .get_template(_PROMPT_TEMPLATE)
         .render(
             articles=articles,
-            diff_lines=candidates.as_lines(),
+            diff_lines=diff_lines,
         )
     )
+    return prompt, shown_excerpts, diff_lines, budget
+
+
+def build_discrepancy_prompt_with_texts(
+    selected: Sequence[MemberArticle],
+    *,
+    texts: Mapping[int, str] | None = None,
+) -> tuple[str, dict[int, str]]:
+    """``prompts/eventnews/discrepancy_check.j2`` と提示した ``shown_excerpt`` 辞書を返す。"""
+    prompt, shown_excerpts, _diff_lines, _budget = _prepare_discrepancy_inputs(
+        selected, texts=texts
+    )
+    return prompt, shown_excerpts
+
+
+def build_discrepancy_prompt(
+    selected: Sequence[MemberArticle],
+    *,
+    texts: Mapping[int, str] | None = None,
+) -> str:
+    """``prompts/eventnews/discrepancy_check.j2`` を render する。"""
+    prompt, _shown = build_discrepancy_prompt_with_texts(selected, texts=texts)
+    return prompt
 
 
 def filter_discrepancies(
@@ -245,7 +360,10 @@ def skip_reason(selected: Sequence[MemberArticle]) -> str | None:
         return "rows_off"
     if not has_distinct_outlets(selected):
         return "one_outlet"
-    if not extract_diff_candidates(selected).as_lines():
+    if discrepancy_window_excerpt_enabled():
+        if not extract_diff_candidates(selected, _raw_member_bodies(selected)).as_lines():
+            return "no_candidate"
+    elif not extract_diff_candidates(selected).as_lines():
         return "no_candidate"
     return None
 
@@ -272,12 +390,26 @@ async def check_discrepancies(
             articles=len(selected),
         )
         return []
-    texts = prompt_member_texts(selected)
-    prompt = build_discrepancy_prompt(selected, texts=texts)
-    from src.tools.provenance import prompt_scope
+    use_window = discrepancy_window_excerpt_enabled()
+    if use_window:
+        prompt, filter_texts, diff_lines, budget = _prepare_discrepancy_inputs(selected)
+        if not diff_lines:
+            _log.info(
+                "eventnews_discrepancy_skipped",
+                item_id=item_id,
+                reason="no_shown_candidate",
+                articles=len(selected),
+            )
+            return []
+    else:
+        filter_texts = prompt_member_texts(selected)
+        prompt, _shown, _diff_lines, budget = _prepare_discrepancy_inputs(
+            selected, texts=filter_texts
+        )
+    from src.tools.provenance import budget_scope, prompt_scope
 
     try:
-        with prompt_scope("eventnews/discrepancy_check.j2"):
+        with prompt_scope("eventnews/discrepancy_check.j2"), budget_scope(budget):
             out = await llm.generate_structured(
                 prompt=prompt,
                 schema=DiscrepancyCheckOutput,
@@ -289,7 +421,7 @@ async def check_discrepancies(
         _log.warning("eventnews_discrepancy_check_failed", item_id=item_id, error=str(exc))
         return []
     kept, dropped, counts = filter_discrepancies(
-        out.discrepancies, selected, texts, subject_gate=subject_gate
+        out.discrepancies, selected, filter_texts, subject_gate=subject_gate
     )
     _log.info(
         "eventnews_discrepancy_check",
