@@ -268,6 +268,14 @@ flags:
     run python scripts/replay_denied_fill.py
   evidence_source: shadow_event:denied_victim_fill_shadow
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/jobs.md JB-10'
+- name: DETECT_CLAIM_STEP_FIX
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-02b: DetectContext.decompose_inputs() で Step.DETECT_CLAIM_WRITE の task prefix を正しく接続する。WF-V01 2x2 評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DETECT_CLUSTER_ACTIVE_TITLES
   code_default: '0'
   prod_expected: '0'

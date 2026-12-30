@@ -30,11 +30,20 @@ from src.assessment.situation_store import SituationStore
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
 from src.synthesis.grounded.incremental import DetectResult, detect_new_claims
+from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.model_tiers import Step
 from src.tools.task_prefix import client_for_step
 
 _log = get_logger(__name__)
+
+DETECT_CLAIM_STEP_FIX_ENV = "DETECT_CLAIM_STEP_FIX"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def detect_claim_step_fix_enabled() -> bool:
+    """``DETECT_CLAIM_STEP_FIX=1`` 時のみ decompose LLM へ ``Step.DETECT_CLAIM_WRITE`` を付与。"""
+    return env.flag(DETECT_CLAIM_STEP_FIX_ENV, "0").strip().lower() in _ON_VALUES
 
 
 @dataclass(frozen=True)
@@ -69,7 +78,11 @@ class DetectContext:
             art_keys=self.art_keys,
             repo=self.repo,
             store=self.store,
-            llm=self.llm,
+            llm=(
+                client_for_step(self.llm, Step.DETECT_CLAIM_WRITE)
+                if detect_claim_step_fix_enabled()
+                else self.llm
+            ),
             active_titles=self.active_titles,
             pir_context=self.pir_context,
             period_label=self.period_label,
