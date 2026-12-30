@@ -206,6 +206,16 @@ async def run_weekly_prompt_governance() -> object:
                     "稼働中の本文は **DB 版**。リポジトリの seed yaml を編集しても反映されない"
                     " (適用するには UI/API から保存する)"
                 )
+            from src.ops.monitors.policy_drift import check_policy_drift
+            from src.storage.run_history import RunHistoryRepository
+
+            policy_drifts = check_policy_drift(RunHistoryRepository(), datetime.now(UTC))
+            if policy_drifts:
+                sections.append(
+                    f"⚠️ 学習済ポリシー乖離 {len(policy_drifts)} 本: "
+                    + ", ".join(str(f.detail.get("prompt_id", f.key)) for f in policy_drifts[:6])
+                )
+                worst_exit = max(worst_exit, 1)
         except Exception as e:  # noqa: BLE001 — 検知の失敗で監査投稿を止めない
             # 基盤の失敗 (DB 未達) は seed へ degrade しない — 出荷時の既定で
             # 走った結果が永久に保存されるため (2026-08-25)

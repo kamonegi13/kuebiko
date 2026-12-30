@@ -83,6 +83,7 @@ _LOCAL_ONLY: Final[tuple[tuple[str, str], ...]] = (
     ("POST", "/api/v1/prompts/summarizer/rubric/test"),
     ("PUT", "/api/v1/prompts/{prompt_id}/blocks"),
     ("POST", "/api/v1/prompts/{prompt_id}/blocks/preview"),
+    ("PUT", "/api/v1/prompts/{prompt_id}/policy-v2"),
     ("POST", "/api/v1/routing-rules"),
     ("POST", "/api/v1/routing-rules/preview"),
     ("POST", "/api/v1/sources/bulk"),

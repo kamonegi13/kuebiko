@@ -208,3 +208,60 @@ def preview_blocks(prompt_id: str, req: PreviewBlocksRequest) -> dict[str, Any]:
         "composed_chars": len(composed),
         "rendered_sample": rendered_sample[:_PREVIEW_CHAR_CAP],
     }
+
+
+class SavePolicyV2Request(BaseModel):
+    """PolicyDocumentV2 保存リクエスト (WF-3-00b2)。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    policy_text: str = Field(min_length=1)
+    note: str = Field(default="", max_length=200)
+
+
+@prompt_blocks_api.get("/{prompt_id}/policy-v2")
+def get_policy_v2(prompt_id: str) -> dict[str, Any]:
+    """DB 登録済み EnvelopeSpec の schema_version=2 ポリシーを返す (WF-3-00b2)。"""
+    from src.prompts.envelope import get_envelope_spec
+    from src.prompts.v2_policy import (
+        compute_policy_sha,
+        load_v2_policy,
+        register_db_envelope_specs,
+    )
+
+    register_db_envelope_specs()
+    spec = get_envelope_spec(prompt_id)
+    if spec is None or not spec.policy_config_key:
+        raise HTTPException(
+            status_code=404, detail=f"DB 管理 v2 プロンプトではありません: {prompt_id}"
+        )
+    from src.storage.config_schema_v2 import PolicyDocumentV2
+
+    doc = load_v2_policy(prompt_id)
+    history = config_store.list_history(spec.policy_config_key, limit=1, schema_version=2)
+    payload: dict[str, Any] | None = doc.model_dump() if isinstance(doc, PolicyDocumentV2) else doc
+    return {
+        "prompt_id": spec.prompt_id,
+        "layout": spec.layout,
+        "policy_format": spec.policy_format,
+        "config_key": spec.policy_config_key,
+        "policy": payload,
+        "sha": compute_policy_sha(payload) if payload is not None else None,
+        "version": history[0].version if history else None,
+        "saved_at": history[0].created_at if history else "",
+    }
+
+
+@prompt_blocks_api.put("/{prompt_id}/policy-v2")
+def save_policy_v2_route(prompt_id: str, req: SavePolicyV2Request) -> dict[str, Any]:
+    """PolicyDocumentV2 を変数検査つきで schema_version=2 として保存する (local_only)。"""
+    from src.prompts.v2_policy import save_v2_policy
+
+    try:
+        version = save_v2_policy(prompt_id, req.policy_text, note=req.note)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    invalidate_prompt_cache(prompt_id)
+    return {"saved": True, "version": version, "schema_version": 2}

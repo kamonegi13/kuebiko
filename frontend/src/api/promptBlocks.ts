@@ -108,8 +108,35 @@ export interface BlocksPreviewResult {
   rendered_sample: string;
 }
 
+export interface PolicyDocumentV2 {
+  schema_version: 2;
+  prompt_id: string;
+  policy_text: string;
+}
+
+export interface PolicyV2GetResponse {
+  prompt_id: string;
+  layout: "five_slot" | "verbatim";
+  policy_format: "flat" | "field_rubric" | "none";
+  config_key: string;
+  policy: PolicyDocumentV2 | Record<string, unknown> | null;
+  sha: string | null;
+  version: number | null;
+  saved_at: string;
+}
+
+export interface PolicyV2SaveResponse {
+  saved: boolean;
+  version: number;
+  schema_version: 2;
+}
+
 function blocksBase(promptId: string): string {
   return `/api/v1/prompts/${encodeURIComponent(promptId)}/blocks`;
+}
+
+function policyV2Base(promptId: string): string {
+  return `/api/v1/prompts/${encodeURIComponent(promptId)}/policy-v2`;
 }
 
 export const promptBlocksApi = {
@@ -118,6 +145,16 @@ export const promptBlocksApi = {
 
   // GET /api/v1/prompts/{prompt_id}/blocks
   getBlocks: (promptId: string) => getJson<BlocksGetResponse>(blocksBase(promptId)),
+
+  // GET /api/v1/prompts/{prompt_id}/policy-v2
+  getPolicyV2: (promptId: string) => getJson<PolicyV2GetResponse>(policyV2Base(promptId)),
+
+  // PUT /api/v1/prompts/{prompt_id}/policy-v2
+  savePolicyV2: (promptId: string, policyText: string, note = "") =>
+    sendJson<PolicyV2SaveResponse>(policyV2Base(promptId), "PUT", {
+      policy_text: policyText,
+      note,
+    }),
 
   // PUT /api/v1/prompts/{prompt_id}/blocks — note 省略時はバックエンド既定 ("UI 編集") に委ねる
   saveBlocks: (promptId: string, rubric: BlockRubric, note?: string) =>
