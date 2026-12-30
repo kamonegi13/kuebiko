@@ -36,8 +36,8 @@ _STRICT_RETRY_TEMP_DELTA = 0.2
 
 
 def output_cap_strict_retry_steps() -> frozenset[str]:
-    """``OUTPUT_CAP_STRICT_RETRY`` (csv) に含まれる step 名の集合を返す (既定空 = 無効)。"""
-    raw = env.flag(OUTPUT_CAP_STRICT_RETRY_ENV, "").strip()
+    """``OUTPUT_CAP_STRICT_RETRY`` (csv) の step 名集合を返す (既定 ``digest_deep_dive``)。"""
+    raw = env.flag(OUTPUT_CAP_STRICT_RETRY_ENV, "digest_deep_dive").strip()
     if not raw or raw.lower() in {"0", "off", "none"}:
         return frozenset()
     return frozenset(p.strip() for p in raw.split(",") if p.strip())

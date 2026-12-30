@@ -174,10 +174,10 @@ _ON_VALUES = frozenset({"1", "true", "yes", "on"})
 
 
 def deep_dive_budget_v2_enabled() -> bool:
-    """``DEEP_DIVE_BUDGET_V2=1`` 時のみプール 100・L1 予算 24k 拡張を有効化 (既定 0)。"""
+    """``DEEP_DIVE_BUDGET_V2=1`` 時プール 100・L1 予算 24k 拡張を有効化 (既定 1、WF-2-13 確定)。"""
     from src.tools import env
 
-    return env.flag(DEEP_DIVE_BUDGET_V2_ENV, "0").strip().lower() in _ON_VALUES
+    return env.flag(DEEP_DIVE_BUDGET_V2_ENV, "1").strip().lower() in _ON_VALUES
 
 
 def effective_rubric_pool_max() -> int:

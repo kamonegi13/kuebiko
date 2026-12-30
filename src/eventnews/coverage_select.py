@@ -39,8 +39,8 @@ _TIER_OTHER = 2
 
 
 def eventnews_coverage_select_enabled() -> bool:
-    """``EVENTNEWS_COVERAGE_SELECT=1`` のときだけ安全カバレッジ選抜を有効化 (既定 0)。"""
-    return env.flag(EVENTNEWS_COVERAGE_SELECT_ENV, "0").strip().lower() in _ON_VALUES
+    """``EVENTNEWS_COVERAGE_SELECT=1`` のとき安全カバレッジ選抜を有効化 (既定 1、WF-2-13 確定)。"""
+    return env.flag(EVENTNEWS_COVERAGE_SELECT_ENV, "1").strip().lower() in _ON_VALUES
 
 
 @dataclass(frozen=True)

@@ -329,25 +329,27 @@ class TestDeterministicComposite:
     """Stage 2' (2026-07-20): 週中に蓄積したシグナルの決定論射影による有界 shortlist。"""
 
     def test_pool_capped_at_rubric_pool_max(self, db_path: Path) -> None:
-        from src.digest.db_filter import RUBRIC_POOL_MAX
+        from src.digest.db_filter import effective_rubric_pool_max
 
+        pool_max = effective_rubric_pool_max()
         repo = RunHistoryRepository(db_path=db_path)
         run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="t", dry_run=False))
-        for i in range(RUBRIC_POOL_MAX + 30):
+        for i in range(pool_max + 30):
             _seed_article(repo, run_id, article_id=f"m{i}", importance="medium")
         result = fetch_for_deep_dive_candidates(db_path=db_path)
-        assert len(result.candidates) == RUBRIC_POOL_MAX
+        assert len(result.candidates) == pool_max
 
     def test_high_and_pir_and_kev_outrank_plain_medium(
         self, db_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from src.digest import db_filter as mod
-        from src.digest.db_filter import RUBRIC_POOL_MAX
+        from src.digest.db_filter import effective_rubric_pool_max
 
+        pool_max = effective_rubric_pool_max()
         repo = RunHistoryRepository(db_path=db_path)
         run_id = repo.start_run(RunRecord(started_at=_now(), pipeline="t", dry_run=False))
         # 無印 medium を上限まで埋める
-        for i in range(RUBRIC_POOL_MAX):
+        for i in range(pool_max):
             _seed_article(repo, run_id, article_id=f"m{i}", importance="medium")
         # シグナル付き候補 (PIR タグ + KEV CVE + actor) — 無印 medium を押し退けて残るべき
         _seed_article(repo, run_id, article_id="sig1", importance="medium")
@@ -360,7 +362,7 @@ class TestDeterministicComposite:
 
         result = fetch_for_deep_dive_candidates(db_path=db_path)
         ids = [c.article_id for c in result.candidates]
-        assert len(ids) == RUBRIC_POOL_MAX
+        assert len(ids) == pool_max
         assert "hi1" in ids
         assert "sig1" in ids
 

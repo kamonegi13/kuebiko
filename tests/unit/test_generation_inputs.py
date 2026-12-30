@@ -129,7 +129,10 @@ async def _run_render() -> Any:
 async def _run_digest(monkeypatch: pytest.MonkeyPatch) -> str:
     from src.digest import llm_digest as mod
     from src.digest.db_filter import DigestCandidate
-    from src.digest.recap_points import RecapPoint, RecapPointSection, RecapPointsOutput
+    from src.digest.recap_points import (
+        GuardedRecapPointsOutput,
+        RecapPointsOutput,
+    )
 
     class _FakeLLM:
         model = "fake-model"
@@ -143,15 +146,20 @@ async def _run_digest(monkeypatch: pytest.MonkeyPatch) -> str:
             max_tokens: int,
             think: Any = None,
             **_kw: Any,
-        ) -> RecapPointsOutput:
-            assert schema is RecapPointsOutput
-            return RecapPointsOutput(
-                sections=[
-                    RecapPointSection(
-                        heading="節",
-                        points=[RecapPoint(text="あ" * 600, article_ids=["a1"])],
-                    )
-                ]
+        ) -> Any:
+            assert schema in (RecapPointsOutput, GuardedRecapPointsOutput)
+            return schema.model_validate(
+                {
+                    "sections": [
+                        {
+                            "heading": "節",
+                            "points": [
+                                {"text": "あ" * 350, "article_ids": ["a1"]},
+                                {"text": "い" * 350, "article_ids": ["a1"]},
+                            ],
+                        }
+                    ]
+                }
             )
 
     monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "DIGEST PROMPT")
@@ -227,7 +235,7 @@ async def test_deep_dive_records_prompt(monkeypatch: pytest.MonkeyPatch) -> None
     await _run_digest(monkeypatch)
     assert len(spy.calls) == 1
     assert spy.calls[0]["product_kind"] == "deep_dive"
-    assert spy.calls[0]["prompt_text"] == "DIGEST PROMPT"
+    assert spy.calls[0]["prompt_text"].startswith("DIGEST PROMPT")
     data = json.loads(spy.calls[0]["input_json"])
     assert data["selected_ids"] == ["a1"]
     assert data["candidates"][0]["summary"] == "要約"
@@ -409,7 +417,7 @@ async def test_spotlight_records_prompt_and_survives_failure(
         assert spy.calls[0]["product_kind"] == "spotlight"
         data = json.loads(spy.calls[0]["input_json"])
         assert data["period_type"] == "weekly"
-        assert [c["article_id"] for c in data["candidates"]] == [f"a{i}" for i in range(6)]
+        assert {c["article_id"] for c in data["candidates"]} == {f"a{i}" for i in range(6)}
         assert data["graph_context"] == ""
         assert data["freshness"] == {"lag_hours": 3}
 
@@ -553,7 +561,7 @@ def test_conftest_disables_recording_by_default() -> None:
 async def test_deep_dive_retry_prompt_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.digest import llm_digest as mod
     from src.digest.db_filter import DigestCandidate
-    from src.digest.recap_points import RecapPoint, RecapPointSection, RecapPointsOutput
+    from src.digest.recap_points import RecapPointsOutput
 
     monkeypatch.delenv("GENERATION_INPUT_RECORD", raising=False)
     spy = _Spy()
@@ -572,17 +580,24 @@ async def test_deep_dive_retry_prompt_is_recorded(monkeypatch: pytest.MonkeyPatc
             max_tokens: int,
             think: Any = None,
             **_kw: Any,
-        ) -> RecapPointsOutput:
-            assert schema is RecapPointsOutput
+        ) -> Any:
+            from src.digest.recap_points import GuardedRecapPointsOutput
+
+            assert schema in (RecapPointsOutput, GuardedRecapPointsOutput)
             sent.append(prompt)
             ids = ["a1"] if len(sent) == 1 else ["a1", "a2"]
-            return RecapPointsOutput(
-                sections=[
-                    RecapPointSection(
-                        heading="節",
-                        points=[RecapPoint(text="あ" * 600, article_ids=ids)],
-                    )
-                ]
+            return schema.model_validate(
+                {
+                    "sections": [
+                        {
+                            "heading": "節",
+                            "points": [
+                                {"text": "あ" * 350, "article_ids": ids},
+                                {"text": "い" * 350, "article_ids": ids},
+                            ],
+                        }
+                    ]
+                }
             )
 
     monkeypatch.setattr(mod, "_render_prompt", lambda *a, **k: "DIGEST PROMPT")

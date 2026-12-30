@@ -57,6 +57,7 @@ class _FakePir:
 def _patch(monkeypatch: pytest.MonkeyPatch) -> None:
     import src.spotlight.generator as gen
 
+    monkeypatch.setenv("SPOTLIGHT_EVENT_DIVERSE_L1", "0")
     matches = [_FakeMatch(article_id=f"a{i}") for i in range(6)]
     monkeypatch.setattr(gen, "evaluate_pir_matches", lambda *a, **k: matches)
     monkeypatch.setattr(gen, "_build_prompt", lambda *a, **k: "PROMPT")

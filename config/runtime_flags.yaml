@@ -1,27 +1,3 @@
-# runtime flag registry (環境変数の旗の SSoT: 現在値・既定・判定期日)
-#
-# src/ が os.environ / os.getenv で読む旗を 1 つずつ登録する。検査は
-# tests/unit/test_runtime_flags_registry.py (走査は src/tools/flag_scan.py)。
-# 履歴の変更ログは CLAUDE.md §7 の表。値の現状はこのファイルを見る。
-#
-# 除外 (excluded に名前を列挙。登録しない):
-#   - 名前に KEY / TOKEN / SECRET / PASSWORD / WEBHOOK / URL / HOST / PORT / DATABASE / PATH
-#     の語 (_ 区切りの 1 語) を含むもの = 秘密・接続先の設定 (値は決して書かない)
-#   - TZ / TIMEZONE / LOG_LEVEL / PYTEST_CURRENT_TEST と、保存先ディレクトリ・
-#     ホスト固有の接続設定 (*_DIR, *_ROOT, *_HOSTNAME, *_ORIGIN, HOSTILE_GEOIP_DB)
-#   - 例外: IOC_VICTIM_HOST_FILTER は HOST を含むが挙動の旗なので登録する
-#
-# 欄:
-#   code_default    コードが読むときの既定 (文字列。読まない/無ければ null)
-#   prod_expected   本番コンテナの現在値 (未設定 = null)。ずれの検知に使う
-#   state           final / shadow / off / judging。shadow・judging は decide_by 必須
-#   decide_by       判定の期日 (ISO)。期日の記載が無いものは 2026-12-04 (暫定)
-#   decision        最終状態にする前に確かめること
-#   doc             根拠の場所
-#
-# 注意: f-string で組む派生名 (例 EVENTNEWS_MERGE_FREQUENT_RECENT_GAP_HOURS / _MIN_P) は
-# 走査できないため未登録 (親の旗の doc を見る)。
-
 patterns:
 - PIPELINE_TIMEOUT_SECONDS_*
 excluded:
@@ -52,20 +28,20 @@ flags:
   decision: 影の記録のみ (出力不変)。shadow に上げるかは利用者判断。教師の関門は同じ純関数を呼ぶ
   doc: docs/design/s27_upstream_first_plan_1217.md §3
 - name: ACH_IMPLICATION_SENTENCE_CUT
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-09b: synthesis_analysis (passes.py:436) の implication[:400] を文末境界カットへ切替（句点なしフォールバックあり）。WF-V04 評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-V04 で文中切断 34/35->0/35 を確認し既定 1 (final) へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: ADVERSARIAL_CHUNK_GUARD
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-09c: adversarial_review の 20 件超バッチを salience 上位 20 件一括＋残余アクター同群チャンクへ安全分割。WF-V04 評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-V04 で 35 情勢返却 30/35->35/35 (100%)・一致 30/30 を確認し既定 1 (final) へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: ADVERSARIAL_COMPOSER
   code_default: '1'
@@ -115,7 +91,8 @@ flags:
   values: 0|shadow|1
   state: 'off'
   decide_by: null
-  decision: §E の結果 (2026-11-28) で線 1・2 は合格、線 3 は 7/10 で不合格。誤りの型 2 つ (委託先全体の件数、小規模の不備への provider_org_count) を直した後に §E を再測定してから再開を判断
+  decision: §E の結果 (2026-11-28) で線 1・2 は合格、線 3 は 7/10 で不合格。誤りの型 2 つ (委託先全体の件数、小規模の不備への provider_org_count)
+    を直した後に §E を再測定してから再開を判断
   doc: docs/replay_prereg/delivery_audit_fixes_1128.md §E
 - name: BODY_PURGE_DAYS
   code_default: '0'
@@ -139,7 +116,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: valid JSON 0%->100%, 中央遅延 7.80s->7.11s)"
+  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: valid JSON 0%->100%, 中央遅延 7.80s->7.11s)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: CHAT_TOOL_JSON_CLIP
   code_default: '1'
@@ -147,7 +124,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: valid JSON 0/14->16/16)"
+  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: valid JSON 0/14->16/16)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: CI_POSTURE_SIGNAL_V2
   code_default: '0'
@@ -245,9 +222,9 @@ flags:
   values: v2|v3
   state: final
   decide_by: null
-  decision: '12-12 本番で v3 (利用者承認)。DEDUP_PAIR_PROBE=1 の問いを 4 択の問い v3 (Gemma 4 の書式) に替える。12-12 の追補 (dedup_suppression_1212 §5):
-    同じ 117 組で v3 は 外す側の別 97.2%・抑止のまま側の同一 86.4% (v2 は 98.2%・66.1%)・AUC 0.975 (v2 は 0.914)・残る抑止の誤り (重み付き) 8.9% (v2 22.9%)。事前登録の
-    2 条件を満たす。適用は利用者判断'
+  decision: '12-12 本番で v3 (利用者承認)。DEDUP_PAIR_PROBE=1 の問いを 4 択の問い v3 (Gemma 4 の書式) に替える。12-12 の追補 (dedup_suppression_1212
+    §5): 同じ 117 組で v3 は 外す側の別 97.2%・抑止のまま側の同一 86.4% (v2 は 98.2%・66.1%)・AUC 0.975 (v2 は 0.914)・残る抑止の誤り
+    (重み付き) 8.9% (v2 22.9%)。事前登録の 2 条件を満たす。適用は利用者判断'
   doc: docs/replay_prereg/dedup_suppression_1212.md §5
 - name: DEDUP_VICTIM_CONFLICT
   code_default: '1'
@@ -255,7 +232,8 @@ flags:
   values: off|shadow|1
   state: final
   decide_by: null
-  decision: 見出し一致抑止で被害組織が食い違うときは抑止を解除 (AN-01。過去 30 日 41 件から 30 件を二重盲検、別事象 29/30 = 96.7% >= 80%・κ=1.00 で合格、12-28 有効化)
+  decision: 見出し一致抑止で被害組織が食い違うときは抑止を解除 (AN-01。過去 30 日 41 件から 30 件を二重盲検、別事象 29/30 = 96.7% >= 80%・κ=1.00
+    で合格、12-28 有効化)
   doc: docs/design/coherence_1227/02_detail/analysis.md#AN-01
 - name: DEEPDIVE_ML_PREFILTER
   code_default: ''
@@ -266,12 +244,12 @@ flags:
   decision: 確定済み
   doc: コード (docstring)
 - name: DEEP_DIVE_BUDGET_V2
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-09a: digest_deep_dive の候補プール 60->100・L1 要約予算 12k->24k 拡張（WF-2-08a/b 確認前提）。WF-V04 評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-V04 40 記事週比較で Opus 盲検 24k 3-0 全勝・具体事実回復を確認し既定 1 (final) へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DEEP_DIVE_RUBRIC_COMPOSER
   code_default: '1'
@@ -288,25 +266,26 @@ flags:
   state: shadow
   decide_by: '2027-01-17'
   decision: 遮断記事の決定論の被害国補完 (jp_legal_form / jp_notice_title)。7 日以上かつ発火 30 件以上で誤り 4% 以下なら 1
-  doc: docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow; judge_cmd=uv
-    run python scripts/replay_denied_fill.py
+  doc: docs/design/coherence_1227/02_detail/jobs.md JB-10; evidence_source=shadow_event:denied_victim_fill_shadow;
+    judge_cmd=uv run python scripts/replay_denied_fill.py
   evidence_source: shadow_event:denied_victim_fill_shadow
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/jobs.md JB-10'
 - name: DETECT_CLAIM_STEP_FIX
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-02b: DetectContext.decompose_inputs() で Step.DETECT_CLAIM_WRITE の task prefix を正しく接続する。WF-V01 2x2 評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-V01 2x2 で中央値遅延 -40〜43%・Opus 盲検 4-2 (tie 6) を確認し既定 1 (final) へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DETECT_CLUSTER_ACTIVE_TITLES
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-02a: synthesis_detect のクラスタ別 active_titles 絞り込み（cos 類似度＋強アンカー＋直近更新上位 5 件安全枠）。WF-V01 2x2 評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-V01 較正再現率 98.31%・評価真再現率 ~98%・送信 -78%・重複認識 0->8/24 を確認し既定 1 (final)
+    へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DETECT_ML_PREFILTER
   code_default: ''
@@ -341,21 +320,13 @@ flags:
   decision: 全記事 article_scope=none の塊を非主張としてスキップ。Phase 1 で被覆率・漏れ実測後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md
     §2.D)
   doc: docs/design/s27_structural_gates_design_1225.md
-- name: DISCREPANCY_WINDOW_EXCERPT
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 'WF-2-01: discrepancy_check の先頭 1,800 字を維持しつつ 1,800 字以降の差異候補周辺窓（最大 3 窓・計 3,600 字）を追加し、shown_excerpt 辞書で照合整合する。WF-V03 評価後に採否判断'
-  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DIGEST_DEEP_DIVE_CAP_GUARD
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-08a: digest_deep_dive 12k hit_cap 暴走（過密要点・article_id 反復）を GuardedRecapPointsOutput 制約＋注記で抑制。12 週再生 hit_cap=0 確認後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-2-08a 過去 12 週再生 12/12 ok・hit_cap=0/12 を確認し既定 1 (final) へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DNS_ERROR_SPLIT
   code_default: '1'
@@ -415,12 +386,13 @@ flags:
   decision: 'IN-05: 0 のとき識別子の抜けだけでは全文を書き直さず eventnews_coverage_missing に記録する (V05 判定待ち)'
   doc: docs/design/coherence_1227/02_detail/inducement.md
 - name: EVENTNEWS_COVERAGE_SELECT
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-06: 大型 event_news (9 記事超) の 5 安全制約カバレッジ選抜＋preselected=True 二重呼出ズレ防止。WF-V03 40 事象評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-V03 大型 12 事象で Opus 盲検 7-5・エンティティ網羅 +19%・遅延 -18% を確認し既定 1 (final)
+    へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: EVENTNEWS_ENTITY_GATE
   code_default: shadow
@@ -464,7 +436,8 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: 12-25 以降の closure 単独 (hub を除く) 最大 30 組を Opus 2 回裁定し、本当に別 >= 80% なら 1、未満なら 0 にして closure 分岐を削除 (FL-08 8-6)
+  decision: 12-25 以降の closure 単独 (hub を除く) 最大 30 組を Opus 2 回裁定し、本当に別 >= 80% なら 1、未満なら 0 にして closure 分岐を削除
+    (FL-08 8-6)
   doc: CLAUDE.md §7 (11-20)、docs/replay_prereg/shadow_flags_review_1128.md §3-3
   evidence_source: shadow_event:eventnews_merge_closure_recheck
   judge_cmd: 'manual: docs/replay_prereg/shadow_flags_review_1128.md §3-3'
@@ -544,7 +517,8 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: 12-27 IN-01 で final 化 (EVENTNEWS_CONFLICT_ROWS=0 の間は discrepancy_check を呼ばず、eventnews-v9-slim 分離経路を確定)
+  decision: 12-27 IN-01 で final 化 (EVENTNEWS_CONFLICT_ROWS=0 の間は discrepancy_check を呼ばず、eventnews-v9-slim
+    分離経路を確定)
   doc: docs/design/kuebiko_holistic_pipeline_redesign_1225.md
   requires:
   - EVENTNEWS_SUBJECT_SCHEMA=1
@@ -591,7 +565,8 @@ flags:
   decide_by: '2027-01-18'
   evidence_source: table:event_item_versions
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement.md#IN-02'
-  decision: 'IN-02 / V01: P1 腕 C は maxItems=5 ありでも unknowns[0] で 3/16 暴走のため gate へ降格。入力に日本言及が無い場合の未記載日本 unknowns 行のみ落とす (保存 60 件で 0/23 誤爆、12-28 有効化)'
+  decision: 'IN-02 / V01: P1 腕 C は maxItems=5 ありでも unknowns[0] で 3/16 暴走のため gate へ降格。入力に日本言及が無い場合の未記載日本
+    unknowns 行のみ落とす (保存 60 件で 0/23 誤爆、12-28 有効化)'
   doc: docs/design/coherence_1227/02_detail/inducement.md
 - name: EVENTNEWS_VETO_JUDGED_NAMES
   code_default: shadow
@@ -859,7 +834,8 @@ flags:
   values: str
   state: final
   decide_by: null
-  decision: 実効重要度 (COALESCE(importance_tier, importance)) へ切り替えた利用側のカンマ区切り名簿 (AN-05、2026-12-28 全 6 利用側で removed=0 確認後に有効化)
+  decision: 実効重要度 (COALESCE(importance_tier, importance)) へ切り替えた利用側のカンマ区切り名簿 (AN-05、2026-12-28 全 6 利用側で
+    removed=0 確認後に有効化)
   doc: docs/design/coherence_1227/02_detail/analysis.md#AN-05
 - name: IMPORTANCE_V2_RECORD
   code_default: '1'
@@ -899,8 +875,8 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: '条件を決める: pipeline_clock_jump 等の記録 (12-18 時点 4 件) で、スリープ復帰の timeout の誤検知が再発しない (連続 30 日 0 件) なら 1。延長 (12-18 台帳
-    docs/design/flag_ledger_1218.md D)'
+  decision: '条件を決める: pipeline_clock_jump 等の記録 (12-18 時点 4 件) で、スリープ復帰の timeout の誤検知が再発しない (連続 30 日 0 件)
+    なら 1。延長 (12-18 台帳 docs/design/flag_ledger_1218.md D)'
   doc: コード (docstring)
   evidence_source: shadow_event:job_recovery_timeout_retry_shadow
   judge_cmd: 'manual: docs/design/flag_ledger_1218.md D'
@@ -910,7 +886,8 @@ flags:
   values: 0|shadow|1
   state: final
   decide_by: null
-  decision: 'FL-08 8-8 v2 裁定合格 (2026-12-29、全期間 63 記事 Opus 2 回独立): 2 回一致 57 件中 medium 54/low 3 (p=94.7% >= 85%, Wilson 下限 85.6% >= 70%)、境界外 32 件で 31/32 (96.9% >= 80%) → 既定 1・final 確定'
+  decision: 'FL-08 8-8 v2 裁定合格 (2026-12-29、全期間 63 記事 Opus 2 回独立): 2 回一致 57 件中 medium 54/low 3 (p=94.7%
+    >= 85%, Wilson 下限 85.6% >= 70%)、境界外 32 件で 31/32 (96.9% >= 80%) → 既定 1・final 確定'
   doc: docs/replay_prereg/jp_victim_importance_floor.md
   evidence_source: shadow_event:jp_victim_importance_floor
   judge_cmd: uv run python data/eval/jp_victim_floor_v2/run.py score
@@ -938,7 +915,7 @@ flags:
   values: 0|shadow|1
   state: final
   decide_by: '2026-12-30'
-  decision: "Stage 1 KB による日本根拠判定統一 (KB-V03 中台漢字偽陽性 74->0 合格、2026-12-30 前倒し有効化)"
+  decision: Stage 1 KB による日本根拠判定統一 (KB-V03 中台漢字偽陽性 74->0 合格、2026-12-30 前倒し有効化)
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v03_japan_evidence
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V03'
@@ -958,7 +935,7 @@ flags:
   values: 0|shadow|1
   state: final
   decide_by: '2026-12-30'
-  decision: "Stage 1 KB による組織別名・親子統合 (KB-V04 合格: T1 96.6%・T2 95.0%・T3 0/50163、2026-12-30 前倒し有効化)"
+  decision: 'Stage 1 KB による組織別名・親子統合 (KB-V04 合格: T1 96.6%・T2 95.0%・T3 0/50163、2026-12-30 前倒し有効化)'
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v04_org_alias_merge
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V04'
@@ -1052,7 +1029,8 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: 開設時の seed 根拠から E2 (p2<0.15 または cos<0.5 の拡張/過去文脈) を外すスイッチ。2026-12-28 s27 記録 235 件を Opus 2 回独立裁定し kept_other_wilson_upper=0.1966<=0.25・same_event_loss=0.0%<=5% (0/67) で合格・final 確定 (FL-01)
+  decision: 開設時の seed 根拠から E2 (p2<0.15 または cos<0.5 の拡張/過去文脈) を外すスイッチ。2026-12-28 s27 記録 235 件を Opus 2 回独立裁定し
+    kept_other_wilson_upper=0.1966<=0.25・same_event_loss=0.0%<=5% (0/67) で合格・final 確定 (FL-01)
   doc: docs/replay_prereg/seed_filter_combo_1204.md
 - name: LLM_LOCAL_FALLBACK
   code_default: '1'
@@ -1135,12 +1113,13 @@ flags:
   decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
   doc: CLAUDE.md §7 (11-28)
 - name: OUTPUT_CAP_STRICT_RETRY
-  code_default: ''
-  prod_expected: ''
+  code_default: digest_deep_dive
+  prod_expected: digest_deep_dive
   values: str
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-08b: probe.hit_cap=True（非 salvage 含む）時の厳格再試行対象ステップ csv allowlist。WF-V04 評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-2-08b digest_deep_dive の hit_cap 厳格再試行 allowlist を既定 digest_deep_dive
+    (final) へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: PAIR_MODEL_CHECK
   code_default: warn
@@ -1188,8 +1167,8 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: '条件を決める: 時計の飛びを伴う timeout の記録 (pipeline_timeout_with_clock_jump) が、実際の暴走と区別できているかを 30 日読んで 1 か撤去。延長 (12-18 台帳
-    D)'
+  decision: '条件を決める: 時計の飛びを伴う timeout の記録 (pipeline_timeout_with_clock_jump) が、実際の暴走と区別できているかを 30 日読んで
+    1 か撤去。延長 (12-18 台帳 D)'
   doc: コード (docstring)
   evidence_source: shadow_event:pipeline_timeout_with_clock_jump
   judge_cmd: 'manual: docs/design/flag_ledger_1218.md D'
@@ -1215,7 +1194,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: 200 actors 12/12 valid, tail 10/10, 遅延 5.97s->4.49s)"
+  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: 200 actors 12/12 valid, tail 10/10, 遅延 5.97s->4.49s)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: PIR_COMPILE_ENVELOPE_V2
   code_default: '1'
@@ -1223,7 +1202,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: prefill 0.82s->0.13s -84%, 遅延 5.97s->4.49s)"
+  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: prefill 0.82s->0.13s -84%, 遅延 5.97s->4.49s)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: PIR_DAILY_FOCUS_COMPOSER
   code_default: '1'
@@ -1249,8 +1228,8 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: 11-28 判定 = on にしない (日次の要点は裏付けなしの文がほぼ無く誤発火 0/57、未学習の形はどれも線を満たさない)。s27 で FA (NLI 3 択) を学習してから測り直す。Gemma 4 のしきい値
-    0.9466 を台帳の文に流用しない
+  decision: 11-28 判定 = on にしない (日次の要点は裏付けなしの文がほぼ無く誤発火 0/57、未学習の形はどれも線を満たさない)。s27 で FA (NLI 3 択) を学習してから測り直す。Gemma
+    4 のしきい値 0.9466 を台帳の文に流用しない
   doc: docs/claim_support_probe_v2_result.md
   evidence_source: shadow_event:daily_focus_claim_gate_shadow
   judge_cmd: 'manual: docs/claim_support_probe_v2_result.md'
@@ -1300,7 +1279,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "確定済み (WF-1-01c: 計測専用、テスト・教師生成時は 0)"
+  decision: '確定済み (WF-1-01c: 計測専用、テスト・教師生成時は 0)'
   doc: docs/design/workflow_prompt_optimization/03_detail_common_layer_and_wave0.md
 - name: READ_ONLY
   code_default: '0'
@@ -1359,7 +1338,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: plan 6/6, Recall@5/10 66.7%->100%)"
+  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: plan 6/6, Recall@5/10 66.7%->100%)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: SEARCH_RERANK_CHUNKED
   code_default: '1'
@@ -1367,7 +1346,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: HTTP 500 2/6->0/6, Recall@5/10 66.7%->100%)"
+  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: HTTP 500 2/6->0/6, Recall@5/10 66.7%->100%)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: SELECTOR_PROPOSAL_ENVELOPE_V2
   code_default: '1'
@@ -1375,7 +1354,7 @@ flags:
   values: 0|1
   state: final
   decide_by: null
-  decision: "WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: 6/6 成功・30/30 抽出・遅延同等)"
+  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: 6/6 成功・30/30 抽出・遅延同等)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: SEVERITY_AXES_HOURLY
   code_default: '1'
@@ -1417,14 +1396,6 @@ flags:
   decide_by: null
   decision: 確定済み (shadow のイベントを DB に残す)
   doc: CLAUDE.md §7 (11-27)
-- name: SINGLE_ARTICLE_PRIORITY_BODY
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: 'WF-2-11: judgment_classify (>8k, summary fallback 除外) と severity_axes (AXES_FROM_BODY=1 かつ >12k) の長文優先段落抽出と中略注記切替。WF-V05 各 80 件評価後に採否判断'
-  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: SNAPSHOT_WARMUP
   code_default: '1'
   prod_expected: '1'
@@ -1450,12 +1421,13 @@ flags:
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
 - name: SPOTLIGHT_EVENT_DIVERSE_L1
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 'WF-2-04: pir_spotlight の事象集約＋決定論的多様性選抜（必須 5 枠・最大 18 件）＋有界 L1 (16k/1.2k) 要約。WF-V02 48 窓評価後に採否判断'
+  decision: 'WF-2-13 確定 (2026-12-30): WF-V02 層別 16 窓で Opus 盲検 13-3 (81.3%、>30 層 7-1) を確認し既定 1 (final)
+    へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: SPOTLIGHT_NUMBER_CHECK
   code_default: shadow
@@ -1481,7 +1453,8 @@ flags:
   values: 0|shadow|1
   state: final
   decide_by: null
-  decision: 12-26 n21b 以降の記録 15 件中 12 件で再サンプル 2 回・項目増平均 0.8 (埋め草誘発)。1 で確定 (FL-08 8-9。14 日後に pir_spotlight の空行率 <= 50% を確認)
+  decision: 12-26 n21b 以降の記録 15 件中 12 件で再サンプル 2 回・項目増平均 0.8 (埋め草誘発)。1 で確定 (FL-08 8-9。14 日後に pir_spotlight
+    の空行率 <= 50% を確認)
   doc: CLAUDE.md §7 (11-28)
 - name: STANDING_RESERVE
   code_default: ''
@@ -1497,8 +1470,8 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-11'
-  decision: つなぎの関門 (jp_urgent の足が立った記事に「主題の組織自身の被害が確認されているか」を問い、1 で否なら jp_urgent を外して japan_watch へ)。事前登録の線は docs/design/per_org_record.md
-    §8.1 (失う alert・否の適合・効き)。しきい値の項が無い間は argmax の未較正。戻しは SUBJECT_HARM_GATE=0
+  decision: つなぎの関門 (jp_urgent の足が立った記事に「主題の組織自身の被害が確認されているか」を問い、1 で否なら jp_urgent を外して japan_watch へ)。事前登録の線は
+    docs/design/per_org_record.md §8.1 (失う alert・否の適合・効き)。しきい値の項が無い間は argmax の未較正。戻しは SUBJECT_HARM_GATE=0
   doc: docs/design/per_org_record.md
   evidence_source: shadow_event:subject_harm_gate_shadow
   judge_cmd: 'manual: docs/design/per_org_record.md §7'
@@ -1546,7 +1519,8 @@ flags:
   decide_by: '2027-01-18'
   evidence_source: table:generation_inputs
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement_steps.md#IS-05'
-  decision: 'IS-05: 合格した step の要約を文の境界で切り、detect_cluster_claim の題上限を 200 字へ拡大 (event_kind は V15t -2.0pt 不合格のため除外)'
+  decision: 'IS-05: 合格した step の要約を文の境界で切り、detect_cluster_claim の題上限を 200 字へ拡大 (event_kind は V15t -2.0pt
+    不合格のため除外)'
   doc: docs/design/coherence_1227/02_detail/inducement_steps.md
 - name: SUMMARY_TTP_AXIS_FILTER
   code_default: shadow
@@ -1556,7 +1530,7 @@ flags:
   decide_by: '2027-01-18'
   evidence_source: shadow_event:ttp_axis_filter_would_drop
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement_steps.md IS-01'
-  decision: 'IS-01 / V12 合格 (二重盲検 0/40 実悪用誤削除, κ=1.00)。disclosed_only 記事の T1190 を 3 日 shadow 観察後に 1 へ'
+  decision: IS-01 / V12 合格 (二重盲検 0/40 実悪用誤削除, κ=1.00)。disclosed_only 記事の T1190 を 3 日 shadow 観察後に 1 へ
   doc: docs/design/coherence_1227/02_detail/inducement_steps.md
 - name: SYNTHESIS_COMPOSER
   code_default: '1'
@@ -1598,8 +1572,8 @@ flags:
   values: 0|shadow|1
   state: final
   decide_by: null
-  decision: 12-26 定性メモ専用化 (pattern_note / entity_note / japan_note) と n21b_sft 切替後に実測 replaced 11/15→1/15 (n20rd も 4/15→1/15)
-    を確認し本番有効化
+  decision: 12-26 定性メモ専用化 (pattern_note / entity_note / japan_note) と n21b_sft 切替後に実測 replaced 11/15→1/15
+    (n20rd も 4/15→1/15) を確認し本番有効化
   doc: docs/synthesis_overall_assessment.md
 - name: SYNTHESIS_POOL_PER_EVENT
   code_default: '3'
@@ -1633,7 +1607,8 @@ flags:
   decide_by: '2027-01-18'
   evidence_source: 'manual: docs/replay_prereg/v16_title_system.md'
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement_steps.md IS-07'
-  decision: 'IS-07 / V16 合格 (二重盲検 悪化-改善 Claude -2 / Gemini +1 / 一致 0 <= +2, valid 100/100)。via_n 見出し翻訳へ学習時 system 文を送る'
+  decision: IS-07 / V16 合格 (二重盲検 悪化-改善 Claude -2 / Gemini +1 / 一致 0 <= +2, valid 100/100)。via_n 見出し翻訳へ学習時
+    system 文を送る
   doc: docs/design/coherence_1227/02_detail/inducement_steps.md
 - name: TITLE_TRANSLATE_VIA_N
   code_default: all
@@ -1665,8 +1640,8 @@ flags:
   values: 0|shadow|1
   state: shadow
   decide_by: '2027-01-15'
-  decision: '条件を決める: translate_retain_lines_v2 の記録 (12-18 時点 248 件) のうち免除される行の正しさを 40 件 Opus で裁定 (90% 以上で 1)。n20 の翻訳の評価と同時。延長
-    (12-18 台帳 D)'
+  decision: '条件を決める: translate_retain_lines_v2 の記録 (12-18 時点 248 件) のうち免除される行の正しさを 40 件 Opus で裁定 (90%
+    以上で 1)。n20 の翻訳の評価と同時。延長 (12-18 台帳 D)'
   doc: CLAUDE.md §7 (11-18)
   evidence_source: shadow_event:translate_retain_lines_v2
   judge_cmd: 'manual: docs/changelog_flags.md 11-18'
@@ -1692,7 +1667,8 @@ flags:
   values: 0|shadow|1
   state: 'off'
   decide_by: null
-  decision: article_scope と summary を CVE 主題判定に併用。Phase 1 層化評価後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.C)
+  decision: article_scope と summary を CVE 主題判定に併用。Phase 1 層化評価後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md
+    §2.C)
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: WEEKLY_RECAP_COMPOSER
   code_default: '1'

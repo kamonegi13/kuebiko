@@ -63,8 +63,16 @@ class _CapSimLLM(LLMClient):
 
 
 @pytest.mark.asyncio
-async def test_strict_retry_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_strict_retry_enabled_for_digest_deep_dive_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("OUTPUT_CAP_STRICT_RETRY", raising=False)
+    assert output_cap_strict_retry_steps() == frozenset({"digest_deep_dive"})
+
+
+@pytest.mark.asyncio
+async def test_strict_retry_disabled_when_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OUTPUT_CAP_STRICT_RETRY", "off")
     assert output_cap_strict_retry_steps() == frozenset()
     inner = _CapSimLLM([True, False])
     client = ProvenanceClient(inner, Step.DIGEST_DEEP_DIVE)

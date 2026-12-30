@@ -34,8 +34,8 @@ CLUSTER_RECENT_SAFETY_K = 5
 
 
 def detect_cluster_active_titles_enabled() -> bool:
-    """``DETECT_CLUSTER_ACTIVE_TITLES=1`` のときだけクラスタ別絞り込みを有効化 (既定 0)。"""
-    return env.flag(DETECT_CLUSTER_ACTIVE_TITLES_ENV, "0").strip().lower() in _ON_VALUES
+    """``DETECT_CLUSTER_ACTIVE_TITLES=1`` のときクラスタ別絞り込みを有効化 (既定 1)。"""
+    return env.flag(DETECT_CLUSTER_ACTIVE_TITLES_ENV, "1").strip().lower() in _ON_VALUES
 
 
 def _recency_key(sit: SituationKeys) -> str:

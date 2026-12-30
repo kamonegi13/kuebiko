@@ -891,3 +891,28 @@ class TestClusterActiveTitles:
             )
             == active
         )
+
+    @pytest.mark.asyncio
+    async def test_write_one_skips_when_real_skip_reason_accompanies_claim(self) -> None:
+        from src.assessment.detect_decompose import WrittenClaim, _write_one
+
+        async def _dup(_ids: Any) -> WrittenClaim:
+            return WrittenClaim(
+                claim="既存と同一事案の要約文。",
+                domain="cyber_incident",
+                skip_reason="既に追跡中の情勢の1件目と同一の事象。",
+            )
+
+        out = await _write_one(("a1",), _dup, None, enforce_grounding=True)
+        assert out.action == "skip"
+        assert "同一の事象" in out.reason
+
+        async def _placeholder(_ids: Any) -> WrittenClaim:
+            return WrittenClaim(
+                claim="新規インシデントが確認された。",
+                domain="cyber_incident",
+                skip_reason="なし",
+            )
+
+        out2 = await _write_one(("a1",), _placeholder, None, enforce_grounding=False)
+        assert out2.action == "open"

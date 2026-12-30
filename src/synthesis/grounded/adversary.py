@@ -34,8 +34,8 @@ ADVERSARIAL_CHUNK_LIMIT = 20
 
 
 def adversarial_chunk_guard_enabled() -> bool:
-    """``ADVERSARIAL_CHUNK_GUARD=1`` 時のみ 20 件超バッチを安全チャンク化する (既定 0)。"""
-    return env.flag(ADVERSARIAL_CHUNK_GUARD_ENV, "0").strip().lower() in _ON_VALUES
+    """``ADVERSARIAL_CHUNK_GUARD=1`` 時 20 件超バッチを安全チャンク化する (既定 1)。"""
+    return env.flag(ADVERSARIAL_CHUNK_GUARD_ENV, "1").strip().lower() in _ON_VALUES
 
 
 def _primary_actor(

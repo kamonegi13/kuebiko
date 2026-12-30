@@ -306,6 +306,13 @@ def writer_call_limit(max_claims: int, wasted: int) -> int:
     return max_claims + min(wasted, WRITER_CAP_REFILL_MAX)
 
 
+_EMPTY_SKIP_MARKERS = frozenset({"", "なし", "該当なし", "none", "null", "n/a", "-"})
+
+
+def _has_real_skip_reason(reason: str) -> bool:
+    return reason.strip().lower() not in _EMPTY_SKIP_MARKERS
+
+
 async def _write_one(
     ids: tuple[str, ...],
     write_claim: WriteFn,
@@ -318,7 +325,7 @@ async def _write_one(
     except Exception as e:  # noqa: BLE001 — 書けない塊は開設しない (次の run へ)
         _log.warning("detect_decompose_write_failed", error=type(e).__name__)
         return ClusterOutcome(cluster=ids, action="skip", reason="claim の生成に失敗")
-    if res is None or not res.claim.strip():
+    if res is None or not res.claim.strip() or _has_real_skip_reason(res.skip_reason):
         reason = res.skip_reason.strip() if res is not None else "claim なし"
         return ClusterOutcome(cluster=ids, action="skip", reason=reason or "claim なし")
     domain = res.domain.strip()

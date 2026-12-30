@@ -42,8 +42,8 @@ _ON_VALUES = frozenset({"1", "true", "yes", "on"})
 
 
 def detect_claim_step_fix_enabled() -> bool:
-    """``DETECT_CLAIM_STEP_FIX=1`` 時のみ decompose LLM へ ``Step.DETECT_CLAIM_WRITE`` を付与。"""
-    return env.flag(DETECT_CLAIM_STEP_FIX_ENV, "0").strip().lower() in _ON_VALUES
+    """``DETECT_CLAIM_STEP_FIX=1`` 時 ``Step.DETECT_CLAIM_WRITE`` を付与 (既定 1)。"""
+    return env.flag(DETECT_CLAIM_STEP_FIX_ENV, "1").strip().lower() in _ON_VALUES
 
 
 @dataclass(frozen=True)

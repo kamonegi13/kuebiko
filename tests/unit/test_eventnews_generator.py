@@ -80,8 +80,11 @@ class TestSelectMembers:
 
         assert [m.article_id for m in selected] == ["a2", "a1"]
 
-    def test_members_over_cap_keeps_first_reports_and_newest(self) -> None:
-        """第一報 2 件 + 最新の続報で埋める (常時 ON)。"""
+    def test_members_over_cap_keeps_first_reports_and_newest(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """従来経路 (EVENTNEWS_COVERAGE_SELECT=0): 第一報 2 件 + 最新の続報で埋める。"""
+        monkeypatch.setenv("EVENTNEWS_COVERAGE_SELECT", "0")
         n = PROMPT_MEMBER_CAP + 5
         members = [_member(f"a{i}", anchor_offset_hours=i) for i in range(n)]
 

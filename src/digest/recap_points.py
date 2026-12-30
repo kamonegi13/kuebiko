@@ -42,8 +42,8 @@ CAP_GUARD_PROMPT_NOTE = (
 
 
 def digest_deep_dive_cap_guard_enabled() -> bool:
-    """``DIGEST_DEEP_DIVE_CAP_GUARD=1`` 時のみ 12k hit_cap 防止ガードを有効化 (既定 0)。"""
-    return env.flag(DIGEST_DEEP_DIVE_CAP_GUARD_ENV, "0").strip().lower() in _ON_VALUES
+    """``DIGEST_DEEP_DIVE_CAP_GUARD=1`` 時 12k hit_cap 防止ガードを有効化 (既定 1)。"""
+    return env.flag(DIGEST_DEEP_DIVE_CAP_GUARD_ENV, "1").strip().lower() in _ON_VALUES
 
 
 class _AllRequired(BaseModel):

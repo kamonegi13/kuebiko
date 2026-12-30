@@ -106,15 +106,22 @@ class _LLM:
         self.calls: list[tuple[str, type]] = []
 
     async def generate_structured(self, *, prompt: str, schema: type, **_kw: Any) -> Any:
+        from src.digest.recap_points import GuardedRecapPointsOutput
+
         self.calls.append((prompt, schema))
-        if schema is RecapPointsOutput:
-            return RecapPointsOutput(
-                sections=[
-                    RecapPointSection(
-                        heading="節",
-                        points=[RecapPoint(text="あ" * 450, article_ids=["a1", "a2"])],
-                    )
-                ]
+        if schema in (RecapPointsOutput, GuardedRecapPointsOutput):
+            return schema.model_validate(
+                {
+                    "sections": [
+                        {
+                            "heading": "節",
+                            "points": [
+                                {"text": "あ" * 300, "article_ids": ["a1", "a2"]},
+                                {"text": "い" * 300, "article_ids": ["a1", "a2"]},
+                            ],
+                        }
+                    ]
+                }
             )
         from src.digest.recap_render import RecapSection
 
@@ -136,9 +143,11 @@ async def _run(llm: _LLM, template: str = "digest/weekly_recap.j2") -> str:
 
 @pytest.mark.asyncio
 async def test_on_uses_points_and_code_renders() -> None:
+    from src.digest.recap_points import GuardedRecapPointsOutput
+
     llm = _LLM()
     md = await _run(llm)
-    assert [s for _, s in llm.calls] == [RecapPointsOutput]
+    assert [s for _, s in llm.calls] == [GuardedRecapPointsOutput]
     assert '"points"' in llm.calls[0][0]
     assert "## 📌 節" in md and "https://kuebiko.example/a2" in md
 
@@ -190,8 +199,12 @@ def test_repetition_detection_helpers() -> None:
 
 
 @pytest.mark.asyncio
-async def test_point_sections_retries_on_article_id_loop_with_higher_temp() -> None:
+async def test_point_sections_retries_on_article_id_loop_with_higher_temp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from src.digest import llm_digest
+
+    monkeypatch.setenv("DIGEST_DEEP_DIVE_CAP_GUARD", "0")
 
     bad = RecapPointsOutput(
         sections=[
@@ -267,9 +280,13 @@ async def test_point_sections_retries_once_on_structured_output_error() -> None:
 
 
 @pytest.mark.asyncio
-async def test_point_sections_keeps_first_output_if_rep_retry_errors() -> None:
+async def test_point_sections_keeps_first_output_if_rep_retry_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from src.digest import llm_digest
     from src.tools.llm_client import LLMStructuredOutputError
+
+    monkeypatch.setenv("DIGEST_DEEP_DIVE_CAP_GUARD", "0")
 
     bad = RecapPointsOutput(
         sections=[

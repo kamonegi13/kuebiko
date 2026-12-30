@@ -212,11 +212,19 @@ class TestGenerateDigestCoverage:
         assert "https://kuebiko.example/a1" in md
 
 
-def test_summary_budget_is_fixed_across_selection_count() -> None:
-    """選定を 20 → 40 件にしても要約の総量 (= 入力) を増やさない (2026-09-27)。"""
+def test_summary_budget_is_fixed_across_selection_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DEEP_DIVE_BUDGET_V2 (既定 1 = 24k) と従来 0 (= 12k) の要約総量・上下限を確認。"""
     from src.digest.llm_digest import _summary_chars_per_item
 
+    monkeypatch.delenv("DEEP_DIVE_BUDGET_V2", raising=False)
     assert _summary_chars_per_item(20) == 600
-    assert _summary_chars_per_item(40) == 300
+    assert _summary_chars_per_item(40) == 600  # 24k / 40 = 600
+    assert _summary_chars_per_item(60) == 400  # 24k / 60 = 400
     assert _summary_chars_per_item(5) == 600  # 少ないときは 1 件の上限で頭打ち
-    assert _summary_chars_per_item(100) == 200  # 多すぎても下限は守る
+    assert _summary_chars_per_item(200) == 200  # 多すぎても下限は守る
+
+    monkeypatch.setenv("DEEP_DIVE_BUDGET_V2", "0")
+    assert _summary_chars_per_item(40) == 300  # 従来 12k / 40 = 300
+    assert _summary_chars_per_item(100) == 200

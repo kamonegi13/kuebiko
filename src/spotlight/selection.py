@@ -38,8 +38,8 @@ _IMP_RANK: dict[str, int] = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 
 
 def spotlight_event_diverse_l1_enabled() -> bool:
-    """``SPOTLIGHT_EVENT_DIVERSE_L1=1`` のときだけ事象集約＋多様性選抜＋有界 L1 を有効化。"""
-    return env.flag(SPOTLIGHT_EVENT_DIVERSE_L1_ENV, "0").strip().lower() in _ON_VALUES
+    """``SPOTLIGHT_EVENT_DIVERSE_L1=1`` のとき事象集約＋多様性選抜＋有界 L1 を有効化 (既定 1)。"""
+    return env.flag(SPOTLIGHT_EVENT_DIVERSE_L1_ENV, "1").strip().lower() in _ON_VALUES
 
 
 @dataclass(frozen=True)

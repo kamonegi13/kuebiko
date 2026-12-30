@@ -37,8 +37,8 @@ _IMPLICATION_MAX_CHARS = 400
 
 
 def ach_implication_sentence_cut_enabled() -> bool:
-    """``ACH_IMPLICATION_SENTENCE_CUT=1`` 時のみ implication を文末境界で切る (既定 0)。"""
-    return env.flag(ACH_IMPLICATION_SENTENCE_CUT_ENV, "0").strip().lower() in _ON_VALUES
+    """``ACH_IMPLICATION_SENTENCE_CUT=1`` 時 implication を文末境界で切る (既定 1)。"""
+    return env.flag(ACH_IMPLICATION_SENTENCE_CUT_ENV, "1").strip().lower() in _ON_VALUES
 
 
 def _trim_implication(text: str) -> str:

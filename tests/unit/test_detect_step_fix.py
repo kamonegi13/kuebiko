@@ -70,12 +70,12 @@ def _make_ctx(llm: LLMClient) -> DetectContext:
 
 
 @pytest.mark.asyncio
-async def test_detect_claim_step_fix_default_off_keeps_legacy_unprefixed(
+async def test_detect_claim_step_fix_off_keeps_legacy_unprefixed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from src.tools.model_tiers import Step
 
-    monkeypatch.delenv("DETECT_CLAIM_STEP_FIX", raising=False)
+    monkeypatch.setenv("DETECT_CLAIM_STEP_FIX", "0")
     assert detect_claim_step_fix_enabled() is False
     raw = _DummyLLM(model="kuebiko-sft:s27det28c")
     wrapped = TaskPrefixClient(raw, Step.SYNTHESIS_DETECT)
@@ -87,12 +87,12 @@ async def test_detect_claim_step_fix_default_off_keeps_legacy_unprefixed(
 
 
 @pytest.mark.asyncio
-async def test_detect_claim_step_fix_on_switches_to_detect_claim_prefix(
+async def test_detect_claim_step_fix_default_on_switches_to_detect_claim_prefix(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from src.tools.model_tiers import Step
 
-    monkeypatch.setenv("DETECT_CLAIM_STEP_FIX", "1")
+    monkeypatch.delenv("DETECT_CLAIM_STEP_FIX", raising=False)
     assert detect_claim_step_fix_enabled() is True
     raw = _DummyLLM(model="kuebiko-sft:s27det28c")
     wrapped = TaskPrefixClient(raw, Step.SYNTHESIS_DETECT)
