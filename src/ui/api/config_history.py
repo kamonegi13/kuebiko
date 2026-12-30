@@ -55,9 +55,15 @@ _KNOWN_KEYS: dict[str, str] = {
 
 def _register_block_prompt_keys() -> None:
     from src.prompts.registry import all_specs
+    from src.prompts.v2_policy import DB_ENVELOPE_SPECS
 
     for spec in all_specs():
         _KNOWN_KEYS.setdefault(spec.config_key, f"プロンプト編集層 ({spec.title})")
+    for env_spec in DB_ENVELOPE_SPECS:
+        if env_spec.policy_config_key:
+            _KNOWN_KEYS.setdefault(
+                env_spec.policy_config_key, f"プロンプト編集層 v2 ({env_spec.prompt_id})"
+            )
 
 
 _register_block_prompt_keys()

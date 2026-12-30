@@ -140,6 +140,9 @@ _DYNAMIC_SAVE_CONFIG_CALLERS: dict[str, str] = {
     "src/storage/config_store.py": "seed_config_if_absent の汎用ラッパ",
     "src/ui/api/config_history.py": "revert_config 自身 (_require_known_key で検査済み)",
     "src/ui/api/prompt_blocks.py": "PromptSpec.config_key (_register_block_prompt_keys が全登録)",
+    "src/prompts/v2_policy.py": (
+        "EnvelopeSpec.policy_config_key (_register_block_prompt_keys が全登録)"
+    ),
     "src/sources/source_store.py": "config_key_for(transport) (feeds/watchers/scrapers を登録済み)",
 }
 
