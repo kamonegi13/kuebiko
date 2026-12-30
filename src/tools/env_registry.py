@@ -171,6 +171,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "RECAP_EVENT_DATE_NULL",
         "RECAP_IDENTIFIER_CHECK",
         "RECENT_MERGE_SAMPLE_DIR",
+        "RELEASE_MANIFEST_FORCE_V1",
         "REPROCESS_BODY_GATE",
         "RUN_LOGS_RETENTION_DAYS",
         "SEARCH_ENVELOPE_V2",

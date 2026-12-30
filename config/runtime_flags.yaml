@@ -1329,6 +1329,14 @@ flags:
   judge_cmd: uv run python scripts/read_content_gate_hits.py --check recap_identifier
   decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13 (AN-13 G2)
   doc: docs/design/coherence_1227/02_detail/analysis.md
+- name: RELEASE_MANIFEST_FORCE_V1
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-3-00c: release_manifest の最上位緊急キルスイッチ（1 で強制的に v1 manifest へフォールバック。WF-3-10a1 の v1 退役時に撤去）'
+  doc: docs/design/workflow_prompt_optimization/02b_scope_matrix_and_system_interfaces.md
 - name: REPROCESS_BODY_GATE
   code_default: '1'
   prod_expected: '1'
