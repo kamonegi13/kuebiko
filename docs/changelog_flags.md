@@ -279,3 +279,4 @@
   | (12-30) `SINGLE_ARTICLE_PRIORITY_BODY` (既定 0) を追加 (WF-2-11: `judgment_classify` (>8k・summary fallback 除外) と `severity_axes` (>12k・中略注記切替) の優先段落抽出。`WF-V05` 各 80 件評価後に採否確定) | `.env` に `SINGLE_ARTICLE_PRIORITY_BODY=0` |
   | (12-30) `ACH_IMPLICATION_SENTENCE_CUT` (既定 0) を追加 (WF-2-09b: `passes.py` の `implication` 400 字上限を文末境界カットへ切替。`WF-V04` 評価後に採否確定) | `.env` に `ACH_IMPLICATION_SENTENCE_CUT=0` |
   | (12-30) `ADVERSARIAL_CHUNK_GUARD` (既定 0) を追加 (WF-2-09c: `adversarial_review` の 20 件超バッチを `salience` 上位 20 件＋残余アクター同群チャンクへ分割。`WF-V04` 評価後に採否確定) | `.env` に `ADVERSARIAL_CHUNK_GUARD=0` |
+  | (12-30) `DIGEST_DEEP_DIVE_CAP_GUARD` (既定 0) を追加 (WF-2-08a: `digest_deep_dive` 12k `hit_cap` 対策として `GuardedRecapPointsOutput` 制約＋重複除去＋注記を追加。12 週再生 `hit_cap=0` 確認後に採否確定) | `.env` に `DIGEST_DEEP_DIVE_CAP_GUARD=0` |

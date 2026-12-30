@@ -45,6 +45,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "DETECT_ML_UNION",
         "DETECT_NEW_COMPOSER",
         "DETECT_NONCLAIM_GATE",
+        "DIGEST_DEEP_DIVE_CAP_GUARD",
         "DISCREPANCY_WINDOW_EXCERPT",
         "DNS_ERROR_SPLIT",
         "EMBEDDING_BACKFILL",

@@ -341,6 +341,14 @@ flags:
   decide_by: null
   decision: 'WF-2-01: discrepancy_check の先頭 1,800 字を維持しつつ 1,800 字以降の差異候補周辺窓（最大 3 窓・計 3,600 字）を追加し、shown_excerpt 辞書で照合整合する。WF-V03 評価後に採否判断'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
+- name: DIGEST_DEEP_DIVE_CAP_GUARD
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-08a: digest_deep_dive 12k hit_cap 暴走（過密要点・article_id 反復）を GuardedRecapPointsOutput 制約＋注記で抑制。12 週再生 hit_cap=0 確認後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DNS_ERROR_SPLIT
   code_default: '1'
   prod_expected: '1'

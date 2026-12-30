@@ -19,14 +19,18 @@ from src.config_loader import load_app_config
 from src.digest.db_filter import DigestCandidate
 from src.digest.point_grounding import PointSource, ground_points
 from src.digest.recap_points import (
+    CAP_GUARD_PROMPT_NOTE,
     TEMPLATE_V2,
     TEMPLATE_V3,
+    GuardedRecapPointsOutput,
     RecapPointsOutput,
+    digest_deep_dive_cap_guard_enabled,
     dropped_points,
     has_point_repetition,
     repeated_article_id_points,
     repetition_rank,
     to_recap,
+    to_recap_points,
 )
 from src.digest.recap_render import (
     RecapOutput,
@@ -370,17 +374,32 @@ async def _generate_point_sections(
     """n20 T5: 要点の構造 (v3) を書かせ、旧の形へ写す (反復・構造崩れは温度 +0.2 で 1 回再試行)。"""
     from src.tools.provenance import prompt_scope
 
+    cap_guard = digest_deep_dive_cap_guard_enabled()
+    effective_prompt = prompt + CAP_GUARD_PROMPT_NOTE if cap_guard else prompt
+
+    async def _gen_points(temp: float) -> RecapPointsOutput:
+        if cap_guard:
+            raw = await llm.generate_structured(
+                prompt=effective_prompt,
+                schema=GuardedRecapPointsOutput,
+                temperature=temp,
+                max_tokens=max_tokens,
+                think=think,
+            )
+            return to_recap_points(raw)
+        return await llm.generate_structured(
+            prompt=effective_prompt,
+            schema=RecapPointsOutput,
+            temperature=temp,
+            max_tokens=max_tokens,
+            think=think,
+        )
+
     points: RecapPointsOutput | None = None
     first_error: LLMStructuredOutputError | None = None
     try:
         with prompt_scope(template_name, "weekly_recap_rubric"):
-            points = await llm.generate_structured(
-                prompt=prompt,
-                schema=RecapPointsOutput,
-                temperature=DIGEST_TEMPERATURE,
-                max_tokens=max_tokens,
-                think=think,
-            )
+            points = await _gen_points(DIGEST_TEMPERATURE)
     except LLMStructuredOutputError as e:
         first_error = e
         _log.warning("digest_recap_structured_retry", reason="first_attempt_failed")
@@ -393,12 +412,8 @@ async def _generate_point_sections(
             )
         try:
             with prompt_scope(template_name, "weekly_recap_rubric"):
-                retry_points: RecapPointsOutput = await llm.generate_structured(
-                    prompt=prompt,
-                    schema=RecapPointsOutput,
-                    temperature=DIGEST_TEMPERATURE + RETRY_TEMPERATURE_DELTA,
-                    max_tokens=max_tokens,
-                    think=think,
+                retry_points: RecapPointsOutput = await _gen_points(
+                    DIGEST_TEMPERATURE + RETRY_TEMPERATURE_DELTA
                 )
         except LLMStructuredOutputError:
             if points is None:

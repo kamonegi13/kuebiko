@@ -20,6 +20,7 @@ from pydantic_core import CoreSchema
 
 from src.digest.recap_render import SECTION_ARTICLES_MAX, SECTIONS_MAX, RecapOutput, RecapSection
 from src.pipeline.summary_repetition import SENTENCE_REPEAT_MIN
+from src.tools import env
 from src.tools.llm_schema import require_all_properties
 
 #: 旗が効くのは深掘り (weekly_recap) だけ — 他のテンプレートが来たら旧の経路のまま
@@ -27,6 +28,22 @@ TEMPLATE_V2 = "digest/weekly_recap.j2"
 TEMPLATE_V3 = "digest/weekly_recap_v3.j2"
 POINTS_MAX = 8
 HEADING_MAX_CHARS = 40  # 学習の関門 (DEEP_DIVE_HEADING_MAX) と同じ
+
+DIGEST_DEEP_DIVE_CAP_GUARD_ENV = "DIGEST_DEEP_DIVE_CAP_GUARD"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
+GUARDED_POINTS_MAX = 6
+GUARDED_POINT_TEXT_MAX_CHARS = 400
+GUARDED_POINT_ARTICLES_MAX = 12
+GUARDED_HEADING_MAX_CHARS = 60
+CAP_GUARD_PROMPT_NOTE = (
+    "\n\n※出力上限保護: 各要点の text は 1〜2 文 (250 字目安・最大 400 字)、"
+    "1 要点の article_ids は重複なしで最大 12 件、各主題の要点は最大 6 件に収めてください。"
+)
+
+
+def digest_deep_dive_cap_guard_enabled() -> bool:
+    """``DIGEST_DEEP_DIVE_CAP_GUARD=1`` 時のみ 12k hit_cap 防止ガードを有効化 (既定 0)。"""
+    return env.flag(DIGEST_DEEP_DIVE_CAP_GUARD_ENV, "0").strip().lower() in _ON_VALUES
 
 
 class _AllRequired(BaseModel):
@@ -59,6 +76,50 @@ class RecapPointsOutput(_AllRequired):
     model_config = ConfigDict(extra="ignore")
     sections: list[RecapPointSection] = Field(
         default_factory=list, json_schema_extra={"maxItems": SECTIONS_MAX}
+    )
+
+
+class GuardedRecapPoint(_AllRequired):
+    """WF-2-08a: 12k hit_cap 暴走（過密要点・article_id 反復ループ）をスキーマ制約で抑制。"""
+
+    model_config = ConfigDict(extra="ignore")
+    text: str = Field(default="", max_length=GUARDED_POINT_TEXT_MAX_CHARS)
+    article_ids: list[str] = Field(
+        default_factory=list, json_schema_extra={"maxItems": GUARDED_POINT_ARTICLES_MAX}
+    )
+
+
+class GuardedRecapPointSection(_AllRequired):
+    model_config = ConfigDict(extra="ignore")
+    heading: str = Field(default="", max_length=GUARDED_HEADING_MAX_CHARS)
+    points: list[GuardedRecapPoint] = Field(
+        default_factory=list, json_schema_extra={"maxItems": GUARDED_POINTS_MAX}
+    )
+
+
+class GuardedRecapPointsOutput(_AllRequired):
+    model_config = ConfigDict(extra="ignore")
+    sections: list[GuardedRecapPointSection] = Field(
+        default_factory=list, json_schema_extra={"maxItems": SECTIONS_MAX}
+    )
+
+
+def to_recap_points(guarded: GuardedRecapPointsOutput) -> RecapPointsOutput:
+    """GuardedRecapPointsOutput を既存下流互換の RecapPointsOutput へ正規化変換する。"""
+    return RecapPointsOutput(
+        sections=[
+            RecapPointSection(
+                heading=sec.heading,
+                points=[
+                    RecapPoint(
+                        text=p.text,
+                        article_ids=list(dict.fromkeys(a for a in p.article_ids if a)),
+                    )
+                    for p in sec.points
+                ],
+            )
+            for sec in guarded.sections
+        ]
     )
 
 
