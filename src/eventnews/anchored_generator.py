@@ -58,9 +58,12 @@ async def _call(
     prompt: str,
     schema: type[fact_anchor.AnchoredEventNewsDraft] = fact_anchor.AnchoredEventNewsDraft,
 ) -> fact_anchor.AnchoredEventNewsDraft:
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
-    with prompt_scope("eventnews/refine_v7.j2"):
+    with (
+        prompt_scope("eventnews/refine_v7.j2"),
+        budget_scope(measure_prompt_budget("event_news", len(prompt))),
+    ):
         out: fact_anchor.AnchoredEventNewsDraft = await llm.generate_structured(
             prompt=prompt,
             schema=schema,
@@ -161,10 +164,13 @@ async def _generate_v8_draft(
     selected: Sequence[MemberArticle] = (),
 ) -> EventNewsDraft:
     """eventnews-v8 (EventNewsDraftV8 + v8_gate) で生成し、硬い違反の行を落とす。"""
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
     members = v8_gate.prompt_members(prompt)
-    with prompt_scope("eventnews/refine_v8.j2"):
+    with (
+        prompt_scope("eventnews/refine_v8.j2"),
+        budget_scope(measure_prompt_budget("event_news", len(prompt))),
+    ):
         raw: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
             prompt=prompt,
             schema=v8_rows.EventNewsDraftV8,
@@ -177,7 +183,10 @@ async def _generate_v8_draft(
     repeated = repeated_field_counts(raw)
     retried = False
     if hedge_where or repeated:
-        with prompt_scope("eventnews/refine_v8.j2"):
+        with (
+            prompt_scope("eventnews/refine_v8.j2"),
+            budget_scope(measure_prompt_budget("event_news", len(prompt))),
+        ):
             again: v8_rows.EventNewsDraftV8 = await llm.generate_structured(
                 prompt=prompt + "\n\n" + _retry_hint(hedge_where, repeated),
                 schema=v8_rows.EventNewsDraftV8,
@@ -222,9 +231,12 @@ async def _call_v9_slim(
     *,
     temperature: float,
 ) -> v8_rows.EventNewsDraftV9Slim:
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
-    with prompt_scope("eventnews/refine_v9_slim.j2"):
+    with (
+        prompt_scope("eventnews/refine_v9_slim.j2"),
+        budget_scope(measure_prompt_budget("event_news", len(prompt))),
+    ):
         raw_base: v8_rows.EventNewsDraftV9Slim = await llm.generate_structured(
             prompt=prompt,
             schema=v8_rows.EventNewsDraftV9Slim,

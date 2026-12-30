@@ -205,11 +205,23 @@ async def generate_digest(
         max_tokens=max_tokens,
     )
 
-    from src.tools.provenance import capture_sent, prompt_scope
+    from src.tools.provenance import (
+        budget_scope,
+        capture_sent,
+        measure_prompt_budget,
+        prompt_scope,
+    )
 
     with capture_sent() as sent:
         try:
-            with prompt_scope(template_name, "weekly_recap_rubric"):
+            with (
+                prompt_scope(template_name, "weekly_recap_rubric"),
+                budget_scope(
+                    measure_prompt_budget(
+                        "digest_deep_dive", len(prompt), total_items=len(candidates)
+                    )
+                ),
+            ):
                 out = await _sections(
                     llm,
                     prompt,

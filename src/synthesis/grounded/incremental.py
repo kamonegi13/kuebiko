@@ -36,7 +36,7 @@ from src.synthesis.grounded.passes import (
     norm_claim_type,
 )
 from src.tools.llm_client import LLMClient
-from src.tools.provenance import prompt_scope
+from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 from src.tools.text_budget import cut_at_sentence
 
 _log = get_logger(__name__)
@@ -192,7 +192,12 @@ async def incremental_ground_and_score(
     # max_attempts=1: 増分 ACH は 1 呼出が数百秒級で、切断 JSON の同条件リトライは
     # 時間だけ倍加する (2026-07-04 実測: 800s×2 で pipeline timeout)。失敗した Situation は
     # skip され翌 run の新着で再評価される (台帳設計の回復可能性) — リトライより skip が正。
-    with prompt_scope("synthesis/ground_incremental.j2", "ground_incremental_rubric"):
+    with (
+        prompt_scope("synthesis/ground_incremental.j2", "ground_incremental_rubric"),
+        budget_scope(
+            measure_prompt_budget("synthesis_analysis", len(prompt), total_items=len(sources))
+        ),
+    ):
         a = await llm.generate_structured(
             prompt,
             _WireIncremental,

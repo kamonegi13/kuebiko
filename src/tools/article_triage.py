@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from src.logging_config import get_logger
 from src.tools.article_model import Article
 from src.tools.llm_client import LLMClient
-from src.tools.provenance import prompt_scope
+from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 from src.tools.reason_trim import TRIAGE_REASON_MAX, trim_reason, trim_reason_logged
 
 # Phase 5I: _strip_html を src/tools/text_utils.py に集約 (main.py と統合)
@@ -94,7 +94,10 @@ class ArticleTriage:
         prompt = self._build_prompt(article)
         rubric_key = "triage_rubric" if self.prompt_path == "pir" else None
         try:
-            with prompt_scope("inline:article_triage", rubric_key):
+            with (
+                prompt_scope("inline:article_triage", rubric_key),
+                budget_scope(measure_prompt_budget("triage", len(prompt))),
+            ):
                 return await self._llm.generate_structured(
                     prompt,
                     schema=TriageDecision,
@@ -123,7 +126,10 @@ class ArticleTriage:
         """
         prompt = self._build_prompt_flat(article)
         try:
-            with prompt_scope("inline:article_triage_flat"):
+            with (
+                prompt_scope("inline:article_triage_flat"),
+                budget_scope(measure_prompt_budget("triage", len(prompt))),
+            ):
                 return await self._llm.generate_structured(
                     prompt,
                     schema=TriageDecision,

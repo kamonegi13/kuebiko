@@ -268,9 +268,12 @@ def build_stage_prompt(stage: str, *, chosen: Sequence[dict[str, Any]] = (), **c
 
 
 async def _call(llm: LLMClient, prompt: str, schema: type[BaseModel]) -> Any:
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
-    with prompt_scope(TEMPLATE):
+    with (
+        prompt_scope(TEMPLATE),
+        budget_scope(measure_prompt_budget("pir_spotlight", len(prompt))),
+    ):
         return await llm.generate_structured(
             prompt=prompt,
             schema=schema,

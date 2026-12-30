@@ -173,6 +173,31 @@ def current_budget() -> InputBudget | None:
     return _BUDGET_VAR.get()
 
 
+def measure_prompt_budget(
+    step: str,
+    emitted_chars: int,
+    *,
+    total_items: int = 1,
+    included_items: int | None = None,
+    original_chars: int | None = None,
+    truncated_items: int = 0,
+) -> InputBudget:
+    """既存ステップの計測接続用に InputBudget を構築する純ヘルパ (WF-1-05a)。"""
+    from src.tools.text_budget import InputBudget
+
+    inc = total_items if included_items is None else included_items
+    orig = emitted_chars if original_chars is None else original_chars
+    return InputBudget(
+        step=step,
+        total_items=total_items,
+        included_items=inc,
+        omitted_items=max(0, total_items - inc),
+        original_chars=orig,
+        emitted_chars=emitted_chars,
+        truncated_items=truncated_items,
+    )
+
+
 def current_prompt_ref() -> str | None:
     """現在の prompt_scope の ref (スコープ外なら None)。"""
     return _REF_VAR.get()

@@ -446,13 +446,17 @@ async def _generate_llm_summary(
     prompt = v6_prompt if v6_prompt is not None else _build_prompt(pir, matches)
     max_tokens = focus_v6.MAX_TOKENS if v6_prompt is not None else _LLM_MAX_TOKENS
     product_id = f"{pir.id}:{datetime.now(ZoneInfo('Asia/Tokyo')).date().isoformat()}"
-    from src.tools.provenance import capture_sent, prompt_scope
+    from src.tools.provenance import budget_scope, capture_sent, measure_prompt_budget, prompt_scope
 
+    _b = measure_prompt_budget("pir_daily_focus", len(prompt), total_items=len(matches))
     with capture_sent() as sent:
         try:
             for attempt in range(1, _FIDELITY_GATE_MAX_ATTEMPTS + 1):
                 try:
-                    with prompt_scope("digest/pir_daily_focus.j2", "pir_daily_focus_rubric"):
+                    with (
+                        prompt_scope("digest/pir_daily_focus.j2", "pir_daily_focus_rubric"),
+                        budget_scope(_b),
+                    ):
                         response = await llm.generate(
                             prompt=prompt,
                             temperature=_LLM_TEMPERATURE,

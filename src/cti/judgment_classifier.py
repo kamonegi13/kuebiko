@@ -390,10 +390,15 @@ async def classify_judgment(
     prompt = build_judgment_prompt(
         title=title, category=category, body=_body, published=published, candidates=candidates
     )
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
     try:
-        with prompt_scope("inline:judgment_classifier", "judgment_rubric"):
+        with (
+            prompt_scope("inline:judgment_classifier", "judgment_rubric"),
+            budget_scope(
+                measure_prompt_budget("judgment_classify", len(prompt), original_chars=len(_body))
+            ),
+        ):
             out = await llm.generate_structured(
                 prompt, schema=JudgmentOut, max_tokens=1024, think=False
             )

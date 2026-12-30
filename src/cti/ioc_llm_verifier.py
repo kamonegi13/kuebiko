@@ -152,10 +152,15 @@ async def _verify_batch(
     LLM 失敗時は空集合 (= その batch は全 keep) で graceful degradation。
     """
     prompt = _build_prompt(targets)
-    from src.tools.provenance import prompt_scope
+    from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
     try:
-        with prompt_scope("inline:ioc_llm_verifier", "ioc_llm_verifier_rubric"):
+        with (
+            prompt_scope("inline:ioc_llm_verifier", "ioc_llm_verifier_rubric"),
+            budget_scope(
+                measure_prompt_budget("ioc_llm_verify", len(prompt), total_items=len(targets))
+            ),
+        ):
             output = await llm.generate_structured(
                 prompt,
                 schema=IocVerifyOutput,

@@ -17,7 +17,7 @@ from src.pipeline.summary_runaway import repair, runaway_reasons
 from src.tools.llm_client import DEFAULT_TEMPERATURE, LLMClient, LLMStructuredOutputError
 from src.tools.llm_truncation import watch_truncation
 from src.tools.model_registry import summary_caps_for
-from src.tools.provenance import prompt_scope
+from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
 _log = get_logger(__name__)
 
@@ -135,7 +135,10 @@ async def summarize_article(
     ws_chars = 0
     retried_in_step3 = False
 
-    with prompt_scope(SUMMARIZER_TEMPLATE, SUMMARIZER_RUBRIC_KEY):
+    with (
+        prompt_scope(SUMMARIZER_TEMPLATE, SUMMARIZER_RUBRIC_KEY),
+        budget_scope(measure_prompt_budget("article_summary", len(prompt))),
+    ):
         with watch_truncation() as probe1:
             attempts += 1
             first: SummaryOutput = await llm.generate_structured(
