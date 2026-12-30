@@ -16,6 +16,8 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "AXES_LOW_JP_BREACH",
         "BODY_PURGE_DAYS",
         "BOT_UA_NEUTRAL",
+        "CHAT_ENVELOPE_V2",
+        "CHAT_TOOL_JSON_CLIP",
         "CI_POSTURE_SIGNAL_V2",
         "CLAIM_SUPPORT_PROBE",
         "CLAUDECODE_EFFORT",

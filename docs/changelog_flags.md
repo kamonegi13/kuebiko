@@ -266,3 +266,4 @@
   | (12-28) `SUMMARY_TRIM_BOUNDARY=llm_digest,deep_dive_select,pair,detect_cluster_claim` 導入 (IS-05、V15 決定論合格分のみ文末切り + `prompts/synthesis/` 題上限 200 字化。`event_kind` は V15t -2.0pt 不合格のため除外、`decide_by: 2027-01-18`) | `SUMMARY_TRIM_BOUNDARY=none` |
   | (12-28) `LEDGER_SEED_E2` を `final` 確定 (FL-01: s27 記録 235 件を Opus 2 回独立裁定、`kept_other_wilson_upper=0.1966 <= 0.25`・`same_event_loss=0.0% [0/67] <= 5%` で合格) | `.env` に `LEDGER_SEED_E2=0` |
   | (12-30) `PROMPT_BUDGET_LOG` (既定 1、テスト・教師生成では 0) を導入 (WF-1-01c: `prompt_budget_log` への入力予算・出力切断ログ記録と `call_id` 伝播。計測専用で LLM 挙動不変) | `.env` に `PROMPT_BUDGET_LOG=0` |
+  | (12-30) `CHAT_ENVELOPE_V2` / `CHAT_TOOL_JSON_CLIP` (既定 0) を追加 (WF-0b-01: `assistant_chat` の plan/answer 5-Slot 化および valid JSON クリップ。2027-01-01+ の `WF-V00` 評価後に有効化判断) | `.env` に `0` を設定 |
