@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import yaml
 
@@ -240,3 +240,31 @@ def render_fact_card_for_mentions(
         max_entities=max_entities,
         max_chars=max_chars,
     )
+
+
+def attach_fact_card(
+    prompt: str,
+    card: str,
+    *,
+    placement: Literal["suffix", "inline"] = "suffix",
+    inline_anchor: str | None = None,
+) -> str:
+    """本番・教師共用の KB 事実カード配置ヘルパ (WF-1-04 / H-7: prefix 配置を禁止)。
+
+    - ``placement="suffix"``: ``prompt`` の末尾へ配置する。
+    - ``placement="inline"``: ``inline_anchor`` (既定 ``<!-- END_DATA -->``) が ``prompt`` 内に
+      存在すればその直前へ挿入し、無ければ末尾へ配置する。
+    """
+    if placement not in ("suffix", "inline"):
+        raise ValueError(f"unsupported placement={placement!r}; 'prefix' is forbidden")
+    cleaned = card.strip()
+    if not cleaned:
+        return prompt
+    if placement == "inline":
+        anchor = inline_anchor or "<!-- END_DATA -->"
+        idx = prompt.find(anchor)
+        if idx >= 0:
+            head = prompt[:idx].rstrip()
+            tail = prompt[idx:]
+            return f"{head}\n\n{cleaned}\n\n{tail}"
+    return f"{prompt.rstrip()}\n\n{cleaned}"

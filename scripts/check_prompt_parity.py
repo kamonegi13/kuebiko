@@ -35,6 +35,7 @@ from src.kb.sft_parity import (  # noqa: E402
     FACT_CARD_HEADER_PREFIX,
     check_kb_fact_card_parity,
 )
+from src.tools.citation_contract import END_DATA_MARKER  # noqa: E402
 
 #: rubric key -> (prompt_id, task_prefix)
 RUBRIC_TARGETS: dict[str, tuple[str, str]] = {
@@ -443,7 +444,33 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Path to sft_manifest.json pinning kb_snapshot_id and KB-4-03 ratios",
     )
+    p.add_argument(
+        "--check-layout",
+        action="store_true",
+        help="Check WF-1-04 5-Slot STATIC_FIRST layout invariants (no KB prefix before policy)",
+    )
     return p
+
+
+def check_static_first_layout(messages: Sequence[tuple[str | None, str]]) -> list[str]:
+    """WF-1-04: 5-Slot STATIC_FIRST 教師データの配置不変条件を検査する。
+
+    - KB 事実カードが user 先頭 (または [task: ...] 直後) に前置されていないこと (H-7)。
+    - END_DATA_MARKER を含む行では、マーカーの前に空でない静的 Policy が存在すること。
+    """
+    violations: list[str] = []
+    for idx, (_sys, user) in enumerate(messages):
+        body = user.lstrip()
+        if body.startswith("[task:"):
+            nl = body.find("\n")
+            body = body[nl + 1 :].lstrip() if nl >= 0 else ""
+        if body.startswith(FACT_CARD_HEADER_PREFIX):
+            violations.append(f"row[{idx}]: KB fact card must not be placed as prefix (H-7)")
+        if END_DATA_MARKER in body:
+            before_marker = body.split(END_DATA_MARKER, 1)[0].strip()
+            if not before_marker:
+                violations.append(f"row[{idx}]: empty content before END_DATA_MARKER")
+    return violations
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -456,6 +483,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         task_ratios[k] = float(v)
 
     exit_code = 0
+    if args.check_layout:
+        layout_violations = check_static_first_layout(messages)
+        print(
+            f"layout_static_first (rows={len(messages)}): "
+            + ("OK" if not layout_violations else f"FAIL ({len(layout_violations)} violations)")
+        )
+        for v in layout_violations[:20]:
+            print(f"  LAYOUT_VIOLATION: {v}")
+        if layout_violations:
+            exit_code = 1
+        if (
+            not args.kb_fact_card
+            and not args.kb_manifest
+            and not args.steps
+            and not args.step_only
+            and not args.only
+            and not args.rubric_json
+        ):
+            return exit_code
+
     has_fact_card_rows = any(FACT_CARD_HEADER_PREFIX in u for _, u in messages)
     if args.kb_fact_card or args.kb_manifest or has_fact_card_rows:
         manifest_obj: dict[str, Any] | None = None
