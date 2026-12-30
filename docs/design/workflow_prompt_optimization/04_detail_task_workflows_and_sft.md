@@ -1,6 +1,6 @@
 # 04. 詳細設計 — Wave 2（タスク固有ワークフロー適正化）& Wave 3（次期 SFT 抜本改革）
 
-> 前提: [03_detail_common_layer_and_wave0.md](03_detail_common_layer_and_wave0.md)（Rev 7: 実コード突合＋Opus 最終ゲート B-1〜B-7 全件反映済）。
+> 前提: [03_detail_common_layer_and_wave0.md](03_detail_common_layer_and_wave0.md)（Rev 8: 実コード突合＋Opus 最終ゲート B-1〜B-7・R-1〜R-4 全件反映済）。
 > Wave 2 は全項目にロールアウト旗（既定 `0`、`config/runtime_flags.yaml`＋`gen_compose_env.py`＋`changelog_flags.md` 同時登録）を設け、**2027-01-01 以降**に事前登録評価（`WF-V01`〜`WF-V05`）で 3 値判定する。
 
 ---
@@ -77,11 +77,11 @@
 
 ### 2.2 厳格な直列実行順（H-1・H-5・H-6・H-9・H-10 反映）
 
-1. **Stage 3-0（`release_manifest` 読取り先行 → 全 `prompt_id` 包含 → DB/UI/統治移行、B-3・B-6・C-1・C-2・H-5）**: `WF-3-00c`（`release_manifest` 既定 v1 読取り、manifest 自身は常に `schema_version=1`）→ `WF-3-00a`（非 DB 維持・fallback `prompt_id` 群を `layout="verbatim"` 移管）→ `WF-3-00b1`/`00b2`（`app_config_versions.schema_version=1/2` 併存、`triage_rubric` と `triage_geo_rescue_rubric` 分離、`schema_version=2 & five_slot` 限定の変数禁止、UI/API/`write_policy`/週次統治対応）。
+1. **Stage 3-0（`release_manifest` 読取り先行 → 全 `prompt_id` 包含 → DB/UI/統治移行 → v1 先行配備、B-3・B-6・R-2・R-3）**: `WF-3-00c`（`release_manifest` 既定 v1 読取り）→ `WF-3-00a`（非 DB 維持・fallback `prompt_id` 群を `layout="verbatim"` 移管）→ `WF-3-00b1`/`00b2`（`app_config_versions.schema_version=1/2` 併存、`schema_version=None` の manifest 解決は `EnvelopeSpec` プロンプトキーのみ限定、非プロンプト設定は常に `1` 固定、`triage_rubric`/`triage_geo_rescue_rubric` 分離、`schema_version=2 & five_slot` 限定の変数禁止、UI/API/`write_policy`/週次統治対応）→ **`WF-3-00b3`（v1 manifest のまま DB 移行コード先行配備）**。
 2. **Stage 3-1（`s28` 3 ステップ小規模試験学習）**: `severity_axes`・`judgment_classify`・`pir_llm_judge` の 3 ステップ限定で `WF-G2` 通過候補を小規模 SFT し（評価は窓 A〜C と非重複の事前 dev 部分集合）、KB 配置を確定。
-3. **Stage 3-2（`s28` 本学習：v1 編集凍結 → B1/B2 → dev 勝者選択 → 勝者 DB v2 登録 `WF-3-02c` → C 学習 → 窓 A `WF-V06`）**: `WF-3-01c` 開始時に v1 プロンプト編集を凍結し、`build_envelope()` から教師生成＋最終送信バイト一致 golden test。`B1`/`B2` 学習 → dev 窓勝者選択 → `WF-3-02c` で勝者ポリシーを DB `schema_version=2` 登録＆`trained_policy_shas` 算出 → `C` 学習 → 窓 A で `WF-V06` 評価（プローブは AUC のみ評価、閾値込みは `WF-V06b` へ分離、B-7）。
-4. **Stage 3-3（プローブ再較正 → 特徴量表複合 PK 移行 `WF-3-04b` → `s28` 特徴量再生成 ~75 GPU 時間 & 全 9 ML 再学習 → 窓 B `WF-V06b`、B-4・H-4）**:
+3. **Stage 3-2（`s28` 本学習：v1 編集凍結 → B1/B2 → dev 勝者選択 → 勝者 DB v2 登録 `WF-3-02c` → C 学習 → 窓 A `WF-V06`）**: `WF-3-01c` 開始時に v1 プロンプト編集を凍結し、`build_envelope()` から教師生成＋最終送信バイト一致 golden test。`B1`/`B2` 学習 → dev 窓勝者選択 → `WF-3-02c` で勝者ポリシーを DB `schema_version=2` 登録＆S 側 `trained_policy_shas` 算出 → `C` 学習 → 窓 A で `WF-V06` 評価（プローブは AUC のみ評価、閾値込みは `WF-V06b` へ分離、B-7）。
+4. **Stage 3-3（プローブ再較正 → 特徴量表複合 PK 移行 `WF-3-04b` → v1 先行配備 `WF-3-04c` → `s28` 特徴量再生成 ~75 GPU 時間 & 全 9 ML 再学習 → 窓 B `WF-V06b`、B-4・R-3・R-4）**:
    - `scripts/archive/research/calibrate_probes.py` を復元・整備し、窓 A〜C と非重複の較正専用標本で **S 枠 5 プローブ・6 設問**（`thin_body_judge`, `pir_focus_claim_judge`, `org_identity_judge`［`event_logit`/`org_logit`］, `subject_harm_judge`, `claim_support_judge`。`assign_evidence_judge` は `gemma4:26b` 固定のため対象外）を再較正。
-   - **`WF-3-04b`** で `article_kinds` / `article_severity_axes` / `article_importance_v2` を複合 PK `(article_id, model)` へ移行し読取側を有効 `release_manifest` の S モデルで絞込。これにより本番 `s27` 特徴量を一切上書きせず `s28` 特徴量を併存再生成し、全 9 ML モデル再学習（`config/models/releases/<id>/`）→ 窓 B `WF-V06b`（全 5 プローブ閾値込み＋全 9 ML 検証）。
-5. **Stage 3-4（`s28` 実要約からの `n22` 教師生成・学習 & 窓 C `WF-V07` 評価）**: `build_envelope()` から `n22`（カードなし / KB あり）を生成・学習し、窓 C で未変更 N 非劣性（標本数・許容幅明記、B-7）込みの評価。
-6. **Stage 3-5（新コード v1 先行配備＋復旧演習 `WF-3-08a3` → `release_manifest` のみ原子切替 `WF-3-08b` → 7 日監視 `WF-V08` → 旧資産 10 項目完全退役、B-5・B-6）**: 先に新コードを v1 manifest のまま配備して 24h 観測＆v2→v1 復旧演習を通過した後、`WF-3-08b` で manifest のみを原子切替。7 日監視合格後にのみ旧 5 方式・旧 `.j2`・Wave 0b 旧旗/旧経路・v1 復旧 API・逆パーサ・不要旧モデル（`ollama rm`）を削除。
+   - **`WF-3-04b` → `WF-3-04c`（v1 manifest 先行配備）** で `article_kinds` / `article_severity_axes` / `article_importance_v2` を複合 PK `(article_id, model)`・`ON CONFLICT (article_id, model)` 書込・`feature_models_allowlist` 読取へ移行（移行前後で v1 読取 100% 一致を固定）。これにより本番 `s27` 特徴量・旧 `ON CONFLICT` を一切壊さず `s28` 特徴量を併存再生成し、全 9 ML モデル再学習（`config/models/releases/<id>/`）→ 窓 B `WF-V06b`（全 5 プローブ＋`geo_rescue_judge` 閾値込み＋全 9 ML 検証）。
+5. **Stage 3-4（`s28` 実要約からの `n22` 教師生成・学習 → N 側 DB v2 ポリシー登録 `WF-3-06b` → 窓 C `WF-V07` 評価）**: `build_envelope()` から `n22`（カードなし / KB あり）を生成・学習し、`WF-3-06b` で N 側 DB 管理プロンプトを `schema_version=2` 登録＆N 側 `trained_policy_shas` を算出、窓 C で未変更 N 非劣性（標本数・許容幅明記、B-7）込みの評価。
+6. **Stage 3-5（最終切替コード v1 先行配備＋復旧演習 `WF-3-08a3` → `release_manifest` のみ原子切替 `WF-3-08b` → 7 日監視 `WF-V08` → 旧資産 10 項目完全退役、B-5・B-6・R-3）**: `WF-3-08a3` で切替 API（および必要時バッチ順変更）を v1 manifest のまま配備して 24h 観測＆v2→v1 復旧演習を通過した後、`WF-3-08b` で manifest のみを原子切替。7 日監視合格後にのみ旧 5 方式・旧 `.j2`・Wave 0b 旧旗/旧経路・`RELEASE_MANIFEST_FORCE_V1`・v1 復旧 API・逆パーサ・不要旧モデル（`ollama rm`）を削除。
