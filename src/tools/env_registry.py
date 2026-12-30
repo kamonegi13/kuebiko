@@ -164,6 +164,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "RECENT_MERGE_SAMPLE_DIR",
         "REPROCESS_BODY_GATE",
         "RUN_LOGS_RETENTION_DAYS",
+        "SELECTOR_PROPOSAL_ENVELOPE_V2",
         "SEVERITY_AXES_HOURLY",
         "SEVERITY_AXES_HOURLY_CAP",
         "SFT_EVIDENCE_MODELS",

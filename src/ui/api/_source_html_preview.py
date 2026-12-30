@@ -18,7 +18,10 @@ from pydantic import BaseModel
 
 from src.config_loader import load_app_config
 from src.logging_config import get_logger
-from src.tools.provenance import prompt_scope
+from src.prompts.envelope import PromptEnvelope, assemble_prompt
+from src.tools import env
+from src.tools.citation_contract import DataBlock
+from src.tools.provenance import budget_scope, prompt_scope
 from src.ui.api._source_http import (
     INTERACTIVE_HTTP_TIMEOUT,
     SourceFetchError,
@@ -30,6 +33,50 @@ from src.ui.api._source_models import PreviewArticle, Quality, SourceCandidate
 _log = get_logger(__name__)
 
 HTML_FOR_LLM_MAX = 12000
+SELECTOR_PROPOSAL_ENVELOPE_V2_ENV = "SELECTOR_PROPOSAL_ENVELOPE_V2"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
+
+_SELECTOR_POLICY_V2 = (
+    "あなたは HTML ページから記事 list を抽出する CSS selector を提案する任務です。\n\n"
+    "## task\n"
+    "1. このページが記事一覧 (blog index / advisory list / news feed) かを判定\n"
+    "2. 各記事への link を抽出する CSS selector を 1 つ提案 (BeautifulSoup .select() 互換)\n"
+    "3. 各記事 element 内で title を抽出する relative CSS selector を提案 (空文字も可)\n"
+    "4. 簡潔な日本語 rationale を 1-2 文で\n\n"
+    "## 制約\n"
+    "- article_link_selector は <a> element または <a> を含む element を返す selector\n"
+    "- ex: ``article.post-card a.post-link``、 ``.entry-title a``、 ``ul.advisory-list li a``\n"
+    "- selector は overly specific を避け、 class や semantic タグを優先\n"
+    "- title_selector は article element 内で相対 path、 空可\n"
+    "- pagination / category / footer link を含まないように\n\n"
+    'JSON で {"article_link_selector": str, "title_selector": str, '
+    '"rationale": str} を返してください。'
+)
+
+
+def _selector_envelope_v2_enabled() -> bool:
+    return env.flag(SELECTOR_PROPOSAL_ENVELOPE_V2_ENV, "0").strip().lower() in _ON_VALUES
+
+
+def _build_selector_prompt_v2(listing_url: str, hint: str, snippet: str) -> tuple[str, object]:
+    meta_text = f"URL: {listing_url}" + (f"\nhint: {hint.strip()}" if hint.strip() else "")
+    env_obj = PromptEnvelope(
+        prompt_id="selector_proposal",
+        step="selector_proposal",
+        layout="five_slot",
+        policy_text=_SELECTOR_POLICY_V2,
+        policy_ref="envelope:v1|selector_proposal",
+        variable_blocks=(
+            DataBlock(label="## 入力メタ", raw_text=meta_text, is_untrusted=True),
+            DataBlock(
+                label="## 入力 HTML 抜粋 (body、 script/style 除去済)",
+                raw_text=f"```html\n{snippet}\n```",
+                is_untrusted=True,
+            ),
+        ),
+    )
+    assembled = assemble_prompt(env_obj)
+    return assembled.user, assembled.input_budget
 
 
 def _trim_html_for_llm(html: str) -> str:
@@ -168,13 +215,26 @@ async def preview_html_listing(
 
     # think=False: thinking モードは構造化抽出で推論ブロックが膨張し
     # インタラクティブ応答が timeout する (gemma_4_thinking_breaks_digests と同根)。
-    with prompt_scope("inline:source_html_preview"):
-        out = await llm.generate_structured(
-            prompt,
-            _SelectorOut,
-            temperature=0.1,
-            think=False,
-        )
+    if _selector_envelope_v2_enabled():
+        from src.tools.text_budget import InputBudget
+
+        prompt_v2, raw_budget = _build_selector_prompt_v2(listing_url, hint, snippet)
+        assert isinstance(raw_budget, InputBudget)
+        with prompt_scope("envelope:selector_proposal"), budget_scope(raw_budget):
+            out = await llm.generate_structured(
+                prompt_v2,
+                _SelectorOut,
+                temperature=0.1,
+                think=False,
+            )
+    else:
+        with prompt_scope("inline:source_html_preview"):
+            out = await llm.generate_structured(
+                prompt,
+                _SelectorOut,
+                temperature=0.1,
+                think=False,
+            )
 
     return _build_candidate_from_selectors(
         html=html,
