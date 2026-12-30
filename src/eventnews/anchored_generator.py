@@ -303,9 +303,11 @@ async def generate_anchored_draft(
     llm: LLMClient,
     *,
     rewrite_hint: str = "",
+    preselected: bool = False,
+    omitted_count: int | None = None,
 ) -> EventNewsDraft:
     """v7 (旗で v8 / v9-slim) で生成し、anchor / v8 / v9-slim の関門を通した本番の形を返す。"""
-    selected, _ = select_members(members)
+    selected = list(members) if preselected else select_members(members)[0]
     texts = prompt_member_texts(selected)
     if eventnews_split_discrepancy_on():
         prompt = build_prompt(
@@ -313,6 +315,8 @@ async def generate_anchored_draft(
             allowed_identifiers_text,
             rewrite_hint=rewrite_hint,
             template=_PROMPT_TEMPLATE_V9_SLIM,
+            preselected=preselected,
+            omitted_count=omitted_count,
         )
         return await _generate_v9_slim_draft(llm, prompt, _entity_gate(selected, "on"), selected)
     v8 = eventnews_subject_schema_on()
@@ -322,10 +326,17 @@ async def generate_anchored_draft(
             allowed_identifiers_text,
             rewrite_hint=rewrite_hint,
             template=_PROMPT_TEMPLATE_V8,
+            preselected=preselected,
+            omitted_count=omitted_count,
         )
         return await _generate_v8_draft(llm, prompt, _entity_gate(selected, "on"), selected)
     prompt = build_prompt(
-        members, allowed_identifiers_text, rewrite_hint=rewrite_hint, template=_PROMPT_TEMPLATE_V7
+        members,
+        allowed_identifiers_text,
+        rewrite_hint=rewrite_hint,
+        template=_PROMPT_TEMPLATE_V7,
+        preselected=preselected,
+        omitted_count=omitted_count,
     )
     mode = eventnews_entity_gate_mode()
     gate = _entity_gate(selected, mode)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import jinja2
 import structlog
@@ -94,11 +95,14 @@ _SELECT_FIRST = 2
 
 def select_members(
     members: Sequence[MemberArticle],
+    *,
+    context: Any | None = None,
 ) -> tuple[list[MemberArticle], int]:
     """prompt へ渡すメンバーを選抜する (§9)。
 
     序列は tier (official > research > その他) → anchor_ts 昇順。上限 ``PROMPT_MEMBER_CAP``。
     戻り値は (選抜されたメンバー, 省略件数)。
+    ``EVENTNEWS_COVERAGE_SELECT=1`` かつ 9 記事超時は安全カバレッジ優先選抜へ委譲する。
 
     **本文も要約も持たないメンバーは選抜しない** (2026-08-23)。重複判定で落ちた記事
     (``status='skipped_duplicate'``) は要約前に落ちるため 241/245 が本文・要約とも空で、
@@ -106,6 +110,13 @@ def select_members(
     (実測: 要約なしメンバーのみの 4 事象すべてで CVE 番号の捏造)。裏取り媒体としては
     ``compute_source_breakdown`` が別途数えるので、独立媒体数は減らない。
     """
+    from src.eventnews.coverage_select import (
+        eventnews_coverage_select_enabled,
+        select_members_coverage,
+    )
+
+    if eventnews_coverage_select_enabled() and len(members) > PROMPT_MEMBER_CAP:
+        return select_members_coverage(members, context=context, cap=PROMPT_MEMBER_CAP)
 
     def _sort_key(m: MemberArticle) -> tuple[int, object]:
         tier = classify_source_tier(m.feed_title, m.feed_url)
@@ -193,14 +204,21 @@ def build_prompt(
     *,
     rewrite_hint: str = "",
     template: str | None = None,
+    preselected: bool = False,
+    omitted_count: int | None = None,
 ) -> str:
     """事象ニュース精製プロンプト (``refine_v7/v8/v9_slim.j2``) を render する (§9)。
 
     渡すコンテキスト: 番号付きメンバー (title/feed_title/anchor/**本文** ``body_cap``
     字で切詰め、本文が無ければ要約) / 省略件数 / 使ってよい識別子一覧 (呼び手が整形済み)。
     ``template`` 未指定は旗に従う (既定 ``_template_name()``)。
+    ``preselected=True`` のとき ``select_members`` を再実行せず渡された順をそのまま使う。
     """
-    selected, omitted = select_members(members)
+    if preselected:
+        selected = list(members)
+        omitted = omitted_count if omitted_count is not None else 0
+    else:
+        selected, omitted = select_members(members)
     numbered = _numbered_members(selected)
     tmpl = _prompt_env().get_template(template or _template_name())
     return tmpl.render(
@@ -221,6 +239,8 @@ async def generate_draft(
     llm: LLMClient,
     *,
     rewrite_hint: str = "",
+    preselected: bool = False,
+    omitted_count: int | None = None,
 ) -> EventNewsDraft:
     """事象ニュースの structured 出力を生成する (§9、Step.EVENT_NEWS / narrative tier)。
 
@@ -231,6 +251,11 @@ async def generate_draft(
     from src.eventnews.anchored_generator import generate_anchored_draft
 
     anchored = await generate_anchored_draft(
-        members, allowed_identifiers_text, llm, rewrite_hint=rewrite_hint
+        members,
+        allowed_identifiers_text,
+        llm,
+        rewrite_hint=rewrite_hint,
+        preselected=preselected,
+        omitted_count=omitted_count,
     )
     return apply_zh_terms(apply_unit_swap_fix(apply_draft_fixes(anchored)[0], members)[0])[0]

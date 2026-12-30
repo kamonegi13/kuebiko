@@ -426,14 +426,7 @@ async def _generate_version(
     bump_current_version_at: datetime | None = None,
     target_version: int | None = None,
 ) -> tuple[GateResult | None, str | None]:
-    """生成 + 関門 + 版記録。失敗は fail-open (None を返す)。
-
-    ``bump_current_version_at`` を渡すと、版の記録と current_version の更新を 1 つの
-    トランザクションにする (途中の失敗で「版だけ増えた/番号だけ進んだ」を残さない)。
-
-    関門の照合対象は build_prompt が番号を振ったのと同一の選抜列 (select_members は
-    決定論 + 安定 sort なので、selected を渡せば番号と照合対象が一致する)。
-    """
+    """生成 + 関門 + 版記録。失敗は fail-open (None を返す)。"""
     members = item.members
     gen_members = list(members)
     isolated_mode = env.flag("EVENTNEWS_ISOLATED_MEMBER", "shadow").strip().lower()
@@ -455,7 +448,9 @@ async def _generate_version(
             isolated_set = set(isolated)
             gen_members = [m for m in members if m.article_id not in isolated_set]
     try:
-        selected, _omitted = gen.select_members(gen_members)
+        from src.eventnews.coverage_select import generate_for_runner, select_for_runner
+
+        selected, omitted_cnt, use_cov = select_for_runner(repo, item, gen_members)
         if not _should_generate(item, selected):
             _log.info(
                 "eventnews_generation_skipped_no_text",
@@ -467,28 +462,25 @@ async def _generate_version(
             return None, None
         allowed = _allowed_identifiers_text(selected)
         bodies = {index: m.body for index, m in enumerate(selected, start=1)}
-        # SFT 教師データ用に基底プロンプト (ヒント抜き) を版と対で残す。書き直しが
-        # 走っても保存するのは基底の方 — 「基底プロンプト → 関門通過後の出力」の対が
-        # 学習で目指す挙動そのもの (関門の修正を焼き込む)。
-        prompt_text = gen.build_prompt(selected, allowed)
+        if use_cov:
+            prompt_text = gen.build_prompt(
+                selected, allowed, preselected=True, omitted_count=omitted_cnt
+            )
+        else:
+            prompt_text = gen.build_prompt(selected, allowed)
         from src.tools.provenance import SentPrompt, capture_sent
 
         sent_prompts: list[SentPrompt] = []
         captured_rows: list[tuple[handover.HandoverFact, ...]] = []
         with capture_sent() as captured, handover.capture_handover_rows() as raw_rows:
             try:
-                draft: EventNewsDraft = await gen.generate_draft(selected, allowed, llm)
+                draft: EventNewsDraft = await generate_for_runner(
+                    selected, allowed, llm, use_cov=use_cov, omitted_cnt=omitted_cnt
+                )
             finally:
                 sent_prompts.extend(captured)
                 captured_rows.extend(raw_rows)
         gate: GateResult = identifier_gate.verify_draft(draft, selected)
-        # 表現と数値の関門。問題があれば **1 回だけ** 理由付きで書き直させる。
-        # 書き直し後も残る場合は、種類を問わず **その行だけ落とす** (1 行のために
-        # 記事全体を捨てない。識別子関門の dropped_lines と同じ粒度)。
-        # ⭐ 2026-09-01: 丸写しの行が残ると版ごと捨てていたため、原文が日本語の
-        #    記事 (逐語率が構造的に高い) で本文が一度も作られない事象が出ていた。
-        #    落とすのは転記した行だけで、残りは自分の言葉で書かれた要約なので出せる。
-        #    **全部落ちたときだけ版を書かない** (空の本文は出せない)。
         texts = dict(enumerate(quantities.supporting_texts(selected), start=1))
         dated = [DatedText(i, m.anchor_ts, texts.get(i, "")) for i, m in enumerate(selected, 1)]
         catalog = identifier_gate.build_member_catalog(selected)

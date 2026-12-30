@@ -382,6 +382,14 @@ flags:
   judge_cmd: 'manual: docs/replay_prereg/v05_v19_rewrite.md'
   decision: 'IN-05: 0 のとき識別子の抜けだけでは全文を書き直さず eventnews_coverage_missing に記録する (V05 判定待ち)'
   doc: docs/design/coherence_1227/02_detail/inducement.md
+- name: EVENTNEWS_COVERAGE_SELECT
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-06: 大型 event_news (9 記事超) の 5 安全制約カバレッジ選抜＋preselected=True 二重呼出ズレ防止。WF-V03 40 事象評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: EVENTNEWS_ENTITY_GATE
   code_default: shadow
   prod_expected: shadow
