@@ -59,6 +59,14 @@ flags:
   decide_by: null
   decision: 'WF-2-09b: synthesis_analysis (passes.py:436) の implication[:400] を文末境界カットへ切替（句点なしフォールバックあり）。WF-V04 評価後に採否判断'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
+- name: ADVERSARIAL_CHUNK_GUARD
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-09c: adversarial_review の 20 件超バッチを salience 上位 20 件一括＋残余アクター同群チャンクへ安全分割。WF-V04 評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: ADVERSARIAL_COMPOSER
   code_default: '1'
   prod_expected: '1'

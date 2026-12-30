@@ -8,10 +8,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from pydantic import BaseModel, Field
 
+from src.assessment.salience import salience
 from src.logging_config import get_logger
 from src.synthesis.grounded.estimate import (
     KeyJudgment,
@@ -19,12 +21,60 @@ from src.synthesis.grounded.estimate import (
     reconcile_hypotheses,
 )
 from src.synthesis.grounded.passes import _render  # prompt render 共有
+from src.tools import env
 from src.tools.llm_client import LLMClient
 
 _log = get_logger(__name__)
 
 _TEMPERATURE = 0.2
 _MAX_TOKENS = 4_000
+ADVERSARIAL_CHUNK_GUARD_ENV = "ADVERSARIAL_CHUNK_GUARD"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
+ADVERSARIAL_CHUNK_LIMIT = 20
+
+
+def adversarial_chunk_guard_enabled() -> bool:
+    """``ADVERSARIAL_CHUNK_GUARD=1`` 時のみ 20 件超バッチを安全チャンク化する (既定 0)。"""
+    return env.flag(ADVERSARIAL_CHUNK_GUARD_ENV, "0").strip().lower() in _ON_VALUES
+
+
+def _primary_actor(
+    j: KeyJudgment,
+    entities_by_sid: Mapping[str, frozenset[str] | set[str]] | None,
+) -> str:
+    if not entities_by_sid:
+        return ""
+    ents = entities_by_sid.get(j.id)
+    if not ents:
+        return ""
+    actors = sorted(e.split(":", 1)[1] for e in ents if e.startswith("actor:") and ":" in e)
+    return actors[0] if actors else ""
+
+
+def partition_adversarial_chunks(
+    judgments: tuple[KeyJudgment, ...],
+    *,
+    entities_by_sid: Mapping[str, frozenset[str] | set[str]] | None = None,
+    chunk_limit: int = ADVERSARIAL_CHUNK_LIMIT,
+) -> list[tuple[KeyJudgment, ...]]:
+    """20 件超の judgment を「salience 上位 20 件一括＋残余アクター同群チャンク」へ分割する。"""
+    if len(judgments) <= chunk_limit:
+        return [judgments]
+    ordered = sorted(judgments, key=lambda j: (-salience(j), j.id))
+    chunks: list[tuple[KeyJudgment, ...]] = [tuple(ordered[:chunk_limit])]
+    remainder = ordered[chunk_limit:]
+    # 残余は同一アクターを隣接させてチャンク内横断整合を最大化
+    remainder.sort(
+        key=lambda j: (
+            _primary_actor(j, entities_by_sid) == "",
+            _primary_actor(j, entities_by_sid),
+            -salience(j),
+            j.id,
+        )
+    )
+    for i in range(0, len(remainder), chunk_limit):
+        chunks.append(tuple(remainder[i : i + chunk_limit]))
+    return chunks
 
 
 class _WireReview(BaseModel):
@@ -48,12 +98,10 @@ class AdversarialResult:
     recommended_leading: str = ""
 
 
-async def adversarial_review(
-    *, llm: LLMClient, judgments: tuple[KeyJudgment, ...]
+async def _review_batch(
+    llm: LLMClient,
+    judgments: tuple[KeyJudgment, ...],
 ) -> dict[str, AdversarialResult]:
-    """全 judgment を 1 バッチで red-team レビューし judgment_id → 結果 を返す。"""
-    if not judgments:
-        return {}
     from src.tools.provenance import prompt_scope
 
     prompt = _render("synthesis/adversarial.j2", judgments=judgments)
@@ -72,6 +120,29 @@ async def adversarial_review(
             recommended_leading=r.recommended_leading.strip(),
         )
     return out
+
+
+async def adversarial_review(
+    *,
+    llm: LLMClient,
+    judgments: tuple[KeyJudgment, ...],
+    entities_by_sid: Mapping[str, frozenset[str] | set[str]] | None = None,
+) -> dict[str, AdversarialResult]:
+    """全 judgment を red-team レビューし judgment_id → 結果 を返す。
+
+    ``ADVERSARIAL_CHUNK_GUARD=1`` かつ 20 件超時は salience 上位 20 件一括＋残余チャンクで実行。
+    """
+    if not judgments:
+        return {}
+    if not adversarial_chunk_guard_enabled() or len(judgments) <= ADVERSARIAL_CHUNK_LIMIT:
+        return await _review_batch(llm, judgments)
+    chunks = partition_adversarial_chunks(
+        judgments, entities_by_sid=entities_by_sid, chunk_limit=ADVERSARIAL_CHUNK_LIMIT
+    )
+    merged: dict[str, AdversarialResult] = {}
+    for chunk in chunks:
+        merged.update(await _review_batch(llm, chunk))
+    return merged
 
 
 def apply_adversarial(j: KeyJudgment, r: AdversarialResult | None) -> KeyJudgment:
