@@ -25,10 +25,10 @@ _log = get_logger(__name__)
 DETECT_CLUSTER_ACTIVE_TITLES_ENV = "DETECT_CLUSTER_ACTIVE_TITLES"
 _ON_VALUES = frozenset({"1", "true", "yes", "on"})
 
-#: 10-01〜10-29 較正窓前提のクラスタ別余弦下限 (recall >= 98% 安全側・WF-V01 前較正で調整可)
-CLUSTER_TITLE_COS_THRESHOLD = 0.45
+#: 10-01〜10-29 較正窓 (118 統合バンドル) 実測確定: cos>=0.40・max=25 で再現率 98.31% (-83%)
+CLUSTER_TITLE_COS_THRESHOLD = 0.40
 #: 類似度枠の上限件数 (安全枠 5 件とは別枠で確実に残す)
-CLUSTER_TITLE_MAX = 15
+CLUSTER_TITLE_MAX = 25
 #: ``detect_active_titles`` 絞り込み前の全 ``situation_keys`` から確保する直近更新安全枠
 CLUSTER_RECENT_SAFETY_K = 5
 
