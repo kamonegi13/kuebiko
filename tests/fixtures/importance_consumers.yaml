@@ -112,6 +112,7 @@ pipeline/triage_reuse.py::put: safety_net
 pir/evaluator.py::_load_posted_rows: cutoff:focus
 pir/evaluator.py::_to_pir_match: cutoff:focus
 pir/evaluator.py::flow_snapshot_from_rows: display_pass
+prompts/builder.py::_article_view_from_mapping: display_pass
 scheduler/job_recovery.py::_notify: out_of_scope
 scheduler/job_recovery.py::run_job_recovery: out_of_scope
 scheduler/job_registry.py::default_jobs: out_of_scope
