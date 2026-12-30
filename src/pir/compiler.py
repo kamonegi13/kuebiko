@@ -257,6 +257,132 @@ def dnf_to_tree(
 # ----- prompt 構築 -----
 
 
+PIR_COMPILE_ENVELOPE_V2_ENV = "PIR_COMPILE_ENVELOPE_V2"
+PIR_COMPILE_ALL_ACTORS_ENV = "PIR_COMPILE_ALL_ACTORS"
+_ON_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def _flag_on(name: str) -> bool:
+    from src.tools import env
+
+    return env.flag(name, "0").strip().lower() in _ON_VALUES
+
+
+def _compile_policy_text(known_categories: list[str], known_intents: list[str]) -> str:
+    return f"""\
+あなたは CTI 担当者の SIR (収集要求) を
+machine-readable な structured filter rule に変換する compiler です。
+既知 vocabulary から選択し、hallucination を避けてください。
+
+## 照合条件 match_branches (最重要 — 実際の記事照合はこれで行われる)
+記事の意味プロパティへの述語で「どの記事がこの PIR に該当するか」を表現する。
+branches = OR (どれかの枝が成立すれば match)、branch.conditions = AND (枝内は全条件成立)。
+condition = {{property, op, value: [文字列...], negate}} (negate=true で NOT)。
+
+利用可能な property と op:
+  - category (op: in) — 記事分類。値域: {", ".join(known_categories)}
+  - intent (op: in) — 社会政治的意図。値域: {", ".join(known_intents)}
+  - victim_country (op: in) — 被害/標的国 ISO alpha-2 小文字 (例: jp, us)
+  - victim_sector (op: in) — 被害セクター (下の sector taxonomy から)
+  - is_ransomware (op: is_true) — ランサムウェア事案フラグ
+  - feed_title (op: contains_any) — フィード名の部分一致 (例: cisa, jpcert)
+  - text (op: keyword_any) — 全文の語一致 (title+summary+body)
+  - title (op: keyword_any) — タイトルのみの語一致 (主題の近似)
+  - actor (op: any_of) — 既知 actor 名 (辞書照合 + 主題判定つき)
+  - actor_nation (op: in) — 加害アクターの国籍 ISO alpha-2 小文字 (例: cn, kp, ru)
+
+設計ガイド (重要):
+  a. **意味プロパティ (category/intent/victim_*/is_ransomware/actor) を優先**する。
+     生キーワードは (1) log4j や i-Soon のような固有名詞、(2) 意味プロパティと AND する
+     弱い補強、のどちらかに限る。多義語 (脆弱性/制裁/leak 等) を text 単独で使わない。
+     **キーワードは日本語と英語の両方を併記する** (コーパスは日英混在。例:
+     ["内部漏洩", "リーク", "leak"]。英語だけのキーワードは日本語記事に当たらない)。
+  b. サイバー PIR で地政学 (軍事/外交) 記事の混入を避けたいときは
+     {{property: category, op: in, value: [geopolitical], negate: true}} を AND する。
+  c. 「タイトルに載る語 = 主題」を使いたいときは text でなく title スコープ。
+  d. アクター名は text キーワードでなく actor property (主題判定つき) を使う。
+  e. 「〜が主題か」の概念判定 (統合作戦/帰属の公表/実態の暴露 など、語で表現できない
+     関心事) が必要なら needs_subject_judge=true とし judge_question に判定基準を書く。
+     このとき match_branches は「候補を広めに拾うゲート」でよい。
+
+## 利用可能な target_importance
+{", ".join(_KNOWN_IMPORTANCE)}
+  - "auto": triage LLM 判定に委ねる (default、互換性維持)
+
+## 利用可能な派生 signal (strong_signals.signals、任意)
+keyword では表現できない高精度な判定済みフラグ。該当する意図が description にあるときのみ選択:
+  - "kev": CISA KEV 掲載 / 実環境で悪用中
+  - "zero_day": 0day
+  - "japan_critical": 日本の重要インフラ標的
+  - "japan_relevant": 日本関連の active threat
+  - "known_apt": 既知 APT への言及
+  - "apt_leak": APT 組織の内部リーク
+  - "security_relevant": 広義のセキュリティ関連
+  これら以外の値は出力禁止。description に明示的な意図が無ければ空 list。
+
+## 出力ルール (重要)
+0. match_branches が主出力。description の関心事を上の property 述語で表現する
+   (設計ガイド a-e 遵守)。strong_signals は補助メタデータ (脅威ページ連携・旧方式の予備)。
+1. strong_signals は description から「具体的に何にマッチさせたいか」を抽出。
+   - keywords: description で重要視されている語彙 (例: "ransomware", "0day", "supply chain")
+   - actors: 既知 actor 辞書から該当を選択。**辞書にない名前は出力禁止** (hallucination 防止)
+   - sectors: 既知 sector taxonomy から該当を選択
+   - countries: **被害/標的国** の ISO 3166-1 alpha-2 (例: 「日本標的の攻撃」→ ["JP"])。
+   - actor_nations: **加害側アクターの国籍** の ISO 3166-1 alpha-2 (例: 「中国系 APT」→ ["CN"])。
+   - feed_titles: substring match される文字列 (例: "JPCERT", "CISA")
+   - signals: 上記「利用可能な派生 signal」から該当する高精度判定のみ選択
+2. routing: target_importance="auto" を default。配信チャンネルは PIR では指定しない。
+3. spotlight.enabled=false を default。明示的な要求があるときのみ true。
+4. confidence: 各 field について high/medium/low で確信度を出す。
+5. rationale: なぜこの structured を選んだか、簡潔に (50-150 字)。"""
+
+
+def _build_compile_prompt_v2(
+    *,
+    title: str,
+    description: str,
+    known_actors: list[str],
+    known_sectors: list[str],
+    known_categories: list[str],
+    known_intents: list[str],
+    all_actors: bool,
+) -> tuple[str, object]:
+    from src.prompts.envelope import PromptEnvelope, assemble_prompt
+    from src.tools.citation_contract import DataBlock
+
+    chosen_actors = known_actors if all_actors else known_actors[:60]
+    actors_str = ", ".join(chosen_actors) if chosen_actors else "(actor 辞書なし)"
+    actors_label = (
+        f"## 既知 actor (全 {len(chosen_actors)} 件、既存 actor_aliases.yaml から)"
+        if all_actors
+        else "## 既知 actor (上位 60 件、既存 actor_aliases.yaml から)"
+    )
+    sectors_str = ", ".join(known_sectors) if known_sectors else "(sector 辞書なし)"
+    env_obj = PromptEnvelope(
+        prompt_id="pir_compile",
+        step="pir_compile",
+        layout="five_slot",
+        policy_text=_compile_policy_text(known_categories, known_intents),
+        policy_ref="envelope:v1|pir_compile",
+        shared_blocks=(
+            DataBlock(label=actors_label, raw_text=actors_str, is_untrusted=False),
+            DataBlock(label="## 既知 sector taxonomy", raw_text=sectors_str, is_untrusted=False),
+        ),
+        variable_blocks=(
+            DataBlock(
+                label="## 対象 SIR",
+                raw_text=(
+                    f"### SIR title\n{title}\n\n"
+                    f"### SIR description (canonical intent)\n{description}"
+                ),
+                is_untrusted=True,
+            ),
+        ),
+    )
+    assembled = assemble_prompt(env_obj)
+    return assembled.user, assembled.input_budget
+
+
 def _build_compile_prompt(
     *,
     title: str,
@@ -265,8 +391,15 @@ def _build_compile_prompt(
     known_sectors: list[str],
     known_categories: list[str],
     known_intents: list[str],
+    all_actors: bool = False,
 ) -> str:
-    actors_str = ", ".join(known_actors[:60]) if known_actors else "(actor 辞書なし)"
+    chosen = known_actors if all_actors else known_actors[:60]
+    actors_str = ", ".join(chosen) if chosen else "(actor 辞書なし)"
+    actors_heading = (
+        f"## 既知 actor (全 {len(chosen)} 件、既存 actor_aliases.yaml から)"
+        if all_actors
+        else "## 既知 actor (上位 60 件、既存 actor_aliases.yaml から)"
+    )
     sectors_str = ", ".join(known_sectors) if known_sectors else "(sector 辞書なし)"
     return f"""\
 あなたは CTI 担当者の SIR (収集要求) を
@@ -279,7 +412,7 @@ machine-readable な structured filter rule に変換する compiler です。
 ## SIR description (canonical intent)
 {description}
 
-## 既知 actor (上位 60 件、既存 actor_aliases.yaml から)
+{actors_heading}
 {actors_str}
 
 ## 既知 sector taxonomy
@@ -389,25 +522,48 @@ async def compile_pir(
     from src.config_loader import KNOWN_ARTICLE_CATEGORIES
     from src.cti.diamond_model import SOCIO_POLITICAL_INTENTS
 
-    prompt = _build_compile_prompt(
-        title=title,
-        description=description,
-        known_actors=known_actors,
-        known_sectors=known_sectors,
-        known_categories=sorted(KNOWN_ARTICLE_CATEGORIES),
-        known_intents=sorted(SOCIO_POLITICAL_INTENTS - {"unknown"}),
-    )
+    use_env_v2 = _flag_on(PIR_COMPILE_ENVELOPE_V2_ENV)
+    use_all_actors = _flag_on(PIR_COMPILE_ALL_ACTORS_ENV)
+    from src.tools.provenance import budget_scope, prompt_scope
+    from src.tools.text_budget import InputBudget
 
-    from src.tools.provenance import prompt_scope
-
-    with prompt_scope("inline:pir_compile"):
-        output = await llm.generate_structured(
-            prompt=prompt,
-            schema=_CompilerOutput,
-            temperature=0.2,
-            max_tokens=2048,
-            think=False,
+    if use_env_v2:
+        prompt, raw_budget = _build_compile_prompt_v2(
+            title=title,
+            description=description,
+            known_actors=known_actors,
+            known_sectors=known_sectors,
+            known_categories=sorted(KNOWN_ARTICLE_CATEGORIES),
+            known_intents=sorted(SOCIO_POLITICAL_INTENTS - {"unknown"}),
+            all_actors=use_all_actors,
         )
+        assert isinstance(raw_budget, InputBudget)
+        with prompt_scope("envelope:pir_compile"), budget_scope(raw_budget):
+            output = await llm.generate_structured(
+                prompt=prompt,
+                schema=_CompilerOutput,
+                temperature=0.2,
+                max_tokens=2048,
+                think=False,
+            )
+    else:
+        prompt = _build_compile_prompt(
+            title=title,
+            description=description,
+            known_actors=known_actors,
+            known_sectors=known_sectors,
+            known_categories=sorted(KNOWN_ARTICLE_CATEGORIES),
+            known_intents=sorted(SOCIO_POLITICAL_INTENTS - {"unknown"}),
+            all_actors=use_all_actors,
+        )
+        with prompt_scope("inline:pir_compile"):
+            output = await llm.generate_structured(
+                prompt=prompt,
+                schema=_CompilerOutput,
+                temperature=0.2,
+                max_tokens=2048,
+                think=False,
+            )
 
     # warnings: LLM が hallucination した actor 等を flag
     warnings: list[str] = []
