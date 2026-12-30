@@ -173,40 +173,53 @@ def _claim_threshold() -> float | None:
 async def _claim_max_score(
     sentence: str, matches: list[PirMatch], *, config: AppConfig
 ) -> float | None:
-    """文 × 全入力記事の max_k 裏付け確率。全記事で ``probe_choice`` が None (通信失敗・外部 LLM
-    割当時等) ならこの文も None (呼び出し側は fail-open — 判定不能な文は落とさない)。
-    """
-    scores: list[float] = []
-    for idx, match in enumerate(matches, start=1):
-        score = await _claim_article_score(sentence, idx, match, config=config)
-        if score is not None:
-            scores.append(score)
+    """文 × 全入力記事の max_k 裏付け確率 (全記事 None なら None = fail-open)。"""
+    scores = [
+        sc
+        for idx, match in enumerate(matches, start=1)
+        if (sc := await _claim_article_score(sentence, idx, match, config=config)) is not None
+    ]
     return max(scores) if scores else None
+
+
+_DEFAULT_CLAIM_MAX_SCORE = _claim_max_score
+
+
+async def _score_applicable_sentences(
+    text: str, matches: list[PirMatch], *, config: AppConfig
+) -> tuple[list[str], list[float | None]]:
+    """全対象文の max_k 裏付け確率を記事外側×文内側で採点する (KV キャッシュ共有、skip なし)。"""
+    sentences = split_claim_sentences(text)
+    targets = [i for i, s in enumerate(sentences) if not focus_v6.is_not_applicable(s)]
+    if not targets:
+        return sentences, [None] * len(sentences)
+    target_sents = [sentences[i] for i in targets]
+    if _claim_max_score is not _DEFAULT_CLAIM_MAX_SCORE:
+        t_scores = [await _claim_max_score(s, matches, config=config) for s in target_sents]
+    else:
+        t_scores = [None] * len(target_sents)
+        for idx, match in enumerate(matches, start=1):
+            for s_idx, sentence in enumerate(target_sents):
+                sc = await _claim_article_score(sentence, idx, match, config=config)
+                prev = t_scores[s_idx]
+                if sc is not None and (prev is None or sc > prev):
+                    t_scores[s_idx] = sc
+    score_map = dict(zip(targets, t_scores, strict=True))
+    return sentences, [score_map.get(i) for i in range(len(sentences))]
 
 
 async def _score_claim_sentences(
     text: str, matches: list[PirMatch], *, config: AppConfig
 ) -> tuple[list[str], list[str]]:
-    """text を文に分けて判定する。戻り値は (通った文, 落ちた文) の順。
-
-    スコアが読めない文 (``_claim_max_score`` が None) は通った扱い (fail-open)。
-    """
-    passed: list[str] = []
-    failed: list[str] = []
+    """text を文に分けて判定する。戻り値は (通った文, 落ちた文) の順 (None は fail-open)。"""
     threshold = _claim_threshold()
-    for sentence in split_claim_sentences(text):
-        if focus_v6.is_not_applicable(sentence):
-            # v6.2 の「本 SIR には該当しない」は記事の事実の主張ではない (裏付けの判定対象外)
-            passed.append(sentence)
-            continue
-        if threshold is None:  # 表に項が無い: 裏付け判定を使わず通す (fail-open と同じ側)
-            passed.append(sentence)
-            continue
-        score = await _claim_max_score(sentence, matches, config=config)
-        if score is not None and score < threshold:
-            failed.append(sentence)
-        else:
-            passed.append(sentence)
+    if threshold is None:
+        return split_claim_sentences(text), []
+    sentences, scores = await _score_applicable_sentences(text, matches, config=config)
+    passed = [s for s, sc in zip(sentences, scores, strict=True) if sc is None or sc >= threshold]
+    failed = [
+        s for s, sc in zip(sentences, scores, strict=True) if sc is not None and sc < threshold
+    ]
     return passed, failed
 
 
@@ -282,12 +295,7 @@ async def _shadow_claim_gate(
         return
     try:
         threshold = _claim_threshold()
-        scores: list[float | None] = []
-        for sentence in split_claim_sentences(text):
-            if focus_v6.is_not_applicable(sentence):
-                scores.append(None)
-                continue
-            scores.append(await _claim_max_score(sentence, matches, config=config))
+        _, scores = await _score_applicable_sentences(text, matches, config=config)
     except Exception as e:  # noqa: BLE001 — shadow の失敗で要点を止めない
         _log.warning(
             "daily_focus_claim_gate_shadow_failed", pir_id=pir.id, error_type=type(e).__name__
