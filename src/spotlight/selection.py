@@ -111,7 +111,7 @@ def load_spotlight_metadata(
         marks = ",".join("?" for _ in ids)
         with repo._connect() as conn:  # noqa: SLF001 — 読み取り専用メタ一括取得
             rows = conn.execute(
-                f"SELECT article_id, victim_sector_canonical, victim_country_iso, i_infra "
+                f"SELECT article_id, victim_sector_canonical, victim_country_iso, pmesii_i_infra "
                 f"FROM articles WHERE article_id IN ({marks})",
                 ids,
             ).fetchall()
@@ -120,7 +120,7 @@ def load_spotlight_metadata(
             meta_by_aid[aid] = {
                 "victim_sector": str(r["victim_sector_canonical"] or "").strip(),
                 "victim_country": str(r["victim_country_iso"] or "").strip().upper(),
-                "i_infra": bool(r["i_infra"]),
+                "i_infra": bool(r["pmesii_i_infra"]),
             }
     except Exception as exc:  # noqa: BLE001
         _log.warning("spotlight_article_meta_fetch_failed", error=type(exc).__name__)
