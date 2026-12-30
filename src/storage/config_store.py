@@ -21,6 +21,11 @@ from pathlib import Path
 from typing import Any
 
 from src.logging_config import get_logger
+from src.storage.config_schema_v2 import (
+    ensure_schema_version_column,
+    resolve_effective_schema_version,
+    validate_v2_policy_text,
+)
 from src.storage.db_backend import connect as _backend_connect
 
 _log = get_logger(__name__)
@@ -46,6 +51,7 @@ class ConfigVersion:
     version: int
     note: str
     created_at: str
+    schema_version: int = 1
 
 
 _PG_READ_ONLY_SQLSTATE = "25006"  # read_only_sql_transaction
@@ -71,6 +77,7 @@ def _open(db_path: Path | None) -> Any:
         conn.row_factory = sqlite3.Row  # PG wrapper では no-op (dict_row)
     try:
         conn.executescript(_DDL)  # CREATE TABLE/INDEX IF NOT EXISTS (idempotent)
+        ensure_schema_version_column(conn)
     except Exception as e:
         # 読み取り専用の接続 (測定の接続等) は DDL を拒否される。表は既にある前提で
         # 続行し、後続の SELECT に任せる (表が無ければそこで大きく落ちる)。
@@ -92,14 +99,20 @@ def _rollback_quietly(conn: Any) -> None:
         _log.debug("config_store_rollback_failed", error=type(e).__name__)
 
 
-def get_config(key: str, *, db_path: Path | None = None) -> Any | None:
-    """key の現在値 (最大 version) を返す。未保存なら None。"""
+def get_config(
+    key: str,
+    *,
+    schema_version: int | None = None,
+    db_path: Path | None = None,
+) -> Any | None:
+    """key の現在値 (対象 ``schema_version`` の最大 version) を返す。未保存なら None。"""
+    eff_sv = resolve_effective_schema_version(key, schema_version)
     conn = _open(db_path)
     try:
         row = conn.execute(
             "SELECT value_json FROM app_config_versions "
-            "WHERE config_key=? ORDER BY version DESC LIMIT 1",
-            (key,),
+            "WHERE config_key=? AND schema_version=? ORDER BY version DESC LIMIT 1",
+            (key, eff_sv),
         ).fetchone()
         if row is None:
             return None
@@ -108,8 +121,16 @@ def get_config(key: str, *, db_path: Path | None = None) -> Any | None:
         conn.close()
 
 
-def save_config(key: str, value: Any, *, note: str = "", db_path: Path | None = None) -> int:
+def save_config(
+    key: str,
+    value: Any,
+    *,
+    note: str = "",
+    schema_version: int = 1,
+    db_path: Path | None = None,
+) -> int:
     """value を新 version として保存。返り値 = 新 version 番号。"""
+    validate_v2_policy_text(key, value, schema_version=schema_version)
     conn = _open(db_path)
     try:
         row = conn.execute(
@@ -120,13 +141,15 @@ def save_config(key: str, value: Any, *, note: str = "", db_path: Path | None = 
         version = int(mx) + 1
         conn.execute(
             "INSERT INTO app_config_versions "
-            "(config_key, value_json, version, note, created_at) VALUES (?, ?, ?, ?, ?)",
+            "(config_key, value_json, version, note, created_at, schema_version) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
             (
                 key,
                 json.dumps(value, ensure_ascii=False),
                 version,
                 note,
                 datetime.now(UTC).isoformat(),
+                int(schema_version),
             ),
         )
         conn.commit()
@@ -140,30 +163,39 @@ def seed_config_if_absent(
     value: Any,
     *,
     note: str = "seed (yaml import)",
+    schema_version: int = 1,
     db_path: Path | None = None,
 ) -> bool:
     """key が未保存なら value を version 1 として取り込む。取り込んだら True。"""
-    if get_config(key, db_path=db_path) is not None:
+    if get_config(key, schema_version=schema_version, db_path=db_path) is not None:
         return False
-    save_config(key, value, note=note, db_path=db_path)
-    _log.info("app_config_seeded", key=key)
+    save_config(key, value, note=note, schema_version=schema_version, db_path=db_path)
+    _log.info("app_config_seeded", key=key, schema_version=schema_version)
     return True
 
 
-def list_history(key: str, *, limit: int = 50, db_path: Path | None = None) -> list[ConfigVersion]:
-    """保存履歴 (新しい順)。"""
+def list_history(
+    key: str,
+    *,
+    limit: int = 50,
+    schema_version: int | None = None,
+    db_path: Path | None = None,
+) -> list[ConfigVersion]:
+    """保存履歴 (対象 ``schema_version``、新しい順)。"""
+    eff_sv = resolve_effective_schema_version(key, schema_version)
     conn = _open(db_path)
     try:
         rows = conn.execute(
-            "SELECT version, note, created_at FROM app_config_versions "
-            "WHERE config_key=? ORDER BY version DESC LIMIT ?",
-            (key, limit),
+            "SELECT version, note, created_at, schema_version FROM app_config_versions "
+            "WHERE config_key=? AND schema_version=? ORDER BY version DESC LIMIT ?",
+            (key, eff_sv, limit),
         ).fetchall()
         return [
             ConfigVersion(
                 version=int(r["version"]),
                 note=r["note"] or "",
                 created_at=str(r["created_at"]),
+                schema_version=int(r["schema_version"]),
             )
             for r in rows
         ]
@@ -173,12 +205,23 @@ def list_history(key: str, *, limit: int = 50, db_path: Path | None = None) -> l
 
 def get_config_version(key: str, version: int, *, db_path: Path | None = None) -> Any | None:
     """特定 version の値を返す (revert 用)。"""
+    pair = get_config_version_with_schema(key, version, db_path=db_path)
+    return pair[0] if pair is not None else None
+
+
+def get_config_version_with_schema(
+    key: str, version: int, *, db_path: Path | None = None
+) -> tuple[Any, int] | None:
+    """特定 version の ``(value, schema_version)`` を返す (形式跨ぎ revert 拒否用)。"""
     conn = _open(db_path)
     try:
         row = conn.execute(
-            "SELECT value_json FROM app_config_versions WHERE config_key=? AND version=?",
+            "SELECT value_json, schema_version FROM app_config_versions "
+            "WHERE config_key=? AND version=?",
             (key, version),
         ).fetchone()
-        return json.loads(row["value_json"]) if row is not None else None
+        if row is None:
+            return None
+        return json.loads(row["value_json"]), int(row["schema_version"])
     finally:
         conn.close()

@@ -84,7 +84,10 @@ def load_release_manifest(*, db_path: Path | None = None) -> ReleaseManifest:
             manifest = DEFAULT_V1_MANIFEST
         else:
             manifest = ReleaseManifest.model_validate(raw)
-    except Exception as exc:  # noqa: BLE001 — fail-open で v1 既定に倒す
+    except Exception as exc:  # noqa: BLE001 — fail-open で v1 既定に倒す (インフラ障害は再送出)
+        from src.storage.db_backend import raise_if_infrastructure
+
+        raise_if_infrastructure(exc, context="release_manifest")
         _log.warning("release_manifest_load_failed", error=type(exc).__name__)
         manifest = DEFAULT_V1_MANIFEST
     if db_path is None:

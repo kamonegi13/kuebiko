@@ -46,6 +46,8 @@ _KNOWN_KEYS: dict[str, str] = {
     "standing_questions": "常設情報要求 (昇格した問い)",
     "news_views": "ニュースの絞り込みビュー (利用者保存)",
     "job_schedules": "ジョブ計画",
+    "release_manifest": "リリース構成マニフェスト",
+    "triage_geo_rescue_rubric": "プロンプト編集層 (地政学救済 triage)",
     # 層分けの一般化 (2026-08-20): block 方式のプロンプトは registry から自動登録する
     # (プロンプト追加のたびにここへ 1 行足す手作業と、その漏れを無くす)。
 }
@@ -122,6 +124,17 @@ def _invalidate(key: str) -> None:
         from src.prompts.rubric_store import invalidate_summarizer_cache
 
         invalidate_summarizer_cache()
+    elif key == "release_manifest":
+        from src.tools.release_manifest import invalidate_release_manifest_cache
+
+        invalidate_release_manifest_cache()
+    else:
+        from src.storage.config_schema_v2 import ENVELOPE_PROMPT_CONFIG_KEYS
+
+        if key in ENVELOPE_PROMPT_CONFIG_KEYS:
+            from src.prompts.prompt_store import invalidate_prompt_cache
+
+            invalidate_prompt_cache()
 
 
 class RevertRequest(BaseModel):
@@ -208,14 +221,27 @@ def revert_config(request: Request, key: str, req: RevertRequest) -> dict[str, A
     READ_ONLY instance では middleware が先に 403 で弾く。
     """
     _require_known_key(key)
-    value = config_store.get_config_version(key, req.version)
-    if value is None:
+    pair = config_store.get_config_version_with_schema(key, req.version)
+    if pair is None:
         raise HTTPException(status_code=404, detail=f"version {req.version} が存在しません: {key}")
+    value, target_sv = pair
+    from src.storage.config_schema_v2 import resolve_effective_schema_version
+
+    current_sv = resolve_effective_schema_version(key, None)
+    if target_sv != current_sv:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"schema_version={target_sv} の世代を現行 schema_version={current_sv} へ"
+                "単体 revert することは禁止されています"
+            ),
+        )
     _validate_revert_value(key, value)
     new_version = config_store.save_config(
         key,
         value,
         note=f"v{req.version} へ巻き戻し",
+        schema_version=target_sv,
     )
     _invalidate(key)
     resp: dict[str, Any] = {
