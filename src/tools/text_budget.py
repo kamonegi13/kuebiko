@@ -299,37 +299,48 @@ def extract_priority_paragraphs(
         return text, False, False
 
     raw_paras = [p.strip() for p in re.split(r"\n{2,}", text) if p.strip()]
+    join_sep = "\n\n"
+    if len(raw_paras) <= 2:
+        line_paras = [p.strip() for p in text.split("\n") if p.strip()]
+        if len(line_paras) >= 4:
+            raw_paras = line_paras
+            join_sep = "\n"
     paras = _strip_trailing_boilerplate(raw_paras)
     if len(paras) <= 2:
-        cut, trunc = cut_at_paragraph("\n\n".join(paras) if paras else text, max_chars)
+        cut, trunc = cut_at_paragraph(join_sep.join(paras) if paras else text, max_chars)
         return cut, trunc, False
 
-    anchors = _anchor_tokens(title + "\n" + "\n".join(paras[:2]))
-    lead_budget = max_chars // 2
+    anchor_paras = paras[: min(4, len(paras))] if join_sep == "\n" else paras[:2]
+    anchors = _anchor_tokens(title + "\n" + "\n".join(anchor_paras))
+    lead_budget = (max_chars * 6) // 10 if join_sep == "\n" else max_chars // 2
+    max_lead_paras = len(paras) if join_sep == "\n" else min(2, len(paras))
     selected: dict[int, str] = {}
     used = 0
-    for i in range(min(2, len(paras))):
+    for i in range(max_lead_paras):
         p = paras[i]
-        sep_len = 2 if selected else 0
-        if used + sep_len + len(p) <= lead_budget or i == 0:
+        sep_len = len(join_sep) if selected else 0
+        if i == 0 or (used + sep_len + len(p) <= lead_budget):
             if used + sep_len + len(p) > max_chars:
                 p = _cut_at_sentence(p, max(0, max_chars - used - sep_len))
             selected[i] = p
             used += sep_len + len(p)
+        else:
+            break
 
+    lead_end = len(selected)
     scored: list[tuple[int, int, str]] = []
-    for i in range(len(selected), len(paras)):
+    for i in range(lead_end, len(paras)):
         p = paras[i]
         toks = _anchor_tokens(p)
         overlap = len(toks & anchors)
         if overlap == 0:
             continue
         concrete = len(_CONCRETE_SIGNAL_RE.findall(p))
-        scored.append((overlap * 3 + concrete * 2, i, p))
+        scored.append((overlap * 3 + concrete * 4, i, p))
     scored.sort(key=lambda item: (-item[0], item[1]))
 
     for _score, idx, p in scored:
-        extra = len(p) + max(len(marker), 2)
+        extra = len(p) + max(len(marker), len(join_sep))
         if used + extra > max_chars:
             continue
         selected[idx] = p
@@ -344,7 +355,7 @@ def extract_priority_paragraphs(
                 out_parts.append(marker)
                 used_marker = True
             else:
-                out_parts.append("\n\n")
+                out_parts.append(join_sep)
         out_parts.append(selected[idx])
     result = "".join(out_parts)
     if len(result) > max_chars:
