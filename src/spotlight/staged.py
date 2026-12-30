@@ -264,6 +264,10 @@ def _template() -> jinja2.Template:
 
 def build_stage_prompt(stage: str, *, chosen: Sequence[dict[str, Any]] = (), **ctx: Any) -> str:
     """段のプロンプト (ctx = pir / period_label / candidate_articles / ledger_situations)。"""
+    from src.spotlight.selection import spotlight_event_diverse_l1_enabled
+
+    if "allow_long_summary" not in ctx:
+        ctx["allow_long_summary"] = spotlight_event_diverse_l1_enabled()
     return _template().render(stage=stage, chosen=list(chosen), **ctx)
 
 

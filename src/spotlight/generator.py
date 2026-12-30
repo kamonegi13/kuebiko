@@ -265,7 +265,11 @@ def _load_previous_spotlight(
 
 
 def _format_candidates(
-    matches: list[Any], limit: int, ttps_by_article: dict[str, list[str]] | None = None
+    matches: list[Any],
+    limit: int,
+    ttps_by_article: dict[str, list[str]] | None = None,
+    *,
+    bounded_summaries: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """PirMatch list → prompt context 用 dict list 変換 (JST 表示込み)。
 
@@ -295,8 +299,12 @@ def _format_candidates(
                 "importance": m.importance,
                 "created_at_jst": created_at_jst,
                 # R-C: narrative を接地するため要約を供給 (旧 MVP は ""=タイトルのみ→捏造温床)。
-                # prompt 肥大を抑えるため 300 字に切詰め。
-                "summary": (getattr(m, "summary", "") or "")[:300],
+                # prompt 肥大を抑えるため既定 300 字、SPOTLIGHT_EVENT_DIVERSE_L1=1 時は有界 L1。
+                "summary": (
+                    bounded_summaries[m.article_id]
+                    if bounded_summaries is not None and m.article_id in bounded_summaries
+                    else (getattr(m, "summary", "") or "")[:300]
+                ),
                 # Q1: 抽出済 MITRE technique (実 ID)。narrative の ID 接地に使う (重複除去)。
                 "ttps": sorted(set(ttps_by_article.get(m.article_id, [])))[:8],
                 # 段2: source 信頼度 tier を事前計算 (synthesis と同じ NATO Admiralty 信頼度軸)。
@@ -379,16 +387,39 @@ async def generate_spotlight(
         )
         return None
 
+    from src.spotlight.selection import (
+        SPOTLIGHT_MAX_CANDIDATES,
+        select_spotlight_matches,
+        spotlight_event_diverse_l1_enabled,
+    )
+
+    repo = RunHistoryRepository()
+    bounded_summaries: dict[str, str] | None = None
+    if spotlight_event_diverse_l1_enabled():
+        selected_matches, bounded_summaries = select_spotlight_matches(
+            matches,
+            repo=repo,
+            max_candidates=min(candidate_limit, SPOTLIGHT_MAX_CANDIDATES),
+            min_candidates=_KEY_EVENTS_MIN,
+        )
+    else:
+        selected_matches = matches[:candidate_limit]
+
     # Q1: 候補記事の抽出済 MITRE technique を取得し narrative に接地させる
     # (LLM が記憶から ID を作るのを防ぎ、実抽出値のみ引かせる)。失敗は無視 (空 map)。
-    cand_ids = [m.article_id for m in matches[:candidate_limit]]
+    cand_ids = [m.article_id for m in selected_matches]
     try:
-        ttps_by_article = RunHistoryRepository().entities_for_articles(cand_ids, entity_type="ttp")
+        ttps_by_article = repo.entities_for_articles(cand_ids, entity_type="ttp")
     except Exception as e:  # noqa: BLE001
         _log.warning("spotlight_ttp_fetch_failed", pir_id=pir.id, error=str(e))
         ttps_by_article = {}
 
-    candidate_articles = _format_candidates(matches, candidate_limit, ttps_by_article)
+    candidate_articles = _format_candidates(
+        selected_matches,
+        len(selected_matches),
+        ttps_by_article,
+        bounded_summaries=bounded_summaries,
+    )
 
     # 状態中心 (docs/synthesis_assessment_architecture.md): 横断 assessment (国家相関/forecast/鮮度)
     # を runner から共有 (1 run 1 回計算)。直接呼び出し (API/test) で未指定なら spotlight の対象窓と
@@ -620,7 +651,7 @@ async def generate_spotlight(
             )
 
     # LLM の参照 (index 優先 / article_id fallback) を実 article match に対応付け
-    candidate_matches = matches[:candidate_limit]  # [N] 番号の母体
+    candidate_matches = selected_matches  # [N] 番号の母体 (選抜後リストと統一)
     article_index = {m.article_id: m for m in matches}
     key_events: list[KeyEvent] = []
     # ⚠ 上限で切ったことを黙らせない (2026-09-19)。切り捨ては読者を守るが、**切ったことが

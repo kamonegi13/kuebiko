@@ -127,6 +127,7 @@ sources/ransomware_ingest.py::run_ingest: writer
 spotlight/discord.py::build_spotlight_message: display
 spotlight/generator.py::_format_candidates: display
 spotlight/generator.py::generate_spotlight: out_of_scope
+spotlight/selection.py::_imp_rank: order
 storage/article_population.py::representative_row_sql: grouping
 storage/repo_actor_profile.py::list_subject_article_rows: display_pass
 storage/repo_articles.py::add_article: writer

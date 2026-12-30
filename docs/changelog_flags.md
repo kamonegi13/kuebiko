@@ -274,3 +274,4 @@
   | (12-30) `DISCREPANCY_WINDOW_EXCERPT` (既定 0) を追加 (WF-2-01: `discrepancy_check` の先頭 1,800 字を維持しつつ 1,800 字以降の差異候補周辺最大 3 窓・計 3,600 字を追加し `shown_excerpt` 辞書で照合。`WF-V03` 評価後に採否確定) | `.env` に `DISCREPANCY_WINDOW_EXCERPT=0` |
   | (12-30) `DETECT_CLUSTER_ACTIVE_TITLES` (既定 0) を追加 (WF-2-02a: `synthesis_detect` のクラスタ別 `active_titles` 絞り込み＋直近更新上位 5 件安全枠＋独立ベクトル取得 `load_cluster_situation_vectors()`。`WF-V01` 2x2 評価後に採否確定) | `.env` に `DETECT_CLUSTER_ACTIVE_TITLES=0` |
   | (12-30) `DETECT_CLAIM_STEP_FIX` (既定 0) を追加 (WF-2-02b: `DetectContext.decompose_inputs()` へ `client_for_step(llm, Step.DETECT_CLAIM_WRITE)` を接続。`WF-V01` 2x2 評価後に採否確定) | `.env` に `DETECT_CLAIM_STEP_FIX=0` |
+  | (12-30) `SPOTLIGHT_EVENT_DIVERSE_L1` (既定 0) を追加 (WF-2-04: `pir_spotlight` の事象集約＋決定論的多様性選抜 18 件＋有界 L1 16k 要約＋テンプレート二重切断解消。`WF-V02` 48 窓評価後に採否確定) | `.env` に `SPOTLIGHT_EVENT_DIVERSE_L1=0` |

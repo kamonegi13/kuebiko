@@ -44,7 +44,7 @@
   article_id: {{ art.article_id }}
   url: {{ art.url }}
   {%- if art.summary %}
-  summary: {{ art.summary[:300] }}
+  summary: {{ art.summary if allow_long_summary else art.summary[:300] }}
   {%- endif %}
   {%- if art.ttps %}
   観測技術 (MITRE ATT&CK, この記事から抽出済): {{ art.ttps | join(", ") }}

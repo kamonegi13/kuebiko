@@ -1385,6 +1385,14 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
+- name: SPOTLIGHT_EVENT_DIVERSE_L1
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: null
+  decision: 'WF-2-04: pir_spotlight の事象集約＋決定論的多様性選抜（必須 5 枠・最大 18 件）＋有界 L1 (16k/1.2k) 要約。WF-V02 48 窓評価後に採否判断'
+  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: SPOTLIGHT_NUMBER_CHECK
   code_default: shadow
   prod_expected: shadow
