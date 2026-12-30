@@ -65,7 +65,7 @@
 - [x] WF-0b-02a 〔`pir_compile` Envelope 移行＋全 200 アクター提示〕旗 `PIR_COMPILE_ENVELOPE_V2`・`PIR_COMPILE_ALL_ACTORS`（Slot 1 DNF 規則 / Slot 2 全 200 アクター語彙＋見出し更新）実装 ／ 確認: `test_pir_compiler.py` 緑 ／ 印: F ／ 前提: WF-1-04 — `c7c48afa`
 - [x] WF-0b-02b 〔`selector_proposal` Envelope 移行＋単体テスト新設〕旗 `SELECTOR_PROPOSAL_ENVELOPE_V2` を `src/ui/api/_source_html_preview.py` へ実装＋単体テスト追加 ／ 確認: 単体テスト緑 ／ 印: F ／ 前提: WF-1-04 — `215b102e`
 - [x] WF-0b-03 〔`precise_search`（`planner`＋`reranker`）Envelope 移行＋2 段分割 rerank〕旗 `SEARCH_ENVELOPE_V2`・`SEARCH_RERANK_CHUNKED`（20×3→上位 24 最終 rerank、1-based→0-based 変換で `service.py` 互換維持）実装 ／ 確認: `test_search.py` 緑 ／ 印: F ／ 前提: WF-1-04 — `1225d939`
-- [ ] WF-0b-04 〔`WF-V00` (0b) 事前登録 & `gemma4:26b` 本評価＋合格旗配備〕`docs/replay_prereg/wf_v00_dialog.md` コミット後、全 4 step を `gemma4:26b` で評価し合格旗を配備 ／ 確認: nDCG/遅延/JSON 破損 0 合格 ／ 印: F G D ／ 前提: WF-0b-01, WF-0b-02a, WF-0b-02b, WF-0b-03
+- [x] WF-0b-04 〔`WF-V00` (0b) 事前登録 & `gemma4:26b` 本評価＋合格旗配備〕`docs/replay_prereg/wf_v00_dialog.md` コミット後、全 4 step を `gemma4:26b` で評価し合格旗を配備 ／ 確認: nDCG/遅延/JSON 破損 0 合格 ／ 印: F G D ／ 前提: WF-0b-01, WF-0b-02a, WF-0b-02b, WF-0b-03 — 2026-12-30 本評価 4/4 合格 (`165c7910`)・本番配備済 (`c7026213`, `health-status` 12/12 緑)
 
 ### 束 WF-2（実装）→ 束 WF-G（非 SFT 診断）→ 束 WF-2（本番 3 値評価・配備）（2027-01-01+）
 - [x] WF-2-01 〔`discrepancy_check` 1,800 字維持＋最大 3 差異窓 (3,600 字)＋`shown_excerpt` 照合〕旗 `DISCREPANCY_WINDOW_EXCERPT`＋`build_discrepancy_prompt_with_texts()`（0 件時スキップ含む）実装 ／ 確認: `test_discrepancy_check.py` 緑 ／ 印: F ／ 前提: WF-1-05b — `9575388e`
