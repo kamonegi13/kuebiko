@@ -1,0 +1,7 @@
+# WF-1-03 test_no_raw_article_slice の既存例外 (形式: `<rel_path>:<count>  # 理由と消す期日`)
+# 新規コードで summary[:N] / body[:N] を直接スライスせず src.tools.text_budget / article_views を使うこと。
+src/digest/recap_render.py:1  # 既存レガシー切断 (Wave 2 WF-2-09a 移行まで / 2027-06-30)
+src/eventnews/digest_form.py:2  # 既存まとめ判定先頭検査 (判定用・非プロンプト / 2027-06-30)
+src/eventnews/generator.py:1  # 既存メンバー本文切断 (Wave 2/3 L2 移行まで / 2027-06-30)
+src/spotlight/staged.py:1  # 既存 staged 本文補助切断 (Wave 2 WF-2-04 移行まで / 2027-06-30)
+src/synthesis/grounded/render.py:1  # 既存 render 補助切断 (Wave 3 移行まで / 2027-06-30)
