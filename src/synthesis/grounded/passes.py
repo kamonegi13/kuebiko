@@ -119,7 +119,12 @@ def _render(template: str, **ctx: object) -> str:
             undefined=jinja2.StrictUndefined,
         )
         tmpl = env.get_template(template)
-    return tmpl.render(**ctx)
+    rendered = tmpl.render(**ctx)
+    from src.prompts.verbatim_registry import verbatim_prompt_id_for_template, wrap_verbatim
+
+    if (pid := verbatim_prompt_id_for_template(template)) is not None:
+        return wrap_verbatim(pid, rendered, policy_ref=template).user
+    return rendered
 
 
 # 前方一致で id を引き当てる際の最小長。**本来のガードは一意性** (複数候補に当たる

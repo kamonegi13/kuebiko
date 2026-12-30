@@ -220,8 +220,9 @@ def build_prompt(
     else:
         selected, omitted = select_members(members)
     numbered = _numbered_members(selected)
-    tmpl = _prompt_env().get_template(template or _template_name())
-    return tmpl.render(
+    tmpl_name = template or _template_name()
+    tmpl = _prompt_env().get_template(tmpl_name)
+    rendered = tmpl.render(
         members=numbered,
         omitted=omitted,
         # 単独報は「統合」ではなく 1 記事の再構成。節ごとの要約で読み物にする
@@ -231,6 +232,11 @@ def build_prompt(
         rewrite_hint=rewrite_hint,
         allowed_identifiers_text=allowed_identifiers_text,
     )
+    from src.prompts.verbatim_registry import verbatim_prompt_id_for_template, wrap_verbatim
+
+    if (pid := verbatim_prompt_id_for_template(tmpl_name)) is not None:
+        return wrap_verbatim(pid, rendered, policy_ref=tmpl_name).user
+    return rendered
 
 
 async def generate_draft(
