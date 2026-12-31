@@ -320,7 +320,9 @@ async def run_blind(
                     flush=True,
                 )
     finally:
-        await client.close()
+        aclose = getattr(client, "aclose", None)
+        if callable(aclose):
+            await aclose()
 
     return _summarize(strata, done, stopped_reason=None)
 
