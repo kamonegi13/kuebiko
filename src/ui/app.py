@@ -559,13 +559,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
     except Exception as e:  # noqa: BLE001
         _log.warning("model_artifact_check_failed_at_startup", error=type(e).__name__)
-    # Phase 0 F3: orphan article_entities (実在しない article 分) を掃除して集計 skew を防ぐ
-    orphans = repo.cleanup_orphan_article_entities()
-    if orphans > 0:
-        _log.info("cleaned_orphan_entities", count=orphans)
-    # Phase 1 K5: CISA KEV catalog を起動時に最新化 (TTL gated、fail-safe、full instance のみ)。
-    # pipeline subprocess は data/cache/kev_cache.json を読むだけなので hot-path で fetch しない。
+    # Phase 0 F3 + Phase 1 K5 (Step B2b: readonly は書込不可のため full instance のみ)
     if not READ_ONLY_FLAG:
+        orphans = repo.cleanup_orphan_article_entities()
+        if orphans > 0:
+            _log.info("cleaned_orphan_entities", count=orphans)
         try:
             from src.tools.kev_client import refresh_kev_catalog
 
@@ -573,10 +571,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             _log.info("kev_catalog_ready", count=kev_n)
         except Exception as e:  # noqa: BLE001
             _log.warning("kev_refresh_failed_at_startup", error=str(e))
-
-    # Phase 2.5 K5b: NVD CVSS を bounded に warm (full instance のみ、deploy 時に少しずつ)。
-    # routing/表示は data/cache/nvd_cache.json を cache 読みするだけ。readonly では fetch しない。
-    if not READ_ONLY_FLAG:
         try:
             from src.tools.nvd_client import refresh_cvss
 
@@ -589,19 +583,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 _log.info("nvd_cvss_warmed", fetched=nvd_n)
         except Exception as e:  # noqa: BLE001
             _log.warning("nvd_warm_failed_at_startup", error=str(e))
-
-    # Phase 5B: DB 肥大化対策
-    # - dedup_seen_urls + article_embeddings は重複排除 (URL ハッシュ + コサイン
-    #   類似度) のための索引なので、再投稿防止に必要な期間だけ保持すればよい。
-    #   embedding が DB サイズの支配的要因 (1024 dim float32 = ~4KB/行) のため、
-    #   90 日より古いものは消す。
-    purged_dedup = repo.purge_old_dedup_entries(days=DEDUP_RETENTION_DAYS)
-    if purged_dedup > 0:
-        _log.info("purged_old_dedup", count=purged_dedup)
-    # - VACUUM: SQLite は DELETE 後に領域を返さないので、定期的な物理回収が必要。
-    #   毎回はコストが高い (DB 全体を rewrite) ので、sentinel ファイルの mtime で
-    #   30 日に 1 度に絞る。readonly では書込先が無いので実行しない (HO-10)。
-    if not READ_ONLY_FLAG:
+        purged_dedup = repo.purge_old_dedup_entries(days=DEDUP_RETENTION_DAYS)
+        if purged_dedup > 0:
+            _log.info("purged_old_dedup", count=purged_dedup)
         _maybe_vacuum(repo, project_root / "data" / ".last_vacuum")
 
     runner = PipelineRunner(repo=repo)

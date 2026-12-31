@@ -353,6 +353,10 @@ services:
     ports:
       - "127.0.0.1:8002:8000"
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -362,12 +366,15 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       READ_ONLY: "1"
-      DATABASE_URL: postgresql://kuebiko:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/kuebiko
+      DATABASE_URL: postgresql://${POSTGRES_RO_USER:-kuebiko}:${POSTGRES_RO_PASSWORD:-${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}}@postgres:5432/kuebiko
       # Tier1 認証 (2026-08-01)。両方セットしたときだけ Cloudflare Access 検証が有効になる。
       CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
-      # ログアウト後の戻り先 (公開ニュースサイト。未設定なら /app/ へ戻る)
+      # ログアウト後の戻り先・公開版案内・Host 許可・被害者未検査除外基準 (Step B2b: .env mount 廃止に伴い明示渡)
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}
+      PUBLIC_SITE_ORIGIN: ${PUBLIC_SITE_ORIGIN:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      PUBLIC_VICTIM_GATE_SINCE: ${PUBLIC_VICTIM_GATE_SINCE:-}
       # 認証済み write の転送先 (Step B2a / C4: 狭域中継サイドカー write-relay 経由のみ)
       WRITE_RELAY_URL: ${WRITE_RELAY_URL:-http://write-relay:8009}
       INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:-}
@@ -535,14 +542,14 @@ services:
       VULN_SUBJECT_SCOPE_V2: ${VULN_SUBJECT_SCOPE_V2:-}
       # <<< generated flags <<<
     volumes:
-      # HO-10: readonly には閲覧に必要な最小限のディレクトリ/ファイルのみ :ro で渡す
+      # HO-10 + Step B2b: readonly には閲覧に必要な最小限のディレクトリのみ :ro で渡し、
+      # .env (Webhook / API キー / POSTGRES_PASSWORD を含む) は一切マウントしない。
       - ./data/mobile_tunnel:/app/data/mobile_tunnel:ro
       - ./data/host_watchdog:/app/data/host_watchdog:ro
       - ./data/cti:/app/data/cti:ro
       - ./data/cache:/app/data/cache:ro
       - ./config:/app/config:ro
       - ./prompts:/app/prompts:ro
-      - ./.env:/app/.env:ro
     deploy:
       resources:
         limits:
@@ -571,6 +578,10 @@ services:
     image: kuebiko-claude-bridge:latest
     container_name: claude-bridge
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       BRIDGE_TOKEN_FILE: /data/oauth_token
       BRIDGE_USAGE_FILE: /data/claude_bridge_usage.jsonl
@@ -599,6 +610,10 @@ services:
       readonly:
         condition: service_healthy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       TUNNEL_TARGET: http://readonly:8000
       DISCORD_WEBHOOK_OPS: ${DISCORD_WEBHOOK_OPS:-}

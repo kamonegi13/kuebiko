@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sqlite3
 import threading
 from collections.abc import Iterator
@@ -64,6 +65,13 @@ class _SharedConnection:
         return getattr(self._conn, name)
 
 
+_READ_ONLY_TRUE = frozenset({"1", "true", "yes", "on"})
+
+
+def _is_read_only_env() -> bool:
+    return os.environ.get("READ_ONLY", "").strip().lower() in _READ_ONLY_TRUE
+
+
 class RunHistoryRepositoryBase:
     """SQLite ベースの run / article / live_log 履歴リポジトリ。"""
 
@@ -72,7 +80,10 @@ class RunHistoryRepositoryBase:
 
         self._db_path = Path(db_path)
         if is_pg_enabled():
-            # Phase Y-3: PostgreSQL モード。schema 初期化は pg_schema 経由。
+            # Phase Y-3 + Step B2b: READ_ONLY=1 (kuebiko_ro) は DDL 権限を持たないため
+            # ensure_pg_schema() をスキップし、既存スキーマの読取疎通のみ確認する。
+            if _is_read_only_env():
+                return
             # _apply_migrations は PG 側 schema で完結しているため skip。
             ensure_pg_schema()
             return

@@ -14,6 +14,7 @@ DB (``app_config_versions``) に保存する。yaml/git を runtime の正にし
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -56,18 +57,31 @@ class ConfigVersion:
 
 
 _PG_READ_ONLY_SQLSTATE = "25006"  # read_only_sql_transaction
+_PG_INSUFFICIENT_PRIVILEGE_SQLSTATE = "42501"  # insufficient_privilege
 _SQLITE_READ_ONLY_MARKER = "readonly database"
+_READ_ONLY_TRUE = frozenset({"1", "true", "yes", "on"})
+
+
+def _is_read_only_env() -> bool:
+    return os.environ.get("READ_ONLY", "").strip().lower() in _READ_ONLY_TRUE
 
 
 def is_read_only_error(exc: BaseException) -> bool:
     """読み取り専用の接続に書き込み (DDL) を出して拒否された例外か。
 
     PG は ``ReadOnlySqlTransaction`` (SQLSTATE 25006)、sqlite は
-    ``attempt to write a readonly database``。それ以外 (接続不能・権限・構文等) は False。
+    ``attempt to write a readonly database``。Step B2b (H10) で ``READ_ONLY=1``
+    実行時に限り、表単位最小権限ロール ``kuebiko_ro`` が DDL で受ける
+    ``InsufficientPrivilege`` (SQLSTATE 42501) も読み取り専用扱いとする
+    (full instance での権限設定ミスは隠さない)。
     """
-    if getattr(exc, "sqlstate", None) == _PG_READ_ONLY_SQLSTATE:
+    sqlstate = getattr(exc, "sqlstate", None)
+    if sqlstate == _PG_READ_ONLY_SQLSTATE or type(exc).__name__ == "ReadOnlySqlTransaction":
         return True
-    if type(exc).__name__ == "ReadOnlySqlTransaction":
+    if _is_read_only_env() and (
+        sqlstate == _PG_INSUFFICIENT_PRIVILEGE_SQLSTATE
+        or type(exc).__name__ == "InsufficientPrivilege"
+    ):
         return True
     return isinstance(exc, sqlite3.OperationalError) and _SQLITE_READ_ONLY_MARKER in str(exc)
 

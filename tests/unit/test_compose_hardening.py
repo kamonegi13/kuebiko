@@ -17,7 +17,6 @@ EXPECTED_READONLY_VOLUMES: list[str] = [
     "./data/cache:/app/data/cache:ro",
     "./config:/app/config:ro",
     "./prompts:/app/prompts:ro",
-    "./.env:/app/.env:ro",
 ]
 
 
@@ -28,11 +27,20 @@ def _load_compose() -> dict[str, Any]:
 
 
 def test_readonly_mounts_are_read_only_and_allowlisted() -> None:
-    """HO-10: readonly の bind mount は許可済みの 7 行のみで、すべて :ro であること。"""
+    """HO-10 + Step B2b: readonly は許可 6 行のみで .env を含まず、すべて :ro であること。"""
     compose = _load_compose()
     volumes = compose["services"]["readonly"]["volumes"]
     assert volumes == EXPECTED_READONLY_VOLUMES
     assert all(isinstance(v, str) and v.endswith(":ro") for v in volumes)
+    assert not any(".env" in v for v in volumes)
+
+    # Step B2b: readonly / write-relay / tunnel / claude-bridge に cap_drop ALL + no-new-privileges
+    for svc in ("readonly", "write-relay", "tunnel", "claude-bridge"):
+        cfg = compose["services"][svc]
+        assert "ALL" in cfg.get("cap_drop", []), f"{svc} missing cap_drop: ALL"
+        assert "no-new-privileges:true" in cfg.get("security_opt", []), (
+            f"{svc} missing no-new-privileges:true"
+        )
 
 
 def test_tunnel_shares_no_network_with_full_app_or_db() -> None:
@@ -100,7 +108,7 @@ def test_db_password_has_no_default() -> None:
     )
     assert (
         services["readonly"]["environment"]["DATABASE_URL"]
-        == f"postgresql://kuebiko:{expected}@postgres:5432/kuebiko"
+        == f"postgresql://${{POSTGRES_RO_USER:-kuebiko}}:${{POSTGRES_RO_PASSWORD:-{expected}}}@postgres:5432/kuebiko"
     )
     raw_text = COMPOSE_PATH.read_text(encoding="utf-8")
     assert "POSTGRES_PASSWORD:-" not in raw_text

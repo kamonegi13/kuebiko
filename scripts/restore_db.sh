@@ -54,6 +54,7 @@ if [ ! -f "$DUMP_ARG" ] || [ ! -r "$DUMP_ARG" ]; then
 fi
 
 REPO="${KUEBIKO_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DOCKER="${KUEBIKO_DOCKER_BIN:-docker}"
 CONTAINER="${PG_CONTAINER:-postgres}"
 PGUSER="${PGUSER:-kuebiko}"
@@ -63,9 +64,20 @@ MARKER="${REPO}/data/maintenance_pause.json"
 BACKUPS_DIR="${REPO}/data/backups"
 
 TMP_DECRYPT=""
+CONTAINERS_STOPPED=0
+MARKER_CREATED=0
 cleanup() {
+  rc=$?
   if [ -n "$TMP_DECRYPT" ] && [ -f "$TMP_DECRYPT" ]; then
     rm -f "$TMP_DECRYPT"
+  fi
+  # Step 2D-Local: 途中失敗時に停止中コンテナを再起動して放置を防ぐ
+  if [ "$rc" -ne 0 ] && [ "$CONTAINERS_STOPPED" = "1" ]; then
+    echo "[restore] 異常終了 (exit=${rc}) を検知 — 停止済みコンテナの再起動を試みます" >&2
+    "$DOCKER" compose -f "${REPO}/docker-compose.yml" up -d kuebiko readonly backup >/dev/null 2>&1 || true
+    if [ "$MARKER_CREATED" = "1" ] && [ "$rc" -ne 6 ]; then
+      rm -f "$MARKER"
+    fi
   fi
 }
 trap cleanup EXIT
@@ -116,6 +128,7 @@ TMP_M="${MARKER}.tmp.$$"
 printf '{"version":1,"mode":"container","since_epoch":%s,"until_epoch":%s,"reason":"restore_db","token":"restore-%s","stopped_jobs":[]}\n' \
   "$NOW_S" "$UNTIL_S" "$$" > "$TMP_M"
 mv "$TMP_M" "$MARKER"
+MARKER_CREATED=1
 
 # 4b. 停止前にコンテナログを保存 (HO-15)
 DEPLOY_LOG_DIR="${REPO}/data/logs/deploy"
@@ -126,6 +139,7 @@ PRE_RESTORE_LOG="${DEPLOY_LOG_DIR}/$(date +%Y%m%d-%H%M)-pre-restore.log.gz"
 
 # 5. 書き手コンテナを停止 (人が実行する復元手順)
 "$DOCKER" compose -f "${REPO}/docker-compose.yml" stop kuebiko readonly backup
+CONTAINERS_STOPPED=1
 
 # 6. 安全 dump
 if [ "$NO_SAFETY_DUMP" != "1" ]; then
@@ -193,11 +207,20 @@ if ! printf '%s\n' "$SWAP_SQL" | "$DOCKER" exec -i -e "PGOPTIONS=-c statement_ti
   exit 6
 fi
 
+# 10b. Step B2b: 復元後の新 DB へ最小権限ロール kuebiko_ro の権限を再付与 (設定時のみ)
+if [ -x "${SCRIPT_DIR}/ensure_ro_role.sh" ] && { [ -n "${POSTGRES_RO_PASSWORD:-}" ] || grep -q '^POSTGRES_RO_PASSWORD=.\+' "${REPO}/.env" 2>/dev/null; }; then
+  if ! KUEBIKO_REPO="$REPO" KUEBIKO_DOCKER_BIN="$DOCKER" PG_CONTAINER="$CONTAINER" \
+    PGUSER="$PGUSER" PGDATABASE="$PGDATABASE" "${SCRIPT_DIR}/ensure_ro_role.sh"; then
+    echo "[restore] WARNING: ensure_ro_role.sh が失敗しました (readonly 起動前に手動再実行してください)" >&2
+  fi
+fi
+
 # 11. コンテナ起動と healthy 待機
 if ! "$DOCKER" compose -f "${REPO}/docker-compose.yml" up -d kuebiko readonly backup; then
   echo "[restore] コンテナ再起動に失敗しました" >&2
   exit 7
 fi
+CONTAINERS_STOPPED=0
 
 healthy=0
 waited=0
@@ -217,6 +240,7 @@ if [ "$healthy" != "1" ]; then
 fi
 
 rm -f "$MARKER"
+MARKER_CREATED=0
 
 # 12. 戻し方と旧 DB の削除手順を表示 (自動では消さない)
 echo "[restore] 復元が完了しました (${PGDATABASE} ← ${DUMP_ARG})"
