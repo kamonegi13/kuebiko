@@ -78,6 +78,22 @@ export function DeepDivePage() {
       <PageHeader
         title="週次深掘り"
         subtitle="速報では扱わなかったが知っておくべき記事を、週ごとに主題で束ねて解説したもの。"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/app/threat-situation?period=weekly"
+              className="text-[12px] px-2.5 py-1 rounded border border-border-default text-fg-muted hover:text-fg hover:border-accent transition-colors whitespace-nowrap"
+            >
+              ← 週次総括 (マクロ)
+            </a>
+            <a
+              href="/app/daily-brief"
+              className="text-[12px] px-2.5 py-1 rounded border border-border-default text-fg-muted hover:text-fg hover:border-accent transition-colors whitespace-nowrap"
+            >
+              ブリーフ・振り返り
+            </a>
+          </div>
+        }
       />
       {isFetching && !data && <div className="text-fg-subtle text-sm">読み込み中…</div>}
       {error && <QueryError what="週次深掘り" error={error} onRetry={() => void deepQ.refetch()} />}

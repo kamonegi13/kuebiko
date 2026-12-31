@@ -22,6 +22,7 @@ import { NationDetailPanel } from "./threatSituation/NationDetailPanel";
 import { NationPicker } from "./threatSituation/NationPicker";
 import { OverallSummaryCard } from "./threatSituation/OverallSummaryCard";
 import { PostureMatrixSection, type JpRansomActor } from "./threatSituation/PostureMatrixSection";
+import { TheatreCorrelationPanel } from "./threatSituation/TheatreCorrelationPanel";
 import {
   FOCUS_NATIONS,
   buildPostureMatrix,
@@ -183,6 +184,14 @@ export function ThreatSituationPage() {
         {view !== "sir" && <Seg items={PERIOD_ITEMS} value={period} onChange={setPeriod} />}
         {view === "basis" && visibleBasisItems.length > 1 && (
           <Seg items={visibleBasisItems} value={effectiveBasisSub} onChange={setBasisSub} />
+        )}
+        {view === "overview" && period === "weekly" && (
+          <a
+            href="/app/deep-dive"
+            className="text-[12px] px-2.5 py-1 rounded border border-border-default text-fg-muted hover:text-fg hover:border-accent transition-colors whitespace-nowrap"
+          >
+            週次深掘りへ →
+          </a>
         )}
         {latestSyn && view === "overview" && (
           <span className="hidden sm:inline ml-auto text-[12px] text-fg-subtle tnum">
@@ -354,6 +363,12 @@ export function ThreatSituationPage() {
                   {period === "daily" ? "日次" : "週次"}現況はまだ生成されていません。
                 </p>
               )}
+            </section>
+
+            {/* ⑦ 戦域別 ±14 日並列相関 (海外軍事・地政学動向 × CTI) */}
+            <section className="space-y-3">
+              <SectionHeading title="戦域別 ±14 日並列相関 (軍事・地政学 × CTI)" sticky />
+              <TheatreCorrelationPanel />
             </section>
           </div>
         )}

@@ -23,6 +23,9 @@ _cyber_map_cache: SwrCache[tuple[int, str, str, str, str, str], dict[str, Any]] 
 _sub_country_cache: SwrCache[tuple[int, str, str, str, str], dict[str, Any]] = SwrCache(
     name="geo-sub-country", fresh_seconds=300.0, max_entries=64
 )
+_theatre_corr_cache: SwrCache[tuple[int, int], dict[str, Any]] = SwrCache(
+    name="geo-theatre-corr", fresh_seconds=300.0, max_entries=16
+)
 
 _THREAT_CLASSES = ("all", "ransomware", "other")
 
@@ -216,4 +219,20 @@ def get_country_articles(
         source_status=_norm_source_status(source_status),
         min_importance=_norm_importance(min_importance),
         pmesii=_norm_pmesii(pmesii),
+    )
+
+
+@geo_api.get("/theatre-correlation")
+def get_theatre_correlation(
+    window_days: int = Query(default=14, ge=7, le=28),
+    baseline_days: int = Query(default=90, ge=14, le=180),
+) -> dict[str, Any]:
+    """P4-07: 戦域別 ±14 日並列相関 (軍事・地政学動向 × サイバー事案、EVENT_TS_EXPR 錨)。"""
+    from src.ui.services.theatre_correlation import build_theatre_correlation
+
+    win = max(7, min(28, window_days))
+    base = max(win, min(180, baseline_days))
+    return _theatre_corr_cache.get_or_compute(
+        (win, base),
+        lambda: build_theatre_correlation(window_days=win, baseline_days=base),
     )

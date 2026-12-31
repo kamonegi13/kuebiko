@@ -246,3 +246,43 @@ export async function fetchCountryArticles(
   if (!r.ok) throw new Error(`country articles fetch failed: ${r.status}`);
   return (await r.json()) as CountryArticlesResponse;
 }
+
+export interface TheatreCorrelationRow {
+  id: string;
+  label: string;
+  isos: string[];
+  military_geo_count: number;
+  military_geo_weekly_rate: number;
+  military_geo_weekly_baseline: number;
+  military_geo_daily: number[];
+  cyber_count: number;
+  cyber_weekly_rate: number;
+  cyber_weekly_baseline: number;
+  cyber_daily: number[];
+}
+
+export interface TheatreCorrelationResponse {
+  generated_at: string;
+  window_days: number;
+  baseline_days: number;
+  coverage_days: number;
+  time_anchor: string;
+  buckets: string[];
+  theatres: TheatreCorrelationRow[];
+  disclaimer: string;
+}
+
+export async function fetchTheatreCorrelation(
+  windowDays = 14,
+  baselineDays = 90,
+): Promise<TheatreCorrelationResponse> {
+  const u = new URLSearchParams({
+    window_days: String(windowDays),
+    baseline_days: String(baselineDays),
+  });
+  const r = await fetch(`/api/v1/geo/theatre-correlation?${u.toString()}`, {
+    credentials: "same-origin",
+  });
+  if (!r.ok) throw new Error(`theatre-correlation fetch failed: ${r.status}`);
+  return (await r.json()) as TheatreCorrelationResponse;
+}
