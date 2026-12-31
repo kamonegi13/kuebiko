@@ -18,10 +18,12 @@
 
 from __future__ import annotations
 
+import json
 import time
 
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
+from src.tools import env
 from src.tools.llm_client import LLMClient, LLMError
 
 _log = get_logger(__name__)
@@ -77,6 +79,43 @@ def _clear_attempts(repo: RunHistoryRepository, aid: str) -> None:
         _log.warning("translate_attempt_clear_failed", article_id=aid, error=type(e).__name__)
 
 
+def _lane_only_enabled() -> bool:
+    """Phase 1-15a ロールバック契約: ``BODY_TRANSLATE_LANE_ONLY=1`` で高優先枠のみ先行翻訳。"""
+    return env.flag("BODY_TRANSLATE_LANE_ONLY", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _filter_lane_eager_ids(
+    repo: RunHistoryRepository, candidate_ids: list[str], *, limit: int
+) -> list[str]:
+    """``lanes_json.eager_translate`` または速報配信/high-critical 記事のみを順序維持で抽出。"""
+    if not candidate_ids:
+        return []
+    eager_set: set[str] = set()
+    marks = ",".join("?" for _ in candidate_ids)
+    with repo._connect() as conn:  # noqa: SLF001
+        rows = conn.execute(
+            "SELECT article_id, importance, posted_channel, lanes_json FROM articles "  # noqa: S608
+            f"WHERE article_id IN ({marks})",
+            tuple(candidate_ids),
+        ).fetchall()
+    for r in rows:
+        aid = str(r["article_id"])
+        ch = str(r["posted_channel"] or "").lower()
+        imp = str(r["importance"] or "").lower()
+        raw_lj = str(r["lanes_json"] or "").strip()
+        if raw_lj:
+            try:
+                parsed = json.loads(raw_lj)
+                if bool(parsed.get("eager_translate")):
+                    eager_set.add(aid)
+                    continue
+            except ValueError:
+                pass
+        if ch in ("alert", "vuln", "japan_watch", "brief") or imp in ("high", "critical"):
+            eager_set.add(aid)
+    return [aid for aid in candidate_ids if aid in eager_set][:limit]
+
+
 async def run_body_translate_backlog(
     repo: RunHistoryRepository | None = None,
     llm: LLMClient | None = None,
@@ -107,7 +146,11 @@ async def run_body_translate_backlog(
             "translate_attempts_reset_on_model_change", model=current_model, reset=reset_count
         )
 
-    article_ids = repo.list_articles_untranslated(limit=batch_limit, backoff=True)
+    if _lane_only_enabled():
+        pool = repo.list_articles_untranslated(limit=batch_limit * 6, backoff=True)
+        article_ids = _filter_lane_eager_ids(repo, pool, limit=batch_limit)
+    else:
+        article_ids = repo.list_articles_untranslated(limit=batch_limit, backoff=True)
     started = time.monotonic()
     translated = 0
     failed = 0

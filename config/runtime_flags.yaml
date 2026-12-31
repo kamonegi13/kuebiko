@@ -102,6 +102,16 @@ flags:
   decide_by: null
   decision: 停止中 (再開条件の記載なし)
   doc: CLAUDE.md §7 (10-24)
+- name: BODY_TRANSLATE_LANE_ONLY
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: '2027-02-28'
+  decision: 'Phase 1-15a: 先行本文翻訳をレーン A/B 高優先・配信済記事のみへ限定 (オンデマンド P95>25s または失敗率>5% で 0 へ即時切戻し)'
+  doc: docs/design/north_star_master/02_detail_phase1_safety_and_core.md
+  evidence_source: table:llm_usage
+  judge_cmd: 'manual: docs/design/north_star_master/02_detail_phase1_safety_and_core.md'
 - name: BOT_UA_NEUTRAL
   code_default: '1'
   prod_expected: '1'
@@ -1420,6 +1430,16 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-30)
+- name: SPOTLIGHT_DIFF_SKIP
+  code_default: '0'
+  prod_expected: '0'
+  values: 0|1
+  state: 'off'
+  decide_by: '2027-02-28'
+  decision: 'Phase 1-15c: 前回生成以降に新規一致記事が 0 件の PIR をスキップ (週 1 回強制更新は維持)'
+  doc: docs/design/north_star_master/02_detail_phase1_safety_and_core.md
+  evidence_source: table:pir_spotlights
+  judge_cmd: 'manual: docs/design/north_star_master/02_detail_phase1_safety_and_core.md'
 - name: SPOTLIGHT_EVENT_DIVERSE_L1
   code_default: '1'
   prod_expected: '1'

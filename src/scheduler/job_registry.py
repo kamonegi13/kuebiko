@@ -846,7 +846,6 @@ def default_jobs() -> list[JobDef]:
             steps=(
                 # KEV の状態を最初に更新する (後続の段・次の収集が新しい状態を見る、2026-12-13)
                 "kev-refresh-hourly",
-                "body-translate-backlog",
                 "body-refetch-backlog",
                 "severity-axes-hourly",
                 "ledger-reassess-hourly",
@@ -856,6 +855,7 @@ def default_jobs() -> list[JobDef]:
                 "semantic-gates-hourly",
                 # KEV 入り後の深刻度の再導出の影の記録 (決まりごとだけ・軽い、2026-12-13)
                 "kev-rederive-shadow",
+                "body-translate-backlog",
             ),
         ),
     ]
