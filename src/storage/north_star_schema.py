@@ -21,6 +21,9 @@ ALTER TABLE articles ADD COLUMN IF NOT EXISTS overload_recheck_pending SMALLINT 
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS subject_country_iso TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS theatre TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS lanes_json TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS victim_record_checked_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS victim_record_model TEXT NOT NULL DEFAULT '';
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS victim_record_attempts INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_articles_theatre ON articles(theatre);
 ALTER TABLE event_items ADD COLUMN IF NOT EXISTS public_suppressed SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE ops_notices ADD COLUMN IF NOT EXISTS expired_at TEXT NOT NULL DEFAULT '';
@@ -100,6 +103,18 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE articles ADD COLUMN theatre TEXT")
         if "lanes_json" not in art_cols:
             conn.execute("ALTER TABLE articles ADD COLUMN lanes_json TEXT")
+        if "victim_record_checked_at" not in art_cols:
+            conn.execute(
+                "ALTER TABLE articles ADD COLUMN victim_record_checked_at TEXT NOT NULL DEFAULT ''"
+            )
+        if "victim_record_model" not in art_cols:
+            conn.execute(
+                "ALTER TABLE articles ADD COLUMN victim_record_model TEXT NOT NULL DEFAULT ''"
+            )
+        if "victim_record_attempts" not in art_cols:
+            conn.execute(
+                "ALTER TABLE articles ADD COLUMN victim_record_attempts INTEGER NOT NULL DEFAULT 0"
+            )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_articles_theatre ON articles(theatre)")
 
     ev_cols = {row["name"] for row in conn.execute("PRAGMA table_info(event_items)")}

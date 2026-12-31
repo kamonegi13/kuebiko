@@ -161,13 +161,25 @@ def subject_rows(record: VictimRecord) -> list[Victim]:
     return [v for v in record.victims if v.role == SUBJECT_ROLE]
 
 
-def is_harm_confirmed(victim: Victim) -> bool:
-    """確認済みの被害の見方 (併用式、docs/design/per_org_record.md §12)。
+def is_harm_confirmed_fields(
+    *,
+    access_confirmed: bool,
+    confirmation: str,
+    impact: str,
+) -> bool:
+    """確認済みの被害判定 SSoT (併用式、docs/design/per_org_record.md §12 / Opus M1 統一)。
 
     ``access_confirmed ∨ (confirmation == confirmed ∧ impact == data_exposure)``。
-    委託先・提供元が侵害され主題の組織自身への侵入が書かれていない型 (顧客情報の漏えいは確認済み)
-    は access_confirmed が false になるため、従来の欄との併用で拾う。呼び手はまだ無い。
     """
-    return victim.access_confirmed or (
-        victim.confirmation == "confirmed" and victim.impact == "data_exposure"
+    return bool(access_confirmed) or (
+        confirmation.strip().lower() == "confirmed" and impact.strip().lower() == "data_exposure"
+    )
+
+
+def is_harm_confirmed(victim: Victim) -> bool:
+    """確認済みの被害の見方 (``is_harm_confirmed_fields`` へ委譲)。"""
+    return is_harm_confirmed_fields(
+        access_confirmed=victim.access_confirmed,
+        confirmation=victim.confirmation,
+        impact=victim.impact,
     )

@@ -304,6 +304,7 @@ def _register_bespoke_jobs(
     from src.ui.services.source_health import run_daily_heartbeat
     from src.ui.services.ua_health import run_ua_health_check
     from src.ui.services.veto_sample_job import run_weekly_veto_sample
+    from src.ui.services.victim_record_job import run_victim_record_hourly
 
     async def _run_goldset_eval() -> Any:
         from src.scheduler.job_outcome_adapters import adapt_goldset_eval
@@ -345,6 +346,7 @@ def _register_bespoke_jobs(
         "severity-axes-hourly": _oadapt.wrap_async(
             run_severity_axes_hourly, _oadapt.adapt_severity_axes
         ),
+        "victim-record-hourly": run_victim_record_hourly,
         "kev-refresh-hourly": _oadapt.wrap_async(run_kev_refresh_hourly, _oadapt.adapt_kev_refresh),
         "kev-rederive-shadow": _oadapt.wrap_async(
             run_kev_rederive_shadow, _oadapt.adapt_kev_rederive

@@ -182,6 +182,7 @@ class TestDynamicCollectionSuppression:
             "body-translate-backlog",
             "body-refetch-backlog",
             "severity-axes-hourly",
+            "victim-record-hourly",
             "ledger-reassess-hourly",
             "semantic-gates-hourly",
         ]
@@ -397,8 +398,8 @@ class TestHourlyChains:
         # +semantic-gates-hourly (2026-11-28、意味の関門)
         # +kev-refresh-hourly (2026-12-13、KEV の毎時更新と検知時刻の記録)
         # +kev-rederive-shadow (2026-12-13、KEV 入り後の深刻度の再導出の影の記録)
-        # DA-02 / JB-14 撤去で 17 → 16 (2026-12-28)
-        assert len(members) == 16 and len(set(members)) == 16
+        # +victim-record-hourly (Step A2 / 1C、被害組織レコード抽出) → 17
+        assert len(members) == 17 and len(set(members)) == 17
         for sid in members:
             assert by_id[sid].enabled is False, f"{sid} は段として実行されるので単独は OFF"
 

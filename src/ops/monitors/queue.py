@@ -138,4 +138,18 @@ def check_queue(repo: RunHistoryRepository, now: datetime) -> list[Finding]:
                 )
             )
 
+    # Step A2 (1C / H1): 被害組織抽出の 3 時間超滞留を検知 (無音詰まり防止)
+    from src.ui.services.victim_record_job import count_pending_victim_record_backlog
+
+    vr_backlog = count_pending_victim_record_backlog(repo, older_than_hours=3, now=now)
+    if vr_backlog >= 25:
+        findings.append(
+            Finding(
+                key="queue.victim_record_backlog",
+                severity="warn",
+                title=f"被害組織レコード抽出が 3 時間超滞留 ({vr_backlog} 件)",
+                detail={"backlog": vr_backlog},
+            )
+        )
+
     return findings

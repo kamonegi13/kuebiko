@@ -394,6 +394,17 @@ async def run_ingest(
                 # 帰属は辞書ゲート・人承認のみ、の原則を source 経路でも守る)
                 entities.append(("actor" if is_known else "actor_provisional", actor))
             repository.add_article_entities(key, entities)
+            # Step A2 (1B + 1C): 構造化 victim を 0-LLM で article_victims へ直書きしレーン充填
+            from src.cti.lane_persistence import recompute_and_save_article_lanes
+            from src.ui.services.victim_record_job import record_ransomware_victim
+
+            record_ransomware_victim(
+                repository,
+                article_id=key,
+                victim_name=inc.victim,
+                country_iso=inc.country_iso or None,
+            )
+            recompute_and_save_article_lanes(repository, [key])
         except Exception as e:  # noqa: BLE001 — 1 件失敗は skip して継続
             _log.warning("ransomware_ingest_persist_failed", victim=inc.victim, error=str(e))
             continue

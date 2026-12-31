@@ -826,38 +826,33 @@ def default_jobs() -> list[JobDef]:
             kind="chain",
             title="毎時保守チェーン",
             description=(
-                "本文の翻訳バックログ → 本文の再取得 → 深刻度の軸 (40 件/時) → 台帳の増分再評価 "
-                "(6 件/時) → NVD CVSS 補充 "
-                "→ "
-                "公開 URL の到達性 → 地政学の救済 v2 の影の判定 (最後、150 秒まで) "
-                "を 1 本で直列実行 "
-                "(fast ティアと I/O のみ)。収集チェーンの後半 "
-                "(:30) に置く。"
+                "KEV・本文再取得・深刻度の軸・被害組織レコード・台帳再評価・CVSS・到達性・"
+                "意味関門・KEV 再導出・翻訳バックログを直列実行 (fast ティアと I/O、毎時 :30)。"
             ),
-            disable_impact="翻訳・再取得・CVSS・到達性監視が止まる。",
+            disable_impact="翻訳・再取得・被害レコード・CVSS・到達性監視が止まる。",
             protection="important",
             upkeep=True,
             schedule_type="interval",
             interval_minutes=60,
             offset_minutes=30,
-            # 段の実測 (10-23〜30) は合計の中央 15 分・p90 21 分。
-            # 最後の影の判定 (最大 4 分) + 意味の関門 (最大 3 分) を足した値
-            max_runtime_minutes=32,
+            # 段の実測 + victim-record-hourly (最大 5 分)
+            max_runtime_minutes=37,
             steps=(
-                # KEV の状態を最初に更新する (後続の段・次の収集が新しい状態を見る、2026-12-13)
                 "kev-refresh-hourly",
                 "body-refetch-backlog",
                 "severity-axes-hourly",
+                "victim-record-hourly",
                 "ledger-reassess-hourly",
                 "nvd-cvss-refresh",
                 "public-reachability",
-                # 意味の関門の影の判定 (予算 120 秒、2026-11-28)
                 "semantic-gates-hourly",
-                # KEV 入り後の深刻度の再導出の影の記録 (決まりごとだけ・軽い、2026-12-13)
                 "kev-rederive-shadow",
                 "body-translate-backlog",
             ),
         ),
+        *__import__(
+            "src.scheduler.north_star_jobs", fromlist=["north_star_job_defs"]
+        ).north_star_job_defs(),
     ]
 
 

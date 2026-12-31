@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from src.cti.victim_record import is_harm_confirmed_fields
 from src.logging_config import get_logger
 from src.storage.article_victims_store import ArticleVictimRow
 
@@ -115,10 +116,24 @@ def project_c1_c7(rows: Sequence[ArticleVictimRow]) -> VictimC1ToC7Projection:
     sectors = tuple(sorted({s for r in subjects if (s := _effective_sector(r))}))
 
     confirmed_subjects = [
-        r for r in subjects if r.confirmation == "confirmed" or r.access_confirmed
+        r
+        for r in subjects
+        if is_harm_confirmed_fields(
+            access_confirmed=r.access_confirmed,
+            confirmation=r.confirmation,
+            impact=r.impact,
+        )
     ]
     jp_subjects = [r for r in subjects if _effective_country(r) == "JP"]
-    jp_confirmed = [r for r in jp_subjects if r.confirmation == "confirmed" or r.access_confirmed]
+    jp_confirmed = [
+        r
+        for r in jp_subjects
+        if is_harm_confirmed_fields(
+            access_confirmed=r.access_confirmed,
+            confirmation=r.confirmation,
+            impact=r.impact,
+        )
+    ]
     jp_ci = any(r.is_critical_infra for r in jp_subjects)
     max_count = max((parse_count_expr(r.count_expr) for r in subjects), default=0)
 

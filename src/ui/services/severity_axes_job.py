@@ -158,7 +158,17 @@ async def _run_axes_stage() -> dict[str, Any]:
         bodies=fetch_bodies(repo, [t[0] for t in todo]),
     )
     ttp_filter = apply_ttp_axis_filter(repo, [t[0] for t in todo])
-    _log.info("severity_axes_hourly_done", pending=len(todo), saved=saved, ttp_filter=ttp_filter)
+    # Step A2 (1B): axes (exploitation / confirmation) 確定後に単一関数でレーン再計算
+    from src.cti.lane_persistence import recompute_and_save_article_lanes
+
+    lanes_updated = recompute_and_save_article_lanes(repo, [t[0] for t in todo])
+    _log.info(
+        "severity_axes_hourly_done",
+        pending=len(todo),
+        saved=saved,
+        ttp_filter=ttp_filter,
+        lanes_updated=lanes_updated,
+    )
     return {
         "pending": len(todo),
         "saved": saved,
