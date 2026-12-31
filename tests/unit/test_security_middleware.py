@@ -184,3 +184,71 @@ class TestTier1AuditFailureAndRateLimit:
         assert len(recorded) == 10
         assert recorded[0] == ("tier1_write", "/api/v1/assistant/chat")
         reset_tier1_rate_limiter()
+
+
+class TestCspReportOnlyAndNonce:
+    def test_emits_report_only_with_per_request_nonce_and_scoped_ws(self) -> None:
+        from fastapi import FastAPI, Request
+        from fastapi.responses import HTMLResponse
+
+        from src.ui.routers.auth import build_auth_router
+        from src.ui.services.cf_access import AccessConfig
+
+        app = FastAPI()
+        app.add_middleware(SecurityHeadersAndCsrfMiddleware)
+        app.include_router(
+            build_auth_router(AccessConfig(team_domain="t.cloudflareaccess.com", aud="aud"))
+        )
+
+        @app.get("/page")
+        async def _page(request: Request) -> HTMLResponse:
+            nonce = getattr(request.state, "csp_nonce", "")
+            return HTMLResponse(
+                f'<script nonce="{nonce}">1</script>',
+                headers={"Cache-Control": "no-store"},
+            )
+
+        @app.get("/api/v1/sources/proxy_page")
+        async def _proxy() -> HTMLResponse:
+            return HTMLResponse(
+                "<html></html>",
+                headers={
+                    "Content-Security-Policy": "sandbox allow-scripts; frame-ancestors 'self'",
+                    "X-Frame-Options": "SAMEORIGIN",
+                },
+            )
+
+        client = TestClient(app)
+        r1 = client.get("/page", headers={"Host": "ops.example.test"})
+        r2 = client.get("/page", headers={"Host": "ops.example.test"})
+        csp1 = r1.headers.get("content-security-policy-report-only", "")
+        csp2 = r2.headers.get("content-security-policy-report-only", "")
+        assert "script-src 'self' 'nonce-" in csp1
+        assert csp1 != csp2  # per-request unique nonce
+        assert "connect-src 'self' ws://ops.example.test wss://ops.example.test" in csp1
+        # 任意 ws: / wss: は含めない (connect-src のトークン単位で確認)
+        connect_dir = next(d for d in csp1.split("; ") if d.startswith("connect-src "))
+        connect_tokens = connect_dir.split()[1:]
+        assert "ws:" not in connect_tokens and "wss:" not in connect_tokens
+        assert "object-src 'none'" in csp1
+
+        # auth ページ (/auth/login?display=standalone, /logout) に同じ nonce が埋め込まれ no-store
+        r_login = client.get("/auth/login?display=standalone", headers={"Host": "ops.example.test"})
+        assert r_login.status_code == 200
+        assert r_login.headers.get("cache-control") == "no-store"
+        login_csp = r_login.headers["content-security-policy-report-only"]
+        nonce_tok = login_csp.split("'nonce-", 1)[1].split("'", 1)[0]
+        assert f'<script nonce="{nonce_tok}">' in r_login.text
+
+        r_logout = client.get("/logout", headers={"Host": "ops.example.test"})
+        assert r_logout.status_code == 200
+        assert r_logout.headers.get("cache-control") == "no-store"
+        logout_csp = r_logout.headers["content-security-policy-report-only"]
+        logout_nonce = logout_csp.split("'nonce-", 1)[1].split("'", 1)[0]
+        assert f'<script nonce="{logout_nonce}">' in r_logout.text
+
+        # proxy_page には Report-Only を二重付与せず既存の sandbox CSP と SAMEORIGIN を維持
+        r_proxy = client.get("/api/v1/sources/proxy_page", headers={"Host": "ops.example.test"})
+        assert "content-security-policy-report-only" not in r_proxy.headers
+        assert "sandbox allow-scripts" in r_proxy.headers["content-security-policy"]
+        assert r_proxy.headers["x-frame-options"] == "SAMEORIGIN"

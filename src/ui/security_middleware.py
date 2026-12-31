@@ -14,6 +14,8 @@
 from __future__ import annotations
 
 import json
+import re
+import secrets
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
@@ -28,11 +30,36 @@ from src.tools import env
 _WRITE_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _VITE_DEV_ORIGINS: frozenset[str] = frozenset({"http://localhost:5173", "http://127.0.0.1:5173"})
 
+_PROXY_PAGE_PATH = "/api/v1/sources/proxy_page"
+_SAFE_HOST_RE = re.compile(r"^[a-zA-Z0-9._:\[\]-]+$")
+
 _BASELINE_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"strict-origin-when-cross-origin"),
     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
 )
+
+
+def build_csp_report_only_header(nonce: str, host: str = "") -> str:
+    """Step B3 (フェーズ 1): per-request nonce 付き Content-Security-Policy-Report-Only を組む。"""
+    connect_parts = ["'self'"]
+    clean_host = host.strip()
+    if clean_host and _SAFE_HOST_RE.match(clean_host):
+        connect_parts.append(f"ws://{clean_host}")
+        connect_parts.append(f"wss://{clean_host}")
+    directives = (
+        "default-src 'self'",
+        f"script-src 'self' 'nonce-{nonce}'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data:",
+        f"connect-src {' '.join(connect_parts)}",
+        "frame-src 'self'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+        "base-uri 'self'",
+    )
+    return "; ".join(directives)
 
 
 def _header_value(headers: Sequence[tuple[bytes, bytes]], name: bytes) -> str:
@@ -153,16 +180,25 @@ class SecurityHeadersAndCsrfMiddleware:
             await self.app(scope, receive, send)
             return
 
+        req_headers: Sequence[tuple[bytes, bytes]] = scope.get("headers") or ()
+        path = str(scope.get("path", ""))
+        nonce = secrets.token_urlsafe(16)
+        state = scope.get("state")
+        if not isinstance(state, dict):
+            state = {}
+            scope["state"] = state
+        state["csp_nonce"] = nonce
+        host = _header_value(req_headers, b"host")
+
         method = str(scope.get("method", "GET")).upper()
         if method in _WRITE_METHODS:
-            req_headers: Sequence[tuple[bytes, bytes]] = scope.get("headers") or ()
             reason = check_csrf_headers(req_headers)
             if reason is not None:
                 body = json.dumps(
                     {
                         "detail": f"CSRF check failed: {reason}",
                         "method": method,
-                        "path": str(scope.get("path", "")),
+                        "path": path,
                     },
                     ensure_ascii=False,
                 ).encode("utf-8")
@@ -190,6 +226,13 @@ class SecurityHeadersAndCsrfMiddleware:
                         raw_headers.append((name, value))
                 if b"x-frame-options" not in existing:
                     raw_headers.append((b"x-frame-options", b"DENY"))
+                if (
+                    path != _PROXY_PAGE_PATH
+                    and b"content-security-policy" not in existing
+                    and b"content-security-policy-report-only" not in existing
+                ):
+                    csp_val = build_csp_report_only_header(nonce, host).encode("ascii")
+                    raw_headers.append((b"content-security-policy-report-only", csp_val))
                 message = {**message, "headers": raw_headers}
             await send(message)
 

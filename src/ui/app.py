@@ -1131,12 +1131,25 @@ def create_app() -> FastAPI:
                     f"window.__PUBLIC_SITE_ORIGIN__={json.dumps(_public_site_origin())}",
                 ]
             )
-            html = index_path.read_text(encoding="utf-8").replace(
+            nonce = str(getattr(request.state, "csp_nonce", "") or "")
+            nonce_attr = f' nonce="{nonce}"' if nonce else ""
+            raw_html = index_path.read_text(encoding="utf-8")
+            if nonce_attr:
+                if "<script data-kuebiko-theme>" in raw_html:
+                    raw_html = raw_html.replace(
+                        "<script data-kuebiko-theme>",
+                        f"<script{nonce_attr} data-kuebiko-theme>",
+                        1,
+                    )
+                else:
+                    raw_html = raw_html.replace("<script>", f"<script{nonce_attr}>", 1)
+            html = raw_html.replace(
                 "<head>",
-                f"<head><script>{seed};</script>",
+                f"<head><script{nonce_attr}>{seed};</script>",
                 1,
             )
-            return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+            cache_ctrl = "no-store" if nonce else "no-cache"
+            return HTMLResponse(html, headers={"Cache-Control": cache_ctrl})
 
     @app.exception_handler(404)
     async def not_found(request: Request, exc: object) -> HTMLResponse:  # noqa: ARG001
