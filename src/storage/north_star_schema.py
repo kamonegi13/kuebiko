@@ -50,6 +50,31 @@ CREATE TABLE IF NOT EXISTS event_pair_cache (
     PRIMARY KEY (article_a, article_b, input_sha, judge_version)
 );
 CREATE INDEX IF NOT EXISTS idx_event_pair_cache_created ON event_pair_cache(created_at);
+
+-- Phase 1-12a: L1 被害組織正規化レコード (article_victims)
+CREATE TABLE IF NOT EXISTS article_victims (
+    article_id         TEXT NOT NULL,
+    row_idx            INTEGER NOT NULL,
+    name               TEXT NOT NULL,
+    role               TEXT NOT NULL,
+    impact             TEXT NOT NULL,
+    confirmation       TEXT NOT NULL,
+    count_expr         TEXT,
+    count_scope        TEXT NOT NULL,
+    size               TEXT NOT NULL,
+    access_confirmed   SMALLINT NOT NULL DEFAULT 0,
+    country_llm        TEXT,
+    country_resolved   TEXT,
+    sector_llm         TEXT,
+    sector_resolved    TEXT,
+    kb_entity_id       TEXT,
+    is_critical_infra  SMALLINT NOT NULL DEFAULT 0,
+    resolution_source  TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    PRIMARY KEY (article_id, row_idx)
+);
+CREATE INDEX IF NOT EXISTS idx_article_victims_role ON article_victims(article_id, role);
+CREATE INDEX IF NOT EXISTS idx_article_victims_kb ON article_victims(kb_entity_id);
 """
 
 
@@ -117,6 +142,37 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
     )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_event_pair_cache_created ON event_pair_cache(created_at)"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS article_victims (
+            article_id         TEXT NOT NULL,
+            row_idx            INTEGER NOT NULL,
+            name               TEXT NOT NULL,
+            role               TEXT NOT NULL,
+            impact             TEXT NOT NULL,
+            confirmation       TEXT NOT NULL,
+            count_expr         TEXT,
+            count_scope        TEXT NOT NULL,
+            size               TEXT NOT NULL,
+            access_confirmed   INTEGER NOT NULL DEFAULT 0,
+            country_llm        TEXT,
+            country_resolved   TEXT,
+            sector_llm         TEXT,
+            sector_resolved    TEXT,
+            kb_entity_id       TEXT,
+            is_critical_infra  INTEGER NOT NULL DEFAULT 0,
+            resolution_source  TEXT NOT NULL,
+            created_at         TEXT NOT NULL,
+            PRIMARY KEY (article_id, row_idx)
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_article_victims_role ON article_victims(article_id, role)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_article_victims_kb ON article_victims(kb_entity_id)"
     )
 
 

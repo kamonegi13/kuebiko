@@ -206,6 +206,21 @@ tables:
     - src/ui/services/fill_rate_audit.py::METRICS
     note: 'DA-09: recent_action / recoverability / credential_compromise は評価の材料 (fill-rate
       監視対象)'
+  article_victims:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/storage/article_victims_store.py::upsert_article_victims
+    readers:
+    - src/storage/article_victims_store.py::list_article_victims
+    reader_scope: src
+    note: Phase 1-12a 記事別・組織別被害レコード (confirmation / role / KB 解決結果の SSoT)
   articles:
     purpose: prod
     disposition: keep

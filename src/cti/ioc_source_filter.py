@@ -87,13 +87,18 @@ def source_hosts() -> frozenset[str]:
 def is_source_reference(
     value: str, *, article_url: str | None = None, hosts: frozenset[str] | None = None
 ) -> bool:
-    """``value`` (ioc_domain / ioc_url) が出典側のドメインか (純粋判定)。
+    """``value`` (ioc_domain / ioc_url) が出典側のドメインまたは明白なノイズか (純粋判定)。
 
     ``hosts`` を渡さなければ購読ソース一覧を使う (テストは明示的に渡す)。
     """
+    from src.cti.ioc_noise_filter import is_noisy_ioc_host
+
     host = normalize_host(value)
     if not host:
         return False
+    kind = "ioc_url" if "://" in value else "ioc_domain"
+    if is_noisy_ioc_host(value, kind=kind):
+        return True
     if article_url and host == normalize_host(article_url):
         return True
     known = source_hosts() if hosts is None else hosts

@@ -16,6 +16,7 @@ import { DailyPostsTrendWidget, HealthWidget, RecentRunsWidget } from "./widgets
 import { ArticleFeedWidget } from "./widgets/articles";
 import { KpiRowWidget, ThreatPictureWidget, NotableActorsWidget, VulnerabilitiesWidget } from "./widgets/overview";
 import { JpCiThreatWidget } from "./widgets/jpci";
+import { MorningTriageWidget } from "./widgets/morningTriage";
 import { SeparatorWidget } from "./widgets/separator";
 
 // ── 共通 config option 定義 ──
@@ -159,6 +160,7 @@ const ARTICLE_FEED_OPTIONS: ConfigOption[] = [VIEW_OPTION, MODE_OPTION, PER_OPTI
 // span は 4 カラムグリッド基準 (4=全幅 / 2=半分 / 1=¼ / 3=¾)
 export const WIDGET_REGISTRY: Record<string, WidgetDef> = {
   // ── 状況認識 ──
+  morning_triage: { title: "今日の必読トリアージ", Component: MorningTriageWidget, defaultSpan: 4, defaultHeight: 420, thumb: "list", blurb: "レーン A1〜A4 (必読)・Lane B (PIR/SIR)・10 戦域注目を朝夕 5 分で一望", mirrorExcluded: true },
   kpi_row: { title: "KPI 概観", Component: KpiRowWidget, defaultSpan: 4, defaultHeight: 330, thumb: "kpi", blurb: "今日の観測(前日比+推移) / 高重要度(前期比) / 重要度の内訳" },
   threat_picture: { title: "脅威の構成と変化", Component: ThreatPictureWidget, defaultSpan: 2, defaultHeight: 420, thumb: "bars", blurb: "戦術=標的セクター / 戦略=敵対国籍・地域 を前期比つき横棒で (二眼)", configOptions: [WINDOW_OPTION] },
   // ── 国家情勢 + 脅威マップ (国家情勢タブ / 脅威マップの凝縮) ──
