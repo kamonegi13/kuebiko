@@ -66,6 +66,9 @@ class LaneArticleInput:
     confirmation: str = ""
     pmesii_m: bool = False
     pir_ids: tuple[str, ...] = ()
+    epss_high_recent: bool = False
+    epss_spike: bool = False
+    watchlist_hits: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -191,18 +194,25 @@ def classify_article_lanes(
         else:
             tags.append("A1:jp_harm")
 
-    # A2: 悪用中・KEV・JPCERT 緊急脆弱性
+    # A2: 悪用中・KEV・JPCERT 緊急脆弱性・軽量 EPSS・資産ウォッチリスト (Step C / 4B)
     is_kev = bool({c.upper() for c in art.cves} & kev_cves)
     is_jpcert = "jpcert" in art.feed_title.casefold()
     is_itw = art.exploitation.strip().lower() == "in_the_wild"
-    if is_kev or is_jpcert or is_itw:
+    has_watchlist = bool(art.watchlist_hits)
+    if is_kev or is_jpcert or is_itw or art.epss_spike or art.epss_high_recent or has_watchlist:
         lanes.append("A2")
         if is_kev:
             tags.append("A2:kev")
         elif is_jpcert:
             tags.append("A2:jpcert")
-        else:
+        elif is_itw:
             tags.append("A2:in_the_wild")
+        elif has_watchlist:
+            tags.append("A2:watchlist")
+        elif art.epss_spike:
+            tags.append("A2:epss_spike")
+        else:
+            tags.append("A2:epss_high")
 
     # A3: 海外軍事・安全保障 & サイバー地政学連関
     has_geo = bool(geo_cue_reasons(art.title, art.summary[:400]))

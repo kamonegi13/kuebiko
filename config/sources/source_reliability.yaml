@@ -23,6 +23,9 @@ official:
     - jpcert.or.jp
     - jvn.jp            # JVN / JVN iPedia (jvndb.jvn.jp も suffix で含む)
     - ipa.go.jp
+    - cyber.go.jp       # 国家サイバー統括室 (旧 NISC)
+    - npa.go.jp         # 警察庁 サイバー警察局
+    - ppc.go.jp         # 個人情報保護委員会
     - ncsc.gov.uk
     - ncsc.govt.nz
     - ssi.gouv.fr       # ANSSI France (CERT-FR)
@@ -46,6 +49,9 @@ official:
     - "ncsc"
     - bsi
     - ipa
+    - 国家サイバー統括室
+    - 警察庁
+    - 個人情報保護委員会
     - "cyber security agency of singapore"
     - cnil
 

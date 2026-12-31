@@ -274,6 +274,22 @@ tables:
     - src/storage/repo_translation.py::TranslationChunksMixin.get_body_ja_chunks
     reader_scope: src
     note: 翻訳の途中結果。完了時に削除
+  cve_epss:
+    purpose: prod
+    disposition: keep
+    retention:
+      current_days: null
+      days: null
+      column: null
+      purge: none
+    linked_flag: null
+    writers:
+    - src/tools/epss_client.py::sync_epss_for_repo
+    readers:
+    - src/tools/epss_client.py::load_cve_epss_map
+    - src/cti/lane_persistence.py::recompute_and_save_article_lanes
+    reader_scope: src
+    note: 'Step C (4B / H13): DB出現CVE+ウォッチリストのみの軽量 FIRST EPSS (履歴表なし)'
   daily_briefs:
     purpose: prod
     disposition: keep

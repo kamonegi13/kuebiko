@@ -67,3 +67,51 @@ def get_notable_vulnerabilities() -> dict[str, Any]:
         data = _compute_notable()
         _cache[:] = [(time.monotonic(), data)]
         return data
+
+
+@vulnerabilities_api.get("/asset-watchlist")
+def get_asset_watchlist() -> dict[str, Any]:
+    """組織固有の (vendor, product, criticality) 資産ウォッチリストを返す (Step C / 4B)。"""
+    from src.cti.asset_watchlist import load_asset_watchlist
+
+    assets = load_asset_watchlist()
+    return {
+        "assets": [
+            {
+                "vendor": a.vendor,
+                "product": a.product,
+                "criticality": a.criticality,
+                "aliases": list(a.aliases),
+            }
+            for a in assets
+        ]
+    }
+
+
+@vulnerabilities_api.post("/asset-watchlist")
+def update_asset_watchlist(payload: dict[str, Any]) -> dict[str, Any]:
+    """資産ウォッチリストを config_store へ版保存する (ローカル専用)。"""
+    from src.cti.asset_watchlist import WatchlistAsset, save_asset_watchlist
+
+    raw_assets = payload.get("assets")
+    if not isinstance(raw_assets, list):
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=422, detail="assets must be a list")
+    parsed: list[WatchlistAsset] = []
+    for item in raw_assets:
+        if not isinstance(item, dict):
+            continue
+        vendor = str(item.get("vendor") or "").strip()
+        product = str(item.get("product") or "").strip()
+        if not vendor or not product:
+            continue
+        crit = str(item.get("criticality") or "high").strip().lower()
+        raw_aliases = item.get("aliases") or ()
+        aliases = tuple(str(a).strip() for a in raw_aliases if str(a).strip())
+        parsed.append(
+            WatchlistAsset(vendor=vendor, product=product, criticality=crit, aliases=aliases)
+        )
+    note = str(payload.get("note") or "").strip()
+    version = save_asset_watchlist(parsed, note=note)
+    return {"version": version, "count": len(parsed)}

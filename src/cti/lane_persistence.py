@@ -14,9 +14,11 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from src.cti.asset_watchlist import load_asset_watchlist, match_watchlist_assets
 from src.cti.lane_classifier import LaneArticleInput, classify_article_lanes, load_lane_config
 from src.logging_config import get_logger
 from src.storage.event_time import event_ts_dt_sql
+from src.tools.epss_client import epss_a2_reason, load_cve_epss_map
 
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
@@ -42,6 +44,8 @@ def recompute_and_save_article_lanes(
         return 0
 
     lane_cfg = load_lane_config()
+    watchlist_assets = load_asset_watchlist(db_path=repo.db_path)
+    now_utc = datetime.now(UTC)
     updated = 0
     with repo._connect() as conn:  # noqa: SLF001
         kev_cves = _load_kev_cves(conn)
@@ -52,7 +56,7 @@ def recompute_and_save_article_lanes(
             art_rows = conn.execute(
                 "SELECT a.article_id, a.title, a.summary, a.feed_title, a.category, "  # noqa: S608
                 "  a.importance, a.posted_channel, a.routing_severity, a.routing_jp, "
-                "  a.victim_country_iso, a.pmesii_m, "
+                "  a.victim_country_iso, a.pmesii_m, a.published_at, "
                 "  s.exploitation AS axes_exploitation, s.confirmation AS axes_confirmation "
                 "FROM articles a "
                 "LEFT JOIN article_severity_axes s ON s.article_id = a.article_id "
@@ -65,9 +69,10 @@ def recompute_and_save_article_lanes(
             cves_by: dict[str, set[str]] = defaultdict(set)
             inv_by: dict[str, set[str]] = defaultdict(set)
             pirs_by: dict[str, list[str]] = defaultdict(list)
+            prods_by: dict[str, list[str]] = defaultdict(list)
             for er in conn.execute(
                 "SELECT article_id, entity_type, value FROM article_entities "  # noqa: S608
-                "WHERE entity_type IN ('cve', 'involved_country', 'pir') "
+                "WHERE entity_type IN ('cve', 'involved_country', 'pir', 'product') "
                 f"AND article_id IN ({ph})",
                 tuple(chunk),
             ).fetchall():
@@ -84,6 +89,11 @@ def recompute_and_save_article_lanes(
                         inv_by[aid].add(code)
                 elif etype == "pir" and val not in pirs_by[aid]:
                     pirs_by[aid].append(val)
+                elif etype == "product":
+                    prods_by[aid].append(val)
+
+            chunk_cves = {c for s in cves_by.values() for c in s}
+            epss_map = load_cve_epss_map(conn, chunk_cves) if chunk_cves else {}
 
             seen_aids: set[str] = set()
             for r in art_rows:
@@ -91,9 +101,39 @@ def recompute_and_save_article_lanes(
                 if aid in seen_aids:
                     continue
                 seen_aids.add(aid)
+                title = str(r["title"] or "")
+                summary = str(r["summary"] or "")
+                art_cves = frozenset(cves_by.get(aid, ()))
+                art_pub: datetime | None = None
+                raw_pub = str(r["published_at"] or "").strip()
+                if raw_pub:
+                    try:
+                        art_pub = datetime.fromisoformat(raw_pub.replace("Z", "+00:00"))
+                    except ValueError:
+                        art_pub = None
+                epss_high_recent = False
+                epss_spike = False
+                for cid in art_cves:
+                    rec = epss_map.get(cid)
+                    if rec is None:
+                        continue
+                    reason = epss_a2_reason(rec, cve_published_at=art_pub, now=now_utc)
+                    if reason == "A2:epss_spike":
+                        epss_spike = True
+                    elif reason == "A2:epss_high":
+                        epss_high_recent = True
+                wl_hits = tuple(
+                    a.label
+                    for a in match_watchlist_assets(
+                        title,
+                        summary,
+                        assets=watchlist_assets,
+                        cna_products=prods_by.get(aid, ()),
+                    )
+                )
                 inp = LaneArticleInput(
-                    title=str(r["title"] or ""),
-                    summary=str(r["summary"] or ""),
+                    title=title,
+                    summary=summary,
                     feed_title=str(r["feed_title"] or ""),
                     category=str(r["category"] or ""),
                     importance=str(r["importance"] or ""),
@@ -102,11 +142,14 @@ def recompute_and_save_article_lanes(
                     routing_jp=str(r["routing_jp"] or ""),
                     victim_country_iso=str(r["victim_country_iso"] or ""),
                     involved_countries=frozenset(inv_by.get(aid, ())),
-                    cves=frozenset(cves_by.get(aid, ())),
+                    cves=art_cves,
                     exploitation=str(r["axes_exploitation"] or ""),
                     confirmation=str(r["axes_confirmation"] or ""),
                     pmesii_m=bool(r["pmesii_m"]),
                     pir_ids=tuple(pirs_by.get(aid, ())),
+                    epss_high_recent=epss_high_recent,
+                    epss_spike=epss_spike,
+                    watchlist_hits=wl_hits,
                 )
                 cls = classify_article_lanes(inp, kev_cves=kev_cves, config=lane_cfg)
                 conn.execute(

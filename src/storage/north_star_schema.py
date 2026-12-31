@@ -87,6 +87,16 @@ CREATE INDEX IF NOT EXISTS idx_summary_embeddings_created_at ON summary_embeddin
 CREATE INDEX IF NOT EXISTS idx_job_run_log_ran_at ON job_run_log(ran_at);
 CREATE INDEX IF NOT EXISTS idx_shadow_events_ts ON shadow_events(ts);
 CREATE INDEX IF NOT EXISTS idx_event_draft_rejects_created_at ON event_draft_rejects(created_at);
+
+-- Step C (4B / H13): 軽量 FIRST EPSS (履歴表なし、DB 出現 CVE + ウォッチリストのみ保持)
+CREATE TABLE IF NOT EXISTS cve_epss (
+    cve_id        TEXT PRIMARY KEY,
+    epss          DOUBLE PRECISION NOT NULL,
+    percentile    DOUBLE PRECISION NOT NULL,
+    epss_7d_ago   DOUBLE PRECISION,
+    model_version TEXT NOT NULL DEFAULT '',
+    updated_at    TEXT NOT NULL
+);
 """
 
 
@@ -231,6 +241,18 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
     ):
         if tbl in existing_tables:
             conn.execute(idx_sql)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cve_epss (
+            cve_id        TEXT PRIMARY KEY,
+            epss          REAL NOT NULL,
+            percentile    REAL NOT NULL,
+            epss_7d_ago   REAL,
+            model_version TEXT NOT NULL DEFAULT '',
+            updated_at    TEXT NOT NULL
+        )
+        """
+    )
 
 
 __all__ = ["NORTH_STAR_PG_SCHEMA_SQL", "ensure_north_star_schema_sqlite"]

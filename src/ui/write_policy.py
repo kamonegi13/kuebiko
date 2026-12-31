@@ -100,6 +100,7 @@ _LOCAL_ONLY: Final[tuple[tuple[str, str], ...]] = (
     ("POST", "/api/v1/sources/update"),
     ("POST", "/api/v1/spotlight/{pir_id}/regenerate"),
     ("POST", "/api/v1/subscriptions/reliability"),
+    ("POST", "/api/v1/vulnerabilities/asset-watchlist"),
 )
 
 

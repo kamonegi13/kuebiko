@@ -256,8 +256,8 @@ Opus 監査の過設計（YAGNI）判定を採用し、価値の低い複雑さ�
    - `asset_watchlist`（`config_store`、`write_policy.py::_LOCAL_ONLY`、`config_history.py::_KNOWN_KEYS`）：`(vendor, product, criticality)` で既存 NVD キャッシュ＋**CNA affected / 記事テキストの製品名照合**を補助併用（NVD CPE 付与遅延を補完）。
 2. **4A. 日本の公的一次ソース追加 ＆ TDnet 2 週間試行（M10 対策）**:
    - **期待効果の明確化**: 公的機関（IPA・国家サイバー統括室［旧 NISC、2025 年 7 月改組］・警察庁・PPC）は「脆弱性・制度・行政指導・大規模注意喚起」の一次裏付け強化であり、**個社侵害の `rocket-boys.co.jp` 63.9% 依存解消には直結しない**（効果指標を「一次ソース由来の公的注意喚起・漏えい公表捕捉率」と「個社侵害捕捉率」に分離定義）。
-   - 上記 4 機関の現行 URL・RSS/HTML 構造を事前確認して安定取得のみ追加（PPC 等低頻度サイトは軽量 HTML 監視）。
-   - **TDnet（個社侵害の一次適時開示）** は利用規約確認のうえ、まず **表題キーワード限定の 2 週間試行**（0 件継続監視付き）として導入し、保守コスト対効果を実測してから本採用を判断する。
+   - 上記 4 機関の現行 URL・RSS/HTML 構造を事前実測確認し、HTTP 200 安定取得を確認した 5 経路を seed 登録（IPA `https://www.ipa.go.jp/security/rss/alert.rdf`、国家サイバー統括室 `https://www.cyber.go.jp/`、警察庁サイバー警察局 `https://www.npa.go.jp/bureau/cyber/index.html`、PPC 注意喚起 `https://www.ppc.go.jp/news/careful_information/`・報道発表 `https://www.ppc.go.jp/news/press/`）＋ `source_reliability.yaml` へ `official` 登録済。
+   - **TDnet 実測結果（2026-12-31 確認）**: `https://www.release.tdnet.info/inbs/I_main_00.html` は自動 HTTP 取得に対し HTTP 403 を返却（規約・自動アクセス制限あり）。スクレイピング回避策は取らず**無効・不採用**として記録し、公的 4 機関＋JPCERT/CC の一次ソースで運用する。
 
 ---
 

@@ -7,6 +7,7 @@ retention も止まる。深夜の日次 cron で purge 一式を回す (READ_ON
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -217,6 +218,33 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
         degraded_feeds = await _check_feed_extraction_degradation(repo)
     except Exception as e:  # noqa: BLE001
         _log.warning("daily_maintenance_degradation_check_failed", error=str(e))
+
+    # Step C (4B): 軽量 FIRST EPSS 日次同期 (テスト時は外部通信を抑止)
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            from src.cti.lane_persistence import recompute_lanes_for_cves
+            from src.tools.epss_client import sync_epss_for_repo
+
+            epss_res = sync_epss_for_repo(repo)
+            if epss_res.updated > 0:
+                with repo._connect() as con:  # noqa: SLF001
+                    promoted = [
+                        str(r["cve_id"])
+                        for r in con.execute(
+                            "SELECT cve_id FROM cve_epss WHERE epss >= 0.50 "
+                            "OR (epss_7d_ago IS NOT NULL AND (epss - epss_7d_ago) >= 0.25)"
+                        ).fetchall()
+                    ]
+                if promoted:
+                    recompute_lanes_for_cves(repo, promoted)
+            _log.info(
+                "daily_epss_sync_done",
+                targets=epss_res.target_cves,
+                updated=epss_res.updated,
+                delta_enabled=epss_res.delta_enabled,
+            )
+        except Exception as e:  # noqa: BLE001
+            _log.warning("daily_maintenance_epss_sync_failed", error=type(e).__name__)
 
     purged_rows = sum(purged.values())
     _log.info(

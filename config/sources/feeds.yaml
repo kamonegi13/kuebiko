@@ -604,3 +604,8 @@ feeds:
   url: https://sputniknews.jp/export/rss2/archive/index.xml
   enabled: true
   folder: state_media
+- name: IPA セキュリティ注意喚起
+  url: https://www.ipa.go.jp/security/rss/alert.rdf
+  enabled: true
+  folder: advisory
+  language: ja

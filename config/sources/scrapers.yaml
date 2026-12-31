@@ -210,3 +210,35 @@ scrapers:
   title_selector: strong, .cs-featured__title
   url_include_pattern: /jp/blog
   folder: vendor_research
+- name: nco-cyber-go-jp
+  enabled: true
+  listing_url: https://www.cyber.go.jp/
+  article_link_selector: div.text-nisc-primary a
+  feed_title: 国家サイバー統括室 (NCO)
+  language: ja
+  max_posts_per_run: 8
+  folder: advisory
+- name: npa-cyber-go-jp
+  enabled: true
+  listing_url: https://www.npa.go.jp/bureau/cyber/index.html
+  article_link_selector: h2#new + ul li a
+  feed_title: 警察庁 サイバー警察局
+  language: ja
+  max_posts_per_run: 8
+  folder: advisory
+- name: ppc-careful-go-jp
+  enabled: true
+  listing_url: https://www.ppc.go.jp/news/careful_information/
+  article_link_selector: main .news-text a
+  feed_title: 個人情報保護委員会 (注意喚起)
+  language: ja
+  max_posts_per_run: 8
+  folder: advisory
+- name: ppc-press-go-jp
+  enabled: true
+  listing_url: https://www.ppc.go.jp/news/press/
+  article_link_selector: main .news-text a
+  feed_title: 個人情報保護委員会 (報道発表)
+  language: ja
+  max_posts_per_run: 8
+  folder: advisory
