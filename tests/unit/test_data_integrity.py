@@ -119,6 +119,15 @@ def test_reports_empty_importance_orphans_unregistered_and_expired_backup(tmp_pa
     now = datetime(2026, 12, 28, 3, 0, tzinfo=UTC)
     _insert_article(repo, "a1")
     _insert_event(repo, "ev-no-imp", importance="")
+    import yaml
+
+    from src.storage.data_registry import DEFAULT_PATH
+
+    reg_data = yaml.safe_load(DEFAULT_PATH.read_text(encoding="utf-8"))
+    reg_data["backups"] = {"_backup_synthetic_expired_20261120": {"expires": "2027-01-31"}}
+    reg_path = tmp_path / "data_registry.yaml"
+    reg_path.write_text(yaml.safe_dump(reg_data, allow_unicode=True), encoding="utf-8")
+
     with repo._connect() as conn:  # noqa: SLF001
         conn.execute(
             "INSERT INTO event_item_members (item_id, article_id, joined_at, join_signal)"
@@ -126,10 +135,10 @@ def test_reports_empty_importance_orphans_unregistered_and_expired_backup(tmp_pa
             (now.isoformat(), now.isoformat()),
         )
         conn.execute("CREATE TABLE stray_mystery_table (id INTEGER PRIMARY KEY)")
-        conn.execute("CREATE TABLE _backup_ithome_published_20261120 (id INTEGER PRIMARY KEY)")
+        conn.execute("CREATE TABLE _backup_synthetic_expired_20261120 (id INTEGER PRIMARY KEY)")
 
-    # 2027-02-01 は _backup_ithome_published_20261120 (expires 2027-01-31) の期限切れ後
-    findings = check_data_integrity(repo, datetime(2027, 2, 1, tzinfo=UTC))
+    # 2027-02-01 は _backup_synthetic_expired_20261120 (expires 2027-01-31) の期限切れ後
+    findings = check_data_integrity(repo, datetime(2027, 2, 1, tzinfo=UTC), registry_path=reg_path)
     assert findings is not None
     by_key = {f.key: f for f in findings}
     assert by_key["data.event_importance_empty"].detail == {"count": 1, "ids": "ev-no-imp"}
@@ -137,5 +146,5 @@ def test_reports_empty_importance_orphans_unregistered_and_expired_backup(tmp_pa
     assert by_key["data.unregistered_table"].detail == {"count": 1, "ids": "stray_mystery_table"}
     assert by_key["data.backup_table_expired"].detail == {
         "count": 1,
-        "ids": "_backup_ithome_published_20261120",
+        "ids": "_backup_synthetic_expired_20261120",
     }

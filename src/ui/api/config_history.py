@@ -48,6 +48,7 @@ _KNOWN_KEYS: dict[str, str] = {
     "job_schedules": "ジョブ計画",
     "release_manifest": "リリース構成マニフェスト",
     "asset_watchlist": "資産ウォッチリスト (vendor / product)",
+    "public_purge_epoch": "公開キャッシュ即時失効エポック",
     "triage_geo_rescue_rubric": "プロンプト編集層 (地政学救済 triage)",
     # 層分けの一般化 (2026-08-20): block 方式のプロンプトは registry から自動登録する
     # (プロンプト追加のたびにここへ 1 行足す手作業と、その漏れを無くす)。

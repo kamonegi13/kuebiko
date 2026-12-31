@@ -306,16 +306,19 @@ async def run_victim_record_hourly(
         prompt = build_victim_record_prompt(title, feed_title, date_str, body)
 
         try:
-            rec: VictimRecord = await asyncio.wait_for(
-                client.generate_structured(
-                    f"{prefix}{prompt}",
-                    VictimRecord,
-                    temperature=0.0,
-                    think=False,
-                    max_attempts=1,
-                ),
-                timeout=per_item_timeout,
-            )
+            from src.tools.provenance import prompt_scope
+
+            with prompt_scope("victim_record"):
+                rec: VictimRecord = await asyncio.wait_for(
+                    client.generate_structured(
+                        f"{prefix}{prompt}",
+                        VictimRecord,
+                        temperature=0.0,
+                        think=False,
+                        max_attempts=1,
+                    ),
+                    timeout=per_item_timeout,
+                )
         except Exception as e:  # noqa: BLE001 — 失敗は attempts++ で詰まりを防止
             failed += 1
             _log.warning(

@@ -32,6 +32,7 @@ def _ops_notice_roundtrip(tmp_path: Path) -> tuple[dict[str, object], dict[str, 
         "importance": "high",
         "sent": True,
         "attempts": 1,
+        "expired_at": "",
     }
     return written, dict(row)
 

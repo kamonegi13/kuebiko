@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import sqlite3
 import threading
 from collections.abc import Iterator
@@ -69,7 +68,9 @@ _READ_ONLY_TRUE = frozenset({"1", "true", "yes", "on"})
 
 
 def _is_read_only_env() -> bool:
-    return os.environ.get("READ_ONLY", "").strip().lower() in _READ_ONLY_TRUE
+    from src.tools import env
+
+    return env.flag("READ_ONLY", "0").strip().lower() in _READ_ONLY_TRUE
 
 
 class RunHistoryRepositoryBase:

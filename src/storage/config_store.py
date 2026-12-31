@@ -14,7 +14,6 @@ DB (``app_config_versions``) に保存する。yaml/git を runtime の正にし
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -63,7 +62,9 @@ _READ_ONLY_TRUE = frozenset({"1", "true", "yes", "on"})
 
 
 def _is_read_only_env() -> bool:
-    return os.environ.get("READ_ONLY", "").strip().lower() in _READ_ONLY_TRUE
+    from src.tools import env
+
+    return env.flag("READ_ONLY", "0").strip().lower() in _READ_ONLY_TRUE
 
 
 def is_read_only_error(exc: BaseException) -> bool:

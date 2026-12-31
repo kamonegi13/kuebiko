@@ -521,7 +521,7 @@ class TestSpaReadOnlySeed:
         assert "window.__READ_ONLY__=true" in res.text
         assert "window.__AUTH_AVAILABLE__=false" in res.text
         assert "window.__PUBLIC_SITE_ORIGIN__=" in res.text
-        assert res.headers["cache-control"] == "no-cache"
+        assert res.headers["cache-control"] == "no-store"
 
     def test_auth_state_is_embedded(self, access_client: TestClient) -> None:
         anon = access_client.get("/app/")

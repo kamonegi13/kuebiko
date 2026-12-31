@@ -290,11 +290,13 @@ def test_no_registered_job_callable_is_untyped() -> None:
     from src.ui.services.maintenance import run_daily_maintenance
     from src.ui.services.prompt_governance import run_weekly_prompt_governance
     from src.ui.services.source_health import run_daily_heartbeat
+    from src.ui.services.victim_record_job import run_victim_record_hourly
 
     direct_services: dict[str, object] = {
         "run_cvss_refresh": run_cvss_refresh,
         "run_daily_maintenance": run_daily_maintenance,
         "run_daily_heartbeat": run_daily_heartbeat,
+        "run_victim_record_hourly": run_victim_record_hourly,
         "run_weekly_fill_rate_audit": run_weekly_fill_rate_audit,
         "run_weekly_prompt_governance": run_weekly_prompt_governance,
         "run_weekly_triage_drift": run_weekly_triage_drift,

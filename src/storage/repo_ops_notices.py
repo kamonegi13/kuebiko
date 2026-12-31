@@ -50,7 +50,7 @@ class OpsNoticesMixin(RunHistoryRepositoryBase):
         """ops 通知を新しい順に返す (運用画面「履歴・監査」タブ用)。"""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, created_at, title, body, importance, sent, attempts"
+                "SELECT id, created_at, title, body, importance, sent, attempts, expired_at"
                 " FROM ops_notices ORDER BY created_at DESC LIMIT ?",
                 (int(limit),),
             ).fetchall()
@@ -63,6 +63,7 @@ class OpsNoticesMixin(RunHistoryRepositoryBase):
                 "importance": str(r["importance"]),
                 "sent": bool(r["sent"]),
                 "attempts": int(r["attempts"]),
+                "expired_at": str(r["expired_at"]) if r["expired_at"] is not None else None,
             }
             for r in rows
         ]

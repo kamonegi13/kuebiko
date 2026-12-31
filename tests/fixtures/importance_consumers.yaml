@@ -36,10 +36,12 @@ config_loader.py::_check_importance_map_channels: out_of_scope
 cti/ci_posture.py::merge_observed_events: grouping
 cti/kev_standalone.py::create_standalone_kev_events: writer
 cti/lane_classifier.py::classify_article_lanes: routing
+cti/lane_persistence.py::recompute_and_save_article_lanes: routing
 ops/monitors/pir_lifecycle.py::check_pir_lifecycle: aggregate
 ops/monitors/source_sn.py::check_source_sn: aggregate
 ui/services/body_translate_backlog.py::_filter_lane_eager_ids: order
 ui/services/morning_triage.py::build_morning_triage: display_pass
+ui/services/victim_record_job.py::pending_victim_record_articles: analysis_pool
 cti/geopolitical_cap.py::cap_geopolitical_importance: safety_net
 cti/importance_v2_inline.py::axes_eligible: analysis_pool
 cti/importance_v2_inline.py::classify_axes_inline: analysis_pool

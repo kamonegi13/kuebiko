@@ -7,7 +7,6 @@ retention も止まる。深夜の日次 cron で purge 一式を回す (READ_ON
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -220,7 +219,7 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
         _log.warning("daily_maintenance_degradation_check_failed", error=str(e))
 
     # Step C (4B): 軽量 FIRST EPSS 日次同期 (テスト時は外部通信を抑止)
-    if not os.environ.get("PYTEST_CURRENT_TEST"):
+    if not env.flag("PYTEST_CURRENT_TEST", ""):
         try:
             from src.cti.lane_persistence import recompute_lanes_for_cves
             from src.tools.epss_client import sync_epss_for_repo
