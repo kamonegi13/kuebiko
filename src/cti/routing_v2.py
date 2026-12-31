@@ -80,6 +80,23 @@ M3B_RULES: list[dict[str, Any]] = [
         "when": {"property": "jp", "op": "in", "value": ["targeted", "affected"]},
     },
     {
+        # North Star v3 (2026-12-31): 軍事・防衛サイバー等の Lane B 即時昇格を
+        # importance / S3 に依存せず V2.fallback より前で評価 (未接続時は不発)。
+        "id": "V2.alert_lane_b_immediate",
+        "label": "Lane B 即時昇格 (軍事・防衛サイバー等、importance 非依存)",
+        "channel": "alert",
+        "when": {
+            "all": [
+                {"property": "lane_b_tier", "op": "eq", "value": "immediate"},
+                {
+                    "property": "article_type",
+                    "op": "not_in",
+                    "value": ["recap", "tutorial", "opinion", "press"],
+                },
+            ]
+        },
+    },
+    {
         "id": "V2.fallback",
         "label": "フォールバック",
         "channel": "watch",

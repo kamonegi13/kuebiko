@@ -147,7 +147,6 @@ async def run_audit(
         OllamaClient(model=model, base_url=ollama_url) if ollama_url else OllamaClient(model=model)
     )
     prefix = prefix_for(Step.VICTIM_RECORD, model)
-    schema = VictimRecord.model_json_schema()
 
     rows_out: list[dict[str, Any]] = []
     violations_articles = 0
@@ -162,9 +161,14 @@ async def run_audit(
             str(item["dt"])[:10],
             str(item["body"]),
         )
-        resp = await client.generate(f"{prefix}{prompt}", response_format=schema)
         try:
-            rec = VictimRecord.model_validate_json(resp.text)
+            rec = await client.generate_structured(
+                f"{prefix}{prompt}",
+                VictimRecord,
+                temperature=0.0,
+                think=False,
+                max_attempts=1,
+            )
             json_ok += 1
         except Exception as exc:  # noqa: BLE001
             rows_out.append(

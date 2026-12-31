@@ -41,7 +41,7 @@ def kb_org_alias_merge_mode() -> FlagMode:
 
 
 def kb_victim_domain_filter_mode() -> FlagMode:
-    return _parse_mode(env.flag("KB_VICTIM_DOMAIN_FILTER", "shadow"))
+    return _parse_mode(env.flag("KB_VICTIM_DOMAIN_FILTER", "1"))
 
 
 def kb_geo_org_hq_mode() -> FlagMode:

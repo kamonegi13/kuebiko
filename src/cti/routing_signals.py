@@ -173,6 +173,10 @@ class RoutingSignals:
     # ALERT_JP_URGENT=1 のときだけ入る (src/cti/jp_urgent_alert.py)。空 = 規則
     # V2.alert_jp_urgent は一致しない (旗 0 / shadow は常に空 = 従来と同一)
     jp_urgent_basis: str = ""
+    # North Star Lane B 独立昇格 (importance 非依存)。空 = 未昇格 (従来と同一)。
+    # 値: "" | "immediate" | "daily" | "tag_only"
+    lane_b_tier: str = ""
+    lane_b_pir_id: str = ""
 
     # 元データ (デバッグ用)
     extras: dict[str, object] = field(default_factory=dict)

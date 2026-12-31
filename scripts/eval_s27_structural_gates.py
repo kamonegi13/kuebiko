@@ -105,11 +105,13 @@ def eval_detect_nonclaim_gate() -> dict[str, Any]:
           ei.id AS event_id,
           COALESCE(ei.origin, '') AS origin,
           COALESCE(ei.importance, '') AS importance,
+          MIN(a.title) AS sample_title,
           COUNT(m.article_id) AS n_members,
           COUNT(sc.article_id) FILTER (WHERE sc.scope IN ('none', 'なし')) AS n_scope_none,
           COUNT(sc.article_id) FILTER (WHERE sc.scope IS NOT NULL) AS n_scope_present
         FROM event_items ei
         JOIN event_item_members m ON m.item_id = ei.id
+        LEFT JOIN articles a ON a.article_id = m.article_id
         LEFT JOIN scopes sc ON sc.article_id = m.article_id
         WHERE COALESCE(ei.first_reported_at, ei.created_at) >= '2026-12-01'
           AND COALESCE(ei.first_reported_at, ei.created_at) < '2026-12-31'

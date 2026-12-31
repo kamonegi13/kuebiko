@@ -970,12 +970,12 @@ flags:
   evidence_source: replay_prereg:kb_v06_map_ingest_stix
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V06'
 - name: KB_VICTIM_DOMAIN_FILTER
-  code_default: shadow
-  prod_expected: shadow
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: shadow
-  decide_by: '2027-01-31'
-  decision: Stage 1 KB による被害組織公式ドメインの IOC 除外 (KB-V05 6/6=100% だが少数標本のため shadow 観察継続)
+  state: final
+  decide_by: null
+  decision: Stage 1 KB による被害組織公式ドメインの IOC 除外 (KB-V05 6/6=100% + Phase 0 ioc_audit 48% 誤検出の主因が被害組織ドメインであったため 2026-12-31 承認昇格)
   doc: docs/design/local_kb_world_knowledge/04_detail_resolver_and_stage1.md
   evidence_source: replay_prereg:kb_v05_filters_grounding
   judge_cmd: 'manual: docs/design/local_kb_world_knowledge/05_detail_stage2_sft_and_eval.md KB-V05'

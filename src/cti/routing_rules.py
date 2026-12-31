@@ -311,6 +311,20 @@ def _build_property_catalog() -> list[PropertySpec]:
             lambda s, _sq: s.jp,
             domain="jp_relations",
         ),
+        PropertySpec(
+            "lane_b_tier",
+            "str",
+            "PIR / Lane B",
+            "Lane B 独立昇格段階 (immediate/daily/tag_only、importance 非依存)",
+            lambda s, _sq: s.lane_b_tier,
+        ),
+        PropertySpec(
+            "lane_b_pir_id",
+            "str",
+            "PIR / Lane B",
+            "Lane B 主担当 PIR ID",
+            lambda s, _sq: s.lane_b_pir_id,
+        ),
     ]
     # set
     specs += [

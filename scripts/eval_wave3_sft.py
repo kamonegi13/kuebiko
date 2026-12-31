@@ -122,7 +122,17 @@ async def _run_ollama_eval(
             policy_override=policy_text,
         )
         _sys, user, _assembled = render_for_send(env, model=model)
-        resp = await client.generate(user, response_format=schema_format)
+        if schema_format is not None:
+            resp = await client._chat(
+                prompt=user,
+                system=None,
+                temperature=0.0,
+                max_tokens=2048,
+                format_schema=schema_format,
+                think=False,
+            )
+        else:
+            resp = await client.generate(user, temperature=0.0, think=False)
         parsed: Any = None
         try:
             parsed = json.loads(resp.text)
