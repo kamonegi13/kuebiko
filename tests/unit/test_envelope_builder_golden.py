@@ -19,11 +19,11 @@ from src.tools.task_prefix import TaskPrefixClient
 
 
 def test_all_active_steps_have_registered_envelope_spec() -> None:
-    """STEP_REGISTRY の全 35 LLM ステップが最低 1 つの EnvelopeSpec を持つ (全 48 prompt_id)。"""
+    """STEP_REGISTRY の全 LLM ステップが最低 1 つの EnvelopeSpec を持つ (全 47 prompt_id)。"""
     from src.tools.model_tiers import Tier
 
     specs = register_all_envelope_specs()
-    assert len(specs) == 48
+    assert len(specs) == 47
     covered_steps = {s.step for s in specs.values()}
     active_llm_steps = {
         step.value for step, spec in STEP_REGISTRY.items() if spec.tier != Tier.EMBEDDING
