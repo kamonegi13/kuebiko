@@ -543,11 +543,11 @@ flags:
 - name: EVENTNEWS_STALE_REGEN
   code_default: shadow
   prod_expected: '1'
-  host_override: 本番 .env=1 で稼働中。FL-06 (W-1-6-03/04) で 3 日収集後に盲検判定
+  host_override: 本番 .env=1 で稼働中。Phase 1-16 (5 条件差分更新) 盲検後に最終確定
   values: 0|shadow|1
-  state: shadow
-  decide_by: '2026-12-05'
-  decision: shadow の候補 (新着 3 件以上・alert の参加) を数日読み、作り直した版を盲検で比べてから 1 (11-28 監査 P5)
+  state: judging
+  decide_by: '2027-01-31'
+  decision: Phase 1-16 の EVENTNEWS_REWRITE_MODE 盲検＋5 条件差分更新と合わせて 1 固定または統合 (2026-12-31 期限更新)
   doc: CLAUDE.md §7 (11-28)
   evidence_source: shadow_event:eventnews_stale_regen_shadow
   judge_cmd: uv run python scripts/eventnews_stale_regen.py
