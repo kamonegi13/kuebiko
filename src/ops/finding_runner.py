@@ -143,6 +143,30 @@ def _check_policy_drift(repo: RunHistoryRepository, now: datetime) -> list[Findi
     return check_policy_drift(repo, now)
 
 
+def _check_recall_audit(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.recall_audit import check_recall_audit
+
+    return check_recall_audit(repo, now)
+
+
+def _check_pir_lifecycle(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.pir_lifecycle import check_pir_lifecycle
+
+    return check_pir_lifecycle(repo, now)
+
+
+def _check_source_sn(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.source_sn import check_source_sn
+
+    return check_source_sn(repo, now)
+
+
+def _check_storage_growth(repo: RunHistoryRepository, now: datetime) -> list[Finding] | None:
+    from src.ops.monitors.storage_growth import check_storage_growth
+
+    return check_storage_growth(repo, now)
+
+
 WEBHOOK_MONITOR = Monitor(name="webhooks", check=_check_webhooks)
 
 #: 日次 heartbeat で実行する常設監視のレジストリ (M3)
@@ -168,6 +192,10 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(name="kb_health", check=_check_kb_health),
     Monitor(name="prompt_budget_health", check=_check_prompt_budget_health),
     Monitor(name="policy_drift", check=_check_policy_drift),
+    Monitor(name="recall_audit", check=_check_recall_audit),
+    Monitor(name="pir_lifecycle", check=_check_pir_lifecycle),
+    Monitor(name="source_sn", check=_check_source_sn),
+    Monitor(name="storage_growth", check=_check_storage_growth),
 )
 
 
