@@ -207,6 +207,7 @@ def gate_field(
     counts: dict[str, int],
     extra_numbers: Sequence[int] = (),
     extra_claims: Sequence[str] = (),
+    graph_edge_texts: Sequence[str] = (),
     method_pattern: Pattern | None = None,
 ) -> str | None:
     """1 欄を関門に通す。通ればその文、落とすなら None (呼び手が決定論の文に置き換える)。"""
@@ -227,7 +228,11 @@ def gate_field(
     if method_violation(text, method_pattern):
         counts["method_replaced"] += 1
         return None
-    claims = [x for case in cases for x in (*case.claims, case.title)] + list(extra_claims)
+    claims = (
+        [x for case in cases for x in (*case.claims, case.title)]
+        + list(extra_claims)
+        + list(graph_edge_texts)
+    )
     if method_pattern is not None:
         claims += list(method_pattern.method_words)  # 印に載せた手口の語は裏付け済み
     if grounding_violation(text, claims, _mark_numbers(patterns, extra_numbers)):
@@ -237,7 +242,10 @@ def gate_field(
 
 
 def _gate_pattern_texts(
-    pattern_items: Sequence[tuple[str, str]], plan: PatternPlan, counts: dict[str, int]
+    pattern_items: Sequence[tuple[str, str]],
+    plan: PatternPlan,
+    counts: dict[str, int],
+    graph_edge_texts: Sequence[str] = (),
 ) -> tuple[dict[str, str], int, int, int]:
     """パターン (P*) と注目の単独事案 (S*) の文を ID・本文の関門に通す。
 
@@ -268,6 +276,7 @@ def _gate_pattern_texts(
                 patterns=patterns,
                 max_sentences=MAX_SENTENCES,
                 counts=counts,
+                graph_edge_texts=graph_edge_texts,
                 method_pattern=patterns[0] if patterns else None,
             )
         else:
@@ -284,10 +293,13 @@ def gate_patterns(
     watch: str,
     plan: PatternPlan,
     moved_questions: Sequence[str] = (),
+    graph_edge_texts: Sequence[str] = (),
 ) -> tuple[GatedTexts, GateStats]:
     """LLM の出力 (見出し・(pattern_id, text)・注視点) を関門に通して決定論の文で埋める。"""
     counts = dict.fromkeys(COUNT_KEYS, 0)
-    texts, unknown, missing, replaced = _gate_pattern_texts(pattern_items, plan, counts)
+    texts, unknown, missing, replaced = _gate_pattern_texts(
+        pattern_items, plan, counts, graph_edge_texts=graph_edge_texts
+    )
     universe = [c for p in plan.patterns for c in p.cases]
     universe += [n.case for n in plan.notable] + list(plan.rest)
     shared = {
@@ -295,6 +307,7 @@ def gate_patterns(
         "patterns": plan.patterns,
         "counts": counts,
         "extra_numbers": [len(plan.patterns), len(plan.rest), plan.moved_count],
+        "graph_edge_texts": graph_edge_texts,
     }
     head = gate_field(
         headline,

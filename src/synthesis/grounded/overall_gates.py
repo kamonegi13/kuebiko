@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from src.assessment.claim_grounding import extract_terms
@@ -166,8 +166,8 @@ def _end(text: str) -> str:
 # --- 入力の材料 ---------------------------------------------------------------
 
 
-def source_corpus(inp: OverallInputs) -> list[str]:
-    """名前の裏付けに使う入力の文 (事案の題・明細・ラベル・常設の問い・主体と手口の名前)。"""
+def source_corpus(inp: OverallInputs, graph_edge_texts: Sequence[str] = ()) -> list[str]:
+    """名前の裏付けに使う入力の文 (事案の題・明細・ラベル・常設の問い・主体と手口・検証済線)。"""
     out = [
         inp.period_label,
         inp.previous_note,
@@ -175,6 +175,7 @@ def source_corpus(inp: OverallInputs) -> list[str]:
         *inp.japan_cases,
         *inp.s3_details,
         *inp.japan_details,
+        *graph_edge_texts,
     ]
     out += [d.label for d in inp.deltas] + [p.label for p in inp.patterns]
     out += [e.label for e in inp.entities]
@@ -343,7 +344,13 @@ def named_case_count(text: str, inp: OverallInputs) -> int:
     return len(hit)
 
 
-def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
+def gate_one(
+    name: str,
+    raw: str,
+    inp: OverallInputs,
+    *,
+    graph_edge_texts: Sequence[str] = (),
+) -> tuple[str | None, str]:
     """1 欄を通す。(通った文 or None, 落とした理由)。"""
     text = (raw or "").strip()
     if not text:
@@ -353,7 +360,8 @@ def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
     text = _trim(text, MAX_SENTENCES[name])
     if len(text) > FIELD_MAX_CHARS:
         return None, "length"
-    if grounding_violation(text, source_corpus(inp), {str(n) for n in allowed_numbers(inp)}):
+    corpus = source_corpus(inp, graph_edge_texts=graph_edge_texts)
+    if grounding_violation(text, corpus, {str(n) for n in allowed_numbers(inp)}):
         return None, "grounding"
     if trend_violation(text, inp):
         return None, "trend"
@@ -383,9 +391,7 @@ def gate_one(name: str, raw: str, inp: OverallInputs) -> tuple[str | None, str]:
     _si_mode = check_mode(SPEC_SYNTHESIS_IDENTIFIER)
     if _si_mode != "0":
         try:
-            _si_hits = synthesis_identifier_hits(
-                text, "\n".join(source_corpus(inp)), field_name=name
-            )
+            _si_hits = synthesis_identifier_hits(text, "\n".join(corpus), field_name=name)
             record_hits(SPEC_SYNTHESIS_IDENTIFIER, "", _si_hits, applied=_si_mode == "1")
             if _si_mode == "1" and _si_hits:
                 return None, "identifier"
@@ -410,7 +416,13 @@ def _strip_trailing_confidence_clause(text: str) -> str:
     return cleaned
 
 
-def gate_note(name: str, raw: str, inp: OverallInputs) -> tuple[str, str]:
+def gate_note(
+    name: str,
+    raw: str,
+    inp: OverallInputs,
+    *,
+    graph_edge_texts: Sequence[str] = (),
+) -> tuple[str, str]:
     """定性メモ (コード確定文の後ろに添える 0〜2 文 / change・japan は 0〜1 文) を通す。
 
     件数・順位・前期間比較・増減語・確度語をすべてコード側へ分離することで、
@@ -425,7 +437,11 @@ def gate_note(name: str, raw: str, inp: OverallInputs) -> tuple[str, str]:
     text = _trim(text, NOTE_MAX_SENTENCES.get(name, 1))
     if len(text) > NOTE_MAX_CHARS.get(name, FIELD_MAX_CHARS):
         return "", "length"
-    if grounding_violation(text, source_corpus(inp), {str(n) for n in allowed_numbers(inp)}):
+    if grounding_violation(
+        text,
+        source_corpus(inp, graph_edge_texts=graph_edge_texts),
+        {str(n) for n in allowed_numbers(inp)},
+    ):
         return "", "grounding"
     if _COUNT_RE.search(text) or any(w in text for w in _NOTE_FORBIDDEN_WORDS):
         return "", "quant"
@@ -447,13 +463,20 @@ def _join_lead_and_note(lead: str, note: str) -> str:
     return f"{_end(lead)}{_end(note)}" if note else lead
 
 
-def gate_overall(overall: str, change: str, japan: str, inp: OverallInputs) -> OverallTexts:
+def gate_overall(
+    overall: str,
+    change: str,
+    japan: str,
+    inp: OverallInputs,
+    *,
+    graph_edge_texts: Sequence[str] = (),
+) -> OverallTexts:
     """コード確定文 (件数・順位・前期間比・日本の件数) + 検証済みの定性メモを組む。"""
     raw = {"overall": overall, "change": change, "japan": japan}
     notes: dict[str, str] = {}
     replaced: dict[str, str] = {}
     for name in FIELDS:
-        note, reason = gate_note(name, raw[name], inp)
+        note, reason = gate_note(name, raw[name], inp, graph_edge_texts=graph_edge_texts)
         notes[name] = note
         if reason:
             replaced[name] = reason
