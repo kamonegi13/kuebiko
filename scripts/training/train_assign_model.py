@@ -32,7 +32,7 @@ from src.assessment.assign_features import (  # noqa: E402
     append_probe_feature,
     assign_feature_vector,
 )
-from src.assessment.assign_model import DEFAULT_MODEL_PATH, PROBE_MODEL_PATH  # noqa: E402
+from src.assessment.assign_model import DEFAULT_MODEL_PATH  # noqa: E402
 from src.assessment.assign_probe import probe_logit  # noqa: E402
 from src.assessment.assignment import build_article_keys, build_situation_keys  # noqa: E402
 from src.assessment.situation_store import SituationStore  # noqa: E402
@@ -180,7 +180,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     feature_names = FEATURE_NAMES_WITH_PROBE if args.with_probe else FEATURE_NAMES
-    out_path = args.out or (PROBE_MODEL_PATH if args.with_probe else DEFAULT_MODEL_PATH)
+    out_path = args.out or DEFAULT_MODEL_PATH
     repo = RunHistoryRepository()
     x, y, groups = asyncio.run(build_xy(repo, SituationStore(), with_probe=args.with_probe))
     if len(y) == 0:

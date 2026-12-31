@@ -15,7 +15,6 @@ _NEW_MARKERS = {
     Step.JUDGMENT_CLASSIFY: "[task: judgment]\n",
     Step.IOC_LLM_VERIFY: "[task: ioc_verify]\n",
     Step.LEDGER_ACH_AUX: "[task: ach_aux]\n",
-    Step.DEDUP_CLUSTER_JUDGE: "[task: dedup_judge]\n",
 }
 _NEW_FAMILY_TAGS = (
     "kuebiko-sft:s24b",
@@ -45,7 +44,6 @@ def test_plain_s24_keeps_borrowed_markers_and_no_new_ones(tag: str) -> None:
     for step in _NEW_MARKERS:
         assert "[task: judgment]" not in prefix_for(step, tag)
         assert prefix_for(step, tag) not in {"[task: ioc_verify]\n", "[task: ach_aux]\n"}
-    assert with_task_prefix("本文", Step.DEDUP_CLUSTER_JUDGE, tag) == "本文"
     assert with_task_prefix("本文", Step.LEDGER_ACH_AUX, tag) == "本文"
     assert with_task_prefix("本文", Step.IOC_LLM_VERIFY, tag) == "本文"
 
@@ -56,7 +54,6 @@ def test_s23i_behavior_is_frozen() -> None:
     assert with_task_prefix("本文", Step.JUDGMENT_CLASSIFY, tag) == "[task: summary]\n本文"
     assert with_task_prefix("本文", Step.IOC_LLM_VERIFY, tag) == "[task: summary]\n本文"
     assert with_task_prefix("本文", Step.LEDGER_ACH_AUX, tag) == "[task: ach]\n本文"
-    assert with_task_prefix("本文", Step.DEDUP_CLUSTER_JUDGE, tag) == "本文"
     assert with_task_prefix("本文", Step.TRIAGE, tag) == "[task: triage]\n本文"
     assert untrained_steps_for(tag) == frozenset()
 
@@ -89,4 +86,3 @@ def test_unrelated_models_unaffected_by_s25_registration(tag: str) -> None:
     from src.tools.task_prefix import task_prefix_enabled
 
     assert task_prefix_enabled(tag) is (tag == "kuebiko-sft:s23i" or tag == "kuebiko-sft:n19")
-    assert with_task_prefix("本文", Step.DEDUP_CLUSTER_JUDGE, tag) == "本文"

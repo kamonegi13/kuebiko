@@ -14,11 +14,8 @@ docs/eventnews_grouping_plan_v2.md §13〜15。新しい標本 199 組の最終�
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 
@@ -26,12 +23,7 @@ from src.eventnews import pair_shadow
 from src.eventnews.leak_listing import is_leak_listing_pair
 from src.eventnews.models import FREQ_CAP_EXEMPT_TYPES, MemberArticle
 from src.eventnews.pair_features import FEATURE_NAMES, pair_features
-from src.logging_config import get_logger
-from src.tools.tree_forest import forest_probability
 
-_log = get_logger(__name__)
-
-DEFAULT_MODEL_PATH = Path("config/models/pair_judge_v2.json")
 #: 問いの確率が無いときの値 (学習時の欠けの扱いと同じ)
 NEUTRAL = 0.5
 #: 定義 v2 の問いの選択肢 (``pair_probe`` と同じ並び)
@@ -100,52 +92,7 @@ def _probe(probe: PairProbe | None) -> list[float]:
 
 
 def feature_vector(a: ArticleSide, b: ArticleSide, probe: PairProbe | None) -> list[float]:
-    """``FEATURE_NAMES_V2`` の順の特徴量。学習 (``scripts/train_pair_judge_v2.py``) と本番で共有する。"""
+    """``FEATURE_NAMES_V2`` の順の特徴量 (``judge_v3`` 共通部品)。"""
     left = pair_shadow.build_side(a.member, a.vector, a.summary_vector, a.kind or "other")
     right = pair_shadow.build_side(b.member, b.vector, b.summary_vector, b.kind or "other")
     return list(pair_features(left, right)) + _extra(a, b) + _probe(probe)
-
-
-@dataclass(frozen=True)
-class JudgeV2Model:
-    feature_names: tuple[str, ...]
-    threshold: float
-    question_version: str
-    probe_model: str
-    _trees: tuple[dict[str, list[float]], ...]
-
-    def probability(self, features: list[float]) -> float:
-        if len(features) != len(self.feature_names):
-            raise ValueError(
-                f"特徴量の数が合いません: {len(features)} != {len(self.feature_names)}"
-            )
-        return forest_probability(self._trees, features)
-
-    def approves(self, features: list[float]) -> bool:
-        return self.probability(features) >= self.threshold
-
-
-@lru_cache(maxsize=4)
-def load_model(path: str = str(DEFAULT_MODEL_PATH)) -> JudgeV2Model | None:
-    """モデルの JSON を読む。無い・壊れている・特徴量の名前がコードと食い違うときは None (記録しない)。"""
-    p = Path(path)
-    if not p.exists():
-        return None
-    try:
-        raw = json.loads(p.read_text(encoding="utf-8"))
-        names = tuple(raw["feature_names"])
-        if names != FEATURE_NAMES_V2:
-            _log.warning(
-                "pair_judge_v2_feature_mismatch", model=len(names), code=len(FEATURE_NAMES_V2)
-            )
-            return None
-        return JudgeV2Model(
-            feature_names=names,
-            threshold=float(raw["threshold"]),
-            question_version=str(raw.get("question_version", "")),
-            probe_model=str(raw.get("probe_model", "")),
-            _trees=tuple(raw["trees"]),
-        )
-    except (OSError, ValueError, KeyError, TypeError) as e:
-        _log.warning("pair_judge_v2_model_unreadable", error_type=type(e).__name__)
-        return None

@@ -1,119 +1,16 @@
-"""P0-04: モデルの照合 3 つ (割当 probe / 組織名の SFT 判定 / pair の判定器)。
+"""P0-04: モデルの照合 (組織名の SFT 判定 / pair の判定器)。
 
-どれも本番の判定を変えない: 割当と一致・未宣言なら従来どおり、pair は警告だけ。
+assign_model_probe.json は P1-03 で退役済み。
 """
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
-from src.assessment import assign_model
-from src.assessment.assign_features import FEATURE_NAMES_WITH_PROBE
 from src.eventnews import pair_model
 from src.eventnews.pair_model import PairModel, pair_llm_mismatch
 from src.tools.model_tiers import Step
 from src.tools.task_prefix import is_prefix_trained
-
-
-def _write_probe_json(path: Path, *, probe_model: str | None) -> Path:
-    tree = {
-        "left": [-1],
-        "right": [-1],
-        "feature": [-2],
-        "threshold": [-2.0],
-        "proba": [0.9],
-    }
-    body: dict[str, object] = {
-        "feature_names": list(FEATURE_NAMES_WITH_PROBE),
-        "threshold": 0.6,
-        "trees": [tree],
-    }
-    if probe_model is not None:
-        body["probe_model"] = probe_model
-    path.write_text(json.dumps(body), encoding="utf-8")
-    return path
-
-
-@pytest.fixture(autouse=True)
-def _clear_caches() -> None:
-    assign_model._load_probe_file.cache_clear()
-
-
-def _assign_to(monkeypatch: pytest.MonkeyPatch, model: str) -> None:
-    monkeypatch.setattr(assign_model, "resolve_step_model", lambda step, **_: model)
-
-
-class TestAssignProbeModelMatch:
-    def test_matching_probe_model_is_used(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _assign_to(monkeypatch, "gemma4:26b")
-        path = _write_probe_json(tmp_path / "p.json", probe_model="gemma4:26b")
-
-        loaded = assign_model.load_assign_model_probe(str(path))
-
-        assert loaded is not None
-        assert loaded.probe_model == "gemma4:26b"
-
-    def test_mismatched_probe_model_falls_back_to_base(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _assign_to(monkeypatch, "kuebiko-sft:s24ci65")
-        path = _write_probe_json(tmp_path / "p.json", probe_model="gemma4:26b")
-
-        assert assign_model.load_assign_model_probe(str(path)) is None
-
-    def test_follows_assignment_changes_without_reload(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        path = _write_probe_json(tmp_path / "p.json", probe_model="gemma4:26b")
-        _assign_to(monkeypatch, "gemma4:26b")
-        assert assign_model.load_assign_model_probe(str(path)) is not None
-
-        _assign_to(monkeypatch, "kuebiko-sft:s23i")
-        assert assign_model.load_assign_model_probe(str(path)) is None
-
-    def test_missing_key_is_used_when_flag_disabled(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _assign_to(monkeypatch, "kuebiko-sft:s24ci65")
-        monkeypatch.setattr(assign_model, "REQUIRE_PROBE_MODEL_KEY", False)
-        path = _write_probe_json(tmp_path / "p.json", probe_model=None)
-
-        assert assign_model.load_assign_model_probe(str(path)) is not None
-
-    def test_missing_key_is_refused_by_default(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        _assign_to(monkeypatch, "gemma4:26b")
-        path = _write_probe_json(tmp_path / "p.json", probe_model=None)
-
-        assert assign_model.REQUIRE_PROBE_MODEL_KEY is True
-        assert assign_model.load_assign_model_probe(str(path)) is None
-
-    def test_resolve_failure_does_not_stop_assignment(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def boom(step: Step, **_: object) -> str:
-            raise RuntimeError("db down")
-
-        monkeypatch.setattr(assign_model, "resolve_step_model", boom)
-        path = _write_probe_json(tmp_path / "p.json", probe_model="gemma4:26b")
-
-        assert assign_model.load_assign_model_probe(str(path)) is not None
-
-    def test_real_probe_json_loads_for_current_assignment(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """本物の JSON を読む: 足し忘れ・形の崩れで割当が base に落ちないこと。"""
-        raw = json.loads(assign_model.PROBE_MODEL_PATH.read_text(encoding="utf-8"))
-        declared = raw.get("probe_model")
-        _assign_to(monkeypatch, declared or "gemma4:26b")
-
-        assert assign_model.load_assign_model_probe() is not None
 
 
 class TestIsPrefixTrained:

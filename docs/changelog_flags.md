@@ -8,6 +8,7 @@
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|
+  | (12-31) `P1-03` 死滅モデル・未使用 Step 撤去: `config/models/pair_judge_v2.json`・`config/models/assign_model_probe.json`・`scripts/train_pair_judge_v2.py`・`src/pipeline/dedup_judge.py`・`Step.DEDUP_CLUSTER_JUDGE`・`Step.EMBED`・`DEDUP_CLUSTER_SKIP` 旗（常時 `0` 確定）を 10 項目手順で削除 | コミット revert |
   | (12-31) `P1-16` V19 (`EVENTNEWS_REWRITE_MODE`) Opus 盲検 (`n=40`, `n21b_sft`) 確定: `always` が 27 勝 vs 13 勝・誤り総数 39 vs 70 (`McNemar p=0.0385`) で有意に優れるため `always` を `final` 確定（`drop_first` 不採用）。5 条件差分更新トリガ (`src/eventnews/stale_regen.py`) を追加 | コミット revert |
   | (12-31) `P1-10` 構造ゲート 4 旗の Opus 盲検確定: 合格 3 旗 (`DETECT_NONCLAIM_GATE=1` [25/25 誤スキップ 0]・`CI_POSTURE_SIGNAL_V2=1` [22/25]・`VULN_SUBJECT_SCOPE_V2=1` [独立 25 記事 22/25＋表題単独 CVE 保護追加]) を `final` 昇格。不合格 1 旗 (`IMPORTANCE_RECOVERY_SUMMARY_V2` [13/24 = 54.2%]) を 10 項目削除 | 各旗を `.env` で `=0` に設定し `scripts/deploy_app.sh` で即時切戻し |
   | (12-31) `KB_VICTIM_DOMAIN_FILTER` を `shadow → 1` (`final`) へ承認昇格（Phase 0 `ioc_audit` 48% 誤検出の主因である被害組織正規ドメインの IOC 混入を遮断）＋`routing_v2.py` へ `V2.alert_lane_b_immediate`（Lane B 独立昇格、既定空文字のため未接続時は従来と同一）および `src/pir/military_cyber_shadow.py`（軍事・防衛サイバー PIR 案 1 shadow 評価器）を追加 | `.env` で `KB_VICTIM_DOMAIN_FILTER=0` または `shadow` を設定し `scripts/deploy_app.sh` で即時切戻し |

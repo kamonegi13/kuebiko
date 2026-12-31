@@ -9,7 +9,6 @@ from pydantic import BaseModel
 
 from src.cti import judgment_classifier
 from src.eventnews import event_kind
-from src.pipeline import dedup_judge
 from src.tools.llm_client import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
@@ -86,34 +85,6 @@ async def test_event_kind_passes_max_tokens_64_and_warns_on_invalid_or_truncated
     res_trunc = await event_kind.classify(ProvenanceClient(trunc_inner, Step.EVENT_KIND), "T", "S")
     assert res_trunc == event_kind.FALLBACK_KIND
     assert "event_kind_classify_failed" in warnings
-
-
-@pytest.mark.asyncio
-async def test_dedup_judge_passes_max_tokens_256_and_falls_back_on_truncated(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    warnings: list[str] = []
-    monkeypatch.setattr(dedup_judge._log, "warning", lambda ev, **kw: warnings.append(ev))
-
-    ok_inner = _RecordingClient({"verdict": "duplicate", "reason": "same"})
-    res = await dedup_judge.is_duplicate(
-        ProvenanceClient(ok_inner, Step.DEDUP_CLUSTER_JUDGE),
-        skipped_title="A",
-        skipped_feed="F",
-        matched_title="B",
-    )
-    assert res is True
-    assert ok_inner.seen_max_tokens == [256]
-
-    trunc_inner = _RecordingClient({"verdict": "duplicate", "reason": "cut"}, simulate_salvage=True)
-    res_trunc = await dedup_judge.is_duplicate(
-        ProvenanceClient(trunc_inner, Step.DEDUP_CLUSTER_JUDGE),
-        skipped_title="A",
-        skipped_feed="F",
-        matched_title="B",
-    )
-    assert res_trunc is None
-    assert "dedup_cluster_judge_failed" in warnings
 
 
 @pytest.mark.asyncio

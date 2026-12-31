@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -84,34 +83,6 @@ def test_feature_vector_uses_probe_probabilities() -> None:
     named = dict(zip(FEATURE_NAMES_V2, judge_v2.feature_vector(a, b, pr), strict=True))
 
     assert named["p_def_同一"] == 0.7 and named["p_cur"] == 0.9 and named["no_shared"] == 1.0
-
-
-def test_load_model_rejects_feature_mismatch(tmp_path: Path) -> None:
-    bad = tmp_path / "m.json"
-    bad.write_text(json.dumps({"feature_names": ["x"], "threshold": 0.5, "trees": []}))
-    judge_v2.load_model.cache_clear()
-    assert judge_v2.load_model(str(bad)) is None
-    assert judge_v2.load_model(str(tmp_path / "missing.json")) is None
-
-
-def test_load_model_and_threshold(tmp_path: Path) -> None:
-    leaf = {"left": [-1], "right": [-1], "feature": [0], "threshold": [0.0], "proba": [0.9]}
-    p = tmp_path / "m.json"
-    p.write_text(
-        json.dumps(
-            {
-                "feature_names": list(FEATURE_NAMES_V2),
-                "threshold": 0.8,
-                "trees": [leaf],
-                "question_version": "v",
-                "probe_model": "m",
-            }
-        )
-    )
-    judge_v2.load_model.cache_clear()
-    m = judge_v2.load_model(str(p))
-    assert m is not None
-    assert m.approves([0.0] * len(FEATURE_NAMES_V2))
 
 
 def test_definition_question_contains_both_articles_and_choices() -> None:

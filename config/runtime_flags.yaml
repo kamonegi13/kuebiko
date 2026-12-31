@@ -218,14 +218,6 @@ flags:
   decide_by: null
   decision: 11-28 の測定で pair/geo/org の AUC +0.04〜0.06 (s27 の前の切替を勧める)。1 はしきい値・学習版の Gemma 4 用と同時に効く (調整役が判断してデプロイ)
   doc: docs/replay_prereg/probe_format_gemma4.md
-- name: DEDUP_CLUSTER_SKIP
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 12-25 s27det28c 切替で 0 有効化 (48h 監視後に final 昇格・焼き込み)
-  doc: docs/handoff/s27det28c_ab_eval_1225.md
 - name: DEDUP_PAIR_PROBE_QUESTION
   code_default: v3
   prod_expected: v3

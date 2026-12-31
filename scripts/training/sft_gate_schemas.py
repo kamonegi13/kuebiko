@@ -182,10 +182,10 @@ def schema_errors_ioc_verify(j: Any) -> list[str]:
 
 
 def schema_errors_dedup_judge(j: Any) -> list[str]:
-    from src.pipeline.dedup_judge import DuplicateVerdict
-
-    errs = _model_errors(DuplicateVerdict, j)
-    if isinstance(j, dict) and j.get("verdict") not in ("duplicate", "different", "unclear"):
+    if not isinstance(j, dict):
+        return ["not_object"]
+    errs: list[str] = []
+    if j.get("verdict") not in ("duplicate", "different", "unclear"):
         errs.append(f"verdict_out_of_range:{j.get('verdict')}")
     return errs
 

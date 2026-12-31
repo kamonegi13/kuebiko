@@ -614,16 +614,12 @@ def _gate_decider(
 ) -> tuple[Callable[[str, str], tuple[bool, float | None]], str]:
     """(情勢, 記事) → (通すか, 点数) の判定器と、その名前 ('ml' / 'embed')。
 
-    ``probe_p_yes`` (F2b、既定 None = 未使用): (situation_id, article_id) → gemma4:26b の
-    P(yes)。probe モデル (``load_assign_model_probe``) があり、かつ該当組に値があるときだけ
-    base の特徴量に logit を 1 列足した拡張モデルで判定する。それ以外は base モデルのまま
-    (旧挙動を保つ — 本番モデルの切替ごとの再検証を要さない)。
+    ``assign_model_probe.json`` は P1-03 で退役済み。base モデルで判定する。
     """
     from src.assessment.assign_gate import evaluate_gate
-    from src.assessment.assign_model import (
-        load_assign_model,
-        load_assign_model_probe,
-    )
+    from src.assessment.assign_model import load_assign_model
+
+    _ = probe_p_yes
 
     def by_embed(sid: str, aid: str) -> tuple[bool, float | None]:
         r = evaluate_gate(article_vec=art_vecs.get(aid), situation_vec=sit_vecs.get(sid))
@@ -632,7 +628,6 @@ def _gate_decider(
     model = load_assign_model()
     if model is None or art_keys is None or sit_keys is None or store is None:
         return by_embed, "embed"
-    probe_model = load_assign_model_probe()
     seed_c = _seed_centroids(sorted(kept), art_vecs, repo=repo, store=store)
     created = {a: r.created_at for a, r in repo.get_articles_by_ids(sorted(art_vecs)).items()}
 
@@ -640,7 +635,7 @@ def _gate_decider(
         av, sv = art_vecs.get(aid), sit_vecs.get(sid)
         if av is None or sv is None or aid not in art_keys or sid not in sit_keys:
             return by_embed(sid, aid)  # 材料が揃わなければ埋込の関門で判定する
-        from src.assessment.assign_features import append_probe_feature, assign_feature_vector
+        from src.assessment.assign_features import assign_feature_vector
 
         sk = sit_keys[sid]
         seed = seed_c.get(sid)
@@ -651,13 +646,6 @@ def _gate_decider(
             cos_seed=None if seed is None else float(av @ seed),
             age_days=_days_between(sk.row.opened_at, created.get(aid)),
         )
-        p_yes = None if probe_p_yes is None else probe_p_yes.get((sid, aid))
-        if probe_model is not None and p_yes is not None:
-            from src.assessment.assign_probe import probe_logit
-
-            x = append_probe_feature(base, probe_logit(p_yes))
-            p = probe_model.probability(x)
-            return p >= probe_model.threshold, p
         p = model.probability(base)
         return p >= model.threshold, p
 

@@ -311,8 +311,8 @@ def test_s24_family_gets_markers_for_trained_steps_and_none_for_untrained() -> N
         assert with_task_prefix("本文", Step.TRIAGE, tag) == "[task: triage]\n本文"
         for step in (Step.SYNTHESIS_DETECT, Step.DETECT_CLAIM_WRITE):
             assert with_task_prefix("本文", step, tag) == "本文"
-    # IOC 検証・ACH 補助・重複判定は s24b 系だけ学習する。s24 (b なし) は未学習 = 印なし
-    for step in (Step.LEDGER_ACH_AUX, Step.IOC_LLM_VERIFY, Step.DEDUP_CLUSTER_JUDGE):
+    # IOC 検証・ACH 補助は s24b 系だけ学習する。s24 (b なし) は未学習 = 印なし
+    for step in (Step.LEDGER_ACH_AUX, Step.IOC_LLM_VERIFY):
         assert with_task_prefix("本文", step, "kuebiko-sft:s24") == "本文"
 
 
@@ -344,7 +344,6 @@ def test_s24b_aux_markers_follow_s24b_family_only() -> None:
     expected = {
         Step.IOC_LLM_VERIFY: "[task: ioc_verify]\n",
         Step.LEDGER_ACH_AUX: "[task: ach_aux]\n",
-        Step.DEDUP_CLUSTER_JUDGE: "[task: dedup_judge]\n",
     }
     for tag in ("kuebiko-sft:s24b", "kuebiko-sft:s24bi25", "kuebiko-sft:s24bi50"):
         for step, mark in expected.items():
@@ -354,7 +353,6 @@ def test_s24b_aux_markers_follow_s24b_family_only() -> None:
     s23i = "kuebiko-sft:s23i"
     assert with_task_prefix("本文", Step.IOC_LLM_VERIFY, s23i) == "[task: summary]\n本文"
     assert with_task_prefix("本文", Step.LEDGER_ACH_AUX, s23i) == "[task: ach]\n本文"
-    assert with_task_prefix("本文", Step.DEDUP_CLUSTER_JUDGE, "kuebiko-sft:s23i") == "本文"
 
 
 def test_trained_only_steps_have_no_factory_prefix_by_default(monkeypatch) -> None:  # type: ignore[no-untyped-def]

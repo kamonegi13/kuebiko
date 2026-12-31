@@ -33,7 +33,6 @@ S26R_MARKERS: dict[str, str] = {
     "triage": "[task: triage]\n",
     "triage_geo_rescue": "",
     "geo_rescue_judge": "",
-    "dedup_cluster_judge": "[task: dedup_judge]\n",
     "pair_judge": "[task: pair]\n",
     "event_kind": "[task: kind]\n",
     "severity_axes": "[task: axes]\n",
@@ -62,7 +61,6 @@ S26R_MARKERS: dict[str, str] = {
     "event_news": "[task: event_news]\n",
     "discrepancy_check": "",
     "pir_spotlight": "[task: spotlight]\n",
-    "embed": "",
 }
 
 #: s27 が s26r に加えて印を持つ step (s27 の教師が学習した課題)

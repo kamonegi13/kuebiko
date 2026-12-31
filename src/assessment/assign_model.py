@@ -13,18 +13,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from src.logging_config import get_logger
-from src.tools.model_tiers import Step, resolve_step_model
 from src.tools.tree_forest import forest_probability
 
 _log = get_logger(__name__)
 
 DEFAULT_MODEL_PATH = Path("config/models/assign_model.json")
-#: probe 特徴量ありのモデルの既定パス (F2b、2026-10-11)。base モデルとは別ファイル —
-#: 無ければ呼び出し側は base モデル (``load_assign_model``) にそのまま退避する。
-PROBE_MODEL_PATH = Path("config/models/assign_model_probe.json")
-#: probe モデル JSON の ``probe_model`` (特徴量を作った判定器) が無いときの扱い。
-#: assign_model_probe.json へ probe_model を刻印済みのため True に固定 (LM-09 B-2)。
-REQUIRE_PROBE_MODEL_KEY = True
 
 
 @dataclass(frozen=True)
@@ -50,7 +43,7 @@ class AssignModel:
 def _load_model(
     target: Path, expected_names: tuple[str, ...], *, event_prefix: str
 ) -> AssignModel | None:
-    """モデル JSON を読んで検証する (``load_assign_model`` / ``load_assign_model_probe`` 共通本体)。
+    """モデル JSON を読んで検証する (``load_assign_model`` 本体)。
 
     無い・壊れている・特徴量の並びが違う → None (呼び出し側はより単純な判定へ退避する)。
     """
@@ -85,45 +78,3 @@ def load_assign_model(path: str | None = None) -> AssignModel | None:
 
     target = Path(path) if path else DEFAULT_MODEL_PATH
     return _load_model(target, FEATURE_NAMES, event_prefix="assign_model")
-
-
-@lru_cache(maxsize=2)
-def _load_probe_file(path: str | None) -> AssignModel | None:
-    """probe モデル JSON の読み込み (ファイル単位のキャッシュ。判定器の照合は呼び出しごと)。"""
-    from src.assessment.assign_features import FEATURE_NAMES_WITH_PROBE
-
-    target = Path(path) if path else PROBE_MODEL_PATH
-    return _load_model(target, FEATURE_NAMES_WITH_PROBE, event_prefix="assign_model_probe")
-
-
-def _probe_model_matches(model: AssignModel) -> bool:
-    """特徴量を作った判定器が、いま割り当たっている判定器と同じか。
-
-    ``probe_model`` 未記載は段 1 では通す (警告のみ)。実モデルを引けないときも従来どおり通す
-    (照合できないことで台帳の割当を止めない)。
-    """
-    if model.probe_model is None:
-        _log.warning("assign_model_probe_model_undeclared", required=REQUIRE_PROBE_MODEL_KEY)
-        return not REQUIRE_PROBE_MODEL_KEY
-    try:
-        actual = resolve_step_model(Step.ASSIGN_EVIDENCE_JUDGE).strip()
-    except Exception as e:  # noqa: BLE001 — 照合の失敗で割当を止めない
-        _log.warning("assign_model_probe_resolve_failed", error=str(e)[:200])
-        return True
-    if actual == model.probe_model:
-        return True
-    _log.warning("assign_model_probe_model_mismatch", trained=model.probe_model, actual=actual)
-    return False
-
-
-def load_assign_model_probe(path: str | None = None) -> AssignModel | None:
-    """probe 特徴量 (gemma4:26b の P(yes)) ありのモデルを読む (F2b、2026-10-11)。
-
-    無い・壊れている・並びが違う・特徴量を作った判定器が割当と違う → None — 呼び出し側は
-    base モデル (``load_assign_model``) にそのまま退避する。
-    判定器の照合は呼び出しごとに行う (割当の変更に追随する)。
-    """
-    model = _load_probe_file(path)
-    if model is None or not _probe_model_matches(model):
-        return None
-    return model

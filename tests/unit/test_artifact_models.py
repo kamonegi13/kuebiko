@@ -57,11 +57,11 @@ def test_shipped_models_match_resident_slots(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_allowed_mismatch_expires(tmp_path: Path) -> None:
     """ALLOWED の期限内は allowed_until が付き、期限を過ぎると未許可 (None) になる。"""
-    (tmp_path / "pair_judge_v2.json").write_text(
-        json.dumps({"probe_model": "kuebiko-sft:s26r", "kinds_model": "kuebiko-sft:s26r"}),
+    (tmp_path / "pair_judge_v3.json").write_text(
+        json.dumps({"probe_model": "kuebiko-sft:s27det28c", "kinds_model": "kuebiko-sft:s26r"}),
         encoding="utf-8",
     )
-    deadline = ALLOWED[("pair_judge_v2.json", "probe_model")]
+    deadline = ALLOWED[("pair_judge_v3.json", "kinds_model")]
 
     before = find_artifact_mismatches(
         lambda _s: "kuebiko-sft:s27det28c",

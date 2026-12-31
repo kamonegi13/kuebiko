@@ -34,7 +34,6 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "CTI_PROJECT_ROOT",
         "DATABASE_URL",
         "DECISION_PROBE_GEMMA4_FORMAT",
-        "DEDUP_CLUSTER_SKIP",
         "DEDUP_PAIR_PROBE_QUESTION",
         "DEDUP_VICTIM_CONFLICT",
         "DEEPDIVE_ML_PREFILTER",

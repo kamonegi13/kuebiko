@@ -136,9 +136,6 @@ class Step(StrEnum):
     # どれかが Yes なら通す (src/pipeline/geo_rescue_judge.py)。
     # **救済と同じモデルで判定する**ため STEP_INHERITS で TRIAGE_GEO_RESCUE の上書きを継承する
     GEO_RESCUE_JUDGE = "geo_rescue_judge"
-    # cluster 帯 dedup の最終確認 (duplicate/different/unclear)。以前は Step.TRIAGE 借用で、
-    # triage 専用の印 ([task: triage]) が別の問いに付いていた。学習していない問いなので印なし。
-    DEDUP_CLUSTER_JUDGE = "dedup_cluster_judge"
     PAIR_JUDGE = "pair_judge"  # 事象ペアの同一性判定 (R 型 = 関係判定。S 族 SFT の適用対象外)
     EVENT_KIND = "event_kind"  # 記事種別分類 (ML pair モデルの特徴量供給 — 供給元を固定する)
     # 深刻度の軸 (広がり・被害の性質・実害の確認・悪用状況・行為者・標的、2026-09-25)。
@@ -214,8 +211,6 @@ class Step(StrEnum):
     # 記事本文を読むため local_only=True (外部割当時も N 枠のローカル受け皿で実行)。
     DISCREPANCY_CHECK = "discrepancy_check"
     PIR_SPOTLIGHT = "pir_spotlight"  # PIR 縦断 narrative (本番 31b 踏襲)
-    # --- embedding tier ---
-    EMBED = "embed"  # 意味的重複排除・検索埋込
 
 
 @dataclass(frozen=True)
@@ -243,7 +238,6 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     Step.TRIAGE_GEO_RESCUE: StepSpec(Tier.FAST, 300.0),
     # logprob を 1 回読むだけ (num_predict=1)。他の小さな判定 (thin_body_judge 等) と同じ 120s。
     Step.GEO_RESCUE_JUDGE: StepSpec(Tier.FAST, 120.0),
-    Step.DEDUP_CLUSTER_JUDGE: StepSpec(Tier.FAST, 300.0),  # 旧 TRIAGE 借用と同じ解決先・timeout
     # pair 判定は 1 呼出 = 小さな関係判定 (max_tokens 300)。専用 step の理由: 以前は
     # Step.TRIAGE を借用しており、triage の step 上書きを黙って継承していた (借用禁止の衛生)。
     # 実測では pair 判定は SFT に不変 (base/s1/s15/s16/N1 の 5 腕が held-out 149 で全問一致、
@@ -306,7 +300,6 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # 台帳 ACH (増分評価は 1 呼出数百秒級) — narrative から分離 (2026-07-24 think ティア分離)。
     Step.SYNTHESIS_ANALYSIS: StepSpec(Tier.REASONING, 900.0, salvage=True),
     Step.LEDGER_ACH_AUX: StepSpec(Tier.REASONING, 900.0),
-    Step.EMBED: StepSpec(Tier.EMBEDDING, 120.0),
 }
 
 # ティア → num_ctx。現状は全 None (Ollama 既定に委譲 = 現挙動維持)。実測 262144 で

@@ -189,7 +189,6 @@ class TestProbeFeaturePath:
                 return 0.9
 
         monkeypatch.setattr(assign_model, "load_assign_model", lambda path=None: _Base())
-        monkeypatch.setattr(assign_model, "load_assign_model_probe", lambda path=None: object())
         vecs = {"近い記事": _v(1, 0.1), "遠い記事": _v(0, 1), "情勢の題名": _v(1, 0)}
 
         async def fake_embed(texts):  # type: ignore[no-untyped-def]

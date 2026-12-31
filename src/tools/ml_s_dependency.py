@@ -50,14 +50,12 @@ RETRAIN_TARGETS: Final[tuple[str, ...]] = (
     "relation_model.json",
     "geo_rescue_model.json",
     "geo_rescue_model_gemma4.json",
-    "pair_judge_v2.json",
     "pair_judge_v3.json",
 )
 
 #: 対象外の ML と理由 (S 由来の特徴を持たないか、持っても別の経路で扱う)
 NOT_RETRAINED: Final[Mapping[str, str]] = {
     "assign_model.json": "S 由来は synthesis_detect (s23i 固定) の弱い特徴のみ。S では動かない",
-    "assign_model_probe.json": "logprob は gemma4:26b 固定 (assign_evidence_judge)。S では動かない",
 }
 
 
@@ -122,14 +120,6 @@ RETRAIN_PLAN: Final[tuple[RetrainStep, ...]] = (
         "geo_rescue_model.json と同じ正解・同じ交差検証で、問いの確率を"
         " Gemma 4 の区切りで当て直して学ぶ (--probes … --mask production"
         " --probe-format gemma4_turns_bos、11-28 の初版: 回収 0.907・誤救済 15.8%)",
-    ),
-    RetrainStep(
-        "pair_judge_v2.json",
-        "scripts/train_pair_judge_v2.py",
-        ("pair_judge", "event_kind"),
-        "指示 v2 の Opus 正解の組分けの交差検証で、適合 0.95 での回収が"
-        "現行 (11-27 の初版: 0.699) を下回らない (docs/eventnews_grouping_plan_v2.md §15)。"
-        "shadow のみの間はログの model_match で照合",
     ),
     RetrainStep(
         "pair_judge_v3.json",
@@ -271,23 +261,6 @@ ML_SPECS: Final[tuple[MlSpec, ...]] = (
         {"triage_geo_rescue": "probe_model", "geo_rescue_judge": "probe_model"},
     ),
     MlSpec(
-        "pair_judge_v2.json",
-        "src/eventnews/judge_v2.py (feature_vector)",
-        (
-            _r(r"^(p_def_|p_cur$)", "pair_judge", STRONG),
-            _r(r"^kind_", "event_kind", STRONG),
-            _r(r"^(cos_summary|cos_delta|same_category|shared_victim)$", "article_summary", WEAK),
-            _r(
-                r"^(cos|gap_h|n_shared_|n_freq_only|no_shared|digest_any|leak_listing"
-                r"|shared_(names|cves|malware|tool|actor)|victim_conflict|roundup_"
-                r"|same_feed|title_|hours_apart|count_)",
-                "det",
-                DET,
-            ),
-        ),
-        {"pair_judge": "probe_model", "event_kind": "kinds_model"},
-    ),
-    MlSpec(
         "pair_judge_v3.json",
         "src/eventnews/judge_v3.py (feature_vector_v3)",
         (
@@ -314,17 +287,6 @@ ML_SPECS: Final[tuple[MlSpec, ...]] = (
             _r(r"^(seed_missing|strong_|sit_|nation_share|token_share|rule_|age_days)", "det", DET),
         ),
         {},
-    ),
-    MlSpec(
-        "assign_model_probe.json",
-        "src/assessment/assign_features.py (FEATURE_NAMES_WITH_PROBE)",
-        (
-            _r(r"^probe_logit_", "assign_evidence_judge", STRONG),
-            _r(r"^ct_", "synthesis_detect", WEAK),
-            _r(r"^cos_", "embed", STRONG),
-            _r(r"^(seed_missing|strong_|sit_|nation_share|token_share|rule_|age_days)", "det", DET),
-        ),
-        {"assign_evidence_judge": "probe_model"},
     ),
 )
 

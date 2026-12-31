@@ -125,7 +125,7 @@
 - **正解突合**（`dataset_s27_rb8_det28c/valid.jsonl` 8 件: `unclear` 4 / `duplicate` 2 / `different` 2）: **`s26r` 7/8 vs `s27det28c` 4/8**（`unclear` 4 件すべてを `duplicate` へ誤判定）。
 - **根源（クラス比率激変）**: `s26r`（`dataset_s26_rb5_sirword`）は `unclear` **45 (48.9%)** / `duplicate` 39 (42.4%) / `different` 8 (8.7%)。`s27det28c` は `duplicate` **74 (48.1%)** / `different` 49 (31.8%) / `unclear` **31 (20.1%)**（`duplicate` が `unclear` の 2.4 倍、課題全体でも 154/6,202 = 2.5%）。`s27_dedup_relabel.md` の定義改訂自体は 95 行中 4 行変更（`unclear 19→21`）にとどまり、最終比率の偏りが主因。
 - **本番実害（コード・PG 30 日実績）**:
-  - [dedup_judge.py](../../src/pipeline/dedup_judge.py) と [filters.py](../../src/pipeline/filters.py#L824-L836) において **`cluster_judge` は `cluster` 帯スキップの単独ゲート**（`duplicate` なら即 skip・既読化、`different`/`unclear`/失敗のみ救済）。
+  - `src/pipeline/dedup_judge.py`（P1-03 退役済）と [filters.py](../../src/pipeline/filters.py) において **`cluster_judge` は `cluster` 帯スキップの単独ゲート**（`duplicate` なら即 skip・既読化、`different`/`unclear`/失敗のみ救済）。
   - 直近 30 日: `dedup_cluster_judge` 呼出 **1,069 回**、実際の `cluster` skip **235 件（22.0%）**（＝残り **~834 件/月** を救済）。
   - **含意**: `unclear` 0/4 崩壊のまま `s27det28c` を本番へ入れると、続報・別件が誤ってサイレント skip・既読化される実害が大きい。**`s27` は「`dedup_judge` 修正（`s27b` 再学習、約 4h・約 `$22`）」を優先検討すべき（または短期の安全停止策を別承認）**。
 

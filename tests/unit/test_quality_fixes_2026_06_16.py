@@ -10,8 +10,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Literal
 
-import pytest
-
 from src.cti.actor_normalizer import ActorAlias
 from src.cti.ioc_extractor import filter_benign
 from src.cti.taxonomy_normalizer import load_normalizer
@@ -20,11 +18,6 @@ from src.storage.run_history import RunHistoryRepository
 from src.tools.article_model import Article
 from src.tools.discord_publisher import BriefingMessage
 from src.tools.embedding_client import EmbeddingClient, EmbeddingResponse
-
-
-@pytest.fixture(autouse=True)
-def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEDUP_CLUSTER_SKIP", "1")
 
 
 # ───────── R-A: アクター帰属 context gating ─────────
@@ -336,18 +329,15 @@ async def test_cluster_tier_semantic_dedup_produces_skip_record(tmp_path) -> Non
     survivors, skipped, _persist, skipped_ids, skip_records = await _filter_semantic_duplicates(
         [new_article],
         repo,
-        _FixedEmbedder((0.85, 0.5268573, 0.0, 0.0)),  # cosine ≈ 0.85 (hard 未満・cluster 超)
+        _FixedEmbedder((0.85, 0.5268573, 0.0, 0.0)),  # cosine ≈ 0.85 (hard 未満・cluster 帯は通過)
         threshold_hard=0.92,
         threshold_cluster=0.79,
         window_hours_hard=168,
         window_hours_cluster=48,
     )
 
-    assert skipped == 1
-    assert skipped_ids == ["a1"]
-    assert survivors == []
-    assert len(skip_records) == 1
-    rec = skip_records[0]
-    assert rec.tier == "cluster"
-    assert rec.matched_kind == "url_hash"
-    assert rec.matched_key == existing_h
+    # P1-03: 入口 cluster 帯スキップは廃止 (下流の本文ベース重複へ流す)
+    assert skipped == 0
+    assert skipped_ids == []
+    assert [a.id for a in survivors] == ["a1"]
+    assert skip_records == []

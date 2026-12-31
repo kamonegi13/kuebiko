@@ -102,9 +102,6 @@ class TestRegistry:
             Step.ACTOR_SYNC,
         }
 
-    def test_embed_is_embedding_tier(self) -> None:
-        assert STEP_REGISTRY[Step.EMBED].tier is Tier.EMBEDDING
-
 
 _S_SLOT = RESIDENT_SLOTS["S"]
 _N_SLOT = RESIDENT_SLOTS["N"]
@@ -176,10 +173,6 @@ class TestBuildLLM:
         client = build_llm_for(step, _cfg(), db_path=db_path)
         assert client.model == expected_model
         assert cast(OllamaClient, _unwrap(client))._timeout_seconds == expected_timeout  # noqa: SLF001
-
-    def test_embedding_step_raises(self, db_path: Path) -> None:
-        with pytest.raises(ValueError, match="埋込"):
-            build_llm_for(Step.EMBED, _cfg(), db_path=db_path)
 
 
 class TestSeed:

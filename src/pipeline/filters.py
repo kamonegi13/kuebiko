@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlparse
@@ -550,18 +550,6 @@ async def _prefetch_thin_bodies(
     return enriched, prefetched
 
 
-DEDUP_CLUSTER_SKIP_ENV = "DEDUP_CLUSTER_SKIP"
-
-
-def cluster_skip_enabled() -> bool:
-    """入口の ``cluster`` 帯スキップを行うか (既定 1 = 従来、0 = 下流の本文ベース重複へ流す)。"""
-    return env.flag(DEDUP_CLUSTER_SKIP_ENV, "0").strip().lower() not in (
-        "0",
-        "off",
-        "false",
-    )
-
-
 async def _filter_semantic_duplicates(
     articles: list[Article],
     dedup_repo: RunHistoryRepository,
@@ -571,17 +559,8 @@ async def _filter_semantic_duplicates(
     threshold_cluster: float,
     window_hours_hard: int,
     window_hours_cluster: int,
-    cluster_judge: Callable[[Article, str], Awaitable[bool | None]] | None = None,
 ) -> tuple[list[Article], int, dict[str, tuple[str, list[float]]], list[str], list[SemanticSkip]]:
-    """embedding コサイン類似度で意味的重複をスキップする (Phase 5L-2: 2 段階)。
-
-    Args:
-        threshold_hard: 「ほぼ同一記事」を弾く高 threshold (URL 違い再投稿防止)
-        threshold_cluster: 「同事象別ソース」を弾く低 threshold (続報の集約)
-        window_hours_hard: hard 判定の比較対象時間窓 (時間、0 で全期間)
-        window_hours_cluster: cluster 判定の時間窓 (短期、続報取りこぼし回避)
-
-    判定: hard / cluster いずれかにヒットすれば skip 扱い。
+    """embedding コサイン類似度で意味的重複 (hard 層・intra-batch hard 層) をスキップする。
 
     戻り値:
         survivors: 重複でない記事リスト
@@ -603,7 +582,7 @@ async def _filter_semantic_duplicates(
 
     batch_units: list[Any] = []
     batch_ids: list[str] = []
-    cluster_skip = cluster_skip_enabled()
+    _ = (threshold_cluster, window_hours_cluster)
 
     for article in articles:
         # Grok のレポート本体は意味の重複判定に掛けない (2026-10-29、run 8740)。毎回別の
@@ -669,70 +648,11 @@ async def _filter_semantic_duplicates(
                 tier="hard",
             )
             continue
-        # 2. cluster 判定 (同事象別ソース / 短窓 + 低 threshold)
-        # Phase 5T-L: Grok report は構造的に類似 (毎日同じテンプレ + 共通 section
-        # 見出し) のため、article 単位の cluster tier で誤 skip される (過去 30 日で
-        # 7 件全件 skip、月 35-50 incident 失損)。Grok 経路は hard tier のみで判定し
-        # cluster tier を bypass する (真の content コピーは hard 0.92 で捕捉)。
-        # incident 単位 dedup (案 C) は data 分析で追加価値が薄いと判定済。
-        if periodic_exempted:
-            pass  # 定期の発表の別の号は cluster 層でも落とさない (同じ類似度で捕まるため)
-        elif not cluster_skip:
-            pass  # 入口の題名のみ cluster skip をやめ、下流の本文ベース重複ゲートへ流す
-        elif _is_grok_article(article):
-            _log.info(
-                "dedup_skipped_semantic_cluster_bypass_grok",
-                article_id=article.id,
-                url=article.url,
-                reason="grok_structural_similarity_bypass",
-            )
-        else:
-            match_cluster = dedup_repo.find_similar_embedding(
-                response.vector,
-                model=response.model,
-                threshold=threshold_cluster,
-                window_hours=window_hours_cluster,
-            )
-            if match_cluster is not None:
-                matched_hash, similarity = match_cluster
-                # ⭐ 一方向の救済網 (2026-09-03): cluster 帯の 10.2% が別内容だった
-                #    (同一ベンダの別製品など)。duplicate と確答したときだけ skip。
-                if cluster_judge is not None:
-                    verdict = await cluster_judge(article, matched_hash)
-                    if verdict is not True:
-                        _log.info(
-                            "dedup_cluster_rescued",
-                            article_id=article.id,
-                            url=article.url,
-                            similar_to=matched_hash,
-                            similarity=round(similarity, 4),
-                            verdict="different" if verdict is False else "unclear",
-                        )
-                        match_cluster = None
-            if match_cluster is not None:
-                matched_hash, similarity = match_cluster
-                skipped_ids.append(article.id)
-                skip_records.append(
-                    _semantic_skip(
-                        article,
-                        tier="cluster",
-                        matched_kind="url_hash",
-                        matched_key=matched_hash,
-                    )
-                )
-                _log.info(
-                    "dedup_skipped_semantic_match",
-                    article_id=article.id,
-                    url=article.url,
-                    similar_to=matched_hash,
-                    similarity=round(similarity, 4),
-                    tier="cluster",
-                )
-                continue
+        # 2. cluster 帯スキップは DEDUP_CLUSTER_SKIP=0 確定 (P1-03) により廃止。
+        # 入口では hard 層のみ弾き、近傍記事は下流の本文ベース重複ゲートへ流す。
+        _ = periodic_exempted
 
-        # 3. intra-batch 判定 (R-D): 実行中バッチで既に生き残った記事との cosine。
-        # 永続ストアにまだ無い同バッチ記事同士の同事象漏れを塞ぐ。Grok は hard、
-        # それ以外は cluster threshold (永続ストア比較と同じ基準)。
+        # 3. intra-batch 判定 (R-D): 実行中バッチで既に生き残った記事との cosine (hard 閾値)。
         nvec = np.asarray(response.vector, dtype=np.float32)
         nrm = float(np.linalg.norm(nvec))
         unit = nvec / nrm if nrm > 0.0 else nvec
@@ -740,12 +660,7 @@ async def _filter_semantic_duplicates(
             sims = np.stack(batch_units) @ unit
             bi = int(np.argmax(sims))
             bsim = float(sims[bi])
-            intra_threshold = (
-                threshold_hard
-                if (_is_grok_article(article) or not cluster_skip)
-                else threshold_cluster
-            )
-            if bsim >= intra_threshold:
+            if bsim >= threshold_hard:
                 skipped_ids.append(article.id)
                 skip_records.append(
                     _semantic_skip(

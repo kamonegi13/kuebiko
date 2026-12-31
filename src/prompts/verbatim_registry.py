@@ -121,13 +121,6 @@ NON_DB_VERBATIM_SPECS: tuple[EnvelopeSpec, ...] = (
         schedule_cadence="hourly",
     ),
     EnvelopeSpec(
-        prompt_id="dedup_cluster_judge",
-        step="dedup_cluster_judge",
-        pattern="P1",
-        layout="verbatim",
-        schedule_cadence="hourly",
-    ),
-    EnvelopeSpec(
         prompt_id="pir_focus_claim_judge",
         step="pir_focus_claim_judge",
         pattern="P2",

@@ -214,7 +214,6 @@ def test_code_default_matches_runtime(
     accessors: dict[str, Callable[[], str]] = {
         "AXES_FROM_BODY": lambda: _b(severity_axes.axes_from_body_enabled()),
         "DECISION_PROBE_GEMMA4_FORMAT": lambda: _b(probe_format.gemma4_format_enabled()),
-        "DEDUP_CLUSTER_SKIP": lambda: _b(filters.cluster_skip_enabled()),
         "DEDUP_PAIR_PROBE_QUESTION": dedup_pair_probe.question_version,
         "DNS_ERROR_SPLIT": lambda: (
             "1"

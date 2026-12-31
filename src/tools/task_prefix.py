@@ -132,10 +132,9 @@ S24_NEW_TASK_FAMILIES: tuple[str, ...] = NEW_TASK_PREFIXES
 
 _NEW_TASK_MARKERS: dict[Step, str] = {
     Step.JUDGMENT_CLASSIFY: "[task: judgment]\n",
-    # 補助課題 3 本 (2026-10-18、W4): 専用の印で学習する。s23i 以前・s24 は今のまま
+    # 補助課題 (2026-10-18、W4): 専用の印で学習する。s23i 以前・s24 は今のまま
     Step.IOC_LLM_VERIFY: "[task: ioc_verify]\n",
     Step.LEDGER_ACH_AUX: "[task: ach_aux]\n",
-    Step.DEDUP_CLUSTER_JUDGE: "[task: dedup_judge]\n",
 }
 
 #: モデル名の接頭辞 → {step: 印}。**そのモデルだけ** TASK_MARKERS の既定と別の印を付ける。
@@ -197,7 +196,6 @@ UNTRAINED_STEPS: dict[str, frozenset[Step]] = {
 _S24_NEW_UNTRAINED: frozenset[Step] = UNTRAINED_STEPS[_S24_FAMILY] - {
     Step.LEDGER_ACH_AUX,
     Step.IOC_LLM_VERIFY,
-    Step.DEDUP_CLUSTER_JUDGE,
 }
 
 

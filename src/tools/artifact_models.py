@@ -73,24 +73,17 @@ ARTIFACT_SPECS: Final[tuple[ArtifactSpec, ...]] = (
     ArtifactSpec("pair_model.json", "kinds_model", Step.EVENT_KIND),
     ArtifactSpec("pair_judge_v3.json", "probe_model", Step.PAIR_JUDGE),
     ArtifactSpec("pair_judge_v3.json", "kinds_model", Step.EVENT_KIND),
-    ArtifactSpec("pair_judge_v2.json", "probe_model", Step.PAIR_JUDGE),
-    ArtifactSpec("pair_judge_v2.json", "kinds_model", Step.EVENT_KIND),
     ArtifactSpec("geo_rescue_model_gemma4.json", "probe_model", Step.GEO_RESCUE_JUDGE),
     ArtifactSpec("geo_rescue_model_gemma4.json", "embedding_model", None),
     ArtifactSpec("geo_rescue_model.json", "probe_model", Step.GEO_RESCUE_JUDGE),
     ArtifactSpec("geo_rescue_model.json", "embedding_model", None),
-    ArtifactSpec("assign_model_probe.json", "probe_model", Step.ASSIGN_EVIDENCE_JUDGE),
 )
 
 #: 期限付きで不一致を許可する成果物 (停止中 / 戻し先 / 次回切替待ち)。期限超過後は未許可扱いになる
 ALLOWED: Final[dict[tuple[str, str], date]] = {
     # 2026-12-28 s27det28c 再学習が recall 0.7670 (< 0.85) で不合格のため現行維持 (次回 S 切替待ち)
     ("pair_judge_v3.json", "kinds_model"): date(2027, 1, 31),
-    ("pair_judge_v2.json", "probe_model"): date(2027, 2, 28),
-    ("pair_judge_v2.json", "kinds_model"): date(2027, 2, 28),
     ("geo_rescue_model.json", "probe_model"): date(2027, 2, 28),
-    # 本番は ASSIGN_EVIDENCE_JUDGE の step 上書きを持たず assign_model.json にフォールバック済み
-    ("assign_model_probe.json", "probe_model"): date(2027, 2, 28),
 }
 
 
