@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from src.ui.services.swr_cache import SwrCache
 
@@ -198,6 +198,8 @@ def get_trend(
 @geo_api.get("/country/{iso}")
 def get_country_articles(
     iso: str,
+    request: Request = None,  # type: ignore[assignment]
+    response: Response = None,  # type: ignore[assignment]
     days: int = Query(default=30, ge=0, le=365),
     threat_class: str = Query(default="all"),
     domain: str = Query(default="cyber"),
@@ -206,12 +208,18 @@ def get_country_articles(
     pmesii: str = Query(default="all"),
 ) -> dict[str, Any]:
     """指定国の 被害/事象 記事を新しい順で返す (バブル/ダイヤ click-to-drill)。read-only。"""
+    from src.export.public_safety_query import (
+        filter_articles_payload_public_safe,
+        is_public_safe_request,
+        mark_public_safe_applied,
+    )
+    from src.storage.run_history import RunHistoryRepository
     from src.ui.services.geo_cyber_map import country_articles
 
     code = iso.strip().upper()
     if not (len(code) == 2 and code.isalpha()):
         raise HTTPException(status_code=400, detail="iso は ISO 3166-1 alpha-2")
-    return country_articles(
+    payload = country_articles(
         code,
         window_days=(max(0, min(365, days)) or None),
         threat_class=_norm_class(threat_class),
@@ -220,6 +228,15 @@ def get_country_articles(
         min_importance=_norm_importance(min_importance),
         pmesii=_norm_pmesii(pmesii),
     )
+    if is_public_safe_request(request):
+        repo = (
+            getattr(request.app.state, "repo", None)
+            if request is not None and hasattr(request, "app")
+            else None
+        ) or RunHistoryRepository()
+        payload = filter_articles_payload_public_safe(repo, payload)
+        mark_public_safe_applied(response)
+    return payload
 
 
 @geo_api.get("/theatre-correlation")

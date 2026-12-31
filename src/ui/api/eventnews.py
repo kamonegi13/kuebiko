@@ -218,11 +218,7 @@ def _members_payload(
     source_ids: Sequence[str] = (),
     members: Sequence[Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """構成記事を **全件** 返す (§3-1: 折りたたみは可・省略は不可)。
-
-    CT-16: 番号 (``index``) は ``citation_order(source_ids, member_ids)`` に従い、
-    構成記事から抜けた id は欠番にして一覧に出さない。
-    """
+    """構成記事を **全件** 返す (CT-16: citation_order 順・欠番維持)。"""
     if members is None:
         members = repo.list_event_members(item_id)
     by_id = {m.article_id: m for m in members}
@@ -617,6 +613,7 @@ def _matching_article_ids(request: Request, **filters: Any) -> list[str] | None:
 @eventnews_api.get("")
 def list_event_news(  # noqa: PLR0913
     request: Request,
+    response: Response = None,  # type: ignore[assignment]
     limit: int = 50,
     offset: int = 0,
     status: str | None = None,
@@ -644,27 +641,15 @@ def list_event_news(  # noqa: PLR0913
     has_news: bool | None = None,
     semantic: bool = False,
 ) -> dict[str, Any]:
-    """事象一覧 (新着順)。origin='live' のみ — リプレイ行は返さない。
+    """事象一覧 (新着順・origin='live' のみ)。public_safe 時は公開安全フィルタを強制適用。"""
+    from src.export.public_safety_query import (
+        is_public_safe_request,
+        mark_public_safe_applied,
+        scrub_public_payload,
+        unconfirmed_names_for_articles,
+    )
 
-    **単独記事も返す** (docs/event_news_design.md §14b 案 A)。生成ニュースを持つのは
-    複数媒体の事象だけだが、単独記事は原記事の見出し・要約をそのまま同じ枠で読ませる。
-    ここを複数媒体に限ると読み手は記事一覧と 2 箇所を読むことになり、事象単位化の
-    目的 (読む場所を 1 つにする) を果たさない。
-
-    ``min_independent_sources`` / ``has_news`` は読み手が **自分で** 複数媒体報や
-    統合済みだけに絞るための軸 (既定は絞らない)。記事側には無い事象固有の facet。
-
-    ``sort="level"`` で重要度 6 段階 (構成記事のうち最良 [最小] の level) の高い順に
-    並べる (未記録は最後)。未指定・不正値は既定 (新着順) のまま (2026-10-04)。
-
-    ``min_severity`` / ``relevant_only`` / ``include_strategic`` は深刻さ・関連性・
-    戦略上の重みの 3 独立 facet (2026-10-04)。事象は構成記事を集約して判定する
-    (``severity_relevance_exists_for_event`` 参照: 最良メンバーの深刻さ / いずれかの
-    メンバーが関連性あり / いずれかのメンバーが深刻さ無しで heavy)。旧 1 本化
-    ``level_filter`` (top/notable/relevant) は後方互換で受け付け、新 3 facet が
-    無指定のときだけ写像して使う。旧 ``importance`` (high/medium/low) とは独立に
-    併用できるが、UI は新 3 facet のみ使う。
-    """
+    ps = is_public_safe_request(request)
     repo = _repo()
     order_by = "level" if sort == "level" else "recency"
     statuses = [s.strip() for s in status.split(",")] if status else None
@@ -715,6 +700,7 @@ def list_event_news(  # noqa: PLR0913
         relevant_only=bool(relevant_only),
         include_strategic=bool(include_strategic),
         exclude_merged=True,
+        public_safe=ps,
         min_independent_sources=max(0, min_independent_sources),
         has_news=has_news,
         member_article_ids=member_ids,
@@ -726,10 +712,7 @@ def list_event_news(  # noqa: PLR0913
     )
     resolved = _headlines_and_previews(repo, shown)
     all_member_ids = [aid for r in shown for aid in r.state.member_ids]
-    # 日本との関係 (2026-10-04): 構成記事のうち最も強い関係 (targeted > affected > mentioned
-    # > none) を事象の代表値として返す (ミラーの事象タグ・一覧表示用、batch fetch で N+1 回避)。
     jp_by_article = repo.jp_relation_by_article(all_member_ids)
-    # 重要度 6 段階 (2026-10-04): 構成記事のうち最良 (最小) の level を事象の代表値とする。
     iv2_by_article = repo.importance_v2_by_article(all_member_ids)
     items = []
     for r in shown:
@@ -749,10 +732,8 @@ def list_event_news(  # noqa: PLR0913
                 "level": level,
                 "severity": severity,
                 "strategic_weight_heavy_no_level": heavy_no_level,
-                # いずれかの構成記事が関連性あり (relevant_only の client 側再現用)。
                 "relevant": any_relevant,
                 "member_count": len(r.state.member_ids),
-                # 裏取りは 3 値で返す。member_count を裏取りとして使わせない
                 "independent_sources": r.independent_sources,
                 "state_media_count": r.state_media_count,
                 "unclassified_sources": r.unclassified_sources,
@@ -763,11 +744,14 @@ def list_event_news(  # noqa: PLR0913
                 "has_news": r.state.current_version > 0,
             }
         )
+    if ps:
+        forbidden = unconfirmed_names_for_articles(repo, all_member_ids)
+        if forbidden:
+            items = scrub_public_payload(items, forbidden)
+        mark_public_safe_applied(response)
     return {
         "items": items,
         "note": GENERATED_NOTE,
-        # 記事側の走査が上限に当たったか。黙って切ると「これで全部」と誤読される
-        # (no silent caps)。UI は「該当が多いので絞り込みを足してください」と出す。
         "scan_capped": any(
             ids is not None and len(ids) >= _ARTICLE_SCAN_CAP
             for ids in (member_ids, search_member_ids)
@@ -953,15 +937,30 @@ def build_related_identifiers(
 
 
 @eventnews_api.get("/{item_id}")
-def get_event_news(item_id: str) -> dict[str, Any]:
+def get_event_news(
+    item_id: str,
+    request: Request = None,  # type: ignore[assignment]
+    response: Response = None,  # type: ignore[assignment]
+) -> dict[str, Any]:
     """1 事象の詳細 — 生成本文 + 構成記事 (全件)。"""
+    from src.export.public_safety_query import (
+        is_event_public_safe,
+        is_public_safe_request,
+        mark_public_safe_applied,
+        scrub_public_payload,
+        unconfirmed_names_for_articles,
+    )
+
+    ps = is_public_safe_request(request)
     repo = _repo()
     record = repo.get_event_item(item_id)
-    if record is None:
+    if record is None or (ps and not is_event_public_safe(repo, item_id)):
         raise HTTPException(status_code=404, detail="not found")
     if record.merged_into:
-        root = repo.event_roots([item_id]).get(item_id, record.merged_into)
-        raise HTTPException(status_code=404, detail=f"merged into {root}")
+        raise HTTPException(
+            status_code=404,
+            detail=f"merged into {repo.event_roots([item_id]).get(item_id, record.merged_into)}",
+        )
     versions = repo.list_event_versions(item_id)
     latest = versions[0] if versions else None
     source_ids = getattr(latest, "source_ids", ()) if latest is not None else ()
@@ -969,7 +968,7 @@ def get_event_news(item_id: str) -> dict[str, Any]:
     member_ids = [m.article_id for m in members]
     ordered_ids, present_indices = present_citation_indices(source_ids, member_ids)
     members_payload = _members_payload(repo, item_id, source_ids=source_ids, members=members)
-    return {
+    payload: dict[str, Any] = {
         "id": record.state.item_id,
         "status": record.state.status,
         "change_kind": record.change_kind,
@@ -985,15 +984,15 @@ def get_event_news(item_id: str) -> dict[str, Any]:
             repo, latest, ordered_ids, set(member_ids)
         ),
         "members": members_payload,
-        # 裏取りの内訳 (媒体単位の tier 分布)。「独立 N 媒体」の中身を見せる
         "corroboration": _corroboration_payload(members_payload),
-        # 原記事から抽出済みのメタデータ (決定論の集約。生成本文とは別枠で出す)。
-        # **members と同じ並び** を渡す — 自由記述の出典番号 [N] を一致させるため。
         "metadata": _metadata_payload(repo, members, source_ids=source_ids),
-        # 「別事象だが関連」 — 分割の由来リンク (親) と逆引き (子)
         "related": related_payload(repo, record),
-        # 事象の焦点 (錨 + 育った名前 + 行為、2026-10-24 F0)。記録だけで判断には使わない。
-        # 単独記事の事象・記録前は None
         "focus": focus_payload(repo, item_id),
         "note": GENERATED_NOTE,
     }
+    if ps:
+        forbidden = unconfirmed_names_for_articles(repo, member_ids)
+        if forbidden:
+            payload = scrub_public_payload(payload, forbidden)
+        mark_public_safe_applied(response)
+    return payload

@@ -346,9 +346,22 @@ def _assert_no_ops_hosts(payload: Any, where: str) -> None:
         raise SystemExit(f"運用画面のホスト名を書き出そうとした: {where}")
 
 
-def _get(client: httpx.Client, path: str, **params: Any) -> Any:
-    r = client.get(path, params=params or None)
+def _get(
+    client: httpx.Client,
+    path: str,
+    *,
+    require_public_safe: bool = False,
+    **params: Any,
+) -> Any:
+    req_params = dict(params)
+    if require_public_safe:
+        req_params["public_safe"] = "1"
+    r = client.get(path, params=req_params or None)
     r.raise_for_status()
+    if require_public_safe and r.headers.get("X-Public-Safe-Applied") != "1":
+        raise RuntimeError(
+            f"public_safe fail-closed: {path} omitted X-Public-Safe-Applied: 1 header"
+        )
     return r.json()
 
 
@@ -711,6 +724,7 @@ def _fetch_articles(client: httpx.Client, days: int, cap: int) -> list[dict[str,
         page = _get(
             client,
             "/api/v1/articles",
+            require_public_safe=True,
             limit=_PAGE,
             offset=offset,
             since_hours=days * 24,
@@ -743,7 +757,13 @@ def _fetch_events(
     seen: set[str] = set()
     offset = 0
     while len(events) < cap:
-        batch = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=offset).get("items", [])
+        batch = _get(
+            client,
+            "/api/v1/eventnews",
+            require_public_safe=True,
+            limit=_PAGE,
+            offset=offset,
+        ).get("items", [])
         if not batch:
             break
         for e in batch:
@@ -757,7 +777,13 @@ def _fetch_events(
     truncated = len(events) > cap
     if not truncated and len(events) >= cap:
         # ちょうど上限で止まった: 続きがあるかを 1 ページ先で確かめる
-        more = _get(client, "/api/v1/eventnews", limit=_PAGE, offset=offset).get("items", [])
+        more = _get(
+            client,
+            "/api/v1/eventnews",
+            require_public_safe=True,
+            limit=_PAGE,
+            offset=offset,
+        ).get("items", [])
         truncated = any(
             str(e.get("id") or "") not in seen and in_event_window(e, cutoff) for e in more
         )
@@ -1020,7 +1046,7 @@ def main() -> int:
                 continue
             enc = urllib.parse.quote(aid, safe="")
             try:
-                detail = _get(client, f"/api/v1/articles/{enc}")
+                detail = _get(client, f"/api/v1/articles/{enc}", require_public_safe=True)
             except httpx.HTTPStatusError:
                 continue  # 1 件の欠落で写し全体を止めない
             article_details[aid] = _gate(
@@ -1053,7 +1079,11 @@ def main() -> int:
                 enriched.append(e)
                 continue
             try:
-                detail = _get(client, f"/api/v1/eventnews/{urllib.parse.quote(eid, safe='')}")
+                detail = _get(
+                    client,
+                    f"/api/v1/eventnews/{urllib.parse.quote(eid, safe='')}",
+                    require_public_safe=True,
+                )
             except httpx.HTTPStatusError:
                 enriched.append(e)
                 continue

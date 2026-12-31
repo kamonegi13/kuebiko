@@ -140,6 +140,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "PROMPT_BUDGET_LOG",
         "PUBLIC_SITE_ORIGIN",
         "PUBLIC_SITE_URL",
+        "PUBLIC_VICTIM_GATE_SINCE",
         "PYTEST_CURRENT_TEST",
         "READ_ONLY",
         "RECAP_EVENT_DATE_NULL",

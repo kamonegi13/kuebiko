@@ -418,6 +418,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         min_independent_sources: int = 0,
         has_news: bool | None = None,
         exclude_duplicate_only: bool = False,
+        public_safe: bool = False,
         member_categories: Sequence[str] | None = None,
         member_country: str | None = None,
         since: datetime | None = None,
@@ -514,10 +515,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         if exclude_merged:
             clauses.append("(merged_into IS NULL OR merged_into = '')")
         if since is not None:
-            # ⚠ `datetime(col)` を使わない。dual backend の翻訳は `datetime(col)` を
-            # 「col は TIMESTAMPTZ」と見なすが、この列は **TEXT** なので PG で
-            # `text >= timestamptz` になり落ちる。ISO 文字列どうしの比較にする
-            # (書き込みは常に `_to_iso` なので辞書順 = 時系列順。ORDER BY も同じ前提)。
+            # テキスト ISO 文字列同士の比較 (PG 互換: datetime(text) による型不一致回避)
             clauses.append("last_reported_at >= ?")
             params.append(_to_iso(since))
         if min_independent_sources > 0:
@@ -550,8 +548,6 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 " AND da.duplicate_of IS NULL"
                 " AND da.analysis_only IS NULL))"
             )
-            # 分析専用の行 (articles.analysis_only、配信していない) だけの事象は、生成済みでも
-            # 公開しない。配信した行を 1 件でも含む事象は公開する (2026-10-30)
             clauses.append(
                 "NOT (EXISTS (SELECT 1 FROM event_item_members am"
                 " JOIN articles aa ON aa.article_id = am.article_id"
@@ -560,10 +556,13 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 " JOIN articles na ON na.article_id = nm.article_id"
                 " WHERE nm.item_id = event_items.id AND na.analysis_only IS NULL))"
             )
+        if exclude_duplicate_only or public_safe:
+            from src.export.public_safety_query import public_event_filter_sql
+
+            ps_sql, ps_params = public_event_filter_sql("event_items")
+            clauses.append(ps_sql)
+            params.extend(ps_params)
         if member_article_ids is not None:
-            # 記事側の絞り込み (pivot / category / 検索 等) を事象へ持ち上げる。
-            # **1 件でも該当メンバーを含む事象**を返す (事象は記事の集合なので、
-            # 「どのメンバーが該当したか」ではなく「事象が該当するか」で数える)。
             if not member_article_ids:
                 return []
             ph = ",".join("?" for _ in member_article_ids)

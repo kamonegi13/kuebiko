@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 #: 被害組織の未確認実名露出リスクがあるカテゴリ (fail-closed 対象)
 VICTIM_INCIDENT_CATEGORIES: frozenset[str] = frozenset(
@@ -52,7 +52,7 @@ class PublicSafetyDecision:
     allowed: bool
     reason: str
     masked_count: int = 0
-    sanitized_fields: Mapping[str, str] = ()  # type: ignore[assignment]
+    sanitized_fields: Mapping[str, str] = field(default_factory=dict)
 
 
 def is_grok_only_sources(source_types: Sequence[str]) -> bool:

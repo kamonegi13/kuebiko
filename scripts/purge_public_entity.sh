@@ -62,9 +62,26 @@ if [ -n "$ORG_NAME" ]; then
     -c "UPDATE event_items SET public_suppressed = 1 WHERE id IN (SELECT m.item_id FROM event_item_members m JOIN article_entities e ON e.article_id = m.article_id WHERE e.entity_type = 'victim_org' AND LOWER(e.value) = LOWER(:'org'));"
 fi
 
+# C3: SWR キャッシュ即時無効化 (public_purge_epoch を +1 し :8001/:8002 双方を失効)
+echo "[purge] Bumping public_purge_epoch to invalidate SWR caches..."
+(cd "$REPO" && uv run python -c "from src.export.public_safety_query import bump_public_purge_epoch; print('epoch=', bump_public_purge_epoch())")
+
 if [ "$SKIP_DEPLOY" = "0" ] && [ -x "${REPO}/scripts/deploy_site.sh" ]; then
   echo "[purge] Rebuilding and deploying Tier0 public site + mirror..."
   "${REPO}/scripts/deploy_site.sh" public --force
   "${REPO}/scripts/deploy_site.sh" mirror --force
+
+  # C3: 外形確認 (再生成済み静的成果物に抑止対象が残っていないことを検証)
+  for needle in "$ARTICLE_ID" "$EVENT_ID" "$ORG_NAME"; do
+    [ -z "$needle" ] && continue
+    for dist_dir in "${REPO}/data/public_site_dist" "${REPO}/data/mirror_dist"; do
+      [ -d "$dist_dir" ] || continue
+      if grep -rFq -- "$needle" "$dist_dir"; then
+        echo "[purge] ERROR: suppressed token '${needle}' still found in ${dist_dir}" >&2
+        exit 9
+      fi
+    done
+  done
+  echo "[purge] External artifact verification passed (0 residual matches)."
 fi
 echo "[purge] Complete."

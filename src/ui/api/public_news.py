@@ -29,7 +29,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 
 from src.cti.geocoder import Geocoder
 from src.cti.source_basis import classify_source_tier
@@ -41,6 +41,13 @@ from src.eventnews.citation_order import (
 )
 from src.eventnews.discrepancy_view import split_absence_rows
 from src.eventnews.models import UPDATE_DRIVER_TYPES
+from src.export.public_safety_query import (
+    is_event_public_safe,
+    mark_public_safe_applied,
+    public_purge_epoch,
+    scrub_public_payload,
+    unconfirmed_names_for_articles,
+)
 from src.storage.repo_eventnews import EventItemRecord, EventUpdateMark, ImportanceRule
 from src.storage.run_history import RunHistoryRepository
 
@@ -434,6 +441,7 @@ def _update_badge(mark: EventUpdateMark | None) -> dict[str, Any]:
 
 @public_news_api.get("")
 def list_public_news(
+    response: Response = None,  # type: ignore[assignment]
     limit: int = 30,
     offset: int = 0,
     search: str | None = None,
@@ -489,7 +497,9 @@ def list_public_news(
         )
     versions = repo.latest_event_versions([r.state.item_id for r in records])
     marks = repo.event_update_marks([r.state.item_id for r in records])
-    articles = _articles_by_ids(repo, [a for r in records for a in r.state.member_ids])
+    all_member_ids = [a for r in records for a in r.state.member_ids]
+    articles = _articles_by_ids(repo, all_member_ids)
+    forbidden_names = unconfirmed_names_for_articles(repo, all_member_ids)
     items: list[dict[str, Any]] = []
     for r in records:
         latest = versions.get(r.state.item_id)
@@ -507,7 +517,7 @@ def list_public_news(
             headline = citations[0]["title"]
             first = articles.get(str(citations[0]["article_id"]))
             summary = (getattr(first, "summary", "") or "") if first else ""
-        item = {
+        item: dict[str, Any] = {
             "id": r.state.item_id,
             "headline": headline,
             "summary": summary,
@@ -524,17 +534,29 @@ def list_public_news(
             **_update_badge(marks.get(r.state.item_id)),
             "citations": [_public_citation(c) for c in citations[:3]],
         }
+        if forbidden_names:
+            item = scrub_public_payload(item, forbidden_names)
+        # C2 検索漏洩防止: マスク後の公開テキストに検索語が残らない事象は返さない
+        if term and forbidden_names:
+            low_term = term.lower()
+            hay = f"{item['headline']} {item['summary']}".lower()
+            if low_term not in hay:
+                continue
         items.append(item)
+    mark_public_safe_applied(response)
     return {"items": items, "note": GENERATED_NOTE, "categories": list(PUBLIC_CATEGORIES)}
 
 
-# 地図の集計はやや重い (公開対象の全事象を走査) ので短 TTL を挟む。
+# 地図の集計はやや重い (公開対象の全事象を走査) ので短 TTL を挟む (epoch 込みで即時失効)。
 _MAP_TTL_SECONDS = 300.0
-_map_cache: dict[int, tuple[float, dict[str, Any]]] = {}
+_map_cache: dict[tuple[int, int], tuple[float, dict[str, Any]]] = {}
 
 
 @public_news_api.get("/map")
-def get_public_map(days: int = 30) -> dict[str, Any]:
+def get_public_map(
+    response: Response = None,  # type: ignore[assignment]
+    days: int = 30,
+) -> dict[str, Any]:
     """公開ニュースの **被害国** 分布。
 
     ⚠ 分析画面の脅威マップ (`/api/v1/geo/*`) を公開へ流用しない。あちらは
@@ -549,15 +571,18 @@ def get_public_map(days: int = 30) -> dict[str, Any]:
     併せて返す (実測では公開対象の 56% に国が付いていない)。読み手が「これが世界の
     実態」と読むのを防ぐのは、割合を隠さないことでしかできない。
     """
+    repo = _repo()
     window = max(1, min(365, days))
+    epoch = public_purge_epoch(db_path=repo.db_path)
+    cache_key = (window, epoch)
     now = time.monotonic()
-    cached = _map_cache.get(window)
+    cached = _map_cache.get(cache_key)
     if cached is not None and now - cached[0] < _MAP_TTL_SECONDS:
+        mark_public_safe_applied(response)
         return cached[1]
 
     from src.cti.importance_tier import tier_consumer_enabled
 
-    repo = _repo()
     since = datetime.now(UTC) - timedelta(days=window)
     records = repo.list_event_items(
         origin="live",
@@ -617,18 +642,22 @@ def get_public_map(days: int = 30) -> dict[str, Any]:
             "収集した報道の分布であり、世界全体の実態を示すものではありません。"
         ),
     }
-    _map_cache[window] = (now, payload)
+    _map_cache[cache_key] = (now, payload)
+    mark_public_safe_applied(response)
     return payload
 
 
 @public_news_api.get("/{item_id}")
-def get_public_news(item_id: str) -> dict[str, Any]:
+def get_public_news(
+    item_id: str,
+    response: Response = None,  # type: ignore[assignment]
+) -> dict[str, Any]:
     """公開ニュース 1 件。生成本文 (見出し / BLUF / 事実行) と **出典全件**。"""
     repo = _repo()
     record = repo.get_event_item(item_id)
     if record is None:
         raise HTTPException(status_code=404, detail="not found")
-    if not _is_public(record):
+    if not _is_public(record) or not is_event_public_safe(repo, item_id):
         raise HTTPException(status_code=404, detail="not found")
     versions = repo.list_event_versions(item_id)
     latest = versions[0] if versions else None
@@ -665,7 +694,7 @@ def get_public_news(item_id: str) -> dict[str, Any]:
             str(citations[0]["article_id"])
         )
         bluf = (getattr(first, "summary", "") or "") if first else ""
-    return {
+    payload: dict[str, Any] = {
         "id": item_id,
         "headline": latest.headline if latest else citations[0]["title"],
         "category": _dominant_category(
@@ -692,6 +721,15 @@ def get_public_news(item_id: str) -> dict[str, Any]:
         "independent_sources": record.independent_sources,
         "citations": [_public_citation(c) for c in citations],
         # 「別事象だが関連」— 非公開の子は出さない (リンク先が 404 になる)
-        "related": related_payload(repo, record, visible=_is_public),
+        "related": related_payload(
+            repo,
+            record,
+            visible=lambda r: _is_public(r) and is_event_public_safe(repo, r.state.item_id),
+        ),
         "note": GENERATED_NOTE,
     }
+    forbidden_names = unconfirmed_names_for_articles(repo, list(record.state.member_ids))
+    if forbidden_names:
+        payload = scrub_public_payload(payload, forbidden_names)
+    mark_public_safe_applied(response)
+    return payload

@@ -152,6 +152,8 @@ class _FakeResponse:
     def __init__(self, payload: Any) -> None:
         self._payload = payload
 
+    headers: dict[str, str] = {"X-Public-Safe-Applied": "1"}
+
     def raise_for_status(self) -> None:
         return None
 

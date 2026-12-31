@@ -25,9 +25,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from src.export.public_safety_query import (
+    is_public_safe_request,
+    mark_public_safe_applied,
+    public_purge_epoch,
+)
 from src.logging_config import get_logger
 from src.storage.config_store import get_config, save_config, seed_config_if_absent
 from src.ui.read_only_policy import request_auth_state
@@ -196,8 +201,8 @@ def get_overview(days: int = 7) -> dict[str, Any]:
 
 
 _MORNING_TRIAGE_TTL_SECONDS = 120.0
-# キー: (db_key, public_safe, auth_tier, hours) -> (monotonic_ts, payload)
-_morning_triage_cache: dict[tuple[str, bool, str, int], tuple[float, dict[str, Any]]] = {}
+# キー: (db_key, public_safe, auth_tier, hours, purge_epoch) -> (monotonic_ts, payload)
+_morning_triage_cache: dict[tuple[str, bool, str, int, int], tuple[float, dict[str, Any]]] = {}
 
 
 def clear_morning_triage_cache() -> None:
@@ -206,8 +211,8 @@ def clear_morning_triage_cache() -> None:
 
 
 def _morning_triage_cache_key(
-    request: Request | None, *, hours: int, public_safe: bool
-) -> tuple[str, bool, str, int]:
+    request: Request | None, *, hours: int, public_safe: bool, purge_epoch: int = 0
+) -> tuple[str, bool, str, int, int]:
     db_key = str(_DB_PATH) if _DB_PATH is not None else "default"
     if request is None:
         auth_tier = "local"
@@ -219,12 +224,13 @@ def _morning_triage_cache_key(
             auth_tier = "tier0"
         else:
             auth_tier = "local"
-    return (db_key, public_safe, auth_tier, hours)
+    return (db_key, public_safe, auth_tier, hours, purge_epoch)
 
 
 @dashboard_layout_api.get("/morning-triage")
 def get_morning_triage(
     request: Request,
+    response: Response = None,  # type: ignore[assignment]
     hours: int = 24,
     public_safe: bool = False,
 ) -> dict[str, Any]:
@@ -233,15 +239,24 @@ def get_morning_triage(
     from src.ui.services.morning_triage import build_morning_triage
 
     clamped = max(1, min(168, hours))
+    ps = is_public_safe_request(request, explicit_param=public_safe)
     # テスト用 _DB_PATH 指定時はキャッシュを使わず毎回 DB 実測を返す
     if _DB_PATH is not None:
-        return build_morning_triage(RunHistoryRepository(_DB_PATH), hours=clamped)
+        res = build_morning_triage(RunHistoryRepository(_DB_PATH), hours=clamped)
+        if ps:
+            mark_public_safe_applied(response)
+        return res
 
-    key = _morning_triage_cache_key(request, hours=clamped, public_safe=public_safe)
+    epoch = public_purge_epoch()
+    key = _morning_triage_cache_key(request, hours=clamped, public_safe=ps, purge_epoch=epoch)
     now_m = time.monotonic()
     hit = _morning_triage_cache.get(key)
     if hit is not None and (now_m - hit[0]) < _MORNING_TRIAGE_TTL_SECONDS:
+        if ps:
+            mark_public_safe_applied(response)
         return hit[1]
     result = build_morning_triage(RunHistoryRepository(), hours=clamped)
     _morning_triage_cache[key] = (now_m, result)
+    if ps:
+        mark_public_safe_applied(response)
     return result

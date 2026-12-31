@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from src.cti.diamond_model import SOCIO_POLITICAL_INTENTS
 from src.cti.importance_v2 import importance_level
@@ -240,31 +240,15 @@ def list_articles_feed(  # noqa: PLR0913
     # 既定 0 のまま挙動は変わらない。repo 側は元から offset を持っていた。
     offset: int = Query(default=0, ge=0),
     include_summary: bool = Query(default=False),
+    response: Response = None,  # type: ignore[assignment]
 ) -> dict[str, Any]:
-    """記事を柔軟なフィルタで返す (既定は新しい順)。
+    """記事を柔軟なフィルタで返す (既定は新しい順)。public_safe 時は公開安全フィルタを適用。"""
+    from src.export.public_safety_query import (
+        filter_articles_payload_public_safe,
+        is_public_safe_request,
+        mark_public_safe_applied,
+    )
 
-    - ``category`` は単一 category か合成グループ (vuln / threat / incident_breach)。
-    - ``pir`` は PIR-persist、``actor`` は脅威アクター (canonical id) による絞り込み。
-      ``affected_vendor`` は NVD CPE 逆引きで「その vendor/product の脆弱性に言及する記事」を
-      絞り込む (exposure)。
-    - ``since_hours`` > 0 で時間窓を限定 (0=全期間)。``since`` (ISO 絶対時刻) があれば優先し、
-      「前回確認以降の新着」(W2) を created_at で絞り込む。
-    - ``sort="level"`` で重要度 6 段階 (``src/cti/importance_v2.py``) の高い順 (1→6、
-      未記録は最後) に並べる。``sort="occurred"`` は発生日の新しい順 (発生日の無い記事は
-      報道時刻の日付で置き、落とさない。各記事の ``event_state`` で区別する、2026-10-20)。
-      ``event_on`` (YYYY-MM-DD) はその日に発生した記事だけ (発生日の無い記事は含めない)。
-      未指定・不正値は既定 (新しい順) のまま (2026-10-04)。
-    - ``min_severity`` ("" / "S3" / "S2" / "S1") ・``relevant_only``・``include_strategic``
-      は深刻さ・関連性・戦略上の重みの 3 独立 facet (2026-10-04)。「関連性ありの重大」
-      のように旧 1 本化 ``level_filter`` では表せない組み合わせを選べる。``min_severity``:
-      ""=すべて / "S3"=重大のみ / "S2"=注意以上 (S3,S2) / "S1"=参考以上 (severity あり全部)。
-      ``relevant_only``=関連性ありだけ (深刻さ設定と独立)。``include_strategic``=
-      ``min_severity`` 指定時、深刻さ無しで ``strategic_weight='heavy'`` の記事
-      (政策・地政学で注視国が主体) も含める。旧 ``level_filter`` (top/notable/relevant) は
-      後方互換で受け付け、新 3 facet が無指定のときだけ写像して使う。旧 ``importance``
-      (high/medium/low) は配信など他の呼び手向けに残し、UI は新 3 facet のみ使う。
-    - ``include_summary`` で LLM 要約も返す (重いので既定 off)。
-    """
     repo = request.app.state.repo
     sort_norm = sort if sort in ("level", "occurred") else None
 
@@ -314,7 +298,7 @@ def list_articles_feed(  # noqa: PLR0913
             return None
         return importance_level(info["severity"], info["relevant"])
 
-    return {
+    payload: dict[str, Any] = {
         "articles": [
             {
                 "id": a.id,
@@ -333,19 +317,13 @@ def list_articles_feed(  # noqa: PLR0913
                 "technical_axis_summary": a.technical_axis_summary,
                 "malware_families": malware_map.get(a.article_id, []),
                 "jp": jp_map.get(a.article_id),
-                # 重要度 6 段階 (1 が最上位)・深刻さ (S3/S2/S1)。未記録は null。
                 "level": _level(a.article_id),
                 "severity": iv2_map.get(a.article_id, {}).get("severity"),
-                # 軸なし (severity=None) の記事が strategic_weight='heavy' かどうか。
-                # 旧 level_filter="notable" / include_strategic の client 側再現 (ミラー) 用。
                 "strategic_weight": iv2_map.get(a.article_id, {}).get("strategic_weight"),
-                # 関連性あり (日本・注視国・SIR)。severity が無い記事でも立つので、
-                # level の奇偶だけでは再現できない (relevant_only の client 側再現用)。
                 "relevant": iv2_map.get(a.article_id, {}).get("relevant"),
                 "summary": (a.summary or "")[:_MAX_SUMMARY_CHARS] if include_summary else None,
                 "published_at": a.published_at.isoformat() if a.published_at else None,
                 "created_at": a.created_at.isoformat() if a.created_at else None,
-                # 発生日 (粒度反映の表示 '2026-10' 等。報道日の写しは出さない) と状態
                 "event_date_label": event_date_label(
                     a.event_date, a.event_date_basis, a.event_date_precision
                 ),
@@ -357,6 +335,11 @@ def list_articles_feed(  # noqa: PLR0913
         ],
         "count": len(articles),
     }
+    if is_public_safe_request(request):
+        payload = filter_articles_payload_public_safe(repo, payload)
+        payload["count"] = len(payload["articles"])
+        mark_public_safe_applied(response)
+    return payload
 
 
 @articles_feed_api.get("/affected-vendors")
@@ -524,20 +507,28 @@ def _routing_rule_label(rule_id: str | None) -> str | None:
 
 
 @articles_feed_api.get("/articles/{article_id:path}")
-def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
-    """1 記事の全 enrichment を返す deep-view (Phase 2 K4)。
+def get_article_detail(
+    request: Request,
+    article_id: str,
+    response: Response = None,  # type: ignore[assignment]
+) -> dict[str, Any]:
+    """1 記事の全 enrichment を返す deep-view (public_safe 時は公開安全チェック＋マスク)。"""
+    from src.export.public_safety_query import (
+        is_article_public_safe,
+        is_public_safe_request,
+        mark_public_safe_applied,
+        scrub_public_payload,
+        unconfirmed_names_for_articles,
+    )
 
-    body / summary / Diamond (intent + technical) / victim / PMESII-PT 8 軸 /
-    editorial_stance に加え、article_entities (actor / cve / malware / IOC / TTP) を
-    type 別に束ねて返す。Discord 投稿済なら deep-link も付ける。read-only。
-    """
     aid = article_id.strip()
     if not aid:
         raise HTTPException(status_code=400, detail="article_id は必須")
 
     repo = request.app.state.repo
+    ps = is_public_safe_request(request)
     a = repo.get_article(aid)
-    if a is None:
+    if a is None or (ps and not is_article_public_safe(repo, aid)):
         raise HTTPException(status_code=404, detail=f"article が見つかりません: {aid}")
     # body は ArticleRecord に含めない設計 (list 経路を軽量に保つ) ため別取得。
     body = repo.get_article_body(aid)
@@ -618,7 +609,7 @@ def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
         else None
     )
 
-    return {
+    payload: dict[str, Any] = {
         "article": {
             "article_id": a.article_id,
             "title": a.title,
@@ -701,6 +692,12 @@ def get_article_detail(request: Request, article_id: str) -> dict[str, Any]:
         "entities": entities,
         "note": note,
     }
+    if ps:
+        forbidden = unconfirmed_names_for_articles(repo, [aid])
+        if forbidden:
+            payload = scrub_public_payload(payload, forbidden)
+        mark_public_safe_applied(response)
+    return payload
 
 
 def _resolve_embedder(request: Request) -> EmbeddingClient | None:
