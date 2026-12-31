@@ -100,6 +100,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "kb_consumer_shadow",
     # 12-31: North Star v3 軍事・防衛サイバー PIR shadow 判定記録
     "military_cyber_pir_shadow",
+    # 12-31: P4-02a article_victims C1〜C7 shadow 比較記録
+    "article_victims_c1_c7_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 

@@ -98,6 +98,8 @@ _ALLOWLIST: frozenset[str] = frozenset(
         "src/graph/context.py",
         # 2026-11-02 GRAPH-G0: 導いた線の日次の写し (記録だけ。relations の導出を写す)
         "src/graph/edge_records.py",
+        # 2026-12-31 P3-01: EDGE_SAME_ACTOR 限定の有界アクター履歴文脈 (relations 参照のみ)
+        "src/graph/same_actor_context.py",
         # 2026-12-28 M14: オフライン再生ハーネス (プロンプト再現・採点専用。本番経路へ還流しない)
         "src/replay/variants.py",
         "src/ui/services/graph_edges_daily.py",

@@ -282,8 +282,9 @@ def test_stage0_core_prompts_golden() -> None:
     expected = {
         "summarizer": "70b6b3dc235b89ff",
         "judgment": "856b69bcc2a9a74c",
-        "axes_summary": "de3e8adfe18ca389",
-        "axes_body": "c55e89d8f2c258a6",
+        # 2026-12-31 P2-04 magfix: magnitude 5 段階の明示定義を PROMPT / PROMPT_BODY へ追記
+        "axes_summary": "e2bf6ae3414ef11a",
+        "axes_body": "7fe8ef093df0e88c",
         "eventnews_v8": "90a992d2b54c6907",
         "pir_judge": "531794f8bf7bdd4b",
     }

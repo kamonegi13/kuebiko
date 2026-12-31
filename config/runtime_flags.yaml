@@ -1304,7 +1304,7 @@ flags:
   code_default: '0'
   prod_expected: '0'
   values: 0|1
-  state: off
+  state: 'off'
   decide_by: '2027-02-28'
   decision: P3-01 正規化アクター履歴 (EDGE_SAME_ACTOR のみ、最大 8 本/500 字) の状況総括 Slot 2 注入
   doc: docs/design/north_star_master/03_detail_phase2_3_4_models_and_convergence.md
