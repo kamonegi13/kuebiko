@@ -18,11 +18,18 @@ from typing import Any, Final, Literal
 
 from src.eventnews.relations import DerivedRelation
 from src.graph.edge_tiers import EDGE_SAME_ACTOR, edge_type_of
+from src.tools import env
 
+FLAG_ENV: Final[str] = "SYNTHESIS_GRAPH_SAME_ACTOR"
 MAX_EDGES: Final[int] = 8
 MAX_CHARS: Final[int] = 500
 DEFAULT_RELATION_DAYS: Final[int] = 90
 BLOCK_HEADING: Final[str] = "## 同アクターの過去事象 (最大 8 件・参考履歴)"
+
+
+def same_actor_context_enabled() -> bool:
+    """``SYNTHESIS_GRAPH_SAME_ACTOR=1`` のときのみ Slot 2 注入を有効化する (既定 off)。"""
+    return env.flag(FLAG_ENV, "0").strip().lower() in ("1", "true", "on")
 
 
 @dataclass(frozen=True)
@@ -249,11 +256,13 @@ def build_same_actor_edges(
 __all__ = [
     "BLOCK_HEADING",
     "DEFAULT_RELATION_DAYS",
+    "FLAG_ENV",
     "MAX_CHARS",
     "MAX_EDGES",
     "VerifiedGraphEdge",
     "build_same_actor_edges",
     "format_same_actor_context",
     "graph_edge_grounding_texts",
+    "same_actor_context_enabled",
     "select_same_actor_edges",
 ]

@@ -354,23 +354,53 @@ class Geocoder:
             return None
         return GeoPoint(c[0], c[1], GeoPrecision.REGION, region_id.strip().lower(), "centroid")
 
+    def _lookup_kb_coords(
+        self,
+        con: object,
+        keys: tuple[str, ...],
+        *,
+        entity_kinds: tuple[str, ...],
+        country_iso: str | None = None,
+    ) -> tuple[float, float] | None:
+        """P4-06a: ``local_kb`` (``kb_entities`` / ``kb_aliases``) から座標を優先検索する。"""
+        uniq_keys = tuple(dict.fromkeys(k for k in keys if k))
+        if not uniq_keys or not entity_kinds:
+            return None
+        k_ph = ",".join("?" for _ in uniq_keys)
+        e_ph = ",".join("?" for _ in entity_kinds)
+        params: list[object] = [*entity_kinds, *uniq_keys]
+        cc_clause = ""
+        if country_iso:
+            cc_clause = " AND UPPER(e.country_iso) = ?"
+            params.append(country_iso.upper())
+        try:
+            row = con.execute(  # type: ignore[attr-defined]
+                "SELECT e.hq_lat AS lat, e.hq_lon AS lon "
+                "FROM kb_aliases a "
+                "JOIN kb_entities e ON e.entity_id = a.entity_id "
+                f"WHERE e.entity_kind IN ({e_ph}) "  # noqa: S608
+                "AND e.hq_lat IS NOT NULL AND e.hq_lon IS NOT NULL "
+                f"AND a.norm_key IN ({k_ph}){cc_clause} "
+                "ORDER BY e.source_priority ASC LIMIT 1",
+                tuple(params),
+            ).fetchone()
+            if row is not None:
+                return float(row["lat"]), float(row["lon"])
+        except Exception:  # noqa: BLE001 — KB 未取込環境は従来の geo_* へフォールバック
+            return None
+        return None
+
     def admin1(self, con: object, name: str | None, country_iso: str | None) -> GeoPoint | None:
-        """州・県名 + 国 ISO → 州の代表点 (``geo_admin1`` を引く)。
-
-        2026-08-19: victim_city の 39% (247 中 97 件) が Minnesota / カリフォルニア州 /
-        徳島県 のような **州・県** で、都市 gazetteer を引けず地図に出ていなかった。
-        ⚠ 判定基準は「所在都市 / **地域**」と書き例に「カリフォルニア州」を挙げている
-        ため、**LLM は指示どおり**。受け手側で解決する。
-
-        ⚠ 代表点は州都ではなく **州内最大人口都市**。州スケールの事象を 1 点で示す
-        用途では同等に使えるが、都市 tier より粗いことを precision で明示する。
-        """
+        """州・県名 + 国 ISO → 州の代表点 (``local_kb`` 優先、未収載時 ``geo_admin1``)。"""
         if not name or not name.strip() or not country_iso or not country_iso.strip():
             return None
         key = normalize_admin1_key(name, country_iso)
         if not key:
             return None
         cc = country_iso.strip().upper()
+        kb_hit = self._lookup_kb_coords(con, (key,), entity_kinds=("admin1",), country_iso=cc)
+        if kb_hit is not None:
+            return GeoPoint(kb_hit[0], kb_hit[1], GeoPrecision.ADMIN1, name.strip(), "local_kb")
         try:
             row = con.execute(  # type: ignore[attr-defined]
                 "SELECT lat, lon FROM geo_admin1 WHERE country_code=? AND name_lower=?",
@@ -386,16 +416,14 @@ class Geocoder:
         )
 
     def city(self, con: object, name: str | None, country_iso: str | None) -> GeoPoint | None:
-        """都市名 + 国 ISO → 都市代表点 (GeoNames gazetteer ``geo_cities`` を引く)。
-
-        3D-a: 被害都市 (victim_city) を都市レベル (CITY tier) に解決する。同名は人口最大を採用。
-        ``con`` は呼出側の DB connection (sqlite3.Row / _PgRow 互換)。geo_cities が未取込
-        (dev/tests) や query 失敗時は **None に fail-safe** し、呼出側は国レベルに fallback する。
-        """
+        """都市名 + 国 ISO → 都市代表点 (``local_kb`` 優先、未収載時 ``geo_cities``)。"""
         if not name or not name.strip() or not country_iso or not country_iso.strip():
             return None
         cc = country_iso.strip().upper()
         nm = name.strip().lower()
+        kb_hit = self._lookup_kb_coords(con, (nm,), entity_kinds=("city",), country_iso=cc)
+        if kb_hit is not None:
+            return GeoPoint(kb_hit[0], kb_hit[1], GeoPrecision.CITY, name.strip(), "local_kb")
         try:
             row = con.execute(  # type: ignore[attr-defined]
                 "SELECT lat, lon FROM geo_cities WHERE country_code=? AND name_lower=? "
@@ -412,16 +440,18 @@ class Geocoder:
         )
 
     def org(self, con: object, name: str | None) -> GeoPoint | None:
-        """組織名 → 本社代表点 (Wikidata gazetteer ``geo_orgs`` を引く)。
-
-        3D-b: 被害組織 (victim_org) を組織本社レベル (ORG_HQ tier) に解決する。Wikidata に
-        本社座標がある **著名組織のみ** が対象。geo_orgs 未取込 (WDQS outage 等) や query 失敗時は
-        **None に fail-safe** し、呼出側は都市/国レベルに fallback する。
-        """
+        """組織名 → 本社代表点 (``local_kb`` 優先、未収載時 ``geo_orgs`` フォールバック)。"""
         if not name or not name.strip():
             return None
         nm = name.strip().lower()
         mkey = org_match_key(name)
+        kb_hit = self._lookup_kb_coords(
+            con,
+            (nm, mkey) if mkey else (nm,),
+            entity_kinds=("organization", "government", "vendor"),
+        )
+        if kb_hit is not None:
+            return GeoPoint(kb_hit[0], kb_hit[1], GeoPrecision.ORG_HQ, name.strip(), "local_kb")
         try:
             row = con.execute(  # type: ignore[attr-defined]
                 "SELECT lat, lon FROM geo_orgs WHERE name_lower=? LIMIT 1", (nm,)
