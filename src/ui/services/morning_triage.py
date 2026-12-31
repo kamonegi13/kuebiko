@@ -114,12 +114,13 @@ def build_morning_triage(
             for ln in cls.lanes:
                 by_lane[ln].append(card)
 
-        # 90 日戦域ベースライン (保存済 theatre 列のみ軽量集計)
+        # 90 日戦域ベースライン (保存済 theatre 列のみ軽量集計、SQLite/PG 両互換 CAST)
+        day_expr = f"SUBSTR(CAST(({ts_expr}) AS TEXT), 1, 10)"
         base_rows = conn.execute(
-            f"SELECT a.theatre, SUBSTR(({ts_expr}), 1, 10) AS day_str, COUNT(*) AS cnt "  # noqa: S608
+            f"SELECT a.theatre, {day_expr} AS day_str, COUNT(*) AS cnt "  # noqa: S608
             "FROM articles a "
             f"WHERE a.status = 'posted' AND ({ts_expr}) >= ? "
-            f"GROUP BY a.theatre, SUBSTR(({ts_expr}), 1, 10)",
+            f"GROUP BY a.theatre, {day_expr}",
             (baseline_iso,),
         ).fetchall()
         for br in base_rows:
