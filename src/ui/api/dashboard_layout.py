@@ -189,3 +189,13 @@ def get_overview(days: int = 7) -> dict[str, Any]:
     from src.ui.services.overview_cache import overview_cache
 
     return overview_cache.get(max(1, min(90, days)))
+
+
+@dashboard_layout_api.get("/morning-triage")
+def get_morning_triage(hours: int = 24) -> dict[str, Any]:
+    """Phase 1-14b Morning Triage View (レーン A1〜A4・PIR・10 戦域注目)。"""
+    from src.storage.run_history import RunHistoryRepository
+    from src.ui.services.morning_triage import build_morning_triage
+
+    repo = RunHistoryRepository(_DB_PATH) if _DB_PATH is not None else RunHistoryRepository()
+    return build_morning_triage(repo, hours=max(1, min(168, hours)))
