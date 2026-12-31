@@ -635,3 +635,8 @@ class RunHistoryRepositoryBase:
         from src.storage.prompt_budget_schema import ensure_prompt_budget_schema_sqlite
 
         ensure_prompt_budget_schema_sqlite(conn)
+
+        # Phase 1-04 / 1-08: 公開面緊急パージ列・過負荷再判定列
+        from src.storage.north_star_schema import ensure_north_star_schema_sqlite
+
+        ensure_north_star_schema_sqlite(conn)

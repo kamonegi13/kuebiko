@@ -73,6 +73,69 @@ class TestMaybeDemoteAlert:
         result = await _demote(msg, repo=repo)
         assert result is None
 
+    @pytest.mark.asyncio
+    async def test_claimed_only_is_demoted_from_alert(self, repo: RunHistoryRepository) -> None:
+        msg = _make_msg(title="ランサムウェア集団が被害を主張").model_copy(
+            update={"metadata": {"severity_axes": {"confirmation": "claimed_only"}}}
+        )
+        result = await _demote(msg, repo=repo)
+        assert result is not None
+        assert result.reason == "claimed_only_alert_forbidden"
+
+    @pytest.mark.asyncio
+    async def test_same_event_cooldown_demotes_duplicate_without_material_change(
+        self, repo: RunHistoryRepository
+    ) -> None:
+        from src.storage.run_history import ArticleRecord, RunRecord
+
+        now = _now()
+        run_id = repo.start_run(
+            RunRecord(started_at=now, pipeline="test", dry_run=False, triggered_by="manual")
+        )
+        repo.add_article(
+            ArticleRecord(
+                run_id=run_id,
+                article_id="a1",
+                title="既報の重要事案",
+                url="https://example.com/a1",
+                feed_title="Feed",
+                importance="high",
+                category="vuln",
+                status="posted",
+                posted_channel="alert",
+                dedup_key="ev-dup-key",
+                routing_severity="S2",
+                routing_jp="affected",
+                created_at=now,
+            )
+        )
+        msg_dup = _make_msg(title="続報の重要事案").model_copy(
+            update={
+                "metadata": {
+                    "dedup_key": "ev-dup-key",
+                    "routing_severity": "S2",
+                    "routing_jp": "affected",
+                }
+            }
+        )
+        res_dup = await _demote(msg_dup, repo=repo, article_id="a2")
+        assert res_dup is not None
+        assert res_dup.reason == "same_event_cooldown_suppressed"
+
+        # 重大変化 (S2 -> S3 / KEV 追加) があれば追報を許可
+        msg_esc = _make_msg(title="KEV 追加で深刻度上昇").model_copy(
+            update={
+                "metadata": {
+                    "dedup_key": "ev-dup-key",
+                    "routing_severity": "S3",
+                    "routing_severity_basis": "kev",
+                    "routing_jp": "affected",
+                }
+            }
+        )
+        res_esc = await _demote(msg_esc, repo=repo, article_id="a3")
+        assert res_esc is None
+
 
 def test_demoted_channel_is_watch() -> None:
     assert DEMOTED_CHANNEL == "watch"

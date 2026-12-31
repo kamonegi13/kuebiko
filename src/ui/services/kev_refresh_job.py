@@ -33,6 +33,10 @@ def refresh_and_record(repo: Any, *, now: datetime | None = None) -> dict[str, i
     total = refresh_kev_catalog(max_age_seconds=HOURLY_MAX_AGE_SECONDS)
     fresh = new_entries(previous, get_kev_added_dates())
     written = record_observations(repo, fresh, observed_at=at) if fresh else 0
+    if fresh:
+        from src.cti.kev_standalone import create_standalone_kev_events
+
+        create_standalone_kev_events(repo, fresh, now=at)
     for cve, added in fresh:
         _log.info("kev_observed", cve=cve, lag_days=lag_days(added, at))
     return {"total": total, "new": len(fresh), "recorded": written}

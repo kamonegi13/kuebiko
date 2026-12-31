@@ -195,9 +195,11 @@ def incident_to_article_record(
 def _to_briefing(
     inc: RansomwareIncident, *, actor_id: str, display_group: str | None = None
 ) -> BriefingMessage:
-    """JP 被害者の japan_watch 投稿用 BriefingMessage。"""
+    """JP 被害者の japan_watch 投稿用 BriefingMessage (未確認主張プレフィックス必須)。"""
+    from src.cti.claimed_only_guard import with_claimed_only_prefix
+
     return BriefingMessage(
-        title=_title(inc, display_group=display_group),
+        title=with_claimed_only_prefix(_title(inc, display_group=display_group)),
         importance="medium",
         category=_CATEGORY,
         summary=_summary(inc),

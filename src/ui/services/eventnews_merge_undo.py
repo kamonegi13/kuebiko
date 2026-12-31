@@ -144,6 +144,15 @@ def undo_merge(
             if members:
                 refresh_item_state(repo, anc, members, now=now, clear_merged_into=False)
         repo.mark_merge_decisions_undone(absorbed_id, reason=reason, undone_at=now)
+    from src.eventnews.correction_propagation import propagate_event_correction
+
+    propagate_event_correction(
+        repo,
+        item_ids=(absorbed_id, *ancestors),
+        article_ids=articles,
+        reason=f"undo_merge:{reason}",
+        now=now,
+    )
     _log.info(
         "eventnews_merge_undone",
         absorbed_id=absorbed_id,

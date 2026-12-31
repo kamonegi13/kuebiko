@@ -440,6 +440,7 @@ def save_pir(req: SavePirRequest) -> Pir:
 
     persist_pir_config(cfg)
     _invalidate_pir_caches()
+    _trigger_pir_window_reeval(pir, pir_id=pir.id)
     _log.info("pir_saved", pir_id=pir.id, is_new=req.is_new)
     return pir
 
@@ -487,6 +488,7 @@ def toggle_pir(pir_id: str) -> Pir:
     cfg.priorities[idx] = updated
     persist_pir_config(cfg)
     _invalidate_pir_caches()
+    _trigger_pir_window_reeval(updated, pir_id=pir_id)
     return updated
 
 
@@ -499,7 +501,19 @@ def delete_pir(pir_id: str) -> dict[str, Any]:
     cfg.priorities = [p for p in cfg.priorities if p.id != pir_id]
     persist_pir_config(cfg)
     _invalidate_pir_caches()
+    _trigger_pir_window_reeval(None, pir_id=pir_id)
     return {"deleted": True, "id": pir_id}
+
+
+def _trigger_pir_window_reeval(pir: Pir | None, *, pir_id: str) -> None:
+    """PIR 変更時に過去 7 日の決定論 PIR エンティティを差分再同期する (Phase 1-06b)。"""
+    try:
+        from src.pir.reeval_trigger import refresh_pir_entities_window
+        from src.storage.run_history import RunHistoryRepository
+
+        refresh_pir_entities_window(RunHistoryRepository(), pir, pir_id=pir_id)
+    except Exception as exc:  # noqa: BLE001 — 再同期失敗で保存 API 自体は落とさない
+        _log.warning("pir_window_reeval_failed", pir_id=pir_id, error=str(exc)[:160])
 
 
 # ---------- dashboard widget ----------
