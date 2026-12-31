@@ -81,7 +81,7 @@ def _clear_attempts(repo: RunHistoryRepository, aid: str) -> None:
 
 def _lane_only_enabled() -> bool:
     """Phase 1-15a ロールバック契約: ``BODY_TRANSLATE_LANE_ONLY=1`` で高優先枠のみ先行翻訳。"""
-    return env.flag("BODY_TRANSLATE_LANE_ONLY", "0").strip().lower() in ("1", "true", "yes", "on")
+    return env.flag("BODY_TRANSLATE_LANE_ONLY", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _filter_lane_eager_ids(

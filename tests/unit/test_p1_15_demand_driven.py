@@ -100,10 +100,12 @@ def test_spotlight_has_new_pir_activity_detects_delta(tmp_path: Path) -> None:
     assert _has_new_pir_activity(repo, "pir_china_apt", last_gen) is True
 
 
-def test_body_translate_lane_only_flag_defaults_off(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_body_translate_lane_only_flag_defaults_on_and_supports_rollback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from src.ui.services.body_translate_backlog import _lane_only_enabled
 
     monkeypatch.delenv("BODY_TRANSLATE_LANE_ONLY", raising=False)
-    assert _lane_only_enabled() is False
-    monkeypatch.setenv("BODY_TRANSLATE_LANE_ONLY", "1")
     assert _lane_only_enabled() is True
+    monkeypatch.setenv("BODY_TRANSLATE_LANE_ONLY", "0")
+    assert _lane_only_enabled() is False

@@ -78,6 +78,7 @@ def _add(
             article_id=aid,
             title=f"t-{aid}",
             url=f"u-{aid}",
+            importance="high",
             status="posted",
             created_at=datetime.now(UTC) - timedelta(minutes=age_minutes),
         ),

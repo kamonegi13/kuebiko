@@ -26,7 +26,7 @@ _WEEKLY_FORCE_REFRESH_DAYS = 7
 
 def _diff_skip_enabled() -> bool:
     """Phase 1-15c: ``SPOTLIGHT_DIFF_SKIP=1`` で前回以降に新規一致 0 件の PIR をスキップ。"""
-    return env.flag("SPOTLIGHT_DIFF_SKIP", "0").strip().lower() in ("1", "true", "yes", "on")
+    return env.flag("SPOTLIGHT_DIFF_SKIP", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _has_new_pir_activity(repo: RunHistoryRepository | None, pir_id: str, since: datetime) -> bool:
