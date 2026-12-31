@@ -49,7 +49,7 @@ def isolated_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_db_envelope_specs_registered_and_cover_verbatim_and_five_slot() -> None:
     register_db_envelope_specs()
-    assert len(DB_ENVELOPE_SPECS) == 15
+    assert len(DB_ENVELOPE_SPECS) == 14
     for pid in (
         "triage_geo_rescue",
         "ioc_llm_verifier",
@@ -62,6 +62,9 @@ def test_db_envelope_specs_registered_and_cover_verbatim_and_five_slot() -> None
         assert spec is not None
         assert spec.layout == "verbatim"
         assert spec.policy_config_key is not None
+    ioc = get_envelope_spec("ioc_llm_verifier")
+    assert ioc is not None
+    assert ioc.policy_config_key == "ioc_llm_verifier_rubric"
     tgr = get_envelope_spec("triage_geo_rescue")
     assert tgr is not None
     assert tgr.policy_config_key == TRIAGE_GEO_RESCUE_CONFIG_KEY

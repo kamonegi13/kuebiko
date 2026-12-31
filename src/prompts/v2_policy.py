@@ -25,7 +25,13 @@ from src.storage.config_schema_v2 import (
     validate_v2_policy_text,
 )
 
-#: DB 依存維持・fallback プロンプト (verbatim, 6 本) + five_slot DB プロンプト (9 本)。
+#: 現行 DB にある旧 synthesis_narrative (render_v9) 系 v1 ルーブリックキー (棚卸し SSoT)。
+LEGACY_SYNTHESIS_RUBRIC_KEYS: tuple[str, ...] = (
+    "status_synthesis_rubric",
+    "synthesis_render_rubric",
+)
+
+#: DB 依存維持・fallback プロンプト (verbatim, 6 本) + five_slot DB プロンプト (8 本)。
 DB_ENVELOPE_SPECS: tuple[EnvelopeSpec, ...] = (
     # --- DB 依存維持・fallback (layout="verbatim") ---
     EnvelopeSpec(
@@ -42,7 +48,7 @@ DB_ENVELOPE_SPECS: tuple[EnvelopeSpec, ...] = (
         step="ioc_llm_verify",
         pattern="P4",
         layout="verbatim",
-        policy_config_key="ioc_verify_rubric",
+        policy_config_key="ioc_llm_verifier_rubric",
         policy_format="flat",
         schedule_cadence="hourly",
     ),
@@ -161,16 +167,6 @@ DB_ENVELOPE_SPECS: tuple[EnvelopeSpec, ...] = (
         expects_citations=True,
         schedule_cadence="weekly",
     ),
-    EnvelopeSpec(
-        prompt_id="pir_llm_judge",
-        step="pir_llm_judge",
-        pattern="P2",
-        layout="five_slot",
-        policy_config_key="pir_llm_judge_rubric",
-        policy_format="flat",
-        requires_evidence_texts=True,
-        schedule_cadence="hourly",
-    ),
 )
 
 
@@ -265,6 +261,7 @@ register_db_envelope_specs()
 
 __all__ = [
     "DB_ENVELOPE_SPECS",
+    "LEGACY_SYNTHESIS_RUBRIC_KEYS",
     "compute_policy_sha",
     "load_v2_policy",
     "register_db_envelope_specs",

@@ -122,12 +122,12 @@ def _blocks_for_five_slot(
 
     if pid == "severity_axes":
         title = str(inputs.get("title", "")).strip()
-        published = str(inputs.get("published") or as_of or "不明")[:10] or "不明"
         body = str(inputs.get("body") or inputs.get("summary") or "")
         aid = str(inputs.get("article_id", ""))
         cut_note = "\n(本文はここで切れています)" if len(body) > 12_000 else ""
         shown = body[:12_000]
-        raw = f"タイトル: {title}\n公開日: {published}\n本文:\n{shown}{cut_note}"
+        # s27det28c (prompt:axes_no_published) と 100% 整合: 公開日行を出さない
+        raw = f"見出し: {title}\n本文:\n{shown}{cut_note}"
         variable.append(
             DataBlock(
                 label="## 記事",

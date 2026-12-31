@@ -10,13 +10,20 @@ WF-G1 / WF-G2 の実測確定事項を反映:
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Literal
 
 from src.prompts.envelope import EnvelopeSpec, register_envelope_spec
 
-#: 非 DB five_slot プロンプト 7 本 (02b §1.1〜§1.2 残余全件)。
+#: 非 DB five_slot プロンプト 8 本 (pir_llm_judge はコード所有定数のため静的管理)。
 STATIC_FIVE_SLOT_SPECS: tuple[EnvelopeSpec, ...] = (
+    EnvelopeSpec(
+        prompt_id="pir_llm_judge",
+        step="pir_llm_judge",
+        pattern="P2",
+        layout="five_slot",
+        requires_evidence_texts=True,
+        schedule_cadence="hourly",
+    ),
     EnvelopeSpec(
         prompt_id="severity_axes",
         step="severity_axes",
@@ -86,12 +93,13 @@ def register_static_five_slot_specs() -> None:
 def _severity_axes_policy() -> str:
     from src.cti.severity_axes import PROMPT_BODY
 
+    # s27det28c と 100% 整合させるため PROMPT_BODY の冒頭 3 行と # 欄をそのまま保持する
     marker = "# 欄\n"
     idx = PROMPT_BODY.find(marker)
     head = (
-        "あなたは CTI アナリストです。記事本文に書かれた事実だけから 9 つの欄を判定し、"
-        "JSON のみ返してください。"
-        "推測で埋めず、書かれていなければ unknown / not_applicable を使います。"
+        "あなたは CTI アナリストです。次の記事が報じる事象について、下の 9 の欄を\n"
+        "**記事に書かれた事実だけから**選んでください。推測で埋めず、書かれていなければ各欄の『分からないとき』の値を\n"
+        "選ぶこと。重要かどうか・日本に関係するかは判断しない (別の工程で扱う)。"
     )
     if idx >= 0:
         return f"{head}\n\n{PROMPT_BODY[idx:].strip()}"
@@ -168,43 +176,22 @@ SPOTLIGHT_STAGE_QUERIES: dict[Literal["events", "notes", "outlook"], str] = {
     ),
 }
 
-#: WF-G1 実測確定: Slot 4 の 1 行ルール再指示 (target 46.7%→88.3% 回復)。
+#: WF-G1 / W3-D2 実測確定: Compact Slot 4 (1 行最小ルール再指示, <=45 tok)。
 SLOT4_REMINDERS: dict[str, str] = {
     "severity_axes": (
-        "上記の記事本文の事実のみから、冒頭ルールに従い 9 欄 "
-        "(scope, impact, confirmation, magnitude, exploitation, actor, target, "
-        "victim_size, distribution_compromise) を JSON で出力してください。"
-        "特に target は侵害された組織・システムの運営者 (顧客ではなく運営者。"
-        "暗号資産取引所・証券会社・メーカーは general_org) とし、"
-        "参考情報が本文と矛盾する場合は本文を優先してください。"
+        "冒頭ルールに従い 9 欄 JSON のみ出力。"
+        "target は侵害された組織・システムの運営者（取引所・メーカーは general_org）。"
+        "参考情報が本文と矛盾する場合は本文優先。"
     ),
     "judgment_classifier": (
-        "上記の記事本文の事実のみから、冒頭ルールと候補アクター欄に従い"
-        "全 14 欄を JSON で出力してください。"
-        "参考情報が本文と矛盾する場合は本文を優先し、"
-        "subject_actor_id は候補アクター外を返さないでください。"
+        "冒頭ルールに従い JSON のみ出力。"
+        "本文に根拠がない項目は unknown/null とし、参考情報が本文と矛盾する場合は本文優先。"
     ),
     "pir_llm_judge": (
-        "上記の記事が対象 SIR の関心事を主題として扱っているか判定し、"
-        '{"matched": true/false, "reason": "..."} の JSON のみ出力してください。'
-        "参考情報が本文と矛盾する場合は本文を優先してください。"
+        "記事の主題が上記 SIR に該当するか判定し JSON のみ出力。"
+        "参考情報が本文と矛盾する場合は本文優先。"
     ),
 }
-
-_PROMPTS_DIR = Path("prompts")
-
-
-def _extract_static_template_policy(rel_path: str, fallback: str) -> str:
-    path = _PROMPTS_DIR / rel_path
-    if not path.exists():
-        return fallback
-    text = path.read_text(encoding="utf-8")
-    # Strip Jinja comment headers {# ... #}
-    if text.startswith("{#"):
-        end = text.find("#}")
-        if end > 0:
-            text = text[end + 2 :].lstrip()
-    return text.strip() or fallback
 
 
 def default_policy_text(prompt_id: str) -> str:
@@ -248,12 +235,14 @@ def default_policy_text(prompt_id: str) -> str:
             "各要点の text (1〜2 文、最大 400 字) と根拠 article_ids "
             "(重複なし最大 12 件、各節最大 6 要点) を JSON で出力してください。"
         )
-    if prompt_id in ("overall_assessment", "render_patterns"):
-        return _extract_static_template_policy(
-            f"synthesis/{prompt_id}.j2",
-            f"あなたは CTI 状況総括アナリストです ({prompt_id})。"
-            "提供された台帳データのみに基づき JSON で出力してください。",
-        )
+    if prompt_id == "overall_assessment":
+        from src.prompts.v2_compiler import STATIC_OVERALL_ASSESSMENT_POLICY
+
+        return STATIC_OVERALL_ASSESSMENT_POLICY
+    if prompt_id == "render_patterns":
+        from src.prompts.v2_compiler import STATIC_RENDER_PATTERNS_POLICY
+
+        return STATIC_RENDER_PATTERNS_POLICY
     return (
         f"あなたは日本の CTI アナリストです ({prompt_id})。"
         "提供されたデータのみに基づき、指定スキーマの JSON で簡潔・正確に回答してください。"

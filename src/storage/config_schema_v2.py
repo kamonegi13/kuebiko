@@ -28,15 +28,12 @@ _FIVE_SLOT_PROMPT_KEYS: frozenset[str] = frozenset(
         "summarizer_rubric",
         "triage_rubric",
         "judgment_rubric",
-        "ioc_verify_rubric",
-        "pir_llm_judge_rubric",
         "pir_daily_focus_rubric",
         "pir_spotlight_rubric",
         "weekly_recap_rubric",
         "ground_ach_rubric",
         "ground_incremental_rubric",
         "adversarial_rubric",
-        "render_rubric",
     }
 )
 
@@ -44,9 +41,12 @@ _FIVE_SLOT_PROMPT_KEYS: frozenset[str] = frozenset(
 _VERBATIM_PROMPT_KEYS: frozenset[str] = frozenset(
     {
         TRIAGE_GEO_RESCUE_CONFIG_KEY,
+        "ioc_llm_verifier_rubric",
         "deep_dive_rubric",
         "detect_new_rubric",
         "nominate_rubric",
+        "status_synthesis_rubric",
+        "synthesis_render_rubric",
     }
 )
 
