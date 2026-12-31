@@ -71,14 +71,7 @@ async def test_preview_html_listing_v2_envelope_and_legacy_fallback(
     llm = _CapLLM()
     monkeypatch.setattr("src.tools.model_tiers.build_llm_for", lambda *a, **k: llm)
 
-    # 既定 0: 従来プロンプト (END_DATA_MARKER なし)
-    monkeypatch.setenv("SELECTOR_PROPOSAL_ENVELOPE_V2", "0")
-    cand_v1 = await preview.preview_html_listing("https://example.invalid/news", hint="advisories")
-    assert cand_v1.preview_articles[0].title == "Security Advisory 1"
-    assert END_DATA_MARKER not in llm.prompts[-1]
-
-    # 1: 5-Slot PromptEnvelope (静的 task/制約先頭 -> 入力 HTML -> END_DATA_MARKER)
-    monkeypatch.setenv("SELECTOR_PROPOSAL_ENVELOPE_V2", "1")
+    # 5-Slot PromptEnvelope (静的 task/制約先頭 -> 入力 HTML -> END_DATA_MARKER)
     cand_v2 = await preview.preview_html_listing("https://example.invalid/news", hint="advisories")
     assert cand_v2.preview_articles[0].title == "Security Advisory 1"
     p2 = llm.prompts[-1]

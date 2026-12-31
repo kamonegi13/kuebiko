@@ -8,6 +8,7 @@
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|
+  | (12-31) `P1-18` 第 2 弾 `final` 二値死分岐 5 本を追加削除（`CHAT_ENVELOPE_V2`・`CHAT_TOOL_JSON_CLIP`・`PIR_COMPILE_ALL_ACTORS`・`PIR_COMPILE_ENVELOPE_V2`・`SELECTOR_PROPOSAL_ENVELOPE_V2`、`final_binary_toggles.txt` 57→52 本、Phase 1 累計 33 本焼却） | コミット revert |
   | (12-31) `P1-18` `final` 二値死分岐 27 本を 10 項目削除（`*_COMPOSER` 12 本＋`EMBEDDING_BACKFILL`・`ORG_IDENTITY_CONTEXT_WINDOW`・`SNAPSHOT_WARMUP`・`ACH_IMPLICATION_SENTENCE_CUT`・`ADVERSARIAL_CHUNK_GUARD`・`IOC_CONTEXT_DEFANG`・`REPROCESS_BODY_GATE`・`EVENTNEWS_REWRITE_MODE`・`DETECT_CLAIM_STEP_FIX`・`DETECT_CLUSTER_ACTIVE_TITLES`・`EVENT_KIND_SYSTEM_V2`・`SEARCH_RERANK_CHUNKED`・`ARTICLE_TIMEOUT_BUDGET_CAP`・`DIGEST_DEEP_DIVE_CAP_GUARD`・`DNS_ERROR_SPLIT`、`final_binary_toggles.txt` 85→57 本へ縮減） | コミット revert |
   | (12-31) `P1-03` 死滅モデル・未使用 Step 撤去: `config/models/pair_judge_v2.json`・`config/models/assign_model_probe.json`・`scripts/train_pair_judge_v2.py`・`src/pipeline/dedup_judge.py`・`Step.DEDUP_CLUSTER_JUDGE`・`Step.EMBED`・`DEDUP_CLUSTER_SKIP` 旗（常時 `0` 確定）を 10 項目手順で削除 | コミット revert |
   | (12-31) `P1-16` V19 (`EVENTNEWS_REWRITE_MODE`) Opus 盲検 (`n=40`, `n21b_sft`) 確定: `always` が 27 勝 vs 13 勝・誤り総数 39 vs 70 (`McNemar p=0.0385`) で有意に優れるため `always` を `final` 確定（`drop_first` 不採用）。5 条件差分更新トリガ (`src/eventnews/stale_regen.py`) を追加 | コミット revert |

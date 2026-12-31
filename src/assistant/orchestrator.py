@@ -22,16 +22,12 @@ from src.content_gates.record import record_failure, record_hits
 from src.content_gates.spec import check_mode
 from src.logging_config import get_logger
 from src.prompts.envelope import PromptEnvelope, assemble_prompt
-from src.tools import env
 from src.tools.citation_contract import DataBlock
 from src.tools.llm_client import LLMClient
 from src.tools.text_budget import cut_at_sentence
 
 _log = get_logger(__name__)
 
-CHAT_ENVELOPE_V2_ENV = "CHAT_ENVELOPE_V2"
-CHAT_TOOL_JSON_CLIP_ENV = "CHAT_TOOL_JSON_CLIP"
-_ON_VALUES = frozenset({"1", "true", "yes", "on"})
 _TOOL_ARRAY_KEYS: tuple[str, ...] = (
     "articles",
     "buckets",
@@ -161,10 +157,6 @@ _ANSWER_POLICY_V2 = """あなたは CTI 分析ツールのアシスタント。�
   単純な質問なら簡潔な文章でよい。"""
 
 
-def _flag_on(name: str) -> bool:
-    return env.flag(name, "1").strip().lower() in _ON_VALUES
-
-
 def _shrink_longest_string_in_result(obj: Any, excess: int) -> bool:
     """dict/list 内の最長文字列フィールドを cut_at_sentence で縮める (単一巨大要素対応)。"""
     best: tuple[int, Any, Any] | None = None
@@ -274,29 +266,14 @@ async def chat_turn(
     """1 turn を処理する。plan 失敗時はツールなしで回答に degrade (fail-safe)。"""
     msg = message.strip()[:_MESSAGE_CLIP]
     hist = _format_history(history or [])
-    use_env_v2 = _flag_on(CHAT_ENVELOPE_V2_ENV)
-    use_json_clip = _flag_on(CHAT_TOOL_JSON_CLIP_ENV)
 
     from src.tools.provenance import budget_scope, prompt_scope
 
     plan = AssistantPlan()
     try:
-        if use_env_v2:
-            plan_prompt, plan_budget = _build_plan_prompt_v2(hist, msg)
-            with prompt_scope("envelope:assistant_chat_plan"), budget_scope(plan_budget):
-                plan = await llm.generate_structured(plan_prompt, schema=AssistantPlan, think=False)
-        else:
-            with prompt_scope("inline:assistant"):
-                plan = await llm.generate_structured(
-                    _PLAN_PROMPT.format(
-                        max_calls=_MAX_TOOL_CALLS,
-                        catalog=TOOL_CATALOG_PROMPT,
-                        history=hist,
-                        message=msg,
-                    ),
-                    schema=AssistantPlan,
-                    think=False,
-                )
+        plan_prompt, plan_budget = _build_plan_prompt_v2(hist, msg)
+        with prompt_scope("envelope:assistant_chat_plan"), budget_scope(plan_budget):
+            plan = await llm.generate_structured(plan_prompt, schema=AssistantPlan, think=False)
     except Exception as e:  # noqa: BLE001 — plan 失敗はツールなし回答に degrade
         _log.warning("assistant_plan_failed", error=str(e))
 
@@ -308,25 +285,14 @@ async def chat_turn(
         payload, summary = await execute_tool(call.tool, call.args, ctx)
         executed.append({"tool": call.tool, "args": call.args, "summary": summary})
         raw_obj = {"tool": call.tool, "result": payload}
-        if use_json_clip:
-            result_blocks.append(_clip_tool_result_json(raw_obj, _TOOL_RESULT_CLIP))
-        else:
-            result_blocks.append(json.dumps(raw_obj, ensure_ascii=False)[:_TOOL_RESULT_CLIP])
+        result_blocks.append(_clip_tool_result_json(raw_obj, _TOOL_RESULT_CLIP))
 
     tool_results = "\n".join(result_blocks) if result_blocks else "(ツール実行なし)"
-    if use_env_v2:
-        answer_prompt, grounding_tool_text, ans_budget = _build_answer_prompt_v2(
-            hist, tool_results, msg
-        )
-        with prompt_scope("envelope:assistant_chat_answer"), budget_scope(ans_budget):
-            resp = await llm.generate(answer_prompt, think=False)
-    else:
-        grounding_tool_text = tool_results
-        with prompt_scope("inline:assistant"):
-            resp = await llm.generate(
-                _ANSWER_PROMPT.format(history=hist, tool_results=tool_results, message=msg),
-                think=False,
-            )
+    answer_prompt, grounding_tool_text, ans_budget = _build_answer_prompt_v2(
+        hist, tool_results, msg
+    )
+    with prompt_scope("envelope:assistant_chat_answer"), budget_scope(ans_budget):
+        resp = await llm.generate(answer_prompt, think=False)
     answer = resp.text.strip()
     _ans_mode = check_mode(SPEC_CHAT_ANSWER)
     if _ans_mode != "0" and answer:

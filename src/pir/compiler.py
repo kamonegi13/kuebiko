@@ -257,17 +257,6 @@ def dnf_to_tree(
 # ----- prompt 構築 -----
 
 
-PIR_COMPILE_ENVELOPE_V2_ENV = "PIR_COMPILE_ENVELOPE_V2"
-PIR_COMPILE_ALL_ACTORS_ENV = "PIR_COMPILE_ALL_ACTORS"
-_ON_VALUES = frozenset({"1", "true", "yes", "on"})
-
-
-def _flag_on(name: str) -> bool:
-    from src.tools import env
-
-    return env.flag(name, "1").strip().lower() in _ON_VALUES
-
-
 def _compile_policy_text(known_categories: list[str], known_intents: list[str]) -> str:
     return f"""\
 あなたは CTI 担当者の SIR (収集要求) を
@@ -521,49 +510,27 @@ async def compile_pir(
     known_sectors = _load_known_sectors(config_dir)
     from src.config_loader import KNOWN_ARTICLE_CATEGORIES
     from src.cti.diamond_model import SOCIO_POLITICAL_INTENTS
-
-    use_env_v2 = _flag_on(PIR_COMPILE_ENVELOPE_V2_ENV)
-    use_all_actors = _flag_on(PIR_COMPILE_ALL_ACTORS_ENV)
     from src.tools.provenance import budget_scope, prompt_scope
     from src.tools.text_budget import InputBudget
 
-    if use_env_v2:
-        prompt, raw_budget = _build_compile_prompt_v2(
-            title=title,
-            description=description,
-            known_actors=known_actors,
-            known_sectors=known_sectors,
-            known_categories=sorted(KNOWN_ARTICLE_CATEGORIES),
-            known_intents=sorted(SOCIO_POLITICAL_INTENTS - {"unknown"}),
-            all_actors=use_all_actors,
+    prompt, raw_budget = _build_compile_prompt_v2(
+        title=title,
+        description=description,
+        known_actors=known_actors,
+        known_sectors=known_sectors,
+        known_categories=sorted(KNOWN_ARTICLE_CATEGORIES),
+        known_intents=sorted(SOCIO_POLITICAL_INTENTS - {"unknown"}),
+        all_actors=True,
+    )
+    assert isinstance(raw_budget, InputBudget)
+    with prompt_scope("envelope:pir_compile"), budget_scope(raw_budget):
+        output = await llm.generate_structured(
+            prompt=prompt,
+            schema=_CompilerOutput,
+            temperature=0.2,
+            max_tokens=2048,
+            think=False,
         )
-        assert isinstance(raw_budget, InputBudget)
-        with prompt_scope("envelope:pir_compile"), budget_scope(raw_budget):
-            output = await llm.generate_structured(
-                prompt=prompt,
-                schema=_CompilerOutput,
-                temperature=0.2,
-                max_tokens=2048,
-                think=False,
-            )
-    else:
-        prompt = _build_compile_prompt(
-            title=title,
-            description=description,
-            known_actors=known_actors,
-            known_sectors=known_sectors,
-            known_categories=sorted(KNOWN_ARTICLE_CATEGORIES),
-            known_intents=sorted(SOCIO_POLITICAL_INTENTS - {"unknown"}),
-            all_actors=use_all_actors,
-        )
-        with prompt_scope("inline:pir_compile"):
-            output = await llm.generate_structured(
-                prompt=prompt,
-                schema=_CompilerOutput,
-                temperature=0.2,
-                max_tokens=2048,
-                think=False,
-            )
 
     # warnings: LLM が hallucination した actor 等を flag
     warnings: list[str] = []
