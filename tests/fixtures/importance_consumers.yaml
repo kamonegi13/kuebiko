@@ -249,3 +249,4 @@ replay/variants.py::_member_from_dict: out_of_scope
 replay/variants.py::_score_triage: out_of_scope
 replay/variants.py::parse_members_from_prompt: out_of_scope
 ui/api/eventnews.py::build_related_identifiers: display_pass
+prompts/v2_compiler.py::compile_v1_rubric_to_v2_policy: out_of_scope

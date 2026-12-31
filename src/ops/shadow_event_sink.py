@@ -98,6 +98,8 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "ttp_axis_filter_would_drop",
     # 12-30: Local KB Stage 1b 下流消費者 shadow 記録 (KB-2-01、consumer= で識別)
     "kb_consumer_shadow",
+    # 12-31: North Star v3 軍事・防衛サイバー PIR shadow 判定記録
+    "military_cyber_pir_shadow",
 )
 _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 
