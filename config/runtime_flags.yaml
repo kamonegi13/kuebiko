@@ -514,11 +514,11 @@ flags:
   code_default: always
   prod_expected: always
   values: always|drop_first
-  state: judging
-  decide_by: '2027-01-31'
+  state: final
+  decide_by: null
   evidence_source: table:event_draft_rejects
   judge_cmd: 'manual: docs/replay_prereg/v05_v19_rewrite.md'
-  decision: 'IN-14: drop_first で草稿から悪い行だけ外し 5 行以上残れば書き直さない (V19 判定待ち)'
+  decision: 'P1-16 V19 n=40 Opus 盲検 (n21b_sft): rewritten 27勝 vs draft 13勝 (誤り 39 vs 70, McNemar p=0.0385) で always 有意勝ち確定 (2026-12-31)'
   doc: docs/design/coherence_1227/02_detail/inducement.md
 - name: EVENTNEWS_SPLIT_DISCREPANCY
   code_default: '1'

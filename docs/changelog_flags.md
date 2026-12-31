@@ -8,6 +8,7 @@
 - **2026-09-27 に入れた挙動の変更と戻し方** (実測の根拠は各 docs / コミット):
   | 変更 | 戻し方 |
   |---|---|
+  | (12-31) `P1-16` V19 (`EVENTNEWS_REWRITE_MODE`) Opus 盲検 (`n=40`, `n21b_sft`) 確定: `always` が 27 勝 vs 13 勝・誤り総数 39 vs 70 (`McNemar p=0.0385`) で有意に優れるため `always` を `final` 確定（`drop_first` 不採用）。5 条件差分更新トリガ (`src/eventnews/stale_regen.py`) を追加 | コミット revert |
   | (12-31) `P1-10` 構造ゲート 4 旗の Opus 盲検確定: 合格 3 旗 (`DETECT_NONCLAIM_GATE=1` [25/25 誤スキップ 0]・`CI_POSTURE_SIGNAL_V2=1` [22/25]・`VULN_SUBJECT_SCOPE_V2=1` [独立 25 記事 22/25＋表題単独 CVE 保護追加]) を `final` 昇格。不合格 1 旗 (`IMPORTANCE_RECOVERY_SUMMARY_V2` [13/24 = 54.2%]) を 10 項目削除 | 各旗を `.env` で `=0` に設定し `scripts/deploy_app.sh` で即時切戻し |
   | (12-31) `KB_VICTIM_DOMAIN_FILTER` を `shadow → 1` (`final`) へ承認昇格（Phase 0 `ioc_audit` 48% 誤検出の主因である被害組織正規ドメインの IOC 混入を遮断）＋`routing_v2.py` へ `V2.alert_lane_b_immediate`（Lane B 独立昇格、既定空文字のため未接続時は従来と同一）および `src/pir/military_cyber_shadow.py`（軍事・防衛サイバー PIR 案 1 shadow 評価器）を追加 | `.env` で `KB_VICTIM_DOMAIN_FILTER=0` または `shadow` を設定し `scripts/deploy_app.sh` で即時切戻し |
   | (12-31) Phase 1-15a/b/c 有効化＋`EVENTNEWS_STALE_REGEN` 期限更新: `hourly-upkeep` で `body-translate-backlog` を末尾オフピークへ移動し、需要駆動旗 2 本 (`BODY_TRANSLATE_LANE_ONLY=1`・`SPOTLIGHT_DIFF_SKIP=1`, `judging`, `decide_by=2027-02-28`) を有効化。期限超過していた `EVENTNEWS_STALE_REGEN` を `P1-16` 盲検合わせで `decide_by=2027-01-31` (`judging`) へ更新 | `.env` で `BODY_TRANSLATE_LANE_ONLY=0` / `SPOTLIGHT_DIFF_SKIP=0` を設定し `scripts/deploy_app.sh` で即時切戻し |
