@@ -58,6 +58,7 @@ _LOCAL_ONLY: Final[tuple[tuple[str, str], ...]] = (
     ("POST", "/api/v1/history/{run_id}/delete"),
     ("POST", "/api/v1/host-watchdog/disable"),
     ("POST", "/api/v1/host-watchdog/enable"),
+    ("POST", "/api/v1/jobs/batch-toggle"),
     ("POST", "/api/v1/jobs/{job_id}/schedule"),
     ("POST", "/api/v1/jobs/{job_id}/toggle"),
     ("POST", "/api/v1/jp-ci-operators"),

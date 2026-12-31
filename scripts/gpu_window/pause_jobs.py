@@ -64,6 +64,24 @@ def is_not_found(exc: BaseException) -> bool:
     return isinstance(exc, urllib.error.HTTPError) and exc.code == 404
 
 
+def is_batch_unsupported(exc: BaseException) -> bool:
+    return isinstance(exc, urllib.error.HTTPError) and exc.code in (404, 405)
+
+
+BatchToggle = Callable[[Dict[str, bool], bool, str], None]
+
+
+def make_batch_toggle(api: str) -> BatchToggle:
+    def batch_toggle(jobs: Dict[str, bool], confirm: bool, note: str) -> None:
+        http_json(
+            "POST",
+            f"{api}/api/v1/jobs/batch-toggle",
+            {"jobs": jobs, "confirm": confirm, "note": note},
+        )
+
+    return batch_toggle
+
+
 def make_toggle(api: str) -> Toggle:
     def toggle(job_id: str, enabled: bool, confirm: bool) -> None:
         body: Dict[str, Any] = {"enabled": enabled}
@@ -179,11 +197,30 @@ def _stop_all(
     toggle: Toggle,
     stopped: List[str],
     on_stopped: Callable[[], None],
+    *,
+    batch_toggle: Optional[BatchToggle] = None,
+    note: str = "prod_pause stop",
 ) -> None:
     """Record intent to stop in marker BEFORE calling toggle so partial failures still restore."""
-    for p in plan:
-        if p.action != "stop":
-            continue
+    targets = [p for p in plan if p.action == "stop"]
+    if not targets:
+        return
+    if batch_toggle is not None:
+        stopped.extend(p.job_id for p in targets)
+        on_stopped()
+        try:
+            batch_toggle(
+                {p.job_id: False for p in targets},
+                any(p.critical for p in targets),
+                note,
+            )
+            return
+        except Exception as exc:
+            if not is_batch_unsupported(exc):
+                raise
+            stopped.clear()
+            on_stopped()
+    for p in targets:
         stopped.append(p.job_id)
         on_stopped()
         try:
@@ -200,10 +237,26 @@ def restore_all(
     toggle: Toggle,
     sleep: Callable[[float], None] = time.sleep,
     retries: int = RESTORE_RETRIES,
+    *,
+    batch_toggle: Optional[BatchToggle] = None,
+    note: str = "prod_pause restore",
 ) -> List[str]:
     """Restore jobs in reverse order. Returns list of job IDs that failed to restore."""
+    ordered = restore_order(stopped)
+    if not ordered:
+        return []
+    if batch_toggle is not None:
+        try:
+            batch_toggle({jid: True for jid in ordered}, False, note)
+            return []
+        except Exception as exc:
+            if not is_batch_unsupported(exc):
+                print(
+                    f"[pause_jobs] batch restore failed ({exc}); falling back to per-job",
+                    file=sys.stderr,
+                )
     failed: List[str] = []
-    for jid in restore_order(stopped):
+    for jid in ordered:
         for attempt in range(retries):
             try:
                 toggle(jid, True, False)
@@ -280,6 +333,7 @@ def cmd_stop(
 
     fetch_jobs = fetch_jobs_fn or (lambda: list(http_json("GET", f"{api}/api/v1/jobs")["jobs"]))
     toggle = toggle_fn or make_toggle(api)
+    batch_toggle: Optional[BatchToggle] = None if toggle_fn is not None else make_batch_toggle(api)
 
     try:
         jobs = fetch_jobs()
@@ -321,10 +375,23 @@ def cmd_stop(
 
     _save()
     try:
-        _stop_all(plan, toggle, stopped, _save)
+        _stop_all(
+            plan,
+            toggle,
+            stopped,
+            _save,
+            batch_toggle=batch_toggle,
+            note=f"prod_pause stop: {reason}",
+        )
     except Exception as exc:
         print(f"[pause_jobs] stop failed: {exc}; restoring {stopped}", file=sys.stderr)
-        failed = restore_all(stopped, toggle, sleep=sleep_fn)
+        failed = restore_all(
+            stopped,
+            toggle,
+            sleep=sleep_fn,
+            batch_toggle=batch_toggle,
+            note=f"prod_pause rollback: {reason}",
+        )
         if not failed:
             marker.unlink(missing_ok=True)
         else:
@@ -388,7 +455,14 @@ def cmd_restore(
 
     stopped = [str(x) for x in (payload.get("stopped_jobs") or [])]
     toggle = toggle_fn or make_toggle(api)
-    failed = restore_all(stopped, toggle, sleep=sleep_fn)
+    batch_toggle: Optional[BatchToggle] = None if toggle_fn is not None else make_batch_toggle(api)
+    failed = restore_all(
+        stopped,
+        toggle,
+        sleep=sleep_fn,
+        batch_toggle=batch_toggle,
+        note=f"prod_pause restore: {payload.get('reason', '')}",
+    )
     if not failed:
         marker.unlink(missing_ok=True)
         return EXIT_OK

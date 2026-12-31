@@ -534,6 +534,12 @@ CONFIG_CATALOG: dict[str, FileInfo] = {
         "UI 編集はプロンプトタブ。high/medium 判定基準は SIR レイヤの動的注入のため対象外。"
         "Python コードが構造を所有する動的プロンプト = group 4 の 3 本目・最終、2026-08-21)",
     ),
+    "config/cti/lanes_and_theatres.yaml": FileInfo(
+        "CTI 辞書・語彙",
+        "レーン A1-A4/B 基準 & 10 戦域語彙",
+        "North Star 2 レーン独立昇格 (日本 CTI 必読 A1-A4 OR 組織固有 PIR/SIR B) の"
+        "判定基準・日次上限・10 戦域語彙の SSoT (Phase 0-03、2026-12-31)",
+    ),
 }
 
 _FALLBACK_CATEGORY = "その他"

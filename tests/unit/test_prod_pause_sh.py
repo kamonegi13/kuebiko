@@ -65,6 +65,16 @@ class _FakeJobsAPI:
             def do_POST(self) -> None:  # noqa: N802
                 n = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+                if self.path == "/api/v1/jobs/batch-toggle":
+                    for jid, en in (body.get("jobs") or {}).items():
+                        enabled = bool(en)
+                        parent.jobs[jid]["enabled"] = enabled
+                        parent.toggles.append((jid, enabled))
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps({"ok": True}).encode("utf-8"))
+                    return
                 parts = self.path.strip("/").split("/")
                 # api/v1/jobs/<id>/toggle
                 jid = parts[3]

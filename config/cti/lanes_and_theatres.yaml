@@ -1,0 +1,225 @@
+# レーン A1〜A4 / B 判定基準 & 10 戦域語彙 SSoT (Phase 0-03)
+# 上位設計: docs/design/north_star_master/00_overview.md §2–§3, 01_detail_phase0_baseline_and_hygiene.md §1.2
+
+schema_version: 1
+updated_at: "2026-12-31"
+
+lanes:
+  A1:
+    id: A1
+    group: lane_a
+    label: "国内実害・重要インフラ・波及"
+    pir_independent: true
+    owner_steps:
+      - victim_record
+      - importance_v2
+      - local_kb
+      - ransomware-live-ingest
+    daily_ui_cap: 15
+    immediate_push:
+      confirmed_channels: ["alert", "japan_watch"]
+      claimed_only_channels: ["japan_watch"]
+      claimed_only_prefix: "[攻撃者主張・未確認]"
+      forbid_claimed_only_on_alert: true
+    criteria:
+      - "日本当事者被害 (victim_country_iso=='JP' OR kb_entities.hq_country=='JP' OR routing_jp=='affected') かつ実害あり"
+      - "ransomware.live の日本組織被害公表 (claimed_only 扱い)"
+      - "委託先・SaaS 経由の日本波及 (role=='supplier' かつ国内顧客影響)"
+
+  A2:
+    id: A2
+    group: lane_a
+    label: "悪用中・緊急脆弱性"
+    pir_independent: true
+    owner_steps:
+      - kev-refresh-hourly
+      - nvd-cvss-refresh
+      - severity_axes
+      - vuln_notability
+    daily_ui_cap: 10
+    immediate_push:
+      confirmed_channels: ["alert"]
+      claimed_only_channels: []
+      forbid_claimed_only_on_alert: true
+    criteria:
+      - "CISA KEV 新規追加 (関連記事 0 件でも単独事象化可、錨=KEV 登録日)"
+      - "kev-rederive による深刻度昇格"
+      - "JPCERT/CC 注意喚起"
+      - "悪用確認済 (exploitation=='in_the_wild') かつ CVSS>=7.0 または国内普及製品"
+
+  A3:
+    id: A3
+    group: lane_a
+    label: "海外軍事・安全保障 & サイバー地政学連関"
+    pir_independent: true
+    owner_steps:
+      - triage_geo_rescue
+      - geo_rescue_judge
+      - judgment_classify
+    daily_ui_cap: 10
+    immediate_push:
+      confirmed_channels: ["alert", "japan_watch"]
+      exception_rule: "日本周辺での直接影響ある重大軍事事態・ハイブリッド破壊工作のみ即時 Push"
+    criteria:
+      - "geo_rescue_judge QW (CN/KP/RU/IR・代理勢力の軍事行動/配備/演習/兵器移転/威嚇)"
+      - "geo_rescue_judge QC (日本/同盟国/同志国/台湾の抑止対応・配備・演習)"
+      - "geo_rescue_judge QD (国家サイバー戦略・ハイブリッド/破壊工作・影響工作)"
+
+  A4:
+    id: A4
+    group: lane_a
+    label: "海外大規模事案・新規 TTP"
+    pir_independent: true
+    owner_steps:
+      - importance_v2
+      - severity_axes
+      - article_summary
+    daily_ui_cap: 10
+    immediate_push:
+      confirmed_channels: ["alert"]
+      exception_rule: "進行中の広域サプライチェーン侵害のみ即時 Push"
+    criteria:
+      - "importance=='critical' または routing_severity=='S3'"
+      - "進行中の広域サプライチェーン侵害・日本へ即横展開しうる新規 TTP"
+
+  B:
+    id: B
+    group: lane_b
+    label: "組織固有 PIR/SIR"
+    pir_independent: false
+    owner_steps:
+      - pir-judge-hourly
+      - pir-entity-rebuild
+    daily_ui_cap: 15
+    immediate_push:
+      confirmed_channels: ["alert"]
+      exception_rule: "一致 PIR の target_importance=='critical' のみ即時、他は朝夕ブリーフ"
+    criteria:
+      - "有効 PIR (GET /api/v1/pir) のいずれかに一致 (決定論 + pir_llm_judge)"
+
+# 10 戦域語彙 (固定 enum。並列相関の平常時基準率は直近 90 日週平均 + 実カバー日数併記)
+theatres:
+  - id: taiwan_strait
+    label_ja: "台湾海峡"
+    countries: ["TW"]
+    keywords:
+      - "taiwan strait"
+      - "台湾海峡"
+      - "pla"
+      - "taiwan"
+      - "台湾"
+      - "金門"
+      - "馬祖"
+      - "kinmen"
+      - "adiz"
+  - id: east_china_sea
+    label_ja: "東シナ海・日本周辺"
+    countries: ["JP"]
+    keywords:
+      - "east china sea"
+      - "東シナ海"
+      - "senkaku"
+      - "尖閣"
+      - "okinawa"
+      - "沖縄"
+      - "南西諸島"
+      - "宮古海峡"
+      - "miyako strait"
+      - "jsdf"
+      - "自衛隊"
+  - id: south_china_sea
+    label_ja: "南シナ海"
+    countries: ["PH", "VN", "MY", "BN"]
+    keywords:
+      - "south china sea"
+      - "南シナ海"
+      - "spratly"
+      - "scarborough"
+      - "second thomas shoal"
+      - "南沙"
+      - "西沙"
+      - "philippine coast guard"
+  - id: korean_peninsula
+    label_ja: "朝鮮半島"
+    countries: ["KP", "KR"]
+    keywords:
+      - "korean peninsula"
+      - "朝鮮半島"
+      - "north korea"
+      - "北朝鮮"
+      - "pyongyang"
+      - "平壌"
+      - "dprk"
+      - "icbm"
+      - "lazarus"
+      - "kimsuky"
+      - "andariel"
+  - id: indo_pacific_other
+    label_ja: "その他インド太平洋"
+    countries: ["AU", "IN", "ID", "SG", "NZ"]
+    keywords:
+      - "indo-pacific"
+      - "インド太平洋"
+      - "aukus"
+      - "quad"
+      - "guam"
+      - "グアム"
+      - "malacca"
+  - id: black_sea_ukraine
+    label_ja: "黒海・ウクライナ"
+    countries: ["UA", "RU", "BY"]
+    keywords:
+      - "ukraine"
+      - "ウクライナ"
+      - "black sea"
+      - "黒海"
+      - "crimea"
+      - "クリミア"
+      - "kyiv"
+      - "キーウ"
+      - "sandworm"
+      - "gru"
+      - "donbas"
+  - id: baltic_europe
+    label_ja: "バルト海・欧州東翼"
+    countries: ["PL", "LT", "LV", "EE", "FI", "SE", "NO", "DE", "RO"]
+    keywords:
+      - "baltic"
+      - "バルト海"
+      - "nato"
+      - "kaliningrad"
+      - "submarine cable"
+      - "海底ケーブル"
+      - "nordic"
+      - "eastern flank"
+  - id: red_sea_middle_east
+    label_ja: "紅海・湾岸・中東"
+    countries: ["IR", "IL", "YE", "LB", "SY", "IQ", "SA", "AE"]
+    keywords:
+      - "red sea"
+      - "紅海"
+      - "houthi"
+      - "フーシ"
+      - "hormuz"
+      - "ホルムズ"
+      - "hezbollah"
+      - "ヒズボラ"
+      - "irgc"
+      - "iran"
+      - "イラン"
+      - "israel"
+      - "イスラエル"
+      - "gaza"
+  - id: global_transregional
+    label_ja: "広域・多戦域"
+    countries: []
+    keywords:
+      - "five eyes"
+      - "g7"
+      - "un security council"
+      - "global campaign"
+      - "supply chain"
+  - id: none
+    label_ja: "特定戦域なし"
+    countries: []
+    keywords: []

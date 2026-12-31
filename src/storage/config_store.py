@@ -226,3 +226,61 @@ def get_config_version_with_schema(
         return json.loads(row["value_json"]), int(row["schema_version"])
     finally:
         conn.close()
+
+
+_PROTECTED_NOTE_KEYWORDS: tuple[str, ...] = ("seed", "revert", "milestone")
+
+
+def _is_protected_version(version: int, note: str) -> bool:
+    if version <= 1:
+        return True
+    low = (note or "").casefold()
+    return any(kw in low for kw in _PROTECTED_NOTE_KEYWORDS)
+
+
+def compact_config_versions(
+    key: str,
+    *,
+    keep_latest: int = 50,
+    dry_run: bool = False,
+    db_path: Path | None = None,
+) -> int:
+    """指定 key の中間版履歴を圧縮し、削除対象件数を返す (Phase 0-06)。
+
+    各 ``schema_version`` ごとに最新 ``keep_latest`` 版と、v1 および
+    ``note`` に ``seed`` / ``revert`` / ``milestone`` を含む保護行を残す。
+    """
+    if keep_latest < 1:
+        raise ValueError("keep_latest must be >= 1")
+    conn = _open(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT id, version, note, schema_version FROM app_config_versions "
+            "WHERE config_key=? ORDER BY schema_version ASC, version DESC",
+            (key,),
+        ).fetchall()
+        seen_by_sv: dict[int, int] = {}
+        delete_ids: list[int] = []
+        for r in rows:
+            sv = int(r["schema_version"])
+            rank = seen_by_sv.get(sv, 0) + 1
+            seen_by_sv[sv] = rank
+            if rank <= keep_latest:
+                continue
+            if _is_protected_version(int(r["version"]), str(r["note"] or "")):
+                continue
+            delete_ids.append(int(r["id"]))
+        if dry_run or not delete_ids:
+            return len(delete_ids)
+        placeholders = ",".join("?" for _ in delete_ids)
+        conn.execute(
+            f"DELETE FROM app_config_versions WHERE id IN ({placeholders})",  # noqa: S608
+            tuple(delete_ids),
+        )
+        conn.commit()
+        _log.info(
+            "config_versions_compacted", key=key, deleted=len(delete_ids), keep_latest=keep_latest
+        )
+        return len(delete_ids)
+    finally:
+        conn.close()

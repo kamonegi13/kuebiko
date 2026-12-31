@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from src.logging_config import get_logger
+from src.scheduler.job_batch import batch_set_jobs_enabled
 from src.scheduler.job_registry import (
     JobDef,
     apply_schedule_to_scheduler,
@@ -39,6 +40,12 @@ jobs_api = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 class ToggleRequest(BaseModel):
     enabled: bool
     confirm: bool = False  # critical 停止の明示確認 (ミス防止)
+
+
+class BatchToggleRequest(BaseModel):
+    jobs: dict[str, bool]
+    confirm: bool = False  # critical 停止の明示確認
+    note: str = "batch toggle"
 
 
 class ScheduleRequest(BaseModel):
@@ -214,6 +221,49 @@ def job_runs_endpoint(job_id: str, request: Request, limit: int = 20) -> dict[st
         _log.warning("job_runs_failed", job_id=job_id, error=str(e))
         runs = []
     return {"job_id": job_id, "kind": job.kind, "runs": runs}
+
+
+@jobs_api.post("/batch-toggle")
+def batch_toggle_jobs(req: BatchToggleRequest, request: Request) -> dict[str, Any]:
+    """複数ジョブの enabled を 1 版の原子的書込で一括切替する (Phase 0-06)。"""
+    if not req.jobs:
+        return {"ok": True, "updated": {}}
+    all_jobs = load_jobs()
+    by_id = {j.id: j for j in all_jobs}
+    chains = _active_chains(all_jobs)
+    for jid, enabled in req.jobs.items():
+        job = by_id.get(jid)
+        if job is None:
+            raise HTTPException(status_code=404, detail=f"ジョブが見つかりません: {jid}")
+        if jid in chains:
+            chain = chains[jid]
+            raise HTTPException(
+                status_code=409,
+                detail=f"この処理は「{chain.title}」の段として実行されています。ON/OFFは「{chain.title}」で設定してください。",
+            )
+        if not enabled and job.protection == "critical" and not req.confirm:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"「{job.title}」は重要なジョブです。停止すると: {job.disable_impact} "
+                    "続行するには確認が必要です。"
+                ),
+            )
+    updated_jobs = batch_set_jobs_enabled(req.jobs, note=req.note[:160])
+    scheduler = getattr(request.app.state, "scheduler", None)
+    if scheduler is not None:
+        for job in updated_jobs:
+            if job.kind == "reactive":
+                continue
+            try:
+                if job.enabled:
+                    scheduler.resume(job_id=job.id)
+                else:
+                    scheduler.pause(job_id=job.id)
+            except Exception as e:  # noqa: BLE001
+                _log.warning("job_batch_toggle_apply_failed", job_id=job.id, error=str(e))
+    _log.info("jobs_batch_toggled", count=len(updated_jobs), note=req.note[:80])
+    return {"ok": True, "updated": {j.id: j.enabled for j in updated_jobs}}
 
 
 @jobs_api.post("/{job_id}/toggle")
