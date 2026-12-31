@@ -47,6 +47,11 @@ class StaleRow:
     alert_after: bool  # 版の後の参加に alert 配信の記事がある
     alert_before: bool  # 版の時点の構成記事に alert 配信の記事がある
     last_reported_at: str
+    # P1-16: 5 条件差分更新トリガ用の任意フラグ (既存呼出との後方互換を保つ)
+    has_retraction: bool = False  # ② 撤回
+    has_correction: bool = False  # ③ 訂正 (invalidated_at / stale_reason)
+    confidence_dropped: bool = False  # ④ 確認度低下
+    was_split: bool = False  # ⑤ 事象分割
 
 
 def mode() -> str:
@@ -68,22 +73,57 @@ def per_run() -> int:
 
 
 def stale_reasons(row: StaleRow, *, min_new: int = STALE_MIN_NEW_MEMBERS) -> tuple[str, ...]:
-    """作り直す理由 (空 = 作り直さない)。"""
+    """作り直す理由 (空 = 作り直さない)。P1-16 の 5 条件差分更新トリガを統一表現する。
+
+    ① 新記事/新事実追加 (`new_members` / `alert_joined`)
+    ② 撤回 (`retraction`)
+    ③ 訂正 (`correction`)
+    ④ 確認度低下 (`confidence_drop`)
+    ⑤ 事象分割 (`event_split`)
+    """
     reasons: list[str] = []
     if row.n_after >= min_new:
         reasons.append("new_members")
     if row.alert_after and not row.alert_before:
         reasons.append("alert_joined")
+    if row.has_retraction:
+        reasons.append("retraction")
+    if row.has_correction:
+        reasons.append("correction")
+    if row.confidence_dropped:
+        reasons.append("confidence_drop")
+    if row.was_split:
+        reasons.append("event_split")
     return tuple(reasons)
 
 
+def should_skip_solo_non_lane_prose(
+    *,
+    n_members: int,
+    lanes: tuple[str, ...] | list[str] = (),
+) -> bool:
+    """P1-16: 単独記事かつレーン A/B 非該当 (低重要度) の事象散文生成をスキップするか判定する。"""
+    if n_members > 1:
+        return False
+    return not any(str(ln).startswith(("A", "B")) for ln in lanes)
+
+
+_URGENT_REASONS: frozenset[str] = frozenset(
+    {"alert_joined", "retraction", "correction", "confidence_drop", "event_split"}
+)
+
+
 def rank_stale(rows: list[StaleRow], *, min_new: int) -> list[tuple[StaleRow, tuple[str, ...]]]:
-    """作り直す候補を優先順に (alert の参加 → 新着の多い順 → 新しい順)。"""
+    """作り直す候補を優先順に (緊急 5 条件 → 新着の多い順 → 新しい順)。"""
     picked = [(r, stale_reasons(r, min_new=min_new)) for r in rows]
     picked = [(r, why) for r, why in picked if why]
     return sorted(
         picked,
-        key=lambda p: ("alert_joined" not in p[1], -p[0].n_after, _neg(p[0].last_reported_at)),
+        key=lambda p: (
+            not any(r in _URGENT_REASONS for r in p[1]),
+            -p[0].n_after,
+            _neg(p[0].last_reported_at),
+        ),
     )
 
 
@@ -102,5 +142,6 @@ __all__ = [
     "mode",
     "per_run",
     "rank_stale",
+    "should_skip_solo_non_lane_prose",
     "stale_reasons",
 ]
