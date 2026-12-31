@@ -8,6 +8,7 @@ from typing import Final
 FLAG_NAMES: Final[frozenset[str]] = frozenset(
     {
         "ACH_COUNT_INVARIANT",
+        "ALLOWED_HOSTS",
         "ARTICLE_CONCURRENCY",
         "ASSISTANT_ANSWER_CHECK",
         "AXES_FROM_BODY",
@@ -91,6 +92,7 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "HOST_WATCHDOG_DATA_DIR",
         "IMPORTANCE_TIER_CONSUMERS",
         "IMPORTANCE_V2_RECORD",
+        "INTERNAL_PROXY_SECRET",
         "IOC_CVE_VERIFY_CAP",
         "JOB_RECOVERY_TIMEOUT_RETRY",
         "JP_VICTIM_IMPORTANCE_FLOOR",
@@ -184,7 +186,9 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "TRIAGE_COMPOSER",
         "TRIAGE_CONCURRENCY",
         "VETO_SAMPLE_DIR",
+        "VITE_DEV_ORIGIN",
         "VULN_SUBJECT_SCOPE_V2",
+        "WRITE_RELAY_URL",
     }
 )
 

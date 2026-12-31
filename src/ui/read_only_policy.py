@@ -28,8 +28,10 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from src.tools import env
+from src.ui.security_middleware import SlidingWindowRateLimiter
 from src.ui.services.cf_access import AccessVerifier, Identity, extract_access_token
 from src.ui.write_policy import WriteClass, classify
+from src.ui.write_relay import sanitize_chat_payload
 
 _log = structlog.get_logger(__name__)
 
@@ -76,9 +78,36 @@ PUBLIC_GET_ALLOWLIST: tuple[str, ...] = (
 # Tier1 の唯一の proxy 対象 write: ジョブ即時実行。job_id の文字種を絞り、proxy 先で別
 # endpoint に化けないよう完全一致で判定する (path traversal / endpoint すり替えの排除)。
 _TRIGGER_PATH_RE = re.compile(r"^/api/v1/jobs/[A-Za-z0-9._-]{1,64}/run$")
+_TRANSLATE_POST_RE = re.compile(r"^/api/v1/articles/.+/translate$")
+_TRANSLATE_STATUS_RE = re.compile(r"^/api/v1/articles/.+/translate/status$")
 
 _PROXY_TIMEOUT_SECONDS = 30.0
+_CHAT_PROXY_TIMEOUT_SECONDS = 120.0
+_TRANSLATE_PROXY_TIMEOUT_SECONDS = 60.0
+_STATUS_PROXY_TIMEOUT_SECONDS = 15.0
 _DEFAULT_FULL_INSTANCE_URL = "http://kuebiko:8000"
+
+# Step B1: Tier1 write のスライディングウィンドウ・レート制限 (req / 60s)
+_RATE_LIMIT_CHAT_PER_MIN = 10
+_RATE_LIMIT_TRANSLATE_PER_MIN = 15
+_RATE_LIMIT_JOB_RUN_PER_MIN = 6
+
+_tier1_rate_limiter = SlidingWindowRateLimiter(window_seconds=60.0)
+
+
+def reset_tier1_rate_limiter() -> None:
+    """テスト用: インメモリレート制限カウンタを初期化する。"""
+    _tier1_rate_limiter.reset()
+
+
+def _rate_limit_rule(path: str) -> tuple[str, int] | None:
+    if is_job_trigger_path(path):
+        return ("job_run", _RATE_LIMIT_JOB_RUN_PER_MIN)
+    if path in _POST_ALLOWLIST:
+        return ("assistant_chat", _RATE_LIMIT_CHAT_PER_MIN)
+    if path.startswith("/api/v1/articles/") and path.endswith("/translate"):
+        return ("article_translate", _RATE_LIMIT_TRANSLATE_PER_MIN)
+    return None
 
 
 def is_read_only_allowed_post(path: str) -> bool:
@@ -121,6 +150,14 @@ def is_read_only_blocked_get(path: str) -> bool:
 def is_job_trigger_path(path: str) -> bool:
     """Tier1 で許可するジョブ即時実行の path か判定する。"""
     return bool(_TRIGGER_PATH_RE.match(path))
+
+
+def is_translate_post_path(path: str) -> bool:
+    return bool(_TRANSLATE_POST_RE.match(path))
+
+
+def is_translate_status_path(path: str) -> bool:
+    return bool(_TRANSLATE_STATUS_RE.match(path))
 
 
 def request_auth_state(request: Request) -> tuple[bool, bool]:
@@ -171,8 +208,8 @@ def _record_audit(
     event: str,
     subject_hash: str = "",
     detail: str = "",
-) -> None:
-    """監査証跡を stdout と DB の両方へ残す (DB 失敗でも閲覧は止めない)。"""
+) -> bool:
+    """監査証跡を stdout と DB の両方へ残す。DB 書込成功なら True、失敗なら False。"""
     client_ip, country = _client_meta(request)
     _log.info(
         f"access_{event}",
@@ -195,10 +232,12 @@ def _record_audit(
             country=country,
             detail=detail,
         )
-    except Exception as e:  # noqa: BLE001 — 監査の書込失敗で閲覧を止めない
+        return True
+    except Exception as e:  # noqa: BLE001 — 呼び出し元 (read=継続 / Tier1 write=503) が判断
         # kwarg 名を audit_event にする: structlog の第 1 引数が `event` のため
         # `event=` を渡すと TypeError になり、握ったはずの失敗が例外として表に出る
         _log.warning("access_audit_persist_failed", audit_event=event, error=str(e))
+        return False
 
 
 def _audit_authentication(request: Request, identity: Identity, path: str) -> None:
@@ -212,10 +251,32 @@ def _audit_authentication(request: Request, identity: Identity, path: str) -> No
     _record_audit(request, event="authenticated", subject_hash=key, detail=path[:120])
 
 
+def _proxy_base_url() -> str:
+    """転送先ベース URL。WRITE_RELAY_URL が設定されていれば中継コンテナ経由を使う。"""
+    relay = env.flag("WRITE_RELAY_URL", "").strip()
+    if relay:
+        return relay.rstrip("/")
+    return env.flag("FULL_INSTANCE_URL", _DEFAULT_FULL_INSTANCE_URL).rstrip("/")
+
+
+def _raw_request_path(request: Request, fallback: str) -> str:
+    raw_path = request.scope.get("raw_path")
+    if isinstance(raw_path, (bytes, bytearray)) and raw_path:
+        return raw_path.decode("ascii", errors="strict")
+    return fallback
+
+
 async def _proxy_write(
-    request: Request, path: str, identity: Identity, *, label: str
+    request: Request,
+    path: str,
+    identity: Identity,
+    *,
+    label: str,
+    timeout: float = _PROXY_TIMEOUT_SECONDS,
+    body_override: bytes | None = None,
+    extra_params: dict[str, str] | None = None,
 ) -> JSONResponse:
-    """認証済みの write を full instance へ転送する。
+    """認証済みの write / 状態取得を write-relay (または full) へ転送する。
 
     ⭐ **write の実行主体は常に full**。readonly 自身に書かせると 3 つ壊れる:
     (a) scheduler が居ないので、ジョブ計画の変更が実際の実行に届かない
@@ -225,17 +286,24 @@ async def _proxy_write(
     """
     import httpx
 
-    base = env.flag("FULL_INSTANCE_URL", _DEFAULT_FULL_INSTANCE_URL).rstrip("/")
-    body = await request.body()
-    # 転送してよいヘッダだけを選ぶ。認証情報 (cookie / Cf-Access-*) は **渡さない** —
-    # full は 127.0.0.1 バインドのローカル専用で認証を行わない。検証はここで済んでいる。
+    base = _proxy_base_url()
+    body = body_override if body_override is not None else await request.body()
+    # 転送してよいヘッダだけを選ぶ。認証情報 (cookie / Cf-Access-*)・Origin・
+    # X-Forwarded-*・X-Kuebiko-* は一切渡さない (検証はここで済んでいる)。
     headers = {k: v for k, v in request.headers.items() if k.lower() in ("content-type", "accept")}
+    secret = env.flag("INTERNAL_PROXY_SECRET", "").strip()
+    if secret:
+        headers["X-Internal-Proxy-Secret"] = secret
+    params = dict(request.query_params)
+    if extra_params:
+        params.update(extra_params)
+    target_path = _raw_request_path(request, path)
     try:
-        async with httpx.AsyncClient(timeout=_PROXY_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             res = await client.request(
                 request.method,
-                f"{base}{path}",
-                params=dict(request.query_params),
+                f"{base}{target_path}",
+                params=params or None,
                 content=body or None,
                 headers=headers,
             )
@@ -289,20 +357,57 @@ def build_read_only_middleware(
         if method in WRITE_METHODS:
             wclass = classify(method, path)
             if wclass is WriteClass.REMOTE_ALLOWED:
-                if is_job_trigger_path(path):
-                    if identity is None:
-                        return _forbidden("認証が必要です (ログインしてください)", request)
-                    _record_audit(
-                        request,
-                        event="tier1_write",
-                        subject_hash=identity.subject_hash,
-                        detail=path,
+                # 2A (Step B1): 遠隔許可 3 経路すべてを fail-closed (verifier 未設定でも 403)
+                if identity is None:
+                    return _forbidden("認証が必要です (ログインしてください)", request)
+                rule = _rate_limit_rule(path)
+                if rule is not None:
+                    bucket, limit = rule
+                    subject_key = identity.subject_hash or _client_meta(request)[0] or "unknown"
+                    allowed, retry_after = _tier1_rate_limiter.check(bucket, subject_key, limit)
+                    if not allowed:
+                        return JSONResponse(
+                            status_code=429,
+                            content={
+                                "detail": "リクエストが多すぎます。時間をおいて再試行してください",
+                                "retry_after": retry_after,
+                            },
+                            headers={"Retry-After": str(retry_after)},
+                        )
+                # L3: Tier1 write は監査証跡の DB 書込に失敗したら拒否する (閲覧とは区別)
+                audit_ok = _record_audit(
+                    request,
+                    event="tier1_write",
+                    subject_hash=identity.subject_hash,
+                    detail=path,
+                )
+                if audit_ok is False:
+                    return JSONResponse(
+                        status_code=503,
+                        content={"detail": "監査証跡の記録に失敗したため操作を拒否しました"},
                     )
+                if is_job_trigger_path(path):
                     return await _proxy_job_run(request, path, identity)
-                # 分析チャット・記事翻訳: Access 未設定なら従来どおり匿名可
-                if verifier is None or identity is not None:
-                    return await call_next(request)
-                return _forbidden("認証が必要です (ログインしてください)", request)
+                if path in _POST_ALLOWLIST:
+                    clean_body = sanitize_chat_payload(await request.body())
+                    return await _proxy_write(
+                        request,
+                        path,
+                        identity,
+                        label="assistant_chat",
+                        timeout=_CHAT_PROXY_TIMEOUT_SECONDS,
+                        body_override=clean_body,
+                    )
+                if is_translate_post_path(path):
+                    return await _proxy_write(
+                        request,
+                        path,
+                        identity,
+                        label="article_translate",
+                        timeout=_TRANSLATE_PROXY_TIMEOUT_SECONDS,
+                        extra_params={"async_mode": "1"},
+                    )
+                return await call_next(request)
             if identity is not None:
                 _record_audit(
                     request,
@@ -316,6 +421,14 @@ def build_read_only_middleware(
             if identity is not None:
                 # Tier1 の到達 (運用ページの閲覧) を記録する
                 _audit_authentication(request, identity, path)
+                if method == "GET" and is_translate_status_path(path):
+                    return await _proxy_write(
+                        request,
+                        path,
+                        identity,
+                        label="article_translate_status",
+                        timeout=_STATUS_PROXY_TIMEOUT_SECONDS,
+                    )
                 return await call_next(request)
             return _forbidden("read-only instance: this endpoint is not exposed", request)
 

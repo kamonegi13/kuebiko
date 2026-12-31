@@ -61,7 +61,8 @@ def check_queue(repo: RunHistoryRepository, now: datetime) -> list[Finding]:
 
         unsent_row = conn.execute(
             "SELECT COUNT(*) AS n FROM ops_notices"
-            " WHERE sent = 0 AND importance IN ('high', 'medium') AND created_at < ?",
+            " WHERE sent = 0 AND COALESCE(expired_at, '') = ''"
+            "   AND attempts < 5 AND importance IN ('high', 'medium') AND created_at < ?",
             (cutoff_24h,),
         ).fetchone()
         unsent = int(unsent_row["n"] or 0) if unsent_row is not None else 0
@@ -72,6 +73,25 @@ def check_queue(repo: RunHistoryRepository, now: datetime) -> list[Finding]:
                     severity="warn",
                     title=f"24 時間超の未送信 ops 通知が {unsent} 件あります",
                     detail={"count": unsent},
+                )
+            )
+
+        # H4: 5 回失敗で再送対象外となった通知・直近 24h に退避された通知を 1 件へ集約発報
+        abandoned_row = conn.execute(
+            "SELECT COUNT(*) AS n FROM ops_notices"
+            " WHERE sent = 0 AND importance IN ('high', 'medium')"
+            "   AND ((COALESCE(expired_at, '') = '' AND attempts >= 5)"
+            "        OR COALESCE(expired_at, '') >= ?)",
+            (cutoff_24h,),
+        ).fetchone()
+        abandoned = int(abandoned_row["n"] or 0) if abandoned_row is not None else 0
+        if abandoned > 0:
+            findings.append(
+                Finding(
+                    key="notify.abandoned",
+                    severity="warn",
+                    title=f"再送上限到達・退避済の未達 ops 通知が {abandoned} 件あります",
+                    detail={"count": abandoned},
                 )
             )
 

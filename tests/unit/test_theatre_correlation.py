@@ -45,9 +45,12 @@ def test_theatre_correlation_uses_event_ts_anchor_and_reports_coverage_days(tmp_
     assert res["disclaimer"] == NON_CAUSALITY_DISCLAIMER
     assert res["coverage_days"] == 2  # recent_pub の日 + old_pub の日
     assert len(res["buckets"]) == 14
+    # 1D: lanes_and_theatres.yaml の正規 9 戦域 (none 除外) を SSoT 参照
+    assert len(res["theatres"]) == 9
 
-    ea = next(t for t in res["theatres"] if t["id"] == "east_asia")
-    assert ea["military_geo_count"] == 1
-    assert ea["cyber_count"] == 1  # a3 (40 日前) は 14d 窓に入らない!
-    assert sum(ea["cyber_daily"]) == 1
-    assert ea["cyber_weekly_baseline"] > 0
+    tw = next(t for t in res["theatres"] if t["id"] == "taiwan_strait")
+    assert tw["military_geo_count"] == 1
+    ecs = next(t for t in res["theatres"] if t["id"] == "east_china_sea")
+    assert ecs["cyber_count"] == 1  # a3 (40 日前) は 14d 窓に入らない!
+    assert sum(ecs["cyber_daily"]) == 1
+    assert ecs["cyber_weekly_baseline"] > 0

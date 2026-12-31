@@ -144,23 +144,29 @@ export async function fetchNotes(
 }
 
 export interface TranslateResponse {
-  /** 完訳テキスト。partial=true の間は null。 */
+  /** 完訳テキスト。partial=true または status="running" の間は null。 */
   body_ja: string | null;
   cached: boolean;
+  /** 非同期モード (202) の状態。 */
+  status?: "done" | "running" | "partial" | "error" | "idle";
   /** true = 時間上限で中断 (長文)。再 POST で続きから再開する。 */
   partial?: boolean;
   /** 先頭から連続して訳せている部分 (進捗表示用)。 */
   partial_text?: string;
   done_chunks?: number;
   total_chunks?: number;
+  error?: string;
 }
 
+const _TRANSLATE_POLL_INTERVAL_MS = 2000;
+const _TRANSLATE_POLL_MAX_ATTEMPTS = 90;
+
 // 本文オンデマンド日本語訳 (2026-07-25)。初回は LLM 翻訳 (本文長により数十秒〜数分)、
-// 以後は body_ja キャッシュが即返る。readonly instance でも allowlist で許可される。
-// 2026-08-06: 長文はサーバ側 120 秒でチャンク境界中断し partial を返す —
-// 呼び出し側 (ArticleReadView) が完了まで自動で再 POST する (resumable)。
+// 以後は body_ja キャッシュが即返る。readonly instance 経由では 202 Accepted を返し、
+// /translate/status をポーリングして Cloudflare 100 秒応答上限を回避する (Step B2a / H9)。
 export async function translateArticle(articleId: string): Promise<TranslateResponse> {
-  const r = await fetch(`/api/v1/articles/${encodeURIComponent(articleId)}/translate`, {
+  const encoded = encodeURIComponent(articleId);
+  const r = await fetch(`/api/v1/articles/${encoded}/translate`, {
     method: "POST",
     credentials: "same-origin",
   });
@@ -171,7 +177,26 @@ export async function translateArticle(articleId: string): Promise<TranslateResp
       .catch(() => null);
     throw new Error(typeof detail === "string" ? detail : `翻訳に失敗しました (${r.status})`);
   }
-  return (await r.json()) as TranslateResponse;
+  const initial = (await r.json()) as TranslateResponse;
+  if (r.status !== 202 && initial.status !== "running") {
+    return initial;
+  }
+  for (let i = 0; i < _TRANSLATE_POLL_MAX_ATTEMPTS; i++) {
+    await new Promise((resolve) => setTimeout(resolve, _TRANSLATE_POLL_INTERVAL_MS));
+    const sr = await fetch(`/api/v1/articles/${encoded}/translate/status`, {
+      credentials: "same-origin",
+    });
+    if (!sr.ok) {
+      throw new Error(`翻訳状態の確認に失敗しました (${sr.status})`);
+    }
+    const st = (await sr.json()) as TranslateResponse;
+    if (st.status === "running") continue;
+    if (st.status === "error") {
+      throw new Error(st.error || "翻訳に失敗しました");
+    }
+    return st;
+  }
+  throw new Error("翻訳がタイムアウトしました。再度お試しください");
 }
 
 export async function fetchArticleDetail(articleId: string): Promise<ArticleDetailResponse> {

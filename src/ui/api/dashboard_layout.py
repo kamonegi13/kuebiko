@@ -21,14 +21,16 @@ v2 (2026-07-10): 旧 v1 (順序 + span + 実測 masonry) は編集 chrome を含
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from src.logging_config import get_logger
 from src.storage.config_store import get_config, save_config, seed_config_if_absent
+from src.ui.read_only_policy import request_auth_state
 
 _log = get_logger(__name__)
 
@@ -54,30 +56,32 @@ GRID_COLS = 12
 _DEFAULT_WIDGETS: list[dict[str, object]] = [
     {"id": "kpi_row", "x": 0, "y": 0, "w": 12, "h": 7},
     {"id": "status_strip", "x": 0, "y": 7, "w": 12, "h": 5},
-    {"id": "standing_assessment", "x": 0, "y": 12, "w": 12, "h": 13},
-    {"id": "situation", "x": 0, "y": 25, "w": 6, "h": 20},
-    {"id": "geo_ranking", "x": 6, "y": 25, "w": 6, "h": 20},
-    {"id": "geo_trend", "x": 0, "y": 45, "w": 12, "h": 11},
-    {"id": "threat_picture", "x": 0, "y": 56, "w": 6, "h": 22},
-    {"id": "jp_ci_threat", "x": 6, "y": 56, "w": 6, "h": 22, "config": {"days": 90}},
-    {"id": "notable_actors", "x": 0, "y": 78, "w": 6, "h": 18},
-    {"id": "vulnerabilities_kev", "x": 6, "y": 78, "w": 6, "h": 18},
-    {"id": "pir_coverage", "x": 0, "y": 96, "w": 6, "h": 16},
-    {"id": "holdings", "x": 6, "y": 96, "w": 6, "h": 16},
+    # Step A1 (1D): 朝トリアージを既定配置へ追加 (既存保存済レイアウトはツールボックスから追加)
+    {"id": "morning_triage", "x": 0, "y": 12, "w": 12, "h": 14},
+    {"id": "standing_assessment", "x": 0, "y": 26, "w": 12, "h": 13},
+    {"id": "situation", "x": 0, "y": 39, "w": 6, "h": 20},
+    {"id": "geo_ranking", "x": 6, "y": 39, "w": 6, "h": 20},
+    {"id": "geo_trend", "x": 0, "y": 59, "w": 12, "h": 11},
+    {"id": "threat_picture", "x": 0, "y": 70, "w": 6, "h": 22},
+    {"id": "jp_ci_threat", "x": 6, "y": 70, "w": 6, "h": 22, "config": {"days": 90}},
+    {"id": "notable_actors", "x": 0, "y": 92, "w": 6, "h": 18},
+    {"id": "vulnerabilities_kev", "x": 6, "y": 92, "w": 6, "h": 18},
+    {"id": "pir_coverage", "x": 0, "y": 110, "w": 6, "h": 16},
+    {"id": "holdings", "x": 6, "y": 110, "w": 6, "h": 16},
     # 事象ニュース (2026-08-24): 同一事象の複数報道を束ねた読み物。既定配置に入れる
     # (**保存済みレイアウトには影響しない** — 既存利用者はツールボックスから追加)。
     {
         "id": "eventnews",
         "x": 0,
-        "y": 112,
+        "y": 126,
         "w": 6,
         "h": 16,
         "config": {"importance": "high,medium", "per": 6},
     },
-    {"id": "latest_headlines", "x": 0, "y": 128, "w": 12, "h": 24, "config": {"axis": "pmesii"}},
+    {"id": "latest_headlines", "x": 0, "y": 142, "w": 12, "h": 24, "config": {"axis": "pmesii"}},
     # /app/health ページ廃止 (P4) に伴い死活監視を既定配置 (保存済みレイアウトには
     # 影響しない — 既存利用者はツールボックスから追加)。
-    {"id": "health", "x": 0, "y": 152, "w": 6, "h": 14},
+    {"id": "health", "x": 0, "y": 166, "w": 6, "h": 14},
 ]
 
 
@@ -191,11 +195,53 @@ def get_overview(days: int = 7) -> dict[str, Any]:
     return overview_cache.get(max(1, min(90, days)))
 
 
+_MORNING_TRIAGE_TTL_SECONDS = 120.0
+# キー: (db_key, public_safe, auth_tier, hours) -> (monotonic_ts, payload)
+_morning_triage_cache: dict[tuple[str, bool, str, int], tuple[float, dict[str, Any]]] = {}
+
+
+def clear_morning_triage_cache() -> None:
+    """テスト・緊急パージ用: morning-triage キャッシュを破棄する。"""
+    _morning_triage_cache.clear()
+
+
+def _morning_triage_cache_key(
+    request: Request | None, *, hours: int, public_safe: bool
+) -> tuple[str, bool, str, int]:
+    db_key = str(_DB_PATH) if _DB_PATH is not None else "default"
+    if request is None:
+        auth_tier = "local"
+    else:
+        authed, auth_avail = request_auth_state(request)
+        if authed:
+            auth_tier = "tier1"
+        elif auth_avail:
+            auth_tier = "tier0"
+        else:
+            auth_tier = "local"
+    return (db_key, public_safe, auth_tier, hours)
+
+
 @dashboard_layout_api.get("/morning-triage")
-def get_morning_triage(hours: int = 24) -> dict[str, Any]:
+def get_morning_triage(
+    request: Request,
+    hours: int = 24,
+    public_safe: bool = False,
+) -> dict[str, Any]:
     """Phase 1-14b Morning Triage View (レーン A1〜A4・PIR・10 戦域注目)。"""
     from src.storage.run_history import RunHistoryRepository
     from src.ui.services.morning_triage import build_morning_triage
 
-    repo = RunHistoryRepository(_DB_PATH) if _DB_PATH is not None else RunHistoryRepository()
-    return build_morning_triage(repo, hours=max(1, min(168, hours)))
+    clamped = max(1, min(168, hours))
+    # テスト用 _DB_PATH 指定時はキャッシュを使わず毎回 DB 実測を返す
+    if _DB_PATH is not None:
+        return build_morning_triage(RunHistoryRepository(_DB_PATH), hours=clamped)
+
+    key = _morning_triage_cache_key(request, hours=clamped, public_safe=public_safe)
+    now_m = time.monotonic()
+    hit = _morning_triage_cache.get(key)
+    if hit is not None and (now_m - hit[0]) < _MORNING_TRIAGE_TTL_SECONDS:
+        return hit[1]
+    result = build_morning_triage(RunHistoryRepository(), hours=clamped)
+    _morning_triage_cache[key] = (now_m, result)
+    return result

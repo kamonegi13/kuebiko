@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from src.ops.findings import Finding, source_sid
+from src.storage.event_time import event_ts_dt_sql
 
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
@@ -23,26 +24,24 @@ def check_source_sn(repo: RunHistoryRepository, now: datetime) -> list[Finding] 
     """直近 30 日で低 S/N (有用到達率 < 1%) のフィードを検知する。"""
     now_utc = now.astimezone(UTC) if now.tzinfo is not None else now.replace(tzinfo=UTC)
     since_30d = (now_utc - timedelta(days=30)).isoformat()
-    try:
-        with repo._connect() as con:
-            rows = con.execute(
-                "SELECT COALESCE(NULLIF(a.feed_title, ''), '(unknown)') AS feed_title, "
-                "  COUNT(*) AS total_cnt, "
-                "  SUM(CASE WHEN a.importance IN ('high','critical') "
-                "    OR a.posted_channel IN ('alert','vuln','japan_watch','brief') "
-                "    OR COALESCE(a.is_ransomware, 0) = 1 "
-                "    OR EXISTS ("
-                "      SELECT 1 FROM article_entities e "
-                "      WHERE e.article_id = a.article_id AND e.entity_type = 'pir'"
-                "    ) THEN 1 ELSE 0 END) AS useful_cnt "
-                "FROM articles a "
-                "WHERE a.created_at >= ? "
-                "GROUP BY COALESCE(NULLIF(a.feed_title, ''), '(unknown)') "
-                "HAVING COUNT(*) >= ?",
-                (since_30d, MIN_FEED_ARTICLES_30D),
-            ).fetchall()
-    except Exception:  # noqa: BLE001
-        return None
+    dt_expr = event_ts_dt_sql("a.")
+    with repo._connect() as con:
+        rows = con.execute(
+            "SELECT COALESCE(NULLIF(a.feed_title, ''), '(unknown)') AS feed_title, "  # noqa: S608
+            "  COUNT(DISTINCT a.article_id) AS total_cnt, "
+            "  COUNT(DISTINCT CASE WHEN a.importance IN ('high','critical') "
+            "    OR a.posted_channel IN ('alert','vuln','japan_watch','brief') "
+            "    OR COALESCE(a.is_ransomware, 0) = 1 "
+            "    OR EXISTS ("
+            "      SELECT 1 FROM article_entities e "
+            "      WHERE e.article_id = a.article_id AND e.entity_type = 'pir'"
+            "    ) THEN a.article_id END) AS useful_cnt "
+            "FROM articles a "
+            f"WHERE {dt_expr} >= datetime(?) "
+            "GROUP BY COALESCE(NULLIF(a.feed_title, ''), '(unknown)') "
+            "HAVING COUNT(DISTINCT a.article_id) >= ?",
+            (since_30d, MIN_FEED_ARTICLES_30D),
+        ).fetchall()
 
     findings: list[Finding] = []
     for r in rows:

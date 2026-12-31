@@ -142,7 +142,11 @@ async def proxy_page(url: str, render: str = "auto") -> HTMLResponse:
         content=html,
         headers={
             "Cache-Control": "no-store",
-            "Content-Security-Policy": "script-src 'self' 'unsafe-inline'; object-src 'none'",
+            "Content-Security-Policy": (
+                "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; "
+                "object-src 'none'; frame-ancestors 'self'"
+            ),
+            "X-Frame-Options": "SAMEORIGIN",
         },
     )
 

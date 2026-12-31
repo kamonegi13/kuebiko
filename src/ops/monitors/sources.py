@@ -6,8 +6,15 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from src.logging_config import get_logger
 from src.ops.findings import Finding, source_sid
 from src.storage.run_history import RunHistoryRepository
+from src.storage.source_health_hygiene import (
+    active_configured_source_keys,
+    is_orphaned_health_row,
+)
+
+_log = get_logger(__name__)
 
 _FAILURE_THRESHOLD = 3
 _DENIED_24H_MIN = 3
@@ -72,15 +79,18 @@ def check_sources(
         try:
             for r in conn.execute(
                 "SELECT feed_title, COUNT(*) AS n FROM triage_rejections"
-                " WHERE created_at >= ? GROUP BY feed_title",
+                " WHERE ts >= ? GROUP BY feed_title",
                 (since_30d,),
             ).fetchall():
                 if r["feed_title"]:
                     rej_counts[str(r["feed_title"])] = int(r["n"] or 0)
-        except Exception:  # noqa: BLE001 — 表が無い軽量テスト DB 向け
-            pass
+        except Exception as e:  # noqa: BLE001 — 表が無い軽量テスト DB 向け
+            _log.warning("sources_monitor_rejections_query_failed", error=str(e))
 
+    active_keys = active_configured_source_keys(db_path=repo.db_path)
     for h in repo.list_source_fetch_health():
+        if is_orphaned_health_row(h, active_keys, now):
+            continue
         sid = source_sid(h.source_key)
         label = h.name or h.source_key
         has_recent = h.source_key in recent_feeds or (h.name and h.name in recent_feeds)

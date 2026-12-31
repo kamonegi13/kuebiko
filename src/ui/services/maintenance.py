@@ -116,9 +116,11 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
     from src.storage.data_registry import load_data_registry
     from src.storage.registry_purge import purge_by_registry_detailed
     from src.storage.run_history import RunHistoryRepository
+    from src.storage.source_health_hygiene import purge_orphaned_source_fetch_health
     from src.ui.app import DEDUP_RETENTION_DAYS  # 既存の retention 定数を単一 SSoT で流用
 
     repo = repo or RunHistoryRepository()
+    now_maint = datetime.now(UTC)
     purge_tasks: list[tuple[str, Any]] = [
         ("purged_logs", lambda: repo.purge_old_logs(days=run_logs_retention_days())),
         ("purged_dedup", lambda: repo.purge_old_dedup_entries(days=DEDUP_RETENTION_DAYS)),
@@ -129,6 +131,14 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
         (
             "purged_source_health",
             lambda: repo.purge_stale_source_health(days=30),
+        ),
+        (
+            "purged_orphaned_source_health",
+            lambda: purge_orphaned_source_fetch_health(repo, now=now_maint),
+        ),
+        (
+            "expired_ops_notices",
+            lambda: repo.expire_stale_ops_notices(now=now_maint),
         ),
         (
             "compacted_job_schedules",

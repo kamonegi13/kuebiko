@@ -23,6 +23,7 @@ ALTER TABLE articles ADD COLUMN IF NOT EXISTS theatre TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS lanes_json TEXT;
 CREATE INDEX IF NOT EXISTS idx_articles_theatre ON articles(theatre);
 ALTER TABLE event_items ADD COLUMN IF NOT EXISTS public_suppressed SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE ops_notices ADD COLUMN IF NOT EXISTS expired_at TEXT NOT NULL DEFAULT '';
 
 -- Phase 1-02: L2 同一性永続キャッシュ 2 表 (組織名寄せ / 記事ペア)
 CREATE TABLE IF NOT EXISTS org_identity_cache (
@@ -106,6 +107,10 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE event_items ADD COLUMN public_suppressed INTEGER NOT NULL DEFAULT 0"
         )
+
+    notice_cols = {row["name"] for row in conn.execute("PRAGMA table_info(ops_notices)")}
+    if notice_cols and "expired_at" not in notice_cols:
+        conn.execute("ALTER TABLE ops_notices ADD COLUMN expired_at TEXT NOT NULL DEFAULT ''")
 
     conn.execute(
         """

@@ -366,10 +366,12 @@ export function ThreatSituationPage() {
             </section>
 
             {/* ⑦ 戦域別 ±14 日並列相関 (海外軍事・地政学動向 × CTI) */}
-            <section className="space-y-3">
-              <SectionHeading title="戦域別 ±14 日並列相関 (軍事・地政学 × CTI)" sticky />
-              <TheatreCorrelationPanel />
-            </section>
+            {!isStatic && (
+              <section className="space-y-3">
+                <SectionHeading title="戦域別 ±14 日並列相関 (軍事・地政学 × CTI)" sticky />
+                <TheatreCorrelationPanel />
+              </section>
+            )}
           </div>
         )}
 

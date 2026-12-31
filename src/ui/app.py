@@ -31,7 +31,6 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
 from src.config_loader import load_pipelines
@@ -51,6 +50,7 @@ from src.ui.routers import runs as runs_router
 from src.ui.routers import schedule as schedule_router
 from src.ui.routers import subscriptions as subscriptions_router
 from src.ui.routers.auth import build_auth_router
+from src.ui.security_middleware import install_security_middlewares
 from src.ui.services.cf_access import AccessVerifier, load_access_config
 from src.ui.services.file_editor import FileEditor
 from src.ui.services.pipeline_runner import PipelineRunner
@@ -978,8 +978,7 @@ def create_app() -> FastAPI:
 
     # 応答圧縮 (SSE を除く)。トンネル越し (kuebiko.example) の大きな JSON 転送を数分の一にする。
     app.add_middleware(_SelectiveGZipMiddleware, minimum_size=1024)
-    if not READ_ONLY_FLAG:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(FULL_ALLOWED_HOSTS))
+    install_security_middlewares(app, READ_ONLY_FLAG, FULL_ALLOWED_HOSTS)
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

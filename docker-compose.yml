@@ -47,8 +47,7 @@ services:
           memory: 1g
     networks:
       - core
-
-  # Phase 0 F1: PostgreSQL 日次バックアップ sidecar (decoupled、app 障害時も動く)。
+      - db_ro
   # postgres:16-alpine は pg_dump 内蔵。./data/backups に -Fc dump を出力し 14 日 rotation。
   # 復元は scripts/restore_db.sh。
   backup:
@@ -298,8 +297,41 @@ services:
       start_period: 15s
     networks:
       - core
+      - relay_out
 
-  # Phase Diamond verify-mobile: 外部公開 (Cloudflare Tunnel 経由) 向けの read-only instance。
+  # Step B2a (C4): readonly ↔ kuebiko 間の狭域中継サイドカー。
+  # readonly と kuebiko はネットワークを一切共有せず、許可 4 経路のみここを通る。
+  write-relay:
+    image: kuebiko:latest
+    container_name: write-relay
+    command: ["uvicorn", "src.ui.write_relay:app", "--host", "0.0.0.0", "--port", "8009"]
+    depends_on:
+      kuebiko:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: Asia/Tokyo
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      FULL_INSTANCE_URL: http://kuebiko:8000
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:-}
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://127.0.0.1:8009/health', timeout=3.0).raise_for_status()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - relay_in
+      - relay_out
   # 同じ image / DB / config を共有するが、READ_ONLY=1 で write 全 API を 403 で block。
   # ports は 127.0.0.1:8002 にバインド (cloudflared がこの 8002 を proxy する)。
   readonly:
@@ -312,6 +344,8 @@ services:
     # 起動すれば readonly 側は冪等 no-op になり競合しない。
     depends_on:
       kuebiko:
+        condition: service_healthy
+      write-relay:
         condition: service_healthy
       postgres:
         condition: service_healthy
@@ -333,8 +367,9 @@ services:
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
       # ログアウト後の戻り先 (公開ニュースサイト。未設定なら /app/ へ戻る)
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}
-      # 認証済み write の転送先 (write の実行主体は常に full instance)
-      FULL_INSTANCE_URL: ${FULL_INSTANCE_URL:-http://kuebiko:8000}
+      # 認証済み write の転送先 (Step B2a / C4: 狭域中継サイドカー write-relay 経由のみ)
+      WRITE_RELAY_URL: ${WRITE_RELAY_URL:-http://write-relay:8009}
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:-}
       # >>> generated flags (scripts/gen_compose_env.py) >>>
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-}
       ARTICLE_CONCURRENCY: ${ARTICLE_CONCURRENCY:-}
@@ -518,7 +553,8 @@ services:
       start_period: 15s
     networks:
       - edge
-      - core
+      - db_ro
+      - relay_in
 
   # Claude Code サブスク bridge sidecar (2026-07-24 — ホスト LaunchAgent 常駐の解消)。
   # claude CLI は永続 volume (./data/claude-bridge) に自己インストール/更新され、
@@ -588,6 +624,9 @@ services:
 networks:
   edge: {}
   core: {}
+  db_ro: {}
+  relay_in: {}
+  relay_out: {}
 
 volumes:
   # Phase Y: PostgreSQL data (named volume、virtiofs 回避)

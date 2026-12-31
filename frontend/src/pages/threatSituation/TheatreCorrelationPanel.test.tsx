@@ -16,9 +16,9 @@ const MOCK_PAYLOAD = {
   buckets: Array.from({ length: 14 }, (_, i) => `2026-12-${String(18 + i).padStart(2, "0")}`),
   theatres: [
     {
-      id: "east_asia",
-      label: "東アジア・台湾海峡",
-      isos: ["CN", "JP", "KP", "KR", "PH", "TW"],
+      id: "taiwan_strait",
+      label: "台湾海峡",
+      isos: ["TW"],
       military_geo_count: 6,
       military_geo_weekly_rate: 3.0,
       military_geo_weekly_baseline: 2.1,
@@ -52,7 +52,7 @@ describe("TheatreCorrelationPanel", () => {
     );
 
     expect(await screen.findByTestId("theatre-correlation-panel")).toBeTruthy();
-    expect(screen.getByText("東アジア・台湾海峡")).toBeTruthy();
+    expect(screen.getByText("台湾海峡")).toBeTruthy();
     expect(screen.getByText(/実カバー日数: 84\/90 日/)).toBeTruthy();
     expect(screen.getByText(/因果関係を断定するものではありません/)).toBeTruthy();
   });

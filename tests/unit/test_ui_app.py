@@ -1066,20 +1066,15 @@ class TestReadOnlyAllowlist:
         resp = ro_client.post("/api/v1/model-tiers", json={"tiers": {}})
         assert resp.status_code == 403
 
-    def test_assistant_chat_not_blocked(self, ro_client: TestClient) -> None:
-        # allowlist で middleware は通過する (LLM 不在の test 環境では 200 は返らないが
-        # 403 でないこと = write 遮断の例外が効いていることを検証)。
-        # ⚠ LLM 不在で endpoint は例外になる — 例外を 500 として受け取り、middleware の
-        #   判定だけを見る (以前は本物の Ollama に繋いで通っていた、tests/unit/conftest.py)
-        client = TestClient(ro_client.app, raise_server_exceptions=False)
-        resp = client.post("/api/v1/assistant/chat", json={"message": "hi"})
-        assert resp.status_code != 403
+    def test_assistant_chat_blocked_without_tier1_auth(self, ro_client: TestClient) -> None:
+        # 2A (Step B1): READ_ONLY=1 で未認証 (Access 未設定含む) のチャットは fail-closed で 403
+        resp = ro_client.post("/api/v1/assistant/chat", json={"message": "hi"})
+        assert resp.status_code == 403
 
-    def test_article_translate_not_blocked(self, ro_client: TestClient) -> None:
-        # 本文オンデマンド翻訳 (2026-07-25): モバイル閲覧が主用途のため readonly でも
-        # middleware を通過する (存在しない記事なので 404 = endpoint まで到達した証拠)
+    def test_article_translate_blocked_without_tier1_auth(self, ro_client: TestClient) -> None:
+        # 2A (Step B1): READ_ONLY=1 で未認証の翻訳は fail-closed で 403
         resp = ro_client.post("/api/v1/articles/nonexistent/translate")
-        assert resp.status_code == 404
+        assert resp.status_code == 403
 
     def test_other_article_posts_still_blocked(self, ro_client: TestClient) -> None:
         # /translate 以外の articles 配下 POST は従来どおり 403

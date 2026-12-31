@@ -15,11 +15,13 @@ route 注意: articles_feed の ``GET /articles/{article_id:path}`` が貪欲 ma
 
 from __future__ import annotations
 
+import asyncio
 import json
+from dataclasses import dataclass
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
 
 from src.config_loader import load_app_config
 from src.cti.actor_normalizer import load_actor_aliases
@@ -42,9 +44,112 @@ article_ops_api = APIRouter(prefix="/api/v1/articles", tags=["article-ops"])
 _TRANSLATE_REQUEST_DEADLINE_SECONDS = 120.0
 
 
+@dataclass
+class _TranslateJobState:
+    status: str  # "running" | "done" | "partial" | "error"
+    body_ja: str | None = None
+    partial: bool = False
+    partial_text: str = ""
+    done_chunks: int = 0
+    total_chunks: int = 0
+    error: str = ""
+    error_status: int = 502
+    task: asyncio.Task[None] | None = None
+
+
+_translate_jobs: dict[str, _TranslateJobState] = {}
+
+
+def reset_translate_jobs() -> None:
+    """テスト用: インメモリ非同期翻訳ジョブ状態を初期化する。"""
+    for st in list(_translate_jobs.values()):
+        if st.task is not None and not st.task.done():
+            st.task.cancel()
+    _translate_jobs.clear()
+
+
+async def _run_translate_bg(
+    aid: str, body: str, llm: Any, repo: Any, st: _TranslateJobState
+) -> None:
+    try:
+        progress = await translate_body_resumable(
+            llm,
+            body,
+            article_id=aid,
+            store=repo,
+            deadline_seconds=_TRANSLATE_REQUEST_DEADLINE_SECONDS,
+        )
+    except TranslationGarbledError as e:
+        _log.warning("article_translate_garbled", article_id=aid, error=str(e))
+        repo.update_article_body_ja(aid, "")
+        repo.clear_body_ja_chunks(aid)
+        st.status = "error"
+        st.error_status = 422
+        st.error = "訳に固有名詞・数字の化けを検出したため、日本語訳は表示しません (原文を参照)"
+        return
+    except LLMError as e:
+        _log.error("article_translate_failed", article_id=aid, error=str(e))
+        st.status = "error"
+        st.error_status = 502
+        st.error = "翻訳に失敗しました。再試行すると続きから再開します"
+        return
+    except Exception as e:  # noqa: BLE001
+        _log.error("article_translate_unexpected_error", article_id=aid, error=str(e))
+        st.status = "error"
+        st.error_status = 502
+        st.error = "翻訳に失敗しました"
+        return
+
+    st.done_chunks = progress.done_chunks
+    st.total_chunks = progress.total_chunks
+    if progress.text is None:
+        st.status = "partial"
+        st.partial = True
+        st.partial_text = progress.partial_text
+        return
+
+    repo.update_article_body_ja(aid, progress.text)
+    repo.clear_body_ja_chunks(aid)
+    st.status = "done"
+    st.body_ja = progress.text
+    st.partial = False
+
+
+@article_ops_api.get("/{article_id:path}/translate/status")
+def translate_article_status(request: Request, article_id: str) -> dict[str, Any]:
+    """非同期翻訳ジョブ (async_mode=1) の状態・結果を返す (H9 ポーリング先)。"""
+    aid = article_id.strip()
+    if not aid:
+        raise HTTPException(status_code=400, detail="article_id は必須")
+    repo = request.app.state.repo
+    if repo.get_article(aid) is None:
+        raise HTTPException(status_code=404, detail=f"article が見つかりません: {aid}")
+    cached = repo.get_article_body_ja(aid)
+    if cached:
+        return {"status": "done", "body_ja": cached, "cached": True, "partial": False}
+    st = _translate_jobs.get(aid)
+    if st is None:
+        return {"status": "idle", "body_ja": None, "cached": False, "partial": False}
+    return {
+        "status": st.status,
+        "body_ja": st.body_ja,
+        "cached": False,
+        "partial": st.partial,
+        "partial_text": st.partial_text,
+        "done_chunks": st.done_chunks,
+        "total_chunks": st.total_chunks,
+        "error": st.error,
+        "error_status": st.error_status if st.status == "error" else None,
+    }
+
+
 @article_ops_api.post("/{article_id:path}/translate")
-async def translate_article(request: Request, article_id: str) -> dict[str, Any]:
-    """本文を日本語に全訳して返す (body_ja キャッシュ、押した時だけ翻訳)。"""
+async def translate_article(
+    request: Request,
+    article_id: str,
+    async_mode: bool = Query(default=False),
+) -> Any:
+    """本文を日本語に全訳して返す (body_ja キャッシュ、async_mode=1 時は 202 非同期)。"""
     aid = article_id.strip()
     if not aid:
         raise HTTPException(status_code=400, detail="article_id は必須")
@@ -56,6 +161,14 @@ async def translate_article(request: Request, article_id: str) -> dict[str, Any]
     cached = repo.get_article_body_ja(aid)
     if cached:
         return {"body_ja": cached, "cached": True}
+
+    if async_mode:
+        existing = _translate_jobs.get(aid)
+        if existing is not None and existing.status == "running":
+            return JSONResponse(
+                status_code=202,
+                content={"status": "running", "body_ja": None, "cached": False, "partial": False},
+            )
 
     body = repo.get_article_body(aid)
     if not body or not body.strip():
@@ -74,6 +187,15 @@ async def translate_article(request: Request, article_id: str) -> dict[str, Any]
     except Exception as e:  # noqa: BLE001 — LLM 構築失敗はユーザー向けに 503
         _log.error("article_translate_llm_init_failed", error=str(e))
         raise HTTPException(status_code=503, detail="LLM を初期化できません") from e
+
+    if async_mode:
+        st = _TranslateJobState(status="running")
+        _translate_jobs[aid] = st
+        st.task = asyncio.create_task(_run_translate_bg(aid, body, llm, repo, st))
+        return JSONResponse(
+            status_code=202,
+            content={"status": "running", "body_ja": None, "cached": False, "partial": False},
+        )
 
     try:
         progress = await translate_body_resumable(

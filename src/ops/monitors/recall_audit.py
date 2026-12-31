@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from src.ops.findings import Finding
+from src.pipeline.geo_rescue_cues import geo_cue_reasons
 
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
@@ -27,44 +28,41 @@ def check_recall_audit(repo: RunHistoryRepository, now: datetime) -> list[Findin
     now_utc = now.astimezone(UTC) if now.tzinfo is not None else now.replace(tzinfo=UTC)
     since_kev = (now_utc - timedelta(days=KEV_WINDOW_DAYS)).isoformat()
     since_geo = (now_utc - timedelta(days=GEO_REJECT_WINDOW_DAYS)).isoformat()
-    try:
-        with repo._connect() as con:
-            kev_rows = con.execute(
-                "SELECT DISTINCT UPPER(cve) AS cve FROM kev_observations WHERE observed_at >= ?",
-                (since_kev,),
+    with repo._connect() as con:
+        kev_rows = con.execute(
+            "SELECT DISTINCT UPPER(cve) AS cve FROM kev_observations WHERE observed_at >= ?",
+            (since_kev,),
+        ).fetchall()
+        kev_cves = [str(r["cve"]) for r in kev_rows if r["cve"]]
+
+        uncollected: list[str] = []
+        undelivered: list[str] = []
+        if kev_cves:
+            marks = ",".join("?" for _ in kev_cves)
+            art_rows = con.execute(
+                "SELECT UPPER(e.value) AS cve, "  # noqa: S608
+                "  COUNT(DISTINCT a.article_id) AS art_cnt, "
+                "  SUM(CASE WHEN a.posted_channel IN "
+                "    ('alert','vuln','japan_watch','brief') THEN 1 ELSE 0 END) AS deliv_cnt "
+                "FROM article_entities e "
+                "JOIN articles a ON a.article_id = e.article_id "
+                f"WHERE e.entity_type = 'cve' AND UPPER(e.value) IN ({marks}) "
+                "GROUP BY UPPER(e.value)",
+                tuple(kev_cves),
             ).fetchall()
-            kev_cves = [str(r["cve"]) for r in kev_rows if r["cve"]]
+            by_cve = {str(r["cve"]): r for r in art_rows}
+            for c in kev_cves:
+                hit = by_cve.get(c)
+                if hit is None or int(hit["art_cnt"] or 0) == 0:
+                    uncollected.append(c)
+                elif int(hit["deliv_cnt"] or 0) == 0:
+                    undelivered.append(c)
 
-            uncollected: list[str] = []
-            undelivered: list[str] = []
-            if kev_cves:
-                marks = ",".join("?" for _ in kev_cves)
-                art_rows = con.execute(
-                    "SELECT UPPER(e.value) AS cve, "  # noqa: S608
-                    "  COUNT(DISTINCT a.article_id) AS art_cnt, "
-                    "  SUM(CASE WHEN a.posted_channel IN "
-                    "    ('alert','vuln','japan_watch','brief') THEN 1 ELSE 0 END) AS deliv_cnt "
-                    "FROM article_entities e "
-                    "JOIN articles a ON a.article_id = e.article_id "
-                    f"WHERE e.entity_type = 'cve' AND UPPER(e.value) IN ({marks}) "
-                    "GROUP BY UPPER(e.value)",
-                    tuple(kev_cves),
-                ).fetchall()
-                by_cve = {str(r["cve"]): r for r in art_rows}
-                for c in kev_cves:
-                    hit = by_cve.get(c)
-                    if hit is None or int(hit["art_cnt"] or 0) == 0:
-                        uncollected.append(c)
-                    elif int(hit["deliv_cnt"] or 0) == 0:
-                        undelivered.append(c)
-
-            rej_cnt_row = con.execute(
-                "SELECT COUNT(*) AS cnt FROM triage_rejections WHERE ts >= ?",
-                (since_geo,),
-            ).fetchone()
-            rej_7d = int(rej_cnt_row["cnt"] or 0) if rej_cnt_row is not None else 0
-    except Exception:  # noqa: BLE001 — 表不在・DB 到達不能時は None で判定保留
-        return None
+        rej_rows = con.execute(
+            "SELECT title FROM triage_rejections WHERE ts >= ?",
+            (since_geo,),
+        ).fetchall()
+        geo_rej_7d = sum(1 for r in rej_rows if geo_cue_reasons(str(r["title"] or ""), ""))
 
     findings: list[Finding] = []
     if uncollected:
@@ -93,13 +91,16 @@ def check_recall_audit(repo: RunHistoryRepository, now: datetime) -> list[Findin
                 },
             )
         )
-    if rej_7d >= GEO_REJECT_INFO_THRESHOLD * 4:
+    if geo_rej_7d >= GEO_REJECT_INFO_THRESHOLD:
         findings.append(
             Finding(
-                key="recall.triage_reject_volume",
+                key="recall.geo_cue_reject_queue",
                 severity="info",
-                title=f"直近 {GEO_REJECT_WINDOW_DAYS} 日の棄却が {rej_7d} 件 (週次盲検推奨)",
-                detail={"rejections_7d": rej_7d},
+                title=(
+                    f"直近 {GEO_REJECT_WINDOW_DAYS} 日の地理/日本キュー付き棄却が"
+                    f" {geo_rej_7d} 件 (週次盲検推奨)"
+                ),
+                detail={"geo_cue_rejections_7d": geo_rej_7d, "total_rejections_7d": len(rej_rows)},
             )
         )
     return findings

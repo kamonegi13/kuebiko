@@ -148,6 +148,7 @@ export function DashboardPage() {
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["article-feed"] });
       qc.invalidateQueries({ queryKey: ["dash-history"] });
+      qc.invalidateQueries({ queryKey: ["morning-triage"] });
     }
     if (ev.type === "synthesis_ready") {
       qc.invalidateQueries({ queryKey: ["dash-synthesis"] });

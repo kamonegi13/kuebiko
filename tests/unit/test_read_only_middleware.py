@@ -389,11 +389,15 @@ class TestTier1Access:
         authed = access_client.post("/api/v1/assistant/chat", json={}, headers=_auth())
         assert authed.status_code != 403
 
-    def test_llm_post_stays_anonymous_when_access_not_configured(
+    def test_llm_post_is_fail_closed_even_when_access_not_configured(
         self, read_only_client: TestClient
     ) -> None:
-        # 段階導入: Access 未設定なら従来どおり匿名で使える
-        assert read_only_client.post("/api/v1/assistant/chat", json={}).status_code != 403
+        # 2A (Step B1): Access 未設定でも fail-closed で 403
+        res_chat = read_only_client.post("/api/v1/assistant/chat", json={"message": "hi"})
+        assert res_chat.status_code == 403
+        assert "認証が必要です" in res_chat.json()["detail"]
+        res_tr = read_only_client.post("/api/v1/articles/nonexistent/translate")
+        assert res_tr.status_code == 403
 
     def test_tier2_write_stays_blocked_even_when_authenticated(
         self, access_client: TestClient

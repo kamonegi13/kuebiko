@@ -206,3 +206,25 @@ class TestVerify:
         await verifier.verify(make_token(rsa_key))  # 1 回目で cache 済み
         await verifier.verify(make_token(rsa_key, kid="rotated"))
         assert len(verifier.fetch_calls) == 2  # type: ignore[attr-defined]
+
+    async def test_jwks_unknown_kid_refetch_is_rate_limited_by_cooldown(
+        self, config: AccessConfig, jwks: dict[str, Any], rsa_key: rsa.RSAPrivateKey
+    ) -> None:
+        """Step B1: 未知 kid 連打による JWKS 再取得増幅を 60 秒クールダウンで抑止する。"""
+        clock = [1000.0]
+        calls: list[str] = []
+
+        async def _fetch(url: str) -> dict[str, Any]:
+            calls.append(url)
+            return jwks
+
+        verifier = AccessVerifier(config, fetch_jwks=_fetch, now=lambda: clock[0])
+        await verifier.verify(make_token(rsa_key))  # 初回取得 (calls=1)
+        await verifier.verify(make_token(rsa_key, kid="unknown-1"))  # 1 回目の強制再取得 (calls=2)
+        clock[0] += 10.0
+        # クールダウン中のため calls=2 のまま
+        await verifier.verify(make_token(rsa_key, kid="unknown-2"))
+        assert len(calls) == 2
+        clock[0] += 55.0  # 合計 65 秒経過
+        await verifier.verify(make_token(rsa_key, kid="unknown-3"))  # 解除後に再取得 (calls=3)
+        assert len(calls) == 3

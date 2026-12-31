@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from src.ops.findings import Finding
+from src.storage.event_time import event_ts_dt_sql
 
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
@@ -29,35 +30,34 @@ def check_pir_lifecycle(repo: RunHistoryRepository, now: datetime) -> list[Findi
     now_utc = now.astimezone(UTC) if now.tzinfo is not None else now.replace(tzinfo=UTC)
     since_30d = (now_utc - timedelta(days=30)).isoformat()
     since_60d = (now_utc - timedelta(days=60)).isoformat()
-    try:
-        with repo._connect() as con:
-            tot_row = con.execute(
-                "SELECT COUNT(*) AS cnt FROM articles WHERE status = 'posted' AND created_at >= ?",
-                (since_30d,),
-            ).fetchone()
-            total_30d = int(tot_row["cnt"] or 0) if tot_row is not None else 0
+    dt_expr = event_ts_dt_sql("a.")
+    with repo._connect() as con:
+        tot_row = con.execute(
+            "SELECT COUNT(DISTINCT a.article_id) AS cnt FROM articles a "  # noqa: S608
+            f"WHERE a.status = 'posted' AND {dt_expr} >= datetime(?)",
+            (since_30d,),
+        ).fetchone()
+        total_30d = int(tot_row["cnt"] or 0) if tot_row is not None else 0
 
-            rows_30d = con.execute(
-                "SELECT e.value AS pir_id, e.article_id "
-                "FROM article_entities e "
-                "JOIN articles a ON a.article_id = e.article_id "
-                "WHERE e.entity_type = 'pir' AND a.status = 'posted' AND a.created_at >= ?",
-                (since_30d,),
-            ).fetchall()
+        rows_30d = con.execute(
+            "SELECT e.value AS pir_id, e.article_id "  # noqa: S608
+            "FROM article_entities e "
+            "JOIN articles a ON a.article_id = e.article_id "
+            f"WHERE e.entity_type = 'pir' AND a.status = 'posted' AND {dt_expr} >= datetime(?)",
+            (since_30d,),
+        ).fetchall()
 
-            rows_60d = con.execute(
-                "SELECT e.value AS pir_id, "
-                "  COUNT(DISTINCT e.article_id) AS tot_cnt, "
-                "  COUNT(DISTINCT CASE WHEN a.importance IN ('high','critical') "
-                "    THEN e.article_id END) AS hi_cnt "
-                "FROM article_entities e "
-                "JOIN articles a ON a.article_id = e.article_id "
-                "WHERE e.entity_type = 'pir' AND a.status = 'posted' AND a.created_at >= ? "
-                "GROUP BY e.value",
-                (since_60d,),
-            ).fetchall()
-    except Exception:  # noqa: BLE001
-        return None
+        rows_60d = con.execute(
+            "SELECT e.value AS pir_id, "  # noqa: S608
+            "  COUNT(DISTINCT e.article_id) AS tot_cnt, "
+            "  COUNT(DISTINCT CASE WHEN a.importance IN ('high','critical') "
+            "    THEN e.article_id END) AS hi_cnt "
+            "FROM article_entities e "
+            "JOIN articles a ON a.article_id = e.article_id "
+            f"WHERE e.entity_type = 'pir' AND a.status = 'posted' AND {dt_expr} >= datetime(?) "
+            "GROUP BY e.value",
+            (since_60d,),
+        ).fetchall()
 
     arts_by_pir: dict[str, set[str]] = defaultdict(set)
     for r in rows_30d:

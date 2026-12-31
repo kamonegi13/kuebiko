@@ -3,6 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchTheatreCorrelation, type TheatreCorrelationRow } from "../../api/geo";
+import { QueryError } from "../../components/QueryState";
 import { useCapability } from "../../hooks/useCapability";
 
 function SparkBars({
@@ -94,7 +95,13 @@ export function TheatreCorrelationPanel() {
     return <div className="text-[12.5px] text-fg-subtle">戦域別並列相関を読み込み中…</div>;
   }
   if (q.error || !q.data) {
-    return null;
+    return (
+      <QueryError
+        what="戦域別並列相関"
+        error={q.error}
+        onRetry={() => void q.refetch()}
+      />
+    );
   }
   const d = q.data;
   return (

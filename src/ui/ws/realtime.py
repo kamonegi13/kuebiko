@@ -76,6 +76,13 @@ async def broadcast(event_type: str, payload: dict[str, Any] | None = None) -> N
 @ws_router.websocket("/ws/v1/events")
 async def events_ws(ws: WebSocket) -> None:
     """Client が subscribe する endpoint。受信側は send なし (push-only)。"""
+    from src.ui.app import FULL_ALLOWED_HOSTS
+    from src.ui.security_middleware import is_allowed_ws_origin
+
+    if not is_allowed_ws_origin(ws.headers, FULL_ALLOWED_HOSTS):
+        _log.warning("ws_origin_rejected", origin=ws.headers.get("origin", ""))
+        await ws.close(code=1008)
+        return
     await ws.accept()
     await _register(ws)
     try:

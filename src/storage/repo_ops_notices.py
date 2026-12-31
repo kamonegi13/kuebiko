@@ -77,6 +77,7 @@ class OpsNoticesMixin(RunHistoryRepositoryBase):
                 "SELECT id, created_at, title, body, importance, sent, attempts"
                 " FROM ops_notices"
                 " WHERE sent = 0"
+                "   AND COALESCE(expired_at, '') = ''"
                 "   AND importance IN ('high', 'medium')"
                 "   AND attempts < 5"
                 "   AND created_at >= ?"
@@ -107,3 +108,27 @@ class OpsNoticesMixin(RunHistoryRepositoryBase):
                 " WHERE id = ?",
                 (1 if sent else 0, int(notice_id)),
             )
+
+    def expire_stale_ops_notices(
+        self,
+        *,
+        now: datetime | None = None,
+        max_age_days: int = 30,
+        max_attempts: int = 5,
+    ) -> int:
+        """再送不能となった未送信 ops 通知へ expired_at を付与して退避する (Step A1 / H4)。"""
+        from datetime import timedelta
+
+        ref = now or datetime.now(UTC)
+        cutoff = _to_iso(ref - timedelta(days=max_age_days))
+        now_iso = _to_iso(ref)
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE ops_notices"
+                " SET expired_at = ?"
+                " WHERE sent = 0"
+                "   AND COALESCE(expired_at, '') = ''"
+                "   AND (attempts >= ? OR created_at < ?)",
+                (now_iso, int(max_attempts), cutoff),
+            )
+            return int(cur.rowcount or 0)

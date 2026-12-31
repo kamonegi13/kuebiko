@@ -1,18 +1,20 @@
-"""P4-07: 戦域別 ±14 日並列相関 (海外軍事・地政学動向 × CTI サイバー事案) 集計サービス。
+"""P4-07 / Step A1 (1D): 戦域別 ±14 日並列相関 (海外軍事・地政学動向 × CTI サイバー事案)。
 
-設計: docs/design/north_star_master/03_detail_phase2_3_4_models_and_convergence.md §3.3
+SSoT:
+- 戦域語彙は ``config/cti/lanes_and_theatres.yaml`` (``src/cti/lane_classifier.py``) を参照する。
 - 時系列の錨は必ず ``src/storage/event_time.py`` の ``EVENT_TS_EXPR`` / ``event_ts_dt_sql`` を使う
   (DB 書込時刻 ``created_at`` を直接使わない — AGENTS.md §7)。
-- 90 日週平均ベースラインと **実カバー日数 (coverage_days)** を併記し、収集欠損を隠さない。
-- 並列表記は時間的近接の可視化であり、因果関係を断定しない免責注記を常に返す。
+- ``articles.theatre`` が充填済ならそのまま採用し、未充填 (``NULL``/空) の過去記事は
+  ``classify_theatre(title, summary, countries)`` でフォールバック判定する (CN/US 欠落防止)。
+- 90 日週平均ベースラインと **実カバー日数 (coverage_days)**、因果断定禁止の免責注記を常に返す。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
+from src.cti.lane_classifier import classify_theatre, load_lane_config
 from src.storage.event_time import EVENT_TS_EXPR, event_ts_dt_sql
 from src.storage.run_history import RunHistoryRepository
 
@@ -25,38 +27,6 @@ _GEO_CATEGORIES: Final[frozenset[str]] = frozenset({"geopolitical", "policy"})
 _NON_CYBER_CATEGORIES: Final[frozenset[str]] = frozenset(
     {"geopolitical", "policy", "opinion", "recap"}
 )
-
-
-@dataclass(frozen=True)
-class TheatreDef:
-    id: str
-    label: str
-    isos: frozenset[str]
-
-
-THEATRES: Final[tuple[TheatreDef, ...]] = (
-    TheatreDef("east_asia", "東アジア・台湾海峡", frozenset({"CN", "TW", "KP", "KR", "JP", "PH"})),
-    TheatreDef(
-        "europe_eurasia",
-        "欧州・ユーラシア",
-        frozenset({"UA", "RU", "PL", "DE", "GB", "FR", "EE", "LV", "LT", "FI", "SE"}),
-    ),
-    TheatreDef(
-        "middle_east",
-        "中東・紅海",
-        frozenset({"IR", "IL", "PS", "LB", "SY", "YE", "SA", "AE"}),
-    ),
-    TheatreDef(
-        "indo_pacific_other",
-        "印太・北米",
-        frozenset({"IN", "PK", "AU", "SG", "VN", "US"}),
-    ),
-)
-
-_ISO_TO_THEATRES: Final[dict[str, tuple[str, ...]]] = {}
-for _t in THEATRES:
-    for _iso in _t.isos:
-        _ISO_TO_THEATRES[_iso] = (*_ISO_TO_THEATRES.get(_iso, ()), _t.id)
 
 
 def _date_buckets(end_dt: datetime, window_days: int) -> list[str]:
@@ -89,19 +59,24 @@ def build_theatre_correlation(
     win_start_day = buckets[0]
     base_since_iso = (ref_now - timedelta(days=base)).isoformat()
 
-    mil_daily: dict[str, list[int]] = {t.id: [0] * win for t in THEATRES}
-    cyb_daily: dict[str, list[int]] = {t.id: [0] * win for t in THEATRES}
-    mil_base_ids: dict[str, set[str]] = {t.id: set() for t in THEATRES}
-    cyb_base_ids: dict[str, set[str]] = {t.id: set() for t in THEATRES}
-    mil_win_ids: dict[str, set[str]] = {t.id: set() for t in THEATRES}
-    cyb_win_ids: dict[str, set[str]] = {t.id: set() for t in THEATRES}
+    lane_cfg = load_lane_config()
+    theatres_specs = tuple(t for t in lane_cfg.theatres if t.id != "none")
+    valid_tids = frozenset(t.id for t in theatres_specs)
+
+    mil_daily: dict[str, list[int]] = {t.id: [0] * win for t in theatres_specs}
+    cyb_daily: dict[str, list[int]] = {t.id: [0] * win for t in theatres_specs}
+    mil_base_ids: dict[str, set[str]] = {t.id: set() for t in theatres_specs}
+    cyb_base_ids: dict[str, set[str]] = {t.id: set() for t in theatres_specs}
+    mil_win_ids: dict[str, set[str]] = {t.id: set() for t in theatres_specs}
+    cyb_win_ids: dict[str, set[str]] = {t.id: set() for t in theatres_specs}
     seen_days: set[str] = set()
 
     store = repo or RunHistoryRepository()
     anchor_expr = EVENT_TS_EXPR.format(a="a")
     dt_expr = event_ts_dt_sql("a.")
     sql = (
-        f"SELECT a.article_id, a.category, a.victim_country_iso, ({anchor_expr}) AS event_ts "  # noqa: S608
+        f"SELECT a.article_id, a.title, a.summary, a.category, a.theatre, "  # noqa: S608
+        f"a.victim_country_iso, ({anchor_expr}) AS event_ts "
         "FROM articles a "
         "WHERE a.status = 'posted' "
         f"AND {dt_expr} >= datetime(?)"
@@ -109,7 +84,7 @@ def build_theatre_correlation(
 
     with store._connect() as conn:  # noqa: SLF001 — 読み取り専用の集計接続
         rows = conn.execute(sql, (base_since_iso,)).fetchall()
-        art_by_id: dict[str, tuple[str, str | None, str | None]] = {}
+        art_by_id: dict[str, tuple[str, str, str, str, str | None, str]] = {}
         for r in rows:
             aid = str(r["article_id"])
             if aid in art_by_id:
@@ -119,13 +94,15 @@ def build_theatre_correlation(
                 continue
             seen_days.add(day)
             cat = str(r["category"] or "").strip().lower()
+            stored_t = str(r["theatre"] or "").strip()
             vcc = str(r["victim_country_iso"] or "").strip().upper() or None
-            art_by_id[aid] = (cat, vcc, day)
+            title = str(r["title"] or "")
+            summary = str(r["summary"] or "")
+            art_by_id[aid] = (cat, stored_t, title, summary, vcc, day)
 
-        # involved_country も戦域へマッピング (地政学記事は victim_country_iso が空になりやすい)
         involved: dict[str, set[str]] = {}
         if art_by_id:
-            aids = list(art_by_id)
+            aids = [aid for aid, rec in art_by_id.items() if rec[1] not in valid_tids]
             for i in range(0, len(aids), 400):
                 chunk = aids[i : i + 400]
                 ph = ",".join("?" for _ in chunk)
@@ -138,42 +115,41 @@ def build_theatre_correlation(
                     if len(code) == 2 and code.isalpha():
                         involved.setdefault(str(er["article_id"]), set()).add(code)
 
-    for aid, (cat, vcc, day) in art_by_id.items():
-        if not day:
-            continue
-        isos: set[str] = set()
-        if vcc:
-            isos.add(vcc)
-        isos.update(involved.get(aid, ()))
-        theatres = {tid for iso in isos for tid in _ISO_TO_THEATRES.get(iso, ())}
-        if not theatres:
-            continue
+    for aid, (cat, stored_t, title, summary, vcc, day) in art_by_id.items():
+        if stored_t in valid_tids:
+            tid = stored_t
+        else:
+            countries: set[str] = set(involved.get(aid, ()))
+            if vcc:
+                countries.add(vcc)
+            tid = classify_theatre(title, summary, countries, config=lane_cfg)
+            if tid not in valid_tids:
+                continue
 
         is_geo = cat in _GEO_CATEGORIES
         is_cyber = cat not in _NON_CYBER_CATEGORIES
         in_win = day >= win_start_day
         idx = bucket_idx.get(day)
 
-        for tid in theatres:
-            if is_geo:
-                mil_base_ids[tid].add(aid)
-                if in_win:
-                    mil_win_ids[tid].add(aid)
-                    if idx is not None:
-                        mil_daily[tid][idx] += 1
-            elif is_cyber:
-                cyb_base_ids[tid].add(aid)
-                if in_win:
-                    cyb_win_ids[tid].add(aid)
-                    if idx is not None:
-                        cyb_daily[tid][idx] += 1
+        if is_geo:
+            mil_base_ids[tid].add(aid)
+            if in_win:
+                mil_win_ids[tid].add(aid)
+                if idx is not None:
+                    mil_daily[tid][idx] += 1
+        elif is_cyber:
+            cyb_base_ids[tid].add(aid)
+            if in_win:
+                cyb_win_ids[tid].add(aid)
+                if idx is not None:
+                    cyb_daily[tid][idx] += 1
 
     coverage_days = len(seen_days)
     weeks_denom = max(coverage_days / 7.0, 1.0)
     win_weeks = win / 7.0
 
     theatre_rows: list[dict[str, Any]] = []
-    for t in THEATRES:
+    for t in theatres_specs:
         m_win = len(mil_win_ids[t.id])
         c_win = len(cyb_win_ids[t.id])
         m_base_wk = round(len(mil_base_ids[t.id]) / weeks_denom, 2)
@@ -181,8 +157,8 @@ def build_theatre_correlation(
         theatre_rows.append(
             {
                 "id": t.id,
-                "label": t.label,
-                "isos": sorted(t.isos),
+                "label": t.label_ja,
+                "isos": sorted(t.countries),
                 "military_geo_count": m_win,
                 "military_geo_weekly_rate": round(m_win / win_weeks, 2),
                 "military_geo_weekly_baseline": m_base_wk,
@@ -206,9 +182,4 @@ def build_theatre_correlation(
     }
 
 
-__all__ = [
-    "NON_CAUSALITY_DISCLAIMER",
-    "THEATRES",
-    "TheatreDef",
-    "build_theatre_correlation",
-]
+__all__ = ["NON_CAUSALITY_DISCLAIMER", "build_theatre_correlation"]

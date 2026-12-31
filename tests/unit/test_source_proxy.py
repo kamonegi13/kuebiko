@@ -136,3 +136,52 @@ def test_js_shell_detection_rich_page() -> None:
         + "</body></html>"
     )
     assert looks_like_js_shell(rich) is False
+
+
+def test_proxy_page_headers_isolate_direct_access(monkeypatch: object) -> None:
+    """H7: proxy_page は sandbox allow-scripts + SAMEORIGIN を返し直接アクセスを隔離する。"""
+    import asyncio
+
+    import pytest
+    from fastapi import HTTPException
+
+    from src.ui.api import sources
+
+    mp = monkeypatch
+    assert isinstance(mp, pytest.MonkeyPatch)
+
+    async def _fake_build(url: str, render_mode: str = "auto") -> str:
+        return f"<html><body>ok {url} {render_mode}</body></html>"
+
+    mp.setattr(sources, "_READ_ONLY", False)
+    mp.setattr(sources, "build_proxy_html", _fake_build)
+    resp = asyncio.run(sources.proxy_page("https://example.com/news"))
+    assert resp.status_code == 200
+    csp = resp.headers["content-security-policy"]
+    assert "sandbox allow-scripts" in csp
+    assert "frame-ancestors 'self'" in csp
+    assert resp.headers["x-frame-options"] == "SAMEORIGIN"
+    assert resp.headers["cache-control"] == "no-store"
+
+    # READ_ONLY=1 では 403
+    mp.setattr(sources, "_READ_ONLY", True)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(sources.proxy_page("https://example.com/news"))
+    assert exc.value.status_code == 403
+
+
+def test_proxy_page_blocks_internal_ssrf_url(monkeypatch: object) -> None:
+    """H7: 内部 IP (127.0.0.1 / metadata) への SSRF を 400 で拒否する。"""
+    import asyncio
+
+    import pytest
+    from fastapi import HTTPException
+
+    from src.ui.api import sources
+
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
+    monkeypatch.setattr(sources, "_READ_ONLY", False)
+    for bad_url in ("http://127.0.0.1:8001/api/v1/jobs", "http://169.254.169.254/latest/meta-data"):
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(sources.proxy_page(bad_url))
+        assert exc.value.status_code == 400

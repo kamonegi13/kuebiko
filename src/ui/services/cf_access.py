@@ -36,6 +36,8 @@ ACCESS_JWT_COOKIE = "CF_Authorization"
 
 _JWKS_TTL_SECONDS = 3600.0
 _JWKS_FETCH_TIMEOUT_SECONDS = 5.0
+# Step B1: 未知 kid を大量送信して JWKS 再取得を増幅させる DoS を防ぐクールダウン (秒)
+_JWKS_UNKNOWN_KID_COOLDOWN_SECONDS = 60.0
 
 
 @dataclass(frozen=True)
@@ -117,6 +119,7 @@ class AccessVerifier:
         self._now = now
         self._keys: dict[str, Any] = {}
         self._fetched_at: float | None = None
+        self._last_forced_fetch_at: float | None = None
 
     @property
     def config(self) -> AccessConfig:
@@ -139,9 +142,16 @@ class AccessVerifier:
         keys = await self._load_keys() if expired else self._keys
         if kid in keys:
             return keys[kid]
-        # 未知の kid = ローテーション直後の可能性。1 度だけ強制再取得する
+        # 未知の kid = ローテーション直後の可能性。クールダウン外なら 1 度だけ強制再取得する
         if not expired:
-            keys = await self._load_keys()
+            now = self._now()
+            cooldown_elapsed = (
+                self._last_forced_fetch_at is None
+                or (now - self._last_forced_fetch_at) >= _JWKS_UNKNOWN_KID_COOLDOWN_SECONDS
+            )
+            if cooldown_elapsed:
+                self._last_forced_fetch_at = now
+                keys = await self._load_keys()
         return keys.get(kid)
 
     async def verify(self, token: str) -> Identity | None:

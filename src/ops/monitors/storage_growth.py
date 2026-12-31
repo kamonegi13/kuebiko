@@ -39,17 +39,11 @@ def check_storage_growth(
 ) -> list[Finding] | None:
     """主要テーブルの肥大化と DB 復元訓練の鮮度を監視する。"""
     now_utc = now.astimezone(UTC) if now.tzinfo is not None else now.replace(tzinfo=UTC)
-    try:
-        with repo._connect() as con:
-            art_row = con.execute("SELECT COUNT(*) AS cnt FROM articles").fetchone()
-            articles_cnt = int(art_row["cnt"] or 0) if art_row is not None else 0
-            try:
-                edge_row = con.execute("SELECT COUNT(*) AS cnt FROM event_edge_records").fetchone()
-                edges_cnt = int(edge_row["cnt"] or 0) if edge_row is not None else 0
-            except Exception:  # noqa: BLE001 — 未作成環境でも articles/rehearsal は続行
-                edges_cnt = 0
-    except Exception:  # noqa: BLE001
-        return None
+    with repo._connect() as con:
+        art_row = con.execute("SELECT COUNT(*) AS cnt FROM articles").fetchone()
+        articles_cnt = int(art_row["cnt"] or 0) if art_row is not None else 0
+        edge_row = con.execute("SELECT COUNT(*) AS cnt FROM event_edge_records").fetchone()
+        edges_cnt = int(edge_row["cnt"] or 0) if edge_row is not None else 0
 
     findings: list[Finding] = []
     if articles_cnt >= articles_warn_rows:

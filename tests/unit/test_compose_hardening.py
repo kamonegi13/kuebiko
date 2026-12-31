@@ -36,21 +36,42 @@ def test_readonly_mounts_are_read_only_and_allowlisted() -> None:
 
 
 def test_tunnel_shares_no_network_with_full_app_or_db() -> None:
-    """HO-11: tunnel は edge のみに属し、kuebiko/postgres/backup/claude-bridge と網を共有しない。"""
+    """HO-11 + Step B2a (C4): tunnel は edge のみ、readonly と kuebiko は共有網ゼロ。"""
     compose = _load_compose()
     services = compose["services"]
     networks = compose.get("networks")
     assert isinstance(networks, dict)
-    assert "edge" in networks and "core" in networks
+    for net in ("edge", "core", "db_ro", "relay_in", "relay_out"):
+        assert net in networks
 
     tunnel_nets = set(services["tunnel"]["networks"])
     readonly_nets = set(services["readonly"]["networks"])
+    kuebiko_nets = set(services["kuebiko"]["networks"])
+    postgres_nets = set(services["postgres"]["networks"])
+    relay_nets = set(services["write-relay"]["networks"])
+
     assert tunnel_nets == {"edge"}
-    assert readonly_nets == {"edge", "core"}
-    for core_svc in ("kuebiko", "postgres", "backup", "claude-bridge"):
-        core_nets = set(services[core_svc]["networks"])
-        assert core_nets == {"core"}, f"{core_svc} networks={core_nets}"
-        assert tunnel_nets.isdisjoint(core_nets)
+    assert readonly_nets == {"edge", "db_ro", "relay_in"}
+    assert kuebiko_nets == {"core", "relay_out"}
+    assert postgres_nets == {"core", "db_ro"}
+    assert relay_nets == {"relay_in", "relay_out"}
+
+    # HO-11: tunnel は full/db/backup/bridge/relay のいずれとも網を共有しない
+    for svc in ("kuebiko", "postgres", "backup", "claude-bridge", "write-relay"):
+        assert tunnel_nets.isdisjoint(set(services[svc]["networks"]))
+
+    # Step B2a (C4): readonly と kuebiko/backup/claude-bridge は共有網ゼロ
+    assert readonly_nets.isdisjoint(kuebiko_nets)
+    assert readonly_nets.isdisjoint(set(services["backup"]["networks"]))
+    assert readonly_nets.isdisjoint(set(services["claude-bridge"]["networks"]))
+
+    # write-relay は最小権限 (read_only / cap_drop ALL / no-new-privileges / volume なし)
+    relay = services["write-relay"]
+    assert relay.get("read_only") is True
+    assert "ALL" in relay.get("cap_drop", [])
+    assert "no-new-privileges:true" in relay.get("security_opt", [])
+    assert "volumes" not in relay
+    assert "DATABASE_URL" not in relay.get("environment", {})
 
 
 def test_tunnel_runs_as_non_root() -> None:

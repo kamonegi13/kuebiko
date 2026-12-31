@@ -51,15 +51,16 @@ async def assistant_chat(request: Request, body: ChatBody) -> dict[str, Any]:
     from src.assistant.orchestrator import chat_turn
     from src.assistant.tools import ToolContext
     from src.config_loader import load_app_config
+    from src.tools import env as _env
     from src.tools.llm_client import LLMForbiddenModelError
     from src.tools.model_tiers import Step, build_llm_for, build_llm_for_ref
     from src.ui.api.articles_feed import _resolve_embedder
 
     repo = request.app.state.repo
-    # model override は readonly instance でも許可 (2026-07-19 ユーザー判断)。
-    # readonly の防御境界は URL 秘匿 + write 全遮断であり、チャット開放済みの下で
-    # モデル固定だけ残す意味は薄い。denylist (禁止系 400) は従来どおり適用される。
-    model_ref = body.model.strip()
+    # 2A (Step B1): READ_ONLY instance では外部課金モデル等への任意上書きを遮断し、
+    # 設定済の既定 dialog モデルのみを強制使用する。
+    is_read_only = _env.flag("READ_ONLY", "0").strip().lower() in ("1", "true", "yes", "on")
+    model_ref = "" if is_read_only else body.model.strip()
     try:
         if model_ref:
             llm = build_llm_for_ref(model_ref, Step.ASSISTANT_CHAT, load_app_config())
