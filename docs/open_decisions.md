@@ -12,7 +12,7 @@
 | 2026-12-13 | `vuln_notability` P1 の観察判定 | Phase 1 (`P1-10`) `s27_structural_gates` 4 旗評価と同時に確定 | [replay_prereg/vuln_notability_1213.md](replay_prereg/vuln_notability_1213.md) |
 | 2026-12-12 | `per_org_record` v5 を教師および本番記録形式として採用するか | Phase 1 (`P1-12a/b`) `article_victims` 60 記事監査で採否確定 | [replay_prereg/per_org_record_v5_pilot.md](replay_prereg/per_org_record_v5_pilot.md) |
 | 2026-12-08 | `PIR_FOCUS_CLAIM_GATE` (shadow、期限 2027-01-15) の本判定 | 2027-01-15 までに判定して ON 化または削除 | [replay_prereg/pir_focus_claim.md](replay_prereg/pir_focus_claim.md) |
-| 2026-12-28 | ローカル KB (`kb_entities` 等) の Stage 2 展開 | Stage 1 完了 (`2be39a22`)。Stage 2 は `north_star_master` Phase 2–3 で比較判定 | [design/local_kb_world_knowledge/README.md](design/local_kb_world_knowledge/README.md) |
-| 2026-12-30 | 全 35 LLM ステップのワークフロー・プロンプト適正化 & North Star 統合 | `docs/design/north_star_master/00..05.md` へ一本化し Phase 0–4 を順次実行中 | [design/north_star_master/00_overview.md](design/north_star_master/00_overview.md) |
+| 2026-12-28 | ローカル KB (`kb_entities` 等) の Stage 2 展開 | Stage 1 完了 (`2be39a22`)。`P2-GATE` 案 1 確定（現行 SFT 維持・Phase 3–4 骨格収束優先） | [design/local_kb_world_knowledge/README.md](design/local_kb_world_knowledge/README.md) |
+| 2026-12-30 | 全 35 LLM ステップのワークフロー・プロンプト適正化 & North Star 統合 | `docs/design/north_star_master/00..05.md` へ一本化。Phase 0–1 完了・`P2-GATE` 案 1 ($0 現行 SFT 維持) 利用者承認済 (2026-12-31) → `P2-03`/`P3-01..02`/Phase 4 実行中 | [design/north_star_master/00_overview.md](design/north_star_master/00_overview.md) |
 
 > **2026-12-31 クローズ済 (Phase 0-13b, 14 件)**: 精度目標確定 (`north_star_kpi_rules.md` へ一本化)、全体構造再設計・機能整理の残件・s27 教師計画・PIR 階層/ブリーフ/概念 LLM 判定・`geo_leadlag` 月次比較・埋め込み候補しきい値・`O3-ALERT-REPLAY`・`cnru_translate`・`thin_body_s`・`triage_value_probe`・§11 既存台帳掃除は、`north_star_master` (Phase 0–4) へ統合または superseded としてクローズ。

@@ -77,7 +77,7 @@ def test_mismatch_when_trained_model_differs_from_current_s(tmp_path: Path) -> N
 
 
 def test_unrecorded_when_model_keeps_no_trained_field(tmp_path: Path) -> None:
-    _write(tmp_path, "relation_model.json", {"feature_names": ["kinds_known"]})
+    _write(tmp_path, "detect_model.json", {"feature_names": ["axis_scope=a"]})
     [m] = find_misaligned(derive_dependencies(tmp_path), "s-new")
     assert m.reason == "unrecorded"
 

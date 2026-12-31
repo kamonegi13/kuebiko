@@ -25,6 +25,8 @@ SEED = 20261127
 COST_FALSE_MERGE = 2.0
 COST_MISS = 1.0
 N_BASE = 31  # FEATURE_NAMES (23) + EXTRA_NAMES (8)
+#: P2-03: features.jsonl の 0..30 のうち event_kind 4 列 (19..22) を除く 27 列
+NON_KIND_BASE_INDICES = tuple(i for i in range(N_BASE) if i not in (19, 20, 21, 22))
 CHOICES = ("同一", "系統", "包含", "別")
 
 
@@ -40,7 +42,8 @@ def _rows(base: Path, probes: Path) -> tuple[list[dict], dict[str, dict]]:
 
 def _x(r: dict, p: dict) -> list[float]:
     d = p.get("v3") or {}
-    return list(r["x"][:N_BASE]) + [float(d.get(c, 0.5)) for c in CHOICES]
+    raw = r["x"]
+    return [float(raw[i]) for i in NON_KIND_BASE_INDICES] + [float(d.get(c, 0.5)) for c in CHOICES]
 
 
 def tau_by_cost(oof, y) -> tuple[float, float]:  # type: ignore[no-untyped-def]
@@ -62,7 +65,7 @@ def main() -> None:
     ap.add_argument("--base", type=Path, required=True)
     ap.add_argument("--probes", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--kinds-model", required=True)
+    ap.add_argument("--kinds-model", default=None)
     a = ap.parse_args()
 
     import numpy as np
@@ -120,9 +123,10 @@ def main() -> None:
         "question_version": QUESTION_VERSION_V3,
         "probe_format": PROBE_FORMAT_V3,
         "probe_model": sorted(models)[0] if len(models) == 1 else ",".join(sorted(models)),
-        "kinds_model": a.kinds_model,
         "trees": export_trees(model.estimators_),
     }
+    if a.kinds_model:
+        payload["kinds_model"] = a.kinds_model
     a.out.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
     print(
         f"学習 {len(y)} 組 (same {int(y.sum())}) τ {tau:.4f} (代償 {cost:g}) 交差検証の適合 {payload['cv_precision_at_tau']:.3f}"

@@ -44,10 +44,8 @@ S_DERIVED_STEPS: Final[frozenset[str]] = frozenset(
 #: 学び直しの対象 (S の切替で学び直す ML)。それ以外は ``NOT_RETRAINED`` に理由つきで置く
 RETRAIN_TARGETS: Final[tuple[str, ...]] = (
     "detect_model.json",
-    "deep_dive_model.json",
     "severity_s3_model.json",
     "pair_model.json",
-    "relation_model.json",
     "geo_rescue_model.json",
     "geo_rescue_model_gemma4.json",
     "pair_judge_v3.json",
@@ -56,6 +54,8 @@ RETRAIN_TARGETS: Final[tuple[str, ...]] = (
 #: 対象外の ML と理由 (S 由来の特徴を持たないか、持っても別の経路で扱う)
 NOT_RETRAINED: Final[Mapping[str, str]] = {
     "assign_model.json": "S 由来は synthesis_detect (s23i 固定) の弱い特徴のみ。S では動かない",
+    "deep_dive_model.json": "P2-03 で event_kind 6 列を削除し S 強依存ゼロ (2026-12-31)",
+    "relation_model.json": "P2-03 で event_kind 2 列を削除し S 強依存ゼロ (2026-12-31)",
 }
 
 
@@ -75,28 +75,16 @@ RETRAIN_PLAN: Final[tuple[RetrainStep, ...]] = (
     RetrainStep(
         "detect_model.json",
         "scripts/train_detect_ml.py",
-        ("severity_axes", "event_kind"),
+        ("severity_axes",),
         "AUC が現行より有意に悪くない (補正 t の 95% 区間の下限 > -0.01、P(悪い) < 0.2) かつ "
         "審判済みの「新だけ」の開設 >= 「現行だけ」(D1 §4)",
     ),
     RetrainStep(
         "severity_s3_model.json",
         "scripts/train_severity_s3_model.py",
-        ("severity_axes", "event_kind"),
+        ("severity_axes",),
         "分割外の AUC・適合・回収が現行 (AUC 0.916・適合 0.69・回収 0.83、閾値 0.50) を下回らない "
         "(CLAUDE.md §7 10-28 の行)",
-    ),
-    RetrainStep(
-        "deep_dive_model.json",
-        "scripts/train_deep_dive_ml.py",
-        ("event_kind",),
-        "held-out 窓の相関が現行 (0.33) を下回らない",
-    ),
-    RetrainStep(
-        "relation_model.json",
-        "scripts/train_relation_model.py",
-        ("event_kind",),
-        "正解集の適合率が --min-precision (0.8) 以上で、現行の同じ閾値での回収を下回らない",
     ),
     RetrainStep(
         "pair_model.json",
@@ -124,7 +112,7 @@ RETRAIN_PLAN: Final[tuple[RetrainStep, ...]] = (
     RetrainStep(
         "pair_judge_v3.json",
         "scripts/train_pair_judge_v3.py",
-        ("pair_judge", "event_kind"),
+        ("pair_judge",),
         "問い v3 (Gemma 4) の確率を新しい S で取り直し、同じ 884 組・同じ交差検証で"
         " 同一 ⇔ 系統・包含の AUC が現行 (11-28 の初版: 0.900・0.939) を下回らない"
         " (docs/replay_prereg/pair_question_v3.md)。shadow のみの間はログの model_match で照合",

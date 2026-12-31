@@ -73,7 +73,6 @@ def feature_names(items: list[dict[str, Any]]) -> list[str]:
         *[f"{sc.PROBE_PREFIX}{q}" for q in sc.QUESTION_IDS],
         *vocab("category", sc.CATEGORY_PREFIX),
         *vocab("article_type", sc.TYPE_PREFIX),
-        *vocab("event_kind", sc.KIND_PREFIX),
         *sc.NUMERIC_FEATURES,
     ]
 

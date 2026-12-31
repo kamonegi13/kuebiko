@@ -59,20 +59,17 @@ EXCLUDED: Final[frozenset[str]] = frozenset(
         "assign_model.json",
         "deep_dive_model.json",
         "probe_thresholds.json",
+        "relation_model.json",
     }
 )
 
 #: 照合する成果物とキー・対応 step の一覧 (SSoT)
 ARTIFACT_SPECS: Final[tuple[ArtifactSpec, ...]] = (
     ArtifactSpec("detect_model.json", "axes_model", Step.SEVERITY_AXES),
-    ArtifactSpec("detect_model.json", "kinds_model", Step.EVENT_KIND),
-    ArtifactSpec("relation_model.json", "kinds_model", Step.EVENT_KIND),
-    # severity_s3 は停止中の経路のため kinds_model のみ照合 (models.md M10)
-    ArtifactSpec("severity_s3_model.json", "kinds_model", Step.EVENT_KIND),
+    ArtifactSpec("severity_s3_model.json", "probe_model", Step.SEVERITY_AXES),
     ArtifactSpec("pair_model.json", "trained_llm_models", Step.PAIR_JUDGE),
     ArtifactSpec("pair_model.json", "kinds_model", Step.EVENT_KIND),
     ArtifactSpec("pair_judge_v3.json", "probe_model", Step.PAIR_JUDGE),
-    ArtifactSpec("pair_judge_v3.json", "kinds_model", Step.EVENT_KIND),
     ArtifactSpec("geo_rescue_model_gemma4.json", "probe_model", Step.GEO_RESCUE_JUDGE),
     ArtifactSpec("geo_rescue_model_gemma4.json", "embedding_model", None),
     ArtifactSpec("geo_rescue_model.json", "probe_model", Step.GEO_RESCUE_JUDGE),
@@ -81,8 +78,6 @@ ARTIFACT_SPECS: Final[tuple[ArtifactSpec, ...]] = (
 
 #: 期限付きで不一致を許可する成果物 (停止中 / 戻し先 / 次回切替待ち)。期限超過後は未許可扱いになる
 ALLOWED: Final[dict[tuple[str, str], date]] = {
-    # 2026-12-28 s27det28c 再学習が recall 0.7670 (< 0.85) で不合格のため現行維持 (次回 S 切替待ち)
-    ("pair_judge_v3.json", "kinds_model"): date(2027, 1, 31),
     ("geo_rescue_model.json", "probe_model"): date(2027, 2, 28),
 }
 

@@ -161,9 +161,7 @@ def test_resolve_kinds_model_prefers_explicit_and_skips_db_path(tmp_path: Path) 
     ("name", "feature", "field"),
     [
         ("detect_model.json", "kind=breach", "kinds_model"),
-        ("deep_dive_model.json", "kind=breach", "kinds_model"),
         ("severity_s3_model.json", "kind=breach", "kinds_model"),
-        ("relation_model.json", "kinds_known", "kinds_model"),
         ("pair_model.json", "kind_same", "kinds_model"),
     ],
 )

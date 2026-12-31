@@ -27,8 +27,6 @@ _CHUNK = 800
 FEATURE_NAMES: tuple[str, ...] = (
     "centroid_cos",
     "gap_days",
-    "kinds_disjoint",
-    "kinds_known",
     *(f"mindf_{a}" for a in _SHARED),
     *(f"n_{a}" for a in _SHARED),
     "overlap",
@@ -60,8 +58,6 @@ def relation_feature_vector(
     f["overlap"] = float(b.first <= a.last)
     f["roundup_one"] = float(a.roundup != b.roundup)
     f["roundup_both"] = float(a.roundup and b.roundup)
-    f["kinds_known"] = float(bool(a.kinds and b.kinds))
-    f["kinds_disjoint"] = float(bool(a.kinds and b.kinds and not (a.kinds & b.kinds)))
     f["same_sector"] = float(bool(a.sectors & b.sectors))
     f["same_country"] = float(bool(a.countries & b.countries))
     f["subject_conflict"] = float(bool(a.subjects and b.subjects and not (a.subjects & b.subjects)))

@@ -26,11 +26,9 @@ def test_vector_length_matches_feature_names() -> None:
     assert len(feature_vector(_a())) == len(FEATURE_NAMES)
 
 
-def test_kind_one_hot_and_unknown_kind_falls_back_to_other() -> None:
-    v = dict(zip(FEATURE_NAMES, feature_vector(_a(kind="exploitation")), strict=True))
-    assert v["kind=exploitation"] == 1.0 and v["kind=breach"] == 0.0
-    v2 = dict(zip(FEATURE_NAMES, feature_vector(_a(kind="???")), strict=True))
-    assert v2["kind=other"] == 1.0
+def test_event_kind_features_are_decoupled() -> None:
+    """P2-03: detect / deep_dive 特徴量から event_kind one-hot (6 列) を永久削除済。"""
+    assert not any(n.startswith("kind=") for n in FEATURE_NAMES)
 
 
 def test_followup_and_in_progress_markers_are_counted() -> None:

@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from src.cti.japan_relevance import is_japan_targeted_row
 from src.cti.severity_axes import AXIS_FEATURE_NAMES, axis_feature_vector
 from src.cti.vocab_sets import ADVERSARY_NATION_ORDER
-from src.eventnews.event_kind import KINDS
 
 CATEGORIES: tuple[str, ...] = (
     "advisory",
@@ -114,7 +113,6 @@ def _one_hot(value: str, vocab: tuple[str, ...]) -> list[float]:
 #: 深掘り ML が黙って外れる。深掘りを軸つきで作り直すまではこちらを使わせる。
 BASE_FEATURE_NAMES: tuple[str, ...] = (
     ("importance",)
-    + tuple(f"kind={k}" for k in KINDS)
     + tuple(f"category={c}" for c in CATEGORIES)
     + tuple(f"tier={t}" for t in TIERS)
     + tuple(f"n_{e}" for e in ENTITY_TYPES)
@@ -154,7 +152,6 @@ def base_feature_vector(a: DetectArticle) -> list[float]:
     known_actor = [1.0 if a.entity_counts.get(KNOWN_ACTOR_KEY, 0) else 0.0]
     vec = (
         [IMPORTANCE_ORD.get(a.importance, 0.0)]
-        + _one_hot(a.kind if a.kind in KINDS else "other", KINDS)
         + _one_hot(a.category, CATEGORIES)
         + _one_hot(_ML_TIER_ALIAS.get(a.tier, a.tier), TIERS)
         + counts

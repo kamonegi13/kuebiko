@@ -29,7 +29,12 @@ _log = get_logger(__name__)
 DEFAULT_MODEL_PATH = Path("config/models/pair_judge_v3.json")
 #: 問いは v3 の 1 問だけ (事前登録 pair_question_v3 §4: 今の問いを足した R1 と比べて 3 つの対の AUC がどれも − 0.005 以内)
 PROBE_NAMES_V3: tuple[str, ...] = tuple(f"p_v3_{c}" for c in DEF_CHOICES)
-FEATURE_NAMES_V3: tuple[str, ...] = tuple(FEATURE_NAMES) + EXTRA_NAMES + PROBE_NAMES_V3
+#: P2-03: pair_features のうち event_kind 由来 4 列 (kind_*) を除いた 19 列 (S 疎結合化)
+_NON_KIND_PAIR_INDICES: tuple[int, ...] = tuple(
+    i for i, n in enumerate(FEATURE_NAMES) if not n.startswith("kind_")
+)
+_BASE_V3_NAMES: tuple[str, ...] = tuple(FEATURE_NAMES[i] for i in _NON_KIND_PAIR_INDICES)
+FEATURE_NAMES_V3: tuple[str, ...] = _BASE_V3_NAMES + EXTRA_NAMES + PROBE_NAMES_V3
 
 
 @dataclass(frozen=True)
@@ -48,7 +53,8 @@ def feature_vector_v3(a: ArticleSide, b: ArticleSide, probe: ProbeV3 | None) -> 
     """``FEATURE_NAMES_V3`` の順。学習と本番で共有する。"""
     left = pair_shadow.build_side(a.member, a.vector, a.summary_vector, a.kind or "other")
     right = pair_shadow.build_side(b.member, b.vector, b.summary_vector, b.kind or "other")
-    return list(pair_features(left, right)) + _extra(a, b) + _probe_cols(probe)
+    pf = pair_features(left, right)
+    return [pf[i] for i in _NON_KIND_PAIR_INDICES] + _extra(a, b) + _probe_cols(probe)
 
 
 @dataclass(frozen=True)
