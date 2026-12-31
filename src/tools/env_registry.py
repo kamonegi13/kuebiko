@@ -8,6 +8,7 @@ from typing import Final
 FLAG_NAMES: Final[frozenset[str]] = frozenset(
     {
         "ACH_COUNT_INVARIANT",
+        "ALERT_DEMOTION_V2",
         "ALLOWED_HOSTS",
         "ARTICLE_CONCURRENCY",
         "ASSISTANT_ANSWER_CHECK",

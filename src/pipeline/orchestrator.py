@@ -1297,9 +1297,8 @@ async def run_pipeline(
                 skipped_for_mark_read.append(art_id)
             continue
 
-        # R1b (2026-10-11、利用者決定 10-11): 当局の法執行発表 (摘発/無力化/起訴/押収/逮捕/制裁指定)
-        # は alert にしない。一般投稿直前 dedup を通過した後、web-only/STIX/投稿より前に判定する。
-        if channel == ALERT_CHANNEL:
+        # R1b + Step A4 (H2): alert と japan_watch のみ対象 (vuln には被害確認度を当てない)
+        if channel in (ALERT_CHANNEL, "japan_watch"):
             _demotion_article = articles_by_id.get(art_id)
             demotion = await maybe_demote_alert(
                 msg,
@@ -1315,30 +1314,34 @@ async def run_pipeline(
                 embedding=semantic_embeddings.get(art_id),
                 config=config,
                 dedup_repo=dedup_repo,
+                channel=channel,
             )
             if demotion is not None:
                 _log.info(
                     "alert_channel_demoted",
                     article_id=art_id,
+                    from_channel=channel,
+                    to_channel=demotion.target_channel,
                     reason=demotion.reason,
                 )
                 old_channel = channel
-                channel = DEMOTED_CHANNEL
+                channel = demotion.target_channel or DEMOTED_CHANNEL
                 publisher = publishers.get(channel)
                 if publisher is None and channel in channel_fallbacks:
                     channel = channel_fallbacks[channel]
                     publisher = publishers.get(channel)
-                msg = msg.model_copy(
-                    update={
-                        "metadata": {
-                            **msg.metadata,
-                            "target_channel": channel,
-                            "routing_reason": f"alert_demoted:{demotion.reason}",
-                            "routing_rule_id": "R1b.alert_demoted",
-                            "_alert_demoted_from": old_channel,
-                        }
+                updates: dict[str, object] = {
+                    "metadata": {
+                        **msg.metadata,
+                        "target_channel": channel,
+                        "routing_reason": f"alert_demoted:{demotion.reason}",
+                        "routing_rule_id": "R1b.alert_demoted",
+                        "_alert_demoted_from": old_channel,
                     }
-                )
+                }
+                if demotion.prefixed_title:
+                    updates["title"] = demotion.prefixed_title
+                msg = msg.model_copy(update=updates)
                 # outcome["msg"] は _persist_article_outcomes が routing_reason/
                 # routing_rule_id/dedup_key を読む参照元 (id(msg) キー経由ではなく
                 # 値で持つ) なので、降格後の msg に付け替えないと DB に旧 metadata

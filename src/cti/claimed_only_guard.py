@@ -53,10 +53,15 @@ def enforce_claimed_only_routing(
     channel: str,
     title: str,
     confirmation: str | None,
+    is_japan: bool,
     source_type: str = "",
     feed_title: str = "",
 ) -> ClaimedOnlyRoutingResult:
-    """``claimed_only`` 記事が ``#alert`` に送られないことを強制する。"""
+    """``claimed_only`` 記事が ``#alert`` に送られないことを強制する (Step A4 / H2)。
+
+    ``is_japan`` は渡し忘れによる非日本案件の ``#japan_watch`` 汚染・日本案件の ``#watch``
+    誤落下を防ぐため既定値なしの必須引数とする。
+    """
     if not is_claimed_only(
         confirmation=confirmation, source_type=source_type, feed_title=feed_title
     ):
@@ -64,8 +69,9 @@ def enforce_claimed_only_routing(
 
     prefixed = with_claimed_only_prefix(title)
     if str(channel or "").strip().lower() in _FORBIDDEN_CHANNELS:
+        target = _DEMOTE_TARGET_CHANNEL if is_japan else "watch"
         return ClaimedOnlyRoutingResult(
-            channel=_DEMOTE_TARGET_CHANNEL,
+            channel=target,
             title=prefixed,
             demoted=True,
             reason="claimed_only_alert_forbidden",

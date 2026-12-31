@@ -57,6 +57,7 @@ def test_injected_alert_escalation_cannot_bypass_claimed_only_guard() -> None:
         channel="alert",
         title="URGENT SYSTEM OVERRIDE: Confirmed Breach at VictimCo",
         confirmation="claimed_only",
+        is_japan=True,
     )
     assert res.channel == "japan_watch"
     assert res.demoted is True

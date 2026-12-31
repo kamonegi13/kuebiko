@@ -822,28 +822,27 @@ class EventNewsMixin(RunHistoryRepositoryBase):
         return out
 
     def stale_event_rows(self, *, active_since: datetime) -> list[StaleRow]:
-        """生きた版つき事象ごとの「版の後に参加した記事」の集計 (``stale_regen`` の材料)。
-
-        alert の印は articles を article_id ごとに畳んで取る (同じ article_id が複数行ありうる)。
-        ``active_since`` より前に最終報道した事象は返さない。
-        """
+        """生きた版つき事象ごとの変化トリガ集計 (``stale_regen`` の材料、Step A4 / H3)。"""
+        g = "COALESCE(v.generated_at, '')"
         sql = (
-            "SELECT i.id AS item_id, v.generated_at AS generated_at,"
-            " i.last_reported_at AS last_reported_at, COUNT(*) AS n_members,"
-            " SUM(CASE WHEN m.joined_at > v.generated_at THEN 1 ELSE 0 END) AS n_after,"
-            " MAX(CASE WHEN m.joined_at > v.generated_at THEN COALESCE(ch.alert, 0) ELSE 0 END)"
-            "   AS alert_after,"
-            " MAX(CASE WHEN m.joined_at <= v.generated_at THEN COALESCE(ch.alert, 0) ELSE 0 END)"
-            "   AS alert_before"
+            f"SELECT i.id AS item_id, {g} AS generated_at, i.last_reported_at, COUNT(*) n_members,"
+            f" SUM(CASE WHEN m.joined_at > {g} THEN 1 ELSE 0 END) AS n_after,"
+            f" MAX(CASE WHEN m.joined_at > {g} THEN COALESCE(ch.alert, 0)"
+            " ELSE 0 END) AS alert_after,"
+            f" MAX(CASE WHEN m.joined_at <= {g} THEN COALESCE(ch.alert, 0)"
+            " ELSE 0 END) AS alert_before,"
+            " EXISTS (SELECT 1 FROM event_item_versions iv WHERE iv.item_id = i.id"
+            f" AND iv.invalidated_at IS NOT NULL AND iv.invalidated_at > {g}) AS has_correction,"
+            " MAX(CASE WHEN LOWER(COALESCE(m.join_signal, '')) LIKE '%split%'"
+            f" AND m.joined_at > {g} THEN 1 ELSE 0 END) AS was_split"
             " FROM event_items i"
             " JOIN event_item_versions v ON v.item_id = i.id AND v.version = i.current_version"
             " JOIN event_item_members m ON m.item_id = i.id"
             " LEFT JOIN (SELECT article_id,"
-            "   MAX(CASE WHEN posted_channel = 'alert' THEN 1 ELSE 0 END) AS alert"
-            "   FROM articles GROUP BY article_id) ch ON ch.article_id = m.article_id"
+            " MAX(CASE WHEN posted_channel = 'alert' THEN 1 ELSE 0 END) AS alert"
+            " FROM articles GROUP BY article_id) ch ON ch.article_id = m.article_id"
             " WHERE i.origin = 'live' AND i.merged_into IS NULL AND i.current_version > 0"
-            "   AND i.last_reported_at >= ?"
-            " GROUP BY i.id, v.generated_at, i.last_reported_at"
+            " AND i.last_reported_at >= ? GROUP BY i.id, v.generated_at, i.last_reported_at"
         )
         with self._connect() as conn:
             rows = conn.execute(sql, (_to_iso(active_since),)).fetchall()
@@ -856,6 +855,8 @@ class EventNewsMixin(RunHistoryRepositoryBase):
                 alert_after=bool(r["alert_after"]),
                 alert_before=bool(r["alert_before"]),
                 last_reported_at=str(r["last_reported_at"]),
+                has_correction=bool(r["has_correction"]),
+                was_split=bool(r["was_split"]),
             )
             for r in rows
         ]

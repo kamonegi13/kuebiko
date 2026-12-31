@@ -74,7 +74,10 @@ class TestMaybeDemoteAlert:
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_claimed_only_is_demoted_from_alert(self, repo: RunHistoryRepository) -> None:
+    async def test_claimed_only_is_demoted_from_alert(
+        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("ALERT_DEMOTION_V2", "1")
         msg = _make_msg(title="ランサムウェア集団が被害を主張").model_copy(
             update={"metadata": {"severity_axes": {"confirmation": "claimed_only"}}}
         )
@@ -84,10 +87,11 @@ class TestMaybeDemoteAlert:
 
     @pytest.mark.asyncio
     async def test_same_event_cooldown_demotes_duplicate_without_material_change(
-        self, repo: RunHistoryRepository
+        self, repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from src.storage.run_history import ArticleRecord, RunRecord
 
+        monkeypatch.setenv("ALERT_DEMOTION_V2", "1")
         now = _now()
         run_id = repo.start_run(
             RunRecord(started_at=now, pipeline="test", dry_run=False, triggered_by="manual")

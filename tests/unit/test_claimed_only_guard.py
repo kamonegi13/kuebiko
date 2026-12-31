@@ -10,16 +10,28 @@ from src.cti.claimed_only_guard import (
 )
 
 
-def test_claimed_only_forbidden_on_alert_and_demoted_to_japan_watch() -> None:
-    res = enforce_claimed_only_routing(
+def test_claimed_only_forbidden_on_alert_and_demoted_by_japan_flag() -> None:
+    res_jp = enforce_claimed_only_routing(
         channel="alert",
         title="LockBit: Example Corp (JP)",
         confirmation="claimed_only",
+        is_japan=True,
     )
-    assert res.demoted is True
-    assert res.channel == "japan_watch"
-    assert res.title.startswith(CLAIMED_ONLY_PREFIX)
-    assert res.reason == "claimed_only_alert_forbidden"
+    assert res_jp.demoted is True
+    assert res_jp.channel == "japan_watch"
+    assert res_jp.title.startswith(CLAIMED_ONLY_PREFIX)
+    assert res_jp.reason == "claimed_only_alert_forbidden"
+
+    # H2: 非日本案件は japan_watch を汚染せず watch へ降格する
+    res_non_jp = enforce_claimed_only_routing(
+        channel="alert",
+        title="LockBit: Foreign Corp (US)",
+        confirmation="claimed_only",
+        is_japan=False,
+    )
+    assert res_non_jp.demoted is True
+    assert res_non_jp.channel == "watch"
+    assert res_non_jp.title.startswith(CLAIMED_ONLY_PREFIX)
 
 
 def test_ransomware_live_feed_treated_as_claimed_only() -> None:
@@ -28,6 +40,7 @@ def test_ransomware_live_feed_treated_as_claimed_only() -> None:
         channel="alert",
         title="Akira: Sample K.K. (JP)",
         confirmation="",
+        is_japan=True,
         feed_title="ransomware.live",
     )
     assert res.channel == "japan_watch"
@@ -39,6 +52,7 @@ def test_confirmed_article_passes_to_alert_without_prefix() -> None:
         channel="alert",
         title="A 社でシステム停止を確認",
         confirmation="confirmed",
+        is_japan=True,
         feed_title="ITmedia",
     )
     assert res.demoted is False

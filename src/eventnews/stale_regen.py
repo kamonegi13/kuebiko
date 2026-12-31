@@ -100,10 +100,14 @@ def stale_reasons(row: StaleRow, *, min_new: int = STALE_MIN_NEW_MEMBERS) -> tup
 def should_skip_solo_non_lane_prose(
     *,
     n_members: int,
-    lanes: tuple[str, ...] | list[str] = (),
+    lanes: tuple[str, ...] | list[str] | None = (),
 ) -> bool:
-    """P1-16: 単独記事かつレーン A/B 非該当 (低重要度) の事象散文生成をスキップするか判定する。"""
-    if n_members > 1:
+    """P1-16 / Step A4: 単独記事かつレーン A/B 非該当の散文生成スキップ判定。
+
+    ``lanes is None`` (``lanes_json IS NULL`` の未分類過去記事) は fail-open (スキップしない)
+    として重要単発記事の取りこぼしを防ぐ。
+    """
+    if n_members > 1 or lanes is None:
         return False
     return not any(str(ln).startswith(("A", "B")) for ln in lanes)
 
