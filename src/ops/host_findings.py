@@ -206,7 +206,16 @@ def _append_rehearsal_findings(
             )
         )
 
-    if ok_ts > 0 and (now_epoch - ok_ts) > REHEARSAL_STALE_SECONDS:
+    if ok_ts == 0 and fail_ts == 0 and backups_dir.is_dir():
+        out.append(
+            Finding(
+                key="backup.rehearsal_stale",
+                severity="warn",
+                title="DB 復元訓練の成功記録 (rehearsal_ok.json) が見つかりません",
+                detail={"missing": True},
+            )
+        )
+    elif ok_ts > 0 and (now_epoch - ok_ts) > REHEARSAL_STALE_SECONDS:
         age_days = (now_epoch - ok_ts) // 86400
         out.append(
             Finding(

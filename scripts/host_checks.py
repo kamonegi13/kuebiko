@@ -48,6 +48,9 @@ CHECK_SPEC: Tuple[Tuple[str, int, bool], ...] = (
     ("container_app", 3, True),
     ("container_readonly", 3, True),
     ("container_postgres", 2, True),
+    ("container_backup", 3, True),
+    ("container_tunnel", 3, False),
+    ("container_claude_bridge", 3, False),
     ("app_http", 3, True),
     ("webhooks", 1, True),
     ("collect_age", 2, True),
@@ -61,7 +64,7 @@ CHECK_SPEC: Tuple[Tuple[str, int, bool], ...] = (
 )
 
 _CONTAINER_SUPPRESSED_BY_MARKER = frozenset(
-    {"container_app", "container_readonly", "app_http", "collect_age"}
+    {"container_app", "container_readonly", "container_backup", "app_http", "collect_age"}
 )
 
 
@@ -258,9 +261,17 @@ def _check_backup(repo: Path, now_epoch: int) -> Tuple[str, str]:
     return "ok", f"latest dump {age_h:.1f}h old"
 
 
-def _check_offsite(repo: Path, now_epoch: int) -> Tuple[str, str]:
+def _check_offsite(
+    repo: Path, now_epoch: int, env_map: Optional[Dict[str, str]] = None
+) -> Tuple[str, str]:
+    req_raw = (env_map or {}).get("OFFSITE_BACKUP_REQUIRED", "").strip().lower()
+    if req_raw in ("0", "false", "no", "off"):
+        return "ok", "offsite_disabled"
     ok_p = repo / "data" / "offsite_backup_ok.json"
+    conf_p = repo / "data" / "offsite.conf"
     if not ok_p.is_file():
+        if not conf_p.is_file() and req_raw != "1":
+            return "ok", "offsite_not_configured"
         return "fail", "offsite_backup_ok.json missing"
     try:
         ts = int(json.loads(ok_p.read_text(encoding="utf-8")).get("ts_epoch", 0))
@@ -447,11 +458,14 @@ def run_checks(
     docker_ok = rc_dock == 0
     raw_results["docker"] = ("ok", "ok") if docker_ok else ("fail", f"rc={rc_dock} {err_dock}".strip())
 
-    # 2-4. containers
+    # 2-4b. containers
     for cname, key in (
         ("kuebiko", "container_app"),
         ("readonly", "container_readonly"),
         ("postgres", "container_postgres"),
+        ("backup", "container_backup"),
+        ("tunnel", "container_tunnel"),
+        ("claude-bridge", "container_claude_bridge"),
     ):
         if not docker_ok:
             raw_results[key] = ("unknown", "docker_down")
@@ -550,7 +564,7 @@ def run_checks(
     # 9-13. disk, backup, offsite, deploy_stamp, checkout
     raw_results["disk"] = _check_disk(repo)
     raw_results["backup"] = _check_backup(repo, now)
-    raw_results["offsite"] = _check_offsite(repo, now)
+    raw_results["offsite"] = _check_offsite(repo, now, env_map)
     raw_results["deploy_stamp"] = _check_deploy_stamp(repo, now)
     raw_results["checkout"] = _check_checkout(repo)
 

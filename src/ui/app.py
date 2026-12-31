@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -1107,8 +1107,11 @@ def create_app() -> FastAPI:
         @app.get("/app")
         @app.get("/app/")
         @app.get("/app/{path:path}")
-        async def react_spa_fallback(request: Request, path: str = "") -> HTMLResponse:
-            _ = path
+        async def react_spa_fallback(request: Request, path: str = "") -> Response:
+            # Step B4 (3C): デプロイ直後の旧ハッシュ chunk (/app/assets/*) が欠如した際に
+            # index.html (MIME text/html) を返すと白画面になるため HTTP 404 を明示返却する。
+            if path == "assets" or path.startswith("assets/"):
+                return Response(status_code=404)
             # index.html は必ず再検証させる (2026-07-29): Cache-Control 無しだとブラウザが
             # ヒューリスティックキャッシュで古い index.html を保持し、デプロイで bundle 名が
             # 変わっても古い (消えた) /app/assets/*.js を参照して 404 → 画面が開けなくなる。

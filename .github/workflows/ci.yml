@@ -20,6 +20,7 @@ jobs:
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.12"
+          enable-cache: true
 
       - name: Install dependencies
         run: uv sync --frozen
@@ -34,7 +35,9 @@ jobs:
         run: uv run mypy src/ tests/
 
       - name: Unit tests
-        run: uv run pytest tests/unit -q
+        env:
+          KUEBIKO_PG_TESTS: "0"
+        run: uv run pytest tests/unit -n auto --dist loadscope -q
 
   frontend:
     runs-on: ubuntu-latest

@@ -6,12 +6,17 @@
 // - GeoTrendWidget   : 日次件数推移 (ページ下部と同じ TrendChart、国別/セクター別・折れ線/積み上げ)。
 // いずれもドリルで本機能 (/app/intel/pmesii, /app/map) へ。
 
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api/client";
 import { fetchCyberMap, fetchTrend } from "../../../api/geo";
-import { LeafletThreatMap } from "../../../components/geo/LeafletThreatMap";
 import { TrendChart } from "../../../components/geo/TrendChart";
+
+const LeafletThreatMap = lazy(() =>
+  import("../../../components/geo/LeafletThreatMap").then((m) => ({
+    default: m.LeafletThreatMap,
+  })),
+);
 import { SectorMiniBar, ConfidenceDot, LedgerTag } from "../../../components/geo/RankingParts";
 import { CountryNewsPanel } from "../../../components/geo/CountryNewsPanel";
 import { useMapKnobs } from "../../../components/geo/mapKnobs";
@@ -104,16 +109,18 @@ export function MiniMapWidget({ config }: WidgetProps = {}) {
         // view は専用キーで保存 (full map と独立に good な view を保持)。
         <div className="relative isolate h-full min-h-[240px] overflow-hidden rounded-md border border-border-subtle">
           <div className="absolute inset-0">
-          <LeafletThreatMap
-            data={data}
-            selectedSector={k.selectedSector}
-            selectedIntent={k.selectedIntent}
-            colorBy={k.colorBy}
-            layer={k.layer}
-            highlightIso={selectedIso}
-            persistViewKey="cti.map.mini.view"
-            onCountryClick={(iso) => selectIso(iso)}
-          />
+          <Suspense fallback={<Loading />}>
+            <LeafletThreatMap
+              data={data}
+              selectedSector={k.selectedSector}
+              selectedIntent={k.selectedIntent}
+              colorBy={k.colorBy}
+              layer={k.layer}
+              highlightIso={selectedIso}
+              persistViewKey="cti.map.mini.view"
+              onCountryClick={(iso) => selectIso(iso)}
+            />
+          </Suspense>
           </div>
           {/* 選択国の記事一覧 (右上オーバーレイ)。isolate の内側に置くので Leaflet の
               z-index と競合しない。geo_ranking widget が同じ選択を映す場合もこちらは

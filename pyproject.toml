@@ -59,6 +59,7 @@ dev = [
     "types-PyYAML>=6.0",
     "lxml-stubs>=0.5.1",
     "stix2-validator>=3.3.1",
+    "pytest-xdist>=3.6,<4.0",
 ]
 
 [tool.uv]
@@ -146,6 +147,7 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
+    "unit: 高速な単体テスト (外部通信・DB 隔離)",
     "integration: live Ollama/RSS/Discord/IMAP に接続するテスト (CI では除外可)",
     "e2e: full pipeline スモーク (要 Ollama 稼働)",
     "pg: needs a docker postgres",

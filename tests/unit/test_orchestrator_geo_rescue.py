@@ -31,6 +31,7 @@ async def test_run_does_not_record_shadow_rows(monkeypatch: pytest.MonkeyPatch) 
     source = AsyncMock()
     source.fetch = AsyncMock(return_value=[article])
     source.mark_as_read = AsyncMock(return_value=0)
+    source.last_fetch_health = lambda: []
 
     extractor = AsyncMock()
     extractor.extract = AsyncMock(

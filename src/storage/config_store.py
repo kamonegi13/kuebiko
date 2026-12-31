@@ -298,3 +298,28 @@ def compact_config_versions(
         return len(delete_ids)
     finally:
         conn.close()
+
+
+def compact_all_config_versions(
+    *,
+    keep_latest: int = 20,
+    dry_run: bool = False,
+    db_path: Path | None = None,
+) -> dict[str, int]:
+    """全 config_key の中間版履歴を圧縮し、key ごとの削除件数を返す (Step B4 / 3A)。"""
+    conn = _open(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT config_key FROM app_config_versions ORDER BY config_key"
+        ).fetchall()
+        keys = [str(r["config_key"]) for r in rows]
+    finally:
+        conn.close()
+    out: dict[str, int] = {}
+    for k in keys:
+        deleted = compact_config_versions(
+            k, keep_latest=keep_latest, dry_run=dry_run, db_path=db_path
+        )
+        if deleted > 0:
+            out[k] = deleted
+    return out

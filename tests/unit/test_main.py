@@ -156,6 +156,7 @@ def _post_mock(pub: DiscordPublisher) -> AsyncMock:
 def _build_source(articles: list[Article], side_effect: object | None = None) -> AsyncMock:
     """Phase 2: ArticleSource を AsyncMock で代用 (fetch のみ実装)。"""
     source = AsyncMock()
+    source.last_fetch_health = lambda: []
     if side_effect is not None:
         source.fetch.side_effect = side_effect
     else:
@@ -1584,6 +1585,7 @@ class TestSystemNotification:
         # source.fetch が例外を上げる
         source = AsyncMock()
         source.fetch.side_effect = RuntimeError("network down")
+        source.last_fetch_health = lambda: []
         publishers = _build_publishers()
 
         monkeypatch_ops = AsyncMock(return_value=True)
@@ -1894,6 +1896,7 @@ class TestSystemNotificationColors:
     ) -> None:
         source = AsyncMock()
         source.fetch.side_effect = RuntimeError("network down")
+        source.last_fetch_health = lambda: []
         publishers = _build_publishers()
 
         monkeypatch_ops = AsyncMock(return_value=True)
@@ -3121,6 +3124,7 @@ class TestRunPipelineTimeBudget:
 
         source = AsyncMock()
         source.fetch.side_effect = _slow_fetch
+        source.last_fetch_health = lambda: []
         extractor = _build_extractor_with_results([_extraction_success()] * 3)
         llm = _build_llm_with_outputs([_summary_output()] * 3)
         publishers = _build_publishers()

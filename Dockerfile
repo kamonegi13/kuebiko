@@ -8,9 +8,8 @@
 # ---- Stage 0: frontend builder (React SPA) ----
 FROM node:22-alpine AS frontend-builder
 WORKDIR /frontend
-COPY frontend/package.json ./
-# Use npm install (no lock yet) — generate lock at first build
-RUN npm install --no-audit --no-fund --prefer-offline
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund --prefer-offline
 COPY config/contracts/ /config/contracts/
 COPY frontend/ ./
 RUN npm run build
@@ -45,8 +44,6 @@ FROM python:3.12-slim AS runtime
 # CJK を含むログのために locale を有効化 + Playwright が必要とする OS 共有ライブラリ
 RUN apt-get update && apt-get install -y --no-install-recommends \
         locales tini ca-certificates \
-        # Phase E/D auto-commit: Web UI から yaml 編集時の git operations 用
-        git \
         # Playwright Chromium が必要とする shared libraries
         libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 \
         libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 \

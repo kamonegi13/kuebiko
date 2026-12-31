@@ -111,8 +111,7 @@ def _record_registry_purge_findings(
 async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> JobOutcome:
     """日次 DB 衛生: custom purge + 台帳駆動バッチ purge 一式 (M10)。"""
     from src.ops.findings import RESOLVED_RETENTION_DAYS
-    from src.scheduler.job_registry import JOBS_KEY
-    from src.storage.config_store import compact_config_versions
+    from src.storage.config_store import compact_all_config_versions
     from src.storage.data_registry import load_data_registry
     from src.storage.registry_purge import purge_by_registry_detailed
     from src.storage.run_history import RunHistoryRepository
@@ -141,8 +140,8 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
             lambda: repo.expire_stale_ops_notices(now=now_maint),
         ),
         (
-            "compacted_job_schedules",
-            lambda: compact_config_versions(JOBS_KEY, keep_latest=50, db_path=repo.db_path),
+            "compacted_config_versions",
+            lambda: sum(compact_all_config_versions(keep_latest=20, db_path=repo.db_path).values()),
         ),
     ]
     if body_purge_days() > 0:

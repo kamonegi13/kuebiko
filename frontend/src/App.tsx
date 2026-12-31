@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { useFilters } from "./state/filters";
 import { AppShell } from "./components/AppShell";
-import { Shell } from "./components/Shell";
 import { QueryError } from "./components/QueryState";
 import { basisHref, goToIntel, nationHref } from "./utils/intelNav";
 import { resolveRoute, type IntelTab, type Route } from "./routes";
@@ -15,24 +14,40 @@ import { ArticleDetailPage } from "./pages/ArticleDetailPage";
 import { EventNewsPage } from "./pages/EventNewsPage";
 import { NotesPage } from "./pages/NotesPage";
 import { DailyBriefPage } from "./pages/DailyBriefPage";
-import { DeepDivePage } from "./pages/DeepDivePage";
 import { VulnerabilitiesPage } from "./pages/VulnerabilitiesPage";
 import { AssistantPage } from "./pages/AssistantPage";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage";
-import { ConfigPage } from "./pages/ConfigPage";
 import { JobsConsolePage } from "./pages/JobsConsolePage";
 import { PirEditPage } from "./pages/PirEditPage";
 import { FlowPage } from "./pages/FlowPage";
-import { MapPage } from "./pages/MapPage";
 import { JpCiBoardPage } from "./pages/JpCiBoardPage";
-import { ThreatSituationPage } from "./pages/ThreatSituationPage";
-import { ThreatsPage } from "./pages/ThreatsPage";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { useRuntimeFlags, shouldHideFullOnly } from "./hooks/useRuntimeFlags";
 import { isOutsideMirror } from "./components/nav";
 import { OutsideMirror } from "./components/OutsideMirror";
 import { ArticlePeekHost } from "./components/ArticlePeek";
 import { OpsLoginLanding } from "./components/OpsLoginLanding";
+import { ChunkErrorBoundary } from "./components/ChunkErrorBoundary";
+
+// Step B4 (3C): 地図・グラフ・設定など重い画面群のみ named-export 対応 React.lazy で分割
+const Shell = lazy(() => import("./components/Shell").then((m) => ({ default: m.Shell })));
+const DeepDivePage = lazy(() =>
+  import("./pages/DeepDivePage").then((m) => ({ default: m.DeepDivePage })),
+);
+const ConfigPage = lazy(() =>
+  import("./pages/ConfigPage").then((m) => ({ default: m.ConfigPage })),
+);
+const MapPage = lazy(() => import("./pages/MapPage").then((m) => ({ default: m.MapPage })));
+const ThreatSituationPage = lazy(() =>
+  import("./pages/ThreatSituationPage").then((m) => ({ default: m.ThreatSituationPage })),
+);
+const ThreatsPage = lazy(() =>
+  import("./pages/ThreatsPage").then((m) => ({ default: m.ThreatsPage })),
+);
+
+const LazyFallback = (
+  <div className="p-6 text-sm text-fg-muted">読み込み中…</div>
+);
 
 function parseRoute(): Route {
   const resolved = resolveRoute(
@@ -81,32 +96,36 @@ export default function App() {
     {/* 記事サイドピーク: /app/article/ リンクのクリックを捕捉して遷移なしでプレビュー */}
     <ArticlePeekHost />
     <AppShell pathname={pathname}>
-      {route.kind === "dashboard" && <DashboardPage />}
-      {route.kind === "news" && <NewsPage />}
-      {route.kind === "intel" && <IntelGraphRoute tab={route.tab} />}
-      {route.kind === "run-detail" && <RunDetailPage runId={route.runId} />}
-      {route.kind === "history" && <HistoryPage />}
-      {route.kind === "article" && <ArticleDetailPage articleId={route.articleId} />}
-      {route.kind === "eventnews" && <EventNewsPage />}
-      {route.kind === "notes" && <NotesPage />}
-      {route.kind === "daily-brief" && <DailyBriefPage />}
-      {route.kind === "deep-dive" && <DeepDivePage />}
-      {route.kind === "vulnerabilities" && <VulnerabilitiesPage />}
-      {route.kind === "assistant" && <AssistantPage />}
-      {route.kind === "subscriptions" && <SubscriptionsPage />}
-      {route.kind === "config" && <ConfigPage />}
-      {route.kind === "flow" && <FlowPage />}
-      {route.kind === "map" && <MapPage />}
-      {route.kind === "threat-situation" && <ThreatSituationPage />}
-      {route.kind === "jpci" && <JpCiBoardPage />}
-      {route.kind === "schedule" && <JobsConsolePage />}
-      {route.kind === "pir-edit" && <PirEditPage pirId={route.pirId} />}
-      {route.kind === "unknown" && (
-        <div className="max-w-[800px] mx-auto p-10 text-center">
-          <h2 className="text-fg text-xl mb-4">404 — Not Found</h2>
-          <a href="/app/" className="text-accent hover:underline">→ ダッシュボードに戻る</a>
-        </div>
-      )}
+      <ChunkErrorBoundary>
+        <Suspense fallback={LazyFallback}>
+          {route.kind === "dashboard" && <DashboardPage />}
+          {route.kind === "news" && <NewsPage />}
+          {route.kind === "intel" && <IntelGraphRoute tab={route.tab} />}
+          {route.kind === "run-detail" && <RunDetailPage runId={route.runId} />}
+          {route.kind === "history" && <HistoryPage />}
+          {route.kind === "article" && <ArticleDetailPage articleId={route.articleId} />}
+          {route.kind === "eventnews" && <EventNewsPage />}
+          {route.kind === "notes" && <NotesPage />}
+          {route.kind === "daily-brief" && <DailyBriefPage />}
+          {route.kind === "deep-dive" && <DeepDivePage />}
+          {route.kind === "vulnerabilities" && <VulnerabilitiesPage />}
+          {route.kind === "assistant" && <AssistantPage />}
+          {route.kind === "subscriptions" && <SubscriptionsPage />}
+          {route.kind === "config" && <ConfigPage />}
+          {route.kind === "flow" && <FlowPage />}
+          {route.kind === "map" && <MapPage />}
+          {route.kind === "threat-situation" && <ThreatSituationPage />}
+          {route.kind === "jpci" && <JpCiBoardPage />}
+          {route.kind === "schedule" && <JobsConsolePage />}
+          {route.kind === "pir-edit" && <PirEditPage pirId={route.pirId} />}
+          {route.kind === "unknown" && (
+            <div className="max-w-[800px] mx-auto p-10 text-center">
+              <h2 className="text-fg text-xl mb-4">404 — Not Found</h2>
+              <a href="/app/" className="text-accent hover:underline">→ ダッシュボードに戻る</a>
+            </div>
+          )}
+        </Suspense>
+      </ChunkErrorBoundary>
     </AppShell>
     </>
   );

@@ -106,25 +106,49 @@ def test_source_sn_flags_only_zero_useful_noisy_feed(tmp_path: Path) -> None:
     assert findings[0].detail["feed_title"] == "NoisyFeed"
 
 
-def test_storage_growth_detects_stale_rehearsal_and_passes_fresh(tmp_path: Path) -> None:
+def test_storage_growth_flags_table_thresholds_and_rehearsal_unified_in_host_findings(
+    tmp_path: Path,
+) -> None:
+    from src.ops.host_findings import check_host
+
     repo = RunHistoryRepository(tmp_path / "st.db")
     now = datetime(2026, 12, 31, 6, 0, tzinfo=UTC)
-    rehearsal_file = tmp_path / "rehearsal_ok.json"
+    _seed_articles(repo, now, 5)
 
-    # 不在時は warn
-    f_missing = check_storage_growth(repo, now, rehearsal_ok_path=rehearsal_file)
-    assert f_missing is not None
-    assert any(f.key == "storage.rehearsal_stale" for f in f_missing)
-
-    # 50 日前も warn
-    old_ts = int((now - timedelta(days=50)).timestamp())
-    rehearsal_file.write_text(json.dumps({"ts_epoch": old_ts}), encoding="utf-8")
-    f_old = check_storage_growth(repo, now, rehearsal_ok_path=rehearsal_file)
-    assert f_old is not None
-    assert any(f.key == "storage.rehearsal_stale" for f in f_old)
-
-    # 1 日前なら健全
-    fresh_ts = int((now - timedelta(days=1)).timestamp())
-    rehearsal_file.write_text(json.dumps({"ts_epoch": fresh_ts}), encoding="utf-8")
-    f_ok = check_storage_growth(repo, now, rehearsal_ok_path=rehearsal_file)
+    # storage_growth は行数閾値のみ監視 (rehearsal_stale は host_findings へ一本化)
+    f_ok = check_storage_growth(repo, now, articles_warn_rows=100, edges_warn_rows=100)
     assert f_ok == []
+    f_over = check_storage_growth(repo, now, articles_warn_rows=5, edges_warn_rows=100)
+    assert f_over is not None
+    assert [f.key for f in f_over] == ["storage.articles_growth"]
+
+    # host_findings が rehearsal_ok.json 不在を backup.rehearsal_stale として検知する
+    checks_path = tmp_path / "checks.json"
+    checks_path.write_text(
+        json.dumps({"checked_at_epoch": int(now.timestamp()) - 30, "checks": {}}),
+        encoding="utf-8",
+    )
+    backups_dir = tmp_path / "backups"
+    backups_dir.mkdir()
+    hf_missing = check_host(
+        repo,
+        now,
+        checks_path=checks_path,
+        pause_path=tmp_path / "pause.json",
+        backups_dir=backups_dir,
+    )
+    assert hf_missing is not None
+    assert any(f.key == "backup.rehearsal_stale" for f in hf_missing)
+
+    fresh_ts = int((now - timedelta(days=1)).timestamp())
+    (backups_dir / "rehearsal_ok.json").write_text(
+        json.dumps({"ts_epoch": fresh_ts}), encoding="utf-8"
+    )
+    hf_fresh = check_host(
+        repo,
+        now,
+        checks_path=checks_path,
+        pause_path=tmp_path / "pause.json",
+        backups_dir=backups_dir,
+    )
+    assert hf_fresh == []

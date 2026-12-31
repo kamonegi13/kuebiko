@@ -367,6 +367,7 @@ class TestPipelineAttachesStix:
 
         source = AsyncMock()
         source.fetch.return_value = [article]
+        source.last_fetch_health = lambda: []
         extractor = AsyncMock()
         extractor.extract.return_value = ExtractionResult(
             url=article.url,
@@ -472,6 +473,7 @@ class TestPipelineAttachesStix:
 
         source = AsyncMock()
         source.fetch.return_value = [article]
+        source.last_fetch_health = lambda: []
         extractor = AsyncMock()
         extractor.extract.return_value = ExtractionResult(
             url=article.url,

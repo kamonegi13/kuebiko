@@ -79,6 +79,14 @@ CREATE TABLE IF NOT EXISTS article_victims (
 );
 CREATE INDEX IF NOT EXISTS idx_article_victims_role ON article_victims(article_id, role);
 CREATE INDEX IF NOT EXISTS idx_article_victims_kb ON article_victims(kb_entity_id);
+CREATE INDEX IF NOT EXISTS idx_article_victims_country_conf
+    ON article_victims(country_resolved, confirmation);
+
+-- Step B4 (3A): EXPLAIN 実証済の厳選 4 索引 (size_ratchet 維持のためここに集約)
+CREATE INDEX IF NOT EXISTS idx_summary_embeddings_created_at ON summary_embeddings(created_at);
+CREATE INDEX IF NOT EXISTS idx_job_run_log_ran_at ON job_run_log(ran_at);
+CREATE INDEX IF NOT EXISTS idx_shadow_events_ts ON shadow_events(ts);
+CREATE INDEX IF NOT EXISTS idx_event_draft_rejects_created_at ON event_draft_rejects(created_at);
 """
 
 
@@ -194,6 +202,35 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_article_victims_kb ON article_victims(kb_entity_id)"
     )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_article_victims_country_conf"
+        " ON article_victims(country_resolved, confirmation)"
+    )
+    existing_tables = {
+        str(r["name"]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    for tbl, idx_sql in (
+        (
+            "summary_embeddings",
+            "CREATE INDEX IF NOT EXISTS idx_summary_embeddings_created_at"
+            " ON summary_embeddings(created_at)",
+        ),
+        (
+            "job_run_log",
+            "CREATE INDEX IF NOT EXISTS idx_job_run_log_ran_at ON job_run_log(ran_at)",
+        ),
+        (
+            "shadow_events",
+            "CREATE INDEX IF NOT EXISTS idx_shadow_events_ts ON shadow_events(ts)",
+        ),
+        (
+            "event_draft_rejects",
+            "CREATE INDEX IF NOT EXISTS idx_event_draft_rejects_created_at"
+            " ON event_draft_rejects(created_at)",
+        ),
+    ):
+        if tbl in existing_tables:
+            conn.execute(idx_sql)
 
 
 __all__ = ["NORTH_STAR_PG_SCHEMA_SQL", "ensure_north_star_schema_sqlite"]

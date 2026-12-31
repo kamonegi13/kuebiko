@@ -44,7 +44,15 @@ def _make_fake_docker(
     start_log: Path | None = None,
 ) -> Path:
     bin_dir.mkdir(parents=True, exist_ok=True)
-    run_map = running or {"kuebiko": True, "readonly": True, "postgres": True}
+    base_map = {
+        "kuebiko": True,
+        "readonly": True,
+        "postgres": True,
+        "backup": True,
+        "tunnel": True,
+        "claude-bridge": True,
+    }
+    run_map = {**base_map, **(running or {})}
     cases = "\n".join(
         f'  {k}) echo "{"true" if v else "false"}"; exit 0 ;;' for k, v in run_map.items()
     )
