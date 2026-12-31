@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import subprocess
 import sys
@@ -62,30 +63,47 @@ def _percentile(vals: list[int], pct: float) -> float:
     return float(s[idx])
 
 
-def classify_theatre(
-    title: str, summary: str, countries: set[str], theatres_cfg: list[dict[str, Any]]
-) -> str:
-    hay = f"{title} {summary}".casefold()
-    # Keyword match first (most specific theatre wins)
-    best_id = "none"
-    best_hits = 0
+def _kw_pattern(kw: str) -> re.Pattern[str]:
+    """ASCII 語彙は単語境界 \\b を強制し、'pla'→'plant' / 'nato'→'senator' 誤爆を防ぐ。"""
+    escaped = re.escape(kw)
+    if kw.isascii():
+        return re.compile(rf"\b{escaped}\b", re.IGNORECASE)
+    return re.compile(escaped)
+
+
+def _compile_theatres(
+    theatres_cfg: list[dict[str, Any]],
+) -> list[tuple[str, list[re.Pattern[str]], set[str]]]:
+    compiled: list[tuple[str, list[re.Pattern[str]], set[str]]] = []
     for t in theatres_cfg:
         tid = str(t["id"])
+        pats = [_kw_pattern(str(k)) for k in t.get("keywords", ()) if k]
+        ctries = {str(c).upper() for c in t.get("countries", ())}
+        compiled.append((tid, pats, ctries))
+    return compiled
+
+
+def classify_theatre(
+    title: str,
+    summary: str,
+    countries: set[str],
+    compiled_theatres: list[tuple[str, list[re.Pattern[str]], set[str]]],
+) -> str:
+    hay = f"{title} {summary}"
+    best_id = "none"
+    best_hits = 0
+    for tid, pats, _ in compiled_theatres:
         if tid == "none":
             continue
-        kws = [str(k).casefold() for k in t.get("keywords", ())]
-        hits = sum(1 for kw in kws if kw and kw in hay)
+        hits = sum(1 for p in pats if p.search(hay))
         if hits > best_hits:
             best_hits = hits
             best_id = tid
     if best_hits > 0:
         return best_id
-    # Country fallback
-    for t in theatres_cfg:
-        tid = str(t["id"])
+    for tid, _, t_countries in compiled_theatres:
         if tid in ("none", "global_transregional"):
             continue
-        t_countries = {str(c).upper() for c in t.get("countries", ())}
         if countries & t_countries:
             return tid
     return "none"
@@ -100,6 +118,7 @@ def main() -> int:
 
     cfg = yaml.safe_load(LANES_YAML.read_text(encoding="utf-8"))
     theatres_cfg: list[dict[str, Any]] = cfg["theatres"]
+    compiled_theatres = _compile_theatres(theatres_cfg)
     caps: dict[str, int] = {k: int(v["daily_ui_cap"]) for k, v in cfg["lanes"].items()}
 
     articles = _load_jsonl(args.snap_dir / "articles_meta.jsonl")
@@ -148,6 +167,36 @@ def main() -> int:
     )
     axes_by_aid = {str(r["article_id"]): r for r in axes_rows}
 
+    pir_llm_rows = _psql_rows(
+        f"""
+        SELECT DISTINCT p.article_id, p.pir_id
+        FROM pir_llm_judgments p
+        JOIN articles a ON a.article_id = p.article_id
+        WHERE a.created_at >= '{w_start}'::timestamptz
+          AND a.created_at <  '{w_end}'::timestamptz
+          AND p.matched = 1
+        """
+    )
+    pir_llm_by_aid: dict[str, list[str]] = defaultdict(list)
+    for r in pir_llm_rows:
+        pir_llm_by_aid[str(r["article_id"])].append(str(r["pir_id"]))
+
+    pir_cfg_rows = _psql_rows(
+        """
+        SELECT value_json
+        FROM app_config_versions
+        WHERE config_key = 'pir'
+        ORDER BY version DESC LIMIT 1
+        """
+    )
+    high_pir_ids: set[str] = set()
+    if pir_cfg_rows:
+        raw_pir = json.loads(str(pir_cfg_rows[0]["value_json"]))
+        items = raw_pir.get("priorities") or raw_pir.get("pirs") or []
+        for it in items:
+            if it.get("enabled", True) and it.get("target_importance") in ("high", "critical"):
+                high_pir_ids.add(str(it["id"]))
+
     from src.pipeline.geo_rescue_cues import geo_cue_reasons
 
     daily_lane_counts: dict[str, Counter[str]] = defaultdict(Counter)
@@ -157,6 +206,8 @@ def main() -> int:
     feed_useful: Counter[str] = Counter()
 
     union_ab = 0
+    union_ab_high_only = 0
+    union_delivered_or_capped = 0
     union_ab_or_map = 0
     union_a_only = 0
     union_b_only = 0
@@ -194,26 +245,25 @@ def main() -> int:
             if is_kev or is_jpcert or is_itw:
                 lanes.append("A2")
             # A3: Foreign military / geopolitical / cyber-geo nexus
-            is_geo_mil = (
-                bool(a.get("pmesii_m"))
-                or cat in ("geopolitical", "policy")
-                or bool(geo_cue_reasons(title, summary[:400]))
-            )
-            if (
-                is_geo_mil
-                and cat
-                in ("geopolitical", "policy", "threat_actor", "apt", "espionage", "military")
-                or bool(a.get("pmesii_m"))
-            ):
+            has_geo_cue = bool(geo_cue_reasons(title, summary[:400]))
+            is_pmesii_m = bool(a.get("pmesii_m"))
+            geo_cats = ("geopolitical", "policy", "threat_actor", "apt", "espionage", "military")
+            if (is_pmesii_m and imp in ("high", "critical")) or (has_geo_cue and cat in geo_cats):
                 lanes.append("A3")
             # A4: Global S3 / critical
             if imp == "critical" or r_sev == "S3":
                 lanes.append("A4")
-            # B: PIR match
+            # B: PIR match (separate high-priority PIR vs all PIR vs LLM-confirmed PIR)
+            high_pirs = [p for p in pirs if p in high_pir_ids]
+            llm_pirs = pir_llm_by_aid.get(aid, [])
             if pirs:
                 lanes.append("B")
+            if high_pirs:
+                lanes.append("B_high")
+            if llm_pirs:
+                lanes.append("B_llm")
 
-            theatre = classify_theatre(title, summary[:500], countries, theatres_cfg)
+            theatre = classify_theatre(title, summary[:500], countries, compiled_theatres)
             theatre_totals[theatre] += 1
 
             for ln in lanes:
@@ -222,9 +272,17 @@ def main() -> int:
 
             has_a = any(ln.startswith("A") for ln in lanes)
             has_b = "B" in lanes
+            has_b_high = "B_high" in lanes
             if has_a or has_b:
                 union_ab += 1
                 daily_lane_counts["A_OR_B"][day] += 1
+            if has_a or has_b_high:
+                union_ab_high_only += 1
+                daily_lane_counts["A_OR_B_high"][day] += 1
+            is_delivered_push = ch in ("alert", "vuln", "japan_watch", "brief")
+            if is_delivered_push or (imp in ("high", "critical") and (has_a or has_b_high)):
+                union_delivered_or_capped += 1
+                daily_lane_counts["EAGER_TRANSLATE_CANDIDATE"][day] += 1
             if has_a and not has_b:
                 union_a_only += 1
             if has_b and not has_a:
@@ -233,7 +291,7 @@ def main() -> int:
             is_map_or_delivery = (
                 has_a
                 or has_b
-                or ch in ("alert", "japan_watch", "brief")
+                or ch in ("alert", "vuln", "japan_watch", "brief")
                 or "ransomware" in feed.casefold()
                 or bool(a.get("is_ransomware"))
             )
@@ -263,7 +321,18 @@ def main() -> int:
 
     all_days = sorted({str(a["created_at"])[:10] for a in articles})
     lane_stats: dict[str, Any] = {}
-    for ln in ("A1", "A2", "A3", "A4", "B", "A_OR_B"):
+    for ln in (
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "B",
+        "B_high",
+        "B_llm",
+        "A_OR_B",
+        "A_OR_B_high",
+        "EAGER_TRANSLATE_CANDIDATE",
+    ):
         day_vals = [daily_lane_counts[ln].get(d, 0) for d in all_days]
         cap = caps.get(ln)
         overflow_days = sum(1 for v in day_vals if cap is not None and v > cap)
@@ -288,6 +357,12 @@ def main() -> int:
         "days_covered": len(all_days),
         "union_a_or_b": union_ab,
         "union_a_or_b_pct": round(100.0 * union_ab / max(1, len(articles)), 2),
+        "union_a_or_b_high_only": union_ab_high_only,
+        "union_a_or_b_high_only_pct": round(100.0 * union_ab_high_only / max(1, len(articles)), 2),
+        "eager_translate_candidate": union_delivered_or_capped,
+        "eager_translate_candidate_pct": round(
+            100.0 * union_delivered_or_capped / max(1, len(articles)), 2
+        ),
         "union_a_only": union_a_only,
         "union_b_only": union_b_only,
         "union_ab_or_map": union_ab_or_map,

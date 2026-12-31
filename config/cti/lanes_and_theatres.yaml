@@ -105,7 +105,11 @@ theatres:
     keywords:
       - "taiwan strait"
       - "台湾海峡"
-      - "pla"
+      - "people's liberation army"
+      - "pla navy"
+      - "pla air force"
+      - "pla rocket force"
+      - "解放軍"
       - "taiwan"
       - "台湾"
       - "金門"
@@ -218,7 +222,8 @@ theatres:
       - "g7"
       - "un security council"
       - "global campaign"
-      - "supply chain"
+      - "global supply chain disruption"
+      - "transregional"
   - id: none
     label_ja: "特定戦域なし"
     countries: []

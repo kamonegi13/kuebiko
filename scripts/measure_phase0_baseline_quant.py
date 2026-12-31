@@ -104,37 +104,95 @@ def main() -> int:
                 if 0.0 <= d <= 120.0:
                     run_to_post_min.append(d)
 
-    # 2. O1-5: Same-event duplicate alert proxy (multiple alert/japan_watch articles in same event_item)
+    # 2. O1-5: Same-event duplicate alert proxy (overall + per-channel alert / japan_watch / vuln)
     aid_to_item: dict[str, str] = {}
     for m in ev_members:
         aid_to_item[str(m["article_id"])] = str(m["item_id"])
     item_alert_counts: Counter[str] = Counter()
-    for a in alert_articles:
-        iid = aid_to_item.get(str(a["article_id"]))
-        if iid:
-            item_alert_counts[iid] += 1
+    ch_item_counts: dict[str, Counter[str]] = defaultdict(Counter)
+    ch_post_totals: Counter[str] = Counter()
+    for a in articles:
+        ch = str(a.get("posted_channel") or "")
+        if ch in ("alert", "japan_watch", "vuln"):
+            ch_post_totals[ch] += 1
+            iid = aid_to_item.get(str(a["article_id"]))
+            if iid:
+                ch_item_counts[ch][iid] += 1
+                if ch in ("alert", "japan_watch"):
+                    item_alert_counts[iid] += 1
     dup_alerts = sum(c - 1 for c in item_alert_counts.values() if c > 1)
     dup_alert_rate = round(100.0 * dup_alerts / max(1, len(alert_articles)), 2)
+    dup_by_channel = {
+        ch: {
+            "posts": ch_post_totals[ch],
+            "distinct_events": len(ch_item_counts[ch]),
+            "dup_posts": sum(c - 1 for c in ch_item_counts[ch].values() if c > 1),
+            "dup_rate_pct": round(
+                100.0
+                * sum(c - 1 for c in ch_item_counts[ch].values() if c > 1)
+                / max(1, ch_post_totals[ch]),
+                2,
+            ),
+        }
+        for ch in ("alert", "japan_watch", "vuln")
+    }
 
-    # 3. O1-1: KEV capture rate (observed KEV CVEs present in articles & alerted)
+    # 3. O1-1: KEV capture rate (observed KEV CVEs present in articles & delivered w/ and w/o vuln)
     kev_cves = sorted({str(k["cve"]).upper() for k in kevs if k.get("cve")})
+    kev_first_obs: dict[str, datetime] = {}
+    for k in kevs:
+        cve = str(k.get("cve") or "").upper()
+        dt = _parse_iso(k.get("observed_at"))
+        if cve and dt and (cve not in kev_first_obs or dt < kev_first_obs[cve]):
+            kev_first_obs[cve] = dt
     kev_matched_rows = _psql_json(
         f"""
         SELECT UPPER(e.value) AS cve,
                COUNT(DISTINCT a.article_id)::int AS art_cnt,
-               SUM(CASE WHEN a.posted_channel IN ('alert','japan_watch','brief') THEN 1 ELSE 0 END)::int AS delivered_cnt
+               SUM(
+                   CASE WHEN a.posted_channel IN ('alert','japan_watch','brief')
+                   THEN 1 ELSE 0 END
+               )::int AS delivered_ajb_cnt,
+               SUM(
+                   CASE WHEN a.posted_channel IN ('alert','japan_watch','brief','vuln')
+                   THEN 1 ELSE 0 END
+               )::int AS delivered_all_cnt,
+               SUM(
+                   CASE WHEN a.posted_channel = 'vuln' THEN 1 ELSE 0 END
+               )::int AS delivered_vuln_cnt,
+               MIN(
+                   CASE WHEN a.posted_channel IN ('alert','japan_watch','brief','vuln')
+                   THEN a.created_at END
+               ) AS first_delivered_at
         FROM article_entities e
         JOIN articles a ON a.article_id = e.article_id
         WHERE e.entity_type = 'cve'
-          AND UPPER(e.value) IN (SELECT DISTINCT UPPER(cve) FROM kev_observations WHERE observed_at >= '{w_start}' AND observed_at < '{w_end}')
+          AND UPPER(e.value) IN (
+              SELECT DISTINCT UPPER(cve)
+              FROM kev_observations
+              WHERE observed_at >= '{w_start}' AND observed_at < '{w_end}'
+          )
         GROUP BY UPPER(e.value)
         """
     )
     kev_map = {str(r["cve"]): r for r in kev_matched_rows}
     kev_collected = sum(1 for c in kev_cves if c in kev_map)
-    kev_delivered = sum(
-        1 for c in kev_cves if c in kev_map and int(kev_map[c]["delivered_cnt"]) > 0
+    kev_delivered_ajb = sum(
+        1 for c in kev_cves if c in kev_map and int(kev_map[c]["delivered_ajb_cnt"]) > 0
     )
+    kev_delivered_all = sum(
+        1 for c in kev_cves if c in kev_map and int(kev_map[c]["delivered_all_cnt"]) > 0
+    )
+    kev_delivered_vuln = sum(
+        1 for c in kev_cves if c in kev_map and int(kev_map[c]["delivered_vuln_cnt"]) > 0
+    )
+    kev_lag_hrs: list[float] = []
+    for c in kev_cves:
+        row = kev_map.get(c)
+        obs_dt = kev_first_obs.get(c)
+        post_dt = _parse_iso(row.get("first_delivered_at")) if row else None
+        if obs_dt and post_dt:
+            kev_lag_hrs.append((post_dt - obs_dt).total_seconds() / 3600.0)
 
     # 4. O3-3: event_news efficiency (calls vs saved versions)
     ev_calls = sum(
@@ -206,10 +264,19 @@ def main() -> int:
             "kev_30d_total": len(kev_cves),
             "kev_collected": kev_collected,
             "kev_collected_pct": round(100.0 * kev_collected / max(1, len(kev_cves)), 2),
-            "kev_delivered_pct": round(100.0 * kev_delivered / max(1, len(kev_cves)), 2),
+            "kev_delivered_ajb_pct": round(100.0 * kev_delivered_ajb / max(1, len(kev_cves)), 2),
+            "kev_delivered_vuln_pct": round(100.0 * kev_delivered_vuln / max(1, len(kev_cves)), 2),
+            "kev_delivered_including_vuln_pct": round(
+                100.0 * kev_delivered_all / max(1, len(kev_cves)), 2
+            ),
+            "kev_obs_to_first_post_p50_hrs": round(statistics.median(kev_lag_hrs), 2)
+            if kev_lag_hrs
+            else 0.0,
+            "kev_obs_to_first_post_p95_hrs": _pct(kev_lag_hrs, 0.95),
             "alert_plus_jpw_count": len(alert_articles),
             "same_event_dup_alerts": dup_alerts,
             "same_event_dup_rate_pct": dup_alert_rate,
+            "same_event_dup_by_channel": dup_by_channel,
             "run_to_post_p50_min": round(statistics.median(run_to_post_min), 2)
             if run_to_post_min
             else 0.0,
