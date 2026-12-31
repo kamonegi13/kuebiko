@@ -14,6 +14,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from src.assistant.north_star_tools import (
+    actor_graph_neighborhood as _actor_graph_neighborhood,
+)
+from src.assistant.north_star_tools import (
+    theatre_cyber_timeline as _theatre_cyber_timeline,
+)
 from src.cti.vocab_sets import ADVERSARY_NATIONS
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
@@ -32,7 +38,13 @@ TOOL_CATALOG_PROMPT = """\
 - actor_activity: 脅威アクターの活動集約 (件数/意図/標的分野/spike)。
   args: {"days": 1-365 (既定30), "nation": "cn"|"kp"|"ru"|"ir"|"" (既定 = 全て)}
 - actor_profile: 特定の脅威アクター 1 件の辞書情報 (別名/帰属/概説) + 活動状況 + 関連記事。
-  args: {"name": "アクター名 (必須。別名でも可、例: Cicada)", "days": 1-365 (既定90)}\
+  args: {"name": "アクター名 (必須。別名でも可、例: Cicada)", "days": 1-365 (既定90)}
+- actor_graph_neighborhood: 特定アクターの近傍事象グラフ (same_actor/incident のみ) + KB 属性。
+  args: {"name": "アクター名", "days": 1-365 (既定120), "limit": 1-15 (既定8)}
+- theatre_cyber_timeline: 10 戦域別の軍事・地政学事象とサイバー事象を並列表示 (90 日基準率付)。
+  args: {"theatre": "taiwan_strait|east_china_sea|south_china_sea|korean_peninsula|"
+    "indo_pacific_other|black_sea_ukraine|baltic_europe|red_sea_middle_east|"
+    "global_transregional", "nation": "cn"|"kp"|"ru"|"ir"|"", "days": 7-90 (既定14)}\
 """
 
 _DAYS_DEFAULT = 30
@@ -320,6 +332,8 @@ TOOL_HANDLERS: dict[str, ToolHandler] = {
     "list_situations": _list_situations,
     "actor_activity": _actor_activity,
     "actor_profile": _actor_profile,
+    "actor_graph_neighborhood": _actor_graph_neighborhood,
+    "theatre_cyber_timeline": _theatre_cyber_timeline,
 }
 
 
