@@ -35,7 +35,7 @@ def _load_gen_module() -> Any:
 def _collect_code_flag_names(src_root: Path) -> set[str]:
     """src/ 配下の *_ENV / *_FLAG / ENV_* 定数・env.flag("X")・PromptSpec・GateSpec。"""
     names: set[str] = set()
-    names.update(s.env_flag for s in all_specs())
+    names.update(s.env_flag for s in all_specs() if s.env_flag)
     names.update(g.mode_env for g in GATES)
     names.update(c.mode_env for c in CHECKS if c.mode_env)
 
@@ -200,7 +200,7 @@ def test_code_default_matches_runtime(
     from src.storage import event_time
     from src.synthesis.grounded import overall_render
     from src.synthesis.grounded import pipeline as grounded_pipeline
-    from src.tools import content_extractor, host_wait, hostile_fetch, n20_flags, probe_format
+    from src.tools import host_wait, hostile_fetch, n20_flags, probe_format
     from src.ui.services import eventnews_merge_flags, sleep_aware_timeout
 
     for entry in registry["flags"]:
@@ -215,11 +215,6 @@ def test_code_default_matches_runtime(
         "AXES_FROM_BODY": lambda: _b(severity_axes.axes_from_body_enabled()),
         "DECISION_PROBE_GEMMA4_FORMAT": lambda: _b(probe_format.gemma4_format_enabled()),
         "DEDUP_PAIR_PROBE_QUESTION": dedup_pair_probe.question_version,
-        "DNS_ERROR_SPLIT": lambda: (
-            "1"
-            if content_extractor._dns_reason("https://example.invalid", "unsafe_url") == "dns_error"
-            else "0"
-        ),
         "EVENTNEWS_ENTITY_GATE": lambda: (
             "1"
             if n20_flags.eventnews_entity_gate_mode() == "on"

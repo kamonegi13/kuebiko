@@ -101,10 +101,3 @@ def test_rss_source_uses_short_reserve(monkeypatch: pytest.MonkeyPatch) -> None:
     deadline = orch._compute_soft_deadline(705.0, "rss")
     assert deadline is not None
     assert deadline - before == pytest.approx(555.0, abs=1.0)
-
-
-def test_budget_cap_flag_off_keeps_base_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(orch._ARTICLE_TIMEOUT_BUDGET_CAP_ENV, "0")
-    assert orch._article_timeout_within_budget(600.0, 150.0) == 600.0
-    monkeypatch.setenv(orch._ARTICLE_TIMEOUT_BUDGET_CAP_ENV, "1")
-    assert orch._article_timeout_within_budget(600.0, 150.0) == 60.0

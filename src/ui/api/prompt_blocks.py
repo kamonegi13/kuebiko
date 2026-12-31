@@ -74,7 +74,7 @@ def _runtime_payload(spec: PromptSpec) -> dict[str, Any]:
         "active_source": "composed" if active else "legacy_file",
         "fallback_reason": fallback_reason(spec.prompt_id),
         "legacy_path": str(spec.legacy_path),
-        "env_flag": spec.env_flag,
+        "env_flag": spec.env_flag or "",
         "version": history[0].version if history else None,
         "saved_at": history[0].created_at if history else "",
     }

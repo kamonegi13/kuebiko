@@ -7,8 +7,6 @@ summarizer (1 本目) の期待差分契約より強くて単純な不変量 —
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from src.prompts.block_composer import compose_blocks, skeleton_slots, validate_blocks
 from src.prompts.prompt_store import (
     build_prompt_template,
@@ -67,18 +65,6 @@ class TestValidation:
 
 
 class TestStoreFallback:
-    def test_env_flag_zero_falls_back_to_legacy(self, monkeypatch: object, tmp_path: Path) -> None:
-        import pytest
-
-        mp = monkeypatch
-        assert isinstance(mp, pytest.MonkeyPatch)
-        invalidate_prompt_cache(_SPEC.prompt_id)
-        mp.setenv(_SPEC.env_flag, "0")
-        try:
-            assert build_prompt_template(_SPEC, _SPEC.legacy_path) is None
-        finally:
-            invalidate_prompt_cache(_SPEC.prompt_id)
-
     def test_template_builds_and_renders_with_minimal_context(self) -> None:
         """seed 由来の合成テンプレートが最小 context で render できる (構文の実証)。"""
         invalidate_prompt_cache(_SPEC.prompt_id)

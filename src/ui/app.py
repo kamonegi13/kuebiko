@@ -843,8 +843,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # 脅威アクター snapshot / 評価 cache の warmup (起動直後の初回表示 ~5s を吸収)。
     # daemon thread で非同期に走らせ、失敗しても起動は続行する (次のリクエストが
     # 通常経路で計算する)。tests (TestClient 起動) では dev DB を触らないよう skip。
-    warmup_enabled = env.flag("SNAPSHOT_WARMUP", "1").strip() not in ("0", "false", "off")
-    if warmup_enabled and not env.flag("PYTEST_CURRENT_TEST"):
+    if not env.flag("PYTEST_CURRENT_TEST"):
 
         def _warmup_threat_caches() -> None:
             try:

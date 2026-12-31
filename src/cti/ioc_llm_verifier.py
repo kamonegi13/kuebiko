@@ -213,9 +213,6 @@ def _flatten_with_context(extracted: ExtractedIocs, body: str) -> list[dict[str,
     return out
 
 
-#: 文脈抽出の defang 許容 (0|1、既定 0 = 従来)。s27 の教師は空文脈の候補に defang 表記
-#: (``evil[.]com``) の出現位置で文脈を補って学習したため、切替時に 1 にして入力を揃える
-_DEFANG_ENV = "IOC_CONTEXT_DEFANG"
 #: defang の許容表記 (教師 build_det17_ioc.SEP と同一。値の 1 文字ずつに当てる)
 _DEFANG_SEP = {
     ".": r"(?:\.|\[\.\]|\(\.\)|\[dot\]|\{\.\})",
@@ -232,10 +229,7 @@ def _defang_span(body: str, needle: str) -> tuple[int, int] | None:
 
 
 def _find_context(body: str, needle: str, window: int) -> str:
-    """body 中の最初の needle 出現位置の前後 window 文字を返す。
-
-    ``IOC_CONTEXT_DEFANG=1`` のときだけ、そのままの出現が無ければ defang 表記を探す。
-    """
+    """body 中の最初の needle 出現位置の前後 window 文字を返す (defang 表記にも対応)。"""
     if not body or not needle:
         return ""
     try:
@@ -245,7 +239,7 @@ def _find_context(body: str, needle: str, window: int) -> str:
     if idx >= 0:
         start, end = idx, idx + len(needle)
     else:
-        span = _defang_span(body, needle) if env.flag(_DEFANG_ENV, "1") == "1" else None
+        span = _defang_span(body, needle)
         if span is None:
             return ""
         start, end = span

@@ -43,21 +43,11 @@ def test_private_resolution_stays_unsafe_not_host_error() -> None:
 
 
 @pytest.mark.asyncio
-async def test_extractor_reports_dns_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DNS_ERROR_SPLIT", "1")
+async def test_extractor_reports_dns_error() -> None:
     with patch("src.tools.url_guard.socket.getaddrinfo", side_effect=socket.gaierror("x")):
         async with _extractor() as ex:
             result = await ex.extract("https://down.example.com/a")
     assert result.failure_reason == "dns_error"
-
-
-@pytest.mark.asyncio
-async def test_extractor_split_off_keeps_unsafe_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DNS_ERROR_SPLIT", "0")
-    with patch("src.tools.url_guard.socket.getaddrinfo", side_effect=socket.gaierror("x")):
-        async with _extractor() as ex:
-            result = await ex.extract("https://down.example.com/a")
-    assert result.failure_reason == "unsafe_url"
 
 
 def test_dns_error_does_not_consume_refetch_attempts() -> None:

@@ -106,8 +106,6 @@ _DEADLINE_RESERVE_ENV = "PIPELINE_SOFT_DEADLINE_RESERVE_SECONDS"
 # うる上に投稿単位の timeout が無く、web_scraper_cluster も同様に未測定のため、従来の 300 秒を保つ。
 _LEGACY_DEADLINE_RESERVE_SECONDS = 300.0
 _SHORT_RESERVE_SOURCE_TYPES = frozenset({"rss"})
-# 記事の timeout を持ち時間の残りで頭打ちにする旗 (1=有効 / 0=無効 = 従来の 600 秒固定)
-_ARTICLE_TIMEOUT_BUDGET_CAP_ENV = "ARTICLE_TIMEOUT_BUDGET_CAP"
 # ループの後に必ず要る時間 (後処理 5 秒 + triage の影の記録 28 秒 + 余白)。着手済みの記事は
 # 持ち時間の残りからこれを引いた時刻までしか待たない (超えたら transient で次 run へ)。
 _POST_LOOP_RESERVE_SECONDS = 90.0
@@ -262,10 +260,6 @@ def _deadline_reserve_seconds() -> float:
     return value if value >= 0 else _DEADLINE_RESERVE_SECONDS
 
 
-def _budget_cap_enabled() -> bool:
-    return env.flag(_ARTICLE_TIMEOUT_BUDGET_CAP_ENV, "1").strip() != "0"
-
-
 def _article_timeout_within_budget(
     base: float | None, remaining_budget: float | None
 ) -> float | None:
@@ -274,7 +268,7 @@ def _article_timeout_within_budget(
     予備を縮めた分、着手済みの記事が暴走しても持ち時間 (= 段の上限) を越えないための歯止め。
     予算未指定 (remaining_budget=None) なら base のまま。
     """
-    if remaining_budget is None or not _budget_cap_enabled():
+    if remaining_budget is None:
         return base
     allowed = max(_MIN_ARTICLE_TIMEOUT_SECONDS, remaining_budget - _POST_LOOP_RESERVE_SECONDS)
     return allowed if base is None else min(base, allowed)

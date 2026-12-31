@@ -14,16 +14,12 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from src.logging_config import get_logger
-from src.tools import env
 
 if TYPE_CHECKING:
     from src.assessment.assignment import ArticleKeys, SituationKeys
     from src.storage.run_history import RunHistoryRepository
 
 _log = get_logger(__name__)
-
-DETECT_CLUSTER_ACTIVE_TITLES_ENV = "DETECT_CLUSTER_ACTIVE_TITLES"
-_ON_VALUES = frozenset({"1", "true", "yes", "on"})
 
 #: 10-01〜10-29 較正窓 (118 統合バンドル) 実測確定: cos>=0.40・max=25 で再現率 98.31% (-83%)
 CLUSTER_TITLE_COS_THRESHOLD = 0.40
@@ -34,8 +30,8 @@ CLUSTER_RECENT_SAFETY_K = 5
 
 
 def detect_cluster_active_titles_enabled() -> bool:
-    """``DETECT_CLUSTER_ACTIVE_TITLES=1`` のときクラスタ別絞り込みを有効化 (既定 1)。"""
-    return env.flag(DETECT_CLUSTER_ACTIVE_TITLES_ENV, "1").strip().lower() in _ON_VALUES
+    """常時有効 (P1-18 で最終確定)。"""
+    return True
 
 
 def _recency_key(sit: SituationKeys) -> str:

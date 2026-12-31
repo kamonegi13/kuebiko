@@ -3162,7 +3162,6 @@ class TestRunPipelineTimeBudget:
         from src.tools.url_normalizer import url_hash
 
         # Arrange: 予算 1 秒・後処理の確保 0.9 秒 -> 記事の timeout は下限 0.05 秒
-        monkeypatch.setenv(orch._ARTICLE_TIMEOUT_BUDGET_CAP_ENV, "1")
         monkeypatch.setattr(orch, "_POST_LOOP_RESERVE_SECONDS", 0.9)
         monkeypatch.setattr(orch, "_MIN_ARTICLE_TIMEOUT_SECONDS", 0.05)
         monkeypatch.setenv(orch._DEADLINE_RESERVE_ENV, "0")

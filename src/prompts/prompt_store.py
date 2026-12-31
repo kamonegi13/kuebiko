@@ -63,6 +63,8 @@ def fallback_reason(spec_id: str) -> str:
 
 def is_prompt_composer_enabled(spec: PromptSpec) -> bool:
     """合成を使うか (既定 ON)。``<ENV_FLAG>=0`` で legacy .j2 へ即時 rollback。"""
+    if not spec.env_flag:
+        return True
     return env.flag(spec.env_flag, "1") != "0"
 
 

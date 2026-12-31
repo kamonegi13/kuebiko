@@ -54,9 +54,7 @@ def test_partition_keeps_top20_salience_first_and_groups_remainder_by_actor() ->
 
 
 @pytest.mark.asyncio
-async def test_adversarial_review_chunks_only_when_flag_on_and_over_20(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_adversarial_review_chunks_over_20() -> None:
     judgments = tuple(_judgment(i) for i in range(24))
 
     class _CountingLLM:
@@ -72,13 +70,6 @@ async def test_adversarial_review_chunks_only_when_flag_on_and_over_20(
             ]
             return _WireReviews(reviews=reviews)
 
-    monkeypatch.setenv("ADVERSARIAL_CHUNK_GUARD", "0")
-    llm_off = _CountingLLM()
-    out_off = await adversarial_review(llm=llm_off, judgments=judgments)  # type: ignore[arg-type]
-    assert llm_off.calls == 1
-    assert len(out_off) == 24
-
-    monkeypatch.setenv("ADVERSARIAL_CHUNK_GUARD", "1")
     llm_on = _CountingLLM()
     out_on = await adversarial_review(llm=llm_on, judgments=judgments)  # type: ignore[arg-type]
     assert llm_on.calls == 2

@@ -17,7 +17,6 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 
 from src.logging_config import get_logger
-from src.tools import env
 from src.tools.llm_client import LLMClient
 
 _log = get_logger(__name__)
@@ -105,15 +104,10 @@ SYSTEM_V2 = "\n".join(
     )
 )
 
-#: 旗。``1`` で ``classify`` が ``SYSTEM_V2`` を使う (コード・compose の既定 0)。
-EVENT_KIND_SYSTEM_V2_ENV = "EVENT_KIND_SYSTEM_V2"
-
 
 def system_prompt() -> str:
-    """分類の system。旗 ``EVENT_KIND_SYSTEM_V2=1`` なら教師と同じ roundup 版、それ以外は旧文面。"""
-    if env.flag(EVENT_KIND_SYSTEM_V2_ENV, "1").strip() == "1":
-        return SYSTEM_V2
-    return SYSTEM
+    """分類の system (roundup 版、P1-18 で常時確定)。"""
+    return SYSTEM_V2
 
 
 #: 種別対から作る特徴の名前 (pair_features が FEATURE_NAMES へ連結する)。

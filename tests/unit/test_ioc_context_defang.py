@@ -12,21 +12,7 @@ from src.cti.ioc_llm_verifier import _find_context, compose_from_blocks
 BODY = "The loader beacons to evil[.]com over TLS. Contact admin[@]corp.example now."
 
 
-def test_default_does_not_find_defanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("IOC_CONTEXT_DEFANG", raising=False)
-
-    assert _find_context(BODY, "evil.com", 10) == "eacons to evil[.]com over TLS."
-
-
-def test_flag_zero_keeps_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("IOC_CONTEXT_DEFANG", "0")
-
-    assert _find_context(BODY, "evil.com", 10) == ""
-
-
-def test_flag_finds_bracket_dot(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("IOC_CONTEXT_DEFANG", "1")
-
+def test_default_finds_defanged() -> None:
     assert _find_context(BODY, "evil.com", 10) == "eacons to evil[.]com over TLS."
 
 

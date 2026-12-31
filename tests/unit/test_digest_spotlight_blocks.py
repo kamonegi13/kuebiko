@@ -120,18 +120,6 @@ class TestValidation:
 
 class TestStoreFallback:
     @pytest.mark.parametrize("prompt_id", _PROMPT_IDS)
-    def test_env_flag_zero_falls_back_to_legacy(
-        self, prompt_id: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        spec = _spec(prompt_id)
-        invalidate_prompt_cache(spec.prompt_id)
-        monkeypatch.setenv(spec.env_flag, "0")
-        try:
-            assert build_prompt_template(spec, spec.legacy_path) is None
-        finally:
-            invalidate_prompt_cache(spec.prompt_id)
-
-    @pytest.mark.parametrize("prompt_id", _PROMPT_IDS)
     def test_template_builds_and_renders_with_sample_context(self, prompt_id: str) -> None:
         """seed 由来の合成テンプレートがサンプル context で render できる (構文の実証)。"""
         spec = _spec(prompt_id)

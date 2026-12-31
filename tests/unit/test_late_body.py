@@ -86,18 +86,6 @@ async def test_gate_on_skips_summarizing_a_degenerate_body(
 
 
 @pytest.mark.asyncio
-async def test_gate_shadow_keeps_old_behavior(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _stub_llm: AsyncMock
-) -> None:
-    monkeypatch.setenv("REPROCESS_BODY_GATE", "shadow")
-    monkeypatch.setenv("LATE_BODY_PROMOTE", "0")
-    repo = _repo(tmp_path)
-    _add_failed(repo, "a", "degenerate_body: body_too_short:0")
-    assert await _run(repo, "a", "短い") == "refetched_full"
-    _stub_llm.assert_called_once()
-
-
-@pytest.mark.asyncio
 async def test_promote_moves_recovered_row_to_analysis_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _stub_llm: AsyncMock
 ) -> None:

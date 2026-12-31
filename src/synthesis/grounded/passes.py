@@ -25,27 +25,16 @@ from src.synthesis.grounded.estimate import (
     derive_verdict,
 )
 from src.synthesis.grounded.hypotheses import Hypothesis, hypotheses_for_domain, is_known_hypothesis
-from src.tools import env
 from src.tools.llm_client import LLMClient
 from src.tools.provenance import prompt_scope
 from src.tools.text_budget import cut_at_sentence
 
 _log = get_logger(__name__)
-ACH_IMPLICATION_SENTENCE_CUT_ENV = "ACH_IMPLICATION_SENTENCE_CUT"
-_ON_VALUES = frozenset({"1", "true", "yes", "on"})
 _IMPLICATION_MAX_CHARS = 400
 
 
-def ach_implication_sentence_cut_enabled() -> bool:
-    """``ACH_IMPLICATION_SENTENCE_CUT=1`` 時 implication を文末境界で切る (既定 1)。"""
-    return env.flag(ACH_IMPLICATION_SENTENCE_CUT_ENV, "1").strip().lower() in _ON_VALUES
-
-
 def _trim_implication(text: str) -> str:
-    cleaned = text.strip()
-    if ach_implication_sentence_cut_enabled():
-        return cut_at_sentence(cleaned, _IMPLICATION_MAX_CHARS)
-    return cleaned[:_IMPLICATION_MAX_CHARS]
+    return cut_at_sentence(text.strip(), _IMPLICATION_MAX_CHARS)
 
 
 _PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"

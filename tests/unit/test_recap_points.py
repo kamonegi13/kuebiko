@@ -204,7 +204,7 @@ async def test_point_sections_retries_on_article_id_loop_with_higher_temp(
 ) -> None:
     from src.digest import llm_digest
 
-    monkeypatch.setenv("DIGEST_DEEP_DIVE_CAP_GUARD", "0")
+    monkeypatch.setattr(llm_digest, "digest_deep_dive_cap_guard_enabled", lambda: False)
 
     bad = RecapPointsOutput(
         sections=[
@@ -286,7 +286,7 @@ async def test_point_sections_keeps_first_output_if_rep_retry_errors(
     from src.digest import llm_digest
     from src.tools.llm_client import LLMStructuredOutputError
 
-    monkeypatch.setenv("DIGEST_DEEP_DIVE_CAP_GUARD", "0")
+    monkeypatch.setattr(llm_digest, "digest_deep_dive_cap_guard_enabled", lambda: False)
 
     bad = RecapPointsOutput(
         sections=[

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.eventnews.event_kind import SYSTEM, SYSTEM_V2, KindVerdict, classify, system_prompt
+from src.eventnews.event_kind import SYSTEM_V2, KindVerdict, classify, system_prompt
 
 #: dataset_s26* / dataset_s27_rb8_det18 の ``[task: kind]`` の system (印を除く)
 _TEACHER_KIND_SYSTEM = (
@@ -29,22 +29,13 @@ def test_system_v2_matches_teacher_bytes() -> None:
     assert SYSTEM_V2 == _TEACHER_KIND_SYSTEM
 
 
-def test_system_prompt_flag_selects_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("EVENT_KIND_SYSTEM_V2", raising=False)
-    assert system_prompt() == SYSTEM_V2
-    monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "0")
-    assert system_prompt() == SYSTEM
-    monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "1")
+def test_system_prompt_is_always_v2() -> None:
     assert system_prompt() == SYSTEM_V2
 
 
 @pytest.mark.asyncio
-async def test_classify_passes_selected_system(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_classify_passes_system_v2() -> None:
     llm = AsyncMock()
     llm.generate_structured.return_value = KindVerdict(kind="breach")
-    monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "0")
     assert await classify(llm, "t", "s") == "breach"
-    assert llm.generate_structured.await_args.kwargs["system"] == SYSTEM
-    monkeypatch.setenv("EVENT_KIND_SYSTEM_V2", "1")
-    await classify(llm, "t", "s")
     assert llm.generate_structured.await_args.kwargs["system"] == SYSTEM_V2

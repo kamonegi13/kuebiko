@@ -117,11 +117,9 @@ async def reprocess_article_body(
             body, title=row.title or "", article_id=article_id, config=config
         )
     if degenerate is not None:
-        mode = _flag("REPROCESS_BODY_GATE")
-        _log.info("reprocess_body_gate", article_id=article_id, reason=degenerate, mode=mode)
-        if mode == "1":
-            repo.record_refetch_failure(article_id, reason=f"refetched_degenerate:{degenerate}")
-            return "still_degenerate"
+        _log.info("reprocess_body_gate", article_id=article_id, reason=degenerate, mode="1")
+        repo.record_refetch_failure(article_id, reason=f"refetched_degenerate:{degenerate}")
+        return "still_degenerate"
 
     # 保存済みの見出しが **取り直した本文に接地しているか** を先に見る。
     # 接地しないなら、その見出しは本文と別の記事のものなので、プロンプトへ渡さず

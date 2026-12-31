@@ -15,9 +15,6 @@ from src.digest.recap_points import (
     GuardedRecapPoint,
     GuardedRecapPointSection,
     GuardedRecapPointsOutput,
-    RecapPoint,
-    RecapPointSection,
-    RecapPointsOutput,
     to_recap_points,
 )
 
@@ -46,45 +43,21 @@ def test_guarded_schema_enforces_bounds_and_dedups_article_ids() -> None:
 
 
 @pytest.mark.asyncio
-async def test_generate_point_sections_switches_schema_and_note_by_flag(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_generate_point_sections_uses_guarded_schema_and_note() -> None:
     seen: list[tuple[type[Any], str]] = []
 
     class _SpyLLM:
         async def generate_structured(self, *, prompt: str, schema: type[Any], **_kw: Any) -> Any:
             seen.append((schema, prompt))
-            if schema is GuardedRecapPointsOutput:
-                return GuardedRecapPointsOutput(
-                    sections=[
-                        GuardedRecapPointSection(
-                            heading="主題",
-                            points=[GuardedRecapPoint(text="要点。", article_ids=["a1"])],
-                        )
-                    ]
-                )
-            return RecapPointsOutput(
+            return GuardedRecapPointsOutput(
                 sections=[
-                    RecapPointSection(
+                    GuardedRecapPointSection(
                         heading="主題",
-                        points=[RecapPoint(text="要点。", article_ids=["a1"])],
+                        points=[GuardedRecapPoint(text="要点。", article_ids=["a1"])],
                     )
                 ]
             )
 
-    monkeypatch.setenv("DIGEST_DEEP_DIVE_CAP_GUARD", "0")
-    await _generate_point_sections(
-        _SpyLLM(),  # type: ignore[arg-type]
-        "base prompt",
-        max_tokens=4000,
-        think=False,
-        known_ids=frozenset({"a1"}),
-        point_sources={},
-    )
-    assert seen[-1][0] is RecapPointsOutput
-    assert seen[-1][1] == "base prompt"
-
-    monkeypatch.setenv("DIGEST_DEEP_DIVE_CAP_GUARD", "1")
     await _generate_point_sections(
         _SpyLLM(),  # type: ignore[arg-type]
         "base prompt",

@@ -27,30 +27,6 @@ flags:
   decide_by: null
   decision: 影の記録のみ (出力不変)。shadow に上げるかは利用者判断。教師の関門は同じ純関数を呼ぶ
   doc: docs/design/s27_upstream_first_plan_1217.md §3
-- name: ACH_IMPLICATION_SENTENCE_CUT
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 'WF-2-13 確定 (2026-12-30): WF-V04 で文中切断 34/35->0/35 を確認し既定 1 (final) へ昇格'
-  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
-- name: ADVERSARIAL_CHUNK_GUARD
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 'WF-2-13 確定 (2026-12-30): WF-V04 で 35 情勢返却 30/35->35/35 (100%)・一致 30/30 を確認し既定 1 (final) へ昇格'
-  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
-- name: ADVERSARIAL_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: ARTICLE_CONCURRENCY
   code_default: '1'
   prod_expected: '1'
@@ -59,14 +35,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: ARTICLE_TIMEOUT_BUDGET_CAP
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (10-31)
 - name: ASSISTANT_ANSWER_CHECK
   code_default: shadow
   prod_expected: shadow
@@ -253,14 +221,6 @@ flags:
   decide_by: null
   decision: 'WF-2-13 確定 (2026-12-30): WF-V04 40 記事週比較で Opus 盲検 24k 3-0 全勝・具体事実回復を確認し既定 1 (final) へ昇格'
   doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
-- name: DEEP_DIVE_RUBRIC_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: DENIED_DETERMINISTIC_FILL
   code_default: shadow
   prod_expected: shadow
@@ -272,23 +232,6 @@ flags:
     judge_cmd=uv run python scripts/replay_denied_fill.py
   evidence_source: shadow_event:denied_victim_fill_shadow
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/jobs.md JB-10'
-- name: DETECT_CLAIM_STEP_FIX
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 'WF-2-13 確定 (2026-12-30): WF-V01 2x2 で中央値遅延 -40〜43%・Opus 盲検 4-2 (tie 6) を確認し既定 1 (final) へ昇格'
-  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
-- name: DETECT_CLUSTER_ACTIVE_TITLES
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 'WF-2-13 確定 (2026-12-30): WF-V01 較正再現率 98.31%・評価真再現率 ~98%・送信 -78%・重複認識 0->8/24 を確認し既定 1 (final)
-    へ昇格'
-  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
 - name: DETECT_ML_PREFILTER
   code_default: ''
   prod_expected: ''
@@ -305,14 +248,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: DETECT_NEW_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: DETECT_NONCLAIM_GATE
   code_default: '1'
   prod_expected: '1'
@@ -321,30 +256,6 @@ flags:
   decide_by: null
   decision: P1-10 Opus 盲検 25/25 (100%・誤スキップ 0 件) 合格により 1 (final) 昇格 (2026-12-31)
   doc: docs/design/s27_structural_gates_design_1225.md
-- name: DIGEST_DEEP_DIVE_CAP_GUARD
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 'WF-2-13 確定 (2026-12-30): WF-2-08a 過去 12 週再生 12/12 ok・hit_cap=0/12 を確認し既定 1 (final) へ昇格'
-  doc: docs/design/workflow_prompt_optimization/04_detail_task_workflows_and_sft.md
-- name: DNS_ERROR_SPLIT
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: CLAUDE.md §7 (11-20)
-- name: EMBEDDING_BACKFILL
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: EVENTNEWS_CAVEAT_ASOF
   code_default: shadow
   prod_expected: shadow
@@ -502,16 +413,6 @@ flags:
   doc: CLAUDE.md §7 (10-12)
   evidence_source: table:org_identity_pairs
   judge_cmd: 'manual: docs/replay_prereg/org_identity_s26_eval.md'
-- name: EVENTNEWS_REWRITE_MODE
-  code_default: always
-  prod_expected: always
-  values: always|drop_first
-  state: final
-  decide_by: null
-  evidence_source: table:event_draft_rejects
-  judge_cmd: 'manual: docs/replay_prereg/v05_v19_rewrite.md'
-  decision: 'P1-16 V19 n=40 Opus 盲検 (n21b_sft): rewritten 27勝 vs draft 13勝 (誤り 39 vs 70, McNemar p=0.0385) で always 有意勝ち確定 (2026-12-31)'
-  doc: docs/design/coherence_1227/02_detail/inducement.md
 - name: EVENTNEWS_SPLIT_DISCREPANCY
   code_default: '1'
   prod_expected: '1'
@@ -587,14 +488,6 @@ flags:
   decide_by: null
   decision: 12-25 s27det28c 切替で 1 有効化、48 時間監視を経て final 確定 (FL-08。コード既定は M1 移行 6 で揃える)
   doc: CLAUDE.md §7 (11-28) / docs/article_time_contract.md T8
-- name: EVENT_KIND_SYSTEM_V2
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
-  doc: docs/design/s27_upstream_first_plan_1217.md
 - name: FOCUS_NUMBER_CHECK
   code_default: shadow
   prod_expected: shadow
@@ -745,22 +638,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: CLAUDE.md §7 (10-29)
-- name: GROUND_ACH_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
-- name: GROUND_INCREMENTAL_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: HEALTH_FINDINGS
   code_default: '1'
   prod_expected: '1'
@@ -838,14 +715,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: IOC_CONTEXT_DEFANG
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 12-25 s27det28c 切替で 1 有効化、48 時間監視を経て final 確定 (FL-08。コード既定は M1 移行 6 で揃える)
-  doc: CLAUDE.md §7 (12-17)
 - name: IOC_CVE_VERIFY_CAP
   code_default: ''
   prod_expected: ''
@@ -854,14 +723,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: IOC_LLM_VERIFIER_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: JOB_RECOVERY_TIMEOUT_RETRY
   code_default: shadow
   prod_expected: shadow
@@ -884,14 +745,6 @@ flags:
   doc: docs/replay_prereg/jp_victim_importance_floor.md
   evidence_source: shadow_event:jp_victim_importance_floor
   judge_cmd: uv run python data/eval/jp_victim_floor_v2/run.py score
-- name: JUDGMENT_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: KB_GEO_ORG_HQ
   code_default: '1'
   prod_expected: '1'
@@ -1081,14 +934,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: NOMINATE_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: OLLAMA_KEEP_ALIVE
   code_default: 30m
   prod_expected: 30m
@@ -1097,14 +942,6 @@ flags:
   decide_by: null
   decision: 確定済み (2 枠常駐の Ollama keep_alive)
   doc: src/tools/llm_client.py
-- name: ORG_IDENTITY_CONTEXT_WINDOW
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 12-25 s27det28c 切替で 1 有効化 (48h 監視後に final 昇格・焼き込み)
-  doc: CLAUDE.md §7 (11-28)
 - name: OUTPUT_CAP_STRICT_RETRY
   code_default: digest_deep_dive
   prod_expected: digest_deep_dive
@@ -1197,14 +1034,6 @@ flags:
   decide_by: null
   decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: prefill 0.82s->0.13s -84%, 遅延 5.97s->4.49s)'
   doc: docs/replay_prereg/wf_v00_dialog.md
-- name: PIR_DAILY_FOCUS_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: PIR_FOCUS_CLAIM_FORM
   code_default: nli3
   prod_expected: nli3
@@ -1234,14 +1063,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: PIR_SPOTLIGHT_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: PLAYWRIGHT_EXTRACT_CAP
   code_default: ''
   prod_expected: ''
@@ -1309,14 +1130,6 @@ flags:
   decide_by: null
   decision: 'WF-3-00c: release_manifest の最上位緊急キルスイッチ（1 で強制的に v1 manifest へフォールバック。WF-3-10a1 の v1 退役時に撤去）'
   doc: docs/design/workflow_prompt_optimization/02b_scope_matrix_and_system_interfaces.md
-- name: REPROCESS_BODY_GATE
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|shadow|1
-  state: final
-  decide_by: null
-  decision: '確定済み (FL-05 補完: 本文再取得後の再処理関門)'
-  doc: src/pipeline/reprocess.py
 - name: RUN_LOGS_RETENTION_DAYS
   code_default: '30'
   prod_expected: '30'
@@ -1332,14 +1145,6 @@ flags:
   state: final
   decide_by: null
   decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: plan 6/6, Recall@5/10 66.7%->100%)'
-  doc: docs/replay_prereg/wf_v00_dialog.md
-- name: SEARCH_RERANK_CHUNKED
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: HTTP 500 2/6->0/6, Recall@5/10 66.7%->100%)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: SELECTOR_PROPOSAL_ENVELOPE_V2
   code_default: '1'
@@ -1389,14 +1194,6 @@ flags:
   decide_by: null
   decision: 確定済み (shadow のイベントを DB に残す)
   doc: CLAUDE.md §7 (11-27)
-- name: SNAPSHOT_WARMUP
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 確定済み
-  doc: コード (docstring)
 - name: SOURCES_CONFIG_DB
   code_default: '1'
   prod_expected: '1'
@@ -1535,14 +1332,6 @@ flags:
   judge_cmd: 'manual: docs/design/coherence_1227/02_detail/inducement_steps.md IS-01'
   decision: IS-01 / V12 合格 (二重盲検 0/40 実悪用誤削除, κ=1.00)。disclosed_only 記事の T1190 を 3 日 shadow 観察後に 1 へ
   doc: docs/design/coherence_1227/02_detail/inducement_steps.md
-- name: SYNTHESIS_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)
 - name: SYNTHESIS_GEO_RESERVE
   code_default: ''
   prod_expected: ''
@@ -1672,11 +1461,3 @@ flags:
   decide_by: null
   decision: P1-10 独立 25 記事 Opus 盲検 22/25 (88.0% >= 85%) 合格＋表題単独 CVE 保護追加により 1 (final) 昇格 (2026-12-31)
   doc: docs/design/s27_structural_gates_design_1225.md
-- name: WEEKLY_RECAP_COMPOSER
-  code_default: '1'
-  prod_expected: '1'
-  values: 0|1
-  state: final
-  decide_by: null
-  decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
-  doc: コード (src/prompts/registry.py)

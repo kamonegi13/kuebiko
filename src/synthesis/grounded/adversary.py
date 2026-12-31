@@ -21,21 +21,13 @@ from src.synthesis.grounded.estimate import (
     reconcile_hypotheses,
 )
 from src.synthesis.grounded.passes import _render  # prompt render 共有
-from src.tools import env
 from src.tools.llm_client import LLMClient
 
 _log = get_logger(__name__)
 
 _TEMPERATURE = 0.2
 _MAX_TOKENS = 4_000
-ADVERSARIAL_CHUNK_GUARD_ENV = "ADVERSARIAL_CHUNK_GUARD"
-_ON_VALUES = frozenset({"1", "true", "yes", "on"})
 ADVERSARIAL_CHUNK_LIMIT = 20
-
-
-def adversarial_chunk_guard_enabled() -> bool:
-    """``ADVERSARIAL_CHUNK_GUARD=1`` 時 20 件超バッチを安全チャンク化する (既定 1)。"""
-    return env.flag(ADVERSARIAL_CHUNK_GUARD_ENV, "1").strip().lower() in _ON_VALUES
 
 
 def _primary_actor(
@@ -130,11 +122,11 @@ async def adversarial_review(
 ) -> dict[str, AdversarialResult]:
     """全 judgment を red-team レビューし judgment_id → 結果 を返す。
 
-    ``ADVERSARIAL_CHUNK_GUARD=1`` かつ 20 件超時は salience 上位 20 件一括＋残余チャンクで実行。
+    20 件超時は salience 上位 20 件一括＋残余チャンクで実行。
     """
     if not judgments:
         return {}
-    if not adversarial_chunk_guard_enabled() or len(judgments) <= ADVERSARIAL_CHUNK_LIMIT:
+    if len(judgments) <= ADVERSARIAL_CHUNK_LIMIT:
         return await _review_batch(llm, judgments)
     chunks = partition_adversarial_chunks(
         judgments, entities_by_sid=entities_by_sid, chunk_limit=ADVERSARIAL_CHUNK_LIMIT

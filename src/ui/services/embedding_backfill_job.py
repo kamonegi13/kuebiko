@@ -31,13 +31,11 @@ import time
 from src.config_loader import load_app_config
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
-from src.tools import env
 from src.tools.text_utils import strip_html
 from src.tools.url_normalizer import url_hash
 
 _log = get_logger(__name__)
 
-_FLAG = "EMBEDDING_BACKFILL"
 # 1 回の実行で埋める上限。毎時 30-70 件の取りこぼしに対し十分な余裕を持たせつつ、
 # 他ジョブとの Ollama 競合が長引かないように抑える。
 _MAX_PER_RUN = 300
@@ -52,10 +50,6 @@ def _document_text(title: str, summary: str | None, body: str | None) -> str:
 
 async def run_embedding_backfill() -> dict[str, object]:
     """埋込の無い記事を埋める。戻り値は実行履歴に載せる要約。"""
-    if env.flag(_FLAG, "1") == "0":
-        _log.info("embedding_backfill_disabled")
-        return {"skipped": "flag_off"}
-
     from src.tools.model_tiers import resolve_embedding_model
 
     model = (resolve_embedding_model() or "").strip()

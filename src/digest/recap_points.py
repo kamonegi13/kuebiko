@@ -20,7 +20,6 @@ from pydantic_core import CoreSchema
 
 from src.digest.recap_render import SECTION_ARTICLES_MAX, SECTIONS_MAX, RecapOutput, RecapSection
 from src.pipeline.summary_repetition import SENTENCE_REPEAT_MIN
-from src.tools import env
 from src.tools.llm_schema import require_all_properties
 
 #: 旗が効くのは深掘り (weekly_recap) だけ — 他のテンプレートが来たら旧の経路のまま
@@ -29,8 +28,6 @@ TEMPLATE_V3 = "digest/weekly_recap_v3.j2"
 POINTS_MAX = 8
 HEADING_MAX_CHARS = 40  # 学習の関門 (DEEP_DIVE_HEADING_MAX) と同じ
 
-DIGEST_DEEP_DIVE_CAP_GUARD_ENV = "DIGEST_DEEP_DIVE_CAP_GUARD"
-_ON_VALUES = frozenset({"1", "true", "yes", "on"})
 GUARDED_POINTS_MAX = 6
 GUARDED_POINT_TEXT_MAX_CHARS = 400
 GUARDED_POINT_ARTICLES_MAX = 12
@@ -42,8 +39,8 @@ CAP_GUARD_PROMPT_NOTE = (
 
 
 def digest_deep_dive_cap_guard_enabled() -> bool:
-    """``DIGEST_DEEP_DIVE_CAP_GUARD=1`` 時 12k hit_cap 防止ガードを有効化 (既定 1)。"""
-    return env.flag(DIGEST_DEEP_DIVE_CAP_GUARD_ENV, "1").strip().lower() in _ON_VALUES
+    """常時有効 (P1-18 で最終確定)。"""
+    return True
 
 
 class _AllRequired(BaseModel):

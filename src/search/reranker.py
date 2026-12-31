@@ -18,7 +18,6 @@ from src.tools.text_budget import InputBudget, cut_at_sentence
 _log = get_logger(__name__)
 
 SEARCH_ENVELOPE_V2_ENV = "SEARCH_ENVELOPE_V2"
-SEARCH_RERANK_CHUNKED_ENV = "SEARCH_RERANK_CHUNKED"
 _ON_VALUES = frozenset({"1", "true", "yes", "on"})
 
 _SUMMARY_MAX = 240
@@ -178,11 +177,10 @@ async def rerank(
     if not candidates:
         return RerankOutput(items=[])
     use_env_v2 = _flag_on(SEARCH_ENVELOPE_V2_ENV)
-    use_chunked = _flag_on(SEARCH_RERANK_CHUNKED_ENV)
-    summary_max = _SUMMARY_MAX_CHUNKED if use_chunked else _SUMMARY_MAX
+    summary_max = _SUMMARY_MAX_CHUNKED
 
     try:
-        if not use_chunked or len(candidates) <= _CHUNK_SIZE:
+        if len(candidates) <= _CHUNK_SIZE:
             out = await _rerank_batch(
                 llm, query, candidates, use_env_v2=use_env_v2, summary_max=summary_max
             )

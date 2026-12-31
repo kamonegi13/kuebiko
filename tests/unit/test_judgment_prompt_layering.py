@@ -199,16 +199,6 @@ class TestDispatchRegistration:
 
 
 class TestStoreFallback:
-    def test_env_flag_zero_falls_back_to_legacy(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        spec = _spec()
-        invalidate_prompt_cache(spec.prompt_id)
-        monkeypatch.setenv(spec.env_flag, "0")
-        try:
-            assert build_python_block_source(spec, SAMPLE_CONTEXT) is None
-            assert j._build_prompt(SAMPLE_CONTEXT) == j._build_prompt_legacy(SAMPLE_CONTEXT)  # noqa: SLF001
-        finally:
-            invalidate_prompt_cache(spec.prompt_id)
-
     def test_composer_enabled_by_default_produces_a_result(self) -> None:
         spec = _spec()
         invalidate_prompt_cache(spec.prompt_id)
