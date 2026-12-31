@@ -141,10 +141,25 @@ def test_on_keeps_previous_when_everything_dropped() -> None:
     assert out.indicators == ("前回の指標",)
 
 
-def test_has_japan_link() -> None:
+def test_has_japan_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _StubKB:
+        def is_japan_entity(self, raw_name: str) -> bool:
+            return raw_name == "株式会社テスト"
+
     assert has_japan_link(
         claim="x", anchors=[], entity_keys={"involved_country:JP"}, evidence_text=""
     )
+    # KB=1 経路は外部 data/kb/*.sqlite に依存せず決定論 DI で検証 (CI 隔離)
+    monkeypatch.setenv("KB_JAPAN_EVIDENCE", "1")
+    assert has_japan_link(
+        claim="x",
+        anchors=["victim_org:株式会社テスト"],
+        entity_keys=[],
+        evidence_text="",
+        kb=_StubKB(),
+    )
+    # 従来ヒューリスティック経路 (KB=0) も独立検証
+    monkeypatch.setenv("KB_JAPAN_EVIDENCE", "0")
     assert has_japan_link(
         claim="x", anchors=["victim_org:株式会社テスト"], entity_keys=[], evidence_text=""
     )

@@ -27,7 +27,7 @@
 - **SFT 依存性**: **低（ほぼ独立）**。判定器は ML (`pair_judge_v3.json`)・プローブ・決定論ルールであり、`s28` 重みへ影響するのは「入口廃止済 `dedup_cluster_judge` を `s28` 教師から退役させるか」のみ。
 
 ### 断層 3: L3「知識グラフ / GraphRAG」断層 — `same_actor` 線 × `synthesis` × `assistant_chat`
-- **過去の厳密実測で確定済みの事実**（[graphrag_e1_e2_result_2026_11_02.md](../../data/eval/graphrag_e1_e2_result_2026_11_02.md)）:
+- **過去の厳密実測で確定済みの事実**（`data/eval/graphrag_e1_e2_result_2026_11_02.md`）:
   - **Spotlight・事象ニュースへの線注入**: バイアス除去後の両順再採点（E1）で **効果ゼロ（8/15 vs 8/15, p=0.86）** → **採用しない確定済**（`SPOTLIGHT_GRAPH_CONTEXT` 削除済）。
   - **線の精度（E2）**: 文章へ渡してよい精度（`>=0.90`・Wilson 下限 `>=0.80`）を満たすのは **`same_actor`（58/60 = 96.7%, 下限 88.6%）のみ**。`incident`（89.2%, 下限 75.3%）は画面表示限定、`lineage`（59.1%）は利用不可。
   - **唯一効果が残った書き手タスク**: **状況総括 (`synthesis_narrative`) への `same_actor` 線注入**（両順符号検定 **25:5, p=0.0003**、型①帰属誤り **0 件**）。

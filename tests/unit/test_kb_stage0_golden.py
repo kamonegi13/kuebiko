@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from datetime import UTC, datetime
 
-from jinja2 import Environment, FileSystemLoader
+import pytest
+from jinja2 import Environment, FileSystemLoader, TemplateNotFound
 
 from src.cti.actor_normalizer import ActorAlias
 from src.cti.diamond_model import NATION_LABELS_JA
@@ -31,8 +33,19 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+class _PublicPromptLoader(FileSystemLoader):
+    """gitignored ``_persona_local.j2`` を隔離し、ローカルと CI で同一レンダリングを保証する。"""
+
+    def get_source(
+        self, environment: Environment, template: str
+    ) -> tuple[str, str, Callable[[], bool]]:
+        if template == "_persona_local.j2" or template.endswith("/_persona_local.j2"):
+            raise TemplateNotFound(template)
+        return super().get_source(environment, template)
+
+
 def _render_summarizer_golden() -> str:
-    env = Environment(loader=FileSystemLoader("prompts"), autoescape=False)  # noqa: S701
+    env = Environment(loader=_PublicPromptLoader("prompts"), autoescape=False)  # noqa: S701
     tmpl = env.get_template("briefing/summarizer.j2")
     article = {
         "title": "Sample ransomware attack hits Tokyo logistics operator",
@@ -271,8 +284,20 @@ def test_org_match_key_backward_compatible() -> None:
         assert org_match_key(raw) == key
 
 
-def test_stage0_core_prompts_golden() -> None:
-    """KB-0-00 基準 (54ffe2d6): 主要 6 プロンプトが Stage 0 で 1 バイトも変わらないこと。"""
+def test_stage0_core_prompts_golden(monkeypatch: pytest.MonkeyPatch) -> None:
+    """KB-0-00 基準: 主要 6 プロンプトが _persona_local.j2 隔離下で CI と完全一致すること。"""
+    import src.eventnews.generator as ev_gen
+
+    monkeypatch.setattr(
+        ev_gen,
+        "_prompt_env",
+        lambda: Environment(
+            loader=_PublicPromptLoader(str(ev_gen._PROMPTS_DIR)),  # noqa: SLF001
+            autoescape=False,  # noqa: S701
+            keep_trailing_newline=True,
+        ),
+    )
+
     sum_p = _render_summarizer_golden()
     jdg_p = _render_judgment_golden()
     ax_sum, ax_body = _render_axes_golden()
@@ -280,12 +305,12 @@ def test_stage0_core_prompts_golden() -> None:
     pir_p = _render_pir_judge_golden()
 
     expected = {
-        "summarizer": "70b6b3dc235b89ff",
+        "summarizer": "9387042ae9797931",
         "judgment": "856b69bcc2a9a74c",
         # 2026-12-31 P2-04 magfix: magnitude 5 段階の明示定義を PROMPT / PROMPT_BODY へ追記
         "axes_summary": "e2bf6ae3414ef11a",
         "axes_body": "7fe8ef093df0e88c",
-        "eventnews_v8": "90a992d2b54c6907",
+        "eventnews_v8": "3b8a036025a883d3",
         "pir_judge": "531794f8bf7bdd4b",
     }
     actual = {
