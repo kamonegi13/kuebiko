@@ -304,6 +304,7 @@ class TestStoreFallback:
 
     def test_env_flag_zero_falls_back_to_legacy(self, monkeypatch: pytest.MonkeyPatch) -> None:
         spec = _spec()
+        assert spec.env_flag is not None
         invalidate_prompt_cache(spec.prompt_id)
         monkeypatch.setenv(spec.env_flag, "0")
         try:
