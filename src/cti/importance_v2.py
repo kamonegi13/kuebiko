@@ -25,7 +25,6 @@ from typing import Literal
 from src.cti.nisc_sectors import NON_CI_CANONICALS
 from src.cti.vocab_sets import WATCHED_NATIONS as WATCHED_NATIONS
 from src.logging_config import get_logger
-from src.tools import env
 
 _log = get_logger(__name__)
 
@@ -180,7 +179,7 @@ class ImportanceInputs:
     victim_sector: str = ""
     #: 本文に書かれた「影響を受けた組織の数」の最大値 (``stated_org_count``)。書かれていなければ 0
     affected_org_count: int = 0
-    #: 要約。``IMPORTANCE_RECOVERY_SUMMARY_V2=1`` のとき ``is_recovery_only`` が新規被害を保護する
+    #: 要約 (診断・補助用)
     summary: str = ""
 
 
@@ -294,12 +293,7 @@ def derive_severity(inp: ImportanceInputs) -> tuple[Severity | None, str]:
     if inp.on_kev:
         return "S3", "kev"
     # P5 (.12): 復旧・再開だけを伝える続報は新しい被害の事実ではない。KEV の脆弱性より後に置く
-    recovery_hit = (
-        is_recovery_only(inp.title, summary=inp.summary, axes=inp.axes)
-        if recovery_summary_v2_enabled()
-        else is_recovery_only(inp.title)
-    )
-    if inp.category not in _VULN and recovery_hit:
+    if inp.category not in _VULN and is_recovery_only(inp.title):
         return None, "recovery_only"
     if inp.category in _VULN:
         return _vuln_severity(inp)
@@ -778,39 +772,13 @@ _NOT_RECOVERY_ONLY_WORDS = re.compile(
 )
 
 
-_RECOVERY_SUMMARY_V2_ENV = "IMPORTANCE_RECOVERY_SUMMARY_V2"
-_RECOVERY_HARM_IMPACTS: frozenset[str] = frozenset({"data_leak", "destructive"})
-
-
-def recovery_summary_v2_enabled() -> bool:
-    """``IMPORTANCE_RECOVERY_SUMMARY_V2`` (既定 ``0``)。``1`` のみ有効。"""
-    return env.flag(_RECOVERY_SUMMARY_V2_ENV, "0").strip() == "1"
-
-
-def is_recovery_only(
-    title: str,
-    *,
-    summary: str = "",
-    axes: Mapping[str, str] | None = None,
-) -> bool:
-    """見出しが復旧・再開だけを伝え、新しい被害の事実を含まないか (P5 .12)。空の見出しは False。
-
-    任意引数 ``summary`` を渡すと、要約に新規被害・継続障害の語がある続報を保護する。
-    ``axes`` に確認済みの情報流出・破壊的被害がある場合も ``recovery_only`` に落とさない。
-    """
+def is_recovery_only(title: str) -> bool:
+    """見出しが復旧・再開だけを伝え、新しい被害の事実を含まないか (P5 .12)。空の見出しは False。"""
     if not title:
         return False
     if not _RECOVERY_WORDS.search(title):
         return False
-    text = f"{title}\n{summary}" if summary else title
-    if _NOT_RECOVERY_ONLY_WORDS.search(text):
-        return False
-    return not (
-        axes
-        and axes.get("confirmation") == "confirmed"
-        and axes.get("impact") in _RECOVERY_HARM_IMPACTS
-        and summary
-    )
+    return not _NOT_RECOVERY_ONLY_WORDS.search(title)
 
 
 def corrected_axes(axes: Mapping[str, str], victim_count: int) -> dict[str, str]:

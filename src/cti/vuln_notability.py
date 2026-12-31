@@ -19,6 +19,7 @@ DB・KEV cache に依存せず、呼び出し側 (``src/ui/services/vuln_notabil
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -98,6 +99,15 @@ class NotableCard:
     url: str
 
 
+_TITLE_CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
+_TITLE_MULTI_VULN_RE = re.compile(
+    r"(?:複数(?:の)?脆弱性|脆弱性\s*\d+\s*件|\d+\s*件の脆弱性|まとめ|一覧|"
+    r"multiple\s+vulnerabilit|several\s+vulnerabilit|\d+\s+(?:flaws|vulnerabilities|cves)\b|"
+    r"patch\s+tuesday|monthly\s+rollup|security\s+updates?\s+for\s+multiple)",
+    re.IGNORECASE,
+)
+
+
 def is_subject(
     cve: str,
     title: str,
@@ -110,14 +120,21 @@ def is_subject(
     """記事が ``cve`` を主題としているか。
 
     ``scope`` (``article_scope`` 共有判定: ``single`` / ``bulletin`` / ``multi`` / ``none``) を
-    渡すと、``multi`` と ``none`` は主題外とし、``bulletin`` は複数 CVE でも見出し一致・単独
-    出現を維持する (``unknown`` / ``None`` は従来の ``is_roundup`` 判定へフォールバック)。
+    渡すと、``none`` は主題外とし、``multi`` は原則除外しつつ、Opus P1-10 監査提言に基づき
+    「表題に単独 CVE のみが明記され複数脆弱性表現や roundup でない記事」の表題 CVE に限り
+    主題として保護する (併記された本文 CVE のみ降格)。
     """
-    if scope in ("multi", "none"):
+    cve_u = cve.upper()
+    if scope == "none":
+        return False
+    if scope == "multi":
+        if not is_roundup and not _TITLE_MULTI_VULN_RE.search(title):
+            title_cves = {m.group(0).upper() for m in _TITLE_CVE_RE.finditer(title)}
+            if len(title_cves) == 1 and cve_u in title_cves:
+                return True
         return False
     if scope in (None, "unknown") and is_roundup:
         return False
-    cve_u = cve.upper()
     if cve_u in title.upper():
         return True
     if n_cves == 1:

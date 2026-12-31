@@ -82,13 +82,13 @@ CiSignalMode = Literal["0", "shadow", "1"]
 
 
 def ci_posture_signal_v2_mode() -> CiSignalMode:
-    """``CI_POSTURE_SIGNAL_V2`` (既定 ``0``)。未知の値は ``0`` に倒す。"""
-    raw = env.flag(_CI_SIGNAL_V2_ENV, "0").strip().lower()
+    """``CI_POSTURE_SIGNAL_V2`` (既定 ``1``、P1-10 Opus 盲検 22/25 合格)。"""
+    raw = env.flag(_CI_SIGNAL_V2_ENV, "1").strip().lower()
     if raw == "shadow":
         return "shadow"
-    if raw == "1":
-        return "1"
-    return "0"
+    if raw == "0":
+        return "0"
+    return "1"
 
 
 def _load_ci_signals(con: Any, article_ids: list[str]) -> dict[str, dict[str, str]]:

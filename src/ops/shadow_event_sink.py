@@ -108,7 +108,7 @@ _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 # どちらかに必ず載せる (tests/unit/test_shadow_event_sink.py で固定)。
 NOT_PERSISTED: Final[Mapping[str, str]] = {
     "axes_low_jp_breach_shadow": "off にした (FL-08 8-5)",
-    "ci_posture_signal_v2_shadow": "旗が本番で shadow でない (off)",
+    "ci_posture_signal_v2_shadow": "旗が本番で shadow でない (final=1)",
     "daily_focus_claim_gate_shadow_skipped": (
         "スキップ通知のみ (本体は daily_focus_claim_gate_shadow)"
     ),
@@ -117,7 +117,7 @@ NOT_PERSISTED: Final[Mapping[str, str]] = {
     "kev_rederive_shadow": "専用表 kev_rederive_shadow へ直接保存 (eval 用)",
     "late_body_promote_shadow": "旗が本番で shadow でない (final=1)",
     "synthesis_grounded_shadow": "旗が本番で shadow でない (final=1)",
-    "vuln_subject_scope_v2_shadow": "旗が本番で shadow でない (off)",
+    "vuln_subject_scope_v2_shadow": "旗が本番で shadow でない (final=1)",
 }
 
 # payload に入れない structlog の標準キー

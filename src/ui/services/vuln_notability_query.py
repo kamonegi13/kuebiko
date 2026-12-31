@@ -43,13 +43,13 @@ SubjectScopeMode = Literal["0", "shadow", "1"]
 
 
 def vuln_subject_scope_v2_mode() -> SubjectScopeMode:
-    """``VULN_SUBJECT_SCOPE_V2`` (既定 ``0``)。未知の値は ``0`` に倒す。"""
-    raw = env.flag(_SUBJECT_SCOPE_V2_ENV, "0").strip().lower()
+    """``VULN_SUBJECT_SCOPE_V2`` (既定 ``1``、P1-10 独立 25 記事 Opus 盲検 22/25 合格)。"""
+    raw = env.flag(_SUBJECT_SCOPE_V2_ENV, "1").strip().lower()
     if raw == "shadow":
         return "shadow"
-    if raw == "1":
-        return "1"
-    return "0"
+    if raw == "0":
+        return "0"
+    return "1"
 
 
 def _load_summaries(con: Any, article_ids: Sequence[str]) -> dict[str, str]:

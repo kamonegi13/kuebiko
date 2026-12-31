@@ -93,13 +93,13 @@ _DOMAINS = frozenset(
 
 
 def nonclaim_gate_mode() -> DecomposeMode:
-    """``DETECT_NONCLAIM_GATE`` (既定 ``0``)。全記事 ``article_scope=none`` の塊をスキップ。"""
-    raw = env.flag(_NONCLAIM_GATE_ENV, "0").strip().lower()
+    """``DETECT_NONCLAIM_GATE`` (既定 ``1``、P1-10 Opus 盲検 25/25 合格)。"""
+    raw = env.flag(_NONCLAIM_GATE_ENV, "1").strip().lower()
     if raw == "shadow":
         return "shadow"
-    if raw == "1":
-        return "1"
-    return "0"
+    if raw == "0":
+        return "0"
+    return "1"
 
 
 def _nonclaim_reason(

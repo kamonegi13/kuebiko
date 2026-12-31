@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""P1-10: s27_structural_gates 4 旗の 12 月ホールドアウト反転差分抽出スクリプト ($0)。
+"""P1-10: s27_structural_gates 3 旗の 12 月ホールドアウト反転差分抽出スクリプト ($0)。
 
-対象 4 旗:
-1. IMPORTANCE_RECOVERY_SUMMARY_V2
-2. DETECT_NONCLAIM_GATE
-3. VULN_SUBJECT_SCOPE_V2 (+ vuln_notability 12 月集計)
-4. CI_POSTURE_SIGNAL_V2
+対象 3 旗 (Opus 盲検合格・昇格済):
+1. DETECT_NONCLAIM_GATE
+2. VULN_SUBJECT_SCOPE_V2
+3. CI_POSTURE_SIGNAL_V2
 
-本番 PG へ read-only クエリを投げ、各旗で legacy != v2 となる全反転候補件数・標本を抽出する。
+本番 PG へ read-only クエリを投げ、各旗の 12 月対象標本を抽出する。
 """
 
 from __future__ import annotations
@@ -23,8 +22,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.cti.importance_v2 import is_recovery_only  # noqa: E402
-
 
 def _psql_json(sql: str) -> list[dict[str, Any]]:
     wrapped = f"SELECT COALESCE(json_agg(t), '[]'::json) FROM ({sql}) t;"
@@ -36,60 +33,6 @@ def _psql_json(sql: str) -> list[dict[str, Any]]:
         check=True,
     )
     return list(json.loads(proc.stdout.strip() or "[]"))
-
-
-def eval_recovery_summary_v2() -> dict[str, Any]:
-    rows = _psql_json(
-        """
-        WITH dedup AS (
-          SELECT DISTINCT ON (a.article_id)
-            a.article_id, a.title, COALESCE(a.summary, '') AS summary,
-            COALESCE(a.importance, '') AS importance,
-            COALESCE(ax.confirmation, '') AS confirmation,
-            COALESCE(ax.impact, '') AS impact
-          FROM articles a
-          LEFT JOIN article_severity_axes ax ON ax.article_id = a.article_id
-          WHERE COALESCE(a.published_at, a.created_at) >= TIMESTAMPTZ '2026-12-01 00:00:00+09'
-            AND COALESCE(a.published_at, a.created_at) < TIMESTAMPTZ '2026-12-31 00:00:00+09'
-            AND a.status != 'rejected'
-          ORDER BY a.article_id, a.id DESC
-        )
-        SELECT * FROM dedup
-        """
-    )
-    flips: list[dict[str, Any]] = []
-    legacy_true = 0
-    v2_true = 0
-    for r in rows:
-        title = str(r["title"])
-        summary = str(r["summary"])
-        axes = {"confirmation": r["confirmation"], "impact": r["impact"]}
-        leg = is_recovery_only(title)
-        v2 = is_recovery_only(title, summary=summary, axes=axes)
-        if leg:
-            legacy_true += 1
-        if v2:
-            v2_true += 1
-        if leg != v2:
-            flips.append(
-                {
-                    "article_id": r["article_id"],
-                    "title": title[:110],
-                    "summary": summary[:160],
-                    "importance": r["importance"],
-                    "confirmation": r["confirmation"],
-                    "impact": r["impact"],
-                    "legacy": leg,
-                    "v2": v2,
-                }
-            )
-    return {
-        "n_articles_dec": len(rows),
-        "legacy_recovery_only": legacy_true,
-        "v2_recovery_only": v2_true,
-        "flip_count": len(flips),
-        "flips": flips,
-    }
 
 
 def eval_detect_nonclaim_gate() -> dict[str, Any]:
@@ -236,7 +179,6 @@ def main() -> int:
     args = ap.parse_args()
 
     report = {
-        "IMPORTANCE_RECOVERY_SUMMARY_V2": eval_recovery_summary_v2(),
         "DETECT_NONCLAIM_GATE": eval_detect_nonclaim_gate(),
         "VULN_SUBJECT_SCOPE_V2": eval_vuln_subject_scope_v2(),
         "CI_POSTURE_SIGNAL_V2": eval_ci_posture_signal_v2(),

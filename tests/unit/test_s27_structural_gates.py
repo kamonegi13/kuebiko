@@ -9,17 +9,17 @@ from typing import Any
 
 import pytest
 
-from src.assessment.detect_decompose import WrittenClaim, decompose_candidates
+from src.assessment.detect_decompose import WrittenClaim, decompose_candidates, nonclaim_gate_mode
 from src.cti.ci_posture import (
     is_brand_impersonation,
     is_nonthreat_mishap,
     is_survey_or_statistics,
 )
-from src.cti.importance_v2 import build_inputs, derive_severity, is_recovery_only
+from src.cti.importance_v2 import is_recovery_only
 from src.cti.vuln_notability import is_subject
 from src.eventnews.article_scope import ArticleScope, lookup_scopes_from_conn
-from src.ui.services.jp_ci_board import _collect_article_buckets
-from src.ui.services.vuln_notability_query import build_evidences
+from src.ui.services.jp_ci_board import _collect_article_buckets, ci_posture_signal_v2_mode
+from src.ui.services.vuln_notability_query import build_evidences, vuln_subject_scope_v2_mode
 
 
 class TestCiPostureSignals:
@@ -49,48 +49,37 @@ class TestCiPostureSignals:
         assert is_brand_impersonation(title, victim_harm=True) is False
 
 
-class TestImportanceRecoverySummary:
-    def test_is_recovery_only_protects_new_harm_in_summary(self) -> None:
-        title = "A社システムが復旧完了"
-        assert is_recovery_only(title) is True
-        assert is_recovery_only(title, summary="復旧作業中に新たに顧客情報の流出が判明") is False
-        assert (
-            is_recovery_only(
-                title,
-                summary="業務システムが再開した",
-                axes={"confirmation": "confirmed", "impact": "data_leak"},
-            )
-            is False
-        )
-        assert is_recovery_only(title, summary="通常どおり再開した") is True
+class TestPromotedP110Defaults:
+    def test_promoted_three_flags_default_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("DETECT_NONCLAIM_GATE", raising=False)
+        monkeypatch.delenv("CI_POSTURE_SIGNAL_V2", raising=False)
+        monkeypatch.delenv("VULN_SUBJECT_SCOPE_V2", raising=False)
+        assert nonclaim_gate_mode() == "1"
+        assert ci_posture_signal_v2_mode() == "1"
+        assert vuln_subject_scope_v2_mode() == "1"
 
-    def test_derive_severity_respects_flag(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        inp = build_inputs(
-            category="breach",
-            article_type="incident",
-            axes={"confirmation": "confirmed", "impact": "data_leak", "scope": "single"},
-            cves=(),
-            kev=frozenset(),
-            year=2026,
-            victim_country="JP",
-            involved_countries=(),
-            mentioned_countries=(),
-            sir_ids=(),
-            text="test",
-            title="A社システムが復旧完了",
-            summary="新たに1万件の流出が判明",
-        )
-        monkeypatch.delenv("IMPORTANCE_RECOVERY_SUMMARY_V2", raising=False)
-        assert derive_severity(inp) == (None, "recovery_only")
-        monkeypatch.setenv("IMPORTANCE_RECOVERY_SUMMARY_V2", "1")
-        sev, basis = derive_severity(inp)
-        assert sev is not None and basis != "recovery_only"
+    def test_is_recovery_only_remains_title_only_after_v2_retirement(self) -> None:
+        assert is_recovery_only("A社システムが復旧完了") is True
+        assert is_recovery_only("A社が復旧完了、新たに情報流出が判明") is False
 
 
 class TestVulnNotabilityScope:
     def test_is_subject_handles_all_scopes(self) -> None:
-        assert not is_subject(
+        # Opus P1-10 提言: multi でも表題に単独 CVE のみがあり複数表現・roundup でなければ保護
+        assert is_subject(
             "CVE-2026-1111", "CVE-2026-1111 を悪用", n_cves=2, is_roundup=False, scope="multi"
+        )
+        # 一方、本文に併記された別 CVE は降格
+        assert not is_subject(
+            "CVE-2026-2222", "CVE-2026-1111 を悪用", n_cves=2, is_roundup=False, scope="multi"
+        )
+        # 複数脆弱性・roundup 表題は multi 除外
+        assert not is_subject(
+            "CVE-2026-1111",
+            "複数の脆弱性を修正 (CVE-2026-1111 他)",
+            n_cves=2,
+            is_roundup=False,
+            scope="multi",
         )
         assert not is_subject(
             "CVE-2026-1111", "CVE-2026-1111 の解説", n_cves=1, is_roundup=False, scope="none"

@@ -137,12 +137,12 @@ flags:
   decision: 'WF-V00(0b) 合格確定 (2026-12-30 gemma4:26b: valid JSON 0/14->16/16)'
   doc: docs/replay_prereg/wf_v00_dialog.md
 - name: CI_POSTURE_SIGNAL_V2
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: Phase 1 で層化標本較正後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md §2.A)
+  decision: P1-10 Opus 盲検 22/25 (88.0% >= 85%) 合格により 1 (final) 昇格 (2026-12-31)
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: CLAIM_SUPPORT_PROBE
   code_default: shadow
@@ -322,13 +322,12 @@ flags:
   decision: 層分けプロンプト合成 (0 で旧 .j2 へ戻す)
   doc: コード (src/prompts/registry.py)
 - name: DETECT_NONCLAIM_GATE
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: 全記事 article_scope=none の塊を非主張としてスキップ。Phase 1 で被覆率・漏れ実測後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md
-    §2.D)
+  decision: P1-10 Opus 盲検 25/25 (100%・誤スキップ 0 件) 合格により 1 (final) 昇格 (2026-12-31)
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: DIGEST_DEEP_DIVE_CAP_GUARD
   code_default: '1'
@@ -830,14 +829,6 @@ flags:
   doc: コード (src/tools/host_wait.py)
   evidence_source: shadow_event:host_wait
   judge_cmd: 'manual: src/tools/host_wait.py の条件'
-- name: IMPORTANCE_RECOVERY_SUMMARY_V2
-  code_default: '0'
-  prod_expected: '0'
-  values: 0|1
-  state: 'off'
-  decide_by: null
-  decision: Phase 1 で層化評価合格後に 1 化＋RULE_VERSION 更新 (docs/design/s27_structural_gates_design_1225.md §2.B)
-  doc: docs/design/s27_structural_gates_design_1225.md
 - name: IMPORTANCE_TIER_CONSUMERS
   code_default: digest,focus,solo,search,map,public
   prod_expected: digest,focus,solo,search,map,public
@@ -1682,13 +1673,12 @@ flags:
   decision: 確定済み
   doc: コード (docstring)
 - name: VULN_SUBJECT_SCOPE_V2
-  code_default: '0'
-  prod_expected: '0'
+  code_default: '1'
+  prod_expected: '1'
   values: 0|shadow|1
-  state: 'off'
+  state: final
   decide_by: null
-  decision: article_scope と summary を CVE 主題判定に併用。Phase 1 層化評価後に 1 を判断 (docs/design/s27_structural_gates_design_1225.md
-    §2.C)
+  decision: P1-10 独立 25 記事 Opus 盲検 22/25 (88.0% >= 85%) 合格＋表題単独 CVE 保護追加により 1 (final) 昇格 (2026-12-31)
   doc: docs/design/s27_structural_gates_design_1225.md
 - name: WEEKLY_RECAP_COMPOSER
   code_default: '1'
