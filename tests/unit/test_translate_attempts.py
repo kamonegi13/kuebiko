@@ -57,6 +57,7 @@ def _seed_article(repo: RunHistoryRepository, aid: str) -> None:
             article_id=aid,
             title=f"Title {aid}",
             url=f"https://example.invalid/{aid}",
+            importance="high",
             status="posted",
             created_at=datetime.now(UTC) - timedelta(minutes=5),
         )

@@ -33,6 +33,7 @@ def _add(repo: RunHistoryRepository, aid: str, body: str, age_minutes: int = 0) 
             article_id=aid,
             title=f"t-{aid}",
             url=f"u-{aid}",
+            importance="high",
             status="posted",
             created_at=datetime.now(UTC) - timedelta(minutes=age_minutes),
         )
