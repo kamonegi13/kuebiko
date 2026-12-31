@@ -18,6 +18,10 @@ NORTH_STAR_PG_SCHEMA_SQL: Final[str] = """
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS public_suppressed SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS public_suppressed_reason TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS overload_recheck_pending SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS subject_country_iso TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS theatre TEXT;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS lanes_json TEXT;
+CREATE INDEX IF NOT EXISTS idx_articles_theatre ON articles(theatre);
 ALTER TABLE event_items ADD COLUMN IF NOT EXISTS public_suppressed SMALLINT NOT NULL DEFAULT 0;
 """
 
@@ -37,6 +41,13 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
                 "ALTER TABLE articles "
                 "ADD COLUMN overload_recheck_pending INTEGER NOT NULL DEFAULT 0"
             )
+        if "subject_country_iso" not in art_cols:
+            conn.execute("ALTER TABLE articles ADD COLUMN subject_country_iso TEXT")
+        if "theatre" not in art_cols:
+            conn.execute("ALTER TABLE articles ADD COLUMN theatre TEXT")
+        if "lanes_json" not in art_cols:
+            conn.execute("ALTER TABLE articles ADD COLUMN lanes_json TEXT")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_articles_theatre ON articles(theatre)")
 
     ev_cols = {row["name"] for row in conn.execute("PRAGMA table_info(event_items)")}
     if ev_cols and "public_suppressed" not in ev_cols:
