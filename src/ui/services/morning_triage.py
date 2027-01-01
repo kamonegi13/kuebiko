@@ -33,8 +33,8 @@ def build_morning_triage(
     """Morning Triage View 用の 3 段 JSON ペイロードを構築する。"""
     from src.export.public_safety_query import (
         public_article_filter_sql,
+        public_mask_specs_for_articles,
         scrub_public_payload,
-        unconfirmed_names_for_articles,
     )
 
     at = now or datetime.now(UTC)
@@ -154,7 +154,7 @@ def build_morning_triage(
         }
 
     sl_b = apply_daily_lane_cap("B", by_lane.get("B", ()), config=cfg)
-    pir_highlights = {
+    pir_highlights: dict[str, Any] = {
         "cap": sl_b.cap,
         "total": sl_b.total_count,
         "overflow": sl_b.overflow_count,
@@ -185,9 +185,20 @@ def build_morning_triage(
         "_meta_json_ok": bool(json.dumps(must_read, ensure_ascii=False)),
     }
     if public_safe and aids:
-        forbidden = unconfirmed_names_for_articles(repo, aids)
-        if forbidden:
-            payload = scrub_public_payload(payload, forbidden)
+        specs = public_mask_specs_for_articles(repo, aids)
+        for lane in must_read.values():
+            lane["items"] = [
+                scrub_public_payload(it, sp.forbidden, protected_names=sp.protected)
+                if (sp := specs.get(str(it.get("article_id") or ""))) and sp.active
+                else it
+                for it in lane["items"]
+            ]
+        pir_highlights["items"] = [
+            scrub_public_payload(it, sp.forbidden, protected_names=sp.protected)
+            if (sp := specs.get(str(it.get("article_id") or ""))) and sp.active
+            else it
+            for it in pir_highlights["items"]
+        ]
     return payload
 
 

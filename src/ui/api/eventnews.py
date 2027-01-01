@@ -641,14 +641,9 @@ def list_event_news(  # noqa: PLR0913
     semantic: bool = False,
 ) -> dict[str, Any]:
     """事象一覧 (新着順・origin='live' のみ)。public_safe 時は公開安全フィルタを強制適用。"""
-    from src.export.public_safety_query import (
-        is_public_safe_request,
-        mark_public_safe_applied,
-        scrub_public_payload,
-        unconfirmed_names_for_articles,
-    )
+    from src.export import public_safety_query as _psq
 
-    ps = is_public_safe_request(request)
+    ps = _psq.is_public_safe_request(request)
     repo = _repo()
     order_by = "level" if sort == "level" else "recency"
     statuses = [s.strip() for s in status.split(",")] if status else None
@@ -744,10 +739,16 @@ def list_event_news(  # noqa: PLR0913
             }
         )
     if ps:
-        forbidden = unconfirmed_names_for_articles(repo, all_member_ids)
-        if forbidden:
-            items = scrub_public_payload(items, forbidden)
-        mark_public_safe_applied(response)
+        specs = _psq.public_mask_specs_for_events(
+            repo, {r.state.item_id: r.state.member_ids for r in shown}
+        )
+        items = [
+            _psq.scrub_public_payload(it, sp.forbidden, protected_names=sp.protected)
+            if (sp := specs.get(str(it["id"]))) and sp.active
+            else it
+            for it in items
+        ]
+        _psq.mark_public_safe_applied(response)
     return {
         "items": items,
         "note": GENERATED_NOTE,
@@ -989,8 +990,10 @@ def get_event_news(
         "note": GENERATED_NOTE,
     }
     if ps:
-        forbidden = _psq.unconfirmed_names_for_articles(repo, all_member_ids)
-        if forbidden:
-            payload = _psq.scrub_public_payload(payload, forbidden)
+        spec = _psq.public_mask_spec_for_articles(repo, all_member_ids)
+        if spec.active:
+            payload = _psq.scrub_public_payload(
+                payload, spec.forbidden, protected_names=spec.protected
+            )
         _psq.mark_public_safe_applied(response)
     return payload

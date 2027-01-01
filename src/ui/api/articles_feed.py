@@ -334,9 +334,13 @@ def list_articles_feed(  # noqa: PLR0913
         "count": len(articles),
     }
     if ps:
-        forbidden = _psq.unconfirmed_names_for_articles(repo, [a.article_id for a in articles])
-        if forbidden:
-            payload = _psq.scrub_public_payload(payload, forbidden)
+        specs = _psq.public_mask_specs_for_articles(repo, [a.article_id for a in articles])
+        payload["articles"] = [
+            _psq.scrub_public_payload(it, sp.forbidden, protected_names=sp.protected)
+            if (sp := specs.get(str(it["article_id"]))) and sp.active
+            else it
+            for it in payload["articles"]
+        ]
         _psq.mark_public_safe_applied(response)
     return payload
 
@@ -512,22 +516,16 @@ def get_article_detail(
     response: Response = None,  # type: ignore[assignment]
 ) -> dict[str, Any]:
     """1 記事の全 enrichment を返す deep-view (public_safe 時は公開安全チェック＋マスク)。"""
-    from src.export.public_safety_query import (
-        is_article_public_safe,
-        is_public_safe_request,
-        mark_public_safe_applied,
-        scrub_public_payload,
-        unconfirmed_names_for_articles,
-    )
+    from src.export import public_safety_query as _psq
 
     aid = article_id.strip()
     if not aid:
         raise HTTPException(status_code=400, detail="article_id は必須")
 
     repo = request.app.state.repo
-    ps = is_public_safe_request(request)
+    ps = _psq.is_public_safe_request(request)
     a = repo.get_article(aid)
-    if a is None or (ps and not is_article_public_safe(repo, aid)):
+    if a is None or (ps and not _psq.is_article_public_safe(repo, aid)):
         raise HTTPException(status_code=404, detail=f"article が見つかりません: {aid}")
     # body は ArticleRecord に含めない設計 (list 経路を軽量に保つ) ため別取得。
     body = repo.get_article_body(aid)
@@ -692,10 +690,12 @@ def get_article_detail(
         "note": note,
     }
     if ps:
-        forbidden = unconfirmed_names_for_articles(repo, [aid])
-        if forbidden:
-            payload = scrub_public_payload(payload, forbidden)
-        mark_public_safe_applied(response)
+        spec = _psq.public_mask_specs_for_articles(repo, [aid]).get(aid)
+        if spec and spec.active:
+            payload = _psq.scrub_public_payload(
+                payload, spec.forbidden, protected_names=spec.protected
+            )
+        _psq.mark_public_safe_applied(response)
     return payload
 
 

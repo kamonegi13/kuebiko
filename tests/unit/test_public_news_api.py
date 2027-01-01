@@ -446,6 +446,10 @@ def test_legacy_discrepancies_hidden_by_default(monkeypatch: object) -> None:
 
     monkeypatch.setattr(public_news, "_repo", lambda: _Repo())
     monkeypatch.setattr(public_news, "related_payload", lambda *a, **k: [])
+    monkeypatch.setattr(public_news, "is_event_public_safe", lambda *a, **k: True)
+    from src.export.public_safety_query import MaskSpec
+
+    monkeypatch.setattr(public_news, "public_mask_spec_for_articles", lambda *a, **k: MaskSpec())
     payload = public_news.get_public_news("ev-1")
 
     assert payload["discrepancies"] == []
@@ -562,6 +566,10 @@ def test_citation_index_matches_generation_order(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(public_news, "_repo", lambda: _Repo())
     monkeypatch.setattr(public_news, "related_payload", lambda *a, **k: [])
+    monkeypatch.setattr(public_news, "is_event_public_safe", lambda *a, **k: True)
+    from src.export.public_safety_query import MaskSpec
+
+    monkeypatch.setattr(public_news, "public_mask_spec_for_articles", lambda *a, **k: MaskSpec())
     payload = public_news.get_public_news("ev-ct16")
 
     assert "source_ids" not in payload

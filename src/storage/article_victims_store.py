@@ -12,7 +12,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from src.export.public_safety_filter import VictimConfirmation
+from src.export.public_safety_filter import VictimConfirmation, is_non_org_victim_name
+from src.logging_config import get_logger
+
+_log = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -44,11 +47,22 @@ def upsert_article_victims(
     *,
     now: datetime | None = None,
 ) -> int:
-    """1 記事の被害組織レコードを全置換で保存する (冪等)。"""
+    """1 記事の被害組織レコードを全置換で保存する (冪等・非組織名の上流ガード付)。"""
     at_iso = (now or datetime.now(UTC)).isoformat()
+    filtered: list[ArticleVictimRow] = []
+    for r in rows:
+        if is_non_org_victim_name(r.name):
+            _log.info(
+                "article_victim_non_org_dropped",
+                article_id=article_id,
+                name=r.name,
+                confirmation=r.confirmation,
+            )
+            continue
+        filtered.append(r)
     with repo._connect() as conn:  # noqa: SLF001
         conn.execute("DELETE FROM article_victims WHERE article_id = ?", (article_id,))
-        for idx, r in enumerate(rows):
+        for idx, r in enumerate(filtered):
             conn.execute(
                 "INSERT INTO article_victims ("
                 "  article_id, row_idx, name, role, impact, confirmation, count_expr,"
@@ -59,7 +73,7 @@ def upsert_article_victims(
                 (
                     article_id,
                     idx,
-                    r.name,
+                    r.name.strip(),
                     r.role,
                     r.impact,
                     r.confirmation,
@@ -77,7 +91,7 @@ def upsert_article_victims(
                     r.created_at or at_iso,
                 ),
             )
-    return len(rows)
+    return len(filtered)
 
 
 def list_article_victims(repo: Any, article_id: str) -> list[ArticleVictimRow]:
@@ -120,9 +134,22 @@ def list_article_victims(repo: Any, article_id: str) -> list[ArticleVictimRow]:
     ]
 
 
-def to_public_confirmations(rows: Sequence[ArticleVictimRow]) -> list[VictimConfirmation]:
+def to_public_confirmations(
+    rows: Sequence[ArticleVictimRow],
+    *,
+    trusted_source: bool = False,
+) -> list[VictimConfirmation]:
     """``public_safety_filter`` 用の確認度リストへ変換する。"""
-    return [VictimConfirmation(org_name=r.name, confirmation=r.confirmation) for r in rows]
+    return [
+        VictimConfirmation(
+            org_name=r.name,
+            confirmation=r.confirmation,
+            access_confirmed=r.access_confirmed,
+            role=r.role,
+            trusted_source=trusted_source,
+        )
+        for r in rows
+    ]
 
 
 __all__ = [

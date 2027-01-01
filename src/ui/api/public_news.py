@@ -42,11 +42,13 @@ from src.eventnews.citation_order import (
 from src.eventnews.discrepancy_view import split_absence_rows
 from src.eventnews.models import UPDATE_DRIVER_TYPES
 from src.export.public_safety_query import (
+    MaskSpec,
     is_event_public_safe,
     mark_public_safe_applied,
+    public_mask_spec_for_articles,
+    public_mask_specs_for_events,
     public_purge_epoch,
     scrub_public_payload,
-    unconfirmed_names_for_articles,
 )
 from src.storage.repo_eventnews import EventItemRecord, EventUpdateMark, ImportanceRule
 from src.storage.run_history import RunHistoryRepository
@@ -499,7 +501,9 @@ def list_public_news(
     marks = repo.event_update_marks([r.state.item_id for r in records])
     all_member_ids = [a for r in records for a in r.state.member_ids]
     articles = _articles_by_ids(repo, all_member_ids)
-    forbidden_names = unconfirmed_names_for_articles(repo, all_member_ids)
+    specs = public_mask_specs_for_events(
+        repo, {r.state.item_id: r.state.member_ids for r in records}
+    )
     items: list[dict[str, Any]] = []
     for r in records:
         latest = versions.get(r.state.item_id)
@@ -534,10 +538,11 @@ def list_public_news(
             **_update_badge(marks.get(r.state.item_id)),
             "citations": [_public_citation(c) for c in citations[:3]],
         }
-        if forbidden_names:
-            item = scrub_public_payload(item, forbidden_names)
+        spec = specs.get(r.state.item_id, MaskSpec())
+        if spec.active:
+            item = scrub_public_payload(item, spec.forbidden, protected_names=spec.protected)
         # C2 検索漏洩防止: マスク後の公開テキストに検索語が残らない事象は返さない
-        if term and forbidden_names:
+        if term and spec.active:
             low_term = term.lower()
             hay = f"{item['headline']} {item['summary']}".lower()
             if low_term not in hay:
@@ -728,8 +733,8 @@ def get_public_news(
         ),
         "note": GENERATED_NOTE,
     }
-    forbidden_names = unconfirmed_names_for_articles(repo, list(record.state.member_ids))
-    if forbidden_names:
-        payload = scrub_public_payload(payload, forbidden_names)
+    spec = public_mask_spec_for_articles(repo, list(record.state.member_ids))
+    if spec.active:
+        payload = scrub_public_payload(payload, spec.forbidden, protected_names=spec.protected)
     mark_public_safe_applied(response)
     return payload

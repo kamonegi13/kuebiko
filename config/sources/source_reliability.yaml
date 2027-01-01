@@ -194,7 +194,7 @@ research:
     - ccdcoe
     - cepa
 
-# ── SNS / 単一投稿 (Admiralty D-F 相当、未裏取り扱い) ──
+# ── SNS / 単一投稿 / リークサイト追跡 (Admiralty D-F 相当、未裏取り扱い) ──
 social:
   hosts:
     - grok.com
@@ -204,8 +204,12 @@ social:
     - mastodon.social
     - bsky.app
     - reddit.com
+    - darkwebinformer.com
+    - ransomware.live
   titles:
     - grok
+    - dark web informer
+    - ransomware.live
 
 # ── 国営メディア / 影響工作 (framing バイアス。信頼度軸でなく「事実は報じうるが意図・
 #    責任帰属の framing をそのまま採らない」印)。収集は維持し synthesis で割引する。
