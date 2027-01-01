@@ -27,7 +27,6 @@ GEMMA4_FORMAT_STEPS: frozenset[str] = frozenset(
         "geo_rescue_judge",
         "thin_body_judge",
         "org_identity_judge",
-        "pir_focus_claim_judge",
         # 主題の組織自身の被害 (12-11 新設、つなぎの関門。最初から Gemma 4 の確率で較正する)
         "subject_harm_judge",
         # CT-04: 台帳結論文と根拠抜粋の食い違い (12-28 新設、影の意味関門)

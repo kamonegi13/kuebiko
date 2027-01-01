@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from src.digest.pir_daily_focus import PIR_FOCUS_CLAIM_THRESHOLD
 from src.eventnews.org_identity import EVENT_MIN_LOGIT, ORG_MIN_LOGIT
 from src.pipeline.briefing import THIN_BODY_PROBE_THRESHOLD
 from src.tools import probe_thresholds as pt
@@ -20,13 +19,11 @@ from src.tools.model_tiers import Step
 @pytest.fixture(autouse=True)
 def _legacy_flag_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "0")
-    monkeypatch.setenv("PIR_FOCUS_CLAIM_FORM", "yesno")
 
 
 #: 現行の割当 (モデル割当 API の GET で確認した実効モデル)。
 CURRENT_ASSIGNMENT: dict[Step, str] = {
     Step.THIN_BODY_JUDGE: "kuebiko-sft:s24ci65",
-    Step.PIR_FOCUS_CLAIM_JUDGE: "kuebiko-sft:s23i",
     Step.ORG_IDENTITY_JUDGE: "gemma4:26b",
     Step.ASSIGN_EVIDENCE_JUDGE: "gemma4:26b",
 }
@@ -34,7 +31,6 @@ CURRENT_ASSIGNMENT: dict[Step, str] = {
 #: 従来の定数 (配線前に各モジュールが直接使っていた値)。
 LEGACY_CONSTANTS: list[tuple[Step, str, float]] = [
     (Step.THIN_BODY_JUDGE, "main", THIN_BODY_PROBE_THRESHOLD),
-    (Step.PIR_FOCUS_CLAIM_JUDGE, "main", PIR_FOCUS_CLAIM_THRESHOLD),
     (Step.ORG_IDENTITY_JUDGE, "event_logit", EVENT_MIN_LOGIT),
     (Step.ORG_IDENTITY_JUDGE, "org_logit", ORG_MIN_LOGIT),
 ]
@@ -134,7 +130,6 @@ def test_real_table_has_current_thin_body_entry() -> None:
     table = pt.load_thresholds()
 
     assert table["kuebiko-sft:s24ci65"]["thin_body_judge"] == {"main": 0.075}
-    assert table["kuebiko-sft:s23i"]["pir_focus_claim_judge"] == {"main": 0.22}
     assert table["gemma4:26b"]["org_identity_judge"] == {"event_logit": 12.0, "org_logit": -4.0}
 
 
@@ -180,26 +175,3 @@ async def test_thin_body_probe_uses_table(
     )
 
     assert (reason == "thin_body_probe") == bool(expected)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("model", "failed"), [("kuebiko-sft:s23i", 1), ("kuebiko-sft:unlisted", 0)]
-)
-async def test_pir_claim_gate_uses_table(
-    monkeypatch: pytest.MonkeyPatch, model: str, failed: int
-) -> None:
-    from src.config_loader import AppConfig
-    from src.digest import pir_daily_focus as pdf
-
-    async def low_score(*_: object, **__: object) -> float:
-        return 0.1  # 0.22 未満
-
-    monkeypatch.setattr(pdf, "_claim_max_score", low_score)
-    monkeypatch.setattr(pt, "resolve_step_model", lambda step, **_: model)
-
-    _, failed_sentences = await pdf._score_claim_sentences(
-        "これは検証用の一文です。", [], config=AppConfig()
-    )
-
-    assert len(failed_sentences) == failed

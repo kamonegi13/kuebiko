@@ -19,9 +19,9 @@ from src.storage.config_schema_v2 import ENVELOPE_PROMPT_CONFIG_KEYS
 
 
 def test_all_48_specs_zero_jinja_and_db_keys_aligned() -> None:
-    """全 47 EnvelopeSpec と全 22 five_slot ポリシーが 0 漏れを満たす。"""
+    """全 46 EnvelopeSpec と全 22 five_slot ポリシーが 0 漏れを満たす。"""
     specs = register_all_envelope_specs()
-    assert len(specs) == 47
+    assert len(specs) == 46
     assert len(DB_ENVELOPE_SPECS) == 14
     assert len(STATIC_FIVE_SLOT_SPECS) == 8
 

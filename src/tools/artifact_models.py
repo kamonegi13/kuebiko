@@ -85,8 +85,6 @@ ALLOWED: Final[dict[tuple[str, str], date]] = {
 def _enforced_probe_steps() -> tuple[Step, ...]:
     """shadow ではなく本番適用 (旗=1 または常時 ON) 中の probe step を返す。"""
     active: list[Step] = [Step.THIN_BODY_JUDGE]
-    if env.flag("PIR_FOCUS_CLAIM_GATE", "shadow").strip().lower() in ("1", "true", "on"):
-        active.append(Step.PIR_FOCUS_CLAIM_JUDGE)
     if env.flag("EVENTNEWS_ORG_IDENTITY", "shadow").strip().lower() == "1":
         active.append(Step.ORG_IDENTITY_JUDGE)
     return tuple(active)

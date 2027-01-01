@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -20,14 +19,6 @@ import jinja2
 
 from src.config_loader import AppConfig, DiscordChannel, PipelineConfig
 from src.digest import focus_v6
-from src.digest.claim_support_form import (
-    NLI3_CHOICES,
-    NLI3_QUESTION,
-    NLI3_SUPPORTED,
-    article_block,
-    claim_form,
-    fa_question,
-)
 from src.logging_config import get_logger
 from src.ops.generation_inputs import record_sent
 from src.pir.evaluator import PirMatch, evaluate_pir_matches
@@ -38,16 +29,12 @@ from src.pir.integration import load_current_pir_config
 from src.pir.labels import SIR_FOCUS_TITLE
 from src.pir.models import Pir
 from src.spotlight.identifier_check import find_unsupported_identifiers
-from src.tools import env
-from src.tools.decision_probe import probe_choice
 from src.tools.discord_publisher import (
     BriefingMessage,
     DiscordPublisher,
     Source,
 )
 from src.tools.llm_client import LLMClient
-from src.tools.model_tiers import Step
-from src.tools.probe_thresholds import effective_threshold, table_enabled
 
 _log = get_logger(__name__)
 
@@ -67,256 +54,6 @@ _LLM_TEMPERATURE = 0.3
 # cvss / actor_id があれば 1 回だけ再生成し、それでも駄目なら要点を出さず空文字を返す
 # (既存の LLM 失敗時と同じ扱い — headline のみになる)。
 _FIDELITY_GATE_MAX_ATTEMPTS = 2  # 初回生成 + 再生成 1 回
-
-
-# 文単位の裏付け判定 (S6、2026-10-11)。識別子関門 (上記) をすり抜けた生成文を「。」区切りで
-# 文に分け、文ごとに入力記事 (``matches``) との max_k P(yes) (Jev 型 logprob、
-# ``src.tools.decision_probe.probe_choice``) を読む。しきい値未満の文があれば要点全体を
-# 1 回だけ作り直し、それでも残れば **その文だけ** を落とす (全文落ちたら既存の失敗時の
-# 扱いで空文字)。``=1``/``=true`` で有効化 (既定 off — 試作 (S5) の回収率がまだ実用の
-# 安全網として弱いため、本番投入はオーケストレータの判断に委ねる、data/eval/s6_report.md)。
-PIR_FOCUS_CLAIM_GATE_FLAG_ENV = "PIR_FOCUS_CLAIM_GATE"
-_CLAIM_GATE_MAX_ATTEMPTS = 2  # 初回生成 + 作り直し 1 回 (識別子関門と同じ型)
-
-# しきい値の根拠 (data/eval/s6_report.md 詳細):
-# data/eval/s5_claims_gold.jsonl (Opus 5.5・medium 裁定、300 主張) と
-# data/eval/s5_probe.jsonl (kuebiko-sft:i58 の記事ごと P(yes)、文のスコア=max_k) を
-# date:pir_id の key 単位で較正 40 key (124 主張) / 測定 40 key (131 主張) に分割
-# (seed=10115、data/mlx/measure_S5_report.py:_split_keys と同一の分割)。較正側で
-# 「正しい文 (supported) の誤検出 ≤ 5%」を満たす最大のしきい値 = 0.22
-# (0.22 で誤検出 4/104=3.8%、0.23 まで上げると 6/104=5.8% で基準を超えるため止める)。
-# 測定側 (未使用の key) での再現: 裏付けなしの検出率 15/34=44.1%、
-# 正しい文の誤検出率 2/97=2.1%。
-PIR_FOCUS_CLAIM_THRESHOLD = 0.22
-
-
-#: shadow の採点に使う 1 回の朝刊あたりの時間の上限 (秒)。朝刊は上限 20 分・実測 10〜13 分。
-#: logprob 1 回は中央値 0.2 秒 (s26r、11-18 実測) で、20 PIR × 2 文 × 3 記事でも 1〜2 分。
-CLAIM_GATE_SHADOW_BUDGET_SECONDS = 180.0
-
-
-def claim_gate_mode() -> str:
-    """関門のモード: ``off`` (既定) / ``shadow`` (採点してログのみ・出力不変) / ``on``。
-
-    ``PIR_FOCUS_CLAIM_GATE``: ``shadow`` → shadow、``1``/``true``/``on`` → on、それ以外 → off。
-    """
-    raw = env.flag(PIR_FOCUS_CLAIM_GATE_FLAG_ENV, "shadow").strip().lower()
-    if raw == "shadow":
-        return "shadow"
-    if raw in ("1", "true", "on"):
-        return "on"
-    return "off"
-
-
-def claim_gate_enabled() -> bool:
-    """関門が出力を変えるか (``on`` のときだけ真)。"""
-    return claim_gate_mode() == "on"
-
-
-def split_claim_sentences(text: str) -> list[str]:
-    """「。」区切りで文に分ける (S5 試作と同じ単純な分割、LLM では分けない)。空要素は捨てる。"""
-    parts = [p.strip() for p in text.replace("\r", "").replace("\n", "").split("。")]
-    return [p for p in parts if p]
-
-
-def _claim_article_block(idx: int, match: PirMatch) -> str:
-    """1 記事分の表示行 (番号付き)。S5 試作 (data/mlx/measure_S5.py:article_line、
-    truncate=None — 要約は切らない) と同じ整形。"""
-    lines = [f"[記事{idx}] [{match.importance}] {match.title} ({match.feed_title})"]
-    if match.summary:
-        lines.append(f"  要約: {match.summary}")
-    return "\n".join(lines)
-
-
-def _claim_question(sentence: str, article: str) -> str:
-    """S5 試作 (data/mlx/s5_probe.py:_question) と同じ問い (較正と合わせるため文面を変えない)。"""
-    return (
-        f"{article}\n\n"
-        "## 判定対象の文\n"
-        f"{sentence}\n\n"
-        "質問: 「判定対象の文」に書かれている事実は、上の記事に書かれているか。"
-        "一つでも書かれていない事実・断定の格上げ・但し書きの脱落があれば No と答える。"
-    )
-
-
-async def _claim_article_score(
-    sentence: str, idx: int, match: PirMatch, *, config: AppConfig
-) -> float | None:
-    """文 × 1 記事の裏付け確率。yesno は P(Yes)、nli3 は P(A)。
-
-    nli3 は教師と同じく記事を常に ``[記事1]`` で出す。
-    """
-    if claim_form() == "nli3":
-        head = f"[記事1] [{match.importance}] {match.title} ({match.feed_title})"
-        question = fa_question(sentence, article_block(1, head, match.summary or ""))
-        choices: tuple[str, ...] = NLI3_CHOICES
-        key = NLI3_SUPPORTED
-    else:
-        question = _claim_question(sentence, _claim_article_block(idx, match))
-        choices = ("Yes", "No")
-        key = "Yes"
-    probabilities = await probe_choice(Step.PIR_FOCUS_CLAIM_JUDGE, question, choices, config=config)
-    return None if probabilities is None else probabilities.get(key)
-
-
-def _claim_threshold() -> float | None:
-    """文の裏付けのしきい値。yesno は従来 (表 → 定数)。nli3 は表の ``nli3_a`` の項だけ
-    (項が無い・表が off なら ``None`` = 未較正で、裏付け判定を使わず通す。
-    Yes/No の 0.22 は流用しない)。"""
-    if claim_form() == "yesno":
-        return effective_threshold(Step.PIR_FOCUS_CLAIM_JUDGE, fallback=PIR_FOCUS_CLAIM_THRESHOLD)
-    if not table_enabled():
-        return None
-    return effective_threshold(Step.PIR_FOCUS_CLAIM_JUDGE, NLI3_QUESTION, fallback=0.0)
-
-
-async def _claim_max_score(
-    sentence: str, matches: list[PirMatch], *, config: AppConfig
-) -> float | None:
-    """文 × 全入力記事の max_k 裏付け確率 (全記事 None なら None = fail-open)。"""
-    scores = [
-        sc
-        for idx, match in enumerate(matches, start=1)
-        if (sc := await _claim_article_score(sentence, idx, match, config=config)) is not None
-    ]
-    return max(scores) if scores else None
-
-
-_DEFAULT_CLAIM_MAX_SCORE = _claim_max_score
-
-
-async def _score_applicable_sentences(
-    text: str, matches: list[PirMatch], *, config: AppConfig
-) -> tuple[list[str], list[float | None]]:
-    """全対象文の max_k 裏付け確率を記事外側×文内側で採点する (KV キャッシュ共有、skip なし)。"""
-    sentences = split_claim_sentences(text)
-    targets = [i for i, s in enumerate(sentences) if not focus_v6.is_not_applicable(s)]
-    if not targets:
-        return sentences, [None] * len(sentences)
-    target_sents = [sentences[i] for i in targets]
-    if _claim_max_score is not _DEFAULT_CLAIM_MAX_SCORE:
-        t_scores = [await _claim_max_score(s, matches, config=config) for s in target_sents]
-    else:
-        t_scores = [None] * len(target_sents)
-        for idx, match in enumerate(matches, start=1):
-            for s_idx, sentence in enumerate(target_sents):
-                sc = await _claim_article_score(sentence, idx, match, config=config)
-                prev = t_scores[s_idx]
-                if sc is not None and (prev is None or sc > prev):
-                    t_scores[s_idx] = sc
-    score_map = dict(zip(targets, t_scores, strict=True))
-    return sentences, [score_map.get(i) for i in range(len(sentences))]
-
-
-async def _score_claim_sentences(
-    text: str, matches: list[PirMatch], *, config: AppConfig
-) -> tuple[list[str], list[str]]:
-    """text を文に分けて判定する。戻り値は (通った文, 落ちた文) の順 (None は fail-open)。"""
-    threshold = _claim_threshold()
-    if threshold is None:
-        return split_claim_sentences(text), []
-    sentences, scores = await _score_applicable_sentences(text, matches, config=config)
-    passed = [s for s, sc in zip(sentences, scores, strict=True) if sc is None or sc >= threshold]
-    failed = [
-        s for s, sc in zip(sentences, scores, strict=True) if sc is not None and sc < threshold
-    ]
-    return passed, failed
-
-
-async def apply_claim_gate(
-    text: str,
-    *,
-    llm: LLMClient,
-    pir: Pir,
-    matches: list[PirMatch],
-    config: AppConfig | None,
-    shadow_deadline: float | None = None,
-) -> str:
-    """文単位の裏付け判定 (既定 off)。``config`` が無い (呼び出し側が未対応) ときも無効。
-
-    ``_CLAIM_GATE_MAX_ATTEMPTS`` (初回 + 作り直し 1 回) の最終試行でもしきい値未満の文が
-    残れば、**その文だけ** を落とす (全文落ちたら既存の失敗時の扱いで空文字)。
-    shadow は 1 回だけ採点してログ ``daily_focus_claim_gate_shadow`` を出し、text をそのまま返す
-    (``shadow_deadline`` (time.monotonic) を過ぎていれば採点しない)。
-    """
-    mode = claim_gate_mode()
-    if mode == "off" or config is None or not text:
-        return text
-    if mode == "shadow":
-        await _shadow_claim_gate(
-            text, pir=pir, matches=matches, config=config, deadline=shadow_deadline
-        )
-        return text
-
-    candidate = text
-    passed: list[str] = []
-    failed: list[str] = []
-    for attempt in range(1, _CLAIM_GATE_MAX_ATTEMPTS + 1):
-        passed, failed = await _score_claim_sentences(candidate, matches, config=config)
-        if not failed:
-            return candidate
-        if attempt == 1:
-            _log.warning(
-                "daily_focus_claim_gate_fired",
-                pir_id=pir.id,
-                failed_count=len(failed),
-            )
-        if attempt == _CLAIM_GATE_MAX_ATTEMPTS:
-            break  # 最終試行: これ以上は作り直さず、下で失格文を落とす
-        # 要点全体を作り直す (識別子関門もこの再生成に乗る — 既存の _generate_llm_summary を
-        # そのまま呼ぶ、合成ロジックを複製しない)
-        candidate = await _generate_llm_summary(llm, pir, matches)
-        if not candidate:
-            # 既存の失敗時の扱い (headline のみ)
-            return ""
-
-    if not passed:
-        _log.warning("daily_focus_claim_gate_all_dropped", pir_id=pir.id)
-        return ""
-    _log.warning(
-        "daily_focus_claim_gate_dropped_sentences",
-        pir_id=pir.id,
-        dropped_count=len(failed),
-    )
-    return "。".join(passed) + "。"
-
-
-async def _shadow_claim_gate(
-    text: str,
-    *,
-    pir: Pir,
-    matches: list[PirMatch],
-    config: AppConfig,
-    deadline: float | None,
-) -> None:
-    """shadow: 文ごとの最大 P(はい) を採点してログに残すだけ (文の本文は出さない、例外は握る)。"""
-    if deadline is not None and time.monotonic() > deadline:
-        _log.info("daily_focus_claim_gate_shadow_skipped", pir_id=pir.id, reason="budget")
-        return
-    try:
-        threshold = _claim_threshold()
-        _, scores = await _score_applicable_sentences(text, matches, config=config)
-    except Exception as e:  # noqa: BLE001 — shadow の失敗で要点を止めない
-        _log.warning(
-            "daily_focus_claim_gate_shadow_failed", pir_id=pir.id, error_type=type(e).__name__
-        )
-        return
-    failed = [
-        i
-        for i, sc in enumerate(scores)
-        if threshold is not None and sc is not None and sc < threshold
-    ]
-    _log.info(
-        "daily_focus_claim_gate_shadow",
-        pir_id=pir.id,
-        threshold=threshold,
-        form=claim_form(),
-        sentence_count=len(scores),
-        failed_count=len(failed),
-        failed_index=failed,
-        scores=[None if sc is None else round(sc, 4) for sc in scores],
-        article_count=len(matches),
-    )
 
 
 @dataclass(frozen=True)
@@ -610,14 +347,14 @@ async def collect_pir_focus_sections(
         llm: Ollama client (per-PIR で 1 call)
         lookback_hours: PIR match の振り返り期間 (default 24h)
         max_pirs_with_llm: LLM 要約を付ける PIR 上限 (cost 安全弁)
-        config: 文単位の裏付け判定 (``PIR_FOCUS_CLAIM_GATE``) が使う。省略時は無効
+        config: 呼び出し互換用の設定引数 (未使用)
 
     Returns:
         match が >=1 件の PIR のみを含む list (空 PIR は除外)
     """
+    _ = config
     cfg = load_current_pir_config()
     sections: list[PirFocusSection] = []
-    shadow_deadline = time.monotonic() + CLAIM_GATE_SHADOW_BUDGET_SECONDS
 
     enabled = [p for p in cfg.priorities if p.enabled]
     _log.info(
@@ -642,14 +379,6 @@ async def collect_pir_focus_sections(
         llm_summary = ""
         if len(sections) < max_pirs_with_llm:
             llm_summary = await _generate_llm_summary(llm, pir, top)
-            llm_summary = await apply_claim_gate(
-                llm_summary,
-                llm=llm,
-                pir=pir,
-                matches=top,
-                config=config,
-                shadow_deadline=shadow_deadline,
-            )
 
         sections.append(
             PirFocusSection(
@@ -783,14 +512,8 @@ async def run_pir_daily_focus(
 
 __all__: list[str] = [
     "DAILY_FOCUS_TARGET_CHANNEL",
-    "PIR_FOCUS_CLAIM_GATE_FLAG_ENV",
-    "PIR_FOCUS_CLAIM_THRESHOLD",
     "DailyFocusRunResult",
     "PirFocusSection",
-    "apply_claim_gate",
-    "claim_gate_enabled",
-    "claim_gate_mode",
     "collect_pir_focus_sections",
     "run_pir_daily_focus",
-    "split_claim_sentences",
 ]

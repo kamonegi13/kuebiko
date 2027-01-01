@@ -104,7 +104,9 @@ def test_threshold_flag_on_reads_format_entry(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("flag_on")
 def test_threshold_flag_on_without_format_entry_is_none(tmp_path: Path) -> None:
     path = _table(tmp_path)
-    got = pt.effective_threshold(Step.PIR_FOCUS_CLAIM_JUDGE, fallback=0.9, model=S26R, path=path)
+    got = pt.effective_threshold(
+        Step.ORG_IDENTITY_JUDGE, "event_logit", fallback=0.9, model=S26R, path=path
+    )
     assert got is None  # 形式の違う項 (Gemma 3) には落ちない
 
 
@@ -231,7 +233,6 @@ def test_allowlist_is_the_recalibrated_production_steps() -> None:
         Step.GEO_RESCUE_JUDGE.value,
         Step.THIN_BODY_JUDGE.value,
         Step.ORG_IDENTITY_JUDGE.value,
-        Step.PIR_FOCUS_CLAIM_JUDGE.value,
         Step.SUBJECT_HARM_JUDGE.value,
         Step.CLAIM_SUPPORT_JUDGE.value,
     } == GEMMA4_FORMAT_STEPS
@@ -253,7 +254,6 @@ def test_flag_on_keeps_gemma3_for_other_steps(step: Step) -> None:
         Step.GEO_RESCUE_JUDGE,
         Step.THIN_BODY_JUDGE,
         Step.ORG_IDENTITY_JUDGE,
-        Step.PIR_FOCUS_CLAIM_JUDGE,
         Step.PAIR_JUDGE,
         Step.SEVERITY_AXES,
     ],

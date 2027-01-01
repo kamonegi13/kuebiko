@@ -94,7 +94,9 @@ GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
     Step.PIR_DAILY_FOCUS: {
         "fabricated_id": "src.spotlight.identifier_check:find_unsupported_identifiers",
         "wrong_number": "src.content_gates.generation_checks:focus_number_hits",
-        "unsupported": Missing("G4: PIR_FOCUS_CLAIM_GATE 影150件の判定待ち (W-4-2-28)"),
+        "unsupported": NotApplicable(
+            "不採用確定により撤去 (2027-01-01、誤発火 0/57・裏付けなし文ほぼ無し)"
+        ),
         "wrong_subject": NotApplicable("単一 PIR に絞った要点"),
         "repetition": "src.content_gates.generation_checks:focus_repetition_hits",
         "copied": NotApplicable("材料が自前の要約で、記事本文を渡していない"),

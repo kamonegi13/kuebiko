@@ -39,7 +39,7 @@ def test_model_answers_match_pre_registry_behavior(model: str) -> None:
     assert sorted(s.value for s in tp.untrained_steps_for(model)) == expected["untrained"]
     assert summary.summary_schema_for(model).__name__ == expected["evidence"]
     assert focus_v6.is_enabled(model) is expected["v6"]
-    retired_steps = {"dedup_cluster_judge", "embed"}
+    retired_steps = {"dedup_cluster_judge", "embed", "pir_focus_claim_judge"}
     exp_prefix = {k: v for k, v in expected["prefix_by_step"].items() if k not in retired_steps}
     exp_with = {k: v for k, v in expected["with_prefix"].items() if k not in retired_steps}
     assert {s.value: tp.prefix_for(s, model) for s in _STEPS} == exp_prefix

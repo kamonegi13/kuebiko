@@ -390,11 +390,6 @@ class TestDialogTier:
         assert spec.tier is Tier.NARRATIVE
         assert spec.local_only is True
 
-    def test_pir_focus_claim_judge_is_fast_tier(self) -> None:
-        # S6 (2026-10-11): PIR daily focus 要点の文単位裏付け判定。logprob を 1 回読むだけの
-        # 小さな判定なので、他の判定系 step (thin_body_judge 等) と同じ fast ティア。
-        assert STEP_REGISTRY[Step.PIR_FOCUS_CLAIM_JUDGE].tier is Tier.FAST
-
     def test_assign_evidence_judge_is_fast_tier(self) -> None:
         # F2b (2026-10-11): 台帳の割当 ML への特徴量供給。他の logprob 判定系 step と同じ
         # fast ティア・120s。

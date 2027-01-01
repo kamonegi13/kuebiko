@@ -93,9 +93,6 @@ TASK_MARKERS: dict[Step, str] = {
     Step.ACTOR_SYNC: "[task: actor_sync]\n",
     # s26 から学習 (組織名の別名の判定、SW-S26)。s26 系統のみ (STEP_TRAINED_ONLY_FAMILIES)
     Step.ORG_IDENTITY_JUDGE: "[task: org_identity]\n",
-    # s27 から学習 (claim の裏付け判定 FA の NLI 3 択、docs/s27_teacher_plan.md §15)。s27 系統のみ
-    # (STEP_TRAINED_ONLY_FAMILIES)。s27 を登録簿へ足すまで ``prefix_for`` は空 = 今と同一
-    Step.PIR_FOCUS_CLAIM_JUDGE: "[task: claim_support]\n",
     # s27 から学習 (被害組織ごとの記録、docs/design/per_org_record.md §6.2 b0)。s27 系統のみ
     Step.VICTIM_RECORD: "[task: victim_record]\n",
 }
@@ -120,7 +117,6 @@ STEP_TRAINED_ONLY: dict[Step, frozenset[str]] = {
 #: 登録するまで ``prefix_for(Step.ORG_IDENTITY_JUDGE)`` は空 = 今と同一。
 STEP_TRAINED_ONLY_FAMILIES: dict[Step, tuple[str, ...]] = {
     Step.ORG_IDENTITY_JUDGE: ("kuebiko-sft:s26", "kuebiko-sft:s27"),
-    Step.PIR_FOCUS_CLAIM_JUDGE: ("kuebiko-sft:s27",),
     Step.VICTIM_RECORD: ("kuebiko-sft:s27",),
     Step.DISCREPANCY_CHECK: ("kuebiko-sft:n21b",),
 }

@@ -41,7 +41,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "dedup_rule_shadow",
     "dedup_pair_probe",
     "dedup_pair_probe_release",
-    "daily_focus_claim_gate_shadow",
     "eventnews_merge_frequent_recent",
     "geo_rescue_learned_union",
     # 11-28: 許可リストから漏れていた in-process の shadow (棚卸し shadow_flags_review_1128 §3-1)
@@ -113,9 +112,6 @@ _ALLOWED = frozenset(SHADOW_EVENT_ALLOWLIST)
 NOT_PERSISTED: Final[Mapping[str, str]] = {
     "axes_low_jp_breach_shadow": "off にした (FL-08 8-5)",
     "ci_posture_signal_v2_shadow": "旗が本番で shadow でない (final=1)",
-    "daily_focus_claim_gate_shadow_skipped": (
-        "スキップ通知のみ (本体は daily_focus_claim_gate_shadow)"
-    ),
     "eventnews_entity_gate_shadow": "旗が効かない (FL-07)",
     "eventnews_pair_shadow": "専用表 event_pair_shadow へ直接保存 (eval 用)",
     "kev_rederive_shadow": "専用表 kev_rederive_shadow へ直接保存 (eval 用)",

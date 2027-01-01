@@ -158,11 +158,6 @@ class Step(StrEnum):
     # (src/tools/decision_probe.py、data/eval/s1_report.md の試作を本番移植)。
     # 既定は triage と同じ fast ティア (同じ 1 件=小さな判定、GPU 枠を分けない)。
     THIN_BODY_JUDGE = "thin_body_judge"
-    # PIR daily focus 要点の文単位裏付け判定 (S6、2026-10-11)。PIR_DAILY_FOCUS で生成した
-    # 要点を「。」区切りの文に分け、文ごとに入力記事との P(裏付けあり) を logprob で読む
-    # (src/tools/decision_probe.py、data/eval/s5_report.md の試作 (Jev 型、1 主張=1 判定)
-    # を本番移植)。既定は PIR_DAILY_FOCUS と同じ fast ティア (1 件=小さな判定)。
-    PIR_FOCUS_CLAIM_JUDGE = "pir_focus_claim_judge"
     # 台帳の証拠割当 ML の特徴量供給 (F2b、2026-10-11)。「この記事はこの情勢そのものの
     # 証拠か」の P(yes) を ML の特徴量に 1 列追加する (data/eval/f2_report.md: Opus 盲検
     # 662 組で AUC 0.917→0.955、本番相当 260 組で精度 80%→85%・回収 79% のまま)。
@@ -265,8 +260,6 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # logprob を 1 回読むだけ (num_predict=1)。生成系 step より短くて良いが、他の小さな
     # 判定 (pair_judge/event_kind) と同じ 120s を既定にして揃える。
     Step.THIN_BODY_JUDGE: StepSpec(Tier.FAST, 120.0),
-    # logprob を 1 回読むだけ (num_predict=1)。PIR_DAILY_FOCUS と同じ fast ティア・120s。
-    Step.PIR_FOCUS_CLAIM_JUDGE: StepSpec(Tier.FAST, 120.0),
     # logprob を 1 回読むだけ (num_predict=1)。他の小さな判定 (pair_judge 等) と同じ 120s。
     Step.ASSIGN_EVIDENCE_JUDGE: StepSpec(Tier.FAST, 120.0),
     # logprob を 1 回読むだけ (num_predict=1)。他の小さな判定と同じ 120s。

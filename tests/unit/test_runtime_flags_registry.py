@@ -189,7 +189,6 @@ def test_code_default_matches_runtime(
         severity_axes,
         translate_retain_rules,
     )
-    from src.digest import claim_support_form, pir_daily_focus
     from src.eventnews import org_identity, stale_regen
     from src.grok import link_fetch
     from src.pipeline import briefing, dedup_pair_probe, filters, title_translation
@@ -248,8 +247,6 @@ def test_code_default_matches_runtime(
             "jst" if event_time.llm_report_date("2026-01-01T16:00:00Z") == "2026-01-02" else "utc"
         ),
         "PIPELINE_TIMEOUT_SLEEP_AWARE": sleep_aware_timeout.resolve_mode,
-        "PIR_FOCUS_CLAIM_FORM": claim_support_form.claim_form,
-        "PIR_FOCUS_CLAIM_GATE": pir_daily_focus.claim_gate_mode,
         "RECAP_EVENT_DATE_NULL": recap_event_date.recap_gate_mode,
         "SPOTLIGHT_STAGED_TIMEOUT_SECONDS": lambda: str(
             int(n20_flags.spotlight_staged_timeout_seconds())

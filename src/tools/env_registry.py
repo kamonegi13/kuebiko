@@ -132,8 +132,6 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "PIPELINE_TIMEOUT_SLEEP_AWARE",
         "PIPELINE_TIME_BUDGET_SECONDS",
         "PIPELINE_WEB_ONLY",
-        "PIR_FOCUS_CLAIM_FORM",
-        "PIR_FOCUS_CLAIM_GATE",
         "PIR_FOCUS_PROMPT_V6",
         "PLAYWRIGHT_EXTRACT_CAP",
         "PLAYWRIGHT_LISTING_CAP",

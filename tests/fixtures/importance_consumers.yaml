@@ -71,8 +71,6 @@ digest/discord_brief.py::render: display
 digest/high_threat_digest.py::collect_high_threats: cutoff:digest
 digest/high_threat_digest.py::format_high_threat_compact: display
 digest/llm_digest.py::_render_prompt: ml_feature
-digest/pir_daily_focus.py::_claim_article_block: display
-digest/pir_daily_focus.py::_claim_article_score: cutoff:focus
 digest/pir_daily_focus.py::_filter_meaningful_matches: cutoff:focus
 digest/pir_daily_focus.py::_format_full_digest: display
 digest/pir_daily_focus.py::_format_match_line: cutoff:focus

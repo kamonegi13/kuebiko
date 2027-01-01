@@ -41,7 +41,6 @@ def test_every_model_file_is_listed_or_excluded() -> None:
 def test_shipped_models_match_resident_slots(monkeypatch: pytest.MonkeyPatch) -> None:
     """出荷済みのモデル成果物は常駐スロットと一致する (期限内の許可分は除く)。"""
     monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
-    monkeypatch.setenv("PIR_FOCUS_CLAIM_GATE", "shadow")
     monkeypatch.setenv("EVENTNEWS_ORG_IDENTITY", "shadow")
     monkeypatch.setenv("SUBJECT_HARM_GATE", "shadow")
 
@@ -87,25 +86,22 @@ def test_allowed_mismatch_expires(tmp_path: Path) -> None:
     assert after and all(m.allowed_until is None for m in after)
 
 
-def test_enforced_nli3_missing_threshold_is_reported(
+def test_enforced_org_identity_missing_threshold_is_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """PIR_FOCUS_CLAIM_FORM=nli3 かつ GATE=1 で nli3_a 項が欠けると不一致として検出する。"""
+    """EVENTNEWS_ORG_IDENTITY=1 で org_identity_judge 項が欠けると不一致として検出する。"""
     (tmp_path / "probe_thresholds.json").write_text(
         json.dumps(
             {
                 "kuebiko-sft:s27det28c@gemma4": {
                     "thin_body_judge": {"main": 0.22},
-                    "pir_focus_claim_judge": {"main": 0.96},
                 }
             }
         ),
         encoding="utf-8",
     )
     monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
-    monkeypatch.setenv("PIR_FOCUS_CLAIM_FORM", "nli3")
-    monkeypatch.setenv("PIR_FOCUS_CLAIM_GATE", "1")
-    monkeypatch.setenv("EVENTNEWS_ORG_IDENTITY", "shadow")
+    monkeypatch.setenv("EVENTNEWS_ORG_IDENTITY", "1")
     monkeypatch.setenv("SUBJECT_HARM_GATE", "shadow")
 
     mismatches = find_artifact_mismatches(
@@ -116,7 +112,7 @@ def test_enforced_nli3_missing_threshold_is_reported(
     )
     assert any(
         m.file == "probe_thresholds.json"
-        and m.key == "pir_focus_claim_judge/nli3_a"
+        and m.key == "org_identity_judge/event_logit"
         and m.built_for == ""
         and m.allowed_until is None
         for m in mismatches

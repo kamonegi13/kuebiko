@@ -39,24 +39,13 @@ THRESHOLDS_PATH = (
 )
 #: 単一の問いの判定が使う question 名
 MAIN_QUESTION = "main"
-#: PIR_FOCUS_CLAIM_FORM=nli3 が使う question 名 (claim_support_form.NLI3_QUESTION と一致)
-NLI3_QUESTION = "nli3_a"
 #: org_identity は 2 問の AND
 ORG_QUESTIONS: tuple[str, str] = ("event_logit", "org_logit")
-
-#: PIR_FOCUS_CLAIM_JUDGE の問いの形ごとの question 名一覧 (M10 / LM-09)
-PIR_FOCUS_FORM_QUESTIONS: MappingProxyType[str, tuple[str, ...]] = MappingProxyType(
-    {
-        "yesno": (MAIN_QUESTION,),
-        "nli3": (NLI3_QUESTION,),
-    }
-)
 
 #: しきい値を持つ step と、その問い名の集合 (これ以外の step は表に入れない)
 PROBE_STEP_QUESTIONS: MappingProxyType[Step, tuple[str, ...]] = MappingProxyType(
     {
         Step.THIN_BODY_JUDGE: (MAIN_QUESTION,),
-        Step.PIR_FOCUS_CLAIM_JUDGE: (MAIN_QUESTION,),
         Step.ASSIGN_EVIDENCE_JUDGE: (MAIN_QUESTION,),
         Step.ORG_IDENTITY_JUDGE: ORG_QUESTIONS,
     }
@@ -68,7 +57,6 @@ CURRENT_PRODUCTION_CONSTANTS: MappingProxyType[Step, MappingProxyType[str, float
     MappingProxyType(
         {
             Step.THIN_BODY_JUDGE: MappingProxyType({MAIN_QUESTION: 0.075}),
-            Step.PIR_FOCUS_CLAIM_JUDGE: MappingProxyType({MAIN_QUESTION: 0.22}),
             Step.ASSIGN_EVIDENCE_JUDGE: MappingProxyType({MAIN_QUESTION: 0.5}),
             Step.ORG_IDENTITY_JUDGE: MappingProxyType({"event_logit": 12.0, "org_logit": -4.0}),
         }
@@ -174,11 +162,7 @@ def effective_threshold(
 
 
 def active_probe_questions(step: Step) -> tuple[str, ...]:
-    """現在の旗 (問いの形) に応じた、その step が実行時に参照する question 名を返す。"""
-    if step is Step.PIR_FOCUS_CLAIM_JUDGE:
-        raw_form = env.flag("PIR_FOCUS_CLAIM_FORM", "nli3").strip().lower()
-        form = "nli3" if raw_form == "nli3" else "yesno"
-        return PIR_FOCUS_FORM_QUESTIONS[form]
+    """その step が実行時に参照する question 名を返す。"""
     return PROBE_STEP_QUESTIONS.get(step, ())
 
 

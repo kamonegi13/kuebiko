@@ -643,7 +643,7 @@ flags:
   values: 0|1
   state: judging
   decide_by: '2027-01-11'
-  decision: '2026-12-28 W-1-5-28 で 1 へ切替。3 日 #ops 確認のうえ旧 heartbeat 文字列と旗を削除 (jobs M3 移行の順 5-6)'
+  decision: '2026-12-28 W-1-5-28 で 1 へ切替し 4 日間正常稼働確認済 (2027-01-01)。二値トグル最終化ラチェットに従い、疑似障害注入で #ops 通知確認後に旧 heartbeat 文字列と旗を同時削除する'
   evidence_source: table:health_findings
   judge_cmd: 'manual: jobs M3 移行の順 5'
   doc: docs/design/coherence_1227/02_detail/jobs.md (M3)
@@ -1017,27 +1017,6 @@ flags:
   decide_by: null
   decision: 確定済み
   doc: コード (docstring)
-- name: PIR_FOCUS_CLAIM_FORM
-  code_default: nli3
-  prod_expected: nli3
-  values: yesno|nli3
-  state: final
-  decide_by: null
-  decision: 12-25 s27det28c 切替で nli3 有効化 (48h 監視後に final 昇格・焼き込み)
-  doc: docs/claim_support_probe_v2_result.md
-  requires:
-  - PIR_FOCUS_CLAIM_GATE=shadow|1
-- name: PIR_FOCUS_CLAIM_GATE
-  code_default: shadow
-  prod_expected: shadow
-  values: 0|shadow|1
-  state: shadow
-  decide_by: '2027-01-15'
-  decision: 11-28 判定 = on にしない (日次の要点は裏付けなしの文がほぼ無く誤発火 0/57、未学習の形はどれも線を満たさない)。s27 で FA (NLI 3 択) を学習してから測り直す。Gemma
-    4 のしきい値 0.9466 を台帳の文に流用しない
-  doc: docs/claim_support_probe_v2_result.md
-  evidence_source: shadow_event:daily_focus_claim_gate_shadow
-  judge_cmd: 'manual: docs/claim_support_probe_v2_result.md'
 - name: PIR_FOCUS_PROMPT_V6
   code_default: ''
   prod_expected: ''

@@ -54,15 +54,10 @@ def test_seed_entries_equal_current_production_constants() -> None:
 
 
 def test_seed_matches_code_constants() -> None:
-    from src.digest.pir_daily_focus import PIR_FOCUS_CLAIM_THRESHOLD
     from src.eventnews.org_identity import EVENT_MIN_LOGIT, ORG_MIN_LOGIT
     from src.pipeline.briefing import THIN_BODY_PROBE_THRESHOLD
 
     assert CURRENT_PRODUCTION_CONSTANTS[Step.THIN_BODY_JUDGE]["main"] == THIN_BODY_PROBE_THRESHOLD
-    assert (
-        CURRENT_PRODUCTION_CONSTANTS[Step.PIR_FOCUS_CLAIM_JUDGE]["main"]
-        == PIR_FOCUS_CLAIM_THRESHOLD
-    )
     assert CURRENT_PRODUCTION_CONSTANTS[Step.ORG_IDENTITY_JUDGE]["event_logit"] == EVENT_MIN_LOGIT
     assert CURRENT_PRODUCTION_CONSTANTS[Step.ORG_IDENTITY_JUDGE]["org_logit"] == ORG_MIN_LOGIT
 

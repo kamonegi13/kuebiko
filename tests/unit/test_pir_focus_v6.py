@@ -15,7 +15,6 @@ from src.digest import focus_v6
 from src.digest.pir_daily_focus import (
     PirFocusSection,
     _generate_llm_summary,
-    _score_claim_sentences,
     format_compact_digest,
     unwrap_json_text,
 )
@@ -181,20 +180,6 @@ class TestNotApplicableSentence:
     def test_detects_markers(self) -> None:
         assert focus_v6.is_not_applicable("この記事は本 SIR には該当しない")
         assert not focus_v6.is_not_applicable("国内企業で侵害が確認された")
-
-    @pytest.mark.asyncio
-    async def test_claim_gate_does_not_judge_not_applicable_sentences(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        probe = AsyncMock(return_value={"Yes": 0.0, "No": 1.0})
-        monkeypatch.setattr("src.digest.pir_daily_focus.probe_choice", probe)
-        passed, failed = await _score_claim_sentences(
-            "Title 1 は本 SIR には該当しない。",
-            [_match()],
-            config=object(),  # type: ignore[arg-type]
-        )
-        assert passed == ["Title 1 は本 SIR には該当しない"] and failed == []
-        assert probe.await_count == 0
 
 
 class TestDisplayWithLongSummary:
