@@ -1,52 +1,54 @@
-# Mobile アクセス設定 (Phase Diamond verify-mobile)
+# 外部閲覧・モバイルアクセスと 3 層安全境界
 
-スマホ等の外部端末から本ツールの **閲覧専用 view** に接続するための設定手順。
+外出先のスマホ等から Kuebiko の **閲覧専用インスタンス (`readonly`)** や **静的公開面** に安全に接続するための設計と設定手順。
 
-`docker compose up -d` で **自動起動 + Discord ops ch へ URL 通知** + UI から **real-time toggle** が可能。
+`docker compose up -d` で `readonly` / `write-relay` / `tunnel` が連動し、UI からモバイル公開の ON/OFF 切替や固定ドメイン (named tunnel) の管理を行える。
 
 ## 構成概要
 
 ```
-[ローカル Mac]
-  ├── kuebiko (port 8001, full mode)     ← PC からのみアクセス、write 可
-  ├── readonly (port 8002, READ_ONLY=1)
-  │     └── 例外 (assistant/chat・記事翻訳・認証済みの jobs/{id}/run・旗 ON 時の DB 系 write proxy) を除く POST/PUT/PATCH/DELETE を 403 で block
-  │     └── /api/v1/runtime-flags が read_only=true を返す → frontend が write button を hide
-  └── tunnel (container、自動起動)
-        ├── supervisor loop が data/mobile_tunnel/.mobile_tunnel_enabled (flag file) を 2 秒間隔で監視
-        ├── flag file あり: cloudflared quick tunnel 起動 → 8002 を外部公開 → URL を data/mobile_tunnel/.mobile_tunnel_url に出力
-        ├── 初回 URL 検出時に DISCORD_WEBHOOK_OPS に notify
-        └── UI の POST /api/v1/mobile-tunnel/{enable,disable} で flag file 操作 → real-time on/off
+[ローカルホスト]
+  ├── kuebiko (127.0.0.1:8001, full mode, networks: core + relay_out)
+  │     └── 管理 UI / スケジューラ / 全 write API（外部非公開）
+  ├── write-relay (port 8009, networks: relay_in + relay_out, read_only: true, cap_drop: ALL)
+  │     └── readonly ↔ kuebiko 間の狭域中継サイドカー（許可経路のみ転送・共有シークレット検証）
+  ├── readonly (127.0.0.1:8002, READ_ONLY=1, networks: edge + db_ro + relay_in, cap_drop: ALL)
+  │     ├── .env 非マウント / DB は最小権限ロール (kuebiko_ro) で接続 / CSP ヘッダ付与
+  │     ├── 匿名 GET は PUBLIC_GET_ALLOWLIST のみ許可 (default-deny)
+  │     └── 許可 3 経路（分析チャット・記事翻訳・認証済みジョブ即時実行）以外の write を 403 で遮断
+  └── tunnel (network: edge, cap_drop: ALL, ./data/mobile_tunnel のみマウント)
+        └── cloudflared → http://readonly:8000 を外部公開
 
-[外出先スマホ]
-        └── Cloudflare URL でアクセス → 閲覧専用 UI を見る
+[外出先端末]
+  ├── 動的閲覧面: Cloudflare Tunnel (+ 任意で Cloudflare Access JWT 検証) → readonly
+  └── 静的公開面 (任意): 任意の静的ホスティング（例: Cloudflare Pages）へ要約のみ定期書き出し
 ```
 
-## なぜ 2 instance ?
+## なぜインスタンス・ネットワーク・DB 権限を分離するか
 
-- **公開プロセス側の関門で write を制限**するため。設定・ファイル系の write は認証済みでも 403 で遮断される (遠隔から書けるのはジョブの即時実行・分析チャット・翻訳の 3 つだけ。なお DB・config ボリュームは full instance と共有しているため物理的隔離ではない)。
-- 一方の PC ローカル運用 (127.0.0.1:8001) は従来通り全機能利用可能。
+- **公開プロセス側の多重防御**: `readonly` は `kuebiko` と Docker ネットワークを一切共有せず、`.env` もマウントしない。DB 接続は読み取り専用ロール (`kuebiko_ro`) を使い、write が必要な許可経路のみ狭域サイドカー `write-relay` (`WRITE_RELAY_URL` + `INTERNAL_PROXY_SECRET`) を経由して `kuebiko` へ転送する。
+- **管理面はローカル固定**: PC ローカル運用 (`127.0.0.1:8001`) のみ全機能・資格情報・モデル割当・設定編集を許可する。
+- **公開静的ミラーとの役割分離**: 完全に不特定多数向けの閲覧面を持ちたい場合は、`readonly` を匿名開放するのではなく、要約と出典 URL のみを抽出した静的サイト（任意の静的ホスティング、例: Cloudflare Pages）を別途書き出す設計とする（記事生本文・メモ・購読ソース設定・実行時フラグ・Grok 経路は書き出さない）。
 
-詳細な設計判断は AGENTS.md §12 を参照。
+詳細な設計判断は `AGENTS.md` §12 を参照。
 
-## 到達範囲の 3 層 (2026-08-01)
+## 到達範囲の 3 層
 
-公開 instance の到達範囲は `src/ui/read_only_policy.py` が **一箇所で** 決める (SSoT)。
+公開 instance の到達範囲は `src/ui/read_only_policy.py` と `src/ui/write_policy.py` が **一箇所で** 決める (SSoT)。
 
 | 層 | 誰が | 何ができるか |
 |---|---|---|
-| **Tier0 匿名** | 公開 URL を知る全員 | `PUBLIC_GET_ALLOWLIST` の GET API (`/api/health`, `runtime-flags`, `vocabularies`, `public/news`) と SPA のみ (default-deny) |
-| **Tier1 認証済み** | Cloudflare Access を通過した利用者 | 全 GET API の閲覧 + **ジョブ即時実行** + 分析チャット・記事翻訳の 3 つだけ (`src/ui/write_policy.py` の `remote_allowed`) |
-| **Tier2 ローカル専用** | 127.0.0.1:8001 の full instance のみ | 上記 3 つ以外のすべての write (資格情報 / モデル割当 / DB・ファイル系設定の編集) |
+| **Tier0 匿名 / 静的公開** | 公開 URL を知る全員 | 動的 `readonly` では `PUBLIC_GET_ALLOWLIST` の GET API と SPA のみ (default-deny)。別途静的公開面を運用する場合は要約・出典 URL のみ閲覧 |
+| **Tier1 認証済み** | Cloudflare Access を通過した利用者 | 全 GET API の閲覧 + **ジョブ即時実行** + **分析チャット**・**記事翻訳**の 3 経路のみ (`src/ui/write_policy.py` の `remote_allowed`) |
+| **Tier2 ローカル専用** | `127.0.0.1:8001` の full instance のみ | 上記以外のすべての write（資格情報 / モデル割当 / DB・ファイル系設定の編集） |
 
 - Tier0/Tier1 の境界は **`PUBLIC_GET_ALLOWLIST` (default-deny)**。匿名に出すものだけ allowlist に足し、未登録の GET は認証が必要。フロントの `nav.ts` の
   `fullOnly` は表示上の隠蔽で、**遮断の実体は常にサーバ側**。
-- Tier1 の write はジョブ即時実行 (`POST /api/v1/jobs/{id}/run` を full へ proxy)・分析チャット・記事翻訳の 3 つだけ。その他の write は認証済みでも 403 と監査記録 (`event="rejected"`) で遮断する。readonly コンテナは scheduler を起動しない
-  ため、認証済みの write は docker 内部ネットワーク経由で
-  full instance (`FULL_INSTANCE_URL`、既定 `http://kuebiko:8000`) へ転送する。
+- Tier1 の write はジョブ即時実行 (`POST /api/v1/jobs/{id}/run`)・分析チャット・記事翻訳の 3 経路だけ。その他の write は認証済みでも 403 と監査記録 (`event="rejected"`) で遮断する。`readonly` コンテナはスケジューラを持たず `kuebiko` と直接通信できないため、認証済み write は狭域中継サイドカー `write-relay` (`WRITE_RELAY_URL`、既定 `http://write-relay:8009`) 経由で `kuebiko` (`FULL_INSTANCE_URL`) へ転送される。
   **write の実行主体は常に full instance** なので §12 の境界は保たれる。
 - **Access 未設定なら Tier1 は存在しない** (匿名 = Tier0 のみ)。ただし段階導入のため、
   未設定時に限り分析チャット・記事翻訳は従来どおり匿名で使える。
+- **レスポンス保護**: `readonly` / `kuebiko` 双方で CSP ヘッダ・`ALLOWED_HOSTS` 検証・機密マスクを適用する。
 
 ### 認証の監査証跡 (2026-08-02)
 

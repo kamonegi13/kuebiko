@@ -19,10 +19,10 @@
 
 | ティア | 既定 (BUILTIN) | 担う step | 根拠 |
 |---|---|---|---|
-| `reasoning` | S 枠 (`kuebiko-sft:s27det28c`、`RESIDENT_SLOTS["S"]`) | 台帳 ACH / adversarial 等の推論 | 構造化推論 |
-| `narrative` | N 枠 (`kuebiko-sft:n21b_sft`、`RESIDENT_SLOTS["N"]`) | 状況総括 / 事象ニュース / PIR spotlight / 本文・見出し翻訳 | 長文・日本語品質律速 |
-| `fast` | S 枠 (`kuebiko-sft:s27det28c`、`RESIDENT_SLOTS["S"]`) | 記事要約, triage, detect-new, 抽出, PIR focus | 高スループット・大量入力 |
-| `dialog` | `gemma4:26b` (本番は `claudecode:haiku` 等) | PIR compile, selector 提案, 精密検索, 分析チャット | 対話・低頻度 |
+| `reasoning` | S 枠 (`RESIDENT_SLOTS["S"]`、公開モデル例: `gemma4:31b` / `gemma4:26b`) | 台帳 ACH / adversarial 等の推論 | 構造化推論 |
+| `narrative` | N 枠 (`RESIDENT_SLOTS["N"]`、公開モデル例: `gemma4:31b` / `gemma4:26b`) | 状況総括 / 事象ニュース / PIR spotlight / 本文・見出し翻訳 | 長文・日本語品質律速 |
+| `fast` | S 枠 (`RESIDENT_SLOTS["S"]`、公開モデル例: `gemma4:26b`) | 記事要約, triage, detect-new, 抽出, PIR focus | 高スループット・大量入力 |
+| `dialog` | `gemma4:26b` (任意で外部モデル割当可) | PIR compile, selector 提案, 精密検索, 分析チャット | 対話・低頻度 |
 | `embedding` | `snowflake-arctic-embed2` | 意味的重複排除・検索 (`EMBED`) | 別モダリティ |
 
 ### (歴史記録) 導入時の 3 ティア検討 (2026-07-08)
@@ -58,7 +58,7 @@
 - pipeline wallclock timeout (`pipeline_runner._PIPELINE_TIMEOUT_OVERRIDES`) は別レイヤ (env override
   済) — 本再設計のスコープ外。
 
-## 4. 中華系 whitelist の位置づけ (コード所有のセキュリティ基盤 + 3層防御)
+## 4. 中華系 denylist の位置づけ (コード所有のセキュリティ基盤 + 3層防御)
 
 denylist (`FORBIDDEN_MODEL_PREFIXES`) は **config 化しない**。UI でモデル選択を編集可能にしても、
 §4 が義務化する防御自体を無効化できないようにするため、denylist は **コード所有** (JobDef のメタが
@@ -79,7 +79,7 @@ telechat/xverse) を追加して網羅性を上げた (より制限的な方向�
 
 - config key `model_tiers` (config_store DB、版履歴)。`channels` / `product_routing` と同型
   (BUILTIN を base に DB で上書き、`.env`/yaml を runtime の正にしない)。
-- **bootstrap 既定 = コードの `BUILTIN_MODEL_TIERS`** (`src/tools/model_registry.py` の `RESIDENT_SLOTS` から導出: S 枠=`kuebiko-sft:s27det28c` (fast/reasoning)、N 枠=`kuebiko-sft:n21b_sft` (narrative)、`dialog=gemma4:26b`、`embedding=snowflake-arctic-embed2`)。**`.env` はモデル選択に一切関与しない** (2026-07-08 に
+- **bootstrap 既定 = コードの `BUILTIN_MODEL_TIERS`** (`src/tools/model_registry.py` の `RESIDENT_SLOTS` から導出: S 枠 [fast/reasoning]、N 枠 [narrative]、`dialog=gemma4:26b`、`embedding=snowflake-arctic-embed2`。現行の具体値は `GET /api/v1/model-tiers` と `src/tools/model_registry.py` が SSoT。公開モデルのみの環境では起動後に `POST /api/v1/model-tiers` で各ティアを割り当てる)。**`.env` はモデル選択に一切関与しない** (2026-07-08 に
   旧スロット env を完全撤去)。
 - **起動時 seed** (`seed_model_tiers_if_absent`): DB 未投入なら `BUILTIN_MODEL_TIERS` を version 1 に。
 - **解決順** (`resolve_tier_model`): DB → `BUILTIN_MODEL_TIERS`。DB に当該ティアが無くても BUILTIN に
@@ -107,7 +107,7 @@ telechat/xverse) を追加して網羅性を上げた (より制限的な方向�
 | 役割 | ファイル |
 |---|---|
 | ティア/step 定義・レジストリ・解決・factory | `src/tools/model_tiers.py` |
-| whitelist SSoT (`FORBIDDEN_MODEL_PREFIXES` / `validate_model_name` / `is_model_allowed`) | `src/tools/llm_client.py` |
+| denylist SSoT (`FORBIDDEN_MODEL_PREFIXES` / `validate_model_name` / `is_model_allowed`) | `src/tools/llm_client.py` |
 | Ollama モデル列挙 (`list_ollama_models`) | `src/ui/services/health.py` |
 | API (GET/POST, dropdown フィルタ) | `src/ui/api/model_tiers.py` |
 | config 履歴登録 (`_KNOWN_KEYS` / `_invalidate`) | `src/ui/api/config_history.py` |

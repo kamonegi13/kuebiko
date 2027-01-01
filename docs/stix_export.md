@@ -22,8 +22,8 @@ kuebiko の分析結果を STIX 2.1 (OASIS) に準拠した bundle で書き出�
 | マルウェア / ツール | `malware` (is_family) / `tool` | `malware_types` = 辞書の種別 (malware_aliases.yaml の type) を malware-type-ov へ (rat→remote-access-trojan・botnet→bot・loader→downloader・infostealer→spyware) |
 | TTP | `attack-pattern` | ATT&CK の `external_id` + `kill_chain_phases` (技術の辞書 data/cti/attack_techniques.json) |
 | CVE | `vulnerability` | NVD への参照 |
-| 被害組織 / 業種 / 国 | `identity` (organization) / `identity` (class) / `location` | 業種の STIX 語彙は `config/cti/victim_sectors.yaml` の `stix` が SSoT |
-| IOC | `indicator` | STIX パターン (`valid_from` / `created` は固定値 `REFERENCE_TS`、観測時刻は `report` 側) |
+| 被害組織 / 業種 / 国 | `identity` (organization) / `identity` (class) / `location` | 業種の STIX 語彙は `config/cti/victim_sectors.yaml` の `stix` が SSoT。被害組織は確定 (`confirmed`) と主張のみ (`claimed_only`) を分離管理 |
+| IOC | `indicator` | STIX パターン (`valid_from` / `created` は固定値 `REFERENCE_TS`、観測時刻は `report` 側)。単一精査関門 (`src/cti/ioc_curator.py`, `ioc_curation_ver >= 1`) を通った型付き IOC のみを書き出し、棄却済みノイズを再浮上させない |
 | 台帳 (キャンペーン) | `campaign` | `first_seen` = 開設、`last_seen` = 最終証拠。鍵の group へ `attributed-to` |
 | 台帳 (アクター追跡) | 鍵の group の `intrusion-set` | 持続的な主体 (期間の終わりが無い) |
 | 台帳の束 | `grouping` (`suspicious-activity`) | 中心のオブジェクト + 証拠の記事の `report` |

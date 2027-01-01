@@ -1,24 +1,43 @@
-# Deployment Guide (Phase 1.5)
+# Deployment Guide (Kuebiko)
 
-CTI Briefing Pipeline の Docker ベース運用ガイド。
+Kuebiko (久延毘古) の Docker Compose + ホストネイティブ Ollama ベース運用ガイド。
 
-> Phase 1 で利用していた launchd は廃止。スケジューリングは APScheduler
-> (コンテナ内部) が担当し、コンテナの自動起動は Docker ランタイムの
+> スケジューリングはコンテナ内の APScheduler が担当し、コンテナの自動起動は Docker ランタイムの
 > auto-start 機能 + `restart: unless-stopped` で完結する。
 
 ---
 
-## 1. 前提条件
+## 1. 前提条件とハードウェア目安
 
-- macOS (Intel / Apple Silicon どちらでも可)
+- **OS / ハードウェア**:
+  - **macOS (Apple Silicon 推奨)**: ホストネイティブの Ollama で Metal GPU 加速を使うため、Ollama はコンテナ化しない。
+  - **メモリ目安**: 26B〜31B 級の量子化モデルを扱う場合は統合メモリ **32 GB 以上** を推奨（32 GB 環境では全生成ティアに同一モデル 1 本を割り当てて同時常駐を避ける運用が安定。より小規模な環境では 8B〜14B 級の公開モデルに縮小して動作可能）。
+  - **Linux / 非 Apple Silicon 環境**: Docker Compose 構成自体は同様に稼働するが、CPU 推論は処理時間が大幅に伸びるため CUDA / ROCm 対応 GPU または外部 LLM の明示割当を推奨。
 - **Ollama がホストネイティブで稼働** (`brew services start ollama`)
-  - `ollama list` で常駐モデル (S 枠 / N 枠、`src/tools/model_registry.py` の `RESIDENT_SLOTS`)、`gemma4:26b`、`snowflake-arctic-embed2` が見える
-  - Metal 加速のためコンテナ化はしない
+  - 公開モデルでの初回導入例: `ollama pull gemma4:31b` / `gemma4:26b` / `snowflake-arctic-embed2`（常駐枠の既定は `src/tools/model_registry.py` の `RESIDENT_SLOTS` が SSoT。自製 SFT モデルを持たない環境では起動直後にローカル API で公開モデルを割り当てる）
 - **Docker ランタイム** のいずれか:
-  - **OrbStack** (推奨): Apple Silicon ネイティブ、起動 2 秒、メモリ ~200MB
+  - **OrbStack** (推奨): Apple Silicon ネイティブ、起動が速く軽量
   - **Colima**: `brew install colima && colima start`
-  - **Docker Desktop**: 商用ライセンスに注意
-- `.env` が記入済み (`.env.example` からコピー。Discord webhook 5 本 + `POSTGRES_PASSWORD` が必須)
+  - **Docker Desktop**: 商用ライセンス条件に注意
+- `.env` が記入済み (`.env.example` からコピー。Discord webhook + `POSTGRES_PASSWORD` を設定)
+
+### サービス構成とネットワーク分離 (`docker-compose.yml`)
+
+管理面 (`kuebiko`) と外部公開面 (`readonly` / `tunnel`) はネットワーク・DB 権限・マウントを分離している。
+
+| サービス | 役割 | 所属ネットワーク | バインド / 備考 |
+|---|---|---|---|
+| `postgres` | PostgreSQL 16 (`kuebiko_pgdata` named volume) | `core`, `db_ro` | `127.0.0.1:5433:5432` |
+| `backup` | 日次 `pg_dump -Fc`（14 日保持、`./data/backups`） | `core` | 復元は `scripts/restore_db.sh` |
+| `kuebiko` | 管理 UI + JSON API + APScheduler (full instance) | `core`, `relay_out` | `127.0.0.1:8001:8000`、`USER 1001:1001` |
+| `write-relay` | `readonly` → `kuebiko` 間の狭域中継サイドカー | `relay_in`, `relay_out` | `read_only: true`、`cap_drop: ALL`、許可経路のみ転送 |
+| `readonly` | 外部閲覧用インスタンス (`READ_ONLY=1`) | `edge`, `db_ro`, `relay_in` | `127.0.0.1:8002:8000`、`.env` 非マウント、`cap_drop: ALL` |
+| `claude-bridge` | 任意の外部 LLM (Claude Code CLI) HTTP サイドカー | `core` | ポート非公開、`cap_drop: ALL` |
+| `tunnel` | Cloudflare Tunnel サイドカー (`http://readonly:8000`) | `edge` | `./data/mobile_tunnel` のみマウント、`cap_drop: ALL` |
+
+#### PostgreSQL 最小権限ロール (`kuebiko_ro`)
+
+`readonly` コンテナは `.env` の `POSTGRES_RO_USER` / `POSTGRES_RO_PASSWORD` が設定されている場合、読み取り専用の `kuebiko_ro` ロールで `postgres` へ接続する（未設定時は初回導入の簡便さのため `kuebiko` ロールへフォールバックする）。外部公開 (`tunnel`) を使う運用では `kuebiko_ro` を作成し、`readonly` から DB 書込権限を物理的に剥奪することを推奨する（権限の同期は `tests/unit/gates/test_ro_role_sync.py` が担保）。
 
 ### Claude Code サブスク連携 (任意、2026-07-24 sidecar 化)
 
@@ -61,14 +80,26 @@ bash scripts/setup.sh
 
 ---
 
-## 3. ビルドと起動
+## 3. ビルド・起動・初回モデル割当
 
 ```bash
-docker compose build
-docker compose up -d
+# 管理面・中継・閲覧専用・DB をビルドして起動 (tunnel を触らない)
+docker compose up -d --build kuebiko readonly
 ```
 
-`up -d` でデタッチモード起動。コンテナは `restart: unless-stopped` ポリシーにより:
+`depends_on` により `postgres` → `kuebiko`（スキーマ初期化・seed）→ `write-relay` → `readonly` の順に健全性を待ちながら起動する。
+
+初回導入で自製 SFT モデルを持たない環境では、起動直後に公開モデルを各能力ティアへ割り当てる（DB `config_store` へ版保存・再起動不要）:
+
+```bash
+curl -fsS -X POST http://127.0.0.1:8001/api/v1/model-tiers \
+  -H 'Content-Type: application/json' \
+  -d '{"tiers":{"reasoning":"gemma4:26b","narrative":"gemma4:26b","fast":"gemma4:26b","dialog":"gemma4:26b","embedding":"snowflake-arctic-embed2"}}'
+```
+
+> 統合メモリ 32 GB 級の環境では、上例のように生成 4 ティアへ同一モデル (`gemma4:26b` 等) を割り当てると同時常駐によるメモリ圧迫を避けられる。
+
+コンテナは `restart: unless-stopped` ポリシーにより:
 - クラッシュ時に自動再起動
 - Mac 再起動時に Docker ランタイム auto-start に追従して自動復活
 - ユーザが `docker compose down` した場合のみ停止状態を保持
@@ -206,14 +237,15 @@ pmset -g sched   # 確認
 
 ---
 
-## 9. アップデート
+## 9. アップデートとメンテナンス一時停止
 
 ```bash
 git pull
 bash scripts/deploy_app.sh
 ```
 
-依存関係に変更があった場合は自動でイメージ build が走る (`kuebiko` と `readonly` のみ更新し、`tunnel` を再作成しない)。
+- `scripts/deploy_app.sh` は実行中ジョブおよび直近予定ジョブとの衝突を検査し、`kuebiko`・`write-relay`・`readonly` のみ更新して `tunnel` を再作成しない。
+- 評価や保守で GPU / Ollama を一時的に空けたい場合は、コンテナを `docker stop` せず **`scripts/prod_pause.sh`** でジョブ実行だけを期限付き一時停止する（最長 4 時間、期限切れで自動再開）。
 
 ---
 

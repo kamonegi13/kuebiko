@@ -14,8 +14,9 @@ synthesis / Spotlight / daily focus / KPI を駆動する (routing への直接�
 
 1. **PIR is canonical intent**: description (自然文) が user の意図、structured
    fields は LLM compile された中間表現。description 編集で再 compile 可能。
-2. **役割分離 (PIR=関心の定義と評価 / routing=配信)**: 配信チャンネルの決定権は routing rules が専属で持つ (`target_channel` は 2026-06-13 に撤去済)。主経路の triage は平らな基準 (`triage_rubric`) を使い、PIR 注入は `force_pir` (geo rescue) のみ。
-3. **Shadow mode**: 期間限定 / tag / weak・exclude signals は 2026-07-23 に撤去済。自動提案など未採用の高度機能のみ据え置き。
+2. **役割分離 (PIR=関心の定義と評価 / routing=配信)**: 配信チャンネルの決定権は routing rules が専属で持つ (`target_channel` は 2026-06-13 に撤去済)。主経路の triage は平らな基準 (`triage_rubric`) を使い、PIR 注入は `force_pir` (geo rescue) のみ。記事の昇格・朝トリアージでは「日本向け CTI 軸」と「PIR / SIR 一致」を独立 2 レーン (OR 条件) として扱う。
+3. **差分起動 Spotlight**: Spotlight 生成は直近 7 日窓で新規差分がある場合のみ再生成する (`SPOTLIGHT_DIFF_SKIP`)。
+4. **Shadow mode**: 期間限定 / tag / weak・exclude signals は 2026-07-23 に撤去済。自動提案など未採用の高度機能のみ据え置き。
 
 ## アーキテクチャ
 

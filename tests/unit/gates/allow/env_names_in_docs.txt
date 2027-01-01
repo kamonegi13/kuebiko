@@ -21,3 +21,5 @@ KUEBIKO_PG_TESTS  # tests/unit/test_fill_rate_audit_sql_pg.py のテスト専用
 KUEBIKO_SCHEDULED_MIRROR  # scripts/deploy_site.sh (LaunchAgent) のホスト専用変数
 OLLAMA_NUM_PARALLEL  # ホストネイティブ Ollama の並列スロット環境変数
 OPERATOR_ORIGIN  # scripts/build_public_site.sh のホスト配信用 .env 変数
+POSTGRES_RO_PASSWORD  # docker-compose.yml readonly DATABASE_URL 補間用の .env 資格情報
+POSTGRES_RO_USER  # docker-compose.yml readonly DATABASE_URL 補間用の .env ユーザ名

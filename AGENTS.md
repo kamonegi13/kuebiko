@@ -22,7 +22,7 @@
 
 ## 2. アーキテクチャ概要
 
-- **現行構成 (Docker Compose 6 service)**: `kuebiko` (`127.0.0.1:8001` full + APScheduler)、`readonly` (`127.0.0.1:8002`, `READ_ONLY=1`)、`postgres` (PostgreSQL 16, named volume `kuebiko_pgdata`, `127.0.0.1:5433`)、`backup` (日次 `pg_dump -Fc`)、`tunnel` (`http://readonly:8000`)、`claude-bridge` (sidecar) + ホストネイティブ Ollama (`:11434`)。UI は **React SPA** (`frontend/` → `frontend/dist`) + FastAPI JSON API (`src/ui/api/`)。
+- **現行構成 (Docker Compose 7 service)**: `kuebiko` (`127.0.0.1:8001` full + APScheduler)、`write-relay` (狭域中継 sidecar)、`readonly` (`127.0.0.1:8002`, `READ_ONLY=1`, `kuebiko_ro`)、`postgres` (PostgreSQL 16, named volume `kuebiko_pgdata`, `127.0.0.1:5433`)、`backup` (日次 `pg_dump -Fc`)、`tunnel` (`http://readonly:8000`)、`claude-bridge` (sidecar) + ホストネイティブ Ollama (`:11434`)。UI は **React SPA** (`frontend/` → `frontend/dist`) + FastAPI JSON API (`src/ui/api/`)。
 - **パッケージ構成 (1 行要約)**:
   - `src/main.py`: 薄い CLI / `src/config_loader.py`: 設定ロード / `src/logging_config.py`: structlog + 機密マスク / `src/local_overlay.py`: ローカル上書き
   - `src/tools/`: 汎用 I/O (RSS/IMAP/trafilatura/Ollama/Anthropic/embedding/Discord/model_tiers)

@@ -12,6 +12,8 @@ _FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
 # Markdown link or image: [label](target) — allow one level of nested parens in target.
 _LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+(?:\([^)]*\)[^)\s]*)*)(?:\s+[\"'][^\"']*[\"'])?\)")
+# HTML <img ... src="..."> / <a ... href="..."> (README ロゴ・画像リンク切れ検査用)
+_HTML_SRC_RE = re.compile(r"""<img\b[^>]*\bsrc=["']([^"']+)["']""", re.IGNORECASE)
 
 
 def _tracked_markdown_files() -> list[Path]:
@@ -38,6 +40,8 @@ def _iter_links(md_path: Path) -> list[tuple[int, str]]:
             if target.startswith("<") and target.endswith(">"):
                 target = target[1:-1].strip()
             found.append((lineno, target))
+        for match in _HTML_SRC_RE.finditer(cleaned):
+            found.append((lineno, match.group(1).strip()))
     return found
 
 
