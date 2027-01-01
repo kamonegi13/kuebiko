@@ -115,6 +115,50 @@ class TestEpssLightweightClient:
             == "A2:epss_spike"
         )
 
+    def test_sync_falls_back_to_yesterday_when_today_returns_403(self, tmp_path: Path) -> None:
+        import httpx
+
+        repo = RunHistoryRepository(tmp_path / "epss_fb.db")
+        now = datetime(2027, 1, 1, 0, 40, tzinfo=UTC)
+        rid = repo.start_run(
+            RunRecord(started_at=now, pipeline="test", dry_run=False, triggered_by="manual")
+        )
+        repo.add_article(
+            ArticleRecord(
+                run_id=rid,
+                article_id="a1",
+                title="CVE-2026-55555",
+                url="https://ex/55",
+                feed_title="Feed",
+                importance="high",
+                category="vuln",
+                status="posted",
+                published_at=now,
+                created_at=now,
+            )
+        )
+        repo.add_article_entities("a1", [("cve", "CVE-2026-55555")])
+
+        seen_dates: list[date] = []
+
+        def fake_fetch(
+            d: date, targets: frozenset[str]
+        ) -> tuple[str, dict[str, tuple[float, float]]]:
+            _ = targets
+            seen_dates.append(d)
+            if d == date(2027, 1, 1):
+                req = httpx.Request("GET", "https://epss.empiricalsecurity.com/x.csv.gz")
+                resp = httpx.Response(403, request=req)
+                raise httpx.HTTPStatusError("403", request=req, response=resp)
+            if d == date(2026, 12, 31):
+                return "v2026.06.15", {"CVE-2026-55555": (0.65, 0.98)}
+            return "v2026.06.15", {"CVE-2026-55555": (0.12, 0.40)}
+
+        summary = sync_epss_for_repo(repo, today=date(2027, 1, 1), fetch_fn=fake_fetch)
+        assert summary.updated == 1
+        assert summary.delta_enabled is True
+        assert seen_dates == [date(2027, 1, 1), date(2026, 12, 31), date(2026, 12, 24)]
+
 
 class TestAssetWatchlistAndLaneIntegration:
     def test_watchlist_roundtrip_matching_and_lane_a2_promotion(self, tmp_path: Path) -> None:

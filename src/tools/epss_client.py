@@ -159,12 +159,25 @@ def sync_epss_for_repo(
         return EpssSyncSummary(0, 0, "", "", False)
 
     fetcher = fetch_fn or fetch_epss_csv_for_date
-    mv_today, scores_today = fetcher(ref_date, targets)
+    effective_date = ref_date
+    try:
+        mv_today, scores_today = fetcher(effective_date, targets)
+    except httpx.HTTPStatusError as e:
+        if e.response is not None and e.response.status_code in (403, 404):
+            effective_date = ref_date - timedelta(days=1)
+            _log.info(
+                "epss_today_not_published_fallback_yesterday",
+                requested=ref_date.isoformat(),
+                fallback=effective_date.isoformat(),
+            )
+            mv_today, scores_today = fetcher(effective_date, targets)
+        else:
+            raise
 
     mv_7d = ""
     scores_7d: dict[str, tuple[float, float]] = {}
     try:
-        mv_7d, scores_7d = fetcher(ref_date - timedelta(days=7), targets)
+        mv_7d, scores_7d = fetcher(effective_date - timedelta(days=7), targets)
     except Exception as e:  # noqa: BLE001 — 7 日前取得失敗時は当日値のみ保存し delta 無効
         _log.warning("epss_7d_fetch_failed", error=type(e).__name__)
 

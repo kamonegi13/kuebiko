@@ -34,11 +34,12 @@ def active_configured_source_keys(db_path: Path | None = None) -> frozenset[str]
     """現行設定 (feeds / watchers / scrapers) の URL 集合を正規化して返す。取得不能時は None。"""
     _ = db_path
     try:
-        from src.sources.source_store import load_entries
+        from src.sources.source_store import TransportT, load_entries
 
         keys: set[str] = set()
-        for transport in ("feeds", "watchers", "scrapers"):
-            for entry in load_entries(transport):  # type: ignore[arg-type]
+        transports: tuple[TransportT, ...] = ("rss", "sitemap", "html_scraper")
+        for transport in transports:
+            for entry in load_entries(transport):
                 for field in ("url", "sitemap_url", "listing_url", "base_url"):
                     val = entry.get(field)
                     if isinstance(val, str) and val.strip():
