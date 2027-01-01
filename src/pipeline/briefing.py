@@ -25,6 +25,7 @@ from src.cti.publication_event import apply_source_rule_event_date, resolve_publ
 from src.cti.roundup_detector import CAP_MODE_TITLE, cap_roundup_importance
 from src.logging_config import get_logger
 from src.pipeline.body_limits import MAX_STORED_BODY_CHARS
+from src.pipeline.event_date_year import JST as _JST
 from src.pipeline.persistence import _relevant_actors
 from src.pipeline.summary import (
     SummaryOutput,
@@ -1147,12 +1148,20 @@ def _build_briefing(
     # 時間軸レイヤ b/c: 事象発生日 / 基準 / 侵害開始日 (報道時刻と分離)。報道日 +1d を上限に
     # 検証し、偽の日付は捨てる。reference = published or now (事象は報道後に起きえない)。
     _ref_dt = article.published or datetime.now(UTC)
-    _ref_date = _ref_dt.date() + timedelta(days=1)
+    _ref_date = (
+        _ref_dt.astimezone(_JST).date() + timedelta(days=1)
+        if _ref_dt.tzinfo is not None
+        else _ref_dt.date() + timedelta(days=1)
+    )
     _ev, _basis, _comp = _normalize_temporal(
         summary.event_date,
         summary.event_date_basis,
         summary.compromise_date,
         reference=_ref_date,
+        body=body_text,
+        published_at=article.published,
+        published_source=article.published_source,
+        published_is_placeholder=article.published_is_placeholder,
     )
     # T8: 発表の出所の記事で LLM が日付を出さなかったら、決定論の規則が報道日 + disclosed を付ける
     # (EVENT_DATE_SOURCE_RULE_ONLY、既定 0)。出所の判定はこの規則が唯一の出どころ。

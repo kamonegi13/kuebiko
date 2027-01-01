@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, GetJsonSchemaHandler, field_validator
@@ -17,6 +17,9 @@ from pydantic_core import CoreSchema
 
 from src.cti.llm_routing_flags import EditorialStance
 from src.logging_config import get_logger
+from src.pipeline.event_date_year import (
+    resolve_missing_year_event_date as resolve_missing_year_event_date,
+)
 from src.tools import env
 from src.tools.discord_publisher import Importance
 from src.tools.model_registry import EVIDENCE_EXACT, EVIDENCE_PREFIXES
@@ -477,14 +480,39 @@ def _normalize_temporal(
     compromise_date: str | None,
     *,
     reference: date,
+    body: str = "",
+    published_at: datetime | None = None,
+    published_source: str = "",
+    published_is_placeholder: bool = False,
 ) -> tuple[str | None, str | None, str | None]:
     """event_date / basis / compromise_date を検証して返す (報道時刻と分離)。
 
     - event_date は reference (報道日 +1d 程度) を上限に: 事象は報道後に起きえない。
+    - 公開日由来が信頼でき本文が渡された場合、年欠落による 1〜2 年ズレを未来クランプ前に
+      決定論で解決する (resolve_missing_year_event_date)。
     - basis は許可 enum のみ。relative は日付が無くても残す。
     - compromise_date は event_date 以前のみ採用 (dwell が負になる抽出は捨てる)。
     """
-    ev = _normalize_iso_date(event_date, ceiling=reference)
+    raw_ev = event_date
+    if raw_ev and isinstance(raw_ev, str) and body and published_at is not None:
+        m_day = _ISO_DATE_RE.match(raw_ev.strip())
+        if m_day and m_day.group(3) is not None:
+            resolved_ev, was_resolved = resolve_missing_year_event_date(
+                raw_ev,
+                PRECISION_DAY,
+                body=body,
+                published_at=published_at,
+                published_source=published_source,
+                published_is_placeholder=published_is_placeholder,
+            )
+            if was_resolved and resolved_ev:
+                _log.info(
+                    "event_date_missing_year_resolved",
+                    before=raw_ev.strip(),
+                    after=resolved_ev,
+                )
+                raw_ev = resolved_ev
+    ev = _normalize_iso_date(raw_ev, ceiling=reference)
     keeps_relative = basis == "relative"
     b = (
         basis
