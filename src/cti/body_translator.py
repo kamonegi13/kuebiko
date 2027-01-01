@@ -37,11 +37,11 @@ from src.cti.translate_passthrough import (
     PASSTHROUGH_SYSTEM_SUFFIX,
     ProtectedChunk,
     RestoreResult,
+    is_tag_line,
     protect_chunk,
     restore_chunk,
     verify_token_integrity,
 )
-from src.cti.translate_retain_rules import classify_lines, retain_lines_v2_mode
 from src.cti.translation_fidelity import GarbleReport, detect_garbling
 from src.logging_config import get_logger
 from src.pipeline.summary_runaway import has_char_loop
@@ -251,11 +251,9 @@ def find_echo_match(source: str, output: str) -> EchoMatch | None:
     判定条件は ``broken_translation_reason`` が使うもの (2026-10-29 P0-24 では緩めない)。
     返すのは長さと英字率だけで、緩めるかの判断材料 (製品名の並び・コード・URL か否か) に使う。
     """
-    v2_mode = retain_lines_v2_mode()
     lines = source.split("\n")
-    v2_kinds = classify_lines(lines) if v2_mode != "0" else [None] * len(lines)
     index = -1
-    for line, v2_kind in zip(lines, v2_kinds, strict=True):
+    for line in lines:
         para = line.strip()
         if not para:
             continue
@@ -263,12 +261,8 @@ def find_echo_match(source: str, output: str) -> EchoMatch | None:
         head = para[:_ECHO_MIN_CHARS]
         letters = sum(c.isascii() and c.isalpha() for c in head)
         if len(para) >= _ECHO_MIN_CHARS and letters >= _ECHO_MIN_CHARS // 2 and head in output:
-            if retainable_head_kind(head):
+            if retainable_head_kind(head) or is_tag_line(para):
                 continue
-            if v2_kind:
-                _log.info("translate_retain_lines_v2", mode=v2_mode, kind=v2_kind, chars=len(para))
-                if v2_mode == "1":
-                    continue
             ascii_letters = sum(c.isascii() and c.isalpha() for c in para)
             return EchoMatch(index, len(para), round(ascii_letters / len(para), 3))
     return None

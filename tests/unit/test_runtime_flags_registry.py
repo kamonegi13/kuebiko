@@ -187,7 +187,6 @@ def test_code_default_matches_runtime(
         publication_event,
         recap_event_date,
         severity_axes,
-        translate_retain_rules,
     )
     from src.eventnews import org_identity, stale_regen
     from src.grok import link_fetch
@@ -268,7 +267,6 @@ def test_code_default_matches_runtime(
         "TITLE_TRANSLATE_VIA_N": title_translation._via_n_mode,
         "TITLE_ZH_RETRY": title_translation._mode,
         "TRANSLATE_FIDELITY_GATE": body_translator.fidelity_gate_mode,
-        "TRANSLATE_RETAIN_LINES_V2": translate_retain_rules.retain_lines_v2_mode,
     }
     mismatches = [
         (name, fn(), by_name[name]) for name, fn in accessors.items() if fn() != by_name[name]

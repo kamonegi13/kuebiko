@@ -33,7 +33,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     # 11-28: 出典基盤を厳格な行だけで数える (SOURCE_BASIS_COUNTED、焼き込み済)
     "jp_victim_importance_floor",
     "subject_kind_gate",
-    "translate_retain_lines_v2",
     "summary_meta_sentence",
     "dedup_periodic_exempt",
     "victim_country_fill",

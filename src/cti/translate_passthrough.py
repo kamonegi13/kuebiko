@@ -16,8 +16,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from src.cti.translate_retain_rules import classify_lines, retain_lines_v2_mode
-
 #: 保持行・URL を除いた散文の文字数がこれ未満なら LLM を呼ばない (URL だけの窓での創作を防ぐ)
 PROSE_MIN_LETTERS = 40
 
@@ -41,6 +39,68 @@ _SENTENCE_END_CHARS = ".,;:!?)]}\"'」』…"
 _INLINE_URL_RE = re.compile(r"(?:https?|hxxps?)://[^\s<>\"'「」）)\]]+", re.IGNORECASE)
 _TRAILING_PUNCT = ".,;:!?、。"
 _FENCE = "```"
+
+_TAG_MIN_CHARS = 30
+_TAG_MIN_ELEMENTS = 4
+_TAG_MAX_WORDS_PER_ELEMENT = 6
+_TAG_MAX_MEAN_WORDS = 3.0
+_TAG_LOWER_RATIO = 0.8
+_NON_LATIN_MAX_RATIO = 0.05
+_TAG_STOPWORDS = frozenset(
+    {
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "has",
+        "have",
+        "had",
+        "will",
+        "would",
+        "can",
+        "could",
+        "should",
+        "may",
+        "might",
+        "that",
+        "which",
+        "who",
+        "and",
+        "but",
+        "or",
+        "said",
+        "says",
+        "say",
+        "not",
+    }
+)
+_TAG_SENTENCE_END_RE = re.compile(r"[.!?。！？:;]\s*$")
+
+
+def is_tag_line(line: str) -> bool:
+    """カンマ区切りの小文字タグ行 (記事末尾のメタ行)。文末記号なし・動詞/接続詞なし (常時有効)。"""
+    s = line.strip()
+    if not s[:1].islower() or ":" in s:
+        return False
+    if len(s) < _TAG_MIN_CHARS or _TAG_SENTENCE_END_RE.search(s):
+        return False
+    non_latin = sum(ord(c) > 0x24F and c not in "„“”‘’–—❯" for c in s) / len(s)
+    if non_latin > _NON_LATIN_MAX_RATIO:
+        return False
+    elements = [e.strip() for e in s.split(",")]
+    if len(elements) < _TAG_MIN_ELEMENTS or any(not e for e in elements):
+        return False
+    sizes = [len(e.split()) for e in elements]
+    if max(sizes) > _TAG_MAX_WORDS_PER_ELEMENT or sum(sizes) / len(sizes) > _TAG_MAX_MEAN_WORDS:
+        return False
+    words = re.findall(r"[A-Za-z']+", s.lower())
+    if any(w in _TAG_STOPWORDS for w in words):
+        return False
+    lower = sum(e[0].islower() for e in elements if e[0].isalpha())
+    alpha = sum(e[0].isalpha() for e in elements)
+    return alpha >= _TAG_MIN_ELEMENTS and lower / alpha >= _TAG_LOWER_RATIO
 
 
 def is_retainable_line(line: str) -> bool:
@@ -91,7 +151,6 @@ def _fence_end(lines: list[str], start: int) -> int:
 def _group_runs(lines: list[str]) -> list[tuple[bool, list[str]]]:
     """行を (保持か, 行の連なり) に分ける。囲みは 1 つの保持の連なり、空行は連なりを切る。"""
     groups: list[tuple[bool, list[str]]] = []
-    v2 = classify_lines(lines) if retain_lines_v2_mode() == "1" else [None] * len(lines)
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -100,7 +159,7 @@ def _group_runs(lines: list[str]) -> list[tuple[bool, list[str]]]:
             groups.append((True, lines[i:end]))
             i = end
             continue
-        keep = is_retainable_line(line) or v2[i] is not None
+        keep = is_retainable_line(line) or is_tag_line(line)
         if groups and groups[-1][0] == keep and keep:
             groups[-1][1].append(line)
         else:

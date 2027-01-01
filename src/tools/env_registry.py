@@ -182,7 +182,6 @@ FLAG_NAMES: Final[frozenset[str]] = frozenset(
         "TITLE_TRANSLATE_VIA_N",
         "TITLE_ZH_RETRY",
         "TRANSLATE_FIDELITY_GATE",
-        "TRANSLATE_RETAIN_LINES_V2",
         "TRIAGE_COMPOSER",
         "TRIAGE_CONCURRENCY",
         "VETO_SAMPLE_DIR",
