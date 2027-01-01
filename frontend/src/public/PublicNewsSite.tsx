@@ -10,7 +10,7 @@
 // 画像は持っていないので、写真ではなく **文字の大きさと余白**で階層をつくる。
 
 import { useEffect, useRef, useState } from "react";
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQueries, useQuery, keepPreviousData } from "@tanstack/react-query";
 import { ExternalLink, Search, ChevronLeft, Sun, Moon } from "lucide-react";
 import {
   fetchPublicNews,
@@ -26,8 +26,8 @@ import { staticCategoryLabels } from "../api/publicNewsStatic";
 import { PublicErrorBoundary } from "./PublicErrorBoundary";
 import { Drawer } from "../components/Drawer";
 import { SiteSwitch } from "../components/SiteSwitch";
-import { PublicMapSection } from "./PublicMapSection";
 import { categoryColor } from "./categoryColors";
+import { allocatePortalItems } from "./portalLayout";
 import { buildSections } from "./sections";
 
 const PAGE_SIZE = 24;
@@ -40,6 +40,8 @@ const REFETCH_MS = 10 * 60 * 1000;
 
 const PORTAL_LATEST_COUNT = 6;
 const PORTAL_CATEGORY_COUNT = 4;
+// 上位枠 (注目 3 + 新着 6 + 先行カテゴリ 4x3 = 21) と重複しても最下段カテゴリが枯渇しない取得上限
+const PORTAL_CATEGORY_POOL_LIMIT = 24;
 /** 公開面の基底パス。
  *
  * 運用者の PC で配信するとき (`/app/news`) と、Cloudflare Pages で配信するとき
@@ -66,7 +68,6 @@ type Route =
   | { kind: "home" }
   | { kind: "latest" }
   | { kind: "category"; key: string }
-  | { kind: "map" }
   | { kind: "detail"; id: string };
 
 /** 基底パスから経路の正規表現を組む (基底を直書きしない)。 */
@@ -77,7 +78,9 @@ function routePattern(suffix: string): RegExp {
 
 function parseRoute(): Route {
   const p = window.location.pathname;
-  if (routePattern("/map").test(p)) return { kind: "map" };
+  // 廃止済みの旧 URL (/map および ?country=...) はホームへ転送する (Track 1A)
+  if (routePattern("/map").test(p)) return { kind: "home" };
+  if (new URLSearchParams(window.location.search).has("country")) return { kind: "home" };
   if (routePattern("/latest").test(p)) return { kind: "latest" };
   const cat = routePattern("/c/([^/]+)").exec(p);
   if (cat) return { kind: "category", key: decodeURIComponent(cat[1]) };
@@ -98,7 +101,7 @@ function isPortal(route: Route, backdrop?: Route): boolean {
   if (surface.kind !== "detail") return false;
   // 開いた元が分からない詳細 (直リンク) だけ URL から推測する
   const q = new URLSearchParams(window.location.search);
-  return !q.get("q") && !q.get("country");
+  return !q.get("q");
 }
 
 function navigate(path: string): void {
@@ -124,6 +127,13 @@ export function PublicNewsSite() {
 
   useEffect(() => {
     const p = window.location.pathname;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("country")) {
+      params.delete("country");
+      const qs = params.toString();
+      window.history.replaceState(null, "", qs ? `${HOME_PATH}?${qs}` : HOME_PATH);
+      return;
+    }
     if (route.kind === "home" && p !== HOME_PATH) {
       window.history.replaceState(null, "", `${HOME_PATH}${window.location.search}`);
     }
@@ -140,9 +150,7 @@ export function PublicNewsSite() {
       <main className="flex-1 w-full max-w-[72rem] mx-auto px-5 py-8">
         {/* 描画で落ちてもヘッダ・カテゴリ・フッタは残す (他の記事へ移れるように) */}
         <PublicErrorBoundary onReset={() => navigate(HOME_PATH)}>
-          {route.kind === "map" ? (
-            <PublicMapSection onCountry={(iso) => navigate(`${HOME_PATH}/latest?country=${iso}`)} />
-          ) : isPortal(route, backdrop) ? (
+          {isPortal(route, backdrop) ? (
             /* トップは各カテゴリの最新を少数ずつ並べた **入口**。
                全件を追うのは「新着」タブ (/app/news/latest)。 */
             <Portal openedId={route.kind === "detail" ? route.id : undefined} />
@@ -241,7 +249,7 @@ function SiteHeader({ route, backdrop }: { route: Route; backdrop?: Route }) {
           </div>
         </div>
       </header>
-      {/* 追従するのは **ナビだけ**。地図の Leaflet が z-index 400+ を使うので z-20 を保つ */}
+      {/* 追従するのは **ナビだけ**。本文より前面に出るよう z-20 を保つ */}
       <div className="sticky top-0 z-20 border-b border-border-subtle bg-surface-1/95 backdrop-blur-md">
         {/* 追従時にタブが画面の上端へ貼り付かないよう、内側に上余白を取る
             (2026-08-25 利用者指摘)。iOS のブラウザ枠の直下でも詰まって見えない。 */}
@@ -256,7 +264,6 @@ function SiteHeader({ route, backdrop }: { route: Route; backdrop?: Route }) {
                   ? backdrop.key
                   : undefined
             }
-            onMap={route.kind === "map"}
             home={isPortal(route, backdrop)}
             latest={
               route.kind === "latest" ||
@@ -316,12 +323,10 @@ function SiteFooter() {
 /** カテゴリの並びは backend が返す順をそのまま使う (定義を frontend に複製しない)。 */
 function CategoryNav({
   active,
-  onMap,
   home,
   latest,
 }: {
   active?: string;
-  onMap: boolean;
   home: boolean;
   latest: boolean;
 }) {
@@ -355,7 +360,6 @@ function CategoryNav({
           active={active === k}
         />
       ))}
-      <CategoryTab href={`${HOME_PATH}/map`} label="地図" active={onMap} />
     </nav>
   );
 }
@@ -401,11 +405,32 @@ function Portal({ openedId }: { openedId?: string }) {
   });
   const featured = featuredQ.data;
   const latest = latestQ.data;
-
-  const featuredItems = featured?.items ?? [];
-  const seen = new Set(featuredItems.map((i) => i.id));
-  const latestItems = (latest?.items ?? []).filter((i) => !seen.has(i.id)).slice(0, PORTAL_LATEST_COUNT);
   const categories = latest?.categories ?? [];
+
+  const categoryQueries = useQueries({
+    queries: categories.map((key) => ({
+      queryKey: ["public-news-teaser", key],
+      queryFn: () => fetchPublicNews({ limit: PORTAL_CATEGORY_POOL_LIMIT, category: key }),
+      staleTime: 5 * 60 * 1000,
+      refetchInterval: REFETCH_MS,
+    })),
+  });
+
+  const categoryPools: Record<string, PublicNewsItem[]> = {};
+  categories.forEach((key, idx) => {
+    categoryPools[key] = categoryQueries[idx]?.data?.items ?? [];
+  });
+  const allocated = allocatePortalItems({
+    featuredPool: featured?.items ?? [],
+    latestPool: latest?.items ?? [],
+    categories,
+    categoryPools,
+    featuredCount: FEATURED_COUNT,
+    latestCount: PORTAL_LATEST_COUNT,
+    categoryCount: PORTAL_CATEGORY_COUNT,
+  });
+  const featuredItems = allocated.featured;
+  const latestItems = allocated.latest;
 
   if ((featuredQ.error || latestQ.error) && featuredItems.length === 0 && latestItems.length === 0) {
     return (
@@ -456,9 +481,18 @@ function Portal({ openedId }: { openedId?: string }) {
 
       {/* カテゴリごとの入口。PC は 2 列に並べて幅を使う */}
       <div className="grid gap-x-10 gap-y-12 lg:grid-cols-2">
-        {categories.map((key) => (
-          <CategoryTeaser key={key} categoryKey={key} openedId={openedId} excludeIds={seen} />
-        ))}
+        {categories.map((key, idx) => {
+          const q = categoryQueries[idx];
+          return (
+            <CategoryTeaser
+              key={key}
+              categoryKey={key}
+              items={allocated.byCategory[key] ?? []}
+              error={Boolean(q?.error && !q?.data)}
+              openedId={openedId}
+            />
+          );
+        })}
       </div>
     </div>
   );
@@ -519,35 +553,22 @@ function PortalSection({
 /** 1 カテゴリの入口: 先頭 1 本を大きく + 残りを見出しだけ。 */
 function CategoryTeaser({
   categoryKey,
+  items,
+  error,
   openedId,
-  excludeIds,
 }: {
   categoryKey: string;
+  items: PublicNewsItem[];
+  error: boolean;
   openedId?: string;
-  excludeIds?: Set<string>;
 }) {
-  const teaserQ = useQuery({
-    queryKey: ["public-news-teaser", categoryKey],
-    queryFn: () => fetchPublicNews({ limit: PORTAL_CATEGORY_COUNT + 4, category: categoryKey }),
-    staleTime: 5 * 60 * 1000,
-    refetchInterval: REFETCH_MS,
-  });
-  if (teaserQ.error && !teaserQ.data) {
+  if (error) {
     return (
       <p className="text-sm text-critical">
         読み込みに失敗しました。時間をおいてお試しください。
       </p>
     );
   }
-  const raw = teaserQ.data?.items ?? [];
-  // 注目枠と重複する事案を除き、内容カテゴリ棚では代表カテゴリが一致する記事を優先して
-  // 異なるカテゴリ棚どうしの重複表示 (例: incident_breach と threat 両方に同じ記事) を防ぐ。
-  const notFeatured = excludeIds ? raw.filter((i) => !excludeIds.has(i.id)) : raw;
-  const primaryOnly =
-    categoryKey === "japan"
-      ? notFeatured
-      : notFeatured.filter((i) => !i.category || i.category === categoryKey);
-  const items = (primaryOnly.length > 0 ? primaryOnly : notFeatured).slice(0, PORTAL_CATEGORY_COUNT);
   if (items.length === 0) return null;
   const [head, ...rest] = items;
   return (
@@ -630,7 +651,6 @@ function CategoryBadge({ category }: { category: string }) {
 }
 
 function NewsList({ category, openedId }: { category?: string; openedId?: string }) {
-  const country = new URLSearchParams(window.location.search).get("country") ?? undefined;
   const [term, setTerm] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [search, setSearch] = useState(term);
   const [page, setPage] = useState(0);
@@ -644,14 +664,13 @@ function NewsList({ category, openedId }: { category?: string; openedId?: string
 
 
   const { data, isFetching, error } = useQuery({
-    queryKey: ["public-news", category ?? "", country ?? "", search, page],
+    queryKey: ["public-news", category ?? "", search, page],
     queryFn: () =>
       fetchPublicNews({
         limit: PAGE_SIZE,
         offset: page * PAGE_SIZE,
         search: search || undefined,
         category,
-        country,
       }),
     placeholderData: keepPreviousData,
     refetchInterval: REFETCH_MS,
@@ -666,11 +685,9 @@ function NewsList({ category, openedId }: { category?: string; openedId?: string
           <h2 className="text-[13px] font-semibold text-fg-muted">
             {search
               ? `「${search}」の検索結果`
-              : country
-                ? `被害国: ${country}`
-                : category
-                  ? categoryLabel(category)
-                  : "新着"}
+              : category
+                ? categoryLabel(category)
+                : "新着"}
           </h2>
           {search && (
             // 検索窓は追従行に移したので、ここには **解除だけ**を残す

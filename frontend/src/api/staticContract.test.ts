@@ -23,7 +23,7 @@ const PUBLIC_ALLOW: Record<string, AllowTree> = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "src/export/public_allow.json"), "utf-8"),
 );
 
-/** M6: 画面の型と許可木の対応表 (40 family)。 */
+/** M6: 画面の型と許可木の対応表 (39 family)。 */
 const FAMILY_TYPES: Record<string, FamilyTypeSpec> = {
   // types.ts (11)
   "/api/v1/intel-graph/snapshot": { file: "types.ts", typeName: "SnapshotResponse" },
@@ -81,7 +81,6 @@ const FAMILY_TYPES: Record<string, FamilyTypeSpec> = {
     treePath: ["items"],
   },
   "public:news/{id}": { file: "publicNews.ts", typeName: "PublicNewsDetail" },
-  "public:map.json": { file: "publicNews.ts", typeName: "PublicMapResponse" },
   "/api/v1/actor-options": {
     file: "search.ts",
     typeName: "ActorOption",
@@ -298,8 +297,8 @@ describe("static export contract (TS types vs allowlist)", () => {
   });
   const checker = program.getTypeChecker();
 
-  it("checks all 40 family types against mirror_allow / public_allow", () => {
-    expect(Object.keys(FAMILY_TYPES)).toHaveLength(40);
+  it("checks all 39 family types against mirror_allow / public_allow", () => {
+    expect(Object.keys(FAMILY_TYPES)).toHaveLength(39);
     const errors: string[] = [];
 
     for (const [family, spec] of Object.entries(FAMILY_TYPES)) {

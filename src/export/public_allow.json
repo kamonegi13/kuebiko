@@ -8,7 +8,6 @@
     "items": {
       "category": true,
       "cats": true,
-      "countries": true,
       "first_reported_at": true,
       "follow_up_sources": true,
       "headline": true,
@@ -18,20 +17,6 @@
       "update_kind": true,
       "updated_at": true
     }
-  },
-  "public:map.json": {
-    "nodes": {
-      "count": true,
-      "iso": true,
-      "label": true,
-      "lat": true,
-      "lon": true
-    },
-    "note": true,
-    "placed": true,
-    "total": true,
-    "unplaced": true,
-    "window_days": true
   },
   "public:meta.json": {
     "bytes": true,

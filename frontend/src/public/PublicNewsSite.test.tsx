@@ -8,7 +8,6 @@ import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PublicNewsSite } from "./PublicNewsSite";
-import mapSource from "./PublicMap.tsx?raw";
 import siteSource from "./PublicNewsSite.tsx?raw";
 import tailwindSource from "../../tailwind.config.ts?raw";
 import indexHtml from "../../public.html?raw";
@@ -61,57 +60,42 @@ beforeEach(() => {
   requested.length = 0;
   vi.stubGlobal("fetch", async (url: string) => {
     requested.push(url);
+    const parsed = new URL(url, "http://localhost");
+    const cat = parsed.searchParams.get("category");
     return {
       ok: true,
       json: async () =>
-        // ⚠ /map は詳細の path にも前方一致するので **先に**判定する
-        url.includes("/api/v1/public/news/map")
+        url.includes("/api/v1/public/news/")
           ? {
-              nodes: [
-                {
-                  iso: "JP",
-                  label: "日本",
-                  lat: 35.68,
-                  lon: 139.69,
-                  count: 12,
-                },
-              ],
-              window_days: 30,
-              placed: 12,
-              unplaced: 20,
-              total: 32,
-              note: "収集した報道の分布であり、世界全体の実態を示すものではありません。",
+              ...ITEM,
+              bluf: "要点。",
+              facts: [{ text: "事実行。", source_index: 1, paragraph: 1 }],
+              discrepancies: [],
+              unknowns: [],
+              first_reported_at: ITEM.published_at,
+              note: "kuebiko が生成した要約であり、原記事そのものではない",
             }
-          : url.includes("/api/v1/public/news/")
-            ? {
-                ...ITEM,
-                bluf: "要点。",
-                facts: [{ text: "事実行。", source_index: 1, paragraph: 1 }],
-                discrepancies: [],
-                unknowns: [],
-                first_reported_at: ITEM.published_at,
-                note: "kuebiko が生成した要約であり、原記事そのものではない",
-              }
-            : {
-                // カテゴリ節は「先頭 1 本 + 見出しのみ 3 本」なので複数返す
-                items: url.includes("category=")
-                  ? [
-                      ITEM,
-                      ...[1, 2, 3].map((n) => ({
-                        ...ITEM,
-                        id: `ev-${n}`,
-                        headline: `見出し${n}`,
-                      })),
-                    ]
-                  : [ITEM],
-                note: "kuebiko が生成した要約であり、原記事そのものではない",
-                categories: [
-                  "japan",
-                  "vuln",
-                  "incident_breach",
-                  "threat",
-                ],
-              },
+          : {
+              // カテゴリ節は「先頭 1 本 + 見出しのみ 3 本」なのでカテゴリ別 ID で複数返す
+              items: cat
+                ? [
+                    ITEM,
+                    ...[1, 2, 3, 4].map((n) => ({
+                      ...ITEM,
+                      id: `ev-${cat}-${n}`,
+                      category: cat === "japan" ? "vuln" : cat,
+                      headline: `${cat} 見出し${n}`,
+                    })),
+                  ]
+                : [ITEM],
+              note: "kuebiko が生成した要約であり、原記事そのものではない",
+              categories: [
+                "japan",
+                "vuln",
+                "incident_breach",
+                "threat",
+              ],
+            },
     };
   });
 });
@@ -285,34 +269,46 @@ describe("ドロワー表示", () => {
   });
 });
 
-describe("地図", () => {
-  it("ナビに地図を出す", async () => {
+describe("廃止済みの旧地図 URL 転送 (Track 1A)", () => {
+  const BASE = "/app/news";
+
+  it("ナビに地図タブを出さない", async () => {
     renderSite();
     await screen.findByText(ITEM.headline);
     const hrefs = Array.from(document.querySelectorAll("nav a")).map((a) =>
       a.getAttribute("href"),
     );
-    expect(hrefs).toContain("/app/news/map");
+    expect(hrefs).not.toContain(`${BASE}/map`);
+    expect(screen.queryByText("地図")).toBeNull();
   });
 
-  it("置けなかった件数を必ず併記する (収集網の観測≠世界)", async () => {
-    window.history.replaceState(null, "", "/app/news/map");
+  it("旧地図パスへのアクセスをホームへ転送する", async () => {
+    window.history.replaceState(null, "", `${BASE}/map`);
     renderSite();
-    // 母集団 32 件 / 置けた 12 件 / 置けなかった 20 件 をすべて示す
-    expect(await screen.findByText(/32 件のうち/)).toBeTruthy();
-    expect(screen.getByText(/12 件/)).toBeTruthy();
-    expect(screen.getByText(/20 件は国を特定できず/)).toBeTruthy();
-    expect(
-      screen.getByText(/世界全体の実態を示すものではありません/),
-    ).toBeTruthy();
+    await screen.findByText(ITEM.headline);
+    await waitFor(() => expect(window.location.pathname).toBe(BASE));
+    expect(screen.getByText("注目")).toBeTruthy();
   });
 
-  it("国を選ぶと記事一覧が絞り込まれる", async () => {
-    window.history.replaceState(null, "", "/app/news/map");
+  it("旧 ?country= クエリ付きアクセスをホームへ転送し country を落とす", async () => {
+    window.history.replaceState(null, "", `${BASE}/latest?country=JP`);
     renderSite();
-    const jp = await screen.findByText("日本");
-    (jp.closest("button") as HTMLElement).click();
-    await waitFor(() => expect(window.location.search).toContain("country=JP"));
+    await screen.findByText(ITEM.headline);
+    await waitFor(() => {
+      expect(window.location.pathname).toBe(BASE);
+      expect(window.location.search).toBe("");
+    });
+  });
+});
+
+describe("ホーム面の重複抑止 (Track 1C)", () => {
+  it("注目・新着・各カテゴリ棚で同じ事象を重複表示しない", async () => {
+    renderSite();
+    await waitFor(() =>
+      expect(screen.getAllByText("一覧へ →").length).toBeGreaterThan(1),
+    );
+    // 全カテゴリのレスポンスに ITEM (ev-1) が含まれていても、ホーム上の表示は 1 回だけ
+    expect(screen.getAllByText(ITEM.headline)).toHaveLength(1);
   });
 });
 
@@ -470,18 +466,9 @@ describe("記事本文の組み方", () => {
     vi.stubGlobal("fetch", async (url: string) => ({
       ok: true,
       json: async () =>
-        url.includes("/api/v1/public/news/map")
-          ? {
-              nodes: [],
-              window_days: 30,
-              placed: 0,
-              unplaced: 0,
-              total: 0,
-              note: "",
-            }
-          : url.includes("/api/v1/public/news/")
-            ? detail
-            : { items: [], note: "", categories: [] },
+        url.includes("/api/v1/public/news/")
+          ? detail
+          : { items: [], note: "", categories: [] },
     }));
     const qc = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -621,40 +608,11 @@ describe("ヘッダ", () => {
     expect(nav?.className).toContain("[scrollbar-width:none]");
   });
 
-  it("ナビは地図より前面に出る (Leaflet の pane は z-index 400+)", async () => {
+  it("ナビは本文より前面に出る (z-20)", async () => {
     renderSite();
     await screen.findByText(ITEM.headline);
     const bar = document.querySelector("nav")?.closest("div.sticky");
     expect(bar?.className).toContain("z-20");
-  });
-});
-
-describe("地図の描画設定", () => {
-  /**
-   * jsdom では Leaflet の実描画を検証できないので、**壊れると必ず見える 2 点**が
-   * ソースに残っていることを固定する。2026-08-25 に両方落として、
-   * 「海が真っ白」「バブルが sticky ヘッダの上に描かれる」を実機で出した。
-   */
-  it("海の色をテーマから取る (既定のままだと真っ白 / 固定だとライトで真っ黒)", () => {
-    // 2026-08-25: 背景を当て忘れて海が真っ白になった。
-    // 2026-08-28: 逆に暗色で固定していたため、ライトにしても地図だけ黒いままだった。
-    expect(mapSource).toContain("--map-sea-rgb");
-    expect(mapSource).not.toContain('background: "#0a0e16"');
-  });
-
-  it("陸と境界もテーマから取り、切替で塗り直す", () => {
-    // Leaflet は色を **JS の値**で持つので CSS だけでは追従しない
-    expect(mapSource).toContain("readMapColors()");
-    expect(mapSource).toContain("onThemeChange(");
-    expect(mapSource).toContain("setStyle(");
-  });
-
-  it("スタッキング文脈を作る (Leaflet の pane は z-index 400+ でヘッダを突き抜ける)", () => {
-    expect(mapSource).toContain("relative z-0");
-  });
-
-  it("ホイールズームを切る (記事を読みながらの誤操作を防ぐ)", () => {
-    expect(mapSource).toContain("scrollWheelZoom: false");
   });
 });
 
@@ -665,19 +623,17 @@ describe("続報バッジ", () => {
     vi.stubGlobal("fetch", async (url: string) => ({
       ok: true,
       json: async () =>
-        url.includes("/api/v1/public/news/map")
-          ? { nodes: [], window_days: 30, placed: 0, unplaced: 0, total: 0, note: "" }
-          : url.includes("/api/v1/public/news/")
-            ? {
-                ...ITEM,
-                ...patch,
-                bluf: "要点。",
-                facts: [{ text: "事実行。", source_index: 1, paragraph: 1 }],
-                discrepancies: [],
-                unknowns: [],
-                note: "",
-              }
-            : { items: [{ ...ITEM, ...patch }], note: "", categories: [] },
+        url.includes("/api/v1/public/news/")
+          ? {
+              ...ITEM,
+              ...patch,
+              bluf: "要点。",
+              facts: [{ text: "事実行。", source_index: 1, paragraph: 1 }],
+              discrepancies: [],
+              unknowns: [],
+              note: "",
+            }
+          : { items: [{ ...ITEM, ...patch }], note: "", categories: [] },
     }));
     renderSite();
     await screen.findByText(ITEM.headline);

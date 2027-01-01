@@ -7,7 +7,6 @@
 出力:
     index.json        一覧 (全件。検索・絞り込み・ページングはブラウザ側で行う)
     news/<id>.json    記事ごとの詳細
-    map.json          被害国の分布
     vocabularies.json 表示ラベル (公開面が使う語彙のみ)
     meta.json         生成時刻・件数・内容ハッシュ (変化が無ければ配信しない判断に使う)
 
@@ -47,7 +46,6 @@ from src.tools.public_stance_guard import strip_payload as strip_stance  # noqa:
 from src.ui.api.public_news import (  # noqa: E402
     FEATURED_COUNT,
     PUBLIC_CATEGORIES,
-    get_public_map,
     get_public_news,
     list_public_news,
 )
@@ -222,13 +220,9 @@ def export(out_dir: Path, *, report_path: Path | None = None) -> dict[str, Any]:
         shutil.rmtree(out_dir)
     # ⚠ **絞り込みの所属は API に決めさせる**。カテゴリ絞り込みは構成記事の分類で
     # 判定される一方、一覧に出る `category` は代表値 (多数決) なので、静的側で
-    # `item.category == key` と実装すると結果がずれる。国も同様。
+    # `item.category == key` と実装すると結果がずれる。
     gone_ids = set(missing)
     by_category = {key: _all_ids(category=key) - gone_ids for key in PUBLIC_CATEGORIES}
-    countries = sorted(
-        {node["iso"] for node in get_public_map().get("nodes", []) if node.get("iso")}
-    )
-    by_country = {iso: _all_ids(country=iso) - gone_ids for iso in countries}
     featured = sorted(_ids(list_public_news(limit=FEATURED_COUNT, featured=True)) - gone_ids)
 
     _assert_index_fields_present(items)
@@ -237,7 +231,6 @@ def export(out_dir: Path, *, report_path: Path | None = None) -> dict[str, Any]:
             **{k: item.get(k) for k in _INDEX_FIELDS},
             "summary": (item.get("summary") or "")[:_TEASER_CHARS],
             "cats": [key for key, ids in by_category.items() if item["id"] in ids],
-            "countries": [iso for iso, ids in by_country.items() if item["id"] in ids],
         }
         for item in items
     ]
@@ -281,8 +274,6 @@ def export(out_dir: Path, *, report_path: Path | None = None) -> dict[str, Any]:
         ]
         searchable[item["id"]] = " ".join(p for p in parts if p).lower()
     total += _write(out_dir / "search.json", searchable, "public:search.json")
-
-    total += _write(out_dir / "map.json", get_public_map(), "public:map.json")
 
     # 内容ハッシュ: 変化が無ければ配信しない判断に使う (無駄なデプロイを打たない)
     digest = hashlib.sha256()

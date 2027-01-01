@@ -8,7 +8,6 @@
 // 検索は生成本文の全体が対象 (サーバの search_event_versions と同じ範囲)。
 // 全文は重いので別ファイルにし、**最初に検索したときだけ**取りに行く。
 import type {
-  PublicMapResponse,
   PublicNewsDetail,
   PublicNewsItem,
   PublicNewsQuery,
@@ -22,8 +21,6 @@ const DATA_BASE = import.meta.env.VITE_PUBLIC_DATA || "/data";
 interface StaticIndexItem extends PublicNewsItem {
   /** この記事が属する公開カテゴリ key (書き出し時に API が決めた)。 */
   cats: string[];
-  /** 被害国 ISO (書き出し時に API が決めた)。 */
-  countries: string[];
 }
 
 interface StaticIndex {
@@ -72,7 +69,6 @@ export async function fetchPublicNewsStatic(q: PublicNewsQuery = {}) {
     items = items.filter((i) => rank.has(i.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
   }
   if (q.category) items = items.filter((i) => i.cats.includes(q.category!));
-  if (q.country) items = items.filter((i) => i.countries.includes(q.country!));
   if (q.search) {
     const needle = q.search.trim().toLowerCase();
     if (needle) {
@@ -91,8 +87,4 @@ export async function fetchPublicNewsStatic(q: PublicNewsQuery = {}) {
 
 export function fetchPublicNewsDetailStatic(id: string): Promise<PublicNewsDetail> {
   return json<PublicNewsDetail>(`${DATA_BASE}/news/${encodeURIComponent(id)}.json`);
-}
-
-export function fetchPublicMapStatic(): Promise<PublicMapResponse> {
-  return json<PublicMapResponse>(`${DATA_BASE}/map.json`);
 }
