@@ -70,9 +70,6 @@ _S24_UNTRAINED = frozenset(
         "digest_deep_dive_select",
     }
 )
-#: 翻訳・MITRE 同期の和訳・triage_geo_rescue が使う kuebiko-sft:26b は
-#: 終着 (END-STATE、約束の日 2027-02-01) の 14 日後 = 2027-02-15 まで
-_TRANSLATION_DEADLINE: Final = date(2027, 2, 15)
 #: s26r を s27 切替後の戻し先として残す期限 (切替の目標 1 月中旬 + 猶予)。S 枠にいる間は効かない
 _S26R_FALLBACK_DEADLINE: Final = date(2027, 2, 28)
 
@@ -162,7 +159,6 @@ _CAPABILITIES: Final[tuple[ModelCapability, ...]] = (
         "kuebiko-sft:n21b_sft", slot="N", task_prefix=True, untrained_steps=_PIR_FOCUS_AXES
     ),
     # --- 学習した課題の印を持たないモデル (割当は登録済みでなければならない) ---
-    ModelCapability("kuebiko-sft:26b", exception_until=_TRANSLATION_DEADLINE),
     ModelCapability("gemma4:26b"),
     ModelCapability("gemma4:31b"),
 )

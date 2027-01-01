@@ -977,7 +977,7 @@ class TestModelTiersResolvedSteps:
 
     def test_steps_resolve_override_inheritance_and_tier(self, client: TestClient) -> None:
         # Arrange: article_summary だけ上書き。ioc_llm_verify はそれを継承する
-        self._save(client, {"step:article_summary": "kuebiko-sft:26b"})
+        self._save(client, {"step:article_summary": "kuebiko-sft:n21b_sft"})
 
         # Act
         data = client.get("/api/v1/model-tiers").json()
@@ -985,13 +985,13 @@ class TestModelTiersResolvedSteps:
 
         # Assert
         summary = rows["article_summary"]
-        assert summary["model"] == "kuebiko-sft:26b"
+        assert summary["model"] == "kuebiko-sft:n21b_sft"
         assert summary["source"] == "override"
         assert summary["tier"] == "fast"
         assert summary["tier_model"] == "gemma4:26b"
         assert summary["differs_from_tier"] is True
         inherited = rows["ioc_llm_verify"]
-        assert inherited["model"] == "kuebiko-sft:26b"
+        assert inherited["model"] == "kuebiko-sft:n21b_sft"
         assert inherited["source"] == "inherited"
         plain = rows["triage"]
         assert plain["source"] == "tier"

@@ -28,33 +28,6 @@ CREATE INDEX IF NOT EXISTS idx_articles_theatre ON articles(theatre);
 ALTER TABLE event_items ADD COLUMN IF NOT EXISTS public_suppressed SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE ops_notices ADD COLUMN IF NOT EXISTS expired_at TEXT NOT NULL DEFAULT '';
 
--- Phase 1-02: L2 同一性永続キャッシュ 2 表 (組織名寄せ / 記事ペア)
-CREATE TABLE IF NOT EXISTS org_identity_cache (
-    norm_a          TEXT NOT NULL,
-    norm_b          TEXT NOT NULL,
-    kb_snapshot_id  TEXT NOT NULL,
-    judge_version   TEXT NOT NULL,
-    verdict         TEXT NOT NULL,
-    score           DOUBLE PRECISION,
-    source          TEXT NOT NULL,
-    created_at      TEXT NOT NULL,
-    PRIMARY KEY (norm_a, norm_b, kb_snapshot_id, judge_version)
-);
-CREATE INDEX IF NOT EXISTS idx_org_id_cache_created ON org_identity_cache(created_at);
-
-CREATE TABLE IF NOT EXISTS event_pair_cache (
-    article_a       TEXT NOT NULL,
-    article_b       TEXT NOT NULL,
-    input_sha       TEXT NOT NULL,
-    judge_version   TEXT NOT NULL,
-    p_same          DOUBLE PRECISION NOT NULL,
-    p_contain       DOUBLE PRECISION NOT NULL DEFAULT 0.0,
-    verdict         TEXT NOT NULL,
-    created_at      TEXT NOT NULL,
-    PRIMARY KEY (article_a, article_b, input_sha, judge_version)
-);
-CREATE INDEX IF NOT EXISTS idx_event_pair_cache_created ON event_pair_cache(created_at);
-
 -- Phase 1-12a: L1 被害組織正規化レコード (article_victims)
 CREATE TABLE IF NOT EXISTS article_victims (
     article_id         TEXT NOT NULL,
@@ -145,42 +118,6 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
     if notice_cols and "expired_at" not in notice_cols:
         conn.execute("ALTER TABLE ops_notices ADD COLUMN expired_at TEXT NOT NULL DEFAULT ''")
 
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS org_identity_cache (
-            norm_a          TEXT NOT NULL,
-            norm_b          TEXT NOT NULL,
-            kb_snapshot_id  TEXT NOT NULL,
-            judge_version   TEXT NOT NULL,
-            verdict         TEXT NOT NULL,
-            score           REAL,
-            source          TEXT NOT NULL,
-            created_at      TEXT NOT NULL,
-            PRIMARY KEY (norm_a, norm_b, kb_snapshot_id, judge_version)
-        )
-        """
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_org_id_cache_created ON org_identity_cache(created_at)"
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS event_pair_cache (
-            article_a       TEXT NOT NULL,
-            article_b       TEXT NOT NULL,
-            input_sha       TEXT NOT NULL,
-            judge_version   TEXT NOT NULL,
-            p_same          REAL NOT NULL,
-            p_contain       REAL NOT NULL DEFAULT 0.0,
-            verdict         TEXT NOT NULL,
-            created_at      TEXT NOT NULL,
-            PRIMARY KEY (article_a, article_b, input_sha, judge_version)
-        )
-        """
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_event_pair_cache_created ON event_pair_cache(created_at)"
-    )
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS article_victims (

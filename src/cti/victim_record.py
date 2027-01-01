@@ -137,7 +137,7 @@ def check_record(record: VictimRecord, title: str, body: str) -> list[Violation]
     """記録の決定論の確かめ。違反の一覧 (空なら通過)。
 
     - name_missing: 名前 (括弧の前) が題・本文に出ない (「<国>の<種類>」の形は除く)
-    - count_missing: count_expr が本文に逐語で出ない
+    - count_missing: count_expr が題・本文に逐語で出ない
     - subject_inconsistent: 主題の行で、被害ありの impact なのに被害に触れない confirmation、
       または count_expr があるのに count_scope=none
     """
@@ -146,7 +146,7 @@ def check_record(record: VictimRecord, title: str, body: str) -> list[Violation]
     for v in record.victims:
         if not _UNNAMED.match(v.name) and not text_has(text, name_head(v.name)):
             found.append(Violation("name_missing", v.name))
-        if v.count_expr and not text_has(body or "", v.count_expr):
+        if v.count_expr and not text_has(text, v.count_expr):
             found.append(Violation("count_missing", v.name, v.count_expr))
         if v.role != SUBJECT_ROLE:
             continue

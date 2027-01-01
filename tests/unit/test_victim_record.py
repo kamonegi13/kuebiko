@@ -103,6 +103,12 @@ def test_check_flags_count_not_verbatim() -> None:
     assert [x.kind for x in v] == ["count_missing"]
 
 
+def test_check_accepts_count_stated_verbatim_in_title() -> None:
+    """P4-02c: 見出しに逐語で書かれた件数 (本文に別表記/省略) を count_missing と誤判定しない。"""
+    rec = _record(_victim("Acme", count_expr="約26.6万件", count_scope="own"))
+    assert check_record(rec, "Acme、顧客情報約26.6万件が漏洩", "Acme が不正アクセスを公表。") == []
+
+
 def test_check_flags_inconsistent_subject_only() -> None:
     bad = _victim("Acme", confirmation="not_applicable")
     other = _victim("Acme", role="other", confirmation="not_applicable")

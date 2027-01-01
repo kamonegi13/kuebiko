@@ -18,10 +18,8 @@ _STORAGE_DIR = _REPO_ROOT / "src" / "storage"
 _RO_DENIED_INTERNAL_TABLES: frozenset[str] = frozenset(
     {
         "detect_bundles",
-        "event_pair_cache",
         "event_pair_probe",
         "geo_rescue_decision_cache",
-        "org_identity_cache",
         "triage_decision_cache",
     }
 )

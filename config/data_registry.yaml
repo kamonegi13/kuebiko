@@ -542,21 +542,6 @@ tables:
     readers:
     - src/storage/repo_merge_decisions.py::MergeDecisionsMixin.list_merge_vetoes
     reader_scope: src
-  event_pair_cache:
-    purpose: prod
-    disposition: keep
-    retention:
-      current_days: 180
-      days: 180
-      column: created_at
-      purge: registry
-    linked_flag: null
-    writers:
-    - src/storage/identity_cache.py::put_event_pair_cache
-    readers:
-    - src/storage/identity_cache.py::get_event_pair_cache
-    reader_scope: src
-    note: Phase 1-02 記事ペア同一事象判定キャッシュ (input_sha に event_kind+モデル版含む・p_same 共有)
   event_pair_probe:
     purpose: prod
     disposition: keep
@@ -938,21 +923,6 @@ tables:
     reader_scope: src
     monitors:
     - src/ui/services/fill_rate_audit.py::METRICS
-  org_identity_cache:
-    purpose: prod
-    disposition: keep
-    retention:
-      current_days: 180
-      days: 180
-      column: created_at
-      purge: registry
-    linked_flag: null
-    writers:
-    - src/storage/identity_cache.py::put_org_identity_cache
-    readers:
-    - src/storage/identity_cache.py::get_org_identity_cache
-    reader_scope: src
-    note: Phase 1-02 組織名寄せ永続キャッシュ (kb_snapshot_id 更新で自動失効)
   ops_notices:
     purpose: prod
     disposition: keep
