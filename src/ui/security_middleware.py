@@ -149,17 +149,48 @@ def is_allowed_ws_origin(
     return hostname in allowed
 
 
+def _read_tunnel_hosts() -> list[str]:
+    """mobile_tunnel 契約ファイル (.mobile_tunnel_hostname / .mobile_tunnel_url) から読む。"""
+    from src.tools import mobile_tunnel_files as mtf
+
+    out: list[str] = []
+    # env 経由の明示指定 (tests / compose) と契約ファイルの両方を解決する
+    raw_env = env.flag("CLOUDFLARE_TUNNEL_HOSTNAME", "").strip()
+    if raw_env:
+        norm = (
+            raw_env.removeprefix("https://")
+            .removeprefix("http://")
+            .split("/", 1)[0]
+            .strip()
+            .lower()
+        )
+        if norm:
+            out.append(norm)
+    hn = mtf.read_hostname()
+    if hn:
+        out.append(hn.lower())
+    url_raw = mtf._read_text(mtf.URL_FILE)  # noqa: SLF001
+    if url_raw:
+        parsed = urlparse(url_raw)
+        if parsed.hostname:
+            out.append(parsed.hostname.lower())
+    return out
+
+
 def resolve_readonly_allowed_hosts() -> list[str] | None:
-    """readonly 用の Host 許可リストを環境変数から導く。未設定なら None。"""
+    """readonly 用の Host 許可リストを環境変数・tunnel 契約ファイルから導く。未設定なら None。"""
     hosts: list[str] = []
     raw_list = env.flag("ALLOWED_HOSTS", "").strip()
     if raw_list:
         hosts.extend(h.strip().lower() for h in raw_list.split(",") if h.strip())
+    for h in _read_tunnel_hosts():
+        if h not in hosts:
+            hosts.append(h)
     for key in ("PUBLIC_SITE_URL", "PUBLIC_SITE_ORIGIN"):
         val = env.flag(key, "").strip()
         if val:
             parsed = urlparse(val)
-            if parsed.hostname:
+            if parsed.hostname and parsed.hostname.lower() not in hosts:
                 hosts.append(parsed.hostname.lower())
     if not hosts:
         return None

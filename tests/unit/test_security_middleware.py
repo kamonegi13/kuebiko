@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -252,3 +253,27 @@ class TestCspReportOnlyAndNonce:
         assert "content-security-policy-report-only" not in r_proxy.headers
         assert "sandbox allow-scripts" in r_proxy.headers["content-security-policy"]
         assert r_proxy.headers["x-frame-options"] == "SAMEORIGIN"
+
+
+def test_resolve_readonly_allowed_hosts_includes_mobile_tunnel_hostname(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.tools import mobile_tunnel_files as mtf
+    from src.ui.security_middleware import resolve_readonly_allowed_hosts
+
+    hn_file = tmp_path / ".mobile_tunnel_hostname"
+    url_file = tmp_path / ".mobile_tunnel_url"
+    hn_file.write_text("ops.example.test\n", encoding="utf-8")
+    url_file.write_text("https://ops.example.test\n", encoding="utf-8")
+
+    monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_TUNNEL_HOSTNAME", raising=False)
+    monkeypatch.setenv("PUBLIC_SITE_URL", "https://news.example.test")
+    monkeypatch.setattr(mtf, "HOSTNAME_FILE", hn_file)
+    monkeypatch.setattr(mtf, "URL_FILE", url_file)
+
+    hosts = resolve_readonly_allowed_hosts()
+    assert hosts is not None
+    assert "ops.example.test" in hosts
+    assert "news.example.test" in hosts
+    assert "127.0.0.1" in hosts
