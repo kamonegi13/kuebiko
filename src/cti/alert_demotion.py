@@ -130,7 +130,8 @@ async def maybe_demote_alert(
             prefixed_title=claimed.title,
         )
 
-    if candidate is None and dedup_repo is not None:
+    effective_channel = candidate.target_channel if candidate is not None else ch
+    if effective_channel in (ALERT_CHANNEL, JAPAN_WATCH_CHANNEL) and dedup_repo is not None:
         dedup_key = str(meta.get("dedup_key") or "").strip()
         now_utc = datetime.now(UTC)
         prior = find_prior_alert_for_event(
@@ -149,7 +150,11 @@ async def maybe_demote_alert(
             )
             dec = evaluate_same_event_cooldown(prior, curr, now=now_utc)
             if not dec.allow_push:
-                candidate = AlertDemotionResult(reason=dec.reason, target_channel=DEMOTED_CHANNEL)
+                candidate = AlertDemotionResult(
+                    reason=dec.reason,
+                    target_channel=DEMOTED_CHANNEL,
+                    prefixed_title=candidate.prefixed_title if candidate is not None else None,
+                )
 
     if candidate is None:
         return None

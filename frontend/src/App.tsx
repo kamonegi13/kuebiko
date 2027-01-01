@@ -96,7 +96,7 @@ export default function App() {
     {/* 記事サイドピーク: /app/article/ リンクのクリックを捕捉して遷移なしでプレビュー */}
     <ArticlePeekHost />
     <AppShell pathname={pathname}>
-      <ChunkErrorBoundary>
+      <ChunkErrorBoundary key={pathname}>
         <Suspense fallback={LazyFallback}>
           {route.kind === "dashboard" && <DashboardPage />}
           {route.kind === "news" && <NewsPage />}

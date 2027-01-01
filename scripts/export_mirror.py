@@ -731,7 +731,8 @@ def _fetch_articles(client: httpx.Client, days: int, cap: int) -> list[dict[str,
             include_summary=True,
         )
         batch = page.get("articles", [])
-        if not batch:
+        raw_count = page.get("raw_count", len(batch))
+        if raw_count == 0:
             break
         for a in batch:
             aid = str(a.get("article_id") or "")

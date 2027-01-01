@@ -188,16 +188,24 @@ def recompute_lanes_for_cves(repo: RunHistoryRepository, cves: Sequence[str]) ->
     norm = list(dict.fromkeys(c.strip().upper() for c in cves if c and c.strip()))
     if not norm:
         return 0
-    ph = ",".join("?" for _ in norm)
+    aids_seen: list[str] = []
+    seen_set: set[str] = set()
     with repo._connect() as conn:  # noqa: SLF001
-        rows = conn.execute(
-            "SELECT DISTINCT article_id FROM article_entities "  # noqa: S608
-            f"WHERE entity_type = 'cve' AND UPPER(value) IN ({ph})",
-            tuple(norm),
-        ).fetchall()
-    aids = [str(r["article_id"]) for r in rows if r["article_id"]]
-    if not aids:
+        for i in range(0, len(norm), 200):
+            chunk = norm[i : i + 200]
+            ph = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                "SELECT DISTINCT article_id FROM article_entities "  # noqa: S608
+                f"WHERE entity_type = 'cve' AND UPPER(value) IN ({ph})",
+                tuple(chunk),
+            ).fetchall()
+            for r in rows:
+                aid = str(r["article_id"] or "")
+                if aid and aid not in seen_set:
+                    seen_set.add(aid)
+                    aids_seen.append(aid)
+    if not aids_seen:
         return 0
-    n = recompute_and_save_article_lanes(repo, aids)
+    n = recompute_and_save_article_lanes(repo, aids_seen)
     _log.info("kev_lanes_recomputed", cves=len(norm), articles=n)
     return n

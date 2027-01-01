@@ -62,9 +62,13 @@ if [ -n "$ORG_NAME" ]; then
     -c "UPDATE event_items SET public_suppressed = 1 WHERE id IN (SELECT m.item_id FROM event_item_members m JOIN article_entities e ON e.article_id = m.article_id WHERE e.entity_type = 'victim_org' AND LOWER(e.value) = LOWER(:'org'));"
 fi
 
-# C3: SWR キャッシュ即時無効化 (public_purge_epoch を +1 し :8001/:8002 双方を失効)
+# C3: SWR キャッシュ即時無効化 (public_purge_epoch を本番 PG 上で +1 し :8001/:8002 双方を失効)
 echo "[purge] Bumping public_purge_epoch to invalidate SWR caches..."
-(cd "$REPO" && uv run python -c "from src.export.public_safety_query import bump_public_purge_epoch; print('epoch=', bump_public_purge_epoch())")
+if docker inspect -f '{{.State.Running}}' kuebiko 2>/dev/null | grep -qx true; then
+  docker exec kuebiko python -c "from src.export.public_safety_query import bump_public_purge_epoch; print('epoch=', bump_public_purge_epoch())"
+else
+  (cd "$REPO" && uv run python -c "from src.export.public_safety_query import bump_public_purge_epoch; print('epoch=', bump_public_purge_epoch())")
+fi
 
 if [ "$SKIP_DEPLOY" = "0" ] && [ -x "${REPO}/scripts/deploy_site.sh" ]; then
   echo "[purge] Rebuilding and deploying Tier0 public site + mirror..."

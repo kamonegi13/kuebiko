@@ -943,18 +943,12 @@ def get_event_news(
     response: Response = None,  # type: ignore[assignment]
 ) -> dict[str, Any]:
     """1 事象の詳細 — 生成本文 + 構成記事 (全件)。"""
-    from src.export.public_safety_query import (
-        is_event_public_safe,
-        is_public_safe_request,
-        mark_public_safe_applied,
-        scrub_public_payload,
-        unconfirmed_names_for_articles,
-    )
+    from src.export import public_safety_query as _psq
 
-    ps = is_public_safe_request(request)
+    ps = _psq.is_public_safe_request(request)
     repo = _repo()
     record = repo.get_event_item(item_id)
-    if record is None or (ps and not is_event_public_safe(repo, item_id)):
+    if record is None or (ps and not _psq.is_event_public_safe(repo, item_id)):
         raise HTTPException(status_code=404, detail="not found")
     if record.merged_into:
         raise HTTPException(
@@ -965,9 +959,14 @@ def get_event_news(
     latest = versions[0] if versions else None
     source_ids = getattr(latest, "source_ids", ()) if latest is not None else ()
     members = repo.list_event_members(item_id)
+    all_member_ids = [m.article_id for m in members]
+    if ps:
+        allowed_ids = _psq.allowed_public_article_ids(repo, all_member_ids)
+        members = [m for m in members if m.article_id in allowed_ids]
     member_ids = [m.article_id for m in members]
     ordered_ids, present_indices = present_citation_indices(source_ids, member_ids)
     members_payload = _members_payload(repo, item_id, source_ids=source_ids, members=members)
+    rel_vis = (lambda rec: _psq.is_event_public_safe(repo, rec.state.item_id)) if ps else None
     payload: dict[str, Any] = {
         "id": record.state.item_id,
         "status": record.state.status,
@@ -986,13 +985,13 @@ def get_event_news(
         "members": members_payload,
         "corroboration": _corroboration_payload(members_payload),
         "metadata": _metadata_payload(repo, members, source_ids=source_ids),
-        "related": related_payload(repo, record),
+        "related": related_payload(repo, record, visible=rel_vis),
         "focus": focus_payload(repo, item_id),
         "note": GENERATED_NOTE,
     }
     if ps:
-        forbidden = unconfirmed_names_for_articles(repo, member_ids)
+        forbidden = _psq.unconfirmed_names_for_articles(repo, all_member_ids)
         if forbidden:
-            payload = scrub_public_payload(payload, forbidden)
-        mark_public_safe_applied(response)
+            payload = _psq.scrub_public_payload(payload, forbidden)
+        _psq.mark_public_safe_applied(response)
     return payload

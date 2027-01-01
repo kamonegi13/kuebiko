@@ -833,7 +833,7 @@ class EventNewsMixin(RunHistoryRepositoryBase):
             " ELSE 0 END) AS alert_before,"
             " EXISTS (SELECT 1 FROM event_item_versions iv WHERE iv.item_id = i.id"
             f" AND iv.invalidated_at IS NOT NULL AND iv.invalidated_at > {g}) AS has_correction,"
-            " MAX(CASE WHEN LOWER(COALESCE(m.join_signal, '')) LIKE '%split%'"
+            " MAX(CASE WHEN INSTR(LOWER(COALESCE(m.join_signal, '')), 'split') > 0"
             f" AND m.joined_at > {g} THEN 1 ELSE 0 END) AS was_split"
             " FROM event_items i"
             " JOIN event_item_versions v ON v.item_id = i.id AND v.version = i.current_version"

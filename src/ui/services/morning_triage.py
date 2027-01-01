@@ -28,8 +28,15 @@ def build_morning_triage(
     *,
     hours: int = 24,
     now: datetime | None = None,
+    public_safe: bool = False,
 ) -> dict[str, Any]:
     """Morning Triage View 用の 3 段 JSON ペイロードを構築する。"""
+    from src.export.public_safety_query import (
+        public_article_filter_sql,
+        scrub_public_payload,
+        unconfirmed_names_for_articles,
+    )
+
     at = now or datetime.now(UTC)
     since_iso = (at - timedelta(hours=max(1, min(hours, 168)))).isoformat()
     baseline_iso = (at - timedelta(days=90)).isoformat()
@@ -40,6 +47,11 @@ def build_morning_triage(
     theatre_90d: Counter[str] = Counter()
     observed_days: set[str] = set()
 
+    ps_clause = ""
+    ps_params: tuple[Any, ...] = ()
+    if public_safe:
+        ps_sql, ps_params = public_article_filter_sql("a")
+        ps_clause = f" AND ({ps_sql})"
     with repo._connect() as conn:  # noqa: SLF001
         kev_cves = frozenset(
             str(r["cve"]).upper()
@@ -53,9 +65,9 @@ def build_morning_triage(
             f"       a.victim_country_iso, a.pmesii_m, a.theatre, a.lanes_json, "
             f"       ({ts_expr}) AS event_ts "
             "FROM articles a "
-            f"WHERE a.status = 'posted' AND ({ts_expr}) >= ? "
+            f"WHERE a.status = 'posted' AND ({ts_expr}) >= ?{ps_clause} "
             "ORDER BY event_ts DESC LIMIT 600",
-            (since_iso,),
+            (since_iso, *ps_params),
         ).fetchall()
 
         aids = [str(r["article_id"]) for r in rows]
@@ -163,7 +175,7 @@ def build_morning_triage(
         if spec.id != "none"
     ]
 
-    return {
+    payload: dict[str, Any] = {
         "generated_at": at.isoformat(),
         "window_hours": hours,
         "today_must_read": must_read,
@@ -172,6 +184,11 @@ def build_morning_triage(
         "note": "並列表示のみ・因果関係は未確認",
         "_meta_json_ok": bool(json.dumps(must_read, ensure_ascii=False)),
     }
+    if public_safe and aids:
+        forbidden = unconfirmed_names_for_articles(repo, aids)
+        if forbidden:
+            payload = scrub_public_payload(payload, forbidden)
+    return payload
 
 
 __all__ = ["build_morning_triage"]

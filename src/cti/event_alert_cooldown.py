@@ -22,7 +22,7 @@ from typing import Any
 from src.cti.claimed_only_guard import CLAIMED_ONLY_PREFIX
 
 DEFAULT_COOLDOWN_HOURS = 72
-DEFAULT_HISTORY_CHANNELS: tuple[str, ...] = ("alert", "japan_watch", "watch")
+DEFAULT_HISTORY_CHANNELS: tuple[str, ...] = ("alert", "japan_watch")
 
 _SEV_RANK: dict[str, int] = {"S1": 1, "S2": 2, "S3": 3}
 _EXPLOIT_RANK: dict[str, int] = {

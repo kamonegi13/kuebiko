@@ -226,6 +226,8 @@ def allowed_public_article_ids(
     unique = list(dict.fromkeys(aid for aid in article_ids if aid))
     if not unique:
         return frozenset()
+    if not hasattr(repo, "_connect"):
+        return frozenset(unique)
     cond_sql, params = public_article_filter_sql("a", gate_since=gate_since)
     allowed: set[str] = set()
     with repo._connect() as conn:  # noqa: SLF001

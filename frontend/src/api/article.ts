@@ -194,6 +194,9 @@ export async function translateArticle(articleId: string): Promise<TranslateResp
     if (st.status === "error") {
       throw new Error(st.error || "翻訳に失敗しました");
     }
+    if (st.status === "idle") {
+      throw new Error("翻訳処理が中断されました。再度お試しください");
+    }
     return st;
   }
   throw new Error("翻訳がタイムアウトしました。再度お試しください");

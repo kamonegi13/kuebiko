@@ -218,24 +218,30 @@ async def run_daily_maintenance(repo: RunHistoryRepository | None = None) -> Job
     except Exception as e:  # noqa: BLE001
         _log.warning("daily_maintenance_degradation_check_failed", error=str(e))
 
-    # Step C (4B): 軽量 FIRST EPSS 日次同期 (テスト時は外部通信を抑止)
+    # Step C (4B): 軽量 FIRST EPSS 日次同期 (テスト時は外部通信を抑止、イベントループ非阻害)
     if not env.flag("PYTEST_CURRENT_TEST", ""):
         try:
+            import asyncio
+
             from src.cti.lane_persistence import recompute_lanes_for_cves
             from src.tools.epss_client import sync_epss_for_repo
 
-            epss_res = sync_epss_for_repo(repo)
-            if epss_res.updated > 0:
-                with repo._connect() as con:  # noqa: SLF001
-                    promoted = [
-                        str(r["cve_id"])
-                        for r in con.execute(
-                            "SELECT cve_id FROM cve_epss WHERE epss >= 0.50 "
-                            "OR (epss_7d_ago IS NOT NULL AND (epss - epss_7d_ago) >= 0.25)"
-                        ).fetchall()
-                    ]
-                if promoted:
-                    recompute_lanes_for_cves(repo, promoted)
+            def _run_epss_sync() -> Any:
+                epss_res = sync_epss_for_repo(repo)
+                if epss_res.updated > 0:
+                    with repo._connect() as con:  # noqa: SLF001
+                        promoted = [
+                            str(r["cve_id"])
+                            for r in con.execute(
+                                "SELECT cve_id FROM cve_epss WHERE epss >= 0.50 "
+                                "OR (epss_7d_ago IS NOT NULL AND (epss - epss_7d_ago) >= 0.25)"
+                            ).fetchall()
+                        ]
+                    if promoted:
+                        recompute_lanes_for_cves(repo, promoted)
+                return epss_res
+
+            epss_res = await asyncio.to_thread(_run_epss_sync)
             _log.info(
                 "daily_epss_sync_done",
                 targets=epss_res.target_cves,

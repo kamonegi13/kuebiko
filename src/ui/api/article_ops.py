@@ -83,36 +83,40 @@ async def _run_translate_bg(
         _log.warning("article_translate_garbled", article_id=aid, error=str(e))
         repo.update_article_body_ja(aid, "")
         repo.clear_body_ja_chunks(aid)
-        st.status = "error"
         st.error_status = 422
         st.error = "訳に固有名詞・数字の化けを検出したため、日本語訳は表示しません (原文を参照)"
+        st.status = "error"
         return
     except LLMError as e:
         _log.error("article_translate_failed", article_id=aid, error=str(e))
-        st.status = "error"
         st.error_status = 502
         st.error = "翻訳に失敗しました。再試行すると続きから再開します"
+        st.status = "error"
         return
     except Exception as e:  # noqa: BLE001
         _log.error("article_translate_unexpected_error", article_id=aid, error=str(e))
-        st.status = "error"
         st.error_status = 502
         st.error = "翻訳に失敗しました"
+        st.status = "error"
         return
 
     st.done_chunks = progress.done_chunks
     st.total_chunks = progress.total_chunks
     if progress.text is None:
-        st.status = "partial"
         st.partial = True
         st.partial_text = progress.partial_text
+        st.status = "partial"
         return
 
     repo.update_article_body_ja(aid, progress.text)
     repo.clear_body_ja_chunks(aid)
-    st.status = "done"
     st.body_ja = progress.text
     st.partial = False
+    st.status = "done"
+    # メモリ肥大化防止: 完了ジョブが 200 件を超えたら古い完了済エントリを間引く
+    if len(_translate_jobs) > 200:
+        for old_aid in [k for k, v in list(_translate_jobs.items()) if v.status != "running"][:50]:
+            _translate_jobs.pop(old_aid, None)
 
 
 @article_ops_api.get("/{article_id:path}/translate/status")

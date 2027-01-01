@@ -336,8 +336,9 @@ def list_articles_feed(  # noqa: PLR0913
         "count": len(articles),
     }
     if is_public_safe_request(request):
+        raw_count = len(articles)
         payload = filter_articles_payload_public_safe(repo, payload)
-        payload["count"] = len(payload["articles"])
+        payload["count"], payload["raw_count"] = len(payload["articles"]), raw_count
         mark_public_safe_applied(response)
     return payload
 

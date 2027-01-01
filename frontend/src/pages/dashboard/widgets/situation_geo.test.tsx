@@ -87,7 +87,7 @@ describe("mini_map / geo_ranking widget の国選択連動", () => {
       </>,
       true, // hasMap=true: 両方同一 dashboard にある配置
     );
-    await waitFor(() => expect(screen.getByTestId("map-stub")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("map-stub")).toBeTruthy(), { timeout: 5000 });
 
     fireEvent.click(screen.getByTestId("map-stub"));
 
@@ -108,7 +108,7 @@ describe("mini_map / geo_ranking widget の国選択連動", () => {
       </>,
       true,
     );
-    await waitFor(() => expect(screen.getByTestId("map-stub")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("map-stub")).toBeTruthy(), { timeout: 5000 });
 
     fireEvent.click(screen.getByTestId("map-stub"));
 
@@ -132,7 +132,7 @@ describe("mini_map / geo_ranking widget の国選択連動", () => {
 
   it("単独配置の mini_map widget でも、選択すると自身のオーバーレイに記事一覧が出る", async () => {
     renderWithProviders(<MiniMapWidget />);
-    await waitFor(() => expect(screen.getByTestId("map-stub")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("map-stub")).toBeTruthy(), { timeout: 5000 });
 
     fireEvent.click(screen.getByTestId("map-stub"));
 

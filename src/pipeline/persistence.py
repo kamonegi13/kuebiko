@@ -407,14 +407,7 @@ def _persist_article_outcomes(
                 subject_actor_ids=subject_ids_val,
                 subject_actor_source=subject_source_val,
             )
-            # Step A2 (1B): 単一関数で lanes_json / theatre / subject_country_iso を同時充填
-            from src.cti.lane_persistence import recompute_and_save_article_lanes
-
-            try:
-                recompute_and_save_article_lanes(dedup_repo, [article_id])
-            except Exception as e:  # noqa: BLE001 — レーン充填失敗で記事保存を止めない
-                _log.debug("lane_persist_failed", article_id=article_id, error=str(e))
-            # 本文・linked_context・severity_axes の永続化
+            # 本文・linked_context・severity_axes の永続化 (レーン再計算より先に axes を保存する)
             if msg is not None:
                 body_raw = msg.metadata.get("_article_body")
                 if isinstance(body_raw, str) and body_raw:
@@ -507,6 +500,13 @@ def _persist_article_outcomes(
                             article_id=article_id,
                             error=str(e),
                         )
+            # Step A2 (1B): severity_axes 永続化後に単一関数で lanes_json / theatre を充填
+            from src.cti.lane_persistence import recompute_and_save_article_lanes
+
+            try:
+                recompute_and_save_article_lanes(dedup_repo, [article_id])
+            except Exception as e:  # noqa: BLE001 — レーン充填失敗で記事保存を止めない
+                _log.debug("lane_persist_failed", article_id=article_id, error=str(e))
         except Exception as e:  # noqa: BLE001
             _log.warning(
                 "article_record_persist_failed",

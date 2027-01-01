@@ -242,7 +242,7 @@ def get_morning_triage(
     ps = is_public_safe_request(request, explicit_param=public_safe)
     # テスト用 _DB_PATH 指定時はキャッシュを使わず毎回 DB 実測を返す
     if _DB_PATH is not None:
-        res = build_morning_triage(RunHistoryRepository(_DB_PATH), hours=clamped)
+        res = build_morning_triage(RunHistoryRepository(_DB_PATH), hours=clamped, public_safe=ps)
         if ps:
             mark_public_safe_applied(response)
         return res
@@ -255,7 +255,7 @@ def get_morning_triage(
         if ps:
             mark_public_safe_applied(response)
         return hit[1]
-    result = build_morning_triage(RunHistoryRepository(), hours=clamped)
+    result = build_morning_triage(RunHistoryRepository(), hours=clamped, public_safe=ps)
     _morning_triage_cache[key] = (now_m, result)
     if ps:
         mark_public_safe_applied(response)

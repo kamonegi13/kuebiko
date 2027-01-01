@@ -557,30 +557,27 @@ class DiscordPublisher:
         self,
         message: BriefingMessage,
     ) -> list[DiscordWebhook]:
-        """system チャンネル専用の plain-text 投稿を組み立てる (Phase 5D / 7)。
-
-        embed を使わず、``title`` (1 行ヘッダ) + ``bluf`` (詳細) + ``analyst_note``
-        (失敗時のみ、エラー先頭行) を改行区切りでそのまま content に流す。
-        運用ステータスを最小ノイズで伝える。
-        """
-        webhook = DiscordWebhook(
-            url=self._webhook_url,
-            username=self._username,
-            wait=True,
-        )
-        parts: list[str] = []
+        """system チャンネル専用の plain-text 投稿を組み立てる (2,000 字上限分割)。"""
         title = (message.title or "").strip()
-        if title:
-            parts.append(title)
         bluf = (message.bluf or "").strip()
-        # title と bluf が同一実体ならどちらか 1 つだけ表示
-        if bluf and bluf != title:
-            parts.append(bluf)
         note = (message.analyst_note or "").strip()
-        if note:
-            parts.append(f"```\n{note[:1500]}\n```")
-        webhook.set_content("\n".join(parts))
-        return [webhook]
+        parts = [
+            p
+            for p in (
+                title,
+                bluf if bluf != title else "",
+                f"```\n{note[:1500]}\n```" if note else "",
+            )
+            if p
+        ]
+        full_text = "\n".join(parts)
+        chunks = _chunk_text(full_text, max_chars=1950) if len(full_text) > 1950 else [full_text]
+        webhooks: list[DiscordWebhook] = []
+        for chunk in chunks:
+            wh = DiscordWebhook(url=self._webhook_url, username=self._username, wait=True)
+            wh.set_content(chunk)
+            webhooks.append(wh)
+        return webhooks
 
     def _build_plaintext_only_webhooks(
         self,
