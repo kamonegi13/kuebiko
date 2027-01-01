@@ -131,3 +131,29 @@ def test_scripts_import_only_existing_names() -> None:
 
     unused = sorted(item for item in allowlist if item not in broken)
     assert not unused, f"{_ALLOW_FILE.name} に使われていない例外があります: {unused}"
+
+
+def test_shell_scripts_guard_direct_db_access_with_container() -> None:
+    """R5: scripts/*.sh の DB 直接参照時は docker exec kuebiko を優先すること。"""
+    import re
+
+    db_symbols = re.compile(
+        r"\b(?:src\.storage|config_store|RunHistoryRepository|bump_public_purge_epoch)\b"
+    )
+    out = subprocess.check_output(
+        ["git", "ls-files", "scripts/*.sh", "scripts/**/*.sh"],
+        cwd=_REPO_ROOT,
+        text=True,
+    )
+    violations: list[str] = []
+    for line in out.splitlines():
+        rel = line.strip()
+        if not rel.endswith(".sh") or rel.startswith("scripts/archive/"):
+            continue
+        text = (_REPO_ROOT / rel).read_text(encoding="utf-8")
+        if db_symbols.search(text) and "docker exec" not in text:
+            violations.append(rel)
+    assert not violations, (
+        "ホスト側 .sh から DB 層を直接参照すると DATABASE_URL 未設定で SQLite 空 DB に落ちます。"
+        "稼働中コンテナでは `docker exec kuebiko` を優先してください: " + ", ".join(violations)
+    )

@@ -498,30 +498,17 @@ class DiscordPublisher:
     # ----- internal: embed assembly -----
 
     def _build_webhooks(self, message: BriefingMessage) -> list[DiscordWebhook]:
-        # Phase 5D / 7: system 通知 (パイプライン稼働状況) は embed 不要。
-        # 1 行の状態テキストなので plain-text のみで投稿し、視覚ノイズを抑える。
         if message.category == "system":
-            return self._build_system_notification_webhooks(message)
-        # 事象を持たない構造化セクション (summary, 該当事象なし等) は
-        # プレーンテキストのみで投稿。embed 化すると擬似的な「事象」を
-        # 作り出してしまうため。
-        # 判定: incidents が空 + Grok 経路 (metadata.grok_task_id あり)。
-        is_grok_section_without_incidents = not message.incidents and bool(
-            message.metadata.get("grok_task_id")
-        )
-        if is_grok_section_without_incidents:
-            return self._build_plaintext_only_webhooks(message)
-
-        # multi-embed モード: incidents が空でないとき、1 webhook 内に
-        # content + 各 incident embed + 集約 embed を並べる。
+            return self._enforce_content_limit(self._build_system_notification_webhooks(message))
+        if not message.incidents and bool(message.metadata.get("grok_task_id")):
+            return self._enforce_content_limit(self._build_plaintext_only_webhooks(message))
         if message.incidents:
-            return self._build_multi_embed_webhooks(message)
+            return self._enforce_content_limit(self._build_multi_embed_webhooks(message))
 
         description = self._compose_description(message)
         chunks = _chunk_text(description, max_chars=DESC_CHUNK_SAFE)
         webhooks: list[DiscordWebhook] = []
         total = len(chunks)
-        # content (embed 外プレビュー) は最初の webhook にのみ設定
         content_preview = self._compose_content_preview(message)
         for i, chunk in enumerate(chunks):
             is_first = i == 0
@@ -542,22 +529,35 @@ class DiscordPublisher:
             if is_last:
                 self._set_footer(embed, message)
 
-            webhook = DiscordWebhook(
-                url=self._webhook_url,
-                username=self._username,
-                wait=True,
-            )
+            webhook = DiscordWebhook(url=self._webhook_url, username=self._username, wait=True)
             if is_first and content_preview:
                 webhook.set_content(content_preview)
             webhook.add_embed(embed)
             webhooks.append(webhook)
-        return webhooks
+        return self._enforce_content_limit(webhooks)
+
+    def _enforce_content_limit(self, webhooks: list[DiscordWebhook]) -> list[DiscordWebhook]:
+        """全経路の単一出口: Discord content 2,000 字上限を強制保証する。"""
+        out: list[DiscordWebhook] = []
+        for wh in webhooks:
+            text = str(wh.content or "")
+            if len(text) <= 1950:
+                out.append(wh)
+            elif getattr(wh, "embeds", None):
+                wh.set_content(text[:1949].rstrip() + "…")
+                out.append(wh)
+            else:
+                for chunk in _chunk_text(text, max_chars=1950):
+                    part = DiscordWebhook(url=self._webhook_url, username=self._username, wait=True)
+                    part.set_content(chunk)
+                    out.append(part)
+        return out
 
     def _build_system_notification_webhooks(
         self,
         message: BriefingMessage,
     ) -> list[DiscordWebhook]:
-        """system チャンネル専用の plain-text 投稿を組み立てる (2,000 字上限分割)。"""
+        """system チャンネル専用の plain-text 投稿を組み立てる。"""
         title = (message.title or "").strip()
         bluf = (message.bluf or "").strip()
         note = (message.analyst_note or "").strip()
@@ -570,14 +570,9 @@ class DiscordPublisher:
             )
             if p
         ]
-        full_text = "\n".join(parts)
-        chunks = _chunk_text(full_text, max_chars=1950) if len(full_text) > 1950 else [full_text]
-        webhooks: list[DiscordWebhook] = []
-        for chunk in chunks:
-            wh = DiscordWebhook(url=self._webhook_url, username=self._username, wait=True)
-            wh.set_content(chunk)
-            webhooks.append(wh)
-        return webhooks
+        wh = DiscordWebhook(url=self._webhook_url, username=self._username, wait=True)
+        wh.set_content("\n".join(parts))
+        return [wh]
 
     def _build_plaintext_only_webhooks(
         self,

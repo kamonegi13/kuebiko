@@ -731,8 +731,7 @@ def _fetch_articles(client: httpx.Client, days: int, cap: int) -> list[dict[str,
             include_summary=True,
         )
         batch = page.get("articles", [])
-        raw_count = page.get("raw_count", len(batch))
-        if raw_count == 0:
+        if not batch:
             break
         for a in batch:
             aid = str(a.get("article_id") or "")
@@ -950,7 +949,7 @@ def main() -> int:
                     try:
                         total_bytes += _write(
                             out / "api" / f"{_safe_name(ep)}.json",
-                            _get(client, ep),
+                            _get(client, ep, require_public_safe=True),
                             _resolve_family(ep),
                         )
                     except httpx.HTTPError:

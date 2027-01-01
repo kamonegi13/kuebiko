@@ -1522,6 +1522,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
         include_strategic: bool = False,
         sort: str | None = None,
         event_on: str | None = None,
+        public_safe: bool = False,
         limit: int = 100,
         offset: int = 0,
     ) -> list[ArticleRecord]:
@@ -1647,18 +1648,16 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                 "article_id IN (SELECT article_id FROM article_importance_v2"  # noqa: S608
                 f" WHERE {severity_cond})"
             )
+        if public_safe:
+            from src.export.public_safety_query import public_article_filter_sql
+
+            ps_sql, ps_params = public_article_filter_sql("articles")
+            clauses.append(ps_sql)
+            params.extend(ps_params)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        # 並びは既定 **事象時刻** (公開時刻・取得で上限) の新しい順。表示している時刻と
-        # 並びの鍵を一致させる — 従来は created_at (取得時刻) で並べて published_at
-        # (公開時刻) を表示していたため、一覧の時刻が前後して見えた (2026-08-24 利用者指摘)。
-        # ANSSI のようにその日の advisory をまとめて後から配信する媒体で顕著
-        # (実測: 公開と取得の差は中央値 0.9h だが 6h 超が 10%・24h 超が 2.4%)。
-        # ⚠ **絞り込み (since/until) は created_at のまま**。ここを事象時刻にすると
-        # 「公開は古いが取得は今」の記事が直近窓から消え、見落としになる。
+        # 並びは既定 事象時刻降順、窓絞り込み (since/until) は created_at のまま。
         recency_desc = f"{EVENT_TS_EXPR.format(a='articles')} DESC"
-        # sort="level" (重要度順、2026-10-04): JOIN だと article_id/created_at が
-        # article_importance_v2 と ambiguous になる (そちらにも同名列がある) ため、
-        # JOIN せず相関サブクエリで引く。NULL (未記録・軸なし等) は最後に回す。
+        # sort="level" は article_importance_v2 と列衝突を避けるため相関サブクエリで引く。
         if sort == "level":
             order_sql = order_by_level_then_recency(
                 level_scalar_subquery("articles.article_id"), recency_desc

@@ -243,12 +243,9 @@ def list_articles_feed(  # noqa: PLR0913
     response: Response = None,  # type: ignore[assignment]
 ) -> dict[str, Any]:
     """記事を柔軟なフィルタで返す (既定は新しい順)。public_safe 時は公開安全フィルタを適用。"""
-    from src.export.public_safety_query import (
-        filter_articles_payload_public_safe,
-        is_public_safe_request,
-        mark_public_safe_applied,
-    )
+    from src.export import public_safety_query as _psq
 
+    ps = _psq.is_public_safe_request(request)
     repo = request.app.state.repo
     sort_norm = sort if sort in ("level", "occurred") else None
 
@@ -280,6 +277,7 @@ def list_articles_feed(  # noqa: PLR0913
         search=term,
         sort=sort_norm,
         event_on=event_on,
+        **({"public_safe": True} if ps else {}),
         limit=limit,
         offset=offset,
     )
@@ -335,11 +333,11 @@ def list_articles_feed(  # noqa: PLR0913
         ],
         "count": len(articles),
     }
-    if is_public_safe_request(request):
-        raw_count = len(articles)
-        payload = filter_articles_payload_public_safe(repo, payload)
-        payload["count"], payload["raw_count"] = len(payload["articles"]), raw_count
-        mark_public_safe_applied(response)
+    if ps:
+        forbidden = _psq.unconfirmed_names_for_articles(repo, [a.article_id for a in articles])
+        if forbidden:
+            payload = _psq.scrub_public_payload(payload, forbidden)
+        _psq.mark_public_safe_applied(response)
     return payload
 
 

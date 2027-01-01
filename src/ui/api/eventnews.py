@@ -169,20 +169,19 @@ def _preview_text(art: Any) -> str:
 
 
 def _headlines_and_previews(
-    repo: RunHistoryRepository, records: Sequence[Any]
+    repo: RunHistoryRepository, records: Sequence[Any], *, public_safe: bool = False
 ) -> dict[str, tuple[str, str]]:
-    """一覧の見出しと冒頭を **一括** で解決する。
-
-    アイテムごとに版と記事を引くと N+1 になる (1 日 ~127 件のペースで事象が増えるため、
-    数日で一覧が目に見えて遅くなる)。版は ``latest_event_versions``、記事は
-    ``get_articles_by_ids`` で **それぞれ 1 クエリ**にまとめる。
-    """
+    """一覧の見出しと冒頭を一括解決する (public_safe 時は公開可記事のみ・本文参照禁止)。"""
     versions = repo.latest_event_versions([r.state.item_id for r in records])
     need_article = [r for r in records if r.state.item_id not in versions]
-    articles = repo.get_articles_by_ids([aid for r in need_article for aid in r.state.member_ids])
+    cand_ids = [aid for r in need_article for aid in r.state.member_ids]
+    if public_safe and cand_ids:
+        from src.export.public_safety_query import allowed_public_article_ids
+
+        allowed = allowed_public_article_ids(repo, cand_ids)
+        cand_ids = [aid for aid in cand_ids if aid in allowed]
+    articles = repo.get_articles_by_ids(cand_ids)
     out: dict[str, tuple[str, str]] = {}
-    # 要約が空だった単独報。本文で埋めるため article_id を控えておく
-    # (``ArticleRecord`` は body を持たないので別途 1 クエリで引く)
     need_body: dict[str, str] = {}
     for r in records:
         latest = versions.get(r.state.item_id)
@@ -195,7 +194,7 @@ def _headlines_and_previews(
             if art is not None:
                 preview = _preview_text(art)
                 out[r.state.item_id] = (art.title, preview)
-                if not preview:
+                if not preview and not public_safe:
                     need_body[r.state.item_id] = aid
                 break
         else:
@@ -710,7 +709,7 @@ def list_event_news(  # noqa: PLR0913
         limit=min(limit, _LIST_LIMIT_MAX),
         offset=max(0, offset),
     )
-    resolved = _headlines_and_previews(repo, shown)
+    resolved = _headlines_and_previews(repo, shown, public_safe=ps)
     all_member_ids = [aid for r in shown for aid in r.state.member_ids]
     jp_by_article = repo.jp_relation_by_article(all_member_ids)
     iv2_by_article = repo.importance_v2_by_article(all_member_ids)
@@ -781,7 +780,7 @@ def related_payload(
     shown = ([parent_rec] if parent_rec else []) + children
     if not shown:
         return {"parent": None, "children": []}
-    titles = _headlines_and_previews(repo, shown)
+    titles = _headlines_and_previews(repo, shown, public_safe=(visible is not None))
 
     def entry(r: Any) -> dict[str, Any]:
         headline, _ = titles.get(r.state.item_id, ("", ""))

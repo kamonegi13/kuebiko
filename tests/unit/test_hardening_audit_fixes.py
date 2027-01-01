@@ -84,22 +84,32 @@ def test_bug1_stale_event_rows_sql_has_no_percent_literal_and_runs_in_sqlite(
 
 
 def test_bug2_system_notification_chunks_over_2000_chars() -> None:
-    """Bug #2: 2,000 字超の system/ops 通知を 1,950 字以下の複数 webhook へ分割する。"""
+    """Bug #2 / R4: 全経路の単一出口で 2,000 字超の plain-text を 1,950 字以下へ分割する。"""
     pub = DiscordPublisher(webhook_url="https://discord.com/api/webhooks/1/tok")
     long_bluf = "\n".join(f"- 行 {i:03d}: " + ("あ" * 40) for i in range(60))
     assert len(long_bluf) > 2500
-    msg = BriefingMessage(
-        category="system",
-        title="日次ヘルスレポート",
-        importance="medium",
-        summary="summary",
-        bluf=long_bluf,
-    )
-    hooks = pub._build_system_notification_webhooks(msg)  # noqa: SLF001
-    assert len(hooks) >= 2
-    for wh in hooks:
-        content = str(wh.content or "")
-        assert 0 < len(content) <= 1950
+    for msg in (
+        BriefingMessage(
+            category="system",
+            title="日次ヘルスレポート",
+            importance="medium",
+            summary="summary",
+            bluf=long_bluf,
+        ),
+        BriefingMessage(
+            category="vulnerability",
+            title="Grok 全体サマリー",
+            importance="high",
+            summary=long_bluf,
+            bluf=long_bluf,
+            metadata={"grok_task_id": "t-1"},
+        ),
+    ):
+        hooks = pub._build_webhooks(msg)  # noqa: SLF001
+        assert len(hooks) >= 2
+        for wh in hooks:
+            content = str(wh.content or "")
+            assert 0 < len(content) <= 1950
 
 
 def test_bug3_purge_public_entity_script_bumps_epoch_in_container() -> None:
@@ -265,26 +275,30 @@ async def test_bug7_cooldown_ignores_watch_history_and_checks_claimed_only(
     assert res.prefixed_title is not None and res.prefixed_title.startswith(CLAIMED_ONLY_PREFIX)
 
 
-def test_bug8a_export_mirror_does_not_stop_on_all_filtered_page() -> None:
-    """Bug #8a: export_mirror._fetch_articles は filtered=0/raw_count>0 で打ち切らない。"""
-    import scripts.export_mirror as mod
-
-    pages = [
-        {"articles": [], "raw_count": 200},
-        {"articles": [{"article_id": "a-2"}], "raw_count": 1},
-        {"articles": [], "raw_count": 0},
-    ]
-    calls: list[int] = []
-
-    def fake_get(_client: Any, _path: str, **kwargs: Any) -> dict[str, Any]:
-        assert kwargs.get("require_public_safe") is True
-        calls.append(int(kwargs.get("offset", 0)))
-        return pages[len(calls) - 1]
-
-    with patch.object(mod, "_get", side_effect=fake_get):
-        got = mod._fetch_articles(MagicMock(), days=1, cap=500)  # noqa: SLF001
-    assert [a["article_id"] for a in got] == ["a-2"]
-    assert len(calls) == 3
+def test_bug8a_list_articles_public_safe_filters_before_limit_offset(tmp_path: Path) -> None:
+    """Bug #8a / R1: list_articles(public_safe=True) が LIMIT/OFFSET 前の SQL 層で除外する。"""
+    db = tmp_path / "arts_ps.db"
+    repo = RunHistoryRepository(db)
+    now = datetime.now(UTC)
+    with repo._connect() as conn:  # noqa: SLF001
+        conn.execute(
+            "INSERT INTO runs (id, pipeline, started_at, status) VALUES (1, 'test', ?, 'done')",
+            (now.isoformat(),),
+        )
+        # 新しい 2 件を非公開 (public_suppressed=1 / ransomware.live)、古い 1 件を公開可にする
+        for idx, (aid, feed, sup) in enumerate(
+            [("a-sup", "CISA", 1), ("a-rl", "ransomware.live", 0), ("a-ok", "CISA", 0)]
+        ):
+            ts = (now - timedelta(minutes=idx)).isoformat()
+            conn.execute(
+                "INSERT INTO articles (run_id, article_id, url, title, feed_title, category, "
+                "published_at, created_at, status, summary, public_suppressed) "
+                "VALUES (1, ?, ?, ?, ?, 'ransomware', ?, ?, 'posted', 's', ?)",
+                (aid, f"https://ex.test/{aid}", f"Title {aid}", feed, ts, ts, sup),
+            )
+    # limit=1, offset=0 で非公開 2 件を飛び越えて公開記事 a-ok が 1 件目に返る (欠落ゼロ)
+    got = repo.list_articles(public_safe=True, limit=1, offset=0)
+    assert [a.article_id for a in got] == ["a-ok"]
 
 
 def test_bug8b_eventnews_detail_filters_members_and_related_in_public_safe(tmp_path: Path) -> None:
