@@ -705,37 +705,52 @@ def _persist_article_entities(
             seen_ttp.add(t)
             entities.append(("ttp", t))
 
-    # IoC (msg.iocs は本文から抽出された raw value list、ioc_type は値から判別)
-    # Phase B-cal: briefing/summarizer.j2 は CVE を mitre_techniques ではなく iocs 配列に
-    # 出力する。旧実装は mitre_techniques しか見ず、_classify_ioc_type にも cve 分岐が
-    # 無かったため CVE entity がほぼ永続化されていなかった (監査: 322 記事中 cve=1)。
-    # ここで iocs 内の CVE を拾って entity_type='cve' に正規化する。
-    for ioc in msg.iocs or []:
-        v = str(ioc).strip()
-        if not v:
-            continue
-        cve_match = _CVE_RE.search(v)
-        if cve_match:
-            c = cve_match.group(0).upper()
-            if c not in seen_cve:
+    # IoC (P4-10a-W2: 単一関門 curated_iocs があれば型直結で受理、無い直接呼出/旧経路のみ従来分類)
+    curated_raw = msg.metadata.get("curated_iocs")
+    if int(msg.metadata.get("ioc_curation_ver") or 0) >= 1 and isinstance(curated_raw, dict):
+        for c_raw in curated_raw.get("cves") or ():
+            c = str(c_raw).strip().upper()
+            if c and c not in seen_cve:
                 seen_cve.add(c)
                 entities.append(("cve", c))
-            continue
-        kind = _classify_ioc_type(v)
-        if not kind:
-            continue
-        # 判定基準は「出典系の URL は IOC ではない。含めないこと」と明記しているが、
-        # 実測で ioc_domain/ioc_url 3,403 件中 44 件が購読ソースのドメイン、32 件が
-        # その記事自身の出典ホストだった。IOC は照合に使う値なので報道サイトが混ざると
-        # 同一 infra を根拠にした関連付けが偽の辺を作る。指示では止まらないので遮断する。
-        if kind in ("ioc_domain", "ioc_url") and is_source_reference(
-            v, article_url=msg.sources[0].url if msg.sources else None
+        for field_name, etype in (
+            ("ipv4", "ioc_ip"),
+            ("ipv6", "ioc_ip"),
+            ("domains", "ioc_domain"),
+            ("urls", "ioc_url"),
+            ("md5", "ioc_md5"),
+            ("sha1", "ioc_sha1"),
+            ("sha256", "ioc_sha256"),
         ):
-            _log.info("ioc_source_reference_filtered", kind=kind, value=v)
-            continue
-        if kind in ("ioc_domain", "ioc_url") and _is_victim_host_dropped(v, kind, article_id, msg):
-            continue
-        entities.append((kind, v))
+            for val_raw in curated_raw.get(field_name) or ():
+                val = str(val_raw).strip()
+                if val:
+                    entities.append((etype, val))
+    else:
+        for ioc in msg.iocs or []:
+            v = str(ioc).strip()
+            if not v:
+                continue
+            cve_match = _CVE_RE.search(v)
+            if cve_match:
+                c = cve_match.group(0).upper()
+                if c not in seen_cve:
+                    seen_cve.add(c)
+                    entities.append(("cve", c))
+                continue
+            kind = _classify_ioc_type(v)
+            if not kind:
+                continue
+            if kind in ("ioc_domain", "ioc_url") and is_source_reference(
+                v, article_url=msg.sources[0].url if msg.sources else None
+            ):
+                _log.info("ioc_source_reference_filtered", kind=kind, value=v)
+                continue
+            if kind in ("ioc_domain", "ioc_url") and _is_victim_host_dropped(
+                v, kind, article_id, msg
+            ):
+                continue
+            entities.append((kind, v))
 
     # CVE は summary 本文にも原文引用される (briefing/summarizer.j2 の指示)。iocs 配列が
     # 取りこぼした分の保険として summary からも regex で補完する。

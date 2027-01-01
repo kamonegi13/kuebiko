@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -93,6 +94,26 @@ class IocVerifyOutput(BaseModel):
 # ---------- public API ----------
 
 
+@dataclass(frozen=True)
+class IocVerifyResult:
+    """LLM 検証の詳細結果 (P4-10a-W2: 縮退検知と監査ログ用の drop 内訳を返す)。"""
+
+    extracted: ExtractedIocs
+    failed: bool = False
+    dropped: tuple[tuple[str, str, str], ...] = ()  # (ioc_type, value, reason)
+
+
+def current_verifier_rubric_version() -> int:
+    """現在の DB ``ioc_llm_verifier_rubric`` 版番号を返す (取得不能時は 1)。"""
+    try:
+        from src.storage.config_store import list_history
+
+        hist = list_history("ioc_llm_verifier_rubric", limit=1)
+        return int(hist[0].version) if hist and hist[0].version > 0 else 1
+    except Exception:  # noqa: BLE001 — 監査版取得失敗でパイプラインを止めない
+        return 1
+
+
 async def verify_iocs_with_llm(
     extracted: ExtractedIocs,
     article_body: str,
@@ -100,20 +121,21 @@ async def verify_iocs_with_llm(
     llm: LLMClient,
     article_id: str = "",
 ) -> ExtractedIocs:
-    """各 IoC 候補に文脈を付けて LLM に keep/drop 判定させ、誤抽出を drop。
+    """各 IoC 候補に文脈を付けて LLM に keep/drop 判定させ、誤抽出を drop。"""
+    res = await verify_iocs_with_llm_detailed(
+        extracted, article_body, llm=llm, article_id=article_id
+    )
+    return res.extracted
 
-    Args:
-        extracted: Layer 1 (regex) で抽出した IoC
-        article_body: 文脈抽出用の元テキスト
-        llm: LLM クライアント
-        article_id: log 用 (optional)
 
-    Returns:
-        Layer 2 verify 後の IoC (drop 判定が出たものは除外)。LLM 失敗時は
-        extracted をそのまま返す。
-    """
-    # 巨大 CVE 参照リスト (patch-roundup advisory) の verify 暴走防止。
-    # 超過分は LLM を呼ばず drop する (先頭 = 文書内出現順で本題の CVE を優先)。
+async def verify_iocs_with_llm_detailed(
+    extracted: ExtractedIocs,
+    article_body: str,
+    *,
+    llm: LLMClient,
+    article_id: str = "",
+) -> IocVerifyResult:
+    """各 IoC 候補を LLM 判定し、残存結果・失敗有無・drop 内訳を返す (P4-10a-W2)。"""
     cap = _cve_verify_cap()
     if len(extracted.cves) > cap:
         _log.info(
@@ -126,19 +148,27 @@ async def verify_iocs_with_llm(
 
     candidates = _flatten_with_context(extracted, article_body)
     if not candidates:
-        return extracted
+        return IocVerifyResult(extracted=extracted)
 
-    # Q2 (2026-06-16): 全候補を _VERIFY_CHUNK_SIZE 件ずつ chunk して **全件** LLM 判定する。
-    # 旧実装は cap 超過分を未検証 keep し、URL 多数の advisory 記事で引用 URL が verify を
-    # 逃れていた。chunk 化でプロンプト肥大を避けつつ取りこぼしを無くす (ローカル Ollama・
-    # 金銭コスト 0、増分は >chunk の稀な記事で数 LLM 呼出のみ)。
     surviving: list[dict[str, str]] = []
+    any_failed = False
+    dropped_records: list[tuple[str, str, str]] = []
     for start in range(0, len(candidates), _VERIFY_CHUNK_SIZE):
         batch = candidates[start : start + _VERIFY_CHUNK_SIZE]
-        drop_ids = await _verify_batch(batch, llm=llm, article_id=article_id)
-        surviving.extend(t for i, t in enumerate(batch) if i not in drop_ids)
+        drop_map, failed = await _verify_batch_detailed(batch, llm=llm, article_id=article_id)
+        if failed:
+            any_failed = True
+        for i, t in enumerate(batch):
+            if i in drop_map:
+                dropped_records.append((t["type"], t["value"], drop_map[i]))
+            else:
+                surviving.append(t)
 
-    return _reconstruct_extracted(extracted, surviving)
+    return IocVerifyResult(
+        extracted=_reconstruct_extracted(extracted, surviving),
+        failed=any_failed,
+        dropped=tuple(dropped_records),
+    )
 
 
 async def _verify_batch(
@@ -147,10 +177,18 @@ async def _verify_batch(
     llm: LLMClient,
     article_id: str,
 ) -> set[int]:
-    """1 batch を LLM 判定し drop すべき batch-local index 集合を返す。
+    """後方互換ヘルパ: drop すべき index 集合だけを返す。"""
+    drop_map, _ = await _verify_batch_detailed(targets, llm=llm, article_id=article_id)
+    return set(drop_map)
 
-    LLM 失敗時は空集合 (= その batch は全 keep) で graceful degradation。
-    """
+
+async def _verify_batch_detailed(
+    targets: list[dict[str, str]],
+    *,
+    llm: LLMClient,
+    article_id: str,
+) -> tuple[dict[int, str], bool]:
+    """1 batch を LLM 判定し ``(drop_idx -> reason, failed)`` を返す。"""
     prompt = _build_prompt(targets)
     from src.tools.provenance import budget_scope, measure_prompt_budget, prompt_scope
 
@@ -171,21 +209,22 @@ async def _verify_batch(
         decisions = list(getattr(output, "decisions", []))
     except Exception as e:  # noqa: BLE001
         _log.warning("ioc_verifier_failed", article_id=article_id, error=str(e))
-        return set()
+        return {}, True
 
-    drop_ids: set[int] = set()
+    drop_map: dict[int, str] = {}
     for d in decisions:
         if d.action == "drop" and 0 <= d.id < len(targets):
-            drop_ids.add(d.id)
+            reason = d.reason[:120]
+            drop_map[d.id] = reason
             t = targets[d.id]
             _log.info(
                 "ioc_dropped_by_llm",
                 article_id=article_id,
                 ioc_type=t["type"],
                 value=t["value"],
-                reason=d.reason[:120],
+                reason=reason,
             )
-    return drop_ids
+    return drop_map, False
 
 
 # ---------- internal helpers ----------
@@ -461,8 +500,11 @@ __all__ = [
     "SLOT_IDS",
     "IocDecision",
     "IocVerifyOutput",
+    "IocVerifyResult",
     "compose_from_blocks",
+    "current_verifier_rubric_version",
     "verify_iocs_with_llm",
+    "verify_iocs_with_llm_detailed",
 ]
 
 

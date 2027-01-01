@@ -32,14 +32,29 @@ _MIN_LABEL_LEN = 4
 _MIN_TLD_LEN_FOR_SLD = 2
 
 #: 被害サイトが配布・リダイレクト・改ざんに使われたことを示す語 (見つかれば落とさない)
+#: P4-10a-W2: 単独の「サプライチェーン」(リーク記事の一般リスク解説で 24.5% 誤発火) は除外し、
+#: 実際の侵害/改ざん/スキマー/水飲み場文脈のみに絞る。否定文中の「改ざん」も別途除外する。
 _HOSTING_CUE = re.compile(
     r"watering[\s-]?hole|drive[\s-]?by|compromised (?:web)?sites?|hosted (?:the )?malware|"
     r"host(?:ed|ing) (?:a )?(?:payload|malicious)|serv(?:e|ed|ing) malware|malicious redirect|"
-    r"supply[\s-]?chain|trojani[sz]ed|update (?:server|mechanism)|third-party script|"
-    r"injected (?:script|code)|defac|サプライチェーン|トロイ|水飲み場|改ざん|"
-    r"マルウェア配布|不正なリダイレクト|ドライブバイ",
+    r"supply[\s-]?chain\s+(?:attack|compromis\w*|inject\w*|infect\w*|backdoor|tamper\w*|malware|trojan\w*)|"
+    r"trojani[sz]ed|update (?:server|mechanism)|third-party script|skimmer|hijack(?:ed)?|"
+    r"injected (?:script|code)|defac\w*|"
+    r"サプライチェーン(?:攻撃|侵害|改ざん|混入|感染|バックドア|悪性)|"
+    r"トロイ|水飲み場|スキマー|乗っ取|改ざん|マルウェア配布|不正なリダイレクト|ドライブバイ",
     re.IGNORECASE,
 )
+
+#: 改ざん・侵害を明示的に否定する文脈 (「データの暗号化・改ざん・消去は発生していない」等)
+_NEGATED_TAMPER_RE = re.compile(
+    r"改ざん[^。.\n]{0,18}(?:は|も)?(?:発生して|確認されて|行って)?(?:いない|ない|なし|認められない)"
+    r"|no\s+(?:evidence\s+of\s+)?(?:defacement|tampering|website\s+compromise)",
+    re.IGNORECASE,
+)
+
+#: 長文では対象 host/label の近傍 (±200 字) で配布・改ざん文脈を判定する (P4-10a-W2)
+_PROXIMITY_TEXT_THRESHOLD = 260
+_PROXIMITY_WINDOW = 200
 
 
 def registrable_label(host: str) -> str:
@@ -91,9 +106,46 @@ def host_matches_org(host: str, org: str) -> bool:
     return org_names_compatible(label, key)
 
 
-def has_hosting_cue(*texts: str | None) -> bool:
+def _strip_negated_tamper(text: str) -> str:
+    return _NEGATED_TAMPER_RE.sub("", text)
+
+
+def _host_windows(text: str, host: str) -> list[str]:
+    """長文中で ``host`` またはその登録ドメインラベルが出現する近傍窓を切り出す。"""
+    cleaned = _strip_negated_tamper(text)
+    if not host or len(cleaned) <= _PROXIMITY_TEXT_THRESHOLD:
+        return [cleaned]
+    low = cleaned.casefold().replace("[.]", ".").replace("(.)", ".")
+    needles = [host.casefold()]
+    label = registrable_label(host)
+    if label and len(label) >= _MIN_LABEL_LEN:
+        needles.append(label.casefold())
+    windows: list[str] = []
+    for needle in needles:
+        start = 0
+        while True:
+            idx = low.find(needle, start)
+            if idx < 0:
+                break
+            windows.append(
+                cleaned[max(0, idx - _PROXIMITY_WINDOW) : idx + len(needle) + _PROXIMITY_WINDOW]
+            )
+            start = idx + len(needle)
+        if windows:
+            return windows
+    # 日本語要約に英字 host が直接出ない場合は全文 (否定除去後) にフォールバック
+    return [cleaned]
+
+
+def has_hosting_cue(*texts: str | None, host: str = "") -> bool:
     """配布・改ざんの文脈か。見つかれば被害サイトでも攻撃インフラの可能性がある。"""
-    return any(t and _HOSTING_CUE.search(t) for t in texts)
+    for t in texts:
+        if not t:
+            continue
+        for win in _host_windows(t, host):
+            if _HOSTING_CUE.search(win):
+                return True
+    return False
 
 
 def is_victim_own_host(
@@ -112,7 +164,7 @@ def is_victim_own_host(
     host = normalize_host(value)
     if not host or not victim_orgs:
         return None
-    if has_hosting_cue(*context_texts):
+    if has_hosting_cue(*context_texts, host=host):
         return None
     for org in victim_orgs:
         if org and host_matches_org(host, org):

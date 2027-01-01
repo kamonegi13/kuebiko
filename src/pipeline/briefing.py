@@ -27,7 +27,6 @@ from src.pipeline.persistence import _relevant_actors
 from src.pipeline.summary import (
     SummaryOutput,
     _cap_vuln_importance,
-    _drop_self_url,
     _has_japanese_kana,
     _normalize_temporal,
     event_date_precision,
@@ -399,49 +398,40 @@ async def _summarize_and_build(
         victim_country=_victim_country_iso_for_axes(summary.victim_country),
     )
 
-    # c. Phase 4: 機械的 IOC 抽出 + アクター名正規化
+    # c. Phase 4 / P4-10a-W2: IOC 単一キュレーション関門 + アクター名正規化
     from src.cti.actor_candidates import harvest_candidates
     from src.cti.actor_normalizer import load_actor_aliases
-    from src.cti.ioc_extractor import (
-        extract_iocs,
-        filter_benign,
-        filter_llm_iocs,
-        merge_iocs,
-        merge_techniques,
-    )
+    from src.cti.ioc_curator import curate_article_iocs
+    from src.cti.ioc_extractor import merge_techniques
+    from src.kb.stage1_consumers import resolver_for_domain_filter
+    from src.pipeline.persistence import persisted_entities
+    from src.tools.model_tiers import Step
+    from src.tools.task_prefix import client_for_step
 
-    # Phase 5T-N: source_url を渡して self-ref ドメイン抑制
-    extracted = extract_iocs(body, source_url=article.url)
-    # Phase 5T-N: Layer 2 (LLM verifier) で context-aware に誤抽出を drop
-    if enrich.enabled and enrich.verify_iocs_with_llm:
-        from src.cti.ioc_llm_verifier import verify_iocs_with_llm
-        from src.tools.model_tiers import Step
-        from src.tools.task_prefix import client_for_step
-
-        extracted = await verify_iocs_with_llm(
-            extracted,
-            body,
-            llm=client_for_step(llm, Step.IOC_LLM_VERIFY),
-            article_id=article.id,
-        )
-    # Phase 5F: LLM 出力の IOC 配列に出典 URL が混入した場合の二重防御
-    # Phase 5J-2: article.url 自身も除外 (LLM が記事 URL を IOC として返す誘発要因の構造的遮断)
-    merged_iocs = _drop_self_url(
-        # LLM 出力には本文経路の関門 (ファイル名・公開 DNS・プライベート IP) を先に掛ける
-        filter_benign(merge_iocs(filter_llm_iocs(summary.iocs), extracted)),
-        article.url,
+    _, _, norm_victim_orgs = persisted_entities(
+        {"victim_orgs": list(summary.victim_orgs or [])},
+        summary.article_type,
+        category=summary.category,
     )
-    # R-B 強化 (2026-06-16): LLM が出す URL は出典/引用 (cve.org/vendor advisory/archive/
-    # gov/think-tank 等) が大半で、benign host allowlist では追従不能 (実データで ioc_url の
-    # 66% が citation)。URL 型は **本文 regex 抽出 (benign/self-ref 済 = 高精度)** に限定し、
-    # LLM 由来の単独 URL を ioc_url から除外する。非 URL 型 (cve/ip/domain/hash) は LLM が
-    # 付加価値を持つため従来どおり残す。
-    _body_urls = set(extracted.urls)
-    merged_iocs = [
-        ioc
-        for ioc in merged_iocs
-        if not ioc.lower().startswith(("http://", "https://")) or ioc in _body_urls
-    ]
+    verify_client = (
+        client_for_step(llm, Step.IOC_LLM_VERIFY)
+        if enrich.enabled and enrich.verify_iocs_with_llm
+        else None
+    )
+    curation = await curate_article_iocs(
+        body=body,
+        summary_iocs=summary.iocs,
+        article_url=article.url,
+        article_id=article.id,
+        title=article.title or "",
+        summary_text=summary.summary or "",
+        link_text=link_text,
+        victim_orgs=norm_victim_orgs,
+        verify_llm=verify_client,
+        kb=resolver_for_domain_filter() if norm_victim_orgs else None,
+    )
+    extracted = curation.extracted
+    merged_iocs = curation.flat_iocs
     # LLM の技術は本文で裏付けられるものだけ採る (当て推量の定番技術を落とす、2026-09-27)。
     # 本文の T 番号 (extracted) は明示なのでそのまま合流する
     from src.cti.ttp_evidence import filter_by_quotes, filter_llm_techniques, limit_techniques
@@ -551,7 +541,15 @@ async def _summarize_and_build(
         severity_axes_model=inline_axes_model,
         linked_context=linked_context,
     )
-    return built
+    return built.model_copy(
+        update={
+            "metadata": {
+                **built.metadata,
+                "curated_iocs": curation.extracted.model_dump(mode="json"),
+                "ioc_curation_ver": curation.curation_ver,
+            }
+        }
+    )
 
 
 # 本文が「読めていない」ことの決定論検出 (監査 #10 / 2026-07-05 実測病理)。
