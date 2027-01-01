@@ -28,6 +28,7 @@
 
 from __future__ import annotations
 
+from src.storage.raw_grounding import RawGroundingMixin
 from src.storage.records import (
     DEFAULT_DB_PATH,
     DEFAULT_LOG_RETENTION_DAYS,
@@ -125,6 +126,7 @@ class RunHistoryRepository(
     GrokAttemptsMixin,
     FindingsMixin,
     PromptBudgetMixin,
+    RawGroundingMixin,
     RunHistoryRepositoryBase,
 ):
     """SQLite/PostgreSQL ベースの run / article / live_log 履歴リポジトリ (mixin 合成)。"""

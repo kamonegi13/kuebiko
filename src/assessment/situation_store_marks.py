@@ -15,6 +15,24 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from src.storage.run_history import RunHistoryRepository
 
+#: 強規則の許可リスト SSoT (NULL や未知値は安全側に下位・弱扱いとする)。
+STRONG_ASSIGNED_BY: frozenset[str] = frozenset(
+    {"seed", "anchor", "standing", "standing_declarative", "llm", "dup_rescue"}
+)
+
+#: 規則単独の弱割当種別 (観測行としては残すが、dormant 割当・優先順位で分離する)。
+WEAK_ASSIGNED_BY: frozenset[str] = frozenset({"token", "nation"})
+
+#: SQL の IN 句に埋め込む強規則リテラル列 (定数 SSoT)。
+STRONG_SQL_LIST: str = ", ".join(f"'{k}'" for k in sorted(STRONG_ASSIGNED_BY))
+
+
+def strong_first_order_sql(alias: str = "") -> str:
+    """強規則 (0) を弱規則・未知値・NULL (1) より先頭に並べる SQL ORDER BY 断片。"""
+    col = f"{alias}.assigned_by" if alias else "assigned_by"
+    return f"CASE WHEN {col} IN ({STRONG_SQL_LIST}) THEN 0 ELSE 1 END ASC"
+
+
 #: 評価 (ACH・総括・深掘り) の読み取りから弱い証拠を外す条件
 NOT_WEAK = "weak_at IS NULL"
 
@@ -114,3 +132,23 @@ class SituationMarksMixin:
                 )
                 n += max(0, int(cur.rowcount or 0))
         return n
+
+    def counted_evidence_ids_by_strength(self, situation_id: str) -> tuple[set[str], set[str]]:
+        """厳格な証拠行を (強規則 article_id 集合, 弱規則/未知 article_id 集合) に分けて返す。"""
+        from src.assessment.counted_evidence import counted_evidence_clause
+
+        sql = (
+            "SELECT article_id, assigned_by FROM situation_evidence"
+            f" WHERE situation_id = ? AND {counted_evidence_clause()}"  # noqa: S608 — 定数断片
+        )
+        with self._repo._connect() as conn:  # noqa: SLF001
+            rows = conn.execute(sql, [situation_id]).fetchall()
+        strong: set[str] = set()
+        weak: set[str] = set()
+        for r in rows:
+            aid = str(r["article_id"])
+            if str(r["assigned_by"] or "") in STRONG_ASSIGNED_BY:
+                strong.add(aid)
+            else:
+                weak.add(aid)
+        return strong, weak

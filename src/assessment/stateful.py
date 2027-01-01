@@ -54,6 +54,10 @@ from src.assessment.ledger import (
     _sweep_lifecycle,
     compute_delta_type,
 )
+from src.assessment.ledger_id_check import (
+    evaluate_open_identifiers,
+    evaluate_update_identifiers,
+)
 from src.assessment.occurrence_floor import apply_occurrence_floor
 from src.assessment.question_store import hypotheses_for_standing
 from src.assessment.revision_grounding import (
@@ -85,10 +89,6 @@ from src.assessment.standing import (
     has_jp_direct_evidence,
     select_standing_reassessments,
     standing_reserve,
-)
-from src.content_gates.generation_checks import (
-    SPEC_LEDGER_IDENTIFIER,
-    ledger_identifier_hits,
 )
 from src.content_gates.ledger_escalation import (
     SPEC_LEDGER_ESCALATION,
@@ -1258,7 +1258,6 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
     pool_ids = [str(a.get("article_id", "")) for a in pool if a.get("article_id")]
     entities_by_id = repo.entity_keys_for_articles(pool_ids)
     title_by_id = {str(a.get("article_id", "")): str(a.get("title", "")) for a in pool}
-    summary_by_id = {str(a.get("article_id", "")): str(a.get("summary", "") or "") for a in pool}
 
     situations = store.load_situations(("active", "dormant"))
     standing_sids = {r.situation_id for r in situations if r.kind == STANDING_KIND}
@@ -1876,7 +1875,19 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
         p = meta_by_id[j.id]
         sid = p["sid"]
         touched_row = None  # 既存 situation の更新対象 (書き込みは atomic ブロックで)
+        suppress_title_update = False
         if sid is None:
+            open_id_out = evaluate_open_identifiers(
+                j=j, repo=repo, ref_id=str(p.get("bundle_cid") or j.id)
+            )
+            if open_id_out.hold_write:
+                if p.get("bundle_cid"):
+                    bundle_outcomes[str(p["bundle_cid"])] = (
+                        "skipped",
+                        None,
+                        "unsupported_identifier",
+                    )
+                continue
             pir_ids = _judgment_pir_ids(j, entities_by_id)
             row = store.open_situation(
                 title=j.claim,
@@ -1921,28 +1932,6 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                         note = f"{note} / {extra}"
             else:
                 j, hold_note = _hold_unconfirmed_flip(j, prev, was_dormant=bool(p["was_dormant"]))
-                # AN-13 G7: 結論文の識別子を証拠と比べる (LEDGER_IDENTIFIER_CHECK=shadow)
-                _li_note = ""
-                _li_mode = check_mode(SPEC_LEDGER_IDENTIFIER)
-                if _li_mode != "0" and j.claim:
-                    try:
-                        _ev_parts = [
-                            f"{title_by_id.get(e.article_id, '')}\n"
-                            f"{summary_by_id.get(e.article_id, '')}\n{e.excerpt or ''}"
-                            for e in j.evidence
-                        ]
-                        _li_hits = ledger_identifier_hits(j.claim, "\n".join(_ev_parts))
-                        record_hits(
-                            SPEC_LEDGER_IDENTIFIER,
-                            sid,
-                            _li_hits,
-                            applied=_li_mode == "1",
-                        )
-                        if _li_mode == "1" and _li_hits and prev.claim:
-                            j = replace(j, claim=prev.claim)
-                            _li_note = "根拠外識別子を検知し前回結論文へ戻し"
-                    except Exception as _exc:  # noqa: BLE001 — M13
-                        record_failure(SPEC_LEDGER_IDENTIFIER, _exc)
                 # 反転確定時の claim 書き直し + 問いの主語の関門 (claim_guard)
                 guard = await guard_claim(
                     llm=aux_llm,
@@ -1956,28 +1945,47 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                     ),
                 )
                 j = guard.judgment
+                # AN-13 G7: guard_claim 後の結論文・タイトルを一次テキスト 3 層で検査 (Commit 2)
+                cand_title = j.claim if title_follows_claim(row) else row.title
+                li_out = evaluate_update_identifiers(
+                    sid=sid,
+                    j=j,
+                    prev=prev,
+                    candidate_title=cand_title,
+                    repo=repo,
+                    store=store,
+                )
+                if li_out.hold_write:
+                    continue
+                j = li_out.judgment
+                _li_note = li_out.note
+                suppress_title_update = li_out.suppress_title_update
                 _esc_supported = has_new_support(j.evidence, p["new_aids"])
                 _esc_mode = check_mode(SPEC_LEDGER_ESCALATION)
-                _delta_without_check = _final_delta(
-                    prev=prev,
-                    was_dormant=bool(p["was_dormant"]),
-                    leading=j.leading_hypothesis,
-                    confidence=j.confidence,
-                    claim=j.claim,
-                    scope_expanded=bool(p["scope_expanded"]),
-                    is_standing=bool(p["standing"]),
-                    has_new_support=True,
-                )
-                delta = _final_delta(
-                    prev=prev,
-                    was_dormant=bool(p["was_dormant"]),
-                    leading=j.leading_hypothesis,
-                    confidence=j.confidence,
-                    claim=j.claim,
-                    scope_expanded=bool(p["scope_expanded"]),
-                    is_standing=bool(p["standing"]),
-                    has_new_support=_esc_supported or _esc_mode != "1",
-                )
+                if li_out.force_no_change:
+                    _delta_without_check: DeltaType = "no_change"
+                    delta = "no_change"
+                else:
+                    _delta_without_check = _final_delta(
+                        prev=prev,
+                        was_dormant=bool(p["was_dormant"]),
+                        leading=j.leading_hypothesis,
+                        confidence=j.confidence,
+                        claim=j.claim,
+                        scope_expanded=bool(p["scope_expanded"]),
+                        is_standing=bool(p["standing"]),
+                        has_new_support=True,
+                    )
+                    delta = _final_delta(
+                        prev=prev,
+                        was_dormant=bool(p["was_dormant"]),
+                        leading=j.leading_hypothesis,
+                        confidence=j.confidence,
+                        claim=j.claim,
+                        scope_expanded=bool(p["scope_expanded"]),
+                        is_standing=bool(p["standing"]),
+                        has_new_support=_esc_supported or _esc_mode != "1",
+                    )
                 if _esc_mode != "0" and _delta_without_check == "escalated" and not _esc_supported:
                     try:
                         _esc_hits = escalation_evidence_hits(
@@ -2010,7 +2018,12 @@ async def build_estimate_stateful(  # noqa: PLR0915 — 更新オペレーショ
                 # 単発事象で開いた Situation が続報で scope 拡大しても「〜が実施された」の
                 # ままにならない (claim は incremental の sanity ガード済み。id は不変)。
                 # 常設情報要求は対象外 — 問いは不変で動くのは答えだけ (title_follows_claim)。
-                if j.claim and j.claim != touched_row.title and title_follows_claim(touched_row):
+                if (
+                    not suppress_title_update
+                    and j.claim
+                    and j.claim != touched_row.title
+                    and title_follows_claim(touched_row)
+                ):
                     store.update_title(sid, j.claim)
                     _log.info("situation_title_evolved", situation=sid, title=j.claim[:80])
             rev_row = _revision_from_judgment(
