@@ -30,7 +30,8 @@ def test_prompt_path_is_flat_by_default() -> None:
     assert resolve_prompt_path() == "flat"
 
 
-def test_force_pir_overrides_flat() -> None:
+def test_force_pir_overrides_flat(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("src.pir.integration.is_pir_driven_triage_enabled", lambda: True)
     assert resolve_prompt_path(force_pir=True) == "pir"
 
 
@@ -49,6 +50,7 @@ async def test_rescue_uses_selected_prompt_path(
     monkeypatch: pytest.MonkeyPatch, mode: str, expected: str
 ) -> None:
     monkeypatch.setenv("GEO_RESCUE_PROMPT", mode)
+    monkeypatch.setattr("src.pir.integration.is_pir_driven_triage_enabled", lambda: True)
     seen: list[str] = []
     orig = ArticleTriage._build_prompt
 
@@ -120,6 +122,7 @@ async def test_rescue_with_force_pir_goes_through_composed_prompt_with_boundary_
         return "COMPOSED"
 
     monkeypatch.setattr(mod, "_composed_prompt", _fake)
+    monkeypatch.setattr("src.pir.integration.is_pir_driven_triage_enabled", lambda: True)
     monkeypatch.setattr("src.pir.integration.build_triage_high_criteria", lambda *_a, **_k: "HIGH")
     llm: Any = AsyncMock()
 
