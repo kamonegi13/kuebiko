@@ -162,3 +162,13 @@ def _isolate_host_block_state(
         "src.tools.host_wait.DEFAULT_STATE_PATH",
         tmp_path_factory.mktemp("host_wait") / "state.json",
     )
+
+
+@pytest.fixture(autouse=True)
+def _reset_module_caches() -> Any:
+    """xdist ワーカー間でモジュールキャッシュ (model_tiers 等) の漏れを防ぐ。"""
+    from src.tools.model_tiers import invalidate_model_tiers_cache
+
+    invalidate_model_tiers_cache()
+    yield
+    invalidate_model_tiers_cache()

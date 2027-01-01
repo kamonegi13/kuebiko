@@ -196,7 +196,7 @@ def configure_logging() -> None:
         ],
         wrapper_class=structlog.make_filtering_bound_logger(log_level),
         logger_factory=structlog.stdlib.LoggerFactory(),
-        cache_logger_on_first_use=True,
+        cache_logger_on_first_use=("pytest" not in sys.modules),
     )
 
     # stdout ハンドラ: TTY なら ConsoleRenderer、それ以外は JSON Lines

@@ -113,6 +113,7 @@ services:
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
       # ログアウト後の戻り先 (公開ニュースサイト。未設定なら /app/ へ戻る)
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}
+      PUBLIC_VICTIM_GATE_SINCE: ${PUBLIC_VICTIM_GATE_SINCE:-}
       # >>> generated flags (scripts/gen_compose_env.py) >>>
       ACH_COUNT_INVARIANT: ${ACH_COUNT_INVARIANT:-}
       ALERT_DEMOTION_V2: ${ALERT_DEMOTION_V2:-}
