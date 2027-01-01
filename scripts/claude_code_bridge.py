@@ -434,6 +434,28 @@ async def update_cli() -> dict[str, Any]:
     return {"updated": before != after, "before": before, "after": after}
 
 
+def format_cli_failure(stdout: bytes, stderr: bytes) -> str:
+    """exit != 0 時のエラー詳細を抽出する (JSON stdout の result 切り捨てを防ぐ)。"""
+    err_text = stderr.decode("utf-8", "replace").strip()
+    if err_text:
+        return err_text[:_STDERR_CLIP]
+    out_text = stdout.decode("utf-8", "replace").strip()
+    if out_text.startswith("{"):
+        try:
+            payload = json.loads(out_text)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            msg = str(
+                payload.get("result") or payload.get("error") or payload.get("message") or ""
+            ).strip()
+            subtype = str(payload.get("subtype") or "").strip()
+            if msg:
+                prefix = f"{subtype}: " if subtype else ""
+                return f"{prefix}{msg}"[:_STDERR_CLIP]
+    return out_text[:_STDERR_CLIP]
+
+
 @app.post("/v1/generate")
 async def generate(req: GenerateRequest) -> dict[str, Any]:
     cli = find_claude_cli()
@@ -497,9 +519,7 @@ async def generate(req: GenerateRequest) -> dict[str, Any]:
 
     if proc.returncode != 0:
         # 認証切れ・レート上限等は stderr/stdout に載る。秘密は含まれない想定だが clip する
-        detail = (stderr.decode("utf-8", "replace") or stdout.decode("utf-8", "replace"))[
-            :_STDERR_CLIP
-        ]
+        detail = format_cli_failure(stdout, stderr)
         raise HTTPException(
             status_code=502, detail=f"claude CLI 失敗 (exit {proc.returncode}): {detail}"
         )

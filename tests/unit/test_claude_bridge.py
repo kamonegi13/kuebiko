@@ -39,3 +39,26 @@ def test_token_file_takes_precedence_over_env_file(tmp_path: Path, monkeypatch: 
     tok.unlink()
     assert bridge.resolve_oauth_token() == ""
     assert bridge._TOKEN_FILE_ERROR.get("reason")
+
+
+def test_format_cli_failure_extracts_json_result_past_clip_limit() -> None:
+    """exit != 0 時に 400 字超の JSON stdout から result 本文を優先抽出すること。"""
+    import json
+
+    payload = {
+        "duration_api_ms": 0,
+        "stop_reason": "stop_sequence",
+        "session_id": "x" * 40,
+        "usage": {"padding": "y" * 420},
+        "subtype": "error_auth",
+        "is_error": True,
+        "result": "Invalid OAuth token: please login again",
+    }
+    raw = json.dumps(payload).encode("utf-8")
+    detail = bridge.format_cli_failure(raw, b"")
+    assert "Invalid OAuth token" in detail
+    assert "error_auth" in detail
+
+
+def test_format_cli_failure_prefers_stderr_when_present() -> None:
+    assert bridge.format_cli_failure(b'{"result":"ignored"}', b"stderr boom") == "stderr boom"

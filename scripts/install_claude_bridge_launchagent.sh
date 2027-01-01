@@ -50,6 +50,8 @@ cat > "$PLIST" <<EOF
   <dict>
     <key>PATH</key>
     <string>${HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>BRIDGE_TOKEN_FILE</key>
+    <string>${REPO}/data/claude-bridge/oauth_token</string>
   </dict>
 </dict>
 </plist>
