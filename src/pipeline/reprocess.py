@@ -286,6 +286,7 @@ def _enrichment_fields(msg: object, rf: dict[str, object]) -> dict[str, object]:
         "compromise_date": _s("compromise_date"),
         "article_type": _s("article_type"),
         "is_ransomware": 1 if meta.get("is_ransomware") else 0,
+        "ioc_curation_ver": int(meta.get("ioc_curation_ver") or 0),
         "llm_primary_actor_raw": str(rf.get("named_primary_actor") or "").strip() or None,
         "llm_primary_confidence": str(rf.get("confidence") or "").strip() or None,
         "victim_sector_canonical": _s("victim_sector_canonical"),

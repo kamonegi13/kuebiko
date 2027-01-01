@@ -24,6 +24,7 @@ ALTER TABLE articles ADD COLUMN IF NOT EXISTS lanes_json TEXT;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS victim_record_checked_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS victim_record_model TEXT NOT NULL DEFAULT '';
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS victim_record_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS ioc_curation_ver SMALLINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_articles_theatre ON articles(theatre);
 ALTER TABLE event_items ADD COLUMN IF NOT EXISTS public_suppressed SMALLINT NOT NULL DEFAULT 0;
 ALTER TABLE ops_notices ADD COLUMN IF NOT EXISTS expired_at TEXT NOT NULL DEFAULT '';
@@ -97,6 +98,10 @@ def ensure_north_star_schema_sqlite(conn: sqlite3.Connection) -> None:
         if "victim_record_checked_at" not in art_cols:
             conn.execute(
                 "ALTER TABLE articles ADD COLUMN victim_record_checked_at TEXT NOT NULL DEFAULT ''"
+            )
+        if "ioc_curation_ver" not in art_cols:
+            conn.execute(
+                "ALTER TABLE articles ADD COLUMN ioc_curation_ver INTEGER NOT NULL DEFAULT 0"
             )
         if "victim_record_model" not in art_cols:
             conn.execute(

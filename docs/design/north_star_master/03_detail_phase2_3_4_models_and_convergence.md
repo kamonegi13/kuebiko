@@ -124,6 +124,26 @@ SFT 更新（P3-A）・非 SFT 切替（P3-B）の **双方に完全に同一の
 3. **UI 週次 15 分導線 & 海外軍事×CTI 並列ビュー完遂**（`c902da29` 実装済）および **CSP 強制化 (`P4-09`)**。
 4. **`#1 ledger_semantic_grounding` の最終採否判定**: Phase 4 収束後の O4 盲検結果を見て不要ならクローズ、必要なら独立案件化。
 
+### 3.3b P4-10：L1 IOC 単一キュレーション関門 & STIX 2.1 一本化（契約 #1・O5 ④ 達成）
+全コード・実 DB 監査＋Opus 第三者監査（M1〜M10）により、IOC 誤抽出の主因が ① `summary.iocs` による `ioc_llm_verify` DROP 上書き復活、② `s27det28c` 自身の誤 KEEP（DB ルブリック v1 に被害ドメイン/共有エンドポイント規則が欠落）、③ 構文検証バグ（多ドットファイル名・非実在 TLD・`_DOMAIN_RE` 末尾誤切断）、④ `_HOSTING_CUE` の過大発火（24.5%）、⑤ `facts_from_db()` の生本文再抽出による STIX split-brain にあることが確定した。新フラグ 0・新表 0 の 3 段配備（Wave 1〜3）で単一所有権へ収斂する：
+
+1. **Wave 1（構文 SSoT・型直結 STIX・審査済マーカー・決定論履歴浄化）**:
+   - **構文検証 SSoT (`src/cti/ioc_extractor.py`, `src/pipeline/persistence.py`)**:
+     - `looks_like_filename()` の `count(".") != 1` 制限を外し、多ドットファイル名（`PhotoCache_v1.4.2.59.exe`, `mh-vendors-1.a9062d7.js`, `*.nls`, `*.pkg`, `*.service`, `*.pl`）を末尾拡張子で遮断。
+     - 実在 IANA TLD ＋ 特殊許可リスト（`.onion`/`.i2p`/`.bit`/`.bazar`/Punycode `xn--`）の単一判定 `is_valid_domain_tld()` を `_classify_ioc_type()` と共用し、`.solidity`/`.NLS`/`.core`/`.hlp`/`.kls`/`.lock` 等の非 TLD を決定論で排除。DNS ラベルの `_` は C2/DNS トンネリング保護のため保持する。実在 TLD と衝突する拡張子（`.sh`/`.py`/`.zip`/`.app` 等）は明白なファイル名以外を LLM 審査へ委ねる。
+     - `_DOMAIN_RE` の末尾境界 `\b` を負の先読みへ改め、`bsh.com.bh → bsh.com` / `vizagcitypolice.gov.in → .gov` 型の誤切断を防止する。`extract_iocs()` 自体は純粋構文抽出のまま維持し、`src/tools/identifier_match.py`（`G-0131-A`）への非干渉を 30 日本文差分で確認する。
+   - **STIX SSoT と審査済マーカー (`articles.ioc_curation_ver`, `src/cti/stix/facts.py`, `src/cti/stix_from_briefing.py`)**:
+     - 既存 `articles` 表に `ioc_curation_ver` 列（`SMALLINT NOT NULL DEFAULT 0`、新表 0）を追加。`facts_from_db()` は `ioc_curation_ver >= 1` なら `article_entities` の `ioc_*` のみから生成し（審査結果 0 件でも空出力＝DROP 復活ゼロ）、`ioc_curation_ver == 0` の旧記事のみ従来フォールバック＋決定論フィルタ適用とする。TTP / CVE は `ioc_*` 廃止の影響を受けないよう回帰テストで固定する。
+     - `briefing_to_stix_bytes` は文字列からの `extract_iocs()` 再分類 (`_reclassify`) を廃止し、型付きキュレーション結果から直接 STIX を生成する（33 TLD 外ドメインの欠落解消）。`incidents[*].iocs` にも同一の構文・出典フィルタを通す。
+   - **決定論履歴浄化（`P4-03` 前提）**: 非実在 TLD・多ドットファイル名など決定論確定の汚染行のみをバックアップ退避・承認の上で削除する。
+2. **Wave 2（単一キュレーション関門・本文実在チェック・`_HOSTING_CUE` 近傍精密化）**:
+   - `curate_article_iocs()` を確立し、`extract_iocs(body)`（URL 許可集合は `body` のみ＝2026-06-16 R-B 厳守）＋ `link_text` 非 URL ＋ `summary.iocs`（defang 後の値が `body + link_text` に実在することを決定論で必須化）を先に統合・`is_source_reference` 適用してから `verify_iocs_with_llm` に 1 回だけ通す。**CVE は現行契約どおり本関門から分離**する。
+   - `is_victim_own_host` は `persisted_entities()` 済の `victim_orgs`（複数受領可・`article_victims` 移行互換）に対して適用し、`_HOSTING_CUE` は対象ドメイン近傍文脈＋否定文除外へ精密化する（`dearfoams.com`/`westkiss.com`/`khaleejtimes.com`/`sabis.net` 保護、`pittohio.com`/`towaelex.co.jp`/`data.entouch.jp` 除外を固定テスト）。
+   - **縮退契約（契約 #8）**: `enrich.enabled=False` / verifier 例外時は「本文実在の決定論抽出分のみ残し、`summary.iocs` 単独分は落とし、`degraded` ログを残す」。入口 DROP は監査ログ（値・型・段階・理由・ルブリック版）を `P4-08` 完了まで保持する。
+3. **Wave 3（ルブリック v2 明文化・3 モデル再生検証・切戻し手順）**:
+   - `ioc_llm_verifier_rubric` v2 に「被害組織自身の正規公式ドメイン DROP（改ざん・水飲み場・スキマー設置時は KEEP）」「正規共有基盤の単独エンドポイント／公開 RPC DROP（`*.workers.dev` 等の攻撃者テナントは維持）」「CVE 羅列規則」を明記し、実機 `s27det28c` / `s26r` / `gemma4:26b` の 3 モデルで再生合格後に DB 適用する。
+   - **ロールバック順序（契約 #9）**: 異常時は ① `POST /api/v1/config-history/ioc_llm_verifier_rubric/revert` (`{"version": 1}`) → ② 必要に応じ Wave 2 を `git revert` + `scripts/deploy_app.sh` の順で復帰する。`summarizer.j2` は変更しない。
+
 ### 3.4 課題 × 現行本番防御策 台帳 (2027-01-01 同期)
 
 | 課題クラス | 稼働中防御策 (Active) | 移行期・次段防御策 (Shadow / Planned) |
@@ -135,3 +155,4 @@ SFT 更新（P3-A）・非 SFT 切替（P3-B）の **双方に完全に同一の
 | **EventNews 異事象混入** | `pair_judge_v3` + `eventnews_merge_undo` + `v8_gate` | `P4-04`: 3 値関係分類 (`same_incident` / `related_campaign` / `unrelated`) |
 | **EventNews 暫定値更新** | `EVENTNEWS_COUNT_SUPERSEDE` + `v8_gate` | なし (生成後書換えを廃止) |
 | **翻訳エコー誤弾き** | `is_tag_line` 常時統合 + `retainable_head_kind` + `TRANSLATE_FIDELITY_GATE=ident` | なし |
+| **IOC ノイズ・被害ドメイン混入・STIX 分裂** | `ioc_extractor` + `ioc_llm_verify` (`s27det28c`) + `ioc_source_filter` + `ioc_noise_filter` + `ioc_victim_filter` (`KB_VICTIM_DOMAIN_FILTER=1`) | `P4-10a` (Wave 1〜3: 構文 SSoT＋`ioc_curation_ver`＋型直結 STIX＋単一キュレーション関門＋ルブリック v2) → `G-P410b` (O5 ④ IOC 誤抽出 `<= 3%` 封印盲検) |

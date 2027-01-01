@@ -19,12 +19,21 @@ Discord 投稿に STIX bundle を **添付** するための薄いラッパ。
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from src.cti.actor_normalizer import ActorAlias, ActorAliasRegistry
-from src.cti.ioc_extractor import ExtractedIocs, extract_iocs
+from src.cti.ioc_extractor import ExtractedIocs, classify_ioc_value, extract_iocs, refang
+from src.cti.ioc_source_filter import is_source_reference
+from src.cti.ioc_victim_filter import is_victim_own_host
 from src.logging_config import get_logger
+
+_CVE_RE = re.compile(r"CVE-(?:19|20)\d{2}-\d{4,7}", re.IGNORECASE)
+_IPV6_FULL_RE = re.compile(
+    r"^(?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4}$"
+    r"|^(?:[A-Fa-f0-9]{1,4}:){1,7}:(?:[A-Fa-f0-9]{1,4}:){0,6}[A-Fa-f0-9]{1,4}$"
+)
 
 if TYPE_CHECKING:
     from src.tools.discord_publisher import BriefingMessage
@@ -68,8 +77,7 @@ def briefing_to_stix_bytes(
     if (msg.category or "").lower() in {"geopolitical", "research"}:
         return None
 
-    iocs, techs = _collect_flat_iocs_and_techs(msg)
-    extracted = _reclassify(iocs, techs)
+    extracted = _extract_for_briefing(msg)
     actors = _resolve_actors(msg, registry)
 
     concrete_iocs = (
@@ -158,18 +166,147 @@ def _dedup_preserve_order(items: list[str]) -> list[str]:
     return out
 
 
-def _reclassify(iocs: list[str], techs: list[str]) -> ExtractedIocs:
-    """flat string list を ``ExtractedIocs`` に再分類する。
+def _extract_for_briefing(msg: BriefingMessage) -> ExtractedIocs:
+    """``BriefingMessage`` から型付き ``ExtractedIocs`` を作る (P4-10a-W1: M3/M4 対応)。
 
-    各 string を ``extract_iocs`` に通して種別を判定し、結果を集約する。
-    techniques は ``MITRE T1234`` 形式なので extract_iocs 経由で判定する。
+    1. ``msg.metadata['curated_iocs']`` に型付きキュレーション結果があれば文字列再抽出せず直結。
+    2. 無い場合も ``extract_iocs(corpus)`` (33 TLD 限定) による再抽出を行わず、
+       ``classify_ioc_value`` (全 ICANN + 特殊 TLD) と決定論フィルタ (出典・被害組織) を適用する。
+       ``incidents[*].iocs`` も同一関門を通す (M4)。
     """
-    # 全 IOC + techniques を 1 つのコーパスに連結して extract_iocs に渡す。
-    # extract_iocs は refang + 全種別判定を 1 パスでやってくれる。
-    corpus = "\n".join([*iocs, *techs])
-    if not corpus.strip():
-        return ExtractedIocs()
-    return extract_iocs(corpus)
+    from src.kb.stage1_consumers import resolver_for_domain_filter
+    from src.pipeline.persistence import persisted_entities
+
+    article_url = msg.sources[0].url if msg.sources else None
+    _, _, norm_vorgs = persisted_entities(
+        msg.metadata,
+        str(msg.metadata.get("article_type") or ""),
+        category=str(msg.category or ""),
+    )
+    kb = resolver_for_domain_filter() if norm_vorgs else None
+    context_texts = (msg.title, msg.summary)
+
+    curated = msg.metadata.get("curated_iocs")
+    if isinstance(curated, dict):
+        # Wave 2 以降: 単一関門の型付き結果をそのまま消費 (文字列再分類ゼロ)
+        base = ExtractedIocs.model_validate(curated)
+        if not msg.incidents:
+            return base
+        inc_iocs: list[str] = []
+        inc_techs: list[str] = []
+        for inc in msg.incidents:
+            inc_iocs.extend(inc.iocs)
+            inc_techs.extend(inc.ttps)
+        extra = _classify_flat_list(
+            _dedup_preserve_order(inc_iocs),
+            _dedup_preserve_order(inc_techs),
+            article_url=article_url,
+            victim_orgs=norm_vorgs,
+            context_texts=context_texts,
+            kb=kb,
+        )
+        return ExtractedIocs(
+            cves=tuple(dict.fromkeys((*base.cves, *extra.cves))),
+            mitre_techniques=tuple(
+                dict.fromkeys((*base.mitre_techniques, *extra.mitre_techniques))
+            ),
+            mitre_groups=tuple(dict.fromkeys((*base.mitre_groups, *extra.mitre_groups))),
+            ipv4=tuple(dict.fromkeys((*base.ipv4, *extra.ipv4))),
+            ipv6=tuple(dict.fromkeys((*base.ipv6, *extra.ipv6))),
+            domains=tuple(dict.fromkeys((*base.domains, *extra.domains))),
+            urls=tuple(dict.fromkeys((*base.urls, *extra.urls))),
+            md5=tuple(dict.fromkeys((*base.md5, *extra.md5))),
+            sha1=tuple(dict.fromkeys((*base.sha1, *extra.sha1))),
+            sha256=tuple(dict.fromkeys((*base.sha256, *extra.sha256))),
+            emails=tuple(dict.fromkeys((*base.emails, *extra.emails))),
+        )
+
+    iocs, techs = _collect_flat_iocs_and_techs(msg)
+    return _classify_flat_list(
+        iocs,
+        techs,
+        article_url=article_url,
+        victim_orgs=norm_vorgs,
+        context_texts=context_texts,
+        kb=kb,
+    )
+
+
+def _classify_flat_list(
+    iocs: list[str],
+    techs: list[str],
+    *,
+    article_url: str | None = None,
+    victim_orgs: list[str] | None = None,
+    context_texts: tuple[str | None, ...] = (),
+    kb: object | None = None,
+) -> ExtractedIocs:
+    """flat な文字列リストを ``classify_ioc_value`` で型分類し、出典・被害ドメインを除外する。"""
+    cves: list[str] = []
+    ipv4: list[str] = []
+    ipv6: list[str] = []
+    domains: list[str] = []
+    urls: list[str] = []
+    md5: list[str] = []
+    sha1: list[str] = []
+    sha256: list[str] = []
+    vorgs = victim_orgs or []
+
+    for raw in iocs:
+        v = refang(raw).strip()
+        if not v:
+            continue
+        cve_m = _CVE_RE.search(v)
+        if cve_m:
+            cves.append(cve_m.group(0).upper())
+            continue
+        if _IPV6_FULL_RE.match(v):
+            ipv6.append(v)
+            continue
+        kind = classify_ioc_value(v)
+        if kind is None:
+            continue
+        if kind in ("ioc_domain", "ioc_url"):
+            if is_source_reference(v, article_url=article_url):
+                continue
+            if vorgs and is_victim_own_host(
+                v,
+                victim_orgs=vorgs,
+                context_texts=context_texts,
+                kb=kb,  # type: ignore[arg-type]
+            ):
+                continue
+        if kind == "ioc_ip":
+            ipv4.append(v)
+        elif kind == "ioc_domain":
+            domains.append(v)
+        elif kind == "ioc_url":
+            urls.append(v)
+        elif kind == "ioc_md5":
+            md5.append(v)
+        elif kind == "ioc_sha1":
+            sha1.append(v)
+        elif kind == "ioc_sha256":
+            sha256.append(v)
+
+    tech_extracted = extract_iocs("\n".join(techs)) if techs else ExtractedIocs()
+    return ExtractedIocs(
+        cves=tuple(dict.fromkeys((*cves, *tech_extracted.cves))),
+        mitre_techniques=tech_extracted.mitre_techniques,
+        mitre_groups=tech_extracted.mitre_groups,
+        ipv4=tuple(dict.fromkeys(ipv4)),
+        ipv6=tuple(dict.fromkeys(ipv6)),
+        domains=tuple(dict.fromkeys(domains)),
+        urls=tuple(dict.fromkeys(urls)),
+        md5=tuple(dict.fromkeys(md5)),
+        sha1=tuple(dict.fromkeys(sha1)),
+        sha256=tuple(dict.fromkeys(sha256)),
+    )
+
+
+def _reclassify(iocs: list[str], techs: list[str]) -> ExtractedIocs:
+    """後方互換エイリアス: ``_classify_flat_list`` へ委譲する (P4-10a-W1)。"""
+    return _classify_flat_list(iocs, techs)
 
 
 def _resolve_actors(

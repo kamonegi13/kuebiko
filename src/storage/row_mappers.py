@@ -185,6 +185,11 @@ def _row_to_article(row: sqlite3.Row) -> ArticleRecord:
         victim_country_raw=_opt_text("victim_country_raw"),
         victim_country_scope=_opt_text("victim_country_scope"),
         is_ransomware=_pmesii("is_ransomware"),
+        ioc_curation_ver=(
+            int(row["ioc_curation_ver"])
+            if "ioc_curation_ver" in keys and row["ioc_curation_ver"] is not None
+            else 0
+        ),
         socio_political_intent=_opt_text("socio_political_intent"),
         # 有機的結合監査 H3: 確度列が read 経路で落ちていた (write-only)。NULL=旧レジーム
         # 確定 tag / 非 NULL=新レジーム (low は仮説) — 消費側は NULL を low 扱いしないこと。

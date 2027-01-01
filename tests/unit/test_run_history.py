@@ -309,6 +309,8 @@ class TestArticleRecording:
             "article_type": "advisory",
             # 発信者種別 (Grok/X の account_class)。裏取り内訳の表示と tier 判定に使う
             "account_class": "analyst_known",
+            # P4-10a-W1: IOC キュレーション版 (0=未審査/旧行、>=1=審査済)
+            "ioc_curation_ver": 1,
         }
         model_fields = set(ArticleRecord.model_fields) - via_other_seams
         missing_sentinels = model_fields - set(sentinel)

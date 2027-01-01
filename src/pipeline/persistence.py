@@ -395,6 +395,9 @@ def _persist_article_outcomes(
                         if msg is not None and msg.metadata.get("article_type")
                         else None
                     ),
+                    ioc_curation_ver=(
+                        int(msg.metadata.get("ioc_curation_ver") or 0) if msg is not None else 0
+                    ),
                 ),
             )
             # Phase Diamond: IoC / CVE / TTP / malware_family / tool を article_entities に永続化
@@ -906,34 +909,12 @@ _CVE_RE = re.compile(r"CVE-(?:19|20)\d{2}-\d{4,7}", re.IGNORECASE)
 # P1: 1 記事あたりの affected_vendor / affected_product 上限 (CPE 列挙の暴走防止)
 _MAX_AFFECTED_PER_ARTICLE = 6
 
-# IoC 値 → entity_type の簡易分類 (ioc_extractor の判定と整合)
-_IOC_RE_IPV4 = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?$")
-_IOC_RE_SHA256 = re.compile(r"^[a-fA-F0-9]{64}$")
-_IOC_RE_SHA1 = re.compile(r"^[a-fA-F0-9]{40}$")
-_IOC_RE_MD5 = re.compile(r"^[a-fA-F0-9]{32}$")
-_IOC_RE_URL = re.compile(r"^https?://", re.IGNORECASE)
-
 
 def _classify_ioc_type(value: str) -> str | None:
-    if _IOC_RE_IPV4.match(value):
-        return "ioc_ip"
-    if _IOC_RE_SHA256.match(value):
-        return "ioc_sha256"
-    if _IOC_RE_SHA1.match(value):
-        return "ioc_sha1"
-    if _IOC_RE_MD5.match(value):
-        return "ioc_md5"
-    if _IOC_RE_URL.match(value):
-        return "ioc_url"
-    # domain (簡易: ドット含み英数 / 大文字小文字、tld 2 字以上)。
-    # ⚠ ファイル名 (setup.mjs 等) はドメインにしない (2026-09-27、LLM 経由で 361 件混入)
-    from src.cti.ioc_extractor import looks_like_filename
+    """IOC 値 → entity_type の単一 SSoT 分類 (``ioc_extractor.classify_ioc_value`` へ委譲)。"""
+    from src.cti.ioc_extractor import classify_ioc_value
 
-    if looks_like_filename(value):
-        return None
-    if re.match(r"^[a-zA-Z0-9.\-_]+\.[a-zA-Z]{2,}$", value):
-        return "ioc_domain"
-    return None
+    return classify_ioc_value(value)
 
 
 def _persist_feed_health(source: ArticleSource, dedup_repo: RunHistoryRepository | None) -> None:

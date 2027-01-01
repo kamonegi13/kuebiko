@@ -3,7 +3,11 @@
 - ``facts_from_db``: 記事ページの「STIX を書き出す」(保存済みの entity・主題判定を使う)
 - ``facts_from_briefing``: Discord 投稿への添付 (取込の途中、メッセージの metadata を使う)
 
-IOC は保存済みの entity に加えて、見出し・本文を extract_iocs で読み直す (取込時と同じ関門)。
+P4-10a-W1:
+- ``articles.ioc_curation_ver >= 1`` (審査済) の記事は、保存済み ``article_entities`` の
+  ``ioc_*`` のみを唯一の正本とし、0 件でも生本文からの再抽出を行わない (DROP 復活防止)。
+- ``ioc_curation_ver == 0`` (旧行) は後方互換のため本文フォールバックを維持しつつ、
+  決定論フィルタ (構文/TLD/出典/被害ドメイン) を通す。TTP / CVE は従来通り維持する。
 """
 
 from __future__ import annotations
@@ -11,7 +15,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from src.cti.ioc_extractor import ExtractedIocs, extract_iocs
+from src.cti.ioc_extractor import ExtractedIocs, extract_iocs, is_valid_ioc_domain
+from src.cti.ioc_source_filter import is_source_reference
+from src.cti.ioc_victim_filter import is_victim_own_host
 from src.cti.stix.article import ArticleFacts
 from src.cti.stix.core import to_ts
 
@@ -31,6 +37,16 @@ _IOC_FIELDS = (
     ("sha256", "sha256"),
 )
 
+#: article_entities.entity_type → STIX IOC 種別 (文字列再抽出禁止・型直結、P4-10a-W1)
+_ENTITY_TO_STIX_IOC: dict[str, str] = {
+    "ioc_ip": "ipv4",
+    "ioc_domain": "domain",
+    "ioc_url": "url",
+    "ioc_md5": "md5",
+    "ioc_sha1": "sha1",
+    "ioc_sha256": "sha256",
+}
+
 
 def iocs_of(extracted: ExtractedIocs) -> tuple[tuple[str, str], ...]:
     """ExtractedIocs → ((種別, 値), ...)。重複は落とす。"""
@@ -38,6 +54,45 @@ def iocs_of(extracted: ExtractedIocs) -> tuple[tuple[str, str], ...]:
     for attr, kind in _IOC_FIELDS:
         for v in getattr(extracted, attr):
             out[(kind, str(v))] = None
+    return tuple(out)
+
+
+def iocs_from_entities(ents: Mapping[str, Mapping[str, int]]) -> tuple[tuple[str, str], ...]:
+    """保存済み ``article_entities`` の ``ioc_*`` を再抽出せず型直結で STIX IOC 化する。"""
+    out: dict[tuple[str, str], None] = {}
+    for etype, stix_kind in _ENTITY_TO_STIX_IOC.items():
+        for v in sorted(ents.get(etype, {})):
+            val = str(v).strip()
+            if not val:
+                continue
+            kind = "ipv6" if etype == "ioc_ip" and ":" in val else stix_kind
+            out[(kind, val)] = None
+    return tuple(out)
+
+
+def _filter_legacy_stix_iocs(
+    items: tuple[tuple[str, str], ...],
+    *,
+    article_url: str,
+    victim_orgs: list[str],
+    context_texts: tuple[str | None, ...],
+) -> tuple[tuple[str, str], ...]:
+    """旧行 (``ioc_curation_ver == 0``) 向けの決定論フィルタ (非 TLD・出典・被害ドメイン除去)。"""
+    from src.kb.stage1_consumers import resolver_for_domain_filter
+
+    kb = resolver_for_domain_filter() if victim_orgs else None
+    out: dict[tuple[str, str], None] = {}
+    for kind, val in items:
+        if kind == "domain" and not is_valid_ioc_domain(val):
+            continue
+        if kind in ("domain", "url"):
+            if is_source_reference(val, article_url=article_url or None):
+                continue
+            if victim_orgs and is_victim_own_host(
+                val, victim_orgs=victim_orgs, context_texts=context_texts, kb=kb
+            ):
+                continue
+        out[(kind, val)] = None
     return tuple(out)
 
 
@@ -56,11 +111,25 @@ def facts_from_db(repo: RunHistoryRepository, article_id: str) -> ArticleFacts |
         return None
     ents = repo.count_entities_for_articles([article_id])
     body = repo.get_article_body(article_id) or ""
-    # 保存済みの IOC も同じ抽出に通す (本文を捨てた古い記事でも entity から書き出せる)
-    ioc_values = [v for t, vals in ents.items() if t.startswith("ioc_") for v in vals]
-    extracted = extract_iocs("\n".join([a.title or "", body, *ioc_values]))
-    ttps = sorted({*_values(ents, "ttp"), *extracted.mitre_techniques})
-    cves = sorted({*_values(ents, "cve"), *extracted.cves})
+    victim_orgs = _values(ents, "victim_org")
+    # TTP / CVE は従来通り保存済み entity + 本文抽出の合算を維持 (M2: 欠落防止)
+    body_extracted = extract_iocs("\n".join([a.title or "", body]), source_url=a.url or "")
+    ttps = sorted({*_values(ents, "ttp"), *body_extracted.mitre_techniques})
+    cves = sorted({*_values(ents, "cve"), *body_extracted.cves})
+
+    entity_iocs = iocs_from_entities(ents)
+    if getattr(a, "ioc_curation_ver", 0) >= 1:
+        # 審査済記事: 保存済み ioc_* のみを唯一の正本とし、0 件でも生本文へ戻さない (M1)
+        stix_iocs = entity_iocs
+    else:
+        # 未審査旧行: 互換フォールバックしつつ決定論フィルタを通す
+        merged = tuple(dict.fromkeys((*entity_iocs, *iocs_of(body_extracted))))
+        stix_iocs = _filter_legacy_stix_iocs(
+            merged,
+            article_url=a.url or "",
+            victim_orgs=list(victim_orgs),
+            context_texts=(a.title, a.summary),
+        )
     return ArticleFacts(
         article_id=article_id,
         title=a.title or "",
@@ -80,8 +149,8 @@ def facts_from_db(repo: RunHistoryRepository, article_id: str) -> ArticleFacts |
         tools=_values(ents, "tool"),
         ttps=tuple(ttps),
         cves=tuple(cves),
-        iocs=iocs_of(extracted),
-        victim_orgs=_values(ents, "victim_org"),
+        iocs=stix_iocs,
+        victim_orgs=victim_orgs,
         victim_country_iso=(a.victim_country_iso or "").strip(),
         victim_sector=a.victim_sector_canonical or "",
         intent=a.socio_political_intent or "",

@@ -222,6 +222,9 @@ class ArticleRecord(BaseModel):
     # body_source 状態機械化 (2026-07-29, docs/body_source_state_machine_design.md B1):
     # 再取得試行回数。N 回失敗で blocked 昇格 (B1 は列のみ・消費は B3)。DEFAULT 0 NOT NULL。
     refetch_attempts: int = 0
+    # IOC キュレーション版 (P4-10a-W1): 0 = 未審査/旧行 (facts_from_db はレガシー fallback)、
+    # >= 1 = 審査済 (article_entities の ioc_* のみを正本とし、0 件でも生本文から再抽出しない)。
+    ioc_curation_ver: int = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

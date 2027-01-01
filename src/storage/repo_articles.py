@@ -96,11 +96,10 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                    llm_primary_actor_raw, llm_primary_confidence,
                    subject_actor_rationale, duplicate_of, original_title,
                    analysis_only, article_type, account_class, created_at,
-                   published_at_source)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   published_at_source, ioc_curation_ver)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record.run_id,
@@ -162,6 +161,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
                     record.account_class,
                     _to_iso(record.created_at),
                     record.published_at_source,
+                    int(record.ioc_curation_ver),
                 ),
             )
             assert cur.lastrowid is not None
@@ -396,6 +396,7 @@ class ArticlesMixin(RunHistoryRepositoryBase):
             "event_date_precision",
             "compromise_date",
             "is_ransomware",
+            "ioc_curation_ver",
             "article_type",
             "llm_primary_actor_raw",
             "llm_primary_confidence",
