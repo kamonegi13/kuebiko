@@ -121,31 +121,34 @@ flowchart TB
 ### 信頼境界と書込経路 (Trust Boundaries & Write Paths)
 
 ```mermaid
-flowchart LR
+flowchart TB
+    subgraph T1["Tier 1: 遠隔閲覧面 (Cloudflare Tunnel + Access)"]
+        MOBILE["外出先端末"] -->|"JWT 検証 (fail-closed)"| TUN["tunnel"]
+        TUN --> RO["readonly (READ_ONLY=1)<br/>.env 非マウント"]
+        RO -->|"許可 3 経路のみ"| RELAY["write-relay (狭域中継)"]
+    end
+
     subgraph T2["Tier 2: ローカル管理面 (127.0.0.1 専用)"]
-        ADMIN["ローカルブラウザ"] -->|"127.0.0.1:8001"| FULL["kuebiko<br/>(Full UI + API + Scheduler)"]
+        ADMIN["ローカルブラウザ<br/>(127.0.0.1:8001)"] --> FULL["kuebiko<br/>(Full UI + API + Scheduler)"]
         FULL -->|"RW"| PG[("PostgreSQL 16")]
         FULL -->|"localhost:11434"| OLLAMA["Host Ollama (Metal)"]
     end
 
-    subgraph T1["Tier 1: 遠隔閲覧面 (Cloudflare Tunnel + Access)"]
-        MOBILE["外出先端末"] -->|"JWT 検証 (fail-closed)"| TUN["tunnel"]
-        TUN --> RO["readonly (READ_ONLY=1)<br/>.env 非マウント"]
-        RO -->|"RO 専用ロール (kuebiko_ro)"| PG
-        RO -->|"許可3経路のみ"| RELAY["write-relay<br/>(狭域中継)"]
-        RELAY --> FULL
+    subgraph T0["Tier 0: 任意の静的公開面"]
+        STATIC["任意の静的ホスティング<br/>(要約・出典 URL のみ)"]
+        PUBLIC["一般閲覧者"] -->|"HTTPS 閲覧"| STATIC
     end
 
-    subgraph T0["Tier 0: 任意の静的公開面"]
-        PUBLIC["一般閲覧者"] --> STATIC["任意の静的ホスティング<br/>(要約・出典 URL のみ)"]
-    end
+    RO -->|"RO 専用ロール (kuebiko_ro)"| PG
+    RELAY --> FULL
+    FULL -. "要約・URL のみ定期書き出し" .-> STATIC
 ```
 
 <details>
 <summary>情勢台帳の証拠状態遷移を見る（観測と判断の分離）</summary>
 
 ```mermaid
-flowchart LR
+flowchart TB
     A["割当 (未読)<br/>決定論 matcher で観測記録"] -->|"定時 ACH へ供給"| B["読了・未引用<br/>prompt 供給済み / 引用なし"]
     A -->|"弱い証拠ゲート"| W["弱い証拠<br/>評価読み取りから除外"]
     B -->|"逐語引用で採用"| C["評価済み (接地証拠)<br/>支持 / 反証 / 中立 + 本文抜粋"]
