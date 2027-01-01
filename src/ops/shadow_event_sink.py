@@ -75,8 +75,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "host_wait",
     # 12-27: JB-10 遮断記事の決定論の被害国補完 (DENIED_DETERMINISTIC_FILL)
     "denied_victim_fill_shadow",
-    # 12-28: AN-21 毎時 refresh での割当関門 (LEDGER_REFRESH_GATE=shadow)
-    "ledger_refresh_gate_would_drop",
     # 12-28: AN-01 見出し一致の抑止で被害組織が食い違う候補 (DEDUP_VICTIM_CONFLICT=shadow)
     "dedup_victim_conflict",
     # 12-28: AN-20 判定済み組織同一性による拒否解除候補 (EVENTNEWS_VETO_JUDGED_NAMES=shadow)

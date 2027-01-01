@@ -79,6 +79,7 @@ from src.assessment.situation_store import (
     SituationRow,
     SituationStore,
 )
+from src.assessment.situation_store_marks import STRONG_ASSIGNED_BY
 from src.assessment.source_basis_counted import resolve_source_basis_confidence
 from src.assessment.standing import (
     POSTURE_ACTIVE_JP,
@@ -863,19 +864,6 @@ def _final_delta(
     return base
 
 
-_REFRESH_GATE_ENV = "LEDGER_REFRESH_GATE"
-
-
-def _refresh_gate_mode() -> str:
-    """毎時 refresh_ledger_assignments の assign_gate モード (off | shadow | 1)。"""
-    raw = env.flag(_REFRESH_GATE_ENV, "shadow").strip().lower()
-    if raw in ("0", "off", "false", "no"):
-        return "off"
-    if raw in ("1", "on", "true", "yes"):
-        return "1"
-    return "shadow"
-
-
 async def refresh_ledger_assignments(
     *,
     repo: RunHistoryRepository,
@@ -886,9 +874,8 @@ async def refresh_ledger_assignments(
     """割当のみの台帳リフレッシュ (LLM ゼロ・revision/report 生成なし)。
 
     staleness auto-trigger 用 (状態中心の原則: **収集イベント=軽い状態更新 (決定論)、
-    評価とレポート生成=定時**)。stateful フル synthesis (5-12 LLM 呼出) を収集
-    pipeline の尻尾で回すと 1800s 予算を構造的に超える (2026-07-04 実測 3 連続 timeout)。
-    新着はここで証拠として台帳に載り、次の定時 run が増分 ACH で評価する。
+    評価とレポート生成=定時**)。dormant 情勢への非強規則割当は書かず、定時 ACH の
+    埋込確認または新規開設候補へ委ねる (Commit 4 / M12・M13・R3)。
     返り値: 新規に割当てた記事数。
     """
     from src.synthesis.generator import _build_high_importance_cross_axis, _resolve_period
@@ -914,11 +901,7 @@ async def refresh_ledger_assignments(
 
     new_by_sid: dict[str, list[str]] = {}
     assigned_by_aid: dict[str, str] = {}
-    art_keys_by_id: dict[str, ArticleKeys] = {}
     sit_by_id: dict[str, SituationRow] = {r.situation_id: r for r in situations}
-    pool_by_id: dict[str, Mapping[str, object]] = {
-        str(a.get("article_id", "")): a for a in pool if a.get("article_id")
-    }
 
     for a in pool:
         aid = str(a.get("article_id", ""))
@@ -937,43 +920,15 @@ async def refresh_ledger_assignments(
         if matched is None:
             continue
         sit, by = matched
+        # R3 / M12・M13: dormant 情勢へ非強規則 (token/nation/未知) は書き込まない
+        if sit.row.status == "dormant" and by not in STRONG_ASSIGNED_BY:
+            continue
         new_by_sid.setdefault(sit.row.situation_id, []).append(aid)
         assigned_by_aid[aid] = by
-        art_keys_by_id[aid] = art
-
-    final_by_sid = new_by_sid
-    final_by_aid = assigned_by_aid
-    gate_mode = _refresh_gate_mode()
-    if new_by_sid and gate_mode != "off":
-        gated_by_sid, gated_by_aid, _ = await _apply_assign_gate(
-            new_by_sid=new_by_sid,
-            assigned_by_aid=assigned_by_aid,
-            unassigned=[],
-            pool_by_id=pool_by_id,
-            situation_titles={r.situation_id: r.title for r in situations},
-            repo=repo,
-            art_keys=art_keys_by_id,
-            sit_keys={k.row.situation_id: k for k in sit_keys},
-            store=store,
-        )
-        if gate_mode == "shadow":
-            for sid, aids in new_by_sid.items():
-                kept_set = set(gated_by_sid.get(sid, ()))
-                for aid in aids:
-                    if aid not in kept_set:
-                        _log.info(
-                            "ledger_refresh_gate_would_drop",
-                            situation_id=sid,
-                            article_id=aid,
-                            assigned_by=assigned_by_aid.get(aid, ""),
-                        )
-        else:
-            final_by_sid = gated_by_sid
-            final_by_aid = gated_by_aid
 
     assigned = 0
     reopened_seen: set[str] = set()
-    for sid, aids in final_by_sid.items():
+    for sid, aids in new_by_sid.items():
         if not aids:
             continue
         for aid in aids:
@@ -981,11 +936,9 @@ async def refresh_ledger_assignments(
                 situation_id=sid,
                 article_id=aid,
                 added_at=now_iso,
-                assigned_by=final_by_aid[aid],  # type: ignore[arg-type]
+                assigned_by=assigned_by_aid[aid],  # type: ignore[arg-type]
             ):
                 assigned += 1
-        # 監査 backlog 2026-07-05: dormant→active の無言反転で reopened シグナルが
-        # 喪失していた (auto-trigger 軽量経路)。revision として可視化してから反転する。
         _reactivate_if_dormant(
             store=store, sit_row=sit_by_id[sid], now_iso=now_iso, reopened_seen=reopened_seen
         )
@@ -1003,7 +956,6 @@ async def refresh_ledger_assignments(
         standing=standing_added,
         dormant=dormant,
         closed=closed,
-        gate_mode=gate_mode,
     )
     return assigned
 

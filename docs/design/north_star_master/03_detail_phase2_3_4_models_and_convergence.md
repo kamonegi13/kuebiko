@@ -125,7 +125,7 @@ SFT 更新（P3-A）・非 SFT 切替（P3-B）の **双方に完全に同一の
 | **E1 日本 `#alert` 誤報** | `triage` ルーブリック + `law_enforcement_gate` + `denied_body_grounding` | `ALERT_DEMOTION_V2` (shadow → `01-08` 判定、標本不足時延長) + `DENIED_DETERMINISTIC_FILL` (`01-17`) |
 | **事象時刻 年欠落** | `resolve_missing_year_event_date` + `apply_source_rule_event_date` + `EVENT_TS_EXPR` | なし (抽出時決定論で完結) |
 | **台帳 捏造識別子** | `CLAIM_SUPPORT_PROBE` + `excerpt_is_supported` | `LEDGER_IDENTIFIER_CHECK` (一次テキスト 3 層接地、第 2 波後 7 日観測 + `n>=30` で昇格判定) |
-| **台帳 弱規則ノイズ・押し出し** | `build_estimate_stateful` `_apply_assign_gate` + `StrongAnchorRun` + `weak_at` | 第 2 波 (Commit 4): `dormant` 弱割当禁止 + 強優先読み出し + 弱→強昇格 |
+| **台帳 弱規則ノイズ・押し出し** | `dormant` 弱割当禁止 + `assigned_article_ids` 再評価復帰 + 強優先読み出し + 弱→強昇格 + `build_estimate_stateful` `_apply_assign_gate` + `StrongAnchorRun` + `weak_at` | `active` 99 件の弱規則延命問題は事前点検後に別判断 |
 | **EventNews 異事象混入** | `pair_judge_v3` + `eventnews_merge_undo` + `v8_gate` | `P4-04` 3 値関係分類 |
 | **EventNews 暫定値更新** | `EVENTNEWS_COUNT_SUPERSEDE` + `v8_gate` | なし (生成後書換えを廃止) |
 | **翻訳エコー誤弾き** | `is_tag_line` 常時統合 + `retainable_head_kind` + `TRANSLATE_FIDELITY_GATE=ident` | なし |

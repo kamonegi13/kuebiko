@@ -19,7 +19,11 @@ from src.assessment.situation_store_marks import (
     COUNTED_EVIDENCE_TEMPLATE as COUNTED_EVIDENCE_TEMPLATE,
 )
 from src.assessment.situation_store_marks import NOT_WEAK as _NOT_WEAK
-from src.assessment.situation_store_marks import SituationMarksMixin
+from src.assessment.situation_store_marks import (
+    STRONG_ASSIGNED_BY,
+    SituationMarksMixin,
+    strong_first_order_sql,
+)
 from src.logging_config import get_logger
 from src.storage.run_history import DEFAULT_DB_PATH, RunHistoryRepository
 
@@ -321,45 +325,14 @@ class SituationStore(SituationMarksMixin):
             )
 
     def evidence_article_ids(self, situation_id: str, *, limit: int = 8) -> list[str]:
-        """situation の証拠 article_id を新しい順に返す (standing の staleness 再評価用)。"""
+        """situation の証拠 article_id を強規則優先・新しい順に返す (staleness 再評価用)。"""
         with self._repo._connect() as conn:  # noqa: SLF001
             rows = conn.execute(
                 "SELECT article_id FROM situation_evidence WHERE situation_id=?"
-                f" AND {_NOT_WEAK} ORDER BY added_at DESC LIMIT ?",  # noqa: S608 — 定数
+                f" AND {_NOT_WEAK} ORDER BY {strong_first_order_sql()}, added_at DESC LIMIT ?",  # noqa: S608
                 (situation_id, int(limit)),
             ).fetchall()
         return [str(r[0]) for r in rows]
-
-    def unread_evidence(
-        self,
-        statuses: tuple[SituationStatus, ...] = ("active", "dormant"),
-        *,
-        per_situation_limit: int = 20,
-    ) -> dict[str, list[str]]:
-        """接地 prompt に一度も供給されていない割当記事 ({situation_id: [article_id 新しい順]})。
-
-        毎時 refresh (割当のみ・LLM ゼロ) が台帳に載せた記事を、定時 run が増分 ACH で
-        読むための受け渡しキュー。旧実装 (unassessed_evidence) は「最終 revision より後に
-        割当」をキューと見なしたため、revision が立つたびに読まれなかった記事 (キュー 20 件中
-        読むのは 8 件) が黙って脱落し永久未評価になっていた。read_at を状態として持つことで
-        読むまでキューに残る (silent drop なし・新しい順なので新着が常に優先)。
-        """
-        ph = ",".join("?" for _ in statuses)
-        with self._repo._connect() as conn:  # noqa: SLF001
-            rows = conn.execute(
-                "SELECT e.situation_id, e.article_id FROM situation_evidence e "
-                "JOIN situations s ON s.situation_id = e.situation_id "
-                f"WHERE s.status IN ({ph}) AND e.read_at IS NULL AND e.{_NOT_WEAK} "  # noqa: S608
-                "ORDER BY e.situation_id, e.added_at DESC",
-                list(statuses),
-            ).fetchall()
-        out: dict[str, list[str]] = {}
-        for r in rows:
-            sid = str(r["situation_id"])
-            lst = out.setdefault(sid, [])
-            if len(lst) < per_situation_limit:
-                lst.append(str(r["article_id"]))
-        return out
 
     def set_status(
         self, situation_id: str, status: SituationStatus, *, closed_at: str | None = None
@@ -537,10 +510,18 @@ class SituationStore(SituationMarksMixin):
         """
         with self._repo._connect() as conn:  # noqa: SLF001
             before = conn.execute(
-                "SELECT 1 FROM situation_evidence WHERE situation_id=? AND article_id=?",
+                "SELECT assigned_by FROM situation_evidence WHERE situation_id=? AND article_id=?",
                 (situation_id, article_id),
             ).fetchone()
             if before is not None:
+                # M15: 既存の弱規則/未知行が強規則に一致したときのみ昇格 (強→弱の降格は禁止)
+                prev_by = str(before["assigned_by"] or "")
+                if prev_by not in STRONG_ASSIGNED_BY and assigned_by in STRONG_ASSIGNED_BY:
+                    conn.execute(
+                        "UPDATE situation_evidence SET assigned_by=?"
+                        " WHERE situation_id=? AND article_id=?",
+                        (assigned_by, situation_id, article_id),
+                    )
                 return False
             conn.execute(
                 "INSERT OR IGNORE INTO situation_evidence "
@@ -741,7 +722,7 @@ class SituationStore(SituationMarksMixin):
             rows = conn.execute(
                 "SELECT article_id, polarity, attribution_basis, excerpt, source_tier"
                 " FROM situation_evidence WHERE situation_id=? AND assessed_at IS NOT NULL"
-                f" AND {_NOT_WEAK} ORDER BY assessed_at DESC LIMIT ?",  # noqa: S608 — 定数
+                f" AND {_NOT_WEAK} ORDER BY {strong_first_order_sql()}, assessed_at DESC LIMIT ?",  # noqa: S608
                 (situation_id, limit),
             ).fetchall()
         return [
@@ -855,12 +836,6 @@ class SituationStore(SituationMarksMixin):
             )
             for r in rows
         ]
-
-    def assigned_article_ids(self) -> set[str]:
-        """いずれかの Situation に証拠として割当済みの article_id 全集合。"""
-        with self._repo._connect() as conn:  # noqa: SLF001
-            rows = conn.execute("SELECT DISTINCT article_id FROM situation_evidence").fetchall()
-        return {str(r["article_id"]) for r in rows}
 
     # ---------- detection log (選定の監査台帳) ----------
 

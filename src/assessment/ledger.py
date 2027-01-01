@@ -37,6 +37,7 @@ from src.assessment.situation_store import (
     SituationRow,
     SituationStore,
 )
+from src.assessment.situation_store_marks import STRONG_ASSIGNED_BY
 from src.assessment.situation_track import TRACK_ACTOR
 from src.logging_config import get_logger
 from src.storage.run_history import RunHistoryRepository
@@ -385,6 +386,8 @@ def _assign_pool(
                 un_med += 1
             continue
         sit, by = matched
+        if sit.row.status == "dormant" and by not in STRONG_ASSIGNED_BY:
+            continue
         if store.record_assignment(
             situation_id=sit.row.situation_id, article_id=aid, added_at=now_iso, assigned_by=by
         ):

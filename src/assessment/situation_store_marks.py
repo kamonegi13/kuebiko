@@ -152,3 +152,49 @@ class SituationMarksMixin:
             else:
                 weak.add(aid)
         return strong, weak
+
+    def assigned_article_ids(self) -> set[str]:
+        """割当済み article_id 集合 (dormant×非強規則×未読は除外し再評価経路へ戻す — R3)。"""
+        sql = (
+            "SELECT DISTINCT e.article_id"
+            " FROM situation_evidence e"
+            " LEFT JOIN situations s ON s.situation_id = e.situation_id"
+            " WHERE NOT ("
+            "   s.status = 'dormant'"
+            "   AND e.read_at IS NULL"
+            f"  AND (e.assigned_by IS NULL OR e.assigned_by NOT IN ({STRONG_SQL_LIST}))"  # noqa: S608
+            " )"
+        )
+        with self._repo._connect() as conn:  # noqa: SLF001
+            rows = conn.execute(sql).fetchall()
+        return {str(r["article_id"]) for r in rows}
+
+    def unread_evidence(
+        self,
+        statuses: tuple[str, ...] = ("active", "dormant"),
+        *,
+        per_situation_limit: int = 20,
+    ) -> dict[str, list[str]]:
+        """未読割当記事 ({situation_id: [article_id 強規則優先・新しい順]})。
+
+        dormant 情勢は強規則未読のみ返し、ROW_NUMBER() で情勢あたり上限を SQL 側で絞る (R3)。
+        """
+        ph = ",".join("?" for _ in statuses)
+        order_expr = strong_first_order_sql("e")
+        sql = (
+            "SELECT situation_id, article_id FROM ("
+            "  SELECT e.situation_id, e.article_id,"
+            f"   ROW_NUMBER() OVER (PARTITION BY e.situation_id ORDER BY {order_expr},"  # noqa: S608
+            "   e.added_at DESC) AS rn"
+            "  FROM situation_evidence e"
+            "  JOIN situations s ON s.situation_id = e.situation_id"
+            f" WHERE s.status IN ({ph}) AND e.read_at IS NULL AND e.{NOT_WEAK}"  # noqa: S608
+            f"   AND (s.status != 'dormant' OR e.assigned_by IN ({STRONG_SQL_LIST}))"  # noqa: S608
+            ") ranked WHERE rn <= ? ORDER BY situation_id, rn ASC"
+        )
+        with self._repo._connect() as conn:  # noqa: SLF001
+            rows = conn.execute(sql, [*statuses, int(per_situation_limit)]).fetchall()
+        out: dict[str, list[str]] = {}
+        for r in rows:
+            out.setdefault(str(r["situation_id"]), []).append(str(r["article_id"]))
+        return out
