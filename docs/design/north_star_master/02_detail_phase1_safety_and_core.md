@@ -1,5 +1,6 @@
 # Phase 1 詳細設計：安全契約・L0/L1/L2 基盤・レーン A/B・需要駆動転換（`$0`）
 
+> **[クローズ / 統合済 — 2027-01-01]**: Phase 1 の実施は完了（`P1-10`/`P1-11`/`P1-12b` の残件はそれぞれ `P4-01b`/`G-0228`/`P4-02c` へ移管、`org_identity_cache`/`event_pair_cache` 結線は YAGNI 廃止確定）。本書は設計記録として保持し、以後の現役タスク・期日管理は唯一の統合マスター計画 [04_master_worklist_by_phase.md](04_master_worklist_by_phase.md) を参照する。
 > **上位文書**: [00_overview.md](00_overview.md)（v4・Opus Go 確定）
 > **前提**: Phase 0（`P0-0` 定義固定・`P0-1` 遡及ベースライン確定・`P0-2..P0-5` 無リスク衛生）の完了。
 > **厳格順序**: `P1-1`（同一性土台）→ `P1-2`（9 安全契約・fail-closed 先行有効化）→ `P1-3`（プロンプト・ゲート）→ `P1-4`（L1 戦域/レーン/`victim_record` 実装）→ `P1-5`（翻訳・Spotlight 効率化）→ `P1-6`（`event_news` 差分更新化）→ `P1-7`（チャット 2 ツール & 主要 `final` 死分岐 35 本焼却）。

@@ -1,107 +1,138 @@
-# kuebiko 全体統合 マスター作業手順書（Phase 0〜4・1 行 1 タスク DAG）
+# kuebiko 全体統合 マスター計画・作業手順書（唯一の現役 SSoT ロードマップ）
 
-> **上位文書**: [00_overview.md](00_overview.md) / [01_detail_phase0_baseline_and_hygiene.md](01_detail_phase0_baseline_and_hygiene.md) / [02_detail_phase1_safety_and_core.md](02_detail_phase1_safety_and_core.md) / [03_detail_phase2_3_4_models_and_convergence.md](03_detail_phase2_3_4_models_and_convergence.md)
-> **原則**: **1 行 ＝ 1 実行可能タスク（1 commit または 1 承認操作）**。依存（DAG）と配備境界を厳守し、`[要承認]` マーク操作は dry-run・費用・対象一覧を提示して利用者承認後に実行する。
-> **絶対禁止**: `config/cti/actor_aliases.yaml` には触れない・`git add` しない。`kuebiko` を `docker stop` しない。
-
----
-
-## Phase 0：定義固定・遡及基準値測定・無リスク衛生一掃（`$0`・GPU 0）
-
-| ID | 1 タスク内容（1 commit / 1 操作） | 依存 | 種別 | 検証コマンド / 完了条件 |
-|---|---|---|---|---|
-| **P0-01** | `scripts/snapshot_phase0_baseline_inputs.py` 作成＆**即時実行**（`run_logs` 30 日スナップショット＋固定窓メタを `data/eval/phase0_baseline/` へ保全、日次 purge 消失防止） | — | 調査 | `manifest.json` 生成・`actual_min_ts` 記録・欠損なし |
-| **P0-02** | 本設計書セット（`docs/design/north_star_master/00..04.md`＋`06`/`07`/`wave3_master_scope_audit.md`）をコミット・push | — | `[要承認]` | `uv run pytest tests/unit/gates/test_md_links.py` 0 errors |
-| **P0-03** | `config/cti/lanes_and_theatres.yaml`（レーン A1〜A4/B 基準・10 戦域語彙・日次上限）と `docs/replay_prereg/north_star_kpi_rules.md`（KPI 判定規則・`O1④ <=3/110` 許容件数）を作成 | P0-02 | コード | YAML 検証＋`test_md_links.py` 緑 |
-| **P0-04** | `scripts/offline_lane_theatre_tag.py` 作成＆実行（過去 30 日 11,663 件へオフラインでレーン A1〜A4/B・戦域を付与し日次件数・先行翻訳比率を実測） | P0-01, P0-03 | 調査 | レーン別日次中央値/P95・先行翻訳対象比率レポート出力 |
-| **P0-05a** | `scripts/measure_phase0_baseline_quant.py` 作成＆実行（定量分：KEV/JPCERT 捕捉・国内侵害突合・取得〜投稿/公開〜取得 P95・重複通知率） | P0-04 | 調査 | 定量ベースライン JSON 出力 |
-| **P0-05b** | `scripts/measure_phase0_baseline_blind.py` 作成＆実行（Opus 盲検分：一般棄却 `n>=150`・`geo_cue` 棄却 `n>=150`［母数 `1,196` 確認済］・真のゼロ貢献候補フィード `n>=60`・通知誤報 `n>=110`［母数 `1,193` 確認済］・誤統合/近傍分裂 各 `n=60`［母数 `1,020` 確認済］・IOC `n>=50`） | P0-05a | `[要承認]`<br>*(Bridge 費用承認)* | `baseline_metrics.json` 確定（未実装 3 指標 `N/A` 明示） |
-| **P0-06** | `batch_set_jobs_enabled`＋`POST /api/v1/jobs/batch-toggle` (`local_only`)＋`pause_jobs.py` batch 対応＋`compact_config_versions` 実装（日次 hygiene 組込） | P0-02 | コード | `uv run pytest tests/unit/test_pause_jobs.py tests/unit/test_config_store.py tests/unit/test_write_policy.py`＋`mypy --strict` 緑 |
-| **P0-07** | `scripts/compact_job_schedules_versions.py --dry-run` → 承認後 `--apply`＋`VACUUM ANALYZE`＋DB `channels` `'vuln'` 棚卸し整理 | P0-06 | `[要承認]` | `job_schedules` = 最新 50 版＋保護行、`kuebiko` 正常 |
-| **P0-08** | 既存 `scripts/restore_rehearsal.sh`＋`pg_export_snapshot()` / `pg_dump --snapshot` による事前ダンプ＆同一スナップショット行数 100% 一致復元試験を実行 | P0-02 | `[要承認]` | `restore_rehearsal.sh` 終了コード 0・ダンプ保全確認 |
-| **P0-09** | `scripts/drop_unregistered_backup_tables.py --dry-run`（未登録 backup 30 表の 0 参照検証）→ 承認後 `--apply` | P0-08 | `[要承認]` | PG テーブル数 `111 → 81`、`kuebiko` 稼働正常 |
-| **P0-10** | 全 16 不要モデル割当ゼロ確認の上、`ollama rm` 16 本削除＋`docs/llm_stack_history.md` 追記＋`model_registry.py` `26b` 例外整理 | P0-05b | `[要承認]` | `ollama list` = 保持 6 モデルのみ、`test_llm_client.py` 緑 |
-| **P0-11** | 保護リスト除外確認の上、`data/mlx`・`data/cloud-runs` 旧世代 `du -sh` 提示 → 承認後削除 | P0-05b | `[要承認]` | `data/cloud-base-hf`/`data/eval`/現行・1世代前無傷 |
-| **P0-12** | `scripts/flag_decision_report.py`・`scripts/audit_final_param_flags.py` 作成＆バケット A 11 旗標本監査＋`final` パラメータ 63 本削減一覧作成 | P0-02 | 調査 | 11 旗監査レポート＋パラメータ削減一覧出力 |
-| **P0-13a** | バケット A 10 旗の昇格/10 項目削除（**`SUBJECT_HARM_GATE` は残置し `decide_by` を Phase 4 実証後へ更新**）＋`EVENTNEWS_CONFLICT_ROWS` 期限付与 | P0-05b, P0-12 | `[要承認]` | 期限超過旗 **0 本**、`changelog_flags.md` 更新、`pytest tests/unit/gates/` 緑 |
-| **P0-13b** | `open_decisions.md` 陳腐化 11 件クローズ（#2 台帳掃除 dry-run 含む）＋`data/eval/plan_ledger/plan.yaml` アーカイブ | P0-13a | `[要承認]` | `test_md_links.py` 緑 |
-| **P0-14** | `deploy_mirror_redirect.sh` 撤去・`deploy_mirror.sh` 旧変数削除・`.env` 死滅キー承認削除・`tests/unit/gates/allow/` 削減（33→<=15 行）（**※現役の `com.cti.kuebiko-mirror` LaunchAgent は絶対保持**） | P0-02 | `[要承認]` | `uv run python -m src.main --dry-run`＋`pytest tests/unit/gates/` 緑 |
-| **P0-15** | 真のゼロ貢献フィード棚卸し（30 日全記事で全レーン A/B・地図/`japan_watch`/`alert`/`brief` 貢献 0 **かつ** P0-05b 盲検見逃し 0 のみ承認無効化。`ransomware.live`・`Defense News`・`NK News` 等は保護）＋ゼロ参照旧 `scripts/`・`docs/` アーカイブ | P0-05b, P0-13b | `[要承認]` | `test_script_imports.py`・`test_md_links.py` 緑 |
-| **P0-DEPLOY** | Phase 0 コード変更を `scripts/deploy_app.sh` で配備（`kuebiko`＋`readonly` のみ） | P0-06..P0-15 | `[要承認]` | 全テスト緑＋`/api/v1/health-status` 全緑 |
+> **位置づけ**: 本書は、`north_star_master`・`post_north_star_hardening`・`public_surface_and_flag_convergence_0101` の全トラックを **1 本に統合した唯一の現役ロードマップ** である（2027-01-01 Neon + Opus 多角監査反映版）。
+> **上位設計**: [00_overview.md](00_overview.md)（不変原則・契約） / [03_detail_phase2_3_4_models_and_convergence.md](03_detail_phase2_3_4_models_and_convergence.md)（Phase 2〜4 設計詳細） / [open_decisions.md](../../open_decisions.md)（利用者判断待ち）
+> **機械 SSoT（本書へ複製しない）**: 個別フラグの状態・`decide_by`・判定基準は `config/runtime_flags.yaml`（一覧コマンド: `uv run python scripts/flag_decision_report.py`）、モデル期限は `src/tools/model_registry.py`・`src/tools/artifact_models.py`、二値トグル許可リストは `tests/unit/gates/allow/final_binary_toggles.txt` が唯一の正である。
+> **完了の定義 (DoD)**: 「① コード反映・CI 緑、② 本番稼働確認、③ 旧経路/旧設定の 10 項目撤去、④ 判定結果の記録」の 4 点が揃うまで `完了` としない。残件がある場合は **`条件付き完了`** とし、必ず後続タスク ID を明記する。
+> **絶対禁止**: `config/cti/actor_aliases.yaml` には触れない・`git add` しない。`kuebiko` を `docker stop` しない（AGENTS.md §7・§14）。
 
 ---
 
-## Phase 1：安全契約・L0/L1/L2 基盤・レーン A/B・需要駆動転換（`$0`）
+## 0. 完了済トラック実績サマリ（2026-12-31 〜 2027-01-01、`HEAD = d113d518` 本番稼働中）
 
-| ID | 1 タスク内容（1 commit / 1 操作） | 依存 | 種別 | 検証コマンド / 完了条件 |
-|---|---|---|---|---|
-| **P1-04** | `src/export/public_safety_filter.py`（全自由文・派生物 fail-closed＋被害未解決エントリ非公開＋Grok 単独根拠遮断）＋`public_suppressed` 列 DDL＋`scripts/purge_public_entity.sh`（静的/索引/CDN 即時パージ）実装 | P0-DEPLOY | コード | `uv run pytest tests/unit/test_public_safety_filter.py tests/unit/test_public_export.py` 緑 |
-| **P1-05** | `claimed_only`（`ransomware.live` 等）の `#alert` 送信禁止＆`#japan-watch` `[攻撃者主張・未確認]` 明記実装＋単体テスト固定 | P0-DEPLOY | コード | `uv run pytest tests/unit/test_jp_urgent_alert.py` 緑 |
-| **P1-06a** | `src/eventnews/correction_propagation.py`（分割/取消/L1 訂正 → 既存列 `event_item_versions.invalidated_at` 設定 & `situation_evidence.assessed_at=NULL` リセット）実装 | P0-DEPLOY | コード | `uv run pytest tests/unit/test_correction_propagation.py` 緑 |
-| **P1-06b** | PIR 変更時 7 日再評価トリガ＋新規 KEV 単独事象化（KEV 登録日錨・既存列 `event_items.origin='kev_standalone'` で空事象掃除除外・全過去記事再導出）実装 | P0-DEPLOY | コード | `uv run pytest tests/unit/test_kev_rederive.py tests/unit/test_pir_reeval_trigger.py` 緑 |
-| **P1-08** | `src/scheduler/overload_guard.py`（発動/復帰数値閾値固定・速報経路全体保護・関門不能時 `#japan-watch` 未確認＋`overload_recheck_pending=1` 記録）＋`tests/unit/test_prompt_injection_resilience.py` 実装 | P1-05 | コード | `uv run pytest tests/unit/test_overload_guard.py tests/unit/test_prompt_injection_resilience.py` 緑 |
-| **P1-DEPLOY-A** | **【先行配備】安全契約群を配備＋Tier0 公開面を全件再ビルド（全件 fail-closed 先行有効化）** | P1-04, P1-05, P1-06a, P1-06b, P1-08 | `[要承認]` | 公開面テスト・`/api/v1/health-status` 全緑 |
-| **P1-01** | `scripts/diagnose_pair_v3_mismatch.py` 実行（`pair_judge_v3.json` `s26r` 不一致影響計測 → 必要時 `s27det28c` で再学習） | P0-DEPLOY | 調査/コード | `pair_judge_v3.json` メタ整合＋AUC 非劣性確認 |
-| **P1-02** | `org_identity_cache`・`event_pair_cache` 2 表 DDL 追加（`input_sha` に `event_kind` 値＋モデル版含む、下流は `p_same` 共有・KB 失効キー・CVE 候補限定）実装 | P1-01 | コード | `uv run pytest tests/unit/test_identity_cache.py` 緑 |
-| **P1-07** | `src/ops/monitors/` へ 4 新規 Monitor 追加（`recall_audit.py`・`pir_lifecycle.py`・`source_sn.py`・`storage_growth.py`）＋`findings.py` 登録 | P0-DEPLOY | コード | `uv run pytest tests/unit/test_ops_monitors.py` 緑 |
-| **P1-09** | `W3-D1`/`W3-D2`: `src/prompts/v2_compiler.py`（15 DB rubric＋33 spec・`ioc_llm_verifier_rubric` 統一・48-spec `{{}}` 0 漏れ・**本番未接続で現行出力一致保証**）＋Compact Slot 4＋`scripts/eval_wave3_sft.py` 実装 | P0-DEPLOY | コード | `uv run pytest tests/unit/test_v2_compiler.py` 緑（48/48 spec `{{}}`=0） |
-| **P1-10** | `scripts/eval_s27_structural_gates.py` 実行（4 旗反転差分＋Opus 盲検＋`vuln_notability` P1 18 日集計）→ 承認後 採用分 `code_default=1`/却下分 10 項目削除 | P0-DEPLOY | `[要承認]` | `report.md` 確定・単体テスト全緑 |
-| **P1-11** | `scripts/audit_geo_rescue_qc_qd.py` 実行（429 行＋12 月診断）→ Type A/B 質問文修正 commit ＋ `geo_rescue_model.json` 非使用確認後退役 | P0-DEPLOY | `[要承認]` | `qc`/`qd` 改善確認・`test_geo_rescue_judge.py` 緑 |
-| **P1-12a** | `article_victims` テーブル DDL（`03 §3.1`・`data_registry.yaml`/`fill_rate_audit.py` 同時登録）＋`Step.VICTIM_RECORD` shadow 書込を前倒し実装 | P1-DEPLOY-A | コード | `uv run pytest tests/unit/test_article_victims_store.py` 緑 |
-| **P1-12b** | `scripts/audit_victim_record_v5_fusion.py` 実行（12 月 60 記事 C1〜C12 監査）→ 合格時は公開面 `article_victims.confirmation` 接続で `confirmed` のみ解除＆過去被害記事の非表示/遡及方針確定（**不合格時は fail-closed 維持のままレーン A1 は現行 `importance_v2`＋`local_kb` で続行**） | P1-12a | `[要承認]` | 監査レポート確定・公開面テスト緑 |
-| **P1-13** | `articles` へ `subject_country_iso`/`theatre`/`lanes_json` 列 DDL 追加・L1 格納実装＋`scripts/backfill_theatre_90d.py` 実行（**過去 90 日 `29,689` 件を 100% 決定論・LLM 0 呼出 `<30 秒` で遡及**） | P0-DEPLOY | `[要承認]` | 90 日以上遡及完了・E3 混入率 `<10%` 確認 |
-| **P1-14a** | `src/cti/lane_classifier.py`（レーン A1〜A4/B 判定→`articles.lanes_json` 保存・理由タグ・日次上限/折りたたみ・A3/A4 即時例外）実装＋既存未訳記事への `lanes_json` 遡及付与 | P1-12b, P1-13 | コード | `uv run pytest tests/unit/test_lane_classifier.py` 緑 |
-| **P1-14b** | ダッシュボード Morning Triage View（`DashboardPage.tsx`/`overview.py`：レーン A1〜A4・PIR・軍事×CTI 注目）実装 | P1-14a | コード | `cd frontend && npx tsc --noEmit && npx vitest run` 緑 |
-| **P1-15a** | `body_translate_backlog.py` レーン A/B 優先化（`articles.lanes_json` 参照・切戻し旗 `BODY_TRANSLATE_LANE_ONLY` 付）実装 | P1-14a | `[要承認]` | `uv run pytest tests/unit/test_body_translate_backlog.py` 緑 |
-| **P1-15b** | `hourly-upkeep` 順序変更（`job_registry.py:849` で `body-translate-backlog` を末尾オフピークへ移動） | P1-15a | コード | `uv run pytest tests/unit/test_job_registry.py` 緑 |
-| **P1-15c** | `pir-spotlight` 差分トリガ化（`spotlight/runner.py`：無変化 PIR スキップ・週次強制リフレッシュ維持・切戻し旗付）実装 | P1-14a | `[要承認]` | `uv run pytest tests/unit/test_spotlight_runner.py` 緑 |
-| **P1-16** | `EVENTNEWS_REWRITE_MODE` (`always` vs `drop_first`, `n=40`) 盲検評価 → 合格・承認後、`event_news` レーン A/B＋複数報道優先＆5 条件差分更新化（切戻し旗付）実装 | P1-DEPLOY-A, P1-14a | `[要承認]` | 盲検非劣性合格・`test_eventnews_runner.py` 緑 |
-| **P1-17** | `src/assistant/tools.py` へ `actor_graph_neighborhood`（`lineage` 恒久除外）＋`theatre_cyber_timeline`（`EVENT_TS_EXPR` 錨・±14 日並列・90 日週平均＆`baseline_coverage_days` 併記・因果断定禁止）実装 | P1-13 | コード | `uv run pytest tests/unit/test_assistant_graph_tool.py` 緑 |
-| **P1-DEPLOY-B** | **【本配備＋48–72h 観測】Phase 1 機能群を配備し、未実装だった O5①・O5③・O4② 基準値＆オンデマンド翻訳 P95 を Canary 確定** | P1-DEPLOY-A, P1-01, P1-02, P1-07, P1-09..P1-17 | `[要承認]` | 48–72h で O1〜O5 退行ゼロ・ピーク遅延＆GPU 改善確認 |
-| **P1-03** | `pair_judge_v2.json`・`assign_model_probe.json`・`Step.DEDUP_CLUSTER_JUDGE`・`Step.EMBED` の呼出元ゼロ化＆10 項目削除 | P1-DEPLOY-B | コード | `grep` 残存ゼロ・`pytest tests/unit` 緑 |
-| **P1-18** | 主要 `final` 二値死分岐 ~35 本の 10 項目削除＋ラチェット型 `test_flag_governance.py`（残存 ~41 本＋安全スイッチ 5 本を `final_binary_toggles.txt` に固定し増加禁止・新設旗 `decide_by` 必須）実装 | P1-DEPLOY-B | コード | `ruff`/`mypy --strict`/`pytest tests/unit` 全緑 |
-| **P1-DEPLOY-C** | **【削除系配備】P1-03・P1-18 を配備（Phase 2 の前提完了）** | P1-03, P1-18 | `[要承認]` | 全テスト緑＋`/api/v1/health-status` 全緑 |
+| トラック | 状態 | 主コミット範囲 | 残件・移管先（漏れゼロ） |
+|---|---|---|---|
+| **North Star Phase 0**（基準値・無リスク衛生） | **条件付き完了** | `15469c8c`..`e3e0393e` | `P0-13a` の `EVENTNEWS_CONFLICT_ROWS` 処理のみ未了 → **`P4-05`** 初回ロットへ移管 |
+| **North Star Phase 1**（安全契約・L0/L1/L2・レーン・需要駆動） | **条件付き完了** | `5edb9949`..`8fcb554a` | ① `P1-10` の `vuln_notability` P1 (`kev_rederive_shadow`) → **`P4-01b`**<br>② `P1-11` の旧 `geo_rescue_model.json` 退役 → **`G-0228`**<br>③ `P1-12b` の `local_kb` 救済 0/11 & `check_record` 5.0% → **`P4-02c`**<br>④ `P1-02` の `org_identity_cache`/`event_pair_cache` 結線は YAGNI 廃止確定 → **`P4-00a`** で先行撤去 |
+| **North Star Phase 2**（ML 疎結合・SFT 公平判定） | **完了** | `f9782bff`..`4e6a0915` | `P2-GATE` **案 1（`$0`・現行 SFT 維持・骨格収束優先）** 利用者承認済 (2026-12-31) |
+| **North Star Phase 3**（モデル更新 & Canary） | **完了 / 凍結** | `a6dfc4f7`, `b9912a14` | `P3-01`/`P3-02` 完了。`P3-03`〜`P3-07` は `P2-GATE` 案 1 により **`N/A`（凍結）** |
+| **North Star Phase 4 先行完了分** | **完了** | `b9912a14`, `c902da29` | `P4-02a`（C1–C7 `article_victims` shadow）、`P4-07`（週次 15 分導線＋戦域 ±14 日パネル）完了済 |
+| **Post–North Star Hardening** (`H7`〜`C` + `R1..R5`) | **条件付き完了** | `39e307bd`..`a12bf704` | `kuebiko_ro` 本番稼働・公的 4 機関追加（TDnet は HTTP 403 のため不採用確定）・EPSS・Watchlist 全完了。残件は **CSP 強制化 (Step B3 Phase 2)** のみ → **`P4-09`** へ移管 |
+| **Public Surface & Phase 2a 収束** (`PR-1`/`PR-2`/第 1〜2 波) | **完了** | `778874a2`..`d113d518` | 公開面マスク根治・`PUBLIC_VICTIM_GATE_SINCE`・`/news/map` 削除・7 旗 10 項目撤去・`event_date` 年欠落根治・`LEDGER_IDENTIFIER_CHECK` 一次接地・弱規則 `dormant` 分離・ライブ DB 2 件修復 全完了。M14 (`active` 99 件) は **`P4-01a`** へ移管 |
+
+> **旧 `SUBJECT_HARM_GATE` 撤去後の防御確認（Opus 監査 Must #6 回答）**: 旧 `SUBJECT_HARM_GATE` は一貫して `state: shadow`（本番未強制）であり、実被害 2/2 誤降格のため撤去した。稼働中の防御（`triage` ルーブリック＋`law_enforcement_gate`＋`denied_body_grounding`）に後退はない。移行期の主題被害降格空白は `gate_register.py` で正直に宣言し、後継の `ALERT_DEMOTION_V2`（`G-0108`/`G-0131-C`）昇格で埋める（詳細: [03_detail §3.4](03_detail_phase2_3_4_models_and_convergence.md)）。
 
 ---
 
-## Phase 2：ML 疎結合化 & ステップ別 SFT 公平判定（`$0`）
+## 1. 時系列ゲート表（Time-Driven Gates — 全期日統合）
 
-| ID | 1 タスク内容（1 commit / 1 操作） | 依存 | 種別 | 検証コマンド / 完了条件 |
-|---|---|---|---|---|
-| **P2-01** | `scripts/profile_75h_regen_breakdown.py` 作成＆実行（75h 再生成の工程別 GPU 時間内訳実測） | P1-DEPLOY-C | 調査 | `75h_breakdown.json` 出力 |
-| **P2-02** | `scripts/ablate_ml_s_features.py` 作成＆実行（中核 7 ML の Arm 0 現行 / Arm 1 S 特徴量抜き / Arm 2 固定モデル比較） | P2-01 | 調査 | 各 ML の AUC/F1 差表＆削除可能特徴量リスト確定 |
-| **P2-03** | 合格した ML の S 特徴量削除・疎結合モデル反映（不要判定モデルがあれば退役、ML `5〜7 本` 化） | P2-02 | `[要承認]` | 対象 ML 全テスト・CV 合格 |
-| **P2-04** | `scripts/eval_base_vs_sft_matrix.py` 実行（同条件 `five_slot+KB`＋現行 SFT 本番プロンプト参考腕・Split 1〜2・事前固定非劣性幅・VRAM 入替 `load_ms` ベンチ込み＋Opus 盲検） | P1-DEPLOY-C | `[要承認]`<br>*(GPU 空き枠＋Bridge 費用承認)* | `decision_sheet.md` 確定（全ステップの P3-A / P3-B / 現行維持判定） |
-| **P2-GATE** | `decision_sheet.md` に基づき、Phase 3 の RunPod 課金対象枠と非 SFT 切替枠を利用者承認 | P2-03, P2-04 | `[要承認]` | Phase 3 スコープ・RunPod 費用上限ロック |
+> **運用鉄則（ラチェット整合）**: 採用と判定した旗を `state: final` の二値トグルへ移すと `test_flag_governance.py` の増加禁止ラチェットに抵触する。**採用（ロジック常時統合）・不採用（旧コード削除）のいずれも、同じ PR で 10 項目手順により旗と分岐を完全撤去する**。
+> **期日整合保証**: `tests/unit/gates/test_plan_ssot.py` が `config/runtime_flags.yaml` の全非 `final` 旗 `decide_by` 日付と本表の漏れを CI で自動検査する。
 
----
-
-## Phase 3：ステップ別モデル更新 & 対称 Canary（P2-GATE 承認枠のみ実行）
-
-| ID | 1 タスク内容（1 commit / 1 操作） | 依存 | 種別 | 検証コマンド / 完了条件 |
-|---|---|---|---|---|
-| **P3-01** | `src/graph/same_actor_context.py`（`VerifiedGraphEdge`: `EDGE_SAME_ACTOR` のみ）＋`pattern_gates.py`/`overall_gates.py` 二値区別＋旗 `SYNTHESIS_GRAPH_SAME_ACTOR` (`off`, `decide_by` 付) 実装 | P2-GATE | コード | `test_pattern_gates.py`・`test_overall_gates.py`・`test_same_actor_context.py` 緑 |
-| **P3-02** | `scripts/check_model_canary.py`（P3-A/P3-B 共通 5 KPI＋黄信号延長判定）＋（必要時）`scripts/regen_wave3_features.py`（複合 PK 冪等・3 時間チャンク・DLQ 分離）実装 | P2-GATE | コード | 単体テスト＋`--dry-run` 緑 |
-| **P3-DEPLOY** | **【事前配備】P2-03（ML 疎結合）・P3-01・P3-02 を配備** | P2-03, P3-01, P3-02 | `[要承認]` | 全テスト緑＋`/api/v1/health-status` 全緑 |
-| **P3-03** | *(P2-GATE で S 枠 SFT 承認時のみ)* `s28_mini_r2`（~$3）→ `s28` フル学習（`title_ja` 撤去・`int8`、~$25–30）→ Split 2 評価＋Opus 盲検 | P3-DEPLOY | `[要承認]` | `judgment` 過学習なし・反例耐性 `>=95%`・全 S 課題合格 |
-| **P3-04** | *(P2-GATE で N 枠 SFT 承認時のみ)* `n22` フル学習（`five_slot`+KB+`same_actor` 負例 20%、~$20–25）→ 拡充 DPO（~$10–15、`int8`）→ Split 3/4 評価＋Opus 盲検 | P3-DEPLOY | `[要承認]` | DPO 純勝・`pattern_gates` 置換率悪化なし |
-| **P3-05** | `model_tiers` へ承認済モデル切替（P3-B 非 SFT `gemma4:26b` および/または P3-03/04 合格 SFT；**Canary 中は残存 ML 特徴量ステップのみ `step:` 上書きで旧モデル供給を維持**）＋`release_manifest.json` (`schema_version=2`) 原子切替 *(※全ステップ現行維持なら P3-05〜07 を N/A 完了)* | P3-DEPLOY＋承認済 P3-03/04 | `[要承認]` | `GET /api/v1/model-tiers` 正常・`dry-run` 緑 |
-| **P3-06** | **P3-A / P3-B 共通 48–72h Canary 監視**（`check_model_canary.py`：黄信号は +48h 延長調査、赤なら即 `model_tiers/revert`） | P3-05 | 監視 | 5 KPI 全緑確定 |
-| **P3-07** | *(SFT・非 SFT 問わず「残存 ML が依存する S 由来特徴量の供給元モデルが変わった場合すべて」)* 冪等チャンク特徴量再生成＋残存 ML 再学習 → 再学習済み ML と特徴量供給モデルを原子切替 → `llm_stack_history.md` 更新＋2 世代前 Ollama モデル削除 | P3-06 | `[要承認]` | 全 ML 非劣性合格・`ollama list` クリーン維持 |
+| ゲート ID | 期日 | 対象（SSoT は `config/runtime_flags.yaml` / `model_registry.py` / `artifact_models.py`） | 実行・判定要領 / 完了条件 |
+|---|---|---|---|
+| **G-0105** | `2027-01-05` | `HOST_WAIT` | `shadow_events` (`host_wait`) で取り逃し (`decision=skip ∧ outcome=success`) を確認し、常時統合または 10 項目削除 |
+| **G-0108** | `2027-01-08`<br>*(早期確認のみ)* | `ALERT_DEMOTION_V2`・`LEDGER_IDENTIFIER_CHECK`（両旗とも `decide_by` は `2027-01-31` 維持） | 標本充足時のみ早期確定可（不足時は延長宣言せず `2027-01-31` まで継続）。`LEDGER_IDENTIFIER_CHECK` は **第 2 波 `d113d518`（2027-01-01）以降の一次テキスト接地標本のみ**を計数し変更前標本を除外する |
+| **G-0111** | `2027-01-11` | `HEALTH_FINDINGS` | 合成障害注入で `#ops` 通知動作を確認した上で、旧 heartbeat 文字列＋`HEALTH_FINDINGS` 旗を同時 10 項目削除 |
+| **G-0115** | `2027-01-15` | `EVENTNEWS_MERGE_CLOSURE_RECHECK`・`JOB_RECOVERY_TIMEOUT_RETRY`・`PIPELINE_TIMEOUT_SLEEP_AWARE` | `closure` 単独標本（最大 30 組・Opus ブラインド＋人手確認）およびスリープ復帰 30 日記録で各々常時化または削除（`EVENTNEWS_MERGE_CLOSURE_RECHECK` は `P4-04` 前提） |
+| **G-0117** | `2027-01-17` | `DENIED_DETERMINISTIC_FILL` | 厳密 `victim_orgs=[]` 取得時入力標本で `n >= 30` かつ誤り `<= 4%` を満たせば常時統合、未達なら削除 |
+| **G-0118** | `2027-01-18` | `EVENTNEWS_UNKNOWNS_STATED`・`SUMMARY_TRIM_BOUNDARY`・`SUMMARY_TTP_AXIS_FILTER`・`TITLE_SYSTEM` | 各旗の判定基準（`runtime_flags.yaml`）に基づき常時統合または 10 項目削除 |
+| **G-0131-A** | `2027-01-31`<br>*(ロット A: 検査系)* | `LEDGER`/`RECAP`/`SUMMARY`/`SYNTHESIS` の `*_IDENTIFIER_CHECK`、`FOCUS_NUMBER_CHECK`、`SPOTLIGHT_NUMBER_CHECK`、`FOCUS_REPETITION_CHECK`、`ASSISTANT_ANSWER_CHECK` | `scripts/read_content_gate_hits.py` で M13 基準を前倒し順次裁定（`01-31` 集中を回避）。`LEDGER_IDENTIFIER_CHECK` は `G-0108` で早期確定済ならスキップ |
+| **G-0131-B** | `2027-01-31`<br>*(ロット B: イベント系)* | `EVENTNEWS_COUNT_SUPERSEDE`・`EVENTNEWS_COVERAGE_REWRITE`・`EVENTNEWS_ORG_IDENTITY`・`EVENTNEWS_STALE_REGEN`・`EVENTNEWS_VETO_JUDGED_NAMES`・`FOLLOWUP_EVENT` | **`P4-04` の先行前提**。同一性・再生成系の挙動を先に確定・分岐撤去してから `P4-04` 単一エンジン統合へ入る |
+| **G-0131-C** | `2027-01-31`<br>*(ロット C: 判定系・実験 off)* | `ALERT_DEMOTION_V2`・`LEDGER_ESCALATION_EVIDENCE`・`CLAIM_SUPPORT_PROBE` + 実験/一時 `off` 4 旗 (`ACH_COUNT_INVARIANT` / `AXES_LOW_JP_BREACH` / `EVENTNEWS_CONFLICT_ROWS` / `RELEASE_MANIFEST_FORCE_V1`) | 判定系 3 旗の最終打切り裁定（`ALERT_DEMOTION_V2` は `G-0108` 確定済ならスキップ）。実験 `off` 4 旗は `P4-05` 初回ロットで前倒し処分可（`RELEASE_MANIFEST_FORCE_V1` は V1 経路不要確認後） |
+| **G-0228** | `2027-02-28` | ① 4 旗 (`BODY_TRANSLATE_LANE_ONLY` / `KB_PROMPT_FACT_CARD_STEPS` / `SPOTLIGHT_DIFF_SKIP` / `SYNTHESIS_GRAPH_SAME_ACTOR`)<br>② **`config/models/geo_rescue_model.json`** (`artifact_models.py` `ALLOWED` 失効 → 超過で本番 `models` モニター警報)<br>③ **`kuebiko-sft:s26r`** (`model_registry.py::_S26R_FALLBACK_DEADLINE` 失効 → 割当禁止境界) | ① 4 旗を常時化または削除（`SYNTHESIS_GRAPH_SAME_ACTOR` は `P4-04` 後に判定可）。<br>② `geo_rescue_model.json` は本番 `geo_rescue_model_gemma4.json` へ移行済の旧 Gemma 3 モデルのため、`DECISION_PROBE_GEMMA4_FORMAT` 焼却と同時に 10 項目退役（`2027-02-28` 厳守）。<br>③ `s26r` は `s27det28c` の 1 世代前戻し先のため、期限前に「1 世代前戻し先ルールの恒久化」か「`gemma4:26b` 非常時戻し先へ統一＋`ollama rm`」を利用者承認で確定する |
 
 ---
 
-## Phase 4：骨格収束（L1・L2・死分岐完全焼却・二重ストア吸収・UI 完遂）
+## 2. Phase 4 骨格収束 DAG（唯一の現役アーキテクチャ計画）
 
-| ID | 1 タスク内容（1 commit / 1 操作） | 依存 | 種別 | 検証コマンド / 完了条件 |
+### 2.1 依存グラフ（即時着手可 vs 壁時計待ち）
+
+```mermaid
+flowchart TD
+  P400a["P4-00a (即時): 26b登録削除 + 未使用cache 2表撤去"]
+  P401a["P4-01a (即時): M14 弱規則延命 active 99件点検"]
+  P401b["P4-01b (即時): vuln_notability P1 40件人手裁定"]
+  P402c["P4-02c (即時): local_kb救済0/11分析 + check_record是正"]
+  P402b["P4-02b (壁時計 01-15早期/01-31打切): C1-C7 実稼働shadow昇格"]
+  P403["P4-03: C8-C12 article_victims切替"]
+  G0131B["G-0131-B: イベント系6旗裁定"]
+  P404["P4-04: L2単一エンジン統合 + pair_model退役"]
+  P405["P4-05 (段階実行): final二値 + 不要パラメータ削減 <=58旗"]
+  P406a_cmp["P4-06a-prep (即時・読取専用): local_kb vs geo_* 同等性比較"]
+  P406a["P4-06a: geo_* フォールバック撤去 + kb_health更新"]
+  P406b["P4-06b: DDL撤去→安定確認→復元試験→DROP <=78表"]
+  P409["P4-09 (壁時計 01-08..14): CSP強制化 (旧B3 Phase 2)"]
+  G0228["G-0228 (02-28): 4旗 + geo_rescue_model退役 + s26r戻し先確定"]
+  P408["P4-08 (02-28以降): O4盲検 + 全KPI最終達成 + open_decisions全クローズ"]
+
+  P402b --> P403
+  P402c --> P403
+  P403 --> P404
+  P401a --> P404
+  G0131B --> P404
+  P406a_cmp --> P406a
+  P402b --> P406a
+  P406a --> P406b
+  P401b --> P406b
+  P400a --> P406b
+  P404 --> P408
+  P405 --> P408
+  P406b --> P408
+  P409 --> P408
+  G0228 --> P408
+```
+
+### 2.2 Phase 4 現役タスク一覧（1 行 1 タスク）
+
+| ID | 区分 | 1 タスク内容（1 commit / 1 承認操作） | 依存 | 種別 | 検証コマンド / 厳格完了条件 |
+|---|---|---|---|---|---|
+| **P4-00a** | **即時着手可** | 未使用の `kuebiko-sft:26b` 登録（`model_registry.py`、`2027-02-15` 期限・Ollama 未配置）を削除し、YAGNI 廃止確定済かつ本番 0 行の `org_identity_cache` / `event_pair_cache`（`src/storage/identity_cache.py`・DDL・`data_registry.yaml`・PG DROP）を先行撤去 | — | `[要承認]` | `grep` 残存 0、`test_model_end_state.py`・`test_ro_role_sync.py` 緑、PG 表 `-2` |
+| **P4-01a** | **即時着手可** | M14（弱規則のみで 30 日超延命している `active` 情勢 99 件）の全件内訳点検レポートを作成し、利用者承認の上で休眠化または維持を適用（`P4-04`/`P4-08` の母集団汚染を先に除去） | — | `[要承認]` | 点検レポート確定・承認後バックアップ＋適用、`open_decisions.md` 更新 |
+| **P4-01b** | **即時着手可** | `vuln_notability` P1（`kev_rederive_shadow` 本番蓄積済、`P1-10` 残件）の S3 昇格候補 40 件を利用者確認し、事前登録基準（適合 `>= 0.9`）で本番反映/見送り・通知可否を確定 | — | `[要承認]` | `docs/replay_prereg/vuln_notability_1213.md` に結果追記・`open_decisions.md` クローズ |
+| **P4-02c** | **即時着手可** | `P1-12b` 残課題の是正：① `local_kb` 未救済 11 件を `{KB 未収録 / 表記照合失敗 / 救済不能}` に分類し是正方針を確定、② `check_record` 違反 3 型（略称・和訳・概数表記）を修正 | — | 調査/コード | 原因分類レポート確定＋`check_record` 回帰テスト緑 |
+| **P4-02b** | **壁時計待ち** | C1–C7（速報・重要度・国・件数・重要インフラ盤）の `article_victims` 実稼働 shadow 判定 → 昇格配備。<br>**起算純度**: `articles.created_at >= '2026-12-31T16:30:00Z'` の自然流入分のみ（12/29–31 バックフィル消化分を除外）。<br>**期間規則**: **14 日時点 (`2027-01-15 01:30 JST`)** で標本条件を満たせば早期確定可、**30 日時点 (`2027-01-31 01:30 JST`)** で打切り判定 | `P4-02a`（済）＋壁時計 | `[要承認]` | ① 自然流入処理率 `>= 95%`<br>② E1 誤報 **`0 件` かつ `n >= 60`**（95% 片側上限 `< 5%`）<br>③ `article_victims.role` 独立正解率 **`>= 90%`**（`n >= 40`）かつ重大実被害誤降格 `0 件`<br>④ 同標本での `check_record` 違反率 **`< 5.0%`**（※`SUBJECT_HARM_GATE` は撤去済） |
+| **P4-03** | 構造収束 | C8–C12（`dedup`・`alert_dedup`・台帳強い錨・`eventnews` 結合・地図/STIX `role`＋TLP/有効期限）を `article_victims` へ切替・配備 | `P4-02b`, `P4-02c` | `[要承認]` | E4 回帰テスト＋STIX 2.1 スキーマ検証全緑 |
+| **P4-04** | 構造収束 | L2 同一性単一エンジン統合：`dedup`/`eventnews/hourly`/`one_path_live` を既存 **`org_identity_pairs` / `pair_probes_v2`** と単一 `identity_decide`（**既存 `pair_judge_v3.json` をそのまま使用・追加学習なし・`$0` 維持**＋3 値関係分類 `same_incident`/`related_campaign`/`unrelated` 先行固定）へ収束し、`config/models/pair_model.json` を退役（必要時 `dedup I-4` / `event_identity_reading_v3` 合流） | `P4-03`, `P4-01a`, `G-0131-B` | `[要承認]` | O3 誤統合 `<= 5%`・過剰分裂 `<= 10%`、`pair_model.json` 0 参照、ML モデル数 `<= 7` へ前進 |
+| **P4-05** | **段階実行可**<br>*(観測経路外のみ先行)* | フラグ総数 **`<= 58 本`** 達成（段階 PR）：<br>① `final_binary_toggles.txt` 二値死分岐を安全スイッチ ~5 本へ焼却（**※shadow 計測中の経路に触れない独立ロットから着手**）<br>② **名指し不要パラメータ 20 候補から 14 本以上をコード定数へ焼却**: `DEDUP_PAIR_PROBE_QUESTION`, `DEEPDIVE_ML_PREFILTER`, `DETECT_ML_PREFILTER`, `DETECT_ML_UNION`, `EVENTNEWS_ORG_ALIAS_SOURCE`, `GENERATION_INPUT_RECORD`, `GEO_RESCUE_MODE`, `GEO_RESCUE_PROMPT`, `GEO_RESCUE_LEARNED_TIMEOUT_SECONDS`, `GEO_RESCUE_V2_MIN_REMAINING_SECONDS`, `GEO_RESCUE_V2_TIMEOUT_SECONDS`, `IMPORTANCE_TIER_CONSUMERS`, `PAIR_MODEL_CHECK`, `PIR_FOCUS_PROMPT_V6`, `SFT_EVIDENCE_MODELS`, `SFT_TASK_PREFIX_MODELS`, `STANDING_RESERVE`, `SYNTHESIS_GEO_RESERVE`, `TITLE_TRANSLATE_VIA_N`, `OUTPUT_CAP_STRICT_RETRY`<br>③ 実験/一時 `off` 4 本（`EVENTNEWS_CONFLICT_ROWS`［`P0-13a` 移管］・`ACH_COUNT_INVARIANT`・`AXES_LOW_JP_BREACH`・`RELEASE_MANIFEST_FORCE_V1`［V1 不要確認後］）を撤去 | 独立ロットは即時可；完了は全 `G-*` 消化後 | `[要承認]` | `config/runtime_flags.yaml` 合計 **`<= 58 本`**、`test_flag_governance.py`・`test_runtime_flags_registry.py` 全緑 |
+| **P4-06a** | **比較は即時可**<br>*(切替は `P4-02b` 後)* | ① *(即時・読取専用)* `local_kb` 単独 vs 現行 `local_kb + geo_*` フォールバックの座標・国解決同等性比較を実施し、劣化が許容線内であることを確認（同等性ゲート）。<br>② *(`P4-02b` 判定後)* `src/cti/geocoder.py`・`src/kb/store.py`・`src/kb/resolver.py` の `geo_orgs`/`geo_cities`/`geo_admin1` 読取フォールバックを撤去し、`src/ops/monitors/kb_health.py` 監視対象を更新して配備 | 同等性比較合格＋`P4-02b` 判定後 | `[要承認]` | 同等性ゲート合格・旧 3 表への読取クエリ 0 件・全テスト緑 |
+| **P4-06b** | 破壊操作<br>*(6 段階厳守)* | **厳格順序**: ① `src/`・`scripts/`・`tests/`・生 SQL 全参照 0 確認 → ② `src/storage/kb_schema.py` DDL・シード処理撤去 → ③ 本番反映・安定確認 → ④ `pg_dump`＋`scripts/restore_rehearsal.sh` 復元試験 → ⑤ DROP 実行（確定対象: `geo_orgs`/`geo_cities`/`geo_admin1` 3 表＋`kev_rederive_shadow` 1 表＋参照 0 確認済空表 `org_alias_dict` 等）→ ⑥ 旧シャドウ/予測表（`routing_v2_shadow`・`event_pair_shadow`・`f1_selections`・`situation_forecasts` 等）の参照 0 確認分を追加削除 | `P4-06a`（安定確認後）, `P4-01b`, `P4-00a` | `[要承認]` | 復元試験 0 errors・確定削減後 PG **`<= 78 表`**（旧シャドウ追加整理時 **`69〜72 表`**）・`kuebiko`/`readonly` 正常稼働 |
+| **P4-09** | **壁時計待ち** | **CSP 強制化**（旧 Post–North Star Hardening Step B3 Phase 2）：① 意図的違反による違反収集/Console 到達の**陽性確認**を実施 → ② 最終フロントエンド変更後から 7 日間（`2027-01-08〜01-14` 目安）PC/モバイル Safari/Chrome（ローカル・Access 認証・ログアウト・`VisualSelectorPicker`・公開面）で違反 0 件を確認 → ③ `Content-Security-Policy-Report-Only` から `Content-Security-Policy` 強制へ昇格配備（`/api/v1/sources/proxy_page` は独立 sandbox 維持） | 陽性確認＋最終フロント変更後 7 日 | `[要承認]` | 違反 0 件・全画面正常描画・`test_security_middleware.py` 緑 |
+| **P4-08** | **最終締切**<br>*(2027-02-28 以降)* | `#1 ledger_semantic_grounding` の O4 盲検最終判定＋本番稼働/ロールバック手順確認＋North Star 全 KPI 最終確認（O1〜O5、フラグ `<= 58`、PG `<= 78`［拡張 `69〜72`］、ML `5〜7`［`geo_rescue_model.json`/`pair_model.json` 退役後 7 本］、GPU `179〜197h`）＋`open_decisions.md`（`BODY_PURGE_DAYS` 方針含む）全クローズ | `P4-04`, `P4-05`, `P4-06b`, `P4-09`, `G-0228` | `[要承認]` | 全主指標・構造衛生 KPI 達成、`open_decisions.md` 未決 0 件、`/api/v1/health-status` 全緑 |
+
+> **補足衛生（任意・利用者承認制・破壊操作前確認必須）**: `data/cloud-runs`（11GB・稼働中 SFT モデルの学習来歴保全を確認後）および `data/run_history.db.corrupt_1779746466`（54MB・PG 側履歴保全を確認後）の削除は、来歴保全確認のうえ利用者承認後に実施する。
+
+---
+
+## 3. SSoT 役割分担ルール（ドリフト再発防止憲法）
+
+| 文書 / ファイル | 書くもの（唯一の正） | 書かないもの（複製禁止） |
+|---|---|---|
+| **`04_master_worklist_by_phase.md`（本書）** | 現役タスク ID・依存 DAG・完了条件・状態・目標値・期日ゲート表 | フラグの現在本数・個別フラグの細かな判定文言 |
+| **`00_overview.md`** | 不変の設計原則・安全契約・利用者行動導線・開始時基準と目標 | 進捗・現在本数・Step の現況変更 |
+| **`03_detail_phase2_3_4_models_and_convergence.md`** | Phase 2〜4 の技術設計・理由・現行防御策台帳 | 期日・現在本数・進捗 |
+| **`config/runtime_flags.yaml`** | 全フラグの `state`・`decide_by`・`decision`（機械検証対象） | プロジェクト全体の計画経緯 |
+| **`docs/open_decisions.md`** | 利用者の判断待ちと対応タスク ID | 実装作業リスト・詳細な完了報告 |
+| **完了・統合済トラック文書**（`01_detail`, `02_detail`, `post_north_star_hardening/00`, `public_surface_and_flag_convergence_0101/00, 04`） | 冒頭のクローズバナー＋本書への移管リンク | 以後の更新・追記 |
+
+**機械化関門（pre-commit / CI 自動強制）**:
+1. `tests/unit/gates/test_flag_governance.py`: `final` 二値トグル増加禁止ラチェット＋`shadow`/`judging` の `decide_by` 必須・**期限超過 (`< today`) 禁止**＋恒久運用 4 スイッチ以外の `state: off` へ `decide_by` 必須（抜け道封鎖）。
+2. `tests/unit/gates/test_plan_ssot.py`: `config/runtime_flags.yaml` の全非 `final` `decide_by` 日付が本書に載っていることを検証＋クローズ済 5 文書のバナー/移管リンク検証。
+3. `tests/unit/gates/test_md_links.py`: 全追跡 `.md` の相対リンク整合・`file://` 禁止。
+
+---
+
+## 4. 履歴アーカイブ：完了済 Phase 0〜3 タスク実績（トレーサビリティ保存）
+
+| Phase | ID | 状態 | コミット / 記録 | 残件移管先 |
 |---|---|---|---|---|
-| **P4-00** | **【期日独立】`2027-01-31` 満了旗 19 本（M13 content gates 等）の一括判定＆適用**（Phase 3 進捗を待たず期日到来時に独立実行） | P0-DEPLOY | `[要承認]` | `scripts/flag_decision_report.py --due 2027-01-31` 判定・`changelog_flags.md` 更新 |
-| **P4-02a** | C1〜C7（速報・重要度・国・件数・重要インフラ盤）の `article_victims` shadow 切替を実装・**配備** | P3-06 | `[要承認]` | shadow 比較ログ稼働確認 |
-| **P4-02b** | 30 日 shadow 実証（E1 誤報 `0 件`）後、C1〜C7 を `article_victims` へ昇格＆`SUBJECT_HARM_GATE` 10 項目削除卒業・配備 | P4-02a＋30 日 | `[要承認]` | E1〜E2 回帰テスト全緑・`fill_rate_audit` 正常 |
-| **P4-03** | C8〜C12（dedup・alert_dedup・台帳強い錨・eventnews 結合・地図/STIX `role`＋TLP/有効期限）を `article_victims` へ切替・配備 | P4-02b | `[要承認]` | E4 回帰テスト＋STIX 2.1 スキーマ検証緑 |
-| **P4-04** | L2 同一性単一エンジン統合（`dedup`/`eventnews/hourly`/`one_path_live` の `identity_decide`＋`event_pair_cache` 収束・`pair_model.json` 退役・必要時 `dedup I-4`/`reading_v3` 合流）＆配備 | P4-03 | `[要承認]` | O3 誤統合 `<=5%`・過剰分裂 `<=10%`・`pair_model.json` 0 参照 |
-| **P4-05** | 残余 `final` 二値死分岐 ~41 本の 10 項目削除（`final_binary_toggles.txt` を安全スイッチ ~5 本へ縮減）＋不要パラメータ ~20–25 本削減 | P3-06, P4-00 | `[要承認]` | `runtime_flags.yaml` 合計 **`<= 58 本`**、`test_flag_governance.py` 緑 |
-| **P4-06a** | `geo_orgs`/`geo_cities`/`geo_admin1` の全読取箇所を `local_kb` へ切替・**配備＋稼働確認** | P4-03 | `[要承認]` | 旧 3 表へのクエリ 0 件・全テスト緑 |
-| **P4-06b** | `P4-06a` 稼働確認＋`pg_dump` 後、旧 `geo_*` 3 表＋廃止シャドウ/空表 10〜12 表を削除 | P4-06a | `[要承認]` | PG テーブル数 **`69〜72 表`** 達成、`kuebiko` 正常 |
-| **P4-07** | UI 週次 15 分レポート導線（`週次総括` ⇄ `週次深掘り`）＋脅威マップ/脅威状況の **戦域別 ±14 日並列相関パネル（`EVENT_TS_EXPR` 錨・90 日週平均＆実カバー日数併記・因果断定禁止明記）** 実装・配備 | P3-06 | `[要承認]` | `cd frontend && npx tsc --noEmit && npx vitest run` 緑 |
-| **P4-08** | `#1 ledger_semantic_grounding` の Phase 3 後 2 週 O4 盲検に基づく最終採否判定・`open_decisions.md` クローズ・最終確認 | P4-04..P4-07 | `[要承認]` | O1〜O5 全主指標＋全副指標（フラグ `<=58`・表 `69〜72`・ML `5〜7`・GPU `179〜197h`）達成確認 |
+| Phase 0 | `P0-01`..`P0-12`, `P0-13b`..`P0-DEPLOY` | 完了 | `15469c8c`, `46a08e3e`, `e3e0393e` | — |
+| Phase 0 | `P0-13a` | **条件付き完了** | `e3e0393e` | `EVENTNEWS_CONFLICT_ROWS` → **`P4-05`** |
+| Phase 1 | `P1-01`..`P1-09`, `P1-12a`, `P1-13`..`P1-18`, `P1-DEPLOY-A/B/C` | 完了 | `5edb9949`..`8fcb554a` | `P1-02` 未使用 cache 2 表 → **`P4-00a`** 撤去 |
+| Phase 1 | `P1-10` | **条件付き完了** | `ccf9fb19`（4 旗確定済） | `vuln_notability` P1 (`kev_rederive_shadow`) → **`P4-01b`** |
+| Phase 1 | `P1-11` | **条件付き完了** | `48c33d75`（`qc`/`qd` 修正済） | 旧 `geo_rescue_model.json` 退役 → **`G-0228`** |
+| Phase 1 | `P1-12b` | **条件付き完了** | `f5e809cb`（60 記事監査実施・fail-closed 維持分岐） | `local_kb` 0/11 & `check_record` 5.0% → **`P4-02c`** |
+| Phase 2 | `P2-01`..`P2-04`, `P2-GATE` | 完了 | `f9782bff`, `6181e36c`, `f13b864c`, `4e6a0915` | 案 1（`$0` 現行 SFT 維持）確定 |
+| Phase 3 | `P3-01`, `P3-02` | 完了 | `a6dfc4f7`, `b9912a14` | — |
+| Phase 3 | `P3-03`..`P3-07` | **N/A（凍結）** | `P2-GATE` 案 1 承認 (2026-12-31) | 次期モデル更新時のみ再検討 |
+| Phase 4 | `P4-02a`, `P4-07` | 完了 | `b9912a14`, `c902da29` | 後続 `P4-02b` は §2.2 にて追跡 |

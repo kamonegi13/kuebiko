@@ -1,5 +1,6 @@
 # Phase 0 詳細設計：定義固定・遡及基準値測定・無リスク衛生一掃（`$0`・GPU 0）
 
+> **[クローズ / 統合済 — 2027-01-01]**: Phase 0 の実施は完了（`P0-13a` の `EVENTNEWS_CONFLICT_ROWS` 残件は `P4-05` へ移管）。本書は設計記録として保持し、以後の現役タスク・期日管理は唯一の統合マスター計画 [04_master_worklist_by_phase.md](04_master_worklist_by_phase.md) を参照する。
 > **上位文書**: [00_overview.md](00_overview.md)（v4・Opus Go 確定）
 > **目的**: 一切の本番挙動変更（翻訳停止・`event_news` 変更・モデル切替）に入る前に、① レーン/戦域/KPI 判定規則の定義固定、② 過去 30 日一括遡及による O1〜O5 ベースライン確定、③ 副作用ゼロの運用負債一掃（`job_schedules`・孤立 PG backup 30 表・Ollama/Disk・期限超過旗・陳腐化 `open_decisions`）を完了する。
 > **不変制約**: RunPod 課金 `$0`、本番 `kuebiko` 無停止、破壊操作はすべて dry-run 提示 → 利用者明示承認後に実行。

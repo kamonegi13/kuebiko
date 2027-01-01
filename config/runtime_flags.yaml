@@ -29,8 +29,8 @@ flags:
   prod_expected: '0'
   values: 0|shadow
   state: 'off'
-  decide_by: null
-  decision: 影の記録のみ (出力不変)。shadow に上げるかは利用者判断。教師の関門は同じ純関数を呼ぶ
+  decide_by: '2027-01-31'
+  decision: 影の記録のみ (出力不変)。P4-05 初回ロットで撤去または shadow 開始を確定する
   doc: docs/design/s27_upstream_first_plan_1217.md §3
 - name: ALERT_DEMOTION_V2
   code_default: shadow
@@ -39,9 +39,9 @@ flags:
   state: shadow
   decide_by: '2027-01-31'
   evidence_source: shadow_event:alert_demotion_v2_shadow
-  judge_cmd: 'manual: docs/design/post_north_star_hardening/00_necessity_and_design.md §3 Step A4'
-  decision: 7日間 shadow 運用で #alert/#japan_watch 降格候補を目視監査し、誤降格ゼロを確認後に 1 へ昇格
-  doc: docs/design/post_north_star_hardening/00_necessity_and_design.md §3 Step A4
+  judge_cmd: 'manual: docs/design/north_star_master/04_master_worklist_by_phase.md G-0108 / G-0131-C'
+  decision: 2027-01-08 中間確認で早期確定可 (標本不足時は 01-31 まで継続)。昇格条件 = 重大実被害の誤降格 0 件 + E1 誤報抑止 + article_victims.role 独立正解率 >=90%
+  doc: docs/design/north_star_master/03_detail_phase2_3_4_models_and_convergence.md §3.1
 - name: ARTICLE_CONCURRENCY
   code_default: '1'
   prod_expected: '1'
@@ -73,9 +73,8 @@ flags:
   prod_expected: '0'
   values: 0|shadow|1
   state: 'off'
-  decide_by: null
-  decision: §E の結果 (2026-11-28) で線 1・2 は合格、線 3 は 7/10 で不合格。誤りの型 2 つ (委託先全体の件数、小規模の不備への provider_org_count)
-    を直した後に §E を再測定してから再開を判断
+  decide_by: '2027-01-31'
+  decision: §E (2026-11-28) で線 3 不合格のまま停止中。P4-05 初回ロットで撤去または article_victims 移行後の再測定要否を確定する
   doc: docs/replay_prereg/delivery_audit_fixes_1128.md §E
 - name: BODY_PURGE_DAYS
   code_default: '0'
@@ -260,9 +259,8 @@ flags:
   prod_expected: '0'
   values: 0|1
   state: 'off'
-  decide_by: null
-  decision: 12-27 新設。0 = 相違欄の conflict の行を関門で落とす (既定、EVENTNEWS_SPLIT_DISCREPANCY=1 の経路だけ)。ローカルの提案役・検証役が精度の線に届かず、検出は次のモデルで測り直すまで出さない。1
-    = 従来どおり残す
+  decide_by: '2027-01-31'
+  decision: 12-27 新設 (既定 0 = conflict 行を関門で落とす)。P4-05 初回ロットで分岐ごと 10 項目削除する (P0-13a 移管)
   doc: docs/design/discrepancy_check_redesign_1226.md
   requires:
   - EVENTNEWS_SPLIT_DISCREPANCY=1
@@ -820,8 +818,8 @@ flags:
   decide_by: '2027-01-31'
   evidence_source: shadow_event:content_gate_hit
   judge_cmd: uv run python scripts/read_content_gate_hits.py --check ledger_identifier
-  decision: 当たり 20 件か 30 日で判定。線は docs/design/coherence_1227 の M13 (AN-13 G7)
-  doc: docs/design/coherence_1227/02_detail/analysis.md
+  decision: 第 2 波 (2027-01-01 d113d518) 以降の一次テキスト 3 層接地標本のみで判定 (変更前標本は除外)。2027-01-08 中間確認で早期確定可 (n>=30 かつ unverifiable<10% かつ誤検知許容内、連続 hold は #ops 発報)。標本不足時は 01-31 打切り
+  doc: docs/design/north_star_master/03_detail_phase2_3_4_models_and_convergence.md §3.4
 - name: LEDGER_REASSESS_HOURLY
   code_default: '1'
   prod_expected: '1'
@@ -1059,8 +1057,8 @@ flags:
   prod_expected: '0'
   values: 0|1
   state: 'off'
-  decide_by: null
-  decision: 'WF-3-00c: release_manifest の最上位緊急キルスイッチ（1 で強制的に v1 manifest へフォールバック。WF-3-10a1 の v1 退役時に撤去）'
+  decide_by: '2027-01-31'
+  decision: 'WF-3-00c: release_manifest の最上位緊急キルスイッチ。V1 経路不要を確認の上 P4-05 で撤去する'
   doc: docs/design/workflow_prompt_optimization/02b_scope_matrix_and_system_interfaces.md
 - name: RUN_LOGS_RETENTION_DAYS
   code_default: '30'

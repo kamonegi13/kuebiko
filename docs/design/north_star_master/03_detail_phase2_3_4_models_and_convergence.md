@@ -1,7 +1,7 @@
 # Phase 2・3・4 詳細設計：ML 疎結合化・ステップ別 SFT 公平判定・骨格収束
 
-> **上位文書**: [00_overview.md](00_overview.md)（v4・Opus Go 確定）
-> **前提**: Phase 1 の全 9 安全契約・L0/L1/L2 基盤・レーン A/B 実装の完了。
+> **上位文書**: [00_overview.md](00_overview.md)（v4・Opus Go 確定） / **唯一の現役タスク・期日 SSoT**: [04_master_worklist_by_phase.md](04_master_worklist_by_phase.md)
+> **位置づけ**: 本書は Phase 2〜4 の**設計仕様と理由**を保持する（進捗・期日・現在本数の SSoT は `04_master_worklist_by_phase.md` および `config/runtime_flags.yaml`）。
 > **核心原則**: Phase 2（`$0`）で **ML の 75h 鎖解体** と **非 SFT `gemma4:26b` vs 現行 SFT のステップ別公平対決** を完了してから、初めて Phase 3 の RunPod 課金有無と対象枠を決定する。
 
 ---
@@ -112,28 +112,26 @@ SFT 更新（P3-A）・非 SFT 切替（P3-B）の **双方に完全に同一の
    - 波 2（同一性・台帳・STIX）: C8 (`dedup` 主題行照合)・C9 (`alert_dedup`)・C10 (`assessment` 強い錨)・C11 (`eventnews` 結合)・C12 (`geocoder` / STIX relationship を `role` から生成＋TLP/有効期限付与)。
 
 ### 3.2 P4-2：L2 同一性単一エンジン統合
-- 入口 `dedup`・毎時 `eventnews/hourly.py`・事象統合 `one_path_live` がすべて `event_pair_cache` と単一 `identity_decide`（`pair_judge_v3.json`＋L1 `role="subject"` 正規化組織 ID 錨、CVE は候補のみ）を共有する構造へ収束。
+- 入口 `dedup`・毎時 `eventnews/hourly.py`・事象統合 `one_path_live` がすべて既存 **`org_identity_pairs` / `pair_probes_v2`**（未使用の `org_identity_cache` / `event_pair_cache` は二重管理回避のため YAGNI 廃止）と単一 `identity_decide`（**既存 `pair_judge_v3.json`［追加学習なし・`$0` 維持］**＋L1 `role="subject"` 正規化組織 ID 錨、CVE は候補のみ）を共有する構造へ収束。
 - 用途別閾値（重複通知抑止＝高適合 / 事象統合＝バランス）を維持。
 - `config/models/pair_model.json` の呼出元をゼロ化して退役。
 - Phase 0-① O3 監査結果に応じ、`dedup I-4` と `event_identity_reading_v3`（誤群化率 `>5%` だった場合のみ）を本統合へ合流。
 - **3 値関係分類の先行定義 (2027-01-01 追記)**: 旧 `EVENTNEWS_ISOLATED_MEMBER` 撤去を受け、`P4-04` 単一エンジン統合前に事象ペア関係を **`same_incident` (同一事象・統合対象) / `related_campaign` (関連キャンペーン・リンクのみ) / `unrelated` (無関係)** の 3 値分類で設計固定する。
 
+### 3.3 P4-3：残余引き算の完遂（North Star 副指標の最終達成）
+1. **残余 `final` 二値死分岐の焼却（`final_binary_toggles.txt` → 安全スイッチ ~5 本）** ＋ 名指し不要パラメータ削減（14 本以上）＋ 実験 `off` 旗整理 ＋ 期日到来旗（SSoT: `config/runtime_flags.yaml`）の段階判定（採用・不採用ともに同 PR で分岐撤去） → **実行時フラグ `<= 58 本`** 達成。
+2. **旧知識テーブル `geo_orgs` / `geo_cities` / `geo_admin1` の `local_kb` 吸収**: 読み取り専用の同等性ゲート合格・`P4-02b` 判定後に全読取箇所を `kb_entities` / `kb_aliases` へ切替・`kb_health.py` 更新 → DDL/シード撤去・安定確認・`pg_dump`＋復元試験後に旧 `geo_*` 3 表＋参照 0 確認済の空/旧シャドウ表を削除 → **PG テーブル現実目標 `<= 78 表`（旧シャドウ追加整理時 `69〜72 表`）** 達成。
+3. **UI 週次 15 分導線 & 海外軍事×CTI 並列ビュー完遂**（`c902da29` 実装済）および **CSP 強制化 (`P4-09`)**。
+4. **`#1 ledger_semantic_grounding` の最終採否判定**: Phase 4 収束後の O4 盲検結果を見て不要ならクローズ、必要なら独立案件化。
+
 ### 3.4 課題 × 現行本番防御策 台帳 (2027-01-01 同期)
 
 | 課題クラス | 稼働中防御策 (Active) | 移行期・次段防御策 (Shadow / Planned) |
 |---|---|---|
-| **E1 日本 `#alert` 誤報** | `triage` ルーブリック + `law_enforcement_gate` + `denied_body_grounding` | `ALERT_DEMOTION_V2` (shadow → `01-08` 判定、標本不足時延長) + `DENIED_DETERMINISTIC_FILL` (`01-17`) |
+| **E1 日本 `#alert` 誤報** | `triage` ルーブリック + `law_enforcement_gate` + `denied_body_grounding` | `ALERT_DEMOTION_V2` (shadow → `01-08` 中間確認 / `01-31` 打切り) + `DENIED_DETERMINISTIC_FILL` (`01-17`) |
 | **事象時刻 年欠落** | `resolve_missing_year_event_date` + `apply_source_rule_event_date` + `EVENT_TS_EXPR` | なし (抽出時決定論で完結) |
-| **台帳 捏造識別子** | `CLAIM_SUPPORT_PROBE` + `excerpt_is_supported` | `LEDGER_IDENTIFIER_CHECK` (一次テキスト 3 層接地、第 2 波後 7 日観測 + `n>=30` で昇格判定) |
-| **台帳 弱規則ノイズ・押し出し** | `dormant` 弱割当禁止 + `assigned_article_ids` 再評価復帰 + 強優先読み出し + 弱→強昇格 + `build_estimate_stateful` `_apply_assign_gate` + `StrongAnchorRun` + `weak_at` | `active` 99 件の弱規則延命問題は事前点検後に別判断 |
-| **EventNews 異事象混入** | `pair_judge_v3` + `eventnews_merge_undo` + `v8_gate` | `P4-04` 3 値関係分類 |
+| **台帳 捏造識別子** | `CLAIM_SUPPORT_PROBE` + `excerpt_is_supported` | `LEDGER_IDENTIFIER_CHECK` (一次テキスト 3 層接地、第 2 波以降標本のみで `01-08` 中間確認 / `01-31` 打切り) |
+| **台帳 弱規則ノイズ・押し出し** | `dormant` 弱割当禁止 + `assigned_article_ids` 再評価復帰 + 強優先読み出し + 弱→強昇格 + `build_estimate_stateful` `_apply_assign_gate` + `StrongAnchorRun` + `weak_at` | `P4-01a`: `active` 99 件の弱規則延命問題は事前点検後に処置確定 |
+| **EventNews 異事象混入** | `pair_judge_v3` + `eventnews_merge_undo` + `v8_gate` | `P4-04`: 3 値関係分類 (`same_incident` / `related_campaign` / `unrelated`) |
 | **EventNews 暫定値更新** | `EVENTNEWS_COUNT_SUPERSEDE` + `v8_gate` | なし (生成後書換えを廃止) |
 | **翻訳エコー誤弾き** | `is_tag_line` 常時統合 + `retainable_head_kind` + `TRANSLATE_FIDELITY_GATE=ident` | なし |
-
-### 3.3 P4-3：残余引き算の完遂（North Star 副指標の最終達成）
-1. **残余 `final` 二値死分岐 ~41 本の焼却** ＋ Phase 0 で特定した不要パラメータ ~20–25 本の整理 ＋ `2027-01-31` 観察満了旗 19 本（M13 content gates 等）の一括判定 → **実行時フラグ `<= 58 本`** 達成。
-2. **旧知識テーブル `geo_orgs` / `geo_cities` / `geo_admin1` の `local_kb` 吸収**: 全読取箇所を `kb_entities` / `kb_aliases` へ切替・テスト確認後、旧 3 表＋廃止済シャドウ/空表 10〜12 表を削除 → **PG テーブル `69〜72 表`** 達成。
-3. **UI 週次 15 分導線 & 海外軍事×CTI 並列ビュー完遂**:
-   - `週次総括（マクロ）` ⇄ `週次深掘り（ミクロ）` の相互ナビ/タブ統合。
-   - 脅威マップ・脅威状況への **戦域別 ±14 日並列相関パネル（`EVENT_TS_EXPR` 錨・90 日週平均ベースライン＆実カバー日数併記・因果断定禁止明記）** 実装。
-4. **`#1 ledger_semantic_grounding` の最終採否判定**: Phase 3 完了後 2 週間の O4 盲検結果を見て不要ならクローズ、必要なら独立案件化。

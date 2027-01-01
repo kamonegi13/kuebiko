@@ -1,7 +1,7 @@
 # kuebiko「あるべき姿」概要設計 v4（完全統合・Opus 検証確定版）
 
-> **位置づけ**: 本書は、単独運用の日本の CTI 担当者のためのインテリジェンス・システム `kuebiko` の **本質的な「あるべき姿（North Star）」** を、全稼働資産（28 パッケージ・38 ジョブ・18 画面・6 情報源・3 アクセス階層・8 LaunchAgent・36 LLM ステップ・11 ML・111 PG テーブル・192 旗）の完全棚卸しと、**必要性×可能性の引き算評価・利用者行動導線（User Journey）・PIR/情報源ライフサイクル・多言語/時刻錨・障害時縮退/長期保持・過去課題 100% トレーサビリティ** まで含めて統合定義する最上位概要設計書である。
-> **作成日**: 2026-12-31
+> **位置づけ**: 本書は、単独運用の日本の CTI 担当者のためのインテリジェンス・システム `kuebiko` の **本質的な「あるべき姿（North Star）」** を、不変の設計原則・安全契約・利用者行動導線・過去課題トレーサビリティとして定義する最上位概要設計書である（開始時 2026-12-31 基準棚卸し: 28 パッケージ・38 ジョブ・18 画面・6 情報源・3 アクセス階層・8 LaunchAgent・36 LLM ステップ・11 ML・111 PG テーブル・192 旗）。
+> **作成日**: 2026-12-31（**進捗・現在本数・期日管理の唯一の現役 SSoT は [04_master_worklist_by_phase.md](04_master_worklist_by_phase.md) および `config/runtime_flags.yaml`**）
 
 ---
 
@@ -92,9 +92,10 @@
 | **O4** | **台帳・週次俯瞰・軍事×CTI 並列** | ① 根拠外断定・無根拠因果・創作固有名詞 `0%` / ② PIR・戦域変化反映率 `>=95%` | ① `pattern_gates`/`overall_gates`＋週次盲検 / ② 有効 PIR・固定戦域語彙に対する反映率 |
 | **O5** | **随時調査・閲覧・STIX** | ① オンデマンド翻訳 P95 `<=25s` / ② 対話 P95 `<=20s`・JSON 破損 `0%` / ③ 別名・履歴・戦域再現 `>=95%` / ④ IOC 誤抽出 `<=3%`・TLP/有効期限 `100%` | ①② API P95 ログ / ③ 固定テスト `n>=30` / ④ 抽出標本 `n>=50`＋STIX 自動検査 |
 
-### 副指標（構造衛生 KPI：§6 にて完全整合）
-- **常設実行時フラグ**: `192 本` → **`<= 58 本`** / **PG 表**: `111 表` → **`69〜72 表`** / **ML モデル**: `11 本` → **`5〜7 本`**（S 疎結合）
-- **月間 GPU**: `248.4 h/30d` → **`179〜197 h/30d`（-21〜-28%）**（低 S/N フィード間引き＋差分 Spotlight でさらなる余地あり）＋ `hourly-upkeep` 順序変更によるピーク帯競合解消
+### 副指標（構造衛生 KPI：開始時基準 → 目標）
+- **常設実行時フラグ**: 開始時 `192 本` → **`<= 58 本`** / **PG 表**: 開始時 `111 表` → 現実目標 **`<= 78 表`**（旧シャドウ表追加整理時 `69〜72 表`） / **ML モデル**: 開始時 `11 本` → **`5〜7 本`**（S 疎結合）
+- **月間 GPU**: 開始時 `248.4 h/30d` → **`179〜197 h/30d`（-21〜-28%）**（低 S/N フィード間引き＋差分 Spotlight でさらなる余地あり）＋ `hourly-upkeep` 順序変更によるピーク帯競合解消
+- *(※現在値と進捗の SSoT は `config/runtime_flags.yaml`・実 DB および [04_master_worklist_by_phase.md](04_master_worklist_by_phase.md)。本書では開始時基準値と目標値のみ保持する。)*
 
 ---
 
@@ -125,7 +126,7 @@
 |---|---:|---:|---|
 | **A. 即時廃止 / 整理** | **2** | `0.4h` | `dedup_cluster_judge` (0.39h), `embed` (caller 0) → 即退役 |
 | **B. 需要駆動・オンデマンド転換** | **2** | `99.5h` | `article_translate` (43.86h: 全文バックログ 43.76h + 見出し 0.10h → **-33〜39h**), `event_news` (55.61h → 盲検後 **-20〜25h**) |
-| **C. 非 SFT（実証 6 / 暫定 7）** | **13** | `36.0h` | 実証 6 (`assistant_chat`, `pir_compile`, `precise_search`, `selector_proposal` [現在 `claudecode:haiku` のため Ollama 0h], `assign_evidence_judge`, `org_identity_judge`) / 暫定 7 (`pair_judge` 18.30h, `geo_rescue_judge`, `thin_body_judge`, `pir_focus_claim_judge`, `claim_support_judge`, `subject_harm_judge`, `actor_sync`) ＋全プローブ 17.73h → キャッシュ永続化 (**-10〜15h**) |
+| **C. 非 SFT（実証 6 / 暫定 7）** | **13** | `36.0h` | 実証 6 (`assistant_chat`, `pir_compile`, `precise_search`, `selector_proposal` [現在 `claudecode:haiku` のため Ollama 0h], `assign_evidence_judge`, `org_identity_judge`) / 開始時暫定 7 (`pair_judge` 18.30h, `geo_rescue_judge`, `thin_body_judge`, `claim_support_judge`, `actor_sync` + *2027-01-01 撤去済 2 本: `pir_focus_claim_judge`, `subject_harm_judge`*) ＋全プローブ 17.73h → 永続化・整理 (**-10〜15h**) |
 | **D. N 枠 SFT（実証 1 / 暫定 5）** | **6** | `8.7h` | 実証 1 (`digest_deep_dive` 0.21h, 6–0) / 暫定 5 (`digest_deep_dive_select`, `pir_spotlight` [7.16h・20 本有効→差分再生成化], `synthesis_narrative`, `discrepancy_check`, `pir_daily_focus`) → Phase 2 本標本比較 |
 | **E. S 枠＋軍事地政学（Phase 2 対決）** | **10** | `89.5h` | `article_summary` (39.13h), `triage` (22.30h), `triage_geo_rescue` (11.27h・レーン A3 維持), `judgment_classify` (9.52h), `severity_axes` (3.96h), `ioc_llm_verify` (1.88h), `event_kind` (0.79h), `pir_llm_judge` (0.63h), `detect_claim_write` (0.01h), `victim_record` (0h → **+10〜12h 増**) |
 | **F. 推論・台帳分析（Phase 2 対決）** | **3** | `14.2h` | `synthesis_analysis` (10.05h), `ledger_ach_aux` (3.65h), `synthesis_detect` (0.46h) |
@@ -143,7 +144,7 @@
 2. **Phase 1（安全契約・L0/L1/L2・レーン A/B 実装、`$0`）**: ① `pair_judge_v3` 診断→失効キャッシュ→`v2`・`assign_model_probe`・`dedup_cluster_judge`・`embed` 退役（ベースライン確定後）→ ② 9 安全契約（全自由文/Grok fail-closed 先行有効化＋即時パージ・`claimed_only` `#alert` 禁止・訂正伝播・3 系統見逃し＆PIR/ソース S/N モニター統合・縮退契約・注入回帰テスト）→ ③ `v2_compiler`＋Compact Slot 4＋`s27_structural_gates` 4 旗＋`geo_rescue` `qc`/`qd` 是正（`geo_rescue_model.json` 非使用確認後退役）→ ④ `victim_record`×`local_kb` 監査（合格後公開面 `confirmed` 解除）＋戦域属性実装＆過去分付与＋レーン判定器＆Morning Triage View 実装 → ⑤（④後・切戻し付）翻訳オンデマンド化＋`hourly-upkeep` 順序変更＋`pir-spotlight` 差分再生成化 → ⑥（④＋盲検後・切戻し付）`event_news` 5 条件差分更新化 → ⑦（④後）チャット 2 ツール（アクター近傍＋戦域並列照会）＆主要 `final` 死分岐 ~35 本焼却。
 3. **Phase 2（ML 疎結合化 & ステップ別 SFT 公平対決、`$0`）**: ① 75h 内訳実測＋ML 特徴量抜きアブレーション → ② 同条件・事前固定非劣性幅・VRAM 切替遅延込みでステップ別 `gemma4:26b` vs 現行 SFT 対決。
 4. **Phase 3（ステップ別モデル更新・P3A/P3B 双方 48–72h Canary）**: 優位立証枠のみ SFT（N 枠 `n22`＋アクター履歴＋DPO、S 枠は立証時のみ `s28`）、同等以上枠は非 SFT `gemma4:26b` へ切替。
-5. **Phase 4（骨格収束）**: `article_victims` C1〜C12 残余接続（単独実証後 `SUBJECT_HARM_GATE` 卒業）・L2 単一エンジン統合（`pair_model.json` 退役含む）・残余 `final` 死分岐 ~41 本焼却（`<=58` 旗）・`geo_*` → `local_kb` 吸収・週次レポート 15 分導線＆軍事×CTI 並列ビュー完遂。
+5. **Phase 4（骨格収束 — 現役タスク管理は [04_master_worklist_by_phase.md](04_master_worklist_by_phase.md) が SSoT）**: `article_victims` C1〜C12 段階接続（旧 `SUBJECT_HARM_GATE` は 2027-01-01 に先行撤去済、後継は `ALERT_DEMOTION_V2`）・L2 単一エンジン統合（既存 `org_identity_pairs`/`pair_probes_v2`＋既存 `pair_judge_v3.json`・`pair_model.json` 退役含む）・残余 `final` 死分岐＋不要パラメータ焼却（`<=58` 旗）・`geo_*` 同等性確認後 `local_kb` 吸収・CSP 強制化・週次レポート 15 分導線＆軍事×CTI 並列ビュー完遂。
 
 ---
 
@@ -157,7 +158,7 @@
 | `cti` (108) | IOC・アクター・MITRE・Diamond・`victim_record`・`importance_v2`・`ci_posture`・`vuln_notability`・STIX・routing・翻訳 | L1 中核（`victim_record`×`local_kb` 統合、`s27_structural_gates` 4 旗評価、レーン A/B 判定・STIX/IOC 品質計測） |
 | `pir` (11) | PIR/SIR 定義・compile・評価・LLM 判定 | レーン B 中核（月次 S/N・重複・陳腐化ライフサイクル管理＋再評価トリガ） |
 | `prompts` (15) | プロンプト合成・`v2_compiler`・`release_manifest` | L0 単一プロンプト基盤（48-spec `{{}}` 0 漏れ＋Compact Slot 4） |
-| `semantic_gates` (7) / `content_gates` (9) | 意味関門・内容関門 | L1/L3 安全網（`SUBJECT_HARM_GATE` 実証まで維持、期限到来旗を判定整理） |
+| `semantic_gates` (7) / `content_gates` (9) | 意味関門・内容関門 | L1/L3 安全網（旧 `SUBJECT_HARM_GATE` は 2027-01-01 撤去済、期限到来旗を判定整理） |
 | `eventnews` (67) | 事象群化・統合・`one_path`・`discrepancy_check`・分割/取消 | L2/O3 中核（`pair_judge_v3` 永続化→L2 統合、5 条件差分更新、訂正伝播） |
 | `assessment` (53) | 情勢台帳・ACH・常設 `standing`・割当・新規開設 | L2③/O4 中核（訂正伝播 `stale` 連動、常設対称反証維持） |
 | `synthesis` (35) | 状況総括・横断パターン・`pattern_gates`・`chronology` | O4 マクロ中核（`VerifiedGraphEdge` 二値区別＋軍事×CTI 並列相関、因果断定禁止） |
@@ -192,7 +193,7 @@
 
 | 過去の未解決課題（出典） | 本設計での解決先 / 確定処置 | 完了 Phase |
 |---|---|---|
-| **E1/E2** 委託先混入・件数取り違え / **#5,#13** `structure_redesign_1212`・`per_org_record` v5 | `victim_record` v5.1 × `local_kb` 十分性監査 → 公開面接続前倒し＋C1〜C12 段階接続（単独実証まで `SUBJECT_HARM_GATE` 維持） | Phase 1-④ → Phase 4 |
+| **E1/E2** 委託先混入・件数取り違え / **#5,#13** `structure_redesign_1212`・`per_org_record` v5 | `victim_record` v5.1 × `local_kb` 監査 → 本番毎時稼働・公開面 fail-closed 接続済＋C1〜C12 段階接続（旧 `SUBJECT_HARM_GATE` は 2027-01-01 先行撤去、後継は `ALERT_DEMOTION_V2`） | Phase 1-④ → Phase 4 |
 | **E3** 地政学の言及国 47% 混入 | L1 既存出力・既存表列へ主題国・戦域属性を実装＋過去分付与 | Phase 1-④ |
 | **E4** 同一性 4 系統分散 / **#11** `dedup I-4` / **#3** `event_identity_reading_v3` / **#16** `field_embed_candidates` | `pair_judge_v3` 診断→失効キー付キャッシュ永続化（Phase 1）＋ O3 誤統合/分裂 `n=60` 監査で `reading_v3`/`field_embed` 採否確定 → L2 単一統合＋`I-4` 合流（Phase 4） | Phase 0-① → Phase 1-① → Phase 4 |
 | **E5** 生成の主体取り違え・創作固有名詞 | L1 所有者一本化＋`v2_compiler`＋`pattern_gates` 維持＋`n22` DPO（Phase 2/3） | Phase 1-③ → Phase 3 |

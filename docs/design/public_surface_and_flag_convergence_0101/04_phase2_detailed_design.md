@@ -1,5 +1,7 @@
 # Phase 2 収束・構造是正 詳細設計書 v2.1 (5 コミット + 段階デプロイ実装仕様)
 
+> **[クローズ / 統合済 — 2027-01-01]**: 本設計書の 5 コミット＋2 波段階デプロイ（`77082875`..`d113d518`）およびライブ DB 2 件修復はすべて完了済。以降の本番追跡（`ALERT_DEMOTION_V2`・`LEDGER_IDENTIFIER_CHECK`・`HEALTH_FINDINGS`・`DENIED_DETERMINISTIC_FILL`・M14 `active` 99 件）は唯一の統合マスター計画 [04_master_worklist_by_phase.md](../north_star_master/04_master_worklist_by_phase.md) へ移管済。本書は実装記録として凍結する。
+
 - **作成日**: 2027-01-01 (v1 → v2: M1〜M15 反映 / v2 → v2.1: Opus 再監査 R1〜R4・S1〜S7 全件反映済)
 - **対象ブランチ**: `main` (直前コミット: `a6e8bbe0` PR-3a `PIR_FOCUS_CLAIM_GATE` 10 項目撤去)
 - **根拠文書**:

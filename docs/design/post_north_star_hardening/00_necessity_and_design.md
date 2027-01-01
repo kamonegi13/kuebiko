@@ -1,5 +1,6 @@
 # Post–North Star 必要性評価・統合設計書 v3.1（実コード突合＋Opus 2 段階監査反映・最終確定版）
 
+> **[クローズ / 統合済 — 2027-01-01]**: `H7`/`B1`/`B2a`/`B2b`/`B3 Phase 1`/`B4`/`A1..A4`/`C`/`R1..R5` はすべて本番反映済（`39e307bd`..`a12bf704`）。唯一の残件である **Step B3 Phase 2（CSP 強制切替）** は唯一の統合マスター計画 [04_master_worklist_by_phase.md](../north_star_master/04_master_worklist_by_phase.md)（`P4-09`）へ移管済。以後の更新は行わない。
 > **作成日**: 2026-12-31（`HEAD = a0f414e6`、GitHub Actions CI `52976295550` 全緑確認済）
 > **監査履歴**:
 > 1. 実コード 2 系統突合監査（Track 1 / Track 2〜4 全対象ファイル行単位検証）
