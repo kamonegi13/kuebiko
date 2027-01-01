@@ -233,7 +233,6 @@ def test_allowlist_is_the_recalibrated_production_steps() -> None:
         Step.GEO_RESCUE_JUDGE.value,
         Step.THIN_BODY_JUDGE.value,
         Step.ORG_IDENTITY_JUDGE.value,
-        Step.SUBJECT_HARM_JUDGE.value,
         Step.CLAIM_SUPPORT_JUDGE.value,
     } == GEMMA4_FORMAT_STEPS
 

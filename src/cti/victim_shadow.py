@@ -5,7 +5,7 @@
   現行レガシー経路の出力と shadow 比較して構造化ログ (``article_victims_c1_c7_shadow``) に記録する。
 - **独立安全網卒業条件**: C1 が ``article_victims`` 単独で直近 30 日の E1 型事案
   (委託先・顧客のみの言及で主題被害者なし) を誤報 0 件で止められることを実証した後にのみ、
-  ``P4-02b`` で ``SUBJECT_HARM_GATE`` を 10 項目削除で卒業する。
+  ``P4-02b`` 相当の旧主題被害関門は 2027-01-01 に不採用撤去済。
 """
 
 from __future__ import annotations

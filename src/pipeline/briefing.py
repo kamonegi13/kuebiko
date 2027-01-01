@@ -4,21 +4,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import jinja2
 
 from src.content_gates.article_fields import (
-    SPEC_EVENT_WEEKDAY,
     SPEC_OMISSION_REMARK,
     SPEC_TITLE_LOOP,
     check_omission_remarks,
-    event_weekday_hits,
     fallback_looped_title,
 )
 from src.content_gates.record import record_failure, record_hits
-from src.content_gates.spec import check_mode
 from src.cti.geopolitical_cap import cap_geopolitical_importance
 from src.cti.jp_victim_floor import floor_jp_victim_importance
 from src.cti.publication_event import apply_source_rule_event_date, resolve_publication_basis
@@ -554,19 +551,7 @@ async def _summarize_and_build(
         severity_axes_model=inline_axes_model,
         linked_context=linked_context,
     )
-    # e. つなぎの関門 (SUBJECT_HARM_GATE、既定 0 = 何もしない): jp_urgent の足が立った記事に
-    # 「主題の組織自身の被害が確認されているか」を問う。問いは async なので、同期の
-    # decide_channel の後でここから当て、否なら同じ signals から jp_urgent を外して配信先を当て直す
-    from src.pipeline.subject_harm_routing import apply_subject_harm_gate
-
-    return await apply_subject_harm_gate(
-        built,
-        body_text=body,
-        feed_title=article.feed_title or "",
-        severity_axes=inline_axes,
-        article_id=article.id,
-        brief_count_24h=brief_count_24h,
-    )
+    return built
 
 
 # 本文が「読めていない」ことの決定論検出 (監査 #10 / 2026-07-05 実測病理)。
@@ -1194,22 +1179,6 @@ def _build_briefing(
         if _basis:
             metadata["event_date_basis"] = _basis
         _precision = event_date_precision(_ev if _rule_filled else summary.event_date, _ev, _basis)
-        # CT-09: 本文の曜日と食い違う発生日を影/適用で検査 (_rule_filled のときは判定しない)
-        if not _rule_filled and _precision == "day" and body_text:
-            _wd_mode = check_mode(SPEC_EVENT_WEEKDAY)
-            if _wd_mode != "0":
-                try:
-                    _pub_str = report_date_jst(min(_ref_dt, datetime.now(UTC)))
-                    if _pub_str:
-                        _pub_d = date.fromisoformat(_pub_str)
-                        _wd_hits = event_weekday_hits(_ev, _precision, body_text, _pub_d)
-                        _wd_applied = bool(_wd_mode == "1" and _wd_hits and _wd_hits[0].after)
-                        record_hits(SPEC_EVENT_WEEKDAY, article.id, _wd_hits, applied=_wd_applied)
-                        if _wd_applied and _wd_hits[0].after:
-                            _ev = _wd_hits[0].after
-                            metadata["event_date"] = _ev
-                except Exception as _exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
-                    record_failure(SPEC_EVENT_WEEKDAY, _exc)
         if _precision:
             metadata["event_date_precision"] = _precision
     elif _basis == "relative":

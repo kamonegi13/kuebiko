@@ -192,8 +192,6 @@ def test_code_default_matches_runtime(
     from src.grok import link_fetch
     from src.pipeline import briefing, dedup_pair_probe, filters, title_translation
     from src.scheduler import job_recovery
-    from src.semantic_gates import registry as sg_registry
-    from src.semantic_gates import spec as sg_spec
     from src.spotlight import tail_gate as spotlight_tail_gate
     from src.storage import event_time
     from src.synthesis.grounded import overall_render
@@ -251,7 +249,6 @@ def test_code_default_matches_runtime(
             int(n20_flags.spotlight_staged_timeout_seconds())
         ),
         "SPOTLIGHT_TAIL_V2": spotlight_tail_gate.tail_v2_mode,
-        "SUBJECT_HARM_GATE": lambda: sg_spec.gate_mode(sg_registry.GATES[0].mode_env),
         "SUMMARY_ANALYST_NOTE": lambda: _b(briefing.summary_analyst_note_enabled()),
         "SYNTHESIS_GROUNDED": lambda: (
             "1"

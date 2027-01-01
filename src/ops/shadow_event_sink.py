@@ -68,8 +68,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     "japan_watch_push_bundle_excluded",
     # 12-11: 日本の緊急の alert (ALERT_JP_URGENT、D1)
     "jp_urgent_alert_shadow",
-    # 12-11: 主題の組織自身の被害のつなぎの関門 (SUBJECT_HARM_GATE)
-    "subject_harm_gate_shadow",
     # 12-17: モデルの誤りを独立に見つける本番側の検査 (C5 ACH の集計・C6 要約の識別子)
     "ach_count_invariant_shadow",
     "summary_identifier_ungrounded",
@@ -90,8 +88,6 @@ SHADOW_EVENT_ALLOWLIST: tuple[str, ...] = (
     # 12-28: M13 内容の関門の当たり・失敗記録
     "content_gate_hit",
     "content_gate_failed",
-    # 12-28: IN-18 孤立した構成記事の検出 (EVENTNEWS_ISOLATED_MEMBER=shadow)
-    "eventnews_isolated_member",
     # 12-28: IS-01 disclosed_only 記事からの T1190 除去候補/適用記録 (SUMMARY_TTP_AXIS_FILTER)
     "ttp_axis_filter_would_drop",
     # 12-30: Local KB Stage 1b 下流消費者 shadow 記録 (KB-2-01、consumer= で識別)

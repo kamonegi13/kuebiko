@@ -5,7 +5,8 @@
   **``#alert`` 送信をコードレベルで禁止**する。
 - 日本関連の未確認主張は ``#japan_watch`` へのみ、見出し先頭に
   ``[攻撃者主張・未確認] `` を付けて配信する。
-- ``SUBJECT_HARM_GATE`` (``src/semantic_gates/subject_harm.py``) は Phase 4 実証まで維持。
+- 主題被害判定は L1 ``article_victims`` 駆動の ``ALERT_DEMOTION_V2`` (shadow) へ
+  一本化 (2027-01-01)。
 """
 
 from __future__ import annotations

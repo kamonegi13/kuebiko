@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 from src.content_gates.article_fields import (
     check_omission_remarks,
-    event_weekday_hits,
     fallback_looped_title,
     looped_unit,
     strip_omission_remarks,
@@ -74,64 +71,3 @@ def test_text_is_never_emptied() -> None:
     after, hits = check_omission_remarks(only_remark)
     assert after == only_remark
     assert hits == []
-
-
-def test_sole_weekday_is_resolved_before_publication() -> None:
-    """本文の曜日が 1 種類だけで発生日の曜日と食い違うとき、公開日以前の最近日を after に入れる。"""
-    # 2026-12-25 = Friday, 2026-12-24 = Thursday
-    hits = event_weekday_hits(
-        "2026-12-25",
-        "day",
-        "The breach was discovered on Thursday after anomalous logins.",
-        date(2026, 12, 25),
-    )
-    assert len(hits) == 1
-    assert hits[0].rule == "weekday_mismatch"
-    assert hits[0].after == "2026-12-24"
-
-
-def test_two_weekdays_are_only_recorded() -> None:
-    """本文に 2 種類以上の曜日がある場合は after=None で記録のみにする。"""
-    hits = event_weekday_hits(
-        "2026-12-25",
-        "day",
-        "Intrusion began on Tuesday and was contained on Thursday.",
-        date(2026, 12, 25),
-    )
-    assert len(hits) == 1
-    assert hits[0].after is None
-
-
-def test_yesterday_word_is_skipped() -> None:
-    """本文に today/yesterday/今日/昨日 がある場合は相対日として対象外。"""
-    assert (
-        event_weekday_hits(
-            "2026-12-25",
-            "day",
-            "Yesterday's outage began on Thursday evening.",
-            date(2026, 12, 25),
-        )
-        == []
-    )
-    assert (
-        event_weekday_hits(
-            "2026-12-25",
-            "day",
-            "昨日の木曜日に侵入が確認された。",
-            date(2026, 12, 25),
-        )
-        == []
-    )
-
-
-def test_matching_weekday_passes() -> None:
-    """本文の曜日と保存日付の曜日が一致していれば当たりにしない。"""
-    assert (
-        event_weekday_hits(
-            "2026-12-24",
-            "day",
-            "木曜日に侵害が発生した。",
-            date(2026, 12, 25),
-        )
-        == []
-    )

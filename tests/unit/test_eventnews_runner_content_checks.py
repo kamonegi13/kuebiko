@@ -43,9 +43,8 @@ def _gate(draft: EventNewsDraft) -> GateResult:
 
 
 def test_shadow_does_not_change_body(monkeypatch: pytest.MonkeyPatch) -> None:
-    """shadow モードではヒントも本文も但し書きも変更しない。"""
+    """shadow モードではヒントも本文も変更しない。"""
     monkeypatch.setenv("EVENTNEWS_COUNT_SUPERSEDE", "shadow")
-    monkeypatch.setenv("EVENTNEWS_CAVEAT_ASOF", "shadow")
     dated = [
         DatedText(1, T0, "3人が死亡した。侵入経路は未確認。"),
         DatedText(2, T0 + timedelta(hours=36), "死者12人となった。"),
@@ -60,8 +59,7 @@ def test_shadow_does_not_change_body(monkeypatch: pytest.MonkeyPatch) -> None:
     gate = _gate(draft)
     assert content_checks.before_rewrite(gate, dated, "ev-1") == []
     after_cnt = content_checks.after_rewrite(gate, dated, "ev-1")
-    after_cav = content_checks.apply_caveat_asof_gate(after_cnt, dated, "ev-1")
-    assert after_cav.draft == draft
+    assert after_cnt.draft == draft
 
 
 def test_enforced_count_adds_rewrite_hint(monkeypatch: pytest.MonkeyPatch) -> None:

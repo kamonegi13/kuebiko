@@ -171,10 +171,6 @@ class Step(StrEnum):
     # yes/no に偏る (s23i は常に yes) ので、fast ティアを SFT に割り当てている環境では
     # step 上書き (``step:org_identity_judge``) で素の 26B を明示すること。
     ORG_IDENTITY_JUDGE = "org_identity_judge"
-    # 主題の組織自身の被害が記事で確認されているか (はい / いいえ / 分からない、2026-12-11):
-    # 日本の緊急の alert のつなぎの関門 (SUBJECT_HARM_GATE、docs/design/per_org_record.md §6.1)。
-    # 未学習の問いなので課題の印は付けない (task_prefix に登録しない)
-    SUBJECT_HARM_JUDGE = "subject_harm_judge"
     # CT-04: 台帳の結論文と根拠抜粋の食い違いを影で問う意味の関門 (CLAIM_SUPPORT_PROBE)
     CLAIM_SUPPORT_JUDGE = "claim_support_judge"
     # 被害組織ごとの記録 (1 記事 1 記録、2026-12-12、docs/design/per_org_record.md §4・§6.2)。
@@ -265,7 +261,6 @@ STEP_REGISTRY: dict[Step, StepSpec] = {
     # logprob を 1 回読むだけ (num_predict=1)。他の小さな判定と同じ 120s。
     Step.ORG_IDENTITY_JUDGE: StepSpec(Tier.FAST, 120.0),
     # 意味の関門 (logprob を 1 回読むだけ。他の小さな判定と同じ 120s)
-    Step.SUBJECT_HARM_JUDGE: StepSpec(Tier.FAST, 120.0),
     Step.CLAIM_SUPPORT_JUDGE: StepSpec(Tier.FAST, 120.0),
     # 本文 12,000 字を読み JSON の記録 (行 6 つまで) を書く。要約と同じ fast ティア。
     # 本番の呼び手なし (教師用: victim_record.py / build_sft_teacher_victim_record*.py)

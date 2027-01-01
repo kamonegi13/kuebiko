@@ -9,11 +9,10 @@ from __future__ import annotations
 
 from src.semantic_gates.claim_support import CLAIM_SUPPORT
 from src.semantic_gates.spec import THRESHOLD_QUESTION, GateSpec
-from src.semantic_gates.subject_harm import SUBJECT_HARM
 from src.tools.probe_format import probe_format_for
 from src.tools.probe_thresholds import probe_threshold
 
-GATES: tuple[GateSpec, ...] = (SUBJECT_HARM, CLAIM_SUPPORT)
+GATES: tuple[GateSpec, ...] = (CLAIM_SUPPORT,)
 
 
 def active_gates() -> tuple[GateSpec, ...]:

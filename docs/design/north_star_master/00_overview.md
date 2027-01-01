@@ -103,12 +103,12 @@
 1. **L1 出典付き主張＋1 事実 1 所有者**: 攻撃者声明（`ransomware.live` 等）・被害組織公表・報道の矛盾は併存保持。被害/確認度/件数＝`victim_record`、技術/拡散＝`severity_axes`、静的属性＝`local_kb`、主題国/戦域＝既存 L1 出力・既存表列。
 2. **多言語表記統一 & 事象時刻錨（`EVENT_TS_EXPR`）**: 多言語（日・英・中・露・欧）は `summary_embeddings`（日本語正規化空間）で群化しつつ、`local_kb`（Wikidata 多言語ラベル＋国税庁＋アクター辞書 421 体）で漢字/キリル/ラテン表記を単一 ID へ解決。時系列集計・並列相関は DB 書込時刻でなく **`EVENT_TS_EXPR`（事象発生/初報時刻）** を唯一の錨とする（※例外：新規 KEV の錨は **KEV 登録日**、また遅延計測・retention 保持期限は処理/記録時刻を用いる）。
 3. **公開面 fail-closed ＆ 全自由文・Grok 派生物・即時パージ**: Phase 1-② で先に全件 fail-closed（`claimed_only`/未判定＝非掲載）を構造化項目・見出し・要約・`event_news` 本文・地図ラベル・検索索引すべてへ有効化し、Grok 単独根拠の派生物も Tier0 非出力を強制。Phase 1-④ `victim_record` 合格後に `confirmed` のみ解除。緊急パージは静的ファイル・検索索引・CDN キャッシュを包含。
-4. **速報独立安全網 & `claimed_only` 分離**: `SUBJECT_HARM_GATE` は `victim_record` 単独で E1 誤報防止を実証するまで残置。`claimed_only` は `#japan-watch` のみ（`#alert` 不可）。
+4. **速報独立安全網 & `claimed_only` 分離**: `claimed_only` は `#japan-watch` のみ（`#alert` 不可）。旧 `SUBJECT_HARM_GATE` は実被害 2/2 誤降格により 2027-01-01 に不採用撤去済とし、L1 `article_victims` 駆動の `ALERT_DEMOTION_V2`（shadow → `2027-01-08` 昇格判定）へ一本化する。
 5. **L2 同一性 3 分離＋失効キャッシュ＋訂正伝播**: 組織名寄せ否定キャッシュは `(norm_a, norm_b, kb_snapshot_id, judge_ver)` で KB 更新時自動失効。事象同一性は `pair_judge_v3`（`s26r` 不一致解消後）で永続化・共有（CVE は候補のみ・用途別閾値維持）。L1 訂正・事象分割時は影響 `event_item_versions`/`situation_evidence` を `stale` 化（配信済通知は追記訂正のみ）。
 6. **再評価トリガ & `event_news` 更新契約**: PIR 変更・深刻度上昇時は過去 7 日再評価、新規 KEV は窓に依らず単独事象化＋過去記事再導出。`event_news` 更新は「新事実追加・撤回・訂正・確認度低下・事象分割」の 5 条件、`REWRITE_MODE` 削減は盲検後のみ。
 7. **敵対的入力耐性**: `five_slot` 境界分離・スキーマ強制・本文外固有名詞/URL 関門・read-only ツール固定を維持し、プロンプト注入回帰テストを定期実行。
 8. **障害時自律縮退（Graceful Degradation）**:
-   - **Ollama 過負荷/遅延**: バックログ（翻訳・`spotlight`・`event_news` 補完）を自動一時停止し、**速報経路全体（`triage`・`triage_geo_rescue`・`summary`・`subject_harm_judge`、導入後は `victim_record`）** を優先確保する。万一関門が判定不能となった場合は **`#alert` には出さず「未確認」と明記して `#japan-watch` へ送り、復旧後に再判定** する。
+   - **Ollama 過負荷/遅延**: バックログ（翻訳・`spotlight`・`event_news` 補完）を自動一時停止し、**速報経路全体（`triage`・`triage_geo_rescue`・`summary`・`victim_record`）** を優先確保する。万一関門が判定不能となった場合は **`#alert` には出さず「未確認」と明記して `#japan-watch` へ送り、復旧後に再判定** する。
    - **Claude Bridge 停止/上限**: `dialog` は既存 `FallbackLLMClient` でローカル `gemma4:26b` へ自動縮退。週次 Opus 盲検監査は延期キューへ積み、本体パイプラインは一切停止しない。
    - **Mac 長時間スリープ**: 既存 `job-recovery-watchdog`＋`PIPELINE_TIMEOUT_SLEEP_AWARE` で安全復旧。
    - **公開サイトビルド/配信失敗**: 前回の正常公開版を維持（fail-safe）し `#ops` 通知。

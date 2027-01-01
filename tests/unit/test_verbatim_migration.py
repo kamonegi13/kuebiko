@@ -30,7 +30,7 @@ from src.prompts.verbatim_registry import (
 
 def test_all_20_non_db_verbatim_specs_registered_and_non_db() -> None:
     register_non_db_verbatim_specs()
-    assert len(NON_DB_VERBATIM_SPECS) == 18
+    assert len(NON_DB_VERBATIM_SPECS) == 17
     for spec in NON_DB_VERBATIM_SPECS:
         got = get_envelope_spec(spec.prompt_id)
         assert got == spec
@@ -40,7 +40,7 @@ def test_all_20_non_db_verbatim_specs_registered_and_non_db() -> None:
     keys = envelope_prompt_config_keys()
     for spec in NON_DB_VERBATIM_SPECS:
         assert spec.prompt_id not in keys
-    assert len(all_envelope_specs()) >= 24  # 6 Wave 0b + 18 non-DB verbatim
+    assert len(all_envelope_specs()) >= 23  # 6 Wave 0b + 17 non-DB verbatim
 
 
 @pytest.mark.parametrize(

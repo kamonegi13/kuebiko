@@ -157,10 +157,10 @@ inducements:
   - id: IN-18
     cls: [I2]
     step: event_news
-    location: src/eventnews/mixed_signal.py:isolated_members
+    location: retired (2027-01-01 Phase 2 adjudication; 91.7% FP, superseded by pair_judge_v3 + P4-04)
     touches_trained_input: false
-    flag: EVENTNEWS_ISOLATED_MEMBER
-    status: open
+    flag: null
+    status: accepted
     next_teacher: false
 
   - id: IS-01

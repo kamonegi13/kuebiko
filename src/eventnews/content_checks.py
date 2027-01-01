@@ -9,12 +9,9 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from src.content_gates.event_supersede import (
-    SPEC_CAVEAT_ASOF,
     SPEC_COUNT_SUPERSEDE,
     DatedText,
-    apply_caveat_asof,
     apply_count_supersede_drop,
-    caveat_asof_hits,
     count_supersede_hits,
     supersede_rewrite_hints,
 )
@@ -63,24 +60,4 @@ def after_rewrite(
         return replace(gate, draft=updated)
     except Exception as exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
         record_failure(SPEC_COUNT_SUPERSEDE, exc)
-        return gate
-
-
-def apply_caveat_asof_gate(
-    gate: GateResult,
-    dated: Sequence[DatedText],
-    item_id: str,
-) -> GateResult:
-    """古い出典の未確定但し書きを検査・記録し、旗 1 のときだけ日時前置きを付ける。"""
-    mode = check_mode(SPEC_CAVEAT_ASOF)
-    if mode == "0":
-        return gate
-    try:
-        hits = caveat_asof_hits(gate.draft, dated)
-        record_hits(SPEC_CAVEAT_ASOF, item_id, hits, applied=mode == "1")
-        if mode == "1" and hits:
-            return replace(gate, draft=apply_caveat_asof(gate.draft, hits))
-        return gate
-    except Exception as exc:  # noqa: BLE001 — 検査器の例外で生成を止めない (M13)
-        record_failure(SPEC_CAVEAT_ASOF, exc)
         return gate

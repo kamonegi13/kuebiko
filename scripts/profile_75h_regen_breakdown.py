@@ -67,7 +67,6 @@ def main() -> int:
         "org_identity_judge",
         "geo_rescue_judge",
         "thin_body_judge",
-        "subject_harm_judge",
         "pir_llm_judge",
     }
     s_regen_h = round(sum(h for st, h in by_step.items() if st in s_feature_steps), 3)

@@ -6,9 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from src.content_gates.event_supersede import (
     DatedText,
-    apply_caveat_asof,
     casualty_counts,
-    caveat_asof_hits,
     count_supersede_hits,
 )
 from src.eventnews.models import EventNewsDraft, FactItem
@@ -76,33 +74,3 @@ def test_english_number_words_are_counted() -> None:
     counts = casualty_counts("At least five people were killed and twelve injured.")
     assert counts["dead"] == frozenset({5})
     assert counts["injured"] == frozenset({12})
-
-
-def test_old_unsettled_caveat_gets_date_prefix() -> None:
-    """最新記事より 24 時間以上古い出典の未確定但し書きに日本時間の日時前置きを付ける。"""
-    sources = [
-        DatedText(1, datetime(2026, 12, 20, 16, 0, tzinfo=UTC), "侵入経路は未確認"),
-        DatedText(2, datetime(2026, 12, 22, 10, 0, tzinfo=UTC), "最新報告"),
-    ]
-    # 2026-12-20 16:00 UTC = 2026-12-21 01:00 JST
-    draft = _draft(caveats=[FactItem(text="侵入経路は未確認である。", source_index=1)])
-    hits = caveat_asof_hits(draft, sources)
-    assert len(hits) == 1
-    assert hits[0].after == "12月21日の記事の時点では、侵入経路は未確認である。"
-    updated = apply_caveat_asof(draft, hits)
-    assert updated.caveats[0].text == "12月21日の記事の時点では、侵入経路は未確認である。"
-
-
-def test_caveat_with_date_is_left() -> None:
-    """既に日付や「時点」が書かれている但し書きには前置きを付けない。"""
-    sources = [
-        DatedText(1, T0, "調査中"),
-        DatedText(2, T0 + timedelta(hours=48), "最新"),
-    ]
-    draft = _draft(
-        caveats=[
-            FactItem(text="12月20日時点では調査中である。", source_index=1),
-            FactItem(text="当初時点では詳細不明だった。", source_index=1),
-        ]
-    )
-    assert caveat_asof_hits(draft, sources) == []

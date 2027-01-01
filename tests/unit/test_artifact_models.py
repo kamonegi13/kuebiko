@@ -42,7 +42,6 @@ def test_shipped_models_match_resident_slots(monkeypatch: pytest.MonkeyPatch) ->
     """出荷済みのモデル成果物は常駐スロットと一致する (期限内の許可分は除く)。"""
     monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
     monkeypatch.setenv("EVENTNEWS_ORG_IDENTITY", "shadow")
-    monkeypatch.setenv("SUBJECT_HARM_GATE", "shadow")
 
     mismatches = find_artifact_mismatches(
         _resolve_resident,
@@ -102,7 +101,6 @@ def test_enforced_org_identity_missing_threshold_is_reported(
     )
     monkeypatch.setenv("DECISION_PROBE_GEMMA4_FORMAT", "1")
     monkeypatch.setenv("EVENTNEWS_ORG_IDENTITY", "1")
-    monkeypatch.setenv("SUBJECT_HARM_GATE", "shadow")
 
     mismatches = find_artifact_mismatches(
         lambda _s: "kuebiko-sft:s27det28c",

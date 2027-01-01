@@ -11,7 +11,7 @@
 - **縮退動作**:
   - バックログ (``body-translate-backlog``, ``pir-spotlight``, 非優先 ``eventnews``) をスキップ
   - 速報経路全体 (``triage``, ``triage_geo_rescue``, ``article_summary``,
-    ``subject_harm_judge``, ``victim_record``) は保護
+    ``victim_record``) は保護
 - **関門不能時の安全側フォールバック**:
   - ``#alert`` には送らず ``[未確認・縮退判定]`` を付して ``#japan_watch`` へ振り替え、
     ``overload_recheck_pending = 1`` を記録して復帰後に自動再判定する。
@@ -46,7 +46,6 @@ PROTECTED_URGENT_STEPS: frozenset[str] = frozenset(
         "triage",
         "triage_geo_rescue",
         "article_summary",
-        "subject_harm_judge",
         "victim_record",
     }
 )

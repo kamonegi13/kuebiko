@@ -17,7 +17,6 @@ _JST = timezone(timedelta(hours=9))
 CountClass = Literal["dead", "injured", "missing", "detained"]
 
 MIN_NEWER = timedelta(hours=12)
-CAVEAT_AGE = timedelta(hours=24)
 
 _CLASS_LABELS_JA: dict[CountClass, str] = {
     "dead": "死者",
@@ -93,12 +92,6 @@ _CLASS_PATTERNS: dict[CountClass, tuple[re.Pattern[str], ...]] = {
     ),
 }
 
-_UNSETTLED = re.compile(
-    r"未確認|確認されていない|確認できていない|公表していない|明らかにしていない|"
-    r"明らかになっていない|不明|調査中|調査を(?:続け|進め)|開示していない|特定されていない"
-)
-_HAS_DATE = re.compile(r"\d{1,2}\s*月\s*\d{1,2}\s*日|時点")
-
 SPEC_COUNT_SUPERSEDE = CheckSpec(
     name="event_count_supersede",
     product="event_news",
@@ -110,19 +103,6 @@ SPEC_COUNT_SUPERSEDE = CheckSpec(
     where="src.eventnews.runner:_generate_version",
     checker="src.content_gates.event_supersede:count_supersede_hits",
     lexical="死亡・負傷・不明・拘束の 4 種、日英 — 公的な発表が数える区分だけ。固有名詞が無い",
-)
-
-SPEC_CAVEAT_ASOF = CheckSpec(
-    name="event_caveat_asof",
-    product="event_news",
-    fields=("caveats",),
-    failure="superseded",
-    compares="但し書きの出典の時刻と、最新の記事の時刻",
-    action="prefix",
-    mode_env="EVENTNEWS_CAVEAT_ASOF",
-    where="src.eventnews.runner:_generate_version",
-    checker="src.content_gates.event_supersede:caveat_asof_hits",
-    lexical="「未確認・調査中」型の 12 語 — 但し書きの文型。動きが日時の前置きだけで害が小さい",
 )
 
 
@@ -323,59 +303,3 @@ def apply_count_supersede_drop(
 
     updated = draft.model_copy(update={"key_points": new_kps, "bluf": new_bluf})
     return updated, applied_hits, unapplied_hits
-
-
-def caveat_asof_hits(
-    draft: EventNewsDraft,
-    sources: Sequence[DatedText],
-) -> list[CheckHit]:
-    """最新の記事より 24 時間以上古い出典の未確定但し書きに日時前置きを付ける。"""
-    if not sources or not draft.caveats:
-        return []
-    by_idx = {s.index: s for s in sources}
-    newest_ts = max(s.anchor_ts for s in sources)
-    hits: list[CheckHit] = []
-    for i, cav in enumerate(draft.caveats):
-        src = by_idx.get(cav.source_index)
-        if src is None:
-            continue
-        age = newest_ts - src.anchor_ts
-        if age < CAVEAT_AGE:
-            continue
-        if not _UNSETTLED.search(cav.text) or _HAS_DATE.search(cav.text):
-            continue
-        jst = src.anchor_ts.astimezone(_JST)
-        after = f"{jst.month}月{jst.day}日の記事の時点では、{cav.text}"
-        hits.append(
-            CheckHit(
-                field_name=f"caveats[{i}]",
-                rule="caveat_asof",
-                before=cav.text,
-                after=after,
-                detail=f"src=[{cav.source_index}] age_h={int(age.total_seconds() // 3600)}",
-            )
-        )
-    return hits
-
-
-def apply_caveat_asof(
-    draft: EventNewsDraft,
-    hits: Sequence[CheckHit],
-) -> EventNewsDraft:
-    """caveat_asof_hits の after を但し書きへ反映する (StoredFactItem の追加欄を保持)。"""
-    if not hits:
-        return draft
-    by_idx: dict[int, str] = {}
-    for hit in hits:
-        if hit.after and hit.field_name.startswith("caveats[") and hit.field_name.endswith("]"):
-            try:
-                by_idx[int(hit.field_name[len("caveats[") : -1])] = hit.after
-            except ValueError:
-                continue
-    if not by_idx:
-        return draft
-    new_caveats = [
-        cav.model_copy(update={"text": by_idx[i]}) if i in by_idx else cav
-        for i, cav in enumerate(draft.caveats)
-    ]
-    return draft.model_copy(update={"caveats": new_caveats})

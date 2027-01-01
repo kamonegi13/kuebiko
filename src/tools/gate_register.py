@@ -57,9 +57,13 @@ GENERATING_STEPS: tuple[Step, ...] = (
 GATES: Mapping[Step, Mapping[FailureMode, GateEntry]] = {
     Step.ARTICLE_SUMMARY: {
         "fabricated_id": "src.pipeline.summary_identifier_check:record_summary_identifier_shadow",
-        "wrong_number": "src.content_gates.article_fields:event_weekday_hits",
+        # 範囲注記 (S5): 本関数が防ぐのは event_date の年誤補完であり、数値誤り全般ではない。
+        "wrong_number": "src.pipeline.summary:resolve_missing_year_event_date",
         "unsupported": "src.pipeline.denied_body_grounding:clamp_denied_summary",
-        "wrong_subject": "src.pipeline.subject_harm_routing:apply_subject_harm_gate",
+        "wrong_subject": Missing(
+            "旧主題被害関門は撤去済。L1 article_victims 駆動の ALERT_DEMOTION_V2 (shadow) へ"
+            "移行中 (2027-01-08 昇格判定)"
+        ),
         "repetition": "src.content_gates.article_fields:fallback_looped_title",
         "copied": NotApplicable("記事要約は内部表示用"),
         "format": "src.content_gates.article_fields:check_omission_remarks",

@@ -15,4 +15,4 @@
 | 2026-12-30 | 全 35 LLM ステップのワークフロー・プロンプト適正化 & North Star 統合 | `docs/design/north_star_master/00..05.md` へ一本化。Phase 0–1 完了・`P2-GATE` 案 1 ($0 現行 SFT 維持) 利用者承認済 (2026-12-31) → `P2-03`/`P3-01..02`/Phase 4 実行中 | [design/north_star_master/00_overview.md](design/north_star_master/00_overview.md) |
 
 > **2026-12-31 クローズ済 (Phase 0-13b, 14 件)**: 精度目標確定 (`north_star_kpi_rules.md` へ一本化)、全体構造再設計・機能整理の残件・s27 教師計画・PIR 階層/ブリーフ/概念 LLM 判定・`geo_leadlag` 月次比較・埋め込み候補しきい値・`O3-ALERT-REPLAY`・`cnru_translate`・`thin_body_s`・`triage_value_probe`・§11 既存台帳掃除は、`north_star_master` (Phase 0–4) へ統合または superseded としてクローズ。
-> **2027-01-01 クローズ済 (Phase 2a)**: `PIR_FOCUS_CLAIM_GATE`（不採用確定＋SFT 凍結により 10 項目削除でクローズ）。
+> **2027-01-01 クローズ済 (Phase 2a / 第 1 波)**: `PIR_FOCUS_CLAIM_GATE`・`TRANSLATE_RETAIN_LINES_V2` (`tag_line` 常時化・`code_line_v2` 撤去)・`SUBJECT_HARM_GATE`・`EVENTNEWS_ISOLATED_MEMBER`・`EVENTNEWS_CAVEAT_ASOF`・`SUMMARY_EVENT_DATE_CHECK` を 10 項目手順で完全撤去。残余観測フラグの次期判定: `ALERT_DEMOTION_V2` (`2027-01-08`、標本不足時延長) / `HEALTH_FINDINGS` (`2027-01-11` 合成障害注入後) / `DENIED_DETERMINISTIC_FILL` (`2027-01-17`) / `LEDGER_IDENTIFIER_CHECK` (第 2 波デプロイ後 7 日 + `n>=30`)。

@@ -61,13 +61,13 @@ class TestOverloadGuard:
 
     def test_gate_unavailable_never_alerts_and_marks_recheck(self) -> None:
         fb = fallback_on_gate_unavailable(
-            requested_channel="alert", gate_name="subject_harm_judge", error_reason="timeout"
+            requested_channel="alert", gate_name="victim_record", error_reason="timeout"
         )
         assert fb.channel == DEGRADED_FALLBACK_CHANNEL
         assert fb.title_prefix == DEGRADED_GATE_PREFIX
         assert fb.overload_recheck_pending is True
         assert "triage" in PROTECTED_URGENT_STEPS
-        assert "subject_harm_judge" in PROTECTED_URGENT_STEPS
+        assert "victim_record" in PROTECTED_URGENT_STEPS
 
 
 class TestSameEventCooldown:

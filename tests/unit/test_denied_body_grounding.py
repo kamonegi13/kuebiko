@@ -123,10 +123,6 @@ async def _run(
         patch("src.pipeline.briefing.record_summary_identifier_shadow"),
         patch("src.cti.actor_candidates.harvest_candidates", return_value=[]),
         patch("src.cti.victim_country_fill.infer_victim_country", return_value=None),
-        patch(
-            "src.pipeline.subject_harm_routing.apply_subject_harm_gate",
-            new=AsyncMock(side_effect=lambda m, **_kw: m),
-        ),
     ):
         msg = await _summarize_and_build(
             _article(title=title, body=body),
@@ -249,10 +245,6 @@ async def test_denied_article_does_not_fill_victim_country_or_source_event_date(
             "src.cti.victim_country_fill.infer_victim_country",
             return_value=CountryFill(iso="JP", rule="jp_suffix"),
         ),
-        patch(
-            "src.pipeline.subject_harm_routing.apply_subject_harm_gate",
-            new=AsyncMock(side_effect=lambda m, **_kw: m),
-        ),
     ):
         msg = await _summarize_and_build(
             _article(
@@ -304,10 +296,6 @@ async def test_denied_article_uses_summary_output_without_mitre_evidence_and_cap
         ),
         patch("src.pipeline.briefing.record_summary_identifier_shadow"),
         patch("src.cti.actor_candidates.harvest_candidates", return_value=[]),
-        patch(
-            "src.pipeline.subject_harm_routing.apply_subject_harm_gate",
-            new=AsyncMock(side_effect=lambda m, **_kw: m),
-        ),
     ):
         await _summarize_and_build(
             _article(),

@@ -28,7 +28,6 @@ from src.eventnews import (
     grouping,
     handover,
     identifier_gate,
-    mixed_signal,
     quantities,
     state,
     structure_metrics,
@@ -429,24 +428,6 @@ async def _generate_version(
     """生成 + 関門 + 版記録。失敗は fail-open (None を返す)。"""
     members = item.members
     gen_members = list(members)
-    isolated_mode = env.flag("EVENTNEWS_ISOLATED_MEMBER", "shadow").strip().lower()
-    if isolated_mode in ("shadow", "exclude", "hint") and len(members) >= 3:
-        newest_member = max(members, key=lambda m: m.anchor_ts)
-        member_id_list = [m.article_id for m in members]
-        p_same = mixed_signal.load_pair_same_probs(repo, member_id_list)
-        isolated = mixed_signal.isolated_members(member_id_list, newest_member.article_id, p_same)
-        for aid in isolated:
-            max_p = mixed_signal.max_same_prob(aid, member_id_list, p_same)
-            _log.info(
-                "eventnews_isolated_member",
-                item_id=item.snapshot.item_id,
-                article_id=aid,
-                max_p=round(max_p, 4) if max_p is not None else None,
-                mode=isolated_mode,
-            )
-        if isolated_mode == "exclude" and isolated:
-            isolated_set = set(isolated)
-            gen_members = [m for m in members if m.article_id not in isolated_set]
     try:
         from src.eventnews.coverage_select import generate_for_runner, select_for_runner
 
@@ -546,7 +527,6 @@ async def _generate_version(
                 input_data=lambda: _generation_input_data(item, selected, 0, _prompt_version()),
             )
         return None, None
-    gate = content_checks.apply_caveat_asof_gate(gate, dated, item.snapshot.item_id)
     if eventnews_split_discrepancy_on():
         if not discrepancy_check.should_check(selected):
             _log.info(

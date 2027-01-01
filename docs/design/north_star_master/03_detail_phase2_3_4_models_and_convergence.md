@@ -108,7 +108,7 @@ SFT 更新（P3-A）・非 SFT 切替（P3-B）の **双方に完全に同一の
    ```
 2. **消費者 C1〜C12 の段階切替（shadow 比較 → 確定）**:
    - 波 1（速報・重要度）: C1 (`jp_urgent_alert`)・C2 (`V2.alert`)・C4 (`japan_relation`)・C5 (`stated_victim_count`)・C6 (`victim_country`)・C7 (`jp_ci_board` / `victim_sector`)。
-   - **独立安全網卒業条件**: C1 が `article_victims` 単独で直近 30 日の E1 型事案を **誤報 0 件** で止められることを shadow 比較で実証して初めて、`SUBJECT_HARM_GATE` を 10 項目削除で卒業する。
+   - **独立安全網昇格条件 (`ALERT_DEMOTION_V2` / L1 `article_victims`)**: 旧 `SUBJECT_HARM_GATE` は実被害 2/2 誤降格のため 2027-01-01 に先行撤去済。後継の C1 + `ALERT_DEMOTION_V2` 昇格条件は、(a) 直近観測の E1 誤報抑止、(b) **重大実被害の誤降格 0 件** (抽出欠損 `victim_orgs=[]` / `country=None` / 匿名被害 / 海外子会社でも `KEEP_ALERT`)、(c) **`article_victims.role` の独立正解率検査** (標本不足時は昇格期日を延長) とする。
    - 波 2（同一性・台帳・STIX）: C8 (`dedup` 主題行照合)・C9 (`alert_dedup`)・C10 (`assessment` 強い錨)・C11 (`eventnews` 結合)・C12 (`geocoder` / STIX relationship を `role` から生成＋TLP/有効期限付与)。
 
 ### 3.2 P4-2：L2 同一性単一エンジン統合
@@ -116,6 +116,19 @@ SFT 更新（P3-A）・非 SFT 切替（P3-B）の **双方に完全に同一の
 - 用途別閾値（重複通知抑止＝高適合 / 事象統合＝バランス）を維持。
 - `config/models/pair_model.json` の呼出元をゼロ化して退役。
 - Phase 0-① O3 監査結果に応じ、`dedup I-4` と `event_identity_reading_v3`（誤群化率 `>5%` だった場合のみ）を本統合へ合流。
+- **3 値関係分類の先行定義 (2027-01-01 追記)**: 旧 `EVENTNEWS_ISOLATED_MEMBER` 撤去を受け、`P4-04` 単一エンジン統合前に事象ペア関係を **`same_incident` (同一事象・統合対象) / `related_campaign` (関連キャンペーン・リンクのみ) / `unrelated` (無関係)** の 3 値分類で設計固定する。
+
+### 3.4 課題 × 現行本番防御策 台帳 (2027-01-01 同期)
+
+| 課題クラス | 稼働中防御策 (Active) | 移行期・次段防御策 (Shadow / Planned) |
+|---|---|---|
+| **E1 日本 `#alert` 誤報** | `triage` ルーブリック + `law_enforcement_gate` + `denied_body_grounding` | `ALERT_DEMOTION_V2` (shadow → `01-08` 判定、標本不足時延長) + `DENIED_DETERMINISTIC_FILL` (`01-17`) |
+| **事象時刻 年欠落** | `resolve_missing_year_event_date` + `apply_source_rule_event_date` + `EVENT_TS_EXPR` | なし (抽出時決定論で完結) |
+| **台帳 捏造識別子** | `CLAIM_SUPPORT_PROBE` + `excerpt_is_supported` | `LEDGER_IDENTIFIER_CHECK` (一次テキスト 3 層接地、第 2 波後 7 日観測 + `n>=30` で昇格判定) |
+| **台帳 弱規則ノイズ・押し出し** | `build_estimate_stateful` `_apply_assign_gate` + `StrongAnchorRun` + `weak_at` | 第 2 波 (Commit 4): `dormant` 弱割当禁止 + 強優先読み出し + 弱→強昇格 |
+| **EventNews 異事象混入** | `pair_judge_v3` + `eventnews_merge_undo` + `v8_gate` | `P4-04` 3 値関係分類 |
+| **EventNews 暫定値更新** | `EVENTNEWS_COUNT_SUPERSEDE` + `v8_gate` | なし (生成後書換えを廃止) |
+| **翻訳エコー誤弾き** | `is_tag_line` 常時統合 + `retainable_head_kind` + `TRANSLATE_FIDELITY_GATE=ident` | なし |
 
 ### 3.3 P4-3：残余引き算の完遂（North Star 副指標の最終達成）
 1. **残余 `final` 二値死分岐 ~41 本の焼却** ＋ Phase 0 で特定した不要パラメータ ~20–25 本の整理 ＋ `2027-01-31` 観察満了旗 19 本（M13 content gates 等）の一括判定 → **実行時フラグ `<= 58 本`** 達成。

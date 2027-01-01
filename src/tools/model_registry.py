@@ -233,7 +233,6 @@ KNOWN_UNTRAINED: Final[dict[str, str]] = {
     "geo_rescue_judge": "logprob 1 トークン判定 (教師後に追加)",
     "thin_body_judge": "薄い本文の logprob 1 トークン判定 (教師後に追加)",
     "assign_evidence_judge": "台帳割当の logprob 1 トークン判定 (素のモデル/教師なし)",
-    "subject_harm_judge": "主題被害確認の logprob 1 トークン判定 (教師後に追加)",
     "claim_support_judge": "CT-04 結論文と抜粋の意味関門 (shadow・教師なし)",
 }
 

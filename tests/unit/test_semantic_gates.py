@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.ops.shadow_event_sink import SHADOW_EVENT_ALLOWLIST
-from src.semantic_gates import subject_harm as sh
+from src.semantic_gates import claim_support as cs
 from src.semantic_gates.registry import GATES, active_gates, missing_thresholds
 from src.semantic_gates.runner import SHADOW_EVENT, decide
 from src.semantic_gates.spec import GateDecision, gate_mode, input_sha, label_for
@@ -50,9 +50,7 @@ def _flags_off(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_gates_use_fast_tier_small_probe_steps() -> None:
-    from src.semantic_gates import claim_support as cs
-
-    assert GATES == (sh.SUBJECT_HARM, cs.CLAIM_SUPPORT)
+    assert GATES == (cs.CLAIM_SUPPORT,)
     for g in GATES:
         assert STEP_REGISTRY[g.step].tier is Tier.FAST
         assert len({c[0] for c in g.choices}) == len(g.choices)  # 先頭の字が互いに違う
@@ -68,7 +66,7 @@ def test_shadow_event_is_allowlisted() -> None:
     ("raw", "mode"), [(None, "shadow"), ("0", "0"), ("shadow", "shadow"), ("1", "1"), ("x", "0")]
 )
 def test_gate_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, mode: str) -> None:
-    env_key = sh.SUBJECT_HARM.mode_env
+    env_key = cs.CLAIM_SUPPORT.mode_env
     if raw is None:
         monkeypatch.delenv(env_key, raising=False)
     else:
@@ -77,24 +75,21 @@ def test_gate_mode(monkeypatch: pytest.MonkeyPatch, raw: str | None, mode: str) 
 
 
 def test_label_for_threshold_and_argmax() -> None:
-    probs = {sh.YES: 0.5, sh.NO: 0.3, sh.UNKNOWN: 0.2}
-    assert label_for(sh.SUBJECT_HARM, probs, None) == (sh.YES, False)
-    assert label_for(sh.SUBJECT_HARM, probs, 0.25) == (sh.NO, True)
-    assert label_for(sh.SUBJECT_HARM, probs, 0.4) == (sh.YES, True)
+    probs = {cs.SUPPORTED: 0.5, cs.CONFLICT: 0.3, cs.UNSTATED: 0.2}
+    assert label_for(cs.CLAIM_SUPPORT, probs, None) == (cs.SUPPORTED, False)
+    assert label_for(cs.CLAIM_SUPPORT, probs, 0.25) == (cs.CONFLICT, True)
+    assert label_for(cs.CLAIM_SUPPORT, probs, 0.4) == (cs.SUPPORTED, True)
 
 
 def test_registry_lists_only_enabled_gates(monkeypatch: pytest.MonkeyPatch) -> None:
-    from src.semantic_gates import claim_support as cs
-
-    monkeypatch.setenv(sh.SUBJECT_HARM.mode_env, "0")
     monkeypatch.setenv(cs.CLAIM_SUPPORT.mode_env, "0")
     assert active_gates() == ()
-    monkeypatch.setenv(sh.MODE_ENV, "shadow")
-    assert active_gates() == (sh.SUBJECT_HARM,)
+    monkeypatch.setenv(cs.MODE_ENV, "shadow")
+    assert active_gates() == (cs.CLAIM_SUPPORT,)
     # shadow の関門は切替の検査に入らない
     assert missing_thresholds("kuebiko-sft:s26r") == []
-    monkeypatch.setenv(sh.MODE_ENV, "1")
-    assert missing_thresholds("kuebiko-sft:s26r") == ["subject_harm"]
+    monkeypatch.setenv(cs.MODE_ENV, "1")
+    assert missing_thresholds("kuebiko-sft:s26r") == ["claim_support"]
 
 
 # ---------- 判定と記録 ----------
@@ -102,23 +97,23 @@ def test_registry_lists_only_enabled_gates(monkeypatch: pytest.MonkeyPatch) -> N
 
 async def test_decide_records_once_and_reuses(repo: RunHistoryRepository) -> None:
     store = DecisionStore(repo)
-    probe = _FakeProbe({sh.YES: 0.8, sh.NO: 0.1, sh.UNKNOWN: 0.1})
-    inputs = {"title": "侵入被害", "summary": "社内で被害を確認", "body_head": "本文冒頭"}
+    probe = _FakeProbe({cs.SUPPORTED: 0.8, cs.CONFLICT: 0.1, cs.UNSTATED: 0.1})
+    inputs = {"claim": "侵入被害を確認", "excerpts": "- 社内で被害を確認"}
     first = await decide(
-        sh.SUBJECT_HARM, "a1", inputs, config=_CONFIG, store=store, model="m", probe=probe
+        cs.CLAIM_SUPPORT, "a1", inputs, config=_CONFIG, store=store, model="m", probe=probe
     )
     again = await decide(
-        sh.SUBJECT_HARM, "a1", inputs, config=_CONFIG, store=store, model="m", probe=probe
+        cs.CLAIM_SUPPORT, "a1", inputs, config=_CONFIG, store=store, model="m", probe=probe
     )
     assert first is not None and again is not None
-    assert first.label == sh.YES and not first.calibrated and not first.cached
-    assert again.cached and again.label == sh.YES
+    assert first.label == cs.SUPPORTED and not first.calibrated and not first.cached
+    assert again.cached and again.label == cs.SUPPORTED
     assert len(probe.calls) == 1
     # 入力が変われば問い直す
     await decide(
-        sh.SUBJECT_HARM,
+        cs.CLAIM_SUPPORT,
         "a1",
-        {"title": "侵入被害", "summary": "別の要約", "body_head": "本文冒頭"},
+        {"claim": "侵入被害を確認", "excerpts": "- 別の抜粋"},
         config=_CONFIG,
         store=store,
         model="m",
@@ -130,9 +125,9 @@ async def test_decide_records_once_and_reuses(repo: RunHistoryRepository) -> Non
 async def test_decide_unavailable_writes_nothing(repo: RunHistoryRepository) -> None:
     store = DecisionStore(repo)
     out = await decide(
-        sh.SUBJECT_HARM,
+        cs.CLAIM_SUPPORT,
         "a1",
-        {"title": "t", "summary": "s", "body_head": "b"},
+        {"claim": "c", "excerpts": "- e"},
         config=_CONFIG,
         store=store,
         model="m",
@@ -140,15 +135,18 @@ async def test_decide_unavailable_writes_nothing(repo: RunHistoryRepository) -> 
     )
     assert out is None
     assert (
-        store.latest(sh.SUBJECT_HARM.name, ["a1"], "m", "f", sh.SUBJECT_HARM.question_version) == {}
+        store.latest(cs.CLAIM_SUPPORT.name, ["a1"], "m", "f", cs.CLAIM_SUPPORT.question_version)
+        == {}
     )
 
 
 def test_store_purges_old_rows(repo: RunHistoryRepository) -> None:
     old = DecisionStore(repo, now=datetime(2026, 1, 1, tzinfo=UTC))
-    d = sh.SUBJECT_HARM
-    dec = GateDecision(d.name, "a", sh.YES, {sh.YES: 1.0}, False, "m", "f", d.question_version)
-    old.put(dec, input_sha(d, {"title": "t", "summary": "s", "body_head": "b"}))
+    d = cs.CLAIM_SUPPORT
+    dec = GateDecision(
+        d.name, "a", cs.SUPPORTED, {cs.SUPPORTED: 1.0}, False, "m", "f", d.question_version
+    )
+    old.put(dec, input_sha(d, {"claim": "c", "excerpts": "- e"}))
     DecisionStore(repo, now=datetime(2026, 11, 28, tzinfo=UTC)).purge()
     assert DecisionStore(repo).latest(d.name, ["a"], "m", "f", d.question_version) == {}
 
@@ -159,9 +157,6 @@ def test_store_purges_old_rows(repo: RunHistoryRepository) -> None:
 async def test_job_skips_without_touching_db_when_flags_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from src.semantic_gates import claim_support as cs
-
-    monkeypatch.setenv(sh.SUBJECT_HARM.mode_env, "0")
     monkeypatch.setenv(cs.CLAIM_SUPPORT.mode_env, "0")
     from src.ui.services.semantic_gates_job import run_gates
 
@@ -174,13 +169,11 @@ async def test_job_succeeds_with_zero_candidates(
     repo: RunHistoryRepository, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """毎時バッチ対象の候補が 0 件でも失敗せず正常終了する (FL-08 8-1 / CT-04 向け枠維持)。"""
-    from src.semantic_gates import claim_support as cs
     from src.ui.services.semantic_gates_job import run_gates
 
-    monkeypatch.setenv(sh.MODE_ENV, "shadow")
-    monkeypatch.setenv(cs.MODE_ENV, "0")
+    monkeypatch.setenv(cs.MODE_ENV, "shadow")
     res = await run_gates(repo, _CONFIG)
-    assert res == {"subject_harm": {"judged": 0, "unavailable": 0, "failed": 0, "deferred": 0}}
+    assert res == {"claim_support": {"judged": 0, "unavailable": 0, "failed": 0, "deferred": 0}}
 
 
 def test_support_items_skip_judged_revisions(repo: RunHistoryRepository) -> None:
