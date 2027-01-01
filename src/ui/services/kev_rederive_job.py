@@ -1,10 +1,10 @@
-"""KEV 入り後の深刻度の再導出 (shadow、P1、2026-12-13)。
+"""KEV 入り後の深刻度の再導出 (P1 / P4-01b、2027-01-01 本番昇格済)。
 
 記事を書いた後に KEV 入りした CVE の記事は、``article_importance_v2`` が未処理の行しか導出しない
-ので深刻度が古いまま残る。ここでは **本番の記録を書き換えず**、今の KEV で再導出した結果を
-``kev_rederive_shadow`` に残し、何が変わるか (S3 に上がる記事・まだ alert / vuln に出ていない
-関連ありの記事) を測る。LLM なし (決まりごとだけ)。設計と判定は
-docs/replay_prereg/vuln_notability_1213.md §8.3。
+ので深刻度が古いまま残る。今の KEV で再導出した結果を ``kev_rederive_shadow`` に監査記録し、
+Neon × Opus 二重裁定 (38/40 = 95.0%, κ=1.00) 合格済の傍論除外ガードを満たす S3 昇格のみ
+``article_importance_v2`` の深刻度へ反映する (通知 push は行わない)。LLM なし。
+設計と判定は docs/replay_prereg/vuln_notability_1213.md §8.3・§8.5。
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from src.cti.importance_v2 import derive
+from src.cti.importance_v2 import ImportanceInputs, derive
 from src.cti.kev_rederive import Rederived, change_kind, state_sig
 from src.cti.kev_rederive_store import processed_sigs, record
 from src.logging_config import get_logger
@@ -29,6 +29,44 @@ LOOKBACK_DAYS = 60
 #: 1 回の上限 (決まりごとだけなので軽いが、初回の溜まりを数回に分ける)。
 PER_RUN_LIMIT = 300
 _CHUNK = 400
+#: P4-01b 傍論除外ガード: 脆弱性・勧告カテゴリは本文 CVE 一致で主題とみなす。
+_VULN_CATEGORIES: frozenset[str] = frozenset({"vulnerability", "vuln", "advisory", "patch"})
+#: P4-01b S3 昇格を許可する再導出根拠。
+_PROMOTABLE_BASES: frozenset[str] = frozenset({"kev", "exploited"})
+#: 非脆弱性記事 (侵害・事案) で S3 昇格を許可する実悪用軸の値。
+_ACTIVE_EXPLOITATION_VALUES: frozenset[str] = frozenset({"exploited_in_wild", "in_the_wild"})
+
+
+def should_promote_kev_s3(
+    inp: ImportanceInputs,
+    *,
+    old_severity: str | None,
+    new_severity: str | None,
+    new_basis: str,
+    matched_kev_cves: set[str],
+) -> bool:
+    """P4-01b: KEV 再導出で ``article_importance_v2`` を S3 へ昇格してよいか判定する純関数。
+
+    - S3 への上方遷移 (``new_severity == 'S3'`` かつ ``old_severity != 'S3'``) に限定。
+    - 傍論での単発 CVE 言及 (#9 恐喝事案の未確認付記等) を防ぐため、
+      (1) 脆弱性/勧告カテゴリ、(2) 見出しに該当 KEV CVE 記載、または
+      (3) 要約に該当 KEV CVE 記載 かつ 実悪用確認済 (``exploited_in_wild``) のいずれかを必須とする。
+    """
+    if new_severity != "S3" or old_severity == "S3" or new_basis not in _PROMOTABLE_BASES:
+        return False
+    if not matched_kev_cves:
+        return False
+    cat = (inp.category or "").strip().lower()
+    if cat in _VULN_CATEGORIES:
+        return True
+    title_u = (inp.title or "").upper()
+    if any(cve in title_u for cve in matched_kev_cves):
+        return True
+    summary_u = (inp.summary or "").upper()
+    exploitation = str(inp.axes.get("exploitation") or "").strip().lower()
+    return exploitation in _ACTIVE_EXPLOITATION_VALUES and any(
+        cve in summary_u for cve in matched_kev_cves
+    )
 
 
 def _recent_kev(now: datetime) -> dict[str, date]:
@@ -101,11 +139,12 @@ def rederive_shadow(repo: Any, *, now: datetime | None = None) -> dict[str, int]
     done = processed_sigs(repo, sorted(candidates))
     todo = [a for a in sorted(candidates) if sigs[a] not in done.get(a, set())][:PER_RUN_LIMIT]
     if not todo:
-        return {"candidates": len(candidates), "processed": 0, "up": 0}
+        return {"candidates": len(candidates), "processed": 0, "up": 0, "promoted": 0}
     inputs = repo.importance_inputs_for_ids(todo)
     old = _old_values(repo, todo)
     channel = _channels(repo, todo)
     rows: list[Rederived] = []
+    promoted = 0
     for aid, inp in inputs.items():
         new = derive(inp)
         old_sev, old_basis = old.get(aid, (None, ""))
@@ -121,10 +160,25 @@ def rederive_shadow(repo: Any, *, now: datetime | None = None) -> dict[str, int]
                 posted_channel=channel.get(aid),
             )
         )
+        if should_promote_kev_s3(
+            inp,
+            old_severity=old_sev,
+            new_severity=new.severity,
+            new_basis=new.severity_basis,
+            matched_kev_cves=candidates.get(aid, set()),
+        ):
+            repo.save_importance_v2(aid, new)
+            promoted += 1
     record(repo, rows, rederived_at=at)
     up = sum(1 for r in rows if change_kind(r.old_severity, r.new_severity) == "up")
-    _log.info("kev_rederive_shadow", processed=len(rows), up=up, candidates=len(candidates))
-    return {"candidates": len(candidates), "processed": len(rows), "up": up}
+    _log.info(
+        "kev_rederive_shadow",
+        processed=len(rows),
+        up=up,
+        promoted=promoted,
+        candidates=len(candidates),
+    )
+    return {"candidates": len(candidates), "processed": len(rows), "up": up, "promoted": promoted}
 
 
 async def run_kev_rederive_shadow() -> dict[str, int]:
@@ -133,7 +187,13 @@ async def run_kev_rederive_shadow() -> dict[str, int]:
         return await asyncio.to_thread(rederive_shadow, RunHistoryRepository())
     except Exception as e:  # noqa: BLE001
         _log.warning("kev_rederive_shadow_failed", error=f"{type(e).__name__}: {e}")
-        return {"candidates": 0, "processed": 0, "up": 0, "error": 1}
+        return {"candidates": 0, "processed": 0, "up": 0, "promoted": 0, "error": 1}
 
 
-__all__ = ["LOOKBACK_DAYS", "PER_RUN_LIMIT", "rederive_shadow", "run_kev_rederive_shadow"]
+__all__ = [
+    "LOOKBACK_DAYS",
+    "PER_RUN_LIMIT",
+    "rederive_shadow",
+    "run_kev_rederive_shadow",
+    "should_promote_kev_s3",
+]

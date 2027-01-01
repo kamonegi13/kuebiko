@@ -10,7 +10,6 @@
 | 2026-11-18 | 台帳の意味的根拠付け (semantic grounding) を実装するか | **`P4-08`**: Phase 4 収束後の O4 盲検で最終判定 | [ledger_semantic_grounding_design.md](ledger_semantic_grounding_design.md) |
 | 2026-11-28 | 事象同一性 v3 の読み取り変更 (`event_identity_reading_v3`) を採用するか | **`P4-04`**: L2 単一エンジン統合時に要否を再判定 | [event_identity_reading_v3_proposal.md](event_identity_reading_v3_proposal.md) |
 | 2026-11-28 | 重複排除ルール I-4 を確定ラインで再確認・適用するか | **`P4-04`**: L2 統合時に replay 偽陽性 0 を確かめて判定 | [replay_prereg/dedup_rule_i2_i4.md](replay_prereg/dedup_rule_i2_i4.md) |
-| 2026-12-13 | `vuln_notability` P1 (`kev_rederive_shadow`) の本番昇格・通知可否 | **`P4-01b`**: Neon × Opus 独立二重裁定 **`38/40 (95.0%, κ=1.00)` 合格**（`#alert` 増 0 件）。`article_importance_v2` への S3 反映採用（通知 push なし）の最終承認待ち | [replay_prereg/vuln_notability_1213.md](replay_prereg/vuln_notability_1213.md) |
 | 2026-12-28 | ローカル KB (`kb_entities` 等) の Stage 2 展開 (`KB_PROMPT_FACT_CARD_STEPS` 等) | **`P4-02c` / `P4-06a` / `G-0228`**: Stage 1 完了 (`2be39a22`)。`local_kb` 救済 0/11 原因分析と `geo_*` 同等性比較の上で Stage 2 範囲を確定 | [design/local_kb_world_knowledge/README.md](design/local_kb_world_knowledge/README.md) |
 | 2026-12-30 | 全 35+ LLM ステップ適正化 & North Star 統合（Phase 4 骨格収束） | **`04_master_worklist_by_phase.md`**: Phase 0–3・Hardening・公開面/Phase 2a 完了済。全残件・期日ゲートを統合マスターへ一本化済 | [design/north_star_master/04_master_worklist_by_phase.md](design/north_star_master/04_master_worklist_by_phase.md) |
 | 2027-01-01 | `kuebiko-sft:s26r` の例外期限 (`2027-02-28`) 後の `fast`/`reasoning` 戻し先をどうするか | **`G-0228`**: `P2-GATE` 案 1 で `s28` 凍結中のため、① 1 世代前戻し先ルールの恒久化、② `gemma4:26b` へ切替＋`s26r` 削除、のいずれかを期限前に確定 | [design/north_star_master/04_master_worklist_by_phase.md](design/north_star_master/04_master_worklist_by_phase.md) |
@@ -21,4 +20,5 @@
 > - **2027-01-01 (Phase 2a & 計画統合)**:
 >   - `per_org_record` v5 採否 (`2026-12-12`): `article_victims` として毎時ジョブ (`86358c8c`)・Tier0 公開安全ゲート (`778874a2`) へ本番導入済としてクローズ。後続の C1–C7 昇格・`local_kb` 改善は統合ロードマップの **`P4-02b` / `P4-02c`** で追跡する。
 >   - `P4-01a` M14 弱規則延命 `active` 情勢 (`2027-01-01`): 現行 `STRONG_ASSIGNED_BY` 基準 65 件をバックアップの上で一括 `dormant` 化完了（残存 0 件）。
+  - `P4-01b` `vuln_notability` P1 (`2027-01-01`): Neon × Opus 独立二重裁定 `38/40 (95.0%, κ=1.00)` 合格を受け、`kev_rederive_job.py` へ傍論除外ガード (`should_promote_kev_s3`) 付きの `article_importance_v2` S3 反映を実装完了（通知 push なし）。
   - 7 旗（`PIR_FOCUS_CLAIM_GATE`, `TRANSLATE_RETAIN_LINES_V2`, `SUBJECT_HARM_GATE`, `EVENTNEWS_ISOLATED_MEMBER`, `EVENTNEWS_CAVEAT_ASOF`, `SUMMARY_EVENT_DATE_CHECK`, `LEDGER_REFRESH_GATE`）を 10 項目手順で完全撤去済。残余観測旗の期日・基準は `config/runtime_flags.yaml` および `04_master_worklist_by_phase.md` を SSoT とする。
